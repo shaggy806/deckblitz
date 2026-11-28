@@ -28,6 +28,11 @@ notice links to. They go out with the build, so they are written **before** it i
 - `npx vitest run updates` from `client/` (the file's own test: every entry kept, sentences, no
   hashes), commit it alone (`Site: update notes for <date>`) and push. Step 1 then waits for CI
   on that commit.
+- **Usually they're already written** (the user, 2026-11-28): every push that changes something a
+  player would notice carries its notes, at the top of the push day's entry (a new one if the
+  newest is older), so a deploy needs no push of its own and no second wait for CI. So first read the newest entry against what is going out:
+  if every player-visible change has its sentence, go straight to step 1. Write, commit and push
+  only what's missing — a push made without notes, or another session's.
 
 ## 1. Something to deploy
 

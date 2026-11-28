@@ -157,6 +157,8 @@ the shard `up`.
 - `/status` gains a shard table: each shard's state and restarts, its rooms, how busy it is, its
   event-loop delay, heap and bots' decision p99.
 
+**Data the server reads from the checkout** (not in the deploy bundle, which holds the `dist/` folders): the Oracle snapshot (`engine/data/oracle/cards.jsonl`, the decklist import's `card-data.ts`) and Commander Spellbook's combo table (`engine/data/spellbook-combos.json`, the bots' `combo-table-file.ts`), both checked in and so brought by the `git pull`. Without the table the bots still play, knowing only their own decks' combos. The browser gets the table as a hashed asset in `client/dist/assets/`.
+
 ## The static client (Caddy)
 
 Caddy installed from its own apt repo (Cloudsmith's `caddy/stable`). `/etc/caddy/Caddyfile`:

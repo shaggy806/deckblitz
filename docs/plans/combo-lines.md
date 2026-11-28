@@ -1,9 +1,14 @@
 # Combo lines: the bots play a combo Commander Spellbook lists
 
-Status: **in progress** (2026-11-28). The first step has shipped: a combo whose pieces are all on
-the board is played to the win the turn it's assembled. Not built yet: the pieces' worth while
-it's being assembled, tutor targets, the opponents' combos, and a rule-732.2a shortcut (see
-"What's next").
+Status: **in progress** (2026-11-28). Shipped the same day:
+- A combo whose pieces are all on the board is played to the win the turn it's assembled.
+- A loop that can't win this turn is played when the board it leaves is far ahead.
+- A loop no one can stop, which never wins, isn't started: it would draw the game.
+- Tutors fetch the missing piece, and discards keep the pieces.
+- An opponent's assembled combo gets the removal.
+- Any deck a player imports has its combos, once a bot plays it.
+
+Not built: a rule-732.2a shortcut, and what "What's next" lists.
 
 ## Why
 
@@ -93,18 +98,74 @@ responder runs with it off.
 There are two gate scenarios (Dualcaster + Twinflame; Kiki-Jiki + Staff + Bombardment), each
 failing with `comboLines: false`, and `test/combo-lines.test.ts`.
 
+## Second step: any deck, and the pieces before the combo (2026-11-28)
+
+The user: keep going on the missing pieces, and scan the decks players import, so a bot handed
+the seat ("Let a bot play for me") plays their combos too.
+
+**Any deck.**
+- `gen:combos` also writes `engine/data/spellbook-combos.json`: every working Commander combo all
+  of whose cards the pool has, 115,662 of them, 4.4 MB (0.77 MB gzipped). It is compact: a name
+  list, and per combo its popularity, a decisive flag, and each card's index and starting zones.
+- Each host provides the table, as it does the card registry:
+  - The server's shards read it from disk the first time a bot asks (`combo-table-file.ts`),
+    from the checkout as `card-data.ts` reads the Oracle snapshot.
+  - A browser's room worker fetches it as a content-hashed asset, cached for good, the first time
+    a bot asks. Until it arrives, the bots know their own decks' combos (`combos.generated.ts`).
+- `EvalBotOptions.comboTable` hands the table to a bot. The bot takes out its own deck's combos
+  (`deckCombos`) from every card it owns, its library included: a player knows their own list.
+- No decklist leaves the site. Spellbook's API has a "find my combos" endpoint, but the export is
+  enough, and it works offline and in a solo game.
+- Checked: Kiki-Jiki with Zealous Conscripts, Pestermite or Deceiver Exarch (none in any bot deck)
+  is found through the table in 0.4–1.2 s, and v2 handed only the table wins with Kiki-Jiki and
+  Pestermite.
+
+**Decisive.** Spellbook's features say what a combo makes. A combo is **decisive** when one of
+them wins: the game won, an opponent losing it, or infinite damage, life loss, mill or hasty
+attackers. That's 27,482 of the table's combos. Infinite mana, enters or tokens alone need
+something more to finish with. Tutors, discards and the opponents' threats read only decisive
+combos.
+
+**What it adds:**
+- **A piece that starts on the battlefield may be in hand.** The search casts it if the mana is
+  there: Pestermite beside Kiki-Jiki.
+- **A line played for its board** (`ComboSearchLimits.value`). With no win, v2 searches again on
+  its own budget of 300 moves, scoring each repeat count by `evaluateState` with the turn played
+  out, and plays the best if it beats passing by 10 points.
+  - Two passes, because in one, the repeats of loops that only grow spent the budget before the
+    search reached the combo that wins: Kiki-Jiki + Thornbite Staff + Goblin Sharpshooter was
+    lost.
+  - Repeating stops at 200 permanents of ours: Krenko with Ashnod's Altar doubles the Goblins each
+    time round, four billion at 32 repeats, and combat wakes a stack into one object per token.
+  - Krenko + Thornbite Staff with Ashnod's Altar or with Skirk Prospector, without haste, now
+    makes the army.
+- **Draws refused** (`ComboSearch.drawing`). A cycle made only of passes is a loop no player has
+  a choice in. Repeated, if it never wins, the move that began it draws the game (rule 104.4b),
+  and v2 leaves that move out of its candidates for the turn. Polyraptor beside Marauding Raptor
+  is held now (a gate scenario); v2's rollout had stopped on a board of a few hundred Dinosaurs
+  before the draw came.
+- **Tutors** (`EvalBotController.comboTutor`). A search of our library answers with the one
+  piece a decisive combo of ours waits on (`oneShort`), when the search offers it and it goes
+  somewhere the combo can use it from. Without this, Demonic Tutor took Craw Wurm, the highest
+  mana value.
+- **Discards** (`keepPieces`). A discard that would throw away a piece of a decisive combo ready
+  or one short swaps it for a card in hand that isn't one.
+- **The opponents' combos** (`answerAssembled`). When an opponent has every piece of a decisive
+  combo on the battlefield, v2 first tries each of its harming or stealing spells and abilities
+  aimed at a piece. Each is played out on a copy until the stack settles, at most 8 tries a board,
+  and v2 plays the first that takes the piece off the battlefield or out of their control. Murder
+  went at Craw Wurm before; it goes at Kiki-Jiki or Pestermite now.
+
+**The probe now** (the 66 with their prerequisites): 34 wins, none lost against the first step,
+no draws, the slowest board 19 s.
+
 ## What's next
 
-- **Lines that win on a later turn.** Most of the 23 combos still missed are Krenko and Lathril
-  loops that make infinite Goblins or mana with no way to finish this turn: no haste, no outlet
-  in play. Keeping one would mean scoring its end board against not playing it (the planner's
-  `value`), not asking for a win.
-- **Pieces while the combo is assembled:** a piece is worth holding while its partners are in
-  reach, through a generalised deck bias `cardWorth`. Tutors would name the missing piece,
-  which `dig.ts` prices by mana value today.
-- **The opponents' combos:** a piece whose partners are on the table becomes a removal target.
+- **Pieces in the evaluation.** Today only a discard keeps a piece; a sacrifice, a trade in
+  combat or a counterspell's target don't know it. A piece's worth while its partners are in
+  reach would belong in the evaluation, through a generalised deck bias `cardWorth`.
+- **The opponents' combos with a piece still in hand**, and their tutors, which can't be seen.
+- **Digs that name a card** (Demonic Consultation, `dig.ts`) naming the missing piece.
 - **A rule-732.2a shortcut** ("repeat this N times"): a new player decision, for the user to
   approve first. The line above plays each repeat as real actions, which is fine for a bot (a
   few hundred actions) but slow to watch, and a human player has no button for it.
-- **Polyraptor + Marauding Raptor** is a mandatory loop, and v2 cast Polyraptor into a rule-104.4b
-  draw at 40 life each. The search should refuse a line that ends in a draw.
