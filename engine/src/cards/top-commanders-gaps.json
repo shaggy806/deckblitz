@@ -3564,7 +3564,9 @@
   "decision:choose-two-basic-land-types-on-enter",
   "target:up-to-x-times-kicked",
   "filter:has-cumulative-upkeep",
-  "amount:toughness-of-chosen-card"
+  "amount:toughness-of-chosen-card",
+  "amount:toughness-of-chosen-card",
+  "effect:grant-trigger-this-combat"
  ],
  "features": {
   "effect:add-mana-combination-of-card-colors": {
