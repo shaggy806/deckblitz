@@ -927,6 +927,7 @@ import _poolTheWallsOfBaSingSe from "../pool/the-walls-of-ba-sing-se.js";
 import _poolTheWanderingRescuer from "../pool/the-wandering-rescuer.js";
 import _poolTheorixAnnex from "../pool/theorix-annex.js";
 import _poolTheyWentThisWay from "../pool/they-went-this-way.js";
+import _poolThickSkinnedGoblin from "../pool/thick-skinned-goblin.js";
 import _poolThievingSprite from "../pool/thieving-sprite.js";
 import _poolThingInTheIce from "../pool/thing-in-the-ice.js";
 import _poolThornOfTheBlackRose from "../pool/thorn-of-the-black-rose.js";
@@ -2028,6 +2029,7 @@ const shard: CardShard = {
     _poolTheWanderingRescuer,
     _poolTheorixAnnex,
     _poolTheyWentThisWay,
+    _poolThickSkinnedGoblin,
     _poolThievingSprite,
     _poolThingInTheIce,
     _poolThornOfTheBlackRose,

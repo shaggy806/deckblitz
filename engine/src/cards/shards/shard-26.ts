@@ -917,6 +917,7 @@ import _poolTamiyoFieldResearcher from "../pool/tamiyo-field-researcher.js";
 import _poolTamiyoMeetsTheStoryCircle from "../pool/tamiyo-meets-the-story-circle.js";
 import _poolTangleKelp from "../pool/tangle-kelp.js";
 import _poolTashaYarOutOfTime from "../pool/tasha-yar-out-of-time.js";
+import _poolTasteOfParadise from "../pool/taste-of-paradise.js";
 import _poolTatsunariToadRider from "../pool/tatsunari-toad-rider.js";
 import _poolTawnossTinkering from "../pool/tawnoss-tinkering.js";
 import _poolTeapotSlinger from "../pool/teapot-slinger.js";
@@ -2019,6 +2020,7 @@ const shard: CardShard = {
     _poolTamiyoMeetsTheStoryCircle,
     _poolTangleKelp,
     _poolTashaYarOutOfTime,
+    _poolTasteOfParadise,
     _poolTatsunariToadRider,
     _poolTawnossTinkering,
     _poolTeapotSlinger,

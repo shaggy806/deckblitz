@@ -688,6 +688,7 @@ import _poolReaveSoul from "../pool/reave-soul.js";
 import _poolRecklessVelocitaur from "../pool/reckless-velocitaur.js";
 import _poolRedHerring from "../pool/red-herring.js";
 import _poolRedeem from "../pool/redeem.js";
+import _poolReflectingMirror from "../pool/reflecting-mirror.js";
 import _poolRefuse from "../pool/refuse.js";
 import _poolRejoinTheFight from "../pool/rejoin-the-fight.js";
 import _poolRelentlessDrednok from "../pool/relentless-drednok.js";
@@ -1727,6 +1728,7 @@ const shard: CardShard = {
     _poolRecklessVelocitaur,
     _poolRedHerring,
     _poolRedeem,
+    _poolReflectingMirror,
     _poolRefuse,
     _poolRejoinTheFight,
     _poolRelentlessDrednok,

@@ -22759,6 +22759,7 @@ import _poolReefWorm from "./pool/reef-worm.js";
 import _poolReenactTheCrime from "./pool/reenact-the-crime.js";
 import _poolRefereeSquad from "./pool/referee-squad.js";
 import _poolReflectDamage from "./pool/reflect-damage.js";
+import _poolReflectingMirror from "./pool/reflecting-mirror.js";
 import _poolReflectingPool from "./pool/reflecting-pool.js";
 import _poolReflectionOfKikiJiki from "./pool/reflection-of-kiki-jiki.js";
 import _poolReflectionsOfLittjara from "./pool/reflections-of-littjara.js";
@@ -28610,6 +28611,7 @@ import _poolTasseledDromedary from "./pool/tasseled-dromedary.js";
 import _poolTasteForMayhem from "./pool/taste-for-mayhem.js";
 import _poolTasteOfBlood from "./pool/taste-of-blood.js";
 import _poolTasteOfDeath from "./pool/taste-of-death.js";
+import _poolTasteOfParadise from "./pool/taste-of-paradise.js";
 import _poolTasterOfWares from "./pool/taster-of-wares.js";
 import _poolTataruTaru from "./pool/tataru-taru.js";
 import _poolTatoFarmer from "./pool/tato-farmer.js";
@@ -29472,6 +29474,7 @@ import _poolTherosCharm from "./pool/theros-charm.js";
 import _poolThespiansStage from "./pool/thespians-stage.js";
 import _poolTheyCameFromThePipes from "./pool/they-came-from-the-pipes.js";
 import _poolTheyWentThisWay from "./pool/they-went-this-way.js";
+import _poolThickSkinnedGoblin from "./pool/thick-skinned-goblin.js";
 import _poolThickestInTheThicket from "./pool/thickest-in-the-thicket.js";
 import _poolThicketBasilisk from "./pool/thicket-basilisk.js";
 import _poolThicketCrasher from "./pool/thicket-crasher.js";
@@ -57240,6 +57243,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolReenactTheCrime,
   _poolRefereeSquad,
   _poolReflectDamage,
+  _poolReflectingMirror,
   _poolReflectingPool,
   _poolReflectionOfKikiJiki,
   _poolReflectionsOfLittjara,
@@ -63091,6 +63095,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolTasteForMayhem,
   _poolTasteOfBlood,
   _poolTasteOfDeath,
+  _poolTasteOfParadise,
   _poolTasterOfWares,
   _poolTataruTaru,
   _poolTatoFarmer,
@@ -63953,6 +63958,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolThespiansStage,
   _poolTheyCameFromThePipes,
   _poolTheyWentThisWay,
+  _poolThickSkinnedGoblin,
   _poolThickestInTheThicket,
   _poolThicketBasilisk,
   _poolThicketCrasher,
@@ -91734,6 +91740,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/reenact-the-crime": _poolReenactTheCrime,
   "pool/referee-squad": _poolRefereeSquad,
   "pool/reflect-damage": _poolReflectDamage,
+  "pool/reflecting-mirror": _poolReflectingMirror,
   "pool/reflecting-pool": _poolReflectingPool,
   "pool/reflection-of-kiki-jiki": _poolReflectionOfKikiJiki,
   "pool/reflections-of-littjara": _poolReflectionsOfLittjara,
@@ -97585,6 +97592,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/taste-for-mayhem": _poolTasteForMayhem,
   "pool/taste-of-blood": _poolTasteOfBlood,
   "pool/taste-of-death": _poolTasteOfDeath,
+  "pool/taste-of-paradise": _poolTasteOfParadise,
   "pool/taster-of-wares": _poolTasterOfWares,
   "pool/tataru-taru": _poolTataruTaru,
   "pool/tato-farmer": _poolTatoFarmer,
@@ -98447,6 +98455,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/thespians-stage": _poolThespiansStage,
   "pool/they-came-from-the-pipes": _poolTheyCameFromThePipes,
   "pool/they-went-this-way": _poolTheyWentThisWay,
+  "pool/thick-skinned-goblin": _poolThickSkinnedGoblin,
   "pool/thickest-in-the-thicket": _poolThickestInTheThicket,
   "pool/thicket-basilisk": _poolThicketBasilisk,
   "pool/thicket-crasher": _poolThicketCrasher,
