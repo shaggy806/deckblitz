@@ -1053,6 +1053,19 @@ interface EnterKeptOut {
   readonly to: "exile" | "library";
 }
 
+/** A `would-be-destroyed` replacement that would apply to a permanent about
+ * to be destroyed (`Game.destroyReplacementsOn`): a static's, or a resolved
+ * one's (`record`). */
+interface DestroyReplacing {
+  readonly key: string;
+  readonly name: string;
+  readonly text: string;
+  readonly source: ObjectId;
+  readonly controller: PlayerId;
+  readonly effect: EffectSpec;
+  readonly record?: ActiveReplacement;
+}
+
 /** A `would-draw` replacement that makes the draw an effect: whose, and the
  * resolved record it came from, if one did. */
 interface DrawEffectReplacement {
@@ -63376,11 +63389,12 @@ controlledBy,
   }
 
   /** Every `would-be-destroyed` static that would replace `id` being
-   * destroyed now (Dr. McCoy, Surly Surgeon), one per permanent and ability. */
-  private destroyReplacementsOn(
-    id: ObjectId,
-  ): { key: string; name: string; text: string; source: ObjectId; ability: StaticAbility }[] {
-    const out: { key: string; name: string; text: string; source: ObjectId; ability: StaticAbility }[] = [];
+   * destroyed now (Dr. McCoy, Surly Surgeon), one per permanent and ability;
+   * then every resolved one (a `replacement-effect`) about `id` in this stint
+   * — Pyramids' "the next time target land would be destroyed this turn,
+   * remove all damage marked on it instead" (rule 614.1a). */
+  private destroyReplacementsOn(id: ObjectId): DestroyReplacing[] {
+    const out: DestroyReplacing[] = [];
     for (const sourceId of this.state.zones.shared.battlefield) {
       const source = this.state.objects[sourceId];
       if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
@@ -63390,7 +63404,36 @@ controlledBy,
         const r = ability.replacement;
         if (r?.event !== "would-be-destroyed" || !this.staticActive(source, ability)) return;
         if (!matchesFilter(this.state, this.registry, id, r.filter, { you: source.controller, source: sourceId })) return;
-        out.push({ key: `replace:${sourceId}:${index}`, name: source.cardName, text: ability.text ?? "instead", source: sourceId, ability });
+        out.push({
+          key: `replace:${sourceId}:${index}`,
+          name: source.cardName,
+          text: ability.text ?? "instead",
+          source: sourceId,
+          controller: source.controller,
+          effect: r.instead.effect,
+        });
+      });
+    }
+    const object = this.state.objects[id];
+    for (const record of this.state.activeReplacements) {
+      const r = record.replacement;
+      if (r.event !== "would-be-destroyed" || object === undefined) continue;
+      // One about an object covers it only in the stint it was made for
+      // (rule 400.7).
+      if (record.target !== undefined) {
+        if (record.target.kind !== "object" || record.target.object !== id) continue;
+        if (record.zoneChangeCount !== undefined && record.zoneChangeCount !== (object.zoneChangeCount ?? 0)) continue;
+      }
+      if (!matchesFilter(this.state, this.registry, id, r.filter, { you: record.owner, source: record.source })) continue;
+      const maker = this.state.objects[record.source];
+      out.push({
+        key: `replace:record:${record.source}:${record.madeIn ?? 0}`,
+        name: maker === undefined ? "A replacement" : printedCardName(maker),
+        text: r.instead.effect.kind === "heal" ? "remove all damage marked on it instead" : "instead",
+        source: record.source,
+        controller: record.owner,
+        effect: r.instead.effect,
+        record,
       });
     }
     return out;
@@ -63403,12 +63446,19 @@ controlledBy,
     if (chosen !== undefined && !chosen.startsWith("replace:")) return false;
     const all = this.destroyReplacementsOn(id);
     const replacing = chosen === undefined ? all[0] : all.find((r) => r.key === chosen);
-    if (replacing === undefined || replacing.ability.replacement?.event !== "would-be-destroyed") return false;
-    const source = this.state.objects[replacing.source];
-    applyEffectSpec(
-      replacing.ability.replacement.instead.effect,
-      this.makeResolutionContext(replacing.source, source.controller, [{ kind: "object", object: id }], 0),
-    );
+    if (replacing === undefined) return false;
+    const record = replacing.record;
+    if (record !== undefined) {
+      // A resolved one: its own targets (rule 115.1b), and a "next time" is
+      // spent as it applies (rule 614.1a).
+      if (record.next === true) this.state.activeReplacements = this.state.activeReplacements.filter((r) => r !== record);
+      this.runReplacedBy(replacing.effect, replacing.source, replacing.controller, { object: id, record, key: replacing.key });
+    } else {
+      applyEffectSpec(
+        replacing.effect,
+        this.makeResolutionContext(replacing.source, replacing.controller, [{ kind: "object", object: id }], 0),
+      );
+    }
     invalidateComputedCache();
     this.emit({ type: "permanent-destroy-prevented", object: id, reason: "replaced" });
     return true;
