@@ -247,6 +247,7 @@ function faceSource(face, ctx) {
     opponentChoosesTargets: parsed.opponentChoosesTargets,
     toxic: parsed.toxic,
     devour: parsed.devour,
+    sacrificeOnEnter: parsed.sacrificeOnEnter,
     tribute: parsed.tribute,
     compleated: parsed.compleated,
     readAhead: parsed.readAhead,

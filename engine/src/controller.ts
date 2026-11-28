@@ -1143,10 +1143,17 @@ function ownPermanentsFirst(
  * weigh the counters against what's given up.
  */
 function devourPicks(view: ControllerView, eligible: readonly ObjectId[], max: number): readonly ObjectId[] {
-  return eligible
-    .filter((id) => view.state.objects[id]?.isToken === true)
-    .flatMap((id) => Array<ObjectId>(view.state.objects[id]?.stackCount ?? 1).fill(id))
-    .slice(0, max);
+  const units = (ids: readonly ObjectId[]) => ids.flatMap((id) => Array<ObjectId>(view.state.objects[id]?.stackCount ?? 1).fill(id));
+  const tokens = units(eligible.filter((id) => view.state.objects[id]?.isToken === true)).slice(0, max);
+  const awaiting = view.state.awaiting;
+  // A sacrifice that is all its P/T (Wood Elemental, Dracoplasm): with no
+  // tokens to give, half of what it could take (rounded up), not nothing —
+  // nothing is a 0/0.
+  if (tokens.length === 0 && awaiting?.kind === "choose-permanents" && awaiting.notDevour === true) {
+    const all = units(eligible);
+    return all.slice(0, Math.min(max, Math.ceil(all.length / 2)));
+  }
+  return tokens;
 }
 
 /**

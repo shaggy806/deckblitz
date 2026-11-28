@@ -770,6 +770,12 @@ export type CountSpec =
    * has none — Shapeshifter's "the last chosen number". Only a
    * `setBasePtFromCount` knows which permanent that is. */
   | "chosen-number"
+  /** How many permanents this one sacrificed as it entered
+   * (`CardDefinition.sacrificeOnEnter`, `GameObject.enteredDevoured`), 0 off
+   * the battlefield — Wood Elemental's "equal to the number of Forests
+   * sacrificed as it entered". Only a `setBasePtFromCount` knows which
+   * permanent that is. */
+  | "sacrificed-as-entered"
   /** How many counters of a kind are on this permanent — "power and toughness
    * are each equal to the number of lore counters on it" (Myth Realized, a
    * granted one). Only a `setBasePtFromCount` knows which permanent that is. */
@@ -5218,6 +5224,12 @@ export interface AttractionPrinting {
  * devoured (Thromok the Insatiable). */
 export type DevourMultiplier = number | "devoured";
 
+/** `CardDefinition.sacrificeOnEnter`: what may be sacrificed as it enters,
+ * read from its controller's side. */
+export interface SacrificeOnEnter {
+  readonly filter: CardFilter;
+}
+
 /** The +1/+1 counters a devour ability gives for `devoured` permanents
  * sacrificed (rule 702.82a). */
 export function devourCounters(multiplier: DevourMultiplier, devoured: number): number {
@@ -6195,6 +6207,15 @@ export interface CardDefinition {
    * battlefield. `null` for none.
    */
   readonly devour: { readonly multiplier: DevourMultiplier; readonly filter: CardFilter } | null;
+  /**
+   * "As this creature enters, sacrifice any number of untapped Forests"
+   * (Wood Elemental) — not devour, but asked and sacrificed as devour is
+   * (rule 614.12: before it's on the battlefield, however it enters; any
+   * number is none too). What it sacrificed is kept as `enteredDevoured`,
+   * read by the `"sacrificed-as-entered"` count of a `setBasePtFromCount`
+   * CDA. Absent for none (a rare field).
+   */
+  readonly sacrificeOnEnter?: SacrificeOnEnter;
   /**
    * Amplify N (rule 702.38a): "As this object enters, reveal any number of
    * cards from your hand that share a creature type with it. This permanent
@@ -7202,6 +7223,7 @@ const PRINTED_ABILITY: {
   exchangeTextOnEnter: (def) => def.exchangeTextOnEnter !== null,
   shufflesIntoLibraryInstead: (def) => def.shufflesIntoLibraryInstead,
   devour: (def) => def.devour !== null,
+  sacrificeOnEnter: (def) => def.sacrificeOnEnter !== undefined,
   amplify: (def) => def.amplify !== null,
   tribute: (def) => def.tribute !== null,
   chooseCreatureTypeOnEnter: (def) => def.chooseCreatureTypeOnEnter,
@@ -7541,6 +7563,7 @@ interface CardDraft {
   exchangeTextOnEnter?: CardFilter;
   shufflesIntoLibraryInstead?: boolean;
   devour?: { readonly multiplier: DevourMultiplier; readonly filter: CardFilter };
+  sacrificeOnEnter?: SacrificeOnEnter;
   amplify?: number;
   tribute?: number;
   chooseCreatureTypeOnEnter?: boolean;
@@ -7986,6 +8009,7 @@ export function defineCard(draft: CardDraft): CardDefinition {
 function rareCardFields(draft: CardDraft) {
   return {
     replicate: draft.replicate ?? null,
+    ...(draft.sacrificeOnEnter !== undefined ? { sacrificeOnEnter: draft.sacrificeOnEnter } : {}),
     ...(draft.tokenName !== undefined ? { tokenName: draft.tokenName } : {}),
     ...(draft.alsoSubtypes !== undefined ? { alsoSubtypes: draft.alsoSubtypes } : {}),
     ...(draft.flashIf !== undefined ? { flashIf: draft.flashIf } : {}),

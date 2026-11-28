@@ -6692,6 +6692,19 @@ describe("templates for features built since the parser began (2026-10-11)", () 
     expect(thromok.complete).toBe(true);
   });
 
+  it("'as this creature enters, sacrifice any number of untapped Forests' and the P/T it gives (Wood Elemental)", () => {
+    const wood = face(
+      "As this creature enters, sacrifice any number of untapped Forests.\nWood Elemental's power and toughness are each equal to the number of Forests sacrificed as it entered.",
+      "Creature — Elemental",
+      { name: "Wood Elemental", power: "*", toughness: "*" },
+    );
+    expect(wood.sacrificeOnEnter).toEqual({ filter: { type: "land", subtype: "Forest", tapped: false } });
+    expect(wood.static).toEqual([
+      expect.objectContaining({ setBasePtFromCount: { countOf: "sacrificed-as-entered", plusPower: 0, plusToughness: 0 } }),
+    ]);
+    expect(wood.complete).toBe(true);
+  });
+
   it("'create a 0/0 … token. Put X +1/+1 counters on it, where X is …' is thenCounters (Gimbal, Leyline Invocation)", () => {
     const gimbal = face(
       "At the beginning of your end step, create a 0/0 red Gremlin artifact creature token. Put X +1/+1 counters on it, where X is the number of differently named artifact tokens you control.",

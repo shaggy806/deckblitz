@@ -18597,7 +18597,7 @@ export class Game {
     | { readonly kind: "may-tapped"; readonly text: string }
     | { readonly kind: "tribute"; readonly amount: number }
     | { readonly kind: "exchange-text"; readonly filter: CardFilter }
-    | { readonly kind: "devour"; readonly filter: CardFilter }
+    | { readonly kind: "devour"; readonly filter: CardFilter; readonly notDevour?: true }
     | { readonly kind: "amplify"; readonly as: CardDefinition }
     | { readonly kind: "protector"; readonly siege: boolean }
     | { readonly kind: "name"; readonly spec: CardNameOnEnter; readonly second?: true }
@@ -18807,6 +18807,11 @@ export class Game {
     // creatures" — printed, or a copy's.
     if (answered?.devoured === undefined && becoming.devour !== null) {
       return { kind: "devour", filter: becoming.devour.filter };
+    }
+    // "As this creature enters, sacrifice any number of untapped Forests"
+    // (Wood Elemental): asked and sacrificed as devour is, not devour.
+    if (answered?.devoured === undefined && becoming.sacrificeOnEnter !== undefined) {
+      return { kind: "devour", filter: becoming.sacrificeOnEnter.filter, notDevour: true };
     }
     // Amplify (rule 702.38a): "as this enters, reveal any number of cards
     // from your hand that share a creature type with it" — printed, or a
@@ -19750,11 +19755,15 @@ export class Game {
             eligible,
             min: 0,
             max: available,
-            prompt: `Devour: sacrifice any number of them as ${nameOf(object)} enters`,
+            prompt:
+              next.notDevour === true
+                ? `Sacrifice any number of them as ${nameOf(object)} enters`
+                : `Devour: sacrifice any number of them as ${nameOf(object)} enters`,
             then: { kind: "sequence", effects: [] },
             source: id,
             x: 0,
             devour: true,
+            ...(next.notDevour === true ? { notDevour: true as const } : {}),
           };
           return true;
         }
@@ -56188,7 +56197,7 @@ controlledBy,
     };
     if (
       total > 0 &&
-      (def.devour !== null || (followUp !== undefined && attachTo === undefined && this.createdTokenHasRiot(entering)))
+      (def.devour !== null || def.sacrificeOnEnter !== undefined || (followUp !== undefined && attachTo === undefined && this.createdTokenHasRiot(entering)))
     ) {
       this.carryOutTokenCopies([
         followUp === undefined

@@ -648,6 +648,12 @@ function keywordPart(part, faceName, typeLine = "", tokenFor = undefined) {
       quality === "land" ? { type: "land" } : quality === "food" ? { type: "artifact", subtype: "Food" } : { type: "creature" };
     return { card: { devour: { multiplier: Number(m[2]), filter } } };
   }
+  // Not devour, but asked as it is (Wood Elemental): "As this creature
+  // enters, sacrifice any number of untapped Forests."
+  if ((m = /^as (?:~|this creature) enters, sacrifice any number of (untapped )?forests\.$/i.exec(p))) {
+    const filter = { type: "land", subtype: "Forest", ...(m[1] !== undefined ? { tapped: false } : {}) };
+    return { card: { sacrificeOnEnter: { filter } } };
+  }
   // Landcycling and typecycling: cycling that searches (Ash Barrens, Eagles of the North).
   if ((m = new RegExp(`^basic landcycling ${COST}$`, "i").exec(p))) {
     return { card: { cycling: { cost: m[1], search: { supertype: "basic", type: "land" } } } };
@@ -27809,6 +27815,12 @@ function parseStatic(line, text) {
           : { amongPlayers: "greatest", of: { turnStat: "cards-drawn", who: "each" }, who: "each-opponent", includingLeft: true };
       return { affects: { scope: "self" }, replacement: { event: "enters-battlefield", counters: { kind: w[1], amount } }, text };
     }
+  }
+  // What a `sacrificeOnEnter` took (Wood Elemental's "~'s power and
+  // toughness are each equal to the number of Forests sacrificed as it
+  // entered").
+  if (/^~'s power and toughness are each equal to the number of [a-z]+ sacrificed as it entered\.$/i.test(line)) {
+    return { affects: { scope: "self" }, setBasePtFromCount: { countOf: "sacrificed-as-entered", plusPower: 0, plusToughness: 0 }, text };
   }
   if (line === "~'s power and toughness are each equal to the number of cards in the hand of the opponent with the most cards in hand.") {
     return {

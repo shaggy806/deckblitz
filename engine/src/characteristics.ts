@@ -5365,6 +5365,9 @@ function basePtCount(
 ): number {
   const of = from.countOf;
   if (of === "chosen-number") return chosenNumberOf(object);
+  // What it sacrificed as it entered, this stint (Wood Elemental): a stack of
+  // tokens sacrificed counts as each token, one snapshot apiece.
+  if (of === "sacrificed-as-entered") return object.zone === "battlefield" ? (object.enteredDevoured?.length ?? 0) : 0;
   if (of === "greatest-noted-mana-value") {
     const noted = object.notedManaValue;
     return object.zone === "battlefield" && noted !== undefined && noted.turn === state.turn.number ? noted.greatest : 0;
@@ -5586,6 +5589,7 @@ export function countValue(
     case "cards-in-all-graveyards":
       return allGraveyards().length;
     case "chosen-number":
+    case "sacrificed-as-entered":
       // Which permanent's is only known to a `setBasePtFromCount`.
       return 0;
     case "cards-in-your-hand":

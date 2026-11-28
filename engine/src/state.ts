@@ -5315,6 +5315,10 @@ export type AwaitingDecision =
        * to enter, and what's picked is sacrificed now, before it enters with
        * the counters. `then` is unused. */
       readonly devour?: true;
+      /** With `devour`: not devour but a `CardDefinition.sacrificeOnEnter`
+       * (Wood Elemental), answered the same way — what's sacrificed is all
+       * it gets, so a bot gives some. */
+      readonly notDevour?: true;
       /** Set when the choice is which permanents an entering permanent's
        * `EnterInstead` sacrifices: `source` is the permanent about to enter,
        * and what's picked is sacrificed now, as one event, before it enters.
