@@ -12,6 +12,8 @@ built.
 Each waits on a decision only the user can make. Once one is answered, move the work it
 decides into its section below.
 
+- **Should "pay {1} any time you could cast an instant" be a special action with its own button?** (2026-11-28, B344) Guardian Angel is built and tested on its agent's branch (`worktree-agent-a497e4844c77ea891`, commit `1c761cbb4`; the same commit as a patch in `engine/.cache/held/`) and kept off `main`: a `pay-any-time` effect makes a special action (rule 116.2c) the player takes from a "<card>: pay {1}" button on their own panel, with no stack, and both bots can take it (no rule yet for when). It's a new kind of player action with its own UI, so it's the user's call, like Circling Vultures' discard. Saying yes also settles the shape for the "ignore this effect" cards (Damping Engine, Volrath's Curse, Lost in Thought), which wait on the same kind of action. To land it: pick the commit (its hunks in `effects.ts` and `game.ts` sit beside `echoCostMayBeZero`), `gen:cards`, verify, and check the button live.
+
 - **Does "dies" reach a noncreature, nonplaneswalker permanent?** Rule 700.4 says any permanent "is put into a graveyard from the battlefield"; the Glossary says "a creature or planeswalker", and so does Oracle's practice (Boggart Mischief says "Goblin creature"). The engine follows the Glossary (`dies-creature-only.test.ts`). The BACKLOG line **"A Zombie … dies" is read as a Zombie creature** waits on this: keep it, or close it.
 
 ## Commander gap (the current priority)
@@ -53,9 +55,18 @@ section keeps only what to do next.
   five lanes (`docs/card-blockers.md`, batch 342), and laned 34 more keys to rank 23,200. **B343
   (2026-11-26/27, `author-top-cards overnight 11 pm`, run on to 9 am or 97% of the weekly plan at the user's
   word)** took 201 cards from Spy Kit (21761) to Recursive Recruitment (27343) by 43 lane agents, then the lead's own to Whirling Dervish (29569), the agents in five
-  lanes five at once, and laned 144 more keys to rank 27,388 (`docs/card-blockers.md`, batch 343). **Next by
-  rank** (`rank-goal.mjs --rank 40000 --keys`; laned to 27,388, lane the rest as they come up): the keys past
-  27,388, and the lanes' leftovers below. Left small: **Primitive Justice** (21585, a multikicker with a second
+  lanes five at once, and laned 144 more keys to rank 27,388 (`docs/card-blockers.md`, batch 343). **B344
+  (2026-11-28, `author-top-cards overnight` after the Slicer bot fixes, with Opus 5.5 agents)** took 108 cards
+  from Phyrexian Splicer (22975) to Hint of Insanity (32273), 29 lane agents in all six lanes, after laning 118
+  keys to rank 32,700 (`docs/card-blockers.md`, batch 344); the casting-zones and decisions lanes have no
+  laned key left. **Next by rank** (`rank-goal.mjs --rank 40000 --keys`; laned to 32,700, where the triaged
+  cards end too, so past it the work is `cards:needs -- --next 60`): the lanes' last keys — **Grim Reminder**
+  (31303) and **Quarum Trench Gnomes** (31505) first, each with a plan in its lane's notes
+  (`engine/.cache/lanes/`), then Rumbling Aftershocks, Fire and Brimstone, Veiled Crocodile (triggers-journal),
+  Dralnu's Pet (costs-mana), Ghostly Flame, Silhouette (replacements-copies), Superior Numbers, Rapid Fire and
+  Stabilizer (combat-targeting) — and the lanes' leftovers below. B344's majors for the user: **Guardian
+  Angel** (30914, built and held: "Questions for the user") and **Drought** (28369, a sacrifice inside a mana
+  payment, the window Rhystic Cave waits on). Left small: **Primitive Justice** (21585, a multikicker with a second
   cost counted apart) and the **Flagbearers** (Standard Bearer 23175, Coalition Flag, Coalition Honor Guard: the
   target offer needs a "must include one of" field the client and both bots obey). New majors for the user:
   **Volrath's Shapeshifter** (23484, a non-copiable whole-text change in layer 3), **Yixlid Jailer** (26058,
@@ -154,7 +165,7 @@ there and move this line to `COMPLETED.md`.
 - **A targeting restriction can't last a turn, or require a target**: `hexproofFrom`'s qualifiers are statics only; Display of Dominance's "… this turn" over permanents you control, Lurker's "unless it attacked or blocked this turn" and the Flagbearers' "must choose at least one Flagbearer" (601.2c) need more (`docs/engine-gaps.md`). (2026-11-09: only the Flagbearers' "at least one if able" over a whole target set is left, and it needs a client change; 2026-11-26, B343: the engine check fits in `whyTargetsInvalid`, the offer needs a "must include one of" field the client and both bots obey.)
 - **`spell-would-destroy` reads a spell's plain instructions only** (Equinox, B343): a spell with its own resolver, spliced or fused, or a destroy behind a condition, reads as destroying nothing (`docs/engine-gaps.md`).
 - **Small edges B343 left** (2026-11-27, `docs/engine-gaps.md`): `enters-battlefield.putBy` names an effect's controller when another player does the putting (Show and Tell with Nature's Wrath); General Jarkeld's swap doesn't carry band mates' blocks (702.22h); Chorus of the Conclave's counters still apply if Chorus left before the creature resolved.
-- **Small edges B344 left** (2026-11-28, `docs/engine-gaps.md`, eleven, none seen in play): an opponent-chosen mode with no legal required target is still offered (700.2a, Fatal Lore); the `enter` prohibition ignores a copy's modifiers and leaves a kept-out token in no zone until the next check (Worms of the Earth); a sacrifice that waits on an optional replacement isn't stamped `sacrificed` (Urza's Miter); an `unless` with mana beside another option charges the mana for either; a text change rewrites Escaped Shapeshifter's per-colour statics (612.2); and six smaller ones.
+- **Small edges B344 left** (2026-11-28, `docs/engine-gaps.md`, fourteen, none seen in play): an opponent-chosen mode with no legal required target is still offered (700.2a, Fatal Lore); the `enter` prohibition ignores a copy's modifiers and leaves a kept-out token in no zone until the next check (Worms of the Earth); a sacrifice that waits on an optional replacement isn't stamped `sacrificed` (Urza's Miter); an `unless` with mana beside another option charges the mana for either; a text change rewrites Escaped Shapeshifter's per-colour statics (612.2); and nine smaller ones.
 - **A merged or melded permanent's cards go into a library or graveyard in an order nobody chose**: rule 730.3a and the meld ruling let the owner order them; and only a blink and the exile links find every card it became as "that card" (730.3c, `leftWith`, built 2026-10-31 with meld).
 - **Simultaneous as-enters removals of every counter**: two Thieves of Blood at once — the player should choose which gets them (`docs/engine-gaps.md`).
 - **Face-down leftovers: Illusionary Mask** — cast face down for X; the others the line named (Ixidron, Vesuvan Shapeshifter, Ugin, the Ineffable, Gustha's Scepter, Kozilek, the Broken Reality, Thieving Amalgam, Death in Heaven) are in the pool (`docs/engine-gaps.md`).

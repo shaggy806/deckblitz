@@ -157,6 +157,12 @@ per gap under the same bold title; when a gap closes, delete it here and move it
   characteristic-defining ability in every zone (604.3a's fifth condition says it isn't one).
   (11) `turnFaceUpByEffect` in the middle of a resolution has nowhere to resume from when the
   permanent asks something as it turns face up (Aquamorph Entity turned up by an effect).
+  (12) `enteredDevoured` now also holds what a `sacrificeOnEnter` sacrifice took (Wood Elemental,
+  Dracoplasm), so the `self-devoured` condition would read true for them; neither reads it.
+  (13) `CardFilter.dealtDamageToSourceThisTurn` (Giant Albatross, Brine Hag) skips a token stack,
+  whose damage record is keyed on the stack's id. (14) Autumn Willow's "as though it didn't have
+  shroud" for one player isn't in `PlayerView.lastingEffects`, so nothing on the board says who
+  may target it.
 - **A merged or melded permanent's cards go into a library or graveyard in an order nobody chose.**
   Rules 730.3a and the meld ruling ("if the cards are put on the top or bottom of your library,
   you choose their relative order") let the owner arrange the cards a merged or melded permanent
