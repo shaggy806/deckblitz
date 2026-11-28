@@ -33,6 +33,7 @@
     "gen:edhrec-rank": "node scripts/gen-edhrec-rank.mjs",
     "gen:salt-score": "node scripts/gen-salt-score.mjs",
     "gen:release-dates": "node scripts/gen-release-dates.mjs",
+    "gen:original-sets": "node scripts/gen-original-sets.mjs",
     "gen:missing-cards": "node scripts/gen-missing-cards.mjs",
     "gen:flavor-names": "node scripts/gen-flavor-names.mjs",
     "gen:creature-types": "node scripts/gen-creature-types.mjs",

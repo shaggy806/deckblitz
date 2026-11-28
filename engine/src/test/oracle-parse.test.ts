@@ -27506,3 +27506,31 @@ describe("Mutagen Connoisseur (2026-11-28)", () => {
     expect(akiri.static[0].grantPtPerCount).toEqual({ filter: { type: "artifact", controlledBy: "you" }, pt: [1, 0] });
   });
 });
+
+describe("combat-targeting lane (2026-11-28)", () => {
+  const face = (name: string, type_line: string, oracle_text: string) =>
+    parseFace({ name, type_line, mana_cost: "{2}", oracle_text });
+
+  it("a name originally printed in a set (Apocalypse Chime, Golgothian Sylex)", () => {
+    const chime = face(
+      "Apocalypse Chime",
+      "Artifact",
+      "{2}, {T}, Sacrifice this artifact: Destroy all nontoken permanents with a name originally printed in the Homelands expansion. They can't be regenerated.",
+    );
+    expect(chime.activated[0].effect).toEqual({
+      kind: "destroy-all",
+      filter: { token: false, nameOriginallyPrintedIn: "hml" },
+      cantBeRegenerated: true,
+    });
+    const sylex = face(
+      "Golgothian Sylex",
+      "Artifact",
+      "{1}, {T}: Each nontoken permanent with a name originally printed in the Antiquities expansion is sacrificed by its controller.",
+    );
+    expect(sylex.activated[0].effect).toEqual({
+      kind: "sacrifice-all",
+      who: "each-player",
+      filter: { token: false, nameOriginallyPrintedIn: "atq" },
+    });
+  });
+});

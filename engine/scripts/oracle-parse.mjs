@@ -71,7 +71,15 @@ import {
   vanishing,
   CREATURE_TYPES,
   NONBASIC_LAND_TYPES,
+  ORIGINAL_SET_NAMES,
 } from "../dist/cards/helpers.js";
+
+/** The set code `cards/original-set.ts` keeps for a set named in rules text
+ * ("the Homelands expansion"), or `undefined` for one it has no table of. */
+function originalSetCode(name) {
+  const found = Object.entries(ORIGINAL_SET_NAMES).find(([, full]) => full.toLowerCase() === name.toLowerCase());
+  return found?.[0];
+}
 
 // ------------------------------------------------------------------ text
 
@@ -6881,6 +6889,22 @@ export function parseSentence(sentence, ctx) {
   if ((m = re(`destroy all (${BLOCK_RELATION})`).exec(s))) {
     const filter = blockRelationFilterOf(m[1]);
     return filter === undefined ? null : { kind: "destroy-all", filter };
+  }
+  // "Destroy all nontoken permanents with a name originally printed in the
+  // Homelands expansion" (Apocalypse Chime), "each nontoken permanent with a
+  // name originally printed in the Antiquities expansion is sacrificed by its
+  // controller" (Golgothian Sylex) — `nameOriginallyPrintedIn`.
+  if ((m = /^destroy all nontoken permanents with a name originally printed in the ([a-z ]+) expansion\.$/i.exec(s))) {
+    const set = originalSetCode(m[1]);
+    return set === undefined ? null : { kind: "destroy-all", filter: { token: false, nameOriginallyPrintedIn: set } };
+  }
+  if (
+    (m = /^each nontoken permanent with a name originally printed in the ([a-z ]+) expansion is sacrificed by its controller\.$/i.exec(s))
+  ) {
+    const set = originalSetCode(m[1]);
+    return set === undefined
+      ? null
+      : { kind: "sacrifice-all", who: "each-player", filter: { token: false, nameOriginallyPrintedIn: set } };
   }
   // "Destroy all creatures that dealt damage to you this turn" (Retaliate),
   // "Return each creature that dealt damage this turn to its owner's hand"

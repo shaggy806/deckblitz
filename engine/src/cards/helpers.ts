@@ -26,6 +26,9 @@ export { ODD_OR_EVEN } from "../filter.js";
  * (`scripts/oracle-parse.mjs`) reads a "with Vampire" or "can't be Wall" by. */
 export { CREATURE_TYPES } from "../creature-types.js";
 export { NONBASIC_LAND_TYPES } from "../subtypes.js";
+/** The sets `CardFilter.nameOriginallyPrintedIn` names, by the name rules
+ * text gives each — what the scaffolder reads "the Homelands expansion" by. */
+export { ORIGINAL_SET_NAMES } from "./original-set.js";
 
 /**
  * "Search your graveyard, hand, **and/or** library for …" (Boonweaver Giant,

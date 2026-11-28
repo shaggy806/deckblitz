@@ -54,6 +54,8 @@ import type { AttachmentRecord, CastSpellRecord, GameObject, GameState, LastKnow
 import { CREATURE_TYPES } from "./creature-types.js";
 import { EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, hasSubtype, isBasicLandType, isCreatureType, isLandType, isTypeMarker } from "./subtypes.js";
 import { lastKnownNames, namesOf } from "./card-names.js";
+import { originallyPrintedIn } from "./cards/original-set.js";
+import type { OriginalSet } from "./cards/original-set.js";
 import type { TargetRef, TargetSpec } from "./target.js";
 import { thisWayEntries, votesThisWay } from "./this-way.js";
 import { isObjectSetRef, staticSetMembers, type ObjectSetRef } from "./object-sets.js";
@@ -874,6 +876,16 @@ export interface CardFilter {
    * as that card" is `sameNameWith: { thisWay: "exiled" }`: one search for
    * every such name, rule 701.23h.) */
   readonly sameNameAsAny?: readonly string[];
+  /**
+   * Has a name originally printed in this set — Apocalypse Chime's "nontoken
+   * permanents with a name originally printed in the Homelands expansion":
+   * a card's first printing, whatever printing represents it (the City in a
+   * Bottle ruling), read off `cards/original-set.ts`. By the name it has now
+   * (a Clone copying one has it, rule 707.2); a nameless object (face down,
+   * rule 708.2a) has none. Tokens aren't excluded here: the cards say
+   * "nontoken" (`token: false`).
+   */
+  readonly nameOriginallyPrintedIn?: OriginalSet;
   /** `sharesColorWithTarget` bound — written by `bindDynamicCompares`, never
    * authored: the target itself, and its colors. */
   readonly sharesColorBound?: { readonly objects: readonly ObjectId[]; readonly colors: readonly Color[] };
@@ -3202,6 +3214,10 @@ export function matchesFilter(
     // one name in common is enough — a split card's either half (201.2a).
     const names = live !== undefined ? namesOf(registry, live) : lastKnownNames(registry, lki!);
     if (!names.some((n) => filter.sameNameAsAny!.includes(n))) return false;
+  }
+  if (filter.nameOriginallyPrintedIn !== undefined) {
+    const names = live !== undefined ? namesOf(registry, live) : lastKnownNames(registry, lki!);
+    if (!names.some((n) => originallyPrintedIn(n, filter.nameOriginallyPrintedIn!))) return false;
   }
   if (filter.sameNameAs !== undefined && id !== filter.sameNameAs.object) {
     // Rule 201.2a: an object with no name shares it with nothing — a

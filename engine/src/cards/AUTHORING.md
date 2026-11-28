@@ -4085,6 +4085,12 @@ has none. **`sameNameAsAnotherInZone: true`** is the same question of the zone t
 card is in (its owner's hand, library or graveyard): Hint of Insanity's
 `discard-hand` of `{ notTypes: ["land"], sameNameAsAnotherInZone: true }`, the
 whole hand asked before anything goes, so both of two copies are discarded.
+**`nameOriginallyPrintedIn: "hml"`** is "with a name originally printed in the
+Homelands expansion" (Apocalypse Chime; `"arn"` City in a Bottle, `"atq"`
+Golgothian Sylex): the name's first printing, read off `cards/original-set.ts`
+(`npm run gen:original-sets`, from `release-date.ts`; a set a new card names is
+added to the script's `SETS`), by the name the object has now. Add `token: false`
+for "nontoken".
 **`sameNameAsSplicedOnto: n`** is "with the same name as a card spliced onto"
 the spell in slot `n` (702.47), bound as the effect applies, read off the spell
 as it last was on the stack after a counter: Minamo's Meddling's `counter` then
