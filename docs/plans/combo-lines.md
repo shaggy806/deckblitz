@@ -1,0 +1,110 @@
+# Combo lines: the bots play a combo Commander Spellbook lists
+
+Status: **in progress** (2026-11-28). The first step has shipped: a combo whose pieces are all on
+the board is played to the win the turn it's assembled. Not built yet: the pieces' worth while
+it's being assembled, tutor targets, the opponents' combos, and a rule-732.2a shortcut (see
+"What's next").
+
+## Why
+
+The user asked (2026-11-28) whether Commander Spellbook or EDHREC could give the bots combo lines
+for higher-power decks. EDHREC's combo pages come from Spellbook, and EDHREC has no API, so the
+source is **Commander Spellbook's bulk export** (`json.commanderspellbook.com/variants.json.gz`).
+Their API asks bulk readers to use that file and to credit them with a link. The code is MIT; the
+data states no licence, so we ship only the combos the bots' own decks hold (92 in 110 decks),
+each with its Spellbook id.
+
+**Measured first:**
+- Of the export's 123,138 working, Commander-legal combos, 99.5% have every card in our pool, so
+  the work is all in the bot, none in authoring cards.
+- The strong decks hold 66 complete combos; the starter precons hold 7.
+- Spellbook's steps are free text, and nearly every one says "repeat" (98% of the step texts),
+  so they can't tell a loop that runs by itself from one a player has to keep choosing. Only
+  playing a combo out tells them apart.
+
+**The probe.** Each of the strong decks' 66 combos was put on a two-player board with
+Spellbook's prerequisites met, and v2 played one turn at the live 1 s budget:
+- **23 won.** 17 of those are trigger loops that run by themselves once started (Sanguine Bond
+  with Exquisite Blood). 3 are optional loops v2 repeated by hand because each step scored on
+  its own (Goblin Bombardment pings, Walking Ballista with Heliod). The other 3 won by an
+  ordinary attack or activation.
+- **34 never started the line.** Scripted directly through the engine, three of them ran:
+  Dualcaster Mage + Twinflame, Krenko + Thornbite Staff + Ashnod's Altar, and Staff of
+  Domination + Priest of Titania. So these misses are in the bot, not the engine.
+
+**Why v2 misses them, all structural:**
+1. Its candidate moves leave out mana abilities, so it never sacrifices to Ashnod's Altar or
+   taps Priest of Titania as part of a loop.
+2. Its planner (`turn-plan.ts`) moves only with an empty stack, so it never holds priority
+   over its own Twinflame to cast Dualcaster Mage.
+3. It scores one step at a time. Sacrificing a token for mana, or untapping Krenko, scores as
+   a loss, and the payoff comes only at the end.
+
+## What was built
+
+`engine/src/bot/combo-lines.ts`, with the table in `combos.generated.ts` (`npm run gen:combos -w
+engine -- --online`; the generator streams the export, which is too big to parse whole).
+
+1. **Ready.** A combo is ready when every piece is ours and in a zone Spellbook says it may
+   start from. The library is left out, since we don't know its order.
+2. **Cycle.** A depth-first search over our moves that use a piece, on a copy of the game where
+   the opponents pass:
+   - **Moves:** casts and activations of pieces, mana abilities included; each sacrifice a
+     token or other non-piece could pay; targets ordered piece, then opponent, then anything
+     else, then ourselves; and letting the top of the stack resolve, which is always tried
+     first. At most three of our own objects go on the stack before something resolves.
+   - **Cycle:** a return to a position whose pieces stand as they stood (zone, tapped, attached,
+     damage marked, our other non-token permanents, the stack's names), better in something and
+     worse in nothing. "Something" is the opponents' life or library, our permanents, floating
+     mana, counters or life. Untapped lands and other non-piece permanents may not be spent.
+     Each of these rules came from a wrong cycle the trace showed:
+     - Kiki-Jiki sacrificing the one Goblin it copies.
+     - Bombardment pinging Krenko.
+     - Ashnod's Altar eating the tokens with nothing making more.
+     - Thornbite Staff re-equipped from the lands each time round.
+3. **Repeat to the win.** The cycle goes round on the copy, each step matched by what it does,
+   by name: the same objects where they're still there, else the newest of each name.
+   - **Checks:** after 1, 2, 4, 8… repeats, the loop is wound down and the turn played on, with
+     our attack as v1's. To wind it down, the last question a piece asks is answered with
+     something that isn't a piece (the last Twinflame copy goes to the Goblin), and the stack
+     resolves.
+   - **Kept** only if the game is won, or an opponent is out by the end of our turn. Infinite
+     mana with nothing to spend it on wins nothing, and isn't played.
+4. **Replay.** The line is concrete: the copy makes the same object ids the real game will.
+   `EvalBotController.comboStep` plays it step by step while each step's board
+   (`comboKey`: `boardKey` plus the stack, the decision waiting, token counts and who holds
+   priority) is the one it was found on. An opponent's answer that changes the board ends the
+   line, and the usual search takes over.
+
+**Cost and timing.** The search is bounded by a count of simulated moves (600, with each win
+check counted as 8), never the clock, so a seed still replays. It runs at most once a turn for
+each set of ready combos, and **off the decision's clock**. Charged to the clock, a search that
+found nothing left the window's own search no time, and the deadline aborted the search's own
+simulations: Krenko + Thornbite Staff + Bombardment, which v2 had won by hand, did nothing. It
+takes 0.5–1 s when it finds a line, and up to 1.2 s when it finds nothing (Staff of Domination +
+Priest of Titania). `EvalBotOptions.comboLines: false` turns it off, and the deep rollouts'
+responder runs with it off.
+
+**Result on the probe:** 23 wins → 34, none lost. The new wins:
+- Kiki-Jiki + Thornbite Staff with Goblin Bombardment and with Goblin Sharpshooter.
+- Umbral Mantle with each of five mana creatures: the creature grows, then attacks.
+- Dualcaster Mage with Twinflame, Molten Duplication, Heat Shimmer and Electroduplicate.
+
+There are two gate scenarios (Dualcaster + Twinflame; Kiki-Jiki + Staff + Bombardment), each
+failing with `comboLines: false`, and `test/combo-lines.test.ts`.
+
+## What's next
+
+- **Lines that win on a later turn.** Most of the 23 combos still missed are Krenko and Lathril
+  loops that make infinite Goblins or mana with no way to finish this turn: no haste, no outlet
+  in play. Keeping one would mean scoring its end board against not playing it (the planner's
+  `value`), not asking for a win.
+- **Pieces while the combo is assembled:** a piece is worth holding while its partners are in
+  reach, through a generalised deck bias `cardWorth`. Tutors would name the missing piece,
+  which `dig.ts` prices by mana value today.
+- **The opponents' combos:** a piece whose partners are on the table becomes a removal target.
+- **A rule-732.2a shortcut** ("repeat this N times"): a new player decision, for the user to
+  approve first. The line above plays each repeat as real actions, which is fine for a bot (a
+  few hundred actions) but slow to watch, and a human player has no button for it.
+- **Polyraptor + Marauding Raptor** is a mandatory loop, and v2 cast Polyraptor into a rule-104.4b
+  draw at 40 life each. The search should refuse a line that ends in a draw.
