@@ -8338,8 +8338,12 @@ export type EffectSpec =
        * from your graveyard this turn"). See {@link EffectPlaySpec}. */
       readonly mayPlay?: EffectPlaySpec;
       /** "…and plays with their hand revealed" (Sen Triplets): the player in
-       * this target slot, to every player, while this lasts. */
-      readonly handRevealed?: number;
+       * this target slot, to every player, while this lasts; or a named
+       * player — Stromgald Spy's "you may have **defending player** play
+       * with their hand revealed for as long as this creature remains on
+       * the battlefield" (`{ defendingPlayerOf: "source" }` with duration
+       * `"while-source"`). */
+      readonly handRevealed?: number | PlayerRef;
       readonly damageLifeFloor?: { readonly who: PlayerScope; readonly floor: number };
       /** "Each token that would be created under an opponent's control this
        * turn is created under your control instead" (Crafty Cutpurse, rules
@@ -25145,9 +25149,15 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         ...(spec.castFromHandFree !== undefined ? { castFromHandFree: spec.castFromHandFree } : {}),
         ...(spec.castAsThoughFlash !== undefined ? { castAsThoughFlash: spec.castAsThoughFlash } : {}),
         ...(spec.mayPlay !== undefined ? { mayPlay: resolveEffectPlay(spec.mayPlay, ctx) } : {}),
-        ...(spec.handRevealed !== undefined && ctx.targets[spec.handRevealed]?.kind === "player"
-          ? { handsRevealed: [(ctx.targets[spec.handRevealed] as { readonly player: PlayerId }).player] }
-          : {}),
+        ...(() => {
+          if (spec.handRevealed === undefined) return {};
+          if (typeof spec.handRevealed === "number") {
+            const slot = ctx.targets[spec.handRevealed];
+            return slot?.kind === "player" ? { handsRevealed: [slot.player] } : {};
+          }
+          const named = resolvePlayerRef(spec.handRevealed, ctx);
+          return named === undefined ? {} : { handsRevealed: [named] };
+        })(),
         ...(spec.keepsUnspentMana !== undefined ? { keepsUnspentMana: spec.keepsUnspentMana } : {}),
         ...(spec.damageLifeFloor !== undefined
           ? {
