@@ -233,6 +233,13 @@ export interface CantBeBlocked {
    * isn't this attacker's, or that has none, can't block it — read as blocks
    * are declared. */
   readonly outsideSector?: true;
+  /** "Can't be blocked **as long as defending player controls** an artifact
+   * land" (Tanglewalker's "each creature you control …"): read of the player
+   * this creature's attack defends against (rule 506.2; a planeswalker's or
+   * battle's), as blocks are declared — at a table of four, blocked by one
+   * opponent and not another. With `by`, only by those creatures. Not
+   * landwalk (rule 702.14): nothing that lets landwalkers be blocked reads it. */
+  readonly ifDefender?: PlayerTest;
   readonly you?: PlayerId;
 }
 

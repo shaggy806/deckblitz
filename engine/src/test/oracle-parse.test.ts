@@ -27533,4 +27533,16 @@ describe("combat-targeting lane (2026-11-28)", () => {
       filter: { token: false, nameOriginallyPrintedIn: "atq" },
     });
   });
+
+  it("each creature you control can't be blocked as long as defending player controls … (Tanglewalker)", () => {
+    const walker = face(
+      "Tanglewalker",
+      "Creature — Dryad",
+      "Each creature you control can't be blocked as long as defending player controls an artifact land.",
+    );
+    expect(walker.static[0]).toMatchObject({
+      affects: { scope: "creatures-you-control" },
+      restrictions: [{ kind: "cant-be-blocked", ifDefender: { controls: { types: ["artifact", "land"] } } }],
+    });
+  });
 });

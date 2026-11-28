@@ -4,6 +4,7 @@
  "built": [
     "effect:each-player-taps-to-protect-chosen",
     "filter:originally-printed-in-set",
+    "static:unblockable-while-defender-controls",
     "effect:discard-spliced-names",
     "effect:discard-duplicate-names",
     "cost:sacrifice-attached-aura",

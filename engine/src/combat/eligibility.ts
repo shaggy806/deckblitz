@@ -579,6 +579,15 @@ function whyThisCannotBlock(
       const attackerDef = registry.get(printedCardName(attacker));
       return `${blockerDef.name} can't block ${attackerDef.name} — they aren't in the same sector`;
     }
+    // "… as long as defending player controls an artifact land"
+    // (Tanglewalker): the blocker's controller is that player, checked above.
+    if (rule.ifDefender !== undefined) {
+      if (!playerTestHolds(state, registry, rule.ifDefender, player, source)) continue;
+      if (rule.by === undefined) {
+        const attackerDef = registry.get(printedCardName(attacker));
+        return `${blockerDef.name} can't block ${attackerDef.name} (can't be blocked while ${player} controls what it names)`;
+      }
+    }
     if (rule.by === undefined) continue;
     if (matchesFilter(state, registry, blockerId, rule.by, { you, amount: sourceAmount(state, registry, source) })) {
       const attackerDef = registry.get(printedCardName(attacker));

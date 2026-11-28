@@ -27043,6 +27043,16 @@ function parseStatic(line, text) {
     if (inner !== null && inner.condition === undefined && inner.affects?.scope === "self") {
       return { ...inner, condition: { kind: "of-player", player: "defending-player", condition } };
     }
+    // "Each creature you control can't be blocked as long as defending
+    // player controls an artifact land" (Tanglewalker): each creature's own
+    // defending player, which only a restriction's `ifDefender` reads.
+    if (condition?.kind === "controls" && atLeast === 1 && /^(?:Each creature|Creatures) you control can't be blocked$/.test(m[1])) {
+      return {
+        affects: { scope: "creatures-you-control" },
+        restrictions: [{ kind: "cant-be-blocked", ifDefender: { controls: condition.filter } }],
+        text,
+      };
+    }
   }
   if ((m = /^As long as (you attacked with .+? this turn), (.+)$/.exec(line))) {
     const condition = attackedWithOf(m[1]);
