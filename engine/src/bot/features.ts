@@ -661,8 +661,10 @@ function manaPerTurnOf(state: GameState, registry: CardRegistry, id: ObjectId, d
  * end. Half, not none: it is still one activation from a mana rock, and what
  * is taken off is what tapping it for a spell now costs — 0.75 for the
  * Monolith at `nonlandMana` 0.5, under what any spell is worth. `earlyMana`
- * keeps the full count: at its 6 a mana, tapping the rock on turn four would
- * read as nine points lost.
+ * keeps the full count for the player evaluating: at its 6 a mana, tapping
+ * the rock on turn four would read as nine points lost. (An opponent's is
+ * taken off there too; and a rock that costs more to untap than it makes
+ * counts none of it, `stuckManaShare`.)
  */
 const STUCK_MANA_SHARE = 0.5;
 
@@ -671,6 +673,44 @@ const STUCK_MANA_SHARE = 0.5;
  * that stay down only while they hold a depletion counter. */
 function staysTapped(def: CardDefinition): boolean {
   return def.static.some((a) => a.doesntUntap === true && a.affects.scope === "self" && a.condition === undefined);
+}
+
+/**
+ * The share of its mana a turn a tapped {@link staysTapped} permanent counts
+ * for: {@link STUCK_MANA_SHARE}, or none when its own way to untap costs more
+ * than it makes — Mana Vault's "you may pay {4}" in the upkeep and Grim
+ * Monolith's "{4}: Untap" for three mana. Such a rock gave its burst when it
+ * was tapped, and its controller pays more to use it again than it brings:
+ * in a kept game (MDNZC, 2026-11-28) Opportunistic Dragon took an opponent's
+ * tapped Mana Vault, which was dealing them 1 a turn, over the other
+ * opponent's Fellwar Stone, the Vault's half of three mana outscoring the
+ * Stone's one.
+ */
+function stuckManaShare(def: CardDefinition, made: number): number {
+  const cost = untapCostOf(def);
+  return cost !== null && cost > made ? 0 : STUCK_MANA_SHARE;
+}
+
+/** The mana value of the cheapest of a permanent's own ways to untap itself:
+ * an activated "{N}: Untap this", or a trigger's "you may pay {N}. If you do,
+ * untap this". `null` when it has neither. */
+function untapCostOf(def: CardDefinition): number | null {
+  let least: number | null = null;
+  const consider = (cost: string | null | undefined): void => {
+    if (typeof cost !== "string") return;
+    const value = manaValue(parseManaCost(cost));
+    if (least === null || value < least) least = value;
+  };
+  const untapsSelf = (effect: EffectSpec | null | undefined): boolean =>
+    effect !== null && effect !== undefined && effect.kind === "untap" && effect.target === "source";
+  for (const ability of def.activated) {
+    if (ability.cost.tap !== true && untapsSelf(ability.effect)) consider(ability.cost.mana);
+  }
+  for (const ability of def.triggered) {
+    const effect = ability.effect;
+    if (effect !== null && effect !== undefined && effect.kind === "may" && untapsSelf(effect.effect)) consider(effect.cost);
+  }
+  return least;
 }
 
 const reductionMemo = new WeakMap<CardDefinition, number>();
@@ -1810,8 +1850,8 @@ function playerFeaturesUncached(
   let loyalty = 0;
   let counters = 0;
   let nonlandMana = 0;
-  /** Of `nonlandMana`, the mana of tapped permanents that don't untap by
-   * themselves ({@link STUCK_MANA_SHARE}). */
+  /** Of `nonlandMana`, the part of tapped permanents' mana that doesn't count
+   * while they don't untap by themselves (`stuckManaShare`). */
   let stuckMana = 0;
   let drawEngines = 0;
   let tokenEngines = 0;
@@ -1922,12 +1962,17 @@ function playerFeaturesUncached(
       const tapped = readAs?.objects[id]?.tapped ?? object.tapped;
       if (!tapped || untapsInTime) shieldsHeld += n;
     }
-    if (!isLand && registry.has(name)) {
+    // What its text does, read off its definition: none of it for a
+    // permanent that has lost its abilities (Opportunistic Dragon's "it loses
+    // all abilities", Humility). The Dragon took a Mana Vault that still
+    // read as three mana a turn to its new controller (kept game MDNZC).
+    const lost = !isLand && registry.has(name) && hasLostAbilities(state, registry, object);
+    if (!isLand && registry.has(name) && !lost) {
       const def = registry.get(name);
       if (!isCreature && guardsAnother(state, registry, id, def, player)) guards += n;
       const made = manaPerTurnOf(state, registry, id, def);
       nonlandMana += (made + reductionPerTurn(def)) * n;
-      if (object.tapped && made > 0 && staysTapped(def)) stuckMana += made * n;
+      if (object.tapped && made > 0 && staysTapped(def)) stuckMana += made * (1 - stuckManaShare(def, made)) * n;
       drawEngines += drawRate(def, opponents) * n;
       tokenEngines += tokenRate(registry, def, opponents) * n;
       valueEngines += valueRate(registry, def, opponents) * n;
@@ -1939,7 +1984,7 @@ function playerFeaturesUncached(
     }
     trackRecord += trackRecordOf(state, registry, id, opponents);
     if (object.isCommander && object.owner === player) commanderOnBoard += 1;
-    if (!object.tapped && hasTapManaAbility(registry, object)) untappedMana += n;
+    if (!object.tapped && !lost && hasTapManaAbility(registry, object)) untappedMana += n;
     if (c.types.includes("planeswalker")) loyalty += (object.counters.loyalty ?? 0) * n;
     for (const [kind, amount] of Object.entries(object.counters)) {
       // A P/T counter of any size (Wall of Roots' -0/-1) is in the P/T already.
@@ -2255,7 +2300,7 @@ function playerFeaturesUncached(
     // them (Ob Nixilis Reignited's) punishes them, it's no asset.
     emblems: state.emblems.filter((e) => e.owner === player && (e.createdBy ?? e.owner) === player && e.expires === undefined).length,
     commanderTax: Object.values(p.commanderCastCounts).reduce((a, b) => a + b, 0),
-    nonlandMana: nonlandMana - stuckMana * (1 - STUCK_MANA_SHARE),
+    nonlandMana: nonlandMana - stuckMana,
     drawEngines,
     commanderOnBoard,
     // How near our commander waiting in the command zone is to being cast
@@ -2279,7 +2324,13 @@ function playerFeaturesUncached(
     // creatures, the bot looted with Roiling Dragonstorm over Rampant Growth
     // on turn two (a live game, 2026-10-12). A natural land drop never
     // counts, so a land-pass turn gains nothing.
-    earlyMana: (nonlandMana + Math.max(0, landCount - landDropsHad(state, player))) * earlyManaShare(state),
+    // An opponent's stuck mana (`stuckMana`) is off it as well: a tapped
+    // Mana Vault speeds them up no more, and in full it outweighed their
+    // other rocks threefold (kept game MDNZC). Ours stays counted, so that
+    // tapping our own rock for a spell reads as no loss.
+    earlyMana:
+      (nonlandMana - (isMe ? 0 : stuckMana) + Math.max(0, landCount - landDropsHad(state, player))) *
+      earlyManaShare(state),
     smallTokens,
   };
 }
