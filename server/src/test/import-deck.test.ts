@@ -966,6 +966,25 @@ describe("runImportJob", () => {
     ]);
   });
 
+  it("reads the order by the names the lines wrote, a flavor name among them", async () => {
+    // A Moxfield export, sorted as it shows the cards: "Air Shoes" (Swiftfoot
+    // Boots) among the A's, the commander a double-faced card written whole.
+    // Read as Oracle names, Swiftfoot Boots is out of place too (a Tony Stark
+    // list was asked its commander so, 2026-11-28).
+    const led = await formatOf(
+      [
+        "1 Tony Stark / The Invincible Iron Man (MSH) 363",
+        "1 Air Shoes (SLD) 2096",
+        "1 Iron Man, Titan of Innovation (MAR) 91",
+        "1 Island",
+        "1 Mountain",
+        "1 Sol Ring",
+      ].join("\n"),
+    );
+    expect(led.commanders).toEqual(["Tony Stark"]);
+    expect(led.commanderCandidates).toBeUndefined();
+  });
+
   it("carries only a list of one or two names ahead of the list", () => {
     expect(commandersJobText(undefined, "1 Forest")).toBe("1 Forest");
     expect(commandersJobText(["a", "b", "c"], "1 Forest")).toBe("1 Forest");

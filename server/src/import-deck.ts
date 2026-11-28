@@ -102,6 +102,12 @@ export interface ParsedDecklist {
    * - `null` — neither; the commander is guessed.
    */
   readonly commanderSource: "section" | "trailing" | null;
+  /** The name a deck line first wrote each of `entries` under, where it
+   * isn't the card's own: a flavor name ("Air Shoes" for Swiftfoot Boots),
+   * or a double-faced card written whole ("Tony Stark / The Invincible Iron
+   * Man"). The list was sorted by these, not by the names it's read as
+   * (`settleCommanders`' order). */
+  readonly writtenAs: ReadonlyMap<string, string>;
 }
 
 /** Cards a trailing block may hold and still read as a commander line — one,
@@ -241,6 +247,7 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
   // One printing per name — the first line that names one wins, since a deck
   // brings a single art per card (see `SavedDeck.printings`).
   const printings = new Map<string, PrintingRef>();
+  const writtenAs = new Map<string, string>();
   const commanders: string[] = [];
   let inCommanderSection = false;
   // The sideboard, apart from the deck: its section ends as a "Commander"
@@ -315,6 +322,7 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
       if (printing !== undefined && !sidePrintings.has(name)) sidePrintings.set(name, printing);
       continue;
     }
+    if (!counts.has(name) && name !== written) writtenAs.set(name, written);
     counts.set(name, (counts.get(name) ?? 0) + Number(match[1]));
     if (printing !== undefined && !printings.has(name)) printings.set(name, printing);
     if ((inCommanderSection || place === "commander") && !commanders.includes(name)) commanders.push(name);
@@ -354,6 +362,7 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
     })),
     attractions,
     commanders,
+    writtenAs,
   };
 }
 
@@ -1149,7 +1158,9 @@ function alphabetical(names: readonly string[]): boolean {
  *   the commander. A card of unknown identity rules nothing out.
  * - **The order.** A list sorted by name with only its first card out of
  *   place has that card first because it leads, when it's a candidate the
- *   colours allow.
+ *   colours allow. Sorted by the names it's read as, or by `written`, the
+ *   same list as its lines wrote them (`ParsedDecklist.writtenAs`): a list
+ *   with a flavor name sorted where the site shows it is sorted too.
  *
  * Returns the commanders when the list says them, else the candidates still
  * worth asking about: those the colours allow, each with the partners that
@@ -1160,6 +1171,7 @@ export function settleCommanders(
   names: readonly string[],
   candidates: readonly CommanderCandidate[],
   identityOf: (name: string) => readonly Color[] | undefined,
+  written?: readonly string[],
 ): { readonly commanders: readonly string[] } | { readonly candidates: readonly CommanderCandidate[] } {
   const whole = new Set<Color>();
   for (const name of names) for (const c of identityOf(name) ?? []) whole.add(c);
@@ -1202,13 +1214,16 @@ export function settleCommanders(
     const [a, b] = fitted;
     if (a.pairsWith[0] === b.name && b.pairsWith[0] === a.name) return { commanders: [a.name, b.name] };
   }
-  // The order: only the first card out of place in a list sorted by name.
+  // The order: only the first card out of place in a list sorted by name —
+  // by the names it was read as, or by those its lines wrote (a site sorts a
+  // flavor name where it shows it: "Air Shoes" among the A's).
   const first = fitted.find((c) => c.name === names[0]);
-  if (first !== undefined && names.length >= 4 && !alphabetical(names)) {
-    const commanders = withPartner(first);
+  const commanders = first === undefined ? null : withPartner(first);
+  if (commanders !== null && names.length >= 4) {
     // A pair at the top leaves the rest sorted from the third line on.
-    const rest = names.slice(commanders !== null && commanders.length === 2 && commanders[1] === names[1] ? 2 : 1);
-    if (commanders !== null && alphabetical(rest)) return { commanders };
+    const from = commanders.length === 2 && commanders[1] === names[1] ? 2 : 1;
+    const orders = written === undefined ? [names] : [names, written];
+    if (orders.some((order) => !alphabetical(order) && alphabetical(order.slice(from)))) return { commanders };
   }
   // Fewer than two left and still no answer (one lead, several partners that
   // complete its colours): the question as it would have been asked.
@@ -1375,6 +1390,7 @@ export async function runImportJob(text: string, deps: ImportDeps, sink: ImportS
           deps.registry.has(name)
             ? [...colorIdentityOf(deps.registry.get(name), deps.registry)]
             : looked.get(name)?.colorIdentity,
+        entries.map((e) => parsed.writtenAs.get(e.name) ?? e.name),
       );
       if ("commanders" in settled) {
         candidates = [];
