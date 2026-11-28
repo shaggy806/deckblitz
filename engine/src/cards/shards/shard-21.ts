@@ -112,6 +112,7 @@ import _poolBrawnAmadeusCho from "../pool/brawn-amadeus-cho.js";
 import _poolBrazenBlademaster from "../pool/brazen-blademaster.js";
 import _poolBreathOfTheSleepless from "../pool/breath-of-the-sleepless.js";
 import _poolBridgeFromBelow from "../pool/bridge-from-below.js";
+import _poolBrineHag from "../pool/brine-hag.js";
 import _poolBringerOfTheRedDawn from "../pool/bringer-of-the-red-dawn.js";
 import _poolBroadcastTakeover from "../pool/broadcast-takeover.js";
 import _poolBronzeWalrus from "../pool/bronze-walrus.js";
@@ -1150,6 +1151,7 @@ const shard: CardShard = {
     _poolBrazenBlademaster,
     _poolBreathOfTheSleepless,
     _poolBridgeFromBelow,
+    _poolBrineHag,
     _poolBringerOfTheRedDawn,
     _poolBroadcastTakeover,
     _poolBronzeWalrus,

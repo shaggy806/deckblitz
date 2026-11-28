@@ -1051,6 +1051,7 @@ import _poolWhirlingStrike from "../pool/whirling-strike.js";
 import _poolWhiteLotusHideout from "../pool/white-lotus-hideout.js";
 import _poolWhiteRhysticStudy from "../pool/white-rhystic-study.js";
 import _poolWickerboughElder from "../pool/wickerbough-elder.js";
+import _poolWiitigo from "../pool/wiitigo.js";
 import _poolWildfieldBorderpost from "../pool/wildfield-borderpost.js";
 import _poolWildfire from "../pool/wildfire.js";
 import _poolWildheartInvoker from "../pool/wildheart-invoker.js";
@@ -2160,6 +2161,7 @@ const shard: CardShard = {
     _poolWhiteLotusHideout,
     _poolWhiteRhysticStudy,
     _poolWickerboughElder,
+    _poolWiitigo,
     _poolWildfieldBorderpost,
     _poolWildfire,
     _poolWildheartInvoker,

@@ -321,6 +321,7 @@ import _poolGauFeralYouth from "../pool/gau-feral-youth.js";
 import _poolGeneralsEnforcer from "../pool/generals-enforcer.js";
 import _poolGenkuFutureShaper from "../pool/genku-future-shaper.js";
 import _poolGiadaFontOfHope from "../pool/giada-font-of-hope.js";
+import _poolGiantAlbatross from "../pool/giant-albatross.js";
 import _poolGigantoplasm from "../pool/gigantoplasm.js";
 import _poolGingerbrute from "../pool/gingerbrute.js";
 import _poolGisaAndGeralf from "../pool/gisa-and-geralf.js";
@@ -598,6 +599,7 @@ import _poolPompousGadabout from "../pool/pompous-gadabout.js";
 import _poolPopularEgotist from "../pool/popular-egotist.js";
 import _poolPoxwalkers from "../pool/poxwalkers.js";
 import _poolPredationSteward from "../pool/predation-steward.js";
+import _poolPrematureBurial from "../pool/premature-burial.js";
 import _poolPressTheEnemy from "../pool/press-the-enemy.js";
 import _poolPriceOfKnowledge from "../pool/price-of-knowledge.js";
 import _poolPrismariTheInspiration from "../pool/prismari-the-inspiration.js";
@@ -1326,6 +1328,7 @@ const shard: CardShard = {
     _poolGeneralsEnforcer,
     _poolGenkuFutureShaper,
     _poolGiadaFontOfHope,
+    _poolGiantAlbatross,
     _poolGigantoplasm,
     _poolGingerbrute,
     _poolGisaAndGeralf,
@@ -1603,6 +1606,7 @@ const shard: CardShard = {
     _poolPopularEgotist,
     _poolPoxwalkers,
     _poolPredationSteward,
+    _poolPrematureBurial,
     _poolPressTheEnemy,
     _poolPriceOfKnowledge,
     _poolPrismariTheInspiration,

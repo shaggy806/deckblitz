@@ -3618,6 +3618,7 @@ import _poolBrindleShoat from "./pool/brindle-shoat.js";
 import _poolBrineComber from "./pool/brine-comber.js";
 import _poolBrineElemental from "./pool/brine-elemental.js";
 import _poolBrineGiant from "./pool/brine-giant.js";
+import _poolBrineHag from "./pool/brine-hag.js";
 import _poolBrineSeer from "./pool/brine-seer.js";
 import _poolBrineShaman from "./pool/brine-shaman.js";
 import _poolBrinebarrowIntruder from "./pool/brinebarrow-intruder.js";
@@ -11315,6 +11316,7 @@ import _poolGhoultree from "./pool/ghoultree.js";
 import _poolGhyrsonStarnKelermorph from "./pool/ghyrson-starn-kelermorph.js";
 import _poolGiadaFontOfHope from "./pool/giada-font-of-hope.js";
 import _poolGiantAdephage from "./pool/giant-adephage.js";
+import _poolGiantAlbatross from "./pool/giant-albatross.js";
 import _poolGiantAmbushBeetle from "./pool/giant-ambush-beetle.js";
 import _poolGiantAnkheg from "./pool/giant-ankheg.js";
 import _poolGiantBadger from "./pool/giant-badger.js";
@@ -14243,6 +14245,7 @@ import _poolInfiltrate from "./pool/infiltrate.js";
 import _poolInfiltrationLens from "./pool/infiltration-lens.js";
 import _poolInfiltratorIlKor from "./pool/infiltrator-il-kor.js";
 import _poolInfiltratorsMagemark from "./pool/infiltrators-magemark.js";
+import _poolInfiniteAuthority from "./pool/infinite-authority.js";
 import _poolInfiniteCoursework from "./pool/infinite-coursework.js";
 import _poolInfiniteDiversity from "./pool/infinite-diversity.js";
 import _poolInfiniteGuidelineStation from "./pool/infinite-guideline-station.js";
@@ -21456,6 +21459,7 @@ import _poolPreeningChampion from "./pool/preening-champion.js";
 import _poolPreferredSelection from "./pool/preferred-selection.js";
 import _poolPrehistoricPet from "./pool/prehistoric-pet.js";
 import _poolPrehistoricTurtlesaurus from "./pool/prehistoric-turtlesaurus.js";
+import _poolPrematureBurial from "./pool/premature-burial.js";
 import _poolPreordain from "./pool/preordain.js";
 import _poolPrepareFight from "./pool/prepare-fight.js";
 import _poolPrepare from "./pool/prepare.js";
@@ -32751,6 +32755,7 @@ import _poolWieldingTheGreenDragon from "./pool/wielding-the-green-dragon.js";
 import _poolWightOfPrecinctSix from "./pool/wight-of-precinct-six.js";
 import _poolWightOfTheReliquary from "./pool/wight-of-the-reliquary.js";
 import _poolWight from "./pool/wight.js";
+import _poolWiitigo from "./pool/wiitigo.js";
 import _poolWildAesthir from "./pool/wild-aesthir.js";
 import _poolWildBeastmaster from "./pool/wild-beastmaster.js";
 import _poolWildCantor from "./pool/wild-cantor.js";
@@ -38094,6 +38099,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolBrineComber,
   _poolBrineElemental,
   _poolBrineGiant,
+  _poolBrineHag,
   _poolBrineSeer,
   _poolBrineShaman,
   _poolBrinebarrowIntruder,
@@ -45791,6 +45797,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGhyrsonStarnKelermorph,
   _poolGiadaFontOfHope,
   _poolGiantAdephage,
+  _poolGiantAlbatross,
   _poolGiantAmbushBeetle,
   _poolGiantAnkheg,
   _poolGiantBadger,
@@ -48719,6 +48726,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolInfiltrationLens,
   _poolInfiltratorIlKor,
   _poolInfiltratorsMagemark,
+  _poolInfiniteAuthority,
   _poolInfiniteCoursework,
   _poolInfiniteDiversity,
   _poolInfiniteGuidelineStation,
@@ -55932,6 +55940,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolPreferredSelection,
   _poolPrehistoricPet,
   _poolPrehistoricTurtlesaurus,
+  _poolPrematureBurial,
   _poolPreordain,
   _poolPrepareFight,
   _poolPrepare,
@@ -67227,6 +67236,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolWightOfPrecinctSix,
   _poolWightOfTheReliquary,
   _poolWight,
+  _poolWiitigo,
   _poolWildAesthir,
   _poolWildBeastmaster,
   _poolWildCantor,
@@ -72583,6 +72593,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/brine-comber": _poolBrineComber,
   "pool/brine-elemental": _poolBrineElemental,
   "pool/brine-giant": _poolBrineGiant,
+  "pool/brine-hag": _poolBrineHag,
   "pool/brine-seer": _poolBrineSeer,
   "pool/brine-shaman": _poolBrineShaman,
   "pool/brinebarrow-intruder": _poolBrinebarrowIntruder,
@@ -80280,6 +80291,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/ghyrson-starn-kelermorph": _poolGhyrsonStarnKelermorph,
   "pool/giada-font-of-hope": _poolGiadaFontOfHope,
   "pool/giant-adephage": _poolGiantAdephage,
+  "pool/giant-albatross": _poolGiantAlbatross,
   "pool/giant-ambush-beetle": _poolGiantAmbushBeetle,
   "pool/giant-ankheg": _poolGiantAnkheg,
   "pool/giant-badger": _poolGiantBadger,
@@ -83208,6 +83220,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/infiltration-lens": _poolInfiltrationLens,
   "pool/infiltrator-il-kor": _poolInfiltratorIlKor,
   "pool/infiltrators-magemark": _poolInfiltratorsMagemark,
+  "pool/infinite-authority": _poolInfiniteAuthority,
   "pool/infinite-coursework": _poolInfiniteCoursework,
   "pool/infinite-diversity": _poolInfiniteDiversity,
   "pool/infinite-guideline-station": _poolInfiniteGuidelineStation,
@@ -90421,6 +90434,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/preferred-selection": _poolPreferredSelection,
   "pool/prehistoric-pet": _poolPrehistoricPet,
   "pool/prehistoric-turtlesaurus": _poolPrehistoricTurtlesaurus,
+  "pool/premature-burial": _poolPrematureBurial,
   "pool/preordain": _poolPreordain,
   "pool/prepare-fight": _poolPrepareFight,
   "pool/prepare": _poolPrepare,
@@ -101716,6 +101730,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/wight-of-precinct-six": _poolWightOfPrecinctSix,
   "pool/wight-of-the-reliquary": _poolWightOfTheReliquary,
   "pool/wight": _poolWight,
+  "pool/wiitigo": _poolWiitigo,
   "pool/wild-aesthir": _poolWildAesthir,
   "pool/wild-beastmaster": _poolWildBeastmaster,
   "pool/wild-cantor": _poolWildCantor,
