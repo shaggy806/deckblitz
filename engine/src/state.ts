@@ -3283,6 +3283,9 @@ export interface PlayerState {
    * resolved (rule 702.192a: only the first with a name sets it up). */
   paradigmResolved?: readonly string[];
   hasLost: boolean;
+  /** The turn they lost on, once they have (`hasLost`): what a bot reads as
+   * a player its own line put out this turn (`bot/evaluate.ts`). */
+  lostOnTurn?: number;
   lossReason: string | null;
   /**
    * Set when the player tried to draw from an empty library. Checked and

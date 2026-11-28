@@ -2,6 +2,9 @@
   {
     "date": "2026-11-28",
     "notes": [
+      "Bots no longer cycle a land they still need, such as Contaminated Landscape on three lands.",
+      "Bots now judge an opening hand by whether its lands make the colours its spells need.",
+      "Bots now value knocking an opponent out of the game, such as equipping the creature whose attack finishes an opponent off.",
       "Bots now play well-known Commander combos to the win once the pieces are out, such as Kiki-Jiki with Pestermite or Dualcaster Mage with Twinflame.",
       "You can now repeat a loop: choose \"Mark loop start\" in the Game menu, play the loop once, then repeat it as many times as you like. The other players can accept or stop it early.",
       "Bots now offer to repeat their combo loops in one go instead of playing every step, and you can stop one early to respond.",

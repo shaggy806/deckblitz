@@ -4112,6 +4112,7 @@ export class Game {
     const playerState = this.state.players[player];
     playerState.hasLost = true;
     playerState.lossReason = "conceded";
+    playerState.lostOnTurn = this.state.turn.number;
     this.emit({ type: "player-lost", player, reason: "conceded" });
     const offeredFrom = this.targetChoiceZones();
     this.leaveGame(player, departing);
@@ -74958,6 +74959,7 @@ controlledBy,
     const playerState = this.state.players[player];
     playerState.hasLost = true;
     playerState.lossReason = reason;
+    playerState.lostOnTurn = this.state.turn.number;
     this.emit({ type: "player-lost", player, reason });
     const offeredFrom = this.targetChoiceZones();
     this.leaveGame(player, departing);

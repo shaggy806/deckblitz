@@ -606,6 +606,9 @@ export interface EvalOutcome {
   readonly theirs: readonly PlayerFeatures[];
   /** Opponents who have lost, and the round — what `eliminations` scores. */
   readonly eliminated?: number;
+  /** Opponents who lost this turn or the one before: counted at 0 in the
+   * average of the other opponents (`scoreOutcome`), rather than leaving it. */
+  readonly fallen?: number;
   readonly round?: number;
   /** Who each of `theirs` is, in the same order. */
   readonly players?: readonly PlayerId[];
@@ -633,6 +636,9 @@ export function outcomeOf(
     return { decided, mine: null, theirs: [] };
   }
   const eliminated = state.turnOrder.filter((player) => player !== me && state.players[player].hasLost).length;
+  const fallen = state.turnOrder.filter(
+    (player) => player !== me && state.players[player].hasLost && (state.players[player].lostOnTurn ?? -Infinity) >= state.turn.number - 1,
+  ).length;
   const round = roundOf(state);
   const own = state.players[me];
   const mine =
@@ -640,7 +646,7 @@ export function outcomeOf(
   const players = state.turnOrder.filter((player) => player !== me && !state.players[player].hasLost);
   const theirs = players.map((player) => playerFeatures(state, registry, player, false, landCap));
   const bias = deckBias(state, me);
-  const base = { mine, theirs, eliminated, round, players };
+  const base = { mine, theirs, eliminated, round, players, ...(fallen > 0 ? { fallen } : {}) };
   if (bias === null) return base;
   const ownWeights = bias.ownWeights;
   const ownCards = mine === null ? 0 : ownCardWorth(state, me);
@@ -773,7 +779,15 @@ export function scoreOutcome(outcome: EvalOutcome, weights: EvalWeights): number
   const hit = weights.opponent * taken;
 
   const [strongest, ...rest] = theirs;
-  const others = rest.length > 0 ? rest.reduce((a, b) => a + b, 0) / rest.length : 0;
+  // An opponent put out this turn (or the last, a rollout run on into the
+  // next) stays in the average at 0 rather than leaving it: gone, the
+  // weakest player raised the average of the rest, and a line that killed
+  // her scored below one that left her on 2 life (a kept game, 25ATN,
+  // 2026-11-28: Captain America's Shield equipped to Nick Fury, not to
+  // Captain America, whose attack would have finished Breya). Every line of
+  // one decision reads the same players as fallen but the one it kills.
+  const seats = rest.length + (outcome.fallen ?? 0);
+  const others = seats > 0 ? rest.reduce((a, b) => a + b, 0) / seats : 0;
   return mine - weights.opponent * strongest - weights.otherOpponents * others + kills + hit;
 }
 
