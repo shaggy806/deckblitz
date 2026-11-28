@@ -16,7 +16,7 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { rulesTextName } from "../state.js";
 import { changeDefinitionText, COLOR_WORD_KEYS } from "../text-change.js";
-import { A, B, cast, keywords, lands, nextTurn, pt, ref, registryOf, settle, spawn, subtypes, table, toHand, tokensNamed, zone } from "./harness.js";
+import { A, B, activate, cast, keywords, lands, nextTurn, pt, ref, registryOf, settle, spawn, subtypes, table, toHand, tokensNamed, zone } from "./harness.js";
 
 const protectionColors = (game: Game, id: ObjectId): string[] => [
   ...computeCharacteristics(game.state, registryOf(game), id).protectionFrom.colors,
@@ -83,6 +83,18 @@ describe("Sleight of Mind — one colour word for another", () => {
     cast(game, toHand(game, "Sleight of Mind"), { targets: [ref(blade)] });
     expect(zone(game, lions)).toBe("battlefield");
     expect(game.events.some((e) => e.type === "spell-fizzled" && e.object === blade)).toBe(true);
+  });
+
+  it("changes the colour Cephalid Snitch takes protection from: made 'white', a White Knight loses protection from white", () => {
+    const { game, a } = table();
+    lands(game, "Island", 1);
+    const snitch = spawn(game, "Cephalid Snitch");
+    const knight = spawn(game, "White Knight", B);
+    answer(a, "black", "white");
+    cast(game, toHand(game, "Sleight of Mind"), { targets: [ref(snitch)] });
+    activate(game, snitch, 0, { targets: [ref(knight)] });
+    const protection = computeCharacteristics(game.state, game.registry, knight).protectionFrom.colors;
+    expect([...protection]).toEqual(["B"]);
   });
 
   it("keeps a permanent spell's change on the permanent it becomes (rule 400.7a)", () => {
@@ -290,7 +302,7 @@ describe("the pool's text holds no colour word the change can't reach", () => {
     expect([...unknown]).toEqual([]);
   });
 
-  it("the only shorthand naming a colour word is the one the change rewrites (Doom Blade's)", () => {
+  it("the only shorthands naming a colour word are the ones the change rewrites (Doom Blade's, Cephalid Snitch's)", () => {
     const word = /(^|[^a-z])(non)?(white|blue|black|red|green)([^a-z]|$)/i;
     // Display strings, names and a choice's options are never rules words
     // here (612.2): the walker skips them too.
@@ -303,7 +315,7 @@ describe("the pool's text holds no colour word the change can't reach", () => {
       } else if (typeof v === "string" && word.test(v)) found.add(v);
     };
     for (const def of [...BUILTIN_CARDS, ...TOKEN_CARDS]) for (const [k, v] of Object.entries(def)) if (!skip.has(k)) walk(v);
-    expect([...found]).toEqual(["nonblack-creature"]);
+    expect([...found].sort()).toEqual(["nonblack-creature", "protection-from-black"]);
   });
 
   it("no card that reads through a `resolve` hatch names a colour word or land type", () => {

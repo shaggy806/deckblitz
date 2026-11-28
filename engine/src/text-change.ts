@@ -607,6 +607,9 @@ function changeValue(value: unknown, key: string | null, walk: ChangeWalk, print
     if (value === "nonblack-creature" && change.from === "black") {
       return { kind: "permanent", filter: { type: "creature", notColors: [COLOR_OF_WORD[change.to]] } };
     }
+    // A loss of protection from one colour (Cephalid Snitch's "loses
+    // protection from black"): the colour word in it.
+    if (key === "loseKeywords" && value === `protection-from-${change.from}`) return `protection-from-${change.to}`;
     return value;
   }
   if (value === change.from) return change.to;
