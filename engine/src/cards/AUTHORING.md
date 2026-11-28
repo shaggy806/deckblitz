@@ -8140,6 +8140,9 @@ clause (section 9):
   "Activate only before blockers are declared" is `BEFORE_BLOCKERS_ANY_TURN`:
   those and the first combat's declare attackers step (Acidic Dagger's
   ruling: only before the first declare blockers step).
+- "Came under your control this turn" (Mad Dog, Erg Raiders) is the filter
+  clause `controlledSinceTurnBegan: false` — it entered or changed control
+  since the turn began; read as it last existed once it has left.
 - `{ kind: "attacked-this-step" }` — Portal's "Cast this spell only during
   the declare attackers step and only if you've been attacked this step"
   (`castOnlyIf`; Just Fate, Harsh Justice): a declare attackers step in which

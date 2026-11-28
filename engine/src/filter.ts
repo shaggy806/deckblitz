@@ -1542,7 +1542,11 @@ export interface CardFilter {
    * turn** began, whoever's turn it is — Siren's Call's "didn't control
    * continuously since the beginning of the turn". On the controller's own
    * turn it's `controlledContinuously`; on another's, one they gained during
-   * their last turn has been theirs since this one began. Battlefield only. */
+   * their last turn has been theirs since this one began. Battlefield only;
+   * a permanent that has left is read as it last existed there (its
+   * `LastKnownInfo.controlSinceSeq`). `false` is "came under your control
+   * this turn" (Mad Dog, Erg Raiders): it entered or changed control since
+   * the turn began. */
   readonly controlledSinceTurnBegan?: boolean;
   /** It was on the battlefield untapped as this turn began, before its
    * untap step, and is the same object still (rule 400.7) — Rasputin
@@ -3827,10 +3831,12 @@ export function matchesFilter(
     if ((turn === state.turn.number) !== filter.enteredThisTurn) return false;
   }
   if (filter.controlledSinceTurnBegan !== undefined) {
+    // Off the battlefield, as it last existed there (608.2h): what came under
+    // its controller's control this turn and left hadn't been held since.
     const held =
-      live !== undefined &&
-      live.zone === "battlefield" &&
-      (live.controlSinceSeq ?? 0) < (state.turn.beganAtSeq ?? 0);
+      live !== undefined
+        ? live.zone === "battlefield" && (live.controlSinceSeq ?? 0) < (state.turn.beganAtSeq ?? 0)
+        : lki!.offBattlefield !== true && (lki!.controlSinceSeq ?? 0) < (state.turn.beganAtSeq ?? 0);
     if (held !== filter.controlledSinceTurnBegan) return false;
   }
   if (filter.startedTurnUntapped !== undefined) {

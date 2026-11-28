@@ -23870,6 +23870,13 @@ const INTERVENING_IFS = {
     of: [{ kind: "your-turn" }, { kind: "turn-structure", steps: ["precombat-main", "postcombat-main"] }],
   },
   "if ~ attacked or blocked this combat,": ATTACKED_OR_BLOCKED_THIS_COMBAT,
+  // Homicidal Brute, Erg Raiders; Mad Dog's "or come under your control"
+  // (`controlledSinceTurnBegan` fails for what entered or changed control).
+  "if ~ didn't attack this turn,": { kind: "source", filter: { attackedThisTurn: false } },
+  "if ~ didn't attack or come under your control this turn,": {
+    kind: "source",
+    filter: { attackedThisTurn: false, controlledSinceTurnBegan: true },
+  },
   "if this vehicle attacked or blocked this combat,": ATTACKED_OR_BLOCKED_THIS_COMBAT,
   // Murders at Karlov Manor (Sanguine Spy).
   "if there are five or more mana values among cards in your graveyard,": FIVE_MANA_VALUES,

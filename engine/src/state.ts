@@ -2547,6 +2547,10 @@ export interface LastKnownInfo {
   readonly renowned?: true;
   /** How it had entered — `GameObject.entry`. */
   readonly entry?: EntryRecord;
+  /** `GameObject.controlSinceSeq` — when it last came under its controller's
+   * control, for `CardFilter.controlledSinceTurnBegan` read as it last existed
+   * (Erg Raiders' "unless it came under your control this turn", rule 608.2h). */
+  readonly controlSinceSeq?: number;
   readonly attackedOnTurn?: number;
   /** `GameObject.attackedPlayersThisTurn`, `.lastAttack` and `.attackedOnTurns`
    * as it left — the `attackedYouThisTurn`, `attackedThisCombat` and

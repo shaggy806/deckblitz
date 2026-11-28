@@ -18121,6 +18121,19 @@ describe("facts fixed as a spell is cast (rule 601.2i), and what a kick brings a
     });
   });
 
+  it("'if this creature didn't attack or come under your control this turn,' (Mad Dog)", () => {
+    const dog = read("Creature — Dog", "At the beginning of your end step, if this creature didn't attack or come under your control this turn, sacrifice it.");
+    expect(dog.triggered[0].condition).toEqual({
+      kind: "source",
+      filter: { attackedThisTurn: false, controlledSinceTurnBegan: true },
+    });
+    const raiders = read(
+      "Creature — Human Warrior",
+      "At the beginning of your end step, if this creature didn't attack this turn, it deals 2 damage to you unless it came under your control this turn.",
+    );
+    expect(raiders.triggered[0].condition).toEqual({ kind: "source", filter: { attackedThisTurn: false } });
+  });
+
   it("'If this creature was kicked, it enters with two +1/+1 counters and a trample counter on it and with haste.'", () => {
     const face = read(
       "Creature — Eldrazi",
