@@ -136,6 +136,27 @@ per gap under the same bold title; when a gap closes, delete it here and move it
   `grantsToSpells.anyAmountOfMana` counters go on the spell's `entersWithCounters` as it is cast, so
   they apply even if Chorus left the battlefield before the creature resolved (Mikey & Don's
   precedent; a strict reading of 611.3 would drop them).
+- **Small edges B344 left.** From the lane agents' reports, none seen in play. (1) A mode an
+  opponent chooses (`CastModalSpec.chosenBy`, Fatal Lore) is offered even when its required targets
+  have no legal choice, where rule 700.2a says it can't be chosen. (2) The `enter` prohibition
+  (`Game.enterProhibited`, Worms of the Earth) reads the entering object without a copy's
+  `copyModifiers`, so a land entering as a copy of a nonland (or the reverse) is judged by the card;
+  and a token it keeps out as it is made sits in zone `"exile"` on no zone list until the next
+  state-based check. (3) `LastKnownInfo.sacrificed` (Urza's Miter) isn't stamped when the sacrifice's
+  move waits on an optional replacement's answer, so that permanent reads as not sacrificed.
+  (4) An `unless` with a mana option beside another option (`optionModes`) charges the mana whichever
+  is chosen; `ModeOption.cost` (built for Titania's ward) is where it should move. (5) A text change
+  on Escaped Shapeshifter rewrites its five per-colour protection statics, though its text names no
+  colour (rule 612.2): `text-change.ts` treats every `protection.colors` as a colour word.
+  (6) `illegalHeld` (Hunt Down's attacker whose target went illegal) isn't kept across a suspended
+  resolution. (7) Butcher Orgg's division of combat damage is untested under banding and Defensive
+  Formation, where another player assigns the damage (702.22j). (8) Raiding Party taps each player's
+  creatures as that player chooses, not all at once after every choice (101.4), and the log doesn't
+  say what another seat tapped. (9) Dichotomancy names a slot by the object now there if a permanent
+  leaves mid-resolution. (10) Angry Mob's conditional power and toughness is read as a
+  characteristic-defining ability in every zone (604.3a's fifth condition says it isn't one).
+  (11) `turnFaceUpByEffect` in the middle of a resolution has nowhere to resume from when the
+  permanent asks something as it turns face up (Aquamorph Entity turned up by an effect).
 - **A merged or melded permanent's cards go into a library or graveyard in an order nobody chose.**
   Rules 730.3a and the meld ruling ("if the cards are put on the top or bottom of your library,
   you choose their relative order") let the owner arrange the cards a merged or melded permanent
