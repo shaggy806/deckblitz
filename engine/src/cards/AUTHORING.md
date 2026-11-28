@@ -7901,6 +7901,11 @@ clause (section 9):
   `not` for its "unless") or `{ target: n }` at resolution (Tsabo's Assassin,
   Barrin's Unmaking); `among: { nontoken, chosenPlayer }` and `untied` — Call to
   Arms, with its state trigger on the `not`.
+- `{ kind: "all-share-a-color", filter }` — every permanent matching `filter`,
+  whoever controls it, has one color in common (others besides are fine; a
+  colorless one breaks it; none matching fails), read at layer 5 so a P/T
+  static can ask: Common Cause's "nonartifact creatures get +2/+2 as long as
+  they all share a color". Keep `filter` to type, subtype and color clauses.
 - `{ kind: "controls-greatest", of, filter }` — you control **the** permanent
   matching `filter` with the greatest power / toughness / mana value, or one
   tied for it, among every matching permanent whoever controls it (Thickest

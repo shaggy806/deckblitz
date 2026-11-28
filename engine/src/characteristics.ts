@@ -731,6 +731,30 @@ function mostCommonColorHolds(
   return typeof color === "string" && (COLORS as readonly string[]).includes(color) && isMostCommon(color as Color);
 }
 
+/**
+ * An `all-share-a-color` condition (see its doc in `define.ts`): the colors
+ * every matching permanent has, intersected, read at layer 5
+ * (`effectiveColors`); the source counts if it matches.
+ */
+function allShareAColor(
+  state: GameState,
+  registry: CardRegistry,
+  source: GameObject,
+  filter: CardFilter,
+  opts: ConditionOptions,
+): boolean {
+  let shared: readonly Color[] | undefined;
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined || opts.notYetHere?.has(id) === true) continue;
+    if (!matchesFilter(state, registry, id, filter, { you: source.controller, source: source.id })) continue;
+    const colors = effectiveColors(state, registry, object);
+    shared = (shared ?? [...colors]).filter((color) => colors.has(color));
+    if (shared.length === 0) return false;
+  }
+  return shared !== undefined;
+}
+
 function evalStaticCondition(
   state: GameState,
   registry: CardRegistry,
@@ -784,6 +808,8 @@ function evalStaticCondition(
   switch (condition.kind) {
     case "most-common-color":
       return mostCommonColorHolds(state, registry, source, condition, opts);
+    case "all-share-a-color":
+      return allShareAColor(state, registry, source, condition.filter, opts);
     case "your-turn":
       return state.turnOrder[state.turn.activePlayerIndex] === you;
     case "your-main-phase":

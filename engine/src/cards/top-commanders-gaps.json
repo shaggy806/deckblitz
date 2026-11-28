@@ -11,6 +11,7 @@
     "decision:opponent-chooses-card-name",
     "decision:ward-cost-options",
     "decision:look-then-optional-sacrifice-and-pay",
+    "condition:all-matching-share-a-color",
     "condition:trigger-object-not-sacrificed",
     "condition:came-under-control-this-turn",
     "condition:before-blockers-first-combat",

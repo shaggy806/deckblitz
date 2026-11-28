@@ -1178,6 +1178,19 @@ export type StaticCondition =
       readonly untied?: true;
     }
   /**
+   * Every permanent on the battlefield matching `filter`, whoever controls
+   * it and the source among them, has one color in common (rule 105.2) —
+   * Common Cause's "nonartifact creatures get +2/+2 as long as they all
+   * share a color": each may have others besides, but one must be on all of
+   * them, so a colorless one breaks it (the ruling). Colors are read at
+   * layer 5, so a P/T static can ask; keep `filter` to type, subtype and
+   * color clauses. With nothing matching, nothing shares, and it fails.
+   */
+  | {
+      readonly kind: "all-share-a-color";
+      readonly filter: CardFilter;
+    }
+  /**
    * The source's own power / toughness / mana value is the greatest among
    * the permanents matching `filter` — "if ~'s power is **greater than each
    * other creature's power**" (`strict`, where a tie fails) or "~ has the
