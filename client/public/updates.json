@@ -1,5 +1,20 @@
 [
   {
+    "date": "2026-11-28",
+    "notes": [
+      "Bots now send Slicer's Vehicle side at a player who can't block it, so it converts back, instead of into the one player with a blocker.",
+      "Bots now sacrifice a token or a small creature to Skirk Prospector or Phyrexian Altar for mana when that lets them cast a bigger spell.",
+      "Bots now use help such as Welding Jar on a permanent of theirs that another player controls for the turn.",
+      "Bots no longer spend Jeska, Thrice Reborn's last loyalty counter the turn she is cast, unless that finishes a player.",
+      "Bots no longer use Maze of Ith to untap their own attacker after combat damage, and keep it for an attack on them.",
+      "Bots now hold Untimely Malfunction as an answer, instead of destroying the first artifact they can.",
+      "Bots no longer cast Smoke Bomb as soon as they can with no creature out.",
+      "A pump that also gives trample, such as Built to Smash, now waits for blockers like other pumps.",
+      "Automatic payment now leaves a land with another ability, such as Homeward Path, untapped when another land pays just as well.",
+      "108 more cards are playable, among them City in a Bottle, Clarion Ultimatum, Golgothian Sylex, Thick-Skinned Goblin, Stronghold Gambit and Hedron Alignment."
+    ]
+  },
+  {
     "date": "2026-11-27",
     "notes": [
       "On their own turn, bots now weigh the attack a player who has been hitting them can make next, so they are less likely to tap out or clear the board and then take a big swing.",
