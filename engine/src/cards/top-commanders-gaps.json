@@ -7,6 +7,7 @@
     "static:unblockable-while-defender-controls",
     "filter:same-name-as-card-in-your-graveyard",
     "filter:has-protection-from-color",
+    "filter:dealt-damage-to-source-this-turn",
     "effect:discard-spliced-names",
     "effect:discard-duplicate-names",
     "cost:sacrifice-attached-aura",

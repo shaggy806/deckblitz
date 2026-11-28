@@ -1708,6 +1708,14 @@ export interface CardFilter {
   readonly excessDamageThisTurn?: boolean;
   /** Dealt damage to another creature this turn. */
   readonly dealtDamageToCreatureThisTurn?: boolean;
+  /** Dealt damage this turn, in its stint on the battlefield now (rule
+   * 400.7), to the permanent applying the filter (`FilterContext.source`) —
+   * read off that permanent's own record (`damageThisTurn`), live, or as it
+   * last existed on the battlefield once it has left (603.10a): Giant
+   * Albatross's and Brine Hag's dies trigger, "each creature that dealt
+   * damage to this creature this turn". Damage redirected to the source
+   * counts (Albatross's ruling); prevented damage was never dealt. */
+  readonly dealtDamageToSourceThisTurn?: true;
   /** Dealt damage this turn (`GameObject.dealtDamage`): `true` to anything
    * (Red Guardian, Restore the Peace); `to: "you"`, to the player whose
    * filter it is (Spear of Heliod, Retaliate), and `combat`, combat damage
@@ -4010,6 +4018,18 @@ export function matchesFilter(
     if (filter.dealtDamageToCreatureThisTurn !== undefined) {
       const turn = live !== undefined ? live.dealtDamageToCreatureOnTurn : lki!.dealtDamageToCreatureOnTurn;
       if ((onBattlefield && turn === state.turn.number) !== filter.dealtDamageToCreatureThisTurn) return false;
+    }
+  }
+  if (filter.dealtDamageToSourceThisTurn === true) {
+    const by = ctx.source === undefined ? undefined : state.objects[ctx.source];
+    const record = by === undefined ? undefined : by.zone === "battlefield" ? by.damageThisTurn : by.lastKnown?.damageThisTurn;
+    const stint = live !== undefined ? (live.zone === "battlefield" ? live.zoneChangeCount ?? 0 : undefined) : lki!.zoneChangeCount;
+    if (
+      record?.turn !== state.turn.number ||
+      stint === undefined ||
+      !record.by.some((source) => source.source === id && source.sourceZoneChangeCount === stint)
+    ) {
+      return false;
     }
   }
   if (filter.damagedThisGameBySource === true) {

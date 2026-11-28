@@ -3930,7 +3930,7 @@ manaValue, manaValueParity, power, powerParity, toughness, basePower, baseToughn
 ownedBy, keyword, notKeyword, tapped, token, isCommander, equipped, enchanted,
 modified, anyOf, manaSpent, putIntoGraveyardFromLibraryThisTurn, putIntoGraveyardThisTurn, blockedThisTurn,
 discardedThisTurn, drawnThisTurn, enteredThisTurn, turnedFaceUpThisTurn, controlledContinuously, controlledSinceTurnBegan, startedTurnUntapped, controlledByAsSetUp, attackedThisTurn, attackedThisCombat, attackedYouThisTurn, attackedDuringControllersLastTurn, attackedBattleThisTurn, damagedThisTurnBy, excessDamageThisTurn,
-dealtDamageToCreatureThisTurn, dealtDamageThisTurn, cast, castBy, castFrom, castVia, enteredFrom,
+dealtDamageToCreatureThisTurn, dealtDamageToSourceThisTurn, dealtDamageThisTurn, cast, castBy, castFrom, castVia, enteredFrom,
 putThereBySource, sharesCardTypeWith, sharesPermanentTypeWith, sharesCreatureTypeWith, sharesLandTypeWith, sameNameWith, sameNameAsAnother, sameNameAsAnotherInZone, sameNameAsSplicedOnto, thisWay, attacking, blocking, blockingRelation, goaded, suspected, sector, saddled, saddledSource, crewedSource, crewedBySource, enlistedThisCombat, monstrous, renowned, hasManaAbility, hasAbilities,
 xInManaCost, manaCost, coloredManaSymbols, cardTypeCount, nameDiffersFromEach,
 nameUnlike, sameNameWith, sameNameAsTriggerObject, sharesColorWith, ofChosenType, targets, greatestAmongItsController, greatestInZone, couldProduce, couldEnchant }`,
@@ -4355,7 +4355,10 @@ Ungoliant), matched against each source as it was when it dealt the damage
 than the lethal damage it needed then — toughness less damage already marked,
 1 from a deathtouch source, none once it had lethal damage; a planeswalker's
 loyalty — Maarika, Brutal Gladiator's `toFilter`, asked once every source dealing damage at once has dealt it, rule 120.10) and
-`dealtDamageToCreatureThisTurn` (it dealt damage to another creature). `damagedThisGameBySource: true` is
+`dealtDamageToCreatureThisTurn` (it dealt damage to another creature). `dealtDamageToSourceThisTurn: true` is
+"each creature **that dealt damage to this creature** this turn" — the source's own record read the other way, as it
+last existed once it has died (Giant Albatross's `for-each-unless`, Brine Hag's `for-each-permanent`;
+`dealt-damage-to-source.test.ts`). `damagedThisGameBySource: true` is
 "dealt damage **this game** by it" — The Fallen's "each … planeswalker it has dealt damage to this game", a
 `damage-all` (whose filter's source is what deals the damage), read off the journal's whole-game record by both
 objects' stints (rule 400.7); its players are the scope `"opponents-dealt-damage-by-source-this-game"`. `countersPutBySource: { counter, removed? }`
