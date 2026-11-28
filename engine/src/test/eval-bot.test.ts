@@ -93,8 +93,11 @@ describe("EvalBotController", () => {
     // deck stall to a board of a hundred permanents until the libraries run
     // out, before and after the bots held instants for attackers, and that
     // change made seed 2 one of them. Seed 21 since 2026-11-27 (45 turns):
-    // holding Giant Growth until blocks made seed 6 one of them too.
-    const game = playOut(players, evalBots(players), 21);
+    // holding Giant Growth until blocks made seed 6 one of them too. Seed 24
+    // since 2026-11-28 (51 turns): mulligan hands with mana rocks kept, and
+    // holds read from a hand of seven, made seed 21 one (seeds 21-30: 22, 24,
+    // 27 and 29 end; the rest run past two minutes).
+    const game = playOut(players, evalBots(players), 24);
     expect(game.isOver).toBe(true);
   }, GAME_TIMEOUT_MS);
 

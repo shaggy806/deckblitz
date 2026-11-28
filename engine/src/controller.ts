@@ -4863,7 +4863,7 @@ export class HeuristicBotController extends AutomaticController {
     if (!aura && !def.types.includes("instant") && !def.types.includes("sorcery")) return false;
     const me = this.playerId;
     if ((state.players[me]?.life ?? 0) <= TAKE_ANYTHING_AT) return false;
-    if ((state.zones.perPlayer[me]?.hand.length ?? 0) >= FULL_HAND) return false;
+    if ((state.zones.perPlayer[me]?.hand.length ?? 0) > FULL_HAND) return false;
     const slots =
       offer.castModal !== undefined
         ? (action.modes ?? []).flatMap((index) => {
@@ -4967,7 +4967,7 @@ export class HeuristicBotController extends AutomaticController {
     if (def.copyOnEnter === null || !def.types.includes("creature")) return false;
     const me = this.playerId;
     if ((state.players[me]?.life ?? 0) <= TAKE_ANYTHING_AT) return false;
-    if ((state.zones.perPlayer[me]?.hand.length ?? 0) >= FULL_HAND) return false;
+    if ((state.zones.perPlayer[me]?.hand.length ?? 0) > FULL_HAND) return false;
     let best = 0;
     for (const id of state.zones.shared.battlefield) {
       let matches = false;
@@ -5002,7 +5002,7 @@ export class HeuristicBotController extends AutomaticController {
     // the worst time to spend any on a small one, and a full hand no reason.
     if (offer.xCost.paidInLife !== true) {
       if ((state.players[me]?.life ?? 0) <= TAKE_ANYTHING_AT) return false;
-      if ((state.zones.perPlayer[me]?.hand.length ?? 0) >= FULL_HAND) return false;
+      if ((state.zones.perPlayer[me]?.hand.length ?? 0) > FULL_HAND) return false;
     }
     const def = this.registry.get(offer.cardName);
     const spell = def.types.includes("instant") || def.types.includes("sorcery");
@@ -7134,7 +7134,10 @@ const INSTANT_REMOVAL_FLOOR = 15;
 /** The least a creature spell that is only a body is worth
  * (`plainBodyWorth`) for a counterspell to be spent on it: a 4/4 for five. */
 const COUNTER_BODY_FLOOR = 12;
-/** A hand at the maximum size: a spell held from it would be discarded. */
+/** The maximum hand size: past it, a spell held from the hand would be
+ * discarded at cleanup. At seven it's kept — cleanup discards down to seven —
+ * so a hand of seven still holds (Deceptive Frostkite cast as a 1/1 from a
+ * hand of seven, kept game AHNJP, 2026-11-28). */
 const FULL_HAND = 7;
 /** The same for a spell that takes the creature rather than killing it, and
  * for what a Clone copies: a vanilla 3/3 for three. */
