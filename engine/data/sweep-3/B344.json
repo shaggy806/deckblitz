@@ -25,6 +25,13 @@
    "tested": true
   },
   {
+   "name": "Balduvian Shaman",
+   "files": [
+    "engine/src/cards/pool/balduvian-shaman.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Battlefield Scrounger",
    "files": [
     "engine/src/cards/pool/battlefield-scrounger.ts"
@@ -637,6 +644,13 @@
    "name": "Voodoo Doll",
    "files": [
     "engine/src/cards/pool/voodoo-doll.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Voyager Drake",
+   "files": [
+    "engine/src/cards/pool/voyager-drake.ts"
    ],
    "tested": true
   },
