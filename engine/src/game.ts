@@ -31400,7 +31400,7 @@ export class Game {
     // A cost that tapped one permanent remembers it: "the tapped creature's
     // power" (station, rule 702.184a) is read as the ability resolves, as it
     // last existed if it has left (the station ruling).
-    const tapped = this.payTapCost(tapPicked, player);
+    const tapped = this.payTapCost(tapPicked, player, sourceId);
     // Saddle (rule 702.171c): each creature tapped for the cost saddles the
     // source as it's tapped — whether or not the ability goes on to resolve.
     if (ability.saddle === true) this.recordSaddlers(sourceId, tapped);
@@ -34724,7 +34724,7 @@ export class Game {
     }
     // "Tap an untapped creature you control" (rule 602.2b: costs are paid
     // before the ability resolves), the permanents the plan picked.
-    if (step.tapsOthers !== undefined) this.payTapCost(step.tapsOthers, player);
+    if (step.tapsOthers !== undefined) this.payTapCost(step.tapsOthers, player, sourceId);
     // A converter's own cost comes out of the pool before its output goes in
     // — the plan orders its funding sources ahead of it, and names the exact
     // units they contributed. What it spent is announced with its activation
@@ -46061,6 +46061,10 @@ export class Game {
           x,
           cantBeRegenerated === true,
           exceptSource === true ? source : except,
+          // The filter's source in the stint this refers to (rule 400.7): a
+          // dies trigger's "tapped to pay for its abilities" (Vodalian War
+          // Machine) is its last battlefield stint (603.10a).
+          { source, sourceStint: refs.source ?? departedSource()?.zoneChangeCount },
         ),
       regenerate: (target, ifRegenerates, thatPlayer) =>
         this.regenerateByEffect(
@@ -55998,11 +56002,15 @@ controlledBy,
 
   /** Taps what {@link tapCostPicks} chose, peeling one token off a stack for
    * each time its id appears. */
-  private payTapCost(picked: readonly ObjectId[], by: PlayerId): ObjectId[] {
+  private payTapCost(picked: readonly ObjectId[], by: PlayerId, forCostOf?: ObjectId): ObjectId[] {
+    // The ability's source in the stint it pays from (Vodalian War Machine's
+    // "tapped this turn to pay for its abilities").
+    const costOf =
+      forCostOf === undefined ? undefined : { source: forCostOf, stint: this.state.objects[forCostOf]?.zoneChangeCount ?? 0 };
     return picked.map((chosen) => {
       const id = this.splitOneFromStack(chosen);
       this.state.objects[id].tapped = true;
-      this.emit({ type: "permanent-tapped", object: id, by });
+      this.emit({ type: "permanent-tapped", object: id, by, ...(costOf !== undefined ? { forCostOf: costOf } : {}) });
       return id;
     });
   }
@@ -64306,7 +64314,12 @@ controlledBy,
     x = 0,
     cantBeRegenerated = false,
     except?: ObjectId,
+    asker?: { readonly source: ObjectId; readonly sourceStint: number | undefined },
   ): void {
+    const askedBy =
+      asker === undefined
+        ? {}
+        : { source: asker.source, ...(asker.sourceStint !== undefined ? { sourceStint: asker.sourceStint } : {}) };
     // Steel Hellkite: only permanents controlled by a player this source hit
     // in combat this turn. Read off the source rather than a filter clause,
     // because it's a fact about the source.
@@ -64324,7 +64337,7 @@ controlledBy,
       ) {
         continue;
       }
-      if (matchesFilter(this.state, this.registry, id, filter, { you, x })) {
+      if (matchesFilter(this.state, this.registry, id, filter, { you, x, ...askedBy })) {
         this.state.pendingDestruction.push(id);
         if (cantBeRegenerated) (this.state.pendingDestructionNoRegen ??= []).push(id);
       }
@@ -67844,7 +67857,13 @@ controlledBy,
       case "permanent-tapped": {
         const permanent = this.state.objects[event.object];
         if (permanent !== undefined) {
-          add({ kind: "tapped", player: permanent.controller, object: event.object, stint: stintOf(event.object) });
+          add({
+            kind: "tapped",
+            player: permanent.controller,
+            object: event.object,
+            stint: stintOf(event.object),
+            ...(event.forCostOf !== undefined ? { source: event.forCostOf.source, sourceStint: event.forCostOf.stint } : {}),
+          });
         }
         return;
       }

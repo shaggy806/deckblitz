@@ -247,7 +247,8 @@ export interface JournalEntry {
   /** The permanent whose ability did it, in the stint it did it in, where
    * the kind keeps one: `sacrificed`, the creature whose exploit ability it
    * was sacrificed to as that ability resolved — the creature "exploited"
-   * it (rule 702.110b). */
+   * it (rule 702.110b); `tapped`, the permanent whose activated ability's
+   * cost tapped it (rule 602.2b — Vodalian War Machine). */
   readonly source?: ObjectId;
   readonly sourceStint?: number;
   /** The combat phase it happened in (`TurnState.combatPhases`), for attacks,

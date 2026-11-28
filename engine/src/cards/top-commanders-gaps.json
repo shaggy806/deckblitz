@@ -3567,7 +3567,9 @@
   "amount:toughness-of-chosen-card",
   "amount:toughness-of-chosen-card",
   "effect:grant-trigger-this-combat",
-  "filter:phyrexian-mana-in-cost"
+  "filter:phyrexian-mana-in-cost",
+  "filter:phyrexian-mana-in-cost",
+  "filter:tapped-to-pay-for-source-this-turn"
  ],
  "features": {
   "effect:add-mana-combination-of-card-colors": {

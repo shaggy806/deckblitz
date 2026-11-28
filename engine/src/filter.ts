@@ -1623,7 +1623,10 @@ export interface CardFilter {
     /** Only the entries the filtering ability's source did, in the stint it's
      * in (or the filter's `sourceStint`) — the entry's `source`: "if it
      * **exploited that creature**" (Silumgar Scavenger: `{ what:
-     * "sacrificed", bySource: true }`, rule 702.110b). */
+     * "sacrificed", bySource: true }`, rule 702.110b); "Merfolk **tapped this
+     * turn to pay for its abilities**" (Vodalian War Machine: `{ what:
+     * "tapped", bySource: true }` — a `tapped` entry's source is the
+     * permanent whose activated ability's cost tapped it, rule 602.2b). */
     readonly bySource?: true;
     readonly atLeast?: number;
     readonly atMost?: number;

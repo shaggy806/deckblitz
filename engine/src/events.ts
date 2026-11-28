@@ -776,6 +776,12 @@ export type GameEvent =
        * or cost did, the attacking player for an attack (508.1f). Absent for
        * a tapping no player did (an untap-step rule never taps). */
       readonly by?: PlayerId;
+      /** Tapped to pay a cost of this permanent's activated ability (rule
+       * 602.2b), in the battlefield stint it had: "Merfolk tapped this turn
+       * to pay for its abilities" (Vodalian War Machine) — the journal's
+       * `tapped` entry keeps it as its `source`, read by `journaled`'s
+       * `bySource`. */
+      readonly forCostOf?: { readonly source: ObjectId; readonly stint: number };
       /** Tapped by being declared as an attacker (rule 508.1f). */
       readonly asAttacker?: true;
     })
