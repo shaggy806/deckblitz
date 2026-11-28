@@ -22436,13 +22436,19 @@ function parseFaceAsWritten(face, ctx = {}) {
       });
       // Norritt's, Nettling Imp's and Talas Researcher's "before attackers
       // are declared": the first combat's, so a main phase after it is too late.
-      rest = rest.replace(/ Activate only (during an opponent's turn, |during your turn, )?before attackers are declared\.$/, (whole, turn) => {
+      // Acidic Dagger's "before blockers are declared" adds the first combat's
+      // declare attackers step (its ruling).
+      rest = rest.replace(/ Activate only (during an opponent's turn, |during your turn, )?before (attackers|blockers) are declared\.$/, (whole, turn, who) => {
         const before = {
           kind: "any",
           of: [
             { kind: "turn-structure", steps: ["upkeep", "draw"] },
             { kind: "turn-structure", mainPhase: 1 },
-            { kind: "turn-structure", steps: ["begin-combat"], combatPhase: 1 },
+            {
+              kind: "turn-structure",
+              steps: who === "blockers" ? ["begin-combat", "declare-attackers"] : ["begin-combat"],
+              combatPhase: 1,
+            },
           ],
         };
         ability.condition =

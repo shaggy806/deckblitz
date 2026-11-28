@@ -18109,6 +18109,18 @@ describe("facts fixed as a spell is cast (rule 601.2i), and what a kick brings a
     expect(face.effect).toEqual({ kind: "draw", amount: 1 });
   });
 
+  it("'Activate only before blockers are declared.' (Acidic Dagger)", () => {
+    const face = read("Artifact", "{1}, {T}: Draw a card. Activate only before blockers are declared.");
+    expect(face.activated[0].condition).toEqual({
+      kind: "any",
+      of: [
+        { kind: "turn-structure", steps: ["upkeep", "draw"] },
+        { kind: "turn-structure", mainPhase: 1 },
+        { kind: "turn-structure", steps: ["begin-combat", "declare-attackers"], combatPhase: 1 },
+      ],
+    });
+  });
+
   it("'If this creature was kicked, it enters with two +1/+1 counters and a trample counter on it and with haste.'", () => {
     const face = read(
       "Creature — Eldrazi",

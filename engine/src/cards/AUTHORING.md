@@ -8137,6 +8137,9 @@ clause (section 9):
   your turn, before attackers are declared" is `BEFORE_ATTACKERS_DECLARED`
   from `helpers.ts` (upkeep, draw, the first main phase, the first beginning
   of combat), `BEFORE_ATTACKERS_ANY_TURN` without the "your turn" (Norritt).
+  "Activate only before blockers are declared" is `BEFORE_BLOCKERS_ANY_TURN`:
+  those and the first combat's declare attackers step (Acidic Dagger's
+  ruling: only before the first declare blockers step).
 - `{ kind: "attacked-this-step" }` — Portal's "Cast this spell only during
   the declare attackers step and only if you've been attacked this step"
   (`castOnlyIf`; Just Fate, Harsh Justice): a declare attackers step in which

@@ -182,6 +182,21 @@ export const BEFORE_ATTACKERS_ANY_TURN: StaticCondition = {
   ],
 };
 
+/**
+ * "Activate only before blockers are declared", on whichever turn: before
+ * attackers are, or in the first combat's declare attackers step — with
+ * several combat phases, only before the first declare blockers step
+ * (Acidic Dagger's ruling).
+ */
+export const BEFORE_BLOCKERS_ANY_TURN: StaticCondition = {
+  kind: "any",
+  of: [
+    { kind: "turn-structure", steps: ["upkeep", "draw"] },
+    { kind: "turn-structure", mainPhase: 1 },
+    { kind: "turn-structure", steps: ["begin-combat", "declare-attackers"], combatPhase: 1 },
+  ],
+};
+
 /** Portal's "Activate only during your turn, before attackers are declared". */
 export const BEFORE_ATTACKERS_DECLARED: StaticCondition = {
   kind: "all",
