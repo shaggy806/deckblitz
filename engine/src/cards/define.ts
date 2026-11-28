@@ -4141,6 +4141,19 @@ export interface StaticAbility extends TypePatch, ColorPatch {
     readonly who: "you" | "opponents" | "each-player";
     readonly steps: readonly ("untap" | "upkeep" | "draw")[];
   };
+  /** "If you would begin your draw step, **you may skip that step instead.
+   * If you do**, you gain 2 life" (Fasting) — an optional skip (rules
+   * 614.1b, 614.10) of this permanent's controller's own steps of this kind:
+   * as each would begin, they're asked (a `choose-modes`, one mode per such
+   * permanent and one not to skip, `awaiting.optionalSkip`), and a skip
+   * taken runs `then`, by this permanent's controller, before the turn goes
+   * on (614.10b). Asked before any other skip of the step: taking it leaves a
+   * "next" skip waiting (614.10a); declining it leaves the step to the
+   * others. `affects` is ignored. */
+  readonly maySkipStep?: {
+    readonly step: "upkeep" | "draw";
+    readonly then?: EffectSpec;
+  };
   /** Who may see which hidden or face-down cards while this ability applies
    * — read by `viewFor`, the per-seat view, so nothing in the rules changes
    * but what a player knows. `who` is from this permanent's controller's side,

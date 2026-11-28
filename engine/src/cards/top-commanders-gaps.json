@@ -15,6 +15,7 @@
     "condition:trigger-object-not-sacrificed",
     "condition:came-under-control-this-turn",
     "condition:before-blockers-first-combat",
+    "replacement:may-skip-draw-step",
     "replacement:land-destruction-damage-removal-shield",
     "effect:lose-protection-from-quality",
     "condition:countered-this-way",

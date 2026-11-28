@@ -5514,6 +5514,13 @@ export type AwaitingDecision =
        * the permanents about to untap, and the step carries on with `asked`
        * such questions asked. Answered by the engine itself; the modes'
        * effects are unused. */
+      /** "You may skip that step instead" (Fasting — `StaticAbility.
+       * maySkipStep`), asked of the active player as `step` would begin: mode
+       * i skips it with `sources[i]`'s ability (its `then` run), and the mode
+       * whose source is `null` doesn't, the step then beginning as usual.
+       * Answered by the engine itself; a skip mode's effect is its `then`,
+       * for a reader. */
+      readonly optionalSkip?: { readonly step: "upkeep" | "draw"; readonly sources: readonly (ObjectId | null)[] };
       readonly untapTypes?: {
         readonly untapping: readonly ObjectId[];
         readonly types: readonly CardType[];

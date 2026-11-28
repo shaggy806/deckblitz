@@ -10706,6 +10706,12 @@ export class Game {
       this.applyRollIgnore(awaiting.ignoreRoll, modeIndices[0]);
       return;
     }
+    // Fasting's question: skip the step, or let it begin.
+    if (awaiting.optionalSkip !== undefined) {
+      const { step, sources } = awaiting.optionalSkip;
+      this.answerOptionalSkip(step, sources[modeIndices[0] ?? sources.length - 1] ?? null);
+      return;
+    }
     // Storage Matrix's question (rule 502.3): only that type goes on untapping
     // — a permanent with several, if any is it (the rulings) — and the step
     // carries on with no priority (502.4).
@@ -12239,8 +12245,13 @@ export class Game {
     if (controlChanged) this.recomputeControl();
   }
 
-  private enterStep(step: Step): void {
+  private enterStep(step: Step, optionalSkipAsked = false): void {
     this.state.turn.step = step;
+    // "You may skip that step instead" (Fasting — `maySkipStep`, rules
+    // 614.1b, 614.10): asked before the step begins, and before any other
+    // skip of it is applied (616.1e: taking it leaves a "next" skip waiting,
+    // 614.10a). The answer comes back here with `optionalSkipAsked`.
+    if ((step === "upkeep" || step === "draw") && !optionalSkipAsked && !this.activeHasLeft() && this.optionalSkipAsked(step)) return;
     // A skipped upkeep or draw step (rules 500.11, 614.10): the turn
     // proceeds past it as though it didn't exist — no step-began, nothing
     // "at the beginning of" it, no priority, no mana emptied — straight to
@@ -13422,6 +13433,66 @@ export class Game {
         );
       });
     });
+  }
+
+  /** The active player's permanents whose `maySkipStep` would let them skip
+   * this `step`, about to begin (Fasting). */
+  private optionalStepSkips(step: "upkeep" | "draw"): ObjectId[] {
+    const active = this.activePlayer;
+    return this.state.zones.shared.battlefield.filter((id) => {
+      const source = this.state.objects[id];
+      if (source === undefined || source.controller !== active || hasLostAbilities(this.state, this.registry, source)) return false;
+      return this.ownStatics(source).some((ability) => ability.maySkipStep?.step === step && this.staticActive(source, ability));
+    });
+  }
+
+  /** Asks the active player whether to skip `step` with a `maySkipStep`
+   * (Fasting), if one would let them; whether it asked. */
+  private optionalSkipAsked(step: "upkeep" | "draw"): boolean {
+    const sources = this.optionalStepSkips(step);
+    if (sources.length === 0 || this.state.awaiting !== null) return false;
+    const thenOf = (id: ObjectId): EffectSpec | undefined =>
+      this.ownStatics(this.state.objects[id]).find((a) => a.maySkipStep?.step === step)?.maySkipStep?.then;
+    this.state.awaiting = {
+      kind: "choose-modes",
+      player: this.activePlayer,
+      source: sources[0],
+      minModes: 1,
+      maxModes: 1,
+      modes: [
+        ...sources.map((id) => ({
+          text: `Skip your ${step} step (${printedCardName(this.state.objects[id])})`,
+          effect: thenOf(id) ?? ({ kind: "sequence", effects: [] } as EffectSpec),
+        })),
+        { text: `Don't skip your ${step} step`, effect: { kind: "sequence", effects: [] } as EffectSpec },
+      ],
+      x: 0,
+      targets: [],
+      optionalSkip: { step, sources: [...sources, null] },
+    };
+    this.state.priority.active = false;
+    this.state.priority.holder = null;
+    return true;
+  }
+
+  /** The answer to an optional skip's question (`optionalSkipAsked`): the
+   * step skipped with the chosen permanent's ability, its `then` the first
+   * thing done after (rule 614.10b), or begun as usual. */
+  private answerOptionalSkip(step: "upkeep" | "draw", source: ObjectId | null): void {
+    this.state.awaiting = null;
+    const object = source === null ? undefined : this.state.objects[source];
+    // Gone, or no longer applying since it was asked: as though declined.
+    if (object === undefined || source === null || !this.optionalStepSkips(step).includes(source)) {
+      this.enterStep(step, true);
+      return;
+    }
+    this.emit({ type: "step-skipped", player: this.activePlayer, step });
+    const then = this.ownStatics(object).find((a) => a.maySkipStep?.step === step)?.maySkipStep?.then;
+    if (then !== undefined) {
+      applyEffectSpec(then, this.makeResolutionContext(source, object.controller, [], 0));
+      invalidateComputedCache();
+    }
+    this.endStep();
   }
 
   /** Whether a static ability makes `player` skip their steps of this kind

@@ -9312,3 +9312,12 @@ Each board's die comes up 4.
 ### Preferred Selection: look at two, then sacrifice it and pay to take one
 - **Do:** Pass Bob's end step. At your upkeep the trigger shows Shivan Dragon and Craw Wurm: click Done, say Yes to sacrificing and paying, and take Craw Wurm.
 - **Expect:** You see both cards before you're asked to pay. Preferred Selection goes to the graveyard, the four Forests tap, Craw Wurm is in your hand, and Shivan Dragon stayed on top: it's your draw for the turn.
+## You may skip your draw step instead (2026-11-28)
+
+### Fasting: skip your draw step for 2 life
+- **Do:** Wait for the banner to ask about your draw step (Fasting has its first hunger counter). Choose "Skip your draw step (Fasting)".
+- **Expect:** No card is drawn (your hand stays empty) and your life goes from 40 to 42. The log says "Alice skips their draw step", then "+2 life", and the game goes on in your main phase.
+
+### Fasting: four players, decline and draw
+- **Do:** Wait for the banner to ask about your draw step. Choose "Don't skip your draw step".
+- **Expect:** You draw a card and your life stays 40; Fasting's "when you draw a card" trigger then destroys it.

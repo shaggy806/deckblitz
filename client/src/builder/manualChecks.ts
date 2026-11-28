@@ -14117,4 +14117,12 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       step: 'end',
     }),
   ),
+  preset(
+    'Fasting: skip your draw step for 2 life',
+    board({ you: { bf: ['Fasting'] }, opp: { bf: ['Grizzly Bears'] }, turn: 0, step: 'end' }),
+  ),
+  preset(
+    'Fasting: four players, decline and draw',
+    board({ you: { bf: ['Fasting'] }, opp: [{ bf: ['Grizzly Bears'] }, {}, {}], turn: 2, step: 'end' }),
+  ),
 ]
