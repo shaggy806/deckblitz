@@ -43232,6 +43232,13 @@ export class Game {
           recipient: trigger.delayed.recipient,
         };
       }
+      // Its creator's "attached-as-triggered", not what the source is attached to now.
+      if (trigger.delayed.attachedHost !== undefined) {
+        this.state.objects[id].lastKnownRefs = {
+          ...(this.state.objects[id].lastKnownRefs ?? {}),
+          attachedHost: trigger.delayed.attachedHost,
+        };
+      }
       // A mana rider's spell, on the stack by now: this stint of it is
       // "that spell".
       const spell = trigger.triggerObject === undefined ? undefined : this.state.objects[trigger.triggerObject];
@@ -66964,6 +66971,8 @@ controlledBy,
         : {}),
       // "That creature": what the creating ability's event was aimed at.
       ...(creator.refs?.recipient !== undefined ? { recipient: creator.refs.recipient } : {}),
+      // "The first creature": what the creating ability's source was attached to as it triggered.
+      ...(creator.refs?.attachedHost !== undefined ? { attachedHost: creator.refs.attachedHost } : {}),
       id: `delayed-${this.state.nextObjectSeq++}`,
       controller,
       at: when,

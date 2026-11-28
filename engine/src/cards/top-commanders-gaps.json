@@ -7,6 +7,7 @@
     "static:unblockable-while-defender-controls",
     "filter:same-name-as-card-in-your-graveyard",
     "filter:has-protection-from-color",
+    "condition:destroyed-this-way-in-earlier-delayed-trigger",
     "condition:blocked-or-was-blocked-since-last-upkeep",
     "filter:entered-since-your-last-turn-ended",
     "filter:dealt-damage-to-source-this-turn",

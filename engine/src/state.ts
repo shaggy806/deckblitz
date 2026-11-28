@@ -6060,6 +6060,12 @@ export interface DelayedTrigger {
    * creature** at end of combat" (Ohran Viper). The delayed ability's too
    * (603.7c), as long as it's still that permanent (rule 400.7). */
   readonly recipient?: LastKnownRefs["recipient"];
+  /** The creating ability's `attachedHost` — what its source was attached
+   * to as that ability triggered: "put a +1/+1 counter on **the first
+   * creature**" (Infinite Authority, `"attached-as-triggered"`), whatever the
+   * Aura has moved to since (its ruling). The delayed ability's too, and so
+   * a delayed ability it sets up in turn. */
+  readonly attachedHost?: LastKnownRefs["attachedHost"];
   /** The turn it was created on, so "the next end step" can't mean one the
    * game is already in. */
   readonly createdOnTurn: number;
