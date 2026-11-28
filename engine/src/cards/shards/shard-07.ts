@@ -998,6 +998,7 @@ import _poolViviensGrizzly from "../pool/viviens-grizzly.js";
 import _poolVolcanicGeyser from "../pool/volcanic-geyser.js";
 import _poolVoldarenEpicure from "../pool/voldaren-epicure.js";
 import _poolVoyageHome from "../pool/voyage-home.js";
+import _poolVoyagerDrake from "../pool/voyager-drake.js";
 import _poolVraskaTheCuttingGlare from "../pool/vraska-the-cutting-glare.js";
 import _poolWailOfWar from "../pool/wail-of-war.js";
 import _poolWakandanDroneFlock from "../pool/wakandan-drone-flock.js";
@@ -2096,6 +2097,7 @@ const shard: CardShard = {
     _poolVolcanicGeyser,
     _poolVoldarenEpicure,
     _poolVoyageHome,
+    _poolVoyagerDrake,
     _poolVraskaTheCuttingGlare,
     _poolWailOfWar,
     _poolWakandanDroneFlock,

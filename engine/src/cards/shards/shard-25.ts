@@ -70,6 +70,7 @@ import _poolBaSingSe from "../pool/ba-sing-se.js";
 import _poolBadMoon from "../pool/bad-moon.js";
 import _poolBafflingEnd from "../pool/baffling-end.js";
 import _poolBalduvianConjurer from "../pool/balduvian-conjurer.js";
+import _poolBalduvianShaman from "../pool/balduvian-shaman.js";
 import _poolBalefulStare from "../pool/baleful-stare.js";
 import _poolBandage from "../pool/bandage.js";
 import _poolBanewaspAffliction from "../pool/banewasp-affliction.js";
@@ -1122,6 +1123,7 @@ const shard: CardShard = {
     _poolBadMoon,
     _poolBafflingEnd,
     _poolBalduvianConjurer,
+    _poolBalduvianShaman,
     _poolBalefulStare,
     _poolBandage,
     _poolBanewaspAffliction,

@@ -2021,6 +2021,7 @@ import _poolBalduvianFrostwaker from "./pool/balduvian-frostwaker.js";
 import _poolBalduvianHorde from "./pool/balduvian-horde.js";
 import _poolBalduvianHydra from "./pool/balduvian-hydra.js";
 import _poolBalduvianRage from "./pool/balduvian-rage.js";
+import _poolBalduvianShaman from "./pool/balduvian-shaman.js";
 import _poolBalduvianTradingPost from "./pool/balduvian-trading-post.js";
 import _poolBalduvianWarMakers from "./pool/balduvian-war-makers.js";
 import _poolBalduvianWarlord from "./pool/balduvian-warlord.js";
@@ -32060,6 +32061,7 @@ import _poolVowOfWildness from "./pool/vow-of-wildness.js";
 import _poolVowToErebor from "./pool/vow-to-erebor.js";
 import _poolVoxChildOfTheCollective from "./pool/vox-child-of-the-collective.js";
 import _poolVoyageHome from "./pool/voyage-home.js";
+import _poolVoyagerDrake from "./pool/voyager-drake.js";
 import _poolVoyagerGlidecar from "./pool/voyager-glidecar.js";
 import _poolVoyagerQuickwelder from "./pool/voyager-quickwelder.js";
 import _poolVoyagerStaff from "./pool/voyager-staff.js";
@@ -36505,6 +36507,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolBalduvianHorde,
   _poolBalduvianHydra,
   _poolBalduvianRage,
+  _poolBalduvianShaman,
   _poolBalduvianTradingPost,
   _poolBalduvianWarMakers,
   _poolBalduvianWarlord,
@@ -66544,6 +66547,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolVowToErebor,
   _poolVoxChildOfTheCollective,
   _poolVoyageHome,
+  _poolVoyagerDrake,
   _poolVoyagerGlidecar,
   _poolVoyagerQuickwelder,
   _poolVoyagerStaff,
@@ -71002,6 +71006,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/balduvian-horde": _poolBalduvianHorde,
   "pool/balduvian-hydra": _poolBalduvianHydra,
   "pool/balduvian-rage": _poolBalduvianRage,
+  "pool/balduvian-shaman": _poolBalduvianShaman,
   "pool/balduvian-trading-post": _poolBalduvianTradingPost,
   "pool/balduvian-war-makers": _poolBalduvianWarMakers,
   "pool/balduvian-warlord": _poolBalduvianWarlord,
@@ -101041,6 +101046,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/vow-to-erebor": _poolVowToErebor,
   "pool/vox-child-of-the-collective": _poolVoxChildOfTheCollective,
   "pool/voyage-home": _poolVoyageHome,
+  "pool/voyager-drake": _poolVoyagerDrake,
   "pool/voyager-glidecar": _poolVoyagerGlidecar,
   "pool/voyager-quickwelder": _poolVoyagerQuickwelder,
   "pool/voyager-staff": _poolVoyagerStaff,
