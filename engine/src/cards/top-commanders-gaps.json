@@ -5,6 +5,7 @@
     "effect:each-player-taps-to-protect-chosen",
     "filter:originally-printed-in-set",
     "static:unblockable-while-defender-controls",
+    "filter:same-name-as-card-in-your-graveyard",
     "effect:discard-spliced-names",
     "effect:discard-duplicate-names",
     "cost:sacrifice-attached-aura",
