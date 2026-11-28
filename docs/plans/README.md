@@ -34,6 +34,8 @@ is, each controller asked in APNAP order, the owner arranging); `die-roll-shifts
 shift after the roll, rule 706.2a, asked inside every roll); `lethal-damage-by-power` (Zilortha:
 every reading of lethal damage through one helper, and why lethal by power is at least 1).
 
+`loop-shortcuts` (**shipped**, 2026-11-28): rule 732.2's "repeat this loop N times" — a player marks a loop, plays it once, and proposes repeating it; the others accept or stop it after some repeats; the engine replays it, each step matched by what it did. Why a mark rather than finding loops unaided, why a shortening stops at the end of a repeat, and what isn't built.
+
 `combo-lines` (**in progress**, 2026-11-28): the bots play a combo Commander Spellbook lists, found by a search for a cycle among its pieces' moves and repeated to the win; why Spellbook rather than EDHREC, the 66-combo probe that showed what v2 missed and why, and what's next (lines that win later, piece worth and tutors, opponents' combos, a rule-732.2a shortcut).
 
 `upgraded-decks` (**shipped, second pass 2026-11-11**) records how every precon's upgrade was built by hand (one strong mana base, spells chosen for what the bots play well, EDHREC as a source of candidates only), the bench that measured them, and what's open.

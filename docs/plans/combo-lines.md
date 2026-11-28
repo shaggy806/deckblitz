@@ -173,6 +173,5 @@ exploit): a piece is swapped for anything else the sacrifice may take. The probe
 - **The opponents' combos one piece short.** The last piece is usually in a hand we can't see,
   and with 27,000 decisive combos, many built on staples, firing removal on a guess would spend
   it badly more often than not. Left until there's a better signal (a tutor whose card is shown).
-- **A rule-732.2a shortcut** ("repeat this N times"): a new player decision, for the user to
-  approve first. The line above plays each repeat as real actions, which is fine for a bot (a
-  few hundred actions) but slow to watch, and a human player has no button for it.
+- ~~A rule-732.2a shortcut~~: built (`loop-shortcuts.md`). A combo line whose cycle goes round
+  three times or more is now marked, played once and the rest proposed as a shortcut.

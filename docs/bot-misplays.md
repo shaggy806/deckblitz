@@ -4,6 +4,34 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-11-28 — Deceptive Frostkite cast as a 1/1 on turn 2, from a full hand
+
+Status: open. Kept game `games/2026-11-28/AHNJP-2-4216267569.json.gz` (every seat a bot; dave the
+Temur Roar deck, Eshki, Temur's Roar). The position is a local capture
+(`captures/2026-11-28-AHNJP-t7-dave.json`, `expect: not-this`, made from the record with
+`game:replay --to 232`), and today's v2 casts it again. A scenario rebuilt by hand didn't
+reproduce it (the board's every card, hand and opponents' permanents, still held Frostkite), so
+there's none in `scenarios.ts`: the capture is the reproduction.
+
+**What happened.** Turn 7 (dave's second turn): two lands (Frontier Bivouac, the Island just
+played) and seven cards in hand: Deceptive Frostkite, Keiga, the Tide Star, Stormshriek Feral,
+Mountain, Temur Ascendancy, Rapacious Dragon, Chaos Warp. The bot cast Frostkite with nothing of
+power 4 or more to copy, so it entered as a 1/1 flier. Held, it enters later as a second Keiga.
+
+**Why.** v2 drops a clone with nothing worth copying from its candidates
+(`holdsCloneForMore`, `controller.ts`). But that rule, like two other holds beside it, doesn't
+apply once the hand holds `FULL_HAND` (7) cards: "a spell held from it would be discarded". That's
+true only past seven, since cleanup discards down to seven. With the Frostkite a candidate, the
+search scores a 1/1 flier on the board above the card in hand. Checked on the same position:
+with Chaos Warp taken out of the hand (six cards), the hold applies and the bot casts Stormshriek
+Feral's Flush Out (discard a card, draw two) instead.
+
+**Likely fix.** `hand.length > FULL_HAND` in place of `>=` in the three holds that read it
+(`controller.ts`: a one-for-one spell or Aura waiting for a target worth it, the clone, and an
+X spell cast for too small an X). A hand of seven then keeps a held card without a discard. Risk: with eight cards and a land
+drop left, holding still discards, which is what the rule is for. The capture would then pass;
+`bot:diff` for what else the three holds change.
+
 ## 2026-11-28 — Nick Fury's deck: a blank Copy Enchantment, and Final Fortune into a certain loss
 
 Status: open. Kept game `games/2026-11-28/XJUJR-1-3144662200.json.gz` (every seat a bot; alice
