@@ -606,6 +606,13 @@ export type JournalWhat =
    * however many attackers or combats it blocked in; the list is its
    * controller's as it blocked. */
   | "blockers"
+  /** Each attacking creature that became blocked (rule 509.1h), an entry per
+   * creature blocking it, read as the attacker was as blockers were declared
+   * (the `blocked` entry's `targetWas`); the list is the attacker's
+   * controller's then. `selfOnly` is "if it **has been blocked**" (Wiitigo's
+   * "if it has blocked or been blocked since your last upkeep", an `any` with
+   * `"blockers"`). */
+  | "blocked-attackers"
   /** A creature fought (rule 701.14a), an entry a fight: Boxing Ring's
    * "activate only if you control a creature that fought this turn" (a
    * `journaled` clause). The list is its controller's as it fought. */
@@ -755,6 +762,7 @@ export const JOURNAL_VIEWS: Readonly<Record<JournalWhat, JournalView>> = {
   crewers: { kind: "crews", whose: "recipient", match: (e) => e.target?.kind === "object", oncePerList: true },
   attackers: { kind: "attacked", distinct: true },
   blockers: { kind: "blocked", distinct: true },
+  "blocked-attackers": { kind: "blocked", whose: "recipient", match: (e) => e.target?.kind === "object" },
   fought: { kind: "fought" },
   "had-to-attack": { kind: "attacked", match: (e) => e.how === "required" },
   "turned-face-up": { kind: "turned-face-up" },

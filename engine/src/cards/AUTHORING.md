@@ -8250,7 +8250,10 @@ clause (section 9):
   one is attached to now, in its stint, and `window: "since-your-last-upkeep"`
   is your last turn on (read in your upkeep, Echo's reading, 702.30a): Shape
   of the Wiitigo's "if it attacked or blocked since your last upkeep" is an
-  `any` of the two with `who: "any-player"`; `what: "dealt-damage"` is
+  `any` of the two with `who: "any-player"`; `what: "blocked-attackers"` is
+  each attacker that became blocked (509.1h), read as it was then, so
+  Wiitigo's "if it has blocked or been blocked since your last upkeep" is an
+  `any` of `"blockers"` and it with `selfOnly: true`; `what: "dealt-damage"` is
   each source `who` controlled that dealt any damage, once per stint: Case of
   the Burning Masks' "three or more sources you controlled dealt damage this
   turn" (`atLeast: 3`); `what: "dealt-combat-damage-to-creature"` the sources
