@@ -5529,8 +5529,10 @@ export type AwaitingDecision =
       readonly maxModes: number;
       /** The modes, in order — text for the chooser, effect to apply. Plain
        * data (an `EffectSpec` carries no functions), captured here so the
-       * modes can be applied after the source has left the stack. */
-      readonly modes: readonly { readonly text: string; readonly effect: EffectSpec }[];
+       * modes can be applied after the source has left the stack. `cost`:
+       * that mode's own mana, paid only if it's chosen (`ModeOption.cost` —
+       * a ward's "or pay {2}"). */
+      readonly modes: readonly { readonly text: string; readonly effect: EffectSpec; readonly cost?: string }[];
       /** `{X}` from the resolving spell/ability, forwarded to the modes. */
       readonly x: number;
       /**

@@ -5710,11 +5710,20 @@ export class HeuristicBotController extends AutomaticController {
     }
     if (awaiting.ward !== undefined) {
       const me = state.players[view.player];
-      const pay = awaiting.modes[0]?.effect;
-      // Nor the poison counters that would make ten (rule 704.5c).
-      const poison = poisonTakenBy(pay);
-      if (poison > 0 && (me.counters.poison ?? 0) + poison >= POISON_LETHAL) return [];
-      return lifePaidBy(pay) >= me.life ? [] : [0];
+      // "Ward—Discard a card or pay {2}": the mana way first, keeping the
+      // card, then the rest in printed order.
+      const order = awaiting.modes
+        .map((_mode, i) => i)
+        .sort((p, q) => Number(awaiting.modes[q].cost !== undefined) - Number(awaiting.modes[p].cost !== undefined));
+      for (const i of order) {
+        const pay = awaiting.modes[i].effect;
+        // Nor the poison counters that would make ten (rule 704.5c).
+        const poison = poisonTakenBy(pay);
+        if (poison > 0 && (me.counters.poison ?? 0) + poison >= POISON_LETHAL) continue;
+        if (lifePaidBy(pay) >= me.life) continue;
+        return [i];
+      }
+      return [];
     }
     // A guess about a card we can't see (Gollum, Scheming Guide; Master of
     // Predicaments): by what we could know — how much of its owner's hand

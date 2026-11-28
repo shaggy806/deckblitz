@@ -339,6 +339,7 @@ import {
   substituteChosen,
   substituteChosenCreatureType,
   substituteChosenCardName,
+  wardCostClause,
   wardCostText,
   CARD_TYPE_CHOICES,
   CHOSEN_CARD_NAME,
@@ -10427,7 +10428,11 @@ export class Game {
       source,
       minModes: Math.min(minModes, offered.length),
       maxModes: Math.min(maxModes, offered.length),
-      modes: offered.map((i) => ({ text: modes[i].text, effect: modes[i].effect })),
+      modes: offered.map((i) => ({
+        text: modes[i].text,
+        effect: modes[i].effect,
+        ...(modes[i].cost !== undefined ? { cost: modes[i].cost } : {}),
+      })),
       x,
       targets,
       ...(triggerValue !== 0 ? { triggerValue } : {}),
@@ -10730,8 +10735,11 @@ export class Game {
       if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
       return;
     }
-    const { source, modes, x, onDecline, targets, cost, triggerValue, triggerObject, ward } =
+    const { source, modes, x, onDecline, targets, cost: decisionCost, triggerValue, triggerObject, ward } =
       awaiting;
+    // A mode's own mana ("Ward—Discard a card or pay {2}"): paid only when
+    // that mode is the one chosen.
+    const cost = decisionCost ?? modeIndices.map((i) => modes[i]?.cost).find((c) => c !== undefined);
     const lastKnownRefs = awaiting.lastKnownRefs;
     const targetZones = awaiting.targetZones ?? [];
     this.state.awaiting = null;
@@ -69090,12 +69098,105 @@ controlledBy,
       applyEffectSpec({ kind: "counter", target: 0 }, this.makeResolutionContext(warded, controller, [spellRef]));
       return;
     }
+    // "Ward—Discard a card or pay {2}" (Titania, Rugged Rumbler): each cost
+    // the payer could pay in full (rule 118.3) is a mode of its own, its mana
+    // paid only if that one is chosen; declining them all counters.
+    if (cost.or !== undefined) {
+      const { or, ...first } = cost;
+      const payable = [first, ...or].filter((alt) => this.canPayWardCost(payer, alt));
+      if (payable.length > 1) {
+        this.beginWardAlternatives(warded, controller, targetedBy, payable);
+        return;
+      }
+      cost = payable[0] ?? first;
+    }
     if (!this.canPayWardCost(payer, cost)) {
       this.emit({ type: "ward-unpaid", object: warded, player: payer, spell: targetedBy.object });
       // The ward ability's own effect (Guile reads whose it is).
       applyEffectSpec({ kind: "counter", target: 0 }, this.makeResolutionContext(warded, controller, [spellRef]));
       return;
     }
+    const parts = this.wardPaymentParts(cost);
+    const spellName = printedCardName(spell);
+    const what = spell.kind === "card" ? spellName : `${spellName}'s ability`;
+    this.beginModesChoice(
+      warded,
+      payer,
+      0,
+      0,
+      1,
+      [
+        {
+          text: `Pay ward${wardCostText(cost).replace(/\.$/, "")} (or ${what} is countered)`,
+          effect: { kind: "sequence", effects: parts },
+        },
+      ],
+      { kind: "counter", target: 0 },
+      [spellRef],
+      cost.mana,
+      0,
+      undefined,
+      // Countering is the ward ability's own effect, not the payer's.
+      controller,
+      undefined,
+      undefined,
+      // "Ward—Waterbend {4}": its mana paid as waterbend (rule 701.67a).
+      cost.waterbend === true ? { costWaterbend: true } : {},
+    );
+    this.markWardQuestion(warded, payer, targetedBy);
+  }
+
+  /** The ward question's `ward` mark, once it's up: each ward trigger is
+   * about its own spell, so never "the same for all". */
+  private markWardQuestion(warded: ObjectId, payer: PlayerId, targetedBy: TargetedBy): void {
+    const awaiting = this.state.awaiting;
+    if (awaiting?.kind === "choose-modes" && awaiting.player === payer) {
+      const { trigger: _ownSpell, ...asked } = awaiting;
+      this.state.awaiting = { ...asked, ward: { warded, spell: targetedBy.object } };
+    }
+  }
+
+  /**
+   * A ward with costs to choose between (`WardCost.or` — "Ward—Discard a
+   * card or pay {2}"), two or more of them payable: one mode each, its mana
+   * on the mode (`ModeOption.cost`) so only the way chosen is paid; declining
+   * counters the spell, as the one-cost question's does.
+   */
+  private beginWardAlternatives(
+    warded: ObjectId,
+    controller: PlayerId,
+    targetedBy: TargetedBy,
+    costs: readonly WardCost[],
+  ): void {
+    const spellRef: TargetRef = { kind: "object", object: targetedBy.object };
+    const spell = this.state.objects[targetedBy.object];
+    const spellName = printedCardName(spell);
+    const what = spell.kind === "card" ? spellName : `${spellName}'s ability`;
+    const modes: ModeOption[] = costs.map((alt) => ({
+      text: `${wardCostClause(alt)} (or ${what} is countered)`,
+      effect: { kind: "sequence", effects: this.wardPaymentParts(alt) },
+      ...(alt.mana !== undefined ? { cost: alt.mana } : {}),
+    }));
+    this.beginModesChoice(
+      warded,
+      targetedBy.player,
+      0,
+      0,
+      1,
+      modes,
+      { kind: "counter", target: 0 },
+      [spellRef],
+      undefined,
+      0,
+      undefined,
+      controller,
+    );
+    this.markWardQuestion(warded, targetedBy.player, targetedBy);
+  }
+
+  /** What a ward cost has its payer do besides paying its mana (which rides
+   * on the question): life, a sacrifice, a discard and the rest. */
+  private wardPaymentParts(cost: WardCost): EffectSpec[] {
     const parts: EffectSpec[] = [];
     if (cost.payLife !== undefined) {
       parts.push({ kind: "lose-life", amount: cost.payLife, who: "you" });
@@ -69130,38 +69231,7 @@ controlledBy,
     if (cost.poisonCounters !== undefined) {
       parts.push({ kind: "add-player-counters", counter: "poison", amount: cost.poisonCounters, who: "you" });
     }
-    const spellName = printedCardName(spell);
-    const what = spell.kind === "card" ? spellName : `${spellName}'s ability`;
-    this.beginModesChoice(
-      warded,
-      payer,
-      0,
-      0,
-      1,
-      [
-        {
-          text: `Pay ward${wardCostText(cost).replace(/\.$/, "")} (or ${what} is countered)`,
-          effect: { kind: "sequence", effects: parts },
-        },
-      ],
-      { kind: "counter", target: 0 },
-      [spellRef],
-      cost.mana,
-      0,
-      undefined,
-      // Countering is the ward ability's own effect, not the payer's.
-      controller,
-      undefined,
-      undefined,
-      // "Ward—Waterbend {4}": its mana paid as waterbend (rule 701.67a).
-      cost.waterbend === true ? { costWaterbend: true } : {},
-    );
-    const awaiting = this.state.awaiting;
-    if (awaiting?.kind === "choose-modes" && awaiting.player === payer) {
-      // Each ward trigger is about its own spell, so never "the same for all".
-      const { trigger: _ownSpell, ...asked } = awaiting;
-      this.state.awaiting = { ...asked, ward: { warded, spell: targetedBy.object } };
-    }
+    return parts;
   }
 
   /**

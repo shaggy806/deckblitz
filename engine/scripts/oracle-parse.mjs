@@ -20188,6 +20188,12 @@ function parseFaceAsWritten(face, ctx = {}) {
       out.triggered.push({ ...wardAbility({ discard: 1 }), text: line });
       continue;
     }
+    // "Ward—Discard a card or pay {2}." (Titania, Rugged Rumbler): either
+    // cost, `WardCost.or`.
+    if ((m = /^Ward—Discard a card or pay ((?:\{[0-9WUBRGC]\})+)\.$/.exec(line))) {
+      out.triggered.push({ ...wardAbility({ discard: 1, or: [{ mana: m[1] }] }), text: line });
+      continue;
+    }
     if ((m = /^Ward—Discard (an? ([a-z, ]+?) card)\.$/.exec(line))) {
       const kinds = m[2].split(/,? or |, /);
       if (kinds.every((kind) => CARD_TYPES.includes(kind))) {

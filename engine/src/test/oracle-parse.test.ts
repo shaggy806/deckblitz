@@ -20398,6 +20398,10 @@ describe("a ward cost read as the ability resolves (rules 702.21a, 608.2h)", () 
     expect(arna.complete).toBe(true);
     expect(arna.triggered[0].effect).toEqual({ kind: "ward", cost: { discard: 1 } });
     expect(arna.triggered[0].text).toBe("Ward—Discard a card.");
+    // Either cost (Titania, Rugged Rumbler): `WardCost.or`.
+    const titania = face("Titania, Rugged Rumbler", "Ward—Discard a card or pay {2}.");
+    expect(titania.complete).toBe(true);
+    expect(titania.triggered[0].effect).toEqual({ kind: "ward", cost: { discard: 1, or: [{ mana: "{2}" }] } });
     const saruman = face("Saruman of Many Colors", "Ward—Discard an enchantment, instant, or sorcery card.");
     expect(saruman.complete).toBe(true);
     expect(saruman.triggered[0].effect).toEqual({

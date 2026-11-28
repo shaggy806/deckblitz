@@ -1644,12 +1644,23 @@ export interface WardCost {
    * an untapped artifact or creature they control instead, as the
    * `choose-modes` decision's `costWaterbend` pays. */
   readonly waterbend?: true;
+  /** "Ward—Discard a card **or** pay {2}" (Titania, Rugged Rumbler): other
+   * costs the payer may pay instead of this one, each a whole cost of its
+   * own. Each that can be paid is its own mode of the ward's question (its
+   * mana that mode's `ModeOption.cost`, paid only if it's chosen), declining
+   * them all countering the spell. Not on an alternative itself, and no
+   * alternative is a waterbend. */
+  readonly or?: readonly WardCost[];
 }
 
 /** A ward cost with its read amounts fixed, as the ward ability resolves
  * (rule 608.2h): `payGeneric` becomes more generic `mana`, `payLifeAmount`
  * more `payLife`. A cost with neither is returned as it is. */
 export function bindWardCost(cost: WardCost, value: (amount: EffectAmount) => number): WardCost {
+  if (cost.or !== undefined) {
+    const { or, ...first } = cost;
+    return { ...bindWardCost(first, value), or: or.map((alt) => bindWardCost(alt, value)) };
+  }
   if (cost.payGeneric === undefined && cost.payLifeAmount === undefined) return cost;
   const { payGeneric, payLifeAmount, text: _printed, ...fixed } = cost;
   const generic = payGeneric === undefined ? undefined : Math.max(0, value(payGeneric));
@@ -1729,9 +1740,22 @@ export interface BeholdSpec {
   readonly orWarpedInExile?: true;
 }
 
+/** One ward cost as a clause, capitalised, without a dash or a period:
+ * "Pay {2}", "Discard a card" — an alternative's name in the ward's question. */
+export function wardCostClause(cost: WardCost): string {
+  const text = wardCostText(cost);
+  return text.startsWith(" ") ? `Pay ${text.trim()}` : text.replace(/^—/, "").replace(/\.$/, "");
+}
+
 /** A ward cost as printed after "Ward" — "{2}" or "—{2}, Pay 2 life." — so a
  * card's ability text and the payment prompt read the same. */
 export function wardCostText(cost: WardCost): string {
+  // "Ward—Discard a card or pay {2}": each cost a clause, joined by "or".
+  if (cost.or !== undefined) {
+    const { or, ...first } = cost;
+    const clauses = [first, ...or].map(wardCostClause);
+    return `—${clauses.map((c, i) => (i === 0 ? c : c.charAt(0).toLowerCase() + c.slice(1))).join(" or ")}.`;
+  }
   // An amount not read yet: the printed wording.
   if (cost.text !== undefined && (cost.payGeneric !== undefined || cost.payLifeAmount !== undefined)) {
     return cost.payGeneric !== undefined && cost.payLifeAmount === undefined ? ` ${cost.text}` : `—${cost.text}.`;
@@ -14208,6 +14232,13 @@ export interface ModeOption {
    * mana cost's alone.
    */
   readonly spreeCost?: string;
+  /** A resolution-time question's mana for this mode alone, paid as it's
+   * answered only if this mode is chosen — the one way of several that
+   * costs mana ("Ward—Discard a card or pay {2}", Titania, Rugged Rumbler),
+   * where the decision's own `cost` would be paid whichever was chosen. Set
+   * by the engine (`Game.beginWard`), never authored; never beside a
+   * decision `cost`, and never on a mode that can be chosen with another. */
+  readonly cost?: string;
   /** A resolution-time modal's eligibility: the mode can be picked only
    * while this holds, read as the effect applies — a `random` one's
    * (Crystalline Giant's "a kind of counter … that this creature doesn't have
