@@ -3556,7 +3556,8 @@
   "decision:opponent-chosen-mode-with-targets",
   "decision:reveal-x-chosen-cards-from-hand",
   "decision:choose-two-basic-land-types-on-enter",
-  "target:up-to-x-times-kicked"
+  "target:up-to-x-times-kicked",
+  "filter:has-cumulative-upkeep"
  ],
  "features": {
   "effect:add-mana-combination-of-card-colors": {

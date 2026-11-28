@@ -26,6 +26,7 @@ export default defineCard({
   ],
   triggered: [
     {
+      keywordOf: "cumulative-upkeep",
       trigger: { on: "step-begins", step: "upkeep", who: "you" },
       targets: [],
       effect: {

@@ -21,6 +21,7 @@ export default defineCard({
   text: `Cumulative upkeep {U} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\n${LANDWALK_TEXT} (It can't be blocked as long as defending player controls a land of that type.)`,
   triggered: [
     {
+      keywordOf: "cumulative-upkeep",
       trigger: { on: "step-begins", step: "upkeep", who: "you" },
       targets: [],
       effect: {

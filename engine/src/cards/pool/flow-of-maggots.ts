@@ -24,6 +24,7 @@ export default defineCard({
   text: `${CU_TEXT}\n${BLOCK_TEXT}`,
   triggered: [
     {
+      keywordOf: "cumulative-upkeep",
       trigger: { on: "step-begins", step: "upkeep", who: "you" },
       targets: [],
       effect: {

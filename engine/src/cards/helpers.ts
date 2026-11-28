@@ -765,6 +765,9 @@ export const cumulativeUpkeep = (
             ? { putCounter: cost.putCounter, on: cost.on, times: ages, text: cost.text }
             : { sacrifice: cost.sacrifice, times: ages, text: cost.text };
   return {
+    // Stamped so a filter can ask whether a permanent has cumulative upkeep
+    // (Balduvian Shaman), and a copy or a loss of it reads the keyword.
+    keywordOf: "cumulative-upkeep",
     trigger: { on: "step-begins", step: "upkeep", who: "you" },
     targets: [],
     effect: {

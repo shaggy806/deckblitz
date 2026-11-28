@@ -41,6 +41,7 @@ import {
   turnStatOf,
 } from "./characteristics.js";
 import type { CastVia } from "./actions.js";
+import type { KeywordAbilityName } from "./characteristics-patch.js";
 import type { CardRegistry, CardType, Keyword, Supertype } from "./cards.js";
 import type { EffectAmount, ThisWayKind } from "./effects.js";
 import type { CardDefinition, TurnDid } from "./cards/define.js";
@@ -2051,6 +2052,31 @@ export function setCouldEnchantReader(state: GameState, read: CouldEnchantReader
   couldEnchantReaders.set(state, read);
 }
 
+/** The keywords printed as abilities (`keywordOf`) a permanent's triggered
+ * abilities carry now — printed and not lost, or granted (by a one-shot
+ * grant or a static) — as only the game can list them
+ * (`Game.effectiveTriggeredEntries`). Kept as {@link couldProduceReaders}. */
+const keywordAbilityReaders = new WeakMap<GameState, (id: ObjectId) => readonly KeywordAbilityName[]>();
+
+/** Set the keyword-abilities reader for `state` — `Game`'s constructor. */
+export function setKeywordAbilitiesReader(state: GameState, read: (id: ObjectId) => readonly KeywordAbilityName[]): void {
+  keywordAbilityReaders.set(state, read);
+}
+
+/** Whether `live` has the keyword `keyword`, printed as triggered abilities:
+ * a permanent's abilities as they are now (a granted "Cumulative upkeep {1}"
+ * counts, a lost one doesn't), anywhere else its printed text's. */
+function hasKeywordAbilityNow(
+  def: CardDefinition,
+  live: GameObject | undefined,
+  state: GameState,
+  keyword: KeywordAbilityName,
+): boolean {
+  const read = live?.zone === "battlefield" ? keywordAbilityReaders.get(state) : undefined;
+  if (live !== undefined && read !== undefined) return read(live.id).includes(keyword);
+  return def.triggered.some((ability) => ability.keywordOf === keyword);
+}
+
 /**
  * A clause on a spell's targets (rule 115.1) — the objects and players it
  * targets as it is on the stack, the slots its own rules filled
@@ -2870,7 +2896,13 @@ function hasParity(state: GameState, value: number, clause: ParityClause, source
 export type CardKeyword =
   | "convoke" | "cycling" | "disguise" | "flashback" | "kicker" | "morph" | "mutate" | "suspend"
   | "awaken" | "madness" | "warp" | "disturb" | "freerunning" | "fading" | "modular" | "unearth"
-  | "partner" | "devoid" | "doctors-companion" | "foretell" | "level-up" | "embalm" | "eternalize";
+  | "partner" | "devoid" | "doctors-companion" | "foretell" | "level-up" | "embalm" | "eternalize"
+  | "cumulative-upkeep";
+
+/** The `CardKeyword`s read off a permanent's abilities as they are now, a
+ * grant and a loss included, rather than its text box: a loss of all
+ * abilities is already in that read. */
+const LIVE_CARD_KEYWORDS: ReadonlySet<CardKeyword> = new Set<CardKeyword>(["cumulative-upkeep"]);
 
 /** Whether a printed line of `def`'s text is this keyword ability: for the
  * keywords a card authors as their parts, with no field of their own. A dash
@@ -2937,6 +2969,11 @@ const CARD_KEYWORD_READS = {
     def.activated.some((a) => a.keywordAbility === "embalm") ||
     (live?.grantedGraveyardKeywords ?? []).some((g) => g.keyword === "embalm"),
   eternalize: (def) => def.activated.some((a) => a.keywordAbility === "eternalize"),
+  // Cumulative upkeep (rule 702.24a), a triggered ability stamped `keywordOf`:
+  // "target white enchantment you control that doesn't have cumulative
+  // upkeep" (Balduvian Shaman). On the battlefield its abilities as they are
+  // now, so one that gained it has it.
+  "cumulative-upkeep": (def, live, state) => hasKeywordAbilityNow(def, live, state, "cumulative-upkeep"),
 } as const satisfies Record<
   CardKeyword,
   (def: CardDefinition, live: GameObject | undefined, state: GameState, registry: CardRegistry) => boolean
@@ -4204,7 +4241,7 @@ export function matchesFilter(
     const def = textName !== undefined && registry.has(textName) ? registry.get(textName) : undefined;
     if (def === undefined || !CARD_KEYWORD_READS[filter.hasKeyword](def, live, state, registry)) return false;
     // A permanent that lost its abilities has none of these (Abandoned Sarcophagus's ruling).
-    if (live?.zone === "battlefield" && hasLostAbilities(state, registry, live)) return false;
+    if (live?.zone === "battlefield" && !LIVE_CARD_KEYWORDS.has(filter.hasKeyword) && hasLostAbilities(state, registry, live)) return false;
   }
   if (filter.hasActivatedAbility !== undefined) {
     if (live === undefined) return false;

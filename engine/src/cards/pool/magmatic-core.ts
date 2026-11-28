@@ -10,6 +10,7 @@ export default defineCard({
   text: "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nAt the beginning of your end step, this enchantment deals X damage divided as you choose among any number of target creatures, where X is the number of age counters on it.",
   triggered: [
     {
+      keywordOf: "cumulative-upkeep",
       trigger: { on: "step-begins", step: "upkeep", who: "you" },
       targets: [],
       effect: {

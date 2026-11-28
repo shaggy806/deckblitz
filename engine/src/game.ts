@@ -425,6 +425,7 @@ import {
   printedManaCost,
   setCouldEnchantReader,
   setCouldProduceReader,
+  setKeywordAbilitiesReader,
   stackObjectTargetsMatch,
   stackObjectTargetsMatching,
   weightedMatches,
@@ -3362,6 +3363,8 @@ export class Game {
     setCouldProduceReader(this.state, (id) => this.couldProduce(id, new Set()));
     // So does a `couldEnchant` one (rule 303.4).
     setCouldEnchantReader(this.state, (aura, host, controller) => this.couldEnchantFor(aura, host, controller));
+    // And "has cumulative upkeep" (702.24a): its triggered abilities now, granted included.
+    setKeywordAbilitiesReader(this.state, (id) => this.keywordAbilitiesNow(id));
     // Built here rather than per call: `state` and `registry` are fixed for
     // the life of a `Game`, and `state` is mutated in place rather than
     // replaced, so one object stays current. `decisionHost` binds the very
@@ -28861,6 +28864,18 @@ export class Game {
     grantors?: readonly TriggeredGrantSource[],
   ): readonly TriggeredAbility[] {
     return this.effectiveTriggeredEntries(objectId, grantors).map((e) => e.ability);
+  }
+
+  /** The keywords printed as abilities (`keywordOf`) that `objectId`'s
+   * triggered abilities carry now, lost ones left out — what
+   * `CardFilter.hasKeyword: "cumulative-upkeep"` reads (filter.ts). */
+  private keywordAbilitiesNow(objectId: ObjectId): readonly KeywordAbilityName[] {
+    const out: KeywordAbilityName[] = [];
+    for (const entry of this.effectiveTriggeredEntries(objectId)) {
+      const keyword = entry.ability.keywordOf;
+      if (entry.lost !== true && keyword !== undefined && !out.includes(keyword)) out.push(keyword);
+    }
+    return out;
   }
 
   /** {@link effectiveTriggered}, with each granted ability's

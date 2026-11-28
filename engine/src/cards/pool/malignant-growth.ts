@@ -22,6 +22,7 @@ export default defineCard({
   text: `${CUMULATIVE_TEXT}\n${GROWTH_TEXT}\n${DRAW_TEXT}`,
   triggered: [
     {
+      keywordOf: "cumulative-upkeep",
       trigger: { on: "step-begins", step: "upkeep", who: "you" },
       targets: [],
       effect: {

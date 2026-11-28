@@ -15,6 +15,7 @@ export default defineCard({
   castOnlyIf: { kind: "controls", filter: { type: "land", supertype: "snow" }, atLeast: 1 },
   triggered: [
     {
+      keywordOf: "cumulative-upkeep",
       trigger: { on: "step-begins", step: "upkeep", who: "you" },
       targets: [],
       effect: {

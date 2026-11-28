@@ -792,7 +792,12 @@ foretell" is `spendOnly: { spell: { hasKeyword: "foretell" }, purposes: ["forete
 foretell from your graveyard" the same filter. `hasKeyword: "level-up"` is the printed "Level up" line (702.87a —
 Venerated Teacher's "each creature you control with level up"). `hasKeyword: "embalm"` / `"eternalize"` read the
 activated abilities `embalmAbility` / `eternalizeAbility` build (`keywordAbility`), a one-shot granted embalm too —
-Vizier of the Anointed's "a creature card with eternalize or embalm" is `anyOf` of the two. `keywordVariant: "hexproof" | "protection"` is the keyword in
+Vizier of the Anointed's "a creature card with eternalize or embalm" is `anyOf` of the two. `hasKeyword:
+"cumulative-upkeep"` reads a permanent's triggered abilities as they are now (stamped `keywordOf: "cumulative-upkeep"`,
+which `cumulativeUpkeep()` does; a hand-written one stamps it too, `has-cumulative-upkeep.test.ts` checks the pool), a
+granted one included and a lost one not — Balduvian Shaman's "target white enchantment you control that doesn't have
+cumulative upkeep" is `not: { hasKeyword: "cumulative-upkeep" }`, then `grant-triggered` `cumulativeUpkeep("{1}")`
+`duration: "permanent"`. `keywordVariant: "hexproof" | "protection"` is the keyword in
 any variant, printed or granted — hexproof or a "hexproof from [quality]" (702.11d), any "protection from"
 (702.16a) — where `keyword: "hexproof"` is the plain ability alone. `protectionFromColor: "R"` is protection from that
 color (from all colors is from each, 702.16h; from everything names none), read on the battlefield outside the fold:
