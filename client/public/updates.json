@@ -4,8 +4,9 @@
     "notes": [
       "Bots now play well-known Commander combos to the win once the pieces are out, such as Kiki-Jiki with Pestermite or Dualcaster Mage with Twinflame.",
       "A bot you hand your seat to with \"Let a bot play for me\" now plays your own deck's combos, whatever deck you imported.",
-      "Bots now tutor for the last piece of a combo, keep combo pieces when they have to discard, and aim their removal at an opponent's assembled combo.",
+      "Bots now tutor for the last piece of a combo, Demonic Consultation included, keep combo pieces when they have to discard or sacrifice, and aim their removal at an opponent's assembled combo.",
       "Bots no longer start a loop no one can stop that would only draw the game, such as Polyraptor beside Marauding Raptor.",
+      "A pasted decklist with its commander on the first line now starts without asking which card is the commander, even when some cards use alternate names such as Air Shoes.",
       "Bots now send Slicer's Vehicle side at a player who can't block it, so it converts back, instead of into the one player with a blocker.",
       "Bots now sacrifice a token or a small creature to Skirk Prospector or Phyrexian Altar for mana when that lets them cast a bigger spell.",
       "Bots now use help such as Welding Jar on a permanent of theirs that another player controls for the turn.",
