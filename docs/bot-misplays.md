@@ -6,7 +6,9 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-11-28 — Deceptive Frostkite cast as a 1/1 on turn 2, from a full hand
 
-Status: open. Kept game `games/2026-11-28/AHNJP-2-4216267569.json.gz` (every seat a bot; dave the
+Status: **fixed** (2026-11-28, the likely fix below: the three holds read a hand *past* seven;
+the capture now holds Frostkite and casts Stormshriek Feral's Flush Out, and is resolved in
+`captures/resolved/`). Was: open. Kept game `games/2026-11-28/AHNJP-2-4216267569.json.gz` (every seat a bot; dave the
 Temur Roar deck, Eshki, Temur's Roar). The position is a local capture
 (`captures/2026-11-28-AHNJP-t7-dave.json`, `expect: not-this`, made from the record with
 `game:replay --to 232`), and today's v2 casts it again. A scenario rebuilt by hand didn't
