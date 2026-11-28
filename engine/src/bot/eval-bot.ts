@@ -117,6 +117,8 @@ import {
 import type { Horizon, RolloutPolicy } from "./simulate.js";
 import { digOf, namedDigIn, nameToDigFor, offeredByDig } from "./dig.js";
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
+import { comboKey, findComboLine, readyCombos } from "./combo-lines.js";
+import type { ComboStep } from "./combo-lines.js";
 import { withEnoughX } from "./enough-x.js";
 import { isNameableAs } from "../card-names.js";
 import {
@@ -162,6 +164,13 @@ export interface EvalBotOptions {
    * deleted 2026-11-10, unreachable since the plan became the default).
    */
   readonly plan?: "turn" | "next-turn" | "off";
+  /**
+   * Play a combo Commander Spellbook lists to the win once its pieces are
+   * assembled (`combo-lines.ts`): on by default. The search for the line
+   * runs at most once a turn for each set of combos ready, before the
+   * window's own search.
+   */
+  readonly comboLines?: boolean;
   /** Whether a window like one already searched and passed on this turn
    * passes without a search (`EvalBotController.passMemo`); on by default
    * (checked over 12 four-player games at count budgets, 2026-11-10: 355
@@ -1610,6 +1619,11 @@ export class EvalBotController extends HeuristicBotController {
    * when no line beat the moves scored alone. Written, never read. */
   lastFollowUp: { readonly action: Action; readonly score: number; readonly then: Action } | null = null;
   private readonly planMode: "turn" | "next-turn" | null;
+  private readonly comboLines: boolean;
+  /** The combo line being played (`combo-lines.ts`), and its next step. */
+  private comboLine: { readonly turn: number; readonly steps: readonly ComboStep[]; next: number } | null = null;
+  /** The turn and the combos ready when a line was last searched for. */
+  private comboAsked: string | null = null;
   private readonly planSimulations: number;
   private readonly libraryOrder: "hidden" | "real";
   private readonly opponentHands: "hidden" | "real";
@@ -1698,6 +1712,7 @@ export class EvalBotController extends HeuristicBotController {
     this.rolloutDecisions = options.rolloutDecisions ?? false;
     const plan = options.plan ?? "turn";
     this.planMode = plan === "off" ? null : plan;
+    this.comboLines = options.comboLines ?? true;
     this.planSimulations = options.planSimulations ?? DEFAULT_PLAN_SIMULATIONS;
     this.libraryOrder = options.libraryOrder ?? "hidden";
     this.opponentHands = options.opponentHands ?? "hidden";
@@ -1783,6 +1798,15 @@ export class EvalBotController extends HeuristicBotController {
 
   /** `act`'s answer, on the view the seat may plan on. */
   private answer(view: ControllerView): Action {
+    // A combo line goes first, and off the decision's clock: its search is
+    // bounded by its own count of moves, and charged to the clock it left
+    // the window's own search no time when it found nothing (and aborted
+    // its own simulations).
+    const fromCombo = this.comboStep(view);
+    if (fromCombo !== null) {
+      this.lastDecision = audit(view.state.awaiting === null ? "priority" : "decision", null, "combo line");
+      return this.acted(view, fromCombo);
+    }
     const action = this.onClock(() =>
       this.deferToPlan(view, withTrackRecordEvidence(view.state, () => this.actSearched(view))),
     );
@@ -1882,6 +1906,42 @@ export class EvalBotController extends HeuristicBotController {
     } finally {
       this.askedAt = null;
     }
+  }
+
+  /**
+   * The next step of a combo line (`combo-lines.ts`): the line being played,
+   * while each step's board is the one it was found on (`comboKey`) — an
+   * opponent's answer that changes it ends the line, and the search takes
+   * over — or a new line, searched for at our main phase's priority with
+   * nothing on the stack once a combo Spellbook lists is assembled, at most
+   * once a turn for each set of combos ready.
+   */
+  private comboStep(view: ControllerView): Action | null {
+    if (!this.comboLines) return null;
+    const state = view.state;
+    const me = this.playerId;
+    const line = this.comboLine;
+    if (line !== null) {
+      const step = line.steps[line.next];
+      if (line.turn === state.turn.number && step !== undefined && step.key === comboKey(state, me)) {
+        line.next += 1;
+        if (line.next >= line.steps.length) this.comboLine = null;
+        return step.action;
+      }
+      this.comboLine = null;
+    }
+    if (state.awaiting !== null || state.zones.shared.stack.length > 0 || state.priority.holder !== me) return null;
+    if (state.turnOrder[state.turn.activePlayerIndex] !== me) return null;
+    if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return null;
+    const ready = readyCombos(state, me);
+    if (ready.length === 0) return null;
+    const asked = `${state.turn.number}|${ready.map((c) => c.id).join(",")}`;
+    if (this.comboAsked === asked) return null;
+    this.comboAsked = asked;
+    const found = findComboLine(state, this.cards, me, ready);
+    if (found === null || found.steps.length === 0) return null;
+    this.comboLine = found.steps.length > 1 ? { turn: state.turn.number, steps: found.steps, next: 1 } : null;
+    return found.steps[0].action;
   }
 
   /**
@@ -5790,6 +5850,8 @@ export class DeepRolloutController extends CombatRolloutController {
       weights,
       maxSimulations: DEEP_RESPONSE_SIMULATIONS,
       plan: "off",
+      // Inside a rollout: no combo search of its own (`combo-lines.ts`).
+      comboLines: false,
     });
   }
 

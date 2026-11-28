@@ -31,6 +31,7 @@
     "gen:cards": "node scripts/gen-cards.mjs",
     "token:art": "node scripts/gen-token-art.mjs",
     "gen:edhrec-rank": "node scripts/gen-edhrec-rank.mjs",
+    "gen:combos": "node scripts/gen-combos.mjs",
     "gen:salt-score": "node scripts/gen-salt-score.mjs",
     "gen:release-dates": "node scripts/gen-release-dates.mjs",
     "gen:original-sets": "node scripts/gen-original-sets.mjs",

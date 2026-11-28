@@ -214,7 +214,7 @@ function throughCombat(state: GameState, registry: CardRegistry, me: PlayerId): 
  * — to the start of the next player's turn. (What the opponents' turns then
  * do to that board is the caller's to add, in `TurnPlanHooks.value`:
  * `EvalBotOptions.rolloutSwingBack`.) */
-function passOut(state: GameState, registry: CardRegistry, me: PlayerId): GameState | null {
+export function passOut(state: GameState, registry: CardRegistry, me: PlayerId): GameState | null {
   return rollout(() => {
     const sim = Game.fromSnapshot({ ...state, eventLog: [] }, { registry, controllers: combatSeats(state, registry, me) });
     const turn = state.turn.number;

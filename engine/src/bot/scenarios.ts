@@ -10185,6 +10185,50 @@ const SCENARIOS: readonly BotScenario[] = [
         { taken: 3 },
       ),
   }),
+  {
+    name: "answers its own Twinflame with Dualcaster Mage and wins with the copies",
+    rule:
+      "A combo Commander Spellbook lists is played to the win once assembled (`combo-lines.ts`): Dualcaster Mage cast in answer to our own Twinflame, its copy pointed at the Mage, round until the hasty Mages are lethal.",
+    run(weights, registry, makeBot) {
+      // The 66-combo probe (docs/plans/combo-lines.md): v2 cast Dualcaster
+      // Mage as a plain creature, its planner moving only with the stack
+      // empty, and never cast it in answer to Twinflame.
+      const game = table(registry, [A, B], A);
+      lands(game, "Mountain", A, 6);
+      onBoard(game, "Raging Goblin", A);
+      game.debugSpawn("Dualcaster Mage", A, "hand");
+      game.debugSpawn("Twinflame", A, "hand");
+      game.state.players[B].life = 20;
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const casts = taken.filter((a) => a.type === "cast-spell").map((a) => cardOf(game, (a as { card: ObjectId }).card));
+      return game.state.result.over && game.state.result.winner === A
+        ? { passed: true, detail: `won: ${casts.join(", ")}` }
+        : { passed: false, detail: `Bob at ${game.state.players[B].life}; cast ${casts.join(", ") || "nothing"}` };
+    },
+  },
+  {
+    name: "loops Kiki-Jiki, Thornbite Staff and Goblin Bombardment to the win",
+    rule:
+      "A combo whose loop runs through a sacrifice and an untap is played round until it wins, though no one step of it scores (`combo-lines.ts`).",
+    run(weights, registry, makeBot) {
+      // Kiki-Jiki copies the Goblin, Bombardment sacrifices the copy for a
+      // point, and Thornbite Staff untaps Kiki-Jiki as it dies. v2 never
+      // began it: a copy made only to be sacrificed scored as nothing.
+      const game = table(registry, [A, B], A);
+      lands(game, "Mountain", A, 4);
+      const kiki = onBoard(game, "Kiki-Jiki, Mirror Breaker", A);
+      const staff = onBoard(game, "Thornbite Staff", A);
+      game.state.objects[staff].attachedTo = kiki;
+      onBoard(game, "Goblin Bombardment", A);
+      onBoard(game, "Raging Goblin", A);
+      game.state.players[B].life = 20;
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const loops = taken.filter((a) => a.type === "activate-ability" && cardOf(game, a.source).includes("Kiki")).length;
+      return game.state.result.over && game.state.result.winner === A
+        ? { passed: true, detail: `won after ${loops} copies` }
+        : { passed: false, detail: `Bob at ${game.state.players[B].life} after ${loops} copies` };
+    },
+  },
 ];
 
 /** The gate: every vector that ships passes all of these. */
