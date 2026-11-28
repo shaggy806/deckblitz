@@ -2839,6 +2839,22 @@ type ManaExtra = {
  * stay. */
 /** A double-faced token's faces, front first (the Incubator — rule
  * 111.10i), or `null` for a token with one face. */
+/** `cost` less by `by` as a power-up is the turn its permanent enters (rule
+ * 702.193b): each coloured symbol of `by` takes one of its colour, and what
+ * finds none — with `by`'s generic — comes off the generic. A sketch of
+ * `Game.poweredUp` for a card not yet on the battlefield, for what the
+ * auto-payer keeps back (`otherCardCosts`); hybrid symbols aren't weighed. */
+function lessByManaCost(cost: ManaCost, by: ManaCost): ManaCost {
+  const colored = { ...cost.colored };
+  let generic = by.generic;
+  for (const color of Object.keys(colored) as Color[]) {
+    const off = Math.min(colored[color], by.colored[color]);
+    colored[color] -= off;
+    generic += by.colored[color] - off;
+  }
+  return { ...cost, colored, generic: Math.max(0, cost.generic - generic) };
+}
+
 function tokenFaces(registry: CardRegistry, cardName: string): readonly string[] | null {
   return registry.get(cardName).faces;
 }
@@ -34475,6 +34491,22 @@ export class Game {
         .filter((r) => matchesFilter(this.state, this.registry, id, r.applies, { you: player }))
         .reduce((n, r) => n + r.by, 0);
       costs.push(by > 0 ? { ...parsed, generic: Math.max(0, parsed.generic - by) } : parsed);
+    }
+    // Power-up costs (rule 702.193): the card this payment casts, whose
+    // power-up costs less by its mana cost the turn it enters, and our
+    // permanents' own. Nick Fury cast from the command zone was paid with the
+    // only Swamp, and his {W}{U}{B}{R}{G} power-up couldn't be activated
+    // after it (a bug report, kept game 25ATN, 2026-11-28).
+    for (const id of [paying, ...this.state.zones.shared.battlefield]) {
+      const object = id === undefined ? undefined : this.state.objects[id];
+      if (object === undefined || object.controller !== player && id !== paying) continue;
+      if (!this.registry.has(object.cardName)) continue;
+      const def = this.registry.get(object.cardName);
+      for (const ability of def.activated) {
+        if (ability.powerUp !== true || typeof ability.cost?.mana !== "string") continue;
+        const full = parseManaCost(ability.cost.mana);
+        costs.push(id === paying && def.manaCost !== null ? lessByManaCost(full, parseManaCost(def.manaCost)) : full);
+      }
     }
     return costs;
   }

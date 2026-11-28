@@ -59,6 +59,68 @@ describe("generic mana from the sources the hand needs least", () => {
     expect(islands.some((id) => !game.state.objects[id].tapped)).toBe(true);
   });
 
+  it("keeps the only blue source over a second white one: one white source casts either white card", () => {
+    // A bug report (kept game 25ATN, 2026-11-28): equipping Captain
+    // America's Shield ({2}) with Jungle Shrine, Cinder Glade, an Island and
+    // a Plains untapped tapped Cinder Glade and the Island. Two cards wanting
+    // {W} (Ephemerate, Nick Fury) outweighed the one wanting {U}, summed, and
+    // Bruce Banner couldn't be cast.
+    const game = setUp();
+    for (const id of game.battlefield) if (game.state.objects[id].controller === A) game.state.objects[id].tapped = true;
+    land(game, "Jungle Shrine");
+    land(game, "Cinder Glade");
+    const island = land(game, "Island");
+    land(game, "Plains");
+    const shield = game.debugSpawn("Captain America's Shield", A, "battlefield", { summoningSick: false });
+    const bear = game.debugSpawn("Grizzly Bears", A, "battlefield", { summoningSick: false });
+    for (const name of ["Bruce Banner", "Ephemerate", "Storm, Windrider"]) game.debugSpawn(name, A, "hand");
+    game.debugSpawn("Mother of Runes", A, "hand");
+    game.dispatch({ type: "activate-ability", player: A, source: shield, abilityIndex: 0, targets: [{ kind: "object", object: bear }] });
+    expect(game.state.objects[island].tapped).toBe(false);
+  });
+
+  it("keeps the colours a power-up on the battlefield needs", () => {
+    // A bug report (kept game 25ATN, 2026-11-28): Nick Fury's power-up
+    // ({W}{U}{B}{R}{G}) couldn't be activated after a payment took the only
+    // Swamp; the keep read only the hand's costs.
+    const game = setUp();
+    for (const id of game.battlefield) if (game.state.objects[id].controller === A) game.state.objects[id].tapped = true;
+    const swamp = land(game, "Swamp");
+    const island = land(game, "Island");
+    land(game, "Plains");
+    land(game, "Mountain");
+    land(game, "Cinder Glade");
+    land(game, "Jungle Shrine");
+    game.debugSpawn("Nick Fury, Agent of S.H.I.E.L.D.", A, "battlefield", { summoningSick: false });
+    const ring = game.debugSpawn("Sol Ring", A, "hand");
+    game.dispatch({ type: "cast-spell", player: A, card: ring, targets: [] });
+    expect(game.state.objects[swamp].tapped).toBe(false);
+    expect(game.state.objects[island].tapped).toBe(false);
+  });
+
+  it("keeps what the card being cast will want for its power-up the turn it enters", () => {
+    // The same game: Nick Fury cast for {2}{W} from the command zone took the
+    // only Swamp. The turn he enters his power-up costs {U}{B}{R}{G}.
+    const game = setUp();
+    for (const id of game.battlefield) if (game.state.objects[id].controller === A) game.state.objects[id].tapped = true;
+    const swamp = land(game, "Swamp");
+    const island = land(game, "Island");
+    land(game, "Plains");
+    land(game, "Mountain");
+    land(game, "Cinder Glade");
+    land(game, "Jungle Shrine");
+    land(game, "Plains");
+    land(game, "Mountain");
+    // From the command zone, cast once before: {2}{W} with the tax.
+    const nick = game.debugSpawn("Nick Fury, Agent of S.H.I.E.L.D.", A, "command");
+    game.state.objects[nick].isCommander = true;
+    game.state.players[A].commanderCastCounts["Nick Fury, Agent of S.H.I.E.L.D."] = 1;
+    game.dispatch({ type: "cast-spell", player: A, card: nick, targets: [] });
+    expect(game.state.zones.shared.stack).toContain(nick);
+    expect(game.state.objects[swamp].tapped).toBe(false);
+    expect(game.state.objects[island].tapped).toBe(false);
+  });
+
   it("a card it can't cast with what's left doesn't hold its colour back", () => {
     // The user's refinement: only spells castable after this payment count.
     // Fervor out of five lands leaves two; The Unspeakable costs nine, so its

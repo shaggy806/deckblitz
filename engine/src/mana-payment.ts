@@ -742,6 +742,10 @@ export function standaloneManaSplit(
 /** See {@link multipliedManaOption}. */
 const MAX_MULTIPLIED_SPLITS = 70;
 
+/** What each card past the one wanting most of a colour adds to how much the
+ * rest of the hand wants that colour kept (`keep`, in `planPayment`). */
+const KEEP_EXTRA = 0.1;
+
 /** The most mana units, summed over every "any combination of" split of a
  * live amount, offered as separate standalone activations — see
  * {@link standaloneManaChoices}. */
@@ -1952,13 +1956,29 @@ function planManaPaymentOrdered(
   // What the other cards still castable after this payment want, colour by
   // colour (`ManaPlanningView.keepCosts`): castable meaning a mana value
   // within the sources and floating mana this payment leaves.
+  // A colour is wanted as much as the one card wanting most of it: that many
+  // sources of it cast any of those cards. More cards wanting it add only a
+  // tenth each (`KEEP_EXTRA`), a tie-break. Summed, two cards wanting {W}
+  // each outweighed the one wanting {U}, and a {2} was paid with the only
+  // Island while two white sources stayed — Bruce Banner then couldn't be
+  // cast (a bug report, kept game 25ATN, 2026-11-28).
   const keep: Partial<Record<ManaType, number>> | undefined = (() => {
     if (view.keepCosts === undefined || view.keepCosts.length === 0) return undefined;
     const left = poolTotal(pool) + sources.length - manaValue(cost);
-    const out: Partial<Record<ManaType, number>> = {};
+    const most: Partial<Record<ManaType, number>> = {};
+    const total: Partial<Record<ManaType, number>> = {};
     for (const other of view.keepCosts) {
       if (manaValue(other) > left) continue;
-      for (const c of COLORS) if (other.colored[c] > 0) out[c] = (out[c] ?? 0) + other.colored[c];
+      for (const c of COLORS) {
+        if (other.colored[c] <= 0) continue;
+        most[c] = Math.max(most[c] ?? 0, other.colored[c]);
+        total[c] = (total[c] ?? 0) + other.colored[c];
+      }
+    }
+    const out: Partial<Record<ManaType, number>> = {};
+    for (const c of COLORS) {
+      const top = most[c];
+      if (top !== undefined) out[c] = top + KEEP_EXTRA * ((total[c] ?? top) - top);
     }
     return out;
   })();
