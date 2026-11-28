@@ -2,6 +2,8 @@
   {
     "date": "2026-11-28",
     "notes": [
+      "Bots no longer spend Cyclonic Rift or another bounce spell on a cheap permanent its owner can simply cast again, such as Mana Vault.",
+      "Bots now see that a stolen permanent which lost its abilities makes no mana, and that a tapped Mana Vault is worth little to its owner, so Opportunistic Dragon takes something worth taking.",
       "Bots no longer cycle a land they still need, such as Contaminated Landscape on three lands.",
       "Bots now judge an opening hand by whether its lands make the colours its spells need.",
       "Bots now value knocking an opponent out of the game, such as equipping the creature whose attack finishes an opponent off.",

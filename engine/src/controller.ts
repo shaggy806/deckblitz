@@ -4960,7 +4960,40 @@ export class HeuristicBotController extends AutomaticController {
     };
     // "You control enchanted creature" (Control Magic): the Aura's one slot.
     if (aura) return tooLittle(action.targets?.[0]);
+    if (this.bouncesTooLittle(state, offer, action, def)) return true;
     return slots.some((slot, i) => slot !== null && slot.polarity === "harm" && slot.weight === 2 && tooLittle(action.targets?.[i]));
+  }
+
+  /**
+   * Whether `action` is a one-target bounce ("return target … to its owner's
+   * hand", the spell's whole effect) at an opponent's permanent whose mana
+   * value is no more than the spell's own: its owner casts it again for what
+   * the bounce cost us, and we are a card down. In a kept game (MDNZC,
+   * 2026-11-28) a Bracket 4 Oloro deck spent Cyclonic Rift, not overloaded, on
+   * an untapped Mana Vault on its second turn, with Fellwar Stone in hand, and
+   * the Vault was back two turns later for one mana. A rollout ends before
+   * the owner's turn, so it never sees the card come back.
+   *
+   * Not held from a token (it ceases to exist, rule 111.7), a commander, an
+   * attacking creature (the bounce is a block), a permanent with counters on
+   * it or anything attached to it (both are lost), or while anything is on the
+   * stack (an answer to it: Rift on a creature in response to an Aura). An
+   * overloaded cast takes no targets, so it's never this.
+   */
+  private bouncesTooLittle(state: GameState, offer: LegalAction, action: Action, def: CardDefinition): boolean {
+    if (offer.kind !== "cast-spell" || action.type !== "cast-spell" || action.overload === true) return false;
+    if (offer.castModal !== undefined) return false;
+    const effect = def.effect;
+    if (effect === null || effect.kind !== "return-to-hand" || typeof effect.target !== "number") return false;
+    if (state.zones.shared.stack.length > 0) return false;
+    const target = action.targets?.[effect.target];
+    if (target === null || target === undefined || target.kind !== "object") return false;
+    const object = state.objects[target.object];
+    if (object === undefined || object.zone !== "battlefield" || object.controller === this.playerId) return false;
+    if (object.isToken || object.isCommander === true || object.attacking !== null) return false;
+    if (Object.values(object.counters).some((amount) => (amount ?? 0) > 0)) return false;
+    if (state.zones.shared.battlefield.some((id) => state.objects[id]?.attachedTo === object.id)) return false;
+    return this.manaValueOf(printedCardName(object)) <= this.manaValueOf(offer.cardName);
   }
 
   /**
