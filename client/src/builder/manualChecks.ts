@@ -14132,4 +14132,12 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       opp: { human: true, bf: ['Savannah Lions', 'Savannah', 'Scrubland'] },
     }),
   ),
+  preset(
+    'Kiki-Jiki and Pestermite: repeat a loop you marked',
+    board({ you: { bf: ['Kiki-Jiki, Mirror Breaker', 'Pestermite', 'Mountain*4'] } }),
+  ),
+  preset(
+    'A loop shortcut: Bob accepts or stops Alice’s loop',
+    board({ you: { bf: ['Kiki-Jiki, Mirror Breaker', 'Pestermite', 'Mountain*4'] }, opp: { human: true, bf: ['Island*2'] } }),
+  ),
 ]

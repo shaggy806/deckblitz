@@ -107,6 +107,7 @@ import {
 import type { Members } from './game/stackMembers.ts'
 import { CountStepper } from './ui/CountStepper.tsx'
 import { NumberChoice } from './ui/NumberChoice.tsx'
+import { LoopRepeat, ShortcutAnswer } from './ui/LoopShortcut.tsx'
 import { NameStickerChoice } from './ui/NameStickerChoice.tsx'
 import {
   addToGroup,
@@ -513,6 +514,8 @@ type ChoosePermanentsAction = Extract<LegalAction, { kind: 'choose-permanents' }
 type SeparatePilesAction = Extract<LegalAction, { kind: 'separate-piles' }>
 type ChoosePileAction = Extract<LegalAction, { kind: 'choose-pile' }>
 type ChooseNumberAction = Extract<LegalAction, { kind: 'choose-number' }>
+type ShortcutAnswerAction = Extract<LegalAction, { kind: 'answer-shortcut' }>
+type ProposeShortcutAction = Extract<LegalAction, { kind: 'propose-shortcut' }>
 type ReplacementOrderAction = Extract<LegalAction, { kind: 'replacement-order' }>
 type NameStickerAction = Extract<LegalAction, { kind: 'put-name-sticker' }>
 type ScryAction = Extract<LegalAction, { kind: 'scry' }>
@@ -994,6 +997,7 @@ const AWAITING_LABEL: Record<NonNullable<PlayerView['awaiting']>['kind'], string
   'separate-piles': 'separate piles',
   'choose-pile': 'choose a pile',
   'choose-number': 'choose a number',
+  'answer-shortcut': 'answer a loop shortcut',
   'replacement-order': 'choose which effect applies first',
   'put-name-sticker': 'put a name sticker',
   'choose-modes': 'choose a mode',
@@ -2806,6 +2810,9 @@ function Table({
   const separatePilesAction = actions.find((a): a is SeparatePilesAction => a.kind === 'separate-piles')
   const choosePileAction = actions.find((a): a is ChoosePileAction => a.kind === 'choose-pile')
   const chooseNumberAction = actions.find((a): a is ChooseNumberAction => a.kind === 'choose-number')
+  const shortcutAnswerAction = actions.find((a): a is ShortcutAnswerAction => a.kind === 'answer-shortcut')
+  // The marked loop come round (rule 732.2a): offered in a priority window.
+  const proposeShortcutAction = actions.find((a): a is ProposeShortcutAction => a.kind === 'propose-shortcut')
   const replacementOrderAction = actions.find((a): a is ReplacementOrderAction => a.kind === 'replacement-order')
   const nameStickerAction = actions.find((a): a is NameStickerAction => a.kind === 'put-name-sticker')
   // Piles of permanents (Liliana of the Veil) are made and shown on the
@@ -2955,6 +2962,7 @@ function Table({
     | 'separate-piles'
     | 'choose-pile'
     | 'choose-number'
+    | 'answer-shortcut'
     | 'replacement-order'
     | 'put-name-sticker'
     | 'choose-modes'
@@ -3009,6 +3017,8 @@ function Table({
           ? 'choose-pile'
         : chooseNumberAction
           ? 'choose-number'
+        : shortcutAnswerAction
+          ? 'answer-shortcut'
         : replacementOrderAction
           ? 'replacement-order'
         : nameStickerAction
@@ -6512,6 +6522,17 @@ function Table({
         onChoose={(number) => game.dispatch({ type: 'choose-number', player: seat, number })}
       />
     )
+  } else if (mode === 'answer-shortcut' && shortcutAnswerAction) {
+    controls = (
+      <ShortcutAnswer
+        key={`${shortcutAnswerAction.proposer}|${shortcutAnswerAction.times}`}
+        proposer={playerLabel(shortcutAnswerAction.proposer, game.seats)}
+        times={shortcutAnswerAction.times}
+        steps={shortcutAnswerAction.steps}
+        onAccept={() => game.dispatch({ type: 'answer-shortcut', player: seat })}
+        onStop={(after) => game.dispatch({ type: 'answer-shortcut', player: seat, stopAfter: after })}
+      />
+    )
   } else if (mode === 'put-name-sticker' && nameStickerAction) {
     controls = (
       <NameStickerChoice
@@ -7898,6 +7919,16 @@ function Table({
           <span className="muted priority-waiting">
             {`Waiting for ${playerLabel(who, game.seats)} to ${isWordChoice(awaiting) ? 'make a choice' : AWAITING_LABEL[awaiting.kind]}…`}
           </span>
+        ) : null}
+        {/* A loop the player marked has come round (rule 732.2a): repeat it.
+            A row of its own above the buttons, as the waiting line is. */}
+        {proposeShortcutAction !== undefined && !game.spectating ? (
+          <LoopRepeat
+            key={proposeShortcutAction.steps.join('|')}
+            steps={proposeShortcutAction.steps}
+            max={proposeShortcutAction.max}
+            onRepeat={(times) => game.dispatch({ type: 'propose-shortcut', player: seat, times })}
+          />
         ) : null}
         {/* A spectator only watches: no passing of any kind. */}
         {game.spectating ? null : (

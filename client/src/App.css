@@ -1608,6 +1608,15 @@
   flex-basis: 100%;
   text-align: right;
 }
+/* "Your loop came round … Repeat ×10" (ui/LoopShortcut.tsx): a row of its
+   own above the buttons, as the waiting line is, right-aligned with them. */
+.priority-actions .loop-repeat {
+  flex-basis: 100%;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: clamp(4px, 0.5vw, 8px);
+}
 .priority-actions .controls {
   margin-top: 0;
   /* wide enough for all four buttons on one row -- the two-row block this

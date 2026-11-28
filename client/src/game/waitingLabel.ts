@@ -29,6 +29,7 @@ const DOING: Record<NonNullable<PlayerView['awaiting']>['kind'], string> = {
   'separate-piles': 'separating piles',
   'choose-pile': 'choosing a pile',
   'choose-number': 'choosing a number',
+  'answer-shortcut': 'answering a loop shortcut',
   'replacement-order': 'choosing which effect applies first',
   'put-name-sticker': 'putting a name sticker',
   'choose-modes': 'choosing a mode',

@@ -161,6 +161,27 @@ export function SeatMenu({
               ) : null}
             </>
           ) : null}
+          {/* A loop shortcut (rule 732.2a, docs/plans/loop-shortcuts.md):
+              mark where a loop begins, play it once, and the pass row offers
+              to repeat it once it has come round. Only at our own priority
+              with nothing waiting, which the engine also insists on. */}
+          {inGame && begun && !botPlaying ? (
+            <button
+              type="button"
+              disabled={view.priority.holder !== seat || view.awaiting !== null}
+              title={
+                view.loopMark?.player === seat
+                  ? `Marked: ${view.loopMark.steps.length} steps since. Mark again to start the loop afresh.`
+                  : 'Mark where a loop begins. Play it once, then repeat it as many times as you like.'
+              }
+              onClick={() => {
+                if (seat !== null) game.dispatch({ type: 'mark-loop', player: seat })
+                setOpen(false)
+              }}
+            >
+              {view.loopMark?.player === seat ? `Loop marked (${view.loopMark.steps.length} steps) · mark again` : 'Mark loop start'}
+            </button>
+          ) : null}
           {/* Each confirm shares a cell with the button that asks it (the
               hidden one keeping its room), so asking doesn't widen the
               right-anchored panel (the jitter sweep, 2026-10-10). */}

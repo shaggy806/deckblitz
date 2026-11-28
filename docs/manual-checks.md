@@ -9327,3 +9327,14 @@ Each board's die comes up 4.
 ### Raiding Party: Bob taps a white creature to save two Plains, anyone’s
 - **Do:** Activate Raiding Party, sacrificing Orc General. As Bob, tap Savannah Lions, then choose your Snow-Covered Plains and his Savannah.
 - **Expect:** Bob is asked to tap first, then may choose up to two Plains from either side. Afterwards Snow-Covered Plains and Savannah are still there; Plains and Scrubland are in their graveyards, and Savannah Lions is tapped.
+
+## Loop shortcuts (2026-11-28)
+
+### Kiki-Jiki and Pestermite: repeat a loop you marked
+- **Do:** Open **Game**, click **Mark loop start**. Use Kiki-Jiki on Pestermite, have the copy untap Kiki-Jiki, and let it all resolve. Then set the count to 5 and click **Repeat ×5**.
+- **Expect:** "Your loop came round (5 steps)." shows above the pass buttons once Kiki-Jiki is untapped with the stack empty. After **Repeat ×5**, you have six more Pestermites than before, with Kiki-Jiki untapped.
+
+### A loop shortcut: Bob accepts or stops Alice’s loop
+- **Do:** As Alice, mark the loop, play it once and click **Repeat ×10**. As Bob, set **Stop after** to 2 and click **Stop after 2**.
+- **Expect:** Bob's banner reads "Alice proposes to repeat their loop 10 times: …" with **Accept** and **Stop after**. After stopping at 2, Alice has two more Pestermite copies, not ten, and has priority again.
+
