@@ -3,6 +3,8 @@
     "date": "2026-11-28",
     "notes": [
       "Bots now play well-known Commander combos to the win once the pieces are out, such as Kiki-Jiki with Pestermite or Dualcaster Mage with Twinflame.",
+      "You can now repeat a loop: choose \"Mark loop start\" in the Game menu, play the loop once, then repeat it as many times as you like. The other players can accept or stop it early.",
+      "Bots now offer to repeat their combo loops in one go instead of playing every step, and you can stop one early to respond.",
       "A bot you hand your seat to with \"Let a bot play for me\" now plays your own deck's combos, whatever deck you imported.",
       "Bots now tutor for the last piece of a combo, Demonic Consultation included, keep combo pieces when they have to discard or sacrifice, and aim their removal at an opponent's assembled combo.",
       "Bots no longer start a loop no one can stop that would only draw the game, such as Polyraptor beside Marauding Raptor.",
