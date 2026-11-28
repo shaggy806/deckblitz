@@ -3011,6 +3011,10 @@ export class EvalBotController extends HeuristicBotController {
         // tutor to the top of the library before the end of the turn before
         // ours (`holdsTopTutor`): what waiting gains is nothing a rollout shows.
         if (this.holdsCloneForMore(view.state, legal)) continue;
+        // A land cycled while the deck is still short of lands
+        // (`cyclesNeededLand`): what it costs is a land drop the rollout
+        // doesn't see.
+        if (this.cyclesNeededLand(view.state, legal)) continue;
         if (this.holdsTopTutor(view.state, legal)) continue;
         // Mass land destruction with nothing out to win the game it leaves
         // (`holdsLandWipe`): three opponents' lands for ours scores well, and

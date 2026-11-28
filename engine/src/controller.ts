@@ -4318,6 +4318,32 @@ export class HeuristicBotController extends AutomaticController {
    * activations one turn and Teferi's Protection another (reported from a
    * live game, 2026-11-14).
    */
+  /**
+   * Whether `offer` cycles a land card while the deck is still short of
+   * lands: the lands we have out and the others in hand come to fewer than
+   * {@link LANDS_WANTED}. The evaluation prices a land in hand as a card of
+   * mana value 0 and can't see it as the next land drop or the colour the
+   * hand is missing, so a cycle for a fresh card scored ahead — a kept game
+   * (25ATN, 2026-11-28): Contaminated Landscape, the next land drop and the
+   * only way to a second white source, cycled on three lands, and the seat
+   * never cast another of its white spells.
+   */
+  protected cyclesNeededLand(state: GameState, offer: LegalAction): boolean {
+    if (offer.kind !== "cycle") return false;
+    const name = state.objects[offer.card]?.cardName;
+    if (name === undefined || !this.registry.has(name)) return false;
+    const def = this.registry.get(name);
+    const isLand = (n: string): boolean => this.registry.has(n) && this.registry.get(n).types.includes("land");
+    if (!def.types.includes("land") && !(def.faces ?? []).some(isLand)) return false;
+    const me = this.playerId;
+    const out = state.zones.shared.battlefield.filter((id) => {
+      const object = state.objects[id];
+      return object !== undefined && object.controller === me && isLand(object.cardName);
+    }).length;
+    const inHand = (state.zones.perPlayer[me]?.hand ?? []).filter((id) => id !== offer.card && isLand(state.objects[id]?.cardName ?? "")).length;
+    return out + inHand < LANDS_WANTED;
+  }
+
   protected holdsManaForMain(state: GameState, offer: LegalAction): boolean {
     if (offer.kind !== "cast-spell" && offer.kind !== "activate-ability" && offer.kind !== "cycle") return false;
     if (activePlayerOf(state) !== this.playerId) return false;
