@@ -110,6 +110,7 @@ import {
   simulateCombat,
   simulatePlan,
   simulateRepeated,
+  simulateSettled,
   simulateSwingBack,
   simulateWithoutOwnTriggers,
   withRolloutDeadline,
@@ -117,8 +118,20 @@ import {
 import type { Horizon, RolloutPolicy } from "./simulate.js";
 import { digOf, namedDigIn, nameToDigFor, offeredByDig } from "./dig.js";
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
-import { comboKey, findComboLine, readyCombos } from "./combo-lines.js";
-import type { ComboStep } from "./combo-lines.js";
+import {
+  COMBO_SEARCH_LIMITS,
+  assembledThreats,
+  comboKey,
+  combosAmong,
+  deckCombos,
+  oneShort,
+  ownedCardNames,
+  piecesInReach,
+  readyCombos,
+  searchCombos,
+} from "./combo-lines.js";
+import { SPELLBOOK_COMBOS } from "./combos.generated.js";
+import type { ComboStep, ComboTable, SpellbookCombo } from "./combo-lines.js";
 import { withEnoughX } from "./enough-x.js";
 import { isNameableAs } from "../card-names.js";
 import {
@@ -171,6 +184,14 @@ export interface EvalBotOptions {
    * window's own search.
    */
   readonly comboLines?: boolean;
+  /**
+   * Commander Spellbook's combos for any deck (`ComboTable`), or how to get
+   * them once a room host has loaded them: the bot plays the combos of its
+   * own deck, whatever deck it is — one a player imported and handed the
+   * seat of to a bot. Absent, or while the getter has nothing, it knows the
+   * bots' own decks' combos (`combos.generated.ts`).
+   */
+  readonly comboTable?: ComboTable | (() => ComboTable | null);
   /** Whether a window like one already searched and passed on this turn
    * passes without a search (`EvalBotController.passMemo`); on by default
    * (checked over 12 four-player games at count budgets, 2026-11-10: 355
@@ -473,6 +494,39 @@ export interface DecisionAudit {
    * (which `expired` misses). */
   readonly cut: boolean;
 }
+
+/** How far ahead of passing, in evaluation points, the board a combo line
+ * that doesn't win this turn must leave to be played: two or three
+ * creatures' worth, so a loop that comes out a wash (Staff of Domination's
+ * mana with nothing to spend it on) isn't. */
+const COMBO_VALUE_MARGIN = 10;
+
+/** The most answers to an opponent's assembled combo tried on a copy in one
+ * window (`answerAssembled`). */
+const MAX_THREAT_TRIES = 8;
+
+/** Whether a card goes by `name`, a double-faced card by either face. */
+const goesByName = (cardName: string, name: string): boolean => cardName === name || name.split(" // ").includes(cardName);
+
+/** The moves a search for such a line may simulate (`COMBO_SEARCH_LIMITS`'s
+ * `nodes`), after the search for a win found none. */
+const COMBO_VALUE_NODES = 300;
+
+/** What a move plays, for `comboDraws`: the card cast or the ability. */
+const drawKey = (action: Action): string =>
+  action.type === "cast-spell"
+    ? `cast:${action.card}`
+    : action.type === "activate-ability"
+      ? `ability:${action.source}:${action.abilityIndex}`
+      : action.type;
+
+/** `drawKey` for an offer. */
+const legalDrawKey = (legal: LegalAction): string =>
+  legal.kind === "cast-spell"
+    ? `cast:${legal.card}`
+    : legal.kind === "activate-ability"
+      ? `ability:${legal.source}:${legal.abilityIndex}`
+      : legal.kind;
 
 const audit = (kind: DecisionAudit["kind"], budget: SearchBudget | null, via = "search"): DecisionAudit => ({
   kind,
@@ -1620,10 +1674,17 @@ export class EvalBotController extends HeuristicBotController {
   lastFollowUp: { readonly action: Action; readonly score: number; readonly then: Action } | null = null;
   private readonly planMode: "turn" | "next-turn" | null;
   private readonly comboLines: boolean;
+  private readonly comboTable: (() => ComboTable | null) | null;
+  /** This seat's deck's combos, taken out of `comboTable` once it's there. */
+  private deckCombos: readonly SpellbookCombo[] | null = null;
   /** The combo line being played (`combo-lines.ts`), and its next step. */
   private comboLine: { readonly turn: number; readonly steps: readonly ComboStep[]; next: number } | null = null;
   /** The turn and the combos ready when a line was last searched for. */
   private comboAsked: string | null = null;
+  /** The moves that search found only draw the game this turn (a loop no
+   * one can stop, which never wins: `ComboSearch.drawing`), by what they
+   * play: left out of the candidates. */
+  private comboDraws: { readonly turn: number; readonly keys: ReadonlySet<string> } | null = null;
   private readonly planSimulations: number;
   private readonly libraryOrder: "hidden" | "real";
   private readonly opponentHands: "hidden" | "real";
@@ -1713,6 +1774,8 @@ export class EvalBotController extends HeuristicBotController {
     const plan = options.plan ?? "turn";
     this.planMode = plan === "off" ? null : plan;
     this.comboLines = options.comboLines ?? true;
+    const table = options.comboTable;
+    this.comboTable = table === undefined ? null : typeof table === "function" ? table : () => table;
     this.planSimulations = options.planSimulations ?? DEFAULT_PLAN_SIMULATIONS;
     this.libraryOrder = options.libraryOrder ?? "hidden";
     this.opponentHands = options.opponentHands ?? "hidden";
@@ -1802,13 +1865,14 @@ export class EvalBotController extends HeuristicBotController {
     // bounded by its own count of moves, and charged to the clock it left
     // the window's own search no time when it found nothing (and aborted
     // its own simulations).
-    const fromCombo = this.comboStep(view);
+    const fromCombo = this.comboStep(view) ?? this.comboTutor(view) ?? this.answerAssembled(view);
     if (fromCombo !== null) {
       this.lastDecision = audit(view.state.awaiting === null ? "priority" : "decision", null, "combo line");
       return this.acted(view, fromCombo);
     }
-    const action = this.onClock(() =>
-      this.deferToPlan(view, withTrackRecordEvidence(view.state, () => this.actSearched(view))),
+    const action = this.keepPieces(
+      view,
+      this.onClock(() => this.deferToPlan(view, withTrackRecordEvidence(view.state, () => this.actSearched(view)))),
     );
     if (action.type !== "activate-ability") return action;
     // The search leaves out what the cap has reached; v1's pick and a turn
@@ -1933,15 +1997,159 @@ export class EvalBotController extends HeuristicBotController {
     if (state.awaiting !== null || state.zones.shared.stack.length > 0 || state.priority.holder !== me) return null;
     if (state.turnOrder[state.turn.activePlayerIndex] !== me) return null;
     if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return null;
-    const ready = readyCombos(state, me);
+    const ready = readyCombos(state, me, this.combosOfDeck(state));
     if (ready.length === 0) return null;
-    const asked = `${state.turn.number}|${ready.map((c) => c.id).join(",")}`;
+    const asked = `${state.turn.number}|${ready.map((c) => c.cards.map((card) => card.name).join("+")).join(",")}`;
     if (this.comboAsked === asked) return null;
     this.comboAsked = asked;
-    const found = findComboLine(state, this.cards, me, ready);
+    // A win first, with the whole budget. Failing that, if some loop closed,
+    // one played for the board it leaves when that's well ahead of passing
+    // (infinite Goblins without haste), on a smaller budget of its own:
+    // scored in one pass, those loops' repeats spent the budget before the
+    // search reached a combo that wins.
+    const won = searchCombos(state, this.cards, me, ready);
+    const searched =
+      won.line !== null || won.cycles === 0
+        ? won
+        : searchCombos(state, this.cards, me, ready, {
+            ...COMBO_SEARCH_LIMITS,
+            nodes: COMBO_VALUE_NODES,
+            value: (end) => evaluateState(end, this.cards, me, this.weights),
+            margin: COMBO_VALUE_MARGIN,
+          });
+    this.comboDraws =
+      searched.drawing.length > 0 ? { turn: state.turn.number, keys: new Set(searched.drawing.map(drawKey)) } : null;
+    const found = searched.line;
     if (found === null || found.steps.length === 0) return null;
     this.comboLine = found.steps.length > 1 ? { turn: state.turn.number, steps: found.steps, next: 1 } : null;
     return found.steps[0].action;
+  }
+
+  /**
+   * A search of our library for a card, answered with the one piece a
+   * decisive combo of our deck waits on (`oneShort`), when the search offers
+   * it and it goes somewhere the combo can use it from. The decision's own
+   * search scores a card in hand at a flat rate and can't see the combo.
+   */
+  private comboTutor(view: ControllerView): Action | null {
+    if (!this.comboLines) return null;
+    const state = view.state;
+    const awaiting = state.awaiting;
+    const me = this.playerId;
+    if (awaiting === null || awaiting.kind !== "choose-from-zone" || awaiting.player !== me) return null;
+    if (awaiting.min > 1 || awaiting.max < 1) return null;
+    const fromLibrary = awaiting.eligible.filter((id) => state.objects[id]?.zone === "library" && state.objects[id]?.owner === me);
+    if (fromLibrary.length === 0) return null;
+    const where =
+      awaiting.destination === "hand" || awaiting.destination === "library-top"
+        ? "H"
+        : awaiting.destination === "battlefield"
+          ? "B"
+          : awaiting.destination === "graveyard"
+            ? "G"
+            : null;
+    if (where === null) return null;
+    for (const { combo, missing } of oneShort(state, me, this.combosOfDeck(state))) {
+      const piece = combo.cards.find((c) => c.name === missing);
+      // A card put on top of the library is drawn next: as good as in hand.
+      if (piece === undefined || !(piece.zones.includes(where) || (where === "H" && piece.zones.includes("B")))) continue;
+      const found = fromLibrary.find((id) => goesByName(state.objects[id]!.cardName, missing));
+      if (found !== undefined) return { type: "choose-from-zone", player: me, chosen: [found] };
+    }
+    return null;
+  }
+
+  /**
+   * A discard of ours that would throw away a piece of a decisive combo
+   * ready or one short (`piecesInReach`): the piece is swapped for a card in
+   * hand that isn't one, where the hand has such a card. The evaluation
+   * prices a card in hand by its cost and can't see what it completes.
+   */
+  private keepPieces(view: ControllerView, action: Action): Action {
+    if (!this.comboLines || action.type !== "discard" || action.player !== this.playerId) return action;
+    const state = view.state;
+    const pieces = piecesInReach(state, this.playerId, this.combosOfDeck(state));
+    if (pieces.size === 0) return action;
+    const isPiece = (id: ObjectId): boolean => pieces.has(state.objects[id]?.cardName ?? "");
+    if (!action.cards.some(isPiece)) return action;
+    const hand = state.zones.perPlayer[this.playerId]?.hand ?? [];
+    const spare = hand.filter((id) => !action.cards.includes(id) && !isPiece(id));
+    const cards = action.cards.map((id) => (isPiece(id) && spare.length > 0 ? spare.shift()! : id));
+    return { ...action, cards };
+  }
+
+  /** The opponents' assembled decisive combos, last read (`assembledThreats`):
+   * kept while their battlefields are the same. */
+  private threatsRead: { readonly key: string; readonly pieces: readonly ObjectId[] } | null = null;
+  /** The board an answer to a threat was last looked for on. */
+  private threatAsked: string | null = null;
+
+  /**
+   * An opponent with every piece of a decisive combo on the battlefield wins
+   * at their next priority: a spell or ability of ours that, aimed at one of
+   * those pieces, takes it off the battlefield or out of their hands — tried
+   * on a copy, the stack resolved — is played now. The window's own search
+   * rolls out a turn in which the opponent never goes off.
+   */
+  private answerAssembled(view: ControllerView): Action | null {
+    if (!this.comboLines) return null;
+    const state = view.state;
+    const me = this.playerId;
+    if (state.awaiting !== null || state.priority.holder !== me) return null;
+    const pieces = this.threats(state);
+    if (pieces.length === 0) return null;
+    const asked = comboKey(state, me);
+    if (this.threatAsked === asked) return null;
+    this.threatAsked = asked;
+    let tries = 0;
+    for (const legal of view.legalActions()) {
+      if (legal.kind !== "cast-spell" && legal.kind !== "activate-ability") continue;
+      if (legal.kind === "activate-ability" && this.isManaOnlyAbility(legal)) continue;
+      const polarities = offerPolarities(this.cards, legal, polarityBias(state, me));
+      if (polarities === null) continue;
+      const base = candidateActions(legal, me)[0];
+      if (base === undefined || (base.type !== "cast-spell" && base.type !== "activate-ability")) continue;
+      for (const [slot, options] of legal.targetOptions.entries()) {
+        if (polarities[slot] !== "harm" && polarities[slot] !== "take") continue;
+        for (const option of options) {
+          if (option.kind !== "object" || !pieces.includes(option.object)) continue;
+          if (tries >= MAX_THREAT_TRIES) return null;
+          tries += 1;
+          const targets = [...(base.targets ?? legal.targetOptions.map(() => null))];
+          targets[slot] = option;
+          const action = { ...base, targets } as Action;
+          const after = simulateSettled(state, this.cards, me, action);
+          const piece = after?.state.objects[option.object];
+          const owner = state.objects[option.object]?.controller;
+          if (after !== null && (piece === undefined || piece.zone !== "battlefield" || piece.controller !== owner)) return action;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** `assembledThreats`, read again only when an opponent's battlefield
+   * changes. */
+  private threats(state: GameState): readonly ObjectId[] {
+    const me = this.playerId;
+    const key = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller !== me).join(",");
+    if (this.threatsRead?.key === key) return this.threatsRead.pieces;
+    const table = this.comboTable?.() ?? null;
+    const pieces = assembledThreats(state, me, (names) =>
+      table !== null ? deckCombos(table, names) : combosAmong(SPELLBOOK_COMBOS, names),
+    );
+    this.threatsRead = { key, pieces };
+    return pieces;
+  }
+
+  /** The combos this seat's deck holds: out of the room's whole table once
+   * it has one (`comboTable`), else the bots' own decks' table. */
+  private combosOfDeck(state: GameState): readonly SpellbookCombo[] | undefined {
+    if (this.deckCombos !== null) return this.deckCombos;
+    const table = this.comboTable?.() ?? null;
+    if (table === null) return undefined;
+    this.deckCombos = deckCombos(table, ownedCardNames(state, this.playerId));
+    return this.deckCombos;
   }
 
   /**
@@ -2720,6 +2928,9 @@ export class EvalBotController extends HeuristicBotController {
         // An {X} ability affordable only at X = 0, whose effect is all X
         // (`inertAtZeroX`): Necropolis Fiend's -0/-0.
         if (legal.kind === "activate-ability" && this.inertAtZeroX(legal)) continue;
+        // A move the combo search found only draws the game (`comboDraws`):
+        // the rollout stops on the loop's board before the draw comes.
+        if (this.comboDraws !== null && this.comboDraws.turn === view.state.turn.number && this.comboDraws.keys.has(legalDrawKey(legal))) continue;
         // A copy of the next instant or sorcery with none to cast (Adaptive
         // Training Post's counters) is left to the search: spent for nothing
         // it scores no better than passing, which keeps every tie (v1's

@@ -18,3 +18,4 @@ export * from "./capture.js";
 export * from "./benchmarks.js";
 export * from "./turn-plan.js";
 export * from "./hand-worth.js";
+export * from "./combo-lines.js";

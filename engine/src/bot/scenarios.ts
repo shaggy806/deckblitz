@@ -10207,6 +10207,26 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "doesn't cast Polyraptor beside Marauding Raptor into a drawn game",
+    rule:
+      "A move that starts a loop no one can stop, which never wins, draws the game (rule 104.4b) and is left out (`ComboSearch.drawing`).",
+    run(weights, registry, makeBot) {
+      // The 66-combo probe: v2 cast Polyraptor beside Marauding Raptor at 40
+      // life each, and the game was drawn a thousand resolutions later. Its
+      // rollout stopped on a board of a few hundred Dinosaurs.
+      const game = table(registry, [A, B], A);
+      lands(game, "Forest", A, 4);
+      lands(game, "Mountain", A, 4);
+      onBoard(game, "Marauding Raptor", A);
+      game.debugSpawn("Polyraptor", A, "hand");
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const cast = taken.some((a) => a.type === "cast-spell" && cardOf(game, a.card).includes("Polyraptor"));
+      return !cast && !game.state.result.over
+        ? { passed: true, detail: "held Polyraptor" }
+        : { passed: false, detail: game.state.result.over ? `game over: ${game.state.result.reason ?? "?"}` : "cast Polyraptor" };
+    },
+  },
+  {
     name: "loops Kiki-Jiki, Thornbite Staff and Goblin Bombardment to the win",
     rule:
       "A combo whose loop runs through a sacrifice and an untap is played round until it wins, though no one step of it scores (`combo-lines.ts`).",

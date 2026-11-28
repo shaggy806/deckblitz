@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { findComboLine, readyCombos } from "../bot/combo-lines.js";
+import { deckCombos, findComboLine, readyCombos } from "../bot/combo-lines.js";
+import type { ComboTable } from "../bot/combo-lines.js";
+import { EvalBotController } from "../bot/eval-bot.js";
 import { SPELLBOOK_COMBOS } from "../bot/combos.generated.js";
 import { createDefaultRegistry } from "../cards.js";
 import { Game } from "../game.js";
@@ -73,6 +75,98 @@ describe("combo lines", () => {
       game.advanceUntil((s) => s.result.over || s.priority.holder === A || s.awaiting?.player === A);
     }
     expect(game.state.result.over && game.state.result.winner === A).toBe(true);
+  });
+
+  it("takes a deck's combos out of the whole table, a card named twice as two of it", () => {
+    const table: ComboTable = {
+      names: ["Kiki-Jiki, Mirror Breaker", "Pestermite", "Splinter Twin", "Mountain"],
+      combos: [
+        [10, 1, 0, "B", 1, "B"],
+        [20, 1, 1, "B", 2, "H"],
+        [5, 0, 3, "B", 3, "B", 0, "B"],
+      ],
+    };
+    const combos = deckCombos(table, ["Pestermite", "Kiki-Jiki, Mirror Breaker", "Mountain", "Forest"]);
+    expect(combos.map((c) => c.cards.map((card) => `${card.name}${card.quantity !== undefined ? ` x${card.quantity}` : ""}`))).toEqual([
+      ["Kiki-Jiki, Mirror Breaker", "Pestermite"],
+      ["Mountain x2", "Kiki-Jiki, Mirror Breaker"],
+    ]);
+  });
+
+  it("plays a combo of a deck the bots don't have once handed the whole table", () => {
+    // Kiki-Jiki and Pestermite are in none of the bots' decks: a player's
+    // imported deck, its seat handed to a bot ("Let a bot play for me").
+    const whole: ComboTable = { names: ["Kiki-Jiki, Mirror Breaker", "Pestermite"], combos: [[1, 1, 0, "B", 1, "B"]] };
+    const outcome = (withTable: boolean): boolean => {
+      const game = table();
+      for (let i = 0; i < 4; i += 1) on(game, "Mountain");
+      for (let i = 0; i < 3; i += 1) on(game, "Island");
+      on(game, "Kiki-Jiki, Mirror Breaker");
+      on(game, "Pestermite", "hand");
+      const bot = new EvalBotController(A, registry, withTable ? { comboTable: () => whole } : {});
+      const turn = game.state.turn.number;
+      for (let i = 0; i < 600 && !game.state.result.over && game.state.turn.number === turn; i += 1) {
+        const s = game.state;
+        const ours = s.awaiting !== null ? s.awaiting.player === A : s.priority.holder === A;
+        if (!ours) {
+          game.advanceUntil((t) => t.result.over || t.turn.number !== turn || (t.awaiting !== null ? t.awaiting.player === A : t.priority.holder === A));
+          continue;
+        }
+        game.dispatch(bot.act(game.controllerView(A)));
+      }
+      return game.state.result.over && game.state.result.winner === A;
+    };
+    expect(outcome(true)).toBe(true);
+    expect(outcome(false)).toBe(false);
+  });
+
+  // Kiki-Jiki and Pestermite: a decisive combo none of the bots' decks hold,
+  // so each of these is the whole-table path an imported deck takes.
+  const kikiTable: ComboTable = { names: ["Kiki-Jiki, Mirror Breaker", "Pestermite"], combos: [[1, 1, 0, "B", 1, "B"]] };
+  const withTable = (player = A) => new EvalBotController(player, registry, { comboTable: kikiTable });
+
+  it("tutors for the one piece a decisive combo waits on", () => {
+    const game = table();
+    game.state.turn.number += 16;
+    for (let i = 0; i < 4; i += 1) on(game, "Swamp");
+    on(game, "Kiki-Jiki, Mirror Breaker");
+    game.debugSpawn("Pestermite", A, "library");
+    game.debugSpawn("Craw Wurm", A, "library");
+    const tutor = on(game, "Demonic Tutor", "hand");
+    game.dispatch({ type: "cast-spell", player: A, card: tutor });
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-from-zone" || s.zones.shared.stack.length === 0);
+    expect(game.state.awaiting?.kind).toBe("choose-from-zone");
+    const answer = withTable().act(game.controllerView(A));
+    expect(answer.type).toBe("choose-from-zone");
+    const chosen = answer.type === "choose-from-zone" ? answer.chosen : [];
+    expect(chosen.map((id) => game.state.objects[id]?.cardName)).toEqual(["Pestermite"]);
+  });
+
+  it("discards something else than a piece of a combo in reach", () => {
+    const game = table();
+    on(game, "Kiki-Jiki, Mirror Breaker");
+    const pestermite = on(game, "Pestermite", "hand");
+    for (let i = 0; i < 7; i += 1) on(game, "Wastes", "hand");
+    on(game, "Craw Wurm", "hand");
+    game.advanceUntil((s) => s.awaiting?.kind === "discard" || s.turn.step === "cleanup" && s.awaiting !== null);
+    expect(game.state.awaiting?.kind).toBe("discard");
+    const answer = withTable().act(game.controllerView(A));
+    expect(answer.type === "discard" && answer.cards.includes(pestermite)).toBe(false);
+  });
+
+  it("aims its removal at an opponent's assembled combo before a bigger creature", () => {
+    const game = table();
+    game.state.turn.number += 16;
+    for (let i = 0; i < 4; i += 1) on(game, "Swamp");
+    on(game, "Murder", "hand");
+    for (const name of ["Kiki-Jiki, Mirror Breaker", "Pestermite", "Craw Wurm"]) {
+      game.debugSpawn(name, B, "battlefield", { summoningSick: false });
+    }
+    const answer = withTable().act(game.controllerView(A));
+    expect(answer.type).toBe("cast-spell");
+    const target = answer.type === "cast-spell" ? answer.targets?.[0] : undefined;
+    const name = target?.kind === "object" ? game.state.objects[target.object]?.cardName : undefined;
+    expect(["Kiki-Jiki, Mirror Breaker", "Pestermite"]).toContain(name);
   });
 
   it("finds nothing where the loop wins nothing: infinite mana with nowhere to spend it", () => {

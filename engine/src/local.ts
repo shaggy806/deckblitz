@@ -35,3 +35,5 @@ export { wouldAffectPlayer } from "./stack-preview.js";
 // whole pool.
 export * from "./bot/eval-bot.js";
 export * from "./bot/evaluate.js";
+export { deckCombos } from "./bot/combo-lines.js";
+export type { ComboTable, SpellbookCombo } from "./bot/combo-lines.js";

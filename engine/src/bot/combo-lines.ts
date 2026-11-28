@@ -66,6 +66,8 @@ export interface SpellbookCombo {
    * mana", "Win the game"). */
   readonly produces: readonly string[];
   readonly popularity: number;
+  /** Read off the whole table, which keeps no feature names (`isDecisive`). */
+  readonly decisive?: boolean;
 }
 
 const ZONE_OF: Readonly<Record<string, string>> = {
@@ -76,22 +78,107 @@ const ZONE_OF: Readonly<Record<string, string>> = {
   C: "command",
 };
 
-let byCard: Map<string, SpellbookCombo[]> | null = null;
+/**
+ * Commander Spellbook's combos for any deck: every one all of whose cards the
+ * pool has (`data/spellbook-combos.json`, ~116,000, written by `gen:combos`),
+ * compact. A room host reads it and hands it to its bots
+ * (`EvalBotOptions.comboTable`), and a bot takes out its own deck's
+ * (`deckCombos`), so a deck a player imported plays its combos once a bot has
+ * the seat. Without one, a bot knows the combos of the bots' own decks
+ * (`combos.generated.ts`).
+ */
+export interface ComboTable {
+  readonly names: readonly string[];
+  /** Each combo: its popularity, 1 if it is decisive (`DECISIVE`) else 0,
+   * then for each card its index in `names` and the zones it may start in
+   * (a card used twice is there twice). */
+  readonly combos: readonly (readonly (number | string)[])[];
+}
 
-/** The combos each card is a piece of, by every name it goes by. */
-function combosByCard(): Map<string, SpellbookCombo[]> {
-  if (byCard !== null) return byCard;
-  byCard = new Map();
-  for (const combo of SPELLBOOK_COMBOS) {
-    for (const card of combo.cards) {
-      for (const name of [card.name, ...card.name.split(" // ")]) {
-        const list = byCard.get(name) ?? [];
-        if (!list.includes(combo)) list.push(combo);
-        byCard.set(name, list);
+/** What Spellbook says a combo makes that wins: the game won, an opponent
+ * losing it, infinite damage, life loss, mill or hasty attackers. Infinite
+ * mana, enters or tokens alone need something more to finish with. */
+const DECISIVE = /^(near-)?infinite(ly)? (damage(?! to creatures)|lifeloss(?! for all)|life loss(?! for all)|combat damage|mill|power|powerful|creature tokens with haste|copies .*with haste|[a-z -]*tokens with haste)|win the game|(target|each) opponents? loses? the game/i;
+
+/** Whether a combo wins by itself (`DECISIVE`), as its features say. */
+export function isDecisive(combo: SpellbookCombo): boolean {
+  return combo.decisive ?? combo.produces.some((feature) => DECISIVE.test(feature));
+}
+
+/** The combos each name is a piece of, by every name a card goes by. */
+function indexBy<T>(entries: readonly T[], namesOf: (entry: T) => readonly string[]): Map<string, T[]> {
+  const index = new Map<string, T[]>();
+  for (const entry of entries) {
+    for (const full of namesOf(entry)) {
+      for (const name of new Set([full, ...full.split(" // ")])) {
+        const list = index.get(name);
+        if (list === undefined) index.set(name, [entry]);
+        else if (list[list.length - 1] !== entry) list.push(entry);
       }
     }
   }
-  return byCard;
+  return index;
+}
+
+const listIndexes = new WeakMap<readonly SpellbookCombo[], Map<string, SpellbookCombo[]>>();
+
+/** `combos` indexed by the names of their cards, kept per list. */
+function combosByCard(combos: readonly SpellbookCombo[]): Map<string, SpellbookCombo[]> {
+  let index = listIndexes.get(combos);
+  if (index === undefined) {
+    index = indexBy(combos, (combo) => combo.cards.map((card) => card.name));
+    listIndexes.set(combos, index);
+  }
+  return index;
+}
+
+const tableIndexes = new WeakMap<ComboTable, Map<string, (readonly (number | string)[])[]>>();
+
+/** The combos of `table` all of whose cards are among `cards` (a deck's
+ * names, each face of a double-faced card counting), most popular first. */
+export function deckCombos(table: ComboTable, cards: Iterable<string>): SpellbookCombo[] {
+  let index = tableIndexes.get(table);
+  if (index === undefined) {
+    index = indexBy(table.combos, (row) => {
+      const names: string[] = [];
+      for (let i = 2; i < row.length; i += 2) names.push(table.names[row[i] as number] ?? "");
+      return names;
+    });
+    tableIndexes.set(table, index);
+  }
+  const deck = new Set<string>();
+  for (const card of cards) for (const name of [card, ...card.split(" // ")]) deck.add(name);
+  const has = (name: string): boolean => deck.has(name) || name.split(" // ").every((face) => deck.has(face));
+  const seen = new Set<readonly (number | string)[]>();
+  const out: SpellbookCombo[] = [];
+  for (const name of deck) {
+    for (const row of index.get(name) ?? []) {
+      if (seen.has(row)) continue;
+      seen.add(row);
+      const cards: { name: string; zones: string }[] = [];
+      for (let i = 2; i < row.length; i += 2) cards.push({ name: table.names[row[i] as number] ?? "", zones: String(row[i + 1]) });
+      if (!cards.every((card) => has(card.name))) continue;
+      // A card named twice is one entry asking for two.
+      const merged: { name: string; zones: string; quantity?: number }[] = [];
+      for (const card of cards) {
+        const twin = merged.find((m) => m.name === card.name);
+        if (twin !== undefined) twin.quantity = (twin.quantity ?? 1) + 1;
+        else merged.push({ ...card });
+      }
+      out.push({ id: "", cards: merged, produces: [], popularity: Number(row[0]), decisive: row[1] === 1 });
+    }
+  }
+  return out.sort((a, b) => b.popularity - a.popularity);
+}
+
+/** The names of every card `me` owns, in any zone: the deck as its player
+ * knows it. */
+export function ownedCardNames(state: GameState, me: PlayerId): Set<string> {
+  const names = new Set<string>();
+  for (const object of Object.values(state.objects)) {
+    if (object.owner === me && !object.isToken && object.kind !== "ability") names.add(object.cardName);
+  }
+  return names;
 }
 
 /** Whether `object` goes by `name`, a double-faced card by either face. */
@@ -118,27 +205,123 @@ function ourUsable(state: GameState, me: PlayerId): { readonly id: ObjectId; rea
   return out;
 }
 
-/** The combos whose every piece is ours and in a zone Spellbook says it may
- * start from (a commander in the command zone counting as castable). */
-export function readyCombos(state: GameState, me: PlayerId): readonly SpellbookCombo[] {
+/** The combos of `combos` (the bots' decks' by default) whose every piece is
+ * ours and in a zone Spellbook says it may start from (a commander in the
+ * command zone counting as castable, and a piece that starts on the
+ * battlefield still in hand, to be cast). */
+export function readyCombos(
+  state: GameState,
+  me: PlayerId,
+  combos: readonly SpellbookCombo[] = SPELLBOOK_COMBOS,
+): readonly SpellbookCombo[] {
   const usable = ourUsable(state, me);
   if (usable.length === 0) return [];
-  const index = combosByCard();
+  const index = combosByCard(combos);
   const seen = new Set<SpellbookCombo>();
   const ready: SpellbookCombo[] = [];
   for (const card of usable) {
     for (const combo of index.get(card.name) ?? []) {
       if (seen.has(combo)) continue;
       seen.add(combo);
-      const fits = combo.cards.every((piece) => {
-        const zones = [...piece.zones].map((z) => ZONE_OF[z]).filter((z) => z !== undefined);
-        const have = usable.filter((u) => goesBy(u.name, piece.name) && zones.includes(u.zone)).length;
-        return have >= (piece.quantity ?? 1);
-      });
-      if (fits) ready.push(combo);
+      if (combo.cards.every((piece) => pieceReady(usable, piece))) ready.push(combo);
     }
   }
   return ready;
+}
+
+/** The zones a piece may be used from: Spellbook's, and the hand beside
+ * the battlefield — a piece that starts there may still be cast (Pestermite
+ * beside Kiki-Jiki), if the mana is there, which the search finds out. */
+function pieceZones(piece: SpellbookCombo["cards"][number]): string[] {
+  const zones = [...piece.zones].map((z) => ZONE_OF[z]).filter((z): z is string => z !== undefined);
+  if (zones.includes("battlefield") && !zones.includes("hand")) zones.push("hand");
+  return zones;
+}
+
+/** Whether `usable` holds enough of `piece` where it may be used. */
+function pieceReady(
+  usable: readonly { readonly name: string; readonly zone: string }[],
+  piece: SpellbookCombo["cards"][number],
+): boolean {
+  const zones = pieceZones(piece);
+  return usable.filter((u) => goesBy(u.name, piece.name) && zones.includes(u.zone)).length >= (piece.quantity ?? 1);
+}
+
+/**
+ * The decisive combos of `combos` (`isDecisive`) exactly one piece short of
+ * ready: each with the piece it waits on. What a tutor of ours should find
+ * (`EvalBotController.comboTutor`).
+ */
+export function oneShort(
+  state: GameState,
+  me: PlayerId,
+  combos: readonly SpellbookCombo[] = SPELLBOOK_COMBOS,
+): readonly { readonly combo: SpellbookCombo; readonly missing: string }[] {
+  const usable = ourUsable(state, me);
+  const index = combosByCard(combos);
+  const seen = new Set<SpellbookCombo>();
+  const out: { combo: SpellbookCombo; missing: string }[] = [];
+  for (const card of usable) {
+    for (const combo of index.get(card.name) ?? []) {
+      if (seen.has(combo) || !isDecisive(combo)) continue;
+      seen.add(combo);
+      const waiting = combo.cards.filter((piece) => !pieceReady(usable, piece));
+      if (waiting.length === 1 && (waiting[0].quantity ?? 1) === 1) out.push({ combo, missing: waiting[0].name });
+    }
+  }
+  return out.sort((a, b) => b.combo.popularity - a.combo.popularity);
+}
+
+/** The names of our cards that are pieces of a decisive combo ready or one
+ * piece short: worth more than a card of their cost while they are, so a
+ * discard keeps them (`EvalBotController.keepPieces`). */
+export function piecesInReach(state: GameState, me: PlayerId, combos: readonly SpellbookCombo[] = SPELLBOOK_COMBOS): Set<string> {
+  const out = new Set<string>();
+  for (const combo of [...readyCombos(state, me, combos).filter(isDecisive), ...oneShort(state, me, combos).map((c) => c.combo)]) {
+    for (const piece of combo.cards) out.add(piece.name);
+  }
+  return out;
+}
+
+/**
+ * The permanents of each opponent that are pieces of a decisive combo all of
+ * whose pieces that opponent has on the battlefield — a win waiting for its
+ * player's next priority. `combosOf` gives the combos of a set of card names
+ * (the room's whole table, or the bots' decks'), most popular first.
+ */
+export function assembledThreats(
+  state: GameState,
+  me: PlayerId,
+  combosOf: (names: ReadonlySet<string>) => readonly SpellbookCombo[],
+): readonly ObjectId[] {
+  const out: ObjectId[] = [];
+  for (const player of state.turnOrder) {
+    if (player === me || state.players[player]?.hasLost === true) continue;
+    const theirs = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === player);
+    const names = new Set(theirs.map((id) => state.objects[id]!.cardName));
+    for (const combo of combosOf(names)) {
+      if (!isDecisive(combo)) continue;
+      const pieces = new Set(combo.cards.map((c) => c.name));
+      if (!combo.cards.every((c) => names.has(c.name) && c.zones.includes("B"))) continue;
+      for (const id of theirs) if (pieces.has(state.objects[id]!.cardName) && !out.includes(id)) out.push(id);
+    }
+  }
+  return out;
+}
+
+/** The combos of `combos` all of whose cards are among `names`. */
+export function combosAmong(combos: readonly SpellbookCombo[], names: ReadonlySet<string>): SpellbookCombo[] {
+  const index = combosByCard(combos);
+  const seen = new Set<SpellbookCombo>();
+  const out: SpellbookCombo[] = [];
+  for (const name of names) {
+    for (const combo of index.get(name) ?? []) {
+      if (seen.has(combo)) continue;
+      seen.add(combo);
+      if (combo.cards.every((c) => names.has(c.name) || c.name.split(" // ").some((face) => names.has(face)))) out.push(combo);
+    }
+  }
+  return out;
 }
 
 /** A step of a found line: the action, and the board it was found on. */
@@ -154,6 +337,9 @@ export interface ComboLine {
   readonly steps: readonly ComboStep[];
   /** Times the cycle was repeated. */
   readonly repeats: number;
+  /** Whether it wins (or puts an opponent out) this turn; else it was kept
+   * for the board it leaves (`ComboSearchLimits.value`). */
+  readonly wins: boolean;
 }
 
 /**
@@ -179,7 +365,25 @@ export interface ComboSearchLimits {
   readonly repeats: number;
   /** Each move simulated, with the line before it: for a probe. */
   readonly trace?: (line: readonly string[], move: string, outcome: string) => void;
+  /**
+   * A loop that wins nothing this turn — infinite Goblins with no haste and
+   * nothing to throw them with — is still worth playing when the board it
+   * leaves is far ahead of not playing it: `value` scores a state where our
+   * turn has been played out (the caller's evaluation), and a line whose
+   * best repeat count scores `margin` above passing is kept, a win always
+   * preferred. Absent, only a win is kept.
+   */
+  readonly value?: (state: GameState) => number;
+  readonly margin?: number;
 }
+
+/** The most times a loop that doesn't win is repeated for its board. */
+const MAX_VALUE_REPEATS = 32;
+
+/** The most permanents of ours a loop is repeated up to. Krenko with Ashnod's
+ * Altar doubles the Goblins each time round — 32 times is four billion, and
+ * combat wakes a token stack into one object per token. */
+const MAX_LOOP_PERMANENTS = 200;
 
 export const COMBO_SEARCH_LIMITS: ComboSearchLimits = { nodes: 600, depth: 12, repeats: 256 };
 
@@ -215,7 +419,36 @@ export function findComboLine(
   combos: readonly SpellbookCombo[],
   limits: ComboSearchLimits = COMBO_SEARCH_LIMITS,
 ): ComboLine | null {
+  return searchCombos(state, registry, me, combos, limits).line;
+}
+
+export interface ComboSearch {
+  /** A line that wins, if one was found. */
+  readonly line: ComboLine | null;
+  /**
+   * Moves of ours that start a loop no one can stop which never wins — every
+   * step of its cycle a pass, so no player has a choice to end it — and so
+   * draw the game (rule 104.4b): Polyraptor cast beside Marauding Raptor.
+   * The window's own search would score the board its rollout stops at, a
+   * few hundred Dinosaurs, before the draw comes.
+   */
+  readonly drawing: readonly Action[];
+  /** How many cycles the search closed, won or not. */
+  readonly cycles: number;
+}
+
+/** `findComboLine`, with the moves it found that only draw the game. */
+export function searchCombos(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  combos: readonly SpellbookCombo[],
+  limits: ComboSearchLimits = COMBO_SEARCH_LIMITS,
+): ComboSearch {
+  const drawing: Action[] = [];
   const spend: Spend = { left: limits.nodes };
+  let bestValue: { combo: SpellbookCombo; steps: readonly ComboStep[]; repeats: number; value: number } | null = null;
+  let cycles = 0;
   const outAtStart = state.turnOrder.filter((p) => state.players[p]?.hasLost === true).length;
   for (const combo of combos) {
     if (spend.left <= 0) break;
@@ -239,15 +472,27 @@ export function findComboLine(
         if (next === null) continue;
         const steps = [...node.steps, { action: move, key: comboKey(node.game.state, me), what: describe(node.game.state, move, me) }];
         if (next.state.result.over) {
-          if (next.state.result.winner === me) return { combo, steps, repeats: 0 };
+          if (next.state.result.winner === me) return { line: { combo, steps, repeats: 0, wins: true }, drawing, cycles };
+          if (next.state.result.winner === null && steps[0] !== undefined && steps[0].action.type !== "pass-priority") {
+            drawing.push(steps[0].action);
+          }
           continue;
         }
         const here = mark(next.state, me, pieces, steps.length);
         const loop = node.marks.find((m) => m.signature === here.signature && gained(m.gains, here.gains));
         if (loop !== undefined) {
-          const line = repeatedToWin(next, registry, me, pieces, steps, loop.at, limits.repeats, outAtStart, spend, limits.trace);
-          limits.trace?.([], "CYCLE", line === null ? "no win" : `wins after ${line.repeats} repeats`);
-          if (line !== null) return { combo, steps: line.steps, repeats: line.repeats };
+          cycles += 1;
+          const repeated = repeatedToWin(next, registry, me, pieces, steps, loop.at, limits.repeats, outAtStart, spend, limits.trace, limits.value);
+          const line = repeated.win;
+          limits.trace?.([], "CYCLE", line === null ? `no win${repeated.best !== null ? `, best ${repeated.best.value.toFixed(1)} at ${repeated.best.repeats}` : ""}` : `wins after ${line.repeats} repeats`);
+          if (line !== null) return { line: { combo, steps: line.steps, repeats: line.repeats, wins: true }, drawing, cycles };
+          if (repeated.best !== null && (bestValue === null || repeated.best.value > bestValue.value)) {
+            bestValue = { combo, ...repeated.best };
+          }
+          const first = steps[0]?.action;
+          if (first !== undefined && first.type !== "pass-priority" && steps.slice(loop.at).every((s) => s.action.type === "pass-priority")) {
+            drawing.push(first);
+          }
           continue;
         }
         if (node.marks.some((m) => m.signature === here.signature)) continue;
@@ -257,14 +502,21 @@ export function findComboLine(
       for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
     }
   }
-  return null;
+  // No win: the best board a loop leaves, if it's far enough ahead of
+  // passing (our turn played out from here, as the line's was).
+  if (bestValue !== null && limits.value !== undefined) {
+    const passed = passOut(state, registry, me);
+    if (passed !== null && bestValue.value >= limits.value(passed) + (limits.margin ?? 0)) {
+      return { line: { combo: bestValue.combo, steps: bestValue.steps, repeats: bestValue.repeats, wins: false }, drawing, cycles };
+    }
+  }
+  return { line: null, drawing, cycles };
 }
 
-/** Whether `state` is won for `me`, as it stands or once our turn is played
- * on (our attack as v1's): the game over with us its winner, or more
- * opponents out than when the line began. */
-function wins(state: GameState, registry: CardRegistry, me: PlayerId, outAtStart: number): boolean {
-  const end = state.result.over ? state : passOut(state, registry, me);
+/** Whether `end` — a line's state with our turn played on from it (our
+ * attack as v1's) — is won for `me`: the game over with us its winner, or
+ * more opponents out than when the line began. */
+function wins(end: GameState | null, me: PlayerId, outAtStart: number): boolean {
   if (end === null) return false;
   if (end.result.over) return end.result.winner === me;
   const out = end.turnOrder.filter((p) => end.players[p]?.hasLost === true).length;
@@ -299,7 +551,8 @@ function repeatedToWin(
   outAtStart: number,
   spend: Spend,
   trace?: ComboSearchLimits["trace"],
-): { readonly steps: readonly ComboStep[]; readonly repeats: number } | null {
+  value?: (state: GameState) => number,
+): Repeated {
   const cycle = steps.slice(from);
   const cycleWhat = new Set(cycle.map((s) => s.what));
   trace?.(steps.slice(0, from).map((s) => s.what), "CHECK", `cycle: ${cycle.map((s) => s.what).join(" > ")}`);
@@ -307,22 +560,35 @@ function repeatedToWin(
   let current = game;
   let before = cycle.map((s) => s.action);
   let checkAt = 1;
+  let best: Repeated["best"] = null;
+  const none = (): Repeated => ({ win: null, best });
   for (let repeats = 1; repeats <= max; repeats += 1) {
+    // Enough of it: checked once more, and no further.
+    const capped = gainsOf(current.state, me)[2] > MAX_LOOP_PERMANENTS;
+    if (capped) checkAt = repeats;
     if (repeats === checkAt || current.state.result.over) {
       checkAt *= 2;
       const down = woundDown(current, registry, me, pieces, cycleWhat, spend, (m) => trace?.([], "CHECK", m));
       if (down !== null) {
         spend.left -= WIN_CHECK_COST;
-        if (wins(down.game.state, registry, me, outAtStart)) return { steps: [...all, ...down.steps], repeats };
+        const end = down.game.state.result.over ? down.game.state : passOut(down.game.state, registry, me);
+        if (wins(end, me, outAtStart)) return { win: { steps: [...all, ...down.steps], repeats }, best };
+        if (value !== undefined && end !== null && !end.result.over && repeats <= MAX_VALUE_REPEATS) {
+          const scored = value(end);
+          // Stop once another doubling adds little.
+          const flat = best !== null && scored <= best.value + Math.abs(best.value) * 0.02;
+          if (best === null || scored > best.value) best = { steps: [...all, ...down.steps], repeats, value: scored };
+          if (flat) return none();
+        }
       }
       trace?.([], "CHECK", `${repeats}: ${down === null ? "no wind-down" : "not won"}, ${spend.left} left, gains ${gainsOf(current.state, me).join(",")}`);
-      if (current.state.result.over || spend.left <= 0) return null;
+      if (current.state.result.over || spend.left <= 0 || capped) return none();
     }
     let sim = current;
     const taken: ComboStep[] = [];
     const now: Action[] = [];
     for (const [i, step] of cycle.entries()) {
-      if (spend.left <= 0) return null;
+      if (spend.left <= 0) return none();
       spend.left -= 1;
       const move = matching(sim, registry, me, pieces, step.what, before[i]);
       if (move === null) trace?.([], "CHECK", `no match for ${step.what}`);
@@ -334,12 +600,19 @@ function repeatedToWin(
       sim = next;
       if (sim.state.result.over) break;
     }
-    if (taken.length < cycle.length && !sim.state.result.over) return null;
+    if (taken.length < cycle.length && !sim.state.result.over) return none();
     all.push(...taken);
     current = sim;
     before = now;
   }
-  return null;
+  return none();
+}
+
+/** A cycle repeated: the count that wins, and (when scoring) the best
+ * scoring count of those that don't. */
+interface Repeated {
+  readonly win: { readonly steps: readonly ComboStep[]; readonly repeats: number } | null;
+  readonly best: { readonly steps: readonly ComboStep[]; readonly repeats: number; readonly value: number } | null;
 }
 
 /** The most moves a loop's wind-down takes. */
