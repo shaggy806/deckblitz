@@ -355,6 +355,7 @@ import _poolGnarlingTarg from "../pool/gnarling-targ.js";
 import _poolGnollHunter from "../pool/gnoll-hunter.js";
 import _poolGnottvoldSlumbermound from "../pool/gnottvold-slumbermound.js";
 import _poolGoblinArsonist from "../pool/goblin-arsonist.js";
+import _poolGoblinFlotilla from "../pool/goblin-flotilla.js";
 import _poolGoblinOffensive from "../pool/goblin-offensive.js";
 import _poolGoblinScouts from "../pool/goblin-scouts.js";
 import _poolGodPharaohsStatue from "../pool/god-pharaohs-statue.js";
@@ -1431,6 +1432,7 @@ const shard: CardShard = {
     _poolGnollHunter,
     _poolGnottvoldSlumbermound,
     _poolGoblinArsonist,
+    _poolGoblinFlotilla,
     _poolGoblinOffensive,
     _poolGoblinScouts,
     _poolGodPharaohsStatue,

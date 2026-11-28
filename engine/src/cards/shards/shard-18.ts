@@ -843,6 +843,7 @@ import _poolStormcragElemental from "../pool/stormcrag-elemental.js";
 import _poolStragoAndRelm from "../pool/strago-and-relm.js";
 import _poolStranglehold from "../pool/stranglehold.js";
 import _poolStrengthBobblehead from "../pool/strength-bobblehead.js";
+import _poolStromgaldSpy from "../pool/stromgald-spy.js";
 import _poolStruggle from "../pool/struggle.js";
 import _poolStuffedBear from "../pool/stuffed-bear.js";
 import _poolSuffocatingFumes from "../pool/suffocating-fumes.js";
@@ -1905,6 +1906,7 @@ const shard: CardShard = {
     _poolStragoAndRelm,
     _poolStranglehold,
     _poolStrengthBobblehead,
+    _poolStromgaldSpy,
     _poolStruggle,
     _poolStuffedBear,
     _poolSuffocatingFumes,

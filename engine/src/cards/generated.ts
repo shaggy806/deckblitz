@@ -1749,6 +1749,7 @@ import _poolAutonSoldier from "./pool/auton-soldier.js";
 import _poolAutonomousAssembler from "./pool/autonomous-assembler.js";
 import _poolAutumnTailKitsuneSage from "./pool/autumn-tail-kitsune-sage.js";
 import _poolAutumnWillowHarmony from "./pool/autumn-willow-harmony.js";
+import _poolAutumnWillow from "./pool/autumn-willow.js";
 import _poolAutumnalGloom from "./pool/autumnal-gloom.js";
 import _poolAutumnsVeil from "./pool/autumns-veil.js";
 import _poolAuxiliaryBoosters from "./pool/auxiliary-boosters.js";
@@ -7638,6 +7639,7 @@ import _poolDraconicLore from "./pool/draconic-lore.js";
 import _poolDraconicMuralists from "./pool/draconic-muralists.js";
 import _poolDraconicRoar from "./pool/draconic-roar.js";
 import _poolDraconicVisitor from "./pool/draconic-visitor.js";
+import _poolDracoplasm from "./pool/dracoplasm.js";
 import _poolDracosaurAuxiliary from "./pool/dracosaur-auxiliary.js";
 import _poolDrafnaFounderOfLatNam from "./pool/drafna-founder-of-lat-nam.js";
 import _poolDrafnasRestoration from "./pool/drafnas-restoration.js";
@@ -7793,6 +7795,7 @@ import _poolDreadTiller from "./pool/dread-tiller.js";
 import _poolDreadWanderer from "./pool/dread-wanderer.js";
 import _poolDreadWarlock from "./pool/dread-warlock.js";
 import _poolDreadWhispers from "./pool/dread-whispers.js";
+import _poolDreadWight from "./pool/dread-wight.js";
 import _poolDread from "./pool/dread.js";
 import _poolDreadbore from "./pool/dreadbore.js";
 import _poolDreadbringerLampads from "./pool/dreadbringer-lampads.js";
@@ -11782,6 +11785,7 @@ import _poolGoblinFireleaper from "./pool/goblin-fireleaper.js";
 import _poolGoblinFireslinger from "./pool/goblin-fireslinger.js";
 import _poolGoblinFirestarter from "./pool/goblin-firestarter.js";
 import _poolGoblinFlectomancer from "./pool/goblin-flectomancer.js";
+import _poolGoblinFlotilla from "./pool/goblin-flotilla.js";
 import _poolGoblinFreerunner from "./pool/goblin-freerunner.js";
 import _poolGoblinFurrier from "./pool/goblin-furrier.js";
 import _poolGoblinGame from "./pool/goblin-game.js";
@@ -21865,6 +21869,7 @@ import _poolPurestrainGenestealer from "./pool/purestrain-genestealer.js";
 import _poolPurgatory from "./pool/purgatory.js";
 import _poolPurgeTheProfane from "./pool/purge-the-profane.js";
 import _poolPurge from "./pool/purge.js";
+import _poolPurgingScythe from "./pool/purging-scythe.js";
 import _poolPurgingStormbrood from "./pool/purging-stormbrood.js";
 import _poolPurifyTheGrave from "./pool/purify-the-grave.js";
 import _poolPurify from "./pool/purify.js";
@@ -22163,6 +22168,7 @@ import _poolRagMan from "./pool/rag-man.js";
 import _poolRagamuffinRaptor from "./pool/ragamuffin-raptor.js";
 import _poolRagamuffyn from "./pool/ragamuffyn.js";
 import _poolRagavanNimblePilferer from "./pool/ragavan-nimble-pilferer.js";
+import _poolRageExtractor from "./pool/rage-extractor.js";
 import _poolRageForger from "./pool/rage-forger.js";
 import _poolRageIntoTheValley from "./pool/rage-into-the-valley.js";
 import _poolRageNimbus from "./pool/rage-nimbus.js";
@@ -27773,6 +27779,7 @@ import _poolStrokeOfGenius from "./pool/stroke-of-genius.js";
 import _poolStrokeOfMidnight from "./pool/stroke-of-midnight.js";
 import _poolStromgaldCabal from "./pool/stromgald-cabal.js";
 import _poolStromgaldCrusader from "./pool/stromgald-crusader.js";
+import _poolStromgaldSpy from "./pool/stromgald-spy.js";
 import _poolStromkirkBloodthief from "./pool/stromkirk-bloodthief.js";
 import _poolStromkirkCaptain from "./pool/stromkirk-captain.js";
 import _poolStromkirkCondemned from "./pool/stromkirk-condemned.js";
@@ -28471,6 +28478,7 @@ import _poolTakenumaBleeder from "./pool/takenuma-bleeder.js";
 import _poolTakklemaggot from "./pool/takklemaggot.js";
 import _poolTalShiarAnalyst from "./pool/tal-shiar-analyst.js";
 import _poolTalShiarOperative from "./pool/tal-shiar-operative.js";
+import _poolTalarasBane from "./pool/talaras-bane.js";
 import _poolTalarasBattalion from "./pool/talaras-battalion.js";
 import _poolTalarianHookSpider from "./pool/talarian-hook-spider.js";
 import _poolTalasAirShip from "./pool/talas-air-ship.js";
@@ -31913,6 +31921,7 @@ import _poolVodalianMindsinger from "./pool/vodalian-mindsinger.js";
 import _poolVodalianMystic from "./pool/vodalian-mystic.js";
 import _poolVodalianSerpent from "./pool/vodalian-serpent.js";
 import _poolVodalianSoldiers from "./pool/vodalian-soldiers.js";
+import _poolVodalianWarMachine from "./pool/vodalian-war-machine.js";
 import _poolVodalianWaveKnight from "./pool/vodalian-wave-knight.js";
 import _poolVodalianZombie from "./pool/vodalian-zombie.js";
 import _poolVogarNecropolisTyrant from "./pool/vogar-necropolis-tyrant.js";
@@ -33115,6 +33124,7 @@ import _poolWonder from "./pool/wonder.js";
 import _poolWonderscapeSage from "./pool/wonderscape-sage.js";
 import _poolWondrousCrucible from "./pool/wondrous-crucible.js";
 import _poolWondrousRevival from "./pool/wondrous-revival.js";
+import _poolWoodElemental from "./pool/wood-elemental.js";
 import _poolWoodElves from "./pool/wood-elves.js";
 import _poolWoodSage from "./pool/wood-sage.js";
 import _poolWoodbornBehemoth from "./pool/woodborn-behemoth.js";
@@ -36235,6 +36245,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolAutonomousAssembler,
   _poolAutumnTailKitsuneSage,
   _poolAutumnWillowHarmony,
+  _poolAutumnWillow,
   _poolAutumnalGloom,
   _poolAutumnsVeil,
   _poolAuxiliaryBoosters,
@@ -42124,6 +42135,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolDraconicMuralists,
   _poolDraconicRoar,
   _poolDraconicVisitor,
+  _poolDracoplasm,
   _poolDracosaurAuxiliary,
   _poolDrafnaFounderOfLatNam,
   _poolDrafnasRestoration,
@@ -42279,6 +42291,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolDreadWanderer,
   _poolDreadWarlock,
   _poolDreadWhispers,
+  _poolDreadWight,
   _poolDread,
   _poolDreadbore,
   _poolDreadbringerLampads,
@@ -46268,6 +46281,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGoblinFireslinger,
   _poolGoblinFirestarter,
   _poolGoblinFlectomancer,
+  _poolGoblinFlotilla,
   _poolGoblinFreerunner,
   _poolGoblinFurrier,
   _poolGoblinGame,
@@ -56351,6 +56365,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolPurgatory,
   _poolPurgeTheProfane,
   _poolPurge,
+  _poolPurgingScythe,
   _poolPurgingStormbrood,
   _poolPurifyTheGrave,
   _poolPurify,
@@ -56649,6 +56664,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolRagamuffinRaptor,
   _poolRagamuffyn,
   _poolRagavanNimblePilferer,
+  _poolRageExtractor,
   _poolRageForger,
   _poolRageIntoTheValley,
   _poolRageNimbus,
@@ -62259,6 +62275,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolStrokeOfMidnight,
   _poolStromgaldCabal,
   _poolStromgaldCrusader,
+  _poolStromgaldSpy,
   _poolStromkirkBloodthief,
   _poolStromkirkCaptain,
   _poolStromkirkCondemned,
@@ -62957,6 +62974,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolTakklemaggot,
   _poolTalShiarAnalyst,
   _poolTalShiarOperative,
+  _poolTalarasBane,
   _poolTalarasBattalion,
   _poolTalarianHookSpider,
   _poolTalasAirShip,
@@ -66399,6 +66417,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolVodalianMystic,
   _poolVodalianSerpent,
   _poolVodalianSoldiers,
+  _poolVodalianWarMachine,
   _poolVodalianWaveKnight,
   _poolVodalianZombie,
   _poolVogarNecropolisTyrant,
@@ -67601,6 +67620,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolWonderscapeSage,
   _poolWondrousCrucible,
   _poolWondrousRevival,
+  _poolWoodElemental,
   _poolWoodElves,
   _poolWoodSage,
   _poolWoodbornBehemoth,
@@ -70734,6 +70754,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/autonomous-assembler": _poolAutonomousAssembler,
   "pool/autumn-tail-kitsune-sage": _poolAutumnTailKitsuneSage,
   "pool/autumn-willow-harmony": _poolAutumnWillowHarmony,
+  "pool/autumn-willow": _poolAutumnWillow,
   "pool/autumnal-gloom": _poolAutumnalGloom,
   "pool/autumns-veil": _poolAutumnsVeil,
   "pool/auxiliary-boosters": _poolAuxiliaryBoosters,
@@ -76623,6 +76644,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/draconic-muralists": _poolDraconicMuralists,
   "pool/draconic-roar": _poolDraconicRoar,
   "pool/draconic-visitor": _poolDraconicVisitor,
+  "pool/dracoplasm": _poolDracoplasm,
   "pool/dracosaur-auxiliary": _poolDracosaurAuxiliary,
   "pool/drafna-founder-of-lat-nam": _poolDrafnaFounderOfLatNam,
   "pool/drafnas-restoration": _poolDrafnasRestoration,
@@ -76778,6 +76800,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/dread-wanderer": _poolDreadWanderer,
   "pool/dread-warlock": _poolDreadWarlock,
   "pool/dread-whispers": _poolDreadWhispers,
+  "pool/dread-wight": _poolDreadWight,
   "pool/dread": _poolDread,
   "pool/dreadbore": _poolDreadbore,
   "pool/dreadbringer-lampads": _poolDreadbringerLampads,
@@ -80767,6 +80790,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/goblin-fireslinger": _poolGoblinFireslinger,
   "pool/goblin-firestarter": _poolGoblinFirestarter,
   "pool/goblin-flectomancer": _poolGoblinFlectomancer,
+  "pool/goblin-flotilla": _poolGoblinFlotilla,
   "pool/goblin-freerunner": _poolGoblinFreerunner,
   "pool/goblin-furrier": _poolGoblinFurrier,
   "pool/goblin-game": _poolGoblinGame,
@@ -90850,6 +90874,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/purgatory": _poolPurgatory,
   "pool/purge-the-profane": _poolPurgeTheProfane,
   "pool/purge": _poolPurge,
+  "pool/purging-scythe": _poolPurgingScythe,
   "pool/purging-stormbrood": _poolPurgingStormbrood,
   "pool/purify-the-grave": _poolPurifyTheGrave,
   "pool/purify": _poolPurify,
@@ -91148,6 +91173,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/ragamuffin-raptor": _poolRagamuffinRaptor,
   "pool/ragamuffyn": _poolRagamuffyn,
   "pool/ragavan-nimble-pilferer": _poolRagavanNimblePilferer,
+  "pool/rage-extractor": _poolRageExtractor,
   "pool/rage-forger": _poolRageForger,
   "pool/rage-into-the-valley": _poolRageIntoTheValley,
   "pool/rage-nimbus": _poolRageNimbus,
@@ -96758,6 +96784,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/stroke-of-midnight": _poolStrokeOfMidnight,
   "pool/stromgald-cabal": _poolStromgaldCabal,
   "pool/stromgald-crusader": _poolStromgaldCrusader,
+  "pool/stromgald-spy": _poolStromgaldSpy,
   "pool/stromkirk-bloodthief": _poolStromkirkBloodthief,
   "pool/stromkirk-captain": _poolStromkirkCaptain,
   "pool/stromkirk-condemned": _poolStromkirkCondemned,
@@ -97456,6 +97483,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/takklemaggot": _poolTakklemaggot,
   "pool/tal-shiar-analyst": _poolTalShiarAnalyst,
   "pool/tal-shiar-operative": _poolTalShiarOperative,
+  "pool/talaras-bane": _poolTalarasBane,
   "pool/talaras-battalion": _poolTalarasBattalion,
   "pool/talarian-hook-spider": _poolTalarianHookSpider,
   "pool/talas-air-ship": _poolTalasAirShip,
@@ -100898,6 +100926,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/vodalian-mystic": _poolVodalianMystic,
   "pool/vodalian-serpent": _poolVodalianSerpent,
   "pool/vodalian-soldiers": _poolVodalianSoldiers,
+  "pool/vodalian-war-machine": _poolVodalianWarMachine,
   "pool/vodalian-wave-knight": _poolVodalianWaveKnight,
   "pool/vodalian-zombie": _poolVodalianZombie,
   "pool/vogar-necropolis-tyrant": _poolVogarNecropolisTyrant,
@@ -102100,6 +102129,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/wonderscape-sage": _poolWonderscapeSage,
   "pool/wondrous-crucible": _poolWondrousCrucible,
   "pool/wondrous-revival": _poolWondrousRevival,
+  "pool/wood-elemental": _poolWoodElemental,
   "pool/wood-elves": _poolWoodElves,
   "pool/wood-sage": _poolWoodSage,
   "pool/woodborn-behemoth": _poolWoodbornBehemoth,

@@ -666,6 +666,7 @@ import _poolPsychicSpear from "../pool/psychic-spear.js";
 import _poolPullFromTheDeep from "../pool/pull-from-the-deep.js";
 import _poolPulseOfTheDross from "../pool/pulse-of-the-dross.js";
 import _poolPulseOfTheHunterMaze from "../pool/pulse-of-the-hunter-maze.js";
+import _poolPurgingScythe from "../pool/purging-scythe.js";
 import _poolPyreHound from "../pool/pyre-hound.js";
 import _poolPyreOfTheWorldTree from "../pool/pyre-of-the-world-tree.js";
 import _poolPyroclasticHellion from "../pool/pyroclastic-hellion.js";
@@ -1706,6 +1707,7 @@ const shard: CardShard = {
     _poolPullFromTheDeep,
     _poolPulseOfTheDross,
     _poolPulseOfTheHunterMaze,
+    _poolPurgingScythe,
     _poolPyreHound,
     _poolPyreOfTheWorldTree,
     _poolPyroclasticHellion,

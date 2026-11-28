@@ -998,6 +998,7 @@ import _poolWithengarUnbound from "../pool/withengar-unbound.js";
 import _poolWizardsRockets from "../pool/wizards-rockets.js";
 import _poolWolfhuntersQuiver from "../pool/wolfhunters-quiver.js";
 import _poolWolfirSilverheart from "../pool/wolfir-silverheart.js";
+import _poolWoodElemental from "../pool/wood-elemental.js";
 import _poolWoodlandPatrol from "../pool/woodland-patrol.js";
 import _poolWordsOfWaste from "../pool/words-of-waste.js";
 import _poolWorthyCause from "../pool/worthy-cause.js";
@@ -2036,6 +2037,7 @@ const shard: CardShard = {
     _poolWizardsRockets,
     _poolWolfhuntersQuiver,
     _poolWolfirSilverheart,
+    _poolWoodElemental,
     _poolWoodlandPatrol,
     _poolWordsOfWaste,
     _poolWorthyCause,

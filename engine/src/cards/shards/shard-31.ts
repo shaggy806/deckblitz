@@ -61,6 +61,7 @@ import _poolAtraxaPraetorsVoice from "../pool/atraxa-praetors-voice.js";
 import _poolAugurIlVec from "../pool/augur-il-vec.js";
 import _poolAuntieBlyteBadInfluence from "../pool/auntie-blyte-bad-influence.js";
 import _poolAuriokBladewarden from "../pool/auriok-bladewarden.js";
+import _poolAutumnWillow from "../pool/autumn-willow.js";
 import _poolAvatarRokuFirebender from "../pool/avatar-roku-firebender.js";
 import _poolAvenFarseer from "../pool/aven-farseer.js";
 import _poolAvengersTower from "../pool/avengers-tower.js";
@@ -1199,6 +1200,7 @@ const shard: CardShard = {
     _poolAugurIlVec,
     _poolAuntieBlyteBadInfluence,
     _poolAuriokBladewarden,
+    _poolAutumnWillow,
     _poolAvatarRokuFirebender,
     _poolAvenFarseer,
     _poolAvengersTower,

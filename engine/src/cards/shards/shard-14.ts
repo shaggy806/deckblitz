@@ -884,6 +884,7 @@ import _poolSwordOfTheMeek from "../pool/sword-of-the-meek.js";
 import _poolSylviaTillyJoyOfDiscovery from "../pool/sylvia-tilly-joy-of-discovery.js";
 import _poolTahCropSkirmisher from "../pool/tah-crop-skirmisher.js";
 import _poolTailSlash from "../pool/tail-slash.js";
+import _poolTalarasBane from "../pool/talaras-bane.js";
 import _poolTalesEnd from "../pool/tales-end.js";
 import _poolTalrand from "../pool/talrand.js";
 import _poolTanaTheBloodsower from "../pool/tana-the-bloodsower.js";
@@ -1958,6 +1959,7 @@ const shard: CardShard = {
     _poolSylviaTillyJoyOfDiscovery,
     _poolTahCropSkirmisher,
     _poolTailSlash,
+    _poolTalarasBane,
     _poolTalesEnd,
     _poolTalrand,
     _poolTanaTheBloodsower,

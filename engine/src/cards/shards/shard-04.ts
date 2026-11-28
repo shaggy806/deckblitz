@@ -650,6 +650,7 @@ import _poolQuandrixCampus from "../pool/quandrix-campus.js";
 import _poolQuickFixer from "../pool/quick-fixer.js";
 import _poolQuicksilverElemental from "../pool/quicksilver-elemental.js";
 import _poolRadhasFirebrand from "../pool/radhas-firebrand.js";
+import _poolRageExtractor from "../pool/rage-extractor.js";
 import _poolRagingRedcap from "../pool/raging-redcap.js";
 import _poolRaidBombardment from "../pool/raid-bombardment.js";
 import _poolRaisedByGiants from "../pool/raised-by-giants.js";
@@ -1708,6 +1709,7 @@ const shard: CardShard = {
     _poolQuickFixer,
     _poolQuicksilverElemental,
     _poolRadhasFirebrand,
+    _poolRageExtractor,
     _poolRagingRedcap,
     _poolRaidBombardment,
     _poolRaisedByGiants,

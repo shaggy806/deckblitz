@@ -1031,6 +1031,7 @@ import _poolVisageBandit from "../pool/visage-bandit.js";
 import _poolVisionsOfGlory from "../pool/visions-of-glory.js";
 import _poolVivisurgeonsInsight from "../pool/vivisurgeons-insight.js";
 import _poolVodaSeaScavenger from "../pool/voda-sea-scavenger.js";
+import _poolVodalianWarMachine from "../pool/vodalian-war-machine.js";
 import _poolVoiceOfGrace from "../pool/voice-of-grace.js";
 import _poolVoiceOfLaw from "../pool/voice-of-law.js";
 import _poolVoidAttendant from "../pool/void-attendant.js";
@@ -2134,6 +2135,7 @@ const shard: CardShard = {
     _poolVisionsOfGlory,
     _poolVivisurgeonsInsight,
     _poolVodaSeaScavenger,
+    _poolVodalianWarMachine,
     _poolVoiceOfGrace,
     _poolVoiceOfLaw,
     _poolVoidAttendant,

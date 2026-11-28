@@ -255,6 +255,7 @@ import _poolDreadDefiler from "../pool/dread-defiler.js";
 import _poolDreadReaper from "../pool/dread-reaper.js";
 import _poolDreadSlag from "../pool/dread-slag.js";
 import _poolDreadWarlock from "../pool/dread-warlock.js";
+import _poolDreadWight from "../pool/dread-wight.js";
 import _poolDreamChisel from "../pool/dream-chisel.js";
 import _poolDrogskolReinforcements from "../pool/drogskol-reinforcements.js";
 import _poolDropOfHoney from "../pool/drop-of-honey.js";
@@ -1335,6 +1336,7 @@ const shard: CardShard = {
     _poolDreadReaper,
     _poolDreadSlag,
     _poolDreadWarlock,
+    _poolDreadWight,
     _poolDreamChisel,
     _poolDrogskolReinforcements,
     _poolDropOfHoney,
