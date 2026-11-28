@@ -872,6 +872,7 @@ import _poolTaintedStrike from "../pool/tainted-strike.js";
 import _poolTalasResearcher from "../pool/talas-researcher.js";
 import _poolTalonOfPain from "../pool/talon-of-pain.js";
 import _poolTangledVale from "../pool/tangled-vale.js";
+import _poolTanglewalker from "../pool/tanglewalker.js";
 import _poolTattermungeWitch from "../pool/tattermunge-witch.js";
 import _poolTavernBrawler from "../pool/tavern-brawler.js";
 import _poolTechnomancer from "../pool/technomancer.js";
@@ -1944,6 +1945,7 @@ const shard: CardShard = {
     _poolTalasResearcher,
     _poolTalonOfPain,
     _poolTangledVale,
+    _poolTanglewalker,
     _poolTattermungeWitch,
     _poolTavernBrawler,
     _poolTechnomancer,

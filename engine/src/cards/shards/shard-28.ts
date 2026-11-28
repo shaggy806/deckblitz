@@ -361,6 +361,7 @@ import _poolGoblinWarPaint from "../pool/goblin-war-paint.js";
 import _poolGoblinWarWagon from "../pool/goblin-war-wagon.js";
 import _poolGodEternalRhonas from "../pool/god-eternal-rhonas.js";
 import _poolGodsire from "../pool/godsire.js";
+import _poolGolgothianSylex from "../pool/golgothian-sylex.js";
 import _poolGreatFierceBee from "../pool/great-fierce-bee.js";
 import _poolGreenSlime from "../pool/green-slime.js";
 import _poolGreenSunsZenith from "../pool/green-suns-zenith.js";
@@ -1456,6 +1457,7 @@ const shard: CardShard = {
     _poolGoblinWarWagon,
     _poolGodEternalRhonas,
     _poolGodsire,
+    _poolGolgothianSylex,
     _poolGreatFierceBee,
     _poolGreenSlime,
     _poolGreenSunsZenith,

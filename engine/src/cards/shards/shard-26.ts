@@ -48,6 +48,7 @@ import _poolAntlerSkulkin from "../pool/antler-skulkin.js";
 import _poolAnuridBrushhopper from "../pool/anurid-brushhopper.js";
 import _poolApesOfRath from "../pool/apes-of-rath.js";
 import _poolApexDevastator from "../pool/apex-devastator.js";
+import _poolApocalypseChime from "../pool/apocalypse-chime.js";
 import _poolApocalypseHydra from "../pool/apocalypse-hydra.js";
 import _poolAranaHeartOfTheSpider from "../pool/arana-heart-of-the-spider.js";
 import _poolArborealAlliance from "../pool/arboreal-alliance.js";
@@ -178,6 +179,7 @@ import _poolChurningReservoir from "../pool/churning-reservoir.js";
 import _poolCidTimelessArtificer from "../pool/cid-timeless-artificer.js";
 import _poolCircleOfDespair from "../pool/circle-of-despair.js";
 import _poolCircleOfProtectionGreen from "../pool/circle-of-protection-green.js";
+import _poolCityInABottle from "../pool/city-in-a-bottle.js";
 import _poolCityOfBrass from "../pool/city-of-brass.js";
 import _poolClaimThePrecious from "../pool/claim-the-precious.js";
 import _poolCleverDistraction from "../pool/clever-distraction.js";
@@ -1148,6 +1150,7 @@ const shard: CardShard = {
     _poolAnuridBrushhopper,
     _poolApesOfRath,
     _poolApexDevastator,
+    _poolApocalypseChime,
     _poolApocalypseHydra,
     _poolAranaHeartOfTheSpider,
     _poolArborealAlliance,
@@ -1278,6 +1281,7 @@ const shard: CardShard = {
     _poolCidTimelessArtificer,
     _poolCircleOfDespair,
     _poolCircleOfProtectionGreen,
+    _poolCityInABottle,
     _poolCityOfBrass,
     _poolClaimThePrecious,
     _poolCleverDistraction,

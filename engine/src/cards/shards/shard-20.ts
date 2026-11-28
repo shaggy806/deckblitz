@@ -358,6 +358,7 @@ import _poolFortifiedArea from "../pool/fortified-area.js";
 import _poolFossilFind from "../pool/fossil-find.js";
 import _poolFrenziedGorespawn from "../pool/frenzied-gorespawn.js";
 import _poolFrodoDeterminedHero from "../pool/frodo-determined-hero.js";
+import _poolFrostpyreArcanist from "../pool/frostpyre-arcanist.js";
 import _poolFrostwalla from "../pool/frostwalla.js";
 import _poolFugitiveDroid from "../pool/fugitive-droid.js";
 import _poolFullyGrown from "../pool/fully-grown.js";
@@ -1488,6 +1489,7 @@ const shard: CardShard = {
     _poolFossilFind,
     _poolFrenziedGorespawn,
     _poolFrodoDeterminedHero,
+    _poolFrostpyreArcanist,
     _poolFrostwalla,
     _poolFugitiveDroid,
     _poolFullyGrown,

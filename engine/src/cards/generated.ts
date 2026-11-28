@@ -1056,6 +1056,7 @@ import _poolAphettoGrifter from "./pool/aphetto-grifter.js";
 import _poolAphettoRunecaster from "./pool/aphetto-runecaster.js";
 import _poolAphettoVulture from "./pool/aphetto-vulture.js";
 import _poolAphoticWisps from "./pool/aphotic-wisps.js";
+import _poolApocalypseChime from "./pool/apocalypse-chime.js";
 import _poolApocalypseDemon from "./pool/apocalypse-demon.js";
 import _poolApocalypseHydra from "./pool/apocalypse-hydra.js";
 import _poolApocalypseRunner from "./pool/apocalypse-runner.js";
@@ -4910,6 +4911,7 @@ import _poolCitanulWoodreaders from "./pool/citanul-woodreaders.js";
 import _poolCitizenVHelmutZemo from "./pool/citizen-v-helmut-zemo.js";
 import _poolCitizensArrest from "./pool/citizens-arrest.js";
 import _poolCitizensCrowbar from "./pool/citizens-crowbar.js";
+import _poolCityInABottle from "./pool/city-in-a-bottle.js";
 import _poolCityOfBrass from "./pool/city-of-brass.js";
 import _poolCityOfDeath from "./pool/city-of-death.js";
 import _poolCityOfShadows from "./pool/city-of-shadows.js";
@@ -8975,6 +8977,7 @@ import _poolEscapeTunnel from "./pool/escape-tunnel.js";
 import _poolEscapeVelocity from "./pool/escape-velocity.js";
 import _poolEscapedExperiment from "./pool/escaped-experiment.js";
 import _poolEscapedNull from "./pool/escaped-null.js";
+import _poolEscapedShapeshifter from "./pool/escaped-shapeshifter.js";
 import _poolEscarpmentFortress from "./pool/escarpment-fortress.js";
 import _poolEsgarothGarrison from "./pool/esgaroth-garrison.js";
 import _poolEshkiDragonclaw from "./pool/eshki-dragonclaw.js";
@@ -10735,6 +10738,7 @@ import _poolFrostcliffSiege from "./pool/frostcliff-siege.js";
 import _poolFrostfistStrider from "./pool/frostfist-strider.js";
 import _poolFrostling from "./pool/frostling.js";
 import _poolFrostpeakYeti from "./pool/frostpeak-yeti.js";
+import _poolFrostpyreArcanist from "./pool/frostpyre-arcanist.js";
 import _poolFrostveilAmbush from "./pool/frostveil-ambush.js";
 import _poolFrostwalkBastion from "./pool/frostwalk-bastion.js";
 import _poolFrostwalla from "./pool/frostwalla.js";
@@ -11980,6 +11984,7 @@ import _poolGolgariRotFarm from "./pool/golgari-rot-farm.js";
 import _poolGolgariRotwurm from "./pool/golgari-rotwurm.js";
 import _poolGolgariSignet from "./pool/golgari-signet.js";
 import _poolGolgariThug from "./pool/golgari-thug.js";
+import _poolGolgothianSylex from "./pool/golgothian-sylex.js";
 import _poolGoliathBeetle from "./pool/goliath-beetle.js";
 import _poolGoliathDaydreamer from "./pool/goliath-daydreamer.js";
 import _poolGoliathHatchery from "./pool/goliath-hatchery.js";
@@ -28553,6 +28558,7 @@ import _poolTanglespanBridgeworks from "./pool/tanglespan-bridgeworks.js";
 import _poolTanglespanLookout from "./pool/tanglespan-lookout.js";
 import _poolTangletrap from "./pool/tangletrap.js";
 import _poolTangletroveKelp from "./pool/tangletrove-kelp.js";
+import _poolTanglewalker from "./pool/tanglewalker.js";
 import _poolTangleweaveArmor from "./pool/tangleweave-armor.js";
 import _poolTaniwha from "./pool/taniwha.js";
 import _poolTannukMemorialEnsign from "./pool/tannuk-memorial-ensign.js";
@@ -35526,6 +35532,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolAphettoRunecaster,
   _poolAphettoVulture,
   _poolAphoticWisps,
+  _poolApocalypseChime,
   _poolApocalypseDemon,
   _poolApocalypseHydra,
   _poolApocalypseRunner,
@@ -39380,6 +39387,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCitizenVHelmutZemo,
   _poolCitizensArrest,
   _poolCitizensCrowbar,
+  _poolCityInABottle,
   _poolCityOfBrass,
   _poolCityOfDeath,
   _poolCityOfShadows,
@@ -43445,6 +43453,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolEscapeVelocity,
   _poolEscapedExperiment,
   _poolEscapedNull,
+  _poolEscapedShapeshifter,
   _poolEscarpmentFortress,
   _poolEsgarothGarrison,
   _poolEshkiDragonclaw,
@@ -45205,6 +45214,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolFrostfistStrider,
   _poolFrostling,
   _poolFrostpeakYeti,
+  _poolFrostpyreArcanist,
   _poolFrostveilAmbush,
   _poolFrostwalkBastion,
   _poolFrostwalla,
@@ -46450,6 +46460,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGolgariRotwurm,
   _poolGolgariSignet,
   _poolGolgariThug,
+  _poolGolgothianSylex,
   _poolGoliathBeetle,
   _poolGoliathDaydreamer,
   _poolGoliathHatchery,
@@ -63023,6 +63034,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolTanglespanLookout,
   _poolTangletrap,
   _poolTangletroveKelp,
+  _poolTanglewalker,
   _poolTangleweaveArmor,
   _poolTaniwha,
   _poolTannukMemorialEnsign,
@@ -70009,6 +70021,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/aphetto-runecaster": _poolAphettoRunecaster,
   "pool/aphetto-vulture": _poolAphettoVulture,
   "pool/aphotic-wisps": _poolAphoticWisps,
+  "pool/apocalypse-chime": _poolApocalypseChime,
   "pool/apocalypse-demon": _poolApocalypseDemon,
   "pool/apocalypse-hydra": _poolApocalypseHydra,
   "pool/apocalypse-runner": _poolApocalypseRunner,
@@ -73863,6 +73876,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/citizen-v-helmut-zemo": _poolCitizenVHelmutZemo,
   "pool/citizens-arrest": _poolCitizensArrest,
   "pool/citizens-crowbar": _poolCitizensCrowbar,
+  "pool/city-in-a-bottle": _poolCityInABottle,
   "pool/city-of-brass": _poolCityOfBrass,
   "pool/city-of-death": _poolCityOfDeath,
   "pool/city-of-shadows": _poolCityOfShadows,
@@ -77928,6 +77942,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/escape-velocity": _poolEscapeVelocity,
   "pool/escaped-experiment": _poolEscapedExperiment,
   "pool/escaped-null": _poolEscapedNull,
+  "pool/escaped-shapeshifter": _poolEscapedShapeshifter,
   "pool/escarpment-fortress": _poolEscarpmentFortress,
   "pool/esgaroth-garrison": _poolEsgarothGarrison,
   "pool/eshki-dragonclaw": _poolEshkiDragonclaw,
@@ -79688,6 +79703,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/frostfist-strider": _poolFrostfistStrider,
   "pool/frostling": _poolFrostling,
   "pool/frostpeak-yeti": _poolFrostpeakYeti,
+  "pool/frostpyre-arcanist": _poolFrostpyreArcanist,
   "pool/frostveil-ambush": _poolFrostveilAmbush,
   "pool/frostwalk-bastion": _poolFrostwalkBastion,
   "pool/frostwalla": _poolFrostwalla,
@@ -80933,6 +80949,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/golgari-rotwurm": _poolGolgariRotwurm,
   "pool/golgari-signet": _poolGolgariSignet,
   "pool/golgari-thug": _poolGolgariThug,
+  "pool/golgothian-sylex": _poolGolgothianSylex,
   "pool/goliath-beetle": _poolGoliathBeetle,
   "pool/goliath-daydreamer": _poolGoliathDaydreamer,
   "pool/goliath-hatchery": _poolGoliathHatchery,
@@ -97506,6 +97523,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/tanglespan-lookout": _poolTanglespanLookout,
   "pool/tangletrap": _poolTangletrap,
   "pool/tangletrove-kelp": _poolTangletroveKelp,
+  "pool/tanglewalker": _poolTanglewalker,
   "pool/tangleweave-armor": _poolTangleweaveArmor,
   "pool/taniwha": _poolTaniwha,
   "pool/tannuk-memorial-ensign": _poolTannukMemorialEnsign,
