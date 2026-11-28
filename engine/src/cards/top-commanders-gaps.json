@@ -5,6 +5,7 @@
     "effect:doesnt-untap-while-counter-grant",
     "static:pt-from-sacrificed-total",
     "static:pt-from-sacrificed-as-entered",
+    "filter:least-toughness-among-all-creatures",
     "effect:each-player-taps-to-protect-chosen",
     "filter:originally-printed-in-set",
     "static:unblockable-while-defender-controls",
