@@ -78,6 +78,10 @@ const MAX_RAMP_MANA_VALUE = 3;
  * be deployed on time. */
 const MAX_RAMP_SOURCES = 2;
 
+/** The most sources ramp brings a hand up to for {@link SOURCE_SCORE}: the
+ * top of its peak. Past it a rock is a play, not a source of flood. */
+const RAMP_FILLS_TO = 4;
+
 /** The score a hand must reach to be kept, by how many cards keeping it now
  * would leave. Falls as the hand shrinks: see the module comment. */
 const KEEP_BAR: Readonly<Record<number, number>> = { 7: 12, 6: 0, 5: -20 };
@@ -187,8 +191,25 @@ function readHand(
 }
 
 /** Lands, plus the ramp those lands could actually deploy — see
- * {@link MAX_RAMP_SOURCES}. */
+ * {@link MAX_RAMP_SOURCES}: what the hand's spells are castable by. */
 function handSources(cards: readonly HandCard[]): number {
+  const { lands, ramp } = sourcesOf(cards);
+  return lands + Math.min(ramp, MAX_RAMP_SOURCES);
+}
+
+/** The sources a hand is scored by for screw and flood
+ * ({@link SOURCE_SCORE}): its lands, with ramp filling in only up to the
+ * band a hand wants ({@link RAMP_FILLS_TO}). Ramp fixes a short hand but
+ * never floods one: four lands with Sol Ring and a Talisman is the best
+ * opener a deck can have, and counted as six sources it scored as a flooded
+ * hand and was mulliganed (a kept game, YHMMB, 2026-11-28). */
+function scoredSources(cards: readonly HandCard[]): number {
+  const { lands, ramp } = sourcesOf(cards);
+  return lands + Math.min(ramp, MAX_RAMP_SOURCES, Math.max(0, RAMP_FILLS_TO - lands));
+}
+
+/** A hand's lands, and its ramp those lands could deploy. */
+function sourcesOf(cards: readonly HandCard[]): { readonly lands: number; readonly ramp: number } {
   const lands = cards.filter((card) => card.isLand).length;
   const ramp = cards.filter(
     (card) =>
@@ -198,7 +219,7 @@ function handSources(cards: readonly HandCard[]): number {
       // Uncastable ramp is not a source. With no lands at all, nothing is.
       card.manaValue <= lands,
   ).length;
-  return lands + Math.min(ramp, MAX_RAMP_SOURCES);
+  return { lands, ramp };
 }
 
 /** What an opening hand is worth. Public for the tests and for `bot:*`
@@ -209,7 +230,7 @@ export function scoreOpeningHand(
 ): number {
   const cards = readHand(hand, registry);
   const sources = handSources(cards);
-  let score = SOURCE_SCORE[clamp(sources, 0, SOURCE_SCORE.length - 1)];
+  let score = SOURCE_SCORE[clamp(scoredSources(cards), 0, SOURCE_SCORE.length - 1)];
 
   // The cheapest nonlands this hand's own mana reaches, cheapest first — a
   // card costing more than the hand has sources is a card for a later turn,

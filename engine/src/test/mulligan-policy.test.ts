@@ -66,6 +66,25 @@ describe("opening-hand scoring", () => {
     );
   });
 
+  it("keeps four lands with Sol Ring and a Talisman: ramp fixes a short hand, never floods one", () => {
+    // A kept game (YHMMB, 2026-11-28): this seven, a Tony Stark deck's,
+    // counted as six sources and was scored a flooded hand (0 against a bar
+    // of 17) and mulliganed — Sol Ring into Talisman on turn 1.
+    const opener = hand(
+      "Talisman of Creativity",
+      "Fiery Islet",
+      "Island",
+      "Turbulent Springs",
+      "Sol Ring",
+      "Darksteel Citadel",
+      "Buster Sword",
+    );
+    expect(keeps(opener, 0, COMMANDER)).toBe(true);
+    // Five lands and two rocks: five sources for flood, not seven.
+    const rich = hand("Island", "Island", "Mountain", "Mountain", "Island", "Sol Ring", "Talisman of Creativity");
+    expect(scoreOpeningHand(rich, registry)).toBeGreaterThan(0);
+  });
+
   it("doesn't count a Spirit Guide, one mana once from the hand, as ramp", () => {
     const others = ["Forest", "Forest", "Craw Wurm", "Colossal Dreadmaw", "Craw Wurm", "Colossal Dreadmaw"];
     // A creature of the same cost that makes no mana scores the same.
