@@ -1074,6 +1074,10 @@ export interface GameObject {
      * (`CardDefinition.chooseCardNameOnEnter`), or `null` when none could be
      * (Alhammarret, High Arbiter with no nonland card revealed). */
     readonly chosenName?: string | null;
+    /** The second name, with `CardNameOnEnter.alsoAnOpponent` (Null
+     * Chamber's "you and an opponent each choose"): whoever answers after
+     * `chosenName`'s chooser in APNAP order; `null` with no opponent to ask. */
+    readonly chosenNameAlso?: string | null;
     /** The opponent whose hand its controller looks at before naming a card
      * (Sorcerous Spyglass's "look at an opponent's hand") — chosen first,
      * among two or more. */

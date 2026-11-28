@@ -484,6 +484,14 @@ async function runStep(page: Page, step: string): Promise<boolean> {
       await box.fill(arg)
       return true
     }
+    case 'type': {
+      // A picker's search box (a card name, a creature type): its list shows
+      // only the first names, so the one wanted is typed, then clicked.
+      const box = page.locator('input[type="search"]').filter({ visible: true }).first()
+      if ((await box.count()) === 0) return false
+      await box.fill(arg)
+      return true
+    }
     case 'unfollow': {
       // Stay in this seat while another of yours must act, to see what it sees.
       // The toggle is on the builder's panel, hidden as the run starts.
@@ -495,7 +503,7 @@ async function runStep(page: Page, step: string): Promise<boolean> {
       return true
     }
     default:
-      throw new Error(`unknown step "${step}": cast:, hand:, card:, look:, stack:, click:, player:, x:, hover:, pass, wait, unfollow`)
+      throw new Error(`unknown step "${step}": cast:, hand:, card:, look:, stack:, click:, player:, x:, type:, hover:, pass, wait, unfollow`)
   }
 }
 

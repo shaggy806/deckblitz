@@ -10067,7 +10067,13 @@ export class Game {
       // A permanent about to enter, asked before it moved (`askEnterChoice`):
       // the name waits on it, and `moveObject` records it as it enters.
       const source = this.state.objects[awaiting.source];
-      if (source !== undefined) source.enterChoice = { ...source.enterChoice, chosenName: name };
+      // A second name (Null Chamber's opponent's) once the first is chosen.
+      if (source !== undefined) {
+        source.enterChoice =
+          source.enterChoice?.chosenName === undefined
+            ? { ...source.enterChoice, chosenName: name }
+            : { ...source.enterChoice, chosenNameAlso: name };
+      }
     } else {
       // "Choose a card name, then …" for a resolving spell or ability: keep it
       // on the source if asked (its stint still the one that asked — rule
@@ -18486,7 +18492,7 @@ export class Game {
     | { readonly kind: "devour"; readonly filter: CardFilter }
     | { readonly kind: "amplify"; readonly as: CardDefinition }
     | { readonly kind: "protector"; readonly siege: boolean }
-    | { readonly kind: "name"; readonly spec: CardNameOnEnter }
+    | { readonly kind: "name"; readonly spec: CardNameOnEnter; readonly second?: true }
     | { readonly kind: "player"; readonly among: "player" | "opponent"; readonly secret?: true; readonly second?: true }
     | { readonly kind: "permanent"; readonly spec: PermanentOnEnter }
     | { readonly kind: "attach-host"; readonly filter: CardFilter }
@@ -18653,6 +18659,14 @@ export class Game {
     // "As this enters, choose a card name" (rule 201.4) — printed, or a copy's.
     if (answered?.chosenName === undefined && becoming.chooseCardNameOnEnter !== null) {
       return { kind: "name", spec: becoming.chooseCardNameOnEnter };
+    }
+    // "You and an opponent each choose a card name" (Null Chamber): the second.
+    if (
+      answered?.chosenName !== undefined &&
+      answered.chosenNameAlso === undefined &&
+      becoming.chooseCardNameOnEnter?.alsoAnOpponent === true
+    ) {
+      return { kind: "name", spec: becoming.chooseCardNameOnEnter, second: true };
     }
     // Deadpool's "you may exchange his text box and another creature's" —
     // printed, or a copy's.
@@ -19423,7 +19437,24 @@ export class Game {
         continue;
       }
       if (next.kind === "name") {
-        if (this.askCardNameOnEnter(id, chooser, next.spec)) return true;
+        let answerer = chooser;
+        if (next.spec.alsoAnOpponent === true) {
+          // "You and an opponent each choose" (Null Chamber): which opponent
+          // first, then the two in APNAP order (rule 101.4), the second
+          // knowing the first's name. No opponent left: only its controller.
+          const opponent = this.enterChooserOpponent(id, chooser);
+          if (opponent === "asked") return true;
+          if (opponent === chooser) {
+            if (next.second === true) {
+              object.enterChoice = { ...object.enterChoice, chosenNameAlso: null };
+              continue;
+            }
+          } else {
+            const [first, second] = this.apnapOrder().filter((p) => p === chooser || p === opponent);
+            answerer = next.second === true ? second : first;
+          }
+        }
+        if (this.askCardNameOnEnter(id, answerer, next.spec)) return true;
         continue;
       }
       if (next.kind === "exchange-text") {
@@ -79921,7 +79952,9 @@ controlledBy,
           object.modifiers.push({ ...copyExceptionModifier(form.as, this.registry), timestamp: -2 });
         }
       }
-      if (enterChoice.chosenName != null) object.chosenNames = [enterChoice.chosenName];
+      if (enterChoice.chosenName != null || enterChoice.chosenNameAlso != null) {
+        object.chosenNames = [enterChoice.chosenName, enterChoice.chosenNameAlso].filter((n): n is string => n != null);
+      }
       if (enterChoice.chosenPlayer != null) object.chosenPlayer = enterChoice.chosenPlayer;
       if (enterChoice.otherChosenPlayer != null) object.otherChosenPlayer = enterChoice.otherChosenPlayer;
       if (enterChoice.chosenSecretlyBy !== undefined) object.secretChoice = { by: enterChoice.chosenSecretlyBy };

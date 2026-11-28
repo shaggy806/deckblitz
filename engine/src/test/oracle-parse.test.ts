@@ -7013,6 +7013,18 @@ describe("land-type setting statics (rule 305.7)", () => {
       setsChosenLandType: "second",
     });
   });
+
+  it("reads Null Chamber's two names, its controller's and an opponent's, and the lock on both", () => {
+    const chamber = face(
+      "World Enchantment",
+      "As this enchantment enters, you and an opponent each choose a card name other than a basic land card name.\nSpells with the chosen names can't be cast and lands with the chosen names can't be played.",
+    );
+    expect(chamber.chooseCardNameOnEnter).toEqual({ filter: { notBasicLand: true }, alsoAnOpponent: true });
+    expect(chamber.static[0].prohibits).toEqual([
+      { act: "cast", who: "each-player", filter: { chosenName: true } },
+      { act: "play-land", who: "each-player", filter: { chosenName: true } },
+    ]);
+  });
 });
 
 describe("chosen counter costs, modal activated abilities, the host's prohibition (B254)", () => {

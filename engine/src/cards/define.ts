@@ -71,6 +71,13 @@ export type Supertype = "basic" | "legendary" | "snow" | "world";
 export interface CardNameOnEnter extends CardNameChoice {
   readonly look?: "opponent-hand";
   readonly reveal?: "each-opponent-hand";
+  /** "**You and an opponent each** choose a card name" (Null Chamber): its
+   * controller picks which opponent first, among two or more (as
+   * `chooseOnEnterBy: "an-opponent"` does), then the two name a card in
+   * APNAP order (rule 101.4), the second knowing the first's name. Both
+   * names are the permanent's `chosenNames`. With no opponent left, only its
+   * controller names one. */
+  readonly alsoAnOpponent?: true;
 }
 
 /** "As this enters, choose a [permanent]" — see

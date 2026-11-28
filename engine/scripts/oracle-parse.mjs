@@ -21719,6 +21719,27 @@ function parseFaceAsWritten(face, ctx = {}) {
       });
       continue;
     }
+    // "As ~ enters, you and an opponent each choose a card name other than a
+    // basic land card name." (Null Chamber): `alsoAnOpponent`.
+    if ((m = /^As ~ enters, you and an opponent each choose (?:a|an) (.*?)card name( other than a basic land card name)?\.$/.exec(line)) && cardNameFilterOf(m[1]) !== null) {
+      const filter = { ...cardNameFilterOf(m[1]), ...(m[2] !== undefined ? { notBasicLand: true } : {}) };
+      out.chooseCardNameOnEnter = { ...(Object.keys(filter).length > 0 ? { filter } : {}), alsoAnOpponent: true };
+      continue;
+    }
+    if (
+      out.chooseCardNameOnEnter !== undefined &&
+      line === "Spells with the chosen names can't be cast and lands with the chosen names can't be played."
+    ) {
+      out.static.push({
+        affects: { scope: "self" },
+        prohibits: [
+          { act: "cast", who: "each-player", filter: { chosenName: true } },
+          { act: "play-land", who: "each-player", filter: { chosenName: true } },
+        ],
+        text: printed(raw),
+      });
+      continue;
+    }
     if (
       out.chooseCardNameOnEnter !== undefined &&
       (line === "Spells with the chosen name can't be cast." || line === "Your opponents can't cast spells with the chosen name.")

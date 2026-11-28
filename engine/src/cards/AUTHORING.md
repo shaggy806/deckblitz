@@ -3706,7 +3706,10 @@ card" (Oblivion Ring) is two abilities, and its return is a real trigger:
     `"opponent-spells"` (default), `"opponent-permanents"` (ability locks and
     taxes), `"own-hand"`, `"own-library"`, `"opponent-library"`,
     `"own-library-creatures"` (guessing an opponent's hidden find in the
-    chooser's library: Sphinx Ambassador).
+    chooser's library: Sphinx Ambassador). `alsoAnOpponent: true` is "**you
+    and an opponent each** choose a card name" (Null Chamber): its controller
+    picks which opponent among two or more, the two name in APNAP order (rule
+    101.4), and both names are `chosenNames`.
   - **Its statics and triggers** read the name through the `CardFilter` clause
     **`chosenName: true`** (any name chosen for the permanent applying it):
     `prohibits` `cast` with `filter: { chosenName: true }`; `activate` with `of: {
