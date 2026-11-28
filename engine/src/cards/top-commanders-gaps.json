@@ -3563,7 +3563,8 @@
   "decision:reveal-x-chosen-cards-from-hand",
   "decision:choose-two-basic-land-types-on-enter",
   "target:up-to-x-times-kicked",
-  "filter:has-cumulative-upkeep"
+  "filter:has-cumulative-upkeep",
+  "amount:toughness-of-chosen-card"
  ],
  "features": {
   "effect:add-mana-combination-of-card-colors": {

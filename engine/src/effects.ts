@@ -12246,9 +12246,13 @@ export type EffectSpec =
   | {
       /** "That player discards **that card**" (Sirocco): the card in this slot,
        * by its owner, if it's still in their hand — held with the rest while
-       * `heldChoices` are (one `cards-discarded`, rule 101.4). */
+       * `heldChoices` are (one `cards-discarded`, rule 101.4). Or any
+       * {@link ObjectRef} naming one card: Talara's Bane's "you gain life
+       * equal to that creature card's toughness, **then that player discards
+       * that card**" is `{ thisWay: "chosen" }` after a `discard-chosen`
+       * with `destination: "stay"` — nothing, if it has left the hand. */
       readonly kind: "discard-card";
-      readonly target: number;
+      readonly target: ObjectRef;
     }
   | {
       /**
@@ -27624,7 +27628,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       applyEffectSpec(spec.effect, ctx.withFoundAt(spec.as, spec.object));
       return;
     case "discard-card": {
-      const target = ctx.targets[spec.target];
+      const target = typeof spec.target === "number" ? ctx.targets[spec.target] : objectRefAct(spec.target, ctx);
       if (target?.kind === "object") ctx.discardCard(target.object);
       return;
     }
