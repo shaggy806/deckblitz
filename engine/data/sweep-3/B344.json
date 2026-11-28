@@ -4,6 +4,20 @@
  "ranks": "author-top-cards overnight, 2026-11-28 from 01:20 (the user: work on the bot notes for the night, then this, with Opus 5.5 agents in place of Fable ones): the laned keys past EDHREC rank 26,300 in rank order, built by worktree agents in six lanes (build-family's overnight lanes loop, five at once), skipping the majors and the cards waiting on the user. Laned to rank 32,700 first (118 keys).",
  "authored": [
   {
+   "name": "Acidic Dagger",
+   "files": [
+    "engine/src/cards/pool/acidic-dagger.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Apocalypse Chime",
+   "files": [
+    "engine/src/cards/pool/apocalypse-chime.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Aquamorph Entity",
    "files": [
     "engine/src/cards/pool/aquamorph-entity.ts"
@@ -32,6 +46,13 @@
    "tested": true
   },
   {
+   "name": "Cephalid Snitch",
+   "files": [
+    "engine/src/cards/pool/cephalid-snitch.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Chromatic Armor",
    "files": [
     "engine/src/cards/pool/chromatic-armor.ts"
@@ -39,9 +60,23 @@
    "tested": true
   },
   {
+   "name": "City in a Bottle",
+   "files": [
+    "engine/src/cards/pool/city-in-a-bottle.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Clarion Ultimatum",
    "files": [
     "engine/src/cards/pool/clarion-ultimatum.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Common Cause",
+   "files": [
+    "engine/src/cards/pool/common-cause.ts"
    ],
    "tested": true
   },
@@ -81,6 +116,13 @@
    "tested": true
   },
   {
+   "name": "Erg Raiders",
+   "files": [
+    "engine/src/cards/pool/erg-raiders.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Errant Minion",
    "files": [
     "engine/src/cards/pool/errant-minion.ts"
@@ -88,9 +130,23 @@
    "tested": true
   },
   {
+   "name": "Escaped Shapeshifter",
+   "files": [
+    "engine/src/cards/pool/escaped-shapeshifter.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Eye of Doom",
    "files": [
     "engine/src/cards/pool/eye-of-doom.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Fasting",
+   "files": [
+    "engine/src/cards/pool/fasting.ts"
    ],
    "tested": true
   },
@@ -144,6 +200,13 @@
    "tested": true
   },
   {
+   "name": "Frostpyre Arcanist",
+   "files": [
+    "engine/src/cards/pool/frostpyre-arcanist.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Gaea's Liege",
    "files": [
     "engine/src/cards/pool/gaeas-liege.ts"
@@ -154,6 +217,13 @@
    "name": "Glyph of Delusion",
    "files": [
     "engine/src/cards/pool/glyph-of-delusion.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Golgothian Sylex",
+   "files": [
+    "engine/src/cards/pool/golgothian-sylex.ts"
    ],
    "tested": true
   },
@@ -249,6 +319,13 @@
    "tested": true
   },
   {
+   "name": "Mad Dog",
+   "files": [
+    "engine/src/cards/pool/mad-dog.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Merseine",
    "files": [
     "engine/src/cards/pool/merseine.ts"
@@ -273,6 +350,13 @@
    "name": "Mutagen Connoisseur",
    "files": [
     "engine/src/cards/pool/mutagen-connoisseur.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Null Chamber",
+   "files": [
+    "engine/src/cards/pool/null-chamber.ts"
    ],
    "tested": true
   },
@@ -312,6 +396,27 @@
    "tested": true
   },
   {
+   "name": "Preferred Selection",
+   "files": [
+    "engine/src/cards/pool/preferred-selection.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Pyramids",
+   "files": [
+    "engine/src/cards/pool/pyramids.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Raiding Party",
+   "files": [
+    "engine/src/cards/pool/raiding-party.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Retriever Phoenix",
    "files": [
     "engine/src/cards/pool/retriever-phoenix.ts"
@@ -336,6 +441,13 @@
    "name": "Roiling Horror",
    "files": [
     "engine/src/cards/pool/roiling-horror.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Runesword",
+   "files": [
+    "engine/src/cards/pool/runesword.ts"
    ],
    "tested": true
   },
@@ -403,6 +515,13 @@
    "tested": true
   },
   {
+   "name": "Tanglewalker",
+   "files": [
+    "engine/src/cards/pool/tanglewalker.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Tephraderm",
    "files": [
     "engine/src/cards/pool/tephraderm.ts"
@@ -431,9 +550,23 @@
    "tested": true
   },
   {
+   "name": "Titania, Rugged Rumbler",
+   "files": [
+    "engine/src/cards/pool/titania-rugged-rumbler.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Urborg Panther",
    "files": [
     "engine/src/cards/pool/urborg-panther.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Urza's Miter",
+   "files": [
+    "engine/src/cards/pool/urzas-miter.ts"
    ],
    "tested": true
   },
