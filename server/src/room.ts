@@ -41,6 +41,7 @@ import {
 import { answeringPlayer, askedPlayer, autoAnswerFor, decidingPlayer, forcedZoneChoice, playersControlledBy, stackCopyKey, standInFor, wouldAffectPlayer } from "engine/local";
 import type { CaptureFactory, CaptureLog } from "./capture.js";
 import { cardRegistry } from "./card-registry.js";
+import { comboTable } from "./combo-table.js";
 import { GameRecorder, concession as concede } from "./game-record.js";
 import type { DealtConfig, GameRecordPart, GameRecordSink, RecordSoFar } from "./game-record.js";
 import type {
@@ -584,6 +585,8 @@ export interface SeatClaim {
 const DEFAULT_BOT = (player: PlayerId, trace?: EvalBotOptions["trace"]): PlayerController =>
   new EvalBotController(player, cardRegistry(), {
     timeBudgetMs: BOT_DECISION_BUDGET_MS,
+    // The seat's own deck's combos, whatever deck it is (`combo-table.ts`).
+    comboTable,
     ...(trace !== undefined ? { trace } : {}),
   });
 

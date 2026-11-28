@@ -11,6 +11,7 @@
  */
 
 import { cardRegistry } from "./card-registry.js";
+import { provideComboTableFromDisk } from "./combo-table-file.js";
 import type { CardRegistry } from "engine";
 import type { ClientMessage, ServerMessage } from "protocol";
 import { DEFAULT_CAPTURE_DIR, captureLogs } from "./capture.js";
@@ -42,6 +43,9 @@ export function roomsFor(
   config: Pick<ShardConfig, "capture" | "pacing" | "games">,
   registry: CardRegistry = cardRegistry(),
 ): { readonly registry: CardRegistry; readonly manager: RoomManager } {
+  // Spellbook's combos for any deck, read from disk the first time a bot on
+  // this thread asks (`combo-table.ts`).
+  provideComboTableFromDisk();
   // Each game a room on this thread plays, kept as it ends (`game-store.ts`).
   if (config.games != null) {
     const store = new GameStore({

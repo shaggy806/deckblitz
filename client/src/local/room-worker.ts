@@ -30,6 +30,11 @@
 import { CARD_SHARD_COUNT, loadCardShard, registryFrom } from 'engine/local'
 import type { ClientMessage, ServerMessage } from 'protocol'
 import { provideCardRegistry } from 'server/dist/card-registry.js'
+import { provideComboTable } from 'server/dist/combo-table.js'
+import type { ComboTable } from 'engine/local'
+// Commander Spellbook's combos for any deck (`server/src/combo-table.ts`):
+// a content-hashed asset, cached for good once fetched.
+import comboTableUrl from '../../../engine/data/spellbook-combos.json?url'
 import { HAND_OVER_EVERY } from 'server/dist/game-record.js'
 import { LocalRoomHost } from 'server/dist/local-host.js'
 import { tableCosts } from 'server/dist/table-copy.js'
@@ -174,6 +179,19 @@ const ready: Promise<void> = (async () => {
     loadSavedRooms(),
   ])
   provideCardRegistry(registryFrom(shards.flatMap((shard) => [...shard.pool, ...shard.tokens])))
+  // The combo table, fetched the first time a bot asks for its deck's combos
+  // (about 0.7 MB compressed) and handed over when it arrives: until then the
+  // bots know the combos of their own decks alone. A failed fetch leaves it
+  // at that.
+  provideComboTable(() => {
+    void fetch(comboTableUrl)
+      .then((res) => (res.ok ? (res.json() as Promise<ComboTable>) : null))
+      .then((table) => {
+        if (table !== null) provideComboTable(table)
+      })
+      .catch(() => {})
+    return null
+  })
   host = new LocalRoomHost(deliver, { toServer: (message) => post({ kind: 'server', data: JSON.stringify(message) }) })
   saved = new Set(host.restore(rooms))
   readyMs = Math.round(performance.now() - started)
