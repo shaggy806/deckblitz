@@ -14125,4 +14125,11 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     'Fasting: four players, decline and draw',
     board({ you: { bf: ['Fasting'] }, opp: [{ bf: ['Grizzly Bears'] }, {}, {}], turn: 2, step: 'end' }),
   ),
+  preset(
+    'Raiding Party: Bob taps a white creature to save two Plains, anyone’s',
+    board({
+      you: { bf: ['Raiding Party', 'Orc General', 'Plains', 'Snow-Covered Plains'] },
+      opp: { human: true, bf: ['Savannah Lions', 'Savannah', 'Scrubland'] },
+    }),
+  ),
 ]

@@ -9321,3 +9321,9 @@ Each board's die comes up 4.
 ### Fasting: four players, decline and draw
 - **Do:** Wait for the banner to ask about your draw step. Choose "Don't skip your draw step".
 - **Expect:** You draw a card and your life stays 40; Fasting's "when you draw a card" trigger then destroys it.
+
+## Each player taps to save Plains (2026-11-28)
+
+### Raiding Party: Bob taps a white creature to save two Plains, anyone’s
+- **Do:** Activate Raiding Party, sacrificing Orc General. As Bob, tap Savannah Lions, then choose your Snow-Covered Plains and his Savannah.
+- **Expect:** Bob is asked to tap first, then may choose up to two Plains from either side. Afterwards Snow-Covered Plains and Savannah are still there; Plains and Scrubland are in their graveyards, and Savannah Lions is tapped.
