@@ -21047,6 +21047,34 @@ function bindBlockPartners<T>(value: T, ctx: ResolutionContext): T {
   return entries.some(([key, v]) => v !== record[key]) ? (Object.fromEntries(entries) as T) : value;
 }
 
+/** `value` with every `damagedThisTurnBy: { source: { target: N } }` in it
+ * bound to that target as it is now, in its stint (rule 400.7) — Runesword's
+ * "a creature dealt damage by the targeted creature" — or left unbound,
+ * matching nothing, for a slot with no object in it. `value` itself if
+ * there's none. */
+function bindDamagedByTarget<T>(value: T, ctx: ResolutionContext): T {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    const items = value.map((item) => bindDamagedByTarget(item as unknown, ctx));
+    return items.some((item, i) => item !== value[i]) ? (items as T) : value;
+  }
+  const record = value as Record<string, unknown>;
+  const entries = Object.entries(record).map(([key, v]): [string, unknown] => {
+    if (key === "damagedThisTurnBy" && v !== null && typeof v === "object") {
+      const clause = v as NonNullable<CardFilter["damagedThisTurnBy"]>;
+      const source = clause.source;
+      if (typeof source === "object" && "target" in source) {
+        const target = ctx.targets[source.target];
+        if (target?.kind !== "object") return [key, v];
+        return [key, { ...clause, source: { object: target.object, zoneChangeCount: ctx.zoneChangeCountOf(target.object) ?? 0 } }];
+      }
+      return [key, v];
+    }
+    return [key, bindDamagedByTarget(v, ctx)];
+  });
+  return entries.some(([key, v]) => v !== record[key]) ? (Object.fromEntries(entries) as T) : value;
+}
+
 /** An aggregate's `excludeGranter`: every filter of it also refuses the
  * granter, by identity — `isSource` read against `appliedBy`, which compares
  * the object alone, so it holds for a member read live or as it last existed
@@ -26590,7 +26618,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     }
     case "timed-static": {
       const lasts = resolvePlayerDuration(spec.duration, ctx.controller, (ref) => resolvePlayerRef(ref, ctx), durationHere(ctx));
-      if (lasts !== undefined && "expires" in lasts) ctx.addTimedStatic(spec.text, spec.static, lasts.expires);
+      if (lasts !== undefined && "expires" in lasts) ctx.addTimedStatic(spec.text, bindDamagedByTarget(spec.static, ctx), lasts.expires);
       return;
     }
     case "heal": {
@@ -26609,7 +26637,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       if (spec.fromObject !== undefined && from?.kind !== "object") return;
       const fixed = (amount: EffectAmount): number => amountValue(amount, ctx);
       ctx.addReplacementEffect({
-        replacement: withFixedAmounts(spec.replacement, fixed),
+        replacement: bindDamagedByTarget(withFixedAmounts(spec.replacement, fixed), ctx),
         expires: lasts.expires,
         ...(spec.next === true ? { next: true as const } : {}),
         ...(left !== undefined ? { left } : {}),

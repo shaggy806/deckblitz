@@ -1644,8 +1644,18 @@ export interface CardFilter {
      * Embrace), "… by equipped creature" (Unscythe). Either in its stint on
      * the battlefield now, or the one it just left in the same event (rule
      * 603.10a: a creature dying beside Sengir Vampire still triggers it).
-     * Needs `FilterContext.source`. */
-    readonly source?: "this" | "host";
+     * Needs `FilterContext.source`.
+     *
+     * `{ target: N }`: the resolving ability's target in slot N — Runesword's
+     * "a creature dealt damage by **the targeted creature**" — bound as a
+     * `replacement-effect` or `timed-static` resolves to that permanent in
+     * its stint then (`{ object, zoneChangeCount }`, rule 400.7); unbound,
+     * it matches nothing. */
+    readonly source?:
+      | "this"
+      | "host"
+      | { readonly target: number }
+      | { readonly object: ObjectId; readonly zoneChangeCount: number };
     /** The damage was combat damage (`true`) or noncombat damage (`false`,
      * rules 120.2a and 120.2b) — Grisly Sigil's "if it was dealt noncombat damage this
      * turn" is `{ combat: false }`. */
@@ -3940,7 +3950,14 @@ export function matchesFilter(
       return false;
     }
     const by = filter.damagedThisTurnBy;
-    const one = by?.source === undefined ? undefined : damagingStint(state, by.source, ctx.source);
+    const one =
+      by?.source === undefined
+        ? undefined
+        : typeof by.source === "string"
+          ? damagingStint(state, by.source, ctx.source)
+          : "object" in by.source
+            ? { id: by.source.object, zoneChangeCount: by.source.zoneChangeCount }
+            : undefined;
     if (
       by !== undefined &&
       ((by.source !== undefined && one === undefined) ||

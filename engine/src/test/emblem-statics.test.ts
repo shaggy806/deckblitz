@@ -390,6 +390,8 @@ describe("what is read off an emblem", () => {
     "legendRuleOff",
     // Rule 704.5i (`survivesZeroLoyalty`).
     "zeroLoyaltySurvives",
+    // Rule 701.19c (`cantBeRegeneratedByStatic`) - Runesword's timed static.
+    "cantBeRegenerated",
     // `playerDamageLifeFloor` reads emblems (Serra the Benevolent).
     "damageLifeFloor",
     // `spendAsFor` reads emblems: False Dawn's and North Star's timed statics.

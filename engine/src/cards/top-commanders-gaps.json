@@ -15,6 +15,8 @@
     "condition:trigger-object-not-sacrificed",
     "condition:came-under-control-this-turn",
     "condition:before-blockers-first-combat",
+    "replacement:exile-if-damaged-by-target-dies",
+    "trigger:delayed-target-leaves-this-turn",
     "replacement:may-skip-draw-step",
     "replacement:land-destruction-damage-removal-shield",
     "effect:lose-protection-from-quality",

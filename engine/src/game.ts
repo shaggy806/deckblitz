@@ -187,6 +187,7 @@ import {
   exemptFromLegendRule,
   survivesZeroLoyalty,
   damageLeavesOneLoyalty,
+  cantBeRegeneratedByStatic,
   hasAnyAbility,
   hasLostAbilities,
   hasKeywordOffBattlefield,
@@ -63559,11 +63560,21 @@ controlledBy,
     return true;
   }
 
+  /** "It can't be regenerated" (rule 701.19c): said of it this turn
+   * (`cantBeRegeneratedTurn`), or a `cantBeRegenerated` static reaching it
+   * now (Runesword's timed static). */
+  private cantBeRegeneratedNow(object: GameObject): boolean {
+    return (
+      object.cantBeRegeneratedTurn === this.state.turn.number ||
+      cantBeRegeneratedByStatic(this.state, this.registry, object.id)
+    );
+  }
+
   /** Whether a regeneration shield, or a static's regeneration, would apply
    * to `id` being destroyed now (`regenerateInstead`, which applies it). */
   private regenerationWouldApply(id: ObjectId): boolean {
     const object = this.state.objects[id];
-    if (object === undefined || object.cantBeRegeneratedTurn === this.state.turn.number) return false;
+    if (object === undefined || this.cantBeRegeneratedNow(object)) return false;
     if ((object.regenerationShields ?? 0) > 0) return true;
     return (
       !hasLostAbilities(this.state, this.registry, object) &&
@@ -63612,7 +63623,7 @@ controlledBy,
     if (
       object !== undefined &&
       riders.length > 0 &&
-      object.cantBeRegeneratedTurn !== this.state.turn.number &&
+      !this.cantBeRegeneratedNow(object) &&
       (chosenRider !== undefined ? chosenRider < riders.length : !this.plainRegenerationApplies(id))
     ) {
       const index = chosenRider ?? 0;
@@ -63654,7 +63665,7 @@ controlledBy,
     if (shields <= 0 && !byStatic) return false;
     // "It can't be regenerated this turn" (rule 701.19c): its shields aren't
     // applied, and stay until cleanup.
-    if (object.cantBeRegeneratedTurn === this.state.turn.number) return false;
+    if (this.cantBeRegeneratedNow(object)) return false;
     if (!byStatic) {
       if (shields === 1) delete object.regenerationShields;
       else object.regenerationShields = shields - 1;

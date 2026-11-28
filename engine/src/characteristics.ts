@@ -7896,6 +7896,16 @@ export function damageLeavesOneLoyalty(state: GameState, registry: CardRegistry,
   return loyaltyStaticReaches(state, registry, id, (ability) => ability.damageLeavesOneLoyalty === true);
 }
 
+/**
+ * Whether a `cantBeRegenerated` static on the battlefield or an emblem (a
+ * timed static — Runesword's "the creature dealt damage can't be regenerated
+ * this turn") reaches the permanent `id` now (rule 701.19c). Read live, as a
+ * regeneration would apply.
+ */
+export function cantBeRegeneratedByStatic(state: GameState, registry: CardRegistry, id: ObjectId): boolean {
+  return loyaltyStaticReaches(state, registry, id, (ability) => ability.cantBeRegenerated === true);
+}
+
 function loyaltyStaticReaches(
   state: GameState,
   registry: CardRegistry,

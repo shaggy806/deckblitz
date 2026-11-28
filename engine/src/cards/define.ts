@@ -4154,6 +4154,15 @@ export interface StaticAbility extends TypePatch, ColorPatch {
     readonly step: "upkeep" | "draw";
     readonly then?: EffectSpec;
   };
+  /** "[The permanents `affects` reaches] can't be regenerated" (rule
+   * 701.19c): their regeneration shields, and a static's regeneration,
+   * aren't applied while this reaches them — read as each would be
+   * (`cantBeRegeneratedByStatic`). Not an ability they have, so it follows
+   * them through a loss of abilities. As a `timed-static`, Runesword's "if
+   * the creature deals damage to a creature this turn, the creature dealt
+   * damage can't be regenerated this turn": `affects` a filter with
+   * `damagedThisTurnBy: { source: { target: 0 } }`. */
+  readonly cantBeRegenerated?: true;
   /** Who may see which hidden or face-down cards while this ability applies
    * — read by `viewFor`, the per-seat view, so nothing in the rules changes
    * but what a player knows. `who` is from this permanent's controller's side,
