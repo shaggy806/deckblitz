@@ -340,6 +340,11 @@ export interface ComboLine {
   /** Whether it wins (or puts an opponent out) this turn; else it was kept
    * for the board it leaves (`ComboSearchLimits.value`). */
   readonly wins: boolean;
+  /** Where the repeated cycle sits among `steps`: its first time round
+   * begins at `start`, is `length` steps long, and goes round `times` times
+   * in all. A bot proposes the times after the first as a shortcut
+   * (`docs/plans/loop-shortcuts.md`) rather than playing each. */
+  readonly cycle?: { readonly start: number; readonly length: number; readonly times: number };
 }
 
 /**
@@ -447,7 +452,13 @@ export function searchCombos(
 ): ComboSearch {
   const drawing: Action[] = [];
   const spend: Spend = { left: limits.nodes };
-  let bestValue: { combo: SpellbookCombo; steps: readonly ComboStep[]; repeats: number; value: number } | null = null;
+  let bestValue: {
+    combo: SpellbookCombo;
+    steps: readonly ComboStep[];
+    repeats: number;
+    value: number;
+    cycle: NonNullable<ComboLine["cycle"]>;
+  } | null = null;
   let cycles = 0;
   const outAtStart = state.turnOrder.filter((p) => state.players[p]?.hasLost === true).length;
   for (const combo of combos) {
@@ -485,9 +496,12 @@ export function searchCombos(
           const repeated = repeatedToWin(next, registry, me, pieces, steps, loop.at, limits.repeats, outAtStart, spend, limits.trace, limits.value);
           const line = repeated.win;
           limits.trace?.([], "CYCLE", line === null ? `no win${repeated.best !== null ? `, best ${repeated.best.value.toFixed(1)} at ${repeated.best.repeats}` : ""}` : `wins after ${line.repeats} repeats`);
-          if (line !== null) return { line: { combo, steps: line.steps, repeats: line.repeats, wins: true }, drawing, cycles };
+          if (line !== null) {
+            const cycle = { start: loop.at, length: steps.length - loop.at, times: line.repeats };
+            return { line: { combo, steps: line.steps, repeats: line.repeats, wins: true, cycle }, drawing, cycles };
+          }
           if (repeated.best !== null && (bestValue === null || repeated.best.value > bestValue.value)) {
-            bestValue = { combo, ...repeated.best };
+            bestValue = { combo, ...repeated.best, cycle: { start: loop.at, length: steps.length - loop.at, times: repeated.best.repeats } };
           }
           const first = steps[0]?.action;
           if (first !== undefined && first.type !== "pass-priority" && steps.slice(loop.at).every((s) => s.action.type === "pass-priority")) {
@@ -507,7 +521,11 @@ export function searchCombos(
   if (bestValue !== null && limits.value !== undefined) {
     const passed = passOut(state, registry, me);
     if (passed !== null && bestValue.value >= limits.value(passed) + (limits.margin ?? 0)) {
-      return { line: { combo: bestValue.combo, steps: bestValue.steps, repeats: bestValue.repeats, wins: false }, drawing, cycles };
+      return {
+        line: { combo: bestValue.combo, steps: bestValue.steps, repeats: bestValue.repeats, wins: false, cycle: bestValue.cycle },
+        drawing,
+        cycles,
+      };
     }
   }
   return { line: null, drawing, cycles };

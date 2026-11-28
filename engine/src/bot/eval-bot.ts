@@ -501,6 +501,10 @@ export interface DecisionAudit {
  * mana with nothing to spend it on) isn't. */
 const COMBO_VALUE_MARGIN = 10;
 
+/** The fewest times round a combo line's cycle goes before the bot takes it
+ * as a shortcut rather than playing every step (`comboShortcut`). */
+const SHORTCUT_AT = 3;
+
 /** The most answers to an opponent's assembled combo tried on a copy in one
  * window (`answerAssembled`). */
 const MAX_THREAT_TRIES = 8;
@@ -1678,7 +1682,14 @@ export class EvalBotController extends HeuristicBotController {
   /** This seat's deck's combos, taken out of `comboTable` once it's there. */
   private deckCombos: readonly SpellbookCombo[] | null = null;
   /** The combo line being played (`combo-lines.ts`), and its next step. */
-  private comboLine: { readonly turn: number; readonly steps: readonly ComboStep[]; next: number } | null = null;
+  private comboLine: {
+    readonly turn: number;
+    readonly steps: readonly ComboStep[];
+    next: number;
+    /** The line's cycle, to take as a shortcut (`ComboLine.cycle`): `marked`
+     * once its start is marked, `proposed` once the repeats are proposed. */
+    readonly cycle?: { readonly start: number; readonly length: number; readonly times: number; marked: boolean; proposed: boolean };
+  } | null = null;
   /** The turn and the combos ready when a line was last searched for. */
   private comboAsked: string | null = null;
   /** The moves that search found only draw the game this turn (a loop no
@@ -1986,6 +1997,8 @@ export class EvalBotController extends HeuristicBotController {
     const me = this.playerId;
     const line = this.comboLine;
     if (line !== null) {
+      const shortcut = this.comboShortcut(view, line);
+      if (shortcut !== null) return shortcut;
       const step = line.steps[line.next];
       if (line.turn === state.turn.number && step !== undefined && step.key === comboKey(state, me)) {
         line.next += 1;
@@ -2021,8 +2034,36 @@ export class EvalBotController extends HeuristicBotController {
       searched.drawing.length > 0 ? { turn: state.turn.number, keys: new Set(searched.drawing.map(drawKey)) } : null;
     const found = searched.line;
     if (found === null || found.steps.length === 0) return null;
-    this.comboLine = found.steps.length > 1 ? { turn: state.turn.number, steps: found.steps, next: 1 } : null;
-    return found.steps[0].action;
+    const cycle = found.cycle !== undefined && found.cycle.times >= SHORTCUT_AT ? { ...found.cycle, marked: false, proposed: false } : undefined;
+    this.comboLine = { turn: state.turn.number, steps: found.steps, next: 0, ...(cycle !== undefined ? { cycle } : {}) };
+    return this.comboStep(view);
+  }
+
+  /**
+   * A combo line's cycle taken as a shortcut (rule 732.2a,
+   * `docs/plans/loop-shortcuts.md`): the loop marked as its first time round
+   * begins, and once that is played and the engine offers the repeat, the
+   * other times round proposed at once — the line then picks up after them.
+   * Nothing (`null`) where the line plays its next step itself: before the
+   * cycle, inside its first time round, or where the engine doesn't offer
+   * the repeat (the position it came back to isn't the marked one).
+   */
+  private comboShortcut(view: ControllerView, line: NonNullable<EvalBotController["comboLine"]>): Action | null {
+    const cycle = line.cycle;
+    if (cycle === undefined || cycle.proposed || line.turn !== view.state.turn.number) return null;
+    const me = this.playerId;
+    if (!cycle.marked && line.next === cycle.start) {
+      if (view.state.awaiting !== null || view.state.priority.holder !== me) return null;
+      cycle.marked = true;
+      return { type: "mark-loop", player: me };
+    }
+    if (cycle.marked && line.next === cycle.start + cycle.length) {
+      cycle.proposed = true;
+      if (!view.legalActions().some((offer) => offer.kind === "propose-shortcut")) return null;
+      line.next = cycle.start + cycle.length * cycle.times;
+      return { type: "propose-shortcut", player: me, times: cycle.times - 1 };
+    }
+    return null;
   }
 
   /**
