@@ -80248,6 +80248,16 @@ controlledBy,
           object.modifiers.push({ ...copyExceptionModifier(form.as, this.registry), timestamp: -2 });
         }
       }
+      // "Its power becomes the total power of those creatures and its
+      // toughness their total toughness" (Dracoplasm): an "as … enters"
+      // ability's P/T, a copiable value (rule 707.2), over anything it copied
+      // just now — the sacrificed creatures as they last existed.
+      const sacrificed = enterChoice.devouredWhat;
+      if (sacrificed !== undefined && this.registry.get(printedCardName(object)).sacrificeOnEnter?.setsPt === "total") {
+        const power = sacrificed.reduce((n, gone) => n + gone.power, 0);
+        const toughness = sacrificed.reduce((n, gone) => n + gone.toughness, 0);
+        object.modifiers.push({ ...copyExceptionModifier({ power, toughness }, this.registry), timestamp: -2 });
+      }
       if (enterChoice.chosenName != null || enterChoice.chosenNameAlso != null) {
         object.chosenNames = [enterChoice.chosenName, enterChoice.chosenNameAlso].filter((n): n is string => n != null);
       }

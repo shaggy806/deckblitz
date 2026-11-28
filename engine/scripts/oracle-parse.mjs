@@ -648,12 +648,6 @@ function keywordPart(part, faceName, typeLine = "", tokenFor = undefined) {
       quality === "land" ? { type: "land" } : quality === "food" ? { type: "artifact", subtype: "Food" } : { type: "creature" };
     return { card: { devour: { multiplier: Number(m[2]), filter } } };
   }
-  // Not devour, but asked as it is (Wood Elemental): "As this creature
-  // enters, sacrifice any number of untapped Forests."
-  if ((m = /^as (?:~|this creature) enters, sacrifice any number of (untapped )?forests\.$/i.exec(p))) {
-    const filter = { type: "land", subtype: "Forest", ...(m[1] !== undefined ? { tapped: false } : {}) };
-    return { card: { sacrificeOnEnter: { filter } } };
-  }
   // Landcycling and typecycling: cycling that searches (Ash Barrens, Eagles of the North).
   if ((m = new RegExp(`^basic landcycling ${COST}$`, "i").exec(p))) {
     return { card: { cycling: { cost: m[1], search: { supertype: "basic", type: "land" } } } };
@@ -20085,6 +20079,26 @@ function parseFaceAsWritten(face, ctx = {}) {
     // "Devour X, where X is the number of creatures devoured this way" (rule
     // 702.82a — Thromok the Insatiable): X counters for each of X. Its comma
     // isn't a keyword list's.
+    // Not devour, but asked as it is (Wood Elemental): "As this creature
+    // enters, sacrifice any number of untapped Forests." Dracoplasm's "…
+    // sacrifice any number of creatures. This creature's power becomes the
+    // total power of those creatures and its toughness becomes their total
+    // toughness."
+    {
+      const w = /^As (?:~|this creature) enters, sacrifice any number of (untapped )?Forests\.$/i.exec(line);
+      if (w !== null) {
+        out.sacrificeOnEnter = { filter: { type: "land", subtype: "Forest", ...(w[1] !== undefined ? { tapped: false } : {}) } };
+        continue;
+      }
+      if (
+        /^As (?:~|this creature) enters, sacrifice any number of creatures\. (?:~|this creature)'s power becomes the total power of those creatures and its toughness becomes their total toughness\.$/i.test(
+          line,
+        )
+      ) {
+        out.sacrificeOnEnter = { filter: { type: "creature" }, setsPt: "total" };
+        continue;
+      }
+    }
     if (/^Devour X, where X is the number of creatures devoured this way\.?$/i.test(line)) {
       out.devour = { multiplier: "devoured", filter: { type: "creature" } };
       continue;

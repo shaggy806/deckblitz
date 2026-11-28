@@ -6703,6 +6703,12 @@ describe("templates for features built since the parser began (2026-10-11)", () 
       expect.objectContaining({ setBasePtFromCount: { countOf: "sacrificed-as-entered", plusPower: 0, plusToughness: 0 } }),
     ]);
     expect(wood.complete).toBe(true);
+    const plasm = face(
+      "Flying\nAs this creature enters, sacrifice any number of creatures. This creature's power becomes the total power of those creatures and its toughness becomes their total toughness.",
+      "Creature — Shapeshifter",
+      { name: "Dracoplasm", power: "0", toughness: "0" },
+    );
+    expect(plasm.sacrificeOnEnter).toEqual({ filter: { type: "creature" }, setsPt: "total" });
   });
 
   it("'create a 0/0 … token. Put X +1/+1 counters on it, where X is …' is thenCounters (Gimbal, Leyline Invocation)", () => {

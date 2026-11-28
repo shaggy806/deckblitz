@@ -5228,6 +5228,11 @@ export type DevourMultiplier = number | "devoured";
  * read from its controller's side. */
 export interface SacrificeOnEnter {
   readonly filter: CardFilter;
+  /** "Its power becomes the total power of those creatures and its
+   * toughness becomes their total toughness" (Dracoplasm): an "as … enters"
+   * ability's P/T, so a copiable value (rule 707.2), set from what was
+   * sacrificed as it last existed. */
+  readonly setsPt?: "total";
 }
 
 /** The +1/+1 counters a devour ability gives for `devoured` permanents
