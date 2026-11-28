@@ -6873,6 +6873,10 @@ export interface PlayerEffect {
   /** These players play with their hands revealed while this lasts (Sen
    * Triplets), to every player, as a `visibility` static has them do. */
   readonly handsRevealed?: readonly PlayerId[];
+  /** `owner`'s spells and abilities may target this permanent, in this
+   * stint, as though it didn't have shroud (Autumn Willow, rule 702.18) —
+   * read by targeting.ts `targetsDespiteShroud`. */
+  readonly targetsDespiteShroud?: { readonly object: ObjectId; readonly zoneChangeCount: number };
   /** `owner` doesn't lose unspent mana of these types as steps and phases
    * end (rule 500.5 — The Last Agni Kai's "until end of turn, you don't lose
    * unspent red mana"). See `Game.keptManaTypes`. */

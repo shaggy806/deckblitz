@@ -669,6 +669,19 @@ export function enchantSlotAdmitsSnapshot(
  * there — "with a single target" (rule 115.9a): each instance counted (the
  * same object twice is two), however many are still legal, and a slot its
  * own rules filled not one (115.1). */
+/** Whether `forPlayer`'s spells and abilities may target `object` as though
+ * it didn't have shroud (Autumn Willow — `PlayerEffect.targetsDespiteShroud`,
+ * that permanent in the stint it had then, rule 400.7). */
+function targetsDespiteShroud(state: GameState, object: GameObject, forPlayer: PlayerId): boolean {
+  return (state.playerEffects ?? []).some(
+    (e) =>
+      e.owner === forPlayer &&
+      e.targetsDespiteShroud !== undefined &&
+      e.targetsDespiteShroud.object === object.id &&
+      e.targetsDespiteShroud.zoneChangeCount === object.zoneChangeCount,
+  );
+}
+
 function chosenTargetCount(object: GameObject): number {
   const auto = new Set(object.autoTargetSlots ?? []);
   return (object.targets ?? []).filter((t, i) => t !== undefined && t !== null && !auto.has(i)).length;
@@ -712,7 +725,7 @@ function isLegalTargetUncached(
     const object = state.objects[ref.object];
     if (object !== undefined && object.zone === "battlefield") {
       const keywords = computeCharacteristics(state, registry, ref.object).keywords;
-      if (keywords.has("shroud")) return false;
+      if (keywords.has("shroud") && !targetsDespiteShroud(state, object, forPlayer)) return false;
       if (object.controller !== forPlayer && keywords.has("hexproof") && !targetsIgnoreHexproof(state, registry, ref, forPlayer)) {
         return false;
       }

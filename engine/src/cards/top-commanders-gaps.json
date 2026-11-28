@@ -5,6 +5,7 @@
     "effect:doesnt-untap-while-counter-grant",
     "static:pt-from-sacrificed-total",
     "static:pt-from-sacrificed-as-entered",
+    "effect:targetable-despite-shroud-by-player",
     "static:play-with-hand-revealed",
     "filter:least-toughness-among-all-creatures",
     "effect:each-player-taps-to-protect-chosen",

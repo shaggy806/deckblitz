@@ -8293,6 +8293,13 @@ export type EffectSpec =
        * controller's side ("until **your** next turn" is the controller's).
        * Nothing, once that target has become illegal (rule 608.2b). */
       readonly to?: number;
+      /** "[This permanent] can be the target of spells and abilities
+       * controlled by target player as though it didn't have shroud" (Autumn
+       * Willow, rule 702.18): the effect's player (`to`'s, or the
+       * controller) may target this permanent, as it is now (rule 400.7),
+       * past shroud while this lasts. Hexproof and protection still apply.
+       * Nothing if it isn't on the battlefield. */
+      readonly targetsDespiteShroud?: ObjectRef;
       /** See `PlayerDuration`: `"until-end-of-combat"` is gone as the combat
        * phase ends (rule 500.5a, 506.1) — "they can't attack you this combat"
        * (Champions of Minas Tirith); `"permanent"` the rest of the game;
@@ -25114,7 +25121,16 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           ? { object: untappedRef.object, zoneChangeCount: ctx.zoneChangeCountOf(untappedRef.object) ?? 0 }
           : undefined;
       if (spec.attacksWithoutTapping?.whileUntapped !== undefined && whileUntapped === undefined) return;
+      // "Can be the target … as though it didn't have shroud": that
+      // permanent as it is now (rule 400.7).
+      const despiteRef = spec.targetsDespiteShroud === undefined ? undefined : objectRefAct(spec.targetsDespiteShroud, ctx);
+      const despiteShroud =
+        despiteRef?.kind === "object" && ctx.onBattlefield(despiteRef.object)
+          ? { object: despiteRef.object, zoneChangeCount: ctx.zoneChangeCountOf(despiteRef.object) ?? 0 }
+          : undefined;
+      if (spec.targetsDespiteShroud !== undefined && despiteShroud === undefined) return;
       ctx.addPlayerEffect({
+        ...(despiteShroud !== undefined ? { targetsDespiteShroud: despiteShroud } : {}),
         ...(spec.attacksWithoutTapping !== undefined
           ? {
               attacksWithoutTapping: {
