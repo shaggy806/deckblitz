@@ -676,6 +676,7 @@ import _poolPryingBlade from "../pool/prying-blade.js";
 import _poolPublicEnemy from "../pool/public-enemy.js";
 import _poolPursuedWhale from "../pool/pursued-whale.js";
 import _poolPygmyPyrosaur from "../pool/pygmy-pyrosaur.js";
+import _poolPyramids from "../pool/pyramids.js";
 import _poolQarsiHighPriest from "../pool/qarsi-high-priest.js";
 import _poolQuagFeast from "../pool/quag-feast.js";
 import _poolQuagnoth from "../pool/quagnoth.js";
@@ -1770,6 +1771,7 @@ const shard: CardShard = {
     _poolPublicEnemy,
     _poolPursuedWhale,
     _poolPygmyPyrosaur,
+    _poolPyramids,
     _poolQarsiHighPriest,
     _poolQuagFeast,
     _poolQuagnoth,

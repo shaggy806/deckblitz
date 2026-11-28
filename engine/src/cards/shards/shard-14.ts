@@ -761,6 +761,7 @@ import _poolRunawayCarriage from "../pool/runaway-carriage.js";
 import _poolRunawayTrashBot from "../pool/runaway-trash-bot.js";
 import _poolRuneTailsEssence from "../pool/rune-tails-essence.js";
 import _poolRunescaleStormbrood from "../pool/runescale-stormbrood.js";
+import _poolRunesword from "../pool/runesword.js";
 import _poolSaheelisArtistry from "../pool/saheelis-artistry.js";
 import _poolSaheelisSilverwing from "../pool/saheelis-silverwing.js";
 import _poolSanctuaryWarden from "../pool/sanctuary-warden.js";
@@ -1834,6 +1835,7 @@ const shard: CardShard = {
     _poolRunawayTrashBot,
     _poolRuneTailsEssence,
     _poolRunescaleStormbrood,
+    _poolRunesword,
     _poolSaheelisArtistry,
     _poolSaheelisSilverwing,
     _poolSanctuaryWarden,

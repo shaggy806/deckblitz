@@ -682,6 +682,7 @@ import _poolQuilledGreatwurm from "../pool/quilled-greatwurm.js";
 import _poolQuistisTrepe from "../pool/quistis-trepe.js";
 import _poolRadiantScrollwielder from "../pool/radiant-scrollwielder.js";
 import _poolRagingGoblinoids from "../pool/raging-goblinoids.js";
+import _poolRaidingParty from "../pool/raiding-party.js";
 import _poolRakdosAugermage from "../pool/rakdos-augermage.js";
 import _poolRakdosTrumpeter from "../pool/rakdos-trumpeter.js";
 import _poolRalIzzetViceroy from "../pool/ral-izzet-viceroy.js";
@@ -1700,6 +1701,7 @@ const shard: CardShard = {
     _poolQuistisTrepe,
     _poolRadiantScrollwielder,
     _poolRagingGoblinoids,
+    _poolRaidingParty,
     _poolRakdosAugermage,
     _poolRakdosTrumpeter,
     _poolRalIzzetViceroy,

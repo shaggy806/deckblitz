@@ -4457,6 +4457,7 @@ import _poolCephalidRetainer from "./pool/cephalid-retainer.js";
 import _poolCephalidSage from "./pool/cephalid-sage.js";
 import _poolCephalidScout from "./pool/cephalid-scout.js";
 import _poolCephalidShrine from "./pool/cephalid-shrine.js";
+import _poolCephalidSnitch from "./pool/cephalid-snitch.js";
 import _poolCephalidVandal from "./pool/cephalid-vandal.js";
 import _poolCephalopodSentry from "./pool/cephalopod-sentry.js";
 import _poolCerebralConfiscation from "./pool/cerebral-confiscation.js";
@@ -9580,6 +9581,7 @@ import _poolFascination from "./pool/fascination.js";
 import _poolFastForward from "./pool/fast-forward.js";
 import _poolFastFurious from "./pool/fast-furious.js";
 import _poolFast from "./pool/fast.js";
+import _poolFasting from "./pool/fasting.js";
 import _poolFatalAttraction from "./pool/fatal-attraction.js";
 import _poolFatalBlow from "./pool/fatal-blow.js";
 import _poolFatalFissure from "./pool/fatal-fissure.js";
@@ -21896,6 +21898,7 @@ import _poolPyknite from "./pool/pyknite.js";
 import _poolPymParticles from "./pool/pym-particles.js";
 import _poolPymTechnologies from "./pool/pym-technologies.js";
 import _poolPyramidOfThePantheon from "./pool/pyramid-of-the-pantheon.js";
+import _poolPyramids from "./pool/pyramids.js";
 import _poolPyreCharger from "./pool/pyre-charger.js";
 import _poolPyreHound from "./pool/pyre-hound.js";
 import _poolPyreOfHeroes from "./pool/pyre-of-heroes.js";
@@ -22194,6 +22197,7 @@ import _poolRaidersKarve from "./pool/raiders-karve.js";
 import _poolRaidersSpoils from "./pool/raiders-spoils.js";
 import _poolRaidersWake from "./pool/raiders-wake.js";
 import _poolRaidingNightstalker from "./pool/raiding-nightstalker.js";
+import _poolRaidingParty from "./pool/raiding-party.js";
 import _poolRaidingSchemes from "./pool/raiding-schemes.js";
 import _poolRailwayBrawler from "./pool/railway-brawler.js";
 import _poolRainOfBlades from "./pool/rain-of-blades.js";
@@ -23862,6 +23866,7 @@ import _poolRuneforgeChampion from "./pool/runeforge-champion.js";
 import _poolRunehornHellkite from "./pool/runehorn-hellkite.js";
 import _poolRunesOfTheDeus from "./pool/runes-of-the-deus.js";
 import _poolRunescaleStormbrood from "./pool/runescale-stormbrood.js";
+import _poolRunesword from "./pool/runesword.js";
 import _poolRunewing from "./pool/runewing.js";
 import _poolRunicArmasaur from "./pool/runic-armasaur.js";
 import _poolRunicRepetition from "./pool/runic-repetition.js";
@@ -38922,6 +38927,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCephalidSage,
   _poolCephalidScout,
   _poolCephalidShrine,
+  _poolCephalidSnitch,
   _poolCephalidVandal,
   _poolCephalopodSentry,
   _poolCerebralConfiscation,
@@ -44045,6 +44051,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolFastForward,
   _poolFastFurious,
   _poolFast,
+  _poolFasting,
   _poolFatalAttraction,
   _poolFatalBlow,
   _poolFatalFissure,
@@ -56361,6 +56368,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolPymParticles,
   _poolPymTechnologies,
   _poolPyramidOfThePantheon,
+  _poolPyramids,
   _poolPyreCharger,
   _poolPyreHound,
   _poolPyreOfHeroes,
@@ -56659,6 +56667,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolRaidersSpoils,
   _poolRaidersWake,
   _poolRaidingNightstalker,
+  _poolRaidingParty,
   _poolRaidingSchemes,
   _poolRailwayBrawler,
   _poolRainOfBlades,
@@ -58327,6 +58336,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolRunehornHellkite,
   _poolRunesOfTheDeus,
   _poolRunescaleStormbrood,
+  _poolRunesword,
   _poolRunewing,
   _poolRunicArmasaur,
   _poolRunicRepetition,
@@ -73400,6 +73410,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/cephalid-sage": _poolCephalidSage,
   "pool/cephalid-scout": _poolCephalidScout,
   "pool/cephalid-shrine": _poolCephalidShrine,
+  "pool/cephalid-snitch": _poolCephalidSnitch,
   "pool/cephalid-vandal": _poolCephalidVandal,
   "pool/cephalopod-sentry": _poolCephalopodSentry,
   "pool/cerebral-confiscation": _poolCerebralConfiscation,
@@ -78523,6 +78534,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/fast-forward": _poolFastForward,
   "pool/fast-furious": _poolFastFurious,
   "pool/fast": _poolFast,
+  "pool/fasting": _poolFasting,
   "pool/fatal-attraction": _poolFatalAttraction,
   "pool/fatal-blow": _poolFatalBlow,
   "pool/fatal-fissure": _poolFatalFissure,
@@ -90839,6 +90851,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/pym-particles": _poolPymParticles,
   "pool/pym-technologies": _poolPymTechnologies,
   "pool/pyramid-of-the-pantheon": _poolPyramidOfThePantheon,
+  "pool/pyramids": _poolPyramids,
   "pool/pyre-charger": _poolPyreCharger,
   "pool/pyre-hound": _poolPyreHound,
   "pool/pyre-of-heroes": _poolPyreOfHeroes,
@@ -91137,6 +91150,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/raiders-spoils": _poolRaidersSpoils,
   "pool/raiders-wake": _poolRaidersWake,
   "pool/raiding-nightstalker": _poolRaidingNightstalker,
+  "pool/raiding-party": _poolRaidingParty,
   "pool/raiding-schemes": _poolRaidingSchemes,
   "pool/railway-brawler": _poolRailwayBrawler,
   "pool/rain-of-blades": _poolRainOfBlades,
@@ -92805,6 +92819,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/runehorn-hellkite": _poolRunehornHellkite,
   "pool/runes-of-the-deus": _poolRunesOfTheDeus,
   "pool/runescale-stormbrood": _poolRunescaleStormbrood,
+  "pool/runesword": _poolRunesword,
   "pool/runewing": _poolRunewing,
   "pool/runic-armasaur": _poolRunicArmasaur,
   "pool/runic-repetition": _poolRunicRepetition,

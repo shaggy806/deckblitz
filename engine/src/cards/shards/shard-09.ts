@@ -304,6 +304,7 @@ import _poolFalconsWingHarness from "../pool/falcons-wing-harness.js";
 import _poolFalseOrders from "../pool/false-orders.js";
 import _poolFamilyReunion from "../pool/family-reunion.js";
 import _poolFamishedGhoul from "../pool/famished-ghoul.js";
+import _poolFasting from "../pool/fasting.js";
 import _poolFateForgotten from "../pool/fate-forgotten.js";
 import _poolFathomFleetFirebrand from "../pool/fathom-fleet-firebrand.js";
 import _poolFeedTheSerpent from "../pool/feed-the-serpent.js";
@@ -1412,6 +1413,7 @@ const shard: CardShard = {
     _poolFalseOrders,
     _poolFamilyReunion,
     _poolFamishedGhoul,
+    _poolFasting,
     _poolFateForgotten,
     _poolFathomFleetFirebrand,
     _poolFeedTheSerpent,

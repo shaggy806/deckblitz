@@ -144,6 +144,7 @@ import _poolCelestialSword from "../pool/celestial-sword.js";
 import _poolCentaurArcher from "../pool/centaur-archer.js";
 import _poolCentaurCourser from "../pool/centaur-courser.js";
 import _poolCentaurNurturer from "../pool/centaur-nurturer.js";
+import _poolCephalidSnitch from "../pool/cephalid-snitch.js";
 import _poolChainLightning from "../pool/chain-lightning.js";
 import _poolChandraPyromaster from "../pool/chandra-pyromaster.js";
 import _poolChandrasIncinerator from "../pool/chandras-incinerator.js";
@@ -1278,6 +1279,7 @@ const shard: CardShard = {
     _poolCentaurArcher,
     _poolCentaurCourser,
     _poolCentaurNurturer,
+    _poolCephalidSnitch,
     _poolChainLightning,
     _poolChandraPyromaster,
     _poolChandrasIncinerator,
