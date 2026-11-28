@@ -52,6 +52,7 @@ import { isNameableAs } from "./card-names.js";
 import { namedDigIn, nameToDigFor, offeredByDig, takesOffered } from "./bot/dig.js";
 import { enoughX, manaPayableNow } from "./bot/enough-x.js";
 import { journalTotal } from "./journal.js";
+import { maxHandSize } from "./max-hand-size.js";
 import { handCardQuality } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
@@ -4863,21 +4864,24 @@ export class HeuristicBotController extends AutomaticController {
    * play our own turn, its draw included, first. On ours, the hand is counted
    * as it will be at cleanup: less a land drop still to come, and less the
    * cheapest of the other spells the mana we could make now pays for, one
-   * after another, while a main phase is left. Over {@link FULL_HAND} then,
-   * the cards we would give up are the ones cleanup's own choice gives up
-   * (`leastUsefulTo`, as `chooseDiscards`): surplus lands and what's out of
-   * reach go first, so a good card is held and a worse one goes.
+   * after another, while a main phase is left. Over our maximum hand size
+   * then (`max-hand-size.ts`, as cleanup reads it: seven, none under
+   * Reliquary Tower or Thought Vessel, less under an opponent's Jin-Gitaxias,
+   * Core Augur), the cards we would give up are the ones cleanup's own choice gives
+   * up (`leastUsefulTo`, as `chooseDiscards`): surplus lands and what's out
+   * of reach go first, so a good card is held and a worse one goes.
    *
    * It used to be any hand past seven, whoever's turn and whatever else could
    * be played: such a hand cast Cyclonic Rift at a mediocre target rather than
-   * discard a spare land (the user, 2026-11-28). A maximum hand size other than
-   * seven (Reliquary Tower) isn't read.
+   * discard a spare land (the user, 2026-11-28).
    */
   protected discardedIfHeld(state: GameState, card: ObjectId): boolean {
     const me = this.playerId;
     if (activePlayerOf(state) !== me) return false;
     const hand = state.zones.perPlayer[me]?.hand ?? [];
-    if (hand.length <= FULL_HAND || !hand.includes(card)) return false;
+    if (!hand.includes(card)) return false;
+    const most = maxHandSize(state, this.registry, me);
+    if (hand.length <= most) return false;
     const isLand = (id: ObjectId): boolean => {
       const object = state.objects[id];
       return object !== undefined && this.registry.has(object.cardName) && this.registry.get(object.cardName).types.includes("land");
@@ -4903,7 +4907,7 @@ export class HeuristicBotController extends AutomaticController {
         rest = rest.filter((other) => other !== id);
       }
     }
-    const over = rest.length + 1 - FULL_HAND;
+    const over = rest.length + 1 - most;
     if (over <= 0) return false;
     return this.leastUsefulTo(state, me, [...rest, card], over).includes(card);
   }
@@ -7247,9 +7251,6 @@ const INSTANT_REMOVAL_FLOOR = 15;
 /** The least a creature spell that is only a body is worth
  * (`plainBodyWorth`) for a counterspell to be spent on it: a 4/4 for five. */
 const COUNTER_BODY_FLOOR = 12;
-/** The maximum hand size, which cleanup discards down to (rule 514.1): what
- * `discardedIfHeld` counts a hand against. */
-const FULL_HAND = 7;
 /** The same for a spell that takes the creature rather than killing it, and
  * for what a Clone copies: a vanilla 3/3 for three. */
 const STEAL_FLOOR = 9;

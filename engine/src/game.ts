@@ -126,7 +126,7 @@ import {
   stickerSheet,
   type NameStickerRef,
 } from "./stickers.js";
-import type { CountSpec, CyclingAbility, KickerAlsoCost, MorphCost, SpellCastClause } from "./cards/define.js";
+import type { CyclingAbility, KickerAlsoCost, MorphCost, SpellCastClause } from "./cards/define.js";
 import { costActMaxX, costActPaidLast, costActPayable, costActReadsX, payableCostAct } from "./cost-acts.js";
 import { DUNGEONS } from "./cards/dungeons.js";
 import { MADNESS_EFFECT, MADNESS_TEXT } from "./cards/madness.js";
@@ -153,7 +153,6 @@ import {
   unblockedAssignmentOf,
   cantBeSacrificed,
   sacrificeProhibitedByController,
-  countValue,
   damageDealtThisTurn,
   journalCount,
   journalSetMembers,
@@ -195,7 +194,6 @@ import {
   staticAffects,
   grantedStatics,
   ownStaticsKept,
-  staticTimestamp,
   staticsOfEmblem,
   pairedPartner,
   hasExileIfLeavesAbility,
@@ -485,6 +483,7 @@ import { delayedStep, delayedStepFires, isStepWatch, readDelayedAt, watchOutlast
 import type { Expiry, PermanentDuration, PermissionDuration, UntilPoint, WhileSource } from "./duration.js";
 import { endsThisTurn, untilPointOf } from "./duration.js";
 import type { JournalEntry, SeatAsTurnBegan, TurnBegan } from "./journal.js";
+import { maxHandSize, staticSourceIds } from "./max-hand-size.js";
 import { TRIGGER_EVENTS, timingCountable, triggerEventBatch, triggerEventObject, triggerEventPlayer, triggerEventRecipient, triggerEventRow, triggerEventSubjects } from "./trigger-events.js";
 import {
   abilityCountThisTurn,
@@ -13644,19 +13643,6 @@ export class Game {
     }
   }
 
-  /**
-   * `player`'s maximum hand size (rule 402.2): the game's, as the effects that
-   * change it leave it — applied in timestamp order, as every effect on the
-   * rules of the game is (rule 613.11), each static ability's timestamp its
-   * permanent's (613.7a; a Room's door unlocked later, the unlock's —
-   * `staticTimestamp`). "You have no maximum hand size" (Thought Vessel —
-   * `noMaxHandSize`, read off the battlefield: a fact about the player, with
-   * no object for the layer system to hang it on) makes it `Infinity`; a
-   * `maxHandSize` sets it (`set`, less its `minus` count) and/or changes it by
-   * `adjust`. So a "your maximum hand size is twenty" newer than a "no
-   * maximum" wins, and the other way round (the Twenty-Toed Toad ruling).
-   * Never below 0.
-   */
   /** The type mana `player` would lose as a step or phase ends becomes
    * instead, or `null`: `unspentManaBecomes` (Kruphix's colorless, Omnath,
    * Locus of All's black). Of several, one
@@ -13720,69 +13706,10 @@ export class Game {
     return out;
   }
 
+  /** `player`'s maximum hand size (`max-hand-size.ts`, which the bots read
+   * too), this game's own statics read through {@link staticsOfSource}. */
   private maxHandSizeOf(player: PlayerId): number {
-    const changes: { readonly timestamp: number; readonly apply: (size: number) => number }[] = [];
-    for (const id of this.staticSourceIds()) {
-      const source = this.state.objects[id];
-      if (source === undefined || hasLostAbilities(this.state, this.registry,source) || this.state.players[source.controller]?.hasLost === true) {
-        continue;
-      }
-      for (const ability of this.staticsOfSource(source)) {
-        if (
-          (ability.noMaxHandSize === "each-player" || (ability.noMaxHandSize === true && source.controller === player)) &&
-          this.staticActive(source, ability)
-        ) {
-          changes.push({ timestamp: staticTimestamp(this.registry, source, ability), apply: () => Infinity });
-        }
-        const rule = ability.maxHandSize;
-        if (rule === undefined) continue;
-        const reaches =
-          rule.who === "you"
-            ? player === source.controller
-            : rule.who === "chosen-player"
-              ? player === source.chosenPlayer
-              : player !== source.controller;
-        if (!reaches || !this.staticActive(source, ability)) continue;
-        changes.push({
-          timestamp: staticTimestamp(this.registry, source, ability),
-          apply: (size) => {
-            const count = (spec: CountSpec): number =>
-              countValue(spec, this.state, this.registry, source.controller, source.id);
-            const minus = rule.minus === undefined ? 0 : count(rule.minus);
-            const set = rule.set === undefined ? undefined : typeof rule.set === "number" ? rule.set : count(rule.set);
-            return (set === undefined ? size : set - minus) + (rule.adjust ?? 0);
-          },
-        });
-      }
-    }
-    // A one-shot's "you have no maximum hand size until your next turn"
-    // (Enter the Infinite) or "for the rest of the game" (Praetor's Counsel).
-    for (const effect of this.state.playerEffects ?? []) {
-      if (effect.noMaxHandSize?.includes(player) === true) {
-        changes.push({ timestamp: effect.timestamp ?? 0, apply: () => Infinity });
-      }
-      // "Your maximum hand size is reduced by three for the rest of the game"
-      // (Inspired Idea).
-      const adjust = effect.maxHandSizeAdjust;
-      if (adjust !== undefined && effect.owner === player) {
-        changes.push({ timestamp: effect.timestamp ?? 0, apply: (size) => size + adjust });
-      }
-    }
-    // One an Aura gave a permanent they control (Nerd Rage): that permanent's
-    // "you" is its controller, not the Aura's.
-    for (const id of this.state.zones.shared.battlefield) {
-      const object = this.state.objects[id];
-      if (object === undefined || object.controller !== player) continue;
-      const granted = grantedStatics(this.state, this.registry, object, (a) => a.noMaxHandSize === true);
-      if (granted.some((a) => this.staticActive(object, a))) {
-        changes.push({ timestamp: object.timestamp, apply: () => Infinity });
-      }
-    }
-    // A stable sort: one permanent's abilities apply in printed order.
-    changes.sort((x, y) => x.timestamp - y.timestamp);
-    let size = this.state.players[player].maxHandSize;
-    for (const change of changes) size = change.apply(size);
-    return Math.max(0, size);
+    return maxHandSize(this.state, this.registry, player, (source) => this.staticsOfSource(source));
   }
 
   /**
@@ -68483,12 +68410,7 @@ controlledBy,
    * emblem's statics too (rule 113.6p): the battlefield, then the emblems'
    * objects. Read each one's statics through {@link staticsOfSource}. */
   private staticSourceIds(): readonly ObjectId[] {
-    const battlefield = this.state.zones.shared.battlefield;
-    if (this.state.emblems.length === 0) return battlefield;
-    const emblems = this.state.emblems.flatMap((e) =>
-      e.object !== undefined && (this.state.players[e.owner]?.hasLost !== true || e.expires !== undefined) ? [e.object] : [],
-    );
-    return emblems.length === 0 ? battlefield : [...battlefield, ...emblems];
+    return staticSourceIds(this.state);
   }
 
   /**

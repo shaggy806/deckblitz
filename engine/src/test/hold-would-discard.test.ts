@@ -57,6 +57,21 @@ describe("whether a held spell would be discarded at cleanup", () => {
     expect(bot.discarded(game, rift)).toBe(false);
   });
 
+  it("never with no maximum hand size (Reliquary Tower)", () => {
+    const { game, rift, bot } = board(bolts);
+    game.state.turn.step = "end";
+    game.debugSpawn("Reliquary Tower", A, "battlefield");
+    expect(bot.discarded(game, rift)).toBe(false);
+  });
+
+  it("against a smaller maximum: an opponent's Gnat Miser makes seven cards one too many", () => {
+    const { game, rift, bot } = board(bolts.slice(1));
+    game.state.turn.step = "end";
+    expect(bot.discarded(game, rift)).toBe(false);
+    game.debugSpawn("Gnat Miser", B, "battlefield");
+    expect(bot.discarded(game, rift)).toBe(true);
+  });
+
   it("counts a spell the mana we have pays for", () => {
     // Sol Ring, not a land: cleanup's choice reads the lands out, and with
     // none the Rift is still the card it gives up.
