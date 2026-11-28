@@ -626,8 +626,30 @@ export type Keyword =
  * permanent had before the loss, printed or granted earlier, and a later
  * grant gives one back (rule 613.7) — Shay Cormac's "lose hexproof,
  * indestructible, protection, shroud, and ward".
+ *
+ * A `"protection-from-<colour>"` takes the instances of protection from that
+ * one colour alone — Cephalid Snitch's "target creature loses protection
+ * from black": "protection from black and from red", or from each colour, is
+ * that many separate abilities (rules 702.16g, 702.16h), and the others stay.
  */
-export type LosableKeyword = Keyword | "protection" | "ward";
+export type LosableKeyword = Keyword | "protection" | "ward" | ProtectionColorLoss;
+
+/** Losing protection from one colour ({@link LosableKeyword}). */
+export type ProtectionColorLoss =
+  | "protection-from-white"
+  | "protection-from-blue"
+  | "protection-from-black"
+  | "protection-from-red"
+  | "protection-from-green";
+
+/** The {@link ProtectionColorLoss} that takes protection from `color`. */
+export const PROTECTION_COLOR_LOSS = {
+  W: "protection-from-white",
+  U: "protection-from-blue",
+  B: "protection-from-black",
+  R: "protection-from-red",
+  G: "protection-from-green",
+} as const satisfies Record<Color, ProtectionColorLoss>;
 
 /** Which objects a static ability applies its continuous effect to. */
 export type AffectSpec =

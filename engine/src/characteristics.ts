@@ -48,7 +48,7 @@ import type {
   Supertype,
   TurnStat,
 } from "./cards.js";
-import { bestowedDefinition, printedHasAbility } from "./cards/define.js";
+import { PROTECTION_COLOR_LOSS, bestowedDefinition, printedHasAbility } from "./cards/define.js";
 import {
   aggregateMatches,
   aggregateOver,
@@ -7418,8 +7418,11 @@ function computeCharacteristicsUncached(
     if (effect.protection && granted && !lostAfter(losses, "protection", effect.ownAt)) {
       // "Protection from each of its colors" (Earnest Fellowship): this
       // permanent's own, as layer 5 left them.
-      const fromColors =
-        effect.protection.ownColors === true ? [...(effect.protection.colors ?? []), ...colors] : (effect.protection.colors ?? []);
+      // Less any colour a later loss of protection from it took (Cephalid
+      // Snitch): each colour's is a separate ability (rule 702.16g).
+      const fromColors = (
+        effect.protection.ownColors === true ? [...(effect.protection.colors ?? []), ...colors] : (effect.protection.colors ?? [])
+      ).filter((c) => !lostAfter(losses, PROTECTION_COLOR_LOSS[c], effect.ownAt));
       if (effect.protection.sparesAura !== undefined) {
         protSparing.push({ aura: effect.protection.sparesAura, colors: fromColors, types: effect.protection.types ?? [] });
       } else {
@@ -7503,6 +7506,7 @@ function computeCharacteristicsUncached(
     // Granted protection (the `grant-protection` effect) is an ability too.
     if (granted && modifier.protection !== undefined && !lostAfter(losses, "protection", modifier.timestamp)) {
       for (const c of modifier.protection.colors ?? []) {
+        if (lostAfter(losses, PROTECTION_COLOR_LOSS[c], modifier.timestamp)) continue;
         protColors.add(c);
         protOtherColors.add(c);
       }

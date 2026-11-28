@@ -8541,6 +8541,10 @@ export function parseSentence(sentence, ctx) {
   if ((m = re(`until end of turn, ~ loses "([^"]+\\.)"`).exec(s))) {
     return { kind: "become", target: "source", loseStatics: [m[1].replace(/~/g, "this creature")], duration: "end-of-turn" };
   }
+  // Losing protection from one colour (rule 702.16g) — Cephalid Snitch.
+  if ((m = re(`(${TARGET}) loses protection from (white|blue|black|red|green) until end of turn`).exec(s))) {
+    return { kind: "become", target: slot(m[1]), loseKeywords: [`protection-from-${m[2]}`], duration: "end-of-turn" };
+  }
   // Losing "bands with other" (rule 702.22b) — Shelkin Brownie — and with
   // banding, which takes them too (Tolaria).
   if ((m = re(`(${TARGET}) loses (banding and )?all "bands with other" abilities until end of turn`).exec(s))) {

@@ -27423,6 +27423,16 @@ describe("unless an opponent pays, and graveyard cards to the library's bottom",
     expect(face.static[1]).toMatchObject({ prohibits: [{ act: "enter", object: { type: "land" }, asEntering: true }] });
     expect(face.complete).toBe(true);
   });
+
+  it("reads 'target creature loses protection from black until end of turn' (Cephalid Snitch)", () => {
+    const face = parseFace({
+      name: "Test Octopus",
+      type_line: "Creature — Octopus Wizard",
+      oracle_text: "Sacrifice this creature: Target creature loses protection from black until end of turn.",
+    });
+    expect(face.activated[0].effect).toEqual({ kind: "become", target: 0, loseKeywords: ["protection-from-black"], duration: "end-of-turn" });
+    expect(face.complete).toBe(true);
+  });
 });
 
 describe("Feint (2026-11-28)", () => {
