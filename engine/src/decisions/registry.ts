@@ -51,6 +51,7 @@ import { separatePiles } from "./separate-piles.js";
 import { choosePile } from "./choose-pile.js";
 import { replacementOrder } from "./replacement-order.js";
 import { chooseNumber } from "./choose-number.js";
+import { answerShortcut } from "./answer-shortcut.js";
 import { choosePermanentOrPlayer } from "./choose-permanent-or-player.js";
 import { putNameSticker } from "./put-name-sticker.js";
 
@@ -89,6 +90,7 @@ export const DECISIONS: Record<DecisionKind, AnyDecisionModule> = {
   "separate-piles": separatePiles,
   "choose-pile": choosePile,
   "choose-number": chooseNumber,
+  "answer-shortcut": answerShortcut,
   "replacement-order": replacementOrder,
   "choose-permanent-or-player": choosePermanentOrPlayer,
   "put-name-sticker": putNameSticker,

@@ -121,6 +121,7 @@ export const DECISION_ACTIONS = {
   "replacement-order": ["replacement-order"],
   "choose-permanent-or-player": ["choose-permanent-or-player"],
   "put-name-sticker": ["put-name-sticker"],
+  "answer-shortcut": ["answer-shortcut"],
 } as const satisfies Record<DecisionKind, readonly Action["type"][]>;
 
 /**
@@ -168,6 +169,7 @@ export const DECISION_OFFERS = {
   "replacement-order": ["replacement-order"],
   "choose-permanent-or-player": ["choose-permanent-or-player"],
   "put-name-sticker": ["put-name-sticker"],
+  "answer-shortcut": ["answer-shortcut"],
 } as const satisfies Record<DecisionKind, readonly LegalAction["kind"][]>;
 
 /**
@@ -287,6 +289,8 @@ export interface DecisionReadCtx {
  * exactly which apply it started routing.
  */
 export interface DecisionHost {
+  /** A player's answer to a proposed loop shortcut (`answer-shortcut`). */
+  readonly applyShortcutAnswer: (player: PlayerId, stopAfter: number | undefined) => void;
   readonly applyPayLifeForUntapped: (player: PlayerId, pay: boolean) => void;
   readonly applyMiracleReveal: (player: PlayerId, reveal: boolean) => void;
   readonly applyRevealForUntapped: (player: PlayerId, reveal: ObjectId | null) => void;

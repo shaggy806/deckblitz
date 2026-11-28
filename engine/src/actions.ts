@@ -444,6 +444,16 @@ export function waterbendAt(
 
 export type Action =
   | { readonly type: "pass-priority"; readonly player: PlayerId }
+  /** Mark where a loop to repeat begins (rule 732.2a,
+   * `docs/plans/loop-shortcuts.md`): at our priority with nothing waiting.
+   * Marking again starts the loop afresh. */
+  | { readonly type: "mark-loop"; readonly player: PlayerId }
+  /** Propose repeating the marked loop `times` more times (rule 732.2a): back
+   * at the marked position, at our priority. */
+  | { readonly type: "propose-shortcut"; readonly player: PlayerId; readonly times: number }
+  /** Answer another player's proposed shortcut (rule 732.2b): accept it, or
+   * with `stopAfter` shorten it to at most that many repeats. */
+  | { readonly type: "answer-shortcut"; readonly player: PlayerId; readonly stopAfter?: number }
   | {
       readonly type: "play-land";
       readonly player: PlayerId;
@@ -1242,6 +1252,17 @@ export interface UnavailableAbility {
 
 export type LegalAction =
   | { readonly kind: "pass-priority" }
+  /** The marked loop has come round (`GameState.loopMark`): repeat it, up to
+   * `max` times (rule 732.2a). Offered only then. */
+  | { readonly kind: "propose-shortcut"; readonly steps: readonly string[]; readonly max: number }
+  /** A shortcut another player proposed — see `AwaitingDecision`'s
+   * `answer-shortcut`. */
+  | {
+      readonly kind: "answer-shortcut";
+      readonly proposer: PlayerId;
+      readonly times: number;
+      readonly steps: readonly string[];
+    }
   | {
       readonly kind: "play-land";
       readonly card: ObjectId;

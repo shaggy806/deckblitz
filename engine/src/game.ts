@@ -284,6 +284,7 @@ import { AutomaticController, standInFor } from "./controller.js";
 import type { ControllerView, PlayerController } from "./controller.js";
 import type { DecisionHost, DecisionReadCtx } from "./decisions/contract.js";
 import { decisionFor, decisionForAction, mayActOn } from "./decisions/registry.js";
+import { MAX_SHORTCUT_TIMES, loopSignature, loopStepIds, loopStepOf, remapLoopStep } from "./shortcuts.js";
 import { fillCast } from "./decisions/shared/random-cast.js";
 import { assignCombatDamage } from "./decisions/assign-combat-damage.js";
 import { MAX_MATERIALIZED } from "./combat/stack-counts.js";
@@ -899,6 +900,17 @@ function onlyByGranter(ability: ActivatedAbility, granter: PlayerId): ActivatedA
  * loop of mandatory actions — a draw (rule 104.4b, `noteMandatoryResolution`).
  * Far past any real chain: a storm count or a token engine resolves dozens. */
 const LOOP_RESOLUTIONS = 1_000;
+
+/** The actions that make, propose and answer a loop shortcut: never steps of
+ * the loop (`GameState.loopMark`). */
+const LOOP_CONTROL: ReadonlySet<Action["type"]> = new Set(["mark-loop", "propose-shortcut", "answer-shortcut"]);
+
+/** The most steps a marked loop records: past it the mark is dropped. */
+const MAX_LOOP_STEPS = 64;
+
+/** The most passes and automatic steps one step of a shortcut waits through
+ * for its player to act again. */
+const SHORTCUT_WAIT = 2_000;
 /** How often, past that, the latest resolutions are checked for a cycle. */
 const LOOP_CHECK_EVERY = 50;
 /** How many of the latest resolutions are kept to look for one. */
@@ -3439,6 +3451,7 @@ export class Game {
       },
     };
     this.decisionHost = {
+      applyShortcutAnswer: (player, stopAfter) => this.applyShortcutAnswer(player, stopAfter),
       applyPayLifeForUntapped: (player, pay) => this.applyPayLifeForUntapped(player, pay),
       applyMiracleReveal: (player, reveal) => this.applyMiracleReveal(player, reveal),
       applyRevealForUntapped: (player, reveal) => this.applyRevealForUntapped(player, reveal),
@@ -3484,6 +3497,9 @@ export class Game {
 
   /** What a decision module may do — `Game`'s own `apply*` methods, bound. */
   private readonly decisionHost: DecisionHost;
+  /** A shortcut is being taken (`takeShortcut`): its actions aren't steps of
+   * a loop, nor do they end the mark. */
+  private shortcutRunning = false;
 
   static create(config: GameConfig): Game {
     if (config.decks.length < 2 || config.decks.length > 4) {
@@ -3698,7 +3714,22 @@ export class Game {
 
   dispatch(action: Action): readonly GameEvent[] {
     const from = this.state.eventLog.length;
+    // A marked loop's player's own action is one of its steps, taken as the
+    // state stood before it (`GameState.loopMark`); another player's, but for
+    // a pass, ends the mark — as does the step or turn moving on.
+    const mark = this.state.loopMark;
+    const step =
+      mark !== undefined && !this.shortcutRunning && actionPlayer(action) === mark.player && !LOOP_CONTROL.has(action.type)
+        ? loopStepOf(this.state, action)
+        : null;
     this.dispatchOne(action);
+    if (mark !== undefined && this.state.loopMark === mark && !this.shortcutRunning) {
+      if (this.state.turn.number !== mark.turn || this.state.turn.step !== mark.step) delete this.state.loopMark;
+      else if (step !== null) {
+        mark.steps.push(step);
+        if (mark.steps.length > MAX_LOOP_STEPS) delete this.state.loopMark;
+      } else if (action.type !== "pass-priority" && !LOOP_CONTROL.has(action.type)) delete this.state.loopMark;
+    }
     // A trigger's "you may" a player already answered "the same for all"
     // answers itself — see `GameState.standingModeAnswers`.
     for (let standing = this.standingAnswer(); standing !== null; standing = this.standingAnswer()) {
@@ -3748,6 +3779,12 @@ export class Game {
     switch (action.type) {
       case "pass-priority":
         this.passPriority(action.player);
+        break;
+      case "mark-loop":
+        this.markLoop(action.player);
+        break;
+      case "propose-shortcut":
+        this.proposeShortcut(action.player, action.times);
         break;
       case "play-land":
         // Under the permission it names, from anywhere but a graveyard.
@@ -4485,6 +4522,9 @@ export class Game {
 
     if (this.state.priority.holder !== player) return [];
     const out: LegalAction[] = [{ kind: "pass-priority" }];
+    // The marked loop come round: repeat it (rule 732.2a).
+    const shortcut = this.shortcutOffer(player);
+    if (shortcut !== null) out.push(shortcut);
 
     const ownCommanders = this.state.zones.shared.command.filter((id) =>
       this.isCastableCommander(player, id),
@@ -36025,6 +36065,179 @@ export class Game {
     this.state.priority.holder = player;
     this.state.priority.passed = [];
     this.emit({ type: "priority-received", player });
+  }
+
+  /** `player` marks where a loop they mean to repeat begins (rule 732.2a,
+   * `GameState.loopMark`): at their priority, nothing waiting. */
+  private markLoop(player: PlayerId): void {
+    if (this.state.awaiting !== null || this.state.priority.holder !== player || this.state.loopProposal !== undefined) {
+      throw new Error(`${player} can mark a loop only with priority and nothing waiting`);
+    }
+    this.state.loopMark = {
+      player,
+      turn: this.state.turn.number,
+      step: this.state.turn.step,
+      signature: loopSignature(this.state, player),
+      steps: [],
+    };
+  }
+
+  /** The offer to repeat `player`'s marked loop, when it has come round:
+   * their priority, nothing waiting, in the step it was marked in, at least
+   * one step taken, and the position the mark's (`loopSignature`). */
+  private shortcutOffer(player: PlayerId): LegalAction | null {
+    const mark = this.state.loopMark;
+    if (mark === undefined || mark.player !== player || mark.steps.length === 0) return null;
+    if (this.state.awaiting !== null || this.state.loopProposal !== undefined) return null;
+    if (mark.turn !== this.state.turn.number || mark.step !== this.state.turn.step) return null;
+    if (loopSignature(this.state, player) !== mark.signature) return null;
+    return { kind: "propose-shortcut", steps: mark.steps.map((s) => s.words), max: MAX_SHORTCUT_TIMES };
+  }
+
+  /**
+   * `player` proposes repeating their marked loop `times` times (rule 732.2a):
+   * each other player still in the game is asked in turn order after them
+   * (732.2b, `answer-shortcut`), and once the last has answered — at once,
+   * with no one to ask — it's taken (`takeShortcut`).
+   */
+  private proposeShortcut(player: PlayerId, times: number): void {
+    if (this.shortcutOffer(player) === null) throw new Error(`${player} has no marked loop come round to repeat`);
+    if (!Number.isSafeInteger(times) || times < 1 || times > MAX_SHORTCUT_TIMES) {
+      throw new Error(`a shortcut repeats from 1 to ${MAX_SHORTCUT_TIMES} times, not ${times}`);
+    }
+    const mark = this.state.loopMark!;
+    const order = this.state.turnOrder;
+    const at = order.indexOf(player);
+    const others = [...order.slice(at + 1), ...order.slice(0, at)].filter((p) => !this.state.players[p].hasLost);
+    this.state.loopProposal = { proposer: player, times, signature: mark.signature, steps: [...mark.steps], waiting: others };
+    this.askShortcutAnswer();
+  }
+
+  /** The next player to answer the proposal, or the shortcut taken. */
+  private askShortcutAnswer(): void {
+    const proposal = this.state.loopProposal;
+    if (proposal === undefined) return;
+    const next = proposal.waiting[0];
+    if (next === undefined || proposal.times === 0) {
+      this.state.awaiting = null;
+      this.takeShortcut();
+      return;
+    }
+    this.state.awaiting = {
+      kind: "answer-shortcut",
+      player: next,
+      proposer: proposal.proposer,
+      times: proposal.times,
+      steps: proposal.steps.map((s) => s.words),
+    };
+    this.grantPriority(next);
+  }
+
+  /** `player`'s answer to the proposal: accepted, or cut to `stopAfter`
+   * repeats (rule 732.2b). */
+  private applyShortcutAnswer(player: PlayerId, stopAfter: number | undefined): void {
+    const proposal = this.state.loopProposal;
+    if (proposal === undefined || proposal.waiting[0] !== player) throw new Error(`${player} is not being asked about a shortcut`);
+    if (stopAfter !== undefined && (!Number.isSafeInteger(stopAfter) || stopAfter < 0 || stopAfter > proposal.times)) {
+      throw new Error(`a shortcut of ${proposal.times} repeats can't stop after ${stopAfter}`);
+    }
+    proposal.waiting.shift();
+    if (stopAfter !== undefined) proposal.times = Math.min(proposal.times, stopAfter);
+    this.askShortcutAnswer();
+  }
+
+  /**
+   * The proposal taken (rule 732.2c): its steps played again, `times` over,
+   * each matched by what it did (`remapLoopStep`), the other players passing.
+   * It stops where it is when a step finds no match or isn't legal, another
+   * player has a decision to make (the shortcut holds no choice of theirs),
+   * a repeat ends somewhere other than the marked position, or the game
+   * ends. One input: it happens inside the dispatch of the last answer, so
+   * every copy of a room takes it the same.
+   */
+  private takeShortcut(): void {
+    const proposal = this.state.loopProposal;
+    if (proposal === undefined) return;
+    delete this.state.loopProposal;
+    const player = proposal.proposer;
+    this.grantPriority(player);
+    this.shortcutRunning = true;
+    try {
+      let last = proposal.steps.map((s) => s.action);
+      for (let repeat = 0; repeat < proposal.times; repeat += 1) {
+        const now: Action[] = [];
+        for (const [i, step] of proposal.steps.entries()) {
+          if (!this.untilShortcutPlayerActs(player)) return;
+          const action = remapLoopStep(this.state, step, loopStepIds(this.state, last[i]!));
+          if (action === null || !this.shortcutStepAllowed(player, action)) return;
+          try {
+            this.dispatch(action);
+          } catch {
+            return;
+          }
+          now.push(action);
+        }
+        last = now;
+        if (!this.untilShortcutPlayerActs(player)) return;
+        if (loopSignature(this.state, player) !== proposal.signature) return;
+      }
+    } finally {
+      this.shortcutRunning = false;
+      // Back where it began: the mark stands, to repeat again.
+      if (!this.state.result.over) {
+        this.state.loopMark = {
+          player,
+          turn: this.state.turn.number,
+          step: this.state.turn.step,
+          signature: proposal.signature,
+          steps: [...proposal.steps],
+        };
+      }
+    }
+  }
+
+  /** Plays the other players' passes and the game's own steps until `player`
+   * acts again: `false` when the game ends, the step moves on, or another
+   * player has a decision to make. */
+  private untilShortcutPlayerActs(player: PlayerId): boolean {
+    const { number, step } = this.state.turn;
+    for (let i = 0; i < SHORTCUT_WAIT; i += 1) {
+      const state = this.state;
+      if (state.result.over || state.turn.number !== number || state.turn.step !== step) return false;
+      if (state.awaiting !== null) return state.awaiting.player === player;
+      const holder = state.priority.holder;
+      if (state.priority.active && holder === player) return true;
+      if (state.priority.active && holder !== null) {
+        this.dispatch({ type: "pass-priority", player: holder });
+        continue;
+      }
+      this.tick();
+    }
+    return false;
+  }
+
+  /** Whether a remapped step is one the game offers `player` now: a decision
+   * its module allows, or a cast or activation offered with what it names. */
+  private shortcutStepAllowed(player: PlayerId, action: Action): boolean {
+    const decision = decisionForAction(action);
+    if (decision !== undefined) return decision.whyCannot(this.decisionCtx, action, player) === null;
+    if (action.type === "pass-priority") return this.state.priority.holder === player && this.state.awaiting === null;
+    const offers = this.legalActions(player);
+    if (action.type === "cast-spell") return offers.some((o) => o.kind === "cast-spell" && o.card === action.card);
+    if (action.type === "activate-ability") {
+      return offers.some((o) => {
+        if (o.kind !== "activate-ability" || o.source !== action.source || o.abilityIndex !== action.abilityIndex) return false;
+        if (action.sacrifice !== undefined && o.sacrifice !== undefined && !o.sacrifice.choices.includes(action.sacrifice)) return false;
+        return (action.targets ?? []).every(
+          (target, slot) =>
+            target === null ||
+            (o.targetOptions[slot] ?? []).some((option) =>
+              option.kind === "object" ? target.kind === "object" && option.object === target.object : target.kind === "player" && option.player === target.player,
+            ),
+        );
+      });
+    }
+    return true;
   }
 
   private passPriority(player: PlayerId): void {

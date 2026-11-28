@@ -501,6 +501,9 @@ export interface PlayerView {
     readonly turns: readonly { readonly turn: number; readonly player: PlayerId }[];
     readonly cannot: string | null;
   };
+  /** A loop a player has marked to repeat (`GameState.loopMark`, rule
+   * 732.2a): whose, and the steps taken since, in words. */
+  readonly loopMark?: { readonly player: PlayerId; readonly steps: readonly string[] };
   /** The player who has the initiative (rule 726), or `null`. */
   readonly initiative: PlayerId | null;
   /** Emblems in the game (rule 114 — ROADMAP Phase 10), owner + text only. */
@@ -1677,6 +1680,9 @@ function viewForUncached(
     dayNight: state.dayNight,
     monarch: state.monarch,
     initiative: state.initiative ?? null,
+    ...(state.loopMark !== undefined
+      ? { loopMark: { player: state.loopMark.player, steps: state.loopMark.steps.map((step) => step.words) } }
+      : {}),
     ...(state.takeBacks !== undefined
       ? {
           takeBacks: {

@@ -4067,6 +4067,21 @@ export type ReplacementOrderResume =
 export type AwaitingDecision =
   | {
       /**
+       * A loop shortcut another player proposed (rule 732.2b,
+       * `docs/plans/loop-shortcuts.md`): accept it, or shorten it to at most
+       * some number of repeats. Asked of each other player in turn order
+       * after the proposer (`GameState.loopProposal`).
+       */
+      readonly kind: "answer-shortcut";
+      readonly player: PlayerId;
+      readonly proposer: PlayerId;
+      /** The repeats proposed, or the fewest an earlier answer left. */
+      readonly times: number;
+      /** What one repeat does, step by step, in words. */
+      readonly steps: readonly string[];
+    }
+  | {
+      /**
        * Which of several replacement or prevention effects applies first
        * (rule 616.1), asked of the affected player or the affected object's
        * controller, and only when the order can change what happens. Answered
@@ -6549,6 +6564,46 @@ export interface ParkedSteps {
 
 
 /** See {@link GameState.standingModeAnswers}. */
+/** How a loop step named an object, so a repeat can find its like
+ * (`remapLoopStep`): its name, whether a token, its controller and zone as
+ * the step was taken. */
+export interface LoopNamed {
+  readonly name: string;
+  readonly token: boolean;
+  readonly controller: PlayerId;
+  readonly zone: string;
+}
+
+/** One action of a marked loop's player, as taken. */
+export interface LoopStep {
+  readonly action: Action;
+  /** Each object id the action named, as it was then. */
+  readonly named: Readonly<Record<ObjectId, LoopNamed>>;
+  /** What it did, in words: shown to the other players. */
+  readonly words: string;
+}
+
+/** See `GameState.loopMark`. */
+export interface LoopMark {
+  readonly player: PlayerId;
+  readonly turn: number;
+  readonly step: string;
+  /** The position as marked (`loopSignature`): a repeat must come back to it. */
+  readonly signature: string;
+  readonly steps: LoopStep[];
+}
+
+/** See `GameState.loopProposal`. */
+export interface LoopProposal {
+  readonly proposer: PlayerId;
+  /** The repeats still proposed: the proposal's, cut by each shortening. */
+  times: number;
+  readonly signature: string;
+  readonly steps: readonly LoopStep[];
+  /** The players still to answer, in turn order. */
+  waiting: PlayerId[];
+}
+
 export interface StandingModeAnswer {
   readonly player: PlayerId;
   readonly signature: string;
@@ -7210,6 +7265,16 @@ export interface GameState {
    * once anyone does anything but answer inside the chain.
    */
   loopBreak?: PlayerId[];
+  /**
+   * Where a player marked the start of a loop they mean to repeat (rule
+   * 732.2a, `docs/plans/loop-shortcuts.md`), and what they've done since:
+   * their own actions, each with what it named (`LoopStep`). Gone once another
+   * player does anything but pass, or the step or turn moves on.
+   */
+  loopMark?: LoopMark;
+  /** A loop shortcut proposed and being answered (rule 732.2b), until it's
+   * taken. */
+  loopProposal?: LoopProposal;
   /** A declaration the engine is waiting for, or `null`. */
   awaiting: AwaitingDecision | null;
   /**

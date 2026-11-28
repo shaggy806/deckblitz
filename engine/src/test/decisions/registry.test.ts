@@ -37,6 +37,7 @@ const FIXTURES: Partial<Record<DecisionKind, AwaitingDecision>> = {
     ask: { player: ALICE, cards: [asObjectId("obj-2")], free: false, exileAfter: true },
   },
   attackers: { kind: "attackers", player: ALICE },
+  "answer-shortcut": { kind: "answer-shortcut", player: ALICE, proposer: asPlayerId("bob"), times: 3, steps: ["let the top of the stack resolve"] },
   blockers: { kind: "blockers", player: ALICE },
   "assign-combat-damage": {
     kind: "assign-combat-damage",
@@ -316,10 +317,10 @@ describe("decision registry", () => {
     expect(decisionForOffer({ kind: "pass-priority" })).toBeUndefined();
   });
 
-  it("covers all thirty-one kinds, with a fixture for each", () => {
+  it("covers all thirty-five kinds, with a fixture for each", () => {
     // The table is total now, so a missing module fails the build. This is
     // the check that the fixtures below don't fall behind it.
-    expect(Object.keys(DECISIONS)).toHaveLength(34);
+    expect(Object.keys(DECISIONS)).toHaveLength(35);
     for (const kind of Object.keys(DECISIONS) as DecisionKind[]) {
       expect(FIXTURES[kind], `no FIXTURES entry for "${kind}"`).toBeDefined();
     }
