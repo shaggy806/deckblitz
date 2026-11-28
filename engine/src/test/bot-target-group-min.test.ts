@@ -23,6 +23,9 @@ function board() {
   const bears = spawn(game, "Grizzly Bears", B);
   const giant = spawn(game, "Hill Giant", B);
   const spite = toHand(game, "Reckless Spite");
+  // With cards in Bob's hand an instant waits for a plain body to attack
+  // before it's spent on one (`removesTooLittle`); this is about the targets.
+  game.state.zones.perPlayer[B].hand = [];
   return { game, bears, giant, spite };
 }
 

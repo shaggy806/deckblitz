@@ -75,7 +75,8 @@ class Asked extends HeuristicBotController {
 describe("a bounce at a permanent that costs no more than the spell", () => {
   const rift = (target: string, extra: Partial<Action> = {}): boolean => {
     const game = board();
-    // Past seven cards in hand the hold is off (the card would be discarded).
+    // A hand that cleanup would cut to the Rift turns the hold off
+    // (`discardedIfHeld`): an empty one never does.
     game.state.zones.perPlayer[A].hand = [];
     const aimed = game.debugSpawn(target, B, "battlefield");
     const card = game.debugSpawn("Cyclonic Rift", A, "hand");
