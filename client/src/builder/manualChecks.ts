@@ -14088,4 +14088,33 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       step: 'begin-combat',
     }),
   ),
+  preset(
+    'Null Chamber: you name a card, then Bob names one',
+    board({
+      you: { bf: ['Plains*4'], hand: ['Null Chamber'] },
+      opp: { human: true, bf: ['Mountain'], hand: ['Shock', 'Lightning Bolt'] },
+    }),
+  ),
+  preset(
+    'Null Chamber: four players, you pick which opponent names the second',
+    board({
+      you: { bf: ['Plains*4'], hand: ['Null Chamber'] },
+      opp: [{ bf: ['Mountain'] }, { human: true, bf: ['Mountain'], hand: ['Shock'] }, { bf: ['Mountain'] }],
+    }),
+  ),
+  preset(
+    'Titania, Rugged Rumbler: ward lets you discard a card or pay {2}',
+    board({
+      you: { bf: ['Mountain*3'], hand: ['Shock', 'Grizzly Bears'] },
+      opp: { bf: ['Titania, Rugged Rumbler'] },
+    }),
+  ),
+  preset(
+    'Preferred Selection: look at two, then sacrifice it and pay to take one',
+    board({
+      you: { bf: ['Preferred Selection', 'Forest*4'], lib: ['Shivan Dragon', 'Craw Wurm'] },
+      turn: 0,
+      step: 'end',
+    }),
+  ),
 ]

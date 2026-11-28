@@ -9291,3 +9291,24 @@ Each board's die comes up 4.
 ### Butcher Orgg: four players, only the creatures of the player it attacks are offered
 - **Do:** Attack Carol with Butcher Orgg. Choose "Divide".
 - **Expect:** The damage bar lists only Carol's Hill Giant, not Bob's Grizzly Bears, and the rest is shown going to Carol.
+## You and an opponent each choose a card name (2026-11-28)
+
+### Null Chamber: you name a card, then Bob names one
+- **Do:** Cast Null Chamber and name Lightning Bolt. As Bob, name Shock.
+- **Expect:** Bob is asked only after your name is in the log, and his list has no basic land. Null Chamber's tile shows "Lightning Bolt, Shock"; Bob can't cast the Shock or the Lightning Bolt in his hand.
+
+### Null Chamber: four players, you pick which opponent names the second
+- **Do:** Cast Null Chamber and pick the second opponent (Carol), then name Lightning Bolt. As Carol, name Shock.
+- **Expect:** You're asked which opponent before anyone names; only Carol is asked for the second name. The tile shows "Lightning Bolt, Shock".
+
+## Ward—one cost or another (2026-11-28)
+
+### Titania, Rugged Rumbler: ward lets you discard a card or pay {2}
+- **Do:** Cast Shock at Titania and pass to let ward resolve. When it asks, choose "Pay {2}".
+- **Expect:** The question offers "Discard a card" and "Pay {2}" (and declining). After paying, all three Mountains are tapped, Grizzly Bears is still in your hand, and Titania has 2 damage.
+
+## Look, then you may sacrifice it and pay (2026-11-28)
+
+### Preferred Selection: look at two, then sacrifice it and pay to take one
+- **Do:** Pass Bob's end step. At your upkeep the trigger shows Shivan Dragon and Craw Wurm: click Done, say Yes to sacrificing and paying, and take Craw Wurm.
+- **Expect:** You see both cards before you're asked to pay. Preferred Selection goes to the graveyard, the four Forests tap, Craw Wurm is in your hand, and Shivan Dragon stayed on top: it's your draw for the turn.
