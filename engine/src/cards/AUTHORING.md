@@ -5270,7 +5270,11 @@ removeCounter?, addCounter?, payEnergy?, discard?, tapOthers?, untap?, do? }`.
   offered once per opponent's hand size; `xIs: { amount }` is any amount
   read as it's activated — Chromatic Armor's "X is the number of sleight
   counters on this Aura" (`{ countersOn: "source", counter: "sleight" }`),
-  Voodoo Doll's `{X}{X}` of its pin counters (twice them in mana). A colour
+  Voodoo Doll's `{X}{X}` of its pin counters (twice them in mana);
+  `xIs: { manaValueOfTarget: 0, times: 2 }` is Reflecting Mirror's "X is
+  twice the mana value of that spell" — the target's, chosen before the
+  cost (601.2c, 601.2f): offered once per X a legal target makes, with that
+  X's targets alone, and an X not the chosen target's refused. A colour
   "chosen" by an ability as it resolves and kept as "the last chosen color" is
   a `choose-value` of `"color"` whose `then` is `{ kind: "note", word:
   CHOSEN_COLOR }`, read back by `chosen-on-enter` conditions; one set into a

@@ -1190,7 +1190,15 @@ export interface ActivatedAbility {
      * sleight counters on this Aura**" (`{ amount: { countersOn: "source",
      * counter: "sleight" } }`), Voodoo Doll's `{X}{X}` of its pin counters —
      * the counters as they are before the cost is paid (rule 107.3c). */
-    | { readonly amount: EffectAmount };
+    | { readonly amount: EffectAmount }
+    /** The mana value of the target in slot `manaValueOfTarget`, `times`
+     * over (1 when omitted): Reflecting Mirror's "{X}, {T}: Change the target
+     * of target spell … X is **twice the mana value of that spell**". The
+     * target is chosen before the total cost is determined (rules 601.2c,
+     * 601.2f, by 602.2b), so the ability is offered once per X some legal
+     * target makes, that X's targets alone in that slot, and an activation
+     * whose X isn't its target's is refused. */
+    | { readonly manaValueOfTarget: number; readonly times?: number };
   /** "N damage divided as you choose among one or two targets" (Skarrgan
    * Hellkite): the targets from `slot` on — an `any-number` group — share
    * `total`, split as the ability is activated (rules 602.2b, 601.2d: the

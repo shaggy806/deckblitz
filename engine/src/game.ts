@@ -5504,6 +5504,7 @@ export class Game {
       // Of several (Bargaining Table's opponents' hand sizes), those it can
       // pay, each its own offer below.
       const definedAll = this.definedAbilityX(player, source, ability);
+      const xOfTarget = ability.xIs !== undefined && "manaValueOfTarget" in ability.xIs ? ability.xIs : undefined;
       const definedXs =
         definedAll === undefined || definedAll === null
           ? definedAll
@@ -5675,6 +5676,7 @@ export class Game {
           exileAtX !== undefined ||
           doAtX !== undefined ||
           (definedXs !== undefined && definedXs.length > 1) ||
+          xOfTarget !== undefined ||
           ability.targets.some(targetSpecReadsX) ||
           groupReadsX(ability.targets))
       ) {
@@ -5706,7 +5708,17 @@ export class Game {
           }
           const specs = this.activatedSpecsAt(ability.targets, source, player, x);
           const all = this.targetOptionsFor(specs, player, this.permanentSource(source, x));
-          const options = taxed ? affordable(all, x) : all;
+          const unread = taxed ? affordable(all, x) : all;
+          // "X is twice the mana value of that spell": at this X, only the
+          // targets that make it.
+          const options =
+            xOfTarget === undefined
+              ? unread
+              : unread.map((slot, i) =>
+                  i === xOfTarget.manaValueOfTarget
+                    ? slot.filter((t) => (xOfTarget.times ?? 1) * this.manaValueOfTarget(t, "stack") === x)
+                    : slot,
+                );
           if (targetsFillable(specs, options, [], 0, stateTargetFacts(this.state, this.registry))) {
             push(options, { minX: x, maxX: x }, specs);
           }
@@ -30679,7 +30691,7 @@ export class Game {
     }
     // An X the ability's own text defines (rule 107.3c) isn't chosen: only
     // that X, and none while it's undefined.
-    const definedX = this.definedAbilityX(player, sourceId, ability);
+    const definedX = this.definedAbilityX(player, sourceId, ability, targets);
     if (definedX === null) return `${def.name}'s ability can't be activated: its X isn't defined`;
     if (definedX !== undefined && x !== undefined && !definedX.includes(x)) {
       return `${def.name}'s ability is activated with X = ${definedX.join(" or ")}`;
@@ -60285,9 +60297,27 @@ controlledBy,
    * defines none (X is chosen, 107.3a), `null` while what it reads isn't
    * there (Prototype Portal with no card exiled: X is undefined and the
    * cost can't be paid). */
-  private definedAbilityX(player: PlayerId, sourceId: ObjectId, ability: ActivatedAbility): readonly number[] | null | undefined {
+  private definedAbilityX(
+    player: PlayerId,
+    sourceId: ObjectId,
+    ability: ActivatedAbility,
+    /** The targets chosen, when they are: an X read off one is that one's. */
+    targets?: readonly (TargetRef | null | undefined)[],
+  ): readonly number[] | null | undefined {
     const xIs = ability.xIs;
     if (xIs === undefined) return undefined;
+    // "X is twice the mana value of that spell" (Reflecting Mirror): the
+    // target's, once it's chosen (rule 601.2c before 601.2f); before, every X
+    // some legal target would make.
+    if ("manaValueOfTarget" in xIs) {
+      const times = xIs.times ?? 1;
+      const chosen = targets?.[xIs.manaValueOfTarget];
+      if (chosen !== undefined && chosen !== null) return [times * this.manaValueOfTarget(chosen, "stack")];
+      const spec = ability.targets[xIs.manaValueOfTarget];
+      const options = spec === undefined ? [] : this.targetOptionsFor([spec], player, this.permanentSource(sourceId))[0] ?? [];
+      const xs = [...new Set(options.map((t) => times * this.manaValueOfTarget(t, "stack")))].sort((a, b) => a - b);
+      return xs.length === 0 ? null : xs;
+    }
     // "X is the number of cards in an opponent's hand" (Bargaining Table):
     // the opponent is named as it's activated, so X is any one of theirs.
     if ("cardsInHandOf" in xIs) {

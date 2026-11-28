@@ -11,6 +11,7 @@
     "condition:blocked-or-was-blocked-since-last-upkeep",
     "filter:entered-since-your-last-turn-ended",
     "filter:dealt-damage-to-source-this-turn",
+    "cost:x-from-target-mana-value",
     "effect:discard-spliced-names",
     "effect:discard-duplicate-names",
     "cost:sacrifice-attached-aura",
