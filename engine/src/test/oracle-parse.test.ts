@@ -27546,3 +27546,18 @@ describe("combat-targeting lane (2026-11-28)", () => {
     });
   });
 });
+
+describe("Taste of Paradise (2026-11-28)", () => {
+  it("an additional cost paid any number of times, not multikicker", () => {
+    const taste = parseFace(
+      {
+        name: "Taste of Paradise",
+        type_line: "Sorcery",
+        mana_cost: "{3}{G}",
+        oracle_text: "As an additional cost to cast this spell, you may pay {1}{G} any number of times.\nYou gain 3 life plus an additional 3 life for each additional {1}{G} you paid.",
+      },
+      { tokenFor: () => null },
+    );
+    expect(taste.kicker).toEqual({ cost: "{1}{G}", multi: true, keyword: "additional cost" });
+  });
+});
