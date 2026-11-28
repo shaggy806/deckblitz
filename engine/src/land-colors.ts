@@ -52,6 +52,38 @@ function addManaColors(
   return [];
 }
 
+/** The colours a card would make mana of from a hand, read off its
+ * definition alone (the opening-hand policy, `bot/mulligan.ts`): its printed
+ * mana abilities, and a basic land type's colour. A fetch land, a land that
+ * makes the commander's colours and one that makes a colour chosen as it
+ * enters count as every colour, the deck deciding which. */
+export function cardManaColors(def: CardDefinition): Set<Color> {
+  const BASIC: Readonly<Record<string, Color>> = { Plains: "W", Island: "U", Swamp: "B", Mountain: "R", Forest: "G" };
+  const out = new Set<Color>(printedManaColors(def, COLORS, null));
+  for (const subtype of def.subtypes ?? []) if (BASIC[subtype] !== undefined) out.add(BASIC[subtype]);
+  if (!def.types.includes("land")) return out;
+  // A land that fetches: the colours of the basic land types its search
+  // names (Contaminated Landscape's Plains, Island or Swamp), or every colour
+  // where it names none (Fabled Passage).
+  const searches: EffectSpec[] = [];
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item);
+    } else if (value !== null && typeof value === "object") {
+      if ((value as { kind?: unknown }).kind === "search-library") searches.push(value as EffectSpec);
+      for (const item of Object.values(value)) walk(item);
+    }
+  };
+  walk([...(def.activated ?? []).map((a) => a.effect), ...def.triggered.map((t) => t.effect)]);
+  for (const search of searches) {
+    const filter = (search as { filter?: { subtypes?: readonly string[] } }).filter;
+    const named = (filter?.subtypes ?? []).filter((t) => BASIC[t] !== undefined);
+    if (named.length === 0) for (const c of COLORS) out.add(c);
+    else for (const t of named) out.add(BASIC[t]!);
+  }
+  return out;
+}
+
 /** The colours `def`'s printed mana abilities make. */
 function printedManaColors(def: CardDefinition, identity: readonly Color[], chosen: Color | null): Color[] {
   return (def.activated ?? []).flatMap((ability) => addManaColors(ability.effect, identity, chosen));

@@ -85,6 +85,18 @@ describe("opening-hand scoring", () => {
     expect(scoreOpeningHand(rich, registry)).toBeGreaterThan(0);
   });
 
+  it("counts a spell as a play only if the hand's lands make its colours", () => {
+    // A kept game (25ATN, 2026-11-28): Swamps and a Signet kept with red and
+    // white spells, scored as plays the hand couldn't make.
+    const red = ["Lightning Bolt", "Shock", "Goblin Guide", "Monastery Swiftspear"];
+    const offColour = scoreOpeningHand(hand("Swamp", "Swamp", "Swamp", ...red), registry);
+    const onColour = scoreOpeningHand(hand("Mountain", "Mountain", "Mountain", ...red), registry);
+    expect(onColour).toBeGreaterThan(offColour);
+    // A fetch reads as the colours of the basic types it finds.
+    const fetched = scoreOpeningHand(hand("Contaminated Landscape", "Swamp", "Swamp", ...red), registry);
+    expect(fetched).toBe(offColour);
+  });
+
   it("doesn't count a Spirit Guide, one mana once from the hand, as ramp", () => {
     const others = ["Forest", "Forest", "Craw Wurm", "Colossal Dreadmaw", "Craw Wurm", "Colossal Dreadmaw"];
     // A creature of the same cost that makes no mana scores the same.

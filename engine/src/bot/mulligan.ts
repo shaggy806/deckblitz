@@ -48,6 +48,8 @@
  */
 
 import { isManaAbility } from "../abilities.js";
+import { cardManaColors } from "../land-colors.js";
+import type { Color } from "../mana.js";
 import { mulliganCardsOwed } from "../decisions/shared/mulligan-math.js";
 import type { CardDefinition, CardRegistry } from "../cards.js";
 import type { MulliganBias } from "../deck-bias.js";
@@ -165,6 +167,10 @@ interface HandCard {
   readonly isLand: boolean;
   readonly isRamp: boolean;
   readonly manaValue: number;
+  /** The colours its mana cost asks for. */
+  readonly needs: readonly Color[];
+  /** The colours it makes mana of, a land or a rock (`cardManaColors`). */
+  readonly makes: ReadonlySet<Color>;
 }
 
 function readHand(
@@ -177,7 +183,7 @@ function readHand(
     // reachable from scripts and tests: treat it as an uncastable nonland
     // rather than throwing in the middle of a mulligan.
     if (def === null) {
-      return { id: object.id, isLand: false, isRamp: false, manaValue: 99 };
+      return { id: object.id, isLand: false, isRamp: false, manaValue: 99, needs: [], makes: new Set() };
     }
     const faces = facesOf(registry, def);
     return {
@@ -186,6 +192,8 @@ function readHand(
       isRamp: faces.some(isRamp),
       // The front face is what a nonland is cast as; a land face has no cost.
       manaValue: manaValueOf(def),
+      needs: def.manaCost === null ? [] : (Object.entries(parseManaCost(def.manaCost).colored) as [Color, number][]).filter(([, n]) => n > 0).map(([c]) => c),
+      makes: new Set(faces.flatMap((face) => [...cardManaColors(face)])),
     };
   });
 }
@@ -235,8 +243,12 @@ export function scoreOpeningHand(
   // The cheapest nonlands this hand's own mana reaches, cheapest first — a
   // card costing more than the hand has sources is a card for a later turn,
   // and the opener isn't keeping itself on the strength of it.
+  // And only those whose colours the hand's lands and rocks make: a hand of
+  // Swamps and a Signet keeping a red and white hand scored its spells as
+  // plays it couldn't make (a kept game, 25ATN, 2026-11-28).
+  const colours = new Set<Color>(cards.filter((card) => card.isLand || card.isRamp).flatMap((card) => [...card.makes]));
   const plays = cards
-    .filter((card) => !card.isLand && card.manaValue <= sources)
+    .filter((card) => !card.isLand && card.manaValue <= sources && card.needs.every((c) => colours.has(c)))
     .sort((a, b) => a.manaValue - b.manaValue)
     .slice(0, PLAY_VALUE.length);
   plays.forEach((card, i) => {
