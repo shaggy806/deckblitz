@@ -25,6 +25,13 @@
    "tested": true
   },
   {
+   "name": "Autumn Willow",
+   "files": [
+    "engine/src/cards/pool/autumn-willow.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Balduvian Shaman",
    "files": [
     "engine/src/cards/pool/balduvian-shaman.ts"
@@ -126,6 +133,20 @@
    "name": "Dichotomancy",
    "files": [
     "engine/src/cards/pool/dichotomancy.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Dracoplasm",
+   "files": [
+    "engine/src/cards/pool/dracoplasm.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Dread Wight",
+   "files": [
+    "engine/src/cards/pool/dread-wight.ts"
    ],
    "tested": true
   },
@@ -238,6 +259,13 @@
    "name": "Glyph of Delusion",
    "files": [
     "engine/src/cards/pool/glyph-of-delusion.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Goblin Flotilla",
+   "files": [
+    "engine/src/cards/pool/goblin-flotilla.ts"
    ],
    "tested": true
   },
@@ -438,9 +466,23 @@
    "tested": true
   },
   {
+   "name": "Purging Scythe",
+   "files": [
+    "engine/src/cards/pool/purging-scythe.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Pyramids",
    "files": [
     "engine/src/cards/pool/pyramids.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Rage Extractor",
+   "files": [
+    "engine/src/cards/pool/rage-extractor.ts"
    ],
    "tested": true
   },
@@ -550,9 +592,23 @@
    "tested": true
   },
   {
+   "name": "Stromgald Spy",
+   "files": [
+    "engine/src/cards/pool/stromgald-spy.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Stronghold Gambit",
    "files": [
     "engine/src/cards/pool/stronghold-gambit.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Talara's Bane",
+   "files": [
+    "engine/src/cards/pool/talaras-bane.ts"
    ],
    "tested": true
   },
@@ -641,6 +697,13 @@
    "tested": true
   },
   {
+   "name": "Vodalian War Machine",
+   "files": [
+    "engine/src/cards/pool/vodalian-war-machine.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Voodoo Doll",
    "files": [
     "engine/src/cards/pool/voodoo-doll.ts"
@@ -665,6 +728,13 @@
    "name": "Wiitigo",
    "files": [
     "engine/src/cards/pool/wiitigo.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Wood Elemental",
+   "files": [
+    "engine/src/cards/pool/wood-elemental.ts"
    ],
    "tested": true
   },
