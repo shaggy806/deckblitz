@@ -39,6 +39,13 @@
    "tested": true
   },
   {
+   "name": "Brine Hag",
+   "files": [
+    "engine/src/cards/pool/brine-hag.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Butcher Orgg",
    "files": [
     "engine/src/cards/pool/butcher-orgg.ts"
@@ -214,6 +221,13 @@
    "tested": true
   },
   {
+   "name": "Giant Albatross",
+   "files": [
+    "engine/src/cards/pool/giant-albatross.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Glyph of Delusion",
    "files": [
     "engine/src/cards/pool/glyph-of-delusion.ts"
@@ -273,6 +287,13 @@
    "name": "Infernal Denizen",
    "files": [
     "engine/src/cards/pool/infernal-denizen.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Infinite Authority",
+   "files": [
+    "engine/src/cards/pool/infinite-authority.ts"
    ],
    "tested": true
   },
@@ -403,6 +424,13 @@
    "tested": true
   },
   {
+   "name": "Premature Burial",
+   "files": [
+    "engine/src/cards/pool/premature-burial.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Pyramids",
    "files": [
     "engine/src/cards/pool/pyramids.ts"
@@ -413,6 +441,13 @@
    "name": "Raiding Party",
    "files": [
     "engine/src/cards/pool/raiding-party.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Reflecting Mirror",
+   "files": [
+    "engine/src/cards/pool/reflecting-mirror.ts"
    ],
    "tested": true
   },
@@ -522,6 +557,13 @@
    "tested": true
   },
   {
+   "name": "Taste of Paradise",
+   "files": [
+    "engine/src/cards/pool/taste-of-paradise.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Tephraderm",
    "files": [
     "engine/src/cards/pool/tephraderm.ts"
@@ -532,6 +574,13 @@
    "name": "The Fallen",
    "files": [
     "engine/src/cards/pool/the-fallen.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Thick-Skinned Goblin",
+   "files": [
+    "engine/src/cards/pool/thick-skinned-goblin.ts"
    ],
    "tested": true
   },
@@ -599,6 +648,13 @@
    "tested": true
   },
   {
+   "name": "Wiitigo",
+   "files": [
+    "engine/src/cards/pool/wiitigo.ts"
+   ],
+   "tested": true
+  },
+  {
    "name": "Worldheart Phoenix",
    "files": [
     "engine/src/cards/pool/worldheart-phoenix.ts"
@@ -628,6 +684,14 @@
    ],
    "size": "major",
    "why": "B344, costs-mana lane: its spell half fits spellSacrificeParts, but \"activated abilities cost an additional 'Sacrifice a Swamp' for each {B} in their costs\" reaches mana abilities, which need a sacrifice inside a mana payment — the window Rhystic Cave's cost:pay-unless-inside-mana-ability waits on — and ~20 sacrificeParts sites for the rest. A major for the user, with Rhystic Cave."
+  },
+  {
+   "name": "Guardian Angel",
+   "needs": [
+    "effect:pay-any-time-prevent-until-end-of-turn"
+   ],
+   "size": "major",
+   "why": "B344, costs-mana lane: built and tested by its agent but held off main for the user. \"Until end of turn, you may pay {1} any time you could cast an instant\" is a special action (rule 116.2c): a new pay-any-time action with its own button on the player's panel, a new kind of player action with its own UI. The commit is 1c761cbb4 on branch worktree-agent-a497e4844c77ea891, saved as a patch in engine/.cache/held/."
   }
  ]
 }
