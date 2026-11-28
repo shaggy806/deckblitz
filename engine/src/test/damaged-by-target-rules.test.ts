@@ -55,6 +55,36 @@ describe("Runesword", () => {
     expect(zone(game, other)).toBe("exile");
   });
 
+  it("damage it dealt before the activation leaves regeneration working (rule 611.2c), damage after doesn't", () => {
+    const { game, a, b } = table();
+    const sword = spawn(game, "Runesword");
+    lands(game, "Wastes", 3);
+    const colossus = spawn(game, "Colossus of Sardia");
+    const early = spawn(game, "Hill Giant", B);
+    const late = spawn(game, "Hill Giant", B);
+    // Precombat: the Colossus fights the first giant, which regenerates.
+    shield(game, early);
+    game.debugApplyEffect(A, { kind: "fight", a: 0, b: 1 }, [ref(colossus), ref(early)]);
+    settle(game);
+    expect(zone(game, early)).toBe("battlefield");
+    a.declareAttackersFn = () => [{ attacker: colossus, defender: B }];
+    b.declareBlockersFn = () => [{ blocker: late, attacker: colossus }];
+    toStep(game, "declare-blockers");
+    activate(game, sword, 0, { targets: [ref(colossus)] });
+    // Dealt damage before it resolved: its new shield still works.
+    shield(game, early);
+    destroy(game, early, A);
+    expect(zone(game, early)).toBe("battlefield");
+    // Dealt lethal combat damage after: no regeneration, and exiled.
+    shield(game, late);
+    toStep(game, "end-combat");
+    expect(zone(game, late)).toBe("exile");
+    // The fourth sentence does look back over the turn: the first giant,
+    // destroyed with no shield, is exiled.
+    destroy(game, early, A);
+    expect(zone(game, early)).toBe("exile");
+  });
+
   it("a creature it didn't damage still regenerates and dies to the graveyard", () => {
     const { game, sword, giant } = blocked("Grizzly Bears");
     const bystander = spawn(game, "Grizzly Bears", B);

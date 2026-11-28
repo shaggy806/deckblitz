@@ -21050,8 +21050,9 @@ function bindBlockPartners<T>(value: T, ctx: ResolutionContext): T {
 /** `value` with every `damagedThisTurnBy: { source: { target: N } }` in it
  * bound to that target as it is now, in its stint (rule 400.7) — Runesword's
  * "a creature dealt damage by the targeted creature" — or left unbound,
- * matching nothing, for a slot with no object in it. `value` itself if
- * there's none. */
+ * matching nothing, for a slot with no object in it; and every
+ * `sinceResolution` bound to `since`, this point in the game's events.
+ * `value` itself if there's none. */
 function bindDamagedByTarget<T>(value: T, ctx: ResolutionContext): T {
   if (value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) {
@@ -21061,14 +21062,20 @@ function bindDamagedByTarget<T>(value: T, ctx: ResolutionContext): T {
   const record = value as Record<string, unknown>;
   const entries = Object.entries(record).map(([key, v]): [string, unknown] => {
     if (key === "damagedThisTurnBy" && v !== null && typeof v === "object") {
-      const clause = v as NonNullable<CardFilter["damagedThisTurnBy"]>;
+      let clause = v as NonNullable<CardFilter["damagedThisTurnBy"]>;
+      // "Deals damage … this turn", from now on (rule 611.2c).
+      if (clause.sinceResolution === true) {
+        const { sinceResolution: _bound, ...rest } = clause;
+        clause = { ...rest, since: ctx.nextEventSeq() };
+      }
       const source = clause.source;
       if (typeof source === "object" && "target" in source) {
         const target = ctx.targets[source.target];
-        if (target?.kind !== "object") return [key, v];
-        return [key, { ...clause, source: { object: target.object, zoneChangeCount: ctx.zoneChangeCountOf(target.object) ?? 0 } }];
+        if (target?.kind === "object") {
+          clause = { ...clause, source: { object: target.object, zoneChangeCount: ctx.zoneChangeCountOf(target.object) ?? 0 } };
+        }
       }
-      return [key, v];
+      return [key, clause === v ? v : clause];
     }
     return [key, bindDamagedByTarget(v, ctx)];
   });

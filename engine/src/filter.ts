@@ -1679,6 +1679,14 @@ export interface CardFilter {
      * rules 120.2a and 120.2b) — Grisly Sigil's "if it was dealt noncombat damage this
      * turn" is `{ combat: false }`. */
     readonly combat?: boolean;
+    /** Only damage dealt from this point on, not before it — a rule a
+     * resolving ability makes for the rest of the turn reaches only what
+     * happens later (rule 611.2c): Runesword's "if the creature **deals**
+     * damage to a creature this turn". Written `sinceResolution: true`,
+     * bound to `since` (the `eventSeq` then) as a `replacement-effect` or
+     * `timed-static` resolves; unbound, it's ignored. */
+    readonly sinceResolution?: true;
+    readonly since?: number;
   };
   /** Was dealt damage this game by the permanent applying the filter
    * (`FilterContext.source`), in its stint on the battlefield now or the one
@@ -3992,6 +4000,7 @@ export function matchesFilter(
           (by.type === undefined || source.types.includes(by.type)) &&
           (by.spell !== true || source.spell === true) &&
           (by.combat === undefined || (source.combat === true) === by.combat) &&
+          (by.since === undefined || (source.seq ?? -Infinity) >= by.since) &&
           (by.controlledBy === undefined ||
             (by.controlledBy === "you" ? source.controller === ctx.you : source.controller !== ctx.you)),
       ))

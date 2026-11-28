@@ -72108,7 +72108,7 @@ controlledBy,
       by:
         from === undefined
           ? (prior?.by ?? [])
-          : [...(prior?.by ?? []), { source, ...from, ...(combat ? { combat: true as const } : {}) }],
+          : [...(prior?.by ?? []), { source, ...from, ...(combat ? { combat: true as const } : {}), seq: this.state.eventSeq }],
       ...(excess || prior?.excess === true ? { excess: true as const } : {}),
     };
     if (c.types.includes("creature") && source !== object.id && live?.zone === "battlefield") {

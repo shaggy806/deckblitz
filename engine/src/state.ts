@@ -6190,6 +6190,9 @@ export interface DamageSourceRecord {
    * (120.2b), noncombat — Grisly Sigil's
    * "if it was dealt noncombat damage this turn". */
   readonly combat?: true;
+  /** `GameState.eventSeq` as it was dealt: what a rule made since some point
+   * reads (`damagedThisTurnBy.since`). Absent on a record saved before it. */
+  readonly seq?: number;
 }
 
 /**

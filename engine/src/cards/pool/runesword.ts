@@ -20,6 +20,9 @@ const TEXT =
 const REGEN_TEXT = "If the creature deals damage to a creature this turn, the creature dealt damage can't be regenerated this turn.";
 
 const DAMAGED_BY_IT: CardFilter = { type: "creature", damagedThisTurnBy: { source: { target: 0 } } };
+// The third sentence is a rule made as the ability resolves (rule 611.2c):
+// "deals damage" from then on, not damage it dealt earlier this turn.
+const DAMAGED_BY_IT_FROM_NOW: CardFilter = { type: "creature", damagedThisTurnBy: { source: { target: 0 }, sinceResolution: true } };
 
 export default defineCard({
   name: "Runesword",
@@ -43,7 +46,7 @@ export default defineCard({
           },
           {
             kind: "timed-static",
-            static: [{ affects: { scope: "filter", filter: DAMAGED_BY_IT }, cantBeRegenerated: true, text: REGEN_TEXT }],
+            static: [{ affects: { scope: "filter", filter: DAMAGED_BY_IT_FROM_NOW }, cantBeRegenerated: true, text: REGEN_TEXT }],
             duration: "end-of-turn",
             text: REGEN_TEXT,
           },
