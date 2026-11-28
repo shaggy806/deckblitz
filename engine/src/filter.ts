@@ -1049,6 +1049,12 @@ export interface CardFilter {
    * none (rule 712.8e — only its mana *value* comes from the front).
    */
   readonly xInManaCost?: boolean;
+  /**
+   * Has (or hasn't) a Phyrexian mana symbol in its mana cost (rule 107.4f) —
+   * Rage Extractor's "a spell with {P} in its mana cost": `{R/P}`, `{2/W/P}`,
+   * `{G/U/P}`, any of them. Read from the same mana cost as `xInManaCost`.
+   */
+  readonly phyrexianManaInCost?: boolean;
   /** Its mana cost is exactly one of these, as printed — Urza's Saga's "an
    * artifact card with mana cost {0} or {1}" is `["{0}", "{1}"]`: not {U},
    * not {X}, not no mana cost at all (its ruling), whatever the mana value.
@@ -3794,9 +3800,19 @@ export function matchesFilter(
     const cost = override !== undefined ? override : registry.has(name) ? registry.get(name).manaCost : null;
     if (cost === null || !filter.manaCost.includes(cost)) return false;
   }
-  if (filter.xInManaCost !== undefined || filter.coloredManaSymbols !== undefined) {
+  if (
+    filter.xInManaCost !== undefined ||
+    filter.coloredManaSymbols !== undefined ||
+    filter.phyrexianManaInCost !== undefined
+  ) {
     const cost = ownManaCost(registry, live !== undefined ? printedCardName(live) : lki!.name);
     if (filter.xInManaCost !== undefined && cost.x > 0 !== filter.xInManaCost) return false;
+    if (
+      filter.phyrexianManaInCost !== undefined &&
+      cost.hybrid.some((pip) => pip.some((option) => option.kind === "phyrexian")) !== filter.phyrexianManaInCost
+    ) {
+      return false;
+    }
     if (
       filter.coloredManaSymbols !== undefined &&
       !compareNum(coloredManaSymbolsIn(cost), filter.coloredManaSymbols, ctx.x, dynamic)

@@ -3941,7 +3941,7 @@ modified, anyOf, manaSpent, putIntoGraveyardFromLibraryThisTurn, putIntoGraveyar
 discardedThisTurn, drawnThisTurn, enteredThisTurn, turnedFaceUpThisTurn, controlledContinuously, controlledSinceTurnBegan, startedTurnUntapped, controlledByAsSetUp, attackedThisTurn, attackedThisCombat, attackedYouThisTurn, attackedDuringControllersLastTurn, attackedBattleThisTurn, damagedThisTurnBy, excessDamageThisTurn,
 dealtDamageToCreatureThisTurn, dealtDamageToSourceThisTurn, dealtDamageThisTurn, cast, castBy, castFrom, castVia, enteredFrom,
 putThereBySource, sharesCardTypeWith, sharesPermanentTypeWith, sharesCreatureTypeWith, sharesLandTypeWith, sameNameWith, sameNameAsAnother, sameNameAsAnotherInZone, sameNameAsSplicedOnto, thisWay, attacking, blocking, blockingRelation, goaded, suspected, sector, saddled, saddledSource, crewedSource, crewedBySource, enlistedThisCombat, monstrous, renowned, hasManaAbility, hasAbilities,
-xInManaCost, manaCost, coloredManaSymbols, cardTypeCount, nameDiffersFromEach,
+xInManaCost, phyrexianManaInCost, manaCost, coloredManaSymbols, cardTypeCount, nameDiffersFromEach,
 nameUnlike, sameNameWith, sameNameAsTriggerObject, sharesColorWith, ofChosenType, targets, greatestAmongItsController, greatestInZone, couldProduce, couldEnchant }`,
 every present clause ANDed. `colorCount: 2` is "exactly two colors", and "isn't exactly two
 colors" its `not` — colorless, one color, or three or more (Invasion of Ravnica // Guildpact
@@ -4485,7 +4485,8 @@ Clauses about the card's own properties:
   grant to spells whose filter reads a live amount (Abaddon the Despoiler's
   "mana value X or less" cascade), which only `Game` can evaluate.
 - `xInManaCost` — `{X}` in its mana cost (Zaxara's "a spell with {X} in its
-  mana cost"). `coloredManaSymbols` — how many coloured symbols the mana
+  mana cost"). `phyrexianManaInCost` — any Phyrexian symbol in it (Rage
+  Extractor's "a spell with {P} in its mana cost", rule 107.4f). `coloredManaSymbols` — how many coloured symbols the mana
   cost has, a hybrid or Phyrexian one counting once (Omnath, Locus of All's
   "three or more"). Both read the face that's up: a transformed back face has
   no mana cost (rule 712.8e), though its mana value is its front's.

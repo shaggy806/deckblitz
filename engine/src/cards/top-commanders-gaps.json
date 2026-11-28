@@ -3566,7 +3566,8 @@
   "filter:has-cumulative-upkeep",
   "amount:toughness-of-chosen-card",
   "amount:toughness-of-chosen-card",
-  "effect:grant-trigger-this-combat"
+  "effect:grant-trigger-this-combat",
+  "filter:phyrexian-mana-in-cost"
  ],
  "features": {
   "effect:add-mana-combination-of-card-colors": {
