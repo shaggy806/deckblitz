@@ -27561,3 +27561,18 @@ describe("Taste of Paradise (2026-11-28)", () => {
     expect(taste.kicker).toEqual({ cost: "{1}{G}", multi: true, keyword: "additional cost" });
   });
 });
+
+describe("Thick-Skinned Goblin (2026-11-28)", () => {
+  it("you may pay {0} rather than pay the echo cost", () => {
+    const goblin = parseFace(
+      {
+        name: "Thick-Skinned Goblin",
+        type_line: "Creature — Goblin Shaman",
+        mana_cost: "{1}{R}",
+        oracle_text: "You may pay {0} rather than pay the echo cost for permanents you control.",
+      },
+      { tokenFor: () => null },
+    );
+    expect(goblin.static[0]).toMatchObject({ affects: { scope: "self" }, echoCostMayBeZero: true });
+  });
+});

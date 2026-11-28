@@ -3667,6 +3667,12 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * `activated` entries `how: "exhaust"`). Only abilities exhaust itself
    * marks: an "activate only once" that isn't exhaust isn't one (702.177a). */
   readonly exhaustReactivation?: true;
+  /** "You may pay {0} rather than pay the echo cost for permanents you
+   * control" (Thick-Skinned Goblin): each echo trigger (rule 702.30a, the
+   * `echo()` helper's `unless` with `echoCost`) of a permanent this one's
+   * controller controls offers a {0} beside the echo cost, paid by
+   * acknowledging it (rule 118.5). */
+  readonly echoCostMayBeZero?: true;
   /**
    * "You may pay `mana` rather than pay the [kind] cost of …" (rule 602.2b):
    * the abilities of that kind this permanent's controller could activate have

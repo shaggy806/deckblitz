@@ -48689,6 +48689,11 @@ controlledBy,
       // Only a resolving ward trigger knows what it counters; `resolveAbility`
       // supplies the real one.
       ward: () => {},
+      // "For permanents you control" (Thick-Skinned Goblin): the echo
+      // permanent is this controller's, as is a permanent with the static.
+      echoCostMayBeZero: () =>
+        this.state.objects[source]?.controller === controller &&
+        this.activeStaticsOf(controller, (a) => a.echoCostMayBeZero === true).length > 0,
       unless: (chooser, options, otherwise, aboutObject) =>
         this.beginUnless(source, controller, x, targets, triggerObject, chooser, options, otherwise, {
           triggerValue,

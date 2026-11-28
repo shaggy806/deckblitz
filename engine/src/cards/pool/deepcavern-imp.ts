@@ -25,7 +25,7 @@ export default defineCard({
         kind: "unless",
         chooser: "you",
         options: [{ discard: 1, text: "Discard a card" }],
-        otherwise: { kind: "sacrifice-source" },
+        otherwise: { kind: "sacrifice-source" }, echoCost: true,
       },
       resolve: null,
       text: "Echo—Discard a card. (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)",

@@ -20,7 +20,7 @@ export default defineCard({
         kind: "unless",
         chooser: "you",
         options: [{ pay: "{G}{G}", text: "Pay {G}{G}" }],
-        otherwise: { kind: "sacrifice-source" },
+        otherwise: { kind: "sacrifice-source" }, echoCost: true,
       },
       resolve: null,
       text: "Echo {G}{G} (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)",

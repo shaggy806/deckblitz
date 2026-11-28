@@ -12119,6 +12119,12 @@ export type EffectSpec =
        * the name alone wouldn't say which. Set by `for-each-unless`, never
        * authored. */
       readonly aboutObject?: ObjectId;
+      /** The options are the source's echo cost (rule 702.30a — the `echo()`
+       * helper sets it): "you may pay {0} rather than pay the echo cost for
+       * permanents you control" (Thick-Skinned Goblin,
+       * `StaticAbility.echoCostMayBeZero`) adds a {0} option beside them
+       * (118.5: paid by acknowledging it). */
+      readonly echoCost?: true;
     }
   | {
       /**
@@ -15979,6 +15985,10 @@ export interface EffectApi {
     /** See the `unless` effect's `aboutObject`. */
     aboutObject?: ObjectId,
   ): void;
+  /** Whether this effect's controller may pay {0} rather than its source's
+   * echo cost: they control the source, and a permanent with
+   * `StaticAbility.echoCostMayBeZero` (Thick-Skinned Goblin). */
+  echoCostMayBeZero(): boolean;
   /** The mana cost an effect telling a player to pay `ref`'s would have them
    * pay (rule 107.3h), or `null` for an object with none (rule 118.6). */
   manaCostToPay(ref: TargetRef): string | null;
@@ -27542,7 +27552,15 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         }
         return [bindUnlessTimes(option, ctx)];
       };
-      const options = spec.options.flatMap(bind);
+      // "You may pay {0} rather than pay the echo cost" (Thick-Skinned
+      // Goblin): a {0} is paid by acknowledging it (rule 118.5), so it's an
+      // option with nothing to do, beside the echo cost itself.
+      const options = [
+        ...spec.options.flatMap(bind),
+        ...(spec.echoCost === true && ctx.echoCostMayBeZero()
+          ? [{ doing: { kind: "sequence", effects: [] }, text: "Pay {0} rather than the echo cost" } as const]
+          : []),
+      ];
       const chooser = spec.chooser;
       const about = spec.aboutObject;
       if (typeof chooser === "object" && "anyOf" in chooser) {

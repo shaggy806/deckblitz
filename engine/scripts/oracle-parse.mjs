@@ -26301,6 +26301,10 @@ function parseStatic(line, text) {
       text,
     };
   }
+  // "Rather than pay the echo cost" (Thick-Skinned Goblin, rule 118.5).
+  if (line === "You may pay {0} rather than pay the echo cost for permanents you control.") {
+    return { affects: { scope: "self" }, echoCostMayBeZero: true, text };
+  }
   // Equip abilities' timing and cost: Leonin Shikari, Forge Anew.
   if (line === "You may activate equip abilities any time you could cast an instant.") {
     return { affects: { scope: "self" }, equipAtInstantSpeed: true, text };

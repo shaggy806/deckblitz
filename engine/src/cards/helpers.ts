@@ -809,7 +809,7 @@ export const echo = (cost: string | UnlessOption): TriggeredAbility => {
     trigger: { on: "step-begins", step: "upkeep", who: "you" },
     condition: { kind: "source-came-under-control-since-last-upkeep" },
     targets: [],
-    effect: { kind: "unless", chooser: "you", options: [option], otherwise: { kind: "sacrifice-source" } },
+    effect: { kind: "unless", chooser: "you", options: [option], otherwise: { kind: "sacrifice-source" }, echoCost: true },
     resolve: null,
     text: `Echo${shown} (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)`,
   };

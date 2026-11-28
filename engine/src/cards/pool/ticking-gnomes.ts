@@ -32,7 +32,7 @@ export default defineCard({
         kind: "unless",
         chooser: "you",
         options: [{ pay: "{3}", text: "Pay {3}" }],
-        otherwise: { kind: "sacrifice-source" },
+        otherwise: { kind: "sacrifice-source" }, echoCost: true,
       },
       resolve: null,
       text: ECHO_TEXT,
