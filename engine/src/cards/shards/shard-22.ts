@@ -4,6 +4,7 @@
 import type { CardShard } from "../card-shards.js";
 
 import _poolAcademyRuins from "../pool/academy-ruins.js";
+import _poolAcidicDagger from "../pool/acidic-dagger.js";
 import _poolAcolyteOfAffliction from "../pool/acolyte-of-affliction.js";
 import _poolAdvancingTheSpirit from "../pool/advancing-the-spirit.js";
 import _poolAetherTunnel from "../pool/aether-tunnel.js";
@@ -603,6 +604,7 @@ import _poolNomadOutpost from "../pool/nomad-outpost.js";
 import _poolNowForWrathNowForRuin from "../pool/now-for-wrath-now-for-ruin.js";
 import _poolNukaColaVendingMachine from "../pool/nuka-cola-vending-machine.js";
 import _poolNukaNukeLauncher from "../pool/nuka-nuke-launcher.js";
+import _poolNullChamber from "../pool/null-chamber.js";
 import _poolNyxbornCourser from "../pool/nyxborn-courser.js";
 import _poolObNixilissCruelty from "../pool/ob-nixiliss-cruelty.js";
 import _poolObeliskOfUrd from "../pool/obelisk-of-urd.js";
@@ -1102,6 +1104,7 @@ import _tokensXXSpiritTokenBlack from "../tokens/x-x-spirit-token-black.js";
 const shard: CardShard = {
   pool: [
     _poolAcademyRuins,
+    _poolAcidicDagger,
     _poolAcolyteOfAffliction,
     _poolAdvancingTheSpirit,
     _poolAetherTunnel,
@@ -1701,6 +1704,7 @@ const shard: CardShard = {
     _poolNowForWrathNowForRuin,
     _poolNukaColaVendingMachine,
     _poolNukaNukeLauncher,
+    _poolNullChamber,
     _poolNyxbornCourser,
     _poolObNixilissCruelty,
     _poolObeliskOfUrd,

@@ -658,6 +658,7 @@ import _poolPondProphet from "../pool/pond-prophet.js";
 import _poolPortOfKarfell from "../pool/port-of-karfell.js";
 import _poolPowerDepot from "../pool/power-depot.js";
 import _poolPredatorsRapport from "../pool/predators-rapport.js";
+import _poolPreferredSelection from "../pool/preferred-selection.js";
 import _poolPrepare from "../pool/prepare.js";
 import _poolPresenceOfTheMaster from "../pool/presence-of-the-master.js";
 import _poolPrimalcrux from "../pool/primalcrux.js";
@@ -1751,6 +1752,7 @@ const shard: CardShard = {
     _poolPortOfKarfell,
     _poolPowerDepot,
     _poolPredatorsRapport,
+    _poolPreferredSelection,
     _poolPrepare,
     _poolPresenceOfTheMaster,
     _poolPrimalcrux,

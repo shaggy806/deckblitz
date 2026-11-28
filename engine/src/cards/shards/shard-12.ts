@@ -963,6 +963,7 @@ import _poolUndyingRage from "../pool/undying-rage.js";
 import _poolUneasyPartings from "../pool/uneasy-partings.js";
 import _poolUntamedHunger from "../pool/untamed-hunger.js";
 import _poolUrborgSyphonMage from "../pool/urborg-syphon-mage.js";
+import _poolUrzasMiter from "../pool/urzas-miter.js";
 import _poolValeronWardens from "../pool/valeron-wardens.js";
 import _poolValgavothsFaithful from "../pool/valgavoths-faithful.js";
 import _poolValleyRotcaller from "../pool/valley-rotcaller.js";
@@ -2027,6 +2028,7 @@ const shard: CardShard = {
     _poolUneasyPartings,
     _poolUntamedHunger,
     _poolUrborgSyphonMage,
+    _poolUrzasMiter,
     _poolValeronWardens,
     _poolValgavothsFaithful,
     _poolValleyRotcaller,

@@ -279,6 +279,7 @@ import _poolEnsnare from "../pool/ensnare.js";
 import _poolEnthusiasticMechanaut from "../pool/enthusiastic-mechanaut.js";
 import _poolEntrailsFeaster from "../pool/entrails-feaster.js";
 import _poolEquilibrium from "../pool/equilibrium.js";
+import _poolErgRaiders from "../pool/erg-raiders.js";
 import _poolErtaiTheCorrupted from "../pool/ertai-the-corrupted.js";
 import _poolEtherealGuidance from "../pool/ethereal-guidance.js";
 import _poolEtherealHaze from "../pool/ethereal-haze.js";
@@ -1368,6 +1369,7 @@ const shard: CardShard = {
     _poolEnthusiasticMechanaut,
     _poolEntrailsFeaster,
     _poolEquilibrium,
+    _poolErgRaiders,
     _poolErtaiTheCorrupted,
     _poolEtherealGuidance,
     _poolEtherealHaze,

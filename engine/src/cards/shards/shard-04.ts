@@ -897,6 +897,7 @@ import _poolTigerClaws from "../pool/tiger-claws.js";
 import _poolTillingTreefolk from "../pool/tilling-treefolk.js";
 import _poolTimeStop from "../pool/time-stop.js";
 import _poolTipTheScales from "../pool/tip-the-scales.js";
+import _poolTitaniaRuggedRumbler from "../pool/titania-rugged-rumbler.js";
 import _poolTitaniasCommand from "../pool/titanias-command.js";
 import _poolTithingBlade from "../pool/tithing-blade.js";
 import _poolTobiasAndrion from "../pool/tobias-andrion.js";
@@ -1954,6 +1955,7 @@ const shard: CardShard = {
     _poolTillingTreefolk,
     _poolTimeStop,
     _poolTipTheScales,
+    _poolTitaniaRuggedRumbler,
     _poolTitaniasCommand,
     _poolTithingBlade,
     _poolTobiasAndrion,

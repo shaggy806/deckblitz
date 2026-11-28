@@ -147,6 +147,7 @@ import _poolCommandOfUnsummoning from "../pool/command-of-unsummoning.js";
 import _poolCommanderSpock from "../pool/commander-spock.js";
 import _poolCommandingPresence from "../pool/commanding-presence.js";
 import _poolCommonBlackRemoval from "../pool/common-black-removal.js";
+import _poolCommonCause from "../pool/common-cause.js";
 import _poolCompassGnome from "../pool/compass-gnome.js";
 import _poolCompulsiveResearch from "../pool/compulsive-research.js";
 import _poolConcentrate from "../pool/concentrate.js";
@@ -513,6 +514,7 @@ import _poolLoyalInventor from "../pool/loyal-inventor.js";
 import _poolLunarFrenzy from "../pool/lunar-frenzy.js";
 import _poolLurkingGreenDragon from "../pool/lurking-green-dragon.js";
 import _poolLyevDecree from "../pool/lyev-decree.js";
+import _poolMadDog from "../pool/mad-dog.js";
 import _poolMadblindMountain from "../pool/madblind-mountain.js";
 import _poolMaelstromArtisan from "../pool/maelstrom-artisan.js";
 import _poolMageIlVec from "../pool/mage-il-vec.js";
@@ -1163,6 +1165,7 @@ const shard: CardShard = {
     _poolCommanderSpock,
     _poolCommandingPresence,
     _poolCommonBlackRemoval,
+    _poolCommonCause,
     _poolCompassGnome,
     _poolCompulsiveResearch,
     _poolConcentrate,
@@ -1529,6 +1532,7 @@ const shard: CardShard = {
     _poolLunarFrenzy,
     _poolLurkingGreenDragon,
     _poolLyevDecree,
+    _poolMadDog,
     _poolMadblindMountain,
     _poolMaelstromArtisan,
     _poolMageIlVec,

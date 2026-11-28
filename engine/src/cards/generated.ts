@@ -168,6 +168,7 @@ import _poolAchillesDavenport from "./pool/achilles-davenport.js";
 import _poolAcidRain from "./pool/acid-rain.js";
 import _poolAcidSpewerDragon from "./pool/acid-spewer-dragon.js";
 import _poolAcidWebSpider from "./pool/acid-web-spider.js";
+import _poolAcidicDagger from "./pool/acidic-dagger.js";
 import _poolAcidicSlime from "./pool/acidic-slime.js";
 import _poolAcidicSliver from "./pool/acidic-sliver.js";
 import _poolAcidicSoil from "./pool/acidic-soil.js";
@@ -5317,6 +5318,7 @@ import _poolCommit from "./pool/commit.js";
 import _poolCommodoreGuff from "./pool/commodore-guff.js";
 import _poolCommonBlackRemoval from "./pool/common-black-removal.js";
 import _poolCommonBond from "./pool/common-bond.js";
+import _poolCommonCause from "./pool/common-cause.js";
 import _poolCommonCrook from "./pool/common-crook.js";
 import _poolCommonGoal from "./pool/common-goal.js";
 import _poolCommunalBrewing from "./pool/communal-brewing.js";
@@ -8918,6 +8920,7 @@ import _poolErebosSIntervention from "./pool/erebos-s-intervention.js";
 import _poolErebossEmissary from "./pool/ereboss-emissary.js";
 import _poolErebossTitan from "./pool/ereboss-titan.js";
 import _poolErestorOfTheCouncil from "./pool/erestor-of-the-council.js";
+import _poolErgRaiders from "./pool/erg-raiders.js";
 import _poolErhnamDjinn from "./pool/erhnam-djinn.js";
 import _poolEricaOrtegasPluckyPilot from "./pool/erica-ortegas-plucky-pilot.js";
 import _poolErietteOfTheCharmedApple from "./pool/eriette-of-the-charmed-apple.js";
@@ -17077,6 +17080,7 @@ import _poolMachinesmithAutomaton from "./pool/machinesmith-automaton.js";
 import _poolMachinistsArsenal from "./pool/machinists-arsenal.js";
 import _poolMacoStrikeTeam from "./pool/maco-strike-team.js";
 import _poolMadAuntie from "./pool/mad-auntie.js";
+import _poolMadDog from "./pool/mad-dog.js";
 import _poolMadProphet from "./pool/mad-prophet.js";
 import _poolMadRatter from "./pool/mad-ratter.js";
 import _poolMadameHydraReanimated from "./pool/madame-hydra-reanimated.js";
@@ -19674,6 +19678,7 @@ import _poolNukaColaVendingMachine from "./pool/nuka-cola-vending-machine.js";
 import _poolNukaNukeLauncher from "./pool/nuka-nuke-launcher.js";
 import _poolNullBrooch from "./pool/null-brooch.js";
 import _poolNullCaller from "./pool/null-caller.js";
+import _poolNullChamber from "./pool/null-chamber.js";
 import _poolNullChampion from "./pool/null-champion.js";
 import _poolNullElementalBlast from "./pool/null-elemental-blast.js";
 import _poolNullGroupBiologicalAssets from "./pool/null-group-biological-assets.js";
@@ -21441,6 +21446,7 @@ import _poolPredictivePreparations from "./pool/predictive-preparations.js";
 import _poolPreeminentCaptain from "./pool/preeminent-captain.js";
 import _poolPreemptiveStrike from "./pool/preemptive-strike.js";
 import _poolPreeningChampion from "./pool/preening-champion.js";
+import _poolPreferredSelection from "./pool/preferred-selection.js";
 import _poolPrehistoricPet from "./pool/prehistoric-pet.js";
 import _poolPrehistoricTurtlesaurus from "./pool/prehistoric-turtlesaurus.js";
 import _poolPreordain from "./pool/preordain.js";
@@ -29936,6 +29942,7 @@ import _poolTitaniaGaeaIncarnate from "./pool/titania-gaea-incarnate.js";
 import _poolTitaniaNaturesForce from "./pool/titania-natures-force.js";
 import _poolTitaniaProtectorOfArgoth from "./pool/titania-protector-of-argoth.js";
 import _poolTitaniaProudPummeler from "./pool/titania-proud-pummeler.js";
+import _poolTitaniaRuggedRumbler from "./pool/titania-rugged-rumbler.js";
 import _poolTitaniaSSong from "./pool/titania-s-song.js";
 import _poolTitaniaVoiceOfGaea from "./pool/titania-voice-of-gaea.js";
 import _poolTitaniasBoon from "./pool/titanias-boon.js";
@@ -31171,6 +31178,7 @@ import _poolUrzasFilter from "./pool/urzas-filter.js";
 import _poolUrzasGuilt from "./pool/urzas-guilt.js";
 import _poolUrzasIncubator from "./pool/urzas-incubator.js";
 import _poolUrzasMine from "./pool/urzas-mine.js";
+import _poolUrzasMiter from "./pool/urzas-miter.js";
 import _poolUrzasPowerPlant from "./pool/urzas-power-plant.js";
 import _poolUrzasRage from "./pool/urzas-rage.js";
 import _poolUrzasRebuff from "./pool/urzas-rebuff.js";
@@ -34625,6 +34633,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolAcidRain,
   _poolAcidSpewerDragon,
   _poolAcidWebSpider,
+  _poolAcidicDagger,
   _poolAcidicSlime,
   _poolAcidicSliver,
   _poolAcidicSoil,
@@ -39774,6 +39783,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCommodoreGuff,
   _poolCommonBlackRemoval,
   _poolCommonBond,
+  _poolCommonCause,
   _poolCommonCrook,
   _poolCommonGoal,
   _poolCommunalBrewing,
@@ -43375,6 +43385,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolErebossEmissary,
   _poolErebossTitan,
   _poolErestorOfTheCouncil,
+  _poolErgRaiders,
   _poolErhnamDjinn,
   _poolEricaOrtegasPluckyPilot,
   _poolErietteOfTheCharmedApple,
@@ -51534,6 +51545,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolMachinistsArsenal,
   _poolMacoStrikeTeam,
   _poolMadAuntie,
+  _poolMadDog,
   _poolMadProphet,
   _poolMadRatter,
   _poolMadameHydraReanimated,
@@ -54131,6 +54143,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolNukaNukeLauncher,
   _poolNullBrooch,
   _poolNullCaller,
+  _poolNullChamber,
   _poolNullChampion,
   _poolNullElementalBlast,
   _poolNullGroupBiologicalAssets,
@@ -55898,6 +55911,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolPreeminentCaptain,
   _poolPreemptiveStrike,
   _poolPreeningChampion,
+  _poolPreferredSelection,
   _poolPrehistoricPet,
   _poolPrehistoricTurtlesaurus,
   _poolPreordain,
@@ -64393,6 +64407,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolTitaniaNaturesForce,
   _poolTitaniaProtectorOfArgoth,
   _poolTitaniaProudPummeler,
+  _poolTitaniaRuggedRumbler,
   _poolTitaniaSSong,
   _poolTitaniaVoiceOfGaea,
   _poolTitaniasBoon,
@@ -65628,6 +65643,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolUrzasGuilt,
   _poolUrzasIncubator,
   _poolUrzasMine,
+  _poolUrzasMiter,
   _poolUrzasPowerPlant,
   _poolUrzasRage,
   _poolUrzasRebuff,
@@ -69095,6 +69111,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/acid-rain": _poolAcidRain,
   "pool/acid-spewer-dragon": _poolAcidSpewerDragon,
   "pool/acid-web-spider": _poolAcidWebSpider,
+  "pool/acidic-dagger": _poolAcidicDagger,
   "pool/acidic-slime": _poolAcidicSlime,
   "pool/acidic-sliver": _poolAcidicSliver,
   "pool/acidic-soil": _poolAcidicSoil,
@@ -74244,6 +74261,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/commodore-guff": _poolCommodoreGuff,
   "pool/common-black-removal": _poolCommonBlackRemoval,
   "pool/common-bond": _poolCommonBond,
+  "pool/common-cause": _poolCommonCause,
   "pool/common-crook": _poolCommonCrook,
   "pool/common-goal": _poolCommonGoal,
   "pool/communal-brewing": _poolCommunalBrewing,
@@ -77845,6 +77863,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/ereboss-emissary": _poolErebossEmissary,
   "pool/ereboss-titan": _poolErebossTitan,
   "pool/erestor-of-the-council": _poolErestorOfTheCouncil,
+  "pool/erg-raiders": _poolErgRaiders,
   "pool/erhnam-djinn": _poolErhnamDjinn,
   "pool/erica-ortegas-plucky-pilot": _poolEricaOrtegasPluckyPilot,
   "pool/eriette-of-the-charmed-apple": _poolErietteOfTheCharmedApple,
@@ -86004,6 +86023,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/machinists-arsenal": _poolMachinistsArsenal,
   "pool/maco-strike-team": _poolMacoStrikeTeam,
   "pool/mad-auntie": _poolMadAuntie,
+  "pool/mad-dog": _poolMadDog,
   "pool/mad-prophet": _poolMadProphet,
   "pool/mad-ratter": _poolMadRatter,
   "pool/madame-hydra-reanimated": _poolMadameHydraReanimated,
@@ -88601,6 +88621,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/nuka-nuke-launcher": _poolNukaNukeLauncher,
   "pool/null-brooch": _poolNullBrooch,
   "pool/null-caller": _poolNullCaller,
+  "pool/null-chamber": _poolNullChamber,
   "pool/null-champion": _poolNullChampion,
   "pool/null-elemental-blast": _poolNullElementalBlast,
   "pool/null-group-biological-assets": _poolNullGroupBiologicalAssets,
@@ -90368,6 +90389,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/preeminent-captain": _poolPreeminentCaptain,
   "pool/preemptive-strike": _poolPreemptiveStrike,
   "pool/preening-champion": _poolPreeningChampion,
+  "pool/preferred-selection": _poolPreferredSelection,
   "pool/prehistoric-pet": _poolPrehistoricPet,
   "pool/prehistoric-turtlesaurus": _poolPrehistoricTurtlesaurus,
   "pool/preordain": _poolPreordain,
@@ -98863,6 +98885,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/titania-natures-force": _poolTitaniaNaturesForce,
   "pool/titania-protector-of-argoth": _poolTitaniaProtectorOfArgoth,
   "pool/titania-proud-pummeler": _poolTitaniaProudPummeler,
+  "pool/titania-rugged-rumbler": _poolTitaniaRuggedRumbler,
   "pool/titania-s-song": _poolTitaniaSSong,
   "pool/titania-voice-of-gaea": _poolTitaniaVoiceOfGaea,
   "pool/titanias-boon": _poolTitaniasBoon,
@@ -100098,6 +100121,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/urzas-guilt": _poolUrzasGuilt,
   "pool/urzas-incubator": _poolUrzasIncubator,
   "pool/urzas-mine": _poolUrzasMine,
+  "pool/urzas-miter": _poolUrzasMiter,
   "pool/urzas-power-plant": _poolUrzasPowerPlant,
   "pool/urzas-rage": _poolUrzasRage,
   "pool/urzas-rebuff": _poolUrzasRebuff,
