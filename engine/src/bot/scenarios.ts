@@ -2245,6 +2245,38 @@ const SCENARIOS: readonly BotScenario[] = [
     }),
   ),
   asked({
+    name: "holds Copy Enchantment with no enchantment to copy",
+    kind: "training",
+    rule: "A clone with nothing to copy enters as a blank: three mana for nothing, and the card is better kept for when there's something to copy.",
+    position(registry) {
+      // Reported from a live game (2026-11-28, XJUJR seed 3144662200): round
+      // 4, alice (Nick Fury, Agent of S.H.I.E.L.D.) cast Copy Enchantment with
+      // no enchantment on the battlefield. The features count any noncreature
+      // permanent as `otherPermanents` (2) + `permanentManaValue` (0.5 a mana
+      // value) — kept above `hand` so a deployed card never scores below the
+      // card in hand — so a Copy Enchantment that copied nothing is 3.5
+      // points on the battlefield against 2 in hand, and casting it wins.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 13;
+      for (const land of ["Savannah", "Volcanic Island", "Taiga"]) onBoard(game, land, A);
+      for (const card of ["Birds of Paradise", "Lavinia, Azorius Renegade", "Voice of Victory"]) onBoard(game, card, A);
+      for (const card of ["Copy Enchantment", "Final Fortune", "Ad Nauseam"]) game.debugSpawn(card, A, "hand");
+      for (const player of [B, C, D]) lands(game, "Mountain", player, 4);
+      onBoard(game, "Skullclamp", D);
+      onBoard(game, "Marvin, Murderous Mimic", D);
+      holding(game, [B, C, D], 3);
+      const copy = game.state.zones.perPlayer[A].hand.find((id) => game.state.objects[id]?.cardName === "Copy Enchantment");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === copy),
+          detail: `with no enchantment on the battlefield, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "casts a tutor in its own main phase",
     rule: "A tutor trades itself for the best card in the library: cast it when the mana is there.",
     position(registry) {

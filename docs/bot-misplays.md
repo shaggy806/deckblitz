@@ -4,6 +4,43 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-11-28 — Nick Fury's deck: a blank Copy Enchantment, and Final Fortune into a certain loss
+
+Status: open. Kept game `games/2026-11-28/XJUJR-1-3144662200.json.gz` (every seat a bot; alice
+Nick Fury, Agent of S.H.I.E.L.D., against Kenrith, Sharuum, Krenko). Both positions are local
+captures (`captures/2026-11-28-XJUJR-t13-alice.json`, `-t24-alice.json`, `expect: not-this`),
+and today's v2 makes both choices again.
+
+**1. Copy Enchantment cast with no enchantment to copy** (turn 13, round 4). Scenario
+`holds Copy Enchantment with no enchantment to copy` (training): reads wrong. It entered as a
+three-mana enchantment that does nothing. **Why:** `features.ts` counts every nontoken,
+noncreature, nonland permanent as `otherPermanents` (weight 2) + `permanentManaValue` (0.5 a mana
+value). Those weights are kept above `hand` (2) on purpose, so a deployed card never scores below
+the card in hand (the Sol Ring trap, `evaluate.ts`). The rollout sees the Copy Enchantment as it
+entered, as itself, so the blank scores 3.5 against 2 in hand. **Likely fix:** a permanent whose
+rules text (`rulesTextName`) has no ability left but its `copyOnEnter` counts as nothing, not as
+`otherPermanents` or its mana value: Copy Enchantment, Copy Artifact, a noncreature clone that
+found nothing. Risk: small, since only an uncopied clone has no abilities at all. A copy that did
+copy reads through the copied card.
+
+**2. Final Fortune with no way to win in the extra turn** (turn 24, round 7). Alice was at 37
+life against 35 and 35, with Kenrith's untapped Dragons (Lathliss, Goldspan, Ancient Brass,
+Roaming Throne, Dragon tokens) past her life total. She cast it, attacked Sharuum for 9, and lost
+at the extra turn's end step. **Why:** replayed today, v2 scores **Cast Final Fortune −102.53
+and Pass −102.53**: it reads itself as dead to Kenrith's swing back either way (`ESCAPES`, the
+lose-game −100 of `effect-worth.ts` and the evaluation's elimination), so a certain loss ties a
+likely one and the tie goes to the cast. Underneath that, `effect-worth.ts` prices any
+`take-extra-turn` as three cards and never reads its `thatTurn` rider (`atEndStep: lose-game`).
+The search passes out this turn only, so the extra turn's end step lies past everything it
+looks at. At four players Kenrith needn't swing at alice (he had just killed Krenko), so passing
+kept a chance that Final Fortune threw away. No hand-built scenario yet: a board of nine Shivan
+Dragons against alice at 36 reads right, so the live board carries something it lacks (the kept
+game's capture stands in). **Likely fix:** read an extra turn's `thatTurn` lose-game as the game
+lost unless that turn wins. Play the extra turn out, as `dig-win.ts` plays a dig's card, and take
+it only when the win comes first. Never let "dead to one opponent's swing back" score as low as
+a certain loss. Risk: a Final Fortune that does win (lethal across two turns) has to be seen, so
+it needs the playout, not a flat −100.
+
 ## 2026-11-27 — A friend's notes on the Slicer bot: ten habits, checked against 53 kept games
 
 Status: all nine fixed 2026-11-28, each with gate scenarios or tests (thirteen scenarios and five
