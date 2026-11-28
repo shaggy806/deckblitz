@@ -1548,6 +1548,12 @@ export interface CardFilter {
    * this turn" (Mad Dog, Erg Raiders): it entered or changed control since
    * the turn began. */
   readonly controlledSinceTurnBegan?: boolean;
+  /** It left the battlefield by being sacrificed (rule 701.21a), read as it
+   * last existed there (`LastKnownInfo.sacrificed`) — Urza's Miter's
+   * "whenever an artifact you control is put into a graveyard from the
+   * battlefield, if it wasn't sacrificed" is `false`. A permanent still on
+   * the battlefield hasn't been. */
+  readonly wasSacrificed?: boolean;
   /** It was on the battlefield untapped as this turn began, before its
    * untap step, and is the same object still (rule 400.7) — Rasputin
    * Dreamweaver's "if Rasputin started the turn untapped" (`TurnBegan.tapped`;
@@ -3838,6 +3844,10 @@ export function matchesFilter(
         ? live.zone === "battlefield" && (live.controlSinceSeq ?? 0) < (state.turn.beganAtSeq ?? 0)
         : lki!.offBattlefield !== true && (lki!.controlSinceSeq ?? 0) < (state.turn.beganAtSeq ?? 0);
     if (held !== filter.controlledSinceTurnBegan) return false;
+  }
+  if (filter.wasSacrificed !== undefined) {
+    const sacrificed = live === undefined && lki!.sacrificed === true;
+    if (sacrificed !== filter.wasSacrificed) return false;
   }
   if (filter.startedTurnUntapped !== undefined) {
     const began = asTurnBegan(state);

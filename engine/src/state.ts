@@ -2551,6 +2551,9 @@ export interface LastKnownInfo {
    * control, for `CardFilter.controlledSinceTurnBegan` read as it last existed
    * (Erg Raiders' "unless it came under your control this turn", rule 608.2h). */
   readonly controlSinceSeq?: number;
+  /** It left the battlefield by being sacrificed (rule 701.21a) — the
+   * `wasSacrificed` filter clause (Urza's Miter's "if it wasn't sacrificed"). */
+  readonly sacrificed?: true;
   readonly attackedOnTurn?: number;
   /** `GameObject.attackedPlayersThisTurn`, `.lastAttack` and `.attackedOnTurns`
    * as it left — the `attackedYouThisTurn`, `attackedThisCombat` and

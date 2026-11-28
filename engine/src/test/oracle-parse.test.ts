@@ -18134,6 +18134,19 @@ describe("facts fixed as a spell is cast (rule 601.2i), and what a kick brings a
     expect(raiders.triggered[0].condition).toEqual({ kind: "source", filter: { attackedThisTurn: false } });
   });
 
+  it("'if it wasn't sacrificed,' on what left is the trigger's filter (Urza's Miter)", () => {
+    const miter = read(
+      "Artifact",
+      "Whenever an artifact you control is put into a graveyard from the battlefield, if it wasn't sacrificed, you may pay {3}. If you do, draw a card.",
+    );
+    expect(miter.triggered[0].trigger).toEqual({
+      on: "dies",
+      who: "you-control",
+      filter: { type: "artifact", wasSacrificed: false },
+    });
+    expect(miter.triggered[0].condition).toBeUndefined();
+  });
+
   it("'If this creature was kicked, it enters with two +1/+1 counters and a trample counter on it and with haste.'", () => {
     const face = read(
       "Creature — Eldrazi",

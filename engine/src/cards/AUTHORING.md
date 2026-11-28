@@ -8143,6 +8143,9 @@ clause (section 9):
 - "Came under your control this turn" (Mad Dog, Erg Raiders) is the filter
   clause `controlledSinceTurnBegan: false` — it entered or changed control
   since the turn began; read as it last existed once it has left.
+- "If it wasn't sacrificed" about a permanent that left (Urza's Miter) is the
+  filter clause `wasSacrificed: false` in the leaving trigger's `filter`
+  (`LastKnownInfo.sacrificed`, set as any sacrifice moves it).
 - `{ kind: "attacked-this-step" }` — Portal's "Cast this spell only during
   the declare attackers step and only if you've been attacked this step"
   (`castOnlyIf`; Just Fate, Harsh Justice): a declare attackers step in which

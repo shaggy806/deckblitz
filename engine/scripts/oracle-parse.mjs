@@ -22904,6 +22904,10 @@ function parseFaceAsWritten(face, ctx = {}) {
           // self half of "this or another" too).
           if (departedOf(triggers) === "source") base.condition = { kind: "self-counters", compare: { op: "gte", n: 1 } };
           else triggers = triggers.map((t) => ({ ...t, filter: { ...t.filter, counters: { compare: { op: "gte", n: 1 } } } }));
+        } else if (clause.toLowerCase() === "if it wasn't sacrificed," && departedOf(triggers) === "trigger-object") {
+          // Urza's Miter: how what left left, read as it last existed
+          // (`wasSacrificed`), so the trigger's filter.
+          triggers = triggers.map((t) => ({ ...t, filter: { ...t.filter, wasSacrificed: false } }));
         } else if (
           clause.toLowerCase() === "if that creature was dealt excess damage this turn," &&
           triggers.every((t) => t.on === "deals-damage" && t.to === "creature")

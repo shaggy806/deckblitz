@@ -12874,7 +12874,7 @@ export class Game {
         continue;
       }
       const player = object.controller;
-      this.moveObject(id, "graveyard");
+      this.moveSacrificed(id);
       this.emit({ type: "permanent-sacrificed", object: id, player });
     }
   }
@@ -15806,7 +15806,7 @@ export class Game {
     this.withLeaveBatch(() => {
       this.snapshotLeaving(sacrificed);
       for (const id of sacrificed) {
-        this.moveObject(id, "graveyard");
+        this.moveSacrificed(id);
         this.emit({ type: "permanent-sacrificed", object: id, player });
       }
     });
@@ -19324,7 +19324,7 @@ export class Game {
         const one = this.splitOneFromStack(id);
         if (!this.canBeSacrificed(one)) continue;
         const sacrificer = this.state.objects[one].controller;
-        this.moveObject(one, "graveyard");
+        this.moveSacrificed(one);
         this.emit({ type: "permanent-sacrificed", object: one, player: sacrificer });
         gone += 1;
       }
@@ -26120,6 +26120,22 @@ export class Game {
       this.craftActivator = before;
     }
   }
+  /** The permanent being sacrificed (rule 701.21a) while it's moved to the
+   * graveyard; unset otherwise. Stamped on its last-known information as
+   * `sacrificed`, before its leaving is announced, so a trigger on that can
+   * already tell (Urza's Miter's "if it wasn't sacrificed"). */
+  private sacrificing: ObjectId | undefined = undefined;
+  /** Move `id`, being sacrificed, to its owner's graveyard: `moveObject`
+   * with `sacrificing` set. The caller announces `permanent-sacrificed`. */
+  private moveSacrificed(id: ObjectId): boolean {
+    const before = this.sacrificing;
+    this.sacrificing = id;
+    try {
+      return this.moveObject(id, "graveyard");
+    } finally {
+      this.sacrificing = before;
+    }
+  }
   /** The `modes` of the `activate-ability` being dispatched — a modal
    * activated ability's, chosen as it's activated (rules 602.2b, 700.2b);
    * unset otherwise, and while `legalActions` asks whether it could be. */
@@ -27354,7 +27370,7 @@ export class Game {
           exiledCard.exiledWith = { source: object.id, zoneChangeCount: (object.zoneChangeCount ?? 0) + 1 };
         }
       } else {
-        this.moveObject(victim, "graveyard");
+        this.moveSacrificed(victim);
         this.emit({ type: "permanent-sacrificed", object: victim, player: sacrificer });
       }
       // What the spell's "the sacrificed creature" reads (rule 608.2h): as
@@ -27951,7 +27967,7 @@ export class Game {
       const stackSize = this.state.objects[victim].stackCount ?? 1;
       const id = this.splitOneFromStack(victim);
       const sacrificer = this.state.objects[id].controller;
-      this.moveObject(id, "graveyard");
+      this.moveSacrificed(id);
       this.emit({ type: "permanent-sacrificed", object: id, player: sacrificer });
       this.dropCastTriggersOf(victim, stackSize, ask.spell);
       const text = `Casualty ${amount} — copy ${nameOf(spell)}. You may choose new targets for the copy.`;
@@ -31376,7 +31392,7 @@ export class Game {
         // "Exile a creature you control": no sacrifice (rule 701.21a).
         this.moveObject(victim, "exile");
       } else {
-        this.moveObject(victim, "graveyard");
+        this.moveSacrificed(victim);
         this.emit({ type: "permanent-sacrificed", object: victim, player });
       }
       // "The sacrificed creature", as it last existed (Dina, Soul Steeper).
@@ -34631,7 +34647,7 @@ export class Game {
       this.putCostCounters(sourceId, step.counterCost.kind, step.counterCost.count, player);
     }
     if (step.sacrifice) {
-      this.moveObject(sourceId, "graveyard");
+      this.moveSacrificed(sourceId);
       // `player`, read before the move: its controller sacrificed it (701.21a).
       this.emit({ type: "permanent-sacrificed", object: sourceId, player });
     } else if (step.untapped === undefined) {
@@ -46334,7 +46350,7 @@ export class Game {
           this.state.pendingSacrificeVictims.push({ player: sacrificer, object: id });
           return;
         }
-        this.moveObject(id, "graveyard");
+        this.moveSacrificed(id);
         this.emit({ type: "permanent-sacrificed", object: id, player: sacrificer });
       },
       returnToHand: (target, from, now) => {
@@ -46938,7 +46954,7 @@ export class Game {
           this.snapshotLeaving(victims);
           for (const id of victims) {
             const sacrificer = this.state.objects[id].controller;
-            this.moveObject(id, "graveyard");
+            this.moveSacrificed(id);
             this.emit({ type: "permanent-sacrificed", object: id, player: sacrificer });
           }
         });
@@ -48517,7 +48533,7 @@ controlledBy,
           this.snapshotLeaving(victims);
           for (const id of victims) {
             const sacrificer = this.state.objects[id].controller;
-            this.moveObject(id, "graveyard");
+            this.moveSacrificed(id);
             this.emit({ type: "permanent-sacrificed", object: id, player: sacrificer });
           }
         });
@@ -62958,7 +62974,7 @@ controlledBy,
           const one = this.splitOneFromStack(picked);
           if (!this.canBeSacrificed(one)) continue;
           const sacrificer = this.state.objects[one].controller;
-          this.moveObject(one, "graveyard");
+          this.moveSacrificed(one);
           this.emit({ type: "permanent-sacrificed", object: one, player: sacrificer });
           devoured += 1;
           // As it last existed (rule 702.82b): a token has ceased to exist by
@@ -64519,7 +64535,7 @@ controlledBy,
     // Sacrificed whether it goes to the graveyard or, by a replacement,
     // elsewhere (rule 701.21a): a move waiting on an optional replacement's
     // answer (Pulmonic Sliver) is sacrificed too, and "if you do" holds.
-    if (!this.moveObject(source, "graveyard") && !this.optionalMoveWaiting(source)) return false;
+    if (!this.moveSacrificed(source) && !this.optionalMoveWaiting(source)) return false;
     this.emit({ type: "permanent-sacrificed", object: source, player: sacrificer });
     return true;
   }
@@ -64620,7 +64636,7 @@ controlledBy,
         this.state.pendingSacrificeVictims = this.state.pendingSacrificeVictims.slice(1);
         const object = this.state.objects[next.object];
         if (object === undefined || object.zone !== "battlefield") continue;
-        this.moveObject(next.object, "graveyard");
+        this.moveSacrificed(next.object);
         // Sacrificed either way (rule 701.21a) — see `sacrificeTarget`.
         this.emit({
           type: "permanent-sacrificed",
@@ -64762,7 +64778,7 @@ controlledBy,
           // hands it back to its owner.
           const sacrificer = this.state.objects[id].controller;
           leftFrom[id] = this.state.objects[id].zoneChangeCount ?? 0;
-          this.moveObject(id, "graveyard");
+          this.moveSacrificed(id);
           this.emit({ type: "permanent-sacrificed", object: id, player: sacrificer });
         }
       });
@@ -74226,7 +74242,15 @@ controlledBy,
               }
               // A move an optional replacement makes wait announces these once
               // it's made.
-              if (!this.moveAnnouncing(id, announce)) continue;
+              const sacrificedBefore = this.sacrificing;
+              if (event.type === "saga-completed") this.sacrificing = id;
+              let moved: boolean;
+              try {
+                moved = this.moveAnnouncing(id, announce);
+              } finally {
+                this.sacrificing = sacrificedBefore;
+              }
+              if (!moved) continue;
               for (const one of announce) this.emit(one);
               changed = true;
             }
@@ -79318,6 +79342,7 @@ controlledBy,
         const pre = this.leaveBatch?.snapshots.get(id);
         const previous = object.lastKnown;
         object.lastKnown = pre?.zoneChangeCount === stint ? pre : this.takeLastKnown(id);
+        if (this.sacrificing === id) object.lastKnown = { ...object.lastKnown, sacrificed: true };
         // The departure before this one, for whatever still refers to it: it
         // came back and left again before a dies trigger of its first
         // departure resolved.
