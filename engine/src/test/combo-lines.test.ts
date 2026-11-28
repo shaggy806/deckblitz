@@ -154,6 +154,42 @@ describe("combo lines", () => {
     expect(answer.type === "discard" && answer.cards.includes(pestermite)).toBe(false);
   });
 
+  it("names the missing piece for Demonic Consultation", () => {
+    const game = table();
+    game.state.turn.number += 16;
+    for (let i = 0; i < 4; i += 1) on(game, "Swamp");
+    on(game, "Kiki-Jiki, Mirror Breaker");
+    // A library deep enough that the dig is safe for one copy.
+    game.debugSpawn("Pestermite", A, "library");
+    game.debugSpawn("Craw Wurm", A, "library");
+    for (let i = 0; i < 60; i += 1) game.debugSpawn("Wastes", A, "library");
+    const dig = on(game, "Demonic Consultation", "hand");
+    game.dispatch({ type: "cast-spell", player: A, card: dig });
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-card-name" || s.zones.shared.stack.length === 0);
+    expect(game.state.awaiting?.kind).toBe("choose-card-name");
+    const answer = withTable().act(game.controllerView(A));
+    expect(answer.type === "choose-card-name" ? answer.name : answer.type).toBe("Pestermite");
+  });
+
+  it("keeps a piece of a combo in reach when made to sacrifice a creature", () => {
+    const game = table();
+    on(game, "Kiki-Jiki, Mirror Breaker");
+    const pestermite = on(game, "Pestermite");
+    on(game, "Craw Wurm");
+    for (let i = 0; i < 2; i += 1) game.debugSpawn("Swamp", B, "battlefield", { summoningSick: false });
+    const edict = game.debugSpawn("Diabolic Edict", B, "hand");
+    // Bob's Edict at Alice, on Alice's turn: Bob holds priority once she passes.
+    game.dispatch({ type: "pass-priority", player: A });
+    game.dispatch({ type: "cast-spell", player: B, card: edict, targets: [{ kind: "player", player: A }] });
+    game.advanceUntil((s) => (s.awaiting?.kind === "sacrifice" && s.awaiting.player === A) || s.zones.shared.stack.length === 0);
+    expect(game.state.awaiting?.kind).toBe("sacrifice");
+    const answer = withTable().act(game.controllerView(A));
+    expect(answer.type).toBe("sacrifice");
+    const chosen = answer.type === "sacrifice" ? answer.permanents : [];
+    expect(chosen).not.toContain(pestermite);
+    expect(chosen.map((id) => game.state.objects[id]?.cardName)).not.toContain("Kiki-Jiki, Mirror Breaker");
+  });
+
   it("aims its removal at an opponent's assembled combo before a bigger creature", () => {
     const game = table();
     game.state.turn.number += 16;

@@ -116,7 +116,7 @@ import {
   withRolloutDeadline,
 } from "./simulate.js";
 import type { Horizon, RolloutPolicy } from "./simulate.js";
-import { digOf, namedDigIn, nameToDigFor, offeredByDig } from "./dig.js";
+import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDig } from "./dig.js";
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
 import {
   COMBO_SEARCH_LIMITS,
@@ -2060,22 +2060,33 @@ export class EvalBotController extends HeuristicBotController {
   }
 
   /**
-   * A discard of ours that would throw away a piece of a decisive combo
-   * ready or one short (`piecesInReach`): the piece is swapped for a card in
-   * hand that isn't one, where the hand has such a card. The evaluation
-   * prices a card in hand by its cost and can't see what it completes.
+   * A discard or a sacrifice of ours that would give up a piece of a
+   * decisive combo ready or one short (`piecesInReach`): the piece is
+   * swapped for a card that isn't one, from the rest of the hand or what the
+   * sacrifice may take, where there is such a card. The evaluation prices a
+   * card by its cost and can't see what it completes.
    */
   private keepPieces(view: ControllerView, action: Action): Action {
-    if (!this.comboLines || action.type !== "discard" || action.player !== this.playerId) return action;
+    if (!this.comboLines || action.player !== this.playerId) return action;
+    if (action.type !== "discard" && action.type !== "sacrifice") return action;
     const state = view.state;
     const pieces = piecesInReach(state, this.playerId, this.combosOfDeck(state));
     if (pieces.size === 0) return action;
     const isPiece = (id: ObjectId): boolean => pieces.has(state.objects[id]?.cardName ?? "");
-    if (!action.cards.some(isPiece)) return action;
-    const hand = state.zones.perPlayer[this.playerId]?.hand ?? [];
-    const spare = hand.filter((id) => !action.cards.includes(id) && !isPiece(id));
-    const cards = action.cards.map((id) => (isPiece(id) && spare.length > 0 ? spare.shift()! : id));
-    return { ...action, cards };
+    const chosen = action.type === "discard" ? action.cards : action.permanents;
+    if (!chosen.some(isPiece)) return action;
+    // What could go instead: the rest of the hand for a discard, the rest of
+    // what the sacrifice may take (an edict, an exploit) for a sacrifice.
+    const awaiting = state.awaiting;
+    const pool =
+      action.type === "discard"
+        ? (state.zones.perPlayer[this.playerId]?.hand ?? [])
+        : awaiting?.kind === "sacrifice"
+          ? awaiting.eligible
+          : [];
+    const spare = pool.filter((id) => !chosen.includes(id) && !isPiece(id));
+    const swapped = chosen.map((id) => (isPiece(id) && spare.length > 0 ? spare.shift()! : id));
+    return action.type === "discard" ? { ...action, cards: swapped } : { ...action, permanents: swapped };
   }
 
   /** The opponents' assembled decisive combos, last read (`assembledThreats`):
@@ -5769,7 +5780,16 @@ export class EvalBotController extends HeuristicBotController {
       (name) => ({ type: "choose-card-name", player: me, name }),
       usual,
     );
-    return winner !== null && isNameableAs(this.cards, winner, awaiting.filter) ? winner : usual;
+    if (winner !== null && isNameableAs(this.cards, winner, awaiting.filter)) return winner;
+    // The one piece a decisive combo of our deck waits on (`oneShort`), where
+    // the dig is as safe for it as for the tutor's own pick (`RISK_MAX`).
+    if (this.comboLines) {
+      const safe = new Set(namesWithinRisk(view.state, me, dig, RISK_MAX).map((named) => named.name));
+      for (const { missing } of oneShort(view.state, me, this.combosOfDeck(view.state))) {
+        if (safe.has(missing) && isNameableAs(this.cards, missing, awaiting.filter)) return missing;
+      }
+    }
+    return usual;
   }
 
   /**
