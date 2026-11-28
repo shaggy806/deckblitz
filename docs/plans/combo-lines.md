@@ -159,13 +159,20 @@ combos.
 **The probe now** (the 66 with their prerequisites): 34 wins, none lost against the first step,
 no draws, the slowest board 19 s.
 
+**Third step (2026-11-28):** a dig that names a card (Demonic Consultation) names the piece a
+decisive combo waits on, where the dig is as safe for it as for the tutor's own pick
+(`dig.ts`'s `RISK_MAX`). The discard guard also covers a forced sacrifice (an edict, an
+exploit): a piece is swapped for anything else the sacrifice may take. The probe: still 34 wins.
+
 ## What's next
 
-- **Pieces in the evaluation.** Today only a discard keeps a piece; a sacrifice, a trade in
-  combat or a counterspell's target don't know it. A piece's worth while its partners are in
-  reach would belong in the evaluation, through a generalised deck bias `cardWorth`.
-- **The opponents' combos with a piece still in hand**, and their tutors, which can't be seen.
-- **Digs that name a card** (Demonic Consultation, `dig.ts`) naming the missing piece.
+- **Pieces in combat and on the stack.** A discard and a forced sacrifice keep a piece now; an
+  attack, a block or a counterspell's target don't know it. A piece's worth in the evaluation
+  would cover them all, but would mean handing the bot's deck combos to every `evaluateState`
+  call (the shared evaluation is the same function for every seat).
+- **The opponents' combos one piece short.** The last piece is usually in a hand we can't see,
+  and with 27,000 decisive combos, many built on staples, firing removal on a guess would spend
+  it badly more often than not. Left until there's a better signal (a tutor whose card is shown).
 - **A rule-732.2a shortcut** ("repeat this N times"): a new player decision, for the user to
   approve first. The line above plays each repeat as real actions, which is fine for a bot (a
   few hundred actions) but slow to watch, and a human player has no button for it.
