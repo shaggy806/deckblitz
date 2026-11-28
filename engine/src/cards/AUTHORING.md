@@ -792,7 +792,9 @@ Venerated Teacher's "each creature you control with level up"). `hasKeyword: "em
 activated abilities `embalmAbility` / `eternalizeAbility` build (`keywordAbility`), a one-shot granted embalm too —
 Vizier of the Anointed's "a creature card with eternalize or embalm" is `anyOf` of the two. `keywordVariant: "hexproof" | "protection"` is the keyword in
 any variant, printed or granted — hexproof or a "hexproof from [quality]" (702.11d), any "protection from"
-(702.16a) — where `keyword: "hexproof"` is the plain ability alone. `hasActivatedAbility: { mana?: boolean, tapCost?: boolean }` is a non-mana
+(702.16a) — where `keyword: "hexproof"` is the plain ability alone. `protectionFromColor: "R"` is protection from that
+color (from all colors is from each, 702.16h; from everything names none), read on the battlefield outside the fold:
+Escaped Shapeshifter's "protection from any color" is a static per color, each `opponent-controls` such a creature. `hasActivatedAbility: { mana?: boolean, tapCost?: boolean }` is a non-mana
 activated ability (605.1a); `tapCost: true` one with {T} in its cost (Magewright's Stone; a basic
 land type's intrinsic mana ability counts, "tap an untapped creature you control" doesn't); cycling counts wherever the card is; `atLeast: n` is that many, each instance its own — Tazri, Stalwart Survivor's granted "activate only if this creature has another activated ability" is `condition: { kind: "source", filter: { hasActivatedAbility: { atLeast: 2 } } }` (`granted-mana-own-colors-gated.test.ts`). `castFrom` takes `{ not: ZoneType }`. `aboveSourceInGraveyard` reads
 graveyard order (404.2). Condition `{ kind: "object-matches", object: ObjectRef, filter }` is the general

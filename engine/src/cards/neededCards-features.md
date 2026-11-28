@@ -9471,3 +9471,5 @@ effect:add-land-types-all. Proving cards: Start Your Engines, The Thanos-Copter,
 **Can't be blocked while defending player controls something (2026-11-28).** `static:unblockable-while-defender-controls`: `CantBeBlocked.ifDefender` (a `PlayerTest`, combat/eligibility.ts `whyThisCannotBlock`), read of each attacker's own defending player as blocks are declared; a static condition's `defending-player` is the source's, so "each creature you control" needed it. Tanglewalker. `test/unblockable-while-defender-controls.test.ts`.
 
 **Same name as a card in your graveyard (2026-11-28).** `filter:same-name-as-card-in-your-graveyard`: no engine code — `sameNameWith: { graveyard: { ownedBy: "you" } }` in a `search-library` filter. Frostpyre Arcanist. `test/same-name-as-card-in-graveyard.test.ts`.
+
+**Has protection from a color (2026-11-28).** `filter:has-protection-from-color`: `CardFilter.protectionFromColor` (filter.ts, live, outside the fold). Escaped Shapeshifter: a static per ability and color over `opponent-controls`. `test/has-protection-from-color.test.ts`.

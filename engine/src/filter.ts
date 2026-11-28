@@ -1351,6 +1351,13 @@ export interface CardFilter {
    * `"protection"` any "protection from [quality]" (rule 702.16a). Read on
    * the battlefield; a snapshot keeps only its plain keywords. */
   readonly keywordVariant?: "hexproof" | "protection";
+  /** Has protection from this color (rule 702.16a; "from all colors" is one
+   * from each, 702.16h), printed or granted — Escaped Shapeshifter's "as long
+   * as an opponent controls a creature with … protection from any color",
+   * one static per color. Protection from everything (702.16j) is no
+   * protection from a color. Read on the battlefield, outside the layer fold
+   * (inside it, it fails closed); not on a snapshot. */
+  readonly protectionFromColor?: Color;
   /** Has an Aura attached to it, whoever controls the Aura (rule 303.4). */
   readonly enchanted?: boolean;
   /** Is itself attached to a permanent matching this filter — an Aura or
@@ -4524,6 +4531,10 @@ export function matchesFilter(
           (c.protectionFrom.boundFilters.length > 0 || c.protectionFrom.players.size > 0));
     }
     if (!has) return false;
+  }
+  if (filter.protectionFromColor !== undefined) {
+    if (live === undefined || layered !== undefined || live.zone !== "battlefield") return false;
+    if (!computeCharacteristics(state, registry, id).protectionFrom.colors.has(filter.protectionFromColor)) return false;
   }
 
 

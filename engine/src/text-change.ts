@@ -393,6 +393,8 @@ export const COLOR_WORD_KEYS: ReadonlySet<string> = new Set([
   "keepsUnspentMana",
   // Omnath, Locus of All's "that mana becomes black instead".
   "unspentManaBecomes",
+  // "A creature with protection from red" (`CardFilter.protectionFromColor`).
+  "protectionFromColor",
 ]);
 
 /** Fields holding a name or a choice's options, never changed (612.2). */
