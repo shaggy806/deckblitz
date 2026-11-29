@@ -343,9 +343,7 @@ animation follow-ups in `docs/plans/legibility-of-play.md`, "Follow-ups". When a
 delete its detail there and move this line to `COMPLETED.md`.
 
 - **A deep stack has no list view: items past the seventh sit hidden behind each other** (2026-11-28, the user, kept game CHH2A): there is no way to see the stack as a list or select the items at its bottom.
-- **The delayed-trigger area shows the wrong art for Ephemerate** (2026-11-29, the user; kept game CHH2A, round 8): the pending "return it at the next end step" trigger is drawn with art that isn't Ephemerate's.
 - **A click on a hand card with cycling or another hand ability casts it, rather than opening the ways-to-play menu** (2026-11-28, the user): the user expected the menu a card with several casts opens, and was surprised the click just cast it.
-- **The site looks frozen at the end of the site tour while the board example loads** (2026-11-28, the user): nothing shows it's loading.
 - **The end screen's "Blitz again" should deal three new bots, beside a Rematch against the same ones** (2026-11-28, the user): "Blitz again" should shuffle up against three different bots, and a separate rematch button should replay the same bots; the two must read clearly apart.
 - **Exile and mill animations go wrong when the library's top card is known** (2026-11-28, the user): fix them for a top card that's revealed or otherwise known.
 - **No way to see time counters on exiled cards** (2026-11-28, the user): a suspended card's time counters (or any counters on a card in exile) aren't shown anywhere a player can read them.
@@ -378,7 +376,6 @@ delete its detail there and move this line to `COMPLETED.md`.
 - **Save a game and load it later** (the user, 2026-11-18: "We will eventually want the ability to let players save and load gamestates so they can play one game across multiple sessions"): not started. `docs/plans/replicated-rooms.md`, "Saving a game to play on later", has the shape: a save is a state (`stateToJson`) with its seats, not a log, which only replays on the build that made it; loading is a table that starts from a state, which that plan's step 7 builds; and what nothing has yet — a format number on a saved state, a seat that outlives the tab, and a place to keep it (the device and a file, or the server under a code). A solo game's reload (`SavedLocalRoom`, IndexedDB) is already a save in all but name.
 - **The game page's own rendering on a slow laptop** (2026-10-13/14): a 250-400 ms hitch when a frame's board lands on a ~50-permanent board (`Table` remounting, forced layout in `usePlayback`'s `show`); measurements and next steps in `docs/client-gaps.md`.
 - **The lasting effects the effects list doesn't cover yet** (2026-11-25, left by `PlayerView.lastingEffects`): hexproof from a quality (`hexproofFromPlayers`), the turn's spell grants (`spellGrantsThisTurn`) and `powerUpsBarredThisTurn` aren't listed, and hexproof, extra turns and combats and unpreventable damage are worded from the state without their source (it isn't recorded). Each needs a `MadeBy` where it's made, as `playerEffects` and `activeReplacements` have.
-- **Illusionary Terrain's badge shows only its first chosen land type** (2026-11-28, B344): the card names two ("basic lands of the first chosen type are the second chosen type"); the permanent's label should say both, in order.
 
 ## Tooling / docs
 

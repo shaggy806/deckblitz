@@ -215,6 +215,29 @@
   border-color: var(--bad);
   cursor: pointer;
 }
+/* A turning ring before the words, so the wait reads as work going on. */
+.landing-starting::before {
+  content: '';
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.6em;
+  vertical-align: -0.12em;
+  border: 2px solid var(--accent-dim);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: landing-spin 0.8s linear infinite;
+}
+@keyframes landing-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-starting::before {
+    animation: none;
+  }
+}
 
 /* Two paths, side by side with a rule between them, so "start one" and "join
    one" read as a choice rather than as one continuous stack of controls. */

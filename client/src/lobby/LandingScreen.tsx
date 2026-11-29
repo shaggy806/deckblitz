@@ -213,6 +213,15 @@ export function LandingScreen({
         </div>
       </header>
 
+      {/* A lesson's room on its way: the site tour's "Tour the board" and a
+          lesson's "Play again" load the page at `?tutorial=`, which leaves
+          this page up until the room's first frame — long enough to look
+          frozen with nothing saying so (the user, 2026-11-28). */}
+      {game.tutorialStarting ? (
+        <p className="landing-notice landing-starting" role="status" aria-busy="true">
+          Setting up the practice table…
+        </p>
+      ) : null}
       {notFound ? (
         <p className="landing-notice" role="status">
           That room wasn't found — it may have closed. Start a new one, or check

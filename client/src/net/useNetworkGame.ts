@@ -703,7 +703,14 @@ export function useNetworkGame(): NetworkGame {
   const [canRematch, setCanRematch] = useState(false)
   const [restarted, setRestarted] = useState(false)
   const [tutorial, setTutorial] = useState<TutorialInfo | null>(null)
-  const [tutorialStarting, setTutorialStarting] = useState(false)
+  // Already on its way when the page loads at `?tutorial=` (`lessonUrl`):
+  // the lesson's room is asked for once the connection opens, and the page
+  // says so from its first paint rather than after the wait for that.
+  const [tutorialStarting, setTutorialStarting] = useState(() => {
+    if (typeof window === 'undefined') return false
+    const params = new URL(window.location.href).searchParams
+    return params.get(LESSON_PARAM) !== null && params.get('room') === null
+  })
   /** Whether the last frame's game was over, to tell a restart from a rematch. */
   const lastOverRef = useRef(false)
   const view = frame?.view ?? null
