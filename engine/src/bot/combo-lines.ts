@@ -45,6 +45,7 @@ import { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { permanentCount } from "../state.js";
+import { poolSize } from "../mana.js";
 import { candidateActions } from "./candidates.js";
 import { SPELLBOOK_COMBOS } from "./combos.generated.js";
 import { rollout } from "./simulate.js";
@@ -939,7 +940,7 @@ function gainsOf(state: GameState, me: PlayerId, pieces?: ReadonlySet<string>): 
     const object = state.objects[id];
     return object !== undefined && !object.tapped && !object.isToken && pieces?.has(object.cardName) !== true;
   }).length;
-  return [-life, -library, permanentCount(state, ours), state.players[me]?.manaPool.length ?? 0, counters, state.players[me]?.life ?? 0, reserve];
+  return [-life, -library, permanentCount(state, ours), poolSize(state.players[me]?.manaPool ?? []), counters, state.players[me]?.life ?? 0, reserve];
 }
 
 /** Whether `now` gained on `then`: better in something and worse in

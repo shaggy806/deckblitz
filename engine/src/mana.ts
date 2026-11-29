@@ -284,6 +284,100 @@ export interface ManaUnit {
   readonly onSpend?: ManaSpendRider;
   /** What made it — see {@link ManaOrigin}. */
   readonly from?: ManaOrigin;
+  /** How many identical units this entry of a pool stands for, where more
+   * than one: a run, a representation and never a rule (one unit when
+   * absent). Only {@link addPoolUnits} makes one — a big add at once, or more
+   * of the same mana added onto a run — so a pool of a few units is one unit
+   * an entry as it always was. Every read counts through {@link unitCount},
+   * {@link poolSize} and {@link poolCounts}, and a spend takes one unit off
+   * with {@link takePoolUnit}: a Krenko, Mob Boss loop under Mana Echoes
+   * adds a thousand {C} a trigger, and a million single units made every
+   * copy of the state and every payment plan read a million objects
+   * (2026-11-29). */
+  readonly count?: number;
+}
+
+/** How many units of mana one pool entry stands for (see `ManaUnit.count`). */
+export const unitCount = (unit: ManaUnit): number => unit.count ?? 1;
+
+/** How many units of mana are in `pool`, of `type` if given — what
+ * `pool.length` was before runs (`ManaUnit.count`). */
+export function poolSize(pool: readonly ManaUnit[], type?: ManaType): number {
+  let n = 0;
+  for (const unit of pool) if (type === undefined || unit.type === type) n += unit.count ?? 1;
+  return n;
+}
+
+/** The fewest identical units one add makes a run of (`ManaUnit.count`).
+ * Below it each unit is its own entry, as every small pool is. */
+export const MANA_RUN_MIN = 32;
+
+/** One unit of `unit`'s mana, without a run's count. */
+export const singleUnit = (unit: ManaUnit): ManaUnit => {
+  if (unit.count === undefined) return unit;
+  const { count: _count, ...one } = unit;
+  return one;
+};
+
+/** A pool entry of `n` units of `unit`'s mana (one unit, no count, at 1). */
+export const poolEntry = (unit: ManaUnit, n: number): ManaUnit => (n === 1 ? singleUnit(unit) : { ...unit, count: n });
+
+/** Whether two pool entries are the same mana, whatever their counts: what
+ * may share a run. A difference in any part (a restriction, a rider, what
+ * made it) keeps them apart; plain data, so compared as written. */
+function sameMana(a: ManaUnit, b: ManaUnit): boolean {
+  if (a.type !== b.type) return false;
+  return JSON.stringify(singleUnit(a)) === JSON.stringify(singleUnit(b));
+}
+
+/** Add `n` units of `unit`'s mana to the end of `pool`: onto the last entry
+ * where it's a run of the same mana, as a run of its own when `n` is at least
+ * {@link MANA_RUN_MIN}, else one entry a unit. The units are in the order
+ * they were added either way (`poolUnitsSince` reads them back). */
+export function addPoolUnits(pool: ManaUnit[], unit: ManaUnit, n: number): void {
+  if (n <= 0) return;
+  const one = singleUnit(unit);
+  const last = pool.length > 0 ? pool[pool.length - 1] : undefined;
+  if (last !== undefined && last.count !== undefined && sameMana(last, one)) {
+    pool[pool.length - 1] = { ...last, count: last.count + n };
+    return;
+  }
+  if (n >= MANA_RUN_MIN) {
+    pool.push({ ...one, count: n });
+    return;
+  }
+  for (let i = 0; i < n; i += 1) pool.push({ ...one });
+}
+
+/** Take one unit off the entry at `index` of `pool` — the entry itself where
+ * it's one unit, else one off its run — and return it as a single unit. */
+export function takePoolUnit(pool: ManaUnit[], index: number): ManaUnit {
+  const entry = pool[index];
+  if (entry.count !== undefined && entry.count > 1) {
+    pool[index] = entry.count === 2 ? singleUnit(entry) : { ...entry, count: entry.count - 1 };
+    return singleUnit(entry);
+  }
+  pool.splice(index, 1);
+  return singleUnit(entry);
+}
+
+/** The units added to `pool` since it held `mark` units (`poolSize`), one a
+ * unit, oldest first. Only for a pool nothing was spent from since: what one
+ * mana ability just made. */
+export function poolUnitsSince(pool: readonly ManaUnit[], mark: number): ManaUnit[] {
+  const out: ManaUnit[] = [];
+  let skip = mark;
+  for (const entry of pool) {
+    const n = entry.count ?? 1;
+    if (skip >= n) {
+      skip -= n;
+      continue;
+    }
+    const one = singleUnit(entry);
+    for (let i = skip; i < n; i += 1) out.push(one);
+    skip = 0;
+  }
+  return out;
 }
 
 /**
@@ -403,7 +497,7 @@ export interface ManaSpendRider {
 /** Totals per mana type — the count view of a pool of units. */
 export const poolCounts = (units: readonly ManaUnit[]): ManaPool => {
   const pool = emptyPool();
-  for (const unit of units) pool[unit.type] += 1;
+  for (const unit of units) pool[unit.type] += unit.count ?? 1;
   return pool;
 };
 

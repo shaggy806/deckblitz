@@ -70,7 +70,7 @@ export function metAt(state: GameState, from: number, condition: TutorialConditi
   }
   if ("manaInPool" in condition) {
     const player = state.players[condition.manaInPool.player];
-    return player !== undefined && player.manaPool.length >= condition.manaInPool.atLeast ? log.length : null;
+    return player !== undefined && player.manaPool.reduce((n, unit) => n + (unit.count ?? 1), 0) >= condition.manaInPool.atLeast ? log.length : null;
   }
   const name = (id: ObjectId): string => state.objects[id]?.cardName ?? "";
   const by = (player: PlayerId): boolean =>

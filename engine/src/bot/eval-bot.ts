@@ -35,7 +35,7 @@ import { activePlayerOf, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
 import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
-import { manaValue, parseManaCost } from "../mana.js";
+import { manaValue, parseManaCost, poolSize } from "../mana.js";
 import { delayedDeadlineToPay } from "./delayed-deadline.js";
 import { computeCharacteristics, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
 import { whyCannotAttack } from "../combat/eligibility.js";
@@ -828,7 +828,7 @@ function ourSide(state: GameState, me: PlayerId): string {
   // The pool by its size: it only changes by mana added or spent, and a
   // combo's pool runs to hundreds of thousands of units.
   const player = state.players[me];
-  return JSON.stringify([{ ...player, manaPool: player?.manaPool.length }, state.zones.perPlayer[me]?.hand ?? [], permanents]);
+  return JSON.stringify([{ ...player, manaPool: poolSize(player?.manaPool ?? []) }, state.zones.perPlayer[me]?.hand ?? [], permanents]);
 }
 
 function keepFirst(

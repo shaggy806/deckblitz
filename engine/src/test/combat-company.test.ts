@@ -11,11 +11,12 @@ import { describe, expect, it } from "vitest";
 
 import type { LegalAction } from "../actions.js";
 import { withinAttackCompany } from "../combat/attacking.js";
+import { ableInCompany, fitsCompany, tokensFitting, type CompanyUnit } from "../combat/company.js";
 import { withinBlockCompany } from "../combat/blocking.js";
 import { attackers as attackersDecision } from "../decisions/attackers.js";
 import { blockers as blockersDecision } from "../decisions/blockers.js";
 import type { Game } from "../game.js";
-import type { ObjectId, PlayerId } from "../primitives.js";
+import { asObjectId, type ObjectId, type PlayerId } from "../primitives.js";
 
 import { A, B, attack, blockOffer, cast, pt, ref, spawn, table, toHand, toStep } from "./harness.js";
 
@@ -373,5 +374,44 @@ describe("can't block alone", () => {
       if (answer === undefined) throw new Error("has a random answer");
       expect(game.canDispatch(answer)).toBeNull();
     }
+  });
+});
+
+describe("which units can be declared at all (ableInCompany)", () => {
+  /** Every size from 1 to the total, one at a time: what ableInCompany must equal. */
+  const bySize = (units: readonly CompanyUnit[]): ObjectId[] => {
+    const total = units.reduce((n, u) => n + u.tokens, 0);
+    const able = new Set<ObjectId>();
+    for (let size = 1; size <= total; size += 1) {
+      if (tokensFitting(units, size) < size) continue;
+      for (const u of units) if (fitsCompany(u.company, size)) able.add(u.id);
+    }
+    return units.filter((u) => able.has(u.id)).map((u) => u.id);
+  };
+
+  it("matches trying every size, on a thousand random tables", () => {
+    let seed = 7;
+    const next = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    for (let round = 0; round < 1000; round += 1) {
+      const units: CompanyUnit[] = Array.from({ length: 1 + next(5) }, (_, i) => {
+        const least = next(4);
+        const most = next(3) === 0 ? next(4) : undefined;
+        const company = least === 0 && most === undefined ? undefined : { least, ...(most !== undefined ? { most } : {}) };
+        return { id: asObjectId(`u${i}`), tokens: 1 + (next(3) === 0 ? next(6) : 0), ...(company !== undefined ? { company } : {}) };
+      });
+      expect(ableInCompany(units)).toEqual(bySize(units));
+    }
+  });
+
+  it("answers at once for a stack of trillions (Krenko's goblins, bot:watch seed 2)", () => {
+    const units: CompanyUnit[] = [
+      { id: asObjectId("goblins"), tokens: 2_473_901_162_494 },
+      { id: asObjectId("conscripts"), tokens: 1, company: { least: 2 } },
+      { id: asObjectId("errantry"), tokens: 1, company: { least: 0, most: 0 } },
+    ];
+    expect(ableInCompany(units)).toEqual(["goblins", "conscripts", "errantry"]);
   });
 });

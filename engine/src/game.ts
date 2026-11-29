@@ -543,6 +543,10 @@ import {
   withXSpendOnly,
   reduceManaCost,
   reduceGenericInCost,
+  addPoolUnits,
+  poolSize,
+  poolUnitsSince,
+  takePoolUnit,
 } from "./mana.js";
 import type {
   Color,
@@ -6401,7 +6405,7 @@ export class Game {
       const perMana = manaValue(parseManaCost(def.kicker.cost));
       const manaCap =
         this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-        this.state.players[player].manaPool.length;
+        poolSize(this.state.players[player].manaPool);
       // What isn't mana bounds it too (Ruthless Radrat's four cards a time),
       // and alone when that's all it costs.
       const alsoCap = def.kicker.also === undefined ? Infinity : this.alsoCostCap(player, card, def.kicker.also);
@@ -11250,7 +11254,7 @@ export class Game {
     const tapping = new Set(attackers.filter(this.attackingTaps()));
     const sources = this.manaSources(player);
     let hi =
-      sources.reduce((n, s) => n + Game.sourceCapacity(s), 0) + this.state.players[player].manaPool.length;
+      sources.reduce((n, s) => n + Game.sourceCapacity(s), 0) + poolSize(this.state.players[player].manaPool);
     let lo = 0;
     const pays = (n: number): boolean =>
       this.payMana(player, parseManaCost(`{${n}}`), undefined, undefined, null, { withheld: tapping }) !== null;
@@ -22865,7 +22869,7 @@ export class Game {
       };
       const cap =
         this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-        this.state.players[player].manaPool.length +
+        poolSize(this.state.players[player].manaPool) +
         this.waterbendUnits(this.waterbendCandidates(player)).length;
       let best = floor;
       for (let k = floor + 1; k <= cap; k += 1) {
@@ -22907,7 +22911,7 @@ export class Game {
       lo += 1;
       const manaCap =
         this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-        this.state.players[player].manaPool.length;
+        poolSize(this.state.players[player].manaPool);
       let hi = Math.max(lo, manaCap + pool.length * Math.max(1, def.additionalCost?.exileFromHandReduces?.each ?? 1));
       while (lo < hi) {
         const mid = Math.ceil((lo + hi) / 2);
@@ -22958,7 +22962,7 @@ export class Game {
       const spare = candidates.filter((id) => !makesMana.has(id));
       const manaCap =
         sources.reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-        this.state.players[player].manaPool.length;
+        poolSize(this.state.players[player].manaPool);
       for (const pool of spare.length < candidates.length ? [spare, candidates] : [candidates]) {
         if (pool.length === 0) continue;
         let lo = best.maxX + 1;
@@ -23006,7 +23010,7 @@ export class Game {
       this.manaSources(player).reduce(
         (n, s) => n + Game.sourceCapacity(s),
         0,
-      ) + pool.length;
+      ) + poolSize(pool);
     // Harmonize's tapped creature can't also pay as mana (rule 702.180b).
     const arrangement: ManaSourceArrangement | undefined =
       this.harmonizeCreature === null ? undefined : { withheld: new Set([this.harmonizeCreature]) };
@@ -23086,7 +23090,7 @@ export class Game {
     const pool = this.state.players[player].manaPool;
     const cap =
       this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-      pool.length;
+      poolSize(pool);
     return Game.largestPayable(cap, (k) => this.payMana(player, costAt(k), avoid, exclude, purpose) !== null);
   }
 
@@ -23509,7 +23513,7 @@ export class Game {
   private manaReach(player: PlayerId): number {
     return (
       this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-      this.state.players[player].manaPool.length
+      poolSize(this.state.players[player].manaPool)
     );
   }
 
@@ -25041,7 +25045,7 @@ export class Game {
   private manaCapacityOf(player: PlayerId): number {
     return (
       this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-      this.state.players[player].manaPool.length
+      poolSize(this.state.players[player].manaPool)
     );
   }
 
@@ -25863,7 +25867,7 @@ export class Game {
   private maxWaterbendAbilityX(player: PlayerId, sourceId: ObjectId, ability: ActivatedAbility, floor: number): number {
     const cap =
       this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-      this.state.players[player].manaPool.length +
+      poolSize(this.state.players[player].manaPool) +
       this.waterbendUnits(this.waterbendCandidates(player, undefined, undefined, Game.abilityTapsToPay(ability))).length;
     let best = floor;
     for (let k = Math.max(1, floor + 1); k <= cap; k += 1) {
@@ -32339,7 +32343,7 @@ export class Game {
     // the permanent produced, wherever it went.
     const recipient = manaFor ?? player;
     const pool = this.state.players[recipient].manaPool;
-    const poolBefore = pool.length;
+    const poolBefore = poolSize(pool);
     if (effect !== null) applyEffectSpec(effect, context);
     // How much mana the ability itself made, a tap doubler's included —
     // not what triggered mana abilities added (Tyvar the Bellicose).
@@ -32350,11 +32354,10 @@ export class Game {
       // it carries (rule 106.6a).
       const multiplier = source === undefined ? 1 : this.tapManaMultiplier(player, source);
       if (multiplier > 1) {
-        const made = pool.slice(poolBefore);
+        const made = poolUnitsSince(pool, poolBefore);
         for (const unit of made) {
-          for (let k = 1; k < multiplier && pool.length < poolBefore + Game.MAX_EFFECT_INSTANCES; k += 1) {
-            pool.push({ ...unit });
-          }
+          const room = poolBefore + Game.MAX_EFFECT_INSTANCES - poolSize(pool);
+          addPoolUnits(pool, unit, Math.min(multiplier - 1, Math.max(0, room)));
         }
         for (const type of MANA_TYPES) {
           const n = made.filter((u) => u.type === type).length * (multiplier - 1);
@@ -32365,7 +32368,7 @@ export class Game {
       // at once, "of any type that permanent produced" read off what it
       // just made — a choice among several the player's, with the rest of
       // the picks.
-      const produced = pool.slice(poolBefore).map((unit) => unit.type);
+      const produced = poolUnitsSince(pool, poolBefore).map((unit) => unit.type);
       made = produced.length;
       for (const out of this.extraManaOutputs(source, produced, player)) {
         const origin = this.manaOriginOf(out.holder);
@@ -32391,7 +32394,7 @@ export class Game {
     } else if (source !== undefined) {
       // No {T}: not tapped for mana, but "a land's ability causes you to add"
       // (Caged Sun, on a storage land's "{1}, Remove X storage counters").
-      const produced = pool.slice(poolBefore).map((unit) => unit.type);
+      const produced = poolUnitsSince(pool, poolBefore).map((unit) => unit.type);
       made = produced.length;
       for (const out of this.extraManaOutputs(source, produced, player, true)) {
         const origin = this.manaOriginOf(out.holder);
@@ -34133,7 +34136,7 @@ export class Game {
   private manaCapacity(player: PlayerId): number {
     return (
       this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
-      this.state.players[player].manaPool.length
+      poolSize(this.state.players[player].manaPool)
     );
   }
 
@@ -35431,7 +35434,7 @@ export class Game {
     if (index < 0) {
       throw new Error(`mana pool underflow paying a converter's own cost (${mana})`);
     }
-    const [unit] = pool.splice(index, 1);
+    const unit = takePoolUnit(pool, index);
     return { type: unit.type, ...(unit.from !== undefined ? { from: unit.from } : {}) };
   }
 
@@ -35469,9 +35472,7 @@ export class Game {
     const pool = this.state.players[player].manaPool;
     const units = Math.max(0, Math.min(amount, Game.MAX_EFFECT_INSTANCES));
     if (units === 0) return;
-    for (let i = 0; i < units; i += 1) {
-      pool.push({ type: concrete, ...tag, ...(origin !== undefined ? { from: origin } : {}) });
-    }
+    addPoolUnits(pool, { type: concrete, ...tag, ...(origin !== undefined ? { from: origin } : {}) }, units);
     this.emit({ type: "mana-added", player, mana: concrete, amount: units });
   }
 
@@ -35565,8 +35566,7 @@ export class Game {
       const nonSnow = cost.snow > 0 ? indexOfAmong(type, (unit) => !isSnowMana(unit) && ok(unit)) : -1;
       const index = nonSnow >= 0 ? nonSnow : indexOfAmong(type, ok);
       if (index < 0) throw new Error(`mana pool underflow paying ${what}`);
-      spent.push(pool[index]);
-      pool.splice(index, 1);
+      spent.push(takePoolUnit(pool, index));
     };
 
     for (let i = 0; i < cost.colorless; i += 1) take("C", "a {C} cost");
@@ -35578,8 +35578,7 @@ export class Game {
       const type = GENERIC_SPEND_ORDER.find((t) => indexOfAmong(t, snowGeneric) >= 0);
       if (type === undefined) throw new Error("mana pool underflow paying a {S} cost");
       const index = indexOfAmong(type, snowGeneric);
-      spent.push(pool[index]);
-      pool.splice(index, 1);
+      spent.push(takePoolUnit(pool, index));
     }
     for (let i = 0; i < cost.generic; i += 1) {
       // Generic is the flexible half, so it's where a restricted unit is most
@@ -45641,7 +45640,7 @@ export class Game {
       manaSpentOnThisAbility: () => refs.manaSpent ?? [],
       unspentMana: (who, type) => {
         const pool = this.state.players[who]?.manaPool ?? [];
-        return type === undefined ? pool.length : pool.filter((unit) => unit.type === type).length;
+        return poolSize(pool, type);
       },
       loseUnspentMana: (who) => this.manaLossCostsLife(who, this.loseUnspentMana(who)),
       // Rule 903.8: only a commander's owner casts it from the command zone,
@@ -49122,11 +49121,11 @@ controlledBy,
       releaseHeldChoices: () => this.releaseHeldChoices(),
       withLandManaExtras: (add) => {
         const pool = this.state.players[controller].manaPool;
-        const before = pool.length;
+        const before = poolSize(pool);
         add();
         const land = this.state.objects[source];
         if (land === undefined) return;
-        const produced = pool.slice(before).map((unit) => unit.type);
+        const produced = poolUnitsSince(pool, before).map((unit) => unit.type);
         for (const out of this.extraManaOutputs(land, produced, controller, true)) {
           const origin = this.manaOriginOf(out.holder);
           if ("units" in out) {
@@ -78079,7 +78078,7 @@ controlledBy,
       return 0;
     }
     state.manaPool = kept;
-    return pool.length - kept.length;
+    return poolSize(pool) - poolSize(kept);
   }
 
   /** Product of every `would-create-token` multiplier (rule 614) on a

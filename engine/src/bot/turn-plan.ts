@@ -37,6 +37,7 @@ import { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { ownLibraryTopSeen } from "../view.js";
+import { poolSize } from "../mana.js";
 import { knownEnds } from "./seat-memory.js";
 import {
   CombatRolloutController,
@@ -117,7 +118,7 @@ export function boardKey(state: GameState, me: PlayerId): string {
   const battlefield = [...state.zones.shared.battlefield].sort().join(",");
   const hand = [...(state.zones.perPlayer[me]?.hand ?? [])].sort().join(",");
   const life = state.turnOrder.map((p) => state.players[p]?.life ?? 0).join(",");
-  const pool = state.players[me]?.manaPool.length ?? 0;
+  const pool = poolSize(state.players[me]?.manaPool ?? []);
   return `${state.turn.number}|${state.turn.step}|${battlefield}|${hand}|${life}|${pool}`;
 }
 

@@ -15,7 +15,7 @@
 
 import type { ActivatedAbility } from "./abilities.js";
 import type { EffectSpec, ManaListSpec } from "./effects.js";
-import { COLORS, differentManaSplits, manaValue, poolCounts, poolTotal } from "./mana.js";
+import { COLORS, differentManaSplits, manaValue, poolCounts, poolEntry, poolTotal, unitCount } from "./mana.js";
 import type { Color, HybridOption, HybridPip, ManaCost, ManaFromSpec, ManaType, ManaUnit, SpendUnitAs, WideSpendAs } from "./mana.js";
 import type { ObjectId } from "./primitives.js";
 
@@ -1233,10 +1233,17 @@ function planSnowPayment(
   const floating = view.pool
     .filter((unit) => view.canPay(unit) && isSnowMana(unit))
     .sort((a, b) => wants(a.type) - wants(b.type));
-  const fromPool = floating.slice(0, cost.snow);
+  // The first `cost.snow` units of those, a run's units one at a time.
   const pool = [...view.pool];
-  for (const unit of fromPool) pool.splice(pool.indexOf(unit), 1);
-  const pips = cost.snow - fromPool.length;
+  let fromPool = 0;
+  for (const unit of floating) {
+    const n = Math.min(cost.snow - fromPool, unitCount(unit));
+    if (n <= 0) break;
+    const left = unitCount(unit) - n;
+    pool.splice(pool.indexOf(unit), 1, ...(left > 0 ? [poolEntry(unit, left)] : []));
+    fromPool += n;
+  }
+  const pips = cost.snow - fromPool;
   if (pips === 0) return planManaPayment({ ...view, pool }, rest, avoid, exclude);
 
   // Each snow source's best free activation: no pain or life where one is

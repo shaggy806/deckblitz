@@ -22,6 +22,7 @@ import type { LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
 import { computeCharacteristics } from "../characteristics.js";
 import type { EffectSpec } from "../effects.js";
+import { poolSize } from "../mana.js";
 import type { PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 
@@ -58,7 +59,7 @@ function manaMade(effect: EffectSpec | null | undefined): number {
  * pool, and for each untapped land or permanent with a mana ability the most
  * one of its abilities makes (at least one). */
 export function manaPayableNow(state: GameState, registry: CardRegistry, player: PlayerId): number {
-  let mana = state.players[player]?.manaPool.length ?? 0;
+  let mana = poolSize(state.players[player]?.manaPool ?? []);
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (object === undefined || object.controller !== player || object.tapped) continue;

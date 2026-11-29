@@ -61,7 +61,7 @@ import { DEFAULT_WEIGHTS } from "./bot/evaluate.js";
 import { lethalDamageTo } from "./bot/divisions.js";
 import { allColors, colorToName, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
-import { COLORS, manaValue, parseManaCost } from "./mana.js";
+import { COLORS, manaValue, parseManaCost, unitCount } from "./mana.js";
 import type { EffectSpec } from "./effects.js";
 import {
   costWorth,
@@ -6129,7 +6129,7 @@ export class HeuristicBotController extends AutomaticController {
       }
     }
     for (const unit of state.players[me]?.manaPool ?? []) {
-      if (want.has(unit.type)) want.set(unit.type, (want.get(unit.type) ?? 0) - 1);
+      if (want.has(unit.type)) want.set(unit.type, (want.get(unit.type) ?? 0) - unitCount(unit));
     }
     const identity = new Set<ManaType>(state.players[me]?.commanderIdentity ?? []);
     const wanted = new Set(colors.filter((c) => (want.get(c) ?? 0) > 0));

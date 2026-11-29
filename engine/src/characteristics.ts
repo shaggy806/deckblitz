@@ -64,7 +64,7 @@ import {
 } from "./filter.js";
 import type { EffectAmount } from "./effects.js";
 import type { AggregateSpec, CardFilter, DamageSourceClause } from "./filter.js";
-import { COLORS, colorSymbols, manaValue, parseManaCost } from "./mana.js";
+import { COLORS, colorSymbols, manaValue, parseManaCost, poolSize } from "./mana.js";
 import type { Color, ManaType, SpendAs } from "./mana.js";
 import type { SetMember } from "./object-sets.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
@@ -2537,7 +2537,7 @@ const TURN_STAT_READS: { readonly [S in TurnStat]: (state: GameState, player: Pl
  * `type` if given. */
 export function unspentManaOf(state: GameState, player: PlayerId, type?: ManaType): number {
   const pool = state.players[player]?.manaPool ?? [];
-  return type === undefined ? pool.length : pool.filter((unit) => unit.type === type).length;
+  return poolSize(pool, type);
 }
 
 /** One player's running total for `stat` this turn: a read of the journal

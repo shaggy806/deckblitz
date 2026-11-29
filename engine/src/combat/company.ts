@@ -158,10 +158,29 @@ export function ableInCompany(units: readonly CompanyUnit[], most?: number): Obj
   // No group past "no more than N creatures can attack" (`combat/limits.ts`).
   const total = Math.min(most ?? Infinity, units.reduce((n, u) => n + u.tokens, 0));
   const able = new Set<ObjectId>();
-  for (let size = 1; size <= total; size += 1) {
-    if (tokensFitting(units, size) < size) continue;
-    for (const u of units) if (fitsCompany(u.company, size)) able.add(u.id);
+  // Each size from 1 to `total` that enough tokens fit (`tokensFitting`)
+  // makes every unit fitting it able. Which units fit a size changes only
+  // where some unit's `least + 1` or `most + 2` falls, so between two such
+  // breaks the tokens fitting are one number, and the sizes that work there
+  // run from the break to that number: one interval a break, not one size
+  // at a time — a stack of Krenko's goblins ran to trillions (bot:watch
+  // seed 2, 2026-11-29).
+  const breaks = new Set<number>([1]);
+  for (const u of units) {
+    breaks.add((u.company?.least ?? 0) + 1);
+    if (u.company?.most !== undefined) breaks.add(u.company.most + 2);
   }
+  const starts = [...breaks].filter((b) => b <= total).sort((a, b) => a - b);
+  starts.forEach((from, i) => {
+    const until = Math.min(total, (starts[i + 1] ?? Infinity) - 1);
+    const upTo = Math.min(until, tokensFitting(units, from));
+    if (upTo < from) return;
+    for (const u of units) {
+      const least = (u.company?.least ?? 0) + 1;
+      const most = (u.company?.most ?? Infinity) + 1;
+      if (Math.max(from, least) <= Math.min(upTo, most)) able.add(u.id);
+    }
+  });
   // Okk needs one of its `joinedBy` able too, and each one dropped may have
   // been another's only companion.
   for (let changed = true; changed; ) {

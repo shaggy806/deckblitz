@@ -33,7 +33,7 @@
 import { isManaAbility } from "../abilities.js";
 import type { Action } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
-import { manaValue, parseManaCost } from "../mana.js";
+import { manaValue, parseManaCost, poolSize } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import type { ControllerView } from "../controller.js";
@@ -104,7 +104,7 @@ function castable<T extends { readonly name: string }>(
 /** The mana `me` could still make this turn, counted roughly: what is in
  * the pool, and one for each untapped permanent with a mana ability. */
 function manaLeft(state: GameState, registry: CardRegistry, me: PlayerId): number {
-  let mana = state.players[me]?.manaPool.length ?? 0;
+  let mana = poolSize(state.players[me]?.manaPool ?? []);
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (object === undefined || object.controller !== me || object.tapped) continue;
