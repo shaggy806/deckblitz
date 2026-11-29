@@ -6715,6 +6715,54 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "casts Ancestral Vision as its last time counter comes off",
+    kind: "training",
+    rule: "A suspended card's free cast is three cards for nothing: declined, it stays in exile for good (rule 702.62a).",
+    position(registry) {
+      // Reported from a live game (2026-11-28, kept game YHMMB, round 6):
+      // the Narset bot's Ancestral Vision lost its last time counter in its
+      // upkeep and the bot declined the free cast, so it stayed in exile
+      // with no counters (the user took it for a time counter not shown).
+      // v2 searches a free instant or sorcery's cast against declining
+      // (`castNowCandidates`), one playout each through the other players'
+      // turns. Today's bot still declines on the live board, -120.50
+      // against -122.28: the cast is +7.4 on Narset's own terms (a card more
+      // in hand after cleanup's discard, a creature more), but in its
+      // playout Bob ended a creature up and Dave 3 power up, and that noise
+      // outweighed the three cards.
+      const game = table(registry, [A, B, C, D], D);
+      lands(game, "Island", A, 4);
+      onBoard(game, "Fellwar Stone", A);
+      for (const name of ["Frantic Search", "Goblin Electromancer", "Storm-Kiln Artist", "Lier, Disciple of the Drowned", "Island"]) {
+        game.debugSpawn(name, A, "hand");
+      }
+      lands(game, "Forest", B, 6);
+      onBoard(game, "Ghalta, Primal Hunger", B);
+      onBoard(game, "Arasta of the Endless Web", B);
+      game.debugSpawn("Managorger Hydra", B, "hand");
+      lands(game, "Mountain", C, 6);
+      onBoard(game, "Etherium Sculptor", C);
+      lands(game, "Swamp", D, 6);
+      onBoard(game, "Lord of Extinction", D);
+      game.debugSpawn("Woe Strider", D, "hand");
+      const vision = game.debugSpawn("Ancestral Vision", A, "exile");
+      game.state.objects[vision].suspended = true;
+      game.state.objects[vision].counters = { time: 1 };
+      game.advanceUntil((s) => s.awaiting?.kind === "cast-now" || (s.turnOrder[s.turn.activePlayerIndex] === A && s.turn.step === "draw"));
+      if (game.state.awaiting?.kind !== "cast-now") {
+        return { passed: false, detail: `never offered the cast (${game.state.awaiting?.kind ?? "nothing asked"})` };
+      }
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-now" && action.cast !== null,
+          detail: action.type === "cast-now" ? (action.cast === null ? "declined" : `cast ${cardOf(game, action.cast.card)}`) : describeAction(action),
+        }),
+      };
+    },
+  }),
+  asked({
     name: "flashes in Transcendent Dragon at the end of the turn before its own",
     rule: "A held counter-creature is cast for its body once the mana would go unused.",
     position(registry) {

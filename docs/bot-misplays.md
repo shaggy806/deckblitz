@@ -4,6 +4,31 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-11-28 — Ancestral Vision's free cast declined off suspend
+
+Status: **open**. Kept game YHMMB (`games/2026-11-28/YHMMB-1-2236279304.json.gz`, round 6, turn
+22, input 979): Narset's last time counter came off its Ancestral Vision in its upkeep and the bot
+declined the free cast ("fizzles — not cast"), so the card stayed in exile, no longer suspended
+(rule 702.62a), with no counters. The user saw it there and took it for time counters not shown.
+Narset had 5 cards in hand and 85 in its library: three free cards are always worth the cast.
+Scenario: `casts Ancestral Vision as its last time counter comes off` (training, reads wrong:
+declined). `.scratch/probe/kept/ask2.mjs` with `FEATDIFF="Cast Ancestral"` re-asks today's bot.
+
+**Why.** v2 searches a free instant or sorcery's `cast-now` against declining
+(`castNowCandidates`, `eval-bot.ts`, since 2026-11-26), one playout each through the other
+players' turns. On the live board today's bot still declines, -120.50 against -122.28. On
+Narset's own features the cast is about +7.4 points: a card more in hand after cleanup's discard,
+a creature more, three cards off the library into the graveyard. But the two playouts went their own ways
+afterwards: in the cast's, Bob ended with a creature more and Dave with 3 more power. That noise
+from the opponents' turns outweighed the three cards.
+
+**Likely fix.** Score a free cast's answers on how they leave the stack (horizon `"stack"`, or
+the same opponents' play on both lines), not through other players' turns, so only what the spell
+does is compared; or cast a free spell whose every effect is ours to gain (a draw, a tutor, our
+own tokens) without searching, as a free permanent already is. Either must keep the cases the
+search was added for: a discovered Deflecting Swat aimed at its own discover, and a cascaded wipe
+of the bot's own board (`bot:diff`, the cast-now scenarios beside Pantlaza's).
+
 ## 2026-11-29 — Aetherflux Reservoir's 50 life paid into Y'shtola's ping
 
 Status: **fixed** (2026-11-29). Not a live report: a watched Bracket 4 game (`bot:losses --seeds
