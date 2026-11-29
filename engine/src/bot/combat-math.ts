@@ -291,6 +291,16 @@ function lifelinkGain(blocker: CombatCreature, attacker: CombatCreature): number
   return diesFirst ? 0 : blocker.damage;
 }
 
+/** How many attackers each blocker could block (`legal`: the blockers each
+ * attacker may be blocked by), as a lookup: counted once, not in every
+ * comparison of the sort that reads it — a rescan of every attacker's list
+ * each time, seconds a turn on a board of a hundred attackers (2026-11-29). */
+function usefulnessOf(blockers: number, legal: readonly (readonly number[])[]): (b: number) => number {
+  const useful = new Array<number>(blockers).fill(0);
+  for (const l of legal) for (const b of l) useful[b] += 1;
+  return (b) => useful[b];
+}
+
 /**
  * The least damage `attackers` are guaranteed to deal to a player defending
  * with `blockers`, who blocks to take as little as possible.
@@ -324,7 +334,7 @@ export function damageThrough(
         unblockedDamage(attackers[y]) - unblockedDamage(attackers[x]) ||
         legal[x].length - legal[y].length,
     );
-  const usefulness = (b: number): number => legal.filter((l) => l.includes(b)).length;
+  const usefulness = usefulnessOf(blockers.length, legal);
 
   let damage = 0;
   let gained = 0;
@@ -407,7 +417,7 @@ function poisonThrough(
     .map((_, i) => i)
     .filter((i) => unblocked(i) > 0)
     .sort((x, y) => unblocked(y) - unblocked(x) || legal[x].length - legal[y].length);
-  const usefulness = (b: number): number => legal.filter((l) => l.includes(b)).length;
+  const usefulness = usefulnessOf(blockers.length, legal);
 
   let poison = 0;
   for (const index of order) {

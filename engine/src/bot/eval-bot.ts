@@ -788,6 +788,49 @@ const COMMANDER_STAYS_MARGIN = 1;
  * `mostWorthKeepingFirst`, the hand read as `withHandReadForKeeps` has the
  * search read it).
  */
+/**
+ * Whether `me` is asked a plain "you may add mana": one mode, take it or
+ * not, no cost of any kind, nothing on declining, and the mode nothing but
+ * mana for `me` — no pain, no rider, no follow-up.
+ */
+function freeManaOffered(state: GameState, me: PlayerId): boolean {
+  const asked = state.awaiting;
+  if (asked?.kind !== "choose-modes" || asked.player !== me || (asked.modesController ?? asked.player) !== me) return false;
+  if (asked.minModes !== 0 || asked.maxModes !== 1 || asked.modes.length !== 1 || asked.guess !== undefined) return false;
+  if (asked.cost !== undefined || asked.costLife !== undefined || asked.costEnergy !== undefined) return false;
+  if (asked.onDecline !== undefined || asked.modes[0].cost !== undefined) return false;
+  const effect = asked.modes[0].effect;
+  return (
+    effect.kind === "add-mana" &&
+    effect.painToController === undefined &&
+    effect.also === undefined &&
+    effect.first === undefined
+  );
+}
+
+/** A triggered ability on the stack as `holdPass`'s "the same trigger again"
+ * compares it — its source, which ability, its controller and targets — or
+ * `null` for anything else (a spell, an activation, a gone object). */
+function triggerShape(state: GameState, id: ObjectId | undefined): string | null {
+  const object = id === undefined ? undefined : state.objects[id];
+  if (object === undefined || object.kind !== "ability" || object.abilityKind !== "triggered") return null;
+  return JSON.stringify([object.sourceObjectId, object.cardName, object.abilityIndex, object.controller, object.targets]);
+}
+
+/** Our own side of the table, for `holdPass`: our player record (life,
+ * counters, the size of its mana pool), our hand, and each permanent we control with its
+ * tapped state, damage, counters and stack size. */
+function ourSide(state: GameState, me: PlayerId): string {
+  const permanents = state.zones.shared.battlefield.flatMap((id) => {
+    const o = state.objects[id];
+    return o === undefined || o.controller !== me ? [] : [[id, o.tapped, o.damageMarked, o.counters, o.stackCount ?? 1]];
+  });
+  // The pool by its size: it only changes by mana added or spent, and a
+  // combo's pool runs to hundreds of thousands of units.
+  const player = state.players[me];
+  return JSON.stringify([{ ...player, manaPool: player?.manaPool.length }, state.zones.perPlayer[me]?.hand ?? [], permanents]);
+}
+
 function keepFirst(
   state: GameState,
   cards: CardRegistry,
@@ -1654,7 +1697,33 @@ export class EvalBotController extends HeuristicBotController {
   private readonly trace: EvalBotOptions["trace"];
   /** The stack this bot last passed on, and on which turn — see
    * `holdPass`. */
-  private passedOn: { readonly turn: number; readonly stack: readonly ObjectId[] } | null = null;
+  /**
+   * **The same tap ability again** (`activateAgain`): a searched activation
+   * whose whole cost is {T}, the step it was chosen in and the stack it was
+   * chosen on. If the permanent untaps while that activation still waits, or
+   * while that stack is still resolving under whatever came since, and the
+   * ability is offered again in the same step, it is activated again
+   * unsearched: the search chose tapping it over everything else in this
+   * run of the stack, and the next time costs no more than the first.
+   * Krenko, untapped by Thornbite Staff's trigger for each of Rionya's
+   * copies of Etali dying to the legend rule, was searched at every untap,
+   * 22-36 seconds each on fifty goblins and more (seed 100, 2026-11-28).
+   * The activation caps (`mayActivate`) still hold.
+   */
+  private activated: {
+    readonly turn: number;
+    readonly step: string;
+    readonly stack: readonly ObjectId[];
+    readonly action: Extract<Action, { type: "activate-ability" }>;
+  } | null = null;
+  private passedOn: {
+    readonly turn: number;
+    readonly stack: readonly ObjectId[];
+    /** The top of that stack as `sameTriggerAgain` compares it, and our own
+     * side of the table as it stood (`ourSide`). */
+    readonly top: string | null;
+    readonly side: string;
+  } | null = null;
   /**
    * The last empty-stack window, outside our own main phases, whose whole
    * search passed: its `passMemoKey` — the candidates and everything in the
@@ -2289,6 +2358,11 @@ export class EvalBotController extends HeuristicBotController {
       if (continued.type === "pass-priority") this.rememberPass(view);
       return continued;
     }
+    const again = this.activateAgain(view);
+    if (again !== null) {
+      this.lastDecision = audit("priority", null, "activated again");
+      return this.settle(view, again);
+    }
     // **A window already searched, and passed on** (`passMemo`): the same
     // candidates on the same board at a later step of the turn.
     const early = this.passMemoWindow(view.state) ? this.listCandidates(view) : null;
@@ -2884,6 +2958,10 @@ export class EvalBotController extends HeuristicBotController {
     }
     this.lastPassFallback = cantrip;
     if (best.type === "pass-priority" && cantrip !== null) best = cantrip;
+    this.activated =
+      best.type === "activate-ability" && view.state.awaiting === null && this.tapOnly(view.state, best)
+        ? { turn: view.state.turn.number, step: view.state.turn.step, stack: [...view.state.zones.shared.stack], action: best }
+        : null;
     this.lastDecision = audit("priority", budget);
     this.noteCost(view.state, budget);
     return this.settle(view, best);
@@ -3279,7 +3357,12 @@ export class EvalBotController extends HeuristicBotController {
     const stack = view.state.zones.shared.stack;
     this.passedOn =
       stack.length > 0 && view.state.awaiting === null
-        ? { turn: view.state.turn.number, stack: [...stack] }
+        ? {
+            turn: view.state.turn.number,
+            stack: [...stack],
+            top: triggerShape(view.state, stack[stack.length - 1]),
+            side: ourSide(view.state, this.playerId),
+          }
         : null;
   }
 
@@ -3294,6 +3377,50 @@ export class EvalBotController extends HeuristicBotController {
    * board. Anything new on the stack — a response, a trigger — or a decision
    * or a new turn is searched as usual.
    */
+  private activateAgain(view: ControllerView): Action | null {
+    const state = view.state;
+    const last = this.activated;
+    if (last === null || state.awaiting !== null) return null;
+    if (state.turn.number !== last.turn || state.turn.step !== last.step) return null;
+    const { source, abilityIndex } = last.action;
+    const stack = state.zones.shared.stack;
+    // Its last activation still waiting, or the stack it was chosen on still
+    // resolving beneath (its bottom object still there): the window is the
+    // one the search chose in, with the ability offered once more.
+    const chain = last.stack.length > 0 && stack.length > 0 && stack[0] === last.stack[0];
+    const waiting = chain || stack.some((id) => {
+      const o = state.objects[id];
+      return (
+        o?.kind === "ability" &&
+        o.abilityKind === "activated" &&
+        o.sourceObjectId === source &&
+        o.abilityIndex === abilityIndex &&
+        o.controller === this.playerId
+      );
+    });
+    if (!waiting) return null;
+    const offered = view
+      .legalActions()
+      .some((l) => l.kind === "activate-ability" && l.source === source && l.abilityIndex === abilityIndex);
+    return offered ? last.action : null;
+  }
+
+  /** Whether `action` activates an ability whose whole cost is {T} — nothing
+   * paid, sacrificed or chosen — with no targets, modes or X. */
+  private tapOnly(state: GameState, action: Extract<Action, { type: "activate-ability" }>): boolean {
+    if ((action.targets ?? []).some((t) => t !== null && t !== undefined)) return false;
+    if (action.modes !== undefined || action.sacrifice !== undefined || action.costOption !== undefined) return false;
+    if (action.costCard !== undefined || action.tap !== undefined || action.xValue !== undefined) return false;
+    if (action.waterbend !== undefined || action.phyrexianLife !== undefined || action.division !== undefined) return false;
+    const source = state.objects[action.source];
+    if (source === undefined || !this.cards.has(rulesTextName(source))) return false;
+    const ability = this.cards.get(rulesTextName(source)).activated[action.abilityIndex];
+    if (ability === undefined || (ability.targets ?? []).length > 0) return false;
+    return Object.entries(ability.cost).every(([key, value]) =>
+      key === "tap" ? value === true : key === "mana" ? value === null || value === undefined || value === "" : value === undefined,
+    );
+  }
+
   private holdPass(view: ControllerView): Action | null {
     const state = view.state;
     const stack = state.zones.shared.stack;
@@ -3319,16 +3446,33 @@ export class EvalBotController extends HeuristicBotController {
     }
     const held = this.passedOn;
     if (held === null) return null;
-    if (
-      state.awaiting !== null ||
-      state.turn.number !== held.turn ||
-      stack.length === 0 ||
-      stack.length >= held.stack.length ||
-      stack.some((id, i) => held.stack[i] !== id)
-    ) {
-      return null;
+    if (state.awaiting !== null || state.turn.number !== held.turn || stack.length === 0) return null;
+    if (stack.length < held.stack.length && stack.every((id, i) => held.stack[i] === id)) {
+      return { type: "pass-priority", player: this.playerId };
     }
-    return { type: "pass-priority", player: this.playerId };
+    // **The same trigger again.** The stack we passed on, its top resolved
+    // and the same triggered ability put there in its place (or, for a
+    // token stack's trigger, the one object standing for each token's,
+    // resolved once and still there for the next) — the same
+    // source's same ability, controlled by the same player, with the same
+    // targets — and nothing of ours changed meanwhile: not our life, hand,
+    // mana or permanents. The answer was pass, and nothing it was weighed on
+    // that is ours to act with has moved. Without it, Krenko's goblins
+    // entering one at a time under Mana Echoes had a seat holding two
+    // instants search each of a thousand triggers, three seconds apiece on
+    // that board (seed 100, 2026-11-28). The rest of the board may have
+    // grown; a seat that had nothing to answer the first of a run with has
+    // the same nothing for the next.
+    if (
+      held.top !== null &&
+      stack.length === held.stack.length &&
+      stack.every((id, i) => i === stack.length - 1 || held.stack[i] === id) &&
+      triggerShape(state, stack[stack.length - 1]) === held.top &&
+      ourSide(state, this.playerId) === held.side
+    ) {
+      return { type: "pass-priority", player: this.playerId };
+    }
+    return null;
   }
 
   /**
@@ -3535,6 +3679,17 @@ export class EvalBotController extends HeuristicBotController {
         this.lastDecision = audit("decision", null, "dig for the win");
         return { type: "choose-modes", player: this.playerId, modes: forTheWin.answer === "take" ? [0] : [] };
       }
+    }
+    // "You may add mana", for nothing and with nothing on declining (Mana
+    // Echoes): taken, unsearched. Unspent mana empties at the step's end and
+    // costs nothing (rule 106.4; there is no mana burn), so no answer can be
+    // worse for having it. Searched, each one played out the rest of the
+    // stack: Krenko's fifty goblins entering under Mana Echoes asked it 169
+    // times, three seconds each — eight minutes of a bench turn (seed 100,
+    // 2026-11-28).
+    if (freeManaOffered(view.state, this.playerId)) {
+      this.lastDecision = audit("decision", null, "free mana");
+      return { type: "choose-modes", player: this.playerId, modes: [0] };
     }
     // A shock land's 2 life is v1's call (`payLifeForUntapped`): it pays only
     // for a spell the untapped land casts this turn, and the rollouts pass our

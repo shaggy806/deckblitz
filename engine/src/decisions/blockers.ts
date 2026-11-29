@@ -40,7 +40,7 @@ import {
   minimumBlockers,
   whyCannotBlock,
 } from "../combat/eligibility.js";
-import { blockLimitOf, computeCharacteristics, restrictionsOf } from "../characteristics.js";
+import { blockLimitOf, computeCharacteristics, restrictionsOf, withComputedCache } from "../characteristics.js";
 import { whyCountsInvalid } from "../combat/stack-counts.js";
 import { tooManyBlockers, whyMembersInvalid } from "../combat/blocking.js";
 import { blockersLeft } from "../combat/limits.js";
@@ -49,7 +49,19 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import { defineDecision } from "./define.js";
 import type { DecisionReadCtx } from "./contract.js";
 
+/** {@link blockersOfferUncached} in one computed-value cache region: every
+ * blocker is checked against every attacker (`whyCannotBlock`), and each
+ * check opened a region of its own, so both creatures' characteristics were
+ * folded afresh for every pair — 1,500 pairs on a board of fifty attackers
+ * and thirty blockers, in every combat a bot's search simulates (2026-11-29). */
 function blockersOffer(
+  ctx: DecisionReadCtx,
+  player: PlayerId,
+): Extract<LegalAction, { kind: "declare-blockers" }> {
+  return withComputedCache(() => blockersOfferUncached(ctx, player));
+}
+
+function blockersOfferUncached(
   ctx: DecisionReadCtx,
   player: PlayerId,
 ): Extract<LegalAction, { kind: "declare-blockers" }> {

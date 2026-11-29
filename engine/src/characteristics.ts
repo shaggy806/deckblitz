@@ -4780,7 +4780,7 @@ function scanTypeGrantSources(state: GameState, registry: CardRegistry): readonl
 /** The three whole-board lists of statics, which every characteristics read
  * asks for: {@link typeGrantSources}, {@link contributingStaticSources} and
  * {@link abilityGrantSources}. */
-type BoardScanKind = "type" | "contributing" | "abilityGrant";
+type BoardScanKind = "type" | "contributing" | "abilityGrant" | "colorSet";
 
 /** The last answer of each board scan, and what it was for; `hits` is how
  * often it has been served. */
@@ -4793,7 +4793,7 @@ const boardScanMemos: Record<
     readonly value: readonly ContributingStatic[];
     hits: number;
   } | null
-> = { type: null, contributing: null, abilityGrant: null };
+> = { type: null, contributing: null, abilityGrant: null, colorSet: null };
 let boardScanHits = 0;
 /** Under the cache check, a hit in this many is recomputed beside each
  * epoch's first (as `STATIC_LOSSES_CHECK_EVERY`, and for its reason). */
@@ -5092,20 +5092,25 @@ export function effectiveColors(
 }
 
 /** Every battlefield static with a `setColors`, in battlefield order —
- * usually none. Memoized in the active cache region. */
+ * usually none. Memoized in the active cache region, and per mutation
+ * outside one (`boardScan`): every colour read of every permanent walked the
+ * whole battlefield again, 8% of a bot's combat simulations on a board of a
+ * hundred attackers (2026-11-29). */
 function colorSetSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
-  return computedCacheMemo("color-set-sources", () => {
-    let out: ContributingStatic[] | null = null;
-    for (const sourceId of state.zones.shared.battlefield) {
-      const source = state.objects[sourceId];
-      const layer5 = staticsOf(registry, rulesTextName(source)).layer5;
-      if (layer5.length === 0) continue;
-      // As in `typeGrantSources`: a departed controller's permanent grants nothing.
-      if (state.players[source.controller]?.hasLost === true) continue;
-      for (const ability of layer5) (out ??= []).push({ source, ability });
-    }
-    return out ?? NO_STATICS;
-  });
+  return computedCacheMemo("color-set-sources", () => boardScan("colorSet", state, registry, scanColorSetSources));
+}
+
+function scanColorSetSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
+  let out: ContributingStatic[] | null = null;
+  for (const sourceId of state.zones.shared.battlefield) {
+    const source = state.objects[sourceId];
+    const layer5 = staticsOf(registry, rulesTextName(source)).layer5;
+    if (layer5.length === 0) continue;
+    // As in `typeGrantSources`: a departed controller's permanent grants nothing.
+    if (state.players[source.controller]?.hasLost === true) continue;
+    for (const ability of layer5) (out ??= []).push({ source, ability });
+  }
+  return out ?? NO_STATICS;
 }
 
 /**
