@@ -34,7 +34,8 @@ export interface PassSettings {
   /** On your own turn, pass the upkeep and draw steps' windows. */
   readonly passToMain: boolean;
   /** Pass every combat step's window, on any turn. Declaring attackers and
-   * blockers is still asked. */
+   * blockers is still asked, and a player being attacked keeps their combat
+   * windows where they have something to do in them. */
   readonly passThroughCombat: boolean;
   /** Order your own simultaneous triggers (rule 603.3b, the engine's
    * `order-triggers` decision) rather than leave it to the engine. Absent

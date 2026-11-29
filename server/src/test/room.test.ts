@@ -775,6 +775,30 @@ describe("Room", () => {
       expect(room.game.activePlayer).toBe(BOB);
     });
 
+    it("pauses auto-pass for a seat attacked by a creature whose attack puts a trigger on the stack", () => {
+      // A kept game (CHH2A, 2026-11-29): Zurgo Stormrender's mobilize trigger
+      // was on the stack in the defender's first window after the attack,
+      // and an auto-passing defender with no untapped creature was passed
+      // straight through to damage.
+      const { room, aliceConn, bobConn } = interruptibleRoom("bob");
+      const zurgo = room.game.debugSpawn("Zurgo Stormrender", ALICE, "battlefield", { summoningSick: false });
+      room.requestAutoPass(bobConn);
+      const lifeBefore = room.game.state.players[BOB].life;
+      for (let i = 0; i < 20 && room.game.state.awaiting === null; i += 1) {
+        if (room.game.state.priority.holder !== ALICE) break;
+        room.dispatch(aliceConn, { type: "pass-priority", player: ALICE });
+      }
+      expect(room.game.state.awaiting?.kind).toBe("attackers");
+      room.dispatch(aliceConn, { type: "declare-attackers", player: ALICE, attackers: [{ attacker: zurgo, defender: BOB }] });
+      // Alice passes with the mobilize trigger on the stack: Bob's window.
+      for (let i = 0; i < 5 && room.game.state.priority.holder === ALICE; i += 1) {
+        room.dispatch(aliceConn, { type: "pass-priority", player: ALICE });
+      }
+      expect(room.isAutoPassPaused(BOB)).toBe(true);
+      expect(room.game.state.priority.holder).toBe(BOB);
+      expect(room.game.state.players[BOB].life).toBe(lifeBefore);
+    });
+
     it("pauses auto-pass for a seat that's being attacked and can't block", () => {
       // The case the `declare-blockers` decision doesn't already cover: a
       // defender with no eligible blocker is skipped and never asked, so
@@ -1093,6 +1117,40 @@ describe("Room: passing preferences and stops", () => {
     second.room.setPassSettings(second.activeConn, { ...NONE, passThroughCombat: true });
     second.room.dispatch(second.activeConn, { type: "pass-priority", player: second.active });
     expect(at(second.room)).toMatchObject({ holder: second.active, step: "postcombat-main" });
+  });
+
+  // A kept game (CHH2A, 2026-11-29): an attack paused the defender's
+  // auto-pass, and "pass through combat" passed the window anyway, Ephemerate
+  // in hand with the mana for it.
+  describe("pass through combat, while being attacked", () => {
+    const attacked = (withInstant: boolean) => {
+      const t = table();
+      t.room.setPassSettings(t.activeConn, { ...NONE });
+      t.room.setPassSettings(t.otherConn, { ...NONE, skipManaOnly: true, passThroughCombat: true });
+      if (withInstant) t.room.game.debugSpawn("Giant Growth", t.other, "hand");
+      const bears = t.room.game.debugSpawn("Grizzly Bears", t.active, "battlefield", { summoningSick: false });
+      // Whoever holds priority passes: with Giant Growth in hand the defender
+      // holds their windows in the main phase too.
+      for (let i = 0; i < 12 && t.room.game.state.awaiting?.kind !== "attackers"; i += 1) {
+        const holder = t.room.game.state.priority.holder;
+        t.room.dispatch(holder === t.active ? t.activeConn : t.otherConn, { type: "pass-priority", player: holder ?? t.active });
+      }
+      expect(t.room.game.state.awaiting?.kind).toBe("attackers");
+      t.room.dispatch(t.activeConn, { type: "declare-attackers", player: t.active, attackers: [{ attacker: bears, defender: t.other }] });
+      t.room.dispatch(t.activeConn, { type: "pass-priority", player: t.active });
+      return t;
+    };
+
+    it("keeps the defender's window when they have an instant to cast", () => {
+      const { room, active, other } = attacked(true);
+      expect(at(room)).toEqual({ holder: other, step: "declare-attackers", active });
+    });
+
+    it("still passes it when tapping for mana is all they could do", () => {
+      const { room, other } = attacked(false);
+      expect(room.game.state.priority.holder).not.toBe(other);
+      expect(room.game.state.turn.step).not.toBe("declare-attackers");
+    });
   });
 
   it("a stop holds the first window of its step against Pass turn, then lets it go on", () => {

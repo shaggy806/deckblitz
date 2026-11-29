@@ -109,7 +109,7 @@ export function MotionControl({
               checked={pass.passThroughCombat}
               onChange={(e) => setPassSettings({ passThroughCombat: e.target.checked })}
             />
-            Pass through combat — still asked to attack and block
+            Pass through combat — still asked to attack and block, and stops when I'm attacked
           </label>
           <label className="motion-row">
             <input

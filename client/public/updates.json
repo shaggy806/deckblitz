@@ -2,6 +2,7 @@
   {
     "date": "2026-11-28",
     "notes": [
+      "\"Pass through combat\" no longer passes your combat steps when you are being attacked and have something you could cast or activate.",
       "Bots with a full hand no longer waste a strong card on a weak target just to avoid discarding: they now discard a spare card instead, and only when they would really have to.",
       "Bots no longer spend Cyclonic Rift or another bounce spell on a cheap permanent its owner can simply cast again, such as Mana Vault.",
       "Bots now see that a stolen permanent which lost its abilities makes no mana, and that a tapped Mana Vault is worth little to its owner, so Opportunistic Dragon takes something worth taking.",

@@ -1494,14 +1494,21 @@ export class Room {
 
   /** Whether `seat`'s standing preferences pass this window: an empty stack,
    * and either its own upkeep or draw under "pass to main", or a combat step
-   * under "pass through combat". */
+   * under "pass through combat" — unless the holder is being attacked. Those
+   * combat windows are the ones an instant or an ability is for, so they are
+   * kept as `skipAbilityOnly` keeps them: in a kept game (CHH2A, 2026-11-29)
+   * an attack paused the player's auto-pass, and "pass through combat" then
+   * passed the window anyway, Ephemerate in hand with the mana for it. A
+   * window with nothing to do in it still passes (`forcedPass`, the mana-only
+   * skip), which `autoAdvanceHumanSeat` asks first. */
   private passesByPreference(seat: Seat, state: GameState): boolean {
     if (state.zones.shared.stack.length > 0) return false;
     const step = state.turn.step;
     if (seat.pass.passToMain && this.playsActiveTurn(seat, state) && (step === "upkeep" || step === "draw")) {
       return true;
     }
-    return seat.pass.passThroughCombat && COMBAT_STEPS.has(step);
+    const holder = state.priority.holder ?? seat.player;
+    return seat.pass.passThroughCombat && COMBAT_STEPS.has(step) && !this.isBeingAttacked(state, holder);
   }
 
   /**
