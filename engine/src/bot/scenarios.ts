@@ -1834,15 +1834,18 @@ const SCENARIOS: readonly BotScenario[] = [
   {
     name: "aims Screaming Nemesis's damage at the life-gain player, not at a 2/2",
     rule: "A player Screaming Nemesis damages can't gain life for the rest of the game: against a life-gain deck that is worth more than a small creature.",
-    kind: "training",
     run(weights, registry) {
       // Reported from live games (2026-11-28, a friend of the user's, no
       // capture): the bot's Screaming Nemesis "tends to point the damage at
       // creatures first". Its trigger is aimed as a burn spell is
       // (`rankTargets`, `targetValue`): what the damage kills, by its stats,
-      // ahead of a healthy opponent's face (3 points), and nothing prices the
+      // ahead of a healthy opponent's face (3 points), and nothing priced the
       // rider. Here bob plays Oloro, Ageless Ascetic (2 life every upkeep)
       // and is up to 52; carol has a Grizzly Bears. Nemesis is dealt 3.
+      // Fixed: `lifeGainWorth` adds to a player's worth as the target of
+      // damage that stops their life gain, in v1's ranking and v2's
+      // `aimPremium`; the next scenario keeps it from going at a player who
+      // gains no life.
       const game = table(registry, [A, B, C, D], A);
       const nemesis = onBoard(game, "Screaming Nemesis", A);
       const oloro = onBoard(game, "Oloro, Ageless Ascetic", B);
@@ -1858,6 +1861,32 @@ const SCENARIOS: readonly BotScenario[] = [
       const aimed = action.type === "choose-targets" ? action.targets[0] : null;
       return {
         passed: aimed?.kind === "player" && aimed.player === B,
+        detail: aimed?.kind === "object" ? `aimed at ${cardOf(game, aimed.object)}` : `chose ${describeAction(action)}`,
+      };
+    },
+  },
+  {
+    name: "kills a 2/2 with Screaming Nemesis's damage when no one gains life",
+    rule: "Stopping life gain is worth nothing against a player who gains none: the damage still kills what it can.",
+    run(weights, registry) {
+      // The other half of the scenario above: the same board without bob's
+      // Oloro, and his life left as the table deals it (this table starts at
+      // 20, so 40 would read as 20 gained). No one gains life, so the rider
+      // adds nothing and the 3 kills carol's Bears. (With a big creature of
+      // bob's beside them, the search hits bob, the threat: its own reading
+      // of the board.)
+      const game = table(registry, [A, B, C, D], A);
+      const nemesis = onBoard(game, "Screaming Nemesis", A);
+      const bears = onBoard(game, "Grizzly Bears", C);
+      game.debugApplyEffect(C, { kind: "damage", amount: 3, target: 0 }, [{ kind: "object", object: nemesis }]);
+      game.advanceUntil((s) => s.awaiting !== null || s.result.over);
+      if (game.state.awaiting?.kind !== "choose-targets") {
+        return { passed: false, detail: `Screaming Nemesis's trigger never asked for a target (${game.state.awaiting?.kind ?? "nothing"})` };
+      }
+      const action = new EvalBotController(A, registry, { weights }).act(viewOf(game, A));
+      const aimed = action.type === "choose-targets" ? action.targets[0] : null;
+      return {
+        passed: aimed?.kind === "object" && aimed.object === bears,
         detail: aimed?.kind === "object" ? `aimed at ${cardOf(game, aimed.object)}` : `chose ${describeAction(action)}`,
       };
     },

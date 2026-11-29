@@ -114,6 +114,8 @@ import {
   offerPolarities,
   onlyWrongSide,
   pendingTargetDamage,
+  pendingTargetStopsLifeGain,
+  lifeGainWorth,
   planDamage,
   pendingTargetPolarities,
   rankTargets,
@@ -4614,6 +4616,8 @@ export class HeuristicBotController extends AutomaticController {
     /** Each slot's damage (`offerDamage`), so a burn spell is aimed at what
      * it kills. */
     damages: readonly (number | undefined)[] = [],
+    /** How an option is priced (`targetValue`, or the caller's). */
+    value: (state: GameState, registry: CardRegistry, ref: TargetRef) => number = targetValue,
   ): ChosenTargets {
     if (polarities === null) return firstOfEach(legalOptions, specs, stateTargetFacts(state, this.registry));
     const picked: (TargetRef | null)[] = [];
@@ -4629,7 +4633,7 @@ export class HeuristicBotController extends AutomaticController {
         const spared = fillable.filter((ref) => ref.kind !== "object" || !doomed.has(ref.object));
         if (spared.some((ref) => sideOf(state, ref, this.playerId) === "opponent")) fillable = spared;
       }
-      const ranked = rankTargets(state, this.registry, this.playerId, fillable, polarity, targetValue, damages[i]);
+      const ranked = rankTargets(state, this.registry, this.playerId, fillable, polarity, value, damages[i]);
       const best = ranked[0];
       // An "any number of" group takes one member, or none, as `firstOfEach`
       // does — or as many as its `min` asks, best first.
@@ -5395,7 +5399,15 @@ export class HeuristicBotController extends AutomaticController {
             );
             return elsewhere.length > 0 ? elsewhere : slot;
           });
-    const chosen = this.aimedTargets(state, options, specs, polarities, damages);
+    // A trigger that stops the players it damages from gaining life
+    // (Screaming Nemesis) is worth more at a player the more life they gain.
+    const value =
+      copied === null && pendingTargetStopsLifeGain(state, this.registry)
+        ? (s: GameState, registry: CardRegistry, ref: TargetRef): number =>
+            targetValue(s, registry, ref) +
+            (ref.kind === "player" && ref.player !== this.playerId ? lifeGainWorth(s, registry, ref.player) : 0)
+        : targetValue;
+    const chosen = this.aimedTargets(state, options, specs, polarities, damages, value);
     // "Change a target" (rule 115.7b — Spellskite): one slot changes. The
     // first the aim moved, else the first that can move.
     if (awaiting?.kind !== "choose-targets" || awaiting.changeOne !== true || current === undefined) return chosen;

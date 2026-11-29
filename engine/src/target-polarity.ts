@@ -49,7 +49,7 @@ import { isAttachAll } from "./attachments.js";
 import { manaValue, parseManaCost } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import type { GameObject, GameState } from "./state.js";
-import { printedCardName } from "./state.js";
+import { printedCardName, rulesTextName } from "./state.js";
 import type { TargetRef, TargetSpec } from "./target.js";
 
 export type Polarity = "harm" | "help" | "take" | "either";
@@ -2596,6 +2596,74 @@ export function pendingTargetDamage(state: GameState, registry: CardRegistry): r
     if ("spec" in slot) asked.push(all[index]);
   });
   return asked;
+}
+
+/**
+ * Whether the trigger being put on the stack (`pendingTargetedTrigger`) also
+ * stops the players it damages from gaining life — Screaming Nemesis's "If a
+ * player is dealt damage this way, they can't gain life for the rest of the
+ * game" (a `prohibit` of `gain-life`). Its target is then worth more as a
+ * player the more life that player gains ({@link lifeGainWorth}).
+ */
+export function pendingTargetStopsLifeGain(state: GameState, registry: CardRegistry): boolean {
+  const pending = state.pendingTargetedTrigger;
+  if (pending === null || pending.reflexive !== undefined || pending.grantedAbility !== undefined) return false;
+  if (!registry.has(pending.cardName)) return false;
+  const def = registry.get(pending.cardName);
+  const effect =
+    pending.abilityKind === "chapter" ? def.chapters?.[pending.abilityIndex]?.effect : def.triggered[pending.abilityIndex]?.effect;
+  return effect !== undefined && effect !== null && JSON.stringify(effect).includes('"act":"gain-life"');
+}
+
+const gainsLifeMemo = new WeakMap<CardRegistry, Map<string, boolean>>();
+
+/** Whether a card's own abilities gain life (a `gain-life` effect anywhere
+ * in its triggered, activated or static abilities): Oloro, Soul Warden. */
+function gainsLife(registry: CardRegistry, name: string): boolean {
+  let memo = gainsLifeMemo.get(registry);
+  if (memo === undefined) gainsLifeMemo.set(registry, (memo = new Map()));
+  let found = memo.get(name);
+  if (found === undefined) {
+    const def = registry.has(name) ? registry.get(name) : null;
+    found =
+      def !== null &&
+      JSON.stringify([def.triggered.map((a) => a.effect), def.activated.map((a) => a.effect), def.static]).includes(
+        '"kind":"gain-life"',
+      );
+    memo.set(name, found);
+  }
+  return found;
+}
+
+/** Points one source of life gain adds to a player's worth as the target of
+ * damage that stops their life gain ({@link lifeGainWorth}). */
+const LIFE_GAIN_SOURCE_WORTH = 3;
+/** The most sources counted. */
+const LIFE_GAIN_SOURCES_COUNTED = 3;
+
+/**
+ * What stopping `player`'s life gain for the rest of the game is worth, on
+ * {@link targetValue}'s scale: {@link LIFE_GAIN_SOURCE_WORTH} for each
+ * permanent of theirs that gains life (its own abilities, or lifelink), up to
+ * {@link LIFE_GAIN_SOURCES_COUNTED}, and a quarter of what they're above their
+ * starting life (up to 6), which is life they have gained. Nothing for a
+ * player who gains no life: against them the damage still kills a 2/2. A
+ * friend of the user's (2026-11-28): the bots' Screaming Nemesis "tends to
+ * point the damage at creatures first", its rider priced at nothing.
+ */
+export function lifeGainWorth(state: GameState, registry: CardRegistry, player: PlayerId): number {
+  const info = state.players[player];
+  if (info === undefined || info.hasLost) return 0;
+  let sources = 0;
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== player) continue;
+    if (gainsLife(registry, rulesTextName(object)) || computeCharacteristics(state, registry, id).keywords.has("lifelink")) {
+      sources += object.stackCount ?? 1;
+    }
+  }
+  const above = Math.max(0, info.life - state.rules.startingLife);
+  return LIFE_GAIN_SOURCE_WORTH * Math.min(sources, LIFE_GAIN_SOURCES_COUNTED) + Math.min(6, above / 4);
 }
 
 /**

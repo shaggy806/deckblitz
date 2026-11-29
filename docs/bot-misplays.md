@@ -6,7 +6,10 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-11-28 — Screaming Nemesis's damage goes at creatures first
 
-Status: **open**. Reported by a friend of the user's, from games on the live site, no capture
+Status: **fixed** (2026-11-28: `target-polarity.ts`'s `lifeGainWorth` adds to a player's worth as
+the target of a trigger that stops their life gain, in v1's ranking and v2's `aimPremium`; the
+scenario gates, beside "kills a 2/2 with Screaming Nemesis's damage when no one gains life").
+Was: open. Reported by a friend of the user's, from games on the live site, no capture
 or game named: the bots' Screaming Nemesis "tends to point the damage at creatures first".
 Scenario: `aims Screaming Nemesis's damage at the life-gain player, not at a 2/2` (training).
 Alice's Nemesis is dealt 3; bob plays Oloro, Ageless Ascetic as his commander and is up to 52

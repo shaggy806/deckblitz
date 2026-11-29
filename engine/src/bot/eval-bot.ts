@@ -54,7 +54,9 @@ import {
   modalPolarities,
   offerDamage,
   offerPolarities,
+  lifeGainWorth,
   pendingTargetPolarities,
+  pendingTargetStopsLifeGain,
   rankTargets,
   sideOf,
   specSide,
@@ -1052,6 +1054,18 @@ function aimTargets(state: GameState, cards: CardRegistry, me: PlayerId, legal: 
     collapseTwins(state, rankTargets(state, cards, me, options, polarity ?? "either", value, damage), slots);
   if (legal.kind === "choose-targets") {
     const polarities = pendingTargetPolarities(state, cards, bias);
+    // A trigger that stops the players it damages from gaining life
+    // (Screaming Nemesis): a player is worth more the more life they gain.
+    if (pendingTargetStopsLifeGain(state, cards)) {
+      const stopped = (s: GameState, registry: CardRegistry, ref: TargetRef): number =>
+        value(s, registry, ref) + (ref.kind === "player" && ref.player !== me ? lifeGainWorth(s, registry, ref.player) : 0);
+      return {
+        ...legal,
+        options: legal.options.map((options, i) =>
+          collapseTwins(state, rankTargets(state, cards, me, options, polarities?.[i] ?? "either", stopped), legal.options.length),
+        ),
+      };
+    }
     return {
       ...legal,
       options: legal.options.map((options, i) => aim(options, polarities?.[i], legal.options.length)),
