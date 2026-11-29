@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { matchesFilter } from "../filter.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
+import { printedCardName } from "../state.js";
 import {
   A,
   activate,
@@ -14,9 +15,11 @@ import {
   lands,
   pickFromZone,
   pickPermanents,
+  pickTargets,
   registryOf,
   spawn,
   table,
+  toGraveyard,
   toHand,
   toLibrary,
   types,
@@ -79,6 +82,22 @@ describe("Nick Fury, Agent of S.H.I.E.L.D.", () => {
     expect(zone(game, card)).toBe("battlefield");
     expect(asked.offered).toEqual([card]);
     expect(types(game, card)).toContain("land");
+  });
+
+  // A kept game (CHH2A, 2026-11-28): Eddie Brock put in and turned over to
+  // Venom, Lethal Protector. The trigger is the one that fired as he entered
+  // (rule 113.7a), not the one at its place on the face now up: Venom's
+  // attack trigger had gone on the stack instead.
+  it("puts Eddie Brock's entering trigger on the stack after transforming him, not Venom's attack trigger", () => {
+    const { game, a, nick, card } = setUp("Eddie Brock");
+    const elves = toGraveyard(game, "Llanowar Elves");
+    pickFromZone(a, card);
+    pickPermanents(a, card);
+    pickTargets(a, elves);
+    activate(game, nick);
+    expect(zone(game, card)).toBe("battlefield");
+    expect(printedCardName(game.state.objects[card])).toBe("Venom, Lethal Protector");
+    expect(zone(game, elves)).toBe("battlefield");
   });
 
   it("keeps the front face when declined", () => {

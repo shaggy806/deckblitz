@@ -10366,6 +10366,8 @@ export class Game {
       readonly aboutCard?: ObjectId;
       /** See the `choose-modes` decision's `sourceLost`. */
       readonly sourceLost?: boolean;
+      /** See the `choose-modes` decision's `transformSince`. */
+      readonly transformSince?: number;
       /** The colour `cost`'s X is paid in — see `may`'s `xColor`. */
       readonly xColor?: Color;
       /** See the `choose-modes` decision's `costHasX`. */
@@ -10394,6 +10396,7 @@ export class Game {
     const identity = {
       ...(key !== undefined ? { abilityKey: key } : {}),
       ...(ability.sourceLost === true ? { sourceLost: true } : {}),
+      ...(ability.transformSince !== undefined ? { transformSince: ability.transformSince } : {}),
     };
     const decline = (): void => {
       if (onDecline === undefined) return;
@@ -10557,6 +10560,7 @@ export class Game {
         ? { modesController: ability.modesController }
         : {}),
       ...(ability.sourceLost === true ? { sourceLost: true } : {}),
+      ...(ability.transformSince !== undefined ? { transformSince: ability.transformSince } : {}),
       ...(trigger !== undefined ? { trigger } : {}),
       ...(ability.vote?.secret === true ? { secret: true } : {}),
       ...(ability.guess !== undefined ? { guess: ability.guess } : {}),
@@ -10929,6 +10933,7 @@ export class Game {
     const identity = {
       ...(abilityKey !== undefined ? { abilityKey } : {}),
       ...(awaiting.sourceLost === true ? { sourceLost: true } : {}),
+      ...(awaiting.transformSince !== undefined ? { transformSince: awaiting.transformSince } : {}),
     };
     if (unchosen !== undefined && abilityKey !== undefined && own.length > 0) {
       this.recordModesChosen(abilityKey, awaiting.chosenEver === true, own, player);
@@ -38110,14 +38115,25 @@ export class Game {
    * then has left the battlefield, the ones its snapshot recorded — a
    * Clone's copied ones, a granted one — else whatever it has now.
    * `undefined` when the object no longer exists and left nothing behind.
+   *
+   * Also `undefined` when the permanent is now another card than `cardName`,
+   * the one the ability triggered as: a double-faced card that transformed
+   * since, or one that became a copy. Its list now is another card's, and
+   * the ability at this index there is not the one that triggered, which
+   * exists on its own (rule 113.7a) and is `cardName`'s own at this index.
+   * A kept game (CHH2A, 2026-11-28): Nick Fury put Eddie Brock onto the
+   * battlefield and transformed it, and his "when Eddie Brock enters" went on
+   * the stack as Venom, Lethal Protector's attack trigger.
    */
   private triggeredOfSource(
     sourceId: ObjectId,
     stint: number | undefined,
+    cardName: string,
   ): readonly TriggeredAbility[] | undefined {
     const departed = stint === undefined ? undefined : this.lastKnownOfStint(sourceId, stint);
     if (departed !== undefined) return this.departedTriggeredEntries(departed).map((e) => e.ability);
-    if (this.state.objects[sourceId] === undefined) return undefined;
+    const source = this.state.objects[sourceId];
+    if (source === undefined || printedCardName(source) !== cardName) return undefined;
     return this.effectiveTriggered(sourceId);
   }
 
@@ -38162,7 +38178,7 @@ export class Game {
       // or have left with it, when its snapshot still knows (603.10a).
       const src = object.sourceObjectId;
       if (src !== null) {
-        const eff = this.triggeredOfSource(src, object.lastKnownRefs?.source)?.[index];
+        const eff = this.triggeredOfSource(src, object.lastKnownRefs?.source, printedCardName(object))?.[index];
         if (eff !== undefined) return eff;
       }
       return def.triggered[index];
@@ -43101,7 +43117,7 @@ export class Game {
         : (trigger.reflexive ??
           (trigger.grantedAbility !== undefined
             ? (this.abilityFromRef(trigger.grantedAbility) as TriggeredAbility | undefined)
-            : (this.triggeredOfSource(trigger.sourceObjectId, trigger.lastKnownRefs?.source)?.[trigger.abilityIndex] ??
+            : (this.triggeredOfSource(trigger.sourceObjectId, trigger.lastKnownRefs?.source, trigger.cardName)?.[trigger.abilityIndex] ??
               this.registry.get(trigger.cardName).triggered[trigger.abilityIndex])));
     const effect = ability?.effect;
     return effect !== undefined && effect !== null && effect.kind === "modal" && effect.announced === true
@@ -43212,7 +43228,7 @@ export class Game {
             ? this.abilityFromRef(t.grantedAbility)
             : t.chapter === true
               ? def?.chapters?.[t.abilityIndex]
-              : (this.triggeredOfSource(t.sourceObjectId, t.lastKnownRefs?.source)?.[t.abilityIndex] ??
+              : (this.triggeredOfSource(t.sourceObjectId, t.lastKnownRefs?.source, t.cardName)?.[t.abilityIndex] ??
                 def?.triggered[t.abilityIndex])));
     if (ability === undefined || ability === null) return null;
     const text = JSON.stringify(ability);
@@ -43261,7 +43277,7 @@ export class Game {
         ? (this.abilityFromRef(t.grantedAbility) as { readonly text?: string } | undefined)
         : t.chapter === true
           ? def?.chapters?.[t.abilityIndex]
-          : (this.triggeredOfSource(t.sourceObjectId, t.lastKnownRefs?.source)?.[t.abilityIndex] ??
+          : (this.triggeredOfSource(t.sourceObjectId, t.lastKnownRefs?.source, t.cardName)?.[t.abilityIndex] ??
             def?.triggered[t.abilityIndex]));
     return { source: t.sourceObjectId, cardName: t.cardName, text: ability?.text ?? "", copies: t.copies ?? 1 };
   }
@@ -43322,7 +43338,7 @@ export class Game {
       return undefined;
     }
     const ability =
-      this.triggeredOfSource(t.sourceObjectId, t.lastKnownRefs?.source)?.[t.abilityIndex] ??
+      this.triggeredOfSource(t.sourceObjectId, t.lastKnownRefs?.source, t.cardName)?.[t.abilityIndex] ??
       (this.registry.has(t.cardName) ? this.registry.get(t.cardName).triggered[t.abilityIndex] : undefined);
     return ability?.revealsDrawn;
   }
@@ -43488,7 +43504,7 @@ export class Game {
         const def = this.registry.get(trigger.cardName);
         return trigger.chapter
           ? (def.chapters ?? [])[trigger.abilityIndex]
-          : (this.triggeredOfSource(trigger.sourceObjectId, trigger.lastKnownRefs?.source)?.[
+          : (this.triggeredOfSource(trigger.sourceObjectId, trigger.lastKnownRefs?.source, trigger.cardName)?.[
               trigger.abilityIndex
             ] ?? def.triggered[trigger.abilityIndex]);
       })();
@@ -51788,6 +51804,7 @@ controlledBy,
           {
             key: opts.abilityKey,
             ...(opts.sourceLost === true ? { sourceLost: true } : {}),
+            ...(opts.transformSince !== undefined ? { transformSince: opts.transformSince } : {}),
             ...(notChosenThisTurn === "ever" ? { notChosenEver: true } : {}),
             notChosenThisTurn: notChosenThisTurn === true || notChosenThisTurn === "ever",
             ...(otherCost?.life !== undefined ? { costLife: otherCost.life } : {}),

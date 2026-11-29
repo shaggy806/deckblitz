@@ -2,6 +2,7 @@
   {
     "date": "2026-11-28",
     "notes": [
+      "A card that enters and is transformed straight away, such as Eddie Brock put in by Nick Fury, now uses its own enters ability, not an ability of its other face.",
       "\"Pass through combat\" no longer passes your combat steps when you are being attacked and have something you could cast or activate.",
       "Bots with a full hand no longer waste a strong card on a weak target just to avoid discarding: they now discard a spare card instead, and only when they would really have to.",
       "Bots no longer spend Cyclonic Rift or another bounce spell on a cheap permanent its owner can simply cast again, such as Mana Vault.",

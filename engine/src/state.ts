@@ -5691,6 +5691,12 @@ export type AwaitingDecision =
        * graveyard in response isn't returned by the "you may" of its first
        * self. */
       readonly sourceLost?: true;
+      /** When the choosing ability was put on the stack (a delayed one:
+       * created) — `ResolutionContext.transformSince` — so a mode that
+       * transforms or converts its source still does so only if the source
+       * hasn't since (rules 701.27f, 701.28e): Ratchet, Field Medic's "you
+       * may convert Ratchet", two of them at once, converts it once. */
+      readonly transformSince?: number;
       /** Which ability is choosing (`ResolutionContext.abilityKey`), so a
        * mode's effect resolves as part of it. */
       readonly abilityKey?: string;
