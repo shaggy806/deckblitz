@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-11-29",
+    "notes": [
+      "Bots now put an Aura that gives a creature a mana ability, such as Karametra's Favor, on their smallest creature, not their biggest attacker.",
+      "Bots no longer pay life down to where an opponent's ping can finish them in answer, such as firing Aetherflux Reservoir with Y'shtola, Night's Blessed across the table."
+    ]
+  },
+  {
     "date": "2026-11-28",
     "notes": [
       "Bots now aim Screaming Nemesis's damage at a player who gains life, shutting off their life gain for the game, instead of always at a creature.",

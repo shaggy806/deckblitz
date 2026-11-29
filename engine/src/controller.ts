@@ -123,6 +123,8 @@ import {
   stackEffectOf,
   slotPolarities,
   slotStrengths,
+  tapGrantAura,
+  tapGrantValue,
   targetValue,
   waitingTriggerDamage,
 } from "./target-polarity.js";
@@ -3331,6 +3333,9 @@ export class HeuristicBotController extends AutomaticController {
         legal.targetSpecs,
         offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
         offerDamage(this.registry, legal),
+        // An Aura giving only a {T} ability goes on the creature whose tap
+        // costs least (`tapGrantValue`).
+        tapGrantAura(state, this.registry, legal.card) ? tapGrantValue() : targetValue,
       ),
       legal.targetOptions,
       legal.targetSpecs,

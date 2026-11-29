@@ -4,9 +4,32 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-11-29 — Aetherflux Reservoir's 50 life paid into Y'shtola's ping
+
+Status: **fixed** (2026-11-29). Not a live report: a watched Bracket 4 game (`bot:losses --seeds
+4-6`, seed 4, Pantlaza, Y'shtola, Liesa, Etali averages). Liesa at 52 paid Aetherflux Reservoir's
+50 life to deal 50 to Pantlaza on 17, which Bloodthirsty Conqueror gives back. With the gain still
+on the stack she was on 2, and Y'shtola, Night's Blessed's controller cast Teferi's Protection: 2
+to each opponent, and Liesa was out. Scenarios: `holds Aetherflux Reservoir's 50 life with
+Y'shtola's ping across the table` and its twin without Y'shtola (gate).
+
+**Why.** Three paths could fire it, and none saw the answer: the search's rollouts deal the
+opponents other cards than the one they held; a turn plan made before combat replayed the step
+unscored; and with the Conqueror out, Aetherflux is a Spellbook combo, whose step `comboStep`
+plays first. **Fix:** `noncombatReach` (`bot/combat-math.ts`) reads the "each opponent" pings an
+opponent's permanents fire on its own spells while it holds a card, and `paysLifeIntoPing`
+(`eval-bot.ts`) makes an activation whose `payLife` leaves us within one unsafe in the search,
+drops it from a plan's replay and from a combo line. Pings on other events (a death) aren't read:
+no one can set those off at will.
+
 ## 2026-11-29 — Karametra's Favor on a 10/10, then the 10/10 tapped for mana
 
-Status: **open**. Reported by the user from a live game, room CHH2A (kept: `games/2026-11-29/
+Status: **fixed** (2026-11-29: `grantsOnlyTapAbility` / `tapGrantValue` in `target-polarity.ts`
+rank an Aura that gives only a {T} ability onto our least valuable creature, summoning-sick ones
+and ones with a {T} ability of their own last, in v2's `aimTargets` and v1's cast; the scenario
+gates, beside "puts a mana Aura on a creature that can tap now, not on a new 1/1"). Left: the mana
+payer still doesn't rank one creature source against another by what its tap costs.
+Was: open. Reported by the user from a live game, room CHH2A (kept: `games/2026-11-29/
 CHH2A-1-813089473.json.gz`; it replays exactly only on its own build, c43cddfed, past turn 32).
 On turn 34 Dromoka's bot cast Karametra's Favor ("enchanted creature has '{T}: Add one mana of
 any color'") on its 10/10 Eldrazi token, with two 1/1 lifelink Soldier tokens, Mentor of the Meek

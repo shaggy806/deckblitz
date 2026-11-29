@@ -60,6 +60,8 @@ import {
   rankTargets,
   sideOf,
   specSide,
+  tapGrantAura,
+  tapGrantValue,
   targetValue,
 } from "../target-polarity.js";
 import { ActivationCap, isFreeCost } from "./activation-cap.js";
@@ -78,6 +80,7 @@ import {
   damageThrough,
   isLethal,
   opponentsLethalAlone,
+  noncombatReach,
   swingFrom,
   opponentsOutlived,
 } from "./combat-math.js";
@@ -1092,6 +1095,18 @@ function aimTargets(state: GameState, cards: CardRegistry, me: PlayerId, legal: 
   const polarities = offerPolarities(cards, legal, bias);
   // What each slot's damage comes to, so what it kills is tried first.
   const damages = offerDamage(cards, legal);
+  // An Aura that gives only a {T} ability: the search scores every creature
+  // of ours alike (its rollouts attack with each the same way), so the order
+  // is the answer, and it goes least worth first (`tapGrantValue`).
+  if (legal.kind === "cast-spell" && tapGrantAura(state, cards, legal.card)) {
+    const tapValue = tapGrantValue(value);
+    return {
+      ...legal,
+      targetOptions: legal.targetOptions.map((options, i) =>
+        collapseTwins(state, rankTargets(state, cards, me, options, polarities?.[i] ?? "help", tapValue), legal.targetOptions.length),
+      ),
+    };
+  }
   return {
     ...legal,
     targetOptions: legal.targetOptions.map((options, i) =>
@@ -1891,7 +1906,10 @@ export class EvalBotController extends HeuristicBotController {
     // the window's own search no time when it found nothing (and aborted
     // its own simulations).
     const fromCombo = this.comboStep(view) ?? this.comboTutor(view) ?? this.answerAssembled(view);
-    if (fromCombo !== null) {
+    // Not a step that pays life into an opponent's ping in answer
+    // (`paysLifeIntoPing`): Aetherflux Reservoir with Bloodthirsty Conqueror
+    // is a combo, and its first 50 life is gone before anything comes back.
+    if (fromCombo !== null && !this.paysLifeIntoPing(view.state, fromCombo)) {
       this.lastDecision = audit(view.state.awaiting === null ? "priority" : "decision", null, "combo line");
       return this.acted(view, fromCombo);
     }
@@ -4857,6 +4875,25 @@ export class EvalBotController extends HeuristicBotController {
     );
   }
 
+  /** Whether `step` is an activation whose life payment (`payLife`) leaves
+   * us within an opponent's ping in answer (`noncombatReach`): the life is
+   * gone as the ability goes on the stack, and whatever it brings back
+   * comes only when it resolves. Asked of a planned step, which no search
+   * scores as it is played. */
+  private paysLifeIntoPing(state: GameState, step: Action): boolean {
+    if (step.type !== "activate-ability") return false;
+    const source = state.objects[step.source];
+    if (source === undefined) return false;
+    const name = rulesTextName(source);
+    const ability = this.cards.has(name) ? this.cards.get(name).activated?.[step.abilityIndex] : undefined;
+    const paid = ability?.cost.payLife;
+    if (typeof paid !== "number" || paid <= 0) return false;
+    const left = (state.players[this.playerId]?.life ?? 0) - paid;
+    return state.turnOrder.some(
+      (p) => p !== this.playerId && state.players[p]?.hasLost === false && noncombatReach(state, this.cards, p) >= left,
+    );
+  }
+
   /** Would every opponent swinging at us before we untap again be lethal,
    * keeping `crackbackMargin` life in reserve — and, when `grown`, with the
    * damage through scaled up by `crackbackGrowth`? With `lost`, as though
@@ -5153,7 +5190,10 @@ export class EvalBotController extends HeuristicBotController {
     // one-step line (`lastEnds`). Not a kill that had to land, which no plan
     // starts from.
     if (this.plansAsScored() && mustKill === undefined) this.lastEnds.set(action, { end: after, value });
-    if (this.tapsIntoCrackback(view.state, action, budget)) {
+    // So is a life payment into an opponent's ping in answer: the rollout's
+    // opponents hold other cards, and the one that holds the spell to set it
+    // off answers before what the payment buys can resolve.
+    if (this.tapsIntoCrackback(view.state, action, budget) || this.paysLifeIntoPing(view.state, action)) {
       this.lastUnsafe.push(action);
       return UNSAFE + value;
     }
@@ -5647,6 +5687,14 @@ export class EvalBotController extends HeuristicBotController {
     // window searched.
     this.tapGuard = this.crackbackGuard(state);
     if (this.tapGuard !== null && this.tapsIntoCrackback(state, step, this.budget())) {
+      this.turnPlan = null;
+      return null;
+    }
+    // Nor may a step's life payment leave us dead to the crackback where we
+    // weren't (a watched game, 2026-11-29: a plan made before combat paid
+    // Aetherflux Reservoir's 50 life after it, down to 2 against Y'shtola's
+    // ping, which the search asked then had passed on three times).
+    if (this.paysLifeIntoPing(state, step)) {
       this.turnPlan = null;
       return null;
     }

@@ -2111,6 +2111,55 @@ export function targetValue(state: GameState, registry: CardRegistry, ref: Targe
 }
 
 /**
+ * Whether an Aura's whole gift to what it enchants is an ability with {T} in
+ * its cost (Karametra's Favor, Multani's Harmony; Utopia Vow, which also
+ * stops it attacking): a creature can tap once a turn, so the ability costs
+ * that creature's attack and block every time it's used. Not an Aura that
+ * pumps as well, or grants an ability that doesn't tap.
+ */
+export function grantsOnlyTapAbility(def: CardDefinition): boolean {
+  if (!def.subtypes.includes("Aura")) return false;
+  const attached = (def.static ?? []).filter((s) => s.affects?.scope === "attached");
+  if (!attached.some((s) => (s.grantsActivated?.length ?? 0) > 0)) return false;
+  return attached.every((s) => {
+    const keys = Object.keys(s).filter((k) => k !== "affects" && k !== "text");
+    if (keys.every((k) => k === "restrictions")) return true;
+    return keys.every((k) => k === "grantsActivated") && (s.grantsActivated ?? []).every((a) => a.cost.tap === true);
+  });
+}
+
+/** Whether the spell `card` is cast as such an Aura (its printed name, as a
+ * card in hand or on the stack has it). */
+export function tapGrantAura(state: GameState, registry: CardRegistry, card: ObjectId): boolean {
+  const object = state.objects[card];
+  if (object === undefined) return false;
+  const name = printedCardName(object);
+  return registry.has(name) && grantsOnlyTapAbility(registry.get(name));
+}
+
+/**
+ * How a slot for {@link grantsOnlyTapAbility}'s Aura prices our own
+ * creatures: least worth first, since the tap gives up what `value` measures
+ * (a live game, 2026-11-29, room CHH2A: Karametra's Favor on a 10/10 Eldrazi
+ * beside two 1/1 Soldiers, then the Eldrazi tapped for mana in place of an
+ * attack). One that can't use a {T} ability until its controller's next turn
+ * (rule 302.6, `summoningSick`) or already has one of its own (a second
+ * would share the one tap) comes after the rest.
+ */
+export function tapGrantValue(
+  value: (state: GameState, registry: CardRegistry, ref: TargetRef) => number = targetValue,
+): (state: GameState, registry: CardRegistry, ref: TargetRef) => number {
+  return (state, registry, ref) => {
+    if (ref.kind !== "object") return value(state, registry, ref);
+    const object = state.objects[ref.object];
+    if (object === undefined) return 0;
+    const def = registry.has(rulesTextName(object)) ? registry.get(rulesTextName(object)) : undefined;
+    const ownTap = def?.activated?.some((a) => a.cost.tap === true) === true;
+    return -value(state, registry, ref) - (object.summoningSick ? 1000 : 0) - (ownTap ? 500 : 0);
+  };
+}
+
+/**
  * `options` best-first for a slot of this polarity, from `me`'s seat: the
  * right side first, most valuable first; then the wrong side, least valuable
  * first (the least bad, when only the wrong side is legal). `take` ranks

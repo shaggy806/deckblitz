@@ -782,6 +782,59 @@ function crackbackByOpponent(
   }
 }
 
+/** A definition's triggered "deals N damage to / loses N life, each
+ * opponent" abilities, each as its N and whether it waits on its controller
+ * casting a spell. Read once per definition. */
+const pingsByDefinition = new WeakMap<object, readonly { readonly amount: number; readonly onCast: boolean }[]>();
+
+function pingsOf(def: { readonly triggered?: readonly unknown[] }): readonly { readonly amount: number; readonly onCast: boolean }[] {
+  const known = pingsByDefinition.get(def);
+  if (known !== undefined) return known;
+  const found: { amount: number; onCast: boolean }[] = [];
+  const amountIn = (effect: unknown): number => {
+    if (typeof effect !== "object" || effect === null) return 0;
+    const e = effect as { kind?: string; amount?: unknown; who?: unknown; effects?: readonly unknown[] };
+    if (e.kind === "sequence") return (e.effects ?? []).reduce<number>((n, step) => n + amountIn(step), 0);
+    if ((e.kind === "damage" || e.kind === "lose-life") && e.who === "each-opponent" && typeof e.amount === "number") return e.amount;
+    return 0;
+  };
+  for (const ability of def.triggered ?? []) {
+    const a = ability as { trigger?: { on?: string }; effect?: unknown };
+    const amount = amountIn(a.effect);
+    if (amount > 0) found.push({ amount, onCast: a.trigger?.on === "cast-spell" });
+  }
+  pingsByDefinition.set(def, found);
+  return found;
+}
+
+/**
+ * Damage and life loss `opponent` can send at each of its opponents in
+ * answer to something on the stack, as its battlefield shows it: each
+ * triggered "each opponent" ping or drain on its controller casting a spell
+ * (Y'shtola, Night's Blessed's 2), once, while they hold a card to cast. A
+ * floor, not a forecast — which cards they hold isn't known — and once is
+ * what a player left at 2 life dies to (a watched Bracket 4 game,
+ * 2026-11-29: Liesa paid Aetherflux Reservoir's 50 life down to 2 for 50
+ * damage her Bloodthirsty Conqueror would give back, and Y'shtola's
+ * Teferi's Protection, cast with the gain still on the stack, pinged her
+ * out). Pings on other events (a creature dying) aren't counted: no one can
+ * be sure to set those off at will.
+ */
+export function noncombatReach(state: GameState, registry: CardRegistry, opponent: PlayerId): number {
+  if ((state.zones.perPlayer[opponent]?.hand.length ?? 0) === 0) return 0;
+  let reach = 0;
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== opponent) continue;
+    const name = rulesTextName(object);
+    if (!registry.has(name)) continue;
+    const pings = pingsOf(registry.get(name));
+    if (pings.length === 0 || hasLostAbilities(state, registry, object)) continue;
+    for (const ping of pings) if (ping.onCast) reach += ping.amount * (object.stackCount ?? 1);
+  }
+  return reach;
+}
+
 /** What `opponent`'s swing alone gets through the blockers `me` has home:
  * the crackback's reading of one opponent, counted in full. */
 export function swingFrom(

@@ -1711,7 +1711,6 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "puts a mana Aura on a 1/1, not on its 10/10",
-    kind: "training",
     rule: "A creature that taps for mana can't attack or block that turn: give the mana ability to the smallest creature, not to the biggest.",
     position(registry) {
       // Reported from a live game (2026-11-29, room CHH2A, seed 813089473,
@@ -1719,7 +1718,12 @@ const SCENARIOS: readonly BotScenario[] = [
       // 10/10 Eldrazi token with two 1/1 lifelink Soldier tokens, Mentor of
       // the Meek and Avacyn's Pilgrim beside it, then tapped the Eldrazi for
       // mana that turn: it never attacked, and was tapped when four attackers
-      // came at Dromoka the next turn.
+      // came at Dromoka the next turn. The search scored every target alike
+      // (its rollouts attack with the Eldrazi on each line), so the order
+      // decided, and a helpful slot ranked our biggest creature first. Fixed:
+      // an Aura that gives only a {T} ability ranks least worth first
+      // (`tapGrantValue`, `target-polarity.ts`); the next scenario keeps a
+      // summoning-sick creature, which can't tap until our next turn, last.
       const game = table(registry, [A, B, C, D], A);
       lands(game, "Forest", A, 3);
       lands(game, "Plains", A, 3);
@@ -1743,6 +1747,76 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  asked({
+    name: "puts a mana Aura on a creature that can tap now, not on a new 1/1",
+    rule: "A creature can't use a {T} ability until it has been under its controller's control since their turn began (rule 302.6): the mana is there this turn only on one that has.",
+    position(registry) {
+      // The other half of the scenario above: the smallest creature is a 1/1
+      // that came in this turn, beside a 2/2 that has been here. Ranked by
+      // size alone, the Favor goes on the 1/1, and its mana waits a turn.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Forest", A, 3);
+      const bears = onBoard(game, "Grizzly Bears", A);
+      const fresh = onBoard(game, "Lifelink Soldier Token", A);
+      game.state.objects[fresh].isToken = true;
+      game.state.objects[fresh].summoningSick = true;
+      game.debugSpawn("Karametra's Favor", A, "hand");
+      for (const player of [B, C, D]) lands(game, "Mountain", player, 5);
+      holding(game, [B, C, D], 3);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && firstTarget(action) === bears,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...[true, false].map((pinger) =>
+    asked({
+      name: pinger
+        ? "holds Aetherflux Reservoir's 50 life with Y'shtola's ping across the table"
+        : "pays Aetherflux Reservoir's 50 life for a kill when no one can ping it in answer",
+      rule: pinger
+        ? "Life paid for an ability is gone before the ability resolves: left within an opponent's ping, they answer with a spell and the game ends there."
+        : "With no ping to answer it, 50 life for an elimination the Conqueror gives back is a good trade.",
+      position(registry) {
+        // A watched Bracket 4 game (bot:losses seed 4, Pantlaza, Y'shtola,
+        // Liesa, Etali; 2026-11-29): Liesa at 52 paid Aetherflux Reservoir's
+        // 50 to deal 50 to Pantlaza on 17, which Bloodthirsty Conqueror
+        // ("whenever an opponent loses life, you gain that much") would give
+        // back. With the gain still on the stack Liesa was on 2, and
+        // Y'shtola, Night's Blessed's controller cast Teferi's Protection:
+        // 2 damage to each opponent, and Liesa was out. The rollouts deal the
+        // opponents other cards, so no search saw the answer; the line was a
+        // turn plan's, replayed unscored. Fixed: `paysLifeIntoPing` makes
+        // such a payment unsafe, in the search and in a plan's replay. The
+        // twin without Y'shtola keeps the trade where nothing can answer it.
+        const game = table(registry, [A, B, C, D], A);
+        game.state.players[A].life = 52;
+        lands(game, "Plains", A, 7);
+        onBoard(game, "Bloodthirsty Conqueror", A);
+        onBoard(game, "Aetherflux Reservoir", A);
+        game.state.players[C].life = 17;
+        onBoard(game, "Ghalta, Primal Hunger", C);
+        if (pinger) onBoard(game, "Y'shtola, Night's Blessed", B);
+        for (const player of [B, C, D]) lands(game, "Island", player, 5);
+        holding(game, [B, C, D], 3);
+        const reservoir = game.state.zones.shared.battlefield.find(
+          (id) => game.state.objects[id]?.cardName === "Aetherflux Reservoir",
+        );
+        return {
+          game,
+          player: A,
+          judge: (action) => {
+            const fired = action.type === "activate-ability" && action.source === reservoir;
+            return { passed: pinger ? !fired : fired, detail: `chose ${describeAction(action)}` };
+          },
+        };
+      },
+    }),
+  ),
   asked({
     name: "pays life for cards while it can spare it",
     rule: "At 40 life, two life is worth less than a card.",
