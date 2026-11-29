@@ -68,6 +68,9 @@ export function delayedToVisible(
     delayed.text,
     names.length > 0 ? `(${names.join(', ')})` : null,
   ].filter((l): l is string => l !== null)
-  const card = emblemToVisible({ owner: delayed.controller, text: lines.join('\n'), source: delayed.source }, index)
+  const card = emblemToVisible(
+    { owner: delayed.controller, text: lines.join('\n'), source: delayed.source, art: delayed.art },
+    index,
+  )
   return { ...card, id: `delayed-${index}` as ObjectId, name: `Delayed — ${delayed.source}` }
 }

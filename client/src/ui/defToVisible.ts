@@ -87,7 +87,14 @@ export function defToVisible(
  * Living Legacy's) keeps its object's id, so the zone viewer offers them.
  */
 export function emblemToVisible(
-  emblem: { readonly owner: PlayerId; readonly text: string; readonly source: string | null; readonly object?: ObjectId },
+  emblem: {
+    readonly owner: PlayerId
+    readonly text: string
+    readonly source: string | null
+    readonly object?: ObjectId
+    /** The source's printing its owner chose, as the view sends it. */
+    readonly art?: string
+  },
   index: number,
 ): VisibleObject {
   const face = emblem.source ?? 'Emblem'
@@ -99,7 +106,9 @@ export function emblemToVisible(
     faceName: face,
     name: emblem.source === null ? 'Emblem' : `Emblem — ${emblem.source}`,
     faces: null,
-    art: null,
+    // The owner's chosen printing where they chose one; otherwise the name
+    // finds the default illustration.
+    art: emblem.art ?? null,
     faceIsBack: false,
     owner: emblem.owner,
     controller: emblem.owner,

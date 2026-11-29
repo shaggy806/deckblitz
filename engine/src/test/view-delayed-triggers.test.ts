@@ -38,4 +38,26 @@ describe("the view's delayed triggers", () => {
     expect(delayed).toMatchObject({ controller: A, source: "Flickerwisp", at: { step: "end", whose: "any", which: "next" } });
     expect(delayed.objects).toEqual([bears]);
   });
+
+  it("carries the printing the source's owner chose, so its art is the card's own", () => {
+    // The user, 2026-11-29: Ephemerate's rebound showed the default printing,
+    // not the one the deck brought.
+    const { game } = table({ openingHandSize: 0 });
+    lands(game, "Island", 6);
+    game.state.players[A]!.printings["Recurring Insight"] = "chosen-printing-id";
+    const insight = toHand(game, "Recurring Insight");
+    cast(game, insight, { targets: [ref(B)] });
+    for (const viewer of [A, B]) {
+      expect(game.viewFor(viewer).delayedTriggers?.[0]?.art).toBe("chosen-printing-id");
+    }
+  });
+
+  it("leaves the art out for a source in its default printing", () => {
+    const { game } = table({ openingHandSize: 0 });
+    lands(game, "Island", 6);
+    cast(game, toHand(game, "Recurring Insight"), { targets: [ref(B)] });
+    const [delayed] = game.viewFor(A).delayedTriggers ?? [];
+    expect(delayed).toBeDefined();
+    expect("art" in delayed!).toBe(false);
+  });
 });

@@ -125,7 +125,17 @@ function flagsOf({
     })
   }
   const held = obj.holding?.length ?? 0
-  const chosen = obj.chosen === undefined ? null : (COLOR_WORD[obj.chosen] ?? obj.chosen)
+  // Several choices come comma-separated, in the order chosen (Tablet of the
+  // Guilds' "W, U", Illusionary Terrain's two land types): each colour
+  // letter becomes its word. A card name's own comma splits a part that's
+  // never a letter, so rejoining gives it back unchanged.
+  const chosen =
+    obj.chosen === undefined
+      ? null
+      : obj.chosen
+          .split(', ')
+          .map((part) => COLOR_WORD[part] ?? part)
+          .join(', ')
   const level = obj.classLevel ?? null
   if (obj.summoningSick && obj.power !== null && obj.toughness !== null) {
     flags.push({

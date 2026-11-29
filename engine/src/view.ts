@@ -399,7 +399,9 @@ export interface VisibleObject {
   /** On a permanent: what was chosen as it entered (rule 614.12) — a word
    * (Frostcliff Siege's "Jeskai" or "Temur"), a colour letter (Heraldic
    * Banner's `"U"`), a number, a creature type (Urza's Incubator), or the
-   * card names chosen for it (Pithing Needle — comma-separated). Public:
+   * card names chosen for it (Pithing Needle — comma-separated); for
+   * "choose two" each option in the order chosen, comma-separated (Tablet of
+   * the Guilds' `"W, U"`, Illusionary Terrain's `"Forest, Island"`). Public:
    * the choice is announced. Absent when it had nothing to choose. */
   readonly chosen?: string;
   /** On a permanent: "the chosen player" (`GameObject.chosenPlayer` —
@@ -516,6 +518,10 @@ export interface PlayerView {
     readonly text: string;
     readonly source: string | null;
     readonly object?: ObjectId;
+    /** The printing of `source` its owner brought, or the pool's pinned
+     * art (`sourceArt`): what a tile asks for, so the emblem shows the art
+     * the card itself does. Absent for the default printing. */
+    readonly art?: string;
   }[];
   /** The delayed triggered abilities waiting to trigger (rule 603.7), public
    * as the spells and abilities that made them were: "return it at the
@@ -619,8 +625,14 @@ function attackChoicePending(state: GameState, id: ObjectId): boolean {
 
 function chosenOf(state: GameState, object: GameObject): string | null {
   if (object.zone !== "battlefield" && object.zone !== "phased-out") return null;
+  // "Choose two" (`chooseOnEnterCount`) keeps the first in `chosenOnEnter`
+  // and the rest in `chosenOnEnterAlso`: all of them, in the order chosen,
+  // since the order can matter (Illusionary Terrain: basic lands of the
+  // first type are the second).
+  const onEnter =
+    object.chosenOnEnter == null ? object.chosenOnEnter : [object.chosenOnEnter, ...(object.chosenOnEnterAlso ?? [])].join(", ");
   return (
-    object.chosenOnEnter ??
+    onEnter ??
     object.chosenCreatureType ??
     (object.chosenNames?.join(", ") || null) ??
     chosenPermanentName(state, object)
@@ -1699,11 +1711,12 @@ function viewForUncached(
         owner: e.owner,
         text: e.text,
         source: e.sourceName ?? null,
+        ...artField(sourceArt(state, registry, e.owner, e.sourceName)),
         ...(e.object !== undefined && state.objects[e.object]?.modifiers.some((m) => (m.grantsActivated?.length ?? 0) > 0) === true
           ? { object: e.object }
           : {}),
       })),
-    delayedTriggers: delayedTriggersSeen(state, objects),
+    delayedTriggers: delayedTriggersSeen(state, registry, objects),
     lastingEffects: lastingEffectsOf(state),
     events: hiddenHandPicksLeftOut(state, objects, viewer),
     publicStints: state.publicStints ?? {},
@@ -1746,6 +1759,9 @@ function hiddenHandPicksLeftOut(
 export interface DelayedTriggerView {
   readonly controller: PlayerId;
   readonly source: string;
+  /** The printing of `source` its owner brought, or the pool's pinned art
+   * (`sourceArt`); absent for the default printing. */
+  readonly art?: string;
   readonly text: string;
   readonly at: { readonly step: DelayedStep; readonly whose: PlayerId | "any"; readonly which: DelayedWhich } | null;
   /** The cards it acts on — its targets and its trigger object, as they
@@ -1868,10 +1884,31 @@ function flickerLinksOf(spec: unknown, found: string[] = []): string[] {
   return found;
 }
 
+/** The art a tile named `name` should show for `owner`: the printing their
+ * deck chose (`PlayerState.printings`, keyed by the front face) or the
+ * pool's pinned art, as a card's own tile has it. Emblems and delayed
+ * abilities carry only their source's name, and a lookup by name alone
+ * finds the default printing — not the art the player sees on the card
+ * (the user, 2026-11-29: Ephemerate's rebound). */
+function sourceArt(state: GameState, registry: CardRegistry, owner: PlayerId, name: string | undefined): string | undefined {
+  if (name === undefined) return undefined;
+  const def = registry.has(name) ? registry.get(name) : undefined;
+  const front = def?.faces?.[0] ?? name;
+  return state.players[owner]?.printings[front] ?? def?.art ?? undefined;
+}
+
+function artField(art: string | undefined): { readonly art?: string } {
+  return art === undefined ? {} : { art };
+}
+
 /** The delayed triggered abilities waiting to trigger, as `viewer` sees
  * them: every one (the spell or ability that made each was public), naming
  * only the cards `objects` (the view's) shows. */
-function delayedTriggersSeen(state: GameState, objects: Readonly<Record<ObjectId, VisibleObject>>): DelayedTriggerView[] {
+function delayedTriggersSeen(
+  state: GameState,
+  registry: CardRegistry,
+  objects: Readonly<Record<ObjectId, VisibleObject>>,
+): DelayedTriggerView[] {
   return state.delayedTriggers.map((d) => {
     const ids: ObjectId[] = [];
     const note = (id: ObjectId, stint: number | null | undefined): void => {
@@ -1896,6 +1933,9 @@ function delayedTriggersSeen(state: GameState, objects: Readonly<Record<ObjectId
     return {
       controller: d.controller,
       source: d.sourceName,
+      // The source card's owner's printing (a stolen card's stays its
+      // owner's), falling back to the controller once the source is gone.
+      ...artField(sourceArt(state, registry, state.objects[d.source]?.owner ?? d.controller, d.sourceName)),
       text: d.text,
       at: isStepWatch(d.at) ? { step: d.at.step, whose: d.at.whose, which: d.at.which } : null,
       objects: ids,

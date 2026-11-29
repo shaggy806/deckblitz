@@ -40,6 +40,12 @@ describe("Illusionary Terrain", () => {
     expect(game.state.objects[id].chosenOnEnterAlso).toEqual(["Island"]);
   });
 
+  it("shows every player both chosen types, first then second", () => {
+    // B344's display gap: the badge named only the first.
+    const { game, id } = terrain("Forest", "Island");
+    for (const viewer of [A, B]) expect(game.viewFor(viewer).objects[id]?.chosen).toBe("Forest, Island");
+  });
+
   it("basic Forests, everyone's, are Islands and tap for blue — not other basics, nor a nonbasic Forest", () => {
     const { game } = terrain("Forest", "Island");
     const mine = spawn(game, "Forest", A);
