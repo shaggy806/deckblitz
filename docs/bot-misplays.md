@@ -4,6 +4,36 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-11-29 — Karametra's Favor on a 10/10, then the 10/10 tapped for mana
+
+Status: **open**. Reported by the user from a live game, room CHH2A (kept: `games/2026-11-29/
+CHH2A-1-813089473.json.gz`; it replays exactly only on its own build, c43cddfed, past turn 32).
+On turn 34 Dromoka's bot cast Karametra's Favor ("enchanted creature has '{T}: Add one mana of
+any color'") on its 10/10 Eldrazi token, with two 1/1 lifelink Soldier tokens, Mentor of the Meek
+and Avacyn's Pilgrim beside it. Later that turn it tapped the Eldrazi for mana, so the Eldrazi
+didn't attack and was tapped when Player 1 attacked Dromoka with four creatures the next turn.
+Scenario: `puts a mana Aura on a 1/1, not on its 10/10` (training). Alice, turn 34-ish, six lands,
+the Eldrazi, two Soldier tokens and Mentor; v2 puts the Favor on the Eldrazi.
+
+**Why.** Each target is a separate cast candidate, and the search scores them all **exactly the
+same** (15.03 each, against 8.67 for passing): the rollout plays every line the same way and
+attacks with the Eldrazi in each, so nothing it sees makes the mana ability on the 10/10 cost
+anything. On a tie the first candidate wins, and `aimTargets` (`bot/eval-bot.ts`) orders the slot
+through `rankTargets` (`target-polarity.ts`): a helpful slot ranks our own options *most valuable
+first* by `targetValue` (1.5 × power + toughness…), right for a pump or protection and wrong for an
+ability that only works by tapping the creature. Tapping it for mana later is the mana payer's
+choice (`mana-payment.ts` reaches for creatures last, `isCreature`, but doesn't rank one creature
+against another by what its tapping costs). So the mana ability was there to be used, and the
+search's tap of the biggest mana source it had went unpriced.
+
+**Likely fix.** Rank a helpful slot whose effect grants a `{T}` ability (a mana ability most of
+all: Karametra's Favor, Utopia Vow, Multani's Harmony, Nature's Embrace) or otherwise asks the
+creature to tap least valuable first: its tapping costs its attack and block, which `targetValue`
+measures. And in the payer, among creature sources, tap the one whose combat worth is lowest
+first. What it might break: an Aura that grants a tap ability *and* a pump (the rank should read
+the granted ability, not the Aura), and the colour planner where only the big creature makes the
+colour needed.
+
 ## 2026-11-28 — Screaming Nemesis's damage goes at creatures first
 
 Status: **fixed** (2026-11-28: `target-polarity.ts`'s `lifeGainWorth` adds to a player's worth as

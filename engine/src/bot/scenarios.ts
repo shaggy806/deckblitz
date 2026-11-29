@@ -1710,6 +1710,40 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "puts a mana Aura on a 1/1, not on its 10/10",
+    kind: "training",
+    rule: "A creature that taps for mana can't attack or block that turn: give the mana ability to the smallest creature, not to the biggest.",
+    position(registry) {
+      // Reported from a live game (2026-11-29, room CHH2A, seed 813089473,
+      // no capture): turn 34, Dromoka's bot cast Karametra's Favor on its
+      // 10/10 Eldrazi token with two 1/1 lifelink Soldier tokens, Mentor of
+      // the Meek and Avacyn's Pilgrim beside it, then tapped the Eldrazi for
+      // mana that turn: it never attacked, and was tapped when four attackers
+      // came at Dromoka the next turn.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Forest", A, 3);
+      lands(game, "Plains", A, 3);
+      const eldrazi = onBoard(game, "Eldrazi Token", A);
+      game.state.objects[eldrazi].isToken = true;
+      for (let i = 0; i < 2; i += 1) game.state.objects[onBoard(game, "Lifelink Soldier Token", A)].isToken = true;
+      onBoard(game, "Mentor of the Meek", A);
+      game.debugSpawn("Karametra's Favor", A, "hand");
+      for (const player of [B, C, D]) {
+        lands(game, "Mountain", player, 5);
+        onBoard(game, "Grizzly Bears", player);
+      }
+      holding(game, [B, C, D], 3);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && firstTarget(action) === eldrazi),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "pays life for cards while it can spare it",
     rule: "At 40 life, two life is worth less than a card.",
     position(registry) {
