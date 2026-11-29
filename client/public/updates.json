@@ -2,6 +2,7 @@
   {
     "date": "2026-11-29",
     "notes": [
+      "Bots now cast a free spell they're offered, such as a suspended Ancestral Vision as its last time counter comes off, when the spell itself helps them, rather than sometimes letting it go.",
       "A delayed ability, such as Ephemerate's rebound, and an emblem now show the art of the printing their card's owner chose, not the card's default art.",
       "A permanent that chose two things as it entered, such as Illusionary Terrain's two land types, now shows both on its badge, in the order chosen.",
       "Starting the board tour, or any lesson, now shows \"Setting up the practice table…\" while it loads, rather than leaving the page looking frozen.",

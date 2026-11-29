@@ -6716,7 +6716,6 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "casts Ancestral Vision as its last time counter comes off",
-    kind: "training",
     rule: "A suspended card's free cast is three cards for nothing: declined, it stays in exile for good (rule 702.62a).",
     position(registry) {
       // Reported from a live game (2026-11-28, kept game YHMMB, round 6):
@@ -6725,11 +6724,12 @@ const SCENARIOS: readonly BotScenario[] = [
       // with no counters (the user took it for a time counter not shown).
       // v2 searches a free instant or sorcery's cast against declining
       // (`castNowCandidates`), one playout each through the other players'
-      // turns. Today's bot still declines on the live board, -120.50
-      // against -122.28: the cast is +7.4 on Narset's own terms (a card more
-      // in hand after cleanup's discard, a creature more), but in its
-      // playout Bob ended a creature up and Dave 3 power up, and that noise
-      // outweighed the three cards.
+      // turns. It declined on the live board, -120.50 against -122.28: the
+      // cast was +7.4 on Narset's own terms (a card more in hand after
+      // cleanup's discard, a creature more), but in its playout Bob ended a
+      // creature up and Dave 3 power up, and that noise outweighed the three
+      // cards. Fixed 2026-11-29: a free cast is played out only until the
+      // stack resolves (-122.63 cast, -126.39 declined on the live board).
       const game = table(registry, [A, B, C, D], D);
       lands(game, "Island", A, 4);
       onBoard(game, "Fellwar Stone", A);

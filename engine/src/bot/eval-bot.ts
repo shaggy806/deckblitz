@@ -3584,13 +3584,24 @@ export class EvalBotController extends HeuristicBotController {
     }
     // One baseline: v1's answer, which every other is compared with.
     const budget = this.budget(Math.min(DECISION_ROLLOUTS, this.maxSimulations), 1);
+    // A free "you may cast" is judged by what the spell does as the stack
+    // resolves, not through the other players' turns: the cast costs nothing
+    // to weigh against later, and one playout of each answer through those
+    // turns differed by more than the spell did. Narset declined a suspended
+    // Ancestral Vision's three cards because Bob's playout after the cast
+    // happened to end a creature up (kept game YHMMB, 2026-11-28,
+    // `docs/bot-misplays.md`). What the search was added for still shows by
+    // then: a Deflecting Swat aimed at its own discover, a cascaded wipe of
+    // our own board.
+    const asked = view.state.awaiting;
+    const horizon: Horizon = asked?.kind === "cast-now" && asked.ask.free ? "stack" : this.horizon;
     const search = (): Action =>
       bestDecision(
         view,
         inherited,
         this.cards,
         this.weights,
-        this.horizon,
+        horizon,
         this.rollout,
         budget,
         () => this.selfInRollouts(),
