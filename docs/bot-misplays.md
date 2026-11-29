@@ -4,6 +4,34 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-11-28 — Screaming Nemesis's damage goes at creatures first
+
+Status: **open**. Reported by a friend of the user's, from games on the live site, no capture
+or game named: the bots' Screaming Nemesis "tends to point the damage at creatures first".
+Scenario: `aims Screaming Nemesis's damage at the life-gain player, not at a 2/2` (training).
+Alice's Nemesis is dealt 3; bob plays Oloro, Ageless Ascetic as his commander and is up to 52
+life; carol has a Grizzly Bears. v2 aims the 3 at the Bears.
+
+**Why.** The trigger is aimed as a burn spell is. v1's `chooseTargets` (`controller.ts`) goes to
+`planDamage` (`target-polarity.ts`), which only claims the damage when it finishes a player; then
+`aimedTargets` ranks with `rankTargets` and `targetValue`, which puts what the damage kills ahead
+of a healthy opponent's face: a player is worth 3 plus a quarter of the life they're below 40
+(nothing above it), a creature 1.5 × power + toughness + half its mana value + its keywords, so
+a Grizzly Bears is 6. v2 takes the same ranking for a trigger's targets (`eval-bot.ts`, the
+`choose-targets` branch that ranks and trims the options), and its evaluation has no term for a
+player who can't gain life. So the second half of the card, "If a player is dealt damage this
+way, they can't gain life for the rest of the game", is priced at nothing. Against most boards
+killing a 2/2 with 3 damage is fine; against a life-gain deck the rider is the point of the card,
+and Nemesis is usually dealt damage again and again.
+
+**Likely fix.** Price the rider where the target is ranked: a harmful slot whose effect also
+stops its player's life gain (the `prohibit` of `gain-life` for `players-dealt-damage-this-way`)
+adds to a player's value by how much life they gain, read off their board (life-gain triggers
+and statics, a commander like Oloro) and what they've gained this game (the journal's
+`life-gained`). Not a flat bonus: against a deck with no life gain it should still kill the 2/2.
+What it might break: the same ranking aims every burn spell, so the bonus must apply only to an
+effect that carries the prohibition.
+
 ## 2026-11-28 — Deceptive Frostkite cast as a 1/1 on turn 2, from a full hand
 
 Status: **fixed** (2026-11-28, the likely fix below: the three holds read a hand *past* seven;

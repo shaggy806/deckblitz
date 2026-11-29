@@ -1832,6 +1832,37 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   {
+    name: "aims Screaming Nemesis's damage at the life-gain player, not at a 2/2",
+    rule: "A player Screaming Nemesis damages can't gain life for the rest of the game: against a life-gain deck that is worth more than a small creature.",
+    kind: "training",
+    run(weights, registry) {
+      // Reported from live games (2026-11-28, a friend of the user's, no
+      // capture): the bot's Screaming Nemesis "tends to point the damage at
+      // creatures first". Its trigger is aimed as a burn spell is
+      // (`rankTargets`, `targetValue`): what the damage kills, by its stats,
+      // ahead of a healthy opponent's face (3 points), and nothing prices the
+      // rider. Here bob plays Oloro, Ageless Ascetic (2 life every upkeep)
+      // and is up to 52; carol has a Grizzly Bears. Nemesis is dealt 3.
+      const game = table(registry, [A, B, C, D], A);
+      const nemesis = onBoard(game, "Screaming Nemesis", A);
+      const oloro = onBoard(game, "Oloro, Ageless Ascetic", B);
+      game.state.objects[oloro].isCommander = true;
+      game.state.players[B].life = 52;
+      onBoard(game, "Grizzly Bears", C);
+      game.debugApplyEffect(C, { kind: "damage", amount: 3, target: 0 }, [{ kind: "object", object: nemesis }]);
+      game.advanceUntil((s) => s.awaiting !== null || s.result.over);
+      if (game.state.awaiting?.kind !== "choose-targets") {
+        return { passed: false, detail: `Screaming Nemesis's trigger never asked for a target (${game.state.awaiting?.kind ?? "nothing"})` };
+      }
+      const action = new EvalBotController(A, registry, { weights }).act(viewOf(game, A));
+      const aimed = action.type === "choose-targets" ? action.targets[0] : null;
+      return {
+        passed: aimed?.kind === "player" && aimed.player === B,
+        detail: aimed?.kind === "object" ? `aimed at ${cardOf(game, aimed.object)}` : `chose ${describeAction(action)}`,
+      };
+    },
+  },
+  {
     name: "aims Terror of the Peaks' 7 at a player on 4, not at that player's creature",
     rule: "Damage that kills a player takes all their creatures with them: aim it at the player, not at one creature they'd lose anyway.",
     run(weights, registry) {
