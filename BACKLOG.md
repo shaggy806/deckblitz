@@ -342,6 +342,7 @@ One line each; the detail is in **`docs/client-gaps.md`**, under the same bold t
 animation follow-ups in `docs/plans/legibility-of-play.md`, "Follow-ups". When an item lands,
 delete its detail there and move this line to `COMPLETED.md`.
 
+- **The delayed-trigger area shows the wrong art for Ephemerate** (2026-11-29, the user; kept game CHH2A, round 8): the pending "return it at the next end step" trigger is drawn with art that isn't Ephemerate's.
 - **A click on a hand card with cycling or another hand ability casts it, rather than opening the ways-to-play menu** (2026-11-28, the user): the user expected the menu a card with several casts opens, and was surprised the click just cast it.
 - **The site looks frozen at the end of the site tour while the board example loads** (2026-11-28, the user): nothing shows it's loading.
 - **The end screen's "Blitz again" should deal three new bots, beside a Rematch against the same ones** (2026-11-28, the user): "Blitz again" should shuffle up against three different bots, and a separate rematch button should replay the same bots; the two must read clearly apart.
