@@ -46,7 +46,8 @@ describe('rematchOffer', () => {
     })
     expect(rematchOffer({ canRematch: true, isHost: true, blitz: true, seats })).toEqual({
       kind: 'button',
-      label: 'Blitz again',
+      label: 'Rematch',
+      detail: 'the same three bots',
     })
   })
 

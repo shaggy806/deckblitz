@@ -29,6 +29,9 @@ function asCardFace(obj: VisibleObject): VisibleObject {
   }
 }
 
+/** How many entries the pile needs before it offers to be shown as a list. */
+const LIST_FROM = 4
+
 export interface StackProps {
   readonly view: PlayerView
   /** The current target slot's legal options (e.g. from a Counterspell's
@@ -147,8 +150,32 @@ export function Stack({
   const isTargetable = (id: ObjectId): boolean =>
     targetSlot.some((o) => o.kind === 'object' && o.object === id)
 
+  // A list once the pile is deep enough to bury a card (the tab shows from
+  // four entries; past the seventh they sit exactly behind each other).
+  const canList = seeThrough !== undefined && N >= LIST_FROM
+  const listed = canList && seeThrough.listed
   return (
-    <div className={`stack-overlay${seeThrough?.on === true ? ' see-through' : ''}`}>
+    <div className={`stack-overlay${seeThrough?.on === true ? ' see-through' : ''}${listed ? ' as-list' : ''}`}
+      style={listed ? ({ '--stack-cols': Math.min(N, 4) } as CSSProperties) : undefined}
+    >
+      {canList ? (
+        <button
+          type="button"
+          className={`stack-list-toggle${listed ? ' pinned' : ''}`}
+          aria-pressed={listed}
+          aria-label={listed ? 'Show the stack as a pile' : `Show the stack as a list (${N})`}
+          title={listed ? 'Show the stack as a pile' : 'Show every item on the stack, in order'}
+          onClick={seeThrough.toggleList}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 6h13M8 12h13M8 18h13" />
+            <circle cx="3.5" cy="6" r="1" />
+            <circle cx="3.5" cy="12" r="1" />
+            <circle cx="3.5" cy="18" r="1" />
+          </svg>
+          <span className="stack-list-count">{N}</span>
+        </button>
+      ) : null}
       {seeThrough !== undefined ? (
         // Beside the top card, never faded itself: the way back.
         <button
@@ -194,7 +221,7 @@ export function Stack({
           // Soul Warden's ability" over a Ravenous Chupacabra asking for its
           // target read as Soul Warden asking (the check of 2026-11-16). It
           // says them when hovered, as any buried entry does.
-          const showsLines = isTop
+          const showsLines = isTop || listed
           // Custom properties (`stackDepthVars`), not the `top`/`right`/
           // `transform`/`opacity`/`z-index` properties directly -- same trick
           // the hand fan uses (see App.tsx's HAND_FAN_STEP_DEG comment) so
@@ -204,7 +231,7 @@ export function Stack({
           // stylesheet rule short of `!important` -- z-index included, or a
           // hovered deep card would pop to full size but stay painted under
           // shallower ones.
-          const style = stackDepthVars(depth, N) as CSSProperties
+          const style = listed ? ({ '--st-z': N - depth } as CSSProperties) : (stackDepthVars(depth, N) as CSSProperties)
           const isGhost = id === ghost
           const label = isGhost
             ? 'prompted by'

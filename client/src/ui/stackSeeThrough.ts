@@ -12,6 +12,11 @@ export interface StackSeeThrough {
   /** The tab is pinned on (for this stack: it lets go once the stack empties). */
   readonly pinned: boolean
   readonly toggle: () => void
+  /** Drawn as a list, every entry side by side in order, rather than a pile
+   * whose entries past the seventh sit behind each other (the user,
+   * 2026-11-28). Pinned to its stack as the see-through tab is. */
+  readonly listed: boolean
+  readonly toggleList: () => void
 }
 
 /** Whether Alt is held down. Let go on blur too: an Alt+Tab away never sends
@@ -53,9 +58,13 @@ export function useStackSeeThrough(stack: readonly string[]): StackSeeThrough {
   const [pinnedFor, setPinnedFor] = useState<string | null>(null)
   const bottom = stack[0] ?? 'no stack'
   const pinned = pinnedFor === bottom
+  const [listedFor, setListedFor] = useState<string | null>(null)
+  const listed = listedFor === bottom
   return {
     on: altHeld || pinned,
     pinned,
     toggle: () => setPinnedFor(pinned ? null : bottom),
+    listed,
+    toggleList: () => setListedFor(listed ? null : bottom),
   }
 }

@@ -2,6 +2,10 @@
   {
     "date": "2026-11-29",
     "notes": [
+      "Clicking a card in your hand that can also be cycled, or has another ability that works from your hand, now opens a menu of its ways to play, the cast beside the cycling, rather than casting it at once.",
+      "A deep stack can now be shown as a list: the list button beside the stack lays every item out in order, so the ones at the bottom can be read and picked.",
+      "At the end of a blitz, \"Blitz again\" now deals your deck against three new bots, and \"Rematch\" plays the same three again.",
+      "When the top card of a library is revealed, milling or exiling it now shows that card leaving face up, and the library no longer shows it once it's gone.",
       "Bots now cast a free spell they're offered, such as a suspended Ancestral Vision as its last time counter comes off, when the spell itself helps them, rather than sometimes letting it go.",
       "A delayed ability, such as Ephemerate's rebound, and an emblem now show the art of the printing their card's owner chose, not the card's default art.",
       "A permanent that chose two things as it entered, such as Illusionary Terrain's two land types, now shows both on its badge, in the order chosen.",

@@ -186,6 +186,7 @@ export function useReplayGame(data: ReplayData): { readonly game: NetworkGame; r
       blitzDeckSaved: false,
       saveBlitzDeck: noop,
       blitzRoom: false,
+      blitzAgain: null,
       gameNumber: data.game,
       canRematch: false,
       rematch: noop,

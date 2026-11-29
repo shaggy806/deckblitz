@@ -24,9 +24,11 @@ export function isRematch(prev: GameKey | null, next: GameKey): boolean {
 
 /** What the end-of-game panel offers beside Main menu. */
 export type RematchOffer =
-  /** The host's button: "Blitz again" in a blitz's room, where that's what
-   * the landing page called it, else "Rematch". */
-  | { readonly kind: 'button'; readonly label: string }
+  /** The host's button, "Rematch": the same players and decks again. In a
+   * blitz's room it says so ("the same three bots"), beside the end screen's
+   * "Blitz again", which deals three new ones in a room of its own (the user,
+   * 2026-11-28: the two must read clearly apart). */
+  | { readonly kind: 'button'; readonly label: string; readonly detail?: string }
   /** Everyone else waits on the host, named when they hold a seat. */
   | { readonly kind: 'waiting'; readonly host: PlayerId | null }
 
@@ -39,6 +41,6 @@ export function rematchOffer(room: {
   readonly seats: readonly SeatStatus[]
 }): RematchOffer | null {
   if (!room.canRematch) return null
-  if (room.isHost) return { kind: 'button', label: room.blitz ? 'Blitz again' : 'Rematch' }
+  if (room.isHost) return { kind: 'button', label: 'Rematch', ...(room.blitz ? { detail: 'the same three bots' } : {}) }
   return { kind: 'waiting', host: room.seats.find((s) => s.isHost)?.player ?? null }
 }

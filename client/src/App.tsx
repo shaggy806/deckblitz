@@ -1432,6 +1432,7 @@ function GameResultPanel({
   onRematch,
   rematchAsked,
   saveDeck,
+  onBlitzAgain,
 }: {
   readonly view: PlayerView
   readonly seat: PlayerId
@@ -1444,6 +1445,9 @@ function GameResultPanel({
   /** The pasted deck a blitz played, which it didn't save: offered here
    * (and in the Game menu). Null when there's none to offer. */
   readonly saveDeck: { readonly saved: boolean; readonly save: () => void } | null
+  /** A blitz's "Blitz again": the same deck against three new bots. Null
+   * outside a blitz, and for anyone but its host. */
+  readonly onBlitzAgain: (() => void) | null
 }) {
   useEscape(onDismiss)
   const { winner, reason } = view.result
@@ -1527,8 +1531,20 @@ function GameResultPanel({
             </button>
           ) : null}
           {offer?.kind === 'button' ? (
-            <button type="button" className="result-primary" disabled={rematchAsked} onClick={onRematch}>
+            <button
+              type="button"
+              className={onBlitzAgain !== null ? 'result-two-line' : 'result-primary'}
+              disabled={rematchAsked}
+              onClick={onRematch}
+            >
               {offer.label}
+              {offer.detail !== undefined ? <span className="result-button-detail">{offer.detail}</span> : null}
+            </button>
+          ) : null}
+          {onBlitzAgain !== null ? (
+            <button type="button" className="result-primary result-two-line" disabled={rematchAsked} onClick={onBlitzAgain}>
+              Blitz again
+              <span className="result-button-detail">three new bots</span>
             </button>
           ) : null}
         </div>
@@ -2105,6 +2121,7 @@ function GameScreen({ game, replay }: { readonly game: NetworkGame; readonly rep
           onRematch={askRematch}
           rematchAsked={rematchAskedAt === game.errorSeq}
           saveDeck={game.blitzDeck !== null ? { saved: game.blitzDeckSaved, save: game.saveBlitzDeck } : null}
+          onBlitzAgain={game.isHost ? game.blitzAgain : null}
         />
       ) : null}
 
@@ -3801,6 +3818,18 @@ function Table({
     [activeTargeting],
   )
 
+  /** Whether a hand card can do something from the hand besides being cast or
+   * played: cycle, suspend, foretell, or an activated ability (ninjutsu,
+   * channel). Such a card's click opens its ways-to-play menu. */
+  const handExtraWays = useCallback(
+    (id: ObjectId) =>
+      cycleByCard.has(id) ||
+      suspendByCard.has(id) ||
+      foretellByCard.has(id) ||
+      (abilitiesBySource.get(id)?.length ?? 0) > 0,
+    [cycleByCard, suspendByCard, foretellByCard, abilitiesBySource],
+  )
+
   const clickHandCard = useCallback(
     (id: ObjectId) => {
       if (mode === 'discard') {
@@ -3844,12 +3873,17 @@ function Table({
       // More than one way to play it (a second face, a kicker, blitz), or a
       // lone cast that sacrifices a permanent or asks another player to help
       // pay: a hand card opens a menu of them, each with its cost (the cast
-      // rows of `AbilityMenu` below), so the choice stays explicit. Elsewhere
-      // (the top of a library) the ways are buttons by the card.
-      if (opts.length === 1 && !needsOwnButton(opts[0])) playFace(opts[0])
-      else if (opts.length > 0 && view.objects[id]?.zone === 'hand') setSelectedSource((cur) => (cur === id ? null : id))
+      // rows of `AbilityMenu` below), so the choice stays explicit. So does a
+      // card that can also be cycled, suspended, foretold or use an ability
+      // from the hand (ninjutsu, channel): the menu lists those beside the
+      // cast, rather than a click casting it outright (the user, 2026-11-28).
+      // Elsewhere (the top of a library) the ways are buttons by the card.
+      const inHand = view.objects[id]?.zone === 'hand'
+      const extras = inHand && handExtraWays(id)
+      if (opts.length === 1 && !needsOwnButton(opts[0]) && !extras) playFace(opts[0])
+      else if ((opts.length > 0 || extras) && inHand) setSelectedSource((cur) => (cur === id ? null : id))
     },
-    [bottomAction, discardAction, revealChoiceAction, mode, playFace, playFacesByCard, view.objects],
+    [bottomAction, discardAction, revealChoiceAction, mode, playFace, playFacesByCard, view.objects, handExtraWays],
   )
 
   /** A click on a hand card's tile. With a mouse, `clickHandCard`. By touch,
@@ -3876,12 +3910,12 @@ function Table({
       }
       clickHandCard(id)
       const ways = playFacesByCard.get(id) ?? []
-      if (ways.length === 1 && !needsOwnButton(ways[0])) {
+      if (ways.length === 1 && !needsOwnButton(ways[0]) && !handExtraWays(id)) {
         setHandPick(null)
         setHandRaised(false)
       }
     },
-    [touch, mode, handPick, clickHandCard, playFacesByCard, setHandPick, setHandRaised],
+    [touch, mode, handPick, clickHandCard, playFacesByCard, setHandPick, setHandRaised, handExtraWays],
   )
 
   /** Which id a click on a (possibly stacked) tile should act on. */
@@ -8018,6 +8052,14 @@ function Table({
       : view.objects[selectedSource]?.zone === 'command' && castByCard.has(selectedSource))
   const selectedCastOpts = selectedCast ? (playFacesByCard.get(selectedSource) ?? []) : []
   const selectedCastWays = selectedCastOpts.length > 1 || selectedCastOpts.some(needsOwnButton)
+  // What else a selected hand card can do from the hand, listed in its menu
+  // beside the cast (`handExtraWays`; its pills on the card do the same).
+  const selectedCycle = selectedInHand ? cycleByCard.get(selectedSource) : undefined
+  const selectedSuspend = selectedInHand ? suspendByCard.get(selectedSource) : undefined
+  const selectedForetell = selectedInHand ? foretellByCard.get(selectedSource) : undefined
+  const selectedHandAbilities = selectedInHand ? (abilitiesBySource.get(selectedSource) ?? []) : []
+  const selectedHandExtras =
+    selectedCycle !== undefined || selectedSuspend !== undefined || selectedForetell !== undefined || selectedHandAbilities.length > 0
 
   const renderPlayerPanel = (pid: PlayerId) => (
     <PlayerPanel
@@ -8780,6 +8822,7 @@ function Table({
       {selectedSource !== null &&
       (selectedAbilities.length > 0 ||
         selectedCastWays ||
+        selectedHandExtras ||
         selectedFaceUp !== undefined ||
         selectedUnlocks.length > 0 ||
         selectedLicidEnd !== undefined ||
@@ -8807,14 +8850,72 @@ function Table({
               ? [
                   {
                     key: 'cast',
-                    label: `Cast ${game.nameOf(selectedSource)}`,
+                    label:
+                      selectedInHand && selectedCastOpts.length === 1
+                        ? castWayRow(selectedCastOpts[0], view)
+                        : `Cast ${game.nameOf(selectedSource)}`,
                     onSelect: () => {
                       setSelectedSource(null)
-                      clickHandCard(selectedSource)
+                      // A hand card's one cast, picked from its menu: a
+                      // click on the card would only open the menu again.
+                      if (selectedInHand && selectedCastOpts.length === 1) playFace(selectedCastOpts[0])
+                      else clickHandCard(selectedSource)
                     },
                   },
                 ]
               : []),
+            // A hand card's other ways from the hand (`handExtraWays`), after
+            // its casts, as its pills are.
+            ...(selectedCycle !== undefined
+              ? [
+                  {
+                    key: 'cycle',
+                    label: `${selectedCycle.name === undefined || selectedCycle.name === 'Cycling' ? 'Cycle' : selectedCycle.name} — ${selectedCycle.cost}`,
+                    onSelect: () => {
+                      setSelectedSource(null)
+                      askLifeThen(selectedCycle, (life) =>
+                        game.dispatch({ type: 'cycle', player: seat, card: selectedSource, ...life }),
+                      )
+                    },
+                  },
+                ]
+              : []),
+            ...(selectedSuspend !== undefined
+              ? [
+                  {
+                    key: 'suspend',
+                    label: `Suspend — ${selectedSuspend.cost}`,
+                    onSelect: () => {
+                      setSelectedSource(null)
+                      if (selectedSuspend.xCost !== undefined) setPendingX({ action: selectedSuspend, value: selectedSuspend.xCost.maxX })
+                      else
+                        askLifeThen(selectedSuspend, (life) =>
+                          game.dispatch({ type: 'suspend', player: seat, card: selectedSource, ...life }),
+                        )
+                    },
+                  },
+                ]
+              : []),
+            ...(selectedForetell !== undefined
+              ? [
+                  {
+                    key: 'foretell',
+                    label: 'Foretell — {2}',
+                    onSelect: () => {
+                      setSelectedSource(null)
+                      game.dispatch({ type: 'foretell', player: seat, card: selectedSource })
+                    },
+                  },
+                ]
+              : []),
+            ...selectedHandAbilities.map((ab) => ({
+              key: `hand-ab:${ab.abilityIndex}:${ab.costOption ?? ''}`,
+              label: handAbilityLabel(ab.text),
+              onSelect: () => {
+                setSelectedSource(null)
+                clickAbility(ab)
+              },
+            })),
             // Its prepare spell's copy (rule 722.3c), cast as a hand card is
             // (`playFace`): the same targeting, {X} and payment flow.
             ...selectedPreparedCasts.slice(0, 1).map((c) => ({

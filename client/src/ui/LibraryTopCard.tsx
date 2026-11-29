@@ -53,7 +53,9 @@ export function LibraryTopCard({ obj, highlight, onClick, flipIn = false }: Libr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
-    <div className="library-top" ref={wrapRef} {...handlers}>
+    // `data-library-top` names the card shown: a mill or exile off this pile
+    // starts that card face up, as it's seen (AnimationLayer's `peelFrom`).
+    <div className="library-top" ref={wrapRef} data-library-top={obj.id} {...handlers}>
       <CardTile obj={obj} layout="art-first" highlight={highlight} onClick={onClick} />
       {flipIn ? <div className="card-back library-top-back" ref={backRef} aria-hidden="true" /> : null}
       {open

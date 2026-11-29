@@ -2097,6 +2097,14 @@ function peelFrom(player: PlayerId, parts: readonly PeelPart[], view: PlayerView
 
   // The number on the pile's cardback (none when its top card is revealed).
   const pileCount = pile.querySelector<HTMLElement>('.card-back-count')
+  // The card the pile shows face up, when its top is revealed or known
+  // (Courser of Kruphix, a card put back on top for all to see): it peels off
+  // face up, as it's seen, rather than as a cardback turning over into the
+  // card that was showing all along; and once it has gone the pile is a
+  // cardback, not that card still on it (the user, 2026-11-28).
+  const shownTop = pile.querySelector<HTMLElement>('[data-library-top]')?.dataset.libraryTop
+  let shownTopLeaves: number | null = null
+  let runEnds = 0
   const pileStart = pileCount === null ? undefined : startOf.get(pileCount)
   // Each card goes in under the one before it, so the card peeling is on top
   // of the ones still waiting their turn — all of them sit on the pile from
@@ -2148,7 +2156,55 @@ function peelFrom(player: PlayerId, parts: readonly PeelPart[], view: PlayerView
     left += part.count
     landed[intoKey] += part.count
     const faces = part.cards.slice(0, shown).map((c) => peelFace(c, view))
-    peelCards(top, shown, part.exile, begin, numbers, place, faces)
+    const faceUp = part.cards.slice(0, shown).map((c, i) => {
+      const it = shownTop !== undefined && c.object === shownTop && faces[i] !== null
+      if (it && shownTopLeaves === null) shownTopLeaves = begin + i * stagger + duration * PEEL_CLEARS
+      return it
+    })
+    peelCards(top, shown, part.exile, begin, numbers, place, faces, faceUp)
+    runEnds = Math.max(runEnds, begin + (shown - 1) * stagger + duration)
+  }
+  // The shown top card has left: a cardback over the pile for the rest of
+  // the run (under the cards still to go), counting what's left, or nothing
+  // at all once the library is empty — until the next board draws it.
+  if (shownTopLeaves !== null && above !== null) {
+    const r = top.getBoundingClientRect()
+    const labelStart = library[0] === undefined ? undefined : startOf.get(library[0])
+    const remaining = labelStart === undefined ? undefined : Math.max(0, labelStart - left)
+    const cover = document.createElement('div')
+    cover.className = 'peel-cover'
+    const seat = getComputedStyle(top).getPropertyValue('--seat').trim()
+    if (seat !== '') {
+      cover.classList.add('seat-tinted')
+      cover.style.setProperty('--seat', seat)
+    }
+    cover.style.left = `${r.left}px`
+    cover.style.top = `${r.top}px`
+    cover.style.width = `${r.width}px`
+    cover.style.height = `${Math.min(r.height, r.width * 1.4)}px`
+    if (remaining !== 0) {
+      const back = cover.appendChild(document.createElement('div'))
+      back.className = 'card-back'
+      if (remaining !== undefined) {
+        const count = back.appendChild(document.createElement('span'))
+        count.className = 'card-back-count'
+        count.textContent = String(remaining)
+      }
+    }
+    ;(above as HTMLElement).before(cover)
+    const hideTop = window.setTimeout(() => {
+      if (remaining === 0) top.style.visibility = 'hidden'
+    }, shownTopLeaves)
+    const a = cover.animate([{ opacity: 0 }, { opacity: remaining === 0 ? 0 : 1 }], {
+      duration: 1,
+      delay: shownTopLeaves,
+      fill: 'both',
+    })
+    window.setTimeout(() => {
+      window.clearTimeout(hideTop)
+      cover.remove()
+      a.cancel()
+    }, runEnds + scaled(150))
   }
 }
 
@@ -2166,6 +2222,7 @@ function peelCards(
   numbers: readonly number[] | null,
   place: (card: HTMLElement) => void,
   faces: readonly PeelFace[] = [],
+  faceUp: readonly boolean[] = [],
 ): void {
   const duration = scaled(MILL_STEP_MS)
   const stagger = scaled(MILL_STAGGER_MS)
@@ -2203,6 +2260,9 @@ function peelCards(
       count.textContent = String(number)
     }
     const face = faces[i] ?? null
+    // A card seen face up on the pile starts as it was seen: no back, and
+    // no turn (`peelFrom`'s `shownTop`).
+    const seen = faceUp[i] === true
     const delay = begin + i * stagger
     if (face === null) {
       card.appendChild(back)
@@ -2215,9 +2275,9 @@ function peelCards(
     const flip = card.appendChild(document.createElement('div'))
     flip.className = 'peel-flip'
     back.classList.add('peel-side')
-    if (!reduced) flip.appendChild(back)
+    if (!reduced && !seen) flip.appendChild(back)
     const front = flip.appendChild(document.createElement('div'))
-    front.className = reduced ? 'peel-side peel-front peel-front-flat' : 'peel-side peel-front'
+    front.className = reduced || seen ? 'peel-side peel-front peel-front-flat' : 'peel-side peel-front'
     // Until the card is drawn (a definition still loading), it's a cardback.
     front.appendChild(document.createElement('div')).className = 'card-back'
     place(card)
@@ -2247,7 +2307,7 @@ function peelCards(
         ]
     const timing: KeyframeAnimationOptions = { duration, delay, easing: 'ease-in-out', fill: 'both' }
     const a = card.animate(frames, timing)
-    if (!reduced) {
+    if (!reduced && !seen) {
       flip.animate(
         [
           { transform: 'rotateY(0deg)' },

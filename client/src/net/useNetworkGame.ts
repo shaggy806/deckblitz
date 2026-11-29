@@ -409,6 +409,11 @@ export interface NetworkGame {
    * can be offered as "Blitz again". Forgotten on a reload, which only
    * costs the name. */
   readonly blitzRoom: boolean
+  /** In a blitz's room: a new blitz with the same deck against three other
+   * bots, in a room of its own (the end screen's "Blitz again", beside a
+   * rematch against the same three — the user, 2026-11-28). Null elsewhere,
+   * and after a reload, which forgets the deck. */
+  readonly blitzAgain: (() => void) | null
   /** Which game of the room the frames are from: 1, then one more per
    * rematch (`state.game`). Keys the game screen, so a rematch starts it
    * afresh. 0 before the first frame. */
@@ -699,6 +704,16 @@ export function useNetworkGame(): NetworkGame {
     setBlitzDeckSaved(true)
   }, [blitzDeck, blitzDeckSaved])
   const [blitzRoomId, setBlitzRoomId] = useState<string | null>(null)
+  /** The last blitz dealt: its deck, how it was dealt and its bots' decks, for
+   * "Blitz again" (`blitzAgain`). */
+  /** The room this tab last left, whose frames still in flight are dropped. */
+  const leftRoomRef = useRef<string | null>(null)
+  const lastBlitzRef = useRef<{
+    readonly deck: WireDeck
+    readonly against: BotDeckPool
+    readonly offerSave: boolean
+    readonly bots: readonly WireDeck[]
+  } | null>(null)
   const [gameNumber, setGameNumber] = useState(0)
   const [canRematch, setCanRematch] = useState(false)
   const [restarted, setRestarted] = useState(false)
@@ -780,6 +795,7 @@ export function useNetworkGame(): NetworkGame {
     const joinRoomId = (id: string) => {
       joiningRef.current = true
       roomIdRef.current = id
+      if (leftRoomRef.current === id) leftRoomRef.current = null
       send({ type: 'join-room', roomId: id, hostToken: loadHostToken(id) })
     }
 
@@ -1008,6 +1024,11 @@ export function useNetworkGame(): NetworkGame {
           return
         }
         case 'state': {
+          // A frame from a room this tab has just left, sent before the
+          // server saw the leave (a "Blitz again" leaves a finished game for
+          // a new room): it would end the new blitz's setup as if its game
+          // had begun.
+          if (message.roomId === leftRoomRef.current) return
           endLobbyRequest()
           // The frame carries only the events this socket hasn't had: put
           // the whole log back together, which is what everything past here
@@ -1120,6 +1141,12 @@ export function useNetworkGame(): NetworkGame {
           return
         }
         case 'error': {
+          // About a room this tab has just left ("room ABCDE has already
+          // started", a request of the old room's still in flight): nothing
+          // to show, and it mustn't end a "Blitz again"'s setup on its way
+          // into the new room.
+          const left = leftRoomRef.current
+          if (left !== null && message.code === undefined && message.message.includes(`room ${left} `)) return
           endLobbyRequest()
           if (joiningRef.current) {
             // The room itself doesn't exist (e.g. the server restarted) —
@@ -1227,13 +1254,17 @@ export function useNetworkGame(): NetworkGame {
     (deck: WireDeck, report: BlitzReport, { against = DEFAULT_BLITZ_POOL, offerSave = true }: BlitzOptions = {}) => {
       const hostToken = newClientToken()
       pendingHostTokenRef.current = hostToken
-      pendingBlitzRef.current = {
-        deck,
-        // Bracket 3 unless asked (`DEFAULT_BLITZ_POOL`): the upgraded
-        // precons, the bots at their best. A first game is Bracket 2.
-        bots: randomBotDecks(BLITZ_PLAYERS - 1, deck.name === undefined ? [] : [deck.name], Math.random, against),
-        sent: false,
-      }
+      // Bracket 3 unless asked (`DEFAULT_BLITZ_POOL`): the upgraded
+      // precons, the bots at their best. A first game is Bracket 2. Not the
+      // decks it was last dealt against, while the pool has others (a
+      // "Blitz again" deals three new bots).
+      const taken = [
+        ...(deck.name === undefined ? [] : [deck.name]),
+        ...(lastBlitzRef.current?.bots ?? []).flatMap((b) => (b.name === undefined ? [] : [b.name])),
+      ]
+      const bots = randomBotDecks(BLITZ_PLAYERS - 1, taken, Math.random, against)
+      lastBlitzRef.current = { deck, against, offerSave, bots }
+      pendingBlitzRef.current = { deck, bots, sent: false }
       setBlitzing(true)
       setBlitzDeck(offerSave ? deck : null)
       setBlitzDeckSaved(false)
@@ -1298,6 +1329,8 @@ export function useNetworkGame(): NetworkGame {
     (id: string) => {
       joiningRef.current = true
       roomIdRef.current = id
+      // Back into a room left earlier: its frames count again.
+      if (leftRoomRef.current === id) leftRoomRef.current = null
       setBlitzReport(null)
       window.history.replaceState(null, '', roomUrl(id))
       send({ type: 'join-room', roomId: id, hostToken: loadHostToken(id) })
@@ -1477,6 +1510,7 @@ export function useNetworkGame(): NetworkGame {
     const id = roomIdRef.current
     if (id === null) return
     send({ type: 'leave-room', roomId: id })
+    leftRoomRef.current = id
     // The server has just freed the seat, so the stored claim would only
     // reclaim someone else's the next time this room is joined.
     clearStoredSeat(id)
@@ -1494,6 +1528,20 @@ export function useNetworkGame(): NetworkGame {
     setBlitzReport(null)
     setStatus('no-room')
   }, [send])
+
+  /** "Blitz again": out of this room, and the same deck dealt against three
+   * new bots (`blitz` skips the last ones' decks). Its stand-ins were reported
+   * the first time, so not again; a deck saved since isn't offered again. */
+  const blitzAgain = useCallback(() => {
+    const last = lastBlitzRef.current
+    if (last === null) return
+    leaveRoom()
+    blitz(
+      last.deck,
+      { deckName: last.deck.name ?? '', substituted: [], dropped: [] },
+      { against: last.against, offerSave: last.offerSave && !blitzDeckSaved },
+    )
+  }, [leaveRoom, blitz, blitzDeckSaved])
 
   const spectate = useCallback(() => {
     const id = roomIdRef.current
@@ -1792,6 +1840,7 @@ export function useNetworkGame(): NetworkGame {
     saveBlitzDeck,
     dismissBlitzReport,
     blitzRoom: blitzRoomId !== null && blitzRoomId === roomId,
+    blitzAgain: blitzRoomId !== null && blitzRoomId === roomId ? blitzAgain : null,
     gameNumber,
     canRematch,
     rematch,

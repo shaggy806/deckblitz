@@ -342,10 +342,6 @@ One line each; the detail is in **`docs/client-gaps.md`**, under the same bold t
 animation follow-ups in `docs/plans/legibility-of-play.md`, "Follow-ups". When an item lands,
 delete its detail there and move this line to `COMPLETED.md`.
 
-- **A deep stack has no list view: items past the seventh sit hidden behind each other** (2026-11-28, the user, kept game CHH2A): there is no way to see the stack as a list or select the items at its bottom.
-- **A click on a hand card with cycling or another hand ability casts it, rather than opening the ways-to-play menu** (2026-11-28, the user): the user expected the menu a card with several casts opens, and was surprised the click just cast it.
-- **The end screen's "Blitz again" should deal three new bots, beside a Rematch against the same ones** (2026-11-28, the user): "Blitz again" should shuffle up against three different bots, and a separate rematch button should replay the same bots; the two must read clearly apart.
-- **Exile and mill animations go wrong when the library's top card is known** (2026-11-28, the user): fix them for a top card that's revealed or otherwise known.
 - **The log says a creature "can't attack this combat" when it only can't attack one player** (2026-11-25, Chaos Dragon, found by an agent playing its manual check).
 
 - **What one player alone knows of a hand or library isn't kept** (2026-11-25): a private look at a hand (Gitaxian Probe, Peek) is forgotten once the look ends, and a known card drawn from a known place in a library goes back to being hidden; only what every player knows is tracked (`knownToAll`).

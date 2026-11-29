@@ -83,7 +83,7 @@ const resultPanel = (page: Page) => page.getByRole('dialog', { name: 'Game over'
 /** Bots and animations are paced, so a step of the game gets some room. */
 const paced = { timeout: 30_000 }
 
-test('blitz again: the same room, a fresh game, the import report not back', async ({ page, context, request }) => {
+test("a blitz's rematch: the same room, a fresh game, the import report not back", async ({ page, context, request }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await stubImport(page)
   const errors = pageErrors(page)
@@ -104,8 +104,10 @@ test('blitz again: the same room, a fresh game, the import report not back', asy
 
   await expect(resultPanel(page)).toBeVisible(paced)
   await expect(resultPanel(page).getByRole('heading', { name: 'You win!' })).toBeVisible()
-  const again = resultPanel(page).getByRole('button', { name: 'Blitz again' })
-  await expect(again).toBeVisible()
+  // Two ways on, told apart: the same bots, or three new ones.
+  await expect(resultPanel(page).getByRole('button', { name: /^Blitz again/ })).toBeVisible()
+  const again = resultPanel(page).getByRole('button', { name: /^Rematch/ })
+  await expect(again).toContainText('the same three bots')
   await screenshots(page, 'blitz-result')
 
   await again.click()
@@ -120,7 +122,41 @@ test('blitz again: the same room, a fresh game, the import report not back', asy
     const life = await command(request, { op: 'eval', room, js: `return game.state.players.${seat}.life` })
     expect(life).toBe(40)
   }
-  await screenshots(page, 'blitz-again')
+  await screenshots(page, 'blitz-rematch')
+  expect(errors).toEqual([])
+})
+
+test('blitz again: the same deck in a new room, against three other bots', async ({ page, context, request }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await stubImport(page)
+  const errors = pageErrors(page)
+
+  await page.goto('/')
+  await page.evaluate((text) => navigator.clipboard.writeText(text), LIST)
+  await page.getByRole('button', { name: 'Blitz against Bracket 3' }).click()
+  await expect(keepPrompt(page)).toBeVisible(paced)
+  const room = (await roomOf(page)) ?? ''
+  const botDecks = async (code: string) =>
+    (await command(request, {
+      op: 'eval',
+      room: code,
+      // The bots' commanders: each deck its own.
+      js: "return Object.values(game.state.objects).filter((o) => o.zone === 'command' && o.owner !== 'alice').map((o) => o.cardName)",
+    })) as string[]
+  const before = await botDecks(room)
+  for (const player of ['bob', 'carol', 'dave']) await command(request, { op: 'life', room, player, value: 0 })
+  await page.getByRole('button', { name: 'Keep', exact: true }).click()
+
+  await expect(resultPanel(page)).toBeVisible(paced)
+  await resultPanel(page).getByRole('button', { name: /^Blitz again/ }).click()
+  await expect(keepPrompt(page)).toBeVisible(paced)
+  await expect(resultPanel(page)).toHaveCount(0)
+  const next = (await roomOf(page)) ?? ''
+  expect(next).toMatch(/^[A-Z0-9]{5}$/)
+  expect(next).not.toBe(room)
+  const after = await botDecks(next)
+  expect(after.length).toBeGreaterThanOrEqual(3)
+  for (const name of after) expect(before).not.toContain(name)
   expect(errors).toEqual([])
 })
 
