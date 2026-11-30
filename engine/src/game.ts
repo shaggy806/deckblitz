@@ -58935,7 +58935,7 @@ controlledBy,
     // keeps that choice (rule 707.10), so its group's targets are cards in
     // that player's graveyard still.
     const ability = object.kind === "ability" ? this.stackAbilityOf(object) : undefined;
-    const names = ability !== undefined && "namesPlayer" in ability ? ability.namesPlayer : undefined;
+    const names = (ability as Partial<Pick<ActivatedAbility, "namesPlayer">> | undefined)?.namesPlayer;
     const namedPlayer = names === undefined ? undefined : object.namedPlayer;
     const namedOk = (i: number, t: TargetRef): boolean =>
       namedPlayer === undefined || names === undefined || i < names.group || t.kind !== "object" ||
