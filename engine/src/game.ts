@@ -53569,9 +53569,9 @@ controlledBy,
 
   /**
    * The {@link UnlessOption}s `player` could take right now, as the modes of
-   * a `choose-modes` decision, with the one mana option's cost — which rides
-   * on the decision itself, so a mana option is meant to be the only one —
-   * or `null` when there's none: a cost can be paid only in full (rule
+   * a `choose-modes` decision, with the one mana option's cost — on the
+   * decision itself when it's the only option, else on its own mode — or
+   * `null` when there's none: a cost can be paid only in full (rule
    * 118.3), and life only with at least that much (rule 119.4).
    */
   private optionModes(
@@ -53809,7 +53809,23 @@ controlledBy,
       });
       return parts.length === 0 ? "" : ` (${parts.join("; ")})`;
     };
-    const modes = available.map((option): ModeOption => ({ text: option.text + sharedNote(option), effect: withPaid(option) }));
+    // A mana option beside another (Thrull Wizard's "{B} or {3}", Erosion's
+    // "{1} or 1 life"): each option's mana is its own mode's cost, paid only
+    // when that one is chosen (rule 118.3). A decision's `cost` would be paid
+    // whichever was chosen. An `{X}`, Phyrexian mana or a waterbend cost needs
+    // the decision's own offer (the X range, the pips, the taps), so those
+    // stay there — no such option sits beside another in the pool.
+    const manaOptions = available.filter((o): o is Extract<BoundUnlessOption, { pay: string }> => "pay" in o);
+    const perMode =
+      available.length > 1 &&
+      manaOptions.every((o) => o.paysX !== true && o.waterbend !== true && !/\/P\}/i.test(o.pay)) &&
+      new Set(manaOptions.map((o) => o.paysFor)).size <= 1;
+    const modes = available.map((option): ModeOption => ({
+      text: option.text + sharedNote(option),
+      effect: withPaid(option),
+      ...(perMode && "pay" in option ? { cost: option.pay } : {}),
+    }));
+    if (perMode) return { modes, ...(mana?.paysFor !== undefined ? { costFor: mana.paysFor } : {}) };
     return {
       modes,
       ...(mana !== undefined ? { cost: mana.pay } : {}),

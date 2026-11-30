@@ -14256,8 +14256,9 @@ export interface ModeOption {
   /** A resolution-time question's mana for this mode alone, paid as it's
    * answered only if this mode is chosen — the one way of several that
    * costs mana ("Ward—Discard a card or pay {2}", Titania, Rugged Rumbler),
-   * where the decision's own `cost` would be paid whichever was chosen. Set
-   * by the engine (`Game.beginWard`), never authored; never beside a
+   * where the decision's own `cost` would be paid whichever was chosen; and an
+   * `unless`'s mana option beside another (Thrull Wizard's "{B} or {3}"). Set
+   * by the engine (`Game.beginWard`, `Game.optionModes`), never authored; never beside a
    * decision `cost`, and never on a mode that can be chosen with another. */
   readonly cost?: string;
   /** A resolution-time modal's eligibility: the mode can be picked only

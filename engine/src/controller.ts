@@ -5930,10 +5930,13 @@ export class HeuristicBotController extends AutomaticController {
     const scored = awaiting.modes
       .map((mode, index) => ({
         index,
-        worth: effectWorth(mode.effect, {
-          ...context,
-          controller: awaiting.modesController ?? awaiting.player,
-        }),
+        worth:
+          effectWorth(mode.effect, {
+            ...context,
+            controller: awaiting.modesController ?? awaiting.player,
+          }) +
+          // A mode's own mana (an `unless`'s "{B} or {3}"), paid only if it's chosen.
+          (mode.cost !== undefined ? costWorth(state, this.playerId, { mana: mode.cost }) : 0),
       }))
       .sort((a, b) => b.worth - a.worth || a.index - b.index);
     // The fewest modes allowed, best first; then any more that are worth
@@ -6014,7 +6017,8 @@ export class HeuristicBotController extends AutomaticController {
   protected payingCostsASpell(view: ControllerView, modes: readonly number[]): boolean {
     const state = view.state;
     const awaiting = state.awaiting;
-    if (awaiting?.kind !== "choose-modes" || awaiting.cost === undefined || awaiting.player !== this.playerId) return false;
+    if (awaiting?.kind !== "choose-modes" || awaiting.player !== this.playerId) return false;
+    if (awaiting.cost === undefined && !modes.some((i) => awaiting.modes[i]?.cost !== undefined)) return false;
     if (!this.looksPastChoices || this.lookingPastAChoice || activePlayerOf(state) !== this.playerId) return false;
     const step = state.turn.step;
     if (step !== "upkeep" && step !== "draw" && step !== "precombat-main") return false;
