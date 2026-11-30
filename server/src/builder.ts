@@ -179,8 +179,10 @@ export function validateScenario(spec: ScenarioSpec, registry: CardRegistry = ca
   if (new Set(spec.cards.filter((c) => c.companion === "ask").map((c) => c.owner)).size > 1) {
     throw new Error("only one player can be asked for a companion");
   }
+  if (spec.reversed !== undefined && spec.reversed !== true) throw new Error("the reversed flag is true or absent");
   if (spec.openingHands !== undefined) {
     if (spec.openingHands !== true) throw new Error("the opening-hands flag is true or absent");
+    if (spec.reversed === true) throw new Error("before the first turn, play hasn't been reversed");
     if (spec.turn !== undefined && spec.turn !== 1) throw new Error("opening hands come before the first turn");
     for (const card of spec.cards) {
       if ((card.zone !== "hand" && card.zone !== "library") || card.commander === true) {
@@ -316,8 +318,11 @@ function layOut(spec: ScenarioSpec, registry: CardRegistry): LaidOut {
   const fill = Array.from({ length: spec.libraryFill }, (_, i) => BASICS[i % BASICS.length]);
   const turn = spec.turn ?? 1;
   const seats = players.length;
-  const activeAt = players.indexOf(spec.active);
-  const seatAt = (offset: number): PlayerId => players[(((activeAt + offset) % seats) + seats) % seats];
+  // Turn order: the seating's, or the other way round the table (Aeon
+  // Engine — the seating stays, rule 101.4).
+  const order = spec.reversed === true ? [...players].reverse() : players;
+  const activeAt = order.indexOf(spec.active);
+  const seatAt = (offset: number): PlayerId => order[(((activeAt + offset) % seats) + seats) % seats];
   // With no fill, a library is still one basic while the game is wound to
   // the board's step, so the active player's draw on the way — any turn past
   // the first, and the first at three or four seats (rule 103.8c) — doesn't
@@ -353,9 +358,14 @@ function layOut(spec: ScenarioSpec, registry: CardRegistry): LaidOut {
         : {}),
     })),
   });
+  if (spec.reversed === true) {
+    game.state.seating = [...players];
+    game.state.turnOrder = [...order];
+    game.state.turn.activePlayerIndex = order.indexOf(spec.active);
+  }
   if (turn > 1) {
     game.state.turn.number = turn - 1;
-    game.state.turn.activePlayerIndex = players.indexOf(seatAt(-1));
+    game.state.turn.activePlayerIndex = order.indexOf(seatAt(-1));
   }
   game.advanceUntil(
     (s) => s.turn.step === spec.step && s.priority.holder === spec.active && s.zones.shared.stack.length === 0,
@@ -664,8 +674,11 @@ export function snapshotScenario(game: Game, previous: ScenarioSpec): ScenarioSp
   });
   const active = s.turnOrder[s.turn.activePlayerIndex] ?? previous.active;
   const turn = Math.max(1, Math.min(MAX_TURN, s.turn.number));
+  // Play reversed (Aeon Engine): the turn order isn't the seating's.
+  const reversed = s.seating !== undefined && s.turnOrder.join() !== s.seating.join();
   const spec: ScenarioSpec = {
     seats,
+    ...(reversed ? { reversed: true as const } : {}),
     cards: kept,
     active,
     step: scenarioStepOf(s.turn.step),

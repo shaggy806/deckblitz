@@ -447,6 +447,30 @@ describe("the turn number, a commander's tax and damage", () => {
     }
   });
 
+  it("keeps a reversed turn order through a snapshot, the seating as it was (rule 101.4, Aeon Engine)", () => {
+    const [carol, dave] = [asPlayerId("carol"), asPlayerId("dave")];
+    const seats = [ALICE, BOB, carol, dave].map((player) => ({ player, life: 40, bot: false }));
+    const original = spec([card("engine", "Aeon Engine")], { seats, active: BOB, turn: 6 });
+    const { game, objects } = buildScenario(original);
+    expect(game.state.turnOrder).toEqual([ALICE, BOB, carol, dave]);
+    game.debugApplyEffect(ALICE, { kind: "reverse-turn-order" }, [], { source: idOf(objects, "engine") });
+    expect(game.state.turnOrder).toEqual([dave, carol, BOB, ALICE]);
+
+    const back = snapshotScenario(game, original);
+    expect(back.reversed).toBe(true);
+    expect(back.seats.map((seat) => seat.player)).toEqual([ALICE, BOB, carol, dave]);
+    const again = buildScenario(back).game.state;
+    expect(again.turnOrder).toEqual([dave, carol, BOB, ALICE]);
+    expect(again.seating).toEqual([ALICE, BOB, carol, dave]);
+    expect(again.turnOrder[again.turn.activePlayerIndex]).toBe(BOB);
+    expect(again.turn.number).toBe(6);
+    // Turn 6 is bob's going the other way: carol 5, dave 4, alice 3, bob 2,
+    // so carol started.
+    expect(again.startingPlayer).toBe(carol);
+    // And an order that was never reversed says nothing.
+    expect(snapshotScenario(buildScenario(original).game, original).reversed).toBeUndefined();
+  });
+
   it("leaves behind damage only an effect it can't say kept from being lethal", () => {
     // A 4/4 Bears with 3 damage — and then the counters that made it a 4/4
     // are gone, as a turn-long pump would be from a scenario.

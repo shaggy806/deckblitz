@@ -92,8 +92,12 @@ export interface ScenarioSeat {
 }
 
 export interface ScenarioSpec {
-  /** Two to four, in turn order. */
+  /** Two to four, in seating order: the turn order too, unless `reversed`. */
   readonly seats: readonly ScenarioSeat[];
+  /** The game's turn order runs the other way round the table, the last seat
+   * first (Aeon Engine, rule 101.4): the seating stays as `seats` lists it.
+   * Absent means seating order. */
+  readonly reversed?: true;
   readonly cards: readonly ScenarioCard[];
   /** Whose turn it is. */
   readonly active: PlayerId;
