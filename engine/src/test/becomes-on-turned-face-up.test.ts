@@ -12,7 +12,7 @@ import type { Action } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { nameOf } from "../state.js";
-import { A, cast, lands, pt, settle, table, toHand, zone } from "./harness.js";
+import { A, B, cast, lands, pt, ref, settle, spawn, table, toHand, zone } from "./harness.js";
 
 const turnUp = (game: Game, id: ObjectId): void => {
   game.dispatch({ type: "turn-face-up", player: A, permanent: id, morph: true } as Action);
@@ -80,5 +80,25 @@ describe("Aquamorph Entity", () => {
     expect(nameOf(game.state.objects[shifter])).toBe("Aquamorph Entity");
     expect(zone(game, shifter)).toBe("battlefield");
     expect(pt(game, shifter)).toEqual({ power: 1, toughness: 5 });
+  });
+
+  it("turned face up by an effect mid-resolution, the form is chosen before the next step reads its power", () => {
+    const { game, a } = table();
+    lands(game, "Island", 3);
+    lands(game, "Mountain", 5);
+    const entity = toHand(game, "Aquamorph Entity");
+    cast(game, entity, { via: "face-down", settle: true });
+    const giant = spawn(game, "Hill Giant", B);
+    const asked: (readonly string[])[] = [];
+    a.chooseCreatureTypeFn = (_view, _source, options) => {
+      asked.push(options);
+      return options[0];
+    };
+    cast(game, toHand(game, "Showstopping Surprise"), { targets: [ref(entity)] });
+    expect(asked).toEqual([["5/1", "1/5"]]);
+    expect(game.state.objects[entity].faceDown).toBeUndefined();
+    expect(pt(game, entity)).toEqual({ power: 5, toughness: 1 });
+    // Its power as turned up, 5, not the face-down 2: Hill Giant (3/3) dies.
+    expect(zone(game, giant)).toBe("graveyard");
   });
 });
