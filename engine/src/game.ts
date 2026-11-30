@@ -64545,7 +64545,16 @@ controlledBy,
       const was = this.state.objects[from];
       was.blockedBy = was.blockedBy.filter((b) => b !== id);
       was.lostBlockerIn = lost;
-      this.state.objects[to].blockedBy.push(id);
+      // Blocking `to` now, it blocks `to`'s band mates too (rule 702.22h);
+      // it stops blocking `from` alone, so still blocks `from`'s.
+      for (const attacker of [to, ...bandMatesOf(this.state, to)]) {
+        const blocked = this.state.objects[attacker];
+        if (blocked.blockedBy.includes(id)) continue;
+        blocked.blockedBy.push(id);
+        if (attacker !== to && blocker.blocking !== attacker && !(blocker.blockingAlso ?? []).includes(attacker)) {
+          blocker.blockingAlso = [...(blocker.blockingAlso ?? []), attacker];
+        }
+      }
     }
     invalidateComputedCache();
   }

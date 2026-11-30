@@ -88,6 +88,38 @@ describe("General Jarkeld", () => {
     expect(blockedBy(game, giant)).toEqual([blockers[1]]);
   });
 
+  it("a blocker switched onto a band's member blocks the whole band; one switched away still blocks the rest of it (rule 702.22h)", () => {
+    const t = table();
+    const { game, a, b } = t;
+    const hero = spawn(game, "Benalish Hero", A);
+    const bears = spawn(game, "Grizzly Bears", A);
+    const giant = spawn(game, "Hill Giant", A);
+    const elves = spawn(game, "Llanowar Elves", B);
+    const wall = spawn(game, "Wall of Junk", B);
+    const jarkeld = spawn(game, "General Jarkeld", A);
+    a.declareAttackersFn = () => [
+      { attacker: hero, defender: B, band: 1 },
+      { attacker: bears, defender: B, band: 1 },
+      { attacker: giant, defender: B },
+    ];
+    b.declareBlockersFn = () => [
+      { blocker: elves, attacker: hero },
+      { blocker: wall, attacker: giant },
+    ];
+    toBlocks(game, A);
+    expect(blockedBy(game, bears)).toEqual([elves]);
+    activate(game, jarkeld, 0, { targets: [ref(hero), ref(giant)] });
+    // The Wall now blocks the Hero, so its band mate the Bears too (702.22h);
+    // the Elves stop blocking the Hero alone, so still block the Bears.
+    expect(blockedBy(game, hero)).toEqual([wall]);
+    expect([...blockedBy(game, bears)].sort()).toEqual([elves, wall].sort());
+    expect(blockedBy(game, giant)).toEqual([elves]);
+    const wallBlocks = [blocking(game, wall), ...(game.state.objects[wall].blockingAlso ?? [])].sort();
+    expect(wallBlocks).toEqual([hero, bears].sort());
+    const elvesBlock = [blocking(game, elves), ...(game.state.objects[elves].blockingAlso ?? [])].sort();
+    expect(elvesBlock).toEqual([bears, giant].sort());
+  });
+
   it("activates only during the declare blockers step", () => {
     const { game } = table();
     const jarkeld = spawn(game, "General Jarkeld", A);
