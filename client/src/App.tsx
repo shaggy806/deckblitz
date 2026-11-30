@@ -7763,7 +7763,9 @@ function Table({
           {offer.forOpponent === true || dividedTo !== null ? 'You divide ' : 'Assign '}
           {game.nameOf(offer.attacker)}&rsquo;s {offer.power} damage
           {dividedTo !== null
-            ? ` among ${dividedTo} and their creatures`
+            ? offer.dividing === seat
+              ? ' among yourself and your creatures'
+              : ` among ${dividedTo} and their creatures`
             : overPw !== undefined
               ? ' (trample over planeswalkers)'
               : offer.trample
