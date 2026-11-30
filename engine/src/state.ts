@@ -6456,6 +6456,9 @@ export type PendingEntry =
       readonly tapped?: readonly ObjectId[];
       /** The libraries to shuffle once they have entered (`heldChoices`). */
       readonly shuffles?: readonly PlayerId[];
+      /** Who puts each card there, the player who chose it (Show and Tell's
+       * "each player may put …" — `EntryRecord.putBy`). */
+      readonly putBy?: Readonly<Record<string, PlayerId>>;
     }
   | {
       /** Token copies an effect is creating, not on the battlefield yet,

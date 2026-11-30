@@ -68,6 +68,27 @@ describe("Nature's Wrath", () => {
     expect(zone(game, island!)).toBe("graveyard");
   });
 
+  it("Show and Tell: the player who puts a blue creature from their hand is the one who sacrifices", () => {
+    const { game, a, b } = table();
+    spawn(game, "Nature's Wrath", A);
+    const [island] = lands(game, "Island", 3, A);
+    const elemental = toHand(game, "Air Elemental", B);
+    a.chooseModesFn = () => [];
+    b.chooseModesFn = () => [0];
+    b.chooseFromZoneFn = () => [elemental];
+    let aliceAsked = false;
+    a.chooseSacrificesFn = (_view, eligible) => {
+      aliceAsked = true;
+      return eligible.slice(0, 1);
+    };
+    b.chooseSacrificesFn = (_view, eligible) => eligible.slice(0, 1);
+    cast(game, toHand(game, "Show and Tell", A));
+    expect(aliceAsked).toBe(false);
+    expect(zone(game, island!)).toBe("battlefield");
+    // Bob's only Island or blue permanent was the one he put.
+    expect(zone(game, elemental)).toBe("graveyard");
+  });
+
   it("a Forest or green permanent sets off neither ability", () => {
     const { game } = table();
     spawn(game, "Nature's Wrath", A);

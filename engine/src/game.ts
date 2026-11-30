@@ -1961,6 +1961,10 @@ interface EnterOptions {
   readonly tapped?: boolean;
   /** A land being played (rule 305.1) — `EntryRecord.played`. */
   readonly played?: true;
+  /** The player an instruction tells to put it there, when that isn't the
+   * controller of what is resolving: Show and Tell's "each player may put …"
+   * (`EntryRecord.putBy`). */
+  readonly putBy?: PlayerId;
   /** "…under your control", when that isn't its owner. */
   readonly under?: PlayerId;
   /** "…onto the battlefield transformed" — a transforming double-faced card
@@ -36953,7 +36957,9 @@ export class Game {
     if (entry.kind === "spell") this.enterPermanentSpell(entry.object);
     else if (entry.kind === "land") this.finishLandPlay(entry);
     else if (entry.kind === "exiled-return") this.returnExiledCards(entry.objects, entry.fires);
-    else if (entry.kind === "held-entries") this.enterHeldEntries(entry.objects, entry.under, entry.withCounters, entry.enterAs, entry.tapped, entry.shuffles);
+    else if (entry.kind === "held-entries") {
+      this.enterHeldEntries(entry.objects, entry.under, entry.withCounters, entry.enterAs, entry.tapped, entry.shuffles, entry.putBy);
+    }
     else if (entry.kind === "token-copies") this.enterTokenCopies(entry);
     else if (entry.kind === "opening-hand") this.applyOpeningHand(entry.player, entry.objects, entry.next, entry.destination);
     else if (entry.kind === "restart-held") {
@@ -70994,8 +71000,16 @@ controlledBy,
       if (entry.enterAs !== undefined) for (const id of entry.objects) enterAs[id] = entry.enterAs;
     }
     const tapped = (held.entries ?? []).flatMap(({ objects, tapped }) => (tapped === true ? objects : []));
+    // Each player puts what they chose ("each player may put …" — Show and
+    // Tell), but one put under another's control is that player's doing
+    // ("put those cards onto the battlefield under your control" — Dredge
+    // the Mire), as the resolving controller's put is.
+    const putBy: Record<string, PlayerId> = {};
+    for (const entry of held.entries ?? []) {
+      if (entry.under === undefined) for (const id of entry.objects) putBy[id] = entry.player;
+    }
     if (entering.length > 0 || held.shuffles !== undefined) {
-      this.enterHeldEntries(entering, under, {}, enterAs, tapped, held.shuffles ?? []);
+      this.enterHeldEntries(entering, under, {}, enterAs, tapped, held.shuffles ?? [], putBy);
     }
   }
 
@@ -71021,6 +71035,9 @@ controlledBy,
     tapped: readonly ObjectId[] = [],
     /** The libraries to shuffle after (`heldChoices.shuffles`). */
     shuffles: readonly PlayerId[] = [],
+    /** Who puts each card there (`EnterOptions.putBy`): the player who chose
+     * it (Show and Tell's "each player may put …"). */
+    putBy: Readonly<Record<string, PlayerId>> = {},
   ): void {
     const entering = ids.filter((id) => {
       const from = this.state.objects[id]?.zone;
@@ -71039,6 +71056,7 @@ controlledBy,
             ...(Object.keys(enterAs).length > 0 ? { enterAs } : {}),
             ...(tapped.length > 0 ? { tapped } : {}),
             ...(shuffles.length > 0 ? { shuffles } : {}),
+            ...(Object.keys(putBy).length > 0 ? { putBy } : {}),
           },
         });
         return;
@@ -71048,7 +71066,7 @@ controlledBy,
     // one or more cards leave a graveyard" sees it once.
     this.withGraveyardLeaveBatch(() => {
       this.withEnterBatch(() => {
-        for (const id of entering) this.enterHeldEntry(id, under[id], withCounters[id], enterAs[id], tapped.includes(id));
+        for (const id of entering) this.enterHeldEntry(id, under[id], withCounters[id], enterAs[id], tapped.includes(id), putBy[id]);
       });
     });
     for (const player of shuffles) {
@@ -71065,9 +71083,21 @@ controlledBy,
     counters?: { readonly kind: string; readonly amount: number },
     enterAs?: EnterTypes,
     tapped = false,
+    /** Who puts it there, when an instruction names them (`EnterOptions.putBy`). */
+    putBy?: PlayerId,
   ): void {
     const under = to !== undefined && to !== this.state.objects[id]?.owner ? to : undefined;
-    if (!this.moveObject(id, "battlefield", { ...(tapped ? { tapped } : {}), ...(under !== undefined ? { under } : {}), ...enterTypesEntry(enterAs), ...faceDownEntry(enterAs) })) return;
+    if (
+      !this.moveObject(id, "battlefield", {
+        ...(tapped ? { tapped } : {}),
+        ...(under !== undefined ? { under } : {}),
+        ...(putBy !== undefined ? { putBy } : {}),
+        ...enterTypesEntry(enterAs),
+        ...faceDownEntry(enterAs),
+      })
+    ) {
+      return;
+    }
     // Kept there by a control effect, as a reanimation "under your control"
     // is (see `putOntoBattlefieldByEffect`).
     const entered = this.state.objects[id];
@@ -80952,10 +80982,13 @@ controlledBy,
       const redirectedUnder = enteringController !== wouldEnterUnder ? enteringController : undefined;
       object.controller = enteringController;
       // Who put it here (`EntryRecord.putBy`): the player playing it (rule
-      // 305.1), else the controller of what is resolving (608.2c; a permanent
-      // spell's own, 608.3a), else whoever it enters under — as
-      // `enterThenRules` reads it. Kept only where that's someone else.
-      const putter = enter.played === true ? wouldEnterUnder : (this.state.resolvingController ?? enteringController);
+      // 305.1), else the player an instruction tells to put it (Show and
+      // Tell's "each player may put …" — `enter.putBy`), else the controller
+      // of what is resolving (608.2c; a permanent spell's own, 608.3a), else
+      // whoever it enters under — as `enterThenRules` reads it. Kept only
+      // where that's someone else.
+      const putter =
+        enter.played === true ? wouldEnterUnder : (enter.putBy ?? this.state.resolvingController ?? enteringController);
       if (putter !== enteringController && object.entry !== undefined) object.entry = { ...object.entry, putBy: putter };
       // "…When you do, …" (rules 603.11, 707.9g): it copied something, so the
       // linked ability triggers, and goes on the stack as a player would next
