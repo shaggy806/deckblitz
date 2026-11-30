@@ -111,12 +111,17 @@ describe('a lesson anchor', () => {
     expect(named(find?.())).toBe('hand card')
   })
 
-  it('names players: me, the next opponent in turn order, or a seat', () => {
+  it('names players: me, the next opponent at the table, or a seat', () => {
     expect(anchorPlayer(VIEW, ME, 'me')).toBe(ME)
     expect(anchorPlayer(VIEW, ME, 'opponent')).toBe(BOB)
     expect(anchorPlayer(VIEW, CARL, 'opponent')).toBe(ME)
     expect(anchorPlayer(VIEW, ME, 'carl')).toBe(CARL)
     expect(anchorPlayer(VIEW, ME, 'dave')).toBeNull()
+    // Play reversed (Aeon Engine): the opponent is still the next seat at
+    // the table, which doesn't move.
+    const reversed = { ...VIEW, turnOrder: [CARL, BOB, ME], seating: [ME, BOB, CARL] }
+    expect(anchorPlayer(reversed, ME, 'opponent')).toBe(BOB)
+    expect(anchorPlayer(reversed, BOB, 'opponent')).toBe(CARL)
     const root = fakeRoot({ '[data-player-id="bob"]': 'bob panel' })
     expect(named(lessonAnchor('player:opponent', () => VIEW, ME, () => root)?.())).toBe('bob panel')
   })

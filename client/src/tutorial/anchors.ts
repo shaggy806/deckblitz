@@ -36,6 +36,7 @@
  * and the phase track's pips (`data-step`).
  */
 
+import { seatingOf } from 'engine/client'
 import type { ObjectId, PlayerId, PlayerView } from 'engine/client'
 
 /** The selector for one `data-tour` name. */
@@ -138,7 +139,7 @@ export function parseLessonAnchor(anchor: string | undefined): LessonAnchor | nu
 }
 
 /** What of a view the anchors read: a test's fake carries just this. */
-export type AnchorView = Pick<PlayerView, 'objects' | 'zones' | 'turnOrder'>
+export type AnchorView = Pick<PlayerView, 'objects' | 'zones' | 'turnOrder' | 'seating'>
 
 /**
  * The cards named `name` this viewer can see, in the order a coach card
@@ -178,11 +179,12 @@ export const objectSelectors = (id: ObjectId): readonly string[] => [
 ]
 
 /** The player a `player:` anchor names: `me`, `opponent` (the next seat
- * after mine in turn order), or a seat by id. */
+ * after mine at the table — `seatingOf`, which play reversed by Aeon Engine
+ * doesn't move), or a seat by id. */
 export function anchorPlayer(view: AnchorView, seat: PlayerId | null, who: string): PlayerId | null {
   if (who === 'me') return seat
   if (who === 'opponent') {
-    const order = view.turnOrder
+    const order = seatingOf(view)
     const i = seat === null ? -1 : order.indexOf(seat)
     const after = [...order.slice(i + 1), ...order.slice(0, Math.max(i, 0))]
     return after.find((p) => p !== seat) ?? null
