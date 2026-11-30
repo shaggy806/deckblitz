@@ -4547,7 +4547,7 @@ export class EvalBotController extends HeuristicBotController {
       const action: Action = { type: "declare-blockers", player: me, blocks };
       const after = isDeepHorizon(this.horizon)
         ? simulateAction(state, this.cards, action, this.horizon, this.rollout, this.selfInPriorityRollouts(view.state))
-        : simulateCombat(state, this.cards, action);
+        : simulateCombat(state, this.cards, action, undefined, true);
       if (after === null) return null;
       if (after.players[me]?.hasLost === true) diedWith.add(blocks);
       return evaluateState(after, this.cards, me, w);

@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-11-30 — Paradise Druid chumps Mirri, a first striker, instead of killing Tana
 
-Status: **open**. Kept game 3HGAB (`games/2026-11-30/3HGAB-1-1565337695.json.gz`, round 6, turn 23,
+Status: **fixed** (2026-11-30: blocks are scored through every combat the turn already owes, `simulateCombat`'s `throughLaterCombats`; today's bot declares no block, keeping Druid back for Aurelia's combat, where Tana attacking into it would die: -117.2, against -155.1 for blocking Tana and -160.0 for Mirri; the capture takes either, and is resolved). Kept game 3HGAB (`games/2026-11-30/3HGAB-1-1565337695.json.gz`, round 6, turn 23,
 input 1151): Alice attacked Garruk (a bot, at 29) with Aurelia, the Warleader (3/4 flying), Mirri,
 Weatherlight Duelist (3/2 first strike) and Tana, the Bloodsower (2/2 trample, her commander),
 Aurelia's trigger having already untapped them and given her another combat. Garruk's one untapped

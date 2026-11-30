@@ -466,12 +466,20 @@ const COMBAT_STEPS: ReadonlySet<string> = new Set([
  * `seatFor` seats someone else at a player: the defenders as they would
  * really block, where v1's blocks are too kind a prediction to act on
  * (`EvalBotController`'s wide attack).
+ *
+ * `throughLaterCombats`: on through every combat phase this turn already
+ * owes (`combatsStillOwed`), each played as this one is, so the end of the
+ * attacks is the end of the last of them — a block that kills an attacker
+ * keeps it out of Aurelia, the Warleader's second combat as well (kept game
+ * 3HGAB, 2026-11-30: Paradise Druid chumped Mirri, a first striker, rather
+ * than kill Tana, which then attacked again).
  */
 export function simulateCombat(
   state: GameState,
   registry: CardRegistry,
   action: Action,
   seatFor?: (player: PlayerId) => PlayerController | undefined,
+  throughLaterCombats = false,
 ): GameState | null {
   const seed: GameState = { ...state, eventLog: [] };
   const controllers: Record<PlayerId, PlayerController> = {};
@@ -483,16 +491,24 @@ export function simulateCombat(
     const sim = Game.fromSnapshot(seed, { registry, controllers });
     sim.dispatch(action);
     let steps = 0;
+    const ceiling = throughLaterCombats ? MAX_STEPS * 2 : MAX_STEPS;
     sim.advanceUntil(untilDeadline((s) => {
       steps += 1;
-      return (
-        steps > MAX_STEPS ||
-        s.turn.number !== startingTurn ||
-        (!COMBAT_STEPS.has(s.turn.step) && s.zones.shared.stack.length === 0)
-      );
+      if (steps > ceiling || s.turn.number !== startingTurn) return true;
+      if (s.zones.shared.stack.length > 0 || COMBAT_STEPS.has(s.turn.step)) return false;
+      // A later combat's own beginning, and the main phase before it.
+      if (throughLaterCombats && (s.turn.step === "begin-combat" || combatsStillOwed(s))) return false;
+      return true;
     }));
     return sim.state;
   });
+}
+
+/** Whether this turn still owes a combat phase after the one under way: an
+ * additional combat after a main phase (`extraCombats`) or straight after
+ * this one (`phasesAfterThisCombat` — Aurelia, the Warleader). */
+export function combatsStillOwed(state: GameState): boolean {
+  return state.extraCombats > 0 || (state.phasesAfterThisCombat ?? []).some((phase) => phase.kind === "combat");
 }
 
 /**
