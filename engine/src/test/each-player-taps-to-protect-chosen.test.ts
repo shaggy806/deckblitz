@@ -114,6 +114,31 @@ describe("Raiding Party", () => {
     );
   });
 
+  it("each player chooses before any creature is tapped, then they're tapped together (rule 101.4)", () => {
+    const { game, a, b } = table();
+    const party = spawn(game, "Raiding Party");
+    const orc = spawn(game, "Orc General");
+    const plains = lands(game, "Plains", 2, A);
+    const lionsA = [spawn(game, "Savannah Lions", A), spawn(game, "Savannah Lions", A)];
+    const lionB = spawn(game, "Savannah Lions", B);
+    const log: Asked[] = [];
+    script(a, A, log, [lionsA, plains]);
+    let aliceTappedWhenBobAsked: boolean | undefined;
+    b.choosePermanentsFn = (_view, eligible, _min, max) => {
+      log.push({ seat: B, eligible, max });
+      aliceTappedWhenBobAsked ??= lionsA.some((id) => tapped(game, id));
+      return log.filter((q) => q.seat === B).length === 1 ? [lionB] : [];
+    };
+    const before = game.state.eventLog.length;
+    activate(game, party, 0, { sacrifice: orc });
+    expect(aliceTappedWhenBobAsked).toBe(false);
+    for (const id of [...lionsA, lionB]) expect(tapped(game, id)).toBe(true);
+    // One event: every tapped creature's tap follows the last choice.
+    const taps = game.state.eventLog.slice(before).flatMap((e, i) => (e.type === "permanent-tapped" ? [i] : []));
+    expect(taps).toHaveLength(3);
+    for (const id of plains) expect(zone(game, id)).toBe("battlefield");
+  });
+
   it("can't be the target of white spells, any player's, but isn't protection from white", () => {
     const { game } = table();
     const party = spawn(game, "Raiding Party");

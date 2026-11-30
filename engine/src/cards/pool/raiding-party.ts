@@ -16,9 +16,10 @@ import { defineCard } from "../define.js";
 // Mercenary Informer's.
 //
 // The ability is its two sentences in order, each player in turn from the
-// active player (rule 101.4): first each player taps any number of their
-// untapped white creatures (Harmony of Nature's choose-and-tap, `chooser:
-// "that-player"`), then each player chooses up to two Plains — anyone's — for
+// active player (rule 101.4): first each player chooses any number of their
+// untapped white creatures (`chooser: "that-player"`, only recorded), and once
+// all have chosen those are tapped together (a `tap-all` over `thisWay:
+// "chosen"`), then each player chooses up to two Plains — anyone's — for
 // each creature *they* tapped (`thisWay: "tapped"` counted by the tapped
 // creature's controller), each choice only recorded (`thenTogether`, an empty
 // `then`) so a later player sees the earlier ones. Then one `destroy-all` of
@@ -55,10 +56,13 @@ export default defineCard({
               // Read from the controller's side, so every player's: the offer
               // is the chooser's own (as Dream Tides').
               upTo: { countOf: { type: "creature", colors: ["W"], tapped: false } },
-              then: { kind: "tap", target: 0 },
+              thenTogether: true,
+              then: { kind: "sequence", effects: [] },
               prompt: "Tap any number of untapped white creatures you control",
             },
           },
+          // Every choice made, they're tapped together (rule 101.4).
+          { kind: "tap-all", filter: { thisWay: "chosen" } },
           {
             kind: "for-each-player",
             who: "each-player",
