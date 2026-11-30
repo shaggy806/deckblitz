@@ -37,6 +37,21 @@ describe("Protective Sphere", () => {
     expect(life(game, A)).toBe(17);
   });
 
+  it("the player picks the mana that pays: red floated first pays, the Plains beside it stays untapped (601.2g)", () => {
+    const { game, a } = table();
+    const sphere = spawn(game, "Protective Sphere", A);
+    const [plains] = lands(game, "Plains", 1);
+    const [mountain] = lands(game, "Mountain", 1);
+    const goblin = spawn(game, "Raging Goblin", B);
+    game.dispatch({ type: "activate-ability", player: A, source: mountain, abilityIndex: 0, targets: [] });
+    const seen = pickPermanents(a, goblin);
+    activate(game, sphere, 0);
+    expect(game.state.objects[plains].tapped).toBe(false);
+    expect(seen.offered).toContain(goblin);
+    ping(game, goblin);
+    expect(life(game, A)).toBe(19);
+  });
+
   it("paid with white mana: the red source isn't offered", () => {
     const { game, a } = table();
     const sphere = spawn(game, "Protective Sphere", A);
