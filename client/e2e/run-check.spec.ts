@@ -513,6 +513,20 @@ test('run a manual check', async ({ page }) => {
   mkdirSync(run.shots, { recursive: true })
   const shoot = async (n: number, name: string) => {
     const path = join(run.shots, `${String(n).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}.png`)
+    // The mana pips are images fetched on first use: a shot taken as the
+    // board first renders showed commanders with no cost (2026-11-29). Wait
+    // (up to 5 s) for every eager image on the page to finish, loaded or not.
+    await page
+      .waitForFunction(
+        () => [...document.images].every((img) => img.loading === 'lazy' || img.complete),
+        undefined,
+        { timeout: 5_000 },
+      )
+      .catch(() => {})
+    // ...and decoded: an SVG reads `complete` before it can be painted.
+    await page
+      .evaluate(() => Promise.all([...document.images].map((img) => img.decode().catch(() => undefined))))
+      .catch(() => {})
     await page.screenshot({ path })
     return path
   }
