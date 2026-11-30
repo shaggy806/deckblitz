@@ -4511,7 +4511,7 @@ function foldLayerFour(
   sources: readonly ContributingStatic[],
 ): LayerFour {
   const steps: LayerFourStep[] = [];
-  for (const grant of sources) steps.push({ key: grant.source.timestamp, grant });
+  for (const grant of sources) steps.push({ key: grant.timestamp ?? grant.source.timestamp, grant });
   for (const modifier of typeModifiers(object)) steps.push({ key: modifierKey(modifier), modifier });
   steps.sort((a, b) => a.key - b.key);
   layer4InProgress.add(object.id);
@@ -4775,7 +4775,7 @@ function scanTypeGrantSources(state: GameState, registry: CardRegistry): readonl
     // having started to apply, it keeps applying in the later layers
     // (rule 613.6; Goddric, Cloaked Reveler's ruling).
     if (state.players[source.controller]?.hasLost === true) continue;
-    for (const ability of layer4) (out ??= []).push({ source, ability });
+    for (const ability of layer4) (out ??= []).push(doorTimed(registry, source, ability));
   }
   // A timed static with a layer-4 part, carrying on a static after its
   // permanent left (`lingersAfterLeaving` — Titania's Song).
@@ -5071,7 +5071,7 @@ export function effectiveColors(
     return colors;
   }
   const steps: LayerFourStep[] = [];
-  for (const grant of sources) steps.push({ key: grant.source.timestamp, grant });
+  for (const grant of sources) steps.push({ key: grant.timestamp ?? grant.source.timestamp, grant });
   for (const modifier of object.modifiers) steps.push({ key: modifierKey(modifier), modifier });
   steps.sort((a, b) => a.key - b.key);
   layer5InProgress.add(object.id);
@@ -5116,9 +5116,16 @@ function scanColorSetSources(state: GameState, registry: CardRegistry): readonly
     if (layer5.length === 0) continue;
     // As in `typeGrantSources`: a departed controller's permanent grants nothing.
     if (state.players[source.controller]?.hasLost === true) continue;
-    for (const ability of layer5) (out ??= []).push({ source, ability });
+    for (const ability of layer5) (out ??= []).push(doorTimed(registry, source, ability));
   }
   return out ?? NO_STATICS;
+}
+
+/** A layer-4 or layer-5 source's static, with its door's unlock time when it
+ * is a Room's (`staticTimestamp`, rule 613.7a), as the contributing scan
+ * gives it. */
+function doorTimed(registry: CardRegistry, source: GameObject, ability: StaticAbility): ContributingStatic {
+  return source.doorUnlockedAt === undefined ? { source, ability } : { source, ability, timestamp: staticTimestamp(registry, source, ability) };
 }
 
 /**

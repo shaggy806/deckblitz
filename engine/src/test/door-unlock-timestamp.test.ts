@@ -10,7 +10,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { staticTimestamp } from "../characteristics.js";
+import { computeCharacteristics, staticTimestamp } from "../characteristics.js";
+import { defineCard } from "../cards/define.js";
+import { ROOM_REMINDER, roomCard } from "../cards/helpers.js";
 import { rulesTextName } from "../state.js";
 import { A, B, hand, lands, nextTurn, pickTargets, settle, spawn, table, toHand, zone } from "./harness.js";
 
@@ -103,5 +105,47 @@ describe("Roaring Furnace // Steaming Sauna", () => {
     unlock(game, room, "right");
     game.advanceUntil((s) => s.turn.step === "cleanup" || s.turn.number > 1);
     expect(hand(game).length).toBe(held + 1);
+  });
+});
+
+// A door whose static changes colours (layer 5) — none in the pool yet — by
+// the same rule: its unlock's timestamp, not the Room's.
+const PLAIN = defineCard({
+  name: "Test Plain Door",
+  manaCost: "{0}",
+  colors: [],
+  types: ["enchantment"],
+  subtypes: ["Room"],
+  text: ROOM_REMINDER,
+  faces: ["Test Plain Door // Test White Door", "Test Plain Door", "Test White Door"],
+  split: true,
+});
+const WHITE = defineCard({
+  name: "Test White Door",
+  manaCost: "{0}",
+  colors: [],
+  types: ["enchantment"],
+  subtypes: ["Room"],
+  text: `All creatures are white.\n${ROOM_REMINDER}`,
+  static: [{ affects: { scope: "all-creatures" }, setColors: ["W"], text: "All creatures are white." }],
+  faces: ["Test Plain Door // Test White Door", "Test Plain Door", "Test White Door"],
+  split: true,
+});
+const TEST_ROOM = roomCard("Test Plain Door // Test White Door", PLAIN, WHITE);
+
+describe("a door's colour-setting static", () => {
+  it("unlocked after Darkest Hour entered, applies after it", () => {
+    const { game } = table({ ownRegistry: true });
+    for (const def of [PLAIN, WHITE, TEST_ROOM]) game.registry.register(def);
+    const bears = spawn(game, "Grizzly Bears");
+    const room = toHand(game, TEST_ROOM.name);
+    game.dispatch({ type: "cast-spell", player: A, card: room, face: 1, targets: [] });
+    settle(game);
+    expect(zone(game, room)).toBe("battlefield");
+    spawn(game, "Darkest Hour");
+    const colors = (): string[] => [...computeCharacteristics(game.state, game.registry, bears).colors];
+    expect(colors()).toEqual(["B"]);
+    unlock(game, room, "right");
+    expect(colors()).toEqual(["W"]);
   });
 });
