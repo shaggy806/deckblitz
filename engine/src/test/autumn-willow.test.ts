@@ -37,4 +37,14 @@ describe("Autumn Willow", () => {
     nextTurn(game);
     expect(() => cast(game, toHand(game, "Giant Growth"), { targets: [ref(willow)] })).toThrow();
   });
+
+  it("the board says who may target it: a lasting effect on the named player's panel", () => {
+    const { game } = table();
+    const willow = spawn(game, "Autumn Willow");
+    lands(game, "Forest", 1);
+    activate(game, willow, 0, { targets: [ref(B)] });
+    const listed = (game.viewFor(A).lastingEffects ?? []).filter((e) => e.source === "Autumn Willow");
+    expect(listed).toEqual([expect.objectContaining({ player: B, ends: "end-of-turn" })]);
+    expect(listed[0]?.text).toContain("as though it didn't have shroud");
+  });
 });
