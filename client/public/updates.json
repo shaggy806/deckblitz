@@ -2,6 +2,7 @@
   {
     "date": "2026-11-30",
     "notes": [
+      "When the game orders your triggers, what adds to something now resolves before what counts or uses it: Canyon Jerboa's pump before Tifa Lockhart doubles her power, a scry before a draw, a draw before a discard.",
       "When Gravebane Zombie, Blightsteel Colossus or Wheel of Sun and Moon would go to a graveyard beside Rest in Peace or Leyline of the Void, you now choose which applies first, with buttons that say what each does.",
       "Banding follows the rules more closely: when a creature with banding blocks Thorn Elemental (and its kind) or Butcher Orgg, the defending player decides how its damage is assigned, and General Jarkeld's swap carries a band's blocks.",
       "When a merged or melded permanent goes to your library or graveyard, you now arrange its cards, and an exile that follows it takes every card it was made of.",

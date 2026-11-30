@@ -261,6 +261,7 @@ import {
 } from "./prohibitions.js";
 import { changesOnlyColors, changesTypes, patchModifier, type ResolvedPatch } from "./characteristics-patch.js";
 import { planTokenEvent } from "./token-replacements.js";
+import { triggerOrderFacts, triggerPlacementOrder } from "./trigger-order.js";
 import type { PlannedTokens, TokenKind, TokenReplacementInstance } from "./token-replacements.js";
 import { applyCounterStep, counterStepsTally, counterTotalInBestOrder, fewestCountersWanted, insteadEffect, insteadModify, runCounterSteps } from "./replacements.js";
 import type { CounterStep } from "./replacements.js";
@@ -43451,36 +43452,27 @@ export class Game {
    * One player's waiting triggers in the order they go on the stack — the
    * first placed resolves last. As they stand when the player has ordered
    * them (`PendingTrigger.ordered`); otherwise the engine's own order (any
-   * order is legal, rule 603.3b): a `stackFirst` ability first (see
-   * `TriggeredAbility.stackFirst`), then those that read the board, then the
-   * rest, then those that add to it — so what grows the board resolves before
-   * what counts it (`triggerBoardRole`). Lathliss's Dragon token or Sarkhan
-   * becoming a Dragon before Dragon Tempest counts Dragons, Unnatural Growth's
-   * doubling before Surrak's formidable check: the cases a survey of bot games
-   * found (2026-10-04). Within each group, the order they triggered.
+   * order is legal, rule 603.3b): what adds to something resolves before what
+   * reads it, and the rest in the order they triggered, with a `stackFirst`
+   * ability and one that sacrifices its own source resolving last
+   * (`trigger-order.ts`). Lathliss's Dragon token before Dragon Tempest
+   * counts Dragons, Canyon Jerboa's +1/+1 before Tifa Lockhart doubles her
+   * power, a scry before a draw, a draw before a discard.
    */
   private triggerPlacement(theirs: readonly PendingTrigger[]): PendingTrigger[] {
     if (theirs.length > 0 && theirs.every((t) => t.ordered === true)) return [...theirs];
-    const rest = theirs.filter((t) => t.stackFirst !== true);
-    const role = new Map(rest.map((t) => [t, this.triggerBoardRole(t)]));
-    return [
-      ...theirs.filter((t) => t.stackFirst === true),
-      ...rest.filter((t) => role.get(t) === "reads"),
-      ...rest.filter((t) => role.get(t) === null),
-      ...rest.filter((t) => role.get(t) === "grows"),
-    ];
+    if (theirs.length < 2) return [...theirs];
+    const order = triggerPlacementOrder(
+      theirs.map((t) => triggerOrderFacts(this.pendingTriggerAbility(t))),
+      theirs.map((t) => t.stackFirst === true),
+    );
+    return order.map((i) => theirs[i]);
   }
 
-  /**
-   * Whether a waiting trigger's ability reads the board — an amount counted
-   * off permanents (`countOf`) or an intervening "if" that does (`aggregate`,
-   * `controls`) — or adds to it: a token, a permanent becoming a copy, a
-   * counter, a P/T change. One that does both, or neither, is `null`.
-   */
-  private triggerBoardRole(t: PendingTrigger): "reads" | "grows" | null {
+  /** The ability a waiting trigger will put on the stack, as defined. */
+  private pendingTriggerAbility(t: PendingTrigger): unknown {
     const def = this.registry.has(t.cardName) ? this.registry.get(t.cardName) : undefined;
-    const ability: unknown =
-      t.delayed !== undefined
+    return t.delayed !== undefined
         ? t.delayed
         : (t.reflexive ??
           (t.grantedAbility !== undefined
@@ -43489,14 +43481,6 @@ export class Game {
               ? def?.chapters?.[t.abilityIndex]
               : (this.triggeredOfSource(t.sourceObjectId, t.lastKnownRefs?.source, t.cardName)?.[t.abilityIndex] ??
                 def?.triggered[t.abilityIndex])));
-    if (ability === undefined || ability === null) return null;
-    const text = JSON.stringify(ability);
-    const reads = /"countOf"|"kind":"aggregate"|"kind":"controls"/.test(text);
-    const grows =
-      /"kind":"(create-token|become-copy|modify-pt|modify-pt-all|double-pt-all|add-counter|add-counter-all|double-counters|double-counters-all)"/.test(
-        text,
-      );
-    return reads === grows ? null : reads ? "reads" : "grows";
   }
 
   /**

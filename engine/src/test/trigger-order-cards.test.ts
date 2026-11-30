@@ -53,6 +53,21 @@ describe("Tifa Lockhart", () => {
     expect(power(game, tifa)).toBe(1);
   });
 
+  // The engine's own order, for a player who doesn't order their own:
+  // the pump before the doubling, whichever came out first.
+  for (const first of ["Tifa Lockhart", "Canyon Jerboa"] as const) {
+    it(`pumps before doubling by default, ${first} on the battlefield first`, () => {
+      const game = setUp();
+      const ids = (first === "Tifa Lockhart" ? ["Tifa Lockhart", "Canyon Jerboa"] : ["Canyon Jerboa", "Tifa Lockhart"]).map(
+        (name) => [name, ready(game, name)] as const,
+      );
+      enters(game, "Forest");
+      game.advanceUntil(quiet);
+      const tifa = ids.find(([name]) => name === "Tifa Lockhart")![1];
+      expect(power(game, tifa)).toBe(4);
+    });
+  }
+
   // Canyon Jerboa's landfall gives +1/+1: pumped first and then doubled,
   // Tifa's power is (1 + 1) × 2 = 4; doubled first, 2 + 1 = 3.
   for (const [first, expected] of [["Canyon Jerboa", 4], ["Tifa Lockhart", 3]] as const) {

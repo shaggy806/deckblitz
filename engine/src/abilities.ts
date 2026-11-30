@@ -3402,10 +3402,11 @@ export interface TriggeredAbility {
   readonly whileSuspended?: boolean;
   /**
    * Goes on the stack before its controller's other triggers of the same
-   * moment, so it resolves after them. The engine doesn't yet ask a player
-   * to order simultaneous triggers (rule 603.3b), so this stands in for the
-   * order that's never worse — only evoke's sacrifice trigger sets it, so
-   * the creature's own enters abilities resolve first (the evoke rulings).
+   * moment, so it resolves after them, in the engine's own order for a
+   * player who doesn't order their own (rule 603.3b, `trigger-order.ts`):
+   * an override for an ability the order can't read. Evoke's sacrifice
+   * trigger sets it, so the creature's own enters abilities resolve first
+   * (the evoke rulings); any other `sacrifice-source` gets the same without it.
    */
   readonly stackFirst?: boolean;
   readonly trigger: TriggerSpec;

@@ -7,8 +7,8 @@
  * (`GameState.ordersOwnTriggers`, the client's "order my triggers" setting),
  * and only when two or more of theirs are waiting and they aren't all the same
  * ability. Everyone else gets the engine's own order — the one this decision
- * offers first: a `stackFirst` ability placed first, the rest in the order
- * they triggered. The raise and the placing stay on `Game`
+ * offers first (`trigger-order.ts`: what adds to something before what reads
+ * it, a self-sacrifice last). The raise and the placing stay on `Game`
  * (`placePendingTriggers`); the answer reorders that player's waiting
  * triggers and resumes it.
  */
