@@ -7,10 +7,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
-import type { PlayerId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 
 import { A, B, cast, counters, lands, life, nextTurn, ref, settle, spawn, table, toHand, turnTotal } from "./harness.js";
 
+const isTransformed = (game: Game, id: ObjectId): boolean => (game.state.objects[id].face ?? 0) === 1;
 const rad = (game: Game, player: PlayerId = A): number => game.state.players[player].counters.rad ?? 0;
 const giveRad = (game: Game, n: number, player: PlayerId = A): void => {
   game.debugApplyEffect(player, { kind: "add-player-counters", counter: "rad", amount: n }, []);
@@ -52,6 +53,42 @@ describe("life lost from radiation, replaced (Strong, the Brutish Thespian)", ()
     game.debugApplyEffect(A, { kind: "lose-life", amount: 2 }, []);
     settle(game);
     expect(life(game)).toBe(18);
+  });
+
+  // Rule 616.1: beside Enduring Angel's "if your life total would be reduced
+  // to 0 or less, instead …", the player losing the life picks which applies.
+  it("beside Enduring Angel at 2 life: asked, and Strong first gains the life", () => {
+    const { game, a } = table({ deck: "Grizzly Bears" });
+    spawn(game, "Strong, the Brutish Thespian");
+    const angel = spawn(game, "Enduring Angel");
+    game.state.players[A].life = 2;
+    giveRad(game, 3);
+    const offers: string[][] = [];
+    a.chooseReplacementOrderFn = (_view, offer) => {
+      offers.push(offer.options.map((o) => o.name));
+      return offer.options.findIndex((o) => o.name === "Strong, the Brutish Thespian");
+    };
+    nextTurn(game);
+    nextTurn(game);
+    settle(game);
+    expect(offers).toEqual([["Strong, the Brutish Thespian", "Enduring Angel"]]);
+    expect(life(game)).toBe(5);
+    expect(isTransformed(game, angel)).toBe(false);
+  });
+
+  it("beside Enduring Angel at 2 life: the Angel first transforms it and sets life to 3", () => {
+    const { game, a } = table({ deck: "Grizzly Bears" });
+    spawn(game, "Strong, the Brutish Thespian");
+    const angel = spawn(game, "Enduring Angel");
+    game.state.players[A].life = 2;
+    giveRad(game, 3);
+    a.chooseReplacementOrderFn = (_view, offer) => offer.options.findIndex((o) => o.name === "Enduring Angel");
+    nextTurn(game);
+    nextTurn(game);
+    settle(game);
+    expect(life(game)).toBe(3);
+    expect(isTransformed(game, angel)).toBe(true);
+    expect(game.state.result.over).toBe(false);
   });
 
   it("enrage: three rad counters and three +1/+1 counters", () => {

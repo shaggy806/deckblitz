@@ -1141,6 +1141,12 @@ function lifeAnswersKey(player: PlayerId, steps: readonly LifeGainStep[]): strin
   return `life:${player}:${steps.map((s) => s.key).sort().join(",")}`;
 }
 
+/** `GameState.replacementAnswers`' key for `player`'s answer to
+ * `Game.lifeLossOrderAsked`: `"instead"` or `"to-zero"` first. */
+function lifeLossAnswersKey(player: PlayerId): string {
+  return `life-loss:${player}`;
+}
+
 function lifeOutcomeKey(outcome: LifeGainOutcome): string {
   if (outcome.kind === "none") return "none";
   return outcome.kind === "effect" ? `effect:${outcome.step.key}:${outcome.amount}` : `${outcome.kind}:${outcome.amount}`;
@@ -73859,6 +73865,42 @@ controlledBy,
     return fallback;
   }
 
+  /** Whether `player`'s loss of `amount` from `cause`, an effect's gone
+   * through dry, asks them first which replacement applies (rule 616.1): one
+   * that makes it something else (Strong, the Brutish Thespian's gain from
+   * radiation) beside one of a life total reduced to 0 or less (Enduring
+   * Angel's), the loss being enough to bring that. Strong's first leaves no
+   * loss for the Angel; the Angel's first leaves no loss for Strong (616.1f). */
+  private lifeLossOrderAsked(player: PlayerId, amount: number, cause?: LifeLossReplacement["from"]): void {
+    const answers = lifeLossAnswersKey(player);
+    if (this.state.replacementAnswers?.[answers] !== undefined) return;
+    if (playerCantLoseLife(this.state, this.registry, player)) return;
+    const instead = this.lifeLossInstead(player, cause);
+    if (instead === undefined) return;
+    const toZero = this.lifeToZeroInstead(player);
+    if (toZero === undefined) return;
+    if (this.state.players[player].life - this.lifeLossReplaced(player, amount, cause) > 0) return;
+    const named = (id: ObjectId): { readonly name: string; readonly object?: ObjectId } => {
+      const object = this.state.objects[id];
+      return {
+        name: object === undefined ? "An effect" : printedCardName(object),
+        ...(object?.zone === "battlefield" ? { object: id } : {}),
+      };
+    };
+    this.state.awaiting = {
+      kind: "replacement-order",
+      player,
+      event: `You would lose ${amount} life`,
+      options: [
+        { key: "instead", ...named(instead.by.id), text: "instead of losing it" },
+        { key: "to-zero", ...named(toZero.by.id), text: "instead of being reduced to 0 or less" },
+      ],
+      best: 0,
+      answers,
+      resume: { site: "effect" },
+    };
+  }
+
   /** The would-gain-life replacements on `player`'s gain, for them to order
    * (rule 616.1). */
   private lifeGainSteps(player: PlayerId, byEffectOf?: PlayerId): readonly LifeGainStep[] {
@@ -73953,6 +73995,7 @@ controlledBy,
       if (delta > 0 && this.state.awaiting === null && !playerGainLifeProhibited(this.state, this.registry, player)) {
         this.lifeOrderAsked(player, delta, byEffectOf);
       }
+      if (delta < 0 && !lossReplaced && this.state.awaiting === null) this.lifeLossOrderAsked(player, -delta, cause);
       return;
     }
     // "Players can't lose life this turn" (rule 119.8): a loss, from damage
@@ -73965,7 +74008,10 @@ controlledBy,
       // Something else instead of the loss, which then never happens (rule
       // 614.6): after any doubling, the order that leaves the player losing
       // the most to turn into Strong's gain (rule 616.1, theirs to choose).
-      const instead = this.lifeLossInstead(player, cause);
+      // Unless they put Enduring Angel's "reduced to 0 or less" first
+      // (`lifeLossOrderAsked`), which it no longer is then (616.1f).
+      const toZeroFirst = this.state.replacementAnswers?.[lifeLossAnswersKey(player)]?.[0] === "to-zero";
+      const instead = toZeroFirst ? undefined : this.lifeLossInstead(player, cause);
       if (instead !== undefined) {
         this.runReplacedBy(instead.effect, instead.by.id, instead.by.controller, { x: loss, player });
         return;

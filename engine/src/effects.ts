@@ -22832,6 +22832,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     }
     case "lose-life": {
+      // A loss two replacements would change asks its player their order
+      // first (rule 616.1 — Strong beside Enduring Angel). Life paid isn't
+      // gone through dry: it takes the best order, as a cost's does.
+      if (spec.paid !== true && asksReplacementOrder(spec, ctx)) return;
       if (spec.target !== undefined && spec.toControllerOfTarget === undefined) {
         // A per-player amount is the target's own: Peer into the Abyss's
         // "target player … loses half their life".
