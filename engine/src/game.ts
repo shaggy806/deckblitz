@@ -19429,7 +19429,7 @@ export class Game {
       // "Any effect that looks for a card with hexproof will find a card with
       // a 'hexproof from [quality]' ability" (rule 702.11e).
       if (listed.includes("hexproof") && !earned.has("hexproof")) {
-        const own = this.registry.get(rulesTextName(this.state.objects[card]!)).static;
+        const own = this.ownStatics(this.state.objects[card]!);
         if (own.some((s) => s.affects.scope === "self" && s.condition === undefined && s.hexproofFrom !== undefined && s.hexproofFrom.notHexproof !== true)) {
           earned.add("hexproof");
         }
