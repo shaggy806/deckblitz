@@ -115,6 +115,17 @@ title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLET
   turn number, a commander's cast count and damage marked are fields since 2026-10-13. A commander placed in a library goes to its
   bottom, whatever its place in the list. Each is a field on `ScenarioCard`/`ScenarioSpec` and a
   step in `server/src/builder.ts`'s `buildScenario` and `snapshotScenario`.
+- **The Pass bar sits over the rightmost hand cards** (found 2026-11-11). At 1366x768 the fixed
+  `.priority-actions` bar (Pass, Pass Turn, Auto-pass) covers the lower edges of the fan's last cards, and in the
+  lowered tray their whole peek: the pointer moving onto that part of a card is over the bar, outside
+  `.hand-strip`, so the raised tray drops (traced 2026-11-11 while fixing the hover bob). Options: keep the fan
+  clear of the bar (narrower on short screens, or shifted left), or lift the bar above the raised tray's cards.
+  **Tried 2026-11-30 and taken out before deploying** (commits e3b068e84 and 44dbf8d65): narrowing the fan and
+  shifting it left of the bar. Measuring the bar's width moved the hand mid-play, as the bar appears only with
+  priority (`hover-carry.spec.ts` failed); a fixed reserve (`370px * --ui`) ran the tray's left end off the
+  screen, and capping the tray to stay on it overlapped an 11-card hand's cards so their centres were covered
+  (`exile-from-library.spec.ts` failed). So the narrowing costs card readability on short screens; the other
+  option (the bar above the raised fan, or the tray not dropping while the pointer is on the bar) is untried.
 - **Quality-of-life room options (house rules).** Options the room creator can turn on before a
   game that are technically against the rules but make play smoother. The user's example: mana
   that, when tapped, doesn't have its colour decided until it's spent on a specific coloured

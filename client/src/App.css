@@ -1508,29 +1508,8 @@
    trigger — before it drops back down. :focus-within is the keyboard/touch
    fallback (tabbing into a hand card raises it same as a hover would). */
 .hand-strip.peekable {
-  /* How wide the fan may be (.hand-strip-inner below): its own widest, and
-     no wider than leaves the Pass bar clear, with a gap each side. The
-     bar's four buttons are about 355px at the base type scale and grow with
-     it (`--ui`), so 370px of it is reserved. Fixed, not measured: the hand
-     must not move while it's played, and a measure taken from the live bar
-     moved it as the bar first appeared, mid-cast (hover-carry.spec.ts,
-     2026-11-30). The outer cards splay past the row's box (--fan-splay), so
-     that much more is kept clear at each end. */
-  --pass-clear: calc(370px * var(--ui) + clamp(10px, 1.4vw, 18px) + 12px);
-  --fan-splay: calc(var(--card-w) * 0.25);
-  --fan-w: min(
-    88vw,
-    calc(var(--card-w) * 7.2),
-    calc((100vw - var(--side-panel)) * 0.94),
-    calc(100vw - var(--side-panel) - var(--pass-clear) - 2 * var(--fan-splay))
-  );
   position: fixed;
-  /* Centred, unless that runs the fan under the Pass bar (the bar sat over
-     the rightmost cards at 1366x768, 2026-11-11): then just left of it. */
-  left: min(
-    calc((100vw - var(--side-panel)) / 2),
-    calc(100vw - var(--side-panel) - var(--pass-clear) - var(--fan-splay) - var(--fan-w) / 2)
-  );
+  left: calc((100vw - var(--side-panel)) / 2);
   translate: -50% 0;
   bottom: 0;
   /* wide -- more room here means the hand's own overlap math (see App.tsx's
@@ -1588,7 +1567,7 @@
      narrower (a resize, a frame with more cards) closed the gaps, the row
      shrank to them and never grew back, down to the overlap floor (a bug
      report, 2026-11-11: "Hand shrunk way too far"). */
-  width: min(100%, var(--fan-w));
+  width: min(100%, 88vw, calc(var(--card-w) * 7.2));
   /* ...and only the cards' own row takes the pointer (below), from its
      cards' top edge: the 16px over them is margin, not the row's padding,
      so a 4-player board's commander just above the fan takes its click. */
@@ -1715,11 +1694,6 @@
    so the one meant to open the hand played the card under the finger. Its
    button (below) raises it, and nothing else does: not a focused card
    either, which held it up over the board after a spell was cast from it. */
-/* A touch device's raised fan stands on the button row instead (below), so
-   its hand stays centred at its own width: nothing to clear. */
-:root[data-touch] .hand-strip.peekable {
-  --pass-clear: calc(-2 * var(--fan-splay));
-}
 :root[data-touch] .hand-strip.peekable:not(.raised) .hand-cards {
   pointer-events: none;
 }
