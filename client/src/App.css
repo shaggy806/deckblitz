@@ -4124,42 +4124,36 @@
   white-space: nowrap;
 }
 /* A permanent the auto-payer would use for what's hovered (a card in hand,
-   an ability in a menu): ringed and labelled "Taps", in amber where it's one
-   protected from the auto-payer, which the hand and the menu also warn of.
-   Solid and labelled, so it can't be read as the dashed border every
-   activatable permanent wears. */
-.mini-tile-wrap.pay-preview-tap,
-.mini-tile-wrap.pay-preview-protected {
-  position: relative;
+   an ability in a menu): it tips over into the tapped pose (.mini-tile.tapped's
+   tilt) with the tap symbol on it, as it will be once paid with, and keeps a
+   solid ring, amber where it's one protected from the auto-payer, which the
+   hand and the menu also warn of. The ring tells it from a permanent that is
+   tapped already. Back upright at once when the pointer moves off. */
+@keyframes pay-preview-tap {
+  from {
+    transform: none;
+  }
+  to {
+    transform: rotate(20deg) scale(0.68);
+  }
 }
-.mini-tile-wrap.pay-preview-tap .mini-tile {
+.mini-tile-wrap.pay-preview-tap .mini-tile,
+.mini-tile-wrap.pay-preview-protected .mini-tile {
+  transform: rotate(20deg) scale(0.68);
+  animation: pay-preview-tap 0.22s ease-out;
   outline: 3px solid var(--accent);
   outline-offset: 1px;
 }
 .mini-tile-wrap.pay-preview-protected .mini-tile {
-  outline: 3px solid var(--warn);
-  outline-offset: 1px;
+  outline-color: var(--warn);
 }
-.mini-tile-wrap.pay-preview-tap::after,
-.mini-tile-wrap.pay-preview-protected::after {
-  content: 'Taps';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-  z-index: 3;
-  pointer-events: none;
-  padding: 1px 6px;
-  font-size: var(--text-xs);
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--on-accent);
-  background: var(--accent);
-  box-shadow: var(--badge-outline);
+:root[data-reduce-motion] .mini-tile-wrap.pay-preview-tap .mini-tile,
+:root[data-reduce-motion] .mini-tile-wrap.pay-preview-protected .mini-tile {
+  animation: none;
 }
-.mini-tile-wrap.pay-preview-protected::after {
-  content: 'Taps (protected)';
-  background: var(--warn);
+/* The tap symbol a tapped tile wears, at full strength over the untapped art. */
+.mini-tile .tap-icon.pay-tap-icon {
+  opacity: 0.9;
 }
 /* An untapped non-land permanent with a {T} ability (ui/tapAbility.ts): the
    symbol in the art's top-right corner, sized like the keyword discs that
@@ -4544,9 +4538,9 @@
   color: var(--warn);
 }
 /* A permanent's own menu (right-click; App.tsx's renderPrefMenu): a row per
-   setting, its name on the left and its control on the right. Wider than an
-   ability list, whose cap is a card's width: a row holds a label and a
-   control side by side. */
+   setting, its name on the left and its control on the right, or the whole
+   row one button for an on/off setting. Wider than an ability list, whose cap
+   is a card's width: a row holds a label and a control side by side. */
 .ability-menu:has(.pref-menu) {
   max-width: min(92vw, 26em);
 }
@@ -4565,13 +4559,22 @@
   font-size: var(--text-sm);
 }
 .pref-row-label {
-  display: flex;
-  flex-direction: column;
-  min-width: 11em;
+  min-width: 9em;
 }
-.pref-row-hint {
-  font-size: var(--text-xs);
+/* An on/off setting: the whole row is the button, its state on the right. */
+.ability-menu button.pref-toggle {
+  border: 1px solid transparent;
+}
+.ability-menu button.pref-toggle.on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.pref-toggle-state {
+  font-weight: 700;
   color: var(--muted);
+}
+.pref-toggle.on .pref-toggle-state {
+  color: var(--accent);
 }
 .pref-stepper {
   display: flex;

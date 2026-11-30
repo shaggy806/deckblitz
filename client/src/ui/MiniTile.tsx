@@ -326,6 +326,15 @@ export function MiniTile({
           {obj.tapped && TAP_ICON_URL ? (
             <img className="tap-icon" src={TAP_ICON_URL} alt="" />
           ) : null}
+          {/* What's hovered would tap it to pay: the tap symbol, as it tips
+              into the tapped pose (`.pay-preview-tap`). */}
+          {payMark !== null && !obj.tapped && TAP_ICON_URL ? (
+            <img
+              className="tap-icon pay-tap-icon"
+              src={TAP_ICON_URL}
+              alt={payMark === 'protected' ? 'Would be tapped to pay, though protected' : 'Would be tapped to pay'}
+            />
+          ) : null}
           {canTap && TAP_ICON_URL ? (
             <img
               className={`mt-tap-ability${badge ? ' below-badge' : ''}`}
