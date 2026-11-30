@@ -4,6 +4,40 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-11-30 — Paradise Druid chumps Mirri, a first striker, instead of killing Tana
+
+Status: **open**. Kept game 3HGAB (`games/2026-11-30/3HGAB-1-1565337695.json.gz`, round 6, turn 23,
+input 1151): Alice attacked Garruk (a bot, at 29) with Aurelia, the Warleader (3/4 flying), Mirri,
+Weatherlight Duelist (3/2 first strike) and Tana, the Bloodsower (2/2 trample, her commander),
+Aurelia's trigger having already untapped them and given her another combat. Garruk's one untapped
+creature, Paradise Druid (2/1), blocked Mirri and died dealing nothing. Blocking Tana kills it: Tana
+goes to the command zone, makes one Saproling rather than two, and isn't there for the extra combat,
+where it attacked Garruk again for 2 and two more Saprolings. Capture
+`captures/2026-11-30-3HGAB-i1151-bob.json` (training; today's bot still blocks Mirri, on counts and at
+the clock). `.scratch/probe/3hgab/score.mjs` scores the three answers.
+
+**Why.** The block search (`declareBlockersSearched`, `eval-bot.ts`) scores each declaration at the
+end of this combat (`simulateCombat`) with `evaluateState`. There Mirri's block scores -107.2,
+Tana's -110.9:
+
+- Garruk's own life counts in full. Tana's block leaves it at 20 instead of 23: Mirri's 3 and the 1
+  Tana tramples over get through, and Syr Konrad, the Grim pings it once more as Tana dies. That's
+  7.3 points of its own features.
+- Alice counts for a quarter. Carol is the strongest opponent (164 points to Alice's 105), and an
+  opponent who isn't is averaged with the others at `otherOpponents` (0.5), so Alice losing her
+  commander and a Saproling, 14.2 points of her features, comes to 3.6 for Garruk.
+- The extra combat isn't in the score. The combat simulation stops at the end of this combat. Played
+  on to the end of the turn (v1 seats), Tana's block comes out ahead, -159.3 against -163.7: Alice
+  ends with one Saproling instead of four.
+
+**Fix.** Score a block on through any additional combat phase this turn already holds: the
+simulation stops at the end of the combat in progress, which is the end of the attacks only when no
+other combat is coming (Aurelia, Relentless Assault, Moraug). The rest of the turn is v1's choice of
+attacks, so it's noisier than one combat; a horizon that runs only through the combats already
+granted keeps it narrow. Taking the commander's damage counter and recast tax into account would
+also count Tana, but the threat-marks work found the commander's worth hard to judge (they come back).
+Might break: block scenarios that read the end of combat exactly; the gate will say.
+
 ## 2026-11-28 — Ancestral Vision's free cast declined off suspend
 
 Status: **fixed** (2026-11-29: a free `cast-now` is played out to the `"stack"` horizon, so only
