@@ -2,6 +2,8 @@
   {
     "date": "2026-11-29",
     "notes": [
+      "Bots blocking during a turn that has another combat coming (Aurelia, the Warleader and the like) now think through that combat too, so they no longer throw a blocker away on an attacker they can't hurt when they could kill one that would attack again.",
+      "Braids, Arisen Nightmare's question to each opponent now names what was sacrificed and the card types that count, such as \"(Ornithopter: artifact or creature)\", so you know what you'd have to sacrifice instead of losing 2 life.",
       "A Spacecraft such as Hearthhull, the Worldseed, or a leveler, no longer shows the small tap symbol on its board tile before it has the tap ability: the symbol now appears once it has enough charge or level counters.",
       "A blitzed deck with a companion now brings it: the game asks whether to reveal it before the first turn, and a \"To hand\" button on your panel puts it into your hand for {3} in your main phase. Keeping a blitzed deck now keeps its sideboard too.",
       "Bots holding the pieces of a combo no longer stop to think for up to fifteen seconds at the start of their turn on a crowded board: they look for the combo for a few seconds at most, then play on.",

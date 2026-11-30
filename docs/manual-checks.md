@@ -34,6 +34,12 @@ engine terms. A second thing to check is a second test.
 - **Do:** Look at Hearthhull, then station it with Grizzly Bears.
 - **Expect:** With no charge counters it shows no small {T} in its corner; with 2 charge counters it does. Bob's Hearthhull, already at 2, shows it all along.
 
+## A sacrifice that has to share a card type (2026-11-30)
+
+### Braids, Arisen Nightmare: the opponent's choice names what was sacrificed
+- **Do:** End your turn; at your end step choose "Sacrifice an artifact, creature, enchantment, land, or planeswalker" and sacrifice Ornithopter.
+- **Expect:** Bob's choice, then Carol's, reads "Sacrifice a permanent that shares a card type with it (Ornithopter: artifact or creature)".
+
 ## What the board shows about modes, owners, tap abilities and day (2026-11-25)
 
 ### Etherwrought Page: a bot's chosen mode is shown to the table

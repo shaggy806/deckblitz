@@ -265,6 +265,20 @@ describe("Braids, Arisen Nightmare", () => {
     expect(game.handOf(A).length).toBe(hand + 1);
   });
 
+  it("tells each opponent what was sacrificed and which types count (a bug report, 2026-11-30)", () => {
+    const game = setUp();
+    spawn(game, "Braids, Arisen Nightmare");
+    const thopter = spawn(game, "Ornithopter");
+    spawn(game, "Hill Giant", B);
+    toEndStep(game);
+    const asked: string[] = [];
+    settle(game, (awaiting) => {
+      if (awaiting.kind === "choose-modes" && awaiting.player === B) asked.push(...awaiting.modes.map((m) => m.text));
+      answers(game, thopter, { [B]: null })(awaiting);
+    });
+    expect(asked).toEqual(["Sacrifice a permanent that shares a card type with it (Ornithopter: artifact or creature)"]);
+  });
+
   it("does nothing if you don't sacrifice", () => {
     const game = setUp();
     spawn(game, "Braids, Arisen Nightmare");

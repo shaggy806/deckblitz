@@ -53786,7 +53786,24 @@ controlledBy,
       cumulativeUpkeep
         ? { kind: "sequence", effects: [effectOf(option), { kind: "cumulative-upkeep-paid" }] }
         : effectOf(option);
-    const modes = available.map((option): ModeOption => ({ text: option.text, effect: withPaid(option) }));
+    // "A permanent that shares a card type with it": the text was written
+    // before "it" was known, so say what it was and the types that count —
+    // its filter is bound to them by now (`sharesTypeWith`). Braids,
+    // Arisen Nightmare's opponents, from a bug report (2026-11-30).
+    const sharedNote = (option: BoundUnlessOption): string => {
+      const shared = "sacrifice" in option ? option.sacrifice.sharesTypeWith : undefined;
+      if (shared === undefined || shared.length === 0) return "";
+      const parts = shared.flatMap((entry) => {
+        if (entry.types.length === 0) return [];
+        const names = [
+          ...new Set(entry.objects.map((id) => this.state.objects[id]?.cardName).filter((n): n is string => n !== undefined)),
+        ];
+        const types = entry.types.join(" or ");
+        return [names.length === 1 ? `${names[0]}: ${types}` : types];
+      });
+      return parts.length === 0 ? "" : ` (${parts.join("; ")})`;
+    };
+    const modes = available.map((option): ModeOption => ({ text: option.text + sharedNote(option), effect: withPaid(option) }));
     return {
       modes,
       ...(mana !== undefined ? { cost: mana.pay } : {}),

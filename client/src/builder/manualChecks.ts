@@ -13847,6 +13847,17 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    "Braids, Arisen Nightmare: the opponent's choice names what was sacrificed",
+    board({
+      you: { bf: ['Swamp', 'Braids, Arisen Nightmare', 'Ornithopter'] },
+      opp: [
+        { human: true, bf: ['Hill Giant', 'Swamp'] },
+        { human: true, bf: ['Grizzly Bears'] },
+      ],
+      step: 'postcombat-main',
+    }),
+  ),
+  preset(
     "Etherwrought Page: a bot's chosen mode is shown to the table",
     board({
       you: { bf: ['Plains'] },
