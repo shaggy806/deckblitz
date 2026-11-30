@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PlayerId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import { A, B, C, cast, lands, settle, spawn, table, toHand, toLibrary, zone } from "./harness.js";
 
 /**
@@ -72,14 +72,14 @@ describe("a player who leaves with a decision still owed in the resolution", () 
     lands(game, "Plains", 3);
     const bobs = spawn(game, "Grizzly Bears", B);
     const asked: PlayerId[] = [];
-    const voteFor = (who: PlayerId, leaving?: PlayerId) => (_view: unknown, eligible: readonly string[]) => {
+    const voteFor = (who: PlayerId, leaving?: PlayerId) => (_view: unknown, eligible: readonly ObjectId[]) => {
       asked.push(who);
       if (leaving !== undefined) game.concede(leaving);
       return eligible.filter((id) => id === bobs);
     };
-    a.choosePermanentsFn = voteFor(A, C) as typeof a.choosePermanentsFn;
-    b.choosePermanentsFn = voteFor(B) as typeof b.choosePermanentsFn;
-    c.choosePermanentsFn = voteFor(C) as typeof c.choosePermanentsFn;
+    a.choosePermanentsFn = voteFor(A, C);
+    b.choosePermanentsFn = voteFor(B);
+    c.choosePermanentsFn = voteFor(C);
     cast(game, toHand(game, "Council's Judgment"));
     settle(game);
     expect(asked).toEqual([A, B]);
