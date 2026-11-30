@@ -14,8 +14,9 @@
  * - Predatory Focus: a rule for the turn over creatures you control, one
  *   arriving later included.
  *
- * Under banding the division is the other side's, so the choice is asked of
- * the attacker's controller alone first (`unblockedOnly`).
+ * Under banding the defending player decides whether it's assigned as though
+ * it weren't blocked (the ruling on Thorn Elemental and its fellows), in the
+ * one question with their division (702.22j), as under Defensive Formation.
  */
 import { describe, expect, it } from "vitest";
 
@@ -101,16 +102,16 @@ describe("Thorn Elemental", () => {
     expect(life(game, B)).toBe(13);
   });
 
-  it("under banding, its controller chooses first; declined, the other side divides", () => {
+  it("under banding, the defending player decides, in one question with the division (its ruling, rule 702.22j)", () => {
     const { game, a, b } = table();
     const thorn = spawn(game, "Thorn Elemental");
     const hero = spawn(game, "Benalish Hero", B);
     const bears = spawn(game, "Grizzly Bears", B);
     b.declareBlockersFn = blocks(thorn, hero, bears);
-    const aOffers: Offer[] = [];
-    a.assignCombatDamageFn = (view) => {
-      aOffers.push(view.legalActions().find((o): o is Offer => o.kind === "assign-combat-damage")!);
-      return [];
+    let aAsked = 0;
+    a.assignCombatDamageFn = () => {
+      aAsked += 1;
+      return "unblocked";
     };
     let bAsked: Offer | undefined;
     b.assignCombatDamageFn = (view) => {
@@ -118,29 +119,23 @@ describe("Thorn Elemental", () => {
       return [7, 0];
     };
     attack(game, a, [thorn]);
-    expect(aOffers).toHaveLength(1);
-    expect(aOffers[0]).toMatchObject({ mayUnblocked: true, unblockedOnly: true });
-    expect(bAsked).toMatchObject({ forOpponent: true });
-    expect(bAsked?.mayUnblocked).toBeUndefined();
+    expect(aAsked).toBe(0);
+    expect(bAsked).toMatchObject({ forOpponent: true, mayUnblocked: true });
     expect(zone(game, hero)).toBe("graveyard");
     expect(zone(game, bears)).toBe("battlefield");
     expect(life(game, B)).toBe(20);
   });
 
-  it("under banding, chosen, all of it goes to the player and the other side isn't asked", () => {
+  it("under banding, the defending player may choose it: all of it goes to them", () => {
     const { game, a, b } = table();
     const thorn = spawn(game, "Thorn Elemental");
     const hero = spawn(game, "Benalish Hero", B);
     const bears = spawn(game, "Grizzly Bears", B);
     b.declareBlockersFn = blocks(thorn, hero, bears);
-    a.assignCombatDamageFn = () => "unblocked";
-    let bAsked = 0;
-    b.assignCombatDamageFn = () => {
-      bAsked += 1;
-      return [7, 0];
-    };
+    a.assignCombatDamageFn = () => [];
+    b.assignCombatDamageFn = () => "unblocked";
     attack(game, a, [thorn]);
-    expect(bAsked).toBe(0);
+    expect(zone(game, hero)).toBe("battlefield");
     expect(life(game, B)).toBe(13);
   });
 

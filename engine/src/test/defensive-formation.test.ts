@@ -69,7 +69,6 @@ describe("Defensive Formation", () => {
     };
     assigning(game);
     expect(offer(game, B)).toMatchObject({ attacker: thorn, forOpponent: true, mayUnblocked: true });
-    expect(offer(game, B)?.unblockedOnly).toBeUndefined();
     expect(offer(game, A)).toBeUndefined();
     game.dispatch({ type: "assign-combat-damage", player: B, assignment: [7] });
     assigning(game);

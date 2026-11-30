@@ -267,8 +267,7 @@ export interface PlayerController {
    * its lethal (rule 702.19b). Reached via `act` when
    * `awaiting.kind === "assign-combat-damage"`. With `mayUnblocked`,
    * `"unblocked"` has it assign all its damage as though it weren't blocked
-   * (Thorn Elemental); with `unblockedOnly` that's the whole question, and
-   * anything else declines. With `mayDivide` (Butcher Orgg), `"divide"` says
+   * (Thorn Elemental). With `mayDivide` (Butcher Orgg), `"divide"` says
    * yes to dividing among the defending player and their creatures, and
    * anything else declines; with `dividing`, the answer is that division,
    * one amount per creature in `blockers`, the rest to the player.
@@ -674,9 +673,6 @@ export interface DamageAssignmentAsk {
   readonly blocking?: boolean;
   /** `"unblocked"` is an answer too (Thorn Elemental). */
   readonly mayUnblocked?: boolean;
-  /** …and the only question: the division, if declined, is the other
-   * side's (banding). */
-  readonly unblockedOnly?: boolean;
   /** Trample over planeswalkers (rule 702.19c): the answer has one amount
    * more, last, for the planeswalker's controller. */
   readonly overPlaneswalker?: OverPlaneswalker;
@@ -720,14 +716,12 @@ export function standardDivision(view: ControllerView, a: DamageAssignmentAsk): 
  * The automatic answer to "you may have it assign its combat damage as
  * though it weren't blocked": yes when the division would kill nothing, when
  * the damage is lethal to the player it's attacking, when only tokens would
- * die, or when the other side would make the division (banding, which kills
- * as little as it can). Otherwise the blockers it kills are worth more.
+ * die. Otherwise the blockers it kills are worth more.
  */
 export function prefersUnblocked(view: ControllerView, a: DamageAssignmentAsk): boolean {
   if (a.mayUnblocked !== true) return false;
-  if (a.unblockedOnly === true) return true;
-  // Another player's creature, attacking the one answering (Defensive
-  // Formation): "unblocked" is all of it to themself.
+  // Another player's creature, attacking the one answering (banding,
+  // Defensive Formation): "unblocked" is all of it to themself.
   if (a.forOpponent === true) return false;
   const split = defaultAssignment(a);
   const kills = a.blockers.filter((_, i) => a.indestructible[i] !== true && (split[i] ?? 0) >= a.lethal[i]);

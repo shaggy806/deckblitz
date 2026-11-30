@@ -4019,8 +4019,9 @@ Outmaneuver). `unblockedAssignmentOf` reads it, "must" over "may". A blocked
 attacker that may is always a question on the `assign-combat-damage`
 decision (`mayUnblocked`; the answer's `asThoughUnblocked` sends all of it to
 what it's attacking, rule 510.1b), even with one blocker or none left; under
-banding the choice comes first, alone (`unblockedOnly`), and the other side
-divides if declined. A blocked creature with no blocker left and no trample
+banding the defending player makes the choice with their division (Thorn
+Elemental's ruling, 702.22j; first built as the controller's alone, corrected
+2026-11-30). A blocked creature with no blocker left and no trample
 assigns nothing, now a legal answer (510.1c). The client's damage bar has
 "All to [defender]". New filter **`blocked`** (Outmaneuver's "target blocked
 creatures"). The bots' `damageThrough` lets such an attacker's damage past

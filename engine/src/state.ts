@@ -5882,9 +5882,6 @@ export type AwaitingDecision =
        * `assignAsThoughUnblocked` permission — Thorn Elemental): the answer's
        * `asThoughUnblocked`. */
       readonly mayUnblocked?: true;
-      /** With `mayUnblocked`: that's the whole question — the division, if
-       * declined, is the other side's (banding) and asked of them next. */
-      readonly unblockedOnly?: true;
       /** The whole question: may the attacker divide its combat damage among
        * this player — the defending player — and their creatures instead (a
        * `divideCombatDamageAmongDefender` static — Butcher Orgg)? The
@@ -6871,10 +6868,6 @@ export interface CombatDamageState {
    * assign their combat damage as though they weren't blocked — all of it
    * to what they're attacking (rule 510.1b; `unblockedAssignmentOf`). */
   readonly asThoughUnblocked?: readonly ObjectId[];
-  /** Blocked attackers whose controller has been asked that and declined,
-   * where the division itself is the other side's (banding, 702.22j): the
-   * next question about them is the division. */
-  readonly unblockedDeclined?: readonly ObjectId[];
   /** Attackers whose controller chose this sub-pass to divide their combat
    * damage among the defending player and their creatures (Butcher Orgg),
    * the division still to be asked (`mayDivide` answered yes). */

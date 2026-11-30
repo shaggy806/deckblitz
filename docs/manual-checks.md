@@ -9386,3 +9386,13 @@ Each board's die comes up 4.
 ### Gorex, the Tombshell: the X box asks how many cards to exile
 - **Do:** Cast Gorex, the Tombshell.
 - **Expect:** The box reads "Cast Gorex, the Tombshell — how many cards to exile from your graveyard", not "choose X".
+
+## The defender's choices under banding (2026-11-30)
+
+### Thorn Elemental: blocked by a creature with banding, the defender chooses
+- **Do:** Attack Bob with Thorn Elemental. As Bob, block it with Benalish Hero and Grizzly Bears.
+- **Expect:** Bob, not Alice, is asked to divide Thorn Elemental's 7 damage, with an "All to Bob" button beside Confirm. Putting all 7 on the Hero and confirming leaves the Bears alive and Bob's life where it was.
+
+### Butcher Orgg: blocked by a creature with banding, the defender is asked whether it divides
+- **Do:** Attack Bob with Butcher Orgg. As Bob, block it with Benalish Hero.
+- **Expect:** Bob, not Alice, is asked "Divide Butcher Orgg's 6 damage among yourself and your creatures?". Answering No, all 6 go to Benalish Hero and Hill Giant survives.

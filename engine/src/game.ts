@@ -17170,8 +17170,7 @@ export class Game {
     return (
       attacker?.attacking != null &&
       unblockedAssignmentOf(this.state, this.registry, attackerId) === "may" &&
-      assignedCombatDamage(this.state, this.registry, attackerId) > 0 &&
-      !(this.state.combatDamage?.unblockedDeclined ?? []).includes(attackerId)
+      assignedCombatDamage(this.state, this.registry, attackerId) > 0
     );
   }
 
@@ -17281,15 +17280,14 @@ export class Game {
       const q = this.damageQuestion(dealerId);
       const situation = this.damageSituation(dealerId);
       const alike = cd.pendingAssignments.slice(1).filter((id) => this.damageSituation(id) === situation).length;
-      // "As though it weren't blocked" is its controller's choice; where the
-      // division is the other side's (banding, 702.22j), that choice comes
-      // first, on its own. Defensive Formation's player makes that choice
-      // too (its ruling), so there it's one question.
+      // "As though it weren't blocked" is the choice of whoever assigns its
+      // damage, in the one question with the division: the defending player
+      // where they assign it — blocked by a creature with banding (702.22j;
+      // Thorn Elemental's ruling) or under Defensive Formation (its ruling).
       const mayUnblocked = this.mayAssignAsThoughUnblocked(dealerId);
-      const unblockedOnly = mayUnblocked && q.forOpponent && !q.everyChoice;
       this.state.awaiting = {
         kind: "assign-combat-damage",
-        player: unblockedOnly ? this.state.objects[dealerId].controller : q.player,
+        player: q.player,
         attacker: dealerId,
         blockers: [...q.recipients],
         power: q.power,
@@ -17298,10 +17296,9 @@ export class Game {
         indestructible: [...q.indestructible],
         ...(alike > 0 ? { alike } : {}),
         ...(q.blocking ? { blocking: true as const } : {}),
-        ...(q.forOpponent && !unblockedOnly ? { forOpponent: true as const } : {}),
+        ...(q.forOpponent ? { forOpponent: true as const } : {}),
         ...(mayUnblocked ? { mayUnblocked: true as const } : {}),
-        ...(unblockedOnly ? { unblockedOnly: true as const } : {}),
-        ...(q.overPlaneswalker !== undefined && !unblockedOnly ? { overPlaneswalker: q.overPlaneswalker } : {}),
+        ...(q.overPlaneswalker !== undefined ? { overPlaneswalker: q.overPlaneswalker } : {}),
       };
       return;
     }
@@ -17465,17 +17462,11 @@ export class Game {
     const situation = forAll ? this.damageSituation(awaiting.attacker) : null;
     const same = cd.pendingAssignments.slice(1).filter((id) => this.damageSituation(id) === situation);
     const dealers = [awaiting.attacker, ...same];
-    let pending = cd.pendingAssignments.slice(1).filter((id) => !same.includes(id));
+    const pending = cd.pendingAssignments.slice(1).filter((id) => !same.includes(id));
     const assigned: Record<string, readonly number[]> = { ...cd.assigned };
     let unblocked = cd.asThoughUnblocked ?? [];
-    let declined = cd.unblockedDeclined ?? [];
     if (asThoughUnblocked) {
       unblocked = [...unblocked, ...dealers];
-    } else if (awaiting.unblockedOnly === true) {
-      // Declined: the division, where it's a choice, is the other side's
-      // (banding), asked of them next.
-      declined = [...declined, ...dealers];
-      pending = [...dealers.filter((id) => this.needsDamageAssignmentChoice(id)), ...pending];
     } else {
       assigned[awaiting.attacker] = [...assignment];
       // Each of the others is checked as the decision would check it.
@@ -17491,7 +17482,6 @@ export class Game {
       assigned,
       pendingAssignments: pending,
       ...(unblocked.length > 0 ? { asThoughUnblocked: unblocked } : {}),
-      ...(declined.length > 0 ? { unblockedDeclined: declined } : {}),
     };
     this.state.awaiting = null;
     this.promptNextDamageAssignment();
@@ -17527,7 +17517,7 @@ export class Game {
       // all pass. Keep `pass: "first"` as the marker for that.
       // Each sub-pass's assignment is its own (510.1), "as though unblocked"
       // chosen afresh in the next.
-      const { asThoughUnblocked: _u, unblockedDeclined: _d, dividing: _v, divideDeclined: _n, divided: _a, ...rest } = cd;
+      const { asThoughUnblocked: _u, dividing: _v, divideDeclined: _n, divided: _a, ...rest } = cd;
       this.state.combatDamage = { ...rest, pendingAssignments: [], assigned: {} };
       return;
     }

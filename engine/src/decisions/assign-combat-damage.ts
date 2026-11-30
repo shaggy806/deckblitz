@@ -21,8 +21,8 @@
  * (Thorn Elemental) is part of the same announcement (510.1): the offer's
  * `mayUnblocked`, answered by the action's `asThoughUnblocked` — all of it
  * to what the attacker's attacking (510.1b), nothing to divide. Under
- * banding, where the division is the other side's, it's asked first and
- * alone (`unblockedOnly`).
+ * banding or Defensive Formation it's the defending player's, with their
+ * division (702.22j; Thorn Elemental's ruling).
  *
  * "You may assign this creature's combat damage divided as you choose among
  * defending player and/or any number of creatures they control" (Butcher
@@ -56,7 +56,6 @@ export const assignCombatDamage = defineDecision({
       ...(awaiting.blocking === true ? { blocking: true as const } : {}),
       ...(awaiting.forOpponent === true ? { forOpponent: true as const } : {}),
       ...(awaiting.mayUnblocked === true ? { mayUnblocked: true as const } : {}),
-      ...(awaiting.unblockedOnly === true ? { unblockedOnly: true as const } : {}),
       ...(awaiting.mayUnblocked === true && defender != null ? { defender } : {}),
       ...(awaiting.overPlaneswalker !== undefined ? { overPlaneswalker: awaiting.overPlaneswalker } : {}),
       ...(awaiting.mayDivide !== undefined ? { mayDivide: awaiting.mayDivide } : {}),
@@ -89,8 +88,6 @@ export const assignCombatDamage = defineDecision({
     if (action.asThoughUnblocked === true) {
       return awaiting.mayUnblocked === true ? null : "that creature can't assign its combat damage as though it weren't blocked";
     }
-    // Declining when that's the whole question: the division comes next.
-    if (awaiting.unblockedOnly === true) return null;
     return damageAssignmentViolations(awaiting, action.assignment);
   },
 
@@ -116,7 +113,6 @@ export const assignCombatDamage = defineDecision({
       ...(awaiting.forOpponent === true ? { forOpponent: true } : {}),
       ...(awaiting.blocking === true ? { blocking: true } : {}),
       ...(awaiting.mayUnblocked === true ? { mayUnblocked: true } : {}),
-      ...(awaiting.unblockedOnly === true ? { unblockedOnly: true } : {}),
       ...(awaiting.overPlaneswalker !== undefined ? { overPlaneswalker: awaiting.overPlaneswalker } : {}),
       ...(awaiting.mayDivide !== undefined ? { mayDivide: awaiting.mayDivide } : {}),
       ...(awaiting.dividing !== undefined ? { dividing: awaiting.dividing } : {}),
@@ -131,7 +127,7 @@ export const assignCombatDamage = defineDecision({
     return {
       type: "assign-combat-damage",
       player,
-      assignment: awaiting.unblockedOnly === true ? [] : answer === "unblocked" ? defaultAssignment(awaiting) : answer,
+      assignment: answer === "unblocked" ? defaultAssignment(awaiting) : answer,
     };
   },
 
@@ -160,7 +156,6 @@ export const assignCombatDamage = defineDecision({
     if (legal.mayUnblocked === true && rng.random() < 0.5) {
       return { type: "assign-combat-damage", player, assignment: [], asThoughUnblocked: true };
     }
-    if (legal.unblockedOnly === true) return { type: "assign-combat-damage", player, assignment: [] };
     // Trample over planeswalkers: nothing on to the planeswalker's controller
     // in the splits below (always legal), unless the default sends some.
     const onTo = legal.overPlaneswalker !== undefined ? [0] : [];

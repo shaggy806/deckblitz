@@ -14199,4 +14199,13 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     'Gravebane Zombie: Rest in Peace first exiles it (4 players)',
     board({ you: { bf: ['Gravebane Zombie', 'Swamp*3'], hand: ['Murder'] }, opp: [{}, { bf: ['Rest in Peace'] }, {}] }),
   ),
+  // --- The defender's choices under banding (2026-11-30) --------------------
+  preset(
+    'Thorn Elemental: blocked by a creature with banding, the defender chooses',
+    board({ you: { bf: ['Thorn Elemental'] }, opp: { human: true, bf: ['Benalish Hero', 'Grizzly Bears'] } }),
+  ),
+  preset(
+    'Butcher Orgg: blocked by a creature with banding, the defender is asked whether it divides',
+    board({ you: { bf: ['Butcher Orgg'] }, opp: { human: true, bf: ['Benalish Hero', 'Hill Giant'] } }),
+  ),
 ]

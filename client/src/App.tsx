@@ -2875,13 +2875,12 @@ function Table({
   )
   // The split as it stands, which the board draws as well as the bar (a
   // badge on each blocker), so it's worked out up here: the engine's
-  // standard split until the player changes it. None when the question is
-  // only "as though it weren't blocked?" (the division is the other side's).
-  // Trample over planeswalkers: what goes on to the planeswalker's
+  // standard split until the player changes it. None for Butcher Orgg's
+  // yes-or-no question. Trample over planeswalkers: what goes on to the planeswalker's
   // controller is held within what the blockers' amounts allow, so sparing a
   // blocker takes it back rather than leaving a split the engine refuses.
   const damageAnswer = useMemo(() => {
-    if (!assignDamageAction || assignDamageAction.unblockedOnly === true || assignDamageAction.mayDivide !== undefined) {
+    if (!assignDamageAction || assignDamageAction.mayDivide !== undefined) {
       return null
     }
     const picks = damagePicks ?? defaultAssignment(assignDamageAction)
@@ -7700,35 +7699,6 @@ function Table({
           onClick={() => game.dispatch({ type: 'assign-combat-damage', player: seat, assignment: [], divide: true })}
         >
           Divide
-        </button>
-        <button
-          type="button"
-          onClick={() => game.dispatch({ type: 'assign-combat-damage', player: seat, assignment: [] })}
-        >
-          No
-        </button>
-      </div>
-    )
-  } else if (mode === 'assign-combat-damage' && assignDamageAction?.unblockedOnly === true) {
-    // "You may have it assign its combat damage as though it weren't
-    // blocked" while banding hands the division to the other side: only the
-    // yes or no is ours, the division theirs if we decline.
-    const offer = assignDamageAction
-    const attacked = view.objects[offer.attacker]?.attacking ?? null
-    const to = attacked === null ? 'the defender' : attackTargetLabel(attacked)
-    controls = (
-      <div className="controls damage-assign">
-        <span>
-          {game.nameOf(offer.attacker)}&rsquo;s {offer.power} damage as though it weren&rsquo;t blocked?
-          <span className="muted"> · banding: if not, they divide it</span>
-        </span>
-        <button
-          type="button"
-          onClick={() =>
-            game.dispatch({ type: 'assign-combat-damage', player: seat, assignment: [], asThoughUnblocked: true })
-          }
-        >
-          All to {to}
         </button>
         <button
           type="button"
