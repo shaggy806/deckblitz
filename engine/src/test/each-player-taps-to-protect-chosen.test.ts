@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { invalidateComputedCache } from "../characteristics.js";
 import type { ScriptedController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 
@@ -137,6 +138,27 @@ describe("Raiding Party", () => {
     const taps = game.state.eventLog.slice(before).flatMap((e, i) => (e.type === "permanent-tapped" ? [i] : []));
     expect(taps).toHaveLength(3);
     for (const id of plains) expect(zone(game, id)).toBe("battlefield");
+  });
+
+  it("a creature-Plains tapped but not chosen as a Plains is destroyed: the two choices are distinct", () => {
+    const { game, a } = table();
+    const party = spawn(game, "Raiding Party");
+    const orc = spawn(game, "Orc General");
+    // Every land a 1/1 creature, every permanent white too: a white creature Plains.
+    spawn(game, "Living Plane");
+    const servant = spawn(game, "Painter's Servant");
+    game.state.objects[servant].chosenOnEnter = "W";
+    invalidateComputedCache();
+    const [tappedPlains, keptPlains] = lands(game, "Plains", 2, A);
+    const log: Asked[] = [];
+    // Alice taps the first Plains (a white creature), then keeps only the second.
+    script(a, A, log, [[tappedPlains], [keptPlains]]);
+    activate(game, party, 0, { sacrifice: orc });
+    expect(log[0].eligible).toContain(tappedPlains);
+    // Tapped (it's in the graveyard now, untapped there).
+    expect(game.state.eventLog.some((e) => e.type === "permanent-tapped" && e.object === tappedPlains)).toBe(true);
+    expect(zone(game, keptPlains)).toBe("battlefield");
+    expect(zone(game, tappedPlains)).toBe("graveyard");
   });
 
   it("can't be the target of white spells, any player's, but isn't protection from white", () => {

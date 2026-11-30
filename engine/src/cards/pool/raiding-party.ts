@@ -17,9 +17,10 @@ import { defineCard } from "../define.js";
 //
 // The ability is its two sentences in order, each player in turn from the
 // active player (rule 101.4): first each player chooses any number of their
-// untapped white creatures (`chooser: "that-player"`, only recorded), and once
-// all have chosen those are tapped together (a `tap-all` over `thisWay:
-// "chosen"`), then each player chooses up to two Plains — anyone's — for
+// untapped white creatures (`chooser: "that-player"`), held and tapped
+// together once all have chosen (`choicesHeld`, `tap`'s `atRelease` — not
+// "chosen this way", so a creature that's a Plains isn't spared by being
+// tapped), then each player chooses up to two Plains — anyone's — for
 // each creature *they* tapped (`thisWay: "tapped"` counted by the tapped
 // creature's controller), each choice only recorded (`thenTogether`, an empty
 // `then`) so a later player sees the earlier ones. Then one `destroy-all` of
@@ -48,6 +49,7 @@ export default defineCard({
           {
             kind: "for-each-player",
             who: "each-player",
+            choicesHeld: true,
             effect: {
               kind: "choose-permanents",
               chooser: "that-player",
@@ -56,13 +58,12 @@ export default defineCard({
               // Read from the controller's side, so every player's: the offer
               // is the chooser's own (as Dream Tides').
               upTo: { countOf: { type: "creature", colors: ["W"], tapped: false } },
-              thenTogether: true,
-              then: { kind: "sequence", effects: [] },
+              // Held, then tapped together once every player has chosen
+              // (rule 101.4), as Nihiloor's are.
+              then: { kind: "tap", target: 0, atRelease: true },
               prompt: "Tap any number of untapped white creatures you control",
             },
           },
-          // Every choice made, they're tapped together (rule 101.4).
-          { kind: "tap-all", filter: { thisWay: "chosen" } },
           {
             kind: "for-each-player",
             who: "each-player",
