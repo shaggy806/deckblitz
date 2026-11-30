@@ -37779,6 +37779,7 @@ export class Game {
     } else if (omen) {
       this.moveObject(id, "library", { libraryPlacement: "shuffle" });
       this.shuffleLibraryOf(object.owner);
+      this.noteShuffledIn(object.owner, [id]);
       object.targets = null;
     } else {
       // "Exile ~" printed on the spell's own resolution text (Genesis
@@ -37787,6 +37788,7 @@ export class Game {
       if (def.shuffleIntoLibraryOnResolve) {
         this.moveObject(id, "library", { libraryPlacement: "shuffle" });
         this.shuffleLibraryOf(object.owner);
+        this.noteShuffledIn(object.owner, [id]);
       } else if (this.rebounds(object)) {
         this.reboundAsItResolves(id);
       } else if (this.boughtBack(object) || object.returnToHandAsItResolves === true) {
@@ -59483,6 +59485,8 @@ controlledBy,
           });
         }
         this.shuffleLibraryOf(owner);
+        // Exiled cards went in; cards revealed from the library never left it.
+        if (exiled) this.noteShuffledIn(owner, still);
         return;
     }
   }
@@ -77556,6 +77560,15 @@ controlledBy,
     return this.judgedAsEntering(id, under(), enter, look);
   }
 
+  /** `cards-shuffled-into-library` for those of `ids` now in `owner`'s
+   * library, once it has been shuffled (rule 701.24a): what an immediate
+   * shuffle into a library — an omen's, a Beacon's, an exiled rest's —
+   * logs, as `shuffle-graveyard-into-library` does. */
+  private noteShuffledIn(owner: PlayerId, ids: readonly ObjectId[]): void {
+    const inLibrary = ids.filter((id) => this.state.objects[id]?.zone === "library");
+    if (inLibrary.length > 0) this.emit({ type: "cards-shuffled-into-library", player: owner, objects: inLibrary });
+  }
+
   /** The battlefield's static `underYou` replacements, with their sources'
    * controllers — read beside the resolved ones (`enteringUnder`). */
   private underYouStaticSources(): { readonly source: ObjectId; readonly filter: CardFilter; readonly you: PlayerId }[] {
@@ -80305,8 +80318,10 @@ controlledBy,
     if (enterInstead !== undefined) {
       object.enterChoice = undefined;
       if (enterInstead.to === "library") {
-        if (object.zone !== "library") this.moveObjectUncached(id, "library", { libraryPlacement: "shuffle" });
+        const into = object.zone !== "library";
+        if (into) this.moveObjectUncached(id, "library", { libraryPlacement: "shuffle" });
         this.shuffleLibraryOf(object.owner);
+        if (into) this.noteShuffledIn(object.owner, [id]);
       } else if (object.zone !== "exile") this.moveObjectUncached(id, "exile", {});
       return false;
     }
@@ -80427,6 +80442,8 @@ controlledBy,
       }
       const moved = this.moveObjectUncached(id, "library", { ...enter, libraryPlacement: "shuffle" });
       this.shuffleLibraryOf(owner);
+      // Revealed on its way, so public (`cards-shuffled-into-library`).
+      if (from !== "library") this.noteShuffledIn(owner, [id]);
       return moved;
     }
     // "If this creature would die, put it on top of its owner's library
