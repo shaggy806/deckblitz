@@ -293,6 +293,61 @@ describe("Moonlit Meditation (a may on a token event)", () => {
   });
 });
 
+describe("Moonlit Meditation on tokens another player's effect has its player create", () => {
+  // "The first time you would create one or more tokens": the player who
+  // creates them is asked, not the effect's controller (Beast Within's
+  // "its controller creates a 3/3 green Beast creature token").
+  it("Beast Within on Bob's land: Bob is asked, and takes copies of his enchanted creature", () => {
+    const { game, a, b } = table();
+    const bears = spawn(game, "Grizzly Bears", B);
+    const aura = game.debugSpawn("Moonlit Meditation", B, "battlefield");
+    game.state.objects[aura].attachedTo = bears;
+    const land = spawn(game, "Forest", B);
+    let aliceAsked = false;
+    a.chooseModesFn = () => {
+      aliceAsked = true;
+      return [0];
+    };
+    pickModes(b, 1);
+    lands(game, "Forest", 3);
+    cast(game, toHand(game, "Beast Within"), { targets: [ref(land)] });
+    const tokens = game.state.zones.shared.battlefield.map((id) => game.state.objects[id]).filter((o) => o.isToken === true);
+    expect(aliceAsked).toBe(false);
+    expect(tokens.map((o) => [o.cardName, o.controller])).toEqual([["Grizzly Bears", B]]);
+  });
+
+  it("declined, Bob gets the Beast", () => {
+    const { game, b } = table();
+    const bears = spawn(game, "Grizzly Bears", B);
+    const aura = game.debugSpawn("Moonlit Meditation", B, "battlefield");
+    game.state.objects[aura].attachedTo = bears;
+    const land = spawn(game, "Forest", B);
+    pickModes(b, 0);
+    lands(game, "Forest", 3);
+    cast(game, toHand(game, "Beast Within"), { targets: [ref(land)] });
+    const tokens = game.state.zones.shared.battlefield.map((id) => game.state.objects[id]).filter((o) => o.isToken === true);
+    expect(tokens.map((o) => [o.cardName, o.controller])).toEqual([["3/3 Beast Token", B]]);
+  });
+
+  it("Alice's own Meditation isn't asked about Bob's Beast", () => {
+    const { game, a } = table();
+    const bears = spawn(game, "Grizzly Bears", A);
+    const aura = game.debugSpawn("Moonlit Meditation", A, "battlefield");
+    game.state.objects[aura].attachedTo = bears;
+    const land = spawn(game, "Forest", B);
+    let asked = false;
+    a.chooseModesFn = () => {
+      asked = true;
+      return [1];
+    };
+    lands(game, "Forest", 3);
+    cast(game, toHand(game, "Beast Within"), { targets: [ref(land)] });
+    const tokens = game.state.zones.shared.battlefield.map((id) => game.state.objects[id]).filter((o) => o.isToken === true);
+    expect(asked).toBe(false);
+    expect(tokens.map((o) => [o.cardName, o.controller])).toEqual([["3/3 Beast Token", B]]);
+  });
+});
+
 describe("a token copy is a token event too", () => {
   it("Moonlit Meditation is offered on a create-token-copy, and its own copies aren't replaced again (614.5)", () => {
     const { game, a } = table();

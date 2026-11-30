@@ -16776,6 +16776,10 @@ export interface EffectApi {
       /** The whole effect again, copying what's in this target slot (encore,
        * whose riders differ token by token). */
       readonly copying?: (slot: number) => EffectSpec;
+      /** The one player who creates the tokens, when it isn't the effect's
+       * controller ("its controller creates" — Beast Within): theirs are the
+       * replacements that apply ("you would create"), and they're asked. */
+      readonly creator?: PlayerId;
     },
   ): boolean;
   /** Epic as the spell resolves — see the `epic` {@link EffectSpec}. */
@@ -20849,6 +20853,18 @@ function durationHere(
  * accessors read their object (`objectRefRead`), so each works once it has
  * moved; a player who has left the game names nobody.
  */
+/** The one player a `create-token`'s `who` has create its tokens, or
+ * `undefined` for none or several (each of a scope is its own event, not
+ * asked in turn). "Its controller": a target's as it last was (rule 608.2h). */
+function singleTokenCreator(who: "target-controller" | PlayerScope, ctx: ResolutionContext): PlayerId | undefined {
+  if (who === "target-controller") {
+    const ref = ctx.targets[0];
+    return ref === undefined || illegalSlot(0, ctx) ? undefined : ctx.controllerOf(ref);
+  }
+  const players = ctx.playersInScope(who);
+  return players.length === 1 ? players[0] : undefined;
+}
+
 export function resolvePlayerRef(ref: PlayerRef, ctx: ResolutionContext): PlayerId | undefined {
   if (ref === "you") return ctx.controller;
   if (typeof ref === "string") return ctx.playersInScope(ref)[0];
@@ -26036,6 +26052,18 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         return;
       }
       if (spec.replacementAsked !== true && spec.who === undefined && ctx.tokenEventReplaced(spec, amountValue(spec.count, ctx) * ctx.stackMultiplier)) return;
+      // One other player creates them ("its controller creates" — Beast
+      // Within): their token event, for their replacements (Moonlit
+      // Meditation) and their answer. The players of a scope aren't asked.
+      if (spec.replacementAsked !== true && spec.who !== undefined && spec.attachedTo === undefined) {
+        const creator = singleTokenCreator(spec.who, ctx);
+        if (
+          creator !== undefined &&
+          ctx.tokenEventReplaced(spec, amountValue(spec.count, ctx, creator) * ctx.stackMultiplier, { creator })
+        ) {
+          return;
+        }
+      }
       // A per-player count ("its controller creates a token for each
       // creature destroyed this way") — or per-player counters on it
       // (Oversimplify) — is read for each player the scope names, each

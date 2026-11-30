@@ -5499,6 +5499,10 @@ export type AwaitingDecision =
          * as the replaced effect, with this after its targets, so what that
          * effect says of its tokens still reads as it did. */
         readonly copyHost?: ObjectId;
+        /** The player creating the tokens, when not `controller` ("its
+         * controller creates" — Beast Within): the one asked, and the one
+         * the replacement's option runs for. */
+        readonly creator?: PlayerId;
         /** Per mode, a token the effect's own tokens are made as instead
          * (Jinnie Fay's Cats or Dogs): that mode is the original effect, run
          * as the first is, with this one `tokensInstead` in its event. */

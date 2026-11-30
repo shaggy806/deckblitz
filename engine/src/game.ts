@@ -10766,11 +10766,14 @@ export class Game {
     // its own source; the other is the replacement's effect.
     if (awaiting.replacedFor !== undefined) {
       const { source: from, controller: by, targets, x, copyHost, tokensInstead } = awaiting.replacedFor;
+      // The replacement's option is the creating player's ("you … create
+      // that many tokens"): another player's when the effect named them.
+      const creator = awaiting.replacedFor.creator ?? by;
       // The replaced effect's own refs: "that player" for a token made inside
       // a `for-each-player` (a myriad copy "attacking that player").
       const refs = awaiting.replacedFor.refs ?? {};
-      const asEffect = (slots: ResolvedTargets): ResolutionContext =>
-        this.makeResolutionContext(from, by, slots, x, 0, undefined, 1, 0, [], refs);
+      const asEffect = (slots: ResolvedTargets, as: PlayerId = by): ResolutionContext =>
+        this.makeResolutionContext(from, as, slots, x, 0, undefined, 1, 0, [], refs);
       const chosen = awaiting.modes[modeIndices[0] ?? 0];
       this.state.awaiting = null;
       const insteadToken = tokensInstead?.[modeIndices[0] ?? 0] ?? null;
@@ -10787,8 +10790,8 @@ export class Game {
         const ctx = (modeIndices[0] ?? 0) === 0
           ? asEffect(targets)
           : copyHost !== undefined
-            ? asEffect([...targets, { kind: "object", object: copyHost }])
-            : this.makeResolutionContext(awaiting.source, by, [], awaiting.x);
+            ? asEffect([...targets, { kind: "object", object: copyHost }], creator)
+            : this.makeResolutionContext(awaiting.source, creator, [], awaiting.x);
         applyEffectSpec(chosen.effect, ctx);
       }
       if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
@@ -56901,10 +56904,14 @@ controlledBy,
     refs: LastKnownRefs = {},
   ): boolean {
     if (count <= 0) return false;
-    const first = journalTotal(this.state, "token-created", controller, "count") === 0;
+    // Whose token event it is: the player creating them ("you would create"),
+    // the effect's controller unless it names another (Beast Within).
+    const creator = opts?.creator ?? controller;
+    const other = creator !== controller ? { creator } : {};
+    const first = journalTotal(this.state, "token-created", creator, "count") === 0;
     for (const id of this.state.zones.shared.battlefield) {
       const by = this.state.objects[id];
-      if (by.controller !== controller || hasLostAbilities(this.state, this.registry, by)) continue;
+      if (by.controller !== creator || hasLostAbilities(this.state, this.registry, by)) continue;
       for (const ability of this.ownStatics(by)) {
         const r = ability.replacement;
         if (r?.event !== "would-create-token" || (r.firstEachTurn === true && !first)) continue;
@@ -56914,7 +56921,7 @@ controlledBy,
           const keep: EffectSpec = { ...spec, replacementAsked: true };
           this.state.awaiting = {
             kind: "choose-modes",
-            player: controller,
+            player: creator,
             source: by.id,
             minModes: 1,
             maxModes: 1,
@@ -56924,7 +56931,7 @@ controlledBy,
             ],
             x: count,
             targets: [],
-            replacedFor: { source, controller, targets: [...targets], x, refs, tokensInstead: [null, ...r.mayTokensInsteadOneOf.map((o) => o.token)] },
+            replacedFor: { source, controller, targets: [...targets], x, refs, ...other, tokensInstead: [null, ...r.mayTokensInsteadOneOf.map((o) => o.token)] },
           };
           return true;
         }
@@ -56935,7 +56942,7 @@ controlledBy,
         const after = opts?.after;
         const becomes: EffectSpec = after === undefined ? replaced : { kind: "sequence", effects: [replaced, after] };
         if (r.may !== true) {
-          this.runReplacedBy(becomes, by.id, controller, { x: count, player: controller });
+          this.runReplacedBy(becomes, by.id, creator, { x: count, player: creator });
           return true;
         }
         // Copies of what it's attached to: anything else the effect making the
@@ -56961,7 +56968,7 @@ controlledBy,
         }
         this.state.awaiting = {
           kind: "choose-modes",
-          player: controller,
+          player: creator,
           source: by.id,
           minModes: 1,
           maxModes: 1,
@@ -56971,7 +56978,7 @@ controlledBy,
           ],
           x: count,
           targets: [],
-          replacedFor: { source, controller, targets: [...targets], x, refs, ...(copyHost !== undefined ? { copyHost } : {}) },
+          replacedFor: { source, controller, targets: [...targets], x, refs, ...other, ...(copyHost !== undefined ? { copyHost } : {}) },
         };
         return true;
       }
