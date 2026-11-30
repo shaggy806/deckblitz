@@ -97,12 +97,30 @@ function whyNotCopyTargets(
   return keptStale ? null : whole;
 }
 
+/** For a trigger's targets: how many more triggers of the same source and
+ * controller are still waiting to go on the stack, each asked in the same
+ * words (a Blood Artist's for each creature a Wrath took, its own death among
+ * them — rule 603.3d), so the banner can say so. Copies placed together
+ * (`PendingTrigger.copies`) count each. */
+function sameTriggersWaiting(state: DecisionReadCtx["state"]): { readonly sameStillWaiting?: number } {
+  const placing = state.pendingTargetedTrigger;
+  if (placing === null) return {};
+  const waiting = state.pendingTriggers.filter(
+    (t) =>
+      t.sourceObjectId === placing.sourceObjectId &&
+      t.controller === placing.controller &&
+      t.delayed === undefined &&
+      t.reflexive === undefined,
+  ).reduce((n, t) => n + (t.copies ?? 1), 0);
+  return waiting > 0 ? { sameStillWaiting: waiting } : {};
+}
+
 export const chooseTargets = defineDecision({
   kind: "choose-targets",
 
   hasSource: true,
 
-  legal: (_ctx, awaiting): LegalAction[] => [
+  legal: (ctx, awaiting): LegalAction[] => [
     {
       kind: "choose-targets",
       source: awaiting.source,
@@ -114,6 +132,7 @@ export const chooseTargets = defineDecision({
       ...(awaiting.prompt !== undefined ? { prompt: awaiting.prompt } : {}),
       ...(awaiting.changeOne === true ? { changeOne: true as const } : {}),
       ...(awaiting.targetsFor !== undefined ? { targetsFor: awaiting.targetsFor } : {}),
+      ...sameTriggersWaiting(ctx.state),
     },
   ],
 

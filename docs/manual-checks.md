@@ -9354,3 +9354,25 @@ Each board's die comes up 4.
 - **Do:** As Alice, mark the loop, play it once and click **Repeat ×10**. As Bob, set **Stop after** to 2 and click **Stop after 2**.
 - **Expect:** Bob's banner reads "Alice proposes to repeat their loop 10 times: …" with **Accept** and **Stop after**. After stopping at 2, Alice has two more Pestermite copies, not ten, and has priority again.
 
+
+## Client display fixes (2026-11-29)
+
+### Tymna and Tana: two partners fill the command zone where there's room
+- **Do:** Look at your command zone, in a window at least 1920 wide.
+- **Expect:** Both commanders show as tiles with most of their art, not two thin strips, and your library is still under them.
+
+### Tymna, Tana and Courser of Kruphix: a revealed top card keeps its room beside partners
+- **Do:** Look at your command zone and library.
+- **Expect:** The revealed top card (Serra Angel) is drawn at full card height and readable; the two commanders above it take only the room that's left.
+
+### Blood Artist: each trigger says how many more are to come
+- **Do:** Cast Wrath of God. Answer each Blood Artist trigger by choosing Bob.
+- **Expect:** The first banner ends "(2 more from it after this)", the next "(1 more from it after this)", and the last has no count.
+
+### Chaos Dragon: the log names the player it can't attack
+- **Do:** Pass priority into combat and let the dice roll.
+- **Expect:** The History says "Chaos Dragon can't attack Bob this combat" (or whoever rolled highest), not a bare "can't attack this combat".
+
+### Gorex, the Tombshell: the X box asks how many cards to exile
+- **Do:** Cast Gorex, the Tombshell.
+- **Expect:** The box reads "Cast Gorex, the Tombshell — how many cards to exile from your graveyard", not "choose X".

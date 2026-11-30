@@ -8,6 +8,12 @@ export interface Goader {
   readonly name: string
 }
 
+/** A player's answer to an "each player chooses" as the permanent entered
+ * (Archangel of Strife): who, in their seat colour, and what they chose. */
+export interface ChosenAnswer extends Goader {
+  readonly option: string
+}
+
 /** A chosen colour is stored as its mana letter (Heraldic Banner's `"U"`). */
 const COLOR_WORD: Readonly<Record<string, string>> = {
   W: 'White',
@@ -57,6 +63,8 @@ export interface FlagSources {
   readonly protectedBy?: Goader | null
   /** The player chosen for this permanent, or null. */
   readonly chosenPlayer?: Goader | null
+  /** What each player chose as it entered, in order (Archangel of Strife). */
+  readonly chosenBy?: readonly ChosenAnswer[]
   /** Its owner, when they aren't its controller (a stolen or exchanged
    * permanent), or null. */
   readonly ownedBy?: Goader | null
@@ -83,6 +91,7 @@ function flagsOf({
   enchanting = null,
   protectedBy = null,
   chosenPlayer = null,
+  chosenBy = [],
   ownedBy = null,
   controlledBy = null,
 }: FlagSources): Flag[] {
@@ -263,6 +272,18 @@ function flagsOf({
       long: `level ${level}`,
       name: `Level ${level}`,
       text: `A Class at level ${level}: it has the abilities of level ${level} and below.`,
+    })
+  }
+  // Each player's answer, in the order they chose (Archangel of Strife).
+  for (const [i, answer] of chosenBy.entries()) {
+    flags.push({
+      key: `chosen-by-${i}`,
+      className: 'chosen',
+      compact: `${answer.name}: ${answer.option}`,
+      long: `${answer.name} chose ${answer.option}`,
+      name: `${answer.name} chose ${answer.option}`,
+      text: `As it entered, ${answer.name} chose ${answer.option}.`,
+      seat: answer.seat,
     })
   }
   if (chosen !== null) {

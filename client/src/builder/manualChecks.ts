@@ -14167,4 +14167,27 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     'A loop shortcut: Bob accepts or stops Alice’s loop',
     board({ you: { bf: ['Kiki-Jiki, Mirror Breaker', 'Pestermite', 'Mountain*4'] }, opp: { human: true, bf: ['Island*2'] } }),
   ),
+  preset(
+    "Tymna and Tana: two partners fill the command zone where there's room",
+    board({ you: { cmd: ['Tymna the Weaver', 'Tana, the Bloodsower'] }, opp: [{}, {}, {}] }),
+  ),
+  preset(
+    'Tymna, Tana and Courser of Kruphix: a revealed top card keeps its room beside partners',
+    board({
+      you: { cmd: ['Tymna the Weaver', 'Tana, the Bloodsower'], bf: ['Courser of Kruphix'], lib: ['Serra Angel'] },
+      opp: [{}, {}, {}],
+    }),
+  ),
+  preset(
+    'Blood Artist: each trigger says how many more are to come',
+    board({ you: { bf: ['Blood Artist', 'Plains*4'], hand: ['Wrath of God'] }, opp: { bf: ['Grizzly Bears*2'] } }),
+  ),
+  preset(
+    "Chaos Dragon: the log names the player it can't attack",
+    board({ you: { bf: ['Chaos Dragon'] }, opp: [{}, {}, {}] }),
+  ),
+  preset(
+    'Gorex, the Tombshell: the X box asks how many cards to exile',
+    board({ you: { bf: ['Swamp*8'], gy: ['Grizzly Bears*2'], hand: ['Gorex, the Tombshell'] } }),
+  ),
 ]

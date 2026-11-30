@@ -6,7 +6,7 @@ import { manaSymbolUrl } from './mana.ts'
 import { TargetedMark } from './TargetedMark.tsx'
 import { stripReminders } from './textKeywords.ts'
 import { CardFlags } from './CardFlags.tsx'
-import type { Goader } from './CardFlags.tsx'
+import type { ChosenAnswer, Goader } from './CardFlags.tsx'
 import { faceDownArtClass, faceDownLabel } from './faceDown.ts'
 import { ArtCredit } from './ArtCredit.tsx'
 import { TaxBadge } from './TaxBadge.tsx'
@@ -61,6 +61,8 @@ export interface CardTileProps {
   readonly protectedBy?: Goader | null
   /** The player chosen for this permanent, or null. */
   readonly chosenPlayer?: Goader | null
+  /** What each player chose as it entered (Archangel of Strife). */
+  readonly chosenBy?: readonly ChosenAnswer[]
   /** Its owner when someone else controls it, or null (`CardFlags`). */
   readonly ownedBy?: Goader | null
   /** Its controller when it's attached to another player's permanent, or
@@ -189,6 +191,7 @@ export function CardTile({
   enchanting = null,
   protectedBy = null,
   chosenPlayer = null,
+  chosenBy = [],
   ownedBy = null,
   controlledBy = null,
   layout = 'title',
@@ -540,6 +543,7 @@ export function CardTile({
           enchanting={enchanting}
           protectedBy={protectedBy}
           chosenPlayer={chosenPlayer}
+          chosenBy={chosenBy}
           ownedBy={ownedBy}
           controlledBy={controlledBy}
           compact={false}

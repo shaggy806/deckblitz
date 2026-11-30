@@ -48,6 +48,21 @@ describe("Archangel of Strife", () => {
     ]);
     // Nothing is chosen for its controller alone.
     expect(game.state.objects[angel]!.chosenOnEnter).toBeUndefined();
+    // The log names every chooser, its controller too ("Alice chooses for
+    // Archangel of Strife: war"), and the view carries each answer.
+    const logged = game.state.eventLog.flatMap((e) =>
+      e.type === "creature-type-chosen" && e.object === angel ? [[e.chooser, e.creatureType]] : [],
+    );
+    expect(logged).toEqual([
+      [A, "war"],
+      [B, "peace"],
+      [C, "war"],
+    ]);
+    expect(game.viewFor(B).objects[angel]?.chosenBy).toEqual([
+      { player: A, option: "war" },
+      { player: B, option: "peace" },
+      { player: C, option: "war" },
+    ]);
   });
 
   it("at two players, both choose", () => {

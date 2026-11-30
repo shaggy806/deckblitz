@@ -80,10 +80,9 @@ function CardImageFallback({
   readonly showDetail: boolean
 }) {
   if (!showDetail) return <span className="card-image-shimmer" aria-hidden="true" />
-  const typeLine =
-    def.subtypes.length > 0
-      ? `${def.types.join(' ')} — ${def.subtypes.join(' ')}`
-      : def.types.join(' ')
+  // Supertypes first, as the library and the board tiles write it (rule 205.4).
+  const leftTypes = [...def.supertypes, ...def.types].join(' ')
+  const typeLine = def.subtypes.length > 0 ? `${leftTypes} — ${def.subtypes.join(' ')}` : leftTypes
   return (
     <span className="card-image-fallback">
       <span className="cif-title">

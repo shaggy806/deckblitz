@@ -248,15 +248,20 @@ export default function BuilderPanel({ game }: { readonly game: NetworkGame }) {
       : Object.keys(objects).find((id) => objects[id] === selectedCard.key)
   const defOf = (name: string): CardDefinition | undefined => pool?.byName.get(name)
   // The most damage the selected permanent can hold, read off the built
-  // board: under its toughness (the server refuses lethal, rule 704.5g), any
-  // amount if it's indestructible, and `null` when it isn't a creature.
+  // board: under lethal damage (the server refuses lethal, rule 704.5g) —
+  // its toughness, or its power under Zilortha (`lethalByPower`, at least
+  // 1) — any amount if it's indestructible, and `null` when it isn't a
+  // creature.
   const selectedView = selectedObject === undefined ? undefined : game.view?.objects[selectedObject as ObjectId]
   const selectedDamageMax =
     selectedView === undefined || selectedView.toughness === null
       ? null
       : selectedView.keywords.includes('indestructible')
         ? 999
-        : Math.max(0, selectedView.toughness - 1)
+        : Math.max(
+            0,
+            (selectedView.lethalByPower === true ? Math.max(1, selectedView.power ?? 0) : selectedView.toughness) - 1,
+          )
 
   const add = (def: CardDefinition) => {
     const token = isTokenCard(def)

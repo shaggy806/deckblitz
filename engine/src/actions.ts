@@ -1535,6 +1535,10 @@ export type LegalAction =
         readonly sacrifice?: true;
         /** See `XCostOffer.removesCounters`. */
         readonly removesCounters?: true;
+        /** X is how many cards the cast exiles from its controller's
+         * graveyard, each making it cost less (Gorex, the Tombshell; Harvest
+         * Pyre): the prompt asks how many to exile, not "X". */
+        readonly exilesFromGraveyard?: true;
         /** X is "Casualty X"'s (`CasualtySpec` — Ob Nixilis, the Adversary),
          * nothing paid for it: the creature sacrificed, if any, is asked once
          * the spell is on the stack, of power X or greater. */
@@ -2839,6 +2843,10 @@ export type LegalAction =
        * `targetsFor`): `specs` read from that player's side ("your
        * graveyard" is theirs), so a client names them. */
       readonly targetsFor?: PlayerId;
+      /** A trigger's targets: how many more triggers of the same source
+       * and controller wait to be put on the stack after this one
+       * (Panharmonicon's second, a Blood Artist's fifth). */
+      readonly sameStillWaiting?: number;
     };
 
 /** A `cast-spell` offer — what a `cast-now` decision lists as its `casts`. */

@@ -1533,6 +1533,9 @@ export type GameEvent =
       readonly type: "creature-type-chosen";
       readonly object: ObjectId;
       readonly creatureType: string;
+      /** Who answered, when not `object`'s controller (Callous Oppressor's
+       * opponent; each player of Archangel of Strife). */
+      readonly chooser?: PlayerId;
     })
   | (Base & {
       /** `player` secretly chose something for `object` (`GameObject.
@@ -1975,6 +1978,11 @@ export type GameEvent =
       readonly object?: ObjectId;
       readonly player: PlayerId;
       readonly restrictions: readonly CombatWord[];
+      /** Beside `restrictions`, one entry each: the player a "can't attack"
+       * or "attacks if able" is bound to ("can't attack the player who
+       * rolled highest" — Chaos Dragon), `null` for the rest. Absent when
+       * none is. */
+      readonly atPlayers?: readonly (PlayerId | null)[];
       /** How long `object`'s last; absent means until end of turn. */
       readonly duration?: Expiry;
       /** They apply only during this player's next turn (Wall of Dust). */

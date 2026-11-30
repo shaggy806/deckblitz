@@ -498,8 +498,9 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
       if (sector !== null) {
         return `${name(event.object)}${sector[1] !== undefined ? ' (every one)' : ''} goes into the ${sector[2]} sector`
       }
-      // A player chosen (Black Vise's opponent, a battle's protector) goes by name.
-      return `${name(event.object)} chooses ${
+      // A player chosen (Black Vise's opponent, a battle's protector) goes by
+      // name; so does a chooser who isn't its controller (Callous Oppressor).
+      return `${event.chooser !== undefined ? `${who(event.chooser)} chooses for ${name(event.object)}:` : `${name(event.object)} chooses`} ${
         seats.some((s) => s.player === event.creatureType)
           ? who(event.creatureType as PlayerId)
           : (CHOSEN_COLOR_NAMES[event.creatureType] ?? event.creatureType)
@@ -622,7 +623,14 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
       if (event.sameSector === true) {
         return `${who(event.player)}: for the rest of the turn, creatures in each sector can be blocked only by creatures in the same sector`
       }
-      const what = event.restrictions.map((r) => RESTRICTION_TEXT[r]).join(' and ')
+      // A "can't attack" bound to one player names them (Chaos Dragon's
+      // "can't attack the player who rolled highest").
+      const what = event.restrictions
+        .map((r, i) => {
+          const at = event.atPlayers?.[i]
+          return at === null || at === undefined ? RESTRICTION_TEXT[r] : `${RESTRICTION_TEXT[r]} ${who(at)}`
+        })
+        .join(' and ')
       return event.object === undefined
         ? `${who(event.player)}: ${event.duration === undefined ? 'for the rest of the turn, ' : ''}affected creatures ${what}`
         : `${name(event.object)} ${what}${

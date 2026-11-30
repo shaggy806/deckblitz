@@ -7778,7 +7778,7 @@ export class Game {
                             maxX: sacrificeX,
                             ...(sacrificeRange.least > 0 ? { minX: sacrificeRange.least } : {}),
                             ...(reducingExile !== undefined
-                              ? {}
+                              ? { exilesFromGraveyard: true as const }
                               : reducingAct === undefined
                               ? { sacrifice: true as const }
                               : reducingAct.kind === "remove-counters"
@@ -9969,10 +9969,16 @@ export class Game {
       throw new Error("unreachable: whyCannotCreatureTypeChoice should have caught this");
     }
     // A secret choice's answer goes in no event: the log is every seat's.
+    // A chooser other than its controller is named (Callous Oppressor's
+    // opponent, each player of Archangel of Strife).
+    const chosenBy =
+      this.state.objects[awaiting.source]?.controller === player && awaiting.eachPlayerChooses !== true
+        ? {}
+        : { chooser: player };
     this.emit(
       awaiting.secret === true
         ? { type: "secret-choice-made", object: awaiting.source, player }
-        : { type: "creature-type-chosen", object: awaiting.source, creatureType },
+        : { type: "creature-type-chosen", object: awaiting.source, creatureType, ...chosenBy },
     );
     this.state.awaiting = null;
     if (awaiting.faceUpForm !== undefined) {
@@ -60169,6 +60175,18 @@ controlledBy,
   ): void {
     if (rules.length === 0) return;
     const words = rules.map(combatRuleWord);
+    // The player each bound "can't attack" / "attacks if able" names, for
+    // the log ("can't attack Dave this combat").
+    const atPlayers = rules.map((rule) =>
+      typeof rule === "object" &&
+      (rule.kind === "cant-attack" || rule.kind === "must-attack") &&
+      typeof rule.at === "object" &&
+      "player" in rule.at &&
+      typeof rule.at.player === "string"
+        ? rule.at.player
+        : null,
+    );
+    const aimed = atPlayers.some((p) => p !== null) ? { atPlayers } : {};
     if (filter !== undefined) {
       const you = scope.scopeTo ?? controller;
       for (const id of this.battlefieldMatching(you, filter)) {
@@ -60176,7 +60194,7 @@ controlledBy,
         const object = this.state.objects[id];
         if (!durationBegins(object, duration)) continue;
         object.modifiers.push({ power: 0, toughness: 0, keywords: [], restrictions: [...rules], ...durationFields(duration) });
-        this.emit({ type: "restrictions-imposed", object: id, player: controller, restrictions: words });
+        this.emit({ type: "restrictions-imposed", object: id, player: controller, restrictions: words, ...aimed });
       }
       invalidateComputedCache();
       return;
@@ -60192,6 +60210,7 @@ controlledBy,
       object: id,
       player: controller,
       restrictions: words,
+      ...aimed,
       ...(duration === "end-of-turn" ? {} : { duration }),
     });
   }

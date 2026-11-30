@@ -148,6 +148,24 @@ import { MiniTile } from './ui/MiniTile.tsx'
 import { KeywordTips } from './ui/KeywordTips.tsx'
 import { OtherFace } from './ui/OtherFace.tsx'
 import { CommanderTile } from './ui/CommanderTile.tsx'
+
+/** The Pass bar's width, kept on the root as `--priority-w` for the hand's
+ * tray (App.css, `.hand-strip.peekable`): on a screen where the centred fan
+ * would run under the bar, the fan narrows and moves left of it, so the
+ * pointer reaching its last cards doesn't leave the hand (2026-11-11, at
+ * 1366x768). Only a width seen is kept: the bar comes and goes with priority,
+ * and the hand shouldn't jump with it. */
+let priorityBarObserver: ResizeObserver | null = null
+function measurePriorityBar(el: HTMLDivElement | null): void {
+  priorityBarObserver?.disconnect()
+  priorityBarObserver = null
+  if (el === null || typeof ResizeObserver === 'undefined') return
+  priorityBarObserver = new ResizeObserver(() => {
+    const width = el.getBoundingClientRect().width
+    if (width > 0) document.documentElement.style.setProperty('--priority-w', `${Math.ceil(width)}px`)
+  })
+  priorityBarObserver.observe(el)
+}
 import { AbilityMenu } from './ui/AbilityMenu.tsx'
 import { Stack } from './ui/Stack.tsx'
 import { useStackSeeThrough } from './ui/stackSeeThrough.ts'
@@ -2927,7 +2945,11 @@ function Table({
               chooseTargetsAction.prompt ??
               (chooseTargetsAction.current !== undefined
                 ? `Choose new targets for the copy of ${chooseTargetsAction.cardName}`
-                : `Choose targets for ${chooseTargetsAction.cardName}`),
+                : `Choose targets for ${chooseTargetsAction.cardName}${
+                    chooseTargetsAction.sameStillWaiting !== undefined
+                      ? ` (${chooseTargetsAction.sameStillWaiting} more from it after this)`
+                      : ''
+                  }`),
             specs: chooseTargetsAction.specs,
             options: chooseTargetsAction.options,
             picked: ctPicks,
@@ -4911,6 +4933,11 @@ function Table({
     // theirs, and an attachment under its host whoever controls it.
     const seatOf = (p: PlayerId) =>
       view.turnOrder.includes(p) ? { seat: seatClassOf(seatingOf(view), p), name: playerLabel(p, game.seats) } : null
+    // Each player's answer as it entered (Archangel of Strife's war or peace).
+    const chosenBy = (obj.chosenBy ?? []).flatMap((answer) => {
+      const chooser = seatOf(answer.player)
+      return chooser === null ? [] : [{ ...chooser, option: answer.option }]
+    })
     const onBattlefield = obj.zone === 'battlefield'
     const ownedBy = onBattlefield && obj.owner !== obj.controller ? seatOf(obj.owner) : null
     const host = obj.attachedTo !== null ? view.objects[obj.attachedTo] : undefined
@@ -4935,6 +4962,7 @@ function Table({
           enchanting={enchanting}
           protectedBy={protectedBy}
           chosenPlayer={chosenPlayer}
+          chosenBy={chosenBy}
           ownedBy={ownedBy}
           controlledBy={controlledBy}
           held={(obj.holding ?? []).map((h) => ({ id: h, obj: view.objects[h] ?? null }))}
@@ -4959,6 +4987,7 @@ function Table({
         enchanting={enchanting}
         protectedBy={protectedBy}
         chosenPlayer={chosenPlayer}
+        chosenBy={chosenBy}
         ownedBy={ownedBy}
         controlledBy={controlledBy}
         ownerSeat={backSeat}
@@ -7154,6 +7183,8 @@ function Table({
             ? 'how many to sacrifice'
             : pendingX.action.kind === 'cast-spell' && pendingX.action.xCost?.removesCounters === true
               ? 'how many counters to remove'
+              : pendingX.action.kind === 'cast-spell' && pendingX.action.xCost?.exilesFromGraveyard === true
+                ? 'how many cards to exile from your graveyard'
               : pendingX.action.kind === 'cast-spell' && pendingX.action.xCost?.casualty === true
                 ? 'choose X for casualty'
               : pendingX.action.kind === 'cast-spell' && pendingX.action.xCost?.chosenNumber === true
@@ -8811,7 +8842,9 @@ function Table({
       ) : null}
 
       {mode === 'priority' ? (
-        <div className="priority-actions" data-tour="game-priority">{controls}</div>
+        <div className="priority-actions" data-tour="game-priority" ref={measurePriorityBar}>
+          {controls}
+        </div>
       ) : peekable ? (
         <div className="decision-banner" data-tour="game-decision-banner">{controls}</div>
       ) : null}

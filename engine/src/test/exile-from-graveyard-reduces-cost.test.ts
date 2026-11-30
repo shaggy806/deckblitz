@@ -30,7 +30,7 @@ describe("Gorex, the Tombshell", () => {
     const gorex = toHand(game, "Gorex, the Tombshell");
     const [offer] = castOffers(game, gorex);
     // {6}{B}{B} with four Swamps: two cards leave {2}{B}{B}; all four, {B}{B}.
-    expect(offer?.xCost).toEqual({ maxX: 4, minX: 2 });
+    expect(offer?.xCost).toEqual({ maxX: 4, minX: 2, exilesFromGraveyard: true });
     expect(() => cast(game, gorex, { x: 1 })).toThrow(/cannot pay/);
     const seen = pickFromZone(a, creatures[0], creatures[2]);
     cast(game, gorex, { x: 2 });
@@ -48,7 +48,7 @@ describe("Gorex, the Tombshell", () => {
     const creatures = [0, 1, 2, 3, 4].map(() => toGraveyard(game, "Grizzly Bears"));
     const gorex = toHand(game, "Gorex, the Tombshell");
     const [offer] = castOffers(game, gorex);
-    expect(offer?.xCost).toEqual({ maxX: 5, minX: 3 });
+    expect(offer?.xCost).toEqual({ maxX: 5, minX: 3, exilesFromGraveyard: true });
     pickFromZone(a, ...creatures);
     cast(game, gorex, { x: 5 });
     expect(zone(game, gorex)).toBe("battlefield");
@@ -60,7 +60,7 @@ describe("Gorex, the Tombshell", () => {
     lands(game, "Swamp", 8);
     toGraveyard(game, "Grizzly Bears");
     const gorex = toHand(game, "Gorex, the Tombshell");
-    expect(castOffers(game, gorex)[0]?.xCost).toEqual({ maxX: 1 });
+    expect(castOffers(game, gorex)[0]?.xCost).toEqual({ maxX: 1, exilesFromGraveyard: true });
     cast(game, gorex, { x: 0 });
     expect(zone(game, gorex)).toBe("battlefield");
 

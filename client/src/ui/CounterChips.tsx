@@ -48,7 +48,10 @@ const COUNTER_GLYPH: Readonly<Record<string, string>> = {
 const REGENERATE_GLYPH = ''
 
 function glyphFor(kind: string): string | null {
-  return COUNTER_GLYPH[kind] ?? (KEYWORD_GLYPH as Readonly<Record<string, string>>)[kind] ?? null
+  // A "hexproof from …" counter (a keyword counter with its quality, rule
+  // 122.1b) draws hexproof's glyph; its title names the quality.
+  const keyword = kind.startsWith('hexproof from') ? 'hexproof' : kind
+  return COUNTER_GLYPH[keyword] ?? (KEYWORD_GLYPH as Readonly<Record<string, string>>)[keyword] ?? null
 }
 
 function counterLabel(kind: string): string {

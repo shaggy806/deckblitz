@@ -15,7 +15,7 @@ import { CardFlags, flagNotes, lightPartner } from './CardFlags.tsx'
 import type { FlagSources } from './CardFlags.tsx'
 import { counterSummary } from './counterSummary.ts'
 import { CounterChips } from './CounterChips.tsx'
-import type { Goader } from './CardFlags.tsx'
+import type { ChosenAnswer, Goader } from './CardFlags.tsx'
 import { faceDownArtClass, faceDownLabel } from './faceDown.ts'
 import { roomLabel } from './rooms.ts'
 import { useCardArt } from './useCardArt.ts'
@@ -54,6 +54,8 @@ export interface MiniTileProps {
   readonly protectedBy?: Goader | null
   /** The player chosen for this permanent, or null. */
   readonly chosenPlayer?: Goader | null
+  /** What each player chose as it entered (Archangel of Strife). */
+  readonly chosenBy?: readonly ChosenAnswer[]
   /** Its owner when someone else controls it, or null (`CardFlags`). */
   readonly ownedBy?: Goader | null
   /** Its controller when it's attached to another player's permanent, or
@@ -119,6 +121,7 @@ export function MiniTile({
   enchanting = null,
   protectedBy = null,
   chosenPlayer = null,
+  chosenBy = [],
   ownedBy = null,
   controlledBy = null,
   held = [],
@@ -135,7 +138,7 @@ export function MiniTile({
   const hasCornerPills = (stackCount !== null && stackCount > 1) || blockedCount > 0
   const clickable = Boolean(onClick) && (highlight || selected || activatable)
   const tint = cardTint(obj)
-  const flagSources = { obj, goaders, enchanting, protectedBy, chosenPlayer, ownedBy, controlledBy }
+  const flagSources = { obj, goaders, enchanting, protectedBy, chosenPlayer, chosenBy, ownedBy, controlledBy }
   // Untapped, a permanent that taps for an ability says so in its corner;
   // tapped, the {T} across its art says the rest. Only an ability it has
   // now: not a station striation or level band it hasn't reached.

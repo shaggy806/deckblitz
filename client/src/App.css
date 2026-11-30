@@ -1508,8 +1508,26 @@
    trigger — before it drops back down. :focus-within is the keyboard/touch
    fallback (tabbing into a hand card raises it same as a hover would). */
 .hand-strip.peekable {
+  /* How wide the fan may be (.hand-strip-inner below): its own widest, and
+     no wider than leaves the Pass bar clear (`--priority-w`, measured in
+     App.tsx's measurePriorityBar), with a gap each side. The outer cards
+     splay past the row's box (--fan-splay), so that much more is kept
+     clear at each end. */
+  --pass-clear: calc(var(--priority-w, 0px) + clamp(10px, 1.4vw, 18px) + 12px);
+  --fan-splay: calc(var(--card-w) * 0.25);
+  --fan-w: min(
+    88vw,
+    calc(var(--card-w) * 7.2),
+    calc((100vw - var(--side-panel)) * 0.94),
+    calc(100vw - var(--side-panel) - var(--pass-clear) - 2 * var(--fan-splay))
+  );
   position: fixed;
-  left: calc((100vw - var(--side-panel)) / 2);
+  /* Centred, unless that runs the fan under the Pass bar (the bar sat over
+     the rightmost cards at 1366x768, 2026-11-11): then just left of it. */
+  left: min(
+    calc((100vw - var(--side-panel)) / 2),
+    calc(100vw - var(--side-panel) - var(--pass-clear) - var(--fan-splay) - var(--fan-w) / 2)
+  );
   translate: -50% 0;
   bottom: 0;
   /* wide -- more room here means the hand's own overlap math (see App.tsx's
@@ -1567,7 +1585,7 @@
      narrower (a resize, a frame with more cards) closed the gaps, the row
      shrank to them and never grew back, down to the overlap floor (a bug
      report, 2026-11-11: "Hand shrunk way too far"). */
-  width: min(100%, 88vw, calc(var(--card-w) * 7.2));
+  width: min(100%, var(--fan-w));
   /* ...and only the cards' own row takes the pointer (below), from its
      cards' top edge: the 16px over them is margin, not the row's padding,
      so a 4-player board's commander just above the fan takes its click. */
@@ -1694,6 +1712,11 @@
    so the one meant to open the hand played the card under the finger. Its
    button (below) raises it, and nothing else does: not a focused card
    either, which held it up over the board after a spell was cast from it. */
+/* A touch device's raised fan stands on the button row instead (below), so
+   its hand stays centred at its own width: nothing to clear. */
+:root[data-touch] .hand-strip.peekable {
+  --pass-clear: calc(-2 * var(--fan-splay));
+}
 :root[data-touch] .hand-strip.peekable:not(.raised) .hand-cards {
   pointer-events: none;
 }
@@ -2377,6 +2400,29 @@
 }
 .commander-tile.paired .cmdt-art {
   height: calc(var(--card-w) * 0.35);
+}
+/* In a quadrant (a size container) the pair grows into whatever height the
+   rail has to spare, up to a single commander's full art box (the user,
+   2026-11-29: Tymna and Tana were strips with room below them at 2000px
+   wide). What's reserved: the two labels, both tiles' cost rows, the gaps,
+   and the library pile at half a card's height (it squashes anyway, see
+   above); a short quadrant still gets the 0.35 strips. */
+.quadrant-body .commander-tile.paired .cmdt-art {
+  height: clamp(
+    calc(var(--card-w) * 0.35),
+    calc((100cqh - 96px - max(40px, var(--card-w) * 0.5)) / 2),
+    calc(var(--card-w) * 0.6)
+  );
+}
+/* A library whose top card is revealed (Courser of Kruphix, Oracle of Mul
+   Daya: a real card face to read, .library-top) keeps a whole card's height
+   first; the pair grows only into what's left past that. */
+.quadrant-body .side-zone:has(.library-top) .commander-tile.paired .cmdt-art {
+  height: clamp(
+    calc(var(--card-w) * 0.35),
+    calc((100cqh - 96px - var(--card-w) * 1.4) / 2),
+    calc(var(--card-w) * 0.6)
+  );
 }
 /* A library's revealed top card (Oracle of Mul Daya): the hand's own card
    face, scaled down to the box of the face-down pile it replaces (.card-back,
@@ -3947,6 +3993,24 @@
    would otherwise sit behind it. */
 .mt-body:has(> .card-flags) > .mt-kw.below-stack {
   max-height: calc(100% - 36px);
+}
+/* The same for every tile, and for each chip stacked up the corner (about
+   13px a chip: 11px tall and a 2px gap): a crowded board's small Akroma,
+   summoning sick, drew trample behind its "Z" (2026-11-18). */
+.mt-body:has(> .card-flags) > .mt-kw {
+  max-height: calc(100% - 17px);
+}
+.mt-body:has(> .card-flags > .card-flag:nth-child(2)) > .mt-kw {
+  max-height: calc(100% - 30px);
+}
+.mt-body:has(> .card-flags > .card-flag:nth-child(3)) > .mt-kw {
+  max-height: calc(100% - 43px);
+}
+.mt-body:has(> .card-flags > .card-flag:nth-child(2)) > .mt-kw.below-stack {
+  max-height: calc(100% - 49px);
+}
+.mt-body:has(> .card-flags > .card-flag:nth-child(3)) > .mt-kw.below-stack {
+  max-height: calc(100% - 62px);
 }
 .mt-kw span {
   width: var(--kw-size);

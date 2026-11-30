@@ -2,6 +2,13 @@
   {
     "date": "2026-11-29",
     "notes": [
+      "Two partner commanders now fill the command zone at a good size where the screen has room, instead of two thin strips; a revealed top card of your library still keeps its full size beside them.",
+      "On smaller screens your hand now stays clear of the Pass buttons, so reaching for its last cards no longer drops the hand back down.",
+      "When several triggers from one card ask for targets in turn, such as Blood Artist after a board wipe, the prompt now says how many more are coming.",
+      "The History now names who chose, when a card lets another player choose (Callous Oppressor) or every player (Archangel of Strife), and Archangel of Strife shows each player's choice on the card.",
+      "The History now names the player a creature can't attack, as with Chaos Dragon, instead of saying it can't attack at all.",
+      "Gorex, the Tombshell's cast now asks how many cards to exile from your graveyard, not \"choose X\".",
+      "A creature with many keywords on a crowded board no longer hides one behind its summoning-sickness mark, and a \"hexproof from\" counter now shows hexproof's symbol.",
       "Bots now see when damage to a creature would be prevented, as under Vigor: they no longer attack into blockers that can't be hurt, and they block with them for free.",
       "Bots blocking during a turn that has another combat coming (Aurelia, the Warleader and the like) now think through that combat too, so they no longer throw a blocker away on an attacker they can't hurt when they could kill one that would attack again.",
       "Braids, Arisen Nightmare's question to each opponent now names what was sacrificed and the card types that count, such as \"(Ornithopter: artifact or creature)\", so you know what you'd have to sacrifice instead of losing 2 life.",

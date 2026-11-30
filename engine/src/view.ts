@@ -255,6 +255,10 @@ export interface VisibleObject {
   /** Computed power/toughness; `null` for objects that are not creatures. */
   readonly power: number | null;
   readonly toughness: number | null;
+  /** Lethal damage to it is judged by its power, not its toughness (rule
+   * 704.5g read through a `lethalDamageByPower` static — Zilortha, Strength
+   * Incarnate). Only on a creature. */
+  readonly lethalByPower?: true;
   /** A planeswalker's loyalty — its `counters.loyalty` on the battlefield,
    * its printed loyalty anywhere else — or `null` for anything else. */
   readonly loyalty: number | null;
@@ -408,6 +412,10 @@ export interface VisibleObject {
    * Black Vise's opponent, Triarch Stalker's last chosen). Public, unless it
    * was chosen secretly. */
   readonly chosenPlayer?: PlayerId;
+  /** On a permanent: what each player chose as it entered, in the order
+   * they chose (`GameObject.chosenOnEnterBy` — Archangel of Strife's "each
+   * player chooses war or peace"). Public. */
+  readonly chosenBy?: readonly { readonly player: PlayerId; readonly option: string }[];
   /** On a permanent with a secret choice not yet revealed
    * (`GameObject.secretChoice`): `"hidden"` to everyone but the player who made
    * it, whose view leaves out `chosen` and `chosenPlayer`; `"yours"` to that
@@ -891,6 +899,7 @@ function visible(
     ...(computed.subtypes.includes(EVERY_CREATURE_TYPE) ? { everyCreatureType: true as const } : {}),
     power: isCreature ? computed.power : null,
     toughness: isCreature ? computed.toughness : null,
+    ...(isCreature && computed.lethalDamageByPower === true ? { lethalByPower: true as const } : {}),
     // On the battlefield, its loyalty counters; anywhere else, the loyalty
     // printed on the card (rule 306.5a), as the card shows it in a hand.
     loyalty: computed.types.includes("planeswalker")
@@ -911,6 +920,9 @@ function visible(
     secret !== "hidden" &&
     (object.zone === "battlefield" || object.zone === "phased-out")
       ? { chosenPlayer: object.chosenPlayer }
+      : {}),
+    ...((object.chosenOnEnterBy?.length ?? 0) > 0 && (object.zone === "battlefield" || object.zone === "phased-out")
+      ? { chosenBy: object.chosenOnEnterBy }
       : {}),
     ...(secret !== null ? { secretChoice: secret } : {}),
     ...(zone === "battlefield" && object.storedResults !== undefined && object.storedResults.length > 0

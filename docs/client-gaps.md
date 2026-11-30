@@ -5,11 +5,9 @@ and the cleanups found along the way. `BACKLOG.md` keeps one line per item under
 title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLETED.md`. The animation follow-ups are in
 `docs/plans/legibility-of-play.md`, "Follow-ups".
 
-- **Partner commanders shrink to two thin strips in the command zone, even where there's room** (found 2026-11-30, the user's screenshot of room BP2YR, four players, a 2000 px wide window). A seat with two commanders (partners: Tymna the Weaver and Tana, the Bloodsower) shows "COMMAND (2)" with each commander's tile a short strip of cropped art and its cost, where a single commander gets one full-height tile; the seat's panel had room below for both at full size. The user's ask: expand them when the display is big enough to fit. Where: `client/src/ui/CommanderTile.tsx` and the command column that stacks the tiles beside the library; a smaller screen keeps today's strips.
 - **What one player alone knows of a hand or library isn't kept** (found 2026-11-25, building the hand cards every player knows, `VisibleObject.knownToAll`). Knowledge is tracked only when it's everyone's: `GameState.publicStints`, an open stint read by `view.ts`'s `knownToAll`. Two cases fall outside it. (1) A private look: Gitaxian Probe's or Peek's "look at target player's hand", or a hideaway look, shows the cards for the look and is then forgotten, though the player who looked still knows them; it would take a per-player record ("known to these players"), kept while the card stays in that zone, closed the way a stint is. (2) A known card that goes back into a library and is drawn from a known position (put on top by Brainstorm-style effects after being bounced, or a known top card drawn): `Game.trackPublicity` closes every hidden-to-hidden move but one (a card revealed by the resolution that puts it into a hand), because a search or a card put back from a hand isn't traceable; a draw of a known top card is, and could keep its stint.
-- **B335's display gaps** (found 2026-11-18 by the overnight lane agents). A "hexproof from …" counter's chip
-  shows the letter "H" rather than hexproof's glyph (`glyphFor`, one line; wants a live check). Callous
-  Oppressor's log says "Callous Oppressor chooses Giant" without naming the opponent who chose. A keyed token is
+- **B335's display gaps** (found 2026-11-18 by the overnight lane agents; the "hexproof from" chip and Callous
+  Oppressor's chooser fixed 2026-11-29, `COMPLETED.md`). A keyed token is
   logged as "Vecna Token" while its tile says "Vecna" (how keyed tokens already behave). A decision popup can sit
   for a moment under the timed "Alice reveals" overlay (existing behaviour, seen with Manifold Insights). A card
   revealed on its way into a library (Wheel of Sun and Moon's `arrangesLibrary` order) shows as "a card" in the
@@ -17,9 +15,9 @@ title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLET
   `format.ts` case).
 - **B334's prompt and log wording** (found 2026-11-17 by the overnight lane agents). A `choose-modes` asked to
   pick an opponent or a life total logs as "Alice chose mode(s) 2" in the History (Verdant Mastery, Baleful
-  Mastery, every `offerToAnOpponent`, Reverse the Sands): the log should name the choice. Gorex, the Tombshell's
-  X prompt says "choose X" where it means "how many creature cards to exile" (an `xCost` flag and a label;
-  Harvest Pyre's is the same). The graveyard blitz offer (Sabin, Tenacious Underdog) shows a generic "Cast
+  Mastery, every `offerToAnOpponent`, Reverse the Sands): the log should name the choice. Harvest Pyre's X
+  prompt says "choose X" where it means how many cards to exile (Gorex's was fixed 2026-11-29 with an
+  `xCost.exilesFromGraveyard` flag; Harvest Pyre exiles another way). The graveyard blitz offer (Sabin, Tenacious Underdog) shows a generic "Cast
   (blitz)" without its discard or life part. The graveyard-card vote's popup (Custodi Squire) has no source
   name in its title. Boneyard Parley's pile fate reads "goes onto the battlefield" without "under your control".
   The Foretell button shows no cost now that Ranar and Cosmos Charger change it.
@@ -110,12 +108,6 @@ title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLET
   and replicated rooms load the engine and ~32,000 card definitions there), the mulligan,
   targeting arrows, zone viewers and decisions at phone sizes.
 
-- **The Pass bar sits over the rightmost hand cards** (found 2026-11-11). At 1366x768 the fixed
-  `.priority-actions` bar (Pass, Pass Turn, Auto-pass) covers the lower edges of the fan's last cards, and in the
-  lowered tray their whole peek: the pointer moving onto that part of a card is over the bar, outside
-  `.hand-strip`, so the raised tray drops (traced 2026-11-11 while fixing the hover bob). Options: keep the fan
-  clear of the bar (narrower on short screens, or shifted left), or lift the bar above the raised tray's cards.
-
 - **What the scenario builder can't say yet** (`docs/plans/scenario-builder.md`). A
   `ScenarioSpec` has no controller apart from the owner (a stolen permanent), no transformed or
   face-down card, no effects lasting a turn, and nothing on the stack — so "Edit from here"
@@ -174,16 +166,6 @@ title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLET
   --sourcemap` copy (trace call frames are 1-based). The laptop's own Chrome can be driven
   through Claude in Chrome (it's "Browser 2" there) with an in-page probe, no build needed.
 
-**The log says a creature "can't attack this combat" when it only can't attack one player.**
-Found 2026-11-25 (an agent playing "Chaos Dragon: it cannot attack whoever rolled highest"; replayed).
-Chaos Dragon's trigger makes it unable to attack the player who rolled highest (`restrict` with
-`{ kind: "cant-attack", at: { playerAndPlaneswalkers: "that-player" } }`), and the board is right: that
-player can't be picked, the others can, and the banner says it must attack. But the log line reads
-"Chaos Dragon can't attack this combat". The `restrictions-imposed` event carries the restrictions as
-bare words (`CombatWord[]`), so `client/src/format.ts`'s `RESTRICTION_TEXT` has no one to name. Fix:
-the event carries each record's `at` resolved to a player (an optional field beside `restrictions`,
-set where `Game` emits it for the `restrict` effect), and the log says "can't attack Dave this combat".
-
 **The scenario builder can't hold the initiative or a dungeon position**
 
 The scenario builder's
@@ -191,52 +173,10 @@ The scenario builder's
 position. "Edit from here" drops both, so a manual check has to reach them in play: cast an
 initiative card.
 
-**The scenario builder's damage cap ignores Zilortha.** Found 2026-11-16 (B333): under Zilortha,
-Strength Incarnate lethal damage is judged by power (`lethalDamageOf`), but `BuilderPanel.tsx`'s
-`selectedDamageMax` still caps a creature's marked damage below its toughness, so the panel offers
-too little or too much; the server refuses an illegal board with the reason.
-
 **A deck can't name its sticker sheets.** Found 2026-11-16 (B333, `docs/plans/stickers.md`): rule
 123.2a has a deck that plays stickers bring its own sheets (at least ten). `DeckList.stickerSheets`
 takes them, but the deck builder and the import set none, so a deck with a sticker card brings all
 48 Unfinity sheets and three are dealt at random from those.
-
-**B337's display gaps.** Found 2026-11-21 (batch 337's agents): Archangel of Strife's "each player
-chooses war or peace" (`chooseOnEnterBy: "each-player"`, answers kept as `GameObject.chosenOnEnterBy`)
-logs "Archangel of Strife chooses war" without naming the player, and `view.ts`'s `chosenOf` shows no
-per-player answers on the card. Cloak and Dagger, Entwined's optional second target reads "choose
-creature other than target 1 (optional)", the `other` slot's generic wording, where "that player
-controls" would say what the slot is.
-
-**A trigger asked again doesn't say which one it is.** Found 2026-11-16 (the check of prompts
-beside other triggers): each trigger put on the stack asks for its own targets (rule 603.3d), so
-Panharmonicon's second Ravenous Chupacabra trigger, or a Blood Artist's for each of five creatures
-a Wrath took, asks "Choose targets for …" in the same words each time. The stack now draws the
-"prompted by" card over the ones already placed (`game/decisionSource.ts`), which shows a new
-question is being asked, but nothing says "2 of 5". The engine knows how many of the same ability
-are still waiting (`GameState.pendingTriggers` beside `pendingTargetedTrigger`); the `choose-targets`
-decision could carry the count for the banner.
-
-**The image fallback's type line leaves out supertypes.** Found 2026-11-17 (the look at how long
-type lines render), read in the code and not seen live: `CardImage.tsx`'s `CardImageFallback`, the
-card-shaped stand-in the library and the deck builder draw when a card's image didn't load, builds
-its type line from `def.types` and `def.subtypes` alone, so Boo reads "Creature — Hamster" and a
-basic land "Land — Forest". `LibraryPage.tsx`'s `typeLineOf` and `CardTile.tsx`'s `typeLine` put
-`def.supertypes` first (rule 205.4); 47 token definitions and every legendary, basic or snow card
-have some. The fix is that one line, and a look at the fallback with an image blocked.
-
-**A long keyword column runs behind the corner chip.** Found 2026-11-18 (fixing a bug report: a
-stack of Pegasus tokens showed no flying, its disc behind the ×N pill), seen in the scenario
-builder at 1366x768 with 30 permanents on one side: a summoning-sick Akroma, Angel of Wrath on a
-~74px tile draws flying, first strike and vigilance down its left edge and haste in a second
-column, and trample behind the "Z" chip. The keyword discs (`.mt-kw`, `App.css`) fill the art's
-left edge from the top to 2px off its bottom and only then wrap; the chips (`.card-flags`) stack up
-from the bottom-left corner and are drawn later, over them. It takes four keywords on the smallest
-tiles, or more on larger ones, and any chip (summoning sick, goaded, suspected). A token stack's
-discs already stop above one chip (`.mt-body:has(> .card-flags) > .mt-kw.below-stack`, the same
-fix): the outline is that rule for every tile (`max-height: calc(100% - 17px)`), a check that two
-or three chips stacked don't bring it back (the reserve is one chip's height), and a crowded dev
-room for `e2e/stack-keywords.spec.ts` to measure, since its `KWSTK` tiles are too large to wrap.
 
 **The cohesion audit's changes.** Found 2026-11-21 (the user: "examine all the elements on each page
 and in each stage of the game … list any changes that you think should be made to make the website

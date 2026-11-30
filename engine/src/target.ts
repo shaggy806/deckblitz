@@ -2021,7 +2021,11 @@ export function describeTargetSpec(spec: TargetSpec | string): string {
     const inner = describeTargetSpec(spec.of);
     if (isSlotRelation(than)) {
       const slots = otherThanSlots(than).map((slot) => slot + 1);
-      return `${inner} other than target${slots.length > 1 ? "s" : ""} ${slots.join(" and ")}`;
+      // "… other than that creature that player controls" (Cloak and Dagger,
+      // Entwined): a slot held to the first's controller says so.
+      const sameController =
+        spec.sameController === true ? `, controlled by target ${slots[0]}'s controller` : "";
+      return `${inner} other than target${slots.length > 1 ? "s" : ""} ${slots.join(" and ")}${sameController}`;
     }
     if (typeof than === "object") return `${inner} other than its owner`;
     return than === "source"

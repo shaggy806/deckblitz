@@ -180,6 +180,11 @@ describe("Chaos Dragon: each player rolls a d20, and it can't attack the opponen
         if (barred) seen.restricted += 1;
         else seen.free += 1;
       }
+      // The log's event names each barred opponent, not "can't attack" bare.
+      const named = game.state.eventLog.flatMap((e) =>
+        e.type === "restrictions-imposed" && e.object === dragon ? (e.atPlayers ?? []) : [],
+      );
+      expect([...named].sort()).toEqual(opponents.filter((p) => total.get(p) === highest).sort());
     }
     // The seeds show both outcomes.
     expect(seen.restricted).toBeGreaterThan(0);
