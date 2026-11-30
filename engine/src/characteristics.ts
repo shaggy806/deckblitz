@@ -460,8 +460,8 @@ export interface ConditionOptions {
   readonly triggerObject?: ObjectId;
   /**
    * Reads an amount as the ability asking does, for an `amounts` condition.
-   * Passed by the intervening-if checks and a resolving `conditional`; a static
-   * ability has none.
+   * Passed by the intervening-if checks, a resolving `conditional` and a
+   * cost's reduction as the cost is worked out; a static ability has none.
    */
   readonly amounts?: (amount: EffectAmount) => number;
   /**

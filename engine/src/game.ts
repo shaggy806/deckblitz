@@ -21360,7 +21360,9 @@ export class Game {
     let selfIncrease = 0;
     for (const self of def.selfCostReduction === null ? [] : [def.selfCostReduction].flat()) {
       if (self.thisWay === "flashback" && costString !== def.flashback?.cost) continue;
-      if (!staticConditionMet(this.state, this.registry, this.state.objects[cardId], self.condition)) continue;
+      // An `amounts` condition reads its amounts as the cost does (601.2f).
+      const amounts = (amount: EffectAmount): number => this.costAmount(amount, player, cardId, cardId);
+      if (!staticConditionMet(this.state, this.registry, this.state.objects[cardId], self.condition, { amounts })) continue;
       if (self.increaseGeneric !== undefined) selfIncrease += Math.max(0, this.costAmount(self.increaseGeneric, player, cardId, cardId));
       if (self.reduceGeneric !== undefined) reduction += this.costAmount(self.reduceGeneric, player, cardId, cardId);
       if (self.reduceColored !== undefined) {
@@ -30192,7 +30194,9 @@ export class Game {
       ability.costReduction !== undefined &&
       (ability.costReduction.condition === undefined ||
         (reducer !== undefined &&
-          staticConditionMet(this.state, this.registry, reducer, ability.costReduction.condition)))
+          staticConditionMet(this.state, this.registry, reducer, ability.costReduction.condition, {
+            amounts: (amount) => this.costAmount(amount, player, sourceId),
+          })))
     ) {
       // Its own source: "costs {1} less for each page counter on this" (Diary
       // of Dreams) reads that permanent's counters.

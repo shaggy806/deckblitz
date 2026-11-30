@@ -609,3 +609,31 @@ describe("counts with no proving card on this board", () => {
     expect(offered(game, rebirth)).toBe(true);
   });
 });
+
+describe("an amounts condition on a spell's own reduction (rule 601.2f)", () => {
+  const CROWD = "Test Crowd Pleaser";
+  const crowdPleaser = defineCard({
+    name: CROWD,
+    manaCost: "{4}",
+    types: ["artifact"],
+    selfCostReduction: {
+      condition: { kind: "amounts", left: { countPlayers: "each-opponent" }, op: "gte", right: 2 },
+      reduceGeneric: 3,
+    },
+    text: "This spell costs {3} less to cast if you have two or more opponents.",
+  });
+
+  it("is read as the cost is worked out, not taken as false", () => {
+    const duel = table({ ownRegistry: true }).game;
+    duel.registry.register(crowdPleaser);
+    lands(duel, "Forest", 1);
+    expect(offered(duel, toHand(duel, CROWD))).toBe(false);
+    const crowd = table({ ownRegistry: true, players: 3 }).game;
+    crowd.registry.register(crowdPleaser);
+    lands(crowd, "Forest", 1);
+    const card = toHand(crowd, CROWD);
+    expect(offered(crowd, card)).toBe(true);
+    cast(crowd, card);
+    expect(zone(crowd, card)).toBe("battlefield");
+  });
+});
