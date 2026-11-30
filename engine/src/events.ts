@@ -1773,7 +1773,14 @@ export type GameEvent =
   | (Base & {
       readonly type: "permanent-destroyed";
       readonly object: ObjectId;
+      /** Free text for the log: why it went. */
       readonly reason: string;
+      /** It was destroyed (rule 701.8b): by a "destroy" effect, by the
+       * lethal-damage or deathtouch state-based action (704.5g-h), or as the
+       * Aura umbra armor destroys instead (702.89a). Absent for the event's
+       * other trips to a graveyard — 0 toughness, 0 loyalty, the legend rule,
+       * an Aura with nothing to enchant — which aren't destruction. */
+      readonly destroys?: true;
       /** A "destroy" effect's (rule 701.8): who controls the spell or ability
        * that destroyed it — "a spell or ability an opponent controls destroys
        * …" (Karmic Justice). Absent for the state-based actions' and for

@@ -987,13 +987,6 @@ const NO_DAMAGE_APPLIED: DamageApplied = { statics: [], shields: [] };
 /** What a permanent that has left the game says (`Game.ownStatics`). */
 const NO_STATICS: readonly StaticAbility[] = [];
 
-/** The `permanent-destroyed` reasons that are destructions (rule 701.8b): a
- * "destroy" effect's, the lethal-damage and deathtouch state-based actions'
- * (704.5g-h) and the Aura umbra armor destroys instead (702.89a). The rest
- * (0 toughness, 0 loyalty, the legend rule, an unattached Aura …) put a
- * permanent into a graveyard without destroying it. */
-const DESTRUCTION_REASONS: ReadonlySet<string> = new Set(["destroyed", "lethal damage", "deathtouch", "umbra armor"]);
-
 /** Whether a `costModification` applies only to a spell with certain targets. */
 /** A copy of `spec` with every token-making effect in it marked
  * `replacementAsked`: the tokens a `would-create-token` replacement's own
@@ -42264,10 +42257,7 @@ export class Game {
         // destroyed. Umbra armor's Aura is destroyed by the damage check.
         return (
           event.type === "permanent-destroyed" &&
-          (event.reason === "destroyed" ||
-            event.reason === "lethal damage" ||
-            event.reason === "deathtouch" ||
-            event.reason === "umbra armor") &&
+          event.destroys === true &&
           this.matchesWho(spec.who, event.object, self, true) &&
           !(spec.otherOnly === true && event.object === self.id) &&
           // "A spell or ability an opponent controls destroys": an effect's,
@@ -63953,6 +63943,7 @@ controlledBy,
       type: "permanent-destroyed",
       object: id,
       reason: "destroyed",
+      destroys: true,
       ...(by !== undefined ? { by } : {}),
     };
     // A move an optional replacement makes wait announces this once it's made.
@@ -68129,7 +68120,7 @@ controlledBy,
         // it) or by the lethal-damage and deathtouch state-based actions
         // (704.5g-h) — the umbra armor Aura they destroy instead too. The
         // other state-based trips to a graveyard aren't destructions.
-        if (event.by === undefined && !DESTRUCTION_REASONS.has(event.reason)) return;
+        if (event.destroys !== true) return;
         const lki = this.state.objects[event.object]?.lastKnown ?? this.state.ceasedTokens?.[event.object];
         if (lki === undefined) return;
         add({
@@ -76100,11 +76091,19 @@ controlledBy,
           if (umbra !== null) {
             reason = null;
             if (!this.objHasKeyword(umbra, "indestructible") && !this.regenerateInstead(umbra)) {
-              add(umbra, { type: "permanent-destroyed", object: umbra, reason: "umbra armor" });
+              add(umbra, { type: "permanent-destroyed", object: umbra, reason: "umbra armor", destroys: true });
             }
           }
         }
-        if (reason !== null) add(id, { type: "permanent-destroyed", object: id, reason });
+        if (reason !== null) {
+          add(id, {
+            type: "permanent-destroyed",
+            object: id,
+            reason,
+            // The damage checks destroy (704.5g-h); 0 toughness doesn't (704.5f).
+            ...(reason !== "toughness is 0 or less" ? { destroys: true as const } : {}),
+          });
+        }
       }
     }
 
