@@ -77713,7 +77713,15 @@ controlledBy,
       const transformed = enter.transformed === true || object.enterChoice?.transformed === true;
       if (object.faceDown === undefined && this.isTransformingDfc(id) && this.entersTransformed(id, transformed)) object.face = 1;
       const copyOf = object.enterChoice?.copyOf;
-      if (copyOf !== undefined && copyOf !== null) object.copyOf = copyOf;
+      if (copyOf !== undefined && copyOf !== null) {
+        object.copyOf = copyOf;
+        // And the copy's exceptions ("except it's an artifact in addition"),
+        // as `moveObject` gives them (rule 707.9b).
+        const copied = (object.enterChoice?.copyModifiers ?? []).map((m) => ({ ...m, timestamp: -2, untilEndOfTurn: false }));
+        if (copied.length > 0) {
+          object.modifiers = [...(object.isToken ? object.modifiers.filter((m) => m.copiable !== true) : object.modifiers), ...copied];
+        }
+      }
       if (enter.asEntered !== undefined) {
         object.modifiers = [
           ...object.modifiers,
