@@ -3706,6 +3706,10 @@ export interface OtherChoiceAsk {
   readonly slots: readonly number[];
   readonly castNow?: CastNowAsk;
   readonly modes?: readonly number[];
+  /** The spell's modes the opponent is offered, by their index on the card:
+   * none whose required targets have no legal choice (rule 700.2a). Their
+   * `choose-modes` lists these alone, and its answer is read through it. */
+  readonly offeredModes?: readonly number[];
 }
 
 export interface AssistAsk {

@@ -10703,7 +10703,8 @@ export class Game {
     // A spell's modes an opponent chooses as it's cast (rule 700.2e): the
     // cast goes on with them, in ascending order (as a caster's are kept).
     if (awaiting.otherCast !== undefined) {
-      const modes = [...modeIndices].sort((p, q) => p - q);
+      const offered = awaiting.otherCast.offeredModes;
+      const modes = modeIndices.map((i) => offered?.[i] ?? i).sort((p, q) => p - q);
       if (this.askCasterForModeTargets(player, awaiting.otherCast, modes)) return;
       this.resumeOtherChoice(player, awaiting.otherCast, { modes });
       return;
@@ -25363,6 +25364,25 @@ export class Game {
   }
 
   /**
+   * The modes of a spell an opponent chooses (rule 700.2e) that they may
+   * choose: none whose required targets have no legal choice, read with them
+   * choosing (a filter's `controlledBy: "chooser"`) — rule 700.2a.
+   */
+  private otherChosenModesOffered(action: Extract<OtherChoiceAsk["action"], { type: "cast-spell" }>, chooser: PlayerId): number[] {
+    const def = this.faceDef(action.card, action.face ?? 0);
+    const castModal = def.castModal;
+    if (castModal === null) return [];
+    return castModal.modes.flatMap((mode, i) => {
+      const specs = specsAtX(mode.targets ?? [], action.xValue ?? 0);
+      if (specs.length === 0) return [i];
+      const options = this.withOtherChoice({ for: action.card, chooser, modes: [i] }, () =>
+        this.targetOptionsFor(specs, action.player, this.cardSource(def, action.card, action.xValue)),
+      );
+      return specs.every((spec, s) => isOptionalSpec(spec) || (options[s]?.length ?? 0) > 0) ? [i] : [];
+    });
+  }
+
+  /**
    * `action` with the opponent's answer (`otherChoice`) in place: its targets
    * whole, the caster's own in their slots and the opponent's in theirs, and
    * the modes they chose — the cast or activation as though one player had
@@ -25421,12 +25441,17 @@ export class Game {
     if (missing >= 0) return `${chooser} has no legal target to choose for ${offer.cardName}`;
     const key = action.type === "cast-spell" ? action.card : action.source;
     const def = action.type === "cast-spell" ? this.faceDef(action.card, action.face ?? 0) : null;
+    // The first modes they may choose (700.2a), standing in for theirs.
+    const offeredModes = offer.modes && action.type === "cast-spell" ? this.otherChosenModesOffered(action, chooser) : [];
+    if (offer.modes && def?.castModal != null && offeredModes.length < Math.max(1, def.castModal.minModes)) {
+      return `${chooser} has no mode of ${offer.cardName} they can choose`;
+    }
     const probe = {
       for: key,
       chooser,
       targets: offer.options.map((o) => o[0]),
       ...(offer.modes && def?.castModal != null
-        ? { modes: Array.from({ length: Math.max(1, def.castModal.minModes) }, (_m, i) => i) }
+        ? { modes: offeredModes.slice(0, Math.max(1, def.castModal.minModes)) }
         : {}),
     };
     const castNowBefore = this.castNowProbe;
@@ -25451,18 +25476,26 @@ export class Game {
     const chooser = action.otherChooser as PlayerId;
     const offer = this.otherChoiceOffer(action, chooser);
     if (typeof offer === "string") throw new Error(offer);
-    const ask: OtherChoiceAsk = { action, slots: [...offer.slots], ...(castNow !== undefined ? { castNow } : {}) };
     const object = action.type === "cast-spell" ? action.card : action.source;
     const castModal = action.type === "cast-spell" ? this.faceDef(action.card, action.face ?? 0).castModal : null;
+    // Only the modes they may choose (rule 700.2a), answered by position.
+    const offeredModes = offer.modes && action.type === "cast-spell" ? this.otherChosenModesOffered(action, chooser) : undefined;
+    const ask: OtherChoiceAsk = {
+      action,
+      slots: [...offer.slots],
+      ...(castNow !== undefined ? { castNow } : {}),
+      ...(offeredModes !== undefined ? { offeredModes } : {}),
+    };
     if (offer.modes && castModal !== null) {
+      const shown = offeredModes ?? castModal.modes.map((_m, i) => i);
       this.state.awaiting = {
         kind: "choose-modes",
         player: chooser,
         about: action.player,
         source: object,
         minModes: castModal.minModes,
-        maxModes: castModal.maxModes,
-        modes: castModal.modes.map((m) => ({ text: m.text, effect: m.effect })),
+        maxModes: Math.min(castModal.maxModes, shown.length),
+        modes: shown.map((i) => ({ text: castModal.modes[i].text, effect: castModal.modes[i].effect })),
         x: action.type === "cast-spell" ? (action.xValue ?? 0) : 0,
         targets: [],
         modesController: action.player,
