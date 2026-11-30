@@ -77,4 +77,36 @@ describe("Equinox", () => {
     counterWith(game, land, pillage);
     expect(zone(game, land)).toBe("battlefield");
   });
+
+  it("counters a spell destroying each of several target lands (for-each-target: Lavaball Trap)", () => {
+    const { game, land } = withEquinox();
+    for (let i = 0; i < 8; i += 1) spawn(game, "Mountain");
+    const theirs = spawn(game, "Forest", B);
+    const trap = toHand(game, "Lavaball Trap");
+    cast(game, trap, { targets: [ref(theirs), ref(land)], settle: false });
+    counterWith(game, land, trap);
+    expect(zone(game, trap)).toBe("graveyard");
+    expect(zone(game, land)).toBe("battlefield");
+    expect(zone(game, theirs)).toBe("battlefield");
+  });
+
+  it("counters a spell whose destroy is behind a condition, either way it's met (Rancid Earth's threshold)", () => {
+    const { game, land } = withEquinox();
+    for (let i = 0; i < 3; i += 1) spawn(game, "Swamp");
+    const earth = toHand(game, "Rancid Earth");
+    cast(game, earth, { targets: [ref(land)], settle: false });
+    counterWith(game, land, earth);
+    expect(zone(game, earth)).toBe("graveyard");
+    expect(zone(game, land)).toBe("battlefield");
+  });
+
+  it("doesn't counter Lavaball Trap aimed only at another player's lands", () => {
+    const { game, land } = withEquinox();
+    for (let i = 0; i < 8; i += 1) spawn(game, "Mountain");
+    const theirs = [spawn(game, "Forest", B), spawn(game, "Forest", B)];
+    const trap = toHand(game, "Lavaball Trap");
+    cast(game, trap, { targets: theirs.map(ref), settle: false });
+    counterWith(game, land, trap);
+    expect(theirs.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard"]);
+  });
 });

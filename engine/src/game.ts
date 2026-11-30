@@ -37038,14 +37038,16 @@ export class Game {
    * matching `filter` (`you` its "you")? — the `spell-would-destroy`
    * condition (Equinox). Read off its instructions as cast: each chosen
    * mode's (rule 700.2), or its kicker's or overload's in place of its own,
-   * walked through `sequence`s alone, so a `destroy` behind a "may", a
-   * condition, a choice or a random result counts for nothing (the card's
-   * rulings: "will not counter a spell which would destroy a land only if a
-   * choice is made", nor one with "a random chance"). A `destroy` of a
-   * target counts if that target is still legal (rule 608.2b), a
-   * `destroy-all` if a permanent it would destroy now matches. A spell with
-   * a resolver of its own, spliced cards or fused halves is read as
-   * destroying nothing.
+   * walked through `sequence`s, `for-each-target`s (each member bound to its
+   * slot — Lavaball Trap's "destroy two target lands") and `conditional`s
+   * (the branch its condition picks now, as it would resolve), so a
+   * `destroy` behind a "may", a choice or a random result counts for nothing
+   * (the card's rulings: "will not counter a spell which would destroy a
+   * land only if a choice is made", nor one with "a random chance"). A
+   * `destroy` of a target counts if that target is still legal (rule
+   * 608.2b), a `destroy-all` if a permanent it would destroy now matches. A
+   * spell with a resolver of its own, spliced cards or fused halves is read
+   * as destroying nothing (no pool land-destroyer is any of those).
    */
   private spellWouldDestroy(id: ObjectId, filter: CardFilter, you: PlayerId): boolean {
     const object = this.state.objects[id];
@@ -37090,17 +37092,58 @@ export class Game {
       this.state.objects[target]?.zone === "battlefield" &&
       matchesFilter(this.state, this.registry, target, filter, { you });
     const x = object.xValue ?? 0;
-    const destroys = (spec: EffectSpec, slotOffset: number): boolean => {
-      if (spec.kind === "sequence") return spec.effects.some((step) => destroys(step, slotOffset));
+    // The target positions a slot of a part's effect stands for: the span
+    // its declared slot covers, or, inside a `for-each-target`, each member
+    // in turn (all of them, since any one destroyed is enough).
+    type SlotPositions = (slot: number) => readonly number[];
+    const spanPositions =
+      (slotOffset: number): SlotPositions =>
+      (slot) => {
+        const span = spans[slotOffset + slot];
+        return span === undefined ? [] : Array.from({ length: span.members }, (_m, i) => span.start + i);
+      };
+    // A condition read as the spell would resolve now (608.2c): built once,
+    // for the part's own targets.
+    const conditionHolds = (condition: Extract<EffectSpec, { kind: "conditional" }>["condition"], slotOffset: number): boolean => {
+      const start = spans[slotOffset]?.start ?? (slotOffset === 0 ? 0 : undefined);
+      if (start === undefined) return false;
+      const ctx = this.makeResolutionContext(
+        id,
+        object.controller,
+        legality.targets.slice(start),
+        x,
+        0,
+        undefined,
+        1,
+        0,
+        (object.targetZones ?? []).slice(start),
+        object.lastKnownRefs,
+        legality.illegal.length > 0 ? { illegalTargets: legality.illegal.filter((i) => i >= start).map((i) => i - start) } : {},
+      );
+      return ctx.conditionMet(condition);
+    };
+    const destroys = (spec: EffectSpec, slotOffset: number, positions: SlotPositions): boolean => {
+      if (spec.kind === "sequence") return spec.effects.some((step) => destroys(step, slotOffset, positions));
+      if (spec.kind === "for-each-target" && spec.group === undefined && spec.turnOrder !== true) {
+        // "Destroy two target lands" (Lavaball Trap): each member from slot
+        // `from` on is bound to that slot of the effect in turn.
+        const first = positions(spec.from)[0];
+        if (first === undefined) return false;
+        const members = Array.from({ length: legality.targets.length - first }, (_m, i) => first + i);
+        return destroys(spec.effect, slotOffset, (slot) => (slot === spec.from ? members : positions(slot)));
+      }
+      if (spec.kind === "conditional") {
+        // A condition it would meet as it resolves (the rulings exclude only
+        // a "may", a choice and a random result).
+        const branch = conditionHolds(spec.condition, slotOffset) ? spec.then : spec.else;
+        return branch !== undefined && destroys(branch, slotOffset, positions);
+      }
       if (spec.kind === "destroy") {
         if (typeof spec.target !== "number") return false;
-        const span = spans[slotOffset + spec.target];
-        if (span === undefined) return false;
-        for (let i = span.start; i < span.start + span.members; i += 1) {
+        return positions(spec.target).some((i) => {
           const ref = legality.targets[i];
-          if (ref?.kind === "object" && matches(ref.object)) return true;
-        }
-        return false;
+          return ref?.kind === "object" && matches(ref.object);
+        });
       }
       if (spec.kind === "destroy-all") {
         if (spec.onlyControllersDamagedBySource === true) return false;
@@ -37120,7 +37163,7 @@ export class Game {
       }
       return false;
     };
-    return parts.some((part) => destroys(part.effect, part.slotOffset));
+    return parts.some((part) => destroys(part.effect, part.slotOffset, spanPositions(part.slotOffset)));
   }
 
   /** The target specs a spell named `cardName` was cast with, given the
