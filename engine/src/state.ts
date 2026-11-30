@@ -3078,6 +3078,30 @@ export interface PendingTrigger {
  * own targets and effect, as a {@link DelayedTrigger} does; its source and
  * controller are the resolving spell's or ability's.
  */
+/**
+ * A player's standing preference for one permanent they control (the
+ * client's right-click menu, 2026-11-30). It holds for the object's stint it
+ * was set in, and for what triggers as that stint ends (a "dies" trigger,
+ * rule 603.10a); the same card back on the battlefield is a new object (rule
+ * 400.7) and starts with none.
+ */
+export interface PermanentPreference {
+  readonly player: PlayerId;
+  readonly object: ObjectId;
+  /** `GameObject.zoneChangeCount` when it was set. */
+  readonly stint: number;
+  /** Among its controller's simultaneous triggers, those of a permanent with
+   * a higher level resolve first, whatever the engine's own order (rule
+   * 603.3b lets the player choose; this is a choice made once). 0 or absent:
+   * the engine's order. */
+  readonly resolutionPriority?: number;
+  /** The auto-payer taps it only when nothing else pays. */
+  readonly protectFromAutoPay?: boolean;
+}
+
+/** What a player may set on a permanent: `PermanentPreference` less who and which. */
+export type PermanentPreferenceSetting = Pick<PermanentPreference, "resolutionPriority" | "protectFromAutoPay">;
+
 /** One of the triggered abilities an `order-triggers` decision orders. */
 export interface TriggerOrderEntry {
   /** The object whose ability it is. */
@@ -7999,6 +8023,10 @@ export interface GameState {
    * engine's own order can't settle it (`trigger-order.ts`'s
    * `triggerOrderConflict`); never also in `ordersOwnTriggers`. */
   ordersTriggersWhenItMatters?: PlayerId[];
+  /** Players' standing preferences for permanents they control, set from the
+   * client's right-click menu (`Game.setPermanentPreference`): a preference
+   * from outside the rules, like `ordersOwnTriggers`. */
+  permanentPreferences?: PermanentPreference[];
   /** The take-back house rule, where the game allows it (`take-back.ts`);
    * absent in a game played without. */
   takeBacks?: TakeBacks;

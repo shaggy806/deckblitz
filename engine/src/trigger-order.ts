@@ -289,6 +289,9 @@ export interface TriggerOrderItem {
   readonly facts: TriggerOrderFacts;
   /** Placed first by the engine whatever else waits (`stackFirst`). */
   readonly first: boolean;
+  /** Its source's resolution priority (`PermanentPreference`): two at
+   * different levels are already ordered by the player. 0 where none. */
+  readonly level?: number;
 }
 
 /**
@@ -311,8 +314,11 @@ export function triggerOrderConflict(
   handTriggers: (index: number, filter: unknown) => readonly { readonly name: string; readonly on: ReadonlySet<HandTriggerEvent> }[],
 ): string | null {
   const open = items.map((t, i) => (t.first || t.facts.last ? -1 : i)).filter((i) => i >= 0);
+  // Two the player's resolution priorities already order aren't asked about.
+  const settled = (i: number, j: number): boolean => (items[i].level ?? 0) !== (items[j].level ?? 0);
   for (const i of open) {
     for (const j of open) {
+      if (settled(i, j)) continue;
       if (i < j && pull(items[i].facts, items[j].facts) > 0 && pull(items[j].facts, items[i].facts) > 0) {
         return `${items[i].name} and ${items[j].name} each change what the other uses, so the order changes the result.`;
       }
@@ -323,7 +329,7 @@ export function triggerOrderConflict(
       const cards = handTriggers(i, filter);
       if (cards.length === 0) continue;
       for (const j of open) {
-        if (j === i) continue;
+        if (j === i || settled(i, j)) continue;
         for (const r of items[j].facts.gives) {
           const what = EVENT_OF[r];
           if (what === undefined) continue;

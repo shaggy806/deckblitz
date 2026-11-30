@@ -182,6 +182,46 @@ describe("a room as a copy", () => {
     for (const copy of table.copies) expect(copy.room.game.state.ordersOwnTriggers).toEqual([ALICE]);
   });
 
+  it("sends a permanent's standing preference as an input every copy applies, and answers a payment preview from its own", () => {
+    const table = new CopiesTable({ seed: 7, seats: ["person", "person"] });
+    const [alice] = table.copies;
+    const mineNow = () => {
+      const s = alice.room.game.state;
+      return s.zones.shared.battlefield.find((id) => s.objects[id]?.controller === ALICE);
+    };
+    // On until alice has a permanent: a land played as soon as she may.
+    for (let i = 0; i < 300 && mineNow() === undefined; i += 1) {
+      const waiting = table.waitingOn();
+      if (waiting === null) break;
+      const land = waiting.asked === ALICE ? waiting.copy.room.actionsFor(ALICE).find((o) => o.kind === "play-land") : undefined;
+      if (land !== undefined && land.kind === "play-land") {
+        waiting.copy.room.dispatch(waiting.copy.connection, { type: "play-land", player: ALICE, card: land.card });
+        table.pump();
+      } else play(table, 1);
+    }
+    const state = alice.room.game.state;
+    const mine = mineNow();
+    if (mine === undefined) throw new Error("alice has no permanent yet");
+    alice.room.setPermanentPreference(alice.connection, mine, { resolutionPriority: 2, protectFromAutoPay: true });
+    table.pump();
+    const prefs = table.log.map((e) => e.input).filter((i) => i.kind === "permanent-preference");
+    expect(prefs).toEqual([
+      { kind: "permanent-preference", player: ALICE, object: mine, setting: { resolutionPriority: 2, protectFromAutoPay: true } },
+    ]);
+    table.agree("after the preference");
+    for (const copy of table.copies) {
+      expect(copy.room.game.state.permanentPreferences).toEqual([
+        { player: ALICE, object: mine, stint: state.objects[mine]?.zoneChangeCount ?? 0, resolutionPriority: 2, protectFromAutoPay: true },
+      ]);
+    }
+    // A preview of something that isn't one of the seat's offers is refused,
+    // and asking changes nothing in the game.
+    const digest = stateDigest(alice.room.game.state, { events: true });
+    expect(alice.room.paymentPreviewFor(alice.connection, { kind: "pass-priority" } as never)).toBeNull();
+    for (const offer of alice.room.actionsFor(ALICE)) alice.room.paymentPreviewFor(alice.connection, offer);
+    expect(stateDigest(alice.room.game.state, { events: true })).toBe(digest);
+  });
+
   it("takes another copy's state and plays on from it", () => {
     const table = new CopiesTable({ seed: 8, seats: ["person", "bot", "person"] });
     play(table, 12);

@@ -947,6 +947,16 @@ export class RoomService {
         this.requireActiveRoom(message.roomId).setPassSettings(connection, message.settings);
         return;
       }
+      case "set-permanent-preference": {
+        this.requireActiveRoom(message.roomId).setPermanentPreference(connection, message.object, message.setting);
+        return;
+      }
+      case "pay-preview": {
+        // Asked as a card is hovered: an answer, never a frame.
+        const preview = this.requireActiveRoom(message.roomId).paymentPreviewFor(connection, message.action);
+        connection.send({ type: "pay-preview", roomId: message.roomId, key: message.key, preview });
+        return;
+      }
       case "concede": {
         this.requireActiveRoom(message.roomId).concede(connection);
         return;

@@ -678,6 +678,8 @@ import type {
   PendingEntry,
   SearchSplit,
   PendingTrigger,
+  PermanentPreference,
+  PermanentPreferenceSetting,
   PhasedOutStatus,
   TriggerOrderEntry,
   PublicStint,
@@ -2645,6 +2647,9 @@ interface ManaSourceArrangement {
   readonly first?: ReadonlySet<ObjectId>;
   readonly last?: ReadonlySet<ObjectId>;
   readonly withheld?: ReadonlySet<ObjectId>;
+  /** `Game.payMana` has already tried without the permanents the player
+   * protects from the auto-payer: plan with what's given. */
+  readonly protecting?: boolean;
 }
 
 function arrangeManaSources(
@@ -4098,6 +4103,60 @@ export class Game {
     const matters = (this.state.ordersTriggersWhenItMatters ?? []).filter((p) => p !== player);
     if (on === "when-it-matters") this.state.ordersTriggersWhenItMatters = [...matters, player];
     else if (this.state.ordersTriggersWhenItMatters !== undefined) this.state.ordersTriggersWhenItMatters = matters;
+  }
+
+  /**
+   * `player`'s standing preference for `object`, a permanent they control
+   * (the client's right-click menu; `PermanentPreference`): the fields given
+   * replace theirs, and one set back to its default is dropped. A preference
+   * from outside the rules, so it lives on `GameState.permanentPreferences`.
+   * Does nothing where `object` isn't a permanent `player` controls — an
+   * input that lands after it has left, on every copy alike.
+   */
+  setPermanentPreference(player: PlayerId, object: ObjectId, setting: PermanentPreferenceSetting): void {
+    const target = this.state.objects[object];
+    if (target === undefined || target.zone !== "battlefield" || target.controller !== player) return;
+    const stint = target.zoneChangeCount ?? 0;
+    const all = this.state.permanentPreferences ?? [];
+    const old = all.find((p) => p.player === player && p.object === object && p.stint === stint);
+    const level = Math.max(0, Math.floor(setting.resolutionPriority ?? old?.resolutionPriority ?? 0));
+    const protect = setting.protectFromAutoPay ?? old?.protectFromAutoPay ?? false;
+    // Others' entries, and this player's for objects still where they were set.
+    const rest = all.filter(
+      (p) => !(p.player === player && p.object === object) && this.preferenceStillHolds(p),
+    );
+    const next: PermanentPreference = {
+      player,
+      object,
+      stint,
+      ...(level > 0 ? { resolutionPriority: level } : {}),
+      ...(protect ? { protectFromAutoPay: true } : {}),
+    };
+    this.state.permanentPreferences = level > 0 || protect ? [...rest, next] : rest;
+  }
+
+  /** Whether a preference still reaches its object: the stint it was set in,
+   * or the move that ended it (its leaves-the-battlefield triggers). */
+  private preferenceStillHolds(p: PermanentPreference): boolean {
+    const stint = this.state.objects[p.object]?.zoneChangeCount ?? 0;
+    return stint === p.stint || stint === p.stint + 1;
+  }
+
+  /** `player`'s preference for `object`, where it still holds. */
+  private permanentPreference(player: PlayerId, object: ObjectId): PermanentPreference | undefined {
+    const found = this.state.permanentPreferences?.find((p) => p.player === player && p.object === object);
+    return found !== undefined && this.preferenceStillHolds(found) ? found : undefined;
+  }
+
+  /** The permanents `player` asked the auto-payer to leave untapped where it can. */
+  private protectedFromAutoPay(player: PlayerId): ReadonlySet<ObjectId> {
+    const ids = new Set<ObjectId>();
+    for (const p of this.state.permanentPreferences ?? []) {
+      if (p.player !== player || p.protectFromAutoPay !== true) continue;
+      const object = this.state.objects[p.object];
+      if (object?.zone === "battlefield" && (object.zoneChangeCount ?? 0) === p.stint) ids.add(p.object);
+    }
+    return ids;
   }
 
   /**
@@ -34423,6 +34482,19 @@ export class Game {
     purpose: ManaPurpose = null,
     arrange?: ManaSourceArrangement,
   ): ManaPayment | null {
+    // The permanents the player protects from the auto-payer (the client's
+    // right-click menu, `PermanentPreference.protectFromAutoPay`) pay only
+    // what nothing else can: a payment without them first, as though tapped
+    // for something else, then the plain one.
+    if (arrange?.protecting !== true) {
+      const protectedIds = this.protectedFromAutoPay(player);
+      if (protectedIds.size > 0) {
+        const withheld = new Set([...(arrange?.withheld ?? []), ...protectedIds]);
+        const without = this.payMana(player, cost, avoid, exclude, purpose, { ...arrange, withheld, protecting: true });
+        if (without !== null) return without;
+        arrange = { ...arrange, protecting: true };
+      }
+    }
     // What's excluded (an ability's own {T} source) can't be tapped as
     // another mana ability's cost either (`ManaOption.tapsOthers`): the
     // planner drops it as a source only.
@@ -43474,7 +43546,21 @@ export class Game {
       theirs.map((t) => triggerOrderFacts(this.pendingTriggerAbility(t))),
       theirs.map((t) => t.stackFirst === true),
     );
-    return order.map((i) => theirs[i]);
+    const placed = order.map((i) => theirs[i]);
+    // The player's resolution priorities come before the engine's order: a
+    // higher level is placed later, so it resolves sooner (a stable sort
+    // keeps the engine's order within a level).
+    if (!placed.some((t) => this.triggerResolutionPriority(t) > 0)) return placed;
+    return placed
+      .map((t, i) => ({ t, i, level: this.triggerResolutionPriority(t) }))
+      .sort((a, b) => a.level - b.level || a.i - b.i)
+      .map(({ t }) => t);
+  }
+
+  /** The resolution priority its controller gave a waiting trigger's source
+   * (`PermanentPreference.resolutionPriority`), 0 where none. */
+  private triggerResolutionPriority(t: PendingTrigger): number {
+    return this.permanentPreference(t.controller, t.sourceObjectId)?.resolutionPriority ?? 0;
   }
 
   /** The ability a waiting trigger will put on the stack, as defined. */
@@ -43522,6 +43608,7 @@ export class Game {
         name: t.delayed?.sourceName ?? t.cardName,
         facts: triggerOrderFacts(this.pendingTriggerAbility(t)),
         first: t.stackFirst === true,
+        level: this.triggerResolutionPriority(t),
       })),
       (index, filter) =>
         hand.flatMap((id) => {

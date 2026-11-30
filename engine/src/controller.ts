@@ -2059,6 +2059,13 @@ export class RandomController extends AutomaticController {
     pickTargets: (options, specs) => this.pickTargets(options, specs),
   };
 
+  /** `legal` made an action with this controller's choices: with `random`
+   * always 0, the plainest — no optional cost, the fewest modes, the least X
+   * (`pay-preview.ts`). */
+  actionFor(legal: LegalAction): Action {
+    return this.toAction(legal);
+  }
+
   private toAction(legal: LegalAction): Action {
     const player = this.playerId;
     // Every decision kind answers itself, in `decisions/<kind>.ts`. What is

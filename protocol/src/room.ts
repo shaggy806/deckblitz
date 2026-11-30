@@ -17,6 +17,9 @@ import type {
   CommanderColors,
   GameConfig,
   LegalAction,
+  ObjectId,
+  PaymentPreview,
+  PermanentPreferenceSetting,
   PlayerId,
   PlayerView,
   Step,
@@ -222,6 +225,24 @@ export type ClientMessage =
       readonly type: "set-pass-settings";
       readonly roomId: string;
       readonly settings: PassSettings;
+    }
+  | {
+      /** This seat's standing preference for `object`, a permanent it
+       * controls (the right-click menu; the engine's `PermanentPreference`):
+       * the fields given replace its own. Ignored where `object` isn't one. */
+      readonly type: "set-permanent-preference";
+      readonly roomId: string;
+      readonly object: ObjectId;
+      readonly setting: PermanentPreferenceSetting;
+    }
+  | {
+      /** What paying for `action`, one of this seat's offers, would use (the
+       * engine's `paymentPreview`), shown as it's hovered. Answered with
+       * `pay-preview` and the same `key`; nothing changes in the game. */
+      readonly type: "pay-preview";
+      readonly roomId: string;
+      readonly key: string;
+      readonly action: LegalAction;
     }
   | {
       /** This connection's player concedes (rule 104.3a): they lose and
@@ -735,7 +756,15 @@ export type RoomInput =
    * rule). Made out of turn; one that lands where the game no longer takes
    * it is dropped. */
   | { readonly kind: "take-back"; readonly player: PlayerId; readonly turn: number }
-  | { readonly kind: "orders-own-triggers"; readonly player: PlayerId; readonly on: TriggerOrderSetting };
+  | { readonly kind: "orders-own-triggers"; readonly player: PlayerId; readonly on: TriggerOrderSetting }
+  /** `player`'s standing preference for a permanent they control (the
+   * right-click menu): applied where it lands, ignored if it has gone. */
+  | {
+      readonly kind: "permanent-preference";
+      readonly player: PlayerId;
+      readonly object: ObjectId;
+      readonly setting: PermanentPreferenceSetting;
+    };
 
 /** A seat at a table, as its recipe names it. */
 export interface TableSeat {
@@ -1009,4 +1038,12 @@ export type ServerMessage =
       readonly type: "notice";
       readonly roomId: string;
       readonly message: string;
+    }
+  | {
+      /** The answer to a `pay-preview` with this `key`: `null` where the
+       * offer isn't one the seat has now, or pays nothing the preview sees. */
+      readonly type: "pay-preview";
+      readonly roomId: string;
+      readonly key: string;
+      readonly preview: PaymentPreview | null;
     };

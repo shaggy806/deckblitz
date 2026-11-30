@@ -35,6 +35,7 @@ import {
   actionPlayer,
   activePlayerOf,
   isSettled,
+  paymentPreview,
   takeBackState,
   triggerOrderSetting,
   whyCannotTakeBack,
@@ -56,6 +57,8 @@ import type {
   GameState,
   ObjectId,
   PlayerController,
+  PaymentPreview,
+  PermanentPreferenceSetting,
   PlayerId,
   Step,
   TriggerOrderSetting,
@@ -785,6 +788,9 @@ export class Room {
       case "orders-own-triggers":
         this.game.setOrdersOwnTriggers(input.player, input.on);
         return;
+      case "permanent-preference":
+        this.game.setPermanentPreference(input.player, input.object, input.setting);
+        return;
       case "take-back":
         // Throws, with nothing changed, where the game doesn't take it.
         this.putGame(takeBackState(this.game.state, input.player, input.turn));
@@ -1475,6 +1481,40 @@ export class Room {
       this.act({ kind: "orders-own-triggers", player, on: orderTriggers }, "person");
     }
     this.settle();
+  }
+
+  /**
+   * `connection`'s standing preference for `object`, a permanent its seat
+   * controls (the right-click menu; the engine's `PermanentPreference`). A
+   * setting the game reads, so an input like the trigger-order setting, made
+   * at any time; one for an object it doesn't control does nothing.
+   */
+  setPermanentPreference(connection: Connection, object: ObjectId, setting: PermanentPreferenceSetting): void {
+    const player = this.seatOf(connection);
+    if (player === null) throw new Error("claim a seat before acting");
+    if (this.frozen || this.stopped !== null) throw new Error("the game isn't being played");
+    const clean: PermanentPreferenceSetting = {
+      ...(typeof setting?.resolutionPriority === "number" && Number.isFinite(setting.resolutionPriority)
+        ? { resolutionPriority: Math.max(0, Math.min(99, Math.floor(setting.resolutionPriority))) }
+        : {}),
+      ...(typeof setting?.protectFromAutoPay === "boolean" ? { protectFromAutoPay: setting.protectFromAutoPay } : {}),
+    };
+    this.act({ kind: "permanent-preference", player, object, setting: clean }, "person");
+    this.settle();
+  }
+
+  /**
+   * What paying for `legal` would use (the engine's `paymentPreview`), for
+   * the client to show as it's hovered; `null` where `legal` isn't one of
+   * `connection`'s seat's offers now. Played on a copy: the game is untouched.
+   */
+  paymentPreviewFor(connection: Connection, legal: LegalAction): PaymentPreview | null {
+    const seat = this.seatOf(connection);
+    if (seat === null) return null;
+    const wanted = JSON.stringify(legal);
+    if (!this.actionsFor(seat).some((offer) => JSON.stringify(offer) === wanted)) return null;
+    const asked = askedPlayer(this.game.state);
+    return paymentPreview(this.game, asked ?? seat, legal);
   }
 
   /** Whether this turn is `seat`'s to play: its own, or the active player's it

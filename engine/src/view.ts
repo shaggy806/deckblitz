@@ -511,6 +511,14 @@ export interface PlayerView {
     readonly turns: readonly { readonly turn: number; readonly player: PlayerId }[];
     readonly cannot: string | null;
   };
+  /** The viewer's standing preferences for the permanents they control (the
+   * right-click menu; `GameState.permanentPreferences`), those that still
+   * reach their permanent. Absent where they have none. */
+  readonly myPermanentPreferences?: readonly {
+    readonly object: ObjectId;
+    readonly resolutionPriority?: number;
+    readonly protectFromAutoPay?: boolean;
+  }[];
   /** A loop a player has marked to repeat (`GameState.loopMark`, rule
    * 732.2a): whose, and the steps taken since, in words. */
   readonly loopMark?: { readonly player: PlayerId; readonly steps: readonly string[] };
@@ -605,6 +613,23 @@ export interface ViewOptions {
  * raised outside a resolution (a shock land's "pay 2 life?" is asked as the
  * land enters, not as anything resolves).
  */
+/** `PlayerView.myPermanentPreferences`: the viewer's, for objects still in
+ * the battlefield stint they were set in. */
+function myPermanentPreferences(state: GameState, viewer: PlayerId): Pick<PlayerView, "myPermanentPreferences"> {
+  const mine = (state.permanentPreferences ?? []).filter((p) => {
+    const object = state.objects[p.object];
+    return p.player === viewer && object?.zone === "battlefield" && (object.zoneChangeCount ?? 0) === p.stint;
+  });
+  if (mine.length === 0) return {};
+  return {
+    myPermanentPreferences: mine.map((p) => ({
+      object: p.object,
+      ...(p.resolutionPriority !== undefined ? { resolutionPriority: p.resolutionPriority } : {}),
+      ...(p.protectFromAutoPay === true ? { protectFromAutoPay: true } : {}),
+    })),
+  };
+}
+
 function decisionSourceFor(state: GameState): DecisionSource | null {
   const awaiting = state.awaiting;
   if (awaiting === null || !decisionHasSource(awaiting)) return null;
@@ -1707,6 +1732,7 @@ function viewForUncached(
     ...(state.loopMark !== undefined
       ? { loopMark: { player: state.loopMark.player, steps: state.loopMark.steps.map((step) => step.words) } }
       : {}),
+    ...myPermanentPreferences(state, viewer),
     ...(state.takeBacks !== undefined
       ? {
           takeBacks: {

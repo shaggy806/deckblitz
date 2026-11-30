@@ -363,6 +363,9 @@ export function replayRecord(
         case "orders-own-triggers":
           game.setOrdersOwnTriggers(input.player, input.on);
           break;
+        case "permanent-preference":
+          game.setPermanentPreference(input.player, input.object, input.setting);
+          break;
         case "take-back":
           game = Game.fromSnapshot(takeBackState(game.state, input.player, input.turn), { registry });
           break;

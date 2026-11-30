@@ -20,7 +20,7 @@ const crewed = (game: Game, id: ObjectId): void =>
   ]);
 
 /** The attack, with `inHand` in alice's hand; what she was asked, if anything. */
-const quinjetAttacks = (setting: TriggerOrderSetting, inHand: string) => {
+const quinjetAttacks = (setting: TriggerOrderSetting, inHand: string, quinjetPriority = 0) => {
   const { game, a } = table();
   a.chooseCreatureTypeFn = (_view, _source, options) => (options.includes("Hero") ? "Hero" : options[0]);
   lands(game, "Island", 5);
@@ -31,6 +31,7 @@ const quinjetAttacks = (setting: TriggerOrderSetting, inHand: string) => {
   crewed(game, jet);
   const card = toHand(game, inHand);
   game.setOrdersOwnTriggers(A, setting);
+  game.setPermanentPreference(A, jet, { resolutionPriority: quinjetPriority });
   const asked: { names: string[]; why: string | undefined }[] = [];
   a.orderTriggersFn = (_view, triggers) => {
     const awaiting = game.state.awaiting;
@@ -57,6 +58,10 @@ describe("ordering your triggers only when it matters", () => {
     expect(asked[0].why).toMatch(/Iron Man, Armored Avenger in your hand triggers on a draw/);
     // Put first, Iron Man was there for the attack's draw as well as its own.
     expect(game.state.objects[card].zone).toBe("battlefield");
+  });
+
+  it("doesn't ask when the player's resolution priority already orders the two", () => {
+    expect(quinjetAttacks("when-it-matters", "Iron Man, Armored Avenger", 1).asked).toHaveLength(0);
   });
 
   it("doesn't ask when no card it could put cares", () => {

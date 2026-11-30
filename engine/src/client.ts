@@ -26,6 +26,7 @@ export * from "./target-count.js";
 export * from "./turn.js";
 export * from "./state.js";
 export type { TriggerOrderSetting } from "./trigger-order.js";
+export type { PaymentPreview } from "./pay-preview.js";
 export * from "./view.js";
 export * from "./identity.js";
 export * from "./deck-validation.js";

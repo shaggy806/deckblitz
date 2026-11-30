@@ -135,6 +135,8 @@ const ROOM_MESSAGES = new Set([
   "join-room",
   "spectate-room",
   "set-pass-settings",
+  "set-permanent-preference",
+  "pay-preview",
   "concede",
   "take-back",
   "bot-takeover",

@@ -620,7 +620,7 @@ export class TableCopy {
     // Taking in what the table did while the connection was down: more of
     // it may follow, so nothing is made again here, and the room settles
     // once it is all in (`resume`).
-    if (!this.resuming && first !== null && first.kind === "orders-own-triggers" && mine !== undefined && mine === lost[0]) {
+    if (!this.resuming && first !== null && (first.kind === "orders-own-triggers" || first.kind === "permanent-preference") && mine !== undefined && mine === lost[0]) {
       if (mine.input.kind === "action") remade = this.room.remake(mine.input.action);
     }
     if (!this.resuming) this.room.answersChanged();

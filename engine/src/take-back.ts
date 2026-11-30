@@ -111,6 +111,11 @@ export function takeBackState(state: GameState, player: PlayerId, turn: number):
   else delete next.ordersOwnTriggers;
   if (state.ordersTriggersWhenItMatters !== undefined) next.ordersTriggersWhenItMatters = [...state.ordersTriggersWhenItMatters];
   else delete next.ordersTriggersWhenItMatters;
+  // So are a player's preferences for their permanents (the right-click
+  // menu): an object's stint is the same in the turn's start as now, or it's
+  // a new object there and the preference doesn't reach it.
+  if (state.permanentPreferences !== undefined) next.permanentPreferences = [...state.permanentPreferences];
+  else delete next.permanentPreferences;
   next.takeBacks = {
     limit: rule.limit,
     used: { ...rule.used, [player]: (rule.used[player] ?? 0) + 1 },
