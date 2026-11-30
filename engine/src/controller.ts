@@ -6816,7 +6816,10 @@ export class HeuristicBotController extends AutomaticController {
         return it.keywords.has("flying") || it.keywords.has("reach");
       });
       let unblockable = 0;
-      const blockable: number[] = [];
+      // Each attacker's damage and how many tokens deal it: a stack is one
+      // entry, not one a token (a Krenko stack ran to trillions — bot:lag
+      // seed 2, strong decks, 2026-11-29 — and one number a token overflowed).
+      const blockable: { readonly damage: number; readonly tokens: number }[] = [];
       // A commander nobody can block: its damage alone counts toward the 21
       // (rule 903.10a), whatever the player's life.
       const taken = state.players[player].commanderDamageTaken;
@@ -6834,16 +6837,21 @@ export class HeuristicBotController extends AutomaticController {
             (taken[attacker] ?? 0) + damage >= COMMANDER_DAMAGE_LETHAL) {
           commanderKill = true;
         }
-        for (let n = state.objects[attacker].stackCount ?? 1; n > 0; n -= 1) {
-          if (unblocked) unblockable += damage;
-          else blockable.push(damage);
-        }
+        const tokens = state.objects[attacker].stackCount ?? 1;
+        if (unblocked) unblockable += damage * tokens;
+        else blockable.push({ damage, tokens });
       }
       if (commanderKill) return player;
-      const through = blockable
-        .sort((a, b) => a - b)
-        .slice(0, Math.max(0, blockable.length - blockerCount))
-        .reduce((sum, d) => sum + d, unblockable);
+      // Each blocker stops the biggest hit left: what gets through is the
+      // rest, the smallest ones.
+      let through = blockable.reduce((sum, b) => sum + b.damage * b.tokens, unblockable);
+      let blocks = blockerCount;
+      for (const b of [...blockable].sort((x, y) => y.damage - x.damage)) {
+        if (blocks <= 0) break;
+        const stopped = Math.min(blocks, b.tokens);
+        through -= b.damage * stopped;
+        blocks -= stopped;
+      }
       if (through >= state.players[player].life && through > 0) return player;
     }
     return null;

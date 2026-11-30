@@ -90,6 +90,7 @@
     "bot:watch": "node scripts/watch-game.mjs",
     "bot:anatomy": "node scripts/bot-anatomy.mjs",
     "bot:timings": "node scripts/bot-timings.mjs",
+    "bot:lag": "node scripts/lag-hunt.mjs",
     "bot:decks": "node scripts/deck-winrates.mjs",
     "bot:autopsy": "node scripts/deck-autopsy.mjs",
     "bot:crackback": "node scripts/bot-crackback.mjs"

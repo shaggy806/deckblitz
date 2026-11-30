@@ -168,6 +168,28 @@ describe("EvalBotController combat", () => {
     expect(bot().declareAttackers(viewOf(game, A))).toHaveLength(3);
   });
 
+  it("reads a token stack's attack as one entry, however many tokens it holds", () => {
+    // A Krenko stack ran to 1.9 trillion Goblins (bot:lag seed 2, strong
+    // decks, 2026-11-29), and v1's lethal check, a number a token, threw
+    // "Invalid array length". Two blockers stop two of them.
+    const declare = (tokens: number, life: number) => {
+      const game = atDeclaration("attackers", (g) => {
+        const stack = g.debugSpawn("Soldier Token", A, "battlefield", { summoningSick: false });
+        g.state.objects[stack].isToken = true;
+        g.state.objects[stack].stackCount = tokens;
+        g.debugSpawn("Grizzly Bears", B, "battlefield", { summoningSick: false });
+        g.debugSpawn("Grizzly Bears", B, "battlefield", { summoningSick: false });
+        g.state.players[B].life = life;
+      });
+      return new HeuristicBotController(A, registry).declareAttackers(viewOf(game, A));
+    };
+    expect(declare(2_000_000_000_000, 40)).toHaveLength(1);
+    // Five 1/1s past two blockers: three get through, lethal at 3.
+    expect(declare(5, 3)).toHaveLength(1);
+    // At 4 it is not, and a 1/1 into 2/2s stays home.
+    expect(declare(5, 4)).toHaveLength(0);
+  });
+
   it("splits its attackers to kill two opponents at once", () => {
     const C = asPlayerId("carol");
     const game = Game.create({
