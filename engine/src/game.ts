@@ -72251,6 +72251,26 @@ controlledBy,
     return steps.filter((s) => s.may === undefined || s.may.controller === recipient);
   }
 
+  /** How much of hit `h` reaches `shield` (rules 615.7, 616.1): its damage
+   * through the steps ordered ahead of the shield, ordered as `dealDamage`
+   * will order them — what its player chose, then the best for them — so a
+   * doubler they put first is a bigger hit to share the shield over. */
+  private hitAtShield(h: DamageHit, shield: ActiveReplacement): number {
+    const whole = h.amount * h.sources;
+    const steps = this.settledMaySteps(this.damageSteps(h.source, h.target, h.combat, h.sourceLastKnown), h.target);
+    if (steps.length < 2) return whole;
+    const unpreventable = this.damageUnpreventable(h.source, h.combat, h.sourceLastKnown, h.target);
+    const recipient = h.target.kind === "player" ? h.target.player : this.state.objects[h.target.object]?.controller;
+    const chosen =
+      recipient === undefined || this.state.replacementAnswers === undefined
+        ? []
+        : this.answeredDamageSteps(steps, damageAnswersKey(recipient, steps));
+    const order = this.bestDamageOrder(h.amount, h.sources, steps.filter((s) => !chosen.includes(s)), unpreventable, chosen);
+    const at = order.findIndex((s) => s.kind === "shield" && s.shield === shield);
+    if (at <= 0) return whole;
+    return runDamageSteps(h.amount, h.sources, order.slice(0, at), shieldLeft, unpreventable).dealt;
+  }
+
   /** The steps a player has already chosen for this event, in their order. */
   private answeredDamageSteps(steps: readonly DamageStep[], answers: string): readonly DamageStep[] {
     const chosen = this.state.replacementAnswers?.[answers] ?? [];
@@ -72410,6 +72430,17 @@ controlledBy,
     if (hits.length < 2) return false;
     const groups = [...new Set(hits.map((h) => h.group))];
     for (const shield of this.state.activeReplacements) {
+      // Each hit as it reaches this shield: a doubler its player ordered
+      // first (rule 616.1) has already changed it.
+      const at = new Map<DamageHit, number>();
+      const amountOf = (h: DamageHit): number => {
+        let n = at.get(h);
+        if (n === undefined) {
+          n = this.hitAtShield(h, shield);
+          at.set(h, n);
+        }
+        return n;
+      };
       const r = shield.replacement;
       if (r.event !== "would-deal-damage" || !("prevent" in r.instead) || r.instead.prevent !== true) continue;
       if (shield.next === true || shield.left === undefined || shield.left <= 0) continue;
@@ -72428,7 +72459,7 @@ controlledBy,
             this.damageReplacementReaches(r, by, h.source, h.target, h.combat, h.sourceLastKnown),
         );
         if (covered.length < 2) continue;
-        const total = covered.reduce((n, h) => n + h.amount * h.sources, 0);
+        const total = covered.reduce((n, h) => n + amountOf(h), 0);
         if (total <= shield.left) continue;
         // The player shielded, or the controller of the permanents: one of
         // them for all the hits, or nobody is asked.
@@ -72446,8 +72477,8 @@ controlledBy,
         const open = ordered.filter((h) => shareOf(h) === undefined);
         for (let i = 0; i < open.length; i += 1) {
           const hit = open[i];
-          const damage = hit.amount * hit.sources;
-          const later = open.slice(i + 1).reduce((n, h) => n + h.amount * h.sources, 0);
+          const damage = amountOf(hit);
+          const later = open.slice(i + 1).reduce((n, h) => n + amountOf(h), 0);
           const min = Math.max(0, Math.min(damage, left - later));
           const max = Math.max(min, Math.min(damage, left));
           const key = shieldShareKey(shield, hit.source, hit.target);

@@ -118,3 +118,28 @@ describe("Harm's Way", () => {
     expect(hurt).toHaveLength(1);
   });
 });
+
+describe("a share of the damage as it reaches the shield", () => {
+  // Rule 615.7 with a doubler the player put ahead of the shield (616.1):
+  // Earthquake's 2 to Alice and 2 to her Bears are 4 and 4 when Divine
+  // Deflection's 4 applies, more than it has, so she shares it out.
+  it("Furnace of Rath first: 8 damage against a shield of 4 asks, from 0 to 4", () => {
+    const { game, a } = table();
+    lands(game, "Plains", 5);
+    lands(game, "Mountain", 3);
+    spawn(game, "Furnace of Rath", B);
+    const bears = spawn(game, "Grizzly Bears");
+    cast(game, toHand(game, "Divine Deflection"), { x: 4, targets: [ref(B)] });
+    a.chooseReplacementOrderFn = (_view, offer) => Math.max(0, offer.options.findIndex((o) => o.name === "Furnace of Rath"));
+    const offers: { min: number; max?: number }[] = [];
+    a.chooseNumberFn = (_view, offer) => {
+      offers.push({ min: offer.min, ...(offer.max !== undefined ? { max: offer.max } : {}) });
+      return offer.max ?? offer.min;
+    };
+    cast(game, toHand(game, "Earthquake"), { x: 2 });
+    expect(offers).toEqual([{ min: 0, max: 4 }]);
+    // All 4 on Alice; the Bears take 4.
+    expect(life(game, A)).toBe(20);
+    expect(zone(game, bears)).toBe("graveyard");
+  });
+});
