@@ -16,7 +16,7 @@ import type { EffectSpec } from "../effects.js";
 import type { Game } from "../game.js";
 import type { PlayerId } from "../primitives.js";
 
-import { A, activate, B, lands, nextTurn, ref, spawn, table, type Table } from "./harness.js";
+import { A, activate, B, cast, lands, nextTurn, ref, settle, spawn, table, toHand, type Table } from "./harness.js";
 
 const rolls = (game: Game) => game.state.eventLog.flatMap((e) => (e.type === "dice-rolled" ? [e] : []));
 const D6: EffectSpec = { kind: "roll-dice", sides: 6 };
@@ -105,5 +105,31 @@ describe("Bamboozling Beeble", () => {
       expect(rolls(game)).toHaveLength(1);
       expect(rolls(game)[0].results).toHaveLength(1);
     }
+  });
+});
+
+// A copy of a permanent spell becomes a token as it resolves (rule 707.10),
+// its X the spell's (107.3m): the token rolls as it enters, the shield
+// applying to that roll and spent by it (614.5).
+describe("Bamboozling Beeble and a token rolling as it enters", () => {
+  it("a copied Neverwinter Hydra's roll takes the extra die, and the shield is spent", () => {
+    const { game, a } = table({ seed: 3 });
+    const beeble = spawn(game, "Bamboozling Beeble");
+    lands(game, "Island", 1);
+    activate(game, beeble, 0, { targets: [ref(A)] });
+    lands(game, "Forest", 6);
+    const hydra = toHand(game, "Neverwinter Hydra");
+    a.chooseModesFn = () => [0];
+    cast(game, hydra, { x: 2, settle: false });
+    game.debugApplyEffect(A, { kind: "copy-spell", target: 0 }, [ref(hydra)]);
+    settle(game);
+    const rolled = rolls(game);
+    expect(rolled).toHaveLength(2);
+    // The copy resolves first: three dice thrown, one ignored.
+    expect(rolled[0].results).toHaveLength(2);
+    expect(rolled[0].ignored).toHaveLength(1);
+    // The shield is spent: the card's own roll is two dice.
+    expect(rolled[1].results).toHaveLength(2);
+    expect(rolled[1].ignored).toBeUndefined();
   });
 });
