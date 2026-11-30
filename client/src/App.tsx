@@ -148,24 +148,6 @@ import { MiniTile } from './ui/MiniTile.tsx'
 import { KeywordTips } from './ui/KeywordTips.tsx'
 import { OtherFace } from './ui/OtherFace.tsx'
 import { CommanderTile } from './ui/CommanderTile.tsx'
-
-/** The Pass bar's width, kept on the root as `--priority-w` for the hand's
- * tray (App.css, `.hand-strip.peekable`): on a screen where the centred fan
- * would run under the bar, the fan narrows and moves left of it, so the
- * pointer reaching its last cards doesn't leave the hand (2026-11-11, at
- * 1366x768). Only a width seen is kept: the bar comes and goes with priority,
- * and the hand shouldn't jump with it. */
-let priorityBarObserver: ResizeObserver | null = null
-function measurePriorityBar(el: HTMLDivElement | null): void {
-  priorityBarObserver?.disconnect()
-  priorityBarObserver = null
-  if (el === null || typeof ResizeObserver === 'undefined') return
-  priorityBarObserver = new ResizeObserver(() => {
-    const width = el.getBoundingClientRect().width
-    if (width > 0) document.documentElement.style.setProperty('--priority-w', `${Math.ceil(width)}px`)
-  })
-  priorityBarObserver.observe(el)
-}
 import { AbilityMenu } from './ui/AbilityMenu.tsx'
 import { Stack } from './ui/Stack.tsx'
 import { useStackSeeThrough } from './ui/stackSeeThrough.ts'
@@ -8842,9 +8824,7 @@ function Table({
       ) : null}
 
       {mode === 'priority' ? (
-        <div className="priority-actions" data-tour="game-priority" ref={measurePriorityBar}>
-          {controls}
-        </div>
+        <div className="priority-actions" data-tour="game-priority">{controls}</div>
       ) : peekable ? (
         <div className="decision-banner" data-tour="game-decision-banner">{controls}</div>
       ) : null}

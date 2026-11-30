@@ -1509,11 +1509,14 @@
    fallback (tabbing into a hand card raises it same as a hover would). */
 .hand-strip.peekable {
   /* How wide the fan may be (.hand-strip-inner below): its own widest, and
-     no wider than leaves the Pass bar clear (`--priority-w`, measured in
-     App.tsx's measurePriorityBar), with a gap each side. The outer cards
-     splay past the row's box (--fan-splay), so that much more is kept
-     clear at each end. */
-  --pass-clear: calc(var(--priority-w, 0px) + clamp(10px, 1.4vw, 18px) + 12px);
+     no wider than leaves the Pass bar clear, with a gap each side. The
+     bar's four buttons are about 355px at the base type scale and grow with
+     it (`--ui`), so 370px of it is reserved. Fixed, not measured: the hand
+     must not move while it's played, and a measure taken from the live bar
+     moved it as the bar first appeared, mid-cast (hover-carry.spec.ts,
+     2026-11-30). The outer cards splay past the row's box (--fan-splay), so
+     that much more is kept clear at each end. */
+  --pass-clear: calc(370px * var(--ui) + clamp(10px, 1.4vw, 18px) + 12px);
   --fan-splay: calc(var(--card-w) * 0.25);
   --fan-w: min(
     88vw,
