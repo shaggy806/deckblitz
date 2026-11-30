@@ -97,6 +97,18 @@ describe("Sleight of Mind — one colour word for another", () => {
     expect([...protection]).toEqual(["B"]);
   });
 
+  it("changes nothing in Escaped Shapeshifter's 'protection from any color', which prints no colour word (612.2)", () => {
+    const { game, a } = table();
+    lands(game, "Island", 1);
+    const shapeshifter = spawn(game, "Escaped Shapeshifter");
+    spawn(game, "White Knight", B);
+    expect(protectionColors(game, shapeshifter)).toEqual(["B"]);
+    answer(a, "black", "blue");
+    cast(game, toHand(game, "Sleight of Mind"), { targets: [ref(shapeshifter)] });
+    expect(game.state.objects[shapeshifter].modifiers.some((m) => m.textChange !== undefined)).toBe(true);
+    expect(protectionColors(game, shapeshifter)).toEqual(["B"]);
+  });
+
   it("keeps a permanent spell's change on the permanent it becomes (rule 400.7a)", () => {
     const { game, a } = table();
     lands(game, "Plains", 2);

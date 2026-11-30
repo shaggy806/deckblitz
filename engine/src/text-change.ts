@@ -534,6 +534,12 @@ const withChange = (list: unknown, change: TextChange): readonly TextChange[] =>
  * them. `top` says the next text starts a new line rather than adding to
  * this one.
  */
+/** Whether `text` prints the colour word `word` ("black", "nonblack"),
+ * reminder text aside. */
+function printsColorWord(text: string, word: string): boolean {
+  return new RegExp(`(^|[^a-z])(non-?)?${word}([^a-z]|$)`, "i").test(withoutReminderText(text));
+}
+
 function textBelow(printed: string, own: unknown, top: boolean): string {
   if (typeof own !== "string" || own.trim().length === 0) return printed;
   return top ? own : `${own}\n${printed}`;
@@ -603,7 +609,11 @@ function changeValue(value: unknown, key: string | null, walk: ChangeWalk, print
       : value;
   }
   if (kind === "color") {
-    if (key !== null && COLOR_WORD_KEYS.has(key) && value === COLOR_OF_WORD[change.from]) return COLOR_OF_WORD[change.to];
+    // Only where its text prints the word (rule 612.2): Escaped Shapeshifter's
+    // "protection from any color" is five colours and no colour word.
+    if (key !== null && COLOR_WORD_KEYS.has(key) && value === COLOR_OF_WORD[change.from]) {
+      return printsColorWord(printed, change.from) ? COLOR_OF_WORD[change.to] : value;
+    }
     // The one target shorthand that names a colour (Doom Blade's), as the
     // filter it stands for.
     if (value === "nonblack-creature" && change.from === "black") {
