@@ -4119,6 +4119,7 @@ export class Game {
     this.emit({ type: "player-lost", player, reason: "conceded" });
     const offeredFrom = this.targetChoiceZones();
     this.leaveGame(player, departing);
+    this.abandonResolutionOf(player);
     this.settleTargetChoiceAfterLeave(player, offeredFrom);
     this.pruneEligibleAfterLeave(player);
     const priority = this.state.priority;
@@ -4126,12 +4127,31 @@ export class Game {
       priority.holder = this.nextEligibleAfter(player);
       this.emit({ type: "priority-received", player: priority.holder });
     }
+    this.answerEmptiedChoice();
     this.runStateBasedActions();
     if (this.state.result.over) {
       priority.active = false;
       priority.holder = null;
     }
     return this.state.eventLog.slice(from);
+  }
+
+  /**
+   * `left` has just conceded while a spell or ability they controlled was
+   * resolving, waiting on another player's decision (Fact or Fiction's piles,
+   * O-Kagachi's "defending player chooses"). The spell left the game with
+   * them and the ability ceased to exist (rule 800.4a, `leaveGame`), so
+   * nothing more of its instructions is done: the question is withdrawn,
+   * what it parked dropped, and the game goes on as after any resolution
+   * (rule 117.3b).
+   */
+  private abandonResolutionOf(left: PlayerId): void {
+    const awaiting = this.state.awaiting;
+    if (this.state.resolvingController !== left || awaiting === null || !("player" in awaiting) || awaiting.player === left) return;
+    this.state.awaiting = null;
+    this.state.suspendedResolutions.length = 0;
+    this.endResolutionIfDone();
+    this.prepareForPriority(this.activePlayer);
   }
 
   /** Where each object an open `choose-targets` decision offers is now: read
@@ -4278,8 +4298,10 @@ export class Game {
         return;
       }
       case "sacrifice": {
+        // With nothing left, nothing is sacrificed (rule 701.21a: only what
+        // the player controls can be); `answerEmptiedChoice` says so.
         const eligible = awaiting.eligible.filter((id) => !goneObject(id));
-        if (eligible.length === 0 || eligible.length === awaiting.eligible.length) return;
+        if (eligible.length === awaiting.eligible.length) return;
         const room = eligible.reduce((n, id) => n + (this.state.objects[id]?.stackCount ?? 1), 0);
         this.state.awaiting = { ...awaiting, eligible, count: Math.min(awaiting.count, room) };
         return;
@@ -4294,15 +4316,62 @@ export class Game {
         if (eligible.length < awaiting.eligible.length) this.state.awaiting = { ...awaiting, eligible };
         return;
       }
-      case "remove-counters": {
-        // Only where nothing need be removed: what the rest could still pay
-        // isn't counted here.
+      case "choose-from-zone": {
+        // Cards of theirs being looked at (a hand, a library searched) left
+        // the game with them: they're no longer seen or chosen.
+        const ids = awaiting.ids.filter((id) => !goneObject(id));
+        if (ids.length === awaiting.ids.length) return;
         const eligible = awaiting.eligible.filter((id) => !goneObject(id));
-        if (awaiting.min === 0 && eligible.length < awaiting.eligible.length) this.state.awaiting = { ...awaiting, eligible };
+        this.state.awaiting = {
+          ...awaiting,
+          ids,
+          eligible,
+          min: Math.min(awaiting.min, eligible.length),
+          max: Math.min(awaiting.max, eligible.length),
+        };
+        return;
+      }
+      case "remove-counters": {
+        const eligible = awaiting.eligible.filter((id) => !goneObject(id));
+        if (eligible.length === awaiting.eligible.length) return;
+        // How many the rest could still give up: all from one with `single`,
+        // each's share capped by `perObject`.
+        const each = eligible.map((id) => {
+          const counters = this.state.objects[id]?.counters ?? {};
+          const n = Object.entries(counters).reduce(
+            (sum, [kind, count]) => sum + (awaiting.kinds === null || awaiting.kinds.includes(kind) ? (count ?? 0) : 0),
+            0,
+          );
+          return awaiting.perObject === undefined ? n : Math.min(n, awaiting.perObject);
+        });
+        const room = awaiting.single === true ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
+        if (awaiting.priorityTo === undefined) {
+          // An effect removes as many as it can (rule 609.3).
+          this.state.awaiting = { ...awaiting, eligible, min: Math.min(awaiting.min, room), max: Math.min(awaiting.max, room) };
+        } else if (room >= awaiting.min) {
+          // A cost is paid in full or not at all (rule 118.3): left as it was
+          // where the rest can't pay it.
+          this.state.awaiting = { ...awaiting, eligible, max: Math.min(awaiting.max, room) };
+        }
         return;
       }
       default:
         return;
+    }
+  }
+
+  /**
+   * After a concession: a choice `pruneEligibleAfterLeave` left with nothing
+   * to choose and nothing to see is answered with nothing (rule 609.3, as
+   * much as possible), so the resolution waiting on it goes on rather than
+   * putting an empty question to its player.
+   */
+  private answerEmptiedChoice(): void {
+    const awaiting = this.state.awaiting;
+    if (awaiting?.kind === "sacrifice" && awaiting.count === 0 && awaiting.eligible.length === 0) {
+      this.dispatch({ type: "sacrifice", player: awaiting.player, permanents: [] });
+    } else if (awaiting?.kind === "choose-from-zone" && awaiting.ids.length === 0 && awaiting.min === 0) {
+      this.dispatch({ type: "choose-from-zone", player: awaiting.player, chosen: [] });
     }
   }
 
