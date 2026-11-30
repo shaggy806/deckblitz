@@ -8895,6 +8895,15 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     'Companion: beside a commander, with no sideboard',
     board({ you: { cmd: ['Aesi, Tyrant of Gyre Strait'], bf: ['Forest*4'], companion: 'Keruga, the Macrosage' } }),
   ),
+  preset(
+    // A bug report (2026-11-30): a blitzed deck's companion never reached the
+    // game. A blitz's table: your commander and companion against three bots.
+    'Companion: To hand at a four-player Commander table',
+    board({
+      you: { cmd: ['Arahbo, Roar of the World'], bf: ['Forest*2', 'Plains*2'], companion: 'Kaheera, the Orphanguard' },
+      opp: [{}, {}, {}],
+    }),
+  ),
   // --- Cards outside the game: the sideboard (2026-10-30, build-family) ---
   preset(
     'Burning Wish: take a sorcery from your sideboard',

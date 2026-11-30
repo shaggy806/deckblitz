@@ -6,7 +6,7 @@ import { CommanderPicker } from '../deck-builder/CommanderPicker.tsx'
 import { CommanderColorAsk } from '../deck-builder/CommanderColorAsk.tsx'
 import { importDecklist, looksLikeDecklist, resolveImport } from '../deck-builder/importDeck.ts'
 import type { ImportProgress } from '../deck-builder/importDeck.ts'
-import { DEFAULT_BLITZ_POOL, blitzReady } from './blitzDeck.ts'
+import { DEFAULT_BLITZ_POOL, blitzReady, blitzWireDeck } from './blitzDeck.ts'
 import { BOT_DECK_POOLS, poolLabel } from './randomBotDeck.ts'
 import type { BotDeckPool } from './randomBotDeck.ts'
 
@@ -95,7 +95,7 @@ export function BlitzPanel({ game }: { readonly game: NetworkGame }) {
     setError(null)
     setPhase({ kind: 'importing', progress: null })
     importDecklist(text, (progress) => setPhase({ kind: 'importing', progress }), commanders)
-      .then(({ cards, format, attractions }) => {
+      .then(({ cards, format, sideboard, attractions }) => {
         // Its commander is a guess: ask, and read the list again with the
         // answer (the stand-ins are chosen for the commander's colours).
         const candidates = commanders === undefined ? (format?.commanderCandidates ?? []) : []
@@ -103,18 +103,11 @@ export function BlitzPanel({ game }: { readonly game: NetworkGame }) {
           setPhase({ kind: 'choosing', text, candidates })
           return
         }
-        const resolved = resolveImport(cards, format, [], attractions)
+        const resolved = resolveImport(cards, format, sideboard, attractions)
         // Nothing is saved here: the result screen offers to keep the deck.
         const chosen = format?.commanderColors ?? {}
         const ready = blitzReady(
-          {
-            cards: resolved.cards,
-            commanders: resolved.commanders,
-            ...(Object.keys(chosen).length > 0 ? { commanderColors: chosen } : {}),
-            name: resolved.name,
-            ...(Object.keys(resolved.printings).length > 0 ? { printings: resolved.printings } : {}),
-            ...(resolved.attractions.length > 0 ? { attractions: resolved.attractions } : {}),
-          },
+          blitzWireDeck({ ...resolved, commanderColors: chosen }),
           'list',
           resolved.report,
         )

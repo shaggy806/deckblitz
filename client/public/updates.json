@@ -2,6 +2,7 @@
   {
     "date": "2026-11-29",
     "notes": [
+      "A blitzed deck with a companion now brings it: the game asks whether to reveal it before the first turn, and a \"To hand\" button on your panel puts it into your hand for {3} in your main phase. Keeping a blitzed deck now keeps its sideboard too.",
       "Bots holding the pieces of a combo no longer stop to think for up to fifteen seconds at the start of their turn on a crowded board: they look for the combo for a few seconds at most, then play on.",
       "Clicking a card in your hand that can also be cycled, or has another ability that works from your hand, now opens a menu of its ways to play, the cast beside the cycling, rather than casting it at once.",
       "A deep stack can now be shown as a list: the list button beside the stack lays every item out in order, so the ones at the bottom can be read and picked.",

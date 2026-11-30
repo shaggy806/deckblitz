@@ -1,8 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import { BLITZ_PARAM, BLITZ_POOL_PARAM, blitzReady, blitzUrl } from './blitzDeck.ts'
+import { BLITZ_PARAM, BLITZ_POOL_PARAM, blitzReady, blitzUrl, blitzWireDeck } from './blitzDeck.ts'
 import { BOT_DECK_POOLS, poolLabel } from './randomBotDeck.ts'
 
 const hundred = { commanders: ['Atraxa, Praetors\' Voice'], cards: Array.from({ length: 99 }, (_, i) => `Card ${i}`), name: 'Mine' }
+
+describe('blitzWireDeck', () => {
+  // A bug report (2026-11-30): a blitzed deck's companion never reached the
+  // game, so it could never be put into its owner's hand (rule 702.139a).
+  it('brings the deck\'s sideboard, where its companion is', () => {
+    const deck = blitzWireDeck({ ...hundred, sideboard: ['Lurrus of the Dream-Den'] })
+    expect(deck.sideboard).toEqual(['Lurrus of the Dream-Den'])
+  })
+
+  it('brings no sideboard when the deck has none', () => {
+    expect('sideboard' in blitzWireDeck(hundred)).toBe(false)
+    expect('sideboard' in blitzWireDeck({ ...hundred, sideboard: [] })).toBe(false)
+  })
+
+  it('keeps the rest of the deck', () => {
+    const deck = blitzWireDeck({
+      ...hundred,
+      printings: { 'Card 0': '00000000-0000-0000-0000-000000000000' },
+      attractions: ['Balloon Stand'],
+    })
+    expect(deck).toMatchObject({ name: 'Mine', commanders: hundred.commanders, cards: hundred.cards, attractions: ['Balloon Stand'] })
+    expect(deck.printings).toEqual({ 'Card 0': '00000000-0000-0000-0000-000000000000' })
+  })
+})
 
 describe('blitzReady', () => {
   it('starts a full deck with nothing to report', () => {

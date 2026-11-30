@@ -1,6 +1,8 @@
 import type { WireDeck } from 'protocol'
 import type { BlitzReport } from '../net/useNetworkGame.ts'
 import type { BotDeckPool } from './randomBotDeck.ts'
+import { playableSideboard } from '../deck-builder/decks.ts'
+import type { DeckContents } from '../deck-builder/decks.ts'
 
 /** A Commander deck's size, commander included (rule 903.5a). */
 export const COMMANDER_DECK_SIZE = 100
@@ -63,6 +65,30 @@ export function blitzReady(
       dropped: changes.dropped,
       ...(size < COMMANDER_DECK_SIZE ? { short: size } : {}),
     },
+  }
+}
+
+/**
+ * What a blitz sends for `deck`, a saved one or a list just imported: its
+ * cards, commanders, chosen colours, printings, Attraction deck and its
+ * sideboard — which in a Commander game is how a companion comes to the
+ * table (rules 702.139a, 903.5e: the game keeps only the companions). Both
+ * ways into a blitz build it here, so neither leaves a part behind (both
+ * once left the sideboard, and with it the companion: a bug report,
+ * 2026-11-30).
+ */
+export function blitzWireDeck(deck: DeckContents): WireDeck {
+  const sideboard = playableSideboard(deck)
+  return {
+    cards: deck.cards,
+    commanders: deck.commanders,
+    ...(deck.commanderColors !== undefined && Object.keys(deck.commanderColors).length > 0
+      ? { commanderColors: deck.commanderColors }
+      : {}),
+    name: deck.name,
+    ...(deck.printings !== undefined && Object.keys(deck.printings).length > 0 ? { printings: deck.printings } : {}),
+    ...(sideboard !== undefined ? { sideboard } : {}),
+    ...(deck.attractions !== undefined && deck.attractions.length > 0 ? { attractions: deck.attractions } : {}),
   }
 }
 

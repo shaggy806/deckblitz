@@ -36,7 +36,7 @@ import { prefetchArt } from '../ui/art.ts'
 import { recordFrame } from '../replay/recorder.ts'
 import { randomBotDecks } from '../lobby/randomBotDeck.ts'
 import type { BotDeckPool } from '../lobby/randomBotDeck.ts'
-import { BLITZ_PARAM, BLITZ_POOL_PARAM, DEFAULT_BLITZ_POOL, blitzReady } from '../lobby/blitzDeck.ts'
+import { BLITZ_PARAM, BLITZ_POOL_PARAM, DEFAULT_BLITZ_POOL, blitzReady, blitzWireDeck } from '../lobby/blitzDeck.ts'
 import { isRematch } from './rematch.ts'
 import { stopsBelongTo } from '../game/passSettings.ts'
 import { notePrintings } from '../game/seenPrintings.ts'
@@ -267,14 +267,7 @@ function takeBlitzFromUrl(): { readonly deck: WireDeck; readonly against: BotDec
   const found = listPickableDecks().find((d) => d.key === key)
   if (found === undefined) return null
   return {
-    deck: {
-      cards: found.cards,
-      commanders: found.commanders,
-      ...(found.commanderColors !== undefined ? { commanderColors: found.commanderColors } : {}),
-      name: found.name,
-      ...(found.printings !== undefined && Object.keys(found.printings).length > 0 ? { printings: found.printings } : {}),
-      ...(found.attractions !== undefined && found.attractions.length > 0 ? { attractions: found.attractions } : {}),
-    },
+    deck: blitzWireDeck(found),
     against: pool === 'precon' || pool === 'upgraded' || pool === 'strong' ? pool : DEFAULT_BLITZ_POOL,
   }
 }
@@ -697,7 +690,7 @@ export function useNetworkGame(): NetworkGame {
       blitzDeck.cards,
       blitzDeck.commanders ?? [],
       blitzDeck.printings,
-      [],
+      blitzDeck.sideboard ?? [],
       blitzDeck.attractions ?? [],
       blitzDeck.commanderColors ?? {},
     )

@@ -6032,6 +6032,10 @@ engine terms. A second thing to check is a second test.
 - **Do:** Click "To hand" on your panel.
 - **Expect:** Before you click, your panel has "companion" but no "sideboard" link. Keruga goes into your hand as usual, and Aesi stays in the command zone.
 
+### Companion: To hand at a four-player Commander table
+- **Do:** Click "To hand" on your panel.
+- **Expect:** Three of your four lands tap and Kaheera is in your hand; Arahbo stays in the command zone. (A blitzed list with a "Companion" heading brings its companion the same way: the game asks whether to reveal it before the first turn.)
+
 ## Cards outside the game: the sideboard (2026-10-30, need-keys Phase 2: build-family)
 
 ### Burning Wish: take a sorcery from your sideboard
