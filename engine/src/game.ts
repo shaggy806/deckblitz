@@ -74716,36 +74716,43 @@ controlledBy,
   private refreshStaticCopies(): void {
     let changed = false;
     for (const id of this.state.zones.shared.battlefield) {
-      const aura = this.state.objects[id];
-      if (aura?.chosenCopy === undefined || aura.attachedTo == null) continue;
-      const host = this.state.objects[aura.attachedTo];
-      if (host?.zone !== "battlefield") continue;
-      if (!this.ownStatics(aura).some((ability) => ability.copyOfChosen === true)) continue;
-      const stint = aura.zoneChangeCount ?? 0;
-      const hostStint = host.zoneChangeCount ?? 0;
-      const ours = (ends: CopyEnds): boolean =>
-        typeof ends === "object" && "whileSource" in ends && ends.whileSource.id === id && ends.whileSource.zoneChangeCount === stint;
-      const has = host.temporaryCopies?.some((copy) => ours(copy.ends)) === true;
-      if (hasLostAbilities(this.state, this.registry, aura)) {
-        if (has) {
-          this.endTemporaryCopies(host, ours);
-          changed = true;
-        }
-        continue;
-      }
-      const on = aura.staticCopyOn;
-      if (has || (on?.id === host.id && on.stint === hostStint && on.superseded === true)) continue;
-      this.noteWhileSource(id);
-      this.setCopiableValues(
-        host,
-        { copyOf: aura.chosenCopy.copyOf, modifiers: aura.chosenCopy.modifiers.map((m) => ({ ...m })) },
-        { whileSource: { id, zoneChangeCount: stint, attachedTo: host.id } },
-      );
-      aura.staticCopyOn = { id: host.id, stint: hostStint };
-      changed = true;
-      this.emit({ type: "permanent-copied", object: host.id, copyOf: aura.chosenCopy.copyOf, became: true });
+      if (this.refreshStaticCopyOf(id)) changed = true;
     }
     if (changed) invalidateComputedCache();
+  }
+
+  /** {@link refreshStaticCopies} for the one permanent `id`: whether it
+   * began or ended a copy. Also called as such an Aura enters attached, so
+   * the copy applies from that moment (rule 611.3a) — what triggers on its
+   * entering sees the creature as the copy (603.10). The caller invalidates
+   * the computed cache when it did. */
+  private refreshStaticCopyOf(id: ObjectId): boolean {
+    const aura = this.state.objects[id];
+    if (aura?.chosenCopy === undefined || aura.attachedTo == null) return false;
+    const host = this.state.objects[aura.attachedTo];
+    if (host?.zone !== "battlefield") return false;
+    if (!this.ownStatics(aura).some((ability) => ability.copyOfChosen === true)) return false;
+    const stint = aura.zoneChangeCount ?? 0;
+    const hostStint = host.zoneChangeCount ?? 0;
+    const ours = (ends: CopyEnds): boolean =>
+      typeof ends === "object" && "whileSource" in ends && ends.whileSource.id === id && ends.whileSource.zoneChangeCount === stint;
+    const has = host.temporaryCopies?.some((copy) => ours(copy.ends)) === true;
+    if (hasLostAbilities(this.state, this.registry, aura)) {
+      if (!has) return false;
+      this.endTemporaryCopies(host, ours);
+      return true;
+    }
+    const on = aura.staticCopyOn;
+    if (has || (on?.id === host.id && on.stint === hostStint && on.superseded === true)) return false;
+    this.noteWhileSource(id);
+    this.setCopiableValues(
+      host,
+      { copyOf: aura.chosenCopy.copyOf, modifiers: aura.chosenCopy.modifiers.map((m) => ({ ...m })) },
+      { whileSource: { id, zoneChangeCount: stint, attachedTo: host.id } },
+    );
+    aura.staticCopyOn = { id: host.id, stint: hostStint };
+    this.emit({ type: "permanent-copied", object: host.id, copyOf: aura.chosenCopy.copyOf, became: true });
+    return true;
   }
 
   private runStateBasedActionsUncached(): void {
@@ -80852,6 +80859,13 @@ controlledBy,
       ) {
         object.attachedTo = attachHost;
         this.emit({ type: "permanent-attached", source: id, target: attachHost, asEntered: true });
+      }
+      // "Enchanted creature is a copy of the chosen creature" (Metamorphic
+      // Alteration) applies as the Aura enters attached (rule 611.3a), not
+      // from the next state-based check: its entering is seen with the copy.
+      if (object.chosenCopy !== undefined && object.attachedTo != null) {
+        invalidateComputedCache();
+        if (this.refreshStaticCopyOf(id)) invalidateComputedCache();
       }
     }
     // Alt-cast zone markers (ROADMAP Phase 6) end on any zone change: a

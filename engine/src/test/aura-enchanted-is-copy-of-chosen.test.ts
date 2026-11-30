@@ -39,6 +39,18 @@ describe("Metamorphic Alteration", () => {
     expect(game.state.objects[bears].controller).toBe(A);
   });
 
+  it("is a copy as the Aura enters: a copied constellation sees the Aura itself enter (rules 603.10, 611.3a)", () => {
+    const { game, a } = table();
+    const bears = spawn(game, "Grizzly Bears");
+    const eidolon = spawn(game, "Eidolon of Blossoms", B);
+    const before = game.state.zones.perPlayer[A].hand.length;
+    alter(game, a, bears, eidolon);
+    settle(game);
+    expect(name(game, bears)).toBe("Eidolon of Blossoms");
+    // Alice's Bears, now her Eidolon, draws her a card for the Aura.
+    expect(game.state.zones.perPlayer[A].hand.length).toBe(before + 1);
+  });
+
   it("can make it a copy of itself, and offers only creatures on the battlefield", () => {
     const { game, a } = table();
     const bears = spawn(game, "Grizzly Bears");
