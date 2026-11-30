@@ -2636,8 +2636,9 @@ function Table({
         Plot <Symbols text={plot.cost} />
       </button>
     ))
-  // A revealed companion that can go into the hand (rule 702.139a): the offer
-  // sits on your own panel, there being no card on the table to hang it on.
+  // A revealed companion that can go into the hand (rule 116.2g): offered on
+  // the card in its own popup (your panel's "companion" link, lit while you
+  // can), not as a button of its own that comes and goes with your mana.
   const takeCompanion = useMemo(() => {
     for (const a of actions) if (a.kind === 'take-companion') return a
     return undefined
@@ -8255,10 +8256,7 @@ function Table({
         ? { companionName: view.objects[view.players[pid].companion]?.cardName }
         : {})}
       {...(pid === seat && mode === 'priority' && takeCompanion !== undefined
-        ? {
-            onTakeCompanion: () => game.dispatch({ type: 'take-companion', player: seat }),
-            companionCost: takeCompanion.cost,
-          }
+        ? { companionCost: takeCompanion.cost }
         : {})}
       {...(pid === seat && mode === 'priority' && delayedPayments.length > 0
         ? {
@@ -9262,7 +9260,19 @@ function Table({
           ids={zoneView.ids}
           resolve={zoneView.resolve ?? ((id) => view.objects[id])}
           onClose={() => setZoneView(null)}
-          castable={{
+          castable={
+            // Your companion, while you may pay to put it into your hand
+            // (rule 116.2g): the one thing to do from its popup.
+            openZoneOf?.zone === 'companion' && openZoneOf.player === seat && mode === 'priority' && takeCompanion !== undefined
+              ? {
+                  ids: zoneView.ids,
+                  label: () => `Put into your hand ${takeCompanion.cost}`,
+                  onCast: () => {
+                    setZoneView(null)
+                    game.dispatch({ type: 'take-companion', player: seat })
+                  },
+                }
+              : {
             // Flashback/escape/… casts from the graveyard (Phase 6), plus a
             // land playable from the graveyard (Ramunap Excavator — P2B), and
             // an ability that works from here (a graveyard ability, or one of

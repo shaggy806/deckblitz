@@ -74,9 +74,9 @@ export interface PlayerPanelProps {
   readonly onOpenCompanion?: () => void
   /** The card's name, for the link's tooltip. */
   readonly companionName?: string
-  /** Pays for your companion and puts it into your hand (rule 702.139a), when
-   * you can now, at `companionCost`. */
-  readonly onTakeCompanion?: () => void
+  /** What putting your companion into your hand costs (rule 116.2g), set only
+   * while you can do it now: the "companion" link is lit, and the card's own
+   * popup (`onOpenCompanion`) offers it. */
   readonly companionCost?: string
   /** Mana abilities you have rather than a permanent (Channel's "pay 1 life:
    * add {C}", rule 605.3a), each with its words and what activating it does,
@@ -199,7 +199,6 @@ export function PlayerPanel({
   onOpenSideboard,
   onOpenCompanion,
   companionName,
-  onTakeCompanion,
   companionCost,
   heldManaAbilities = [],
   delayedPayments = [],
@@ -502,13 +501,19 @@ export function PlayerPanel({
             sideboard {info.sideboardSize}
           </button>
         ) : null}
-        {/* A revealed companion (rule 103.2b): anyone may look, and its owner
-            can buy it from here (the special action, rule 702.139a). */}
+        {/* A revealed companion (rule 103.2b): anyone may look. While its
+            owner may pay to put it into their hand (the special action, rule
+            116.2g), the link is lit as a zone you can play from is, and the
+            card's popup offers it. */}
         {info.companion !== null ? (
           <button
             type="button"
-            className="pp-zone-link"
-            title={`Companion: ${companionName ?? 'a card outside the game'}`}
+            className={`pp-zone-link${companionCost !== undefined ? ' playable' : ''}`}
+            title={
+              companionCost !== undefined
+                ? `Companion: ${companionName ?? 'your companion'} — open it to put it into your hand for ${companionCost}`
+                : `Companion: ${companionName ?? 'a card outside the game'}`
+            }
             data-companion-of={info.id}
             onClick={(e) => {
               e.stopPropagation()
@@ -516,20 +521,6 @@ export function PlayerPanel({
             }}
           >
             companion
-          </button>
-        ) : null}
-        {onTakeCompanion !== undefined ? (
-          <button
-            type="button"
-            className="pp-zone-link"
-            title={`Put ${companionName ?? 'your companion'} into your hand`}
-            data-take-companion={info.id}
-            onClick={(e) => {
-              e.stopPropagation()
-              onTakeCompanion()
-            }}
-          >
-            To hand <Symbols text={companionCost ?? ''} />
           </button>
         ) : null}
         {heldManaAbilities.map((held, i) => (
