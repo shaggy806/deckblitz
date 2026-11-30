@@ -57,6 +57,7 @@ import { handCardQuality } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import { combatCreatures, crackback, damageThrough, isLethal } from "./bot/combat-math.js";
+import { damageProof } from "./bot/damage-proof.js";
 import { DEFAULT_WEIGHTS } from "./bot/evaluate.js";
 import { lethalDamageTo } from "./bot/divisions.js";
 import { allColors, colorToName, newColorsFirst } from "./land-colors.js";
@@ -6908,6 +6909,15 @@ export class HeuristicBotController extends AutomaticController {
     // What kills it: its toughness, or its power under Zilortha.
     const lethal = lethalDamageOf(me);
     if (blockers.some((id) => deals(id) >= lethal || deathtouch(id))) return true;
+    // Blockers no damage reaches (`damageProof`) block it together for
+    // nothing: when what they deal kills it, it dies to them however many it
+    // takes. Prossh's bot attacked Multani into five creatures under Vigor
+    // (kept game Y9RMC, 2026-11-30), and the v1 seats in Alice's rollouts
+    // attacked as surely, so her shields on Vigor read as a trap that works.
+    const proofDamage = blockers
+      .filter((id) => damageProof(state, this.registry, id))
+      .reduce((sum, id) => sum + deals(id) * (state.objects[id].stackCount ?? 1), 0);
+    if (proofDamage >= lethal) return true;
     // A gang block `declareBlockers` would make: two that kill it together,
     // for less than it's worth.
     const damage = combatDamageOf(me);
@@ -6939,8 +6949,20 @@ export class HeuristicBotController extends AutomaticController {
     // Doran, the Siege Tower) — the only "power" a block is judged on.
     const power = (id: ObjectId) => assignedCombatDamage(state, this.registry, id);
     // The damage that kills each (its toughness, or its power under
-    // Zilortha, Strength Incarnate) — the only "toughness" a block is judged on.
-    const lethal = (id: ObjectId) => lethalDamageOf(computeCharacteristics(state, this.registry, id));
+    // Zilortha, Strength Incarnate) — the only "toughness" a block is judged
+    // on. None does when all damage to it is prevented (`damageProof`: Vigor
+    // over the rest of its controller's creatures, a shield on it), which
+    // deathtouch can't get past either: a block it makes costs nothing. Read
+    // as Infinity, Prossh's bot sent Multani at five such blockers expecting
+    // none (kept game Y9RMC, 2026-11-30).
+    const proof = new Map<ObjectId, boolean>();
+    const damageProofHere = (id: ObjectId): boolean => {
+      let known = proof.get(id);
+      if (known === undefined) proof.set(id, (known = damageProof(state, this.registry, id)));
+      return known;
+    };
+    const lethal = (id: ObjectId) =>
+      damageProofHere(id) ? Infinity : lethalDamageOf(computeCharacteristics(state, this.registry, id));
 
     // The blockers on offer, one unit a creature. A compacted token stack is
     // one entry standing for `copies` creatures (rule 509.1a: each token
@@ -6992,7 +7014,9 @@ export class HeuristicBotController extends AutomaticController {
           !legal.menaceAttackers.includes(a) &&
           power(entry.blocker) >= lethal(a) &&
           lethal(entry.blocker) > power(a) &&
-          (firstStrike || !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch")),
+          (firstStrike ||
+            damageProofHere(entry.blocker) ||
+            !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch")),
       );
       if (favorable !== undefined) {
         chosen.set(entry,favorable);
@@ -7008,7 +7032,7 @@ export class HeuristicBotController extends AutomaticController {
     // A creature's worth is `blockWorth`.
     const worth = (id: ObjectId): number => blockWorth(state, this.registry, id);
     const deathtouch = (id: ObjectId) => computeCharacteristics(state, this.registry, id).keywords.has("deathtouch");
-    const kills = (x: ObjectId, y: ObjectId) => power(x) >= lethal(y) || deathtouch(x);
+    const kills = (x: ObjectId, y: ObjectId) => power(x) >= lethal(y) || (deathtouch(x) && !damageProofHere(y));
     const blocked = () => new Set(chosen.values());
     // A blocker that kills the attacker and dies to it, for an attacker
     // worth clearly more (`tradeMargin`).
@@ -7083,7 +7107,7 @@ export class HeuristicBotController extends AutomaticController {
             !legal.menaceAttackers.includes(a) &&
             power(a) > 0 &&
             lethal(entry.blocker) > power(a) &&
-            !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch"),
+            (damageProofHere(entry.blocker) || !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch")),
         )
         .sort((a, b) => power(b) - power(a))[0];
       if (safe !== undefined) {
@@ -7198,7 +7222,9 @@ function gangLoss(
   x: ObjectId,
   y: ObjectId,
 ): number {
-  const needs = (b: ObjectId) => (deathtouch ? 1 : lethalDamageOf(computeCharacteristics(state, registry, b)));
+  // A blocker no damage reaches (`damageProof`) is lost to nothing.
+  const needs = (b: ObjectId) =>
+    damageProof(state, registry, b) ? Infinity : deathtouch ? 1 : lethalDamageOf(computeCharacteristics(state, registry, b));
   const worth = (b: ObjectId) => blockWorth(state, registry, b);
   return needs(x) + needs(y) <= damage
     ? worth(x) + worth(y)

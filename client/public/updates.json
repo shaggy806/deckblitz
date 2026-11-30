@@ -2,6 +2,7 @@
   {
     "date": "2026-11-29",
     "notes": [
+      "Bots now see when damage to a creature would be prevented, as under Vigor: they no longer attack into blockers that can't be hurt, and they block with them for free.",
       "Bots blocking during a turn that has another combat coming (Aurelia, the Warleader and the like) now think through that combat too, so they no longer throw a blocker away on an attacker they can't hurt when they could kill one that would attack again.",
       "Braids, Arisen Nightmare's question to each opponent now names what was sacrificed and the card types that count, such as \"(Ornithopter: artifact or creature)\", so you know what you'd have to sacrifice instead of losing 2 life.",
       "A Spacecraft such as Hearthhull, the Worldseed, or a leveler, no longer shows the small tap symbol on its board tile before it has the tap ability: the symbol now appears once it has enough charge or level counters.",
