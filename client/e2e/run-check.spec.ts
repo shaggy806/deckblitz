@@ -394,6 +394,16 @@ async function runStep(page: Page, step: string): Promise<boolean> {
       await page.waitForTimeout(900)
       return true
     }
+    case 'rightclick': {
+      // A permanent of yours right-clicked: its menu of standing preferences.
+      const onBoard = await findId(page, 'battlefield', arg, nth)
+      if (onBoard === null) return false
+      // A menu already open may cover it: closed first, as a player would.
+      await page.keyboard.press('Escape')
+      await page.locator(`.board [data-obj-id="${onBoard}"]`).first().click({ button: 'right', timeout: 3_000 })
+      await page.waitForTimeout(400)
+      return true
+    }
     case 'card': {
       // A card in an open popup first (it's over the board), then the board,
       // then the hand, then the command zone.
@@ -515,7 +525,7 @@ async function runStep(page: Page, step: string): Promise<boolean> {
       return true
     }
     default:
-      throw new Error(`unknown step "${step}": cast:, hand:, card:, look:, stack:, click:, player:, x:, select:, type:, hover:, pass, wait, unfollow`)
+      throw new Error(`unknown step "${step}": cast:, hand:, card:, look:, stack:, click:, player:, x:, select:, type:, hover:, rightclick:, pass, wait, unfollow`)
   }
 }
 

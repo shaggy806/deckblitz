@@ -73,6 +73,16 @@ export interface MiniTileProps {
    * "Max speed —" ability is one it has now (`hasTapAbility`). */
   readonly controllerSpeed?: number | null
   readonly onClick?: () => void
+  /** A right-click on it (the viewer's own permanent: its quality-of-life
+   * menu). The browser's own menu is kept for any other tile. */
+  readonly onContextMenu?: () => void
+  /** The viewer's standing preferences for it, marked on the tile: its
+   * resolution priority, and whether the auto-payer leaves it alone. */
+  readonly prefs?: { readonly level: number; readonly protect: boolean } | null
+  /** What's hovered (a card in hand, an ability in a menu) would be paid
+   * for by tapping it (`'tap'`), or it's one the viewer protects from the
+   * auto-payer and would be tapped all the same (`'protected'`). */
+  readonly payMark?: 'tap' | 'protected' | null
 }
 
 export interface HeldCard {
@@ -128,6 +138,9 @@ export function MiniTile({
   ownerSeat = null,
   controllerSpeed = null,
   onClick,
+  onContextMenu,
+  prefs = null,
+  payMark = null,
 }: MiniTileProps) {
   const face = obj.copyOf ?? obj.faceName ?? obj.cardName
   // A face-down permanent shows a card back, never art (rule 708.2a).
@@ -200,12 +213,20 @@ export function MiniTile({
 
   return (
     <div
-      className="mini-tile-wrap"
+      className={`mini-tile-wrap${payMark === null ? '' : payMark === 'tap' ? ' pay-preview-tap' : ' pay-preview-protected'}`}
       ref={wrapRef}
       // Read by AnimationLayer to find this tile's DOM node for an attack
       // lunge — not used for anything React-owned.
       data-obj-id={obj.id}
       {...handlers}
+      onContextMenu={
+        onContextMenu === undefined
+          ? handlers.onContextMenu
+          : (e) => {
+              e.preventDefault()
+              onContextMenu()
+            }
+      }
     >
       <button
         type="button"
@@ -288,6 +309,20 @@ export function MiniTile({
           ) : null}
           <CardFlags {...flagSources} compact />
           {badge ? <span className="mt-badge">{badge}</span> : null}
+          {prefs !== null && (prefs.level > 0 || prefs.protect) ? (
+            <span
+              className="mt-prefs"
+              title={[
+                prefs.level > 0 ? `Resolution priority ${prefs.level}` : '',
+                prefs.protect ? 'Protected from auto-pay' : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            >
+              {prefs.level > 0 ? `▲${prefs.level}` : ''}
+              {prefs.protect ? <span aria-label="protected from auto-pay">{'\u{1F512}'}</span> : null}
+            </span>
+          ) : null}
           {obj.tapped && TAP_ICON_URL ? (
             <img className="tap-icon" src={TAP_ICON_URL} alt="" />
           ) : null}

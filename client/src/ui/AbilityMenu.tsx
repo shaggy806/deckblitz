@@ -13,6 +13,12 @@ export interface AbilityMenuItem {
   /** The ability's rules text; `{…}` tokens render as pips. */
   readonly label: string
   readonly onSelect: () => void
+  /** The pointer coming onto the item (`true`) or leaving it: the board
+   * shows what paying for it would tap (`pay-preview`). */
+  readonly onHover?: (on: boolean) => void
+  /** Said under the item: paying would tap a permanent the player protects
+   * from the auto-payer. */
+  readonly warning?: string | null
 }
 
 /**
@@ -159,8 +165,16 @@ export function AbilityMenu({
     >
       <div className="ability-menu-title">{title}</div>
       {items.map((item) => (
-        <button key={item.key} type="button" role="menuitem" onClick={item.onSelect}>
+        <button
+          key={item.key}
+          type="button"
+          role="menuitem"
+          onClick={item.onSelect}
+          onMouseEnter={item.onHover === undefined ? undefined : () => item.onHover?.(true)}
+          onMouseLeave={item.onHover === undefined ? undefined : () => item.onHover?.(false)}
+        >
           <Symbols text={item.label} />
+          {item.warning ? <span className="ability-menu-warning">⚠ {item.warning}</span> : null}
         </button>
       ))}
       {children}

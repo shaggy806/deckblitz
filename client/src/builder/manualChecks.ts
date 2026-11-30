@@ -14213,6 +14213,23 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     "Griptide: a mutated creature's cards go on top of your library in the order you pick",
     board({ you: { bf: ['Grizzly Bears', 'Forest*4', 'Island*4'], hand: ['Glowstone Recluse', 'Griptide'] } }),
   ),
+  // --- A permanent's own menu, and what a cast would tap (2026-11-30) -------
+  preset(
+    'Llanowar Elves: right-click sets a resolution priority and protection from auto-pay',
+    board({ you: { bf: ['Llanowar Elves', 'Forest'] } }),
+  ),
+  preset(
+    'Grizzly Bears: hovering it shows what it would tap, past a protected one',
+    board({ you: { bf: ['Forest', 'Llanowar Elves', 'Elvish Mystic'], hand: ['Grizzly Bears'] } }),
+  ),
+  preset(
+    'Grizzly Bears: a cast that must tap a protected permanent says so',
+    board({ you: { bf: ['Forest', 'Llanowar Elves', 'Elvish Mystic'], hand: ['Grizzly Bears'] } }),
+  ),
+  preset(
+    "Gaea's Cradle: the pool shows what a cast would spend",
+    board({ you: { bf: ["Gaea's Cradle", 'Grizzly Bears*6'], hand: ['Grizzly Bears'] } }),
+  ),
   // --- Ordering your triggers only when it matters (2026-11-30) ------------
   preset(
     'Avengers Quinjet: "when it matters" asks when a creature in your hand cares about the draw',

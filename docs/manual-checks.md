@@ -9403,6 +9403,24 @@ Each board's die comes up 4.
 - **Do:** Cast Glowstone Recluse for its mutate cost onto Grizzly Bears. Then cast Griptide on it.
 - **Expect:** You're asked to arrange Glowstone Recluse and Grizzly Bears on top of your library; the first you pick goes on top, so your next draw is that card.
 
+## A permanent's own menu, and what a cast would tap (2026-11-30)
+
+### Llanowar Elves: right-click sets a resolution priority and protection from auto-pay
+- **Do:** Right-click Llanowar Elves. Click + beside "Resolution priority", then tick "Protect from auto-pay".
+- **Expect:** A menu beside it with both rows; the field reads "Default", then 1. The tile's bottom-left corner shows "▲1" and a lock, and the menu stays open throughout.
+
+### Grizzly Bears: hovering it shows what it would tap, past a protected one
+- **Do:** Protect Llanowar Elves (right-click it). Then rest the pointer on Grizzly Bears in your hand.
+- **Expect:** Forest and Elvish Mystic are ringed and labelled "Taps"; Llanowar Elves isn't. Casting it taps those two.
+
+### Grizzly Bears: a cast that must tap a protected permanent says so
+- **Do:** Protect all three of Forest, Llanowar Elves and Elvish Mystic. Rest the pointer on Grizzly Bears.
+- **Expect:** Two are labelled "Taps (protected)" in amber, and above the card: "Taps …, which you protect from auto-pay".
+
+### Gaea's Cradle: the pool shows what a cast would spend
+- **Do:** Tap Gaea's Cradle for mana (six {G}), then rest the pointer on Grizzly Bears in your hand.
+- **Expect:** Your pool reads "6{G}" with a "−2" tag beside it, and no permanent is labelled "Taps".
+
 ## Ordering your triggers only when it matters (2026-11-30)
 
 ### Avengers Quinjet: "when it matters" asks when a creature in your hand cares about the draw

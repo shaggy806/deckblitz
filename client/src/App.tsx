@@ -106,6 +106,7 @@ import {
 } from './game/stackMembers.ts'
 import type { Members } from './game/stackMembers.ts'
 import { CountStepper } from './ui/CountStepper.tsx'
+import { PermanentPrefs } from './ui/PermanentPrefs.tsx'
 import { NumberChoice } from './ui/NumberChoice.tsx'
 import { LoopRepeat, ShortcutAnswer } from './ui/LoopShortcut.tsx'
 import { NameStickerChoice } from './ui/NameStickerChoice.tsx'
@@ -344,6 +345,22 @@ function castWayRow(a: CastAction | LandAction, view: PlayerView): string {
  * it (the engine's text already names it). */
 const fixedAbilityX = (ab: AbilityAction): number | undefined =>
   ab.xCost !== undefined && ab.xCost.minX === ab.xCost.maxX ? ab.xCost.maxX : undefined
+
+/** One ability offer's row in a permanent's menu, as a key. An "add one mana
+ * of any color" ability is listed once per colour, all sharing an index --
+ * the colours are what tell them apart, so they belong in the key too. So is
+ * a modal ability, once per mode; one naming each opponent who may choose its
+ * targets; a split's stand-in picks, all of one colour, as that colour's own
+ * offer is; and one offered at each X it may be (Bargaining Table). */
+const abilityItemKey = (ab: AbilityAction): string =>
+  `${ab.abilityIndex}:${ab.manaColors?.join('') ?? ''}:${ab.modes?.join(',') ?? ''}:${ab.otherChooser ?? ''}:${ab.manaFor ?? ''}:${ab.divide?.total ?? ''}:${ab.manaSplit !== undefined ? 'split' : ''}:${ab.costOption ?? ''}:${ab.costCard?.card ?? ''}:${fixedAbilityX(ab) ?? ''}`
+
+/** How long the pointer rests on a card or a menu item before the board
+ * shows what paying for it would tap (`pay-preview`): long enough that
+ * sweeping across the hand asks only where it stops. */
+const PAY_PREVIEW_DELAY_MS = 120
+/** The keys payment previews are asked under, counted across the page. */
+let payKeySeq = 0
 
 /** The "which variant of this cast" fields a `cast-spell` action carries all
  * the way from `legalActions` back into the dispatched action. */
@@ -1727,6 +1744,10 @@ function GameScreen({ game, replay }: { readonly game: NetworkGame; readonly rep
     () => ({ handRaised, setHandRaised, handGrid, setHandGrid, handPick, setHandPick }),
     [handRaised, handGrid, handPick],
   )
+  // The permanent whose right-click menu is open (`Table`'s renderPrefMenu):
+  // up here, or the frame a setting in it makes would close it.
+  const [prefMenuOf, setPrefMenuOf] = useState<readonly ObjectId[] | null>(null)
+  const prefMenu = useMemo(() => ({ of: prefMenuOf, setOf: setPrefMenuOf }), [prefMenuOf])
   // The order you've dragged your own permanents into, and the drag under
   // way. Up here so a frame arriving mid-drag doesn't drop the tile.
   const boardDrag = useBoardDrag(game.roomId)
@@ -2017,6 +2038,7 @@ function GameScreen({ game, replay }: { readonly game: NetworkGame; readonly rep
         actions={actionsOnTable}
         locked={tableLocked}
         hand={hand}
+        prefMenu={prefMenu}
         lesson={spectating ? null : shown.tutorial}
         previousView={shown.previousView}
         answered={shown.answered}
@@ -2172,6 +2194,13 @@ interface TableProps {
     readonly handPick: ObjectId | null
     readonly setHandPick: (card: ObjectId | null) => void
   }
+  /** The permanent whose right-click menu is open, owned by `GameScreen` so
+   * it stays open across the frames its settings make. */
+  readonly prefMenu: {
+    /** The tile's permanents (a folded land stack is several). */
+    readonly of: readonly ObjectId[] | null
+    readonly setOf: (ids: readonly ObjectId[] | null) => void
+  }
   /** The board shown before this one: what `Stack` needs to animate only its
    * new arrivals, and `ArrowLayer` only its new arrows. */
   readonly previousView: PlayerView | null
@@ -2213,6 +2242,7 @@ function Table({
   locked,
   lesson,
   hand,
+  prefMenu,
   previousView,
   answered,
   boardDrag,
@@ -2297,6 +2327,50 @@ function Table({
     | null
   >(null)
   const [selectedSource, setSelectedSource] = useState<ObjectId | null>(null)
+  // The offer hovered for a payment preview (`pay-preview`): a card in hand
+  // or an item in a menu (`item`), under the key its answer comes back with.
+  // Here, not in `GameScreen`: a new frame brings new offers, and a preview
+  // of the old one would be stale.
+  const [payHover, setPayHover] = useState<{ readonly key: string; readonly item: string } | null>(null)
+  const payTimer = useRef<number | null>(null)
+  const hoverPay = useCallback(
+    (legal: LegalAction | null | undefined, item = '') => {
+      if (payTimer.current !== null) window.clearTimeout(payTimer.current)
+      payTimer.current = null
+      if (legal === null || legal === undefined || touch) {
+        setPayHover(null)
+        return
+      }
+      // A short wait, so sweeping across the hand asks only for where the
+      // pointer stops.
+      payTimer.current = window.setTimeout(() => {
+        payKeySeq += 1
+        const key = `pay:${payKeySeq}`
+        setPayHover({ key, item })
+        game.askPayPreview(key, legal)
+      }, PAY_PREVIEW_DELAY_MS)
+    },
+    [game, touch],
+  )
+  useEffect(
+    () => () => {
+      if (payTimer.current !== null) window.clearTimeout(payTimer.current)
+    },
+    [],
+  )
+  const payShown = payHover !== null && game.payPreview?.key === payHover.key ? game.payPreview.preview : null
+  // The viewer's standing preferences for their permanents (the right-click
+  // menu), by permanent.
+  const myPrefs = new Map((view.myPermanentPreferences ?? []).map((p) => [p.object, p]))
+  /** What paying for the hovered `item` would tap that the viewer protects
+   * from the auto-payer, said as a warning; `null` where nothing is. */
+  const protectedWarning = (item: string): string | null => {
+    if (payShown === null || payHover?.item !== item) return null
+    const names = payShown.sources
+      .filter((id) => myPrefs.get(id)?.protectFromAutoPay === true)
+      .map((id) => game.nameOf(id))
+    return names.length === 0 ? null : `Taps ${names.join(', ')}, which you protect from auto-pay`
+  }
   // What a spell or ability on the stack is aimed at, marked on the board:
   // the top of the stack's targets, or those of the entry the pointer is on
   // (Stack's `onFocusEntry`). A bot's Swords to Plowshares shows what it's
@@ -4882,6 +4956,20 @@ function Table({
       if (plottedCast) highlight = true
     }
     const onTileClick = plottedCast ? () => clickHandCard(id) : () => clickPermanent(ids)
+    // What's hovered would tap it to pay (`pay-preview`), and whether it's
+    // one the viewer protects from the auto-payer.
+    const paying = payShown === null ? [] : ids.filter((i) => payShown.sources.includes(i))
+    const payMark =
+      paying.length === 0 ? null : paying.some((i) => myPrefs.get(i)?.protectFromAutoPay === true) ? 'protected' : 'tap'
+    // The viewer's own permanent: a right-click opens its menu of standing
+    // preferences (`renderPrefMenu`), which the tile marks.
+    const mine = obj.zone === 'battlefield' && obj.controller === seat
+    const prefs = mine
+      ? {
+          level: Math.max(0, ...ids.map((i) => myPrefs.get(i)?.resolutionPriority ?? 0)),
+          protect: ids.some((i) => myPrefs.get(i)?.protectFromAutoPay === true),
+        }
+      : null
 
     // Any of the permanents the tile stands for (a folded land stack).
     const aimedBy = aim !== null && ids.some((i) => aim.objects.has(i)) ? aim.by : null
@@ -4955,6 +5043,9 @@ function Table({
           ownerSeat={backSeat}
           controllerSpeed={view.players[obj.controller]?.speed ?? null}
           onClick={onTileClick}
+          payMark={payMark}
+          prefs={prefs}
+          {...(mine && !touch ? { onContextMenu: () => prefMenu.setOf(ids) } : {})}
         />
       )
     }
@@ -8062,6 +8153,7 @@ function Table({
     <PlayerPanel
       key={pid}
       info={view.players[pid]}
+      poolUse={pid === seat && payShown !== null && Object.keys(payShown.fromPool).length > 0 ? payShown.fromPool : null}
       seatClass={seatClassOf(seatingOf(view), pid)}
       seatClassOf={(player) => seatClassOf(seatingOf(view), player)}
       isActive={view.activePlayer === pid}
@@ -8285,6 +8377,37 @@ function Table({
         }))}
         onClose={() => setStackMenu(null)}
       />
+    )
+  }
+
+  /**
+   * A permanent's own menu (a right-click on a tile of yours on the
+   * battlefield): its standing preferences, a row each (`PermanentPrefs`).
+   * A folded tile's settings go to every permanent in it. Escape or a click
+   * elsewhere closes it; it stays open across the frames its settings make.
+   */
+  const renderPrefMenu = () => {
+    const ids = (prefMenu.of ?? []).filter(
+      (i) => view.objects[i]?.zone === 'battlefield' && view.objects[i]?.controller === seat,
+    )
+    if (ids.length === 0) return null
+    const level = Math.max(0, ...ids.map((i) => myPrefs.get(i)?.resolutionPriority ?? 0))
+    const protect = ids.some((i) => myPrefs.get(i)?.protectFromAutoPay === true)
+    return (
+      <AbilityMenu
+        source={ids[0]}
+        title={ids.length > 1 ? `${game.nameOf(ids[0])} ×${ids.length}` : game.nameOf(ids[0])}
+        ariaLabel={`${game.nameOf(ids[0])} settings`}
+        items={[]}
+        onClose={() => prefMenu.setOf(null)}
+      >
+        <PermanentPrefs
+          level={level}
+          protect={protect}
+          onLevel={(n) => ids.forEach((i) => game.setPermanentPreference(i, { resolutionPriority: n }))}
+          onProtect={(on) => ids.forEach((i) => game.setPermanentPreference(i, { protectFromAutoPay: on }))}
+        />
+      </AbilityMenu>
     )
   }
 
@@ -8594,7 +8717,16 @@ function Table({
               className={touch && handPick === id ? 'hand-card touch-picked' : 'hand-card'}
               data-obj-id={id}
               style={slotStyle}
+              onMouseEnter={mode === 'priority' && !touch ? () => hoverPay(castByCard.get(id), `hand:${id}`) : undefined}
+              onMouseLeave={mode === 'priority' && !touch ? () => hoverPay(null) : undefined}
             >
+              {/* Over the card as it's raised: casting it would tap a
+                  permanent the player protects from the auto-payer. */}
+              {protectedWarning(`hand:${id}`) !== null ? (
+                <span className="pay-warning" role="status">
+                  ⚠ {protectedWarning(`hand:${id}`)}
+                </span>
+              ) : null}
               <CardTile
                 obj={shownObj}
                 highlight={highlight || Boolean(suspend) || Boolean(foretell) || Boolean(plot) || Boolean(cycle) || handAbilities.length > 0}
@@ -8847,6 +8979,8 @@ function Table({
               ? selectedCastOpts.map((a, i) => ({
                   key: `cast:${i}`,
                   label: castWayRow(a, view),
+                  onHover: (on: boolean) => hoverPay(on ? a : null, `menu:cast:${i}`),
+                  warning: protectedWarning(`menu:cast:${i}`),
                   onSelect: () => {
                     setSelectedSource(null)
                     playFace(a)
@@ -8989,18 +9123,13 @@ function Table({
               },
             })),
             ...selectedAbilities.map((ab) => ({
-            // An "add one mana of any color" ability is listed once per
-            // colour, all sharing an index -- the colours are what tell them
-            // apart, so they belong in the key too.
-            // So is a modal ability, once per mode.
-            // And one naming each opponent who may choose its targets.
-            // A split's stand-in picks are all of one colour, as that colour's own offer is.
-            // And one offered at each X it may be (Bargaining Table).
-            key: `${ab.abilityIndex}:${ab.manaColors?.join('') ?? ''}:${ab.modes?.join(',') ?? ''}:${ab.otherChooser ?? ''}:${ab.manaFor ?? ''}:${ab.divide?.total ?? ''}:${ab.manaSplit !== undefined ? 'split' : ''}:${ab.costOption ?? ''}:${ab.costCard?.card ?? ''}:${fixedAbilityX(ab) ?? ''}`,
+            key: abilityItemKey(ab),
             label:
               (ab.text || `Ability ${ab.abilityIndex + 1}`) +
               (ab.otherChooser !== undefined ? ` (${playerLabel(ab.otherChooser, game.seats)} chooses)` : '') +
               (ab.manaFor !== undefined ? ` (${playerLabel(ab.manaFor, game.seats)} adds it)` : ''),
+            onHover: (on: boolean) => hoverPay(on ? ab : null, `menu:ab:${abilityItemKey(ab)}`),
+            warning: protectedWarning(`menu:ab:${abilityItemKey(ab)}`),
             onSelect: () => {
               setSelectedSource(null)
               clickAbility(ab)
@@ -9014,6 +9143,7 @@ function Table({
       {renderStackCountMenu()}
       {renderAttackSplitMenu()}
       {renderBlockSplitMenu()}
+      {renderPrefMenu()}
 
       {renderMulliganModal()}
       {/* moved here (from GameScreen, a sibling of Table) so it can reuse

@@ -1196,6 +1196,25 @@
   font-size: var(--text-sm);
   color: var(--warn);
 }
+/* The pool's mana a hovered card or ability would spend (`PoolWithUse`): its
+   pips ringed, or a "−n" tag beside a colour written as a count. */
+.pp-mana-using {
+  display: inline-flex;
+  gap: 1px;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pp-mana-counted {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pp-mana-use {
+  font-weight: 700;
+  color: var(--on-accent);
+  background: var(--accent);
+  padding: 0 3px;
+}
 /* The one line saying a seat is out. It has to carry that on its own — the
    tint says "something is different here", this says what. */
 .pp-lost {
@@ -4087,6 +4106,61 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The viewer's own standing preferences for it (the right-click menu): its
+   resolution priority and a lock for protection from the auto-payer, in the
+   art's bottom-left corner, clear of the P/T box on the right. */
+.mt-prefs {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  z-index: 2;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: var(--badge-outline);
+  padding: 0 3px;
+  white-space: nowrap;
+}
+/* A permanent the auto-payer would use for what's hovered (a card in hand,
+   an ability in a menu): ringed and labelled "Taps", in amber where it's one
+   protected from the auto-payer, which the hand and the menu also warn of.
+   Solid and labelled, so it can't be read as the dashed border every
+   activatable permanent wears. */
+.mini-tile-wrap.pay-preview-tap,
+.mini-tile-wrap.pay-preview-protected {
+  position: relative;
+}
+.mini-tile-wrap.pay-preview-tap .mini-tile {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+.mini-tile-wrap.pay-preview-protected .mini-tile {
+  outline: 3px solid var(--warn);
+  outline-offset: 1px;
+}
+.mini-tile-wrap.pay-preview-tap::after,
+.mini-tile-wrap.pay-preview-protected::after {
+  content: 'Taps';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  z-index: 3;
+  pointer-events: none;
+  padding: 1px 6px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: var(--badge-outline);
+}
+.mini-tile-wrap.pay-preview-protected::after {
+  content: 'Taps (protected)';
+  background: var(--warn);
+}
 /* An untapped non-land permanent with a {T} ability (ui/tapAbility.ts): the
    symbol in the art's top-right corner, sized like the keyword discs that
    hold the top-left. Under the badge when there is one. */
@@ -4460,6 +4534,77 @@
 }
 :root[data-reduce-motion] .ability-menu {
   transition: none;
+}
+/* Under an item whose payment would tap a permanent protected from the
+   auto-payer (`AbilityMenuItem.warning`). */
+.ability-menu-warning {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--warn);
+}
+/* A permanent's own menu (right-click; App.tsx's renderPrefMenu): a row per
+   setting, its name on the left and its control on the right. Wider than an
+   ability list, whose cap is a card's width: a row holds a label and a
+   control side by side. */
+.ability-menu:has(.pref-menu) {
+  max-width: min(92vw, 26em);
+}
+.pref-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px;
+  background: var(--panel-2);
+  font-size: var(--text-sm);
+}
+.pref-row-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 11em;
+}
+.pref-row-hint {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.pref-stepper {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.ability-menu .pref-stepper button {
+  padding: 2px 8px;
+  text-align: center;
+}
+.pref-stepper input {
+  width: 5.5em;
+  text-align: center;
+}
+/* Over a hovered hand card: casting it would tap a permanent protected from
+   the auto-payer. Just above the grown card (1.65x from its bottom centre,
+   lifted 30px, a card being 88/63 as tall as it's wide — see
+   .hand-card:hover .card-tile), as .hand-kw-tips sits beside it. */
+.hand-card .pay-warning {
+  position: absolute;
+  bottom: calc(30px + var(--card-w) * 1.397 * 1.65 + 8px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 60;
+  width: max-content;
+  max-width: calc(var(--card-w) * 2.2);
+  padding: 4px 8px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--on-accent);
+  background: var(--warn);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
 }
 /* The attack split (App.tsx's renderAttackSplitMenu): a row per defender,
    its count stepper's five parts and "All" on one grid, so the numbers line

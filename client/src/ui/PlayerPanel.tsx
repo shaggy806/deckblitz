@@ -97,6 +97,9 @@ export interface PlayerPanelProps {
    * red frame round the panel and a "Targeted" chip beside the name. */
   readonly aimedBy?: string | null
   readonly onTargetClick?: () => void
+  /** The mana in this pool what's hovered would spend (`pay-preview`'s
+   * `fromPool`): those pips marked, or a "−n" beside a count. */
+  readonly poolUse?: Readonly<Partial<Record<keyof ManaPool, number>>> | null
 }
 
 /** Past this many of one colour the pool stops repeating pips and writes the
@@ -117,6 +120,53 @@ const manaString = (pool: ManaPool): string => {
       return n > MAX_REPEATED_PIPS ? `${n}{${k}}` : `{${k}}`.repeat(n)
     })
     .join('')
+}
+
+/**
+ * The pool as `manaString` draws it, with the mana a payment would spend
+ * marked: as many of a colour's pips lit, or, where the colour is written as
+ * a count, a "−n" beside it.
+ */
+function PoolWithUse({
+  pool,
+  use,
+}: {
+  readonly pool: ManaPool
+  readonly use: Readonly<Partial<Record<keyof ManaPool, number>>>
+}) {
+  const order: (keyof ManaPool)[] = ['W', 'U', 'B', 'R', 'G', 'C']
+  return (
+    <>
+      {order
+        .filter((k) => (pool[k] ?? 0) > 0)
+        .map((k) => {
+          const n = pool[k]
+          const used = Math.min(n, use[k] ?? 0)
+          if (n > MAX_REPEATED_PIPS) {
+            return (
+              <span key={k} className={used > 0 ? 'pp-mana-counted using' : 'pp-mana-counted'}>
+                <Symbols text={`${n}{${k}}`} />
+                {used > 0 ? (
+                  <span className="pp-mana-use" title={`This would spend ${used} of them`}>
+                    −{used}
+                  </span>
+                ) : null}
+              </span>
+            )
+          }
+          return (
+            <span key={k}>
+              {used > 0 ? (
+                <span className="pp-mana-using" title="This would spend these">
+                  <Symbols text={`{${k}}`.repeat(used)} />
+                </span>
+              ) : null}
+              {n > used ? <Symbols text={`{${k}}`.repeat(n - used)} /> : null}
+            </span>
+          )
+        })}
+    </>
+  )
 }
 
 export function PlayerPanel({
@@ -157,6 +207,7 @@ export function PlayerPanel({
   selected = false,
   aimedBy = null,
   onTargetClick,
+  poolUse = null,
 }: PlayerPanelProps) {
   const mana = manaString(info.manaPool)
   const poison = info.counters.poison ?? 0
@@ -519,7 +570,7 @@ export function PlayerPanel({
             it (the user's ask, 2026-10-10). */}
         {mana ? (
           <span className="pp-mana" title="Mana pool">
-            <Symbols text={mana} />
+            {poolUse === null ? <Symbols text={mana} /> : <PoolWithUse pool={info.manaPool} use={poolUse} />}
           </span>
         ) : null}
       </div>

@@ -15,7 +15,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SAMPLE_DECKS, seatingOf } from 'engine/client'
-import type { Action, LegalAction, ObjectId, PlayerId, PlayerView } from 'engine/client'
+import type {
+  Action,
+  LegalAction,
+  ObjectId,
+  PaymentPreview,
+  PermanentPreferenceSetting,
+  PlayerId,
+  PlayerView,
+} from 'engine/client'
 import type { Frame } from '../game/usePlayback.ts'
 import { realId } from '../game/stackMembers.ts'
 import { noteHandPass } from '../game/turnPassedNotice.ts'
@@ -491,6 +499,14 @@ export interface NetworkGame {
    */
   lobbyBusy: string | null
   dispatch: (action: Action) => void
+  /** This seat's standing preference for a permanent it controls (the
+   * right-click menu): the fields given replace its own. */
+  setPermanentPreference: (object: ObjectId, setting: PermanentPreferenceSetting) => void
+  /** Asks what paying for `action` would use (`pay-preview`); the answer
+   * lands in `payPreview` under the same `key`. */
+  askPayPreview: (key: string, action: LegalAction) => void
+  /** The last payment preview answered, by the key it was asked under. */
+  readonly payPreview: { readonly key: string; readonly preview: PaymentPreview | null } | null
   passTurn: () => void
   /** Toggles auto-passing my priority windows clean through an opponent's
    * turn too, stopping only once it's my own turn again. */
@@ -636,6 +652,7 @@ export function useNetworkGame(): NetworkGame {
   const [error, setError] = useState<string | null>(null)
   const [errorSeq, setErrorSeq] = useState(0)
   const [notice, setNotice] = useState<{ readonly message: string; readonly seq: number } | null>(null)
+  const [payPreview, setPayPreview] = useState<NetworkGame['payPreview']>(null)
   const [roomId, setRoomId] = useState<string | null>(null)
   const [seats, setSeats] = useState<readonly SeatStatus[]>([])
   const [seat, setSeat] = useState<PlayerId | null>(null)
@@ -1112,6 +1129,11 @@ export function useNetworkGame(): NetworkGame {
           setStatus('playing')
           return
         }
+        case 'pay-preview': {
+          if (message.roomId !== roomIdRef.current) return
+          setPayPreview({ key: message.key, preview: message.preview })
+          return
+        }
         case 'notice': {
           if (message.roomId !== roomIdRef.current) return
           setNotice((n) => ({ message: message.message, seq: (n?.seq ?? 0) + 1 }))
@@ -1422,6 +1444,24 @@ export function useNetworkGame(): NetworkGame {
       const id = roomIdRef.current
       if (id === null) return
       send({ type: 'set-pass-settings', roomId: id, settings })
+    },
+    [send],
+  )
+
+  const setPermanentPreference = useCallback(
+    (object: ObjectId, setting: PermanentPreferenceSetting) => {
+      const id = roomIdRef.current
+      if (id === null) return
+      send({ type: 'set-permanent-preference', roomId: id, object, setting })
+    },
+    [send],
+  )
+
+  const askPayPreview = useCallback(
+    (key: string, action: LegalAction) => {
+      const id = roomIdRef.current
+      if (id === null) return
+      send({ type: 'pay-preview', roomId: id, key, action })
     },
     [send],
   )
@@ -1850,6 +1890,9 @@ export function useNetworkGame(): NetworkGame {
     takeBack,
     setBotTakeover,
     sendPassSettings,
+    setPermanentPreference,
+    askPayPreview,
+    payPreview,
     addBot,
     fillBots,
     setBotDeck,
