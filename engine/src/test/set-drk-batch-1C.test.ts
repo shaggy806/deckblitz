@@ -128,6 +128,15 @@ describe("Angry Mob", () => {
     expect(activePlayerOf(game.state)).toBe(B);
     expect(pt(game, mob)).toEqual({ power: 2, toughness: 2 });
   });
+
+  it("is 2/2 off the battlefield, even during its owner's turn: a conditional P/T isn't a CDA (rule 604.3a)", () => {
+    const { game } = table();
+    lands(game, "Swamp", 2, B);
+    const mob = toHand(game, "Angry Mob");
+    expect(pt(game, mob)).toEqual({ power: 2, toughness: 2 });
+    const dead = toGraveyard(game, "Angry Mob");
+    expect(pt(game, dead)).toEqual({ power: 2, toughness: 2 });
+  });
 });
 
 describe("Goblin Shrine", () => {

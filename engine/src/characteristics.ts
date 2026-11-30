@@ -7626,12 +7626,10 @@ function computeCharacteristicsUncached(
     for (const ability of text.static) {
       if (ability.setBasePtFromCount === undefined) continue;
       if (cdaInProgress.has(object.id)) continue;
-      if (
-        ability.condition !== undefined &&
-        !staticConditionMet(state, registry, object, ability.condition)
-      ) {
-        continue;
-      }
+      // One that sets them only if a condition is met isn't a
+      // characteristic-defining ability (rule 604.3a(5) — Angry Mob's
+      // "during your turn"): a 7b set on the battlefield alone, below.
+      if (ability.condition !== undefined) continue;
       let n: number;
       cdaInProgress.add(object.id);
       try {
@@ -7660,6 +7658,29 @@ function computeCharacteristicsUncached(
     const sets: { key: number; power?: number; toughness?: number }[] = [];
     for (const effect of staticEffects) {
       if (effect.setBase !== null) sets.push({ key: effect.timestamp, ...effect.setBase });
+    }
+    // Its own conditional "power and toughness are each equal to …" (not a
+    // CDA — rule 604.3a(5)), at its own timestamp (613.7a), while it holds.
+    if (!lostAbilities && !cdaInProgress.has(object.id)) {
+      for (const ability of text.static) {
+        const from = ability.setBasePtFromCount;
+        if (from === undefined || ability.condition === undefined) continue;
+        if (!staticConditionMet(state, registry, object, ability.condition)) continue;
+        let n: number;
+        cdaInProgress.add(object.id);
+        try {
+          n = basePtCount(state, registry, object, from);
+        } finally {
+          cdaInProgress.delete(object.id);
+        }
+        sets.push({
+          key: object.timestamp,
+          ...(from.only !== "toughness" ? { power: n + from.plusPower } : {}),
+          ...(from.only !== "power"
+            ? { toughness: from.toughnessMinusCount === true ? from.plusToughness - n : n + from.plusToughness }
+            : {}),
+        });
+      }
     }
     for (const modifier of object.modifiers) {
       if (modifier.setPt) {
