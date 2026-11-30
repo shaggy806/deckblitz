@@ -2488,6 +2488,16 @@ export interface LastKnownInfo {
   /** Its total toxic value (rule 702.164b), when it had any — the `{ toxicOf }`
    * amount of one that has left. */
   readonly toxic?: number;
+  /** Its protection (rule 702.16), when it had any — what `protectionFrom`
+   * named, as plain lists: "an Aura card that could enchant it" as it last
+   * existed (Auratouched Mage) reads it (`snapshotProtectionBlocks`). */
+  readonly protection?: {
+    readonly colors: readonly Color[];
+    readonly types: readonly CardType[];
+    readonly filters: readonly CardFilter[];
+    readonly boundFilters: readonly { readonly filter: CardFilter; readonly source: ObjectId }[];
+    readonly players: readonly PlayerId[];
+  };
   /** Whether it had a mana ability (`characteristics.ts`'s `hasManaAbility`)
    * and any ability at all (`hasAnyAbility`), its granted ones included. */
   readonly hasManaAbility: boolean;

@@ -765,6 +765,7 @@ import {
   permanentSource,
   playerProtectionBlocks,
   protectionBlocks,
+  snapshotProtectionBlocks,
   stateTargetFacts,
   targetSpecReadsX,
   typesShare,
@@ -20216,7 +20217,12 @@ export class Game {
     if (snapshot === undefined || snapshot.zoneChangeCount !== host.stint) return false;
     if (this.enteringAuraTypes(aura, def).includes("creature")) return false;
     const spec = def.targets[0];
-    return spec !== undefined && enchantSlotAdmitsSnapshot(this.state, this.registry, spec, host.object, snapshot, controller);
+    if (spec === undefined || !enchantSlotAdmitsSnapshot(this.state, this.registry, spec, host.object, snapshot, controller)) {
+      return false;
+    }
+    // Its protection as it last existed too (rule 702.16c): a white Aura
+    // couldn't have enchanted a Mage with protection from white.
+    return !snapshotProtectionBlocks(this.state, this.registry, snapshot, this.enteringSource(def, aura), controller);
   }
 
   /** The card types of the Aura `aura`, as `def`: as they are on the
@@ -79592,6 +79598,21 @@ controlledBy,
       colors: [...c.colors],
       keywords: [...c.keywords],
       ...(c.toxic > 0 ? { toxic: c.toxic } : {}),
+      ...(c.protectionFrom.colors.size > 0 ||
+      c.protectionFrom.types.size > 0 ||
+      c.protectionFrom.filters.length > 0 ||
+      c.protectionFrom.boundFilters.length > 0 ||
+      c.protectionFrom.players.size > 0
+        ? {
+            protection: {
+              colors: [...c.protectionFrom.colors],
+              types: [...c.protectionFrom.types],
+              filters: [...c.protectionFrom.filters],
+              boundFilters: [...c.protectionFrom.boundFilters],
+              players: [...c.protectionFrom.players],
+            },
+          }
+        : {}),
       hasManaAbility: hasManaAbility(this.state, this.registry, object),
       hasAbilities: hasAnyAbility(this.state, this.registry, object),
       counters: { ...object.counters },

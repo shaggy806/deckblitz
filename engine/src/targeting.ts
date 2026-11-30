@@ -265,6 +265,29 @@ export function protectionBlocks(
   return qualityMatches(state, registry, object.controller, protection, source, undefined, by);
 }
 
+/** {@link protectionBlocks} asked of a permanent that has left, as it last
+ * existed (`LastKnownInfo.protection`): "an Aura card that could enchant it"
+ * (Auratouched Mage's ruling). */
+export function snapshotProtectionBlocks(
+  state: GameState,
+  registry: CardRegistry,
+  snapshot: LastKnownInfo,
+  source: TargetSource,
+  by?: PlayerId,
+): boolean {
+  const p = snapshot.protection;
+  if (p === undefined) return false;
+  return qualityMatches(
+    state,
+    registry,
+    snapshot.controller,
+    { colors: new Set(p.colors), types: new Set(p.types), filters: p.filters, boundFilters: p.boundFilters, players: new Set(p.players) },
+    source,
+    undefined,
+    by,
+  );
+}
+
 /** Hexproof from a quality (rule 702.11d-e): `target` has hexproof from
  * something `source` is, and `source` is controlled by an opponent of its
  * controller (`forPlayer`, the one targeting). Matched as protection is.

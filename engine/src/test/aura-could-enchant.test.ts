@@ -43,6 +43,20 @@ describe("Auratouched Mage: an Aura card that could enchant it", () => {
     expect(hand(game)).toContain(strength);
   });
 
+  it("gone with protection from white: a white Aura couldn't have enchanted it as it last existed (rule 702.16c)", () => {
+    const { game, a } = table();
+    const strength = toLibrary(game, "Holy Strength"); // white
+    const seen = pickFromZone(a);
+    const mage = enter(game, MAGE, A, { settle: false });
+    game.debugApplyEffect(A, { kind: "grant-protection", target: 0, from: { colors: ["W"] }, duration: "end-of-turn" }, [
+      { kind: "object", object: mage },
+    ]);
+    game.debugMove(mage, "graveyard");
+    settle(game);
+    expect(seen.offered).not.toContain(strength);
+    expect(zone(game, strength)).toBe("library");
+  });
+
   it("flickered before it resolves, it's a new object (rule 400.7): not still there, so the Aura goes to the hand", () => {
     const { game, a } = table();
     const strength = toLibrary(game, "Holy Strength");
