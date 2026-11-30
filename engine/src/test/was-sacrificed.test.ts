@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { A, activate, destroy, hand, lands, pickModes, ref, settle, spawn, table, zone } from "./harness.js";
+import { A, activate, destroy, hand, lands, pickFromZone, pickModes, ref, settle, spawn, table, zone } from "./harness.js";
 
 /**
  * `CardFilter.wasSacrificed`: a permanent that left the battlefield by being
@@ -45,5 +45,43 @@ describe("Urza's Miter", () => {
     expect(zone(game, stone)).toBe("graveyard");
     expect(game.state.awaiting).toBeNull();
     expect(hand(game)).toHaveLength(before);
+  });
+
+  it("doesn't trigger for an artifact sacrificed while an optional replacement's answer held its move", () => {
+    const { game, a } = table();
+    spawn(game, "Urza's Miter");
+    spawn(game, "Pulmonic Sliver");
+    const construct = spawn(game, "Sliver Construct");
+    const wastes = lands(game, "Wastes", 3);
+    const before = hand(game).length;
+    // Declines Pulmonic Sliver's "you may put it on top of its library".
+    const asked = pickFromZone(a);
+    game.debugApplyEffect(A, { kind: "sacrifice-target", target: 0 }, [ref(construct)]);
+    settle(game);
+    expect(asked.offered).toContain(construct);
+    expect(zone(game, construct)).toBe("graveyard");
+    expect(game.state.objects[construct].lastKnown?.sacrificed).toBe(true);
+    expect(hand(game)).toHaveLength(before);
+    expect(wastes.some((id) => game.state.objects[id].tapped)).toBe(false);
+  });
+
+  it("a stack of tokens woken to be asked about one by one still reads as sacrificed", () => {
+    const { game, a } = table();
+    spawn(game, "Pulmonic Sliver");
+    game.debugApplyEffect(A, { kind: "create-token", token: "Sliver Token", count: 3 });
+    settle(game);
+    const asked = pickFromZone(a);
+    const from = game.state.eventLog.length;
+    game.debugApplyEffect(A, { kind: "sacrifice-all", who: "you", filter: { subtype: "Sliver", token: true } });
+    settle(game);
+    expect(asked.offered).toHaveLength(3);
+    const left = game.state.eventLog
+      .slice(from)
+      .flatMap((e) => (e.type === "permanent-left-battlefield" ? [e.object] : []));
+    expect(left).toHaveLength(3);
+    for (const id of left) {
+      const was = game.state.objects[id]?.lastKnown ?? game.state.ceasedTokens?.[id];
+      expect(was?.sacrificed).toBe(true);
+    }
   });
 });
