@@ -3036,6 +3036,9 @@ export class Game {
       string,
       { ability: TriggeredAbility | null; spec: TriggerSpec; trigger: PendingTrigger; multiplier: number }
     >;
+    /** Delayed `dealt-damage` watches that trigger once (rule 603.7b) and
+     * triggered in this event: used up once it's settled. */
+    readonly onceUsed: DelayedTrigger[];
     /** `deals-damage-batch` triggers owed, per watcher ability and — unless
      * it fires once per event — per player dealt damage. */
     readonly damageTo: Map<string, OwedDamageBatchTrigger>;
@@ -39333,6 +39336,17 @@ export class Game {
         const key = `delayed:${trigger.id}${at.whenever.batched === true ? "" : `@${event.target.object}`}`;
         const owed = this.damageBatch.dealtDamage.get(key);
         const amount = triggerValue ?? 0;
+        // A "when" (rule 603.7b) is used up by the whole simultaneous event,
+        // not its first source's part: it stays watching until the event is
+        // settled, so every source's damage to that permanent is "that much"
+        // (603.2c). Another permanent dealt damage in the same event is
+        // another event it could have triggered on, and the first is kept.
+        if (at.once === true) {
+          usedUp.splice(usedUp.lastIndexOf(trigger), 1);
+          const batch = this.damageBatch;
+          if (!batch.onceUsed.includes(trigger)) batch.onceUsed.push(trigger);
+          else if (owed === undefined) continue;
+        }
         if (owed === undefined) {
           this.damageBatch.dealtDamage.set(key, { ability: null, spec: at.whenever, trigger: { ...pending, triggerValue: amount }, multiplier: 1 });
         } else {
@@ -73572,6 +73586,7 @@ controlledBy,
         string,
         { ability: TriggeredAbility | null; spec: TriggerSpec; trigger: PendingTrigger; multiplier: number }
       >(),
+      onceUsed: [] as DelayedTrigger[],
       damageTo: new Map<string, OwedDamageBatchTrigger>(),
       countersRemoved: new Map<
         string,
@@ -73595,6 +73610,9 @@ controlledBy,
       });
     } finally {
       this.damageBatch = null;
+    }
+    if (batch.onceUsed.length > 0) {
+      this.state.delayedTriggers = this.state.delayedTriggers.filter((t) => !batch.onceUsed.includes(t));
     }
     for (const [t, owed] of batch.shieldThens) {
       for (const { prevented, source } of owed) this.applyPreventionFollowUp(t.spec, t.by, t.controller, t.targets, prevented, source);
