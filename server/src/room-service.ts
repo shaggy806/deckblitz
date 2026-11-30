@@ -953,8 +953,8 @@ export class RoomService {
       }
       case "pay-preview": {
         // Asked as a card is hovered: an answer, never a frame.
-        const preview = this.requireActiveRoom(message.roomId).paymentPreviewFor(connection, message.action);
-        connection.send({ type: "pay-preview", roomId: message.roomId, key: message.key, preview });
+        const previews = this.requireActiveRoom(message.roomId).paymentPreviewsFor(connection, message.actions);
+        connection.send({ type: "pay-preview", roomId: message.roomId, key: message.key, previews });
         return;
       }
       case "concede": {

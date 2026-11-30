@@ -236,13 +236,15 @@ export type ClientMessage =
       readonly setting: PermanentPreferenceSetting;
     }
   | {
-      /** What paying for `action`, one of this seat's offers, would use (the
-       * engine's `paymentPreview`), shown as it's hovered. Answered with
-       * `pay-preview` and the same `key`; nothing changes in the game. */
+      /** What paying for each of `actions`, this seat's offers, would use
+       * (the engine's `paymentPreview`), shown as one is hovered: the hovered
+       * one alone first, then the rest of a hand or a menu in one go.
+       * Answered with `pay-preview` and the same `key`, the previews in the
+       * same order; nothing changes in the game. */
       readonly type: "pay-preview";
       readonly roomId: string;
       readonly key: string;
-      readonly action: LegalAction;
+      readonly actions: readonly LegalAction[];
     }
   | {
       /** This connection's player concedes (rule 104.3a): they lose and
@@ -1040,10 +1042,11 @@ export type ServerMessage =
       readonly message: string;
     }
   | {
-      /** The answer to a `pay-preview` with this `key`: `null` where the
-       * offer isn't one the seat has now, or pays nothing the preview sees. */
+      /** The answer to a `pay-preview` with this `key`, a preview for each of
+       * its `actions` in order: `null` where the offer isn't one the seat has
+       * now, or the cast can't be played out. */
       readonly type: "pay-preview";
       readonly roomId: string;
       readonly key: string;
-      readonly preview: PaymentPreview | null;
+      readonly previews: readonly (PaymentPreview | null)[];
     };

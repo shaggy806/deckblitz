@@ -355,13 +355,6 @@ const fixedAbilityX = (ab: AbilityAction): number | undefined =>
 const abilityItemKey = (ab: AbilityAction): string =>
   `${ab.abilityIndex}:${ab.manaColors?.join('') ?? ''}:${ab.modes?.join(',') ?? ''}:${ab.otherChooser ?? ''}:${ab.manaFor ?? ''}:${ab.divide?.total ?? ''}:${ab.manaSplit !== undefined ? 'split' : ''}:${ab.costOption ?? ''}:${ab.costCard?.card ?? ''}:${fixedAbilityX(ab) ?? ''}`
 
-/** How long the pointer rests on a card or a menu item before the board
- * shows what paying for it would tap (`pay-preview`): long enough that
- * sweeping across the hand asks only where it stops. */
-const PAY_PREVIEW_DELAY_MS = 120
-/** The keys payment previews are asked under, counted across the page. */
-let payKeySeq = 0
-
 /** The "which variant of this cast" fields a `cast-spell` action carries all
  * the way from `legalActions` back into the dispatched action. */
 const castExtras = (cast: CastAction) => ({
@@ -2328,37 +2321,30 @@ function Table({
   >(null)
   const [selectedSource, setSelectedSource] = useState<ObjectId | null>(null)
   // The offer hovered for a payment preview (`pay-preview`): a card in hand
-  // or an item in a menu (`item`), under the key its answer comes back with.
-  // Here, not in `GameScreen`: a new frame brings new offers, and a preview
-  // of the old one would be stale.
-  const [payHover, setPayHover] = useState<{ readonly key: string; readonly item: string } | null>(null)
-  const payTimer = useRef<number | null>(null)
+  // or an item in a menu (`item`, which a warning is said for). Here, not in
+  // `GameScreen`: a new frame brings new offers.
+  const [payHover, setPayHover] = useState<{ readonly legal: LegalAction; readonly item: string } | null>(null)
+  /**
+   * The pointer onto an offer (`legal`) or off it (`null`). Its preview shows
+   * as soon as the room has answered for it (`payPreviewOf`, kept until the
+   * game changes); one not yet asked for is asked at once, alone, and then
+   * `alongside` it (the rest of the hand, the rest of a menu) in one request,
+   * so the next card the pointer reaches is already known and a sweep across
+   * the hand asks the room twice, not once a card. Nothing is asked twice.
+   */
   const hoverPay = useCallback(
-    (legal: LegalAction | null | undefined, item = '') => {
-      if (payTimer.current !== null) window.clearTimeout(payTimer.current)
-      payTimer.current = null
+    (legal: LegalAction | null | undefined, item = '', alongside: readonly LegalAction[] = []) => {
       if (legal === null || legal === undefined || touch) {
         setPayHover(null)
         return
       }
-      // A short wait, so sweeping across the hand asks only for where the
-      // pointer stops.
-      payTimer.current = window.setTimeout(() => {
-        payKeySeq += 1
-        const key = `pay:${payKeySeq}`
-        setPayHover({ key, item })
-        game.askPayPreview(key, legal)
-      }, PAY_PREVIEW_DELAY_MS)
+      setPayHover({ legal, item })
+      game.askPayPreviews([legal])
+      game.askPayPreviews(alongside)
     },
     [game, touch],
   )
-  useEffect(
-    () => () => {
-      if (payTimer.current !== null) window.clearTimeout(payTimer.current)
-    },
-    [],
-  )
-  const payShown = payHover !== null && game.payPreview?.key === payHover.key ? game.payPreview.preview : null
+  const payShown = payHover === null ? null : (game.payPreviewOf(payHover.legal) ?? null)
   // The viewer's standing preferences for their permanents (the right-click
   // menu), by permanent.
   const myPrefs = new Map((view.myPermanentPreferences ?? []).map((p) => [p.object, p]))
@@ -8717,7 +8703,11 @@ function Table({
               className={touch && handPick === id ? 'hand-card touch-picked' : 'hand-card'}
               data-obj-id={id}
               style={slotStyle}
-              onMouseEnter={mode === 'priority' && !touch ? () => hoverPay(castByCard.get(id), `hand:${id}`) : undefined}
+              onMouseEnter={
+                mode === 'priority' && !touch
+                  ? () => hoverPay(castByCard.get(id), `hand:${id}`, [...castByCard.values()])
+                  : undefined
+              }
               onMouseLeave={mode === 'priority' && !touch ? () => hoverPay(null) : undefined}
             >
               {/* Over the card as it's raised: casting it would tap a
@@ -8979,7 +8969,8 @@ function Table({
               ? selectedCastOpts.map((a, i) => ({
                   key: `cast:${i}`,
                   label: castWayRow(a, view),
-                  onHover: (on: boolean) => hoverPay(on ? a : null, `menu:cast:${i}`),
+                  onHover: (on: boolean) =>
+                    hoverPay(on ? a : null, `menu:cast:${i}`, [...selectedCastOpts, ...selectedAbilities]),
                   warning: protectedWarning(`menu:cast:${i}`),
                   onSelect: () => {
                     setSelectedSource(null)
@@ -9128,7 +9119,8 @@ function Table({
               (ab.text || `Ability ${ab.abilityIndex + 1}`) +
               (ab.otherChooser !== undefined ? ` (${playerLabel(ab.otherChooser, game.seats)} chooses)` : '') +
               (ab.manaFor !== undefined ? ` (${playerLabel(ab.manaFor, game.seats)} adds it)` : ''),
-            onHover: (on: boolean) => hoverPay(on ? ab : null, `menu:ab:${abilityItemKey(ab)}`),
+            onHover: (on: boolean) =>
+              hoverPay(on ? ab : null, `menu:ab:${abilityItemKey(ab)}`, [...selectedCastOpts, ...selectedAbilities]),
             warning: protectedWarning(`menu:ab:${abilityItemKey(ab)}`),
             onSelect: () => {
               setSelectedSource(null)

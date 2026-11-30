@@ -331,6 +331,10 @@ const MAX_DISPLAY_NAME_LENGTH = 20;
  */
 const concession = (game: Game, player: PlayerId): boolean => concede(game, player, cardRegistry());
 
+/** The most offers one `pay-preview` request is answered for: a hand and a
+ * permanent's menu fit, a flood doesn't. */
+const MAX_PREVIEWS_ASKED = 40;
+
 export interface RoomTimers {
   readonly setTimeout: (fn: () => void, ms: number) => unknown;
   readonly clearTimeout: (handle: unknown) => void;
@@ -773,6 +777,7 @@ export class Room {
 
   /** One input into the game: the only places a room writes to it. */
   private applyInput(input: RoomInput): void {
+    this.gameChanged();
     // The take-back house rule: the game as it stands before the first thing
     // done in a turn is that turn's start. Here, so every copy keeps the same
     // one (each applies the same inputs to the same game).
@@ -831,6 +836,7 @@ export class Room {
     // on its own input unadvanced while the others moved on, and the next
     // input found a different game there (the copies fuzz, paced).
     this.game.advanceUntil(isSettled);
+    this.gameChanged();
     this.copy.sent(input, { applied: true, by });
   }
 
@@ -848,6 +854,7 @@ export class Room {
     try {
       this.applyInput(input);
       this.game.advanceUntil(isSettled);
+      this.gameChanged();
     } catch (error) {
       // An input made out of turn may find a game that no longer takes it (a
       // second opening-hand choice sent before the first landed). The engine
@@ -988,6 +995,7 @@ export class Room {
     this.dropGate();
     this.current = Game.fromSnapshot(state, { registry: cardRegistry() });
     this.replaced += 1;
+    this.gameChanged();
     this.stopped = null;
     this.affectsSeen.clear();
     const events = this.current.events.length;
@@ -1504,18 +1512,52 @@ export class Room {
   }
 
   /**
-   * What paying for `legal` would use (the engine's `paymentPreview`), for
-   * the client to show as it's hovered; `null` where `legal` isn't one of
-   * `connection`'s seat's offers now. Played on a copy: the game is untouched.
+   * What paying for each of `legals` would use (the engine's
+   * `paymentPreview`), for the client to show as one is hovered; `null` for
+   * one that isn't among `connection`'s seat's offers now. Each is played on
+   * a copy, so the game is untouched, and remembered until the game changes
+   * (`previewMemo`): a hand swept twice, or asked for again by another tab of
+   * the same seat, costs nothing the second time. At most
+   * `MAX_PREVIEWS_ASKED` are answered; the rest are `null`.
    */
-  paymentPreviewFor(connection: Connection, legal: LegalAction): PaymentPreview | null {
+  paymentPreviewsFor(connection: Connection, legals: readonly LegalAction[]): (PaymentPreview | null)[] {
     const seat = this.seatOf(connection);
-    if (seat === null) return null;
-    const wanted = JSON.stringify(legal);
-    if (!this.actionsFor(seat).some((offer) => JSON.stringify(offer) === wanted)) return null;
-    const asked = askedPlayer(this.game.state);
-    return paymentPreview(this.game, asked ?? seat, legal);
+    if (seat === null || !Array.isArray(legals)) return [];
+    const version = `${this.version}:${this.game.state.eventSeq}`;
+    if (this.previewMemo.version !== version) this.previewMemo = { version, offers: new Map(), previews: new Map() };
+    const memo = this.previewMemo;
+    let offers = memo.offers.get(seat);
+    if (offers === undefined) {
+      offers = new Set(this.actionsFor(seat).map((offer) => JSON.stringify(offer)));
+      memo.offers.set(seat, offers);
+    }
+    const asked = askedPlayer(this.game.state) ?? seat;
+    return legals.map((legal, i) => {
+      if (i >= MAX_PREVIEWS_ASKED) return null;
+      const key = JSON.stringify(legal);
+      if (!offers.has(key)) return null;
+      const memoKey = `${seat}:${key}`;
+      const known = memo.previews.get(memoKey);
+      if (known !== undefined) return known;
+      const preview = paymentPreview(this.game, asked, legal);
+      memo.previews.set(memoKey, preview);
+      return preview;
+    });
   }
+
+  /** Counted at every change to the game (`gameChanged`): what the payment
+   * previews are remembered against. */
+  private version = 0;
+  private gameChanged(): void {
+    this.version += 1;
+  }
+  /** The payment previews worked out since the game last changed, by seat and
+   * offer, and each seat's offers as text to check a request against. */
+  private previewMemo: {
+    readonly version: string;
+    readonly offers: Map<PlayerId, Set<string>>;
+    readonly previews: Map<string, PaymentPreview | null>;
+  } = { version: "", offers: new Map(), previews: new Map() };
 
   /** Whether this turn is `seat`'s to play: its own, or the active player's it
    * controls (rule 723.5), for the settings that read "my turn". */
@@ -2133,6 +2175,7 @@ export class Room {
 
     for (let i = 0; i < stepsLeft; i += 1) {
       this.game.advanceUntil(isSettled);
+      this.gameChanged();
       const s = this.game.state;
       if (s.result.over) break;
 

@@ -24,6 +24,7 @@ import type {
   PlayerId,
   PlayerView,
 } from 'engine/client'
+import { PayPreviewCache } from './payPreviewCache.ts'
 import type { Frame } from '../game/usePlayback.ts'
 import { realId } from '../game/stackMembers.ts'
 import { noteHandPass } from '../game/turnPassedNotice.ts'
@@ -502,11 +503,13 @@ export interface NetworkGame {
   /** This seat's standing preference for a permanent it controls (the
    * right-click menu): the fields given replace its own. */
   setPermanentPreference: (object: ObjectId, setting: PermanentPreferenceSetting) => void
-  /** Asks what paying for `action` would use (`pay-preview`); the answer
-   * lands in `payPreview` under the same `key`. */
-  askPayPreview: (key: string, action: LegalAction) => void
-  /** The last payment preview answered, by the key it was asked under. */
-  readonly payPreview: { readonly key: string; readonly preview: PaymentPreview | null } | null
+  /** Asks what paying for each of `actions` would use (`pay-preview`), one
+   * request for all of them, leaving out those already answered or asked
+   * since the game last changed. */
+  askPayPreviews: (actions: readonly LegalAction[]) => void
+  /** What paying for `action` would use, where the room has said since the
+   * game last changed (`undefined`: not yet; `null`: nothing to show). */
+  payPreviewOf: (action: LegalAction) => PaymentPreview | null | undefined
   passTurn: () => void
   /** Toggles auto-passing my priority windows clean through an opponent's
    * turn too, stopping only once it's my own turn again. */
@@ -652,7 +655,11 @@ export function useNetworkGame(): NetworkGame {
   const [error, setError] = useState<string | null>(null)
   const [errorSeq, setErrorSeq] = useState(0)
   const [notice, setNotice] = useState<{ readonly message: string; readonly seq: number } | null>(null)
-  const [payPreview, setPayPreview] = useState<NetworkGame['payPreview']>(null)
+  // The payment previews the room has answered since the game last changed
+  // (each frame clears them), and the ones asked for: a hand swept twice
+  // asks once. A state tick re-draws the page as answers land.
+  const payCacheRef = useRef(new PayPreviewCache())
+  const [, setPayAnswered] = useState(0)
   const [roomId, setRoomId] = useState<string | null>(null)
   const [seats, setSeats] = useState<readonly SeatStatus[]>([])
   const [seat, setSeat] = useState<PlayerId | null>(null)
@@ -1039,6 +1046,8 @@ export function useNetworkGame(): NetworkGame {
           // a new room): it would end the new blitz's setup as if its game
           // had begun.
           if (message.roomId === leftRoomRef.current) return
+          // A new game state: what paying for anything would use may differ.
+          payCacheRef.current.newFrame()
           endLobbyRequest()
           // The frame carries only the events this socket hasn't had: put
           // the whole log back together, which is what everything past here
@@ -1131,7 +1140,9 @@ export function useNetworkGame(): NetworkGame {
         }
         case 'pay-preview': {
           if (message.roomId !== roomIdRef.current) return
-          setPayPreview({ key: message.key, preview: message.preview })
+          // Only for the game as it stands: an answer to a request made
+          // before the last frame is about a game that's gone.
+          if (payCacheRef.current.answer(message.key, message.previews)) setPayAnswered((n) => n + 1)
           return
         }
         case 'notice': {
@@ -1457,13 +1468,19 @@ export function useNetworkGame(): NetworkGame {
     [send],
   )
 
-  const askPayPreview = useCallback(
-    (key: string, action: LegalAction) => {
+  const askPayPreviews = useCallback(
+    (actions: readonly LegalAction[]) => {
       const id = roomIdRef.current
       if (id === null) return
-      send({ type: 'pay-preview', roomId: id, key, action })
+      const request = payCacheRef.current.request(actions)
+      if (request !== null) send({ type: 'pay-preview', roomId: id, key: request.key, actions: request.actions })
     },
     [send],
+  )
+
+  const payPreviewOf = useCallback(
+    (action: LegalAction) => payCacheRef.current.get(action),
+    [],
   )
 
   const setBotTakeover = useCallback(
@@ -1891,8 +1908,8 @@ export function useNetworkGame(): NetworkGame {
     setBotTakeover,
     sendPassSettings,
     setPermanentPreference,
-    askPayPreview,
-    payPreview,
+    askPayPreviews,
+    payPreviewOf,
     addBot,
     fillBots,
     setBotDeck,

@@ -15,6 +15,12 @@
  * `Game.payMana` chose, which is what the real cast will choose for the same
  * choices. The real game is never touched. A cast made with other choices (a
  * kicker, a bigger X, convoke) pays for those and may tap more.
+ *
+ * About 1-3 ms to copy and 2-3 ms to cast on a wide board (50-90 permanents,
+ * `data/bot-positions/`, 2026-11-30), the copy made without the event log.
+ * The room remembers each answer until the game changes, and the client asks
+ * for a hand's offers in one request and keeps the answers
+ * (`Room.paymentPreviewsFor`, App.tsx's `hoverPay`).
  */
 
 import type { LegalAction } from "./actions.js";
@@ -43,14 +49,16 @@ export function paymentPreview(game: Game, player: PlayerId, legal: LegalAction)
   if (action.type !== "cast-spell" && action.type !== "activate-ability") return null;
   const controllers: Record<PlayerId, PlayerController> = {};
   for (const p of game.state.turnOrder) controllers[p] = plain(p);
-  const copy = Game.fromSnapshot(game.state, { registry: game.registry, controllers });
+  // Without the event log, which a long game makes the bulk of the state and
+  // the copy needs none of (nothing in the rules reads it: bot simulations
+  // empty it too): only the copy's own events are read below.
+  const copy = Game.fromSnapshot({ ...game.state, eventLog: [] }, { registry: game.registry, controllers });
   const pool = (g: Game): Map<ManaType, number> => {
     const counts = new Map<ManaType, number>();
     for (const unit of g.state.players[player]?.manaPool ?? []) counts.set(unit.type, (counts.get(unit.type) ?? 0) + 1);
     return counts;
   };
   const poolBefore = pool(copy);
-  const seen = copy.state.eventLog.length;
   try {
     copy.dispatch(action);
     // Modes, targets and X come before the costs (rule 601.2b-c): a question
@@ -63,7 +71,7 @@ export function paymentPreview(game: Game, player: PlayerId, legal: LegalAction)
   }
   const sources: ObjectId[] = [];
   const self = legal.kind === "activate-ability" ? legal.source : undefined;
-  for (const event of copy.state.eventLog.slice(seen)) {
+  for (const event of copy.state.eventLog) {
     if (event.type !== "mana-ability-resolved" || event.player !== player) continue;
     // An ability's own `{T}: Add …` is its cost, not the auto-payer's pick.
     if (event.object === self || sources.includes(event.object)) continue;

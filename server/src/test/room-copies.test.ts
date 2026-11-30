@@ -217,8 +217,12 @@ describe("a room as a copy", () => {
     // A preview of something that isn't one of the seat's offers is refused,
     // and asking changes nothing in the game.
     const digest = stateDigest(alice.room.game.state, { events: true });
-    expect(alice.room.paymentPreviewFor(alice.connection, { kind: "pass-priority" } as never)).toBeNull();
-    for (const offer of alice.room.actionsFor(ALICE)) alice.room.paymentPreviewFor(alice.connection, offer);
+    const offers = alice.room.actionsFor(ALICE);
+    expect(alice.room.paymentPreviewsFor(alice.connection, [{ kind: "pass-priority" } as never])).toEqual([null]);
+    const first = alice.room.paymentPreviewsFor(alice.connection, offers);
+    expect(first).toHaveLength(offers.length);
+    // Asked again with the game unchanged: the same answers, remembered.
+    expect(alice.room.paymentPreviewsFor(alice.connection, offers)).toEqual(first);
     expect(stateDigest(alice.room.game.state, { events: true })).toBe(digest);
   });
 
