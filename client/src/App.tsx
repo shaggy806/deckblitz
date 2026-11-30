@@ -147,6 +147,8 @@ import { CardTile } from './ui/CardTile.tsx'
 import { MiniTile } from './ui/MiniTile.tsx'
 import { KeywordTips } from './ui/KeywordTips.tsx'
 import { OtherFace } from './ui/OtherFace.tsx'
+import { playableFaceOf } from './ui/otherFace.ts'
+import { useCardData } from './cards/cardData.ts'
 import { CommanderTile } from './ui/CommanderTile.tsx'
 import { AbilityMenu } from './ui/AbilityMenu.tsx'
 import { Stack } from './ui/Stack.tsx'
@@ -2504,6 +2506,9 @@ function Table({
     for (const a of actions) if (a.kind === 'cast-spell' && !m.has(a.card)) m.set(a.card, a)
     return m
   }, [actions])
+  // Card definitions by name, for a hand card drawn as the one face it can
+  // be played as (`playableFaceOf`); its `OtherFace` asks for the shards.
+  const faceLookup = useCardData()
   /** Every playable face of a card (a multi-face card has 2+). */
   const playFacesByCard = useMemo(() => {
     const m = new Map<ObjectId, (CastAction | LandAction)[]>()
@@ -8596,6 +8601,15 @@ function Table({
           // buttons under the card); a pill on its top edge says there's a
           // choice, and opens it too.
           const multiFace = faceOpts.length > 1 || faceOpts.some(needsOwnButton)
+          // A modal double-faced card playable only as its other face (a
+          // land back with no mana for the front) is turned to that face,
+          // so the face that lights up is the one a click plays; the face
+          // it can't be played as shows unlit beside it on hover.
+          const shownObj = playableFaceOf(
+            obj,
+            faceOpts.map((a) => a.face),
+            faceLookup,
+          )
           return (
             <div
               key={id}
@@ -8604,7 +8618,7 @@ function Table({
               style={slotStyle}
             >
               <CardTile
-                obj={obj}
+                obj={shownObj}
                 highlight={highlight || Boolean(suspend) || Boolean(foretell) || Boolean(plot) || Boolean(cycle) || handAbilities.length > 0}
                 selected={selected || (multiFace && selectedSource === id)}
                 layout="art-first"
@@ -8618,11 +8632,11 @@ function Table({
                   side facing the middle of the hand (App.css): a double-faced
                   card's other face, then the keyword tips. */}
               <OtherFace
-                obj={obj}
+                obj={shownObj}
                 layout="art-first"
                 className={`hand-other-face${fanOffset > 0 ? ' to-left' : ''}`}
               />
-              <KeywordTips obj={obj} className={`hand-kw-tips${fanOffset > 0 ? ' to-left' : ''}`} />
+              <KeywordTips obj={shownObj} className={`hand-kw-tips${fanOffset > 0 ? ' to-left' : ''}`} />
               {/* What else the card can do from the hand: pills on its top
                   edge (App.css), seen in the lowered tray too. */}
               {multiFace || suspend || foretell || plot || cycle || handAbilities.length > 0 || offAbilities.length > 0 ? (

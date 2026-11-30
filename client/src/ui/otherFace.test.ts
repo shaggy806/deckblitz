@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CardDefinition, VisibleObject } from 'engine/client'
 import { defToVisible } from './defToVisible.ts'
-import { facesToLoad, otherFaceOf, previewLeft } from './otherFace.ts'
+import { facesToLoad, otherFaceOf, playableFaceOf, previewLeft } from './otherFace.ts'
 import type { FaceLookup } from './otherFace.ts'
 
 const card = (name: string, extra: Partial<Record<keyof CardDefinition, unknown>> = {}): CardDefinition =>
@@ -105,6 +105,32 @@ describe('otherFaceOf', () => {
     expect(otherFaceOf(defToVisible(card('Grizzly Bears')), lookup)).toBeNull()
     expect(otherFaceOf(showing(delver, 0, { copyOf: 'Grizzly Bears' }), lookup)).toBeNull()
     expect(otherFaceOf(showing(delver, 0), () => undefined)).toBeNull()
+  })
+})
+
+describe('playableFaceOf', () => {
+  const inHand = showing(birgi, 0, { id: 'o7' as VisibleObject['id'], zone: 'hand' })
+
+  it('turns a hand card to its other face when that is the only one it can be played as', () => {
+    const shown = playableFaceOf(inHand, [1], lookup)
+    expect(shown.faceName).toBe('Harnfel, Horn of Bounty')
+    expect(shown.faceIsBack).toBe(true)
+    // Still the card in hand: a click on it is a click on the card.
+    expect(shown.id).toBe('o7')
+    expect(shown.zone).toBe('hand')
+    // And its other face, beside it on hover, is the front.
+    expect(otherFaceOf(shown, lookup)?.faceName).toBe('Birgi, God of Storytelling')
+  })
+
+  it('leaves it as it is when the face up is playable, both are, or neither', () => {
+    expect(playableFaceOf(inHand, [0], lookup)).toBe(inHand)
+    expect(playableFaceOf(inHand, [undefined], lookup)).toBe(inHand)
+    expect(playableFaceOf(inHand, [0, 1], lookup)).toBe(inHand)
+    expect(playableFaceOf(inHand, [], lookup)).toBe(inHand)
+  })
+
+  it("leaves it until the other face's definition has loaded", () => {
+    expect(playableFaceOf(inHand, [1], () => undefined)).toBe(inHand)
   })
 })
 

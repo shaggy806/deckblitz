@@ -41,6 +41,40 @@ export function otherFaceOf(obj: VisibleObject, lookup: FaceLookup): VisibleObje
   }
 }
 
+/**
+ * The face a hand card is drawn with: its other face when that's the only
+ * one it can be played as now (the user, 2026-11-30) — a modal double-faced
+ * card whose land back can be played and whose front can't be cast shows
+ * the land, highlighted, with the front beside it on hover. `obj` itself
+ * otherwise: no play offered, either face offered, or the faces not loaded.
+ *
+ * `playable` is the face index of each play offered for the card (a
+ * `cast-spell` or `play-land` offer's `face`; `undefined` is the face up).
+ * The tile keeps the card's own id, owner and zone, so a click on it is a
+ * click on the card.
+ */
+export function playableFaceOf(
+  obj: VisibleObject,
+  playable: readonly (number | undefined)[],
+  lookup: FaceLookup,
+): VisibleObject {
+  if (playable.length === 0 || !obj.faces) return obj
+  const up = Math.max(0, obj.faces.indexOf(obj.faceName ?? obj.cardName))
+  const faces = new Set(playable.map((f) => f ?? up))
+  if (faces.size !== 1 || faces.has(up)) return obj
+  const other = otherFaceOf(obj, lookup)
+  if (other === null || other.faceName !== obj.faces[[...faces][0]]) return obj
+  return {
+    ...other,
+    id: obj.id,
+    cardName: obj.cardName,
+    owner: obj.owner,
+    controller: obj.controller,
+    zone: obj.zone,
+    isCommander: obj.isCommander,
+  }
+}
+
 /** The face names a hover card needs loaded to show `obj`'s other face —
  * none for a card that can't have one. */
 export function facesToLoad(obj: VisibleObject | null): readonly string[] {

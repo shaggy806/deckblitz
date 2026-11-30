@@ -2,6 +2,7 @@
   {
     "date": "2026-11-30",
     "notes": [
+      "A double-faced card in your hand that can only be played as its back face, such as a land back when you can't afford the spell on the front, now shows that face, lit up, with the front shown unlit beside it when you hover over it.",
       "A player's latest choice beside their name is now kept short, with the rest on hover, so a long one no longer pushes their name onto two lines."
     ]
   },
