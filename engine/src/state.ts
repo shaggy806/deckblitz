@@ -7919,6 +7919,12 @@ export interface GameState {
    * state-based check under way (the `legend-rule` decision); spent once that
    * check performs its moves. */
   legendRuleKeeps?: ObjectId[];
+  /** A state-based check that eliminated players and then asked a legend-rule
+   * choice: what it found going to graveyards before they left, and who they
+   * were — performed with the rest when the answer resumes it (rule 704.3: one
+   * check, every condition read before any is acted on). Spent with
+   * `legendRuleKeeps`. */
+  heldCheck?: { readonly moves: readonly { readonly id: ObjectId; readonly event: GameEventInput }[]; readonly lost: readonly PlayerId[] };
   /** Players who order their own simultaneous triggered abilities (rule
    * 603.3b, the `order-triggers` decision) rather than leave it to the
    * engine — a preference set from outside (`Game.setOrdersOwnTriggers`),

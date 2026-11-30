@@ -234,6 +234,33 @@ describe("a permanent whose owner has left the game (rule 800.4a)", () => {
     expect(zone(game, bobs)).toBe("battlefield");
   });
 
+  it("…and still dies when that same check asks a legend-rule choice first (rule 704.3)", () => {
+    // Alice's two Gaea's Cradles make the check ask which to keep before it
+    // performs anything: the Giant found dying under Bob's Elesh Norn as the
+    // check began dies with the Cradle she gives up, Bob gone by then.
+    const { game } = table({ players: 3 });
+    spawn(game, "Elesh Norn, Grand Cenobite", B);
+    const giant = spawn(game, "Hill Giant");
+    spawn(game, "Forest");
+    const elves = toHand(game, "Llanowar Elves");
+    game.debugApplyEffect(
+      C,
+      {
+        kind: "sequence",
+        effects: [
+          { kind: "damage", amount: 20, target: 0 },
+          { kind: "damage", amount: 1, target: 1 },
+        ],
+      },
+      [ref(B), ref(giant)],
+    );
+    const cradles = [spawn(game, "Gaea's Cradle"), spawn(game, "Gaea's Cradle")];
+    cast(game, elves);
+    expect(game.state.players[B].hasLost).toBe(true);
+    expect(cradles.filter((id) => zone(game, id) === "graveyard")).toHaveLength(1);
+    expect(zone(game, giant)).toBe("graveyard");
+  });
+
   it("no scan in game.ts reads a permanent's statics from the registry itself", () => {
     // `Game.ownStatics` is the one place: a scan that goes round it reads a
     // departed player's permanents as live.

@@ -74634,9 +74634,11 @@ controlledBy,
       // engines! and has no speed gets a speed of 1.
       if (this.startEngines()) changed = true;
 
-      // Who this check eliminates, for the moves it makes (`lostInThisCheck`).
-      const lostNow: PlayerId[] = [];
-      let heldMoves: ReturnType<Game["stateBasedGraveyardMoves"]>["moves"] | null = null;
+      // Who this check eliminates, for the moves it makes (`lostInThisCheck`)
+      // — a check resumed by a legend-rule answer, those it already had.
+      const held = this.state.heldCheck;
+      const lostNow: PlayerId[] = held === undefined ? [] : [...held.lost];
+      let heldMoves: ReturnType<Game["stateBasedGraveyardMoves"]>["moves"] | null = held?.moves ?? null;
       for (const player of this.state.turnOrder) {
         const playerState = this.state.players[player];
         if (playerState.hasLost) continue;
@@ -74735,6 +74737,7 @@ controlledBy,
       // that when every choice is made the check still performs all it found
       // at once (704.3). Resumed by the answer.
       if (legend !== null) {
+        if (heldMoves !== null) this.state.heldCheck = { moves: heldMoves, lost: lostNow };
         this.state.awaiting = { kind: "legend-rule", ...legend };
         return;
       }
@@ -74792,9 +74795,11 @@ controlledBy,
           this.lostInThisCheck = null;
         }
         delete this.state.legendRuleKeeps;
+        delete this.state.heldCheck;
         if (this.state.awaiting !== null) return;
       }
       delete this.state.legendRuleKeeps;
+      delete this.state.heldCheck;
       // Space sculptor's sectors (704.5u), asked of what stays: a creature
       // dying in this check needs none.
       if (this.checkSectors()) return;
