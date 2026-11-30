@@ -79031,13 +79031,21 @@ controlledBy,
     const instead = this.shufflesItselfInstead(object) ? "library-shuffle" : this.destinationInstead(object)?.instead;
     if (instead === undefined) return undefined;
     if (object.exileIfItWouldLeave === true || hasExileIfLeavesAbility(this.state, this.registry, object)) return undefined;
-    const exiled =
+    return this.battlefieldGraveyardMoveExiled(object) ? instead : undefined;
+  }
+
+  /** Whether an exile replacement would replace the permanent `object` being
+   * put into a graveyard now: Rest in Peace's, Leyline of the Void's, a
+   * finality counter's, Lava Coil's, an "exile it if it would go to a
+   * graveyard" on it. */
+  private battlefieldGraveyardMoveExiled(object: GameObject): boolean {
+    return (
       object.exileIfWouldGoToGraveyard === true ||
       (object.counters["finality"] ?? 0) > 0 ||
       (object.exileIfDiesTurn === this.state.turn.number &&
         effectiveTypes(this.state, this.registry, object).some((t) => t === "creature" || t === "planeswalker")) ||
-      this.graveyardIsReplacedWithExile(object.id, true);
-    return exiled ? instead : undefined;
+      this.graveyardIsReplacedWithExile(object.id, true)
+    );
   }
 
   /** Whether `id` waits on the battlefield for an optional graveyard
@@ -79318,7 +79326,9 @@ controlledBy,
                 ? "library"
                 : move.instead;
           const placement = move.instead === "library-top" ? "top" : "bottom";
-          const exileFirst = move.ordered === true && move.taken !== true;
+          // With the exile gone since it was asked (Rest in Peace left),
+          // there's nothing to apply first: its "instead" is all that applies.
+          const exileFirst = move.ordered === true && move.taken !== true && this.battlefieldGraveyardMoveExiled(object);
           this.completingOptionalMoves.add(move.object);
           if (exileFirst) this.exileFirstMoves.add(move.object);
           let moved: boolean;

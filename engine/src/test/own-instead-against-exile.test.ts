@@ -56,6 +56,31 @@ describe("an own replacement beside an exile one: its controller picks (616.1)",
     expect(game.state.pendingOptionalGraveyardMoves).toBeUndefined();
   });
 
+  it("Rest in Peace gone before the answer: declined, Gravebane Zombie's own still applies", () => {
+    const { game, a } = table();
+    const rip = spawn(game, "Rest in Peace", B);
+    const zombie = spawn(game, "Gravebane Zombie");
+    a.chooseFromZoneFn = () => {
+      // Nothing left to apply first: its own "instead" is all there is.
+      game.debugMove(rip, "graveyard");
+      return [];
+    };
+    destroy(game, zombie);
+    expect(library(game)[0]).toBe(zombie);
+    expect(zone(game, zombie)).toBe("library");
+  });
+
+  it("Rest in Peace destroyed in the same event still exiles it, declined (603.10a)", () => {
+    const { game, a } = table();
+    spawn(game, "Rest in Peace", B);
+    const zombie = spawn(game, "Gravebane Zombie");
+    const offer = pickFromZone(a);
+    lands(game, "Plains", 7);
+    cast(game, toHand(game, "Planar Cleansing"));
+    expect(offer.offered).toEqual([zombie]);
+    expect(zone(game, zombie)).toBe("exile");
+  });
+
   it("Blightsteel Colossus beside an opponent's Leyline of the Void: its own first shuffles it in", () => {
     const { game, a } = table();
     spawn(game, "Leyline of the Void", B);
