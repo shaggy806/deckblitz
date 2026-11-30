@@ -425,6 +425,28 @@ describe("the turn number, a commander's tax and damage", () => {
     expect(again.game.state.players[BOB].commanderCastCounts).toEqual({ "Chandra, Acolyte of Flame": 1 });
   });
 
+  it("starts any table with no library fill, the board's own draw losing nobody (rules 103.8c, 704.5b)", () => {
+    const four = [ALICE, BOB, asPlayerId("carol"), asPlayerId("dave")];
+    const seats = (n: number) => four.slice(0, n).map((player) => ({ player, life: 40, bot: false }));
+    for (const n of [2, 3, 4]) {
+      for (const turn of [1, 2, 5]) {
+        const built = buildScenario(spec([card("top", "Hill Giant", { zone: "library" })], { seats: seats(n), libraryFill: 0, turn }));
+        const s = built.game.state;
+        expect(s.turn.number).toBe(turn);
+        expect(s.turn.step).toBe("precombat-main");
+        expect(s.turnOrder[s.turn.activePlayerIndex]).toBe(ALICE);
+        for (const p of four.slice(0, n)) {
+          expect(s.players[p].hasLost ?? false, `${p} at ${n} seats, turn ${turn}`).toBe(false);
+          expect(s.zones.perPlayer[p].hand).toEqual([]);
+        }
+        // The library is the scenario's cards and nothing else.
+        expect(s.zones.perPlayer[ALICE].library.map((id) => s.objects[id].cardName)).toEqual(["Hill Giant"]);
+        expect(s.zones.perPlayer[BOB].library).toEqual([]);
+        expect(snapshotScenario(built.game, spec([], { seats: seats(n), libraryFill: 0 })).libraryFill).toBe(0);
+      }
+    }
+  });
+
   it("leaves behind damage only an effect it can't say kept from being lethal", () => {
     // A 4/4 Bears with 3 damage — and then the counters that made it a 4/4
     // are gone, as a turn-long pump would be from a scenario.

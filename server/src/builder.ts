@@ -318,6 +318,11 @@ function layOut(spec: ScenarioSpec, registry: CardRegistry): LaidOut {
   const seats = players.length;
   const activeAt = players.indexOf(spec.active);
   const seatAt = (offset: number): PlayerId => players[(((activeAt + offset) % seats) + seats) % seats];
+  // With no fill, a library is still one basic while the game is wound to
+  // the board's step, so the active player's draw on the way — any turn past
+  // the first, and the first at three or four seats (rule 103.8c) — doesn't
+  // lose them the game (704.5b); it goes once the step is reached.
+  const padding = [BASICS[0]];
   const game = Game.create({
     seed: 1,
     shuffle: false,
@@ -334,7 +339,7 @@ function layOut(spec: ScenarioSpec, registry: CardRegistry): LaidOut {
     mulligans: turn > 1,
     decks: players.map((player) => ({
       player,
-      cards: fill,
+      cards: fill.length > 0 ? fill : padding,
       commanders: spec.cards.filter((c) => c.owner === player && c.commander === true).map((c) => c.name),
       sideboard: spec.cards.filter((c) => c.owner === player && c.zone === "sideboard").map((c) => c.name),
       attractions: attractionPile(spec, player).map((c) =>
@@ -369,6 +374,11 @@ function layOut(spec: ScenarioSpec, registry: CardRegistry): LaidOut {
     for (const id of zones.hand) s.objects[id].zone = "library";
     zones.library.unshift(...zones.hand);
     zones.hand = [];
+    // The padding basic of a board with no fill, now back in the library.
+    if (fill.length === 0) {
+      for (const id of zones.library) delete s.objects[id];
+      zones.library = [];
+    }
   }
 
   const objects: Record<ObjectId, string> = {};
