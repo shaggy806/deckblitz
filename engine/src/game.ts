@@ -19431,6 +19431,14 @@ export class Game {
     for (const card of cards) {
       const has = computeCharacteristics(this.state, this.registry, card).keywords;
       for (const keyword of listed) if (has.has(keyword)) earned.add(keyword);
+      // "Any effect that looks for a card with hexproof will find a card with
+      // a 'hexproof from [quality]' ability" (rule 702.11e).
+      if (listed.includes("hexproof") && !earned.has("hexproof")) {
+        const own = this.registry.get(rulesTextName(this.state.objects[card]!)).static;
+        if (own.some((s) => s.affects.scope === "self" && s.condition === undefined && s.hexproofFrom !== undefined && s.hexproofFrom.notHexproof !== true)) {
+          earned.add("hexproof");
+        }
+      }
     }
     this.discardCards(player, cards);
     entering.enterChoice = {

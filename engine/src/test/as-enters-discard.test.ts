@@ -67,4 +67,15 @@ describe("Indominus Rex, Alpha", () => {
     expect(zone(game, bears)).toBe("graveyard");
     expect(hand(game, A).length).toBe(before - 2);
   });
+
+  it("a card with only hexproof from a quality gives a hexproof counter (rule 702.11e)", () => {
+    const { game, a } = setup();
+    const knight = toHand(game, "Knight of Grace");
+    const rex = toHand(game, "Indominus Rex, Alpha");
+    pickFromZone(a, knight);
+    cast(game, rex);
+    settle(game);
+    expect(counters(game, rex, "first-strike")).toBe(1);
+    expect(counters(game, rex, "hexproof")).toBe(1);
+  });
 });
