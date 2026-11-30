@@ -9256,6 +9256,22 @@ function Table({
             ...(zoneChoiceAction.openingHand === true && zoneChoiceAction.destination !== 'reveal' ? { noneLabel: 'Keep them in hand' } : {}),
             // A look alone (Glasses of Urza): closing it is the answer.
             ...(zoneChoiceAction.max === 0 ? { noneLabel: 'Done' } : {}),
+            // Which of two replacements applies first (rule 616.1 — Gravebane
+            // Zombie beside Rest in Peace): each answer says what it does. One
+            // card is two buttons; several are picked, the rest exiled.
+            ...(zoneChoiceAction.answerLabels !== undefined
+              ? zoneChoiceAction.eligible.length === 1
+                ? {
+                    answers: [
+                      {
+                        label: zoneChoiceAction.answerLabels.take,
+                        onChoose: () => confirmZoneChoice([zoneChoiceAction.eligible[0]]),
+                      },
+                      { label: zoneChoiceAction.answerLabels.decline, onChoose: () => confirmZoneChoice([]) },
+                    ],
+                  }
+                : { noneLabel: zoneChoiceAction.answerLabels.decline }
+              : {}),
             // A library search's finds: sorted, identical cards as one tile.
             ...(zoneChoiceAction.search === true ? { unordered: true } : {}),
             ...(zoneChoiceAction.together

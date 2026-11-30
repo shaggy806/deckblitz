@@ -56,6 +56,19 @@ describe("an own replacement beside an exile one: its controller picks (616.1)",
     expect(game.state.pendingOptionalGraveyardMoves).toBeUndefined();
   });
 
+  it("the question names both replacements and what each answer does", () => {
+    const { game } = table();
+    spawn(game, "Rest in Peace", B);
+    const zombie = spawn(game, "Gravebane Zombie");
+    game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(zombie)]);
+    const offer = game.legalActions(A).find((l) => l.kind === "choose-from-zone");
+    expect(offer?.kind === "choose-from-zone" ? offer.answerLabels : undefined).toEqual({
+      take: "Gravebane Zombie's own first: on top of its owner's library",
+      decline: "Exile it (Rest in Peace first)",
+    });
+    expect(offer?.kind === "choose-from-zone" ? offer.prompt : "").toContain("Rest in Peace");
+  });
+
   it("Rest in Peace gone before the answer: declined, Gravebane Zombie's own still applies", () => {
     const { game, a } = table();
     const rip = spawn(game, "Rest in Peace", B);

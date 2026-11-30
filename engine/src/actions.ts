@@ -2286,6 +2286,10 @@ export type LegalAction =
        * `choose-among-targets`' "Choose one: it goes to Alice's hand, the
        * other onto the battlefield". A client shows it instead. */
       readonly prompt?: string;
+      /** What each answer does, in words for its buttons: `take` for the
+       * cards picked, `decline` for none — an "instead" beside an exile, which
+       * applies first (rule 616.1, `graveyardInstead.ordered`). */
+      readonly answerLabels?: { readonly take: string; readonly decline: string };
       /** Cards that go with the chosen ones whatever is picked: the
        * graveyard's matches of a search for "all cards with that name"
        * (rule 701.23b — Cranial Extraction). */

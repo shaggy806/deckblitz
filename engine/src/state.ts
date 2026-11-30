@@ -4335,6 +4335,8 @@ export type AwaitingDecision =
       /** What the choice is for, shown instead of what `destination` says —
        * see the offer's `prompt`. */
       readonly prompt?: string;
+      /** The answers' words — see the offer's `answerLabels`. */
+      readonly answerLabels?: { readonly take: string; readonly decline: string };
       /** The `ids` are a discard waiting on {@link DiscardToLibraryReplacement}:
        * the chosen cards go on top of the library, the first nearest the top
        * (rule 401.4), the rest as a discard otherwise would, one

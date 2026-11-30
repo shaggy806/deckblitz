@@ -14190,4 +14190,13 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     'Gorex, the Tombshell: the X box asks how many cards to exile',
     board({ you: { bf: ['Swamp*8'], gy: ['Grizzly Bears*2'], hand: ['Gorex, the Tombshell'] } }),
   ),
+  // --- A creature's own "instead" beside an exile (2026-11-30) ---------------
+  preset(
+    'Gravebane Zombie: beside Rest in Peace, you pick which applies first',
+    board({ you: { bf: ['Gravebane Zombie', 'Swamp*3'], hand: ['Murder'] }, opp: { bf: ['Rest in Peace'] } }),
+  ),
+  preset(
+    'Gravebane Zombie: Rest in Peace first exiles it (4 players)',
+    board({ you: { bf: ['Gravebane Zombie', 'Swamp*3'], hand: ['Murder'] }, opp: [{}, { bf: ['Rest in Peace'] }, {}] }),
+  ),
 ]

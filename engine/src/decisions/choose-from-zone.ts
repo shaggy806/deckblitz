@@ -61,6 +61,7 @@ export const chooseFromZone = defineDecision({
       ...(awaiting.leftover === "shuffle" || awaiting.shufflesLater === true ? { search: true as const } : {}),
       ...(awaiting.forPlayer !== undefined ? { forPlayer: awaiting.forPlayer } : {}),
       ...(awaiting.prompt !== undefined ? { prompt: awaiting.prompt } : {}),
+      ...(awaiting.answerLabels !== undefined ? { answerLabels: awaiting.answerLabels } : {}),
       ...(awaiting.givesUp === true ? { givesUp: true as const } : {}),
       ...(awaiting.alsoTaken !== undefined ? { alsoTaken: [...awaiting.alsoTaken] } : {}),
       // A behold (rule 701.4a): hand cards and permanents at once. A pitch

@@ -28,6 +28,16 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## A creature's own "instead" beside an exile (2026-11-30)
+
+### Gravebane Zombie: beside Rest in Peace, you pick which applies first
+- **Do:** Cast Murder on Gravebane Zombie. Click "Gravebane Zombie's own first: on top of its owner's library".
+- **Expect:** A popup names both — Rest in Peace's exile and Gravebane Zombie's "instead" — with two buttons, that one and "Exile it (Rest in Peace first)". Gravebane Zombie goes on top of your library, not into exile.
+
+### Gravebane Zombie: Rest in Peace first exiles it (4 players)
+- **Do:** In this 4-player game, cast Murder on Gravebane Zombie. Click "Exile it (Rest in Peace first)".
+- **Expect:** Gravebane Zombie goes to exile; your library doesn't grow.
+
 ## A tap ability a Spacecraft hasn't reached yet (2026-11-30)
 
 ### Hearthhull, the Worldseed: the tap symbol shows only once it has the ability

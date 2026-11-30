@@ -78871,7 +78871,13 @@ controlledBy,
    * player's next turn, … can't play it"). */
   private destinationInstead(
     object: GameObject,
-  ): { readonly instead: "library-top" | "library-bottom" | "hand"; readonly reveal?: true; readonly then?: EffectSpec } | undefined {
+  ): {
+    readonly instead: "library-top" | "library-bottom" | "hand";
+    readonly reveal?: true;
+    readonly then?: EffectSpec;
+    /** Another permanent's (Wheel of Sun and Moon): that permanent. */
+    readonly by?: ObjectId;
+  } | undefined {
     // Its own text: a static's `self` reaches the object it's on, from
     // whichever zone it has the ability in.
     if (!hasLostAbilities(this.state, this.registry, object)) {
@@ -78902,7 +78908,7 @@ controlledBy,
         if (r.from === "battlefield" && object.zone !== "battlefield") continue;
         if (!this.staticActive(by, ability)) continue;
         if (r.filter !== undefined && !matchesFilter(this.state, this.registry, object.id, r.filter, { you: by.controller, source: id })) continue;
-        return { instead: r.instead, ...(r.reveal === true ? { reveal: true as const } : {}) };
+        return { instead: r.instead, by: id, ...(r.reveal === true ? { reveal: true as const } : {}) };
       }
     }
     return undefined;
@@ -79214,10 +79220,11 @@ controlledBy,
     // Rule 616.1: a mandatory "instead" beside an exile replacement — the
     // ones picked have theirs applied first, the rest are exiled.
     const ordered = moves[0].ordered === true;
-    const prompt = ordered
+    const labels = ordered ? this.orderedGraveyardLabels(moves[0].object, ids.length, place) : undefined;
+    const prompt = labels !== undefined
       ? one !== null
-        ? `${one} would be exiled instead of put into a graveyard, and would also be put ${place("its owner's")} instead. Pick it to apply that first, or leave it to be exiled.`
-        : `These would be exiled instead of put into a graveyard, and would also be put ${place("their owner's")} instead. Pick the ones to apply that to first; the rest are exiled.`
+        ? `Two replacements would apply to ${one} going to a graveyard: ${labels.exiler}'s exile and ${labels.insteadBy}'s "instead". Choose which applies first — the other then doesn't.`
+        : `Two replacements would apply to each of these going to a graveyard: ${labels.exiler}'s exile and their own "instead". Pick the ones whose "instead" applies first; the rest are exiled.`
       : arrange
         ? `These go ${where ?? "into"} your library: put them in the order you pick — the first you pick goes ${instead === "library-bottom" ? "nearest the top" : "on top"}.`
         : one !== null
@@ -79237,12 +79244,44 @@ controlledBy,
       destination: instead === "library-shuffle" || ordered ? "stay" : instead,
       leftover: "stay",
       prompt,
+      ...(labels !== undefined ? { answerLabels: { take: labels.take, decline: labels.decline } } : {}),
       ...(arrange ? { order: true as const } : {}),
       graveyardInstead: {
         group,
         ...(arrange ? { arrange: true as const } : {}),
         ...(ordered ? { ordered: true as const } : {}),
       },
+    };
+  }
+
+  /** The words of an ordered graveyard question (rule 616.1) about `id`
+   * (and `count - 1` more like it): whose exile it is, whose "instead", and
+   * what each answer does — "Gravebane Zombie's own first: on top of its
+   * owner's library" or "Exile it (Rest in Peace first)". */
+  private orderedGraveyardLabels(
+    id: ObjectId,
+    count: number,
+    place: (whose: string) => string,
+  ): { readonly exiler: string; readonly insteadBy: string; readonly take: string; readonly decline: string } {
+    const object = this.state.objects[id];
+    const name = printedCardName(object);
+    const exile = this.graveyardExileReplacements(id, true, true)[0];
+    const exilerObject = exile?.source === undefined ? undefined : this.state.objects[exile.source];
+    const exiler =
+      exilerObject !== undefined
+        ? printedCardName(exilerObject)
+        : (object.counters["finality"] ?? 0) > 0
+          ? "Its finality counter"
+          : "An effect";
+    const other = this.shufflesItselfInstead(object) ? undefined : this.destinationInstead(object)?.by;
+    const otherObject = other === undefined ? undefined : this.state.objects[other];
+    const insteadBy = otherObject !== undefined ? printedCardName(otherObject) : `${name}'s own`;
+    const where = place(count === 1 ? "its owner's" : "their owner's");
+    return {
+      exiler,
+      insteadBy: otherObject !== undefined ? insteadBy : name,
+      take: count === 1 ? `${insteadBy} first: ${where}` : `Their own first: ${where}`,
+      decline: count === 1 ? `Exile it (${exiler} first)` : `Exile them all (${exiler} first)`,
     };
   }
 
