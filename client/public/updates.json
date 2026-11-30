@@ -2,6 +2,7 @@
   {
     "date": "2026-11-29",
     "notes": [
+      "Bots no longer return their own commander to their hand for nothing, as when a bot's Marang River Regent bounced its attacking Ureni of the Unwritten: a commander in hand is now weighed like one in the command zone.",
       "Two partner commanders now fill the command zone at a good size where the screen has room, instead of two thin strips; a revealed top card of your library still keeps its full size beside them.",
       "On smaller screens your hand now stays clear of the Pass buttons, so reaching for its last cards no longer drops the hand back down.",
       "When several triggers from one card ask for targets in turn, such as Blood Artist after a board wipe, the prompt now says how many more are coming.",

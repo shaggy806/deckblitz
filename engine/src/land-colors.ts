@@ -349,9 +349,18 @@ const PARTLY_READY = 0.25;
  * control and one land drop from hand pay its whole cost, tax included (each
  * coloured symbol by a source of its colour, one a source, the rest by any
  * source), and otherwise {@link PARTLY_READY} of the share of its symbols
- * they pay; for one anywhere else (cast, on the battlefield), 1, so casting
- * it gives nothing up. Summed over our commanders, each times its mana value:
- * a five-drop a round late is a bigger loss than a two-drop.
+ * they pay; one in our hand the same, with no tax (rule 903.8 taxes only a
+ * cast from the command zone); for one cast or on the battlefield, 1, so
+ * casting it gives nothing up; and for one in a graveyard, exile or a
+ * library, 0: it can't be cast from there. Summed over our commanders, each
+ * times its mana value: a five-drop a round late is a bigger loss than a
+ * two-drop.
+ *
+ * A commander in hand once counted as out (it was looked for only in the
+ * command zone, on the battlefield and on the stack): kept game CV5ME
+ * (2026-11-30), a bot's Marang River Regent bounced its own attacking Ureni
+ * of the Unwritten, due back in the command zone at the end step from
+ * Hellkite Courser, because Ureni in hand read 7 and in the command zone 1.5.
  *
  * Each source is one mana, as `lands` counts them: a Sol Ring is one, not
  * two. Tapped permanents count (they untap first). The land drop is the one
@@ -369,12 +378,29 @@ export function commanderReadiness(state: GameState, registry: CardRegistry, me:
   // built by hand has no list).
   const names = new Set<string>(state.players[me]?.commanders ?? []);
   const waiting = new Map<string, ObjectId>();
-  for (const zone of [state.zones.shared.command, state.zones.shared.battlefield, state.zones.shared.stack]) {
+  // Waiting in hand: cast from there with no tax.
+  const inHand = new Set<string>();
+  // In a graveyard, exile or a library: nothing to cast.
+  const gone = new Set<string>();
+  const zones = [
+    state.zones.shared.command,
+    state.zones.shared.battlefield,
+    state.zones.shared.stack,
+    state.zones.shared.exile,
+    ...(state.zones.perPlayer[me] === undefined
+      ? []
+      : [state.zones.perPlayer[me].hand, state.zones.perPlayer[me].graveyard, state.zones.perPlayer[me].library]),
+  ];
+  for (const zone of zones) {
     for (const id of zone) {
       const object = state.objects[id];
       if (object === undefined || object.owner !== me || object.isCommander !== true || object.kind !== "card") continue;
       names.add(object.cardName);
       if (zone === state.zones.shared.command) waiting.set(object.cardName, id);
+      else if (zone === state.zones.perPlayer[me]?.hand) {
+        waiting.set(object.cardName, id);
+        inHand.add(object.cardName);
+      } else if (zone !== state.zones.shared.battlefield && zone !== state.zones.shared.stack) gone.add(object.cardName);
     }
   }
   if (names.size === 0) return 0;
@@ -387,7 +413,7 @@ export function commanderReadiness(state: GameState, registry: CardRegistry, me:
     const cost = parseManaCost(def.manaCost);
     const value = manaValue(cost);
     if (!waiting.has(name)) {
-      total += value;
+      if (!gone.has(name)) total += value;
       continue;
     }
     if (sources === null) {
@@ -408,7 +434,8 @@ export function commanderReadiness(state: GameState, registry: CardRegistry, me:
       }
     }
     const pips = COLORS.flatMap((c) => Array<Color>(cost.colored[c]).fill(c));
-    const generic = cost.generic + cost.colorless + 2 * (state.players[me]?.commanderCastCounts[name] ?? 0);
+    const tax = inHand.has(name) ? 0 : 2 * (state.players[me]?.commanderCastCounts[name] ?? 0);
+    const generic = cost.generic + cost.colorless + tax;
     const owed = pips.length + generic;
     let ready = owed === 0 ? 1 : 0;
     for (const drop of drops) {

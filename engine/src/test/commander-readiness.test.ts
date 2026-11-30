@@ -72,4 +72,39 @@ describe("commanderReadiness", () => {
     game.state.objects[sliver!].controller = A;
     expect(commanderReadiness(game.state, registry, A)).toBe(5);
   });
+
+  /** Moves The First Sliver from the command zone to `to`. */
+  const moveSliver = (game: Game, to: "hand" | "graveyard" | "exile"): void => {
+    const s = game.state;
+    const sliver = s.zones.shared.command.find((id) => s.objects[id]?.cardName === "The First Sliver")!;
+    s.zones.shared.command = s.zones.shared.command.filter((id) => id !== sliver);
+    if (to === "exile") s.zones.shared.exile.push(sliver);
+    else s.zones.perPlayer[A][to].push(sliver);
+    s.objects[sliver].zone = to;
+  };
+
+  // Kept game CV5ME (2026-11-30): a commander bounced to hand read as out, in
+  // full, so a bot sent its own attacking commander back to hand.
+  it("reads a commander in hand as waiting to be cast, not as out", () => {
+    const short = board(["Plains", "Island", "Swamp", "Mountain"], []);
+    moveSliver(short, "hand");
+    expect(commanderReadiness(short.state, registry, A)).toBeCloseTo(0.25 * (4 / 5) * 5);
+  });
+
+  it("charges no commander tax on a commander in hand (rule 903.8: only from the command zone)", () => {
+    const taxed = board(["Plains", "Island", "Swamp", "Mountain"], ["Forest"]);
+    taxed.state.players[A].commanderCastCounts["The First Sliver"] = 1;
+    // From the command zone, {2} more than five sources pay.
+    expect(commanderReadiness(taxed.state, registry, A)).toBeLessThan(5);
+    moveSliver(taxed, "hand");
+    expect(commanderReadiness(taxed.state, registry, A)).toBe(5);
+  });
+
+  it("counts nothing for a commander in a graveyard or exile", () => {
+    for (const to of ["graveyard", "exile"] as const) {
+      const game = board(["Plains", "Island", "Swamp", "Mountain"], ["Forest"]);
+      moveSliver(game, to);
+      expect(commanderReadiness(game.state, registry, A)).toBe(0);
+    }
+  });
 });
