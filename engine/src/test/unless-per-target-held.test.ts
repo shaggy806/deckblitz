@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import type { Game } from "../game.js";
 import type { PlayerId } from "../primitives.js";
 import { slotPolarities } from "../target-polarity.js";
-import { A, B, C, D, cast, hand, registryOf, lands, ref, settle, spawn, table, toHand, toLibrary, zone } from "./harness.js";
+import { A, B, C, D, cast, hand, registryOf, lands, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, zone } from "./harness.js";
 
 /** Stop at the next choice, returning its question. */
 const question = (game: Game) => {
@@ -108,6 +108,31 @@ describe("Decoy Gambit", () => {
     const returned = log.findIndex((e) => e.type === "permanent-returned-to-hand" && e.object === carols);
     expect(lastDraw).toBeGreaterThanOrEqual(0);
     expect(returned).toBeGreaterThan(lastDraw);
+  });
+
+  it("a draw dredge replaces is answered before the creatures go back (the ruling)", () => {
+    const { game } = table({ players: 3 });
+    stock(game);
+    const thug = toGraveyard(game, "Golgari Thug");
+    lands(game, "Island", 3);
+    const bobs = spawn(game, "Grizzly Bears", B);
+    const carols = spawn(game, "Llanowar Elves", C);
+    cast(game, toHand(game, "Decoy Gambit"), { targets: [ref(bobs), ref(carols), null], settle: false });
+    question(game);
+    answer(game, true);
+    question(game);
+    answer(game, false);
+    // Alice's draw: dredge offered. Nothing has gone back yet.
+    const dredge = question(game);
+    expect(dredge?.player).toBe(A);
+    expect(zone(game, carols)).toBe("battlefield");
+    const index = offerOf(game, A).modeTexts.findIndex((text) => /dredge/i.test(text));
+    expect(index).toBeGreaterThanOrEqual(0);
+    game.dispatch({ type: "choose-modes", player: A, modes: [index] });
+    settle(game);
+    expect(zone(game, thug)).toBe("hand");
+    expect(hand(game, C)).toContain(carols);
+    expect(zone(game, bobs)).toBe("battlefield");
   });
 
   it("two returned at once, and an empty slot asks nobody", () => {

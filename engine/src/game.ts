@@ -70991,9 +70991,19 @@ controlledBy,
     delete this.state.heldChoices;
     // Decoy Gambit: "After all choices are made, you draw the appropriate
     // number of cards. After you've drawn, the appropriate creatures are all
-    // simultaneously returned" (the ruling) — the draws first.
-    for (const { player, count, source, controller } of held.draws ?? []) {
+    // simultaneously returned" (the ruling) — the draws first. A draw a
+    // replacement turns into a question (dredge) is answered before anything
+    // else held happens: the rest waits, held, for the next release.
+    const draws = held.draws ?? [];
+    for (let i = 0; i < draws.length; i += 1) {
+      const { player, count, source, controller } = draws[i];
+      const waiting = this.state.awaiting !== null;
       this.makeResolutionContext(source, controller, []).draw(player, count);
+      if (!waiting && this.state.awaiting !== null) {
+        const { draws: _done, ...rest } = held;
+        this.state.heldChoices = { ...rest, ...(i + 1 < draws.length ? { draws: draws.slice(i + 1) } : {}) };
+        return;
+      }
     }
     // Nihiloor's creatures, one for each opponent: tapped at the same time
     // (its ruling), so a batched "becomes tapped" trigger sees one tapping —
