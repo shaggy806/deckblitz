@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { triggerOrderFacts, triggerPlacementOrder } from "../trigger-order.js";
+import { triggerOrderConflict, triggerOrderFacts, triggerPlacementOrder } from "../trigger-order.js";
 
 /** Abilities shaped as the pool authors them, reduced to what's read. */
 const ability = (effect: object, extra: object = {}) => ({ trigger: { on: "x" }, targets: [], effect, ...extra });
@@ -83,5 +83,28 @@ describe("the engine's own trigger order", () => {
     const c = ability({ kind: "modify-pt", target: "source", power: { cardsInHand: "you" } }); // gives pt, wants hand
     const order = resolution([a, b, c]);
     expect([...order].sort()).toEqual([0, 1, 2]);
+  });
+});
+
+describe("when the order is the player's to choose (`triggerOrderConflict`)", () => {
+  const item = (name: string, a: object) => ({ name, facts: triggerOrderFacts(a), first: false });
+  const noHand = () => [];
+  const PROLIFERATE = ability({ kind: "proliferate" });
+
+  it("names two triggers that each change what the other uses", () => {
+    expect(triggerOrderConflict([item("Proliferator", PROLIFERATE), item("Doubler", DOUBLE_COUNTERS)], noHand)).toMatch(
+      /Proliferator and Doubler each change what the other uses/,
+    );
+  });
+
+  it("finds none where the engine's order settles it", () => {
+    expect(triggerOrderConflict([item("Tifa", DOUBLE_OWN_POWER), item("Jerboa", PUMP_ALL)], noHand)).toBeNull();
+    expect(triggerOrderConflict([item("Scryer", SCRY), item("Drawer", DRAW)], noHand)).toBeNull();
+  });
+
+  it("leaves out a trigger that resolves last anyway", () => {
+    expect(
+      triggerOrderConflict([{ ...item("Proliferator", PROLIFERATE), first: true }, item("Doubler", DOUBLE_COUNTERS)], noHand),
+    ).toBeNull();
   });
 });

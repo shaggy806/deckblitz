@@ -244,6 +244,11 @@
 .trigger-order-ability {
   color: var(--muted);
 }
+/* What made the order matter, for a player asked only then. */
+.trigger-order-why {
+  color: var(--muted);
+  font-size: 0.9em;
+}
 .trigger-order-moves {
   display: flex;
   gap: 4px;

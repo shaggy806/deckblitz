@@ -2423,6 +2423,8 @@ export type LegalAction =
        * `triggers` is listed in the engine's own order. */
       readonly kind: "order-triggers";
       readonly triggers: readonly TriggerOrderEntry[];
+      /** Why a player who's asked only when it matters is asked now. */
+      readonly why?: string;
     }
   | {
       readonly kind: "choose-creature-type";

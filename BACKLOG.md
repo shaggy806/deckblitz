@@ -247,7 +247,6 @@ One line each; the detail is in **`docs/client-gaps.md`**, under the same bold t
 animation follow-ups in `docs/plans/legibility-of-play.md`, "Follow-ups". When an item lands,
 delete its detail there and move this line to `COMPLETED.md`.
 
-- **The trigger-order dialog asks for every batch and says nothing of why** (2026-11-30): ask only when the engine's order (`trigger-order.ts`) finds a conflict, and show each trigger's reason.
 - **What one player alone knows of a hand or library isn't kept** (2026-11-25): a private look at a hand (Gitaxian Probe, Peek) is forgotten once the look ends, and a known card drawn from a known place in a library goes back to being hidden; only what every player knows is tracked (`knownToAll`).
 
 - **The cohesion audit's last calls** (2026-11-21, the user: a walk of every page and game stage for what breaks the site's own patterns): 19 of its 22 items landed; the rest are choices for the user, in `docs/client-gaps.md` — whether Pass should be gold (3), the deck builder's text-card hover preview against the library's card image, and where it opens (16), the hand's art-first card faces against name-first everywhere else (19), board tiles' 5px corners against 8px and the rounded pill labels on a square interface (20). The parts of the site the audit never reached are listed there too.

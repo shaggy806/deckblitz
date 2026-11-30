@@ -20,6 +20,7 @@ import type {
   PlayerId,
   PlayerView,
   Step,
+  TriggerOrderSetting,
 } from "engine";
 import type { BuilderInfo, ScenarioSpec } from "./scenario.js";
 import type { TutorialInfo } from "./tutorial.js";
@@ -38,9 +39,10 @@ export interface PassSettings {
    * windows where they have something to do in them. */
   readonly passThroughCombat: boolean;
   /** Order your own simultaneous triggers (rule 603.3b, the engine's
-   * `order-triggers` decision) rather than leave it to the engine. Absent
-   * from a client older than the setting: off. */
-  readonly orderTriggers?: boolean;
+   * `order-triggers` decision) rather than leave it to the engine:
+   * `"when-it-matters"` only where the engine's order can't settle it.
+   * Absent from a client older than the setting: off. */
+  readonly orderTriggers?: TriggerOrderSetting;
   /** Skip your own priority windows where the only legal thing to do is tap
    * for mana, same as one with no options at all. On unless turned off —
    * absent (a client older than the setting) is on too. Off is for a player
@@ -733,7 +735,7 @@ export type RoomInput =
    * rule). Made out of turn; one that lands where the game no longer takes
    * it is dropped. */
   | { readonly kind: "take-back"; readonly player: PlayerId; readonly turn: number }
-  | { readonly kind: "orders-own-triggers"; readonly player: PlayerId; readonly on: boolean };
+  | { readonly kind: "orders-own-triggers"; readonly player: PlayerId; readonly on: TriggerOrderSetting };
 
 /** A seat at a table, as its recipe names it. */
 export interface TableSeat {

@@ -261,7 +261,8 @@ import {
 } from "./prohibitions.js";
 import { changesOnlyColors, changesTypes, patchModifier, type ResolvedPatch } from "./characteristics-patch.js";
 import { planTokenEvent } from "./token-replacements.js";
-import { triggerOrderFacts, triggerPlacementOrder } from "./trigger-order.js";
+import { triggerOrderConflict, triggerOrderFacts, triggerOrderSetting, triggerPlacementOrder } from "./trigger-order.js";
+import type { HandTriggerEvent, TriggerOrderSetting } from "./trigger-order.js";
 import type { PlannedTokens, TokenKind, TokenReplacementInstance } from "./token-replacements.js";
 import { applyCounterStep, counterStepsTally, counterTotalInBestOrder, fewestCountersWanted, insteadEffect, insteadModify, runCounterSteps } from "./replacements.js";
 import type { CounterStep } from "./replacements.js";
@@ -4088,10 +4089,15 @@ export class Game {
    * 603.3b — the `order-triggers` decision) or leaves it to the engine, which
    * is the default. A preference from outside the rules (the client's "order
    * my triggers" setting), so it lives on `GameState.ordersOwnTriggers`.
+   * `"when-it-matters"` asks only where the engine's own order can't settle
+   * it (`GameState.ordersTriggersWhenItMatters`).
    */
-  setOrdersOwnTriggers(player: PlayerId, on: boolean): void {
+  setOrdersOwnTriggers(player: PlayerId, on: TriggerOrderSetting): void {
     const now = (this.state.ordersOwnTriggers ?? []).filter((p) => p !== player);
-    this.state.ordersOwnTriggers = on ? [...now, player] : now;
+    this.state.ordersOwnTriggers = on === true ? [...now, player] : now;
+    const matters = (this.state.ordersTriggersWhenItMatters ?? []).filter((p) => p !== player);
+    if (on === "when-it-matters") this.state.ordersTriggersWhenItMatters = [...matters, player];
+    else if (this.state.ordersTriggersWhenItMatters !== undefined) this.state.ordersTriggersWhenItMatters = matters;
   }
 
   /**
@@ -43417,12 +43423,14 @@ export class Game {
     // the active player first, each order then placed as chosen.
     for (const player of rotated) {
       const theirs = pending.filter((t) => t.controller === player);
-      if (this.asksTriggerOrder(player, theirs)) {
+      const asked = this.asksTriggerOrder(player, theirs);
+      if (asked !== null) {
         this.state.pendingTriggers = [...pending, ...this.state.pendingTriggers];
         this.state.awaiting = {
           kind: "order-triggers",
           player,
           triggers: [...this.triggerPlacement(theirs)].reverse().map((t) => this.describeTrigger(t)),
+          ...(asked.why !== undefined ? { why: asked.why } : {}),
         };
         return true;
       }
@@ -43490,17 +43498,61 @@ export class Game {
    * copies of one ability (five Soul Wardens' triggers) go in any order to
    * the same effect.
    */
-  private asksTriggerOrder(player: PlayerId, theirs: readonly PendingTrigger[]): boolean {
-    if (!(this.state.ordersOwnTriggers ?? []).includes(player)) return false;
-    if (this.state.players[player]?.hasLost !== false) return false;
-    if (theirs.length < 2 || theirs.every((t) => t.ordered === true)) return false;
-    const abilityOf = (t: PendingTrigger): string =>
-      t.delayed !== undefined
-        ? `delayed:${t.delayed.source}:${JSON.stringify(t.delayed.effect ?? null)}`
-        : t.reflexive !== undefined
-          ? `reflexive:${t.reflexive.text}`
-          : `${t.cardName}:${t.chapter === true ? "chapter" : "ability"}:${t.abilityIndex}:${grantKey(t.grantedAbility)}`;
-    return new Set(theirs.map(abilityOf)).size > 1;
+  private asksTriggerOrder(player: PlayerId, theirs: readonly PendingTrigger[]): { readonly why?: string } | null {
+    const setting = triggerOrderSetting(this.state, player);
+    if (setting === false) return null;
+    if (this.state.players[player]?.hasLost !== false) return null;
+    if (theirs.length < 2 || theirs.every((t) => t.ordered === true)) return null;
+    if (new Set(theirs.map((t) => this.triggerAbilityKey(t))).size < 2) return null;
+    if (setting === true) return {};
+    const why = this.triggerOrderConflict(player, theirs);
+    return why === null ? null : { why };
+  }
+
+  /**
+   * Why the engine's own order can't settle `player`'s waiting triggers
+   * (`trigger-order.ts`'s `triggerOrderConflict`), reading their hand for
+   * a trigger that puts a card from it onto the battlefield: each card it
+   * could put, with the events its triggered abilities wait for.
+   */
+  private triggerOrderConflict(player: PlayerId, theirs: readonly PendingTrigger[]): string | null {
+    const hand = this.state.zones.perPlayer[player]?.hand ?? [];
+    return triggerOrderConflict(
+      theirs.map((t) => ({
+        name: t.delayed?.sourceName ?? t.cardName,
+        facts: triggerOrderFacts(this.pendingTriggerAbility(t)),
+        first: t.stackFirst === true,
+      })),
+      (index, filter) =>
+        hand.flatMap((id) => {
+          const object = this.state.objects[id];
+          if (object === undefined) return [];
+          if (!this.matchesZoneChoiceFilter(id, filter as ZoneChoiceFilter | undefined, player, theirs[index].sourceObjectId)) {
+            return [];
+          }
+          const name = rulesTextName(object);
+          const def = this.registry.has(name) ? this.registry.get(name) : undefined;
+          const on = new Set<HandTriggerEvent>();
+          for (const ability of def?.triggered ?? []) {
+            const trigger = ability.trigger as { readonly on?: string; readonly who?: string };
+            if (trigger.on === "draws") on.add("draws");
+            else if (trigger.on === "gains-life") on.add("gains-life");
+            else if (trigger.on === "enters-battlefield" && trigger.who !== "self") on.add("enters");
+          }
+          return on.size > 0 ? [{ name: object.cardName, on }] : [];
+        }),
+    );
+  }
+
+  /** Which ability a waiting trigger is, the same for one ability's
+   * triggers from different sources (two Soul Wardens): copies of one
+   * ability go in any order to the same effect. */
+  private triggerAbilityKey(t: PendingTrigger): string {
+    return t.delayed !== undefined
+      ? `delayed:${t.delayed.source}:${JSON.stringify(t.delayed.effect ?? null)}`
+      : t.reflexive !== undefined
+        ? `reflexive:${t.reflexive.text}`
+        : `${t.cardName}:${t.chapter === true ? "chapter" : "ability"}:${t.abilityIndex}:${grantKey(t.grantedAbility)}`;
   }
 
   /** What the `order-triggers` decision shows of one waiting trigger. */
@@ -43511,6 +43563,7 @@ export class Game {
         cardName: t.delayed.sourceName,
         text: "A delayed triggered ability",
         copies: t.copies ?? 1,
+        ability: this.triggerAbilityKey(t),
       };
     }
     const def = this.registry.has(t.cardName) ? this.registry.get(t.cardName) : undefined;
@@ -43522,7 +43575,13 @@ export class Game {
           ? def?.chapters?.[t.abilityIndex]
           : (this.triggeredOfSource(t.sourceObjectId, t.lastKnownRefs?.source, t.cardName)?.[t.abilityIndex] ??
             def?.triggered[t.abilityIndex]));
-    return { source: t.sourceObjectId, cardName: t.cardName, text: ability?.text ?? "", copies: t.copies ?? 1 };
+    return {
+      source: t.sourceObjectId,
+      cardName: t.cardName,
+      text: ability?.text ?? "",
+      copies: t.copies ?? 1,
+      ability: this.triggerAbilityKey(t),
+    };
   }
 
   /**

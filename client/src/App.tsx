@@ -5631,6 +5631,7 @@ function Table({
     controls = (
       <TriggerOrder
         triggers={triggerOrderAction.triggers}
+        why={triggerOrderAction.why}
         onConfirm={(order) => game.dispatch({ type: 'order-triggers', player: seat, order })}
       />
     )

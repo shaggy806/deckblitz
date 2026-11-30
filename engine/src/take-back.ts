@@ -109,6 +109,8 @@ export function takeBackState(state: GameState, player: PlayerId, turn: number):
   // turn back, with the client still showing it on).
   if (state.ordersOwnTriggers !== undefined) next.ordersOwnTriggers = [...state.ordersOwnTriggers];
   else delete next.ordersOwnTriggers;
+  if (state.ordersTriggersWhenItMatters !== undefined) next.ordersTriggersWhenItMatters = [...state.ordersTriggersWhenItMatters];
+  else delete next.ordersTriggersWhenItMatters;
   next.takeBacks = {
     limit: rule.limit,
     used: { ...rule.used, [player]: (rule.used[player] ?? 0) + 1 },

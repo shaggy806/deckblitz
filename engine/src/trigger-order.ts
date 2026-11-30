@@ -28,6 +28,22 @@
 
 export type OrderResource = "board" | "pt" | "counters" | "hand" | "library" | "graveyard" | "life";
 
+/** A player's "order my own triggers" setting: always asked (`true`), never
+ * (`false`, the default), or only where the engine's own order can't settle
+ * it (`triggerOrderConflict`). */
+export type TriggerOrderSetting = boolean | "when-it-matters";
+
+/** `player`'s setting, as `GameState` keeps it. */
+export const triggerOrderSetting = (
+  state: { readonly ordersOwnTriggers?: readonly string[]; readonly ordersTriggersWhenItMatters?: readonly string[] },
+  player: string,
+): TriggerOrderSetting =>
+  (state.ordersOwnTriggers ?? []).includes(player)
+    ? true
+    : (state.ordersTriggersWhenItMatters ?? []).includes(player)
+      ? "when-it-matters"
+      : false;
+
 export interface TriggerOrderFacts {
   /** What resolving it adds to or improves. */
   readonly gives: ReadonlySet<OrderResource>;
@@ -37,9 +53,19 @@ export interface TriggerOrderFacts {
   readonly wantsLess: ReadonlySet<OrderResource>;
   /** It sacrifices its own source: resolve after its controller's others. */
   readonly last: boolean;
+  /** The filters of its choices of a card from the hand to put onto the
+   * battlefield (Avengers Quinjet's Hero creature card): which card it'll be
+   * is the player's, and can decide which order is better. */
+  readonly putsFromHand: readonly unknown[];
 }
 
-const NONE: TriggerOrderFacts = { gives: new Set(), wantsMore: new Set(), wantsLess: new Set(), last: false };
+const NONE: TriggerOrderFacts = {
+  gives: new Set(),
+  wantsMore: new Set(),
+  wantsLess: new Set(),
+  last: false,
+  putsFromHand: [],
+};
 
 const cache = new WeakMap<object, TriggerOrderFacts>();
 
@@ -52,6 +78,7 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
   const wantsMore = new Set<OrderResource>();
   const wantsLess = new Set<OrderResource>();
   let last = false;
+  const putsFromHand: unknown[] = [];
   const seen = new Set<object>();
   const walk = (node: unknown): void => {
     if (node === null || typeof node !== "object" || seen.has(node)) return;
@@ -116,7 +143,10 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
         wantsMore.add(
           obj.zone === "hand" ? "hand" : obj.zone === "graveyard" || obj.zone === "graveyards" ? "graveyard" : "library",
         );
-        if (obj.destination === "battlefield") gives.add("board");
+        if (obj.destination === "battlefield") {
+          gives.add("board");
+          if (obj.zone === "hand") putsFromHand.push(obj.filter);
+        }
         break;
       case "explore":
       case "discover":
@@ -186,7 +216,7 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
     }
   };
   walk(ability);
-  const facts: TriggerOrderFacts = { gives, wantsMore, wantsLess, last };
+  const facts: TriggerOrderFacts = { gives, wantsMore, wantsLess, last, putsFromHand };
   cache.set(ability, facts);
   return facts;
 }
@@ -240,4 +270,70 @@ export function triggerPlacementOrder(
     out.push(ready);
   }
   return [...early.flatMap((e, i) => (e ? [i] : [])), ...out];
+}
+
+/** What a card in hand has a triggered ability for, among the events another
+ * trigger's `gives` can cause. */
+export type HandTriggerEvent = "draws" | "enters" | "gains-life";
+
+const EVENT_OF: Partial<Record<OrderResource, { readonly event: HandTriggerEvent; readonly noun: string }>> = {
+  hand: { event: "draws", noun: "draw" },
+  board: { event: "enters", noun: "permanent entering" },
+  life: { event: "gains-life", noun: "life gain" },
+};
+
+/** One of a player's waiting triggers, as `triggerOrderConflict` reads it. */
+export interface TriggerOrderItem {
+  /** The card it's from, for the question. */
+  readonly name: string;
+  readonly facts: TriggerOrderFacts;
+  /** Placed first by the engine whatever else waits (`stackFirst`). */
+  readonly first: boolean;
+}
+
+/**
+ * Why the engine's own order can't settle one player's waiting triggers —
+ * the question put to a player who orders their own only when it matters —
+ * or `null` where it can. Two cases:
+ *
+ * - Two triggers each change what the other reads (proliferate beside a
+ *   doubling of counters): which goes first changes the result, and neither
+ *   way is better on the abilities alone.
+ * - One puts a card from the hand onto the battlefield and another adds to
+ *   something a card it could put triggers on (Avengers Quinjet and Kindred
+ *   Discovery's draw, with Iron Man, Armored Avenger in hand: put first, Iron
+ *   Man sees the draw; drawn first, the choice is among more cards). Only the
+ *   hand says, so `handTriggers(i, filter)` names the cards trigger `i` could
+ *   put and the events each has a triggered ability for.
+ */
+export function triggerOrderConflict(
+  items: readonly TriggerOrderItem[],
+  handTriggers: (index: number, filter: unknown) => readonly { readonly name: string; readonly on: ReadonlySet<HandTriggerEvent> }[],
+): string | null {
+  const open = items.map((t, i) => (t.first || t.facts.last ? -1 : i)).filter((i) => i >= 0);
+  for (const i of open) {
+    for (const j of open) {
+      if (i < j && pull(items[i].facts, items[j].facts) > 0 && pull(items[j].facts, items[i].facts) > 0) {
+        return `${items[i].name} and ${items[j].name} each change what the other uses, so the order changes the result.`;
+      }
+    }
+  }
+  for (const i of open) {
+    for (const filter of items[i].facts.putsFromHand) {
+      const cards = handTriggers(i, filter);
+      if (cards.length === 0) continue;
+      for (const j of open) {
+        if (j === i) continue;
+        for (const r of items[j].facts.gives) {
+          const what = EVENT_OF[r];
+          if (what === undefined) continue;
+          const card = cards.find((c) => c.on.has(what.event));
+          if (card === undefined) continue;
+          const more = r === "hand" ? ` Let ${items[j].name} resolve first and you choose from more cards.` : "";
+          return `${card.name} in your hand triggers on a ${what.noun}: put it onto the battlefield with ${items[i].name} first and it sees ${items[j].name}'s.${more}`;
+        }
+      }
+    }
+  }
+  return null;
 }

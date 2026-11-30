@@ -29,7 +29,9 @@ export const orderTriggers = defineDecision({
   // The rules raise this, not a card.
   hasSource: false,
 
-  legal: (_ctx, awaiting): LegalAction[] => [{ kind: "order-triggers", triggers: [...awaiting.triggers] }],
+  legal: (_ctx, awaiting): LegalAction[] => [
+    { kind: "order-triggers", triggers: [...awaiting.triggers], ...(awaiting.why !== undefined ? { why: awaiting.why } : {}) },
+  ],
 
   whyCannot: (ctx, action, player): string | null => {
     const asked = `${player} is not being asked to order their triggers`;

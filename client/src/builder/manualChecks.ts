@@ -14213,4 +14213,37 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     "Griptide: a mutated creature's cards go on top of your library in the order you pick",
     board({ you: { bf: ['Grizzly Bears', 'Forest*4', 'Island*4'], hand: ['Glowstone Recluse', 'Griptide'] } }),
   ),
+  // --- Ordering your triggers only when it matters (2026-11-30) ------------
+  preset(
+    'Avengers Quinjet: "when it matters" asks when a creature in your hand cares about the draw',
+    board({
+      you: {
+        bf: ['Avengers Quinjet', 'Daredevil, Man Without Fear', 'Hill Giant', 'Island*5'],
+        hand: ['Kindred Discovery', 'Iron Man, Armored Avenger'],
+      },
+    }),
+  ),
+  preset(
+    'Pelakka Wurm: a long list of triggers, two Soul Wardens as one row',
+    board({
+      you: {
+        bf: [
+          'Soul Warden*2',
+          'Essence Warden',
+          'Impact Tremors',
+          "Cathars' Crusade",
+          'Guide of Souls',
+          'Purphoros, God of the Forge',
+          'Warstorm Surge',
+          "Garruk's Packleader",
+          'Elemental Bond',
+          "Ajani's Welcome",
+          'Temur Ascendancy',
+          'Terror of the Peaks',
+          'Forest*8',
+        ],
+        hand: ['Pelakka Wurm'],
+      },
+    }),
+  ),
 ]

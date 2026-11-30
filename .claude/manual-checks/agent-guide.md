@@ -85,6 +85,10 @@ order things resolve in or about responding.
   is that many `pass` steps; look at each step's turn line rather than counting.
 - At declare attackers the banner reads `Declare attackers — 0 attacking …`: `card:<creature>`
   picks an attacker, then `click:Attack with` (or `click:No attacks`). Blocks work the same way.
+  With more than one opponent, pick the attackers, then `player:<name>` for who they attack.
+- A setting a test asks for: `click:Settings`, then `select:<label>=<option>` for a dropdown
+  (`select:Order my own triggers=when it matters`) or `click:<label>` for a checkbox, then
+  `click:Settings` again to close it.
 - Clicking a permanent with an ability to activate opens its `menu`: the next step is
   `click:<some words of the item>`. A hand card with more than one way to play it opens one too.
   Mana symbols in an item can't be matched by `click:`: use the item's words, with `#n` where

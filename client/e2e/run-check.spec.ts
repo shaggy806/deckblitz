@@ -492,6 +492,18 @@ async function runStep(page: Page, step: string): Promise<boolean> {
       await box.fill(arg)
       return true
     }
+    case 'select': {
+      // A setting's dropdown, by its label and the option's text:
+      // select:Order my own triggers=when it matters.
+      const [label, option] = arg.split('=')
+      const box = page.locator('label', { hasText: pattern(label) }).locator('select').filter({ visible: true }).first()
+      if ((await box.count()) === 0 || option === undefined) return false
+      const options = await box.locator('option').allTextContents()
+      const wanted = options.find((o) => pattern(option).test(o))
+      if (wanted === undefined) return false
+      await box.selectOption({ label: wanted })
+      return true
+    }
     case 'unfollow': {
       // Stay in this seat while another of yours must act, to see what it sees.
       // The toggle is on the builder's panel, hidden as the run starts.
@@ -503,7 +515,7 @@ async function runStep(page: Page, step: string): Promise<boolean> {
       return true
     }
     default:
-      throw new Error(`unknown step "${step}": cast:, hand:, card:, look:, stack:, click:, player:, x:, type:, hover:, pass, wait, unfollow`)
+      throw new Error(`unknown step "${step}": cast:, hand:, card:, look:, stack:, click:, player:, x:, select:, type:, hover:, pass, wait, unfollow`)
   }
 }
 

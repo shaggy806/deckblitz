@@ -36,6 +36,7 @@ import {
   activePlayerOf,
   isSettled,
   takeBackState,
+  triggerOrderSetting,
   whyCannotTakeBack,
 } from "engine/local";
 import { answeringPlayer, askedPlayer, autoAnswerFor, decidingPlayer, forcedZoneChoice, playersControlledBy, stackCopyKey, standInFor, wouldAffectPlayer } from "engine/local";
@@ -57,6 +58,7 @@ import type {
   PlayerController,
   PlayerId,
   Step,
+  TriggerOrderSetting,
 } from "engine/local";
 import { HostRole } from "./host.js";
 import type {
@@ -1456,7 +1458,8 @@ export class Room {
     if (player === null) throw new Error("claim a seat before acting");
     const steps = (list: unknown): Step[] =>
       Array.isArray(list) ? list.filter((s): s is Step => STOPPABLE_STEPS.has(s as Step)) : [];
-    const orderTriggers = settings?.orderTriggers === true;
+    const orderTriggers: TriggerOrderSetting =
+      settings?.orderTriggers === true ? true : settings?.orderTriggers === "when-it-matters" ? "when-it-matters" : false;
     this.seatFor(player).pass = {
       passToMain: settings?.passToMain === true,
       passThroughCombat: settings?.passThroughCombat === true,
@@ -1468,7 +1471,7 @@ export class Room {
     // The engine asks; a bot standing in for the seat answers with the
     // engine's own order. The one setting here the game itself reads, so the
     // one that is an input: sent only when it changes anything.
-    if ((this.game.state.ordersOwnTriggers ?? []).includes(player) !== orderTriggers) {
+    if (triggerOrderSetting(this.game.state, player) !== orderTriggers) {
       this.act({ kind: "orders-own-triggers", player, on: orderTriggers }, "person");
     }
     this.settle();

@@ -9402,3 +9402,14 @@ Each board's die comes up 4.
 ### Griptide: a mutated creature's cards go on top of your library in the order you pick
 - **Do:** Cast Glowstone Recluse for its mutate cost onto Grizzly Bears. Then cast Griptide on it.
 - **Expect:** You're asked to arrange Glowstone Recluse and Grizzly Bears on top of your library; the first you pick goes on top, so your next draw is that card.
+
+## Ordering your triggers only when it matters (2026-11-30)
+
+### Avengers Quinjet: "when it matters" asks when a creature in your hand cares about the draw
+- **Do:** In Settings, Priority, set "Order my own triggers" to "when it matters". Cast Kindred Discovery naming Hero, crew Avengers Quinjet with Hill Giant, and attack with it and Daredevil, Man Without Fear.
+- **Expect:** "Order your triggers" opens with a line under it: "Iron Man, Armored Avenger in your hand triggers on a draw: put it onto the battlefield with Avengers Quinjet first and it sees Kindred Discovery's. Let Kindred Discovery resolve first and you choose from more cards."
+- **Not a bug:** Kindred Discovery's draw comes from Daredevil attacking (a Hero), not from the Quinjet, a Vehicle.
+
+### Pelakka Wurm: a long list of triggers, two Soul Wardens as one row
+- **Do:** In Settings, Priority, set "Order my own triggers" to "always". Cast Pelakka Wurm, then click ⤒ on Garruk's Packleader and Confirm order.
+- **Expect:** One row reads "Soul Warden ×2"; each row has ⤒ ↑ ↓ ⤓. Garruk's Packleader jumps to the top in one click and its "Draw a card?" is asked first.

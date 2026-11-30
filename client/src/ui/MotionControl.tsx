@@ -130,13 +130,23 @@ export function MotionControl({
             />
             Skip ability stops — pass when a permanent's ability is all I could use
           </label>
-          <label className="motion-row">
-            <input
-              type="checkbox"
-              checked={pass.orderTriggers === true}
-              onChange={(e) => setPassSettings({ orderTriggers: e.target.checked })}
-            />
-            Order my own triggers — asked when different ones trigger together
+          <label
+            className="motion-row"
+            title="When several of your abilities trigger at once, the game puts them in a good order for you. Choose when you'd rather order them yourself."
+          >
+            Order my own triggers:{' '}
+            <select
+              value={pass.orderTriggers === true ? 'always' : pass.orderTriggers === 'when-it-matters' ? 'matters' : 'never'}
+              onChange={(e) =>
+                setPassSettings({
+                  orderTriggers: e.target.value === 'always' ? true : e.target.value === 'matters' ? 'when-it-matters' : false,
+                })
+              }
+            >
+              <option value="never">never — the game orders them</option>
+              <option value="matters">when it matters — when the order is a real choice</option>
+              <option value="always">always — whenever different ones trigger together</option>
+            </select>
           </label>
           <div className="motion-note motion-wrap">
             Pass to main and pass through combat never pass with something on the stack.{' '}

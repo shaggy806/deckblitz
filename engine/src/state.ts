@@ -3087,6 +3087,11 @@ export interface TriggerOrderEntry {
   readonly text: string;
   /** How many identical copies it stands for (`PendingTrigger.copies`). */
   readonly copies: number;
+  /** Which ability it is: two entries with the same `ability` are one
+   * ability's triggers from different sources (two Soul Wardens), whose
+   * order among themselves changes nothing, so the client shows them as one
+   * row. Absent from a game saved before it (2026-11-30). */
+  readonly ability?: string;
 }
 
 export interface ReflexiveTrigger {
@@ -4831,10 +4836,12 @@ export type AwaitingDecision =
        * orders their own (`GameState.ordersOwnTriggers`), and only when two
        * or more of theirs are waiting and they aren't all the same ability;
        * otherwise the engine's own order stands. `triggers` is that order,
-       * the one that would resolve first first. */
+       * the one that would resolve first first. `why`: what made it matter,
+       * for a player asked only then (`ordersTriggersWhenItMatters`). */
       readonly kind: "order-triggers";
       readonly player: PlayerId;
       readonly triggers: readonly TriggerOrderEntry[];
+      readonly why?: string;
     }
   | {
       /**
@@ -7988,6 +7995,10 @@ export interface GameState {
    * engine — a preference set from outside (`Game.setOrdersOwnTriggers`),
    * off for everyone by default. */
   ordersOwnTriggers?: PlayerId[];
+  /** Players asked to order their own simultaneous triggers only when the
+   * engine's own order can't settle it (`trigger-order.ts`'s
+   * `triggerOrderConflict`); never also in `ordersOwnTriggers`. */
+  ordersTriggersWhenItMatters?: PlayerId[];
   /** The take-back house rule, where the game allows it (`take-back.ts`);
    * absent in a game played without. */
   takeBacks?: TakeBacks;

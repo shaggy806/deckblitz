@@ -53,6 +53,7 @@ export * from "./auto-settle.js";
 export * from "./state-wire.js";
 export * from "./state-digest.js";
 export * from "./take-back.js";
+export * from "./trigger-order.js";
 export * from "./stack-copies.js";
 export * from "./stack-preview.js";
 export * from "./target-polarity.js";

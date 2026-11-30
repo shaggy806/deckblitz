@@ -65,7 +65,8 @@ function readStored(): PassSettings {
     return {
       passToMain: parsed.passToMain === true,
       passThroughCombat: parsed.passThroughCombat === true,
-      orderTriggers: parsed.orderTriggers === true,
+      orderTriggers:
+        parsed.orderTriggers === true ? true : parsed.orderTriggers === 'when-it-matters' ? 'when-it-matters' : false,
       // On unless turned off, so a device that saved its settings before
       // this one existed gets it too.
       skipManaOnly: parsed.skipManaOnly !== false,
