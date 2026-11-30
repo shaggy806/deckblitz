@@ -10,6 +10,8 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { ObjectId } from "../primitives.js";
+
 import {
   A,
   B,
@@ -24,6 +26,7 @@ import {
   settle,
   spawn,
   table,
+  toExile,
   toGraveyard,
   toHand,
   tokensNamed,
@@ -123,6 +126,26 @@ describe("Wan Shi Tong, All-Knowing", () => {
     game.debugApplyEffect(A, { kind: "put-on-library", target: 0, position: "top" }, [{ kind: "object", object: bears }]);
     settle(game);
     expect(tokensNamed(game, SPIRIT, A)).toBe(2);
+  });
+
+  it("a face-down exiled card is no object all players can see: no look-back as it leaves (rule 603.10a)", () => {
+    const run = (faceDown: boolean): number => {
+      const { game } = table();
+      const wan = spawn(game, WAN);
+      const card = toExile(game, "Grizzly Bears", B);
+      if (faceDown) game.state.objects[card].exiledFaceDown = { lookers: [] };
+      // One event: Wan Shi Tong dies as the exiled card goes into a library.
+      const g = game as unknown as { withLeaveBatch(fn: () => void): void; moveObject(id: ObjectId, to: string): boolean };
+      g.withLeaveBatch(() => {
+        g.moveObject(wan, "graveyard");
+        g.moveObject(card, "library");
+      });
+      settle(game);
+      return tokensNamed(game, SPIRIT, A);
+    };
+    // A face-up exiled card all could see: Wan Shi Tong looks back.
+    expect(run(false)).toBe(2);
+    expect(run(true)).toBe(0);
   });
 });
 

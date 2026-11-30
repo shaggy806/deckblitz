@@ -2181,6 +2181,9 @@ export type GameEvent =
         readonly object: ObjectId;
         readonly from: ZoneType;
         readonly owner: PlayerId;
+        /** It left exile face down: not an object all players could see
+         * (rule 603.10a), so it starts no look-back. */
+        readonly faceDown?: true;
       }[];
     })
   | (Base & {

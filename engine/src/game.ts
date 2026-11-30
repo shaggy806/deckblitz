@@ -3357,7 +3357,7 @@ export class Game {
   private exileEnterBatch: { object: ObjectId; from: ZoneType; owner: PlayerId; token?: true }[] | null = null;
   /** The same for cards put into libraries from another zone, collected
    * alongside (`cards-put-into-library`). */
-  private libraryEnterBatch: { object: ObjectId; from: ZoneType; owner: PlayerId }[] | null = null;
+  private libraryEnterBatch: { object: ObjectId; from: ZoneType; owner: PlayerId; faceDown?: true }[] | null = null;
   /** The cards a graveyard replacement put on an end of their owner's
    * library in the move under way (`noteLibraryEndArrival`), for their owner
    * to arrange once it's done (rule 401.4). Transient, with
@@ -40870,12 +40870,12 @@ export class Game {
       );
     }
     // "Whenever one or more cards are put into a library" looks back when one
-    // of them was seen by all as it went — anything but a card from a hand
-    // (rule 603.10a): what left the battlefield in that event, into a library
-    // or elsewhere with it, sees it. Wan Shi Tong, All-Knowing tucking itself
-    // makes its Spirits.
+    // of them was seen by all as it went — anything but a card from a hand or
+    // one face down in exile (rule 603.10a): what left the battlefield in
+    // that event, into a library or elsewhere with it, sees it. Wan Shi Tong,
+    // All-Knowing tucking itself makes its Spirits.
     if (event.type === "cards-put-into-library") {
-      if (event.arrivals.every((a) => a.from === "hand")) return EMPTY_ID_SET;
+      if (event.arrivals.every((a) => a.from === "hand" || a.faceDown === true)) return EMPTY_ID_SET;
       const left = [
         ...event.arrivals.filter((a) => a.from === "battlefield").map((a) => a.object),
         ...(this.leaveBatch?.left ?? []),
@@ -80436,6 +80436,9 @@ controlledBy,
     // then putting it back).
     else if (to === "battlefield" && object.zone !== "battlefield") this.detachFrom(id);
     const previousZone = object.zone;
+    // A card face down in exile was no object all players could see (rule
+    // 603.10a): read before the resets below turn it face up.
+    const leftExileFaceDown = previousZone === "exile" && object.exiledFaceDown !== undefined;
     // How it gets onto the battlefield (`EntryRecord`), read before the
     // resets below hand it back to its owner: from where, whether it was
     // cast and by whom, and whose ability put it there.
@@ -81334,7 +81337,7 @@ controlledBy,
     // …or into a library from another zone: a card moved within one (a
     // scry, a shuffle) isn't put into it.
     if (to === "library" && previousZone !== "library" && !object.isToken) {
-      this.noteLibraryArrival(id, previousZone);
+      this.noteLibraryArrival(id, previousZone, leftExileFaceDown);
     }
     // …or into a hand: the `"put-into-hand"` this-way kind's record (a draw
     // clears it again — `drawCardRaw`).
@@ -81379,7 +81382,7 @@ controlledBy,
     }
     const batch: { object: ObjectId; from: ZoneType }[] = [...(held?.seed?.graveyard ?? [])];
     const exiled: { object: ObjectId; from: ZoneType; owner: PlayerId; token?: true }[] = [...(held?.seed?.exile ?? [])];
-    const library: { object: ObjectId; from: ZoneType; owner: PlayerId }[] = [...(held?.seed?.library ?? [])];
+    const library: { object: ObjectId; from: ZoneType; owner: PlayerId; faceDown?: true }[] = [...(held?.seed?.library ?? [])];
     const ends: { object: ObjectId; end: "library-top" | "library-bottom" }[] = [];
     this.graveyardEnterBatch = batch;
     this.exileEnterBatch = exiled;
@@ -81406,8 +81409,8 @@ controlledBy,
 
   /** Card `id` was put into a library from `from` — `noteGraveyardArrival`'s
    * twin, announced with the rest of the move under way, or on its own. */
-  private noteLibraryArrival(id: ObjectId, from: ZoneType): void {
-    const arrival = { object: id, from, owner: this.state.objects[id].owner };
+  private noteLibraryArrival(id: ObjectId, from: ZoneType, faceDown: boolean): void {
+    const arrival = { object: id, from, owner: this.state.objects[id].owner, ...(faceDown ? { faceDown: true as const } : {}) };
     if (this.libraryEnterBatch !== null) this.libraryEnterBatch.push(arrival);
     else this.announceLibraryArrivals([arrival]);
   }
@@ -81415,7 +81418,9 @@ controlledBy,
   /** One `cards-put-into-library` for `arrivals`, if there are any. A
    * commander its owner may yet send to the command zone instead (rule
    * 903.9b) isn't among them: its move is noted once it's made. */
-  private announceLibraryArrivals(arrivals: readonly { object: ObjectId; from: ZoneType; owner: PlayerId }[]): void {
+  private announceLibraryArrivals(
+    arrivals: readonly { object: ObjectId; from: ZoneType; owner: PlayerId; faceDown?: true }[],
+  ): void {
     if (arrivals.length > 0) this.emit({ type: "cards-put-into-library", arrivals: [...arrivals] });
   }
 

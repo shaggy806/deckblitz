@@ -3123,7 +3123,12 @@ export interface HeldArrivals {
     readonly owner: PlayerId;
     readonly token?: true;
   }[];
-  readonly library?: readonly { readonly object: ObjectId; readonly from: ZoneType; readonly owner: PlayerId }[];
+  readonly library?: readonly {
+    readonly object: ObjectId;
+    readonly from: ZoneType;
+    readonly owner: PlayerId;
+    readonly faceDown?: true;
+  }[];
 }
 
 /** One permanent waiting on the battlefield for its controller's answer to an
