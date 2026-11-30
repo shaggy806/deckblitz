@@ -26136,14 +26136,18 @@ export class Game {
 
   /** Whether `def` is a spell that `spliceCard`'s splice can go onto
    * (rule 702.47a): an Arcane spell, or an instant or sorcery spell. A
-   * custom `resolve` has no place to add the text; a divided spell's split
-   * would run into the spliced card's targets. A modal spell takes only a
+   * custom `resolve` has no place to add the text (no instant or sorcery has
+   * one); a divided spell takes only a spliced card with no targets, whose
+   * split would otherwise run into them. A modal spell takes only a
    * spliced card with no targets, since an offer's targets follow its modes
    * alone, and not the kinds of modes that are one instruction or an
    * opponent's (their `about-player` frame). */
   private spliceFits(spell: CardDefinition, spliceCard: CardDefinition): boolean {
     if (spliceCard.splice === null) return false;
-    if (spell.resolve !== null || spell.divided !== null) return false;
+    if (spell.resolve !== null) return false;
+    // A divided spell takes a spliced card with no targets (Splicer's Skill
+    // onto Forked Bolt): its division stays its own targets'.
+    if (spell.divided !== null && (spliceCard.targets.length > 0 || spell.fuse || spell.castModal !== null)) return false;
     const modal = spell.castModal;
     if (modal !== null && (spliceCard.targets.length > 0 || modal.simultaneous === true || modal.chosenBy === "opponent")) return false;
     if (spell.effect === null && modal === null && !spell.fuse) return false;
@@ -37271,12 +37275,17 @@ export class Game {
               0,
               zoneSlice,
               object.lastKnownRefs,
-              illegal.length > 0
-                ? {
-                    illegalTargets: illegal,
-                    ...(legality.held !== undefined ? { illegalHeld: legality.held.slice(offset - count, offset) } : {}),
-                  }
-                : {},
+              {
+                ...(illegal.length > 0
+                  ? {
+                      illegalTargets: illegal,
+                      ...(legality.held !== undefined ? { illegalHeld: legality.held.slice(offset - count, offset) } : {}),
+                    }
+                  : {}),
+                // A divided spell's own part, a targetless card spliced on
+                // (`spliceFits`): the division is its targets', from slot 0.
+                ...(spliced !== null && k === 0 && object.division !== undefined ? { division: object.division } : {}),
+              },
             ),
           });
         }

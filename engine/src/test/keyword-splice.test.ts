@@ -44,6 +44,21 @@ describe("splice onto more kinds of spell (rule 702.47)", () => {
     expect(zone(game, dream)).toBe("hand");
   });
 
+  it("Splicer's Skill onto a divided spell: the damage as divided, then the Golem", () => {
+    const { game } = table();
+    lands(game, "Mountain", 3);
+    lands(game, "Plains", 4);
+    const bears = enter(game, "Grizzly Bears", B);
+    const skill = toHand(game, "Splicer's Skill");
+    const bolt = toHand(game, "Arc Lightning");
+    expect(castOffers(game, bolt).some((o) => o.kind === "cast-spell" && o.splice !== undefined)).toBe(true);
+    cast(game, bolt, { targets: [ref(bears), ref(B)], division: [1, 2], splice: [skill] });
+    expect(life(game, B)).toBe(18);
+    expect(game.state.objects[bears].damageMarked).toBe(1);
+    expect(tokensNamed(game, "Phyrexian Golem Token", A)).toBe(1);
+    expect(zone(game, skill)).toBe("hand");
+  });
+
   it("a spliced card with targets isn't offered on a modal spell", () => {
     const { game } = table({ registry: spliceRegistry });
     lands(game, "Mountain", 3);
