@@ -2978,6 +2978,12 @@ export class Game {
    * whose moves `completeOptionalGraveyardMoves` is making right now — moves
    * `moveObject` mustn't defer again. Not game state: one synchronous call. */
   private readonly completingOptionalMoves = new Set<ObjectId>();
+  /** The objects whose controller chose an exile replacement ahead of their
+   * own "instead" (rule 616.1 — `PendingOptionalGraveyardMove.ordered`, or a
+   * spell's `exile-spell-as-it-resolves` answer), for the one graveyard move
+   * `moveObject` is making of them now: their "instead" no longer applies
+   * (616.1f). Not game state: one synchronous call. */
+  private readonly exileFirstMoves = new Set<ObjectId>();
   /** What the caller of the `moveObject` under way announces once the move is
    * made (a destroy's `permanent-destroyed`), for a move an optional
    * replacement defers to announce when it's made (`PendingOptionalGraveyardMove
@@ -37989,11 +37995,19 @@ export class Game {
    */
   private askBottomAfterOrder(id: ObjectId): boolean {
     const object = this.state.objects[id];
-    if (object?.zone !== "stack" || object.bottomIfWouldGoToGraveyard !== true) return false;
+    if (object?.zone !== "stack") return false;
+    // The same choice for a mandatory "instead" of the spell's own (Nexus of
+    // Fate's shuffle) or another permanent's on it (Wheel of Sun and Moon's
+    // library bottom): `finishExiledAsItResolves` tells them apart by the
+    // spell having no `bottomIfWouldGoToGraveyard`. Flashback's exile takes it
+    // from the library too, so it's exiled either way: nothing to ask.
+    const quintorius = object.bottomIfWouldGoToGraveyard === true;
+    const instead = quintorius || object.castVia === "flashback" ? undefined : this.spellGraveyardInstead(object);
+    if (!quintorius && instead === undefined) return false;
     if (!this.exileReplacesSpellGraveyardMove(object)) return false;
     this.beginModesChoice(id, object.controller, 0, 1, 1, [
       {
-        text: "Put it on the bottom of its owner's library",
+        text: instead ?? "Put it on the bottom of its owner's library",
         effect: { kind: "exile-spell-as-it-resolves", applyFirst: { spell: id, feather: true, bottom: true } },
       },
       {
@@ -38004,9 +38018,38 @@ export class Game {
     return true;
   }
 
+  /** What a mandatory "instead" would do with the spell `object` put into a
+   * graveyard from the stack, in a choice's words, or `undefined` for none. */
+  private spellGraveyardInstead(object: GameObject): string | undefined {
+    if (this.shufflesItselfInstead(object)) return "Shuffle it into its owner's library";
+    switch (this.destinationInstead(object)?.instead) {
+      case "library-top":
+        return "Put it on top of its owner's library";
+      case "library-bottom":
+        return "Put it on the bottom of its owner's library";
+      case "hand":
+        return "Put it into its owner's hand";
+      default:
+        return undefined;
+    }
+  }
+
   private finishExiledAsItResolves(id: ObjectId, feather: boolean, intoHand = false, bottom = false): void {
     const object = this.state.objects[id];
     if (object === undefined || object.zone !== "stack") return;
+    // A mandatory "instead" beside the exile (`askBottomAfterOrder`): into
+    // the graveyard either way, where the "instead" applies (`feather`), or
+    // the exile first and the "instead" no longer (rule 616.1f).
+    if (bottom && object.bottomIfWouldGoToGraveyard !== true) {
+      if (!feather) this.exileFirstMoves.add(id);
+      try {
+        this.moveObject(id, "graveyard");
+      } finally {
+        this.exileFirstMoves.delete(id);
+      }
+      object.targets = null;
+      return;
+    }
     // The same choice over a `bottomAfter` cast's library bottom and an exile
     // (`askBottomAfterOrder`): `feather` is "the library first". Either way
     // the other no longer applies once the card isn't going to a graveyard
@@ -78889,6 +78932,30 @@ controlledBy,
     return this.ownDestinationInstead(object) === instead;
   }
 
+  /**
+   * Where the permanent `object`, about to be put into a graveyard, goes by a
+   * mandatory "instead" — its own (Gravebane Zombie's library top, Blightsteel
+   * Colossus's shuffle) or another permanent's on it (Wheel of Sun and Moon,
+   * Necromancer's Magemark) — when an exile replacement (Rest in Peace,
+   * Leyline of the Void, a finality counter, Lava Coil's) would replace the
+   * same move: neither is a self-replacement effect (614.15), so its
+   * controller picks which applies first (rules 616.1, 616.1e). `undefined`
+   * where there's nothing to ask: no such pair, or a "leave the battlefield,
+   * exile it instead of anywhere else" (Whip of Erebos) exiling it either way.
+   */
+  private insteadBesideExile(object: GameObject): PendingOptionalGraveyardMove["instead"] | undefined {
+    const instead = this.shufflesItselfInstead(object) ? "library-shuffle" : this.destinationInstead(object)?.instead;
+    if (instead === undefined) return undefined;
+    if (object.exileIfItWouldLeave === true || hasExileIfLeavesAbility(this.state, this.registry, object)) return undefined;
+    const exiled =
+      object.exileIfWouldGoToGraveyard === true ||
+      (object.counters["finality"] ?? 0) > 0 ||
+      (object.exileIfDiesTurn === this.state.turn.number &&
+        effectiveTypes(this.state, this.registry, object).some((t) => t === "creature" || t === "planeswalker")) ||
+      this.graveyardIsReplacedWithExile(object.id, true);
+    return exiled ? instead : undefined;
+  }
+
   /** Whether `id` waits on the battlefield for an optional graveyard
    * replacement's answer (`GameState.pendingOptionalGraveyardMoves`). */
   private optionalMoveWaiting(id: ObjectId): boolean {
@@ -78910,6 +78977,7 @@ controlledBy,
     id: ObjectId,
     instead: PendingOptionalGraveyardMove["instead"],
     source: ObjectId,
+    ordered = false,
   ): void {
     const state = this.state;
     const batch = this.leaveBatch;
@@ -78937,6 +79005,7 @@ controlledBy,
         instead,
         source: source === id ? one : source,
         group,
+        ...(ordered ? { ordered: true as const } : {}),
         ...(announce.length > 0
           ? { announce: announce.map((event) => ({ ...event, object: one }) as GameEventInput) }
           : {}),
@@ -78990,7 +79059,9 @@ controlledBy,
       };
       if (unanswered.length > 0) {
         const first = unanswered.reduce((a, b) => (rank(b.player) < rank(a.player) ? b : a));
-        const asked = unanswered.filter((move) => move.player === first.player && move.instead === first.instead);
+        const asked = unanswered.filter(
+          (move) => move.player === first.player && move.instead === first.instead && move.ordered === first.ordered,
+        );
         this.askOptionalGraveyardMoves(first.player, asked, group, false);
         return;
       }
@@ -79000,6 +79071,7 @@ controlledBy,
       const toLibrary = members.filter(
         (move) =>
           move.taken === true &&
+          move.ordered !== true &&
           move.arranged === undefined &&
           (move.instead === "library-top" || move.instead === "library-bottom"),
       );
@@ -79040,12 +79112,25 @@ controlledBy,
           ? "on the bottom of"
           : null;
     const place = (whose: string): string =>
-      where !== null ? `${where} ${whose} library` : instead === "hand" ? `into ${whose} hand` : "into exile";
-    const prompt = arrange
-      ? `These go ${where ?? "into"} your library: put them in the order you pick — the first you pick goes ${instead === "library-bottom" ? "nearest the top" : "on top"}.`
-      : one !== null
-        ? `Instead of into a graveyard, you may put ${one} ${place("its owner's")}.`
-        : `Instead of into a graveyard, you may put any of these ${place("their owner's")}${where !== null ? ` — the first you pick goes ${instead === "library-bottom" ? "nearest the top" : "on top"}` : ""}.`;
+      where !== null
+        ? `${where} ${whose} library`
+        : instead === "hand"
+          ? `into ${whose} hand`
+          : instead === "library-shuffle"
+            ? `into ${whose} library, shuffled`
+            : "into exile";
+    // Rule 616.1: a mandatory "instead" beside an exile replacement — the
+    // ones picked have theirs applied first, the rest are exiled.
+    const ordered = moves[0].ordered === true;
+    const prompt = ordered
+      ? one !== null
+        ? `${one} would be exiled instead of put into a graveyard, and would also be put ${place("its owner's")} instead. Pick it to apply that first, or leave it to be exiled.`
+        : `These would be exiled instead of put into a graveyard, and would also be put ${place("their owner's")} instead. Pick the ones to apply that to first; the rest are exiled.`
+      : arrange
+        ? `These go ${where ?? "into"} your library: put them in the order you pick — the first you pick goes ${instead === "library-bottom" ? "nearest the top" : "on top"}.`
+        : one !== null
+          ? `Instead of into a graveyard, you may put ${one} ${place("its owner's")}.`
+          : `Instead of into a graveyard, you may put any of these ${place("their owner's")}${where !== null ? ` — the first you pick goes ${instead === "library-bottom" ? "nearest the top" : "on top"}` : ""}.`;
     const source = this.state.objects[moves[0].source];
     if (source !== undefined) this.state.decisionSource = { object: source.id, cardName: printedCardName(source) };
     this.state.awaiting = {
@@ -79055,11 +79140,17 @@ controlledBy,
       eligible: ids,
       min: arrange ? ids.length : 0,
       max: ids.length,
-      destination: instead,
+      // An ordered question's picks aren't put in an order (each "instead"
+      // places its own card, as it would unasked).
+      destination: instead === "library-shuffle" || ordered ? "stay" : instead,
       leftover: "stay",
       prompt,
       ...(arrange ? { order: true as const } : {}),
-      graveyardInstead: { group, ...(arrange ? { arrange: true as const } : {}) },
+      graveyardInstead: {
+        group,
+        ...(arrange ? { arrange: true as const } : {}),
+        ...(ordered ? { ordered: true as const } : {}),
+      },
     };
   }
 
@@ -79132,19 +79223,26 @@ controlledBy,
         for (const move of ordered) {
           const object = state.objects[move.object];
           if (object === undefined || object.zone !== "battlefield" || (object.zoneChangeCount ?? 0) !== move.stint) continue;
+          // An ordered move goes on to the graveyard either way (rule
+          // 616.1): taken, its "instead" applies there as it would unasked;
+          // declined, the exile is applied first and the "instead" no longer
+          // does (616.1f — `exileFirstMoves`).
           const to: ZoneType =
-            move.taken !== true
+            move.taken !== true || move.ordered === true
               ? "graveyard"
-              : move.instead === "library-top" || move.instead === "library-bottom"
+              : move.instead === "library-top" || move.instead === "library-bottom" || move.instead === "library-shuffle"
                 ? "library"
                 : move.instead;
           const placement = move.instead === "library-top" ? "top" : "bottom";
+          const exileFirst = move.ordered === true && move.taken !== true;
           this.completingOptionalMoves.add(move.object);
+          if (exileFirst) this.exileFirstMoves.add(move.object);
           let moved: boolean;
           try {
             moved = this.moveObject(move.object, to, to === "library" ? { libraryPlacement: placement } : {});
           } finally {
             this.completingOptionalMoves.delete(move.object);
+            this.exileFirstMoves.delete(move.object);
           }
           if (!moved) continue;
           if (to === "library") this.placeInLibrary(move.object, placement);
@@ -80092,14 +80190,25 @@ controlledBy,
         this.deferOptionalGraveyardMove(id, optional.instead, optional.source);
         return false;
       }
+      // A mandatory "instead" beside an exile of the same move: its
+      // controller picks which applies first (rule 616.1), asked the same way.
+      const ordered = optional === undefined ? this.insteadBesideExile(object) : undefined;
+      if (ordered !== undefined) {
+        this.deferOptionalGraveyardMove(id, ordered, id, true);
+        return false;
+      }
     }
     // "If this would be put into a graveyard from anywhere, reveal it and
     // shuffle it into its owner's library instead" (Blightsteel Colossus):
     // the card's own replacement, ahead of Rest in Peace's exile — the order
-    // its owner would pick (rule 616.1). Its owner reveals it where it was
+    // its owner would pick (rule 616.1), asked of a permanent's controller
+    // (`insteadBesideExile`) and of a resolving spell's
+    // (`askBottomAfterOrder`), and not applied once they've put the exile
+    // first (`exileFirstMoves`). Its owner reveals it where it was
     // hidden or about to be (a hand, a library); a commander is still
     // offered the command zone on its way into the library (903.9b).
-    if (to === "graveyard" && this.shufflesItselfInstead(object)) {
+    const exileFirst = this.exileFirstMoves.has(id);
+    if (to === "graveyard" && !exileFirst && this.shufflesItselfInstead(object)) {
       const owner = object.owner;
       const from = object.zone;
       if (from === "hand" || from === "library" || from === "battlefield") {
@@ -80111,7 +80220,7 @@ controlledBy,
     }
     // "If this creature would die, put it on top of its owner's library
     // instead" (Gravebane Zombie): the same, its owner's pick over an exile.
-    const instead = to === "graveyard" ? this.destinationInstead(object) : undefined;
+    const instead = to === "graveyard" && !exileFirst ? this.destinationInstead(object) : undefined;
     const owed = instead?.instead;
     if (owed === "library-top" || owed === "library-bottom") {
       const place = owed === "library-top" ? "top" : "bottom";

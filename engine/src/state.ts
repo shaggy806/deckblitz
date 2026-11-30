@@ -3141,8 +3141,16 @@ export interface PendingOptionalGraveyardMove {
   readonly stint: number;
   /** Who answers: its controller as it would move ("you", rule 109.5). */
   readonly player: PlayerId;
-  /** Where it goes if they take the replacement. */
-  readonly instead: "exile" | "library-top" | "library-bottom" | "hand";
+  /** Where it goes if they take the replacement: `library-shuffle` only for
+   * an `ordered` one (Blightsteel Colossus). */
+  readonly instead: "exile" | "library-top" | "library-bottom" | "hand" | "library-shuffle";
+  /** Not an optional replacement but a mandatory "instead" — its own
+   * (Gravebane Zombie, Blightsteel Colossus) or another permanent's on it
+   * (Wheel of Sun and Moon) — beside an exile replacement of the same move
+   * (Rest in Peace): its controller picks which applies first (rules 616.1,
+   * 616.1e). Taken, the "instead" applies and the exile no longer does
+   * (616.1f); declined, the exile does. */
+  readonly ordered?: true;
   /** The permanent the ability comes from — the one granting it (Pulmonic
    * Sliver), or the permanent itself — named as the question's source. */
   readonly source: ObjectId;
@@ -4338,8 +4346,12 @@ export type AwaitingDecision =
        * ones go to `destination` instead, the first picked nearest the top
        * (rule 401.4), the rest where they were going. With `arrange`, `player`
        * is the owner of all of them, ordering where they go (401.4): every
-       * one is picked. Nothing moves until the whole group is answered. */
-      readonly graveyardInstead?: { readonly group: number; readonly arrange?: true };
+       * one is picked. Nothing moves until the whole group is answered.
+       * With `ordered`, the replacement isn't optional: an exile replacement
+       * would apply to the same move (rule 616.1), and the chosen ones have
+       * their "instead" applied first, the rest the exile
+       * (`PendingOptionalGraveyardMove.ordered`). */
+      readonly graveyardInstead?: { readonly group: number; readonly arrange?: true; readonly ordered?: true };
       /** The cards picked are at stake — see the offer's `givesUp`. */
       readonly givesUp?: true;
       /** Set for a `choose-among-targets` choice (Barrin's Spite, Wake to

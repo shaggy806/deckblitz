@@ -5701,6 +5701,9 @@ export class HeuristicBotController extends AutomaticController {
       if (awaiting.graveyardInstead.arrange === true) {
         return this.mostUsefulTo(view.state, this.playerId, eligible, eligible.length);
       }
+      // A mandatory "instead" or an exile first (rule 616.1): a card in a
+      // library or a hand is worth more than one exiled, whoever owns it.
+      if (awaiting.graveyardInstead.ordered === true) return [...eligible];
       if (awaiting.destination !== "library-top" && awaiting.destination !== "hand") return [];
       const ours = eligible.filter((id) => {
         const object = view.state.objects[id];
