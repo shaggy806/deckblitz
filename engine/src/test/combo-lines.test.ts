@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { deckCombos, findComboLine, readyCombos } from "../bot/combo-lines.js";
+import { COMBO_SEARCH_LIMITS, deckCombos, findComboLine, readyCombos } from "../bot/combo-lines.js";
 import type { ComboTable } from "../bot/combo-lines.js";
 import { EvalBotController } from "../bot/eval-bot.js";
 import { SPELLBOOK_COMBOS } from "../bot/combos.generated.js";
@@ -118,6 +118,33 @@ describe("combo lines", () => {
     };
     expect(outcome(true)).toBe(true);
     expect(outcome(false)).toBe(false);
+  });
+
+  it("stops the search when its time on a clocked decision is spent, and never off the clock", () => {
+    // 600 nodes on a wide board ran 2.7-13.5 s of a 1 s decision (bot:lag,
+    // 2026-11-29). A clock that moves 4 s a read is past the search's three
+    // budgets at its first move; one that stands still never is.
+    const board = () => {
+      const game = table();
+      for (let i = 0; i < 6; i += 1) on(game, "Mountain");
+      on(game, "Raging Goblin");
+      on(game, "Dualcaster Mage", "hand");
+      on(game, "Twinflame", "hand");
+      return game;
+    };
+    const game = board();
+    const combos = readyCombos(game.state, A);
+    expect(findComboLine(game.state, registry, A, combos, { ...COMBO_SEARCH_LIMITS, expired: () => true })).toBeNull();
+    expect(findComboLine(game.state, registry, A, combos, { ...COMBO_SEARCH_LIMITS, expired: () => false })).not.toBeNull();
+    const via = (now: () => number) => {
+      const g = board();
+      const bot = new EvalBotController(A, registry, { timeBudgetMs: 1000, now });
+      bot.act(g.controllerView(A));
+      return bot.lastDecision?.via;
+    };
+    let t = 0;
+    expect(via(() => (t += 4000))).not.toBe("combo line");
+    expect(via(() => 0)).toBe("combo line");
   });
 
   // Kiki-Jiki and Pestermite: a decisive combo none of the bots' decks hold,

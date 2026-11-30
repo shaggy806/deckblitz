@@ -521,6 +521,16 @@ const goesByName = (cardName: string, name: string): boolean => cardName === nam
  * `nodes`), after the search for a win found none. */
 const COMBO_VALUE_NODES = 300;
 
+/** How many of a clocked decision's budgets (`timeBudgetMs`, counted from
+ * the ask) the combo searches may spend, the win's and the value's together,
+ * once a turn for each set of ready combos: past one, the window's own search
+ * plays its baselines. More than one budget because a win can need it —
+ * Heliod and Walking Ballista on a board of 64 permanents took 150 nodes,
+ * 5.6 s — and not more because a search that finds nothing ran to 13.5 s
+ * (bot:lag, 2026-11-29; the user chose 3 s). Off the clock only the nodes
+ * count. */
+const COMBO_CLOCK_BUDGETS = 3;
+
 /** What a move plays, for `comboDraws`: the card cast or the ability. */
 const drawKey = (action: Action): string =>
   action.type === "cast-spell"
@@ -1971,7 +1981,8 @@ export class EvalBotController extends HeuristicBotController {
   /** `act`'s answer, on the view the seat may plan on. */
   private answer(view: ControllerView): Action {
     // A combo line goes first, and off the decision's clock: its search is
-    // bounded by its own count of moves, and charged to the clock it left
+    // bounded by its own count of moves and, on the clock, its own time
+    // (`COMBO_CLOCK_BUDGETS`), and charged to the decision's it left
     // the window's own search no time when it found nothing (and aborted
     // its own simulations).
     const fromCombo = this.comboStep(view) ?? this.comboTutor(view) ?? this.answerAssembled(view);
@@ -2121,12 +2132,18 @@ export class EvalBotController extends HeuristicBotController {
     // (infinite Goblins without haste), on a smaller budget of its own:
     // scored in one pass, those loops' repeats spent the budget before the
     // search reached a combo that wins.
-    const won = searchCombos(state, this.cards, me, ready);
+    // On the clock, both searches stop at `COMBO_CLOCK_BUDGETS` of it (bot:lag,
+    // 2026-11-29: 600 nodes on a wide board ran 2.7-13.5 s of a 1 s decision).
+    const until =
+      this.timeBudgetMs === Infinity ? Infinity : (this.askedAt ?? this.now()) + this.timeBudgetMs * COMBO_CLOCK_BUDGETS;
+    const clock = until === Infinity ? {} : { expired: () => this.now() >= until };
+    const won = searchCombos(state, this.cards, me, ready, { ...COMBO_SEARCH_LIMITS, ...clock });
     const searched =
       won.line !== null || won.cycles === 0
         ? won
         : searchCombos(state, this.cards, me, ready, {
             ...COMBO_SEARCH_LIMITS,
+            ...clock,
             nodes: COMBO_VALUE_NODES,
             value: (end) => evaluateState(end, this.cards, me, this.weights),
             margin: COMBO_VALUE_MARGIN,

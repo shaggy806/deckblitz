@@ -369,6 +369,14 @@ export interface ComboSearchLimits {
   readonly depth: number;
   /** Most times a cycle is repeated. */
   readonly repeats: number;
+  /**
+   * Whether the search's time is up, read before each move as `nodes` is:
+   * the bot's clock, when it plays on one (`timeBudgetMs`). A node on a board
+   * of 40-60 permanents costs a rollout's state-based checks, and 600 of them
+   * took 2.7-13.5 s of a 1 s decision (bot:lag, 2026-11-29). Absent, the
+   * nodes alone stop it, so a count-budget game replays.
+   */
+  readonly expired?: () => boolean;
   /** Each move simulated, with the line before it: for a probe. */
   readonly trace?: (line: readonly string[], move: string, outcome: string) => void;
   /**
@@ -452,7 +460,7 @@ export function searchCombos(
   limits: ComboSearchLimits = COMBO_SEARCH_LIMITS,
 ): ComboSearch {
   const drawing: Action[] = [];
-  const spend: Spend = { left: limits.nodes };
+  const spend: Spend = { left: limits.nodes, ...(limits.expired !== undefined ? { expired: limits.expired } : {}) };
   let bestValue: {
     combo: SpellbookCombo;
     steps: readonly ComboStep[];
@@ -463,17 +471,17 @@ export function searchCombos(
   let cycles = 0;
   const outAtStart = state.turnOrder.filter((p) => state.players[p]?.hasLost === true).length;
   for (const combo of combos) {
-    if (spend.left <= 0) break;
+    if (exhausted(spend)) break;
     const pieces = new Set(combo.cards.flatMap((c) => [c.name, ...c.name.split(" // ")]));
     const root = Game.fromSnapshot(state, { registry });
     const first: Node = { game: root, steps: [], marks: [mark(root.state, me, pieces, 0)] };
     const stack: Node[] = [first];
-    while (stack.length > 0 && spend.left > 0) {
+    while (stack.length > 0 && !exhausted(spend)) {
       const node = stack.pop()!;
       if (node.steps.length >= limits.depth) continue;
       const children: Node[] = [];
       for (const move of movesOf(node.game, registry, me, pieces)) {
-        if (spend.left <= 0) break;
+        if (exhausted(spend)) break;
         spend.left -= 1;
         const next = played(node.game, registry, me, move);
         limits.trace?.(
@@ -542,10 +550,15 @@ function wins(end: GameState | null, me: PlayerId, outAtStart: number): boolean 
   return out > outAtStart && end.players[me]?.hasLost !== true;
 }
 
-/** What a repeat may spend: simulated moves, counted down. */
+/** What a repeat may spend: simulated moves, counted down, and the clock
+ * when there is one (`ComboSearchLimits.expired`). */
 interface Spend {
   left: number;
+  readonly expired?: () => boolean;
 }
+
+/** Whether `spend` is used up: its moves, or its time. */
+const exhausted = (spend: Spend): boolean => spend.left <= 0 || spend.expired?.() === true;
 
 /** A simulated move's cost in `Spend`, and a win check's: the rest of the
  * turn played out, combat and all. */
@@ -601,13 +614,13 @@ function repeatedToWin(
         }
       }
       trace?.([], "CHECK", `${repeats}: ${down === null ? "no wind-down" : "not won"}, ${spend.left} left, gains ${gainsOf(current.state, me).join(",")}`);
-      if (current.state.result.over || spend.left <= 0 || capped) return none();
+      if (current.state.result.over || exhausted(spend) || capped) return none();
     }
     let sim = current;
     const taken: ComboStep[] = [];
     const now: Action[] = [];
     for (const [i, step] of cycle.entries()) {
-      if (spend.left <= 0) return none();
+      if (exhausted(spend)) return none();
       spend.left -= 1;
       const move = matching(sim, registry, me, pieces, step.what, before[i]);
       if (move === null) trace?.([], "CHECK", `no match for ${step.what}`);
@@ -673,7 +686,7 @@ function woundDown(
       move = { type: "pass-priority", player: me };
     }
     if (move === null) windTrace?.(`wind-down: no move (awaiting ${state.awaiting?.kind ?? "-"} for ${state.awaiting?.player ?? "-"}, holder ${state.priority.holder}, stack ${state.zones.shared.stack.length})`);
-    if (move === null || spend.left <= 0) return null;
+    if (move === null || exhausted(spend)) return null;
     spend.left -= 1;
     const next = played(sim, registry, me, move);
     if (next === null) windTrace?.(`wind-down refused ${describe(state, move, me)} (awaiting ${state.awaiting?.kind ?? "-"}, holder ${state.priority.holder})`);

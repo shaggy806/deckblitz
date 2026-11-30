@@ -2,6 +2,7 @@
   {
     "date": "2026-11-29",
     "notes": [
+      "Bots holding the pieces of a combo no longer stop to think for up to fifteen seconds at the start of their turn on a crowded board: they look for the combo for a few seconds at most, then play on.",
       "Clicking a card in your hand that can also be cycled, or has another ability that works from your hand, now opens a menu of its ways to play, the cast beside the cycling, rather than casting it at once.",
       "A deep stack can now be shown as a list: the list button beside the stack lays every item out in order, so the ones at the bottom can be read and picked.",
       "At the end of a blitz, \"Blitz again\" now deals your deck against three new bots, and \"Rematch\" plays the same three again.",
