@@ -4,6 +4,41 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-11-30 — Kurbis, Harvest Celebrant activated 17 times to shield Vigor for nothing
+
+Status: **open**. Kept game Y9RMC (`games/2026-11-30/Y9RMC-1-36740280.json.gz`, turn 30, input 1430):
+in Prossh's precombat main, with only Lotus Cobra's landfall trigger on the stack, Alice's seat (a
+bot) removed all 17 +1/+1 counters from Kurbis, Harvest Celebrant, one activation at a time, each
+preventing all damage that would be dealt to Vigor this turn. Nothing was threatening Vigor, and one
+shield covers the whole turn anyway: 16 activations did nothing but shrink Kurbis from 18/18 to 1/1.
+Passing is right. Capture `captures/2026-11-30-Y9RMC-i1430-alice.json` (training; today's bot still
+activates). `.scratch/probe/y9rmc/rep.mjs` scores the batch, one activation and passing.
+
+**Why.** The first activation was a search's choice of a **batch** (`eval-bot.ts`, the batch
+candidates scored by `simulateRepeated`): the ability activated as many times as it can be (17),
+then the rest of the turn played out by the rollout, scored by `evaluateState`. Batch replay put the
+other 16 on the stack without searching again. The batch scored +20.40, one activation -8.14, and
+passing -7.64. The difference is the rollout, not the shields:
+
+- In the batch's rollout, a 1/1 Kurbis left Alice looking weak, and Prossh's rollout seat (v1)
+  attacked her with Multani, Yavimaya's Avatar (18/18). Vigor, shielded, blocked it, and Vigor's own
+  ability put the prevented damage on Alice's other creatures as +1/+1 counters (Sovereign Okinec
+  Ahau 11/12, Luminous Broodmoth 15/16, Thraben Watcher 8/8).
+- In the pass and single-activation rollouts, an 18/18 Kurbis kept that attack away. Prossh hit
+  Ojutai to 2 instead and kept Multani (Prossh's side 138.8, against 106.4 in the batch's).
+
+So the batch won on a rollout opponent walking into a block. Its own cost, `BATCH_STEP_COST`
+(0.1 a step past the first, 1.6 here), was nothing beside that 28-point swing.
+
+**Fix.** Make each activation past the first earn its place: a batch is taken only when it beats
+the same ability activated once, in rollouts that start alike. The cheapest exact form: stop
+extending an unspread batch once another activation changes nothing but its cost (Kurbis's second
+shield on Vigor this turn is the same shield). In general: score the batch's extra activations
+against the single one with a step cost scaled to what they spend, here a counter of Kurbis's power
+each, not a flat tenth of a card. The rollout's taste for baiting attacks is a separate, older issue
+(the opponents' seats are v1). Might break: the batch scenarios in the gate (Scavenging Ooze,
+firebreathing, the pumps), which need each step to be worth something; the gate will say.
+
 ## 2026-11-30 — Paradise Druid chumps Mirri, a first striker, instead of killing Tana
 
 Status: **fixed** (2026-11-30: blocks are scored through every combat the turn already owes, `simulateCombat`'s `throughLaterCombats`; today's bot declares no block, keeping Druid back for Aurelia's combat, where Tana attacking into it would die: -117.2, against -155.1 for blocking Tana and -160.0 for Mirri; the capture takes either, and is resolved). Kept game 3HGAB (`games/2026-11-30/3HGAB-1-1565337695.json.gz`, round 6, turn 23,
