@@ -31,6 +31,7 @@ import type {
   PileFateWord,
   ResolvedEnterAttacking,
   ResolvedSearchInstead,
+  RevealedCardsGo,
   ZoneChoiceSplitCase,
   ZoneSecondPick,
   GraveyardKeyword,
@@ -6407,6 +6408,15 @@ export type SearchSplit = ResolvedSearchInstead & {
  * entering once that's answered. An effect putting something onto the
  * battlefield needs none of this — it parks itself, and runs again.
  */
+/** Revealed cards a held `reveal-until-count` puts away after its finds have
+ * entered (`heldChoices.restPlacements`): each player's, where they go. */
+export type HeldRestPlacements = readonly {
+  readonly owner: PlayerId;
+  readonly cards: readonly ObjectId[];
+  readonly rest: RevealedCardsGo;
+  readonly exiled?: true;
+}[];
+
 export type PendingEntry =
   | { readonly kind: "spell"; readonly object: ObjectId }
   | {
@@ -6492,6 +6502,9 @@ export type PendingEntry =
       /** Who puts each card there, the player who chose it (Show and Tell's
        * "each player may put …" — `EntryRecord.putBy`). */
       readonly putBy?: Readonly<Record<string, PlayerId>>;
+      /** The other revealed cards to put away once they have entered
+       * (`heldChoices.restPlacements`). */
+      readonly restPlacements?: HeldRestPlacements;
     }
   | {
       /** Token copies an effect is creating, not on the battlefield yet,
@@ -7675,6 +7688,10 @@ export interface GameState {
     /** The libraries of those who searched together (an `each-player-may`'s
      * search): shuffled once what they found has entered. */
     readonly shuffles?: readonly PlayerId[];
+    /** The other cards each player revealed, put away once what they found
+     * has entered (Collision of Realms' ruling: "then all other cards are put
+     * on the bottom of their owners' libraries"). */
+    readonly restPlacements?: HeldRestPlacements;
     /** Cards to put into their owners' libraries together, in this order —
      * `put-on-library`'s `atRelease` (Sylvan Library's put-backs): each with
      * its stint when it was held. */

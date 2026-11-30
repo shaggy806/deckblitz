@@ -98,6 +98,24 @@ describe("Collision of Realms", () => {
     expect(zone(game, bears)).toBe("battlefield");
   });
 
+  it("the other revealed cards go to the bottom only after the finds have entered (the card's ruling)", () => {
+    const { game } = table();
+    const automaton = spawn(game, "Adaptive Automaton");
+    const since = game.state.eventLog.length;
+    castCollision(game, false);
+    // Its "as this enters" choice: the finds haven't entered yet.
+    game.advanceUntil((s) => s.awaiting !== null || quiet(s));
+    expect(game.state.awaiting?.kind).toBe("choose-creature-type");
+    const revealed = game.state.eventLog
+      .slice(since)
+      .filter((e) => e.type === "cards-revealed" && e.player === A)
+      .flatMap((e) => (e as { objects: readonly ObjectId[] }).objects);
+    const others = revealed.filter((id) => id !== automaton);
+    expect(others.length).toBeGreaterThan(0);
+    // Still on top, where they were revealed, in that order.
+    expect(library(game).slice(0, others.length)).toEqual(others);
+  });
+
   for (const toCommandZone of [false, true]) {
     it(`a commander whose owner ${toCommandZone ? "takes" : "declines"} the command zone ${toCommandZone ? "isn't" : "is"} shuffled in`, () => {
       const { game } = table();

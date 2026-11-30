@@ -14451,8 +14451,15 @@ export interface EffectApi {
   /** Inside a hold (`choicesHeld`): `cards` wait to enter with every other
    * player's at release (rule 101.4 — `heldChoices.entries`), each under
    * its owner's control; with `shuffle`, `owner`'s library is shuffled
-   * after they have. */
-  holdEntries(owner: PlayerId, cards: readonly ObjectId[], tapped: boolean, shuffle: boolean): void;
+   * after they have; with `restLater`, the other revealed cards go where
+   * it says after they have too (Collision of Realms' ruling). */
+  holdEntries(
+    owner: PlayerId,
+    cards: readonly ObjectId[],
+    tapped: boolean,
+    shuffle: boolean,
+    restLater?: { readonly cards: readonly ObjectId[]; readonly rest: RevealedCardsGo; readonly exiled: boolean },
+  ): void;
   /** Put these cards onto the battlefield together, each under its owner's
    * control. `true` when it stopped first to ask an "as this enters"
    * choice (nothing has moved; do it again once that's answered). */
@@ -23656,10 +23663,21 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       ) {
         const found = new Set(progress.found);
         const shuffleLater = spec.rest === "shuffle";
-        if (!shuffleLater) {
-          ctx.placeRevealed(progress.owner, progress.revealed.filter((id) => !found.has(id)), spec.rest, exiled);
-        }
-        ctx.holdEntries(progress.owner, progress.found, spec.tapped === true, shuffleLater);
+        const others = progress.revealed.filter((id) => !found.has(id));
+        // The rest go after the finds have entered (Collision of Realms'
+        // ruling: "all creature cards revealed this way enter the battlefield
+        // at the same time. Then all other cards are put on the bottom") —
+        // unless putting them away asks a question (an order), which the
+        // release can't stop for.
+        const restLater = !shuffleLater && spec.rest !== "bottom-any-order" && spec.rest !== "stay" && others.length > 0;
+        if (!shuffleLater && !restLater) ctx.placeRevealed(progress.owner, others, spec.rest, exiled);
+        ctx.holdEntries(
+          progress.owner,
+          progress.found,
+          spec.tapped === true,
+          shuffleLater,
+          restLater ? { cards: others, rest: spec.rest, exiled } : undefined,
+        );
         return;
       }
       // "Put any number of those cards onto the battlefield": the controller

@@ -662,6 +662,7 @@ import type {
   GameRulesConfig,
   GameState,
   GrantedAbilityRef,
+  HeldRestPlacements,
   CastSpellRecord,
   AttachmentRecord,
   LastKnownInfo,
@@ -37005,7 +37006,7 @@ export class Game {
     else if (entry.kind === "land") this.finishLandPlay(entry);
     else if (entry.kind === "exiled-return") this.returnExiledCards(entry.objects, entry.fires);
     else if (entry.kind === "held-entries") {
-      this.enterHeldEntries(entry.objects, entry.under, entry.withCounters, entry.enterAs, entry.tapped, entry.shuffles, entry.putBy);
+      this.enterHeldEntries(entry.objects, entry.under, entry.withCounters, entry.enterAs, entry.tapped, entry.shuffles, entry.putBy, entry.restPlacements);
     }
     else if (entry.kind === "token-copies") this.enterTokenCopies(entry);
     else if (entry.kind === "opening-hand") this.applyOpeningHand(entry.player, entry.objects, entry.next, entry.destination);
@@ -50626,7 +50627,7 @@ controlledBy,
         if (exile === "found") for (const id of found) this.moveObject(id, "exile");
         return { revealed, found };
       },
-      holdEntries: (owner, cards, tapped, shuffle) => {
+      holdEntries: (owner, cards, tapped, shuffle, restLater) => {
         const held = this.state.heldChoices;
         if (held === undefined) return;
         this.state.heldChoices = {
@@ -50636,6 +50637,14 @@ controlledBy,
             ...(cards.length === 0 ? [] : [{ player: owner, objects: [...cards], ...(tapped ? { tapped: true as const } : {}) }]),
           ],
           ...(shuffle ? { shuffles: [...(held.shuffles ?? []), owner] } : {}),
+          ...(restLater !== undefined
+            ? {
+                restPlacements: [
+                  ...(held.restPlacements ?? []),
+                  { owner, cards: [...restLater.cards], rest: restLater.rest, ...(restLater.exiled ? { exiled: true as const } : {}) },
+                ],
+              }
+            : {}),
         };
       },
       putOntoBattlefieldTogether: (cards, tapped) => {
@@ -71165,8 +71174,8 @@ controlledBy,
     for (const entry of held.entries ?? []) {
       if (entry.under === undefined) for (const id of entry.objects) putBy[id] = entry.player;
     }
-    if (entering.length > 0 || held.shuffles !== undefined) {
-      this.enterHeldEntries(entering, under, {}, enterAs, tapped, held.shuffles ?? [], putBy);
+    if (entering.length > 0 || held.shuffles !== undefined || held.restPlacements !== undefined) {
+      this.enterHeldEntries(entering, under, {}, enterAs, tapped, held.shuffles ?? [], putBy, held.restPlacements ?? []);
     }
   }
 
@@ -71195,6 +71204,8 @@ controlledBy,
     /** Who puts each card there (`EnterOptions.putBy`): the player who chose
      * it (Show and Tell's "each player may put …"). */
     putBy: Readonly<Record<string, PlayerId>> = {},
+    /** The other revealed cards to put away after (`heldChoices.restPlacements`). */
+    restPlacements: HeldRestPlacements = [],
   ): void {
     const entering = ids.filter((id) => {
       const from = this.state.objects[id]?.zone;
@@ -71214,6 +71225,7 @@ controlledBy,
             ...(tapped.length > 0 ? { tapped } : {}),
             ...(shuffles.length > 0 ? { shuffles } : {}),
             ...(Object.keys(putBy).length > 0 ? { putBy } : {}),
+            ...(restPlacements.length > 0 ? { restPlacements } : {}),
           },
         });
         return;
@@ -71226,6 +71238,7 @@ controlledBy,
         for (const id of entering) this.enterHeldEntry(id, under[id], withCounters[id], enterAs[id], tapped.includes(id), putBy[id]);
       });
     });
+    for (const { owner, cards, rest, exiled } of restPlacements) this.placeRevealed(owner, cards, rest, exiled === true);
     for (const player of shuffles) {
       if (this.state.players[player]?.hasLost === false) this.shuffleLibraryOf(player);
     }
