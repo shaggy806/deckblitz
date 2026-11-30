@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-11-30",
+    "notes": [
+      "A player's latest choice beside their name is now kept short, with the rest on hover, so a long one no longer pushes their name onto two lines."
+    ]
+  },
+  {
     "date": "2026-11-29",
     "notes": [
       "Bots no longer return their own commander to their hand for nothing, as when a bot's Marang River Regent bounced its attacking Ureni of the Unwritten: a commander in hand is now weighed like one in the command zone.",

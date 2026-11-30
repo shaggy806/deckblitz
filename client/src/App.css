@@ -991,8 +991,15 @@
   font-size: 0.85em;
   line-height: 1;
 }
+/* One line always: a long "chose …" chip beside it once wrapped it, since
+   flex items shrink together and the name's narrowest is one word. It gives
+   way last (the chip and waiting line shrink a thousand times faster). */
 .pp-name {
   font-weight: 600;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* "scrying…" / "thinking…" on the seat the game is waiting on (someone
    else's): who the table is waiting for, and on what, on that player's own
@@ -1004,6 +1011,7 @@
   color: var(--warn);
   white-space: nowrap;
   min-width: 0;
+  flex-shrink: 1000;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1018,6 +1026,9 @@
   color: var(--muted, #a8a8b3);
   white-space: nowrap;
   min-width: 0;
+  /* A modal spell's modes ran to a sentence; the hover has the whole line. */
+  max-width: 16em;
+  flex-shrink: 1000;
   overflow: hidden;
   text-overflow: ellipsis;
   animation: pp-chose-new 1.6s ease-out;
