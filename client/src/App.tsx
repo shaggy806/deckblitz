@@ -1692,7 +1692,9 @@ function ReplayApp({ data }: { readonly data: ReplayData }) {
   return <GameScreen key={`${game.gameNumber}.${game.view?.restarts ?? 0}`} game={game} replay={controls} />
 }
 
-function GameScreen({ game, replay }: { readonly game: NetworkGame; readonly replay?: ReplayControls }) {
+/** Exported for the dev build's prompt gallery (`dev/PromptGallery.tsx`),
+ * which draws a saved decision on it. */
+export function GameScreen({ game, replay }: { readonly game: NetworkGame; readonly replay?: ReplayControls }) {
   const [showHistory, setShowHistory] = useState(false)
   const [showCapture, setShowCapture] = useState(false)
   const [dismissedHighroll, setDismissedHighroll] = useState(false)

@@ -24,7 +24,9 @@ that file. The board-overhaul record is `BOARD_REDESIGN_PLAN.md`.
   card's tokens. The game page holds no card definitions: everything it plays comes in the
   server's views.
 - **Four pages branch on path in `main.tsx`**: `/library`, `/deck-builder`, `/about`, and
-  everything else → `App` (the game). The network-free pages never open the WebSocket.
+  everything else → `App` (the game). The network-free pages never open the WebSocket. A dev
+  build also has `/prompt-gallery` (`dev/PromptGallery.tsx`, the prompt review's screen), kept
+  out of production by `import.meta.env.DEV`.
 - **Draw from `usePlayback`'s `shown` view, never `game.view`.** They differ while an animation
   runs. Frames play one at a time (`game/usePlayback.ts`), and `Table` remounts per frame shown,
   so state that must survive a frame lives in `GameScreen`.

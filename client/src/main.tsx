@@ -33,6 +33,12 @@ const LibraryPage = withCardPool(() =>
 const DeckBuilderPage = withCardPool(() =>
   import('./deck-builder/DeckBuilderPage.tsx').then((m) => m.DeckBuilderPage),
 )
+// The prompt gallery: saved decisions drawn on the game screen, for
+// `e2e/prompt-render.mjs` to read. A dev build's alone: in a production build
+// this is `null` and the import is dropped.
+const PromptGallery = import.meta.env.DEV
+  ? lazy(() => import('./dev/PromptGallery.tsx').then((m) => ({ default: m.PromptGallery })))
+  : null
 
 // The tutorials' coach marks go inside the Suspense with the page, so a tour
 // carried over from another page picks up once the page is there, not over
@@ -59,7 +65,9 @@ const page = path.startsWith('/library')
       ? <AboutPage />
       : path.startsWith('/updates')
         ? <UpdatesPage />
-        : <App />
+        : PromptGallery !== null && path.startsWith('/prompt-gallery')
+          ? <Suspense fallback={null}><PromptGallery /></Suspense>
+          : <App />
 
 // Every button on every page clicks.
 clickButtons()

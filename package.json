@@ -21,7 +21,8 @@
     "games:players": "node scripts/games-players.mjs",
     "games:space": "ssh deckblitz curl -s localhost:4010/games",
     "game:replay": "node scripts/game-replay.mjs",
-    "game:to-replay": "node scripts/record-to-replay.mjs"
+    "game:to-replay": "node scripts/record-to-replay.mjs",
+    "prompts": "node scripts/prompts.mjs"
   },
   "repository": {
     "type": "git",
