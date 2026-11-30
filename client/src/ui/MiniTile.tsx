@@ -67,6 +67,9 @@ export interface MiniTileProps {
    * card back in their colour (`faceDownArtClass`); `null` for the plain
    * back. */
   readonly ownerSeat?: string | null
+  /** Its controller's speed (`PublicPlayerInfo.speed`), for whether a
+   * "Max speed —" ability is one it has now (`hasTapAbility`). */
+  readonly controllerSpeed?: number | null
   readonly onClick?: () => void
 }
 
@@ -120,6 +123,7 @@ export function MiniTile({
   controlledBy = null,
   held = [],
   ownerSeat = null,
+  controllerSpeed = null,
   onClick,
 }: MiniTileProps) {
   const face = obj.copyOf ?? obj.faceName ?? obj.cardName
@@ -133,8 +137,9 @@ export function MiniTile({
   const tint = cardTint(obj)
   const flagSources = { obj, goaders, enchanting, protectedBy, chosenPlayer, ownedBy, controlledBy }
   // Untapped, a permanent that taps for an ability says so in its corner;
-  // tapped, the {T} across its art says the rest.
-  const canTap = !obj.tapped && faceDown === null && hasTapAbility(obj)
+  // tapped, the {T} across its art says the rest. Only an ability it has
+  // now: not a station striation or level band it hasn't reached.
+  const canTap = !obj.tapped && faceDown === null && hasTapAbility(obj, controllerSpeed)
 
   const { wrapRef, popoverRef, open, handlers } = useHoverPopover(
     held.length > 0 ? [obj, held] : obj,

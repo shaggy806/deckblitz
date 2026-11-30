@@ -28,6 +28,12 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## A tap ability a Spacecraft hasn't reached yet (2026-11-30)
+
+### Hearthhull, the Worldseed: the tap symbol shows only once it has the ability
+- **Do:** Look at Hearthhull, then station it with Grizzly Bears.
+- **Expect:** With no charge counters it shows no small {T} in its corner; with 2 charge counters it does. Bob's Hearthhull, already at 2, shows it all along.
+
 ## What the board shows about modes, owners, tap abilities and day (2026-11-25)
 
 ### Etherwrought Page: a bot's chosen mode is shown to the table

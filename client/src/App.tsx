@@ -4939,6 +4939,7 @@ function Table({
           controlledBy={controlledBy}
           held={(obj.holding ?? []).map((h) => ({ id: h, obj: view.objects[h] ?? null }))}
           ownerSeat={backSeat}
+          controllerSpeed={view.players[obj.controller]?.speed ?? null}
           onClick={onTileClick}
         />
       )

@@ -2,6 +2,7 @@
   {
     "date": "2026-11-29",
     "notes": [
+      "A Spacecraft such as Hearthhull, the Worldseed, or a leveler, no longer shows the small tap symbol on its board tile before it has the tap ability: the symbol now appears once it has enough charge or level counters.",
       "A blitzed deck with a companion now brings it: the game asks whether to reveal it before the first turn, and a \"To hand\" button on your panel puts it into your hand for {3} in your main phase. Keeping a blitzed deck now keeps its sideboard too.",
       "Bots holding the pieces of a combo no longer stop to think for up to fifteen seconds at the start of their turn on a crowded board: they look for the combo for a few seconds at most, then play on.",
       "Clicking a card in your hand that can also be cycled, or has another ability that works from your hand, now opens a menu of its ways to play, the cast beside the cycling, rather than casting it at once.",

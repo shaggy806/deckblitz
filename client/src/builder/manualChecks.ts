@@ -13840,6 +13840,13 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    'Hearthhull, the Worldseed: the tap symbol shows only once it has the ability',
+    board({
+      you: { bf: ['Swamp', 'Hearthhull, the Worldseed', 'Grizzly Bears'] },
+      opp: [{ bf: [{ name: 'Hearthhull, the Worldseed', counters: { charge: 2 } }, 'Forest'] }, { bf: ['Forest'] }, { bf: ['Mountain'] }],
+    }),
+  ),
+  preset(
     "Etherwrought Page: a bot's chosen mode is shown to the table",
     board({
       you: { bf: ['Plains'] },
