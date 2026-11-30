@@ -17232,12 +17232,16 @@ export class Game {
     if (cd.pendingAssignments.length > 0) {
       const dealerId = cd.pendingAssignments[0];
       // Butcher Orgg: first whether to divide among the defending player and
-      // their creatures, asked of its controller alone; then, on a yes, the
-      // division among all that player's creatures, the rest to the player
-      // (rule 510.1).
+      // their creatures, asked alone; then, on a yes, the division among all
+      // that player's creatures, the rest to the player (rule 510.1). Asked of
+      // whoever assigns its damage: its controller, or the defending player
+      // where they do — blocked by a creature with banding (702.22j) or under
+      // Defensive Formation, whose ruling gives them "damage assignment
+      // choices from Trample and other things which allow alternative damage
+      // assignments", as Thorn Elemental's gives them its choice.
       const defender = this.mayDivideAmongDefender(dealerId) ? this.divideAmongDefenderFor(dealerId) : undefined;
       if (defender !== undefined) {
-        const controller = this.state.objects[dealerId].controller;
+        const controller = this.damageQuestion(dealerId).player;
         const power = assignedCombatDamage(this.state, this.registry, dealerId);
         if (!(cd.dividing ?? []).includes(dealerId)) {
           this.state.awaiting = {

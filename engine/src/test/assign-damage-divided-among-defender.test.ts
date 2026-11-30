@@ -126,6 +126,82 @@ describe("Butcher Orgg", () => {
     expect(life(game, B)).toBe(20);
   });
 
+  it("blocked by a creature with banding, the defending player chooses whether and how it divides (rule 702.22j)", () => {
+    const { game, a, b } = table();
+    const orgg = spawn(game, "Butcher Orgg");
+    const hero = spawn(game, "Benalish Hero", B);
+    const giant = spawn(game, "Hill Giant", B);
+    b.declareBlockersFn = blocks(orgg, hero);
+    const asked: string[] = [];
+    a.assignCombatDamageFn = () => {
+      asked.push("A");
+      return "divide";
+    };
+    // Bob divides: all of it to himself, sparing both his creatures.
+    b.assignCombatDamageFn = (_view, ask) => {
+      asked.push("B");
+      if (ask.mayDivide !== undefined) return "divide";
+      return ask.blockers.map(() => 0);
+    };
+    attack(game, a, [orgg]);
+    expect(asked).toEqual(["B", "B"]);
+    expect(zone(game, hero)).toBe("battlefield");
+    expect(zone(game, giant)).toBe("battlefield");
+    expect(life(game, B)).toBe(14);
+  });
+
+  it("blocked by a creature with banding, the defending player may decline, then divides among the blockers (rule 702.22j)", () => {
+    const { game, a, b } = table();
+    const orgg = spawn(game, "Butcher Orgg");
+    const hero = spawn(game, "Benalish Hero", B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    b.declareBlockersFn = blocks(orgg, hero, bears);
+    a.assignCombatDamageFn = () => {
+      throw new Error("Alice isn't asked");
+    };
+    const offers: DamageAssignmentAsk[] = [];
+    b.assignCombatDamageFn = (_view, ask) => {
+      offers.push(ask);
+      if (ask.mayDivide !== undefined) return [];
+      return ask.blockers.map((id) => (id === hero ? 6 : 0));
+    };
+    attack(game, a, [orgg]);
+    expect(offers.map((o) => o.mayDivide !== undefined)).toEqual([true, false]);
+    expect(zone(game, hero)).toBe("graveyard");
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(life(game, B)).toBe(20);
+  });
+
+  it("under Defensive Formation, the defending player chooses whether it divides, even unblocked (its ruling)", () => {
+    const { game, a, b } = table();
+    const orgg = spawn(game, "Butcher Orgg");
+    spawn(game, "Defensive Formation", B);
+    const giant = spawn(game, "Hill Giant", B);
+    a.assignCombatDamageFn = () => {
+      throw new Error("Alice isn't asked");
+    };
+    const offers: DamageAssignmentAsk[] = [];
+    b.assignCombatDamageFn = (_view, ask) => {
+      offers.push(ask);
+      return ask.mayDivide !== undefined ? [] : ask.blockers.map(() => 0);
+    };
+    attack(game, a, [orgg]);
+    expect(offers).toHaveLength(1);
+    expect(offers[0].mayDivide).toBe(B);
+    expect(zone(game, giant)).toBe("battlefield");
+    expect(life(game, B)).toBe(14);
+  });
+
+  it("the automatic answer of the defending player asked whether it divides: no", () => {
+    const { game } = table();
+    const orgg = spawn(game, "Butcher Orgg");
+    const bot = new AutomaticController(B);
+    const view = { state: game.state, player: B, legalActions: () => [] } as unknown as ControllerView;
+    game.state.objects[orgg].attacking = B;
+    const ask = { attacker: orgg, power: 6, trample: false, blockers: [], lethal: [], indestructible: [], mayDivide: B } as const;
+    expect(bot.assignCombatDamage(view, ask)).toEqual([]);
+  });
+
   it("the automatic answers: divide when attacking a player; all to the player when that's lethal", () => {
     const { game } = table();
     const orgg = spawn(game, "Butcher Orgg");

@@ -7683,11 +7683,16 @@ function Table({
     // you choose among defending player and/or any number of creatures they
     // control": yes or no first; the division, on a yes, is the next bar.
     const offer = assignDamageAction
-    const defender = offer.mayDivide === undefined ? 'the defending player' : playerLabel(offer.mayDivide, game.seats)
+    // Asked of the defending player themself where they assign its damage
+    // (banding, Defensive Formation — rule 702.22j).
+    const defender =
+      offer.mayDivide === seat
+        ? 'yourself and your'
+        : `${offer.mayDivide === undefined ? 'the defending player' : playerLabel(offer.mayDivide, game.seats)} and their`
     controls = (
       <div className="controls damage-assign">
         <span>
-          Divide {game.nameOf(offer.attacker)}&rsquo;s {offer.power} damage among {defender} and their creatures?
+          Divide {game.nameOf(offer.attacker)}&rsquo;s {offer.power} damage among {defender} creatures?
         </span>
         <button
           type="button"

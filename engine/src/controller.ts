@@ -696,10 +696,12 @@ export type DamageAnswer = readonly number[] | "unblocked" | "divide";
  * defending player and their creatures" (Butcher Orgg): yes when it's
  * attacking that player — the division can then do anything the usual
  * assignment could, its blockers being that player's creatures — and no when
- * it's attacking a planeswalker or battle, which a division can't reach.
+ * it's attacking a planeswalker or battle, which a division can't reach. The
+ * defending player, asked where they assign its damage (banding, Defensive
+ * Formation), declines: the usual assignment is then theirs too.
  */
 export function prefersDivide(view: ControllerView, a: DamageAssignmentAsk): boolean {
-  if (a.mayDivide === undefined) return false;
+  if (a.mayDivide === undefined || a.mayDivide === view.player) return false;
   return view.state.objects[a.attacker]?.attacking === a.mayDivide;
 }
 
