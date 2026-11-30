@@ -75,6 +75,39 @@ describe("a merged permanent leaving, audited", () => {
     expect(where(t.game, "Glowstone Recluse")).toEqual(["battlefield"]);
   });
 
+  it("put on top of its owner's library: the owner arranges its cards there (rule 730.3a)", () => {
+    const { game, a, bears } = merged();
+    lands(game, "Island", 4);
+    let offered: readonly string[] = [];
+    a.chooseFromZoneFn = (_view, eligible) => {
+      offered = eligible.map((id) => game.state.objects[id].cardName).sort();
+      // The Recluse on top.
+      return [...eligible].sort((x, y) => (game.state.objects[x].cardName === "Glowstone Recluse" ? -1 : game.state.objects[y].cardName === "Glowstone Recluse" ? 1 : 0));
+    };
+    cast(game, toHand(game, "Griptide"), { targets: [ref(bears)] });
+    settle(game);
+    expect(offered).toEqual(["Glowstone Recluse", "Grizzly Bears"]);
+    const library = game.state.zones.perPlayer[A].library;
+    expect(library.slice(0, 2).map((id) => game.state.objects[id].cardName)).toEqual(["Glowstone Recluse", "Grizzly Bears"]);
+  });
+
+  it("put into a graveyard whose order is read: the owner arranges its cards there (rule 730.3a)", () => {
+    const { game, a, bears } = merged();
+    spawn(game, "Soldevi Digger");
+    let offered: readonly string[] = [];
+    a.chooseFromZoneFn = (_view, eligible) => {
+      offered = eligible.map((id) => game.state.objects[id].cardName).sort();
+      // The Bears on top: picked first.
+      return [...eligible].sort((x, y) => (game.state.objects[x].cardName === "Grizzly Bears" ? -1 : game.state.objects[y].cardName === "Grizzly Bears" ? 1 : 0));
+    };
+    lands(game, "Swamp", 3);
+    cast(game, toHand(game, "Murder"), { targets: [ref(bears)] });
+    expect(offered).toEqual(["Glowstone Recluse", "Grizzly Bears"]);
+    const pile = game.state.zones.perPlayer[A].graveyard;
+    // Murder lands on top once it has finished resolving.
+    expect(pile.map((id) => game.state.objects[id].cardName).slice(-3)).toEqual(["Glowstone Recluse", "Grizzly Bears", "Murder"]);
+  });
+
   it("blinked: every card it was returns, each its own permanent (rule 730.3c)", () => {
     const { game, bears } = merged();
     lands(game, "Plains", 1);

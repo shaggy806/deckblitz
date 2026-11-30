@@ -14208,4 +14208,9 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     'Butcher Orgg: blocked by a creature with banding, the defender is asked whether it divides',
     board({ you: { bf: ['Butcher Orgg'] }, opp: { human: true, bf: ['Benalish Hero', 'Hill Giant'] } }),
   ),
+  // --- A merged permanent's cards arranged by their owner (2026-11-30) -----
+  preset(
+    "Griptide: a mutated creature's cards go on top of your library in the order you pick",
+    board({ you: { bf: ['Grizzly Bears', 'Forest*4', 'Island*4'], hand: ['Glowstone Recluse', 'Griptide'] } }),
+  ),
 ]

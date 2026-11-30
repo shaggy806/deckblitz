@@ -68499,11 +68499,18 @@ controlledBy,
     if (object?.zone !== "library") return;
     // The other cards a merged or melded permanent became go where it went
     // (rules 712.21, 730.3a — "if the cards are put on the top or bottom of
-    // your library, you choose their relative order": not asked).
-    for (const other of object.leftWith ?? []) {
-      if (this.state.objects[other]?.zone === "library") this.placeOneInLibrary(other, position);
-    }
+    // your library, you choose their relative order"): on one end, their
+    // owner arranges them there, asked before priority as any cards put on
+    // one end at once are (401.4, `queueLibraryEndOrders`).
+    const others = (object.leftWith ?? []).filter((other) => this.state.objects[other]?.zone === "library");
+    for (const other of others) this.placeOneInLibrary(other, position);
     this.placeOneInLibrary(id, position);
+    if (others.length > 0 && (position === "top" || position === "bottom")) {
+      const end = position === "top" ? "library-top" : "library-bottom";
+      const ends = [id, ...others].map((object) => ({ object, end }) as const);
+      if (this.libraryEndBatch !== null) this.libraryEndBatch.push(...ends);
+      else this.queueLibraryEndOrders(ends);
+    }
   }
 
   private placeOneInLibrary(id: ObjectId, position: CommanderLibraryPlacement): void {
@@ -80133,8 +80140,9 @@ controlledBy,
    * its owner's graveyard, hand or library, or exile. A token component
    * ceases to exist (rule 111.8 — it never reaches another zone). They
    * follow the permanent into the zone it went to, wherever a replacement
-   * sent it (730.3d); the owner's arrangement of a graveyard or library is
-   * the order they merged in (730.3a lets them choose — not asked).
+   * sent it (730.3d); the owner arranges them in a graveyard or on one end
+   * of a library (730.3a — `placeInLibrary`, and the graveyard arrivals'
+   * `queueGraveyardOrders` where the order is read).
    */
   private scatterMergedComponents(id: ObjectId, merged: NonNullable<GameObject["merged"]>, to: ZoneType): ObjectId[] {
     const zone: ZoneType = to === "battlefield" || to === "stack" ? "graveyard" : to;
@@ -80178,11 +80186,10 @@ controlledBy,
    * The other card of a melded permanent that has just left the battlefield
    * (rule 712.21 — "one permanent leaves the battlefield and two cards are
    * put into the appropriate zone"), put into `to` as a new card of its own,
-   * front face up (712.8a): wherever a replacement sent the permanent. Its
-   * owner's arrangement of a graveyard is the order they melded in, and a
-   * library move puts both cards where the permanent went
-   * (`placeInLibrary` moves `leftWith` beside it — their relative order
-   * isn't asked).
+   * front face up (712.8a): wherever a replacement sent the permanent. A
+   * library move puts both cards where the permanent went (`placeInLibrary`
+   * moves `leftWith` beside it), and their owner arranges them there, or in
+   * a graveyard whose order is read (the meld ruling, 730.3a).
    */
   private scatterMeldedCards(melded: MeldedInfo, to: ZoneType): ObjectId[] {
     const zone: ZoneType = to === "battlefield" || to === "stack" ? "graveyard" : to;
@@ -81766,6 +81773,12 @@ controlledBy,
     // A card put into a graveyard (tokens aren't cards — rule 111.1).
     if (to === "graveyard" && previousZone !== "graveyard" && !object.isToken) {
       this.noteGraveyardArrival(id, previousZone);
+      // A merged or melded permanent's cards, put there at once: their owner
+      // arranges them (rule 730.3a) — with the rest of the move under way,
+      // or on their own.
+      if (this.graveyardEnterBatch === null && (object.leftWith?.length ?? 0) > 0) {
+        this.queueGraveyardOrders(this.withCardsItBecame(id, "graveyard"));
+      }
     }
     // …or into exile — a token from the battlefield too, marked, for a
     // trigger that counts permanents exiled (it ceases to exist there at the
@@ -81784,6 +81797,13 @@ controlledBy,
       object.handArrivalSeq = this.state.eventSeq;
     }
     return true;
+  }
+
+  /** `id` and the other cards it became as a merged or melded permanent
+   * left the battlefield (`leftWith`, rule 730.3), those of them in `zone`. */
+  private withCardsItBecame(id: ObjectId, zone: ZoneType): ObjectId[] {
+    const others = (this.state.objects[id]?.leftWith ?? []).filter((other) => this.state.objects[other]?.zone === zone);
+    return [id, ...others];
   }
 
   /** Card `id` was put into a graveyard from `from`: part of the
@@ -81839,7 +81859,9 @@ controlledBy,
     if (held?.hold() === true) {
       return batch.length + exiled.length + library.length > 0 ? { graveyard: batch, exile: exiled, library } : null;
     }
-    if (batch.length > 1) this.queueGraveyardOrders(batch.map((arrival) => arrival.object));
+    // With the other cards a merged or melded permanent became (rule 730.3a).
+    const arranged = batch.flatMap((arrival) => this.withCardsItBecame(arrival.object, "graveyard"));
+    if (arranged.length > 1) this.queueGraveyardOrders(arranged);
     if (batch.length > 0) this.emit({ type: "cards-put-into-graveyard", arrivals: batch });
     if (exiled.length > 0) this.emit({ type: "cards-put-into-exile", arrivals: exiled, ...this.exileCause() });
     this.announceLibraryArrivals(library);
@@ -81911,7 +81933,11 @@ controlledBy,
   private queueLibraryEndOrders(ends: readonly { readonly object: ObjectId; readonly end: "library-top" | "library-bottom" }[]): void {
     for (const player of this.state.turnOrder) {
       for (const end of ["library-top", "library-bottom"] as const) {
-        const mine = ends.filter((e) => e.end === end && this.state.objects[e.object]?.owner === player).map((e) => e.object);
+        // Once each: a merged permanent's own card can be noted twice
+        // (`placeInLibrary` and a replacement's `noteLibraryEndArrival`).
+        const mine = [
+          ...new Set(ends.filter((e) => e.end === end && this.state.objects[e.object]?.owner === player).map((e) => e.object)),
+        ];
         if (!this.libraryOrderMatters(mine)) continue;
         (this.state.pendingGraveyardOrders ??= []).push({
           player,

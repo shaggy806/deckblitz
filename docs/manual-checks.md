@@ -9396,3 +9396,9 @@ Each board's die comes up 4.
 ### Butcher Orgg: blocked by a creature with banding, the defender is asked whether it divides
 - **Do:** Attack Bob with Butcher Orgg. As Bob, block it with Benalish Hero.
 - **Expect:** Bob, not Alice, is asked "Divide Butcher Orgg's 6 damage among yourself and your creatures?". Answering No, all 6 go to Benalish Hero and Hill Giant survives.
+
+## A merged permanent's cards arranged by their owner (2026-11-30)
+
+### Griptide: a mutated creature's cards go on top of your library in the order you pick
+- **Do:** Cast Glowstone Recluse for its mutate cost onto Grizzly Bears. Then cast Griptide on it.
+- **Expect:** You're asked to arrange Glowstone Recluse and Grizzly Bears on top of your library; the first you pick goes on top, so your next draw is that card.
