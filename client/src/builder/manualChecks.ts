@@ -14246,4 +14246,21 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       },
     }),
   ),
+  preset(
+    'Pelakka Wurm: picking the triggers one at a time',
+    board({
+      you: {
+        bf: [
+          'Soul Warden*2',
+          'Essence Warden',
+          "Cathars' Crusade",
+          'Guide of Souls',
+          "Ajani's Welcome",
+          'Terror of the Peaks',
+          'Forest*8',
+        ],
+        hand: ['Pelakka Wurm'],
+      },
+    }),
+  ),
 ]

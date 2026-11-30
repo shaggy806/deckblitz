@@ -9413,3 +9413,7 @@ Each board's die comes up 4.
 ### Pelakka Wurm: a long list of triggers, two Soul Wardens as one row
 - **Do:** In Settings, Priority, set "Order my own triggers" to "always". Cast Pelakka Wurm, then click ⤒ on Garruk's Packleader and Confirm order.
 - **Expect:** One row reads "Soul Warden ×2"; each row has ⤒ ↑ ↓ ⤓. Garruk's Packleader jumps to the top in one click and its "Draw a card?" is asked first.
+
+### Pelakka Wurm: picking the triggers one at a time
+- **Do:** With "Order my own triggers" on "always", cast Pelakka Wurm and click "Pick them one at a time instead". Click Terror of the Peaks, then Cathars' Crusade, then "Confirm — the rest as listed".
+- **Expect:** Each pick is numbered (1, 2) above the triggers left. Terror of the Peaks resolves first, then Cathars' Crusade puts its counters; the rest follow in the listed order.

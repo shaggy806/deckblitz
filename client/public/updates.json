@@ -2,6 +2,7 @@
   {
     "date": "2026-11-30",
     "notes": [
+      "Ordering your triggers can now be done by picking them one at a time, the one to resolve first first: use the link at the bottom of the box.",
       "Ordering a long list of triggers is quicker: the same ability from several cards is one row (\"Soul Warden ×2\"), and new buttons send a trigger straight to the top or bottom.",
       "Settings, Priority, \"Order my own triggers\" has a new choice, \"when it matters\": you're asked only when the order is a real choice, with a line saying why.",
       "When the game orders your triggers, what adds to something now resolves before what counts or uses it: Canyon Jerboa's pump before Tifa Lockhart doubles her power, a scry before a draw, a draw before a discard.",

@@ -244,6 +244,44 @@
 .trigger-order-ability {
   color: var(--muted);
 }
+/* Picking them one at a time: the picked rows numbered in resolution
+   order, each one left a whole-row button. */
+.trigger-order-list li.trigger-order-picked {
+  justify-content: flex-start;
+}
+.trigger-order-list li.trigger-order-left {
+  padding: 0;
+  border: none;
+}
+.trigger-order-place {
+  flex-shrink: 0;
+  min-width: 1.6em;
+  text-align: center;
+  font-weight: 700;
+  color: var(--accent);
+}
+.controls button.trigger-order-pick {
+  width: 100%;
+  text-align: left;
+  font-weight: inherit;
+  padding: 4px 6px;
+}
+.trigger-order-actions {
+  display: flex;
+  gap: 6px;
+}
+.trigger-order-actions > button {
+  flex: 1 1 0;
+}
+.controls button.trigger-order-style {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--muted);
+  text-decoration: underline;
+  font-size: 0.9em;
+}
 /* What made the order matter, for a player asked only then. */
 .trigger-order-why {
   color: var(--muted);
