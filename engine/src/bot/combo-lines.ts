@@ -625,9 +625,14 @@ function repeatedToWin(
       const move = matching(sim, registry, me, pieces, step.what, before[i]);
       if (move === null) trace?.([], "CHECK", `no match for ${step.what}`);
       if (move === null) break;
-      const next = played(sim, registry, me, move);
+      const key = comboKey(sim.state, me);
+      // On `sim` itself: the game at a repeat is the loop's alone (the
+      // search hands it over, and each repeat's is the last one's), and a
+      // copy a step was 18% of a search's time (bot:lag, 2026-11-29). A
+      // refused step ends the repeats, so what it left isn't read.
+      const next = played(sim, registry, me, move, true);
       if (next === null) break;
-      taken.push({ action: move, key: comboKey(sim.state, me), what: step.what });
+      taken.push({ action: move, key, what: step.what });
       now.push(move);
       sim = next;
       if (sim.state.result.over) break;
@@ -763,12 +768,13 @@ function describe(state: GameState, action: Action, me: PlayerId): string {
   return [a.type, nameOf(state, a.card), nameOf(state, a.source), a.abilityIndex ?? "", nameOf(state, a.sacrifice), targets.join("+")].join("|");
 }
 
-/** `action` played on a copy of `game`, the opponents passing, until we
+/** `action` played on a copy of `game` (`inPlace`: on `game` itself, for a
+ * caller that holds the only reference), the opponents passing, until we
  * hold priority again or answer a decision; `null` if the engine refused it,
  * the turn moved on, or the game ran away. */
-function played(game: Game, registry: CardRegistry, me: PlayerId, action: Action): Game | null {
+function played(game: Game, registry: CardRegistry, me: PlayerId, action: Action, inPlace = false): Game | null {
   return rollout(() => {
-    const sim = Game.fromSnapshot(game.state, { registry });
+    const sim = inPlace ? game : Game.fromSnapshot(game.state, { registry });
     const turn = sim.state.turn.number;
     const step = sim.state.turn.step;
     sim.dispatch(action);

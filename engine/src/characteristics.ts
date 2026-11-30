@@ -5893,6 +5893,18 @@ export function staticReaches(
 ): boolean {
   if (hasLayerFourPart(ability)) {
     if (target.zone !== "battlefield") return false;
+    // A scope that names its permanents outright reads nothing a layer
+    // changes, so the fold can't reach past it: asked first, it spares the
+    // fold of every other permanent (Imprisoned in the Moon, asked of each of
+    // 64 permanents in each state's ability-loss scan: a fifth of a combo
+    // search, bot:lag 2026-11-29).
+    const scope = ability.affects.scope;
+    if (
+      (scope === "self" || scope === "attached" || scope === "chosen" || scope === "paired") &&
+      !staticAffects(state, registry, ability.affects, source, target, view)
+    ) {
+      return false;
+    }
     return layerFour(state, registry, target).applied.some(
       (a) => a.ability === ability && a.source.id === source.id,
     );
