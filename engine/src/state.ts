@@ -6530,6 +6530,9 @@ export interface ParkedSteps {
   /** See `ResolutionContext.illegalTargets`: found as the resolution began,
    * so the steps after a decision still know. */
   readonly illegalTargets?: readonly number[];
+  /** See `ResolutionContext.illegalHeld`, kept the same way (rule 608.2b:
+   * Hunt Down's creature to block, named though its slot went illegal). */
+  readonly illegalHeld?: ResolvedTargets;
   readonly x: number;
   readonly triggerValue: number;
   readonly triggerObject?: ObjectId;
