@@ -16,13 +16,27 @@ decides into its section below.
 
 - **Does "dies" reach a noncreature, nonplaneswalker permanent?** Rule 700.4 says any permanent "is put into a graveyard from the battlefield"; the Glossary says "a creature or planeswalker", and so does Oracle's practice (Boggart Mischief says "Goblin creature"). The engine follows the Glossary (`dies-creature-only.test.ts`). The BACKLOG line **"A Zombie … dies" is read as a Zombie creature** waits on this: keep it, or close it.
 
-## Commander gap (the current priority)
+- **Which of the cards left as majors to build?** Each needs a major engine change, so each waits
+  on the user's word (the batch record named beside it says what the change is): Spellweaver
+  Volute (18930, an Aura on a graveyard card), Word of Command (19342, controlling a player for a
+  spell), Raging River (20295, labelled piles), Swirl the Mists (20599, text changes over every
+  spell and permanent), Rhystic Cave (20257, a payment window inside a mana ability; a working
+  build in commit 401281830) and Drought (28369, a sacrifice inside a mana payment, the same
+  window), Volrath's Shapeshifter (23484, a non-copiable whole-text change in layer 3), Yixlid
+  Jailer (26058, graveyard cards losing all abilities across every graveyard reader), Illusionary
+  Mask (25391, face-down casts and face-up replacements), Circling Vultures (26652, a static
+  discard from hand: a new priority action with a client button, the same shape as Guardian Angel
+  above), Pygmy Hippo (26341) and Drain Power (16523), both a forced mana-ability decision, Stone
+  Calendar (20630, declining its "up to {1} less" while casting), Cryptic Spires (10790, a
+  deck-construction choice of two colours), Path of the Ghosthunter (16226, Planechase), Spawnsire
+  of Ulamog (11790, what "outside the game" is in Commander), and B308's, B309's and B334's
+  (Starlight Spectacular's ordering, Exchange of Words, The Toymaker's Trap, Command Performance,
+  Vedalken Squirrel-Whacker).
 
-**All 1000 of the most-played commanders are implemented** (2026-11-22, Malik, Grim Manipulator
-last; `top-commanders.txt`, refetched and doubled from 500 on 2026-11-14; re-mark with `npm run
-cmdrs:mark -w engine`). An imported decklist usually has its commander substituted, and that one
-card is the reason the deck exists. When the list is refetched, `npm run cmdrs:gaps -w engine`
-names any new ones.
+## Commander gap
+
+Nothing open: all 1000 of the most-played commanders are implemented (2026-11-22). When
+`top-commanders.txt` is refetched, `npm run cmdrs:gaps -w engine` names any new ones.
 
 ## Card backlog (by EDHREC rank, and the precons)
 
@@ -31,90 +45,37 @@ What blocks each unimplemented card, and which cards a built feature may have un
 the per-card JSON records in `engine/data/sweep-2/` and `sweep-3/`). Card lists go there; this
 section keeps only what to do next.
 
-- **The rank goal (the user's, 2026-11-11): every card to EDHREC rank 10,000, but for those needing
-  a major engine change.** **Reached 2026-11-16 (B333):** `npm run -s cards:goal -w engine` lists
-  nothing — the user approved all ten last cards' majors and they were built. **Past rank 10,000**
-  the order is still EDHREC rank: the triaged cards' keys (`rank-goal.mjs --rank 20000 --keys`),
-  through `author-top-cards` as B333 did (lead plus worktree agents, a group of four cards each)
-  or `build-family overnight lanes`. **B334 (2026-11-17) reached 13755; B335 (2026-11-18, overnight,
-  34 lane agents, 171 cards) took every triaged card from 13560 to 17788 but those below.** **Five
-  agents at once** (B335's experiment: five built as many cards an hour as six with fewer failures;
-  `docs/card-blockers.md`, batch 335; the build-family and author-flagged skills say five since). **B336 (2026-11-20, `author-top-cards overnight 3pm`, 10:15-15:00)** took the triaged keys from
-  Zur's Weirding (12293) to Grim Contest (19997) in rank order, with Elvish Refueler to Unpredictable Cyclone (16775-17339), skipping those below
-  (`docs/card-blockers.md`, batch 336). **B337 (2026-11-21, `author-top-cards overnight`, wrapped up
-  at the user's word)** took 54 cards from Debt of Loyalty (16985) to Next of Kin (20627), 13 lane
-  agents in five lanes; the combat-targeting lane didn't run, so its cards in that range wait
-  (`docs/card-blockers.md`, batch 337). **B338 (2026-11-22, `author-top-cards overnight`, no new
-  agents after the user's word)** took 59 cards from Mana Maze (18541) to Shrouded Lore (21695), 18
-  lane agents in all six lanes, and laned every open key to 22256 (`docs/card-blockers.md`, batch 338).
-  Left as majors for the user: Spellweaver Volute (18930, an Aura on a graveyard card), Word of
-  Command (19342, controlling a player), Raging River (20295, labelled piles), Swirl the Mists (20599,
-  text changes over every spell and permanent) and Rhystic Cave (20257, a payment window inside a
-  mana ability; its working build is in commit 401281830). **B342 (2026-11-26, `author-top-cards overnight`, wrapped up at the
-  user's word)** took 68 cards from Sabertooth Cobra (20245) to Mob Mentality (22648), 13 lane agents in
-  five lanes (`docs/card-blockers.md`, batch 342), and laned 34 more keys to rank 23,200. **B343
-  (2026-11-26/27, `author-top-cards overnight 11 pm`, run on to 9 am or 97% of the weekly plan at the user's
-  word)** took 201 cards from Spy Kit (21761) to Recursive Recruitment (27343) by 43 lane agents, then the lead's own to Whirling Dervish (29569), the agents in five
-  lanes five at once, and laned 144 more keys to rank 27,388 (`docs/card-blockers.md`, batch 343). **B344
-  (2026-11-28, `author-top-cards overnight` after the Slicer bot fixes, with Opus 5.5 agents)** took 108 cards
-  from Phyrexian Splicer (22975) to Hint of Insanity (32273), 29 lane agents in all six lanes, after laning 118
-  keys to rank 32,700 (`docs/card-blockers.md`, batch 344); the casting-zones and decisions lanes have no
-  laned key left. **Next by rank** (`rank-goal.mjs --rank 40000 --keys`; laned to 32,700, where the triaged
-  cards end too, so past it the work is `cards:needs -- --next 60`): the lanes' last keys — **Grim Reminder**
-  (31303) and **Quarum Trench Gnomes** (31505) first, each with a plan in its lane's notes
-  (`engine/.cache/lanes/`), then Rumbling Aftershocks, Fire and Brimstone, Veiled Crocodile (triggers-journal),
-  Dralnu's Pet (costs-mana), Ghostly Flame, Silhouette (replacements-copies), Superior Numbers, Rapid Fire and
-  Stabilizer (combat-targeting) — and the lanes' leftovers below. B344's majors for the user: **Guardian
-  Angel** (30914, built and held: "Questions for the user") and **Drought** (28369, a sacrifice inside a mana
-  payment, the window Rhystic Cave waits on). Left small: **Primitive Justice** (21585, a multikicker with a second
-  cost counted apart) and the **Flagbearers** (Standard Bearer 23175, Coalition Flag, Coalition Honor Guard: the
-  target offer needs a "must include one of" field the client and both bots obey). New majors for the user:
-  **Volrath's Shapeshifter** (23484, a non-copiable whole-text change in layer 3), **Yixlid Jailer** (26058,
-  graveyard cards losing all abilities across every graveyard reader), **Illusionary Mask** (25391, face-down
-  casts and face-up replacements on damage and tapping), **Circling Vultures** (26652, a static discard from
-  hand: a new priority action with a client button) and **Pygmy Hippo** (26341, Drain Power's forced
-  mana-ability decision). Lymph Sliver was re-keyed (`static:absorb`). **Stone
-  Calendar** (20630) waits on the user (a major: declining its "up to {1} less" while casting). The
-  keys B337 built still need lanes in `engine/data/lanes.json` only when re-keyed; re-keyed in `B336.json`: Caller of the Hunt, Mister Immortal; Clarion
-  Ultimatum and Dichotomancy want the rest of Doubling Chant's search. Spawnsire of Ulamog (11790,
-  `effect:cast-from-outside-the-game`) wants a design call on "outside the game" in Commander. Waiting on the
-  user: **Drain Power** (16523, a forced mana-ability decision: B335 left it as a major), Clara Oswald
-  (13608, a pregame colour for a commander), Cryptic Spires (10790, a deck-construction choice: circle
-  two colours), Path of the Ghosthunter (16226, Planechase), and the majors and decisions B308, B309 and
-  B334 left (Starlight Spectacular's ordering, Exchange of Words, The Toymaker's
-  Trap, Command Performance, Vedalken Squirrel-Whacker). Soul Burn wants re-keying (hybrid pips on X).
-  Each lane's hand-off notes are in `engine/.cache/lanes/<lane>.md` (this PC only). New cards come
-  through `author-top-cards` once a snapshot refresh brings untriaged ones (`cards:needs -- --next
-  60`). **The freed-card queue** (`cards:needs -- --stale`, `author-freed`): Crown of the Ages,
-  Enchantment Alteration, Lumbering Battlement, Oracle en-Vec, Vortex Elemental, and B335's Cragganwick
-  Cremator, Lich and Widespread Panic; Swindler's Scheme needs more than Gandalf's key, and Mana Web and
-  Search the City need re-keying first (`docs/card-blockers.md`, batches 333-335). Tallowisp, Rootwater
-  Shaman and Grimoire Thief were re-keyed in `B335.json`. **Ten more are in the queue since 2026-11-18**, each
-  recorded as waiting only on a key built on or before its triage day (too coarse for the card, or a
-  same-day build), which nothing would ever have freed: Blaster, Combat DJ; Canker Abomination; Exchange of
-  Words; Flaming Gambit; Grimoire Thief (its B335 key was already built); Lymph Sliver; Nova Pentacle;
-  Spelljack; Thranduil's Decree; Touch of Moonglove (its newest record is really B257's — `B154.json` is
-  dated by the merge it arrived in). Re-read each and author it or give it a narrower key. The starter precons have no stand-ins left (Explosion of Riches landed in B334).
-  How the keys were worked down to here (the lanes runs, B310-B330, the freed-card batches)
-  is in `COMPLETED.md`.
-- **The set walk, upcoming sets first**: Star Trek (TRK) and Star Trek Commander
-  (TRC) are whole from their previews (batches 266-268, `COMPLETED.md`; assimilate built,
-  `ASSIMILATE` in `helpers.ts`), and so are Marvel: Darkhold Destiny's previews (MDD, MDC) and
-  Mystery Booster Commander (MBC) (batch 269). **The walk is caught up**: every released and
-  previewed set is whole but Star Trek's All Good Things... (below), and Nauctis (NAU, out 2027-02-05) has no cards in the
-  snapshot yet. **Next: refresh the snapshot** (`npm run gen:oracle -w engine`) once new previews
-  are out, then `cards:sets -- --sets` picks up what it brings. MDD's Hela and Magik wait on
-  release rulings (`mechanic:vengeance`, `B269.json`). **Star Trek is complete but one** (B331-B332, `/author-by-set TRK,TRC`, 2026-11-14/15, after
-  the snapshot refresh): Star Trek Commander is whole (173 of 173), Star Trek 293 of 294. **All Good
-  Things...** waits on rulings (none published yet): whether "all cards exiled with this Saga share a
-  card type" holds with one card or none, and whether it needs one type common to all; the
-  condition (`condition:exiled-with-source-share-card-type`) is small once the ruling is out.
-  Re-read the set's cards when Star Trek's rulings are published (`npm run gen:oracle -w engine`,
-  then `card:text -- --offline`): Võx, Child of the Collective was authored on the text as written
-  (a spell both an artifact creature and a Spacecraft has undaunted twice).
-- **Cards banned in Commander for power: 4 left, each blocked** (`B52.json`). Channel, Fastbond,
-  Nadu and Trade Secrets each wait on a feature of their own (`docs/card-blockers.md`); Erayo,
-  Flash and Sylvan Primordial are in the pool since.
+- **Next by rank, past 32,700** (the rank goal to 10,000 was reached 2026-11-16, B333; each
+  overnight batch since, B334-B344, is in `COMPLETED.md` and `docs/card-blockers.md`): the lanes'
+  last keys first, each with a plan in its lane's notes (`engine/.cache/lanes/<lane>.md`, this PC
+  only) — **Grim Reminder** (31303) and **Quarum Trench Gnomes** (31505), then Rumbling
+  Aftershocks, Fire and Brimstone, Veiled Crocodile (triggers-journal), Dralnu's Pet (costs-mana),
+  Ghostly Flame, Silhouette (replacements-copies), Superior Numbers, Rapid Fire and Stabilizer
+  (combat-targeting); the casting-zones and decisions lanes have no laned key left. Past them the
+  triaged cards end, so the work is `cards:needs -- --next 60` through `author-top-cards` (five
+  agents at once, B335's finding). Left small: **Primitive Justice** (21585, a multikicker with a
+  second cost counted apart) and the **Flagbearers** (Standard Bearer 23175, Coalition Flag,
+  Coalition Honor Guard: the target offer needs a "must include one of" field the client and both
+  bots obey). The majors among them are in "Questions for the user".
+- **The freed-card queue** (`npm run cards:needs -w engine -- --stale`, the `author-freed` skill):
+  26 cards on 2026-11-29 whose every recorded need is built, and three with some built (Damping
+  Engine, Ice Cauldron, Rapid Fire). Several were recorded as waiting on a key built on or before
+  their triage day (too coarse for the card, or a same-day build), so nothing would have freed
+  them: re-read each and author it or give it a narrower key. Swindler's Scheme needs more than
+  Gandalf's key, and Mana Web and Search the City need re-keying first (`docs/card-blockers.md`,
+  batches 333-335).
+- **New sets, once their previews are out**: every released and previewed set is whole but one
+  card (the walk is in `COMPLETED.md`); Nauctis (NAU, out 2027-02-05) has no cards in the snapshot
+  yet. Refresh the snapshot (`npm run gen:oracle -w engine`), then `cards:sets -- --sets` lists
+  what it brings, for `author-by-set`. Waiting on rulings: Star Trek's **All Good Things...**
+  (whether "all cards exiled with this Saga share a card type" holds with one card or none; the
+  condition, `condition:exiled-with-source-share-card-type`, is small once it's out), and MDD's
+  Hela and Magik (`mechanic:vengeance`, `B269.json`). When Star Trek's rulings are published,
+  re-read the set's cards (`card:text -- --offline`): Võx, Child of the Collective was authored on
+  the text as written (a spell both an artifact creature and a Spacecraft has undaunted twice).
+- **Cards banned in Commander for power: 3 left, each blocked** (`B52.json`). Fastbond, Nadu and
+  Trade Secrets each wait on a feature of their own (`docs/card-blockers.md`); Channel, Erayo,
+  Flash and Sylvan Primordial are in the pool.
 - **Cards manifest and cloak may have unblocked** — recheck each: `docs/card-blockers.md`,
   "Open leads".
 - **Features with a family of cards behind them**: the rest of "enters tapped and attacking"
@@ -125,44 +86,33 @@ section keeps only what to do next.
   today's figures; keep `npm run card:parse-check -w engine` at zero disagreements. **After a
   template lands, run `card:scaffold -- --auto-scan --all` and review what it finishes** — a
   template matches sentences, not meaning, so each new card is read against its Oracle text.
-- **111 Wizards precons are a card or more short of playing as printed** (2026-11-16, `node
-  engine/scripts/gen-tooling-precons.mjs --short`; 86 of MTGJSON's 199 play whole): 51 of them
-  one card short, 171 distinct cards in all, 41 in more than one deck (Loreseeker's Stone in
-  five; Death by Dragons in four, landed 2026-11-24; Suffer the Past, Dawnbreak Reclaimer, Dearly Departed and
-  Anya, Merciless Angel in three). A deck joins the bot tools' precons on the next run of the
-  script once its last card lands; nothing ranks these cards ahead of the EDHREC order.
-- **Playtest cards: 555 of 759 still blocked** (B341, 2026-11-23: the user asked for those needing
-  no engine work, and 204 landed). Their record is `engine/data/playtest/B341.json`, kept out of
-  `sweep-3/` on purpose so these unranked, format-less cards stay out of the `cards:needs`
-  rankings. Nothing is planned for them; if the user asks, the keys that recur most are
-  `effect:token-copy-of-named-card` (10), `static:poison-tolerance` (6),
-  `amount:highest-commander-tax` (5: the largest single commander's tax, where `commanderCasts`
-  sums them), `mechanic:commander-enchantment` and `mechanic:spell-commander` (5 and 4: a
-  non-creature commander). Most of the rest read the physical world, the event's teams, or cards
-  outside the game.
+- **Wizards precons a card or more short of playing as printed** (111 of MTGJSON's 199 on
+  2026-11-16, 51 of them one card short; Loreseeker's Stone, in five, has landed since): `node
+  engine/scripts/gen-tooling-precons.mjs --short` for today's list. A deck joins the bot tools'
+  precons on the next run of the script once its last card lands; nothing ranks these cards ahead
+  of the EDHREC order. (The 555 playtest cards still blocked are planned for nobody: what they
+  need is in `docs/card-blockers.md`, "Playtest cards".)
 
 ## Engine rules gaps
-
-- **The rules audit's next slices** (2026-11-17, `docs/plans/rules-audit-2026-11.md`): the first slice (players who leave, combat, skip rules) fixed 800.4e, 508.8 and 506.8f and recorded 603.6c below. The second slice (casting, resolving, multiplayer flow) found nothing more in the engine. The four uncited leads left after them were probed 2026-11-24 and hold (704.5r waits on Rasputin Dreamweaver's own key). The third slice, keywords two at a time (702), the fourth, blink, tokens and cards leaving the battlefield (400.7, 610.3), and the fifth, two replacement effects on one event (616), found nothing 2026-11-26; the sixth, merged and melded commanders, fixed 903.3c, 903.9c and 903.10a; the seventh replayed all 204 kept games through `scripts/game-rules-scan.mjs` and the eighth probed copies and keyword actions, finding nothing. Left: the scan over each new `games:pull`, which is where the first real finds came from. `npm run rules:uncited -w engine` lists the leads.
-- **A player who loses while they owe a decision** — rules 800.4f-h (another player pays nothing or chooses for them) aren't modeled; a concession is refused until the decision is answered, so only a state-based loss with a choice open reaches it (`docs/engine-gaps.md`).
-- **An "unless … pays" is paid by the auto-planner** — the payer never picks which sources pay (Mana Leak, the rhystic spells, punisher options), a choice made for them; Rhystic Cave waits on the same window inside a mana ability (`docs/engine-gaps.md`).
-- **B338's small gaps** — what the overnight lane agents reported and left: shared prevention-shield answers, Season of the Witch's "couldn't attack" unchecked against rulings (2026-11-24: exalted counters, Lich, Captured by the Consulate's host and a split-off token's "could attack" fixed) (`docs/engine-gaps.md`).
-- **B335's small gaps** — what the overnight lane agents reported and left: a delayed trigger's choice of which simultaneous event fires it (603.7b), Goad or encore against an "at least one attacks" requirement, a few cost combinations, two JSON string matches to replace, a reversed turn order lost by the builder's export (`docs/engine-gaps.md`).
-- **B334's small gaps** — what the overnight lane agents reported and left: cost exiles inside a resolution counted as "exiled this way", a few unread grants, a copied Lodestone Bauble, scaffolder lines, a 3-4 player scenario with empty libraries (`docs/engine-gaps.md`). (2026-11-17: Bleeding Effect's "hexproof from" built; the Clone beside a simultaneous reanimation didn't reproduce and is pinned; "distribute among any number" may be none, rule 107.1c.)
-- **An object's own "instead" against an exile replacement isn't asked** — Blightsteel Colossus's shuffle and Gravebane Zombie's library top are applied ahead of Rest in Peace or a finality counter without the owner choosing (rule 616.1e), and a Quintorius-cast spell countered by another spell's resolution goes to the library bottom unasked (`docs/engine-gaps.md`).
-- **A door's unlock timestamp is read by some statics only** — P/T, keywords, restrictions, protection and hand size read it; a type-granting or other rule-changing door static would not (`docs/engine-gaps.md`).
-- **Token events a `may` replacement doesn't reach (Moonlit Meditation)** — tokens another player creates (`create-token` or amass with `who`, a gift's Fish, Food, Treasure or Octopus) aren't offered to that player's `becomes` (`docs/engine-gaps.md`). (2026-11-09: amass, incubate, populate and encore fixed. 2026-11-17: myriad was offered already; the token made instead now attacks the player myriad named. The direct `createTokens` callers still don't ask a token's riot, 2026-11-16: an Army or Incubator token that a static gives riot takes haste unasked, where a `create-token` effect's token is asked.)
 
 One line each; the detail (rule numbers, code sites, the cards each blocks) is in
 **`docs/engine-gaps.md`**, under the same bold title. When a gap closes, delete its detail
 there and move this line to `COMPLETED.md`.
 
-- **B294's small gaps** (2026-11-09) — reported by the agents and never checked: an `amounts` condition in a cost context (`selfCostReduction`; Hagra Mauling and Thryx are authored another way); `of-player "that-player"` in a `whileCondition` on a cast trigger; `put-into-graveyard` takes one object, not a set (`docs/engine-gaps.md`). No pool card needs any of the three. `notThisWay`'s player scope is built (`thisWayBy`, 2026-11-12), and a `would-draw` `atLeast` honours `whileHandAtMost` (2026-11-17).
-- **"Each player may" acts on each answer before asking the next** (rule 101.4; the tempting offers and Kwain). (2026-11-09: tokens and counters fixed, and searches are held; `modal` effects, `options` and a find bound for a hand, Jungle Wayfinder and Weird Harvest, are left.)
-
-- **Mulligans are declared at once, and two opening-hand rules are loose** — rule 103.5 has turn-order declarations but `beginMulligans` asks in parallel (a design call); `COMMANDER_RULES` gives the free mulligan at two players, while 103.5c names multiplayer and Brawl; a revealed opening-hand card isn't kept revealed until the first turn (103.6b). (2026-11-09: 103.5c and 103.6b settled; only turn-order declarations are left.)
+- **Scan each new `games:pull` for rules faults** (`node scripts/game-rules-scan.mjs games/<day>/*.json.gz`; the audit's eight slices are done, and the kept games are where its real finds came from: `docs/plans/rules-audit-2026-11.md`, "More games, as they come"). `npm run rules:uncited -w engine` lists the leads.
+- **A player who loses while they owe a decision** — rules 800.4f-h (another player pays nothing or chooses for them) aren't modeled; a concession is refused until the decision is answered, so only a state-based loss with a choice open reaches it (`docs/engine-gaps.md`).
+- **An "unless … pays" is paid by the auto-planner** — the payer never picks which sources pay (Mana Leak, the rhystic spells, punisher options), a choice made for them; Rhystic Cave waits on the same window inside a mana ability (`docs/engine-gaps.md`).
+- **B338's small gaps** — what the overnight lane agents reported and left: shared prevention-shield answers, Season of the Witch's "couldn't attack" unchecked against rulings (2026-11-24: exalted counters, Lich, Captured by the Consulate's host and a split-off token's "could attack" fixed) (`docs/engine-gaps.md`).
+- **B335's small gaps** — what the overnight lane agents reported and left: a delayed trigger's choice of which simultaneous event fires it (603.7b), Goad or encore against an "at least one attacks" requirement, a few cost combinations, two JSON string matches to replace, a reversed turn order lost by the builder's export (`docs/engine-gaps.md`).
+- **B334's small gaps** — what the overnight lane agents reported and left: cost exiles inside a resolution counted as "exiled this way", a few unread grants, a copied Lodestone Bauble, scaffolder lines, a 3-4 player scenario with empty libraries (`docs/engine-gaps.md`).
+- **An object's own "instead" against an exile replacement isn't asked** — Blightsteel Colossus's shuffle and Gravebane Zombie's library top are applied ahead of Rest in Peace or a finality counter without the owner choosing (rule 616.1e), and a Quintorius-cast spell countered by another spell's resolution goes to the library bottom unasked (`docs/engine-gaps.md`).
+- **A door's unlock timestamp is read by some statics only** — P/T, keywords, restrictions, protection and hand size read it; a type-granting or other rule-changing door static would not (`docs/engine-gaps.md`).
+- **Token events a `may` replacement doesn't reach (Moonlit Meditation)** — tokens another player creates (`create-token` or amass with `who`, a gift's Fish, Food, Treasure or Octopus) aren't offered to that player's `becomes` (`docs/engine-gaps.md`). And the direct `createTokens` callers don't ask a token's riot: an Army or Incubator token that a static gives riot takes haste unasked, where a `create-token` effect's token is asked.
+- **B294's small gaps** (2026-11-09) — reported by the agents and never checked: an `amounts` condition in a cost context (`selfCostReduction`; Hagra Mauling and Thryx are authored another way); `of-player "that-player"` in a `whileCondition` on a cast trigger; `put-into-graveyard` takes one object, not a set (`docs/engine-gaps.md`). No pool card needs any of the three.
+- **"Each player may" acts on each answer before asking the next** (rule 101.4; the tempting offers and Kwain): `modal` effects, `options` and a find bound for a hand (Jungle Wayfinder, Weird Harvest) are left.
+- **Mulligans are declared at once** — rule 103.5 has turn-order declarations but `beginMulligans` asks in parallel (a design call).
 - **Limited-duration control of a player** — rule 723.2's Word of Command (one spell's worth of control); `player-control.ts` holds a next turn, a next combat or Opposition Agent's search only.
-- **A targeting restriction can't last a turn, or require a target**: `hexproofFrom`'s qualifiers are statics only; Display of Dominance's "… this turn" over permanents you control, Lurker's "unless it attacked or blocked this turn" and the Flagbearers' "must choose at least one Flagbearer" (601.2c) need more (`docs/engine-gaps.md`). (2026-11-09: only the Flagbearers' "at least one if able" over a whole target set is left, and it needs a client change; 2026-11-26, B343: the engine check fits in `whyTargetsInvalid`, the offer needs a "must include one of" field the client and both bots obey.)
+- **A targeting restriction can't require a target**: the Flagbearers' "must choose at least one Flagbearer" over a whole target set (601.2c) is left; the engine check fits in `whyTargetsInvalid`, and the offer needs a "must include one of" field the client and both bots obey (B343, `docs/engine-gaps.md`).
 - **`spell-would-destroy` reads a spell's plain instructions only** (Equinox, B343): a spell with its own resolver, spliced or fused, or a destroy behind a condition, reads as destroying nothing (`docs/engine-gaps.md`).
 - **Small edges B343 left** (2026-11-27, `docs/engine-gaps.md`): `enters-battlefield.putBy` names an effect's controller when another player does the putting (Show and Tell with Nature's Wrath); General Jarkeld's swap doesn't carry band mates' blocks (702.22h); Chorus of the Conclave's counters still apply if Chorus left before the creature resolved.
 - **Small edges B344 left** (2026-11-28, `docs/engine-gaps.md`, fourteen, none seen in play): an opponent-chosen mode with no legal required target is still offered (700.2a, Fatal Lore); the `enter` prohibition ignores a copy's modifiers and leaves a kept-out token in no zone until the next check (Worms of the Earth); a sacrifice that waits on an optional replacement isn't stamped `sacrificed` (Urza's Miter); an `unless` with mana beside another option charges the mana for either; a text change rewrites Escaped Shapeshifter's per-colour statics (612.2); and nine smaller ones.
@@ -213,7 +163,7 @@ and Shiko or the other spell; haste enablers in the crackback were measured and 
 - **An engine's turns to come aren't priced: Terror of the Peaks left in hand all game** (2026-11-17, a live misplay, `docs/bot-misplays.md`; training scenario "casts Terror of the Peaks beside Scourge of Valkas, not Atarka"): a permanent whose trigger pays for every creature entering after it is worth, to the evaluation, its body and whatever enters under it inside the same line. Scourge then Atarka beat Scourge then Terror by 1.7. Outline: a feature beside `drawEngines` and `tokenEngines` for such permanents (`entersPayoffFilters` finds them), fitted against the scenario.
 - **A bot said no to Sarkhan, Soul Aflame becoming a copy of Terror of the Peaks, with several other Dragons on the field** (2026-11-19, the user, from a live game, no capture: "explore why later"). Sarkhan's trigger is a `may` over a `become-copy` until end of turn (`engine/src/cards/pool/sarkhan-soul-aflame.ts`); a second Terror of the Peaks for the turn should be worth taking whenever more creatures are still to enter, and costs nothing. Not looked into: whether the bot's answer to the `may` prices the copy at all (the copy is gone by end of turn, and the line above says a trigger engine's later entries aren't priced), or reads it as losing Sarkhan's own cost reduction for the turn. Rebuild it with the `bot-misplay` skill first.
 - **A permanent several players choose for one fate (Malik, Grim Manipulator, a council's vote) is answered by v1 with the first one listed** (2026-11-24, what the lone-chooser fix left, `COMPLETED.md`): v1's `votePermanent` still falls back to `eligible[0]` among its own permanents when other players choose too. Worst-first is wrong there: Malik's opponent loses both picks, so with two creatures the right pick is the one Malik's controller will take (the best), and the B339 report of a Craterhoof given up over Llanowar Elves may have been that. The every-player helpful votes (Agitator Ant's counters, `upTo`) are declined. v2 searches these when it has the budget.
-- **Which permanents a bot's removal should take: not by salt** (2026-11-15, `docs/plans/bot-next-steps.md` steps 6 and 7; `npm run bot:engines -w engine`, 93 games on the upgraded precons and 45 on the strong decks). The deaths out of a safe reading come from an engine already in play, so the question was whether salt score, EDHREC rank, the bots' `engineScore` or hand labels could say which cards to answer. Measured against what a turn brings past its board: salt sorts nothing on the strong decks (one more card adds 1.5%, 1.3%, 1.1%, 0.8% to the chance of a big turn across its bands) and neither does rank or `engineScore`; what marks a card is that it is the commander (+7.4%) and then that it makes tokens (+5.6%), both read off the game with no table, and the bots already take those two to three times as readily as a plain card. Hand labels can't be checked by this log (69 cards measurable in 93 games). **Judged 2026-11-16 and not kept as it stands** (`docs/plans/bot-next-steps.md`, step 7; `bot:judge --kind removal`): a commander and token-maker weight where a removal picks among its targets changed 17 aims in 23 games, 3 better, 4 worse, 10 even. The commander half fails (2 better, 4 worse of 12: a commander removed comes back from the command zone, so the removal is better spent on an engine that isn't one); the token-maker half has four cases (1 better, 0 worse). **Left:** token makers alone over enough games to say (about 150: a 40-game `--to-end` run takes three hours and changes six or seven such aims), and for commanders only removal that keeps one away (a tuck, a theft). The hook stays in at zero for that run (`bot/aim.ts`: `--weights '{"opposingTokenEngines":4}'`); salt or a hand list only as a choice about feel (bots that kill what players expect killed), not strength, and the user set feel aside for now. The unfinished salt term on the `strong-decks-pilot` branch (below) is the same question from the other end.
+- **Removal aimed at token makers, judged over enough games** (2026-11-16, `docs/plans/bot-next-steps.md` step 7, which has the measurements: salt, rank and `engineScore` sort nothing; being the commander and making tokens do): a commander weight where a removal picks its targets was judged worse (a removed commander comes back), and the token-maker half had four cases, 1 better, 0 worse. Left: token makers alone over about 150 games (`bot:judge --kind removal --weights '{"opposingTokenEngines":4}'`, the hook in `bot/aim.ts` at zero), and for commanders only removal that keeps one away (a tuck, a theft).
 - **What step 1 left** (2026-11-15): the attack climb still scores every candidate against v1's blocks and only its answer is checked (against that answer less one attacker, and no attack); a rollout's attacker is v1 everywhere; no gate scenario holds the attack check. Its thinking time: a creature-heavy four-player pod went from 31 s to 44 s over 33 turns at the live clock. (2026-11-27, `docs/plans/bot-next-steps.md` 1c: v2's attack in our own turn's rollouts judged worse three ways and stays off. The swing back added to our own turn's moves, `rolloutSwingBack`, is the default: `COMPLETED.md`.)
 - **Dead on the board with a wipe in hand and the mana for it, a bot does something else** (2026-11-16, `bot:losses --seeds 7-12` on four pods of the upgraded precons and the strong decks: 2 of 72 losses; the same shape as step 5's Grave Danger, which didn't reproduce on a small board). Chaos Incarnate, on 22 with one blocker in front of Tramplesaurus Rex's 27 power, held Deadly Tempest and spent eight mana on two Theater of Horrors pings (seed 7 of "Draconic Destruction, Tramplesaurus Rex, Reign of Dragons, Chaos Incarnate", turn 28); Family Matters, on 15 in front of Temur Roar's dragons, held Calamity of Cinders and cast two creatures (seed 10 of "Token Triumph, Temur Roar, First Flight, Family Matters", turn 42). Both died to the next swing. On a small two-player board the bot gets it right (the gate's "casts its board wipe when the board in front of it kills it next turn": it holds the wipe through combat, `heldForCombat`, and casts it after), and in the Chaos Incarnate game the two pings came before combat and spent the mana the wipe needed, so look first at whether the ping outscored the wipe there or the hold let it go. A likely cause, by reading: a cast is checked against the swing back only for making things worse (`tapsIntoCrackback`, and only when the board isn't lost already); nothing ranks the play that takes the bot off a lethal board above the rest, and the rollout ends with its own turn. The fix would mirror the answer check of 2026-11-16 (`OPEN_ANSWER`): in its own turn, on a board that has it dead, every candidate and line that still ends the turn dead scores below one that doesn't, the pass included, and the turn planner's lines the same. Rebuild one of the two from `bot:watch --snapshot-at` first, and judge it by playout (games have changed since: replay the seeds on the build of that day, `baa2ffcf5`, to find the turns again).
 - **The rest of that screen, unread** (2026-11-16, same run): three more "attacked itself open" (Temur Roar twice, Draconic Destruction once), one "life spent" (Grave Danger spent 22 life from turn 33 and died by 3) and one loss on its own turn (Temur Roar, on 2). Two flags were read: one became the fix of that day ("dead only to three boards added up"), one was a true race (dead by one point to its last opponent whatever stayed home).
@@ -223,10 +173,9 @@ and Shiko or the other spell; haste enablers in the crackback were measured and 
 - **Card draw and ramp sit in hand while the mana goes to the board** (2026-11-16, the same probe, one game on each tooling pod): 106 of the 865 cards a seat could cast at some point (17 games) were castable on three or more of its own turns and never cast. Removal, wipes and counters held are the hold floors working. The rest lean one way: draw spells (Harmonize, Escape to the Wilds, Tidings, Thirst for Knowledge, Light Up the Stage, Mulch), ramp and rocks (Oracle of Mul Daya ten turns in one seat, Burnished Hart, World Shaper, Arcane Signet in several seats), Black Market, Wrenn and Seven. A seat that spends all its mana on creatures each turn isn't wrong turn by turn; whether the bots are short of cards and mana because of it is a question for `deck-winrates.mjs --pool tooling --usage-min 3` over more games, and for the weight on a card in hand. Not a blind spot in the search: Myriad Landscape, never cracked in six turns on offer, is cracked at once when there is nothing else to pay for (`.scratch/precon-watch/probe-landscape.mjs`).
 - **Neither the block arithmetic nor the played-out blocks use a creature that blocks any number of attackers** (2026-11-16, found building a scenario): Palace Guard counts as one blocker in `damageThrough` (each blocker is spent once), and the block search behind `survivesSwing` didn't make the multi-block either, so six 3/3s into a Palace Guard and a Hill Giant read as 12 through and played out as lethal. Avatar of Hope, Guardian of the Gateless and Hundred-Handed One are the same shape. No game has shown it cost a bot anything yet.
 - **Dead to the whole table, a bot still taps its blockers for a cost** (2026-11-16, what the attack fix of that day left, `COMPLETED.md`, "takes the kill that keeps it alive through the next one"): an attack no longer leaves it dead to an opponent it would have lived through, but the tap guard (`crackbackGuard`) still stands down whenever every opponent together has it dead, unless it holds an out. The same rule there was built and taken out: in every position tried the bot already declined the tap, so nothing showed it mattering. It comes rarely: one changed attack in 19 judged games.
-- **Grave Danger (Upgraded) won 0 of 20 in the upgraded pool** (2026-11-15, `deck-winrates.mjs --pool blitz --rounds 5`, 64 games; Abzan Armor (Upgraded) won 1 of 20): both were the weak decks already (15-17% on 2026-11-11), and twenty games can't tell 0% from 15%, but that day's attack check sends fewer attackers and Grave Danger wins by swarming (a judged game had its bot keep thirteen Zombies home, old better by 6.5). Play a longer run of that pool on the commit before `db0d65024` and after it before believing either way.
-- **Why an Ur-Dragon bot left Stomping Ground tapped and then cast a Farseek isn't known** (2026-11-15, `bot:judge --kind payments`, old better by 7.1; `docs/plans/bot-next-steps.md`, step 2 "Left"): the payment was priced by a turn with no use for the mana, and a Farseek was then cast that wasn't in its hand as it was asked. It was put down to a card played off the top of the library, which the planner left out (fixed 2026-11-16, `COMPLETED.md`), but that list has nothing that plays from the top. To find: replay that game's turn.
+- **Re-measure the upgraded pool's weakest decks on today's bot** (`deck-winrates.mjs --pool blitz`, `docs/plans/upgraded-decks.md`, "Open"): Grave Danger won 0 of 20 and Abzan Armor 1 of 20 on 2026-11-15 (the attack check of that day sends fewer attackers, and Grave Danger wins by swarming), and Reign of Dragons fell from 40% to 17% between two runs of 2026-11-11 with its list unchanged. Twenty games can't tell 0% from 15%, and the bots have changed a great deal since; a deck below about 10% comes out of the bots' pool (the user's allowance).
 
-- **What the bot audit's fixes left** (2026-11-10; every step of `docs/plans/bot-audit-fixes.md` is built, its step 5 A/B level) — each needs a design of its own (the plan's "What this plan does not take on"): opponents that respond inside a rollout and holding instants for a better moment (Q8); hidden information (rollouts read the real library order); a worker thread for bots. Also from step 5: a triggered ability's target chosen as it goes on the stack is scored by standings, edicts aren't wipes, `bot:ab` has no pairing by seed, and the five sequencing rules v2 dropped are still v1's (`controller.ts`), so still play in rollouts.
+- **What the bot audit's fixes left** (2026-11-10; every step of `docs/plans/bot-audit-fixes.md` is built, its step 5 A/B level) — each needs a design of its own (the plan's "What this plan does not take on"): opponents that respond inside a rollout and holding instants for a better moment (Q8). Also from step 5: a triggered ability's target chosen as it goes on the stack is scored by standings, edicts aren't wipes, `bot:ab` has no pairing by seed, and the five sequencing rules v2 dropped are still v1's (`controller.ts`), so still play in rollouts.
 
 - **`legalActions` plans a payment for every activated ability it offers** (what the wide-board fix of 2026-11-15 left, `COMPLETED.md`): on `engine/data/bot-positions/seed-50-t40-b73.json` (356 permanents, about 1,700 offers) a call is 22 ms, most of it `whyCannotActivateAbility` → `payMana` once an ability, each plan setting up over every source (`planManaPaymentOrdered`, 3 s of a 13 s turn). An answer kept by cost for the sources that aren't mana sources themselves would cut it; not needed until a board that wide is slow in a live room.
 - **Waiting for the later window, what isn't built** (2026-11-25, a player's report that the bots act "immediately"; the three cases it named are fixed, `COMPLETED.md`, `docs/plans/bot-effect-knowledge.md` "Waiting for the later window"): (a) **removal cast for what casting it triggers**: a counterspell no longer is (`castForItsTriggers`, `COMPLETED.md`), and the same weighing isn't asked of removal (Y'shtola's Anguished Unmaking or Void Rend at a target the board without her would leave: not looked for on boards yet), nor of v1's casts, which v2 plays unscored when its clock runs out; (b) **the other instants with nothing to answer**: card draw, a creature with flash and removal at an engine are cast at the first priority of an opponent's turn, where the end step of the turn before ours gives the same play with more seen (`holdsTopTutor` and `holdsCreatureFetch` do it for two kinds); earlier is right for removal at an engine, so this is a rule per kind, each to judge by playout; (c) **a creature with an ability that isn't yet a problem** keeps the old floor (a Grizzly Bears): which abilities matter is the evaluation's to say, and it reads engines by rate and nothing of a combo piece.
@@ -235,17 +184,13 @@ and Shiko or the other spell; haste enablers in the crackback were measured and 
   - *Life and blockers spent for cards at low life.* Grave Danger's bot, on 9 life, tapped six Zombies to Cryptbreaker for two cards and 2 life on its own turn (the same shape as the strong decks' Reanimate at 6). Looked at again 2026-11-15: it did so at the beginning of combat and then attacked with nothing, on a board where all nine creatures home were already short of the three opponents' attackers (so the crackback guard, which holds only what would save it, held nothing), and nobody attacked it. What it gave up was the attack; whether v1's attack, which stands in for its own in that window's rollouts, undersold one isn't known.
   - *Lifelink in the blocks a bot predicts.* What the watched Nullmage Shepherd turn left (2026-11-15; `COMPLETED.md`, "taps the lifelink blockers", `docs/plans/bot-effect-knowledge.md`): v1 counts no life gained when it decides how many chumps it needs, so as a rollout's defender it chumps more than a lifelink board has to; the block arithmetic doesn't read "can't gain life" (rule 119.7); and v2 tries the wide block only when its built blocks lose the game, not when they merely cost more than blocking wide would. (The blockers tapped on the attacker's turn are fixed, `COMPLETED.md`, "real blocks".)
   - *Matchups.* Temur Roar won its pod by round six in both plays of it (Ureni cheating Dragons in from the fourth turn; answered 2026-11-15 by making Eshki its commander, `COMPLETED.md`); First Flight and Token Triumph each lost a game to a keep with no early play or no green source. The precon pods are otherwise close: four games, four different winners.
-- **Seen in two watched bot games on the strong decks, not fixed** (2026-11-14, `npm run bot:watch -w engine`; what was fixed is in `COMPLETED.md`):
-  - *Life paid down to 1 or 2 for a body.* The Ur-Dragon's bot, on 6 life at a three-player table, cast Reanimate on a five-mana creature. `life` and `lifeDanger` price the five life at 7.5 against a 6/6's 8.5; below about five life any evasive attacker is lethal, and nothing bends the price there. Looked at again 2026-11-15: the cast followed the bot's own Crux of Fate, so both opposing boards were empty and `threat` read nothing; the same position with one attacker on each opposing board already holds the spell (cast −25.5 against pass −11.4). What's open is narrower: whether empty boards should make the last five life that cheap, with two opponents' hands still to come.
-  - *The Y'shtola list has too few lands for a bot.* Two mulligans, a keep on one land, and two lands on the battlefield for all 28 turns, Mox Diamond held with no land to discard. The list leans on fast mana a bot doesn't mulligan for; it is the weakest of the eight to seat.
-  - *Necropotence past the hand size.* Edgar Markov's bot paid 4 life on its second turn for four cards and discarded two at cleanup (Yawgmoth, Grave Pact), which Necropotence exiles. Which cards go is better since 2026-11-15 (a discard reads an engine for what it does, `COMPLETED.md`: Grave Pact is kept); left: a creature whose worth is an activated ability (Yawgmoth) has no rate and reads as its body, and nothing weighs the life against cards the hand size will take back.
-  - *Worldslayer sat in Giada's hand all game*: a card the list carries that a bot has no use for.
+- **Life paid down to 1 or 2 for a body on empty boards** (2026-11-14, a watched strong-deck game): The Ur-Dragon's bot, on 6 life at a three-player table, cast Reanimate on a five-mana creature right after its own Crux of Fate, so both opposing boards were empty and `threat` read nothing (with one attacker on each opposing board it already holds the spell). Open: whether empty boards should make the last five life that cheap, with two opponents' hands still to come. (Also from those games: nothing weighs the life Necropotence pays against cards the hand size will take back.)
 - **A draw the bot can't decline can still deck it** (2026-11-14, what the library reserve leaves, `COMPLETED.md`): optional draws stop at fifteen cards, but a mandatory one doesn't ask — The Great Henge's on each creature cast, an Ancient Silver Dragon's d20. v2's search sees the cost of the creature spell that triggers it; v1, playing unscored on a board too wide to search, doesn't weigh a trigger its cast will set off.
 - **Sylvan Library's draw is a close call to v2 at 20 life** (re-probed 2026-11-24; it declined at every life total on 2026-11-04): it draws at 40 and more, and at 20 the "yes" line's rollout pays 4 life to keep a third card rather than putting both back, so the two answers come out within a tenth of a point and turn on the sample. Keeping the best of three and putting two back is priced since `libraryTop` (`COMPLETED.md`); what's left is the rollout's own answer to "pay 4 life or put it back".
 - **The as-enters menus a bot still answers with the first option** (what the 2026-11-17 fix left, `COMPLETED.md`, "searches a permanent's own short word menu"): a menu past five words (a card type among nine, a number up to ten), one answered from a hand it looked at (Arachne, Psionic Weaver), and the menus that name a player, a protector, a counter kind or a tribute. The searched menu is told apart by having none of the other menus' marks (`isEnterWordMenu`, `decisions/choose-creature-type.ts`), so a new marked menu kind has to be excluded there. v1, and so a rollout's seats, still take the first word, and riot's counter every time.
 - **v1 prices "sacrifice a permanent" as one card whatever is sacrificed** (2026-11-15, what the echo fix left, `COMPLETED.md`): `effectWorth`'s `sacrifice-source` is a card and the source's mana value now, but `sacrifice` of something else (an edict's answer, "sacrifice a creature: …" as an effect) is still a flat card a permanent, since which one goes is chosen after the worth is read.
 - **What a discard still can't tell apart** (2026-11-15, what the discard fix left, `COMPLETED.md`): read for what to keep, an engine, removal, a counterspell and the land a hand needs are above an average card. Still average: a creature whose worth is an activated ability (Yawgmoth) or a static with no rate (Boromir, Delney), an Aura (Ophidian Eye), and an untargeted instant `effectWorth` reads little of (Teferi's Protection, which Y'shtola's bot threw beside Boromir at cleanup). And v1's own discard (`controller.ts`), which answers a turn too slow to search, is by its own rule.
-- **v2's turn isn't steady in mana, and v1's uses less of it** (2026-11-15; from judging payment answers by the turn v2 then plays, `docs/plans/bot-effect-knowledge.md`, "What a declined payment costs"). Two leads, one case each, not examined. On the strong decks (The Ur-Dragon, Lathril, Atraxa, Giada; count budgets, seed 1), Atraxa's bot at turn 27 with Vorinclex, Sunfall and Drown in Ichor in hand cast Vorinclex and ended the turn at −2.8; having paid Rhystic Study's {1} first it cast Drown in Ichor at Lathril instead and ended at 33.2, so with the mana for both lines it took the one its own evaluation scores 36 points worse. Rare by a first measure: over two strong-deck games, each main phase played out as it stood and with one land tapped, 1 turn of 32 ended more than 5 points better with the land tapped (Y'shtola on an 18-card hand, 7.6). And in the same game The Ur-Dragon's bot at turn 29 cast four spells having declined Smothering Tithe's {2} and two having paid it, where rollouts with v1 playing the turn on had scored the two answers alike: a rollout whose own seat is v1 (`"acting"`, which a cast payoff still switches on) under-prices mana.
+- **A rollout whose own seat is v1 under-prices mana** (2026-11-15, `docs/plans/bot-effect-knowledge.md`, "What a declined payment costs"; one case, not examined): The Ur-Dragon's bot cast four spells having declined Smothering Tithe's {2} and two having paid it, where rollouts with v1 playing the turn on (`"acting"`, which a cast payoff still switches on) had scored the two answers alike. And v2's own turn isn't always steady in mana: with the mana for both lines it once took one its evaluation scored 36 points worse, though a first measure found that rare (1 turn of 32).
 - **Abrade's 1 damage is cast at a creature it can't kill** (2026-11-17, seen reading a decision diff; `bot:replay -- --seed 4 --slow 0 --quiet-before 22 --until 27`, Jeskai Striker's seat): on turn 26 v2 cast Abrade's "1 damage to target creature" at Lathliss, Dragon Queen, a 6/6, with an Island's mana left over, and on turn 22 the build before that day's polarity change did the same at a 3/3 Dauntless Escort. Not looked into: a cast payoff on its board (Baral and Kari Zev, Lier) may be pricing any spell cast above keeping the card.
 - **A bot sacrifices at most down to three of a kind for an attack cost** (`SACRIFICE_KEEPS` in `combat/attacking.ts`): a heuristic, not measured.
 - **72 targeted slots have no polarity rating** (of 14,304, 2026-11-17, after 27 real misses were read, `COMPLETED.md`; `target-polarity.test.ts`' ratchet, 0.52%, prints them): about 20 only read their target (Biomantic Mastery), about 33 are Roles or other attachments on a slot whose spec already picks the side (Betroth the Beast), and about 19 are left as misses. Of those, an Aura token or a fetched Aura put on an any-creature slot (Embereth Veteran, Estrid, The Rani, Twisted Fealty's second slot, Gryff's Boon) needs the Aura's own definition, so a registry pass in `offerPolarities` / `pendingTargetPolarities`; and `remove-from-combat` alone is left unrated on purpose (an `either` there cancelled the untap beside it: Reconnaissance, Spires of Orazca). A bot reads an unrated slot as `either`.
@@ -268,30 +213,7 @@ and Shiko or the other spell; haste enablers in the crackback were measured and 
   several sacrifices (every opponent at 2 with Viscera Seer, Blood Artist and two creatures) v2
   now takes, with tokens or with real creatures: the fault was the fodder choice, fixed
   2026-11-10 (the audit's Q3, `cheapestFodder`). **Left: v1 still passes there.**
-- **Deeper lookahead** (the user, 2026-10-18): let the bot look further ahead, a clock off, to see
-  whether it finds smarter lines. The yardstick is `bot/benchmarks.ts` (`npm run bot:benchmarks -w
-  engine`): seventeen hard positions played out over whole turns and judged on the outcome — goals,
-  not a gate. Reading on 2026-10-18: v2 7/17, v1 7/17, `--rollout acting` 9/17; 5,000 simulations a
-  decision solve no more than the default, so the limit is how far a rollout plays, not the budget.
-  Built since (`--horizon round|next-turn`, `docs/architecture/engine.md` "Deep horizons"): `round`
-  10/17, `next-turn` 14/17 — every combat, opponent's-turn and next-turn benchmark, the commander
-  reanimations included — while passing 168 and 164 of the 178 hand-built gate scenarios v2
-  passes. Left: the three "sequence" benchmarks (several moves in our own turn, which only
-  `--rollout acting` solves), the ten-odd gate scenarios each horizon fails, and whether it plays
-  better at all. First bench (8 four-player games, `next-turn` against three shipped v2s): 1-6 with
-  one 30-minute timeout, 14% [3, 51] — no signal — at 875 ms a decision on average and 208 s at
-  worst, so it needs to be made cheaper (small boards only, or only where holding mana up is in
-  question) before a bench big enough to say anything.
-  **Turn planning** (the user's steer: sequence our own turns, opponents barely figuring; only
-  where it could change the answer — `--plan turn|next-turn`, `bot/turn-plan.ts`): `turn` 9/17
-  (Rituals into Grave Titan, Act of Treason then the sacrifice), `next-turn` 10/17 (the two Bolts
-  too); hand-built gate 178 and 173 of 180, `turn`'s two misses better plays the judge can't see (it attacks
-  with the token before Skullclamping or Disputing it). Same seeds, 47 four-player games against
-  shipped v2s: plain 25.5% [15, 40], `turn` 34.0% [22, 48], decisions no slower (105 ms average).
-  `turn` is now v2's default (`COMPLETED.md`), level in strength head to head (24.9% [21.3,
-  28.5], 546 games): the sequencing it fixes is too rare to move a win rate. Left here: the "sequence" benchmark it misses (Opt,
-  which needs the draw known), `next-turn` (its passive opponents make held answers look idle), and
-  the opponents'-turn benchmarks, which only the (unseated) deep horizons solve.
+- **Deeper lookahead** (the user, 2026-10-18; `bot/benchmarks.ts`, `npm run bot:benchmarks -w engine`, and `docs/architecture/engine.md` "Deep horizons"): turn planning (`--plan turn`) is v2's default; the deep horizons (`--horizon round|next-turn`, 10/17 and 14/17 benchmarks against the default's 7/17) are unseated: the first bench had no signal at 875 ms a decision, so a horizon needs to be made cheaper (small boards only, or only where holding mana up is in question) before a bench big enough to say anything. Left too: the "sequence" benchmarks only `--rollout acting` solves (Opt, which needs the draw known), and the ten-odd gate scenarios each horizon fails.
 - **A decision overruns its second, what's left** (2026-10-18; the rest is in `COMPLETED.md`): 29
   of 36,466 decisions in 16 four-player self-play games at the live 1 s still ran past it, the
   slowest 1.6 s, each on a 55–90-permanent board, in three ways the clock can't cut short: one
@@ -301,7 +223,7 @@ and Shiko or the other spell; haste enablers in the crackback were measured and 
   `scoreAlone`); and v1's own land pick, up to 1.1 s with Ramunap Excavator offering 26 graveyard
   lands, each look ~90 ms (`lookAfterPlay`). Each overrun holds every other room on its shard as
   long (`docs/plans/room-shards.md`, "The one-second budget").
-- **Bots and token stacks: three tokens of one stack as three targets** (the user, 2026-10-18; what the divided-damage fix of 2026-11-15 left, `COMPLETED.md`, "divides damage to kill"). A bot's candidates now carry the shares of a divided amount, but Inferno Titan still never goes 1 + 1 + 1 at three 1/1s of one token stack: the engine refuses a stack filling two slots of one target group ("Distinct targets in one token stack", Engine rules gaps). v1's own answer still aims a divided group at one target (it is the floor v2's search starts from, and what a rollout's seats play). And a group's candidates are the best one, two, three… of the ranked targets, so the split that skips the best creature to kill three small ones is never listed (`decisions/shared/target-combos.ts`).
+- **Bots and token stacks: three tokens of one stack as three targets** (the user, 2026-10-18): the engine takes several tokens of one stack in a target group since 2026-11-09 and a bot's candidates carry a divided amount's shares since 2026-11-15 (`COMPLETED.md`), but Inferno Titan still never goes 1 + 1 + 1 at three 1/1s of one stack. v1's own answer aims a divided group at one target (the floor v2's search starts from, and what a rollout's seats play), and a group's candidates are the best one, two, three… of the ranked targets, so the split that skips the best creature to kill three small ones is never listed (`decisions/shared/target-combos.ts`).
 - **More training scenarios.** 291 scenarios gate (2026-11-17: the hand-built ones in
   `bot/scenarios.ts` and the resolved captures; ten opening hands among them since that day,
   `openingHand`). Not pinned: a one-lander with Sol Ring and Llanowar Elves, which the policy
@@ -325,11 +247,6 @@ and Shiko or the other spell; haste enablers in the crackback were measured and 
     Frantic Search held from the opening hand while stuck on three lands).
   - With Shiko out, the second spell of a turn was one she copies in 4 of 12 two-spell turns.
   - Walls sent for chip damage with no vigilance, leaving no blockers (Abzan 144:T29, 44:T20).
-- **Reign of Dragons (Upgraded) fell from 40% to 17%** of its games between two runs with its
-  list unchanged (2026-11-11), across the `standingEffects` change and the other decks' list
-  revisions: noise, the bot change, or opponents' removal now aimed at its artifacts. To settle:
-  a `bot:ab` of the term on the bench decks, and autopsies of its losses
-  (`docs/plans/upgraded-decks.md`, "Open").
 - **Jeskai Striker (Upgraded) is kept from the bots** (2026-11-11, `SampleDeck.bots: false`): 2
   wins in 48 games after its list fix. Back in the pool when the bot habits its autopsy found
   (the item above) are fixed. Grave Danger, Abzan Armor and Chaos Incarnate sit at 15-17%, above
@@ -357,10 +274,6 @@ delete its detail there and move this line to `COMPLETED.md`.
 - **B334's prompt and log wording** — a `choose-modes` answer logged as "chose mode(s) 2", Gorex's "choose X", the graveyard blitz offer, a few popup titles (`docs/client-gaps.md`).
 - **Read through a couple of games' history logs, and let a finished game's full log be downloaded** (the user, 2026-11-15): go through the history tab's log for a couple of games and make sure everything reads sensibly (`client/src/ui/EventLog.tsx`); the 27 event types that printed as JSON are worded (2026-11-17), the reading for sense is not done. And add an option on the end screen of a game to download a full log, with all information revealed, not just what your seat could see (so it comes from the room's whole game, not the seat's redacted view). The History panel's "Export log" (2026-11-17, `client/src/ui/logExport.ts`) saves the log as the seat saw it, and its text and file name are there to reuse; what's left is the server sending a finished game's unredacted events, and the end screen's button.
 
-
-
-
-
 - **A long keyword column runs behind the corner chip** (2026-11-18, seen while fixing a token stack's hidden flying disc): on a crowded board's small tiles a lone creature with four or more keywords and a chip in its bottom-left corner (a summoning-sick Akroma) hides a disc behind the chip (`docs/client-gaps.md`).
 - **The image fallback's type line leaves out supertypes** (2026-11-17, read in the code, not seen live): `CardImage.tsx`'s stand-in for a card whose image didn't load reads "Creature — Hamster" for Boo (`docs/client-gaps.md`).
 - **What the scenario builder can't say yet** — stolen, transformed or face-down cards (manifested ones), turn-long effects, the stack.
@@ -382,18 +295,9 @@ delete its detail there and move this line to `COMPLETED.md`.
 - **Agents over the rest of the manual-checks list** (2026-11-25): 137 of 2,077 played (100 passed, 3 failed, 34 unjudged) at ~150K mostly cached tokens a test; the verdicts are in `docs/manual-checks-verdicts.md`, nothing deleted from the list yet. How to run more: `docs/plans/manual-checks-by-agents.md`.
 - **Three manual checks whose boards can't show what they expect** (2026-11-25, the agents' three failures, each replayed): "Thrill of Possibility: you keep priority after the discard" (nothing castable, so the client passes the empty window), "Stormshriek Feral: an Omen card offers both halves" (no creature for Dynamic Soar to target, so Whirlwing Stormbrood rightly offers one way), "Silent Hallcreeper: a mode can't be chosen twice" (no second creature for the copy mode, so two modes then one). Give each board the missing piece, or reword the Expect.
 - **The scaffolder doesn't read a d20 results table** (2026-11-18, B335): `N—M | …` lines draft nothing (Djinni Windseer, Druid of the Emerald Grove); a template would recur across the dice cards.
-- **`exile-from-library.spec.ts` flakes at any load** (2026-11-18, B335): its tests at lines 181, 245 and 281 failed in four of the night's eleven Playwright quick runs, once with only two agents running, and passed alone each time; the 2026-11-13 run saw the same. Worth a look at what it waits on.
+- **`exile-from-library.spec.ts` flakes under load** (2026-11-13, -14 and -18): its 4-player peel tests at lines 181, 245 and 281 failed in four of B335's eleven Playwright quick runs, once with only two agents running, and passed alone each time. Worth a look at what it waits on.
 - **The watch page covers `bot:ab` alone** (2026-11-17, `engine/scripts/watch.mjs`): `bot:judge`, `bot:diff`, `bot:losses` and `bot:watch` play their games unseen; each needs `startWatch` in its main process and `watchGame` in its worker. The tiles show card names, not art, and the plays line is a few words an action, not the History's sentences (`client/src/format.ts`, which a script can't import). Full boards in miniature would go through rooms and the client's spectator view instead (the user chose the light page first).
 
-- **`exile-from-library.spec.ts` times out under load** — its 4-player peel tests (lines 181, 245) failed three times on 2026-11-14 while four agents ran, and passed each time alone; a load flake in the Playwright quick set.
-- **`bot:ab` runs out of worker memory** (2026-11-11): 39 of the first 40 games ended "JS heap
-  out of memory" at 18 workers, with no change to the state's shape between the two builds
-  (`e62e9ba2c` against the commit after it). Each worker holds two builds, so two card pools of
-  32,000 definitions, under the 768 MB cap (`scripts/worker-limits.mjs`). Until the cap or the
-  pools' footprint is dealt with, an A/B across commits can't be run. `bot:diff` had begun to
-  lose games the same way (two of six, 2026-11-15) and now runs its six workers at twice the cap
-  (`TWO_BUILD_LIMITS`), which all six finish under; `bot:ab`'s fourteen at that cap would be
-  21 GB, so it is still open.
 - **Verify's change selection has five coverage holes** (2026-11-10): listed in
   `docs/plans/verify-speed-audit.md` (quick mode skipping the server suite when its inputs changed,
   staged-then-edited cards, tokens and edited cards outside the fuzz stamp, `--landing`'s short list,
@@ -446,10 +350,7 @@ delete its detail there and move this line to `COMPLETED.md`.
 - **Solo games in the player's browser: bug reports** (the user, 2026-10-13;
   `docs/plans/local-rooms.md`, built steps in `COMPLETED.md`): bug-report uploads from a local
   game (only a `--capture` dev server has the panel).
-- **More rooms at once, and a bigger box that pays** (the user, 2026-10-13): `docs/plans/scaling-rooms.md`. **Games with people and bots on a player's device** (the user, 2026-11-17; explored 2026-11-18, that plan's "Rooms on a player's device"): a table of people costs the box almost nothing and the cap now weighs a room by its bots (`COMPLETED.md`), so what still fills it is games with both. To build: the whole room on the host's device (the direction, the user, 2026-11-18), the server passing messages; hidden cards on a player's device aren't an objection. The design is `docs/plans/replicated-rooms.md` (**in progress**; the user, 2026-11-18: "Start step 1"): a copy of the room on every player's device, the bots on the host's, the server putting the inputs in order — a player's own action then costs no network and the host's role passes on with nothing to hand over. Its groundwork and its step 1 are in (`COMPLETED.md`: the fuzzer's copy check, a state's exact form as text and its digest, names ordered the same everywhere, and recorded games identical in Chrome's, Firefox's and Safari's engines and on the test laptop). Step 2 is in too (2026-11-18: a `Room` as one copy of a game, 480 fuzzed games identical on every copy; `npm run copies:fuzz -w server`). Step 3 is in as well (2026-11-18: `tables.ts`, the recipe, the order of inputs and the host kept on main with no engine; scripted devices play a table over sockets on both hosts). Step 5 was built ahead of step 4 (2026-11-18, the user: "Step 5"): a device's own move takes effect at once and is undone if another input took its place, inputs made out of turn wait for the order, and `npm run tables:fuzz -w server` plays tables with every message racing. Step 4, the client, is in (2026-11-18, the user: "Start step 4"): a page with `?tables=1` plays a table, its worker holding the copy; two browsers and a bot play one end to end, and a player's own move reaches their screen in 13 ms at any delay where a game on the server takes the round trip. **Off by default**, so no game on the site is a table yet. Step 6 is in too (2026-11-18): the host's tab closed mid-game, the other player's page takes the bots and the game goes on, and the host's device passes the empty windows of a player whose device is gone, as a room on the server does (`tables:fuzz -- --leaves` races tabs closing and reopening). Step 7 is in as well (2026-11-18): the copies send a fingerprint of the game every 32 inputs, the server compares each with the host's and deals a copy that differs the host's state, and a device that joins late, reloads or reconnects is dealt from another device's state (5 ms where a late game's log took 307 to replay). Step 8's measure is in (2026-11-18): on the test laptop a table costs little beside a solo game (own moves about 8 ms, bots inside their second, a late reload back at the board in 4.5 s), and the run found and fixed two faults (a start pressed before a slow page's card pool was in fell back to the server; a refusal read by the wrong copy). **On by default since 2026-11-18** (the user, after playing it on the live site: "it plays very cleanly, I think it is good to push as the default"; `?tables=0` turns it off for a tab). Left, small, in `docs/plans/replicated-rooms.md`'s "The laptop": what a page on another build should do when the state's shape changed (a number on the shape, or refuse other builds), the lobby not saying whose page can hold a copy, a deploy ending a table as it ends a server game though every device still holds it, two tabs on a two-core machine being slow, and memory and frame smoothness not measured on the laptop. Also left, small: the host's bot speed and pause reach only the host's device, and the other pages aren't told of a pause. Steps 1 and 2 were the ones that decided whether the rest is built, and both held.
-  Rooms run on worker threads now (`docs/plans/room-shards.md`, live with `SHARDS=1`), and the load
-  harness (`npm run load-test -w server`) and event-loop numbers exist. Left: the same measurement
-  on a bigger box, and that plan's status line, which still says nothing is built.
+- **More rooms at once, and a bigger box that pays** (the user, 2026-10-13): `docs/plans/scaling-rooms.md` (its status line still says nothing is built, though rooms run on worker threads, `docs/plans/room-shards.md`, live with `SHARDS=1`): the load measurement (`npm run load-test -w server`) on a bigger box is left. Games at a table run on the players' devices since 2026-11-18 (`docs/plans/replicated-rooms.md`); what that plan leaves, small, is in its "The laptop": what a page on another build should do when the state's shape changed (a number on the shape, or refuse other builds), the lobby not saying whose page can hold a copy, a deploy ending a table though every device still holds it, two tabs on a two-core machine being slow, memory and frame smoothness not measured on the laptop, and the host's bot speed and pause reaching only the host's device.
 - **Drop the saved-deck migrations** (from about 2027). Since 2026-10-09 `client/src/deck-builder/decks.ts`
   writes a deck it migrated back on its first read (a lone `commander`, a flavor name); once old
   decks have had time to be read, `fromStorage`'s rewrites can go.

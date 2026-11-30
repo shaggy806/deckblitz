@@ -98,23 +98,16 @@ per gap under the same bold title; when a gap closes, delete it here and move it
   honours `whileHandAtMost` and `whileLibraryEmpty` (`drawInstructionReplaced`; Phial of Galadriel is back on
   it).
 
-- **Mulligans are declared at once, and two opening-hand rules are loose** (found 2026-11-01, all older
-  than the finding). Rule 103.5 has each player declare in turn order; `beginMulligans` (`game.ts`) asks in
-  parallel, and changing it is a design call. Rule 103.5c gives the free mulligan to multiplayer and
-  Brawl; `COMMANDER_RULES` gives it at two players too. Rule 103.6b keeps a revealed opening-hand card
-  revealed until the first turn begins; the engine reveals it once.
+- **Mulligans are declared at once** (found 2026-11-01, all older than the finding). Rule 103.5 has
+  each player declare in turn order; `beginMulligans` (`game.ts`) asks in parallel, and changing it is
+  a design call. (103.5c and 103.6b were settled 2026-11-09, `COMPLETED.md`.)
 - **Limited-duration control of a player** (found 2026-11-01). Rule 723.2: Word of Command and
   Opposition Agent control a player for less than a turn. `player-control.ts` holds a next turn or a
   next combat, not these; Word of Command is on the stale list and needs its own narrow key.
-- **A targeting restriction can't last a turn, or require a target.** A printed "can't be the
-  target of …" is a static (`hexproofFrom`'s qualifiers, `graveyardCardsUntargetable` —
-  `targeting.ts`'s `hexproofFromBlocks`, `graveyardCardShielded`). Display of Dominance's mode
-  "permanents you control can't be the targets of blue or black spells your opponents control this
-  turn" is a one-shot rule for the turn over whatever you control then (rule 611.2c — it changes no
-  characteristic), so it needs a turn-long restriction like `restrict`'s `filter` form read by
-  `hexproofFromBlocks`. Lurker's "unless it attacked or blocked this turn" needs a per-turn
-  attacked-or-blocked condition. The Flagbearers (Standard Bearer, Coalition Honor Guard,
-  Coalition Flag) are the reverse: "while an opponent is choosing targets … must choose at least
+- **A targeting restriction can't require a target.** (Display of Dominance's turn-long
+  restriction and Lurker's "unless it attacked or blocked this turn" are built; both cards are in
+  the pool.) The Flagbearers (Standard Bearer, Coalition Honor Guard,
+  Coalition Flag): "while an opponent is choosing targets … must choose at least
   one Flagbearer on the battlefield if able" is a requirement on the choice (601.2c), checked over
   a whole target set, which `invalidTargetReason` has no hook for. B343's agent (2026-11-26) found
   the check itself small: all four callers of `whyTargetsInvalid` are casting or activating, so it
