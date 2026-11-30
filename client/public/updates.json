@@ -2,6 +2,12 @@
   {
     "date": "2026-11-30",
     "notes": [
+      "When Gravebane Zombie, Blightsteel Colossus or Wheel of Sun and Moon would go to a graveyard beside Rest in Peace or Leyline of the Void, you now choose which applies first, with buttons that say what each does.",
+      "Banding follows the rules more closely: when a creature with banding blocks Thorn Elemental (and its kind) or Butcher Orgg, the defending player decides how its damage is assigned, and General Jarkeld's swap carries a band's blocks.",
+      "When a merged or melded permanent goes to your library or graveyard, you now arrange its cards, and an exile that follows it takes every card it was made of.",
+      "Equinox now protects your lands against Lavaball Trap, Avalanche, Scorched Earth and Rancid Earth, and Thrull Wizard and Erosion charge only the option you pick.",
+      "Collision of Realms puts the other revealed cards away after the creatures enter, and Raiding Party's taps happen together once everyone has chosen.",
+      "A player conceding in the middle of a choice no longer leaves the others choosing among their cards, or answering for a spell of theirs that's still resolving.",
       "A double-faced card in your hand that can only be played as its back face, such as a land back when you can't afford the spell on the front, now shows that face, lit up, with the front shown unlit beside it when you hover over it.",
       "A player's latest choice beside their name is now kept short, with the rest on hover, so a long one no longer pushes their name onto two lines."
     ]
