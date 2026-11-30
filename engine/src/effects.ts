@@ -12441,8 +12441,9 @@ export type EffectSpec =
        * each who said yes search, in turn order; what they find waits in their
        * libraries until the last has searched (`GameState.heldChoices`), then
        * enters at once, and they shuffle. So nobody sees a find before
-       * choosing theirs. A find bound for anywhere but the battlefield goes
-       * as it's found.
+       * choosing theirs. A find bound for a hand waits the same way, then is
+       * revealed and put there (Jungle Wayfinder — `heldChoices.zoneChoices`);
+       * one bound for anywhere else goes as it's found.
        */
       readonly kind: "each-player-may";
       /** A scope, or `{ controllerOf }` — "**that permanent's

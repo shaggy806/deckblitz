@@ -14165,6 +14165,28 @@ export class Game {
       this.prepareForPriority(this.activePlayer);
       return;
     }
+    // A find bound for a hand (Jungle Wayfinder): it waits in its library,
+    // unrevealed, until the last player has searched, and then goes with the
+    // rest, the shuffle after it (rule 101.4).
+    if (
+      held !== undefined &&
+      awaiting.priorityTo === undefined &&
+      awaiting.destination === "hand" &&
+      (shuffles || awaiting.shufflesLater === true) &&
+      awaiting.restDestination === undefined &&
+      chosen.every((id) => this.state.objects[id]?.zone === "library") &&
+      awaiting.then === undefined &&
+      awaiting.secondPick === undefined &&
+      awaiting.alsoTaken === undefined
+    ) {
+      this.state.heldChoices = {
+        ...held,
+        zoneChoices: [...(held.zoneChoices ?? []), { kind: "zone-choice", awaiting, player, chosen: [...chosen] }],
+      };
+      this.state.awaiting = null;
+      this.prepareForPriority(this.activePlayer);
+      return;
+    }
 
     // "All cards with that name": the graveyard's go with the picks.
     const taken = awaiting.alsoTaken === undefined ? chosen : [...awaiting.alsoTaken, ...chosen];
@@ -71033,6 +71055,9 @@ controlledBy,
         for (const object of returns) this.returnToHandByEffect({ kind: "object", object });
       });
     }
+    // The finds bound for hands, each searcher's in the order they searched
+    // (Jungle Wayfinder): revealed, put there, and shuffled after.
+    for (const entry of held.zoneChoices ?? []) this.finishZoneChoice(entry);
     const entering = (held.entries ?? []).flatMap(({ objects }) => objects);
     const under: Record<string, PlayerId> = {};
     for (const entry of held.entries ?? []) {

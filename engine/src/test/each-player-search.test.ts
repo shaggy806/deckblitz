@@ -273,3 +273,26 @@ describe("the other searches together", () => {
     expect(shuffles(game, B)).toBe(0);
   });
 });
+
+describe("a find bound for a hand (Jungle Wayfinder)", () => {
+  it("waits in its library until the last player has searched, then goes to its hand (rule 101.4)", () => {
+    const { game, a, b } = table();
+    const forest = toLibrary(game, "Forest");
+    const plains = toLibrary(game, "Plains", B);
+    pickModes(a, 0);
+    pickModes(b, 0);
+    let forestWhenBobSearched: string | undefined;
+    a.chooseFromZoneFn = ((_v: unknown, eligible: readonly string[]) => (eligible.includes(forest) ? [forest] : [])) as never;
+    b.chooseFromZoneFn = ((_v: unknown, eligible: readonly string[]) => {
+      forestWhenBobSearched = zone(game, forest);
+      return eligible.includes(plains) ? [plains] : [];
+    }) as never;
+    enter(game, "Jungle Wayfinder");
+    // Alice's find wasn't revealed or in her hand when Bob chose his.
+    expect(forestWhenBobSearched).toBe("library");
+    expect(zone(game, forest)).toBe("hand");
+    expect(zone(game, plains)).toBe("hand");
+    expect(shuffles(game, A)).toBe(1);
+    expect(shuffles(game, B)).toBe(1);
+  });
+});

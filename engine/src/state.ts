@@ -7660,6 +7660,11 @@ export interface GameState {
      * `atRelease` (Cleansing's lands nobody paid for): each with its stint
      * when it was held, and whether it can't be regenerated. */
     readonly destroys?: readonly { readonly object: ObjectId; readonly stint: number; readonly noRegen?: true }[];
+    /** Searches whose finds go to a hand (Jungle Wayfinder's "each player
+     * may search … reveal it, put it into their hand, then shuffle"): each
+     * answer as given, carried out in order once the last player has
+     * searched (rule 101.4), the finds waiting in their libraries meanwhile. */
+    readonly zoneChoices?: readonly Extract<PendingEntry, { kind: "zone-choice" }>[];
   };
   /**
    * The players a `search-library`'s `shufflesLater` left owing their library
