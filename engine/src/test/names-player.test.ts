@@ -55,6 +55,28 @@ describe("namesPlayer (Lodestone Bauble)", () => {
     expect(hand(game, C).length).toBe(carol + 2);
   });
 
+  it("a copy choosing new targets keeps the named player, so its new targets are from that player's graveyard (rules 707.10, 707.10c)", () => {
+    const { game } = table({ players: 3 });
+    lands(game, "Wastes", 1);
+    const bauble = spawn(game, "Lodestone Bauble");
+    const forest = toGraveyard(game, "Forest", B);
+    const island = toGraveyard(game, "Island", B);
+    const mine = toGraveyard(game, "Plains", A);
+    const carols = toGraveyard(game, "Swamp", C);
+    activate(game, bauble, 0, { targets: [ref(forest)], settle: false });
+    const ability = game.state.zones.shared.stack.at(-1);
+    if (ability === undefined) throw new Error("no ability on the stack");
+    expect(game.state.objects[ability].namedPlayer).toBe(B);
+    game.debugApplyEffect(A, { kind: "copy-ability", target: 0, newTargets: true }, [ref(ability)]);
+    const awaiting = game.state.awaiting;
+    expect(awaiting?.kind).toBe("choose-targets");
+    if (awaiting?.kind !== "choose-targets") return;
+    const offered = awaiting.options.flat().flatMap((t) => (t?.kind === "object" ? [t.object] : []));
+    expect(offered).toContain(island);
+    expect(offered).not.toContain(mine);
+    expect(offered).not.toContain(carols);
+  });
+
   it("the targets share a graveyard: one from each player's is refused", () => {
     const { game } = table();
     lands(game, "Wastes", 1);

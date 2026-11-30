@@ -58930,6 +58930,16 @@ controlledBy,
     // for a fresh "any number" and answered six for a copy with two.
     const concrete = concreteTargetSpecs(specs, targets);
     const groups = groupMembers(specs, targets);
+    // "Target … cards from a player's graveyard" (Lodestone Bauble —
+    // `namesPlayer`): the player was chosen as it was activated, and a copy
+    // keeps that choice (rule 707.10), so its group's targets are cards in
+    // that player's graveyard still.
+    const ability = object.kind === "ability" ? this.stackAbilityOf(object) : undefined;
+    const names = ability !== undefined && "namesPlayer" in ability ? ability.namesPlayer : undefined;
+    const namedPlayer = names === undefined ? undefined : object.namedPlayer;
+    const namedOk = (i: number, t: TargetRef): boolean =>
+      namedPlayer === undefined || names === undefined || i < names.group || t.kind !== "object" ||
+      this.state.objects[t.object]?.owner === namedPlayer;
     targets.forEach((target, i) => {
       if (target === undefined || auto.has(i)) return;
       const spec = concrete[Math.min(i, concrete.length - 1)];
@@ -58944,7 +58954,7 @@ controlledBy,
         .filter((slot) => auto.has(slot))
         .flatMap((slot) => (targets[slot] === undefined ? [] : [targets[slot]]));
       const legalNow = legalTargets(this.state, this.registry, member, object.controller, source).filter(
-        (t) => (t.kind !== "object" || t.object !== id) && !fixed.some((f) => sameTargetRef(t, f)),
+        (t) => (t.kind !== "object" || t.object !== id) && !fixed.some((f) => sameTargetRef(t, f)) && namedOk(i, t),
       );
       const legal = legalNow.filter((t) => !sameTargetRef(t, target));
       slots.push(i);
