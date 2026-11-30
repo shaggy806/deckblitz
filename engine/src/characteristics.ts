@@ -4008,25 +4008,33 @@ function grantedStaticsTimed(
  * {@link grantedStaticsTimed} matches each object against. Usually none. A
  * permanent that has lost its abilities grants nothing (bar a static with a
  * layer-4 part — rule 613.6), and neither does one whose controller has left
- * the game. Memoized in the active cache region.
+ * the game. Memoized in the active cache region, and per mutation outside
+ * one (`boardScan`): asked once for each object, the scan of the whole
+ * battlefield made a wide board's reads quadratic — 2.5 s of v1's land pick
+ * on 108 permanents beside one Dancer's Chakrams (bot:lag, 2026-11-30).
  */
 function staticGrantSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   if (!anyStaticGrantSource(state, registry)) return NO_STATICS;
-  return computedCacheMemo("staticGrantSources", () => {
-    let out: ContributingStatic[] | null = null;
-    for (const sourceId of state.zones.shared.battlefield) {
-      const source = state.objects[sourceId];
-      if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
-      const grants = staticsOf(registry, rulesTextName(source)).grantsStatic;
-      if (grants.length === 0) continue;
-      const lost = hasLostAbilities(state, registry, source);
-      for (const ability of grants) {
-        if (lost && !staticOutlivesLoss(state, registry, source, ability)) continue;
-        (out ??= []).push({ source, ability });
-      }
+  return computedCacheMemo("staticGrantSources", () =>
+    boardScan("staticGrant", state, registry, scanStaticGrantSources),
+  );
+}
+
+/** The battlefield scan behind {@link staticGrantSources}. */
+function scanStaticGrantSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
+  let out: ContributingStatic[] | null = null;
+  for (const sourceId of state.zones.shared.battlefield) {
+    const source = state.objects[sourceId];
+    if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
+    const grants = staticsOf(registry, rulesTextName(source)).grantsStatic;
+    if (grants.length === 0) continue;
+    const lost = hasLostAbilities(state, registry, source);
+    for (const ability of grants) {
+      if (lost && !staticOutlivesLoss(state, registry, source, ability)) continue;
+      (out ??= []).push({ source, ability });
     }
-    return out ?? NO_STATICS;
-  });
+  }
+  return out ?? NO_STATICS;
 }
 
 /** Whether `object` has the granted ability "If this creature would leave the
@@ -4780,7 +4788,7 @@ function scanTypeGrantSources(state: GameState, registry: CardRegistry): readonl
 /** The three whole-board lists of statics, which every characteristics read
  * asks for: {@link typeGrantSources}, {@link contributingStaticSources} and
  * {@link abilityGrantSources}. */
-type BoardScanKind = "type" | "contributing" | "abilityGrant" | "colorSet";
+type BoardScanKind = "type" | "contributing" | "abilityGrant" | "colorSet" | "staticGrant";
 
 /** The last answer of each board scan, and what it was for; `hits` is how
  * often it has been served. */
@@ -4793,7 +4801,7 @@ const boardScanMemos: Record<
     readonly value: readonly ContributingStatic[];
     hits: number;
   } | null
-> = { type: null, contributing: null, abilityGrant: null, colorSet: null };
+> = { type: null, contributing: null, abilityGrant: null, colorSet: null, staticGrant: null };
 let boardScanHits = 0;
 /** Under the cache check, a hit in this many is recomputed beside each
  * epoch's first (as `STATIC_LOSSES_CHECK_EVERY`, and for its reason). */
