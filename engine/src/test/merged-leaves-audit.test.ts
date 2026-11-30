@@ -44,6 +44,37 @@ describe("a merged permanent leaving, audited", () => {
     expect(onField.every((id) => game.state.objects[id].controller === A)).toBe(true);
   });
 
+  it("exiled by a Hostage Taker: its controller may cast every card it was (rule 730.3c)", () => {
+    const { game, b, bears } = merged();
+    pickTargets(b, bears);
+    enter(game, "Hostage Taker", B);
+    const exiled = Object.values(game.state.objects).filter(
+      (o) => o.zone === "exile" && ["Grizzly Bears", "Glowstone Recluse"].includes(o.cardName),
+    );
+    expect(exiled.length).toBe(2);
+    for (const card of exiled) {
+      expect(card.playPermission, card.cardName).toBeDefined();
+      expect(card.exiledByPlayer, card.cardName).toBe(B);
+    }
+  });
+
+  it("swept up by Temporary Lockdown: every card it was comes back as the Lockdown leaves (rule 730.3c)", () => {
+    const t = table();
+    const bears = spawn(t.game, "Grizzly Bears");
+    lands(t.game, "Forest", 4);
+    // Mutated under the Bears: the merged permanent has mana value 2.
+    pickModes(t.a, 1);
+    cast(t.game, toHand(t.game, "Glowstone Recluse"), { overload: true, targets: [ref(bears)] });
+    expect(t.game.state.zones.shared.battlefield.filter((id) => t.game.state.objects[id].cardName === "Grizzly Bears").length).toBe(1);
+    const lockdown = enter(t.game, "Temporary Lockdown", B);
+    expect(where(t.game, "Grizzly Bears")).toEqual(["exile"]);
+    expect(where(t.game, "Glowstone Recluse")).toEqual(["exile"]);
+    destroy(t.game, lockdown, A);
+    settle(t.game);
+    expect(where(t.game, "Grizzly Bears")).toEqual(["battlefield"]);
+    expect(where(t.game, "Glowstone Recluse")).toEqual(["battlefield"]);
+  });
+
   it("blinked: every card it was returns, each its own permanent (rule 730.3c)", () => {
     const { game, bears } = merged();
     lands(game, "Plains", 1);

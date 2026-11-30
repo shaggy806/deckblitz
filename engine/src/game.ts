@@ -47014,32 +47014,37 @@ export class Game {
             else object.exiledUntil = { source: until.leaves, zoneChangeCount: waitsOn?.zoneChangeCount ?? 0 };
           }
         }
+        // What follows "it" into exile finds every card a merged or melded
+        // permanent became, and does the same to each (rule 730.3c; the meld
+        // ruling: "if an effect moves a melded permanent to a new zone and
+        // then affects 'that card,' it affects both cards").
+        const exiledCards =
+          exiled?.zone === "exile" && exiled.zoneChangeCount !== before
+            ? [exiled.id, ...(exiled.leftWith ?? [])].flatMap((card) => {
+                const object = this.state.objects[card];
+                return object?.zone === "exile" ? [object] : [];
+              })
+            : [];
         // "Cards you exiled" (Haldan): this effect's controller exiled it.
-        if (exiled?.zone === "exile" && exiled.zoneChangeCount !== before) exiled.exiledByPlayer = controller;
-        if (
-          withCounters !== undefined &&
-          withCounters.amount > 0 &&
-          exiled?.zone === "exile" &&
-          exiled.zoneChangeCount !== before
-        ) {
-          exiled.counters[withCounters.kind] = (exiled.counters[withCounters.kind] ?? 0) + withCounters.amount;
+        for (const card of exiledCards) card.exiledByPlayer = controller;
+        if (withCounters !== undefined && withCounters.amount > 0) {
+          for (const card of exiledCards) {
+            card.counters[withCounters.kind] = (card.counters[withCounters.kind] ?? 0) + withCounters.amount;
+          }
         }
         // "You may cast that card for as long as it remains exiled" (Hostage
         // Taker): an impulse permission on the card this put there — a card,
         // since a token exiled has ceased to exist (rule 111.7).
-        if (
-          mayPlay !== undefined &&
-          exiled?.zone === "exile" &&
-          exiled.zoneChangeCount !== before &&
-          !exiled.isToken
-        ) {
+        if (mayPlay !== undefined && exiledCards.some((card) => !card.isToken)) {
           if (target.kind === "object") this.endUntilNextExile(mayPlay.duration, source, [target.object]);
-          exiled.playPermission = this.cardPermissionFrom(mayPlay, controller, source, exiled.owner);
+          for (const card of exiledCards) {
+            if (!card.isToken) card.playPermission = this.cardPermissionFrom(mayPlay, controller, source, card.owner);
+          }
         }
         // Airbend (rule 701.65a): its owner may cast the card this exiled for
         // {2} — a card, a token having ceased to exist (111.7).
-        if (airbend === true && exiled?.zone === "exile" && exiled.zoneChangeCount !== before && !exiled.isToken) {
-          exiled.airbended = true;
+        if (airbend === true) {
+          for (const card of exiledCards) if (!card.isToken) card.airbended = true;
         }
         // Warp's delayed exile (rule 702.185b): a warped card while it stays.
         if (warp === true && exiled?.zone === "exile" && exiled.zoneChangeCount !== before && !exiled.isToken) {
@@ -64904,22 +64909,35 @@ controlledBy,
         const before = this.state.objects[id]?.zoneChangeCount;
         this.exileByEffect({ kind: "object", object: id }, until?.source, false);
         const exiled = this.state.objects[id];
-        if (until !== undefined && exiled?.zone === "exile" && exiled.zoneChangeCount !== before) {
-          exiled.exiledUntil = { source: until.source, zoneChangeCount: until.zoneChangeCount };
-          exiled.exiledByPlayer = until.by;
+        // Every card a merged or melded permanent became (rule 730.3c).
+        const cards =
+          exiled?.zone === "exile" && exiled.zoneChangeCount !== before
+            ? [exiled.id, ...(exiled.leftWith ?? [])].flatMap((card) => {
+                const object = this.state.objects[card];
+                return object?.zone === "exile" ? [object] : [];
+              })
+            : [];
+        if (until !== undefined) {
+          for (const card of cards) {
+            card.exiledUntil = { source: until.source, zoneChangeCount: until.zoneChangeCount };
+            card.exiledByPlayer = until.by;
+          }
         }
-        if (linkedTo !== undefined && exiled?.zone === "exile" && exiled.zoneChangeCount !== before && !exiled.isToken) {
-          exiled.exiledWith = { source: linkedTo.source, zoneChangeCount: linkedTo.zoneChangeCount };
-          const src = this.state.objects[linkedTo.source];
-          if (src !== undefined) {
-            const sofar = src.exiledWithCount?.stint === linkedTo.zoneChangeCount ? src.exiledWithCount.count : 0;
-            src.exiledWithCount = { stint: linkedTo.zoneChangeCount, count: sofar + 1 };
+        if (linkedTo !== undefined) {
+          for (const card of cards) {
+            if (card.isToken) continue;
+            card.exiledWith = { source: linkedTo.source, zoneChangeCount: linkedTo.zoneChangeCount };
+            const src = this.state.objects[linkedTo.source];
+            if (src !== undefined) {
+              const sofar = src.exiledWithCount?.stint === linkedTo.zoneChangeCount ? src.exiledWithCount.count : 0;
+              src.exiledWithCount = { stint: linkedTo.zoneChangeCount, count: sofar + 1 };
+            }
           }
         }
         // "Airbend all other creatures" (rule 701.65a): each card exiled
         // this way may be cast by its owner for {2}; a token is gone (111.7).
-        if (airbend && exiled?.zone === "exile" && exiled.zoneChangeCount !== before && !exiled.isToken) {
-          exiled.airbended = true;
+        if (airbend) {
+          for (const card of cards) if (!card.isToken) card.airbended = true;
         }
       }
     });
