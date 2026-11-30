@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { defineCard } from "../cards/define.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { A, B, cast, controller, counters, lands, named, nextTurn, ref, settle, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
@@ -137,5 +138,40 @@ describe("a creature enters under your control instead (Gather Specimens)", () =
     const bears = toGraveyard(game, "Grizzly Bears", B);
     reanimate(game, B, bears);
     expect(controller(game, bears)).toBe(B);
+  });
+});
+
+// The same replacement as a permanent's static ability, read while the
+// permanent is there (no card in the pool has one yet).
+const LURE = "Test Static Specimens";
+const lure = defineCard({
+  name: LURE,
+  types: ["enchantment"],
+  text: "If a creature would enter the battlefield under an opponent's control, it enters under your control instead.",
+  static: [
+    {
+      affects: { scope: "self" },
+      replacement: { event: "others-enter-battlefield", filter: { type: "creature", controlledBy: "opponent" }, underYou: true },
+      text: "If a creature would enter the battlefield under an opponent's control, it enters under your control instead.",
+    },
+  ],
+});
+
+describe("a static underYou replacement", () => {
+  it("an opponent's creature card and creature tokens enter under its controller's control; gone, they don't", () => {
+    const { game } = table({ ownRegistry: true });
+    game.registry.register(lure);
+    const source = spawn(game, LURE);
+    const bears = toGraveyard(game, "Grizzly Bears", B);
+    reanimate(game, B, bears);
+    expect(controller(game, bears)).toBe(A);
+    game.debugApplyEffect(B, { kind: "create-token", token: "Soldier Token", count: 2 });
+    const soldiers = named(game, "Soldier Token");
+    expect(soldiers.length).toBeGreaterThan(0);
+    for (const id of soldiers) expect(controller(game, id)).toBe(A);
+    game.debugMove(source, "graveyard");
+    const other = toGraveyard(game, "Grizzly Bears", B);
+    reanimate(game, B, other);
+    expect(controller(game, other)).toBe(B);
   });
 });

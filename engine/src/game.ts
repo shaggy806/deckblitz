@@ -57775,7 +57775,8 @@ controlledBy,
       withCounters !== undefined ||
       this.mintingLink !== null ||
       !this.isStackableTokenName(printedName) ||
-      this.state.activeReplacements.some((a) => a.replacement.event === "others-enter-battlefield" && a.replacement.underYou === true)
+      this.state.activeReplacements.some((a) => a.replacement.event === "others-enter-battlefield" && a.replacement.underYou === true) ||
+      this.underYouStaticSources().length > 0
     ) {
       return mintIndividually();
     }
@@ -77555,6 +77556,24 @@ controlledBy,
     return this.judgedAsEntering(id, under(), enter, look);
   }
 
+  /** The battlefield's static `underYou` replacements, with their sources'
+   * controllers — read beside the resolved ones (`enteringUnder`). */
+  private underYouStaticSources(): { readonly source: ObjectId; readonly filter: CardFilter; readonly you: PlayerId }[] {
+    const found: { readonly source: ObjectId; readonly filter: CardFilter; readonly you: PlayerId }[] = [];
+    for (const sourceId of this.state.zones.shared.battlefield) {
+      if (this.enterBatch?.has(sourceId) === true) continue;
+      const source = this.state.objects[sourceId];
+      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (this.state.players[source.controller]?.hasLost !== false) continue;
+      for (const ability of this.staticsOfSource(source)) {
+        const r = ability.replacement;
+        if (r?.event !== "others-enter-battlefield" || r.underYou !== true || !this.staticActive(source, ability)) continue;
+        found.push({ source: sourceId, filter: r.filter, you: source.controller });
+      }
+    }
+    return found;
+  }
+
   /**
    * Who `id` enters under once "if a creature would enter the battlefield
    * under an opponent's control this turn, it enters under your control
@@ -77569,7 +77588,8 @@ controlledBy,
    * them goes first (AUTHORING §15, "Replacement ordering"), as
    * `tokenCreatorAfterRedirects` does. Each is judged as the permanent would
    * exist on the battlefield under the player it would then enter under
-   * (rule 614.12). A token already minted is judged where it is.
+   * (rule 614.12). A token already minted is judged where it is. A
+   * permanent's static one (`underYouStaticSources`) is read the same way.
    */
   private enteringUnder(id: ObjectId, wouldBe: PlayerId, enter: EnterOptions = {}): PlayerId {
     const candidates: { readonly key: number; readonly source: ObjectId; readonly filter: CardFilter; readonly you: PlayerId }[] = [];
@@ -77579,6 +77599,11 @@ controlledBy,
       if (this.state.players[active.owner]?.hasLost === true || !this.activeReplacementStands(active)) return;
       candidates.push({ key, source: active.source, filter: r.filter, you: active.owner });
     });
+    // And a permanent's static one, while it's there.
+    for (const source of this.underYouStaticSources()) {
+      if (source.source === id) continue;
+      candidates.push({ key: -1, ...source });
+    }
     if (candidates.length === 0) return wouldBe;
     const object = this.state.objects[id];
     if (object === undefined) return wouldBe;
