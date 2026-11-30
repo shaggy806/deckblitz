@@ -81771,13 +81771,19 @@ controlledBy,
     }
     if (leftGraveyard !== undefined) this.noteGraveyardDeparture(id, leftGraveyard);
     // A card put into a graveyard (tokens aren't cards — rule 111.1).
-    if (to === "graveyard" && previousZone !== "graveyard" && !object.isToken) {
-      this.noteGraveyardArrival(id, previousZone);
-      // A merged or melded permanent's cards, put there at once: their owner
-      // arranges them (rule 730.3a) — with the rest of the move under way,
-      // or on their own.
-      if (this.graveyardEnterBatch === null && (object.leftWith?.length ?? 0) > 0) {
-        this.queueGraveyardOrders(this.withCardsItBecame(id, "graveyard"));
+    if (to === "graveyard" && previousZone !== "graveyard") {
+      // With the other cards a merged or melded permanent became, put there
+      // in the same event (rules 712.21, 730.3): one arrival each, so "one or
+      // more [kind] cards are put into your graveyard" sees them all, and
+      // their owner arranges them (730.3a, `withGraveyardEnterBatch`).
+      const others = this.withCardsItBecame(id, "graveyard").slice(1);
+      if (others.length === 0) {
+        if (!object.isToken) this.noteGraveyardArrival(id, previousZone);
+      } else {
+        this.withGraveyardEnterBatch(() => {
+          if (!object.isToken) this.noteGraveyardArrival(id, previousZone);
+          for (const other of others) this.noteGraveyardArrival(other, previousZone);
+        });
       }
     }
     // …or into exile — a token from the battlefield too, marked, for a
@@ -81859,9 +81865,9 @@ controlledBy,
     if (held?.hold() === true) {
       return batch.length + exiled.length + library.length > 0 ? { graveyard: batch, exile: exiled, library } : null;
     }
-    // With the other cards a merged or melded permanent became (rule 730.3a).
-    const arranged = batch.flatMap((arrival) => this.withCardsItBecame(arrival.object, "graveyard"));
-    if (arranged.length > 1) this.queueGraveyardOrders(arranged);
+    // A merged or melded permanent's other cards are among them (`moveObject`
+    // notes each, rule 730.3a).
+    if (batch.length > 1) this.queueGraveyardOrders(batch.map((arrival) => arrival.object));
     if (batch.length > 0) this.emit({ type: "cards-put-into-graveyard", arrivals: batch });
     if (exiled.length > 0) this.emit({ type: "cards-put-into-exile", arrivals: exiled, ...this.exileCause() });
     this.announceLibraryArrivals(library);
