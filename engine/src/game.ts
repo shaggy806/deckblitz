@@ -52117,6 +52117,7 @@ controlledBy,
                 ...more,
                 source,
                 ...(refs.source !== undefined ? { sourceStint: refs.source } : {}),
+                ...(triggerValue !== 0 ? { triggerValue } : {}),
                 ...(more.alongExiledThisWay === true
                   ? {
                       enterAlong: thisWayEntries(this.state, "exiled", since)
@@ -52896,6 +52897,8 @@ controlledBy,
       readonly source: ObjectId;
       readonly sourceStint?: number;
       readonly enterAlong?: readonly ObjectId[];
+      /** The resolving trigger's "that many", for a `then` that reads it. */
+      readonly triggerValue?: number;
     },
   ): void {
     // "Shuffle the rest into your library" is only the rest of an `instead`
@@ -53133,6 +53136,7 @@ controlledBy,
             then: more.then,
             thenSource: more.source,
             thenX: x,
+            ...(more.triggerValue !== undefined ? { thenTriggerValue: more.triggerValue } : {}),
             ...(more.sourceStint !== undefined ? { thenSourceStint: more.sourceStint } : {}),
             thenPlayer: owner,
             // "…, then roll a d20" (Druid of the Emerald Grove): whatever
