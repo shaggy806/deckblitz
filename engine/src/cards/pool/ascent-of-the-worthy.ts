@@ -50,7 +50,7 @@ export default defineCard({
         kind: "put-onto-battlefield",
         target: 0,
         withCounters: { kind: "flying", amount: 1 },
-        enterAs: { addSubtypes: ["Angel", "Warrior"] },
+        addSubtypes: ["Angel", "Warrior"],
       },
       resolve: null,
       text: RETURN_TEXT,

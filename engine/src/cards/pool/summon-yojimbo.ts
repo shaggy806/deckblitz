@@ -34,7 +34,7 @@ export default defineCard({
       at: [2, 3],
       targets: [],
       // You only — not planeswalkers you control.
-      effect: { kind: "player-effect", duration: "until-your-next-turn", attackTax: { generic: 2, covers: "you" } },
+      effect: { kind: "player-effect", duration: "until-your-next-turn", attackTax: { generic: 2 } },
       resolve: null,
       text: CHAPTER_II_III,
     },

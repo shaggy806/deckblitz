@@ -27595,3 +27595,97 @@ describe("Thick-Skinned Goblin (2026-11-28)", () => {
     expect(goblin.static[0]).toMatchObject({ affects: { scope: "self" }, echoCostMayBeZero: true });
   });
 });
+
+describe("B334's scaffolder lines (2026-11-30)", () => {
+  const face = (name: string, type_line: string, oracle_text: string) =>
+    parseFace({ name, type_line, mana_cost: "{1}", oracle_text }, { tokenFor: () => null });
+
+  it("sacrifice any number of X, then that much (Last-Ditch Effort)", () => {
+    const effort = face(
+      "Last-Ditch Effort",
+      "Instant",
+      "Sacrifice any number of creatures. Last-Ditch Effort deals that much damage to any target.",
+    );
+    const mine = { type: "creature", controlledBy: "you" };
+    expect(effort.complete).toBe(true);
+    expect(effort.targets).toEqual(["any-target"]);
+    expect(effort.effect).toEqual({
+      kind: "sequence",
+      effects: [
+        {
+          kind: "choose-permanents",
+          filter: mine,
+          upTo: { countOf: mine },
+          then: { kind: "sacrifice-target", target: 0 },
+          prompt: "Sacrifice any number of creatures",
+        },
+        { kind: "damage", amount: { thisWay: "sacrificed" }, target: 0 },
+      ],
+    });
+  });
+
+  it("look at the top N, one into your hand and the rest into your graveyard (Forbidden Alchemy)", () => {
+    const alchemy = face(
+      "Strategic Planning",
+      "Sorcery",
+      "Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.",
+    );
+    expect(alchemy.complete).toBe(true);
+    expect(alchemy.effect).toEqual({
+      kind: "look-and-choose",
+      zone: "library",
+      count: 3,
+      min: 1,
+      max: 1,
+      destination: "hand",
+      leftover: "graveyard",
+    });
+  });
+
+  it("a Saga's chapters, each at the numbers it names, a target its own (rule 714.2b)", () => {
+    const eldest = face(
+      "The Eldest Reborn",
+      "Enchantment — Saga",
+      "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Each opponent sacrifices a creature or planeswalker of their choice.\nII, III — Each opponent discards a card.",
+    ) as { complete: boolean; chapters?: { at: number[]; targets: unknown[]; effect: unknown }[] };
+    expect(eldest.complete).toBe(true);
+    expect(eldest.chapters?.map((c) => c.at)).toEqual([[1], [2, 3]]);
+    expect(eldest.chapters?.[1].effect).toEqual({ kind: "discard", target: "each-opponent", amount: 1 });
+    // A chapter no template reads is a person's, whole.
+    const unread = face("Test Saga", "Enchantment — Saga", "I — Do something no template reads.\nIV — Each opponent discards a card.") as {
+      todo: string[];
+      chapters?: { at: number[] }[];
+    };
+    expect(unread.todo).toEqual(["I — Do something no template reads."]);
+    expect(unread.chapters?.map((c) => c.at)).toEqual([[4]]);
+  });
+
+  it("you may exile it; if you do, a token copy of it (Nightmare Shepherd)", () => {
+    const shepherd = face(
+      "Nightmare Shepherd",
+      "Creature — Nightmare",
+      "Whenever another nontoken creature you control dies, you may exile it. If you do, create a token that's a copy of that creature, except it's 1/1 and it's a Nightmare in addition to its other types.",
+    );
+    expect(shepherd.triggered[0].effect).toEqual({
+      kind: "may",
+      prompt: "Exile it and create a token copy of it?",
+      effect: {
+        kind: "sequence",
+        effects: [
+          { kind: "exile", target: "trigger-object" },
+          {
+            kind: "conditional",
+            condition: { kind: "this-way", what: "exiled" },
+            then: {
+              kind: "create-token-copy",
+              of: "trigger-object",
+              count: 1,
+              who: "you",
+              exceptions: { power: 1, toughness: 1, addSubtypes: ["Nightmare"] },
+            },
+          },
+        ],
+      },
+    });
+  });
+});

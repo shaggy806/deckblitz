@@ -31,7 +31,7 @@ export default defineCard({
     },
     {
       at: [2],
-      targets: [{ kind: "permanent", filter: { type: "artifact", controlledBy: "opponent" } }],
+      targets: ["artifact-an-opponent-controls"],
       effect: { kind: "exile", target: 0 },
       resolve: null,
       text: II_TEXT,

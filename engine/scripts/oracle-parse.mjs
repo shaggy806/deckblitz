@@ -9913,6 +9913,22 @@ export function parseSentence(sentence, ctx) {
   // chosen creature gains indestructible until end of turn" (Dauntless
   // Bodyguard), read as "it" is.
   if (re("sacrifice the chosen (?:creature|permanent)").test(s)) return { kind: "sacrifice-target", target: "chosen" };
+  // "Sacrifice any number of creatures." (Last-Ditch Effort, Landslide, Mana
+  // Seism): chosen and sacrificed as it resolves, zero allowed; what follows
+  // reads them as `{ thisWay: "sacrificed" }`.
+  if ((m = re("sacrifice any number of (.+?)").exec(s))) {
+    const filter = parseTypePhrase(m[1]);
+    if (filter !== null && filter.controlledBy === undefined) {
+      const mine = { ...filter, controlledBy: "you" };
+      return {
+        kind: "choose-permanents",
+        filter: mine,
+        upTo: { countOf: mine },
+        then: { kind: "sacrifice-target", target: 0 },
+        prompt: `Sacrifice any number of ${m[1]}`,
+      };
+    }
+  }
   if (ctx.it !== "chosen" && ctx.targets.length === 0 && (m = /^the chosen (?:creature|permanent) (.+)$/i.exec(s))) {
     const asIt = parseSentence(`it ${m[1]}`, { ...ctx, it: "chosen" });
     if (asIt !== null) return asIt;
@@ -13660,11 +13676,12 @@ export function parseEffect(text, outer) {
     }
     // "Look at the top three cards of your library. Put one of them into your
     // hand and the rest on the bottom of your library in any order."
-    // (Anticipate's words, in a trigger — Zurgo and Ojutai).
+    // (Anticipate's words, in a trigger — Zurgo and Ojutai), or "… and the
+    // rest into your graveyard." (Forbidden Alchemy).
     const putOfThemM =
       lookTopM === null
         ? null
-        : /^put (\w+) of them into your hand and the rest on the bottom of your library in (any|a random) order\.$/i.exec(sentences[i + 1] ?? "");
+        : /^put (\w+) of them into your hand and the rest (?:on the bottom of your library in (any|a random) order|(into your graveyard))\.$/i.exec(sentences[i + 1] ?? "");
     if (putOfThemM !== null) {
       const count = numberOf(lookTopM[1]);
       const take = numberOf(putOfThemM[1]);
@@ -13676,7 +13693,12 @@ export function parseEffect(text, outer) {
           min: take,
           max: take,
           destination: "hand",
-          leftover: putOfThemM[2].toLowerCase() === "any" ? "bottom-any-order" : "bottom-random",
+          leftover:
+            putOfThemM[3] !== undefined
+              ? "graveyard"
+              : putOfThemM[2].toLowerCase() === "any"
+                ? "bottom-any-order"
+                : "bottom-random",
         };
         parsed.push(look);
         hints.push({ sentence, effect: look });
@@ -14126,6 +14148,37 @@ export function parseEffect(text, outer) {
         parsed.push(effect);
         hints.push({ sentence, effect });
       }
+      skip = 1;
+      continue;
+    }
+    // "You may exile it. If you do, create a token that's a copy of that
+    // creature, except it's 1/1 and it's a Nightmare in addition to its other
+    // types." (Nightmare Shepherd): the card the trigger names, found in its
+    // new zone (rule 400.7), exiled, and a token copy of it as it last
+    // existed only if it was.
+    const exileCopy =
+      ctx.it === "trigger-object" && ctx.targets.length === 0 && /^you may exile it\.$/i.test(sentence)
+        ? /^if you do, create a token that's a copy of (?:that creature|it)(?:, except (.+))?\.$/i.exec(sentences[i + 1] ?? "")
+        : null;
+    const exileCopyExcept = exileCopy === null || exileCopy[1] === undefined ? {} : tokenCopyExceptOf(exileCopy[1]);
+    if (exileCopy !== null && exileCopyExcept !== null) {
+      const may = {
+        kind: "may",
+        prompt: "Exile it and create a token copy of it?",
+        effect: {
+          kind: "sequence",
+          effects: [
+            { kind: "exile", target: "trigger-object" },
+            {
+              kind: "conditional",
+              condition: { kind: "this-way", what: "exiled" },
+              then: { kind: "create-token-copy", of: "trigger-object", count: 1, who: "you", ...exileCopyExcept },
+            },
+          ],
+        },
+      };
+      parsed.push(may);
+      hints.push({ sentence, effect: may });
       skip = 1;
       continue;
     }
@@ -15670,7 +15723,8 @@ function energyAmountAt(sentences, i, ctx) {
 function countersRemovedAt(sentences, i, ctx) {
   const next = sentences[i + 1];
   if (next === undefined || /\bX\b/.test(next) || !/\bthat (?:many|much)\b/i.test(next)) return null;
-  if (!/^(?:(?:you may )?remove|target (?:player|opponent) loses all|you lose all)\b/i.test(sentences[i])) return null;
+  const sacrifice = /^sacrifice any number of /i.test(sentences[i]);
+  if (!sacrifice && !/^(?:(?:you may )?remove|target (?:player|opponent) loses all|you lose all)\b/i.test(sentences[i])) return null;
   const before = ctx.targets.length;
   const fail = () => {
     ctx.targets.length = before;
@@ -15678,8 +15732,11 @@ function countersRemovedAt(sentences, i, ctx) {
   };
   const removal = parseSentence(sentences[i], ctx);
   if (removal === null || containsUndefined(removal)) return fail();
+  // "Sacrifice any number of creatures. ~ deals that much damage to any
+  // target." (Last-Ditch Effort): the count is `thisWay: "sacrificed"`.
+  if (sacrifice && (removal.kind !== "choose-permanents" || /^if you do, |\btwice that many\b/i.test(next))) return fail();
   const anyNumber = removal.kind === "remove-counters" && removal.count === "any";
-  if (!anyNumber && !["remove-counter", "remove-counter-all", "remove-player-counters"].includes(removal.kind)) return fail();
+  if (!sacrifice && !anyNumber && !["remove-counter", "remove-counter-all", "remove-player-counters"].includes(removal.kind)) return fail();
   const ifDone = /^if you do, /i.exec(next);
   if (ifDone !== null && !anyNumber) return fail();
   const twice = /\btwice that many\b/i.test(next);
@@ -15697,7 +15754,11 @@ function countersRemovedAt(sentences, i, ctx) {
   if (inner === null || containsUndefined(inner) || !JSON.stringify(inner).includes('"x"')) return fail();
   if (thatPlayer && ctx.targets.length !== own + 1) return fail();
   if (thatPlayer) ctx.targets.length = own;
-  const removed = twice ? { product: [{ thisWay: "counters-removed" }, 2] } : { thisWay: "counters-removed" };
+  const removed = sacrifice
+    ? { thisWay: "sacrificed" }
+    : twice
+      ? { product: [{ thisWay: "counters-removed" }, 2] }
+      : { thisWay: "counters-removed" };
   const swap = (v, key) =>
     v === "x"
       ? removed
@@ -19855,6 +19916,20 @@ function linkCreatedTokens(value) {
   return value.kind === "create-token" || value.kind === "create-token-copy" ? { ...walked, linkedToSource: true } : walked;
 }
 
+/** A Saga chapter's Roman numeral (rule 714.2b), I to XX; `null` for any
+ * other word. */
+function romanValue(numeral) {
+  const values = { I: 1, V: 5, X: 10 };
+  let n = 0;
+  for (let k = 0; k < numeral.length; k += 1) {
+    const v = values[numeral[k]];
+    const after = values[numeral[k + 1]] ?? 0;
+    if (v === undefined) return null;
+    n += v < after ? -v : v;
+  }
+  return n >= 1 && n <= 20 ? n : null;
+}
+
 export function parseFace(face, ctx = {}) {
   const out = parseFaceAsWritten(face, ctx);
   return /\btokens created with\b/i.test(face.oracle_text ?? "") ? linkCreatedTokens(out) : out;
@@ -19908,6 +19983,25 @@ function parseFaceAsWritten(face, ctx = {}) {
     if (/^(?:\{[^}]+\})+: Level \d+$/.test(raw)) inStriation = true;
     if (inStriation) { out.todo.push(printed(raw)); continue; }
     const whole = normalize(raw, face.name);
+    // A Saga's chapter ability (rule 714.2b): "I, II — Create a 2/2 white
+    // Knight creature token with vigilance." — triggered as lore counters
+    // reach each number it names (714.2c), its effect read as a triggered
+    // ability's is. One no template reads is a person's, whole.
+    const chapter = /\bSaga\b/.test(face.type_line ?? "") ? /^((?:[IVX]+)(?:, [IVX]+)*) — (.+)$/.exec(whole) : null;
+    if (chapter !== null) {
+      const at = chapter[1].split(", ").map(romanValue);
+      const ability = { at, targets: [], effect: null, resolve: null, text: printed(raw) };
+      const end = fillEffect(ability, chapter[2], { tokenFor, onStack: true }, lines, i);
+      if (ability.effect === null || ability.__todo !== undefined || at.some((n) => n === null)) {
+        out.todo.push(...lines.slice(i, end + 1).map(printed));
+      } else {
+        // A modal chapter's text is its bullets too.
+        if (end > i) ability.text = lines.slice(i, end + 1).map(printed).join("\n");
+        (out.chapters ??= []).push(ability);
+      }
+      i = end;
+      continue;
+    }
     // Kinship (Morningtide's ability word): the upkeep look and reveal is
     // `kinship()`; its last sentence, read on its own, is the effect — one
     // with no target (the revealed card is the `then`'s only one).
@@ -23336,7 +23430,7 @@ function parseFaceAsWritten(face, ctx = {}) {
         for (const v of Object.values(node)) linkExiles(v);
       }
     };
-    linkExiles([out.activated, out.triggered, out.effect]);
+    linkExiles([out.activated, out.triggered, out.chapters ?? [], out.effect]);
   }
   // "When this creature's echo cost is paid" (Shah of Naar Isle) has to trigger
   // from the echo trigger's resolution, which `echo()`'s `unless` never says:
@@ -24492,6 +24586,14 @@ function additionOf(phrase) {
 function tokenCopyExceptOf(phrase) {
   const pt = /^(?:the token|it)(?: is|'s) (\d+)\/(\d+)$/i.exec(phrase);
   if (pt !== null) return { exceptions: { power: Number(pt[1]), toughness: Number(pt[2]) } };
+  // "…except it's 1/1 and it's a Nightmare in addition to its other types"
+  // (Nightmare Shepherd): the base P/T and what it is besides.
+  const ptAlso = /^it's (\d+)\/(\d+) and it's (.+) in addition to its other types$/i.exec(phrase);
+  if (ptAlso !== null) {
+    const added = additionOf(ptAlso[3]);
+    if (added === null || added.addColors !== undefined) return null;
+    return { exceptions: { power: Number(ptAlso[1]), toughness: Number(ptAlso[2]), ...added } };
+  }
   // "…except it's not legendary and its starting loyalty is 1" (Jace, Mirror
   // Mage): the copy's starting loyalty, a `CopyExceptions.loyalty`.
   const loyal = /^it(?:'s not| isn't) legendary and its starting loyalty is (\d+)$/i.exec(phrase);

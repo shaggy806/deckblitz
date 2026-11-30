@@ -22,7 +22,6 @@ export default defineCard({
       {
         kind: "choose-permanents",
         filter: MOUNTAIN,
-        min: 0,
         upTo: { countOf: MOUNTAIN },
         then: { kind: "sacrifice-target", target: 0 },
         prompt: "Sacrifice any number of Mountains",

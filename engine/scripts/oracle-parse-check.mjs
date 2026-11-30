@@ -153,6 +153,14 @@ function manaSplit(parsed, authored) {
   const { mana: _a, ...a } = authored;
   return JSON.stringify(canon(p)) === JSON.stringify(canon(a));
 }
+/** "Add one mana of any color" in an ability that uses the stack, parsed as
+ * a mode per colour, authored (equivalently) as `add-mana`'s `"any-color"`,
+ * whose colour is asked as it resolves (The Legend of Roku's chapter II). */
+function anyColorModes(parsed, authored) {
+  if (parsed?.kind !== "modal" || authored?.kind !== "add-mana" || authored.mana !== "any-color") return false;
+  const colors = (parsed.modes ?? []).map((m) => (m.effect?.kind === "add-mana" && m.effect.amount === authored.amount ? m.effect.mana : null));
+  return colors.join() === "W,U,B,R,G" && Object.keys(authored).every((k) => ["kind", "mana", "amount"].includes(k));
+}
 const tidy = (s) =>
   s
     .toLowerCase()
@@ -258,6 +266,28 @@ export function checkPool(poolCards, tokenName = "Treasure Token") {
         if (differ.length === 0) stats.agreed += 1;
         else mismatches.push({ card: def.name, kind, text: p.text, differ, parsed: canon(p), authored: canon(match) });
       }
+    }
+
+    // A Saga's chapter abilities (rule 714.2b), paired by their printed text
+    // and counted with the abilities.
+    const usedChapters = new Set();
+    for (const p of parsed.chapters ?? []) {
+      stats.abilities += 1;
+      stats.claimed += 1;
+      const match = (def.chapters ?? []).find((a) => !usedChapters.has(a) && tidy(a.text) === tidy(p.text));
+      if (match === undefined) {
+        mismatches.push({ card: def.name, kind: "chapter", text: p.text, why: "no authored chapter to compare" });
+        continue;
+      }
+      usedChapters.add(match);
+      if (match.resolve !== null) {
+        stats.claimed -= 1;
+        continue;
+      }
+      let differ = ["at", "targets", "effect", "divided"].filter((f) => !same(p[f] ?? null, match[f] ?? null));
+      if (differ.length === 1 && differ[0] === "effect" && anyColorModes(p.effect, match.effect)) differ = [];
+      if (differ.length === 0) stats.agreed += 1;
+      else mismatches.push({ card: def.name, kind: "chapter", text: p.text, differ, parsed: canon(p), authored: canon(match) });
     }
   }
 

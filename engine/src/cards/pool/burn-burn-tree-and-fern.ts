@@ -25,7 +25,7 @@ export default defineCard({
     },
     {
       at: [2],
-      targets: [{ kind: "permanent", whose: "opponent", filter: { type: "artifact" } }],
+      targets: ["artifact-an-opponent-controls"],
       effect: { kind: "destroy", target: 0 },
       resolve: null,
       text: II_TEXT,
