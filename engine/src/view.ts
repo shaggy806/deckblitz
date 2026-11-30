@@ -639,6 +639,14 @@ function decisionSourceFor(state: GameState): DecisionSource | null {
     if (object !== undefined) {
       return { object: own, cardName: printedCardName(object) };
     }
+    // Gone altogether — a token that left the battlefield (rule 111.7),
+    // Three Steps Ahead's copy of Wan Shi Tong, All-Knowing — while its
+    // ability is on the stack, which keeps its name: named by that, never by
+    // its id.
+    const ability = state.zones.shared.stack
+      .map((id) => state.objects[id])
+      .find((o) => o !== undefined && o.sourceObjectId === own);
+    if (ability !== undefined) return { object: own, cardName: ability.cardName };
   }
   // The card alone: who controlled it is the engine's (a discard's cause).
   const source = state.decisionSource;

@@ -222,6 +222,10 @@ export function nameInView(view: PlayerView | null, id: ObjectId): string {
   // An emblem's object, whose activated abilities its owner is offered.
   const emblem = view?.emblems.find((e) => e.object === id)
   if (emblem) return emblem.source === null ? 'Emblem' : `Emblem — ${emblem.source}`
+  // Gone altogether (a token that left the battlefield) while an ability of
+  // its is on the stack, which keeps its name: never its raw id.
+  const ability = view?.zones.stack.map((s) => view.objects[s]).find((s) => s?.sourceObjectId === id)
+  if (ability) return ability.cardName
   return id
 }
 

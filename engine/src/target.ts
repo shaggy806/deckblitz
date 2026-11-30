@@ -2029,7 +2029,10 @@ export function describeTargetSpec(spec: TargetSpec | string): string {
     }
     if (typeof than === "object") return `${inner} other than its owner`;
     return than === "source"
-      ? `another ${inner}`
+      ? // "Any other target", not "another any target" (Screaming Nemesis).
+        inner === "any target"
+        ? "any other target"
+        : `another ${inner}`
       : than === "trigger-object"
         ? `${inner} other than that one`
         : than === "host"

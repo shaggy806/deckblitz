@@ -5315,6 +5315,8 @@ export type AwaitingDecision =
       readonly max: number;
       /** What the choice is for, as a prompt — "Untap up to two lands". */
       readonly prompt: string;
+      /** Whose permanents the question is about — see the offer's `about`. */
+      readonly about?: PlayerId;
       readonly then: EffectSpec;
       readonly source: ObjectId;
       readonly x: number;
@@ -5507,6 +5509,8 @@ export type AwaitingDecision =
       readonly thisWaySince?: number;
       /** The player the question is about — see the offer's `about`. */
       readonly about?: PlayerId;
+      /** The asking ability's or spell's words — see the offer's `context`. */
+      readonly context?: string;
       /** The permanent the question is about — see the offer's `aboutObject`. */
       readonly aboutObject?: ObjectId;
       /** The card the question is about — see the offer's `aboutCard`. */

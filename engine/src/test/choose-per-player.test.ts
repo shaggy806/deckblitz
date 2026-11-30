@@ -83,10 +83,14 @@ describe("for each player, you choose", () => {
     const mine = spawn(game, "Sol Ring", A);
     const wurm = spawn(game, "Craw Wurm", B);
     const giant = spawn(game, "Colossal Dreadmaw", C);
-    const asked: { offered: readonly ObjectId[]; prompt: string | undefined }[] = [];
+    const asked: { offered: readonly ObjectId[]; prompt: string | undefined; about: string | undefined }[] = [];
     a.choosePermanentsFn = (view, eligible) => {
       const awaiting = view.state.awaiting;
-      asked.push({ offered: eligible, prompt: awaiting?.kind === "choose-permanents" ? awaiting.prompt : undefined });
+      asked.push({
+        offered: eligible,
+        prompt: awaiting?.kind === "choose-permanents" ? awaiting.prompt : undefined,
+        about: awaiting?.kind === "choose-permanents" ? awaiting.about : undefined,
+      });
       return eligible.includes(bobsLand) ? [bobsLand] : eligible.includes(carolsArtifact) ? [carolsArtifact] : [];
     };
     const spell = toHand(game, "Ultimate Magic: Meteor", A);
@@ -108,8 +112,10 @@ describe("for each player, you choose", () => {
     const { game } = m;
     // Only the opponents', each one's own, named in the question.
     expect(new Set(m.asked[0].offered)).toEqual(new Set([m.bobsLand, m.bobsArtifact]));
-    expect(m.asked[0].prompt).toBe("Choose an artifact or land to destroy — Bob's");
-    expect(m.asked[1].prompt).toBe("Choose an artifact or land to destroy — Carol's");
+    // Whose is a field for the client to name, never the seat's id glued on.
+    expect(m.asked[0].prompt).toBe("Choose an artifact or land to destroy");
+    expect(m.asked[0].about).toBe(B);
+    expect(m.asked[1].about).toBe(C);
     expect(m.asked).toHaveLength(2); // Dave controls neither.
     expect(zone(game, m.wurm)).toBe("graveyard");
     expect(zone(game, m.giant)).toBe("graveyard"); // 7 damage, toughness 6
@@ -208,17 +214,17 @@ describe("for each player, you choose", () => {
   it("Winnowing: a Dave with nothing isn't asked about; the question names whose it is", () => {
     const { game, a } = table({ players: 4 });
     const mine = spawn(game, "Grizzly Bears", A);
-    const prompts: (string | undefined)[] = [];
+    const asked: (PlayerId | undefined)[] = [];
     a.choosePermanentsFn = (view, eligible) => {
       const awaiting = view.state.awaiting;
-      prompts.push(awaiting?.kind === "choose-permanents" ? awaiting.prompt : undefined);
+      asked.push(awaiting?.kind === "choose-permanents" ? awaiting.about : undefined);
       return [eligible[0]];
     };
     const spell = toHand(game, "Winnowing", A);
     lands(game, "Plains", 6);
     cast(game, spell);
-    expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain("Alice's");
+    // Whose it is, for the client to name (not the seat's id in the prompt).
+    expect(asked).toEqual([A]);
     expect(zone(game, mine)).toBe("battlefield");
   });
 });

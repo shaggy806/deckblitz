@@ -72,6 +72,7 @@ export const choosePermanents = defineDecision({
         min: awaiting.min,
         max: awaiting.max,
         prompt: awaiting.prompt,
+        ...(awaiting.about !== undefined ? { about: awaiting.about } : {}),
         ...(Object.keys(copies).length > 0 ? { copies } : {}),
         ...(awaiting.together !== undefined ? { together: awaiting.together } : {}),
         ...(awaiting.maxTotalPower !== undefined

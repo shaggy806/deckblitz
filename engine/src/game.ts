@@ -10666,9 +10666,14 @@ export class Game {
         (yesOrNo || (ability.about === undefined && ability.aboutObject === undefined && ability.aboutCard === undefined))
         ? { ...resolving, ...this.identicalTriggers(resolving.signature, resolving.object) }
         : undefined;
+    // A "may" asked as yes or no, or a punisher's "unless" (`onDecline`),
+    // doesn't say on its own what answering does: the asking ability's words
+    // go with it (see the offer's `context`).
+    const context = yesOrNo || onDecline !== undefined ? this.resolvingText(source) : undefined;
     this.state.awaiting = {
       kind: "choose-modes",
       player: controller,
+      ...(context !== undefined ? { context } : {}),
       ...(ability.about !== undefined ? { about: ability.about } : {}),
       ...(ability.aboutObject !== undefined ? { aboutObject: ability.aboutObject } : {}),
       ...(ability.aboutCard !== undefined ? { aboutCard: ability.aboutCard } : {}),
@@ -38483,6 +38488,28 @@ export class Game {
     source.notedTarget = { stint, player: target.player };
   }
 
+  /**
+   * The words of what is resolving for `source` right now, for a question's
+   * `context` (the `choose-modes` offer's): the innermost resolving
+   * ability's own text when it's `source`'s — a granted one's as granted
+   * (The Tabernacle at Pendrell Vale's "destroy this creature unless you pay
+   * {1}" on every creature) — else the spell's card text while it's on the
+   * stack. Nothing for a delayed or reflexive trigger, which has no text of
+   * its own, or a question asked outside a resolution.
+   */
+  private resolvingText(source: ObjectId): string | undefined {
+    const abilityId = this.resolvingAbilities.at(-1);
+    const ability = abilityId !== undefined ? this.state.objects[abilityId] : undefined;
+    if (ability !== undefined && (ability.sourceObjectId ?? ability.id) === source) {
+      const text = (this.stackAbilityOf(ability) as Partial<TriggeredAbility>).text;
+      return text !== undefined && text !== "" ? text : undefined;
+    }
+    const spell = this.state.objects[source];
+    if (spell === undefined || spell.zone !== "stack" || spell.abilityKind !== undefined) return undefined;
+    const text = this.registry.get(rulesTextName(spell)).text;
+    return text !== "" ? text : undefined;
+  }
+
   private stackAbilityOf(object: GameObject): StackAbility {
     // A delayed triggered ability isn't an ability of any card, so there is
     // nothing to look up by index — it carries its own effect (rule 603.7).
@@ -54442,8 +54469,10 @@ controlledBy,
         eligible: keep ? [...eligible].sort((a, b) => power(b) - power(a)) : eligible,
         min: mayChooseFewer ? 0 : most,
         max: most,
-        // "For each player": which one this question is about.
-        prompt: about === undefined ? asked : `${asked} — ${about.charAt(0).toUpperCase()}${about.slice(1)}'s`,
+        prompt: asked,
+        // "For each player": which one this question is about, for a driver
+        // to name as it names players (not its id glued to the prompt).
+        ...(about !== undefined ? { about } : {}),
         then: { kind: "cast-vote", voter: player, choice: "target", ...(keep ? { keep: true } : {}) },
         source,
         x,

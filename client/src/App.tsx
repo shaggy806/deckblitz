@@ -158,7 +158,7 @@ import type { StackSeeThrough } from './ui/stackSeeThrough.ts'
 import { EventLog } from './ui/EventLog.tsx'
 import { CapturePanel } from './ui/CapturePanel.tsx'
 import { ZoneViewer } from './ui/ZoneViewer.tsx'
-import { targetLabelFor } from './game/targetWording.ts'
+import { targetLabelFor, targetPhrase, withSeatNames } from './game/targetWording.ts'
 import { PileViewer } from './ui/PileViewer.tsx'
 import { DungeonViewer } from './ui/DungeonViewer.tsx'
 import { emblemToVisible } from './ui/defToVisible.ts'
@@ -607,6 +607,13 @@ function zoneChoiceTitle(
     case 'graveyard':
       return `Choose ${cards} to put into ${whose} graveyard`
     case 'library-top':
+      // A search puts what it finds on top, never "back" (Vampiric Tutor,
+      // Goblin Recruiter's "any number of Goblin cards").
+      if (action.search === true) {
+        return action.max === 1
+          ? `Choose ${cards} to put on top of ${whose} library`
+          : `Choose ${cards} to put on top of ${whose} library in the order you pick: the first you pick goes on top`
+      }
       // Only some of what's looked at goes back (Dimir Charm's "put one back").
       if (action.max < action.ids.length) return `Choose ${cards} to put back on top of ${whose} library`
       return 'Put them back on top in the order you pick: the first you pick goes on top'
@@ -1057,6 +1064,11 @@ const PILE_COUNT_WORDS: Readonly<Record<number, string>> = { 2: 'two', 3: 'three
 /** The five basic land types: a fixed menu of them is "choose a basic land
  * type" (Convincing Mirage as it enters, Tideshaper Mystic as it resolves). */
 const BASIC_LAND_TYPES: ReadonlySet<string> = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'])
+/** The card types a "choose a card type" offers, as the engine words them
+ * (Serra's Emissary). */
+const CARD_TYPE_WORDS: ReadonlySet<string> = new Set([
+  'artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery',
+])
 
 const COLOR_CHOICE_NAMES: Readonly<Record<string, string>> = {
   W: 'White',
@@ -3012,10 +3024,21 @@ function Table({
   // are another player's targets (Mausoleum Turnkey's "of an opponent's
   // choice"), "your graveyard" names that player.
   const targetsFor = targeting === null ? chooseTargetsAction?.targetsFor : undefined
-  const describeSlot = (spec: TargetSpec | string): string =>
-    targetsFor === undefined || targetsFor === seat
-      ? describeTargetSpec(spec)
-      : targetLabelFor(describeTargetSpec(spec), playerLabel(targetsFor, game.seats))
+  const describeSlot = (spec: TargetSpec | string): string => {
+    // "The next opponent" is counted from the controller (`targetsFor` when
+    // someone else chooses): named before the label is retold for the chooser.
+    const words = withSeatNames(describeTargetSpec(spec), view.turnOrder, targetsFor ?? seat, (p) =>
+      playerLabel(p, game.seats),
+    )
+    return targetsFor === undefined || targetsFor === seat
+      ? words
+      : targetLabelFor(words, playerLabel(targetsFor, game.seats))
+  }
+  /** The card asking a decision, as the engine names it (`decisionSource`:
+   * a copy by the card it copies, rule 707.2 — "Consecrated Sphinx", not the
+   * Phantasmal Image underneath, as its tile reads), else as the log does. */
+  const askerName = (id: ObjectId): string =>
+    view.decisionSource?.object === id ? view.decisionSource.cardName : game.nameOf(id)
   const canPass = actions.some((a) => a.kind === 'pass-priority')
   // Only the active player may skip the rest of their own turn — a defender
   // holding priority to respond during it shouldn't get this button.
@@ -5739,7 +5762,7 @@ function Table({
     // of one card are two buttons with the same name.
     controls = (
       <div className="controls">
-        <span>{game.nameOf(copyChoiceAction.source)} — click the permanent to copy</span>
+        <span>{askerName(copyChoiceAction.source)} — click the permanent to copy</span>
         <button
           type="button"
           onClick={() => game.dispatch({ type: 'choose-copy', player: seat, copy: null })}
@@ -5753,7 +5776,7 @@ function Table({
     // it's answered in the `CreatureTypePicker` popup rendered below.
     controls = (
       <div className="controls">
-        <span>{game.nameOf(creatureTypeChoiceAction.source)} — choosing a creature type</span>
+        <span>{askerName(creatureTypeChoiceAction.source)} — choosing a creature type</span>
         {decisionCollapsed ? (
           <button type="button" onClick={() => setDecisionCollapsed(false)}>
             Show choices
@@ -5767,7 +5790,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {game.nameOf(cardNameChoiceAction.source)} — choosing {cardNameChoiceAction.label}
+          {askerName(cardNameChoiceAction.source)} — choosing {cardNameChoiceAction.label}
         </span>
         {decisionCollapsed ? (
           <button type="button" onClick={() => setDecisionCollapsed(false)}>
@@ -5781,7 +5804,7 @@ function Table({
     // answers are one popup, rendered below.
     controls = (
       <div className="controls">
-        <span>{game.nameOf(creatureTypeChoiceAction.source)} — looking at a hand, then choosing</span>
+        <span>{askerName(creatureTypeChoiceAction.source)} — looking at a hand, then choosing</span>
         {decisionCollapsed ? (
           <button type="button" onClick={() => setDecisionCollapsed(false)}>
             Show choices
@@ -5795,7 +5818,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {game.nameOf(creatureTypeChoiceAction.source)} —{' '}
+          {askerName(creatureTypeChoiceAction.source)} —{' '}
           {creatureTypeChoiceAction.prompt ??
             (creatureTypeChoiceAction.options.every((t) => view.turnOrder.includes(t as PlayerId))
               ? 'choose its protector'
@@ -5805,7 +5828,21 @@ function Table({
                   ? 'choose a basic land type'
                   : creatureTypeChoiceAction.options.every((t) => t === 'odd' || t === 'even')
                     ? 'choose odd or even'
-                    : 'choose one')}
+                    : // What it enters with: riot's and unleash's own words,
+                      // the keyword named, since the card often doesn't print
+                      // it (riot granted by another card).
+                      creatureTypeChoiceAction.entersWith === 'riot'
+                      ? 'riot: enters with a +1/+1 counter or haste'
+                      : creatureTypeChoiceAction.entersWith === 'unleash'
+                        ? 'unleash: enter with a +1/+1 counter (it then can’t block while it has one) or with none'
+                        : creatureTypeChoiceAction.options.every((t) => CARD_TYPE_WORDS.has(t))
+                          ? 'choose a card type'
+                          : creatureTypeChoiceAction.options.every((t) => /^\d+$/.test(t))
+                            ? // Read ahead (rule 702.155a): the chapter a Saga starts on.
+                              view.objects[creatureTypeChoiceAction.source]?.subtypes.includes('Saga') === true
+                              ? 'read ahead: choose the chapter to start on'
+                              : 'choose a number'
+                            : 'choose one')}
         </span>
         {creatureTypeChoiceAction.options.map((t) => (
           <button
@@ -5824,7 +5861,7 @@ function Table({
       </div>
     )
   } else if (mode === 'choose-modes' && modesChoiceAction) {
-    const { minModes, maxModes, modeTexts, modePlayers, source, ward, about, aboutCard, sameForAll, orNone, xCost } = modesChoiceAction
+    const { minModes, maxModes, modeTexts, modePlayers, source, ward, about, aboutCard, sameForAll, orNone, xCost, context } = modesChoiceAction
     // "You may pay {X}" / "one or more {E}" / "any amount of {E}": the X
     // sent with a yes, from `minX` (0 unless one or more) to `maxX`.
     const xMin = xCost?.minX ?? 0
@@ -5872,7 +5909,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {game.nameOf(source)} —{' '}
+          {askerName(source)} —{' '}
           {optional
             ? <Symbols text={modeTexts[0]} />
             : oneOrNone
@@ -5885,6 +5922,13 @@ function Table({
           {/* …or once per card (Sylvan Library). */}
           {aboutCard !== undefined ? ` — ${game.nameOf(aboutCard)}` : ''}
         </span>
+        {/* The asking ability's own words, where the question alone doesn't
+            say what answering does (an "unless", a "may … if you do"). */}
+        {context !== undefined ? (
+          <span className="modes-context">
+            <Symbols text={context} />
+          </span>
+        ) : null}
         {offerForAll ? (
           <label
             className="modes-for-all"
@@ -6261,7 +6305,7 @@ function Table({
       <div className="controls">
         <span>
           {view.objects[ventureAction.source] !== undefined
-            ? `${game.nameOf(ventureAction.source)} — ${what}`
+            ? `${askerName(ventureAction.source)} — ${what}`
             : what.charAt(0).toUpperCase() + what.slice(1)}
         </span>
         {decisionCollapsed ? (
@@ -6521,7 +6565,7 @@ function Table({
         : action.type === 'activate-ability'
           ? game.nameOf(action.source)
           : action.type === 'choose-modes' && modesChoiceAction
-            ? game.nameOf(modesChoiceAction.source)
+            ? askerName(modesChoiceAction.source)
             : ''
     controls = (
       <div className="controls">
@@ -6644,7 +6688,7 @@ function Table({
       <NumberChoice
         key={chooseNumberAction.source}
         // Only the first letter lowered: a prompt may name cards.
-        title={`${game.nameOf(chooseNumberAction.source)} — ${lowerFirst(chooseNumberAction.prompt ?? 'choose a number')}${
+        title={`${askerName(chooseNumberAction.source)} — ${lowerFirst(chooseNumberAction.prompt ?? 'choose a number')}${
           chooseNumberAction.max === undefined ? '' : ` (${chooseNumberAction.min}–${chooseNumberAction.max})`
         }`}
         min={chooseNumberAction.min}
@@ -6744,7 +6788,12 @@ function Table({
       <div className="controls">
         <span>
           {view.decisionSource ? `${view.decisionSource.cardName}: ` : ''}
-          <Symbols text={choosePermanentsAction.prompt} /> —{' '}
+          <Symbols text={choosePermanentsAction.prompt} />
+          {/* Asked once for each player (Chaos Defiler): whose this one is. */}
+          {choosePermanentsAction.about !== undefined
+            ? ` (one of ${playerLabel(choosePermanentsAction.about, game.seats)}'s)`
+            : ''}{' '}
+          —{' '}
           {maxTotalPower !== undefined
             ? `total power ${totalPower}/${maxTotalPower}`
             : sumToReach !== undefined
@@ -7113,10 +7162,13 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {activeTargeting.label}: choose {slotSpec === undefined ? 'a target' : describeSlot(slotSpec)}{' '}
+          {activeTargeting.label}: choose {slotSpec === undefined ? 'a target' : targetPhrase(describeSlot(slotSpec))}
           {grouped
-            ? `— ${groupPicked} chosen`
-            : `(${nextTargetSlot(activeTargeting.specs, activeTargeting.picked).slot + 1}/${activeTargeting.specs.length})`}
+            ? ` — ${groupPicked} chosen`
+            : // Which of several targets this is; a lone one needs no count.
+              activeTargeting.specs.length > 1
+              ? ` (target ${nextTargetSlot(activeTargeting.specs, activeTargeting.picked).slot + 1} of ${activeTargeting.specs.length})`
+              : ''}
           {/* What a target on offer adds to the cost (Boreal Elemental's
               "costs {2} more to cast"): the card's own cost can't say it,
               since it's the target that's taxed. */}
@@ -7734,7 +7786,13 @@ function Table({
     controls = (
       <div className="controls">
         <span className="muted">
-          {decisionCollapsed ? 'Choosing from a set of cards' : 'Look at the popup to choose'}
+          {decisionCollapsed
+            ? 'Choosing from a set of cards'
+            : // A look with nothing to take (Herald's Horn's top card that
+              // isn't of the type): there's nothing to choose.
+              zoneChoiceAction.max === 0 || zoneChoiceAction.eligible.length === 0
+              ? 'Look at the popup'
+              : 'Look at the popup to choose'}
         </span>
         {decisionCollapsed ? (
           <button type="button" onClick={() => setDecisionCollapsed(false)}>
@@ -9254,7 +9312,7 @@ function Table({
 
       {mode === 'cast-now' && castNowAction && castNowPicking && castNowPick === null ? (
         <ZoneViewer
-          title={`${game.nameOf(castNowAction.source)} — you may ${
+          title={`${askerName(castNowAction.source)} — you may ${
             // A land among them is played, not cast (Brilliant Ultimatum, Gix).
             (castNowAction.lands ?? []).length > 0 ? 'play or cast' : 'cast'
           } ${
@@ -9351,7 +9409,11 @@ function Table({
             // An optional behold (Theorist's Sanctum): declining it isn't "putting" anything.
             ...(zoneChoiceAction.behold === true ? { noneLabel: "Don't behold" } : {}),
             ...(zoneChoiceAction.destination === 'reveal' ? { noneLabel: 'Reveal none' } : {}),
-            ...(zoneChoiceAction.destination === 'exile' ? { noneLabel: 'Exile none' } : {}),
+            ...(zoneChoiceAction.destination === 'exile' || zoneChoiceAction.destination === 'exile-face-down'
+              ? { noneLabel: 'Exile none' }
+              : {}),
+            // A discard declined isn't "putting" anything (Mox Diamond).
+            ...(zoneChoiceAction.destination === 'discard' ? { noneLabel: 'Discard none' } : {}),
             // Chosen where it is, for what follows (Spirit of Resilience's copy):
             // nothing is put anywhere.
             ...(zoneChoiceAction.destination === 'stay' ? { noneLabel: 'Choose none' } : {}),
@@ -9471,7 +9533,9 @@ function Table({
       {mode === 'choose-permanents' && choosePermanentsAction && permanentPopupIds.length > 0 ? (
         <ZoneViewer
           key={`permanents:${permanentPopupIds.join(',')}`}
-          title={`${view.decisionSource?.cardName ?? 'Choose'} — ${choosePermanentsAction.prompt.toLowerCase()}`}
+          title={`${view.decisionSource?.cardName ?? 'Choose'} — ${choosePermanentsAction.prompt.toLowerCase()}${
+            choosePermanentsAction.about !== undefined ? ` (one of ${playerLabel(choosePermanentsAction.about, game.seats)}'s)` : ''
+          }`}
           ids={permanentPopupIds}
           resolve={(id) => view.objects[id]}
           selection={{
@@ -9628,7 +9692,7 @@ function Table({
       {mode === 'choose-creature-type' && creatureTypeChoiceAction?.looked ? (
         <ZoneViewer
           key={creatureTypeChoiceAction.source}
-          title={`${game.nameOf(creatureTypeChoiceAction.source)} — the hand you're looking at`}
+          title={`${askerName(creatureTypeChoiceAction.source)} — the hand you're looking at`}
           ids={creatureTypeChoiceAction.looked}
           resolve={(id) => view.objects[id]}
           selection={{
@@ -9650,7 +9714,7 @@ function Table({
         <CreatureTypePicker
           // Remount per decision, so a previous search doesn't carry over.
           key={creatureTypeChoiceAction.source}
-          sourceName={game.nameOf(creatureTypeChoiceAction.source)}
+          sourceName={askerName(creatureTypeChoiceAction.source)}
           options={creatureTypeChoiceAction.options}
           suggested={creatureTypeChoiceAction.suggested}
           prompt={creatureTypeChoiceAction.prompt}
@@ -9666,7 +9730,7 @@ function Table({
         <CreatureTypePicker
           // Remount per decision, so a previous search doesn't carry over.
           key={cardNameChoiceAction.source}
-          sourceName={game.nameOf(cardNameChoiceAction.source)}
+          sourceName={askerName(cardNameChoiceAction.source)}
           options={cardNameChoiceAction.options}
           suggested={cardNameChoiceAction.suggested}
           noun={{ one: cardNameChoiceAction.label, many: 'card names' }}

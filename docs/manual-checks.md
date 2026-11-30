@@ -3203,8 +3203,7 @@ engine terms. A second thing to check is a second test.
 
 ### Dismantling Wave: each target slot belongs to one opponent
 - **Do:** Cast Dismantling Wave and work through each target slot.
-- **Expect:** The prompts read 'choose artifact or enchantment the next opponent controls', then '...the opponent 2 seats on controls', then '...the opponent 3 seats on controls'. Bob's slot offers only his Sol Ring and Mind Stone, and Carol's only her Ghostly Prison. Dave has nothing to offer, so you can skip his slot without the cast getting stuck.
-- **Not a bug:** The prompts name each opponent by seat ('the next opponent'), not by name — but report it if it's hard to tell who is meant.
+- **Expect:** The prompts read 'choose up to one target artifact or enchantment Bob controls (target 1 of 3)', then '...Carol controls (target 2 of 3)', then '...Dave controls (target 3 of 3)', each opponent named. Bob's slot offers only his Sol Ring and Mind Stone, and Carol's only her Ghostly Prison. Dave has nothing to offer, so you can skip his slot without the cast getting stuck.
 
 ### Dismantling Wave: two picks from one opponent are refused
 - **Do:** Cast Dismantling Wave and try to pick both of Bob's artifacts.
@@ -3844,7 +3843,7 @@ engine terms. A second thing to check is a second test.
 
 ### Sepulchral Primordial: one target slot per opponent
 - **Do:** Cast Sepulchral Primordial. Try putting Carol's Grizzly Bears in Bob's slot, then pick Hill Giant for Bob and the Bears for Carol.
-- **Expect:** One optional slot per opponent, worded by seat ('creature card in the next opponent's graveyard', 'the opponent 2 seats on's graveyard'). Each slot accepts only that player's cards. Report it if the wording is hard to follow.
+- **Expect:** One optional slot per opponent, each naming its player ('up to one target creature card in Bob's graveyard', then Carol's). Each slot accepts only that player's cards.
 
 ### Sepulchral Primordial: putting only some targets onto the battlefield
 - **Do:** Cast Sepulchral Primordial targeting Bob's Hill Giant and Carol's Grizzly Bears. On resolution, choose only the Bears.
@@ -8191,7 +8190,7 @@ These boards start before the first turn (the builder's `openingHands`), with th
 
 ### Boreal Elemental: the target prompt names its tax
 - **Do:** With three Mountains, cast Shock and read the prompt, then click Bob's Boreal Elemental.
-- **Expect:** The prompt reads "Cast Shock: choose any target (1/1) · Boreal Elemental costs {2} more". Taking it taps all three Mountains and deals 2 damage to the Elemental.
+- **Expect:** The prompt reads "Cast Shock: choose any target · Boreal Elemental costs {2} more". Taking it taps all three Mountains and deals 2 damage to the Elemental.
 
 ### Spellwild Ouphe: at an X only its discount affords, only it can be targeted
 - **Do:** With two Mountains, cast Blaze and confirm X at 3 (the most offered). Click Bob's Grizzly Bears, then your Spellwild Ouphe.

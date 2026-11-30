@@ -37,6 +37,7 @@ export const chooseModes = defineDecision({
         ? { modePlayers: awaiting.modes.map((m) => (m.effect.kind === "about-player" ? m.effect.player : null)) }
         : {}),
       ...(awaiting.about !== undefined ? { about: awaiting.about } : {}),
+      ...(awaiting.context !== undefined ? { context: awaiting.context } : {}),
       ...(awaiting.aboutObject !== undefined ? { aboutObject: awaiting.aboutObject } : {}),
       ...(awaiting.aboutCard !== undefined ? { aboutCard: awaiting.aboutCard } : {}),
       ...(awaiting.ward !== undefined ? { ward: { spell: awaiting.ward.spell } } : {}),

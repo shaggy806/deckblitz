@@ -1978,6 +1978,16 @@
   flex: 0 0 100%;
   text-align: left;
 }
+/* The asking ability's own words under a yes-or-no question ("destroy this
+   creature unless you pay {1}"): a row of their own, quieter than the
+   question, so what answering does is on the banner. */
+.decision-banner .controls > .modes-context {
+  flex: 0 0 100%;
+  text-align: left;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  white-space: pre-line;
+}
 /* "Same for all N" on a trigger's choice among modes: a tick box beside the
    choices, which it changes. */
 .modes-for-all {

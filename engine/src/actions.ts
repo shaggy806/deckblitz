@@ -2585,6 +2585,14 @@ export type LegalAction =
        * (myriad's "for each opponent … you may"): a driver shows it beside
        * the prompt. See the `may` effect's `aboutThatPlayer`. */
       readonly about?: PlayerId;
+      /** The words of the ability (or spell) asking, where the question alone
+       * doesn't say what answering does: a "may" asked as yes or no, and a
+       * punisher's "unless" — The Tabernacle at Pendrell Vale's granted
+       * "destroy this creature unless you pay {1}" asks only "Pay {1}",
+       * Esper Sentinel's opponent isn't told that declining draws its
+       * controller a card. A driver shows it beside the question. Absent
+       * where there are no words to give (a delayed or reflexive trigger). */
+      readonly context?: string;
       /** See `phyrexianPips` on `cast-spell`: of the decision's own cost. */
       readonly phyrexianPips?: number;
       readonly phyrexianLifeAtLeast?: number;
@@ -2730,6 +2738,10 @@ export type LegalAction =
       readonly max: number;
       /** What is being chosen for — "Untap up to two lands". */
       readonly prompt: string;
+      /** The player whose permanents this question is about, when it's asked
+       * once for each player (Chaos Defiler's "choose a nonland permanent" of
+       * each): a driver names them beside the prompt, as they're named there. */
+      readonly about?: PlayerId;
       /** As `sacrifice`'s: how many a compacted token stack stands for. */
       readonly copies?: Readonly<Record<ObjectId, number>>;
       /** The most total power the picks may have (Slaughter the Strong's 4),
