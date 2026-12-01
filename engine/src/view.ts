@@ -631,6 +631,17 @@ function myPermanentPreferences(state: GameState, viewer: PlayerId): Pick<Player
 }
 
 function decisionSourceFor(state: GameState): DecisionSource | null {
+  const named = decisionSourceNamed(state);
+  if (named === null) return null;
+  // The ability asking is still on the stack as it resolves (rule 608.2n):
+  // one another card's static gave it says which card.
+  const topId = state.zones.shared.stack.at(-1);
+  const top = topId === undefined ? undefined : state.objects[topId];
+  const grant = top?.sourceObjectId === named.object ? top.grantedAbility : undefined;
+  return grant?.kind === "static" && grant.cardName !== named.cardName ? { ...named, grantedBy: grant.cardName } : named;
+}
+
+function decisionSourceNamed(state: GameState): DecisionSource | null {
   const awaiting = state.awaiting;
   if (awaiting === null || !decisionHasSource(awaiting)) return null;
   const own = "source" in awaiting ? awaiting.source : undefined;

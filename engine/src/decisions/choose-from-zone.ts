@@ -61,6 +61,20 @@ export const chooseFromZone = defineDecision({
       ...(awaiting.leftover === "shuffle" || awaiting.shufflesLater === true ? { search: true as const } : {}),
       ...(awaiting.forPlayer !== undefined ? { forPlayer: awaiting.forPlayer } : {}),
       ...(awaiting.prompt !== undefined ? { prompt: awaiting.prompt } : {}),
+      // What the title can't say without (the prompt review, 2026-11-30):
+      // picks enter tapped, where the cards not picked go, the spell a cost
+      // pays for.
+      ...(awaiting.enterTapped === true && awaiting.destination === "battlefield" ? { tapped: true as const } : {}),
+      ...(awaiting.leftover === "hand" ||
+      awaiting.leftover === "graveyard" ||
+      awaiting.leftover === "bottom-random" ||
+      awaiting.leftover === "bottom-any-order" ||
+      awaiting.leftover === "exile"
+        ? { leftover: awaiting.leftover }
+        : {}),
+      ...((awaiting.costExileFor ?? awaiting.costPutFor) !== undefined
+        ? { forCostOf: (awaiting.costExileFor ?? awaiting.costPutFor)! }
+        : {}),
       ...(awaiting.answerLabels !== undefined ? { answerLabels: awaiting.answerLabels } : {}),
       ...(awaiting.givesUp === true ? { givesUp: true as const } : {}),
       ...(awaiting.alsoTaken !== undefined ? { alsoTaken: [...awaiting.alsoTaken] } : {}),

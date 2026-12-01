@@ -218,6 +218,9 @@ describe("look-and-choose filter: only a Dragon card (Ureni of the Unwritten)", 
         min: 0,
         max: 1,
         destination: "battlefield",
+        // "Put the rest on the bottom of your library in a random order",
+        // for the popup to say.
+        leftover: "bottom-random",
       },
     ]);
     expect(game.legalActions(B)).toEqual([]);

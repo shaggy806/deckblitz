@@ -2,6 +2,10 @@
   {
     "date": "2026-11-30",
     "notes": [
+      "Questions say where they come from: a creature's upkeep tax says \"(from The Tabernacle at Pendrell Vale)\", Pantlaza asks \"Discover 4?\" and Tymna \"Pay 2 life to draw 2 cards?\", and a choice of an opponent or a step shows the card's own words.",
+      "Choosing a target says what the card allows (\"non-Angel creature you control\", \"creature card in your graveyard\") and, for a trigger with several modes, which mode each target is for.",
+      "Declining a discover or cascade spell says the card goes into your hand or to the bottom of your library; a cast you pay for shows its cost; searches say they're searches and when the land comes in tapped.",
+      "Ward reads \"Pay 3 life for ward, or Shock is countered\", and Liar's Pendulum, Palantír of Orthanc and Combustible Gearhulk name the card or player they mean.",
       "Putting your companion into your hand is now done from the companion itself: the \"companion\" link on your panel lights up when you can, and the card's popup has a \"Put into your hand\" button.",
       "A yes-or-no question now shows the ability asking it, so you can see what saying no does: The Tabernacle at Pendrell Vale's \"Pay {1}\" says the creature is destroyed if you don't, Esper Sentinel's says its controller draws a card.",
       "Choosing a target reads as the card does: \"choose target player\", \"choose up to one target artifact or enchantment\", and a player named where it used to say \"the next opponent\".",

@@ -1747,6 +1747,16 @@ export function wardCostClause(cost: WardCost): string {
   return text.startsWith(" ") ? `Pay ${text.trim()}` : text.replace(/^—/, "").replace(/\.$/, "");
 }
 
+/** The ward question for one cost: "Pay 3 life for ward, or Shock is
+ * countered", "Pay {2} and pay 2 life for ward, …" — `what` the spell or
+ * ability ward would counter (the prompt review, 2026-11-30: "Pay ward—Pay 3
+ * life (or …)" said "pay" twice). */
+export function wardQuestion(cost: WardCost, what: string): string {
+  const clause = wardCostClause(cost);
+  const said = (clause.startsWith("{") ? `Pay ${clause}` : clause).replace(/, Pay /g, " and pay ");
+  return `${said} for ward, or ${what} is countered`;
+}
+
 /** A ward cost as printed after "Ward" — "{2}" or "—{2}, Pay 2 life." — so a
  * card's ability text and the payment prompt read the same. */
 export function wardCostText(cost: WardCost): string {
@@ -2286,10 +2296,13 @@ function readsChosenThisWay(spec: EffectSpec): boolean {
 }
 
 /** A copy of `spec` with every string exactly equal to `CHOSEN_CARD_NAME`
- * replaced by `name` — the same structural walk as the creature type's. */
+ * replaced by `name` — the same structural walk as the creature type's — and
+ * the placeholder inside a question's words written as the name (Liar's
+ * Pendulum's "A card named Sol Ring is in their hand"). */
 export function substituteChosenCardName(spec: EffectSpec, name: string): EffectSpec {
   const walk = (value: unknown): unknown => {
     if (value === CHOSEN_CARD_NAME) return name;
+    if (typeof value === "string" && value.includes(CHOSEN_CARD_NAME)) return value.split(CHOSEN_CARD_NAME).join(name);
     if (Array.isArray(value)) return value.map(walk);
     if (value !== null && typeof value === "object") {
       return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v)]));
@@ -2836,6 +2849,10 @@ export interface CastNowOptions {
   /** Who is offered the cast — the effect's controller when omitted. */
   readonly by?: PlayerId;
   readonly free: boolean;
+  /** Where a card offered and not cast goes, for the question to say:
+   * discover's "into your hand", cascade's bottom in a random order, a
+   * `cast-now`'s `rest`. Words only — what moves it is the effect's own. */
+  readonly ifNotCast?: "bottom-random" | "bottom-any-order" | "hand" | "graveyard";
   /** "By discarding a card rather than paying its mana cost" — with `free`;
    * see the `cast-now` effect's `byDiscarding`. */
   readonly byDiscarding?: boolean;
@@ -18010,8 +18027,14 @@ function applyEachPlayerMay(
             }),
           }
         : spec;
+    // A choice that explains its X has it written in (Palantír of Orthanc's
+    // "mills X cards, where X is …").
+    const worded =
+      theirs.choices !== undefined
+        ? { ...theirs, choices: theirs.choices.map((c) => ({ ...c, text: withKnownX(c.text, c.effect, ctx) })) }
+        : theirs;
     if (spec.guess === true) ctx.notePileOrGuess(player);
-    ctx.askEachPlayerMay(player, theirs, deferred);
+    ctx.askEachPlayerMay(player, worded, deferred);
     if (!pendingBefore && ctx.decisionPending()) {
       park({ since, asked, toAsk }, parked);
       return;
@@ -19254,6 +19277,7 @@ function offerCastNow(
   if (cards.length > 0) {
     ctx.castNow(cards, {
       ...(by !== undefined ? { by } : {}),
+      ...(spec.rest !== undefined ? { ifNotCast: spec.rest } : {}),
       free: spec.free === true || spec.byDiscarding === true || spec.byPayingEnergy === true || spec.byPayingLife === true,
       ...(spec.byDiscarding === true ? { byDiscarding: true } : {}),
       ...(spec.byPayingEnergy === true ? { byPayingEnergy: true } : {}),
@@ -19595,6 +19619,51 @@ export function amountValue(
   each?: PlayerId,
 ): number {
   return Math.max(0, signedAmountValue(amount, ctx, each));
+}
+
+/** The effects whose `amount` is the number their text calls X ("discover X",
+ * "mill X cards", "lose X life"). Not a token maker's, whose `amount` is how
+ * many tokens while its text's X is their power. */
+const X_AMOUNT_KINDS: ReadonlySet<EffectSpec["kind"]> = new Set([
+  "draw", "mill", "discover", "damage", "lose-life", "gain-life", "add-counter", "scry", "surveil",
+]);
+
+/** The first amount in `effect` that its text's X stands for (see
+ * `X_AMOUNT_KINDS`), looking through a sequence. */
+function xAmountIn(effect: EffectSpec): EffectAmount | undefined {
+  if (X_AMOUNT_KINDS.has(effect.kind) && "amount" in effect) return effect.amount as EffectAmount;
+  if (effect.kind === "sequence") {
+    for (const step of effect.effects) {
+      const found = xAmountIn(step);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A question's words with the X the game already knows written in: a prompt
+ * or mode that explains its X ("Discover X, where X is that creature's
+ * toughness?", Tymna's "Pay X life (X = opponents dealt combat damage this
+ * turn) to draw X cards?") reads "Discover 4?", "Pay 2 life to draw 2 cards?".
+ * Left as it is without such an explanation, when X is paid as the question is
+ * answered ("{X}"), or when nothing says what X is: `amount` first, else the
+ * effect's own (`X_AMOUNT_KINDS`). Found by the prompt review (2026-11-30).
+ */
+export function withKnownX(
+  text: string,
+  effect: EffectSpec,
+  ctx: ResolutionContext,
+  amount?: EffectAmount,
+): string {
+  if (text.includes("{X}") || !/\bwhere X is\b|\(X = /.test(text)) return text;
+  const x = amount ?? xAmountIn(effect);
+  if (x === undefined) return text;
+  const n = amountValue(x, ctx);
+  return text
+    .replace(/\s*\(X = [^)]*\)/g, "")
+    .replace(/,? where X is [^,?.;]*/g, "")
+    .replace(/\bX\b/g, String(n));
 }
 
 /**
@@ -25603,6 +25672,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           exileAfter: false,
           spell: { manaValue: { op: "lt", n: spec.offer.threshold } },
           freeCastOf: "cascade",
+          ifNotCast: "bottom-random",
         });
         return;
       }
@@ -25644,6 +25714,8 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           free: true,
           exileAfter: false,
           spell: { manaValue: { op: "lte", n: spec.offer.amount } },
+          // "If you don't cast it, put that card into your hand" (701.57a).
+          ifNotCast: "hand",
         });
         return;
       }
@@ -26981,7 +27053,9 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       ctx.chooseModes(
         Math.min(exactly ?? spec.minModes, open.length),
         exactly ?? amountValue(spec.maxModes, ctx),
-        searchableModes(open, ctx),
+        // A mode that explains its X has it written in (Palantír of
+        // Orthanc's "mill X cards, where X is …").
+        searchableModes(open, ctx).map((mode) => ({ ...mode, text: withKnownX(mode.text, mode.effect, ctx) })),
         undefined,
         undefined,
         spec.notChosenBefore === true ? "ever" : spec.notChosenThisTurn === true,
@@ -27021,10 +27095,16 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         xIs === undefined || spec.cost === undefined
           ? spec.cost
           : spec.cost.replace("{X}", spec.xColor !== undefined ? `{${spec.xColor}}`.repeat(xIs) : xIs > 0 ? `{${xIs}}` : "");
+      // An X fixed now is written in (`withKnownX`): the cost's when that's
+      // what the prompt's X is, never one paid as it's answered.
+      const prompt =
+        spec.maxX !== undefined || spec.costEnergyX !== undefined || spec.costTimes !== undefined
+          ? spec.prompt
+          : withKnownX(spec.prompt, spec.effect, ctx, spec.xIs ?? spec.costLife);
       ctx.chooseModes(
         0,
         1,
-        [{ text: spec.prompt, effect: chosenEffect }],
+        [{ text: prompt, effect: chosenEffect }],
         spec.else,
         cost === "" ? undefined : cost,
         spec.oncePerTurn === true,
@@ -27047,11 +27127,23 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
               ...(spec.costEnergyX !== undefined ? { energyX: spec.costEnergyX } : {}),
               ...(spec.costTimes === true ? { costTimes: true as const } : {}),
             },
-        spec.aboutThatPlayer === true ? resolvePlayerRef("that-player", ctx) : undefined,
+        spec.aboutThatPlayer === true
+          ? resolvePlayerRef("that-player", ctx)
+          : // "Have that player lose 1 life?" (Suture Priest): the player the
+            // effect names, for the question to name (the prompt review).
+            /\bthat player\b/.test(prompt) && (spec.effect as { readonly who?: PlayerRef }).who !== undefined
+            ? resolvePlayerRef((spec.effect as { readonly who: PlayerRef }).who, ctx)
+            : undefined,
         spec.xColor,
-        ((target) => (target?.kind === "object" ? target.object : undefined))(
-          spec.aboutTarget === undefined ? undefined : ctx.targets[spec.aboutTarget],
-        ),
+        spec.aboutTarget !== undefined
+          ? ((target) => (target?.kind === "object" ? target.object : undefined))(ctx.targets[spec.aboutTarget])
+          : // "…a copy of that Dragon?" (Sarkhan, Soul Aflame), "…to that
+            // Shaman?" (Thornbite Staff): the object that triggered it, when
+            // that's what the effect acts on, for the question to name.
+            // Tested on the words as asked: "Discover 4?" no longer says "that creature".
+            /\bthat (?!player\b)[A-Za-z]+\b/.test(prompt) && JSON.stringify(spec.effect).includes('"trigger-object"')
+            ? ctx.triggerObject
+            : undefined,
       );
       return;
     }

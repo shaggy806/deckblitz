@@ -4,6 +4,7 @@ import { seatingOf } from 'engine/client'
 import type { SeatStatus } from 'protocol'
 import { decisionGhostOf } from '../game/decisionSource.ts'
 import { describeTarget, playerLabel, seatClassOf } from '../format.ts'
+import { nameInView } from '../net/useNetworkGame.ts'
 import { CardTile } from './CardTile.tsx'
 import { stackDepthVars } from './stackDepth.ts'
 import { stackRuns } from '../game/stackCopies.ts'
@@ -120,7 +121,13 @@ export function Stack({
   // own; the entry is its top copy.
   const runs = [...(ghost ? [[ghost]] : []), ...stackRuns(view, [...view.zones.stack].reverse())]
   const N = runs.length
-  const nameOf = (id: ObjectId): string => view.objects[id]?.cardName ?? id
+  // Named as its tile reads (a copy exception's name, else the copied card's,
+  // else the face that's up — Venom, not the Eddie Brock it transformed
+  // from), and one gone from the game by `nameInView`, never its raw id.
+  const nameOf = (id: ObjectId): string => {
+    const o = view.objects[id]
+    return o !== undefined ? (o.name ?? o.copyOf ?? o.faceName ?? o.cardName) : nameInView(view, id)
+  }
   /** What an entry's card shows. An ability carries only its source's card
    * name, so drawn by itself it's the card as printed — a prototyped Combat
    * Thresher's draw trigger read {7} 3/3 beside the {2}{W} 1/1 that made it.

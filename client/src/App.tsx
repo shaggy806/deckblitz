@@ -65,7 +65,7 @@ import { ReplayBar } from './replay/ReplayBar.tsx'
 import type { BlitzReport, NetworkGame } from './net/useNetworkGame.ts'
 import { rematchOffer } from './net/rematch.ts'
 import type { RematchOffer } from './net/rematch.ts'
-import { stackShowsSomething } from './game/decisionSource.ts'
+import { decisionSourceLabel, stackShowsSomething } from './game/decisionSource.ts'
 import { fitWidth } from './game/boardFit.ts'
 import { needsOwnButton } from './game/castWay.ts'
 import { isWordChoice, waitingLabel } from './game/waitingLabel.ts'
@@ -535,6 +535,33 @@ type CastNowAction = Extract<LegalAction, { kind: 'cast-now' }>
 
 /** What a limited `cast-now` has left — "up to two spells", "total mana value
  * 10 or less" — for its prompt: " (2 spells left)", or nothing. */
+/** Card names as a list, "A and B", "A, B and C" — with semicolons between
+ * where a name has a comma of its own ("Slicer, Hired Muscle; Goblin Token and
+ * …"), so the list can't be read as more names than it has. */
+function namesList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? ''
+  const between = names.some((n) => n.includes(',')) ? '; ' : ', '
+  return `${names.slice(0, -1).join(between)} and ${names[names.length - 1]}`
+}
+
+/** Where a card offered and not cast goes, as the "Don't cast" button says it
+ * (`cast-now`'s `ifNotCast`), or null where the offer doesn't say. */
+function ifNotCastWords(where: CastNowAction['ifNotCast'], many: boolean): string | null {
+  const it = many ? 'they go' : 'it goes'
+  switch (where) {
+    case 'hand':
+      return `${it} into your hand`
+    case 'bottom-random':
+      return `${it} to the bottom of your library${many ? ' in a random order' : ''}`
+    case 'bottom-any-order':
+      return `${it} to the bottom of your library`
+    case 'graveyard':
+      return `${it} to your graveyard`
+    default:
+      return null
+  }
+}
+
 function castNowLimitText(offer: CastNowAction): string {
   const parts: string[] = []
   if (offer.castsLeft !== undefined) {
@@ -555,6 +582,9 @@ function zoneChoiceTitle(
   /** Every candidate is outside the game — a wish's search of the sideboard
    * (rule 701.23j). */
   fromSideboard = false,
+  /** Where the candidates are, when they're all in one zone ("graveyard"):
+   * "from Bob's graveyard", not "from Bob's cards". */
+  zoneWord?: string,
 ): string {
   // What the choice is for, when the engine says (a choice among a spell's
   // targets — Wake to Slaughter).
@@ -577,7 +607,7 @@ function zoneChoiceTitle(
     const others = action.rest === 'battlefield' ? 'onto the battlefield' : action.rest === 'hand' ? 'into your hand' : null
     return first === null || others === null || action.max < 2
       ? `Choose ${cards}`
-      : `Choose ${cards}: the first you pick goes ${first}, the ${action.max === 2 ? 'other' : 'rest'} ${others}`
+      : `Choose ${cards} — the first you pick goes ${first}${action.tapped === true && action.destination === 'battlefield' ? ' tapped' : ''}, the ${action.max === 2 ? 'other' : 'rest'} ${others}`
   }
   // Rule 103.6a, before turn 1: the Leylines in an opening hand, or the
   // Chancellors to reveal from it (rule 103.6b).
@@ -593,7 +623,7 @@ function zoneChoiceTitle(
   const also = action.alsoTaken && action.alsoTaken.length > 0
     ? ` — the ${action.alsoTaken.length} in the graveyard go too`
     : ''
-  const from = action.forPlayer === undefined ? '' : ` from ${whose} cards`
+  const from = action.forPlayer === undefined ? '' : ` from ${whose} ${zoneWord ?? 'cards'}`
   if (fromSideboard) {
     return action.destination === 'library-top'
       ? `Choose ${cards} from your sideboard to put on top of your library`
@@ -603,7 +633,7 @@ function zoneChoiceTitle(
     case 'hand':
       return `Choose ${cards} to put into ${whose} hand`
     case 'battlefield':
-      return `Choose ${cards}${from} to put onto the battlefield${action.forPlayer === undefined ? '' : ' under your control'}`
+      return `Choose ${cards}${from} to put onto the battlefield${action.tapped === true ? ' tapped' : ''}${action.forPlayer === undefined ? '' : ' under your control'}`
     case 'graveyard':
       return `Choose ${cards} to put into ${whose} graveyard`
     case 'library-top':
@@ -659,6 +689,47 @@ function zoneChoiceTitle(
       // Rule 701.58a: Hide in Plain Sight's two of the top five.
       return `Choose ${cards} to cloak (put onto the battlefield face down as a 2/2 with ward {2}) — the rest go to the bottom of your library in a random order`
   }
+}
+
+/**
+ * `zoneChoiceTitle` with what else the popup should say (the prompt review,
+ * 2026-11-30): that it's a search ("Search your library: choose a card …"),
+ * where the cards not picked go, the spell a cost is for, the card an opening
+ * hand's exile is for (Gemstone Caverns), and that every card shown must be
+ * taken where it is so. Players' seat ids in an engine prompt become names.
+ */
+function zoneChoiceTitleInFull(
+  action: ZoneChoiceAction,
+  base: string,
+  nameOf: (player: PlayerId) => string,
+  named: (text: string) => string,
+  askedBy: string | null,
+  costOf: string | null,
+): string {
+  if (action.prompt !== undefined) return named(base)
+  let title = base
+  const whose = action.forPlayer === undefined ? 'your' : `${nameOf(action.forPlayer)}'s`
+  if (action.search === true && title.startsWith('Choose ')) title = `Search ${whose} library: c${title.slice(1)}`
+  if (costOf !== null) title = `${title} to pay for ${costOf}`
+  if (action.openingHand === true && action.destination === 'exile' && askedBy !== null) title = `${title} for ${askedBy}`
+  const rest =
+    action.leftover === 'hand'
+      ? `into ${whose} hand`
+      : action.leftover === 'graveyard'
+        ? `into ${whose} graveyard`
+        : action.leftover === 'bottom-random'
+          ? `to the bottom of ${whose} library in a random order`
+          : action.leftover === 'bottom-any-order'
+            ? `to the bottom of ${whose} library`
+            : action.leftover === 'exile'
+              ? 'into exile'
+              : null
+  if (rest !== null && !/the rest|the other/.test(title) && action.max < action.ids.length) title = `${title} — the rest go ${rest}`
+  // "Choose 2 of 2": nothing to choose but that they go.
+  if (action.min === action.ids.length && action.eligible.length === action.ids.length && action.ids.length > 1 && action.order !== true) {
+    title = `${title} (all of them)`
+  }
+  return title
 }
 
 /** Whether one board permanent is a legal proliferate choice right now. */
@@ -3008,7 +3079,7 @@ function Table({
                 ? `Choose new targets for the copy of ${chooseTargetsAction.cardName}`
                 : `Choose targets for ${chooseTargetsAction.cardName}${
                     chooseTargetsAction.sameStillWaiting !== undefined
-                      ? ` (${chooseTargetsAction.sameStillWaiting} more from it after this)`
+                      ? ` (then ${chooseTargetsAction.sameStillWaiting} more of its triggers)`
                       : ''
                   }`),
             specs: chooseTargetsAction.specs,
@@ -3035,11 +3106,14 @@ function Table({
       ? words
       : targetLabelFor(words, playerLabel(targetsFor, game.seats))
   }
+  /** The card asking the decision, with the card that gave it the asking
+   * ability where that's another (`decisionSourceLabel`); null for none. */
+  const askedBy = view.decisionSource === null ? null : decisionSourceLabel(view.decisionSource)
   /** The card asking a decision, as the engine names it (`decisionSource`:
    * a copy by the card it copies, rule 707.2 — "Consecrated Sphinx", not the
    * Phantasmal Image underneath, as its tile reads), else as the log does. */
   const askerName = (id: ObjectId): string =>
-    view.decisionSource?.object === id ? view.decisionSource.cardName : game.nameOf(id)
+    view.decisionSource?.object === id && askedBy !== null ? askedBy : game.nameOf(id)
   const canPass = actions.some((a) => a.kind === 'pass-priority')
   // Only the active player may skip the rest of their own turn — a defender
   // holding priority to respond during it shouldn't get this button.
@@ -4919,7 +4993,12 @@ function Table({
     } else if (mode === 'choose-permanents' && choosePermanentsAction) {
       const taken = permanentPicks.filter((x) => x === id).length
       const of = choosePermanentsAction.copies?.[id] ?? 1
-      highlight = choosePermanentsAction.eligible.includes(id) && taken === 0
+      // Under a total-power cap (Slaughter the Strong's 4), one whose power
+      // alone is past what's left can't be kept: not lit.
+      const cap = choosePermanentsAction.maxTotalPower
+      const keptPower = cap === undefined ? 0 : permanentPicks.reduce((n, x) => n + (choosePermanentsAction.powers?.[x] ?? 0), 0)
+      const fits = cap === undefined || (choosePermanentsAction.powers?.[id] ?? 0) <= cap - keptPower
+      highlight = choosePermanentsAction.eligible.includes(id) && taken === 0 && fits
       selected = taken > 0
       if (of > 1 && taken > 0) badge = `✓ ${taken}/${of}`
     } else if (mode === 'remove-counters' && removeCountersAction) {
@@ -5700,7 +5779,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {view.decisionSource?.cardName ?? game.nameOf(enchantAction.source)} is entering the
+          {askedBy ?? game.nameOf(enchantAction.source)} is entering the
           battlefield — {enchantGraveyardIds.length > 0 ? 'choose the card' : `click ${(enchantAction.players ?? []).length > 0 ? 'the player' : 'what'}`} it enchants.
         </span>
         {enchantGraveyardIds.length > 0 && decisionCollapsed ? (
@@ -5717,7 +5796,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {view.decisionSource?.cardName ?? game.nameOf(permanentOrPlayerAction.source)}:{' '}
+          {askedBy ?? game.nameOf(permanentOrPlayerAction.source)}:{' '}
           {permanentOrPlayerAction.prompt} —{' '}
           {permanentOrPlayerCardIds.length > 0
             ? 'choose one of the cards shown.'
@@ -5893,6 +5972,18 @@ function Table({
     // A "may" — one mode, yes or no. Up to one of several (an additional
     // vote, "time" or "knowledge" or none) is one button each plus none.
     const optional = minModes === 0 && maxModes === 1 && modeTexts.length === 1
+    // The question with who or what it's about named in it ("attacking Carol?"
+    // for myriad's "attacking this player?", "put Rootbound Crag on top" for
+    // Sylvan Library's "this card"), any seat id in it a name.
+    const aboutNamed = withNames(
+      about !== undefined && /\b(this|that) player\b/.test(modeTexts[0] ?? '')
+        ? (modeTexts[0] ?? '').replace(/\b(this|that) player\b/, playerLabel(about, game.seats))
+        : aboutCard !== undefined && /\b(this|that) (card|creature|permanent|spell|[A-Z][\w'-]*)\b/.test(modeTexts[0] ?? '')
+          ? (modeTexts[0] ?? '').replace(/\b(this|that) (card|creature|permanent|spell|[A-Z][\w'-]*)\b/, game.nameOf(aboutCard))
+          : (modeTexts[0] ?? ''),
+      game.seats,
+      game.nameOf,
+    )
     const oneOrNone = minModes === 0 && maxModes === 1 && modeTexts.length > 1
     const single = (minModes === 1 || oneOrNone) && maxModes === 1
     const toggle = (i: number) =>
@@ -5912,16 +6003,23 @@ function Table({
         <span>
           {askerName(source)} —{' '}
           {optional
-            ? <Symbols text={modeTexts[0]} />
+            ? <Symbols text={aboutNamed} />
             : oneOrNone
-              ? 'choose one or none'
+              ? 'choose one, or none'
               : single
-                ? 'choose one'
+                ? // Every option a player (Baleful Mastery's "an opponent of
+                  // your choice"): say so.
+                  modePlayers !== undefined && modePlayers.every((p) => p !== null)
+                  ? modePlayers.includes(seat)
+                    ? 'choose a player'
+                    : 'choose an opponent'
+                  : 'choose one'
                 : `${orNone ? 'you may choose' : 'choose'} ${minModes === maxModes ? minModes : `${minModes}–${maxModes}`}`}
-          {/* The same question once per player (myriad): which one this is. */}
-          {about !== undefined ? ` — ${playerLabel(about, game.seats)}` : ''}
-          {/* …or once per card (Sylvan Library). */}
-          {aboutCard !== undefined ? ` — ${game.nameOf(aboutCard)}` : ''}
+          {/* The same question once per player (myriad): which one this is,
+              named in the question where it says "this player". */}
+          {about !== undefined && !(optional && aboutNamed !== modeTexts[0]) ? ` — ${playerLabel(about, game.seats)}` : ''}
+          {/* …or once per card (Sylvan Library), named where it says "this card". */}
+          {aboutCard !== undefined && !(optional && aboutNamed !== modeTexts[0]) ? ` — ${game.nameOf(aboutCard)}` : ''}
         </span>
         {/* The asking ability's own words, where the question alone doesn't
             say what answering does (an "unless", a "may … if you do"). */}
@@ -6337,7 +6435,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {view.decisionSource ? `${view.decisionSource.cardName}: ` : ''}
+          {askedBy !== null ? `${askedBy}: ` : ''}
           {offer.prompt} — {sum}
           {offer.min === offer.max ? `/${offer.max}` : ` (${offer.min}–${offer.max})`}
         </span>
@@ -6402,7 +6500,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {view.decisionSource ? `${view.decisionSource.cardName}: ` : ''}
+          {askedBy !== null ? `${askedBy}: ` : ''}
           Time travel · +{adding} / −{removing}
           {onBoard > 0 ? ' — click your permanents to add or remove a time counter' : ''}
         </span>
@@ -6605,7 +6703,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {view.decisionSource ? `${view.decisionSource.cardName}: ` : ''}
+          {askedBy !== null ? `${askedBy}: ` : ''}
           {sacrificeAction.exile ? 'Exile' : 'Sacrifice'} {sacrificeAction.count} — {sacrificePicks.length}/
           {sacrificeAction.count} chosen
         </span>
@@ -6622,7 +6720,7 @@ function Table({
       </div>
     )
   } else if (mode === 'separate-piles' && separatePilesAction) {
-    const source = view.decisionSource ? `${view.decisionSource.cardName}: ` : ''
+    const source = askedBy !== null ? `${askedBy}: ` : ''
     const choice = separatePilesAction.atRandom
       ? 'one is chosen at random'
       : `${separatePilesAction.anOpponentChooses
@@ -6737,7 +6835,7 @@ function Table({
       </div>
     )
   } else if (mode === 'choose-pile' && choosePileAction) {
-    const source = view.decisionSource ? `${view.decisionSource.cardName}: ` : ''
+    const source = askedBy !== null ? `${askedBy}: ` : ''
     if (pilesOnBoard) {
       controls = (
         <div className="controls">
@@ -6788,7 +6886,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {view.decisionSource ? `${view.decisionSource.cardName}: ` : ''}
+          {askedBy !== null ? `${askedBy}: ` : ''}
           <Symbols text={choosePermanentsAction.prompt} />
           {/* Asked once for each player (Chaos Defiler): whose this one is. */}
           {choosePermanentsAction.about !== undefined
@@ -6853,15 +6951,18 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {view.decisionSource ? `${view.decisionSource.cardName}: ` : ''}
+          {askedBy !== null ? `${askedBy}: ` : ''}
           Proliferate — click the permanents and players to add counters to ·{' '}
           {proliferatePicks.length} chosen
         </span>
         {/* Atraxa asks this every end step, and the answer is nearly always
-            "everything of mine" — so that has to be one click, not five. */}
-        <button type="button" onClick={() => setProliferatePicks(mine)}>
-          All mine
-        </button>
+            "everything of mine" — so that has to be one click, not five.
+            Not offered with nothing of yours to pick. */}
+        {mine.length > 0 ? (
+          <button type="button" onClick={() => setProliferatePicks(mine)}>
+            All mine
+          </button>
+        ) : null}
         <button
           type="button"
           disabled={proliferatePicks.length === 0}
@@ -6986,6 +7087,11 @@ function Table({
         {ways.map((c, i) => (
           <button key={i} type="button" onClick={() => beginCast(c)}>
             Cast {c.cardName}
+            {/* From somewhere other than where it was looked at: a graveyard
+                (Emet-Selch's cast from your graveyard). */}
+            {view.objects[c.card]?.zone === 'graveyard'
+              ? ` from ${view.objects[c.card]?.owner === seat ? 'your' : `${playerLabel(view.objects[c.card]!.owner, game.seats)}'s`} graveyard`
+              : null}
             {/* A gift costs no mana: "(gift)", nothing after it. */}
             {c.kicked ? (
               <>
@@ -7006,7 +7112,15 @@ function Table({
               <> (pay <Symbols text={castNowAction.byPaying} />)</>
             ) : castNowAction.alsoPaying !== undefined ? (
               <> (and <Symbols text={castNowAction.alsoPaying} />)</>
-            ) : c.free ? ' (free)' : ''}
+            ) : c.free ? (
+              ' (free)'
+            ) : c.manaCost ? (
+              // Paid as usual: what it costs, so a "Cast Chaos Warp" isn't
+              // taken for a free one.
+              <> <Symbols text={c.manaCost} /></>
+            ) : (
+              ''
+            )}
             {castNowAction.anyMana === true ? ' (mana of any type)' : null}
             {c.prototype ? <> (prototype <Symbols text={c.prototypeCost ?? ''} />)</> : null}
             {c.keywordCostsText ? <> (<Symbols text={c.keywordCostsText} />)</> : null}
@@ -7024,6 +7138,10 @@ function Table({
         {castNowAction.mustCast === true ? null : (
           <button type="button" onClick={() => game.dispatch({ type: 'cast-now', player: seat, cast: null })}>
             {verb === 'Play' ? "Don't play" : "Don't cast"}
+            {/* Where the card goes instead (discover's "into your hand"). */}
+            {ifNotCastWords(castNowAction.ifNotCast, castNowAction.cards.length > 1) !== null
+              ? ` — ${ifNotCastWords(castNowAction.ifNotCast, castNowAction.cards.length > 1)}`
+              : ''}
           </button>
         )}
       </div>
@@ -7112,7 +7230,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          Put {bottomAction.count} card(s) on the bottom of your library — click cards in your
+          Put {bottomAction.count} {bottomAction.count === 1 ? 'card' : 'cards'} on the bottom of your library — click cards in your
           hand · {bottomPicks.length}/{bottomAction.count}
         </span>
         <button
@@ -7170,6 +7288,20 @@ function Table({
               activeTargeting.specs.length > 1
               ? ` (target ${nextTargetSlot(activeTargeting.specs, activeTargeting.picked).slot + 1} of ${activeTargeting.specs.length})`
               : ''}
+          {/* A modal trigger's chosen mode brings this target (Shadrix
+              Silverquill): which mode it's for. */}
+          {activeTargeting.kind === 'choose-targets' && chooseTargetsAction?.slotModes !== undefined
+            ? (() => {
+                const mode = chooseTargetsAction.slotModes[nextTargetSlot(activeTargeting.specs, activeTargeting.picked).slot]
+                return mode == null ? null : (
+                  <>
+                    {' — for “'}
+                    <Symbols text={mode} />
+                    {'”'}
+                  </>
+                )
+              })()
+            : null}
           {/* What a target on offer adds to the cost (Boreal Elemental's
               "costs {2} more to cast"): the card's own cost can't say it,
               since it's the target that's taxed. */}
@@ -7422,11 +7554,15 @@ function Table({
           {enterAttackingAction !== undefined
             ? // Rule 508.4: each creature put onto the battlefield attacking
               // needs a target, so the count is out of all of them.
-              `${view.decisionSource ? `${view.decisionSource.cardName}: ` : ''}choose what each attacks — ${assignedCount} of ${attackAction.eligible.length}`
+              `${askedBy !== null ? `${askedBy}: ` : ''}${
+                attackAction.eligible.length === 1 ? 'it enters' : 'they enter'
+              } attacking — choose the player or planeswalker ${
+                attackAction.eligible.length === 1 ? 'it' : 'each'
+              } attacks (${assignedCount} of ${attackAction.eligible.length} chosen)`
             : `Declare attackers — ${assignedCount} attacking`}
           {!hintLine && pickHint ? `, ${pickHint}` : ''}
           {unmetMusts.length > 0 && enterAttackingAction === undefined
-            ? ` · ${unmetMusts.map((id) => game.nameOf(id)).join(', ')} must attack`
+            ? ` · ${namesList(unmetMusts.map((id) => game.nameOf(id)))} must attack`
             : ''}
           {companyBroken.length > 0 ? ` · ${companyBroken.join(' · ')}` : ''}
           {attackAtWrong ? ' · not whom the lesson asked: press Clear to start again' : ''}
@@ -7443,7 +7579,21 @@ function Table({
               to attack
               {attackTax.overBudget ? ' — more than you can surely pay' : ''}
             </>
-          ) : null}
+          ) : // Nothing declared yet: who costs what to attack (Ghostly Prison),
+            // before the cost turns up on the first click.
+            enterAttackingAction === undefined && attackAction.attackTax !== undefined
+            ? Object.entries(attackAction.attackTax.perCreature)
+                .filter(([, n]) => n > 0)
+                .map(([p, n]) => (
+                  <span key={p}>
+                    {' · attacking '}
+                    {playerLabel(p as PlayerId, game.seats)}
+                    {' costs '}
+                    <Symbols text={`{${n}}`} />
+                    {' a creature'}
+                  </span>
+                ))
+            : null}
           {hintLine ? <span className="decision-hint">{pickHint || ' '}</span> : null}
         </span>
         {pairs.length > 0 ? (
@@ -7749,7 +7899,7 @@ function Table({
       <div className="controls">
         <span>
           {fromEffect
-            ? `${view.decisionSource ? `${view.decisionSource.cardName}: ` : ''}Discard ${
+            ? `${askedBy !== null ? `${askedBy}: ` : ''}Discard ${
                 discardAction.upTo !== true
                   ? discardAction.count
                   : // A cap below the cards there are to choose from (Jaya Ballard's +1).
@@ -7900,6 +8050,9 @@ function Table({
               attackers': it's the opponent's creature's damage being split,
               and a blocker's among the band it blocks. */}
           {offer.forOpponent === true || dividedTo !== null ? 'You divide ' : 'Assign '}
+          {offer.forOpponent === true
+            ? `${playerLabel(view.objects[offer.attacker]?.controller ?? seat, game.seats)}'s `
+            : null}
           {game.nameOf(offer.attacker)}&rsquo;s {offer.power} damage
           {dividedTo !== null
             ? offer.dividing === seat
@@ -7961,7 +8114,8 @@ function Table({
                   +
                 </button>
                 <span className="damage-dead">
-                  {killed > 0 ? (size > 1 ? `☠ ${killed}/${size}` : '☠') : shrugged ? 'lethal' : ''}
+                  {/* Lethal damage on one that doesn't die (indestructible): it survives. */}
+                  {killed > 0 ? (size > 1 ? `☠ ${killed}/${size}` : '☠') : shrugged ? 'survives' : ''}
                 </span>
               </div>
             )
@@ -9342,7 +9496,15 @@ function Table({
             min: castNowAction.mustCast === true ? 1 : 0,
             max: 1,
             eligible: castNowAction.cards,
-            ...(castNowAction.mustCast === true ? {} : { noneLabel: "Don't cast" }),
+            ...(castNowAction.mustCast === true
+              ? {}
+              : {
+                  noneLabel: `Don't cast${
+                    ifNotCastWords(castNowAction.ifNotCast, castNowAction.cards.length > 1) === null
+                      ? ''
+                      : ` — ${ifNotCastWords(castNowAction.ifNotCast, castNowAction.cards.length > 1)}`
+                  }`,
+                }),
             onConfirm: (chosen) => {
               const card = chosen[0]
               if (card === undefined) {
@@ -9364,7 +9526,7 @@ function Table({
 
       {mode === 'separate-piles' && separatePilesAction && !pilesOnBoard ? (
         <PileViewer
-          title={`${view.decisionSource?.cardName ?? 'Piles'} — separate into ${PILE_COUNT_WORDS[pileCount] ?? pileCount} piles: ${
+          title={`${askedBy ?? 'Piles'} — separate into ${PILE_COUNT_WORDS[pileCount] ?? pileCount} piles: ${
             separatePilesAction.atRandom
               ? 'one is chosen at random'
               : `${separatePilesAction.anOpponentChooses
@@ -9388,8 +9550,8 @@ function Table({
           title={
             // Piles made in exile (Hostile Negotiations): nobody separated them.
             choosePileAction.piles.flat().some((id) => view.objects[id]?.zone === 'exile')
-              ? `${view.decisionSource?.cardName ?? 'Piles'} — choose a pile; ${pileFatesText(choosePileAction.fates)}`
-              : `${view.decisionSource?.cardName ?? 'Piles'} — ${playerLabel(choosePileAction.separator, game.seats)} separated these: choose a pile; ${pileFatesText(choosePileAction.fates)}`
+              ? `${askedBy ?? 'Piles'} — choose a pile; ${pileFatesText(choosePileAction.fates)}`
+              : `${askedBy ?? 'Piles'} — ${playerLabel(choosePileAction.separator, game.seats)} separated these: choose a pile; ${pileFatesText(choosePileAction.fates)}`
           }
           resolve={(id) => view.objects[id]}
           labels={pileLabels}
@@ -9404,10 +9566,23 @@ function Table({
 
       {mode === 'choose-from-zone' && zoneChoiceAction ? (
         <ZoneViewer
-          title={zoneChoiceTitle(
+          title={zoneChoiceTitleInFull(
             zoneChoiceAction,
+            zoneChoiceTitle(
+              zoneChoiceAction,
+              (p) => playerLabel(p, game.seats),
+              zoneChoiceAction.ids.length > 0 && zoneChoiceAction.ids.every((id) => view.objects[id]?.zone === 'outside'),
+              // All in one graveyard, library or hand: named so.
+              (() => {
+                const zones = new Set(zoneChoiceAction.ids.map((id) => view.objects[id]?.zone))
+                const only = zones.size === 1 ? [...zones][0] : undefined
+                return only === 'graveyard' || only === 'library' || only === 'hand' ? only : undefined
+              })(),
+            ),
             (p) => playerLabel(p, game.seats),
-            zoneChoiceAction.ids.length > 0 && zoneChoiceAction.ids.every((id) => view.objects[id]?.zone === 'outside'),
+            (text) => withNames(text, game.seats, game.nameOf),
+            askedBy,
+            zoneChoiceAction.forCostOf !== undefined ? game.nameOf(zoneChoiceAction.forCostOf) : null,
           )}
           ids={zoneChoiceAction.ids}
           resolve={(id) => view.objects[id]}
@@ -9543,7 +9718,7 @@ function Table({
       {mode === 'choose-permanents' && choosePermanentsAction && permanentPopupIds.length > 0 ? (
         <ZoneViewer
           key={`permanents:${permanentPopupIds.join(',')}`}
-          title={`${view.decisionSource?.cardName ?? 'Choose'} — ${choosePermanentsAction.prompt.toLowerCase()}${
+          title={`${askedBy ?? 'Choose'} — ${choosePermanentsAction.prompt.toLowerCase()}${
             choosePermanentsAction.about !== undefined ? ` (one of ${playerLabel(choosePermanentsAction.about, game.seats)}'s)` : ''
           }`}
           ids={permanentPopupIds}
@@ -9570,7 +9745,7 @@ function Table({
         // aren't on the board, so they're picked from a popup of just those.
         <ZoneViewer
           key={`enchant:${enchantAction.source}`}
-          title={`${view.decisionSource?.cardName ?? game.nameOf(enchantAction.source)} — choose the card it enchants`}
+          title={`${askedBy ?? game.nameOf(enchantAction.source)} — choose the card it enchants`}
           ids={enchantGraveyardIds}
           resolve={(id) => view.objects[id]}
           selection={{
@@ -9592,7 +9767,7 @@ function Table({
         // permanents): picked from a popup of just those.
         <ZoneViewer
           key={`permanent-or-player:${permanentOrPlayerAction.source}:${permanentOrPlayerCardIds.join(',')}`}
-          title={`${view.decisionSource?.cardName ?? game.nameOf(permanentOrPlayerAction.source)} — ${permanentOrPlayerAction.prompt}`}
+          title={`${askedBy ?? game.nameOf(permanentOrPlayerAction.source)} — ${permanentOrPlayerAction.prompt}`}
           ids={permanentOrPlayerCardIds}
           resolve={(id) => view.objects[id]}
           selection={{

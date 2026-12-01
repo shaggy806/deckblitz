@@ -5813,6 +5813,8 @@ export type AwaitingDecision =
       readonly source: ObjectId;
       readonly cardName: string;
       readonly specs: readonly TargetSpec[];
+      /** Which announced mode each slot is for — see the offer's `slotModes`. */
+      readonly slotModes?: readonly (string | null)[];
       readonly options: readonly (readonly TargetRef[])[];
       /**
        * Choosing new targets for a copy of a spell (rule 707.10c —
@@ -5876,6 +5878,8 @@ export type AwaitingDecision =
       readonly forcedCast?: Extract<Action, { type: "cast-spell" }>;
       /** "Up to N": how many more spells this may be, this one included. */
       readonly castsLeft?: number;
+      /** Where a card offered and not cast goes — see the offer's `ifNotCast`. */
+      readonly ifNotCast?: "bottom-random" | "bottom-any-order" | "hand" | "graveyard";
       /** "Total mana value N or less": how much is left. `spell` already
        * holds an offer to it; this is for the prompt. */
       readonly manaValueLeft?: number;
@@ -6270,6 +6274,11 @@ export type CommanderLibraryPlacement =
 export interface DecisionSource {
   readonly object: ObjectId;
   readonly cardName: string;
+  /** In a view only: the card whose static gave the asking ability to
+   * `cardName` (The Tabernacle at Pendrell Vale's upkeep tax on every
+   * creature, a Background's on a commander), so a driver says where the
+   * question comes from — the creature's own card says nothing of it. */
+  readonly grantedBy?: string;
   /** Who controlled it as it began — the spell or ability that "causes"
    * what its resolution or cost does (a discard's `cause`). */
   readonly controller?: PlayerId;

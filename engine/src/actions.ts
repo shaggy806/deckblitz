@@ -2328,6 +2328,14 @@ export type LegalAction =
        * a client may sort them and show identical cards as one. A look at the
        * top of a library has no such flag: there the order is information. */
       readonly search?: true;
+      /** The picks enter the battlefield tapped (Rampant Growth). */
+      readonly tapped?: true;
+      /** Where the cards not picked go, where they move at all (Genesis
+       * Ultimatum's "the rest into your hand", Forbidden Alchemy's graveyard). */
+      readonly leftover?: "hand" | "graveyard" | "bottom-random" | "bottom-any-order" | "exile";
+      /** The spell or ability this choice pays a cost of (Force of Will's
+       * "exile a blue card from your hand"). */
+      readonly forCostOf?: ObjectId;
       /** A rule the chosen cards must obey as a set (Myriad Landscape's
        * "that share a land type"): `fitsTogether` says whether a pick does. */
       readonly together?: ZoneChoiceTogether;
@@ -2822,6 +2830,11 @@ export type LegalAction =
       readonly lands?: readonly PlayLandOffer[];
       /** "Up to N": how many more spells may be cast, this one included. */
       readonly castsLeft?: number;
+      /** Where a card offered and not cast goes, for the "Don't cast" button
+       * to say: discover's "into your hand" (rule 701.57a), cascade's bottom
+       * in a random order (702.85a), a `cast-now`'s `rest`. Absent where the
+       * card stays where it was or the effect doesn't say. */
+      readonly ifNotCast?: "bottom-random" | "bottom-any-order" | "hand" | "graveyard";
       /** "Total mana value N or less": how much is left to spend; every cast
        * on offer fits it. */
       readonly manaValueLeft?: number;
@@ -2833,6 +2846,11 @@ export type LegalAction =
       readonly source: ObjectId;
       readonly cardName: string;
       readonly specs: readonly TargetSpec[];
+      /** For a modal trigger whose chosen modes bring their own targets
+       * (rule 700.2 — Shadrix Silverquill, Balor), the words of the mode each
+       * slot is for (`null` for the ability's own): a driver says which
+       * mode's target it's asking for. */
+      readonly slotModes?: readonly (string | null)[];
       readonly options: readonly (readonly TargetRef[])[];
       /** New targets for a copy of a spell (rule 707.10c): the target each
        * slot has now, which may be kept — see the decision's `current`. */

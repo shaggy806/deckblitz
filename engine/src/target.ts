@@ -4,7 +4,7 @@ import { shareACreatureType } from "./actions.js";
 import type { CardType, TurnStat } from "./cards.js";
 import type { StaticCondition } from "./cards/define.js";
 import type { EffectAmount } from "./effects.js";
-import type { CardFilter, SpellTargetsFilter } from "./filter.js";
+import type { CardFilter, NumCompare, SpellTargetsFilter } from "./filter.js";
 import type { Color } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 
@@ -1992,7 +1992,7 @@ export function describeTargetSpec(spec: TargetSpec | string): string {
   // A named spec reads as words: "any target", "creature you control".
   if (typeof spec === "string") return spec.replace(/-/g, " ");
   if (spec.kind === "optional") return `${describeTargetSpec(spec.of)} (optional)`;
-  if (spec.kind === "one-of") return spec.of.map((part) => describeTargetSpec(part)).join(" or ");
+  if (spec.kind === "one-of") return orList(spec.of.map((part) => describeTargetSpec(part)));
   if (spec.kind === "any-number") {
     // Fireball's "any number of targets", not "any number of any target".
     const times = xMultiple(spec.max) ?? 1;
@@ -2006,7 +2006,10 @@ export function describeTargetSpec(spec: TargetSpec | string): string {
         : typeof spec.max === "number"
           ? spec.min === spec.max
             ? `${spec.max}`
-            : `up to ${spec.max}`
+            : // "One, two, or three targets" (Inferno Titan): at least one.
+              typeof spec.min === "number" && spec.min > 0
+              ? `${spec.min} to ${spec.max}`
+              : `up to ${spec.max}`
           : spec.max !== undefined
             ? "up to X"
             : "any number of";
@@ -2082,15 +2085,7 @@ export function describeTargetSpec(spec: TargetSpec | string): string {
     return `${colour}${type}spell${withMv}`;
   }
   if (spec.kind === "permanent") {
-    const nounOf = (filter: CardFilter): string =>
-      filter.subtype !== undefined && filter.type !== undefined
-        ? `${filter.subtype} ${filter.type}`
-        : (filter.type ??
-          filter.subtype ??
-          filter.typesAnyOf?.join(" or ") ??
-          filter.anyOf?.map(nounOf).join(" or ") ??
-          "permanent");
-    const noun = nounOf(spec.filter);
+    const { head: noun, tail } = filterParts(spec.filter, "permanent");
     const owned =
       typeof spec.whose === "object"
         ? spec.whose.seat === 0
@@ -2104,7 +2099,10 @@ export function describeTargetSpec(spec: TargetSpec | string): string {
               ? `${noun} defending player controls`
               : noun;
     // "…, or opponent" / "…, or player", whichever permanents those are.
-    const either = spec.orPlayer === undefined ? owned : `${owned} or ${spec.orPlayer === "opponent" ? "opponent" : "player"}`;
+    const either =
+      spec.orPlayer === undefined
+        ? `${owned}${tail}`
+        : `${owned}${tail} or ${spec.orPlayer === "opponent" ? "opponent" : "player"}`;
     return spec.playerWith?.turnStat === "damage-taken" && spec.filter.damagedThisTurnBy !== undefined
       ? `${either} that was dealt damage this turn`
       : either;
@@ -2126,7 +2124,7 @@ export function describeTargetSpec(spec: TargetSpec | string): string {
     return spec.ever === true ? `${who} previously dealt ${what} by this` : `${who} dealt ${what} by this this turn`;
   }
   if (spec.kind === "card-in-exile") {
-    const what = spec.filter?.type === undefined ? "card" : `${spec.filter.type} card`;
+    const what = spec.filter === undefined ? "card" : filterWords(spec.filter, "card");
     const up = spec.faceUp === true ? "face-up " : "";
     if (spec.linked === true) return `${up}${what} exiled with this`;
     return `${up}exiled ${what}${spec.whose === "you" ? " you own" : spec.whose === "opponent" ? " an opponent owns" : ""}`;
@@ -2141,8 +2139,89 @@ export function describeTargetSpec(spec: TargetSpec | string): string {
           : spec.whose === "trigger-player"
             ? "that player's graveyard"
             : "a graveyard";
-  const what = spec.filter?.type ?? "card";
+  const what = spec.filter === undefined ? "card" : filterWords(spec.filter, "card");
   return `${what} in ${whose}`;
+}
+
+/** Choices as a list a card would print: "a or b", "a, b, or c". */
+export function orList(items: readonly string[]): string {
+  return items.length <= 2 ? items.join(" or ") : `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
+}
+
+/** A count compared ("4 or less", "less than X"), or null for one these words
+ * can't say (compared with another object's value). */
+function compareWords(c: NumCompare): string | null {
+  const n = typeof c.n === "number" ? `${c.n}` : c.n === "x" ? "X" : null;
+  if (n === null) return null;
+  return { eq: n, ne: `other than ${n}`, lt: `less than ${n}`, lte: `${n} or less`, gt: `greater than ${n}`, gte: `${n} or greater` }[c.op];
+}
+
+/**
+ * A filter in a card's words, around the noun it narrows ("permanent",
+ * "card"): its qualities before the noun ("attacking", "nontoken", "non-Angel",
+ * "red", "legendary"), its counts and owner after ("with mana value 4 or
+ * less", "you own"). What these words can't say (a power compared with this
+ * creature's, a history) is left to the choices lit on the board. Found by the
+ * prompt review (2026-11-30): "choose target creature you control" for
+ * Restoration Angel's non-Angel left a player wondering why one was dark.
+ */
+export function filterWords(filter: CardFilter, noun: string): string {
+  const { head, tail } = filterParts(filter, noun);
+  return `${head}${tail}`;
+}
+
+/** `filterWords` in two: the noun with its qualities ("nonland, nontoken
+ * permanent") and what follows ("with mana value 4 or less"), so a
+ * controller's words go between, as a card prints them. */
+function filterParts(filter: CardFilter, noun: string): { readonly head: string; readonly tail: string } {
+  const nounOf = (f: CardFilter): string =>
+    f.subtype !== undefined && f.type !== undefined
+      ? `${f.subtype} ${f.type}`
+      : f.types !== undefined && f.types.length > 0
+        ? f.types.join(" ")
+        : (f.type ??
+          f.subtype ??
+          (f.subtypes !== undefined && f.subtypes.length > 0 ? orList(f.subtypes) : undefined) ??
+          (f.typesAnyOf !== undefined ? orList(f.typesAnyOf) : undefined) ??
+          (f.anyOf !== undefined ? orList(f.anyOf.map((part) => filterWords(part, noun))) : undefined) ??
+          noun);
+  const before: string[] = [];
+  if (filter.attacking === true) before.push("attacking");
+  if (filter.blocking === true) before.push("blocking");
+  if (filter.tapped === true) before.push("tapped");
+  if (filter.tapped === false) before.push("untapped");
+  if (filter.supertype !== undefined) before.push(filter.supertype);
+  if (filter.notSupertype !== undefined) before.push(`non${filter.notSupertype}`);
+  if (filter.colors !== undefined && filter.colors.length > 0) before.push(orList(filter.colors.map((c) => COLOUR_WORD[c])));
+  for (const c of filter.notColors ?? []) before.push(`non${COLOUR_WORD[c]}`);
+  if (filter.colorless === true) before.push("colorless");
+  if (filter.multicolored === true) before.push("multicolored");
+  for (const t of filter.notTypes ?? []) before.push(`non${t}`);
+  for (const s of filter.notSubtypes ?? []) before.push(`non-${s}`);
+  if (filter.token === false) before.push("nontoken");
+  if (filter.isCommander === false) before.push("noncommander");
+  if (filter.isCommander === true) before.push("commander");
+  const after: string[] = [];
+  if (filter.token === true) after.push("token");
+  for (const [field, word] of [
+    ["manaValue", "mana value"],
+    ["power", "power"],
+    ["toughness", "toughness"],
+  ] as const) {
+    const c = filter[field];
+    const said = c === undefined ? null : compareWords(c);
+    if (said !== null) after.push(`with ${word} ${said}`);
+  }
+  if (filter.keyword !== undefined) after.push(`with ${filter.keyword}`);
+  if (filter.notKeyword !== undefined) after.push(`without ${filter.notKeyword}`);
+  if (filter.ownedBy === "you") after.push("you own");
+  // A card is a "creature card", a permanent just a "creature".
+  const base = nounOf(filter);
+  const named = noun === "card" && base !== "card" && filter.anyOf === undefined ? `${base} card` : base;
+  const head = [before.join(before.length > 1 && before.every((b) => b.startsWith("non")) ? ", " : " "), named]
+    .filter((s) => s !== "")
+    .join(" ");
+  return { head, tail: after.map((a) => ` ${a}`).join("") };
 }
 
 const COLOUR_WORD: Readonly<Record<Color, string>> = {

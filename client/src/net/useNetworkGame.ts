@@ -213,7 +213,14 @@ export function nameInView(view: PlayerView | null, id: ObjectId): string {
   // A member id (`<id>#<k>`, one token of a compacted stack while a
   // combat declaration is built — game/stackMembers.ts) is its stack.
   const o = view?.objects[realId(id)]
-  if (o) return o.faceName ?? o.cardName
+  if (o) {
+    const name = o.faceName ?? o.cardName
+    // A token whose size its maker set ("X/X Dinosaur Token (Trample)",
+    // Ghalta and Mavren's): named by the size it has.
+    return name.startsWith('X/X ') && o.power !== null && o.toughness !== null
+      ? `${o.power}/${o.toughness} ${name.slice('X/X '.length)}`
+      : name
+  }
   // The pending decision's source when it's no object this seat is
   // shown — a dungeon in the command zone, whose room ability is asking
   // (Tomb of Annihilation's Veils of Fear): the view names it.

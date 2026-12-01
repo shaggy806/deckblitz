@@ -332,7 +332,7 @@ for (const size of SIZES) {
       await expect(page.getByRole('button', { name: 'Pass (space)' })).toBeHidden({ timeout: 2000 })
     }).toPass(paced)
     const banner = page.locator('.decision-banner')
-    await expect(banner).toContainText('Cast Counterspell: choose spell')
+    await expect(banner).toContainText('Cast Counterspell: choose target spell')
     await expect(banner.getByRole('button', { name: 'Cancel' })).toBeVisible()
     await page.locator(`.stack-entry[data-stack-id="${bolt}"] .card-tile`).click()
     await expect(page.locator(`.stack-entry[data-stack-id="${counterspell}"]`)).toBeVisible(paced)

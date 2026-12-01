@@ -192,69 +192,23 @@ takes them, but the deck builder and the import set none, so a deck with a stick
 
 **What the prompt reviews found, still open.** Found 2026-11-30 (the user: "set up a way for you to
 mass analyze prompts given by the game to see if they make sense from a user perspective", then
-"keep checking other games"). `npm run prompts` over every kept game from 2026-11-22 to 11-30 (393
-games, about 27,000 decisions): 1,350 different screens, read by ten agents and checked. The same
-day's fixes (in `COMPLETED.md`) gave a yes-or-no "may" or "unless" the asking ability's words,
-named copies and gone tokens as their tiles do, reworded target banners and seats, tutors, the
-"Put none" buttons and the riot / card type / read ahead lists. What's left, the biggest first;
-**checked** means confirmed on the screen or in the code, the rest is a reader's judgement on the
-screen's exact words.
+"keep checking other games" and "fix the remaining prompt issues too"). `npm run prompts` over every
+kept game from 2026-11-22 to 11-30 (393 games, 1,350 different screens) found 19 kinds of prompt
+that mislead or leave out what a player needs; the same day's fixes (`COMPLETED.md`) left one:
 
-1. **Discover's and cascade-like "Don't cast" never says where the card goes** (your hand:
-   Pantlaza, Chimil, Trumpeting Carnosaur, Breaching Dragonstorm; the bottom: Descendants' Path),
-   and a paid "Cast Chaos Warp?" shows no cost, nor that Emet-Selch's cast is from the graveyard.
-   The `cast-now` banner; the offer would need what declining does.
-2. **An X the engine knows is left as X.** Checked: Tymna's "Pay X life (X = opponents dealt
-   combat damage this turn)" is fixed text in `cards/pool/tymna-the-weaver.ts`. Also Pantlaza's
-   "Discover X, where X is that creature's toughness?", Palantír's "mill X cards", Rocco's "mana
-   value X or less", Ghalta and Mavren, Thieving Skydiver, Niv-Mizzet's "Pay that much life", and
-   tokens named "X/X Dinosaur Token (Trample)" in the damage banner. Wants the prompt worked out
-   as it's asked.
-3. **A granted ability never names the card granting it.** Checked: The Tabernacle at Pendrell
-   Vale on every creature, Noble Heritage on Queen Marchesa, Cultist of the Absolute on Tana, the
-   Bloodsower (her sacrifice, and an opponent's "Pay ward—Pay 3 life"), riot, myriad on Changeling
-   Titan. The ability's own words now show on a yes-or-no; the granter's name would need the
-   engine to say where a granted ability came from.
-4. **Target banners drop the card's restriction**: Restoration Angel's non-Angel, Legion
-   Warboss's "attacking creature with lesser power", Skyclave Apparition's "nonland, nontoken …
-   mana value 4 or less", Wrathful Raptors' "isn't a Dinosaur", Sword of Hearth and Home's "you
-   own", Opportunistic Dragon's "an opponent controls", Shield Broker's "noncommander". The board
-   lights only legal ones, so a player can't tell why the rest are dark; `describeTargetSpec`
-   words a slot's kind and controller, not its `CardFilter`. Lists join with "or … or …".
-5. **Several targets, nothing saying what each is for**: Shadrix Silverquill and Balor (each mode
-   a different player), Coveted Falcon, Necron Deathmark; "(1 more from it after this)". Inferno
-   Titan's "choose up to 3 targets" has Done off at 0 (the card says one, two or three).
-6. **What a search is for, or allows, goes unsaid**: Intuition and Gifts Ungiven ("Choose 2 to put
-   into their graveyard", never naming whose), Genesis Ultimatum and Forbidden Alchemy (where the
-   rest go), Sunforger's bare "Choose a card", Force of Will's and Force of Negation's "Choose a
-   card to exile" (a blue card, the alternative cost), Champions of the Perfect (an Elf), Breach the
-   Multiverse ("from Bob's cards"), "put onto the battlefield" without "tapped", an opening hand's
-   "choose a card to exile" that never names Gemstone Caverns, and choices with nothing to choose
-   (Scroll Rack's and Twilight Prophet's "choose 2" of 2 and "choose 1" of 1).
-7. **Choices of a player or a step titled "choose one"**: Baleful Mastery's "Choose Carol | Choose
-   Dave" (which opponent draws), Wall of Shards, Transforming Flourish, Lethal Scheme,
-   Fatespinner's "Draw step | Main phase | Combat phase" (which to skip), Captivating Glance's
-   clash "it", and "choose one" with a single option (Venser, Teval's Judgment); Seize the
-   Spotlight's "Choose fame | Choose fortune" with neither explained.
-8. Dangling pieces: Myriad's "attacking this player? — Carol", Sylvan Library's "— Rootbound
-   Crag", "Pay ward—Pay 3 life", "card(s)", "Number of 7" on a number picker, Galvanic
-   Discharge's bare "E"; Inniaz's "for the player to its controller's left".
-9. Words from the wrong side, or a "that" never named: Palantír's and Combustible Gearhulk's
-   "Have them draw … / you lose" asked of the opponent, Liar's Pendulum (the named card never
-   shown), "that Dragon", "that card", "that player" (Sarkhan, Tainted Pact, Suture Priest, Wan
-   Shi Tong).
-10. Combat: "choose what each attacks — 0 of 1" for tokens entering attacking (Adeline, Anim
-    Pakal); an attack tax nowhere on the declare-attackers banner; "All attack" against "Select
-    all"; "lethal 5 lethal"; "You divide … damage" never saying why; proliferate's "All mine" lit
-    with nothing of yours, and no counters shown.
-11. Slaughter the Strong lights Betor (power 5) under a total-power limit of 4 (checked in the
-    offer).
+1. **Tainted Pact's "Put that card into your hand?"** never names the card exiled this way. The
+   card is shown as it's exiled and the asking card's words are under the question, but naming it
+   wants the resolution to hand the question the card it exiled (`aboutCard`): there's no reader of
+   "the cards exiled this way" on `ResolutionContext` to do it with.
 
 *Looked into and not findings*: a "may" sacrifice or discard with no decline button (Braids,
 Springbloom Druid, Formidable Speaker; each was asked as a Yes/No first); Tana and Queen Marchesa
-"naming the wrong card" (granted abilities, item 3); Copy Enchantment's "click what it enchants"
-(it entered as a copy of an Aura); a mulligan of "8 cards" (one was Nykthos, Shrine to Nyx); a
-"?" card and copies named by what they copy (the review's reader, fixed).
+"naming the wrong card" (granted abilities — now named "(from Cultist of the Absolute)"); Copy
+Enchantment's "click what it enchants" (it entered as a copy of an Aura); a mulligan of "8 cards"
+(one was Nykthos, Shrine to Nyx); "All attack" against "Select all" (the button says "Select all"
+only while some attackers still need a defender picked); "Number" on the number picker and
+Galvanic Discharge's energy (the reader flattened a label and a symbol); a "?" card and copies
+named by what they copy (the review's reader, fixed).
 
 **The cohesion audit's changes.** Found 2026-11-21 (the user: "examine all the elements on each page
 and in each stage of the game … list any changes that you think should be made to make the website

@@ -55,3 +55,11 @@ export function decisionGhostOf(view: PlayerView, answered = false): ObjectId | 
 export function stackShowsSomething(view: PlayerView, answered = false): boolean {
   return view.zones.stack.length > 0 || decisionGhostOf(view, answered) !== null
 }
+
+/** How a banner names the card asking a decision: its name, and the card
+ * whose static gave it the asking ability when that's another (The Tabernacle
+ * at Pendrell Vale's upkeep tax on a Birds of Paradise, a Background's on a
+ * commander) — the creature's own card says nothing of it. */
+export function decisionSourceLabel(source: NonNullable<PlayerView['decisionSource']>): string {
+  return source.grantedBy === undefined ? source.cardName : `${source.cardName} (from ${source.grantedBy})`
+}

@@ -58,7 +58,7 @@ export default defineCard({
             for: {
               permanent: { notTypes: ["land"] },
               about: "each-player",
-              prompt: "Choose a nonland permanent for the player to its controller's left",
+              prompt: "Choose a nonland permanent to go to the player on its controller's left",
             },
           },
           { kind: "rotate-control", direction: "right", filter: { thisWay: "chosen" } },

@@ -53,7 +53,7 @@ describe("Ward—Discard a card or pay {2} (Titania, Rugged Rumbler)", () => {
     };
     const card = toHand(game, "Grizzly Bears");
     const { titania, shock } = shockTitania(game, 3);
-    expect(asked).toEqual([["Discard a card (or Shock is countered)", "Pay {2} (or Shock is countered)"]]);
+    expect(asked).toEqual([["Discard a card for ward, or Shock is countered", "Pay {2} for ward, or Shock is countered"]]);
     expect(hand(game, A)).toContain(card);
     expect(untapped(game)).toBe(0);
     expect(zone(game, shock)).toBe("graveyard");
@@ -94,7 +94,7 @@ describe("Ward—Discard a card or pay {2} (Titania, Rugged Rumbler)", () => {
     // No mana left after Shock, a card in hand: only the discard.
     const card = toHand(game, "Grizzly Bears");
     shockTitania(game, 1);
-    expect(asked).toEqual([["Pay ward—Discard a card (or Shock is countered)"]]);
+    expect(asked).toEqual([["Discard a card for ward, or Shock is countered"]]);
     expect(zone(game, card)).toBe("graveyard");
   });
 

@@ -29,14 +29,14 @@ export default defineCard({
             kind: "each-player-may",
             who: "that-player",
             guess: true,
-            prompt: "Guess whether a card with the chosen name is in that player's hand",
+            prompt: `Guess whether a card named ${CHOSEN_CARD_NAME} is in that player's hand`,
             choices: [
               {
                 // Guessed yes: wrong if the hand doesn't hold it.
-                text: "A card with that name is in their hand",
+                text: `A card named ${CHOSEN_CARD_NAME} is in their hand`,
                 effect: {
                   kind: "may",
-                  prompt: "Reveal your hand? (They guessed a card with that name is in it.)",
+                  prompt: `Reveal your hand? (They guessed a card named ${CHOSEN_CARD_NAME} is in it.)`,
                   effect: {
                     kind: "sequence",
                     effects: [
@@ -52,10 +52,10 @@ export default defineCard({
               },
               {
                 // Guessed no: wrong if the hand holds it.
-                text: "No card with that name is in their hand",
+                text: `No card named ${CHOSEN_CARD_NAME} is in their hand`,
                 effect: {
                   kind: "may",
-                  prompt: "Reveal your hand? (They guessed no card with that name is in it.)",
+                  prompt: `Reveal your hand? (They guessed no card named ${CHOSEN_CARD_NAME} is in it.)`,
                   effect: {
                     kind: "sequence",
                     effects: [

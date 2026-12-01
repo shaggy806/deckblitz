@@ -312,7 +312,7 @@ describe("Ward as a triggered ability (rule 702.21)", () => {
     const offer = wardOffer(game, A);
     expect(offer?.source).toBe(miirym);
     expect(offer?.ward).toEqual({ spell: bolt });
-    expect(offer?.modeTexts).toEqual(["Pay ward {2} (or Lightning Bolt is countered)"]);
+    expect(offer?.modeTexts).toEqual(["Pay {2} for ward, or Lightning Bolt is countered"]);
     expect(wardOffer(game, B)).toBeUndefined();
   });
 
@@ -340,7 +340,7 @@ describe("Ward as a triggered ability (rule 702.21)", () => {
       castAt(game, "Lightning Bolt", warded);
       toWardChoice(game);
       expect(wardOffer(game, A)?.modeTexts).toEqual([
-        "Pay ward—Pay 2 life (or Lightning Bolt is countered)",
+        "Pay 2 life for ward, or Lightning Bolt is countered",
       ]);
       game.dispatch({ type: "choose-modes", player: A, modes: [0] });
       game.advanceUntil(settled);
@@ -379,7 +379,7 @@ describe("Ward as a triggered ability (rule 702.21)", () => {
       castAt(game, "Lightning Bolt", target);
       toWardChoice(game);
       expect(wardOffer(game, A)?.modeTexts).toEqual([
-        "Pay ward—{2}, Pay 2 life (or Lightning Bolt is countered)",
+        "Pay {2} and pay 2 life for ward, or Lightning Bolt is countered",
       ]);
       game.dispatch({ type: "choose-modes", player: A, modes: [0] });
       game.advanceUntil(settled);

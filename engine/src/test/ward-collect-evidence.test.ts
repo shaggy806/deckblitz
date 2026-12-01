@@ -38,7 +38,7 @@ describe("Ward—Collect evidence 4 (Axebane Ferox)", () => {
     };
     const offer = pickFromZone(a, giant);
     const { ferox, shock } = shockFerox(game);
-    expect(asked).toEqual([["Pay ward—Collect evidence 4 (or Shock is countered)"]]);
+    expect(asked).toEqual([["Collect evidence 4 for ward, or Shock is countered"]]);
     expect(offer.offered).toEqual(expect.arrayContaining([giant, bears]));
     expect(zone(game, giant)).toBe("exile");
     expect(zone(game, bears)).toBe("graveyard");

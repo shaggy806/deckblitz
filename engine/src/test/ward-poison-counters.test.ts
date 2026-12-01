@@ -55,7 +55,7 @@ describe("Ward—Get five poison counters (The Serpent Society)", () => {
       return [0];
     };
     const { society, shock } = shockSociety(game);
-    expect(asked).toEqual([["Pay ward—Get five poison counters (or Shock is countered)"]]);
+    expect(asked).toEqual([["Get five poison counters for ward, or Shock is countered"]]);
     expect(poison(game)).toBe(5);
     expect(poison(game, B)).toBe(0);
     expect(zone(game, shock)).toBe("graveyard");

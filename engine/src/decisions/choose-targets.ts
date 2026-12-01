@@ -126,6 +126,7 @@ export const chooseTargets = defineDecision({
       source: awaiting.source,
       cardName: awaiting.cardName,
       specs: [...awaiting.specs],
+      ...(awaiting.slotModes !== undefined ? { slotModes: [...awaiting.slotModes] } : {}),
       options: awaiting.options.map((o) => [...o]),
       ...(awaiting.current !== undefined ? { current: [...awaiting.current] } : {}),
       ...(awaiting.divide !== undefined ? { divide: awaiting.divide } : {}),

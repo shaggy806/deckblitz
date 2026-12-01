@@ -118,6 +118,7 @@ function offerOf(awaiting: Extract<AwaitingDecision, { kind: "cast-now" }>): Ext
     casts: [...awaiting.offers],
     ...(awaiting.lands !== undefined ? { lands: [...awaiting.lands] } : {}),
     ...(awaiting.castsLeft !== undefined ? { castsLeft: awaiting.castsLeft } : {}),
+    ...(awaiting.ifNotCast !== undefined ? { ifNotCast: awaiting.ifNotCast } : {}),
     ...(awaiting.manaValueLeft !== undefined ? { manaValueLeft: awaiting.manaValueLeft } : {}),
   };
 }

@@ -3862,7 +3862,7 @@ engine terms. A second thing to check is a second test.
 - **Expect:** The Bolt stays in Bob's graveyard.
 
 ### Combustible Gearhulk: the opponent lets you draw
-- **Do:** Cast Combustible Gearhulk targeting Bob. Switch to Bob and pick 'Have them draw three cards.'
+- **Do:** Cast Combustible Gearhulk targeting Bob. Switch to Bob and pick 'Have Combustible Gearhulk's controller draw three cards.'
 - **Expect:** Bob, not you, gets the two-option prompt. You draw 3 and Bob's life is unchanged.
 
 ### Combustible Gearhulk: the opponent chooses the mill
@@ -5902,7 +5902,7 @@ engine terms. A second thing to check is a second test.
 
 ### Benalish Hero: the defender divides a trampler's damage
 - **Do:** Attack Bob with Colossal Dreadmaw. As Bob, block it with Benalish Hero.
-- **Expect:** Bob is asked "You divide Colossal Dreadmaw's 6 damage (trample)", starting with all 6 on the Hero and none to Bob. Confirming leaves Bob's life where it was.
+- **Expect:** Bob is asked "You divide Alice's Colossal Dreadmaw's 6 damage (trample)", starting with all 6 on the Hero and none to Bob. Confirming leaves Bob's life where it was.
 
 ## Searching an opponent's zones (2026-10-28, need-keys Phase 2: the search-opponent-library family)
 
@@ -7198,7 +7198,7 @@ These boards start before the first turn (the builder's `openingHands`), with th
 ### Misleading Signpost: sending your own attacker at another player
 
 - **Do:** Attack Bob with Hill Giant. In the declare attackers step, cast Misleading Signpost and target Hill Giant.
-- **Expect:** The banner reads "Misleading Signpost: choose what each attacks". Pick Hill Giant, then Carol: it attacks Carol, and the log says "is now attacking". Bob is no longer asked to block it.
+- **Expect:** The banner reads "Misleading Signpost: it enters attacking — choose the player or planeswalker it attacks". Pick Hill Giant, then Carol: it attacks Carol, and the log says "is now attacking". Bob is no longer asked to block it.
 - **Not a bug:** Picking Bob again is how you say no: it stays where it is.
 
 ### Misleading Signpost: turning an attacker from you onto another player, four at the table
@@ -7220,7 +7220,7 @@ These boards start before the first turn (the builder's `openingHands`), with th
 ### Tahngarth, First Mate: Bob's for the combat, attacking whom you choose among those he attacks
 
 - **Do:** As Bob, attack Alice with Grizzly Bears and Carol with Hill Giant. As Alice, say yes to Tahngarth's trigger, then send Tahngarth at Carol.
-- **Expect:** The banner reads "Tahngarth, First Mate: choose what each attacks"; clicking Dave does nothing (nobody attacks him), clicking Carol sends it. The History has "Bob gains control of Tahngarth, First Mate until end of combat", and Carol takes 8 (Hill Giant and Tahngarth). After combat it's yours again, still tapped.
+- **Expect:** The banner reads "Tahngarth, First Mate: it enters attacking — choose the player or planeswalker it attacks"; clicking Dave does nothing (nobody attacks him), clicking Carol sends it. The History has "Bob gains control of Tahngarth, First Mate until end of combat", and Carol takes 8 (Hill Giant and Tahngarth). After combat it's yours again, still tapped.
 - **Not a bug:** It may attack you, its owner.
 
 ### Psychic Battle: the bigger revealed card lets you move Bob's target
@@ -8164,7 +8164,7 @@ These boards start before the first turn (the builder's `openingHands`), with th
 
 ### Raubahn, Bull of Ala Mhigo: ward costs life equal to its power
 - **Do:** Cast Shock on Bob's Raubahn (a 3/3 under Glorious Anthem) and pass priority to the ward trigger.
-- **Expect:** The banner asks "Pay ward—Pay 3 life (or Shock is countered)", Pay or Don't pay. Paying costs you 3 life and Shock deals 2 damage to Raubahn.
+- **Expect:** The banner asks "Pay 3 life for ward, or Shock is countered", Pay or Don't pay. Paying costs you 3 life and Shock deals 2 damage to Raubahn.
 
 ## "Those players" a batch of attackers attacked (2026-11-11)
 
@@ -8735,7 +8735,7 @@ Each board's die comes up 4.
 
 ### Night Shift of the Living Dead: pay 1 life to move your die by one
 - **Do:** Use Vegetation Abomination's ability. In the banner, pick "Pay 1 life: 4 → 5".
-- **Expect:** The banner reads "Night Shift of the Living Dead — choose one or none" with "Pay 1 life: 4 → 5", "Pay 1 life: 4 → 3" and "Choose none". You pay 1 life and gain 5, ending at 44; the log says "Alice rolls a d6: 4 → 5". No Zombie: it wasn't a 6.
+- **Expect:** The banner reads "Night Shift of the Living Dead — choose one, or none" with "Pay 1 life: 4 → 5", "Pay 1 life: 4 → 3" and "Choose none". You pay 1 life and gain 5, ending at 44; the log says "Alice rolls a d6: 4 → 5". No Zombie: it wasn't a 6.
 - **Not a bug:** The dice land after you answer: the roll isn't over until the shift is chosen.
 
 ### Night Shift of the Living Dead: two cards shift one die at a four-player table
@@ -9155,7 +9155,7 @@ Each board's die comes up 4.
 
 ### Defensive Formation: the defender divides, and keeps a Thorn Elemental off themself
 - **Do:** Attack Bob with Thorn Elemental. As Bob, block it with Grizzly Bears and Llanowar Elves.
-- **Expect:** Bob, not Alice, is asked "You divide Thorn Elemental's 7 damage", with an "All to Bob" button beside Confirm. Putting all 7 on the Elves and confirming leaves the Bears alive and Bob's life where it was.
+- **Expect:** Bob, not Alice, is asked "You divide Alice's Thorn Elemental's 7 damage", with an "All to Bob" button beside Confirm. Putting all 7 on the Elves and confirming leaves the Bears alive and Bob's life where it was.
 
 ## Piles chosen by an opponent of the separator's choice (2026-11-22)
 
@@ -9376,7 +9376,7 @@ Each board's die comes up 4.
 
 ### Blood Artist: each trigger says how many more are to come
 - **Do:** Cast Wrath of God. Answer each Blood Artist trigger by choosing Bob.
-- **Expect:** The first banner ends "(2 more from it after this)", the next "(1 more from it after this)", and the last has no count.
+- **Expect:** The first banner ends "(then 2 more of its triggers)", the next "(then 1 more of its triggers)", and the last has no count.
 
 ### Chaos Dragon: the log names the player it can't attack
 - **Do:** Pass priority into combat and let the dice roll.

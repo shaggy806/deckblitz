@@ -87,7 +87,7 @@ describe("card-in-graveyard targeting", () => {
     expect(describeTargetSpec({ kind: "card-in-graveyard" })).toBe("card in a graveyard");
     expect(
       describeTargetSpec({ kind: "card-in-graveyard", whose: "you", filter: { type: "creature" } }),
-    ).toBe("creature in your graveyard");
+    ).toBe("creature card in your graveyard");
     expect(describeTargetSpec("creature")).toBe("creature");
   });
 });

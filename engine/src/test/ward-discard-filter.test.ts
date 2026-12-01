@@ -41,7 +41,7 @@ describe("Saruman of Many Colors — ward, discard an enchantment, instant, or s
     const handBefore = hand(game, A).length;
     cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(saruman)] });
     expect(game.eventsOfType("ward-unpaid").some((e) => e.object === saruman)).toBe(true);
-    expect(offered.flat().some((t) => /Pay ward/.test(t))).toBe(false);
+    expect(offered.flat().some((t) => /for ward/.test(t))).toBe(false);
     expect(game.state.objects[saruman].damageMarked).toBe(0);
     expect(zone(game, bears)).toBe("hand");
     // Nothing discarded: only the Bolt came and went (cast, then countered).

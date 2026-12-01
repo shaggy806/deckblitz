@@ -27,9 +27,9 @@ export default defineCard({
         kind: "each-player-may",
         who: { controllerOf: 0 },
         choices: [
-          { text: "Have them draw three cards.", effect: { kind: "draw", amount: 3 } },
+          { text: "Have Combustible Gearhulk's controller draw three cards.", effect: { kind: "draw", amount: 3 } },
           {
-            text: "They mill three cards, then this deals damage to you equal to the total mana value of those cards.",
+            text: "Combustible Gearhulk's controller mills three cards, then Combustible Gearhulk deals damage to you equal to the total mana value of those cards.",
             effect: {
               kind: "sequence",
               effects: [

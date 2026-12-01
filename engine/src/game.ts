@@ -341,8 +341,7 @@ import {
   substituteChosen,
   substituteChosenCreatureType,
   substituteChosenCardName,
-  wardCostClause,
-  wardCostText,
+  wardQuestion,
   CARD_TYPE_CHOICES,
   CHOSEN_CARD_NAME,
   CHOSEN_CARD_TYPE,
@@ -10666,10 +10665,14 @@ export class Game {
         (yesOrNo || (ability.about === undefined && ability.aboutObject === undefined && ability.aboutCard === undefined))
         ? { ...resolving, ...this.identicalTriggers(resolving.signature, resolving.object) }
         : undefined;
-    // A "may" asked as yes or no, or a punisher's "unless" (`onDecline`),
-    // doesn't say on its own what answering does: the asking ability's words
-    // go with it (see the offer's `context`).
-    const context = yesOrNo || onDecline !== undefined ? this.resolvingText(source) : undefined;
+    // A "may" asked as yes or no, a punisher's "unless" (`onDecline`), or a
+    // choice whose options aren't the card's own printed modes (Baleful
+    // Mastery's "Choose Carol | Choose Dave", Fatespinner's "Draw step | Main
+    // phase | Combat phase") doesn't say on its own what answering does: the
+    // asking ability's words go with it (see the offer's `context`).
+    const asking = this.resolvingText(source);
+    const printedModes = asking !== undefined && offered.every((i) => asking.includes(modes[i].text.replace(/[.?]$/, "")));
+    const context = asking !== undefined && (yesOrNo || onDecline !== undefined || !printedModes) ? asking : undefined;
     this.state.awaiting = {
       kind: "choose-modes",
       player: controller,
@@ -14549,8 +14552,9 @@ export class Game {
           ? [Math.min(exactly, eligible.length), Math.min(exactly, eligible.length)]
           : [0, eligible.length];
     const source = awaiting.thenSource === undefined ? undefined : this.state.objects[awaiting.thenSource];
-    // Another player choosing: the cards are still the searcher's.
-    const whose = instead.chooser === undefined ? "your" : "their";
+    // Another player choosing: the cards are still the searcher's, named by
+    // their seat's id, which a client turns into the player's name.
+    const whose = instead.chooser === undefined ? "your" : `${player}'s`;
     const where = (to: "battlefield" | "hand" | "graveyard" | "library", tapped: boolean, controller: string | null): string =>
       to === "hand"
         ? `into ${whose} hand`
@@ -26655,6 +26659,7 @@ export class Game {
       ...(forcedCast !== null ? { mustCast: true as const, forcedCast } : {}),
       ...(options.castsLeft !== undefined ? { castsLeft: options.castsLeft } : {}),
       ...(options.manaValueLeft !== undefined ? { manaValueLeft: options.manaValueLeft } : {}),
+      ...(options.ifNotCast !== undefined ? { ifNotCast: options.ifNotCast } : {}),
     };
   }
 
@@ -44097,6 +44102,17 @@ export class Game {
     const chooserSlots = slots.filter(
       (s): s is { spec: TargetSpec; options: readonly TargetRef[] } => "spec" in s,
     );
+    // Which announced mode each asked slot is for (the offer's `slotModes`):
+    // the ability's own slots first, then each chosen mode's, as
+    // `triggerTargetSpecs` lays them out.
+    const announced = (ability as TriggeredAbility).effect;
+    const modeOfSpec: (string | null)[] = (ability as TriggeredAbility).targets.map(() => null);
+    if (announced?.kind === "modal" && announced.announced === true && trigger.modes !== undefined) {
+      for (const m of trigger.modes) {
+        for (const _ of announced.modes[m]?.targets ?? []) modeOfSpec.push(announced.modes[m]?.text ?? null);
+      }
+    }
+    const slotModes = slots.flatMap((s, i) => ("spec" in s ? [modeOfSpec[i] ?? null] : []));
     // A single forced choice (one slot, one legal option) is no decision —
     // unless the slot is "up to one", where leaving it empty is the other
     // choice (Displacer Kitten needn't blink itself; Sun Titan needn't
@@ -44221,6 +44237,7 @@ export class Game {
         : {}),
       source: trigger.sourceObjectId,
       cardName: trigger.cardName,
+      ...(slotModes.some((m) => m !== null) ? { slotModes } : {}),
       // A divided total caps its group: at least 1 to each target (rule
       // 601.2d) — Lathiel with 2 life gained takes two targets at most.
       specs: chooserSlots.map((s, i) =>
@@ -70076,7 +70093,7 @@ controlledBy,
       1,
       [
         {
-          text: `Pay ward${wardCostText(cost).replace(/\.$/, "")} (or ${what} is countered)`,
+          text: wardQuestion(cost, what),
           effect: { kind: "sequence", effects: parts },
         },
       ],
@@ -70122,7 +70139,7 @@ controlledBy,
     const spellName = printedCardName(spell);
     const what = spell.kind === "card" ? spellName : `${spellName}'s ability`;
     const modes: ModeOption[] = costs.map((alt) => ({
-      text: `${wardCostClause(alt)} (or ${what} is countered)`,
+      text: wardQuestion(alt, what),
       effect: { kind: "sequence", effects: this.wardPaymentParts(alt) },
       ...(alt.mana !== undefined ? { cost: alt.mana } : {}),
     }));
