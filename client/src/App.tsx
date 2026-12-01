@@ -4994,10 +4994,11 @@ function Table({
       const taken = permanentPicks.filter((x) => x === id).length
       const of = choosePermanentsAction.copies?.[id] ?? 1
       // Under a total-power cap (Slaughter the Strong's 4), one whose power
-      // alone is past what's left can't be kept: not lit.
+      // alone is past it can never be kept: not lit. (One that only doesn't
+      // fit beside what's picked stays lit: picking it shows the total over
+      // the cap, and Confirm off, which the player can then undo.)
       const cap = choosePermanentsAction.maxTotalPower
-      const keptPower = cap === undefined ? 0 : permanentPicks.reduce((n, x) => n + (choosePermanentsAction.powers?.[x] ?? 0), 0)
-      const fits = cap === undefined || (choosePermanentsAction.powers?.[id] ?? 0) <= cap - keptPower
+      const fits = cap === undefined || (choosePermanentsAction.powers?.[id] ?? 0) <= cap
       highlight = choosePermanentsAction.eligible.includes(id) && taken === 0 && fits
       selected = taken > 0
       if (of > 1 && taken > 0) badge = `✓ ${taken}/${of}`
