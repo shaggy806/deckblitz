@@ -1019,7 +1019,7 @@ describe("runImportJob", () => {
         "Attractions",
         "1 Balloon Stand (UNF) 200C",
         "1 Bumper Cars (UNF) 999",
-        "1 Costume Shop",
+        "1 Tunnel of Love",
         "1 Sol Ring",
       ].join("\n"),
       { registry, tags: () => null, cardData: () => null },
@@ -1038,7 +1038,7 @@ describe("runImportJob", () => {
       { name: "Balloon Stand", count: 1, implemented: true, collector: "200c" },
       { name: "Bumper Cars", count: 1, implemented: true, collector: null },
       // Not in the pool, and not an Attraction: neither goes in the deck.
-      { name: "Costume Shop", count: 1, implemented: false, collector: null },
+      { name: "Tunnel of Love", count: 1, implemented: false, collector: null },
       { name: "Sol Ring", count: 1, implemented: false, collector: null },
     ]);
     // Two Attractions are short of rule 717.2a's ten.
