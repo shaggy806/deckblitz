@@ -199,6 +199,7 @@ import _poolCounterpoint from "../pool/counterpoint.js";
 import _poolCrackleburr from "../pool/crackleburr.js";
 import _poolCracklingFalls from "../pool/crackling-falls.js";
 import _poolCragPuca from "../pool/crag-puca.js";
+import _poolCragganwickCremator from "../pool/cragganwick-cremator.js";
 import _poolCrashTheParty from "../pool/crash-the-party.js";
 import _poolCrashTheRamparts from "../pool/crash-the-ramparts.js";
 import _poolCrestedCraghorn from "../pool/crested-craghorn.js";
@@ -1298,6 +1299,7 @@ const shard: CardShard = {
     _poolCrackleburr,
     _poolCracklingFalls,
     _poolCragPuca,
+    _poolCragganwickCremator,
     _poolCrashTheParty,
     _poolCrashTheRamparts,
     _poolCrestedCraghorn,

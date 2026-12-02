@@ -4047,6 +4047,7 @@ import _poolCandlestick from "./pool/candlestick.js";
 import _poolCandletrap from "./pool/candletrap.js";
 import _poolCandyGrapple from "./pool/candy-grapple.js";
 import _poolCandyTrail from "./pool/candy-trail.js";
+import _poolCankerAbomination from "./pool/canker-abomination.js";
 import _poolCankerbloom from "./pool/cankerbloom.js";
 import _poolCankerousThirst from "./pool/cankerous-thirst.js";
 import _poolCannibalize from "./pool/cannibalize.js";
@@ -5778,6 +5779,7 @@ import _poolCraftyPathmage from "./pool/crafty-pathmage.js";
 import _poolCragPuca from "./pool/crag-puca.js";
 import _poolCragSaurian from "./pool/crag-saurian.js";
 import _poolCragcrownPathway from "./pool/cragcrown-pathway.js";
+import _poolCragganwickCremator from "./pool/cragganwick-cremator.js";
 import _poolCragplateBaloth from "./pool/cragplate-baloth.js";
 import _poolCragsmasherYeti from "./pool/cragsmasher-yeti.js";
 import _poolCraigBooneNovacGuard from "./pool/craig-boone-novac-guard.js";
@@ -5932,6 +5934,7 @@ import _poolCrownOfFury from "./pool/crown-of-fury.js";
 import _poolCrownOfGondor from "./pool/crown-of-gondor.js";
 import _poolCrownOfSkemfar from "./pool/crown-of-skemfar.js";
 import _poolCrownOfSuspicion from "./pool/crown-of-suspicion.js";
+import _poolCrownOfTheAges from "./pool/crown-of-the-ages.js";
 import _poolCrownOfVigor from "./pool/crown-of-vigor.js";
 import _poolCrownedCeratok from "./pool/crowned-ceratok.js";
 import _poolCrucibleOfFire from "./pool/crucible-of-fire.js";
@@ -8137,6 +8140,7 @@ import _poolDwarvenRecruiter from "./pool/dwarven-recruiter.js";
 import _poolDwarvenReinforcements from "./pool/dwarven-reinforcements.js";
 import _poolDwarvenRuins from "./pool/dwarven-ruins.js";
 import _poolDwarvenScorcher from "./pool/dwarven-scorcher.js";
+import _poolDwarvenSeaClan from "./pool/dwarven-sea-clan.js";
 import _poolDwarvenShortsword from "./pool/dwarven-shortsword.js";
 import _poolDwarvenShrine from "./pool/dwarven-shrine.js";
 import _poolDwarvenSoldier from "./pool/dwarven-soldier.js";
@@ -8713,6 +8717,7 @@ import _poolEnchantedEvening from "./pool/enchanted-evening.js";
 import _poolEnchantedPrairie from "./pool/enchanted-prairie.js";
 import _poolEnchantedRiversGrasp from "./pool/enchanted-rivers-grasp.js";
 import _poolEnchantersBane from "./pool/enchanters-bane.js";
+import _poolEnchantmentAlteration from "./pool/enchantment-alteration.js";
 import _poolEnchantmentize from "./pool/enchantmentize.js";
 import _poolEnchantresssPresence from "./pool/enchantresss-presence.js";
 import _poolEncirclingFissure from "./pool/encircling-fissure.js";
@@ -38543,6 +38548,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCandletrap,
   _poolCandyGrapple,
   _poolCandyTrail,
+  _poolCankerAbomination,
   _poolCankerbloom,
   _poolCankerousThirst,
   _poolCannibalize,
@@ -40274,6 +40280,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCragPuca,
   _poolCragSaurian,
   _poolCragcrownPathway,
+  _poolCragganwickCremator,
   _poolCragplateBaloth,
   _poolCragsmasherYeti,
   _poolCraigBooneNovacGuard,
@@ -40428,6 +40435,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCrownOfGondor,
   _poolCrownOfSkemfar,
   _poolCrownOfSuspicion,
+  _poolCrownOfTheAges,
   _poolCrownOfVigor,
   _poolCrownedCeratok,
   _poolCrucibleOfFire,
@@ -42633,6 +42641,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolDwarvenReinforcements,
   _poolDwarvenRuins,
   _poolDwarvenScorcher,
+  _poolDwarvenSeaClan,
   _poolDwarvenShortsword,
   _poolDwarvenShrine,
   _poolDwarvenSoldier,
@@ -43209,6 +43218,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolEnchantedPrairie,
   _poolEnchantedRiversGrasp,
   _poolEnchantersBane,
+  _poolEnchantmentAlteration,
   _poolEnchantmentize,
   _poolEnchantresssPresence,
   _poolEncirclingFissure,
@@ -73052,6 +73062,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/candletrap": _poolCandletrap,
   "pool/candy-grapple": _poolCandyGrapple,
   "pool/candy-trail": _poolCandyTrail,
+  "pool/canker-abomination": _poolCankerAbomination,
   "pool/cankerbloom": _poolCankerbloom,
   "pool/cankerous-thirst": _poolCankerousThirst,
   "pool/cannibalize": _poolCannibalize,
@@ -74783,6 +74794,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/crag-puca": _poolCragPuca,
   "pool/crag-saurian": _poolCragSaurian,
   "pool/cragcrown-pathway": _poolCragcrownPathway,
+  "pool/cragganwick-cremator": _poolCragganwickCremator,
   "pool/cragplate-baloth": _poolCragplateBaloth,
   "pool/cragsmasher-yeti": _poolCragsmasherYeti,
   "pool/craig-boone-novac-guard": _poolCraigBooneNovacGuard,
@@ -74937,6 +74949,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/crown-of-gondor": _poolCrownOfGondor,
   "pool/crown-of-skemfar": _poolCrownOfSkemfar,
   "pool/crown-of-suspicion": _poolCrownOfSuspicion,
+  "pool/crown-of-the-ages": _poolCrownOfTheAges,
   "pool/crown-of-vigor": _poolCrownOfVigor,
   "pool/crowned-ceratok": _poolCrownedCeratok,
   "pool/crucible-of-fire": _poolCrucibleOfFire,
@@ -77142,6 +77155,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/dwarven-reinforcements": _poolDwarvenReinforcements,
   "pool/dwarven-ruins": _poolDwarvenRuins,
   "pool/dwarven-scorcher": _poolDwarvenScorcher,
+  "pool/dwarven-sea-clan": _poolDwarvenSeaClan,
   "pool/dwarven-shortsword": _poolDwarvenShortsword,
   "pool/dwarven-shrine": _poolDwarvenShrine,
   "pool/dwarven-soldier": _poolDwarvenSoldier,
@@ -77718,6 +77732,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/enchanted-prairie": _poolEnchantedPrairie,
   "pool/enchanted-rivers-grasp": _poolEnchantedRiversGrasp,
   "pool/enchanters-bane": _poolEnchantersBane,
+  "pool/enchantment-alteration": _poolEnchantmentAlteration,
   "pool/enchantmentize": _poolEnchantmentize,
   "pool/enchantresss-presence": _poolEnchantresssPresence,
   "pool/encircling-fissure": _poolEncirclingFissure,

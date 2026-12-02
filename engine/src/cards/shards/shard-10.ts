@@ -193,6 +193,7 @@ import _poolCrookshankKobolds from "../pool/crookshank-kobolds.js";
 import _poolCrossroadsWatcher from "../pool/crossroads-watcher.js";
 import _poolCrownOfAscension from "../pool/crown-of-ascension.js";
 import _poolCrownOfDoom from "../pool/crown-of-doom.js";
+import _poolCrownOfTheAges from "../pool/crown-of-the-ages.js";
 import _poolCrushContraband from "../pool/crush-contraband.js";
 import _poolCrypsis from "../pool/crypsis.js";
 import _poolCryptCobra from "../pool/crypt-cobra.js";
@@ -1275,6 +1276,7 @@ const shard: CardShard = {
     _poolCrossroadsWatcher,
     _poolCrownOfAscension,
     _poolCrownOfDoom,
+    _poolCrownOfTheAges,
     _poolCrushContraband,
     _poolCrypsis,
     _poolCryptCobra,

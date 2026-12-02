@@ -250,6 +250,7 @@ import _poolEmbalmedBrawler from "../pool/embalmed-brawler.js";
 import _poolEmbraceTheUnknown from "../pool/embrace-the-unknown.js";
 import _poolEmetSelchUnsundered from "../pool/emet-selch-unsundered.js";
 import _poolEmissaryOfDespair from "../pool/emissary-of-despair.js";
+import _poolEnchantmentAlteration from "../pool/enchantment-alteration.js";
 import _poolEnergyVortex from "../pool/energy-vortex.js";
 import _poolEomerKingOfRohan from "../pool/eomer-king-of-rohan.js";
 import _poolEpicStruggle from "../pool/epic-struggle.js";
@@ -1269,6 +1270,7 @@ const shard: CardShard = {
     _poolEmbraceTheUnknown,
     _poolEmetSelchUnsundered,
     _poolEmissaryOfDespair,
+    _poolEnchantmentAlteration,
     _poolEnergyVortex,
     _poolEomerKingOfRohan,
     _poolEpicStruggle,
