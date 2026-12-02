@@ -2911,12 +2911,12 @@ export type CardKeyword =
   | "convoke" | "cycling" | "disguise" | "flashback" | "kicker" | "morph" | "mutate" | "suspend"
   | "awaken" | "madness" | "warp" | "disturb" | "freerunning" | "fading" | "modular" | "unearth"
   | "partner" | "devoid" | "doctors-companion" | "foretell" | "level-up" | "embalm" | "eternalize"
-  | "cumulative-upkeep" | "rampage";
+  | "cumulative-upkeep" | "rampage" | "soulbond";
 
 /** The `CardKeyword`s read off a permanent's abilities as they are now, a
  * grant and a loss included, rather than its text box: a loss of all
  * abilities is already in that read. */
-const LIVE_CARD_KEYWORDS: ReadonlySet<CardKeyword> = new Set<CardKeyword>(["cumulative-upkeep", "rampage"]);
+const LIVE_CARD_KEYWORDS: ReadonlySet<CardKeyword> = new Set<CardKeyword>(["cumulative-upkeep", "rampage", "soulbond"]);
 
 /** Whether a printed line of `def`'s text is this keyword ability: for the
  * keywords a card authors as their parts, with no field of their own. A dash
@@ -2991,6 +2991,11 @@ const CARD_KEYWORD_READS = {
   // Rampage (rule 702.23a), the same way: "if it doesn't have rampage"
   // (Rapid Fire). Any instance counts, whatever its N.
   rampage: (def, live, state) => hasKeywordAbilityNow(def, live, state, "rampage"),
+  // Soulbond (rule 702.95a), the same way (`soulbond()` stamps both its
+  // triggers): "paired with a creature with soulbond" (Flowering
+  // Lumberknot) — a partner that loses it stays paired but no longer counts
+  // (the ruling).
+  soulbond: (def, live, state) => hasKeywordAbilityNow(def, live, state, "soulbond"),
 } as const satisfies Record<
   CardKeyword,
   (def: CardDefinition, live: GameObject | undefined, state: GameState, registry: CardRegistry) => boolean

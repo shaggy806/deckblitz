@@ -805,7 +805,9 @@ cumulative upkeep" is `not: { hasKeyword: "cumulative-upkeep" }`, then `grant-tr
 `duration: "permanent"`. `hasKeyword: "rampage"` is the same read over triggers stamped `keywordOf: "rampage"`
 (`rampage(n)` does; a hand-written one stamps it, `has-rampage.test.ts` checks the pool), any N — Rapid Fire's "if
 it doesn't have rampage, that creature gains rampage 2" is a `conditional` on `not: { hasKeyword: "rampage" }`, then
-`grant-triggered` of a stamped rampage 2. `keywordVariant: "hexproof" | "protection"` is the keyword in
+`grant-triggered` of a stamped rampage 2. `hasKeyword: "soulbond"` likewise (`soulbond()` stamps both triggers) —
+Flowering Lumberknot's "can't attack or block unless it's paired with a creature with soulbond" is Training Drone's
+static with `not: { kind: "controls", filter: { pairedWithSource: true, hasKeyword: "soulbond" } }`. `keywordVariant: "hexproof" | "protection"` is the keyword in
 any variant, printed or granted — hexproof or a "hexproof from [quality]" (702.11d), any "protection from"
 (702.16a) — where `keyword: "hexproof"` is the plain ability alone. `protectionFromColor: "R"` is protection from that
 color (from all colors is from each, 702.16h; from everything names none), read on the battlefield outside the fold:

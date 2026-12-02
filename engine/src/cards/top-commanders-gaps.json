@@ -5,6 +5,7 @@
     "filter:block-restriction-relative-to-attached-toughness",
     "effect:change-any-targets",
     "static:cant-attack-unless-matching-also-attacks",
+    "condition:paired-with-soulbond-creature",
     "condition:dealt-damage-this-turn-by-spell",
     "effect:return-from-graveyard-per-died-under-last-blocked-controller",
     "target:creature-defending-player-controls-spell",
