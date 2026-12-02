@@ -1677,7 +1677,8 @@ export interface CardFilter {
      *
      * `{ target: N }`: the resolving ability's target in slot N — Runesword's
      * "a creature dealt damage by **the targeted creature**" — bound as a
-     * `replacement-effect` or `timed-static` resolves to that permanent in
+     * `replacement-effect`, `timed-static` or delayed "whenever" trigger
+     * (Touch of Moonglove) resolves to that permanent in
      * its stint then (`{ object, zoneChangeCount }`, rule 400.7); unbound,
      * it matches nothing. */
     readonly source?:

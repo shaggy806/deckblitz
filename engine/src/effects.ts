@@ -17874,6 +17874,9 @@ function readDelayedWhenever(spec: DelayedWhenever, ctx: ResolutionContext): Del
   if (orLosesControl !== undefined && losing?.kind !== "object") return undefined;
   return {
     ...rest,
+    // "Whenever a creature dealt damage by **that creature** dies this turn"
+    // (Touch of Moonglove): the target, in its stint now (rule 400.7).
+    whenever: bindDamagedByTarget(rest.whenever, ctx),
     ...(lasts !== undefined ? { until: typeof lasts === "object" ? ("until-end-of-your-next-turn" as const) : lasts } : {}),
     ...(turnOf !== undefined ? { turnOf } : {}),
     ...(player !== undefined ? { player } : {}),
