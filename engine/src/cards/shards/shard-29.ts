@@ -104,6 +104,7 @@ import _poolCabalExecutioner from "../pool/cabal-executioner.js";
 import _poolCacklingSlasher from "../pool/cackling-slasher.js";
 import _poolCadaverImp from "../pool/cadaver-imp.js";
 import _poolCaldaiaStrongarm from "../pool/caldaia-strongarm.js";
+import _poolCallToTheVoid from "../pool/call-to-the-void.js";
 import _poolCallousOppressor from "../pool/callous-oppressor.js";
 import _poolCanyonCrawler from "../pool/canyon-crawler.js";
 import _poolCaretakersTalent from "../pool/caretakers-talent.js";
@@ -1181,6 +1182,7 @@ const shard: CardShard = {
     _poolCacklingSlasher,
     _poolCadaverImp,
     _poolCaldaiaStrongarm,
+    _poolCallToTheVoid,
     _poolCallousOppressor,
     _poolCanyonCrawler,
     _poolCaretakersTalent,

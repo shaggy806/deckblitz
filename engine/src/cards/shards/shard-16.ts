@@ -230,6 +230,7 @@ import _poolDragonTempest from "../pool/dragon-tempest.js";
 import _poolDragonTurtle from "../pool/dragon-turtle.js";
 import _poolDragonfireBlade from "../pool/dragonfire-blade.js";
 import _poolDragonsEyeSentry from "../pool/dragons-eye-sentry.js";
+import _poolDralnusPet from "../pool/dralnus-pet.js";
 import _poolDreamcatcher from "../pool/dreamcatcher.js";
 import _poolDreamsOfSteelAndOil from "../pool/dreams-of-steel-and-oil.js";
 import _poolDredgingClaw from "../pool/dredging-claw.js";
@@ -365,6 +366,7 @@ import _poolGerrardsHourglassPendant from "../pool/gerrards-hourglass-pendant.js
 import _poolGhaveGuruOfSpores from "../pool/ghave-guru-of-spores.js";
 import _poolGhituSlinger from "../pool/ghitu-slinger.js";
 import _poolGhostTactician from "../pool/ghost-tactician.js";
+import _poolGhostlyFlame from "../pool/ghostly-flame.js";
 import _poolGhostlyPilferer from "../pool/ghostly-pilferer.js";
 import _poolGiantLadybug from "../pool/giant-ladybug.js";
 import _poolGiantManGargantuanGenius from "../pool/giant-man-gargantuan-genius.js";
@@ -1366,6 +1368,7 @@ const shard: CardShard = {
     _poolDragonTurtle,
     _poolDragonfireBlade,
     _poolDragonsEyeSentry,
+    _poolDralnusPet,
     _poolDreamcatcher,
     _poolDreamsOfSteelAndOil,
     _poolDredgingClaw,
@@ -1501,6 +1504,7 @@ const shard: CardShard = {
     _poolGhaveGuruOfSpores,
     _poolGhituSlinger,
     _poolGhostTactician,
+    _poolGhostlyFlame,
     _poolGhostlyPilferer,
     _poolGiantLadybug,
     _poolGiantManGargantuanGenius,

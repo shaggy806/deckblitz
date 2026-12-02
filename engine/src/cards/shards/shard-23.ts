@@ -315,6 +315,7 @@ import _poolFireCovenant from "../pool/fire-covenant.js";
 import _poolFirescreamer from "../pool/firescreamer.js";
 import _poolFirewildBorderpost from "../pool/firewild-borderpost.js";
 import _poolFiskTower from "../pool/fisk-tower.js";
+import _poolFlamingGambit from "../pool/flaming-gambit.js";
 import _poolFlare from "../pool/flare.js";
 import _poolFledglingOsprey from "../pool/fledgling-osprey.js";
 import _poolFleetSwallower from "../pool/fleet-swallower.js";
@@ -622,6 +623,7 @@ import _poolNightMarket from "../pool/night-market.js";
 import _poolNighthowlPursuer from "../pool/nighthowl-pursuer.js";
 import _poolNightshadeAssassin from "../pool/nightshade-assassin.js";
 import _poolNostalgicDreams from "../pool/nostalgic-dreams.js";
+import _poolNovaPentacle from "../pool/nova-pentacle.js";
 import _poolNullstoneGargoyle from "../pool/nullstone-gargoyle.js";
 import _poolNyleasDisciple from "../pool/nyleas-disciple.js";
 import _poolNyssaOfTraken from "../pool/nyssa-of-traken.js";
@@ -1405,6 +1407,7 @@ const shard: CardShard = {
     _poolFirescreamer,
     _poolFirewildBorderpost,
     _poolFiskTower,
+    _poolFlamingGambit,
     _poolFlare,
     _poolFledglingOsprey,
     _poolFleetSwallower,
@@ -1712,6 +1715,7 @@ const shard: CardShard = {
     _poolNighthowlPursuer,
     _poolNightshadeAssassin,
     _poolNostalgicDreams,
+    _poolNovaPentacle,
     _poolNullstoneGargoyle,
     _poolNyleasDisciple,
     _poolNyssaOfTraken,

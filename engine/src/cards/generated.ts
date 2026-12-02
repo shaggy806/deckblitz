@@ -4001,6 +4001,7 @@ import _poolCallToTheFeast from "./pool/call-to-the-feast.js";
 import _poolCallToTheGrave from "./pool/call-to-the-grave.js";
 import _poolCallToTheKindred from "./pool/call-to-the-kindred.js";
 import _poolCallToTheNetherworld from "./pool/call-to-the-netherworld.js";
+import _poolCallToTheVoid from "./pool/call-to-the-void.js";
 import _poolCall from "./pool/call.js";
 import _poolCallapheBelovedOfTheSea from "./pool/callaphe-beloved-of-the-sea.js";
 import _poolCallerOfGales from "./pool/caller-of-gales.js";
@@ -7753,6 +7754,7 @@ import _poolDrakewingKrasis from "./pool/drakewing-krasis.js";
 import _poolDrakusethMawOfFlames from "./pool/drakuseth-maw-of-flames.js";
 import _poolDralnuLichLord from "./pool/dralnu-lich-lord.js";
 import _poolDralnusCrusade from "./pool/dralnus-crusade.js";
+import _poolDralnusPet from "./pool/dralnus-pet.js";
 import _poolDramaticAccusation from "./pool/dramatic-accusation.js";
 import _poolDramaticEntrance from "./pool/dramatic-entrance.js";
 import _poolDramaticFinale from "./pool/dramatic-finale.js";
@@ -9392,6 +9394,7 @@ import _poolFaceYourself from "./pool/face-yourself.js";
 import _poolFacelessButcher from "./pool/faceless-butcher.js";
 import _poolFacelessDevourer from "./pool/faceless-devourer.js";
 import _poolFacelessHaven from "./pool/faceless-haven.js";
+import _poolFacelessOne from "./pool/faceless-one.js";
 import _poolFacesOfThePast from "./pool/faces-of-the-past.js";
 import _poolFacetReader from "./pool/facet-reader.js";
 import _poolFacevaulter from "./pool/facevaulter.js";
@@ -10176,6 +10179,7 @@ import _poolFlamewaveInvoker from "./pool/flamewave-invoker.js";
 import _poolFlamewright from "./pool/flamewright.js";
 import _poolFlamingFistOfficer from "./pool/flaming-fist-officer.js";
 import _poolFlamingFist from "./pool/flaming-fist.js";
+import _poolFlamingGambit from "./pool/flaming-gambit.js";
 import _poolFlamingSword from "./pool/flaming-sword.js";
 import _poolFlamingTyrannosaurus from "./pool/flaming-tyrannosaurus.js";
 import _poolFlankingTroops from "./pool/flanking-troops.js";
@@ -11298,6 +11302,7 @@ import _poolGhosthelmCourier from "./pool/ghosthelm-courier.js";
 import _poolGhostlyCastigator from "./pool/ghostly-castigator.js";
 import _poolGhostlyChangeling from "./pool/ghostly-changeling.js";
 import _poolGhostlyDancers from "./pool/ghostly-dancers.js";
+import _poolGhostlyFlame from "./pool/ghostly-flame.js";
 import _poolGhostlyFlicker from "./pool/ghostly-flicker.js";
 import _poolGhostlyKeybearer from "./pool/ghostly-keybearer.js";
 import _poolGhostlyPilferer from "./pool/ghostly-pilferer.js";
@@ -11853,6 +11858,7 @@ import _poolGoblinReplica from "./pool/goblin-replica.js";
 import _poolGoblinResearcher from "./pool/goblin-researcher.js";
 import _poolGoblinRimerunner from "./pool/goblin-rimerunner.js";
 import _poolGoblinRingleader from "./pool/goblin-ringleader.js";
+import _poolGoblinRockSled from "./pool/goblin-rock-sled.js";
 import _poolGoblinRoughrider from "./pool/goblin-roughrider.js";
 import _poolGoblinRuinblaster from "./pool/goblin-ruinblaster.js";
 import _poolGoblinSappers from "./pool/goblin-sappers.js";
@@ -17858,6 +17864,7 @@ import _poolMercadianAtlas from "./pool/mercadian-atlas.js";
 import _poolMercadianBazaar from "./pool/mercadian-bazaar.js";
 import _poolMercadianLift from "./pool/mercadian-lift.js";
 import _poolMercadiasDownfall from "./pool/mercadias-downfall.js";
+import _poolMercenaries from "./pool/mercenaries.js";
 import _poolMercenaryInformer from "./pool/mercenary-informer.js";
 import _poolMercenaryKnight from "./pool/mercenary-knight.js";
 import _poolMerchantOfManyHats from "./pool/merchant-of-many-hats.js";
@@ -19669,6 +19676,7 @@ import _poolNovaChaser from "./pool/nova-chaser.js";
 import _poolNovaCleric from "./pool/nova-cleric.js";
 import _poolNovaFlame from "./pool/nova-flame.js";
 import _poolNovaHellkite from "./pool/nova-hellkite.js";
+import _poolNovaPentacle from "./pool/nova-pentacle.js";
 import _poolNovablastWurm from "./pool/novablast-wurm.js";
 import _poolNovelNunchaku from "./pool/novel-nunchaku.js";
 import _poolNoviceDissector from "./pool/novice-dissector.js";
@@ -22016,6 +22024,7 @@ import _poolQuarryBeetle from "./pool/quarry-beetle.js";
 import _poolQuarryColossus from "./pool/quarry-colossus.js";
 import _poolQuarryHauler from "./pool/quarry-hauler.js";
 import _poolQuartzwoodCrasher from "./pool/quartzwood-crasher.js";
+import _poolQuarumTrenchGnomes from "./pool/quarum-trench-gnomes.js";
 import _poolQuash from "./pool/quash.js";
 import _poolQuasiduplicate from "./pool/quasiduplicate.js";
 import _poolQueenAllenalOfRuadach from "./pool/queen-allenal-of-ruadach.js";
@@ -25710,6 +25719,7 @@ import _poolSilentSubmersible from "./pool/silent-submersible.js";
 import _poolSilhanaLedgewalker from "./pool/silhana-ledgewalker.js";
 import _poolSilhanaStarfletcher from "./pool/silhana-starfletcher.js";
 import _poolSilhanaWayfinder from "./pool/silhana-wayfinder.js";
+import _poolSilhouette from "./pool/silhouette.js";
 import _poolSilicateSurveyor from "./pool/silicate-surveyor.js";
 import _poolSilkNet from "./pool/silk-net.js";
 import _poolSilkWebWeaver from "./pool/silk-web-weaver.js";
@@ -38510,6 +38520,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCallToTheGrave,
   _poolCallToTheKindred,
   _poolCallToTheNetherworld,
+  _poolCallToTheVoid,
   _poolCall,
   _poolCallapheBelovedOfTheSea,
   _poolCallerOfGales,
@@ -42262,6 +42273,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolDrakusethMawOfFlames,
   _poolDralnuLichLord,
   _poolDralnusCrusade,
+  _poolDralnusPet,
   _poolDramaticAccusation,
   _poolDramaticEntrance,
   _poolDramaticFinale,
@@ -43901,6 +43913,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolFacelessButcher,
   _poolFacelessDevourer,
   _poolFacelessHaven,
+  _poolFacelessOne,
   _poolFacesOfThePast,
   _poolFacetReader,
   _poolFacevaulter,
@@ -44685,6 +44698,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolFlamewright,
   _poolFlamingFistOfficer,
   _poolFlamingFist,
+  _poolFlamingGambit,
   _poolFlamingSword,
   _poolFlamingTyrannosaurus,
   _poolFlankingTroops,
@@ -45807,6 +45821,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGhostlyCastigator,
   _poolGhostlyChangeling,
   _poolGhostlyDancers,
+  _poolGhostlyFlame,
   _poolGhostlyFlicker,
   _poolGhostlyKeybearer,
   _poolGhostlyPilferer,
@@ -46362,6 +46377,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGoblinResearcher,
   _poolGoblinRimerunner,
   _poolGoblinRingleader,
+  _poolGoblinRockSled,
   _poolGoblinRoughrider,
   _poolGoblinRuinblaster,
   _poolGoblinSappers,
@@ -52367,6 +52383,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolMercadianBazaar,
   _poolMercadianLift,
   _poolMercadiasDownfall,
+  _poolMercenaries,
   _poolMercenaryInformer,
   _poolMercenaryKnight,
   _poolMerchantOfManyHats,
@@ -54178,6 +54195,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolNovaCleric,
   _poolNovaFlame,
   _poolNovaHellkite,
+  _poolNovaPentacle,
   _poolNovablastWurm,
   _poolNovelNunchaku,
   _poolNoviceDissector,
@@ -56525,6 +56543,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolQuarryColossus,
   _poolQuarryHauler,
   _poolQuartzwoodCrasher,
+  _poolQuarumTrenchGnomes,
   _poolQuash,
   _poolQuasiduplicate,
   _poolQueenAllenalOfRuadach,
@@ -60219,6 +60238,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSilhanaLedgewalker,
   _poolSilhanaStarfletcher,
   _poolSilhanaWayfinder,
+  _poolSilhouette,
   _poolSilicateSurveyor,
   _poolSilkNet,
   _poolSilkWebWeaver,
@@ -73032,6 +73052,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/call-to-the-grave": _poolCallToTheGrave,
   "pool/call-to-the-kindred": _poolCallToTheKindred,
   "pool/call-to-the-netherworld": _poolCallToTheNetherworld,
+  "pool/call-to-the-void": _poolCallToTheVoid,
   "pool/call": _poolCall,
   "pool/callaphe-beloved-of-the-sea": _poolCallapheBelovedOfTheSea,
   "pool/caller-of-gales": _poolCallerOfGales,
@@ -76784,6 +76805,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/drakuseth-maw-of-flames": _poolDrakusethMawOfFlames,
   "pool/dralnu-lich-lord": _poolDralnuLichLord,
   "pool/dralnus-crusade": _poolDralnusCrusade,
+  "pool/dralnus-pet": _poolDralnusPet,
   "pool/dramatic-accusation": _poolDramaticAccusation,
   "pool/dramatic-entrance": _poolDramaticEntrance,
   "pool/dramatic-finale": _poolDramaticFinale,
@@ -78423,6 +78445,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/faceless-butcher": _poolFacelessButcher,
   "pool/faceless-devourer": _poolFacelessDevourer,
   "pool/faceless-haven": _poolFacelessHaven,
+  "pool/faceless-one": _poolFacelessOne,
   "pool/faces-of-the-past": _poolFacesOfThePast,
   "pool/facet-reader": _poolFacetReader,
   "pool/facevaulter": _poolFacevaulter,
@@ -79207,6 +79230,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/flamewright": _poolFlamewright,
   "pool/flaming-fist-officer": _poolFlamingFistOfficer,
   "pool/flaming-fist": _poolFlamingFist,
+  "pool/flaming-gambit": _poolFlamingGambit,
   "pool/flaming-sword": _poolFlamingSword,
   "pool/flaming-tyrannosaurus": _poolFlamingTyrannosaurus,
   "pool/flanking-troops": _poolFlankingTroops,
@@ -80329,6 +80353,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/ghostly-castigator": _poolGhostlyCastigator,
   "pool/ghostly-changeling": _poolGhostlyChangeling,
   "pool/ghostly-dancers": _poolGhostlyDancers,
+  "pool/ghostly-flame": _poolGhostlyFlame,
   "pool/ghostly-flicker": _poolGhostlyFlicker,
   "pool/ghostly-keybearer": _poolGhostlyKeybearer,
   "pool/ghostly-pilferer": _poolGhostlyPilferer,
@@ -80884,6 +80909,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/goblin-researcher": _poolGoblinResearcher,
   "pool/goblin-rimerunner": _poolGoblinRimerunner,
   "pool/goblin-ringleader": _poolGoblinRingleader,
+  "pool/goblin-rock-sled": _poolGoblinRockSled,
   "pool/goblin-roughrider": _poolGoblinRoughrider,
   "pool/goblin-ruinblaster": _poolGoblinRuinblaster,
   "pool/goblin-sappers": _poolGoblinSappers,
@@ -86889,6 +86915,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/mercadian-bazaar": _poolMercadianBazaar,
   "pool/mercadian-lift": _poolMercadianLift,
   "pool/mercadias-downfall": _poolMercadiasDownfall,
+  "pool/mercenaries": _poolMercenaries,
   "pool/mercenary-informer": _poolMercenaryInformer,
   "pool/mercenary-knight": _poolMercenaryKnight,
   "pool/merchant-of-many-hats": _poolMerchantOfManyHats,
@@ -88700,6 +88727,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/nova-cleric": _poolNovaCleric,
   "pool/nova-flame": _poolNovaFlame,
   "pool/nova-hellkite": _poolNovaHellkite,
+  "pool/nova-pentacle": _poolNovaPentacle,
   "pool/novablast-wurm": _poolNovablastWurm,
   "pool/novel-nunchaku": _poolNovelNunchaku,
   "pool/novice-dissector": _poolNoviceDissector,
@@ -91047,6 +91075,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/quarry-colossus": _poolQuarryColossus,
   "pool/quarry-hauler": _poolQuarryHauler,
   "pool/quartzwood-crasher": _poolQuartzwoodCrasher,
+  "pool/quarum-trench-gnomes": _poolQuarumTrenchGnomes,
   "pool/quash": _poolQuash,
   "pool/quasiduplicate": _poolQuasiduplicate,
   "pool/queen-allenal-of-ruadach": _poolQueenAllenalOfRuadach,
@@ -94741,6 +94770,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/silhana-ledgewalker": _poolSilhanaLedgewalker,
   "pool/silhana-starfletcher": _poolSilhanaStarfletcher,
   "pool/silhana-wayfinder": _poolSilhanaWayfinder,
+  "pool/silhouette": _poolSilhouette,
   "pool/silicate-surveyor": _poolSilicateSurveyor,
   "pool/silk-net": _poolSilkNet,
   "pool/silk-web-weaver": _poolSilkWebWeaver,

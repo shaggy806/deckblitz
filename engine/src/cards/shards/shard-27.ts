@@ -525,6 +525,7 @@ import _poolMeklethBerserker from "../pool/mekleth-berserker.js";
 import _poolMelee from "../pool/melee.js";
 import _poolMemoryErosion from "../pool/memory-erosion.js";
 import _poolMephiticDraught from "../pool/mephitic-draught.js";
+import _poolMercenaries from "../pool/mercenaries.js";
 import _poolMercurialChemister from "../pool/mercurial-chemister.js";
 import _poolMerfolkSpy from "../pool/merfolk-spy.js";
 import _poolMerrowLevitator from "../pool/merrow-levitator.js";
@@ -758,6 +759,7 @@ import _poolShunt from "../pool/shunt.js";
 import _poolSigardianSavior from "../pool/sigardian-savior.js";
 import _poolSignalPest from "../pool/signal-pest.js";
 import _poolSilentBladeOni from "../pool/silent-blade-oni.js";
+import _poolSilhouette from "../pool/silhouette.js";
 import _poolSilverShroudCostume from "../pool/silver-shroud-costume.js";
 import _poolSilverbackElder from "../pool/silverback-elder.js";
 import _poolSilverchaseFox from "../pool/silverchase-fox.js";
@@ -1577,6 +1579,7 @@ const shard: CardShard = {
     _poolMelee,
     _poolMemoryErosion,
     _poolMephiticDraught,
+    _poolMercenaries,
     _poolMercurialChemister,
     _poolMerfolkSpy,
     _poolMerrowLevitator,
@@ -1810,6 +1813,7 @@ const shard: CardShard = {
     _poolSigardianSavior,
     _poolSignalPest,
     _poolSilentBladeOni,
+    _poolSilhouette,
     _poolSilverShroudCostume,
     _poolSilverbackElder,
     _poolSilverchaseFox,

@@ -275,6 +275,7 @@ import _poolExposeEvil from "../pool/expose-evil.js";
 import _poolExquisiteHuntmaster from "../pool/exquisite-huntmaster.js";
 import _poolExtinguish from "../pool/extinguish.js";
 import _poolEyeblightMassacre from "../pool/eyeblight-massacre.js";
+import _poolFacelessOne from "../pool/faceless-one.js";
 import _poolFadeFromHistory from "../pool/fade-from-history.js";
 import _poolFaerieNoble from "../pool/faerie-noble.js";
 import _poolFallOfTheGavel from "../pool/fall-of-the-gavel.js";
@@ -1314,6 +1315,7 @@ const shard: CardShard = {
     _poolExquisiteHuntmaster,
     _poolExtinguish,
     _poolEyeblightMassacre,
+    _poolFacelessOne,
     _poolFadeFromHistory,
     _poolFaerieNoble,
     _poolFallOfTheGavel,
