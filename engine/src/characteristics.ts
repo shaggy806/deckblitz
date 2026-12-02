@@ -7954,10 +7954,11 @@ export function damageLeavesOneLoyalty(state: GameState, registry: CardRegistry,
 }
 
 /**
- * Whether a `cantBeRegenerated` static on the battlefield or an emblem (a
- * timed static — Runesword's "the creature dealt damage can't be regenerated
- * this turn") reaches the permanent `id` now (rule 701.19c). Read live, as a
- * regeneration would apply.
+ * Whether a `cantBeRegenerated` static on the battlefield — printed or
+ * granted (Bone Shaman's) — or an emblem (a timed static — Runesword's "the
+ * creature dealt damage can't be regenerated this turn") reaches the
+ * permanent `id` now (rule 701.19c). Read live, as a regeneration would
+ * apply.
  */
 export function cantBeRegeneratedByStatic(state: GameState, registry: CardRegistry, id: ObjectId): boolean {
   return loyaltyStaticReaches(state, registry, id, (ability) => ability.cantBeRegenerated === true);
@@ -7980,6 +7981,12 @@ function loyaltyStaticReaches(
     if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
     if (abilitiesLostAt(state, registry, source) !== null) continue;
     for (const ability of registry.get(rulesTextName(source)).static) {
+      if (reaches(source, ability)) return true;
+    }
+    // One a `grant-static` gave it (Bone Shaman's "{B}: Until end of turn,
+    // this creature gains 'Creatures dealt damage by this creature this turn
+    // can't be regenerated this turn.'"), or a battlefield static grants it.
+    for (const ability of grantedStatics(state, registry, source, has)) {
       if (reaches(source, ability)) return true;
     }
   }

@@ -3,6 +3,7 @@
  "source": "Per-commander triage of every unimplemented top-commanders.txt entry (AI agents reading Oracle text + rulings against the engine), normalized onto one feature vocabulary. See neededCards-features.md, 'The commander gap'.",
  "built": [
     "cost:repeatable-additional-costs-adding-targets",
+    "static:cant-be-regenerated-damaged-by-source",
     "filter:block-restriction-relative-to-attached-toughness",
     "effect:change-any-targets",
     "static:cant-attack-unless-matching-also-attacks",
