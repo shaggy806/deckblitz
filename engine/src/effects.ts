@@ -17051,6 +17051,56 @@ export interface EffectApi {
   offerZoneChoice(decision: Extract<AwaitingDecision, { kind: "choose-from-zone" }>): void;
 }
 
+/** Which cards a resolution has done something to "this way", as an effect
+ * reads them: the kinds `theCardThisWay` can name, each with the words its
+ * specs say it in. */
+const CARDS_THIS_WAY = {
+  exiled: /(?<!source-)exiled-this-way|"thisWay":"exiled"/,
+  drawn: /drawn-this-way|"thisWay":"drawn"/,
+  discarded: /discarded-this-way|"thisWay":"discarded"/,
+} as const satisfies Record<string, RegExp>;
+
+/**
+ * "That card", when it's the one card the resolution under way has exiled,
+ * drawn or discarded and `specs` act on those cards: Tainted Pact's "you may
+ * put **that card** into your hand", one card exiled each pass of its
+ * `repeat`. Undefined when the specs read none of those sets, more than one,
+ * or the set isn't one card — a question about several cards has none to
+ * name. For an offer to name the card a prompt can't (`aboutCard`).
+ */
+export function theCardThisWay(
+  specs: readonly (EffectSpec | undefined)[],
+  ctx: ResolutionContext,
+): ObjectId | undefined {
+  const words = specs.map((spec) => (spec === undefined ? "" : JSON.stringify(spec))).join();
+  const read = (Object.keys(CARDS_THIS_WAY) as (keyof typeof CARDS_THIS_WAY)[]).filter((what) =>
+    CARDS_THIS_WAY[what].test(words),
+  );
+  if (read.length !== 1) return undefined;
+  const cards =
+    read[0] === "exiled"
+      ? ctx.cardsExiledThisWay(true)
+      : read[0] === "drawn"
+        ? ctx.cardsDrawnThisWay()
+        : ctx.cardsDiscardedThisWay();
+  return cards.length === 1 ? cards[0] : undefined;
+}
+
+/** A `may`'s card to name, when its prompt speaks of one card ("that card",
+ * "the exiled card") and its effect acts on the card exiled, drawn or
+ * discarded this way (`theCardThisWay`): Tainted Pact, Primal Surge, Spark of
+ * Creativity. Not "Discard a card?", whose card is yet to be chosen, even
+ * when an earlier step discarded one. */
+function cardActedOnThisWay(
+  spec: Extract<EffectSpec, { kind: "may" }>,
+  prompt: string,
+  ctx: ResolutionContext,
+): ObjectId | undefined {
+  return /\b(?:that|the (?:exiled|drawn|discarded)) card\b/i.test(prompt)
+    ? theCardThisWay([spec.effect, spec.then, spec.else], ctx)
+    : undefined;
+}
+
 export interface ResolutionContext extends EffectApi {
   /** The modes a modal triggered ability announced as it went on the stack
    * (`GameObject.chosenModes` on the ability) — see the `modal` effect's
@@ -27143,7 +27193,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
             // Tested on the words as asked: "Discover 4?" no longer says "that creature".
             /\bthat (?!player\b)[A-Za-z]+\b/.test(prompt) && JSON.stringify(spec.effect).includes('"trigger-object"')
             ? ctx.triggerObject
-            : undefined,
+            : // "Put that card into your hand?" (Tainted Pact): the one card
+              // this resolution exiled, drew or discarded, when that's what
+              // the effect acts on (the prompt review).
+              cardActedOnThisWay(spec, prompt, ctx),
       );
       return;
     }

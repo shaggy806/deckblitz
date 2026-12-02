@@ -28,6 +28,16 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## A question names the card it exiled (2026-12-01)
+
+### Tainted Pact: each question names the card it exiled
+- **Do:** Cast Tainted Pact. Say no to the first question.
+- **Expect:** The first question reads "Put Shock into your hand?", the second "Put Grizzly Bears into your hand?".
+
+### Primal Surge: the question names the permanent card it exiled
+- **Do:** Cast Primal Surge.
+- **Expect:** The question reads "Put Hill Giant onto the battlefield?".
+
 ## A creature's own "instead" beside an exile (2026-11-30)
 
 ### Gravebane Zombie: beside Rest in Peace, you pick which applies first

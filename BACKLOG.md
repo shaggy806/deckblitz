@@ -247,7 +247,6 @@ One line each; the detail is in **`docs/client-gaps.md`**, under the same bold t
 animation follow-ups in `docs/plans/legibility-of-play.md`, "Follow-ups". When an item lands,
 delete its detail there and move this line to `COMPLETED.md`.
 
-- **Tainted Pact's "Put that card into your hand?" never names the card** (2026-11-30, the last of the prompt reviews' findings): naming it wants a reader of the cards exiled this way on `ResolutionContext` (`docs/client-gaps.md`, "What the prompt reviews found, still open").
 - **A permanent's own menu and the payment preview on touch** (2026-11-30): the right-click menu (resolution priority, protect from auto-pay) and the hover preview of what a cast would tap are mouse only.
 - **What one player alone knows of a hand or library isn't kept** (2026-11-25): a private look at a hand (Gitaxian Probe, Peek) is forgotten once the look ends, and a known card drawn from a known place in a library goes back to being hidden; only what every player knows is tracked (`knownToAll`).
 

@@ -58,6 +58,23 @@ describe("Tainted Pact", () => {
     expect(zone(game, third)).toBe("library");
   });
 
+  it("names the card each pass exiled as it asks (the offer's aboutCard)", () => {
+    const { game, a } = table();
+    lands(game, "Swamp", 2);
+    const second = toLibrary(game, "Grizzly Bears");
+    const first = toLibrary(game, "Shock");
+    const about: (ObjectId | undefined)[] = [];
+    a.chooseModesFn = () => {
+      const awaiting = game.state.awaiting;
+      about.push(awaiting?.kind === "choose-modes" ? awaiting.aboutCard : undefined);
+      expect(game.legalActions(A)).toMatchObject([{ kind: "choose-modes", aboutCard: about.at(-1) }]);
+      return about.length === 2 ? [0] : [];
+    };
+    cast(game, toHand(game, "Tainted Pact"));
+    expect(about).toEqual([first, second]);
+    expect(zone(game, second)).toBe("hand");
+  });
+
   it("offers nothing and stops on a card with the name of one exiled before", () => {
     const { game, a } = table();
     lands(game, "Swamp", 2);

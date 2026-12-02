@@ -194,12 +194,8 @@ takes them, but the deck builder and the import set none, so a deck with a stick
 mass analyze prompts given by the game to see if they make sense from a user perspective", then
 "keep checking other games" and "fix the remaining prompt issues too"). `npm run prompts` over every
 kept game from 2026-11-22 to 11-30 (393 games, 1,350 different screens) found 19 kinds of prompt
-that mislead or leave out what a player needs; the same day's fixes (`COMPLETED.md`) left one:
-
-1. **Tainted Pact's "Put that card into your hand?"** never names the card exiled this way. The
-   card is shown as it's exiled and the asking card's words are under the question, but naming it
-   wants the resolution to hand the question the card it exiled (`aboutCard`): there's no reader of
-   "the cards exiled this way" on `ResolutionContext` to do it with.
+that mislead or leave out what a player needs. None is open: the same day's fixes and Tainted
+Pact's named card (2026-12-01) are in `COMPLETED.md`.
 
 *Looked into and not findings*: a "may" sacrifice or discard with no decline button (Braids,
 Springbloom Druid, Formidable Speaker; each was asked as a Yes/No first); Tana and Queen Marchesa
