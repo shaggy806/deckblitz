@@ -22,6 +22,7 @@ export default defineCard({
   text: `Flying\n${RAMPAGE}\n${UPKEEP}`,
   triggered: [
     {
+      keywordOf: "rampage",
       trigger: { on: "becomes-blocked", who: "self" },
       targets: [],
       effect: {

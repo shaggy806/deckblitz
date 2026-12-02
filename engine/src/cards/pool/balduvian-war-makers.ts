@@ -18,6 +18,7 @@ export default defineCard({
   text: "Haste\nRampage 1 (Whenever this creature becomes blocked, it gets +1/+1 until end of turn for each creature blocking it beyond the first.)",
   triggered: [
     {
+      keywordOf: "rampage",
       trigger: { on: "becomes-blocked", who: "self" },
       targets: [],
       effect: {

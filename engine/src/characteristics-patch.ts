@@ -25,8 +25,10 @@ import type { PtModifier } from "./state.js";
  * Samurai General: `grantPtPerCount.ofAffected: "bushido"`), and a filter
  * can ask whether a permanent has it now, granted or printed ("target white
  * enchantment you control that doesn't have cumulative upkeep" — Balduvian
- * Shaman: `CardFilter.hasKeyword: "cumulative-upkeep"`). */
-export type KeywordAbilityName = "vanishing" | "soulbond" | "modular" | "mentor" | "bushido" | "backup" | "cumulative-upkeep";
+ * Shaman: `CardFilter.hasKeyword: "cumulative-upkeep"`; "if it doesn't have
+ * rampage" — Rapid Fire's `hasKeyword: "rampage"`). */
+export type KeywordAbilityName =
+  | "vanishing" | "soulbond" | "modular" | "mentor" | "bushido" | "backup" | "cumulative-upkeep" | "rampage";
 
 /** Layer 4: card types, subtypes and supertypes (rules 205, 613.1d). */
 export interface TypePatch {

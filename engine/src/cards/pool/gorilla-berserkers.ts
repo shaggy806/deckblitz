@@ -14,6 +14,7 @@ export default defineCard({
   text: "Trample; rampage 2 (Whenever this creature becomes blocked, it gets +2/+2 until end of turn for each creature blocking it beyond the first.)\nThis creature can't be blocked except by three or more creatures.",
   triggered: [
     {
+      keywordOf: "rampage",
       trigger: { on: "becomes-blocked", who: "self" },
       targets: [],
       effect: {

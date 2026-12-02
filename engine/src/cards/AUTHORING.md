@@ -798,7 +798,10 @@ Vizier of the Anointed's "a creature card with eternalize or embalm" is `anyOf` 
 which `cumulativeUpkeep()` does; a hand-written one stamps it too, `has-cumulative-upkeep.test.ts` checks the pool), a
 granted one included and a lost one not — Balduvian Shaman's "target white enchantment you control that doesn't have
 cumulative upkeep" is `not: { hasKeyword: "cumulative-upkeep" }`, then `grant-triggered` `cumulativeUpkeep("{1}")`
-`duration: "permanent"`. `keywordVariant: "hexproof" | "protection"` is the keyword in
+`duration: "permanent"`. `hasKeyword: "rampage"` is the same read over triggers stamped `keywordOf: "rampage"`
+(`rampage(n)` does; a hand-written one stamps it, `has-rampage.test.ts` checks the pool), any N — Rapid Fire's "if
+it doesn't have rampage, that creature gains rampage 2" is a `conditional` on `not: { hasKeyword: "rampage" }`, then
+`grant-triggered` of a stamped rampage 2. `keywordVariant: "hexproof" | "protection"` is the keyword in
 any variant, printed or granted — hexproof or a "hexproof from [quality]" (702.11d), any "protection from"
 (702.16a) — where `keyword: "hexproof"` is the plain ability alone. `protectionFromColor: "R"` is protection from that
 color (from all colors is from each, 702.16h; from everything names none), read on the battlefield outside the fold:

@@ -34,6 +34,7 @@ export default defineCard({
   ],
   triggered: [
     {
+      keywordOf: "rampage",
       trigger: { on: "becomes-blocked", who: "self" },
       targets: [],
       effect: {

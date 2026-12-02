@@ -665,11 +665,13 @@ export const sunburst = (noun: "creature" | "artifact"): StaticAbility => ({
  * Rampage N (rule 702.23a): "Whenever this creature becomes blocked, it gets
  * +N/+N until end of turn for each creature blocking it beyond the first" —
  * counted once, as the trigger resolves (702.23b). Each instance triggers on
- * its own (702.23c). Put "Rampage N" in `text` as well.
+ * its own (702.23c). Put "Rampage N" in `text` as well. Stamped `keywordOf:
+ * "rampage"`, so "if it doesn't have rampage" can ask (Rapid Fire).
  */
 export const rampage = (n: number): TriggeredAbility => {
   const bonus = { product: [n, { difference: [{ blockersOf: "source" }, 1] }] } as const;
   return {
+    keywordOf: "rampage",
     trigger: { on: "becomes-blocked", who: "self" },
     targets: [],
     effect: { kind: "modify-pt", target: "source", power: bonus, toughness: bonus, duration: "end-of-turn" },

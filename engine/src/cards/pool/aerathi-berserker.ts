@@ -13,6 +13,7 @@ export default defineCard({
   text: "Rampage 3 (Whenever this creature becomes blocked, it gets +3/+3 until end of turn for each creature blocking it beyond the first.)",
   triggered: [
     {
+      keywordOf: "rampage",
       trigger: { on: "becomes-blocked", who: "self" },
       targets: [],
       effect: {

@@ -28,6 +28,7 @@ const MODES: readonly ModeOption[] = [
       target: "source",
       duration: "until-your-next-upkeep",
       ability: {
+        keywordOf: "rampage",
         trigger: { on: "becomes-blocked", who: "self" },
         targets: [],
         effect: { kind: "modify-pt", target: "source", power: beyondTheFirst, toughness: beyondTheFirst, duration: "end-of-turn" },
