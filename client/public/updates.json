@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-01",
+    "notes": [
+      "Paying for a spell now spends mana that only some spells can use first, keeping your lands open: Séance Board pays for a Spirit and Ancient Ziggurat for a creature before your Islands and Forests do, for the bots and for automatic payment alike."
+    ]
+  },
+  {
     "date": "2026-11-30",
     "notes": [
       "Questions say where they come from: a creature's upkeep tax says \"(from The Tabernacle at Pendrell Vale)\", Pantlaza asks \"Discover 4?\" and Tymna \"Pay 2 life to draw 2 cards?\", and a choice of an opponent or a step shows the card's own words.",

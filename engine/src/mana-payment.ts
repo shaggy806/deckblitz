@@ -970,6 +970,49 @@ export function planManaPayment(
   avoid?: ObjectId,
   exclude?: ObjectId,
 ): ManaPlanStep[] | null {
+  // Mana only some spells may spend is the mana to spend on one of them, a
+  // land's being good for anything: casting Wan Shi Tong (a Spirit) on eleven
+  // lands, the payment took five Islands and left Séance Board's nine
+  // Spirit-or-instant mana untapped (kept game G9TFZ, 2026-11-25: the Board
+  // reached 26 soul counters and was tapped four times in 111 turns). Tried
+  // first where this payment may use such a source; where it finds nothing,
+  // the payment is planned as it was without it, so the preference never
+  // fails a payment that would have worked.
+  if (!restrictedFirst && view.sources.some((s) => isRestrictedSource(view, s))) {
+    restrictedFirst = true;
+    try {
+      const first = planManaPaymentPlain(view, rawCost, avoid, exclude);
+      if (first !== null) return first;
+    } finally {
+      restrictedFirst = false;
+    }
+  }
+  return planManaPaymentPlain(view, rawCost, avoid, exclude);
+}
+
+/** Whether {@link planManaPayment} is on its restricted-first try: read by
+ * `planManaPaymentOrdered`'s source orders. Set only around that one
+ * synchronous call, so a nested plan (snow's) reads the same try. */
+let restrictedFirst = false;
+
+/** Whether every option of `source` this payment may use makes mana with a
+ * spend restriction (rule 106.6): mana only some spells and abilities can
+ * spend. A source with an unrestricted option (Plaza of Heroes' {C}) isn't. */
+function isRestrictedSource(view: ManaPlanningView, source: ManaSource): boolean {
+  let usable = false;
+  for (const o of source.options) {
+    if (o.tag?.restriction === undefined) return false;
+    if (view.canPay({ type: "C", ...o.tag })) usable = true;
+  }
+  return usable;
+}
+
+function planManaPaymentPlain(
+  view: ManaPlanningView,
+  rawCost: ManaCost,
+  avoid?: ObjectId,
+  exclude?: ObjectId,
+): ManaPlanStep[] | null {
   const plan = planManaPaymentAs(view, rawCost, avoid, exclude);
   if (plan !== null) return plan;
   // A plan takes the narrowest option that covers a pip and doesn't come back:
@@ -1526,6 +1569,13 @@ function planManaPaymentOrdered(
   const groups = new Map<ManaSource, number>();
   for (const s of ordered) groups.set(s, groupOf(s));
   const sources = [...ordered].sort((a, b) => (groups.get(a) ?? 0) - (groups.get(b) ?? 0));
+  /** 0 for a source whose every option left here makes restricted mana, on
+   * {@link planManaPayment}'s restricted-first try (`usableOptions` has
+   * already dropped the options this payment can't spend); 1 otherwise.
+   * Read after a source's group and toll, so a Treasure stays a last resort
+   * and a land's free mana still goes before life. */
+  const restrictedRank = (s: ManaSource): number =>
+    restrictedFirst && s.options.every((o) => o.tag?.restriction !== undefined) ? 0 : 1;
   const pipSources = matchingPips ? matchPips(need, sources) : null;
   if (matchingPips) {
     // No more passes than can help, where a cost truly can't be paid.
@@ -1843,7 +1893,10 @@ function planManaPaymentOrdered(
     const makers = sources.filter((s) => !isTapped(s.id) && canMake(s));
     const order = makers.sort(
       (a, b) =>
-        groupAt(a, toll(a)) - groupAt(b, toll(b)) || Number(!freely(a)) - Number(!freely(b)) || toll(a) - toll(b),
+        groupAt(a, toll(a)) - groupAt(b, toll(b)) ||
+        Number(!freely(a)) - Number(!freely(b)) ||
+        toll(a) - toll(b) ||
+        restrictedRank(a) - restrictedRank(b),
     );
     for (const next of order) {
       const t = openFunded(next, m);
@@ -2069,6 +2122,7 @@ function planManaPaymentOrdered(
     readonly avoided: number;
     readonly toll: number;
     readonly creature: number;
+    readonly restricted: number;
     readonly otherUse: number;
     readonly colours: number;
   }
@@ -2085,6 +2139,7 @@ function planManaPaymentOrdered(
         avoided: src.id === avoid ? 1 : 0,
         toll,
         creature: src.isCreature === true ? 1 : 0,
+        restricted: restrictedRank(src),
         otherUse: src.otherUse === true ? 1 : 0,
         colours: colourCount(src),
       };
@@ -2114,6 +2169,7 @@ function planManaPaymentOrdered(
               a.avoided - b.avoided ||
               a.toll - b.toll ||
               a.creature - b.creature ||
+              a.restricted - b.restricted ||
               a.keep - b.keep ||
               a.otherUse - b.otherUse ||
               a.colours - b.colours ||
