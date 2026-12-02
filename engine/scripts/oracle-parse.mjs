@@ -1232,6 +1232,9 @@ const TARGET_PHRASES = [
   // A player by what they did this turn (`player-with-turn-stat`): Rix Maadi Guildmage.
   ["target player who lost life this turn", { kind: "player-with-turn-stat", turnStat: "life-lost" }],
   ["target opponent who lost life this turn", { kind: "player-with-turn-stat", turnStat: "life-lost", opponent: true }],
+  // Fire and Brimstone: a player who declared an attacker this turn.
+  ["target player who attacked this turn", { kind: "player-with-turn-stat", turnStat: "attacked" }],
+  ["target opponent who attacked this turn", { kind: "player-with-turn-stat", turnStat: "attacked", opponent: true }],
   ["target player", "player"],
   ["target opponent", "opponent"],
   // One slot over players and permanents, each part with its own filter

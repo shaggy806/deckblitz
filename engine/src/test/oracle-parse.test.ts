@@ -27688,6 +27688,15 @@ describe("B334's scaffolder lines (2026-11-30)", () => {
       },
     });
   });
+  it("reads Fire and Brimstone's target: a player who attacked this turn", () => {
+    const face = parseFace({
+      name: "Fire and Brimstone",
+      type_line: "Instant",
+      oracle_text: "Fire and Brimstone deals 4 damage to target player who attacked this turn and 4 damage to you.",
+    } as never) as unknown as { targets: unknown[] };
+    expect(face.targets).toEqual([{ kind: "player-with-turn-stat", turnStat: "attacked" }]);
+  });
+
   it("reads Rumbling Aftershocks: a kicked spell's trigger, and damage equal to its kick count", () => {
     const face = parseFace({
       name: "Rumbling Aftershocks",
