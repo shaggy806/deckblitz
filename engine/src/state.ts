@@ -2348,6 +2348,12 @@ export interface PtModifier {
    * the earliest — so every modifier that grants something carries one.
    */
   timestamp?: number;
+  /** What an ability or power/toughness sticker on the object does (rules
+   * 123.7, 123.8): this modifier is that sticker's, there while it is — it
+   * goes with the object into another public zone, re-stamped with the
+   * sticker (123.5, 613.7k), and is dropped with it to a hand or library.
+   * `sheet` and `index` say which of the object's `stickers` it is. */
+  sticker?: { readonly kind: "ability" | "pt"; readonly sheet: string; readonly index: number };
 }
 
 /**
