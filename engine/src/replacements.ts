@@ -1519,6 +1519,14 @@ export interface DamageMultiplierReplacement {
    * would be dealt to a creature by another creature if they share a color",
    * with `source` and `toFilter` both `{ type: "creature" }`. Never a player. */
   readonly sharesColorWithRecipient?: true;
+  /** Only damage a resolving spell or ability that targets the recipient
+   * causes a source to deal it — Silhouette's "if a spell or ability that
+   * targets that creature would cause a source to deal damage to that
+   * creature" (with a `replacement-effect`'s `object`): the spell or ability
+   * resolving as the damage is dealt (`GameState.resolvingTargets`), whatever
+   * the source is (a fight's other creature too). Never combat damage, which
+   * no spell or ability causes. */
+  readonly byTargetingRecipient?: true;
   /**
    * "You **may** prevent …" (Battletide Alchemist's "if a source would deal
    * damage to a player, you may prevent X of that damage"): this permanent's

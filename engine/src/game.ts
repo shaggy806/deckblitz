@@ -36622,6 +36622,11 @@ export class Game {
     }
     if (top !== undefined && top.kind !== "ability") this.state.resolvingSpell = top.id;
     else delete this.state.resolvingSpell;
+    // What it targets, for "a spell or ability that targets that creature
+    // would cause … damage" (Silhouette).
+    const aimedAt = (top?.targets ?? []).filter((t): t is TargetRef => t !== undefined);
+    if (aimedAt.length > 0) this.state.resolvingTargets = aimedAt.map((t) => ({ ...t }));
+    else delete this.state.resolvingTargets;
     if (top !== undefined) this.state.resolvingController = top.controller;
     if (top?.kind === "ability" && (top.abilityKind === "triggered" || top.abilityKind === "chapter")) {
       this.state.resolvingTriggered = true;
@@ -36711,6 +36716,7 @@ export class Game {
       delete this.state.repeatPass;
       delete this.state.resolvingSource;
       delete this.state.resolvingSpell;
+      delete this.state.resolvingTargets;
       delete this.state.resolvingController;
       delete this.state.resolvingTriggered;
       // A `restart-game` effect's restart (rule 727), once what's left of
@@ -72963,6 +72969,14 @@ controlledBy,
     if (r.fromOther === true && source === by.id) return false;
     if (r.fromAttached === true && (by.attachedTo === null || source !== by.attachedTo)) return false;
     if (r.toOther === true && target.kind === "object" && target.object === by.id) return false;
+    // Silhouette: only what a resolving spell or ability that targets the
+    // recipient causes to be dealt to it.
+    if (
+      r.byTargetingRecipient === true &&
+      (combat || !(this.state.resolvingTargets ?? []).some((t) => sameTargetRef(t, target)))
+    ) {
+      return false;
+    }
     switch (r.to) {
       case undefined:
         break;

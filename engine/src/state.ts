@@ -8079,6 +8079,12 @@ export interface GameState {
    * Absent while an ability resolves, and between resolutions. */
   resolvingSpell?: ObjectId;
   /** While a spell or ability resolves (across the decisions it waits on, like
+   * `resolutionSince`): what it targets, as its targets were as it began to
+   * resolve — Silhouette's "a spell or ability that targets that creature
+   * would cause a source to deal damage" (`byTargetingRecipient`). Absent
+   * when it has none, and between resolutions. */
+  resolvingTargets?: readonly TargetRef[];
+  /** While a spell or ability resolves (across the decisions it waits on, like
    * `resolutionSince`): who controls it — not whoever part of it is being done
    * by, a "that player may search" running in that player's name. */
   resolvingController?: PlayerId;

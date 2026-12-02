@@ -45,6 +45,7 @@ interface DamageRule {
   readonly ifAtLeast?: number;
   readonly toFilter?: CardFilter;
   readonly sharesColorWithRecipient?: true;
+  readonly byTargetingRecipient?: true;
   readonly may?: true;
 }
 
@@ -64,6 +65,7 @@ function preventsAll(rule: DamageRule | undefined): rule is DamageRule {
     rule.ifAtMost === undefined &&
     rule.ifAtLeast === undefined &&
     rule.sharesColorWithRecipient !== true &&
+    rule.byTargetingRecipient !== true &&
     rule.may !== true
   );
 }

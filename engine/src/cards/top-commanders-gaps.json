@@ -12,6 +12,7 @@
     "trigger:state-trigger-hand-change",
     "cost:kicker-discard-filtered",
     "replacement:mana-production-only-of-type",
+    "replacement:prevent-damage-from-targeting-sources",
     "static:colorless-damage-sources",
     "effect:doesnt-untap-while-counter-grant",
     "static:pt-from-sacrificed-total",
