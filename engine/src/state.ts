@@ -6243,8 +6243,16 @@ export interface DelayedTrigger {
   readonly remembered?: { readonly [name: string]: readonly SetMember[] };
   /** "… unless they pay {2} before that step" (Sabertooth Cobra, Glass Asp):
    * `player` may pay `cost` any time they have priority while this waits, a
-   * special action that removes it (rule 116.2c, `pay-delayed-deadline`). */
-  readonly unlessPaid?: { readonly player: PlayerId; readonly cost: string };
+   * special action that removes it (rule 116.2c, `pay-delayed-deadline`).
+   * With `controllerOf`, the payer is read live instead: whoever controls
+   * that permanent, in that stint, when the payment would be made — "unless
+   * … that planeswalker's controller pays {U}" (Quenchable Fire); nobody,
+   * once it has left the battlefield (`player` is who did as it was set up). */
+  readonly unlessPaid?: {
+    readonly player: PlayerId;
+    readonly cost: string;
+    readonly controllerOf?: { readonly object: ObjectId; readonly stint: number };
+  };
   readonly effect: EffectSpec;
   readonly text: string;
 }

@@ -11,7 +11,7 @@
 import type { CharacteristicsPatch, CopyExceptions, ResolvedPatch } from "./characteristics-patch.js";
 import type { CastNowTerms, EffectPlay, EffectPlaySpec, PlayGrant } from "./play-permission.js";
 import type { AmountChange, ReplacementSpec } from "./replacements.js";
-import type { ActiveReplacement, EnterCounters } from "./state.js";
+import type { ActiveReplacement, DelayedTrigger, EnterCounters } from "./state.js";
 import type { ActivatedAbility, TriggeredAbility, TriggerSpec } from "./abilities.js";
 import type {
   CardType,
@@ -15116,7 +15116,7 @@ export interface EffectApi {
       readonly remembered?: { readonly [name: string]: readonly SetMember[] };
       readonly if?: StaticCondition;
       /** See `DelayedTrigger.unlessPaid`. */
-      readonly unlessPaid?: { readonly player: PlayerId; readonly cost: string };
+      readonly unlessPaid?: DelayedTrigger["unlessPaid"];
     },
   ): void;
   /** See the `"enters-with-counters"` {@link EffectSpec}. */
@@ -24345,9 +24345,23 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       if (at === undefined) return;
       // "Unless they pay {2} before that step": who may, fixed now (116.2c).
       const payer = spec.unlessPaid === undefined ? undefined : resolvePlayerRef(spec.unlessPaid.by, ctx);
+      // "That planeswalker's controller pays": whoever controls it when the
+      // payment is made, read then (Quenchable Fire) — so the permanent, in
+      // its stint now. A player in the slot is the payer as they are.
+      const by = spec.unlessPaid?.by;
+      const payersPermanent =
+        typeof by === "object" && "controllerOf" in by ? objectRefRead(by.controllerOf, ctx) : undefined;
       const paid =
         spec.unlessPaid !== undefined && payer !== undefined
-          ? { unlessPaid: { player: payer, cost: spec.unlessPaid.cost } }
+          ? {
+              unlessPaid: {
+                player: payer,
+                cost: spec.unlessPaid.cost,
+                ...(payersPermanent?.kind === "object"
+                  ? { controllerOf: { object: payersPermanent.object, stint: ctx.zoneChangeCountOf(payersPermanent.object) ?? 0 } }
+                  : {}),
+              },
+            }
           : undefined;
       const aboutBlocks = bindSetUpPlayers(bindBlockPartners(spec.effect, ctx), ctx);
       if (aboutBlocks !== spec.effect) {

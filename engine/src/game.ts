@@ -5546,7 +5546,7 @@ export class Game {
     // Paying to stop a delayed ability from triggering (rule 116.2c): any
     // time its payer has priority, while it waits.
     for (const delayed of this.state.delayedTriggers) {
-      if (delayed.unlessPaid?.player !== player) continue;
+      if (delayed.unlessPaid === undefined || this.delayedDeadlinePayer(delayed) !== player) continue;
       if (this.whyCannotPayDelayedDeadline(player, delayed.id) !== null) continue;
       out.push({
         kind: "pay-delayed-deadline",
@@ -66730,12 +66730,25 @@ controlledBy,
     this.afterPlayerAction(player);
   }
 
+  /** Who may pay to stop `delayed` triggering now (`DelayedTrigger
+   * .unlessPaid`): its fixed payer, or — "that planeswalker's controller
+   * pays" — whoever controls that permanent in that stint right now, and
+   * nobody once it has left the battlefield. */
+  private delayedDeadlinePayer(delayed: DelayedTrigger): PlayerId | undefined {
+    const paid = delayed.unlessPaid;
+    if (paid === undefined) return undefined;
+    if (paid.controllerOf === undefined) return paid.player;
+    const object = this.state.objects[paid.controllerOf.object];
+    if (object?.zone !== "battlefield" || (object.zoneChangeCount ?? 0) !== paid.controllerOf.stint) return undefined;
+    return object.controller;
+  }
+
   private whyCannotPayDelayedDeadline(player: PlayerId, id: string): string | null {
     const blocked = this.whyCannotAct(player);
     if (blocked !== null) return blocked;
     const delayed = this.state.delayedTriggers.find((d) => d.id === id);
     if (delayed?.unlessPaid === undefined) return "there's no such payment to make";
-    if (delayed.unlessPaid.player !== player) return `${player} can't pay for that`;
+    if (this.delayedDeadlinePayer(delayed) !== player) return `${player} can't pay for that`;
     if (this.payMana(player, parseManaCost(delayed.unlessPaid.cost)) === null) {
       return `${player} cannot pay ${delayed.unlessPaid.cost}`;
     }
@@ -67827,7 +67840,7 @@ controlledBy,
       /** Its intervening "if" (rule 603.4). */
       readonly if?: StaticCondition;
       /** See `DelayedTrigger.unlessPaid`. */
-      readonly unlessPaid?: { readonly player: PlayerId; readonly cost: string };
+      readonly unlessPaid?: DelayedTrigger["unlessPaid"];
     } = {},
   ): void {
     let when:
