@@ -60,13 +60,6 @@ call, is larger than its worth today, or is reached by no pool card.
   resolves", ended in `endResolutionIfDone`; picking a card from the opponent's hand, then
   `cast-now` with `by` that player and `mustCast`; a land in hand not playable off their turn
   (305.3). About a day; the payment restriction is the costly part.
-- **A targeting restriction can't require a target** (601.2c): the Flagbearers (Standard Bearer,
-  Coalition Honor Guard, Coalition Flag), none in the pool. A static field for "opponents must
-  target a Flagbearer"; the whole-set check in `whyTargetsInvalid` (6 callers: spells,
-  abilities, triggers, copies); a `mustTargetOneOf` field on every target offer (5
-  `targetOptions:` sites and the `choose-targets` awaitings); the client's target picker and both
-  bots' pickers (`pickTargets`, `aimedTargets`) obeying it, or a bot picks what the engine
-  refuses and `tick` throws; three cards, a manual check and live runs. About a day.
 - **Face-down leftovers: Illusionary Mask** (cast face down for X). A "payable by the mana spent
   on X" filter, a free face-down cast from hand, and a replacement turning it face up as it
   would assign or deal damage, be dealt damage or become tapped: there is no

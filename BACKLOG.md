@@ -45,25 +45,19 @@ What blocks each unimplemented card, and which cards a built feature may have un
 the per-card JSON records in `engine/data/sweep-2/` and `sweep-3/`). Card lists go there; this
 section keeps only what to do next.
 
-- **Next by rank, past 32,700** (the rank goal to 10,000 was reached 2026-11-16, B333; each
-  overnight batch since, B334-B344, is in `COMPLETED.md` and `docs/card-blockers.md`): the lanes'
-  last keys first, each with a plan in its lane's notes (`engine/.cache/lanes/<lane>.md`, this PC
-  only) — **Grim Reminder** (31303) and **Quarum Trench Gnomes** (31505), then Rumbling
-  Aftershocks, Fire and Brimstone, Veiled Crocodile (triggers-journal), Dralnu's Pet (costs-mana),
-  Ghostly Flame, Silhouette (replacements-copies), Superior Numbers, Rapid Fire and Stabilizer
-  (combat-targeting); the casting-zones and decisions lanes have no laned key left. Past them the
-  triaged cards end, so the work is `cards:needs -- --next 60` through `author-top-cards` (five
-  agents at once, B335's finding). Left small: **Primitive Justice** (21585, a multikicker with a
-  second cost counted apart) and the **Flagbearers** (Standard Bearer 23175, Coalition Flag,
-  Coalition Honor Guard: the target offer needs a "must include one of" field the client and both
-  bots obey). The majors among them are in "Questions for the user".
-- **The freed-card queue** (`npm run cards:needs -w engine -- --stale`, the `author-freed` skill):
-  26 cards on 2026-11-29 whose every recorded need is built, and three with some built (Damping
-  Engine, Ice Cauldron, Rapid Fire). Several were recorded as waiting on a key built on or before
-  their triage day (too coarse for the card, or a same-day build), so nothing would have freed
-  them: re-read each and author it or give it a narrower key. Swindler's Scheme needs more than
-  Gandalf's key, and Mana Web and Search the City need re-keying first (`docs/card-blockers.md`,
-  batches 333-335).
+- **Every Commander-legal card is triaged, and the small keys are built** (B345, 2026-12-02:
+  `cards:needs -- --next 60` lists none untriaged, the laned small keys and the freed queue are
+  done; `docs/card-blockers.md`, batch 345). What's left of the card backlog is the majors in
+  "Questions for the user" and a few keys whose card changes what an offer says, so each wants
+  the user's word like a major: **Cunning Giant** (`static:unblocked-assign-damage-to-creature`,
+  the assign-combat-damage offer for an unblocked attacker), **Hollow Warrior**
+  (`cost:attack-tap-untapped-creature-not-declared`: a block cost paid in permanents, drawn in the
+  block panel), **Brutal Suppression** (`cost:ability-additional-sacrifice-cost`: the cast path's
+  beside-own sacrifice parts brought to `activateAbility`, ~33 `sacrificeParts` sites; Drought's
+  activated half too), **Stand or Fall** (piles) and **Exchange of Words**
+  (`effect:exchange-text-boxes-while-source`: Deadpool's `textFrom` as an ordered stack, each entry
+  ending when its source leaves). New cards now come only from new sets (`author-by-set`) and from
+  refetching the EDHREC ranks.
 - **New sets, once their previews are out**: every released and previewed set is whole but one
   card (the walk is in `COMPLETED.md`); Nauctis (NAU, out 2027-02-05) has no cards in the snapshot
   yet. Refresh the snapshot (`npm run gen:oracle -w engine`), then `cards:sets -- --sets` lists
@@ -106,7 +100,6 @@ there and move this line to `COMPLETED.md`.
   - **Replacement order is still chosen at the sites that can't wait** (616.1): pain from mana abilities, life as a cost, lifelink, wither and infect, enters-with counters. Asking there changes how mana abilities and costs resolve.
   - **The rest of leaving the game** (800.4g): whoever controls the effect should pick which opponent makes a departed player's choice (about a day: a player question at ~9 choice sites). Also left: re-offering targets a leaving made legal, and a cost's `remove-counters` the rest can't pay.
 - **Limited-duration control of a player: Word of Command** (723.2): needs a lands-only payment restriction for its forced cast, about a day (`docs/engine-gaps.md`).
-- **A targeting restriction can't require a target**: the Flagbearers (601.2c), none in the pool yet; the engine check, a `mustTargetOneOf` offer field, the client picker and both bots, about a day (`docs/engine-gaps.md`).
 - **Face-down leftovers: Illusionary Mask**: cast face down for X; needs "would become tapped" and "would assign or deal damage" replacement points, about 400-600 lines (`docs/engine-gaps.md`).
 - **The 2026-11-30 run's leftovers**: each small or reached by no pool card, with its design in `docs/engine-gaps.md`. Among them: Zevlor's copy order and a delayed trigger's 603.7b choice among simultaneous events; goad or encore against Trove of Temptation (508.1d); two Thieves of Blood entering at once; Moonlit Meditation for several creators, gifts and amass; "each player may" `modal` effects and `options`; Chorus of the Conclave after Chorus left (no ruling); cost exiles counted as "exiled this way"; a face-down cast under a play permission (702.37c); Raiding Party's log of what each seat tapped; Dinosaur Headdress's copy timing; a merged permanent's other cards in `grant-play` and the exile and library arrivals.
 

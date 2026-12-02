@@ -1,0 +1,437 @@
+{
+ "batch": 345,
+ "status": "done",
+ "ranks": "author-top-cards overnight, 2026-12-02: every Commander-legal card was already triaged (cards:needs --next lists none), so the night built the laned small keys left (triggers-journal, costs-mana, replacements-copies, combat-targeting lanes; ranks 21585-32663) and re-read the 26-card freed queue, worktree agents five at once. Built tonight: amount trigger-spell times kicked, state triggers after hand changes, ManaProductionRule.insteadOf, KickerAlsoCost.discardFilter, colorless damage sources, damage from sources targeting it prevented, lethal damage from one source, a 608.2b illegal player target skipping its count, hasKeyword rampage and soulbond, players can't cycle, a spell's defending player, attached-toughness amounts, change-any targets, can't attack unless joined by a filter, thisWay byBlockedBy, lastToDamageYou, kicker.second with multi, granted cantBeRegenerated statics, controllerControlsCount, additional combat after the first combat, a vote's permanent pair, shuffles by own effect, couldProduceAnyTypeOf, a live delayed-deadline payer, and opponentsMustTarget (Flagbearers).",
+ "authored": [
+  {
+   "name": "Canker Abomination",
+   "files": [
+    "engine/src/cards/pool/canker-abomination.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Cragganwick Cremator",
+   "files": [
+    "engine/src/cards/pool/cragganwick-cremator.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Crown of the Ages",
+   "files": [
+    "engine/src/cards/pool/crown-of-the-ages.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Enchantment Alteration",
+   "files": [
+    "engine/src/cards/pool/enchantment-alteration.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Dwarven Sea Clan",
+   "files": [
+    "engine/src/cards/pool/dwarven-sea-clan.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Superior Numbers",
+   "files": [
+    "engine/src/cards/pool/superior-numbers.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Rapid Fire",
+   "files": [
+    "engine/src/cards/pool/rapid-fire.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Stabilizer",
+   "files": [
+    "engine/src/cards/pool/stabilizer.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Yare",
+   "files": [
+    "engine/src/cards/pool/yare.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Grim Reminder",
+   "files": [
+    "engine/src/cards/pool/grim-reminder.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Rumbling Aftershocks",
+   "files": [
+    "engine/src/cards/pool/rumbling-aftershocks.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Fire and Brimstone",
+   "files": [
+    "engine/src/cards/pool/fire-and-brimstone.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Veiled Crocodile",
+   "files": [
+    "engine/src/cards/pool/veiled-crocodile.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Quarum Trench Gnomes",
+   "files": [
+    "engine/src/cards/pool/quarum-trench-gnomes.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Dralnu's Pet",
+   "files": [
+    "engine/src/cards/pool/dralnus-pet.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Ghostly Flame",
+   "files": [
+    "engine/src/cards/pool/ghostly-flame.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Silhouette",
+   "files": [
+    "engine/src/cards/pool/silhouette.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Mercenaries",
+   "files": [
+    "engine/src/cards/pool/mercenaries.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Ogre Enforcer",
+   "files": [
+    "engine/src/cards/pool/ogre-enforcer.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Call to the Void",
+   "files": [
+    "engine/src/cards/pool/call-to-the-void.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Faceless One",
+   "files": [
+    "engine/src/cards/pool/faceless-one.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Flaming Gambit",
+   "files": [
+    "engine/src/cards/pool/flaming-gambit.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Nova Pentacle",
+   "files": [
+    "engine/src/cards/pool/nova-pentacle.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Goblin Rock Sled",
+   "files": [
+    "engine/src/cards/pool/goblin-rock-sled.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Ironclaw Curse",
+   "files": [
+    "engine/src/cards/pool/ironclaw-curse.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Sideswipe",
+   "files": [
+    "engine/src/cards/pool/sideswipe.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Scarred Puma",
+   "files": [
+    "engine/src/cards/pool/scarred-puma.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Glyph of Reincarnation",
+   "files": [
+    "engine/src/cards/pool/glyph-of-reincarnation.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Suffocation",
+   "files": [
+    "engine/src/cards/pool/suffocation.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Flowering Lumberknot",
+   "files": [
+    "engine/src/cards/pool/flowering-lumberknot.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Lymph Sliver",
+   "files": [
+    "engine/src/cards/pool/lymph-sliver.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Quenchable Fire",
+   "files": [
+    "engine/src/cards/pool/quenchable-fire.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Touch of Moonglove",
+   "files": [
+    "engine/src/cards/pool/touch-of-moonglove.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Widespread Panic",
+   "files": [
+    "engine/src/cards/pool/widespread-panic.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Vortex Elemental",
+   "files": [
+    "engine/src/cards/pool/vortex-elemental.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Primitive Justice",
+   "files": [
+    "engine/src/cards/pool/primitive-justice.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Bone Shaman",
+   "files": [
+    "engine/src/cards/pool/bone-shaman.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Sheltering Prayers",
+   "files": [
+    "engine/src/cards/pool/sheltering-prayers.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Swinging Ship",
+   "files": [
+    "engine/src/cards/pool/swinging-ship.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Grimoire Thief",
+   "files": [
+    "engine/src/cards/pool/grimoire-thief.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Lumbering Battlement",
+   "files": [
+    "engine/src/cards/pool/lumbering-battlement.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Oracle en-Vec",
+   "files": [
+    "engine/src/cards/pool/oracle-en-vec.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Speedball, New Warrior",
+   "files": [
+    "engine/src/cards/pool/speedball-new-warrior.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Spelljack",
+   "files": [
+    "engine/src/cards/pool/spelljack.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Thranduil's Decree",
+   "files": [
+    "engine/src/cards/pool/thranduils-decree.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Blaster, Combat DJ // Blaster, Morale Booster",
+   "files": [
+    "engine/src/cards/pool/blaster-combat-dj.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Mana Web",
+   "files": [
+    "engine/src/cards/pool/mana-web.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Search the City",
+   "files": [
+    "engine/src/cards/pool/search-the-city.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Swindler's Scheme",
+   "files": [
+    "engine/src/cards/pool/swindlers-scheme.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Standard Bearer",
+   "files": [
+    "engine/src/cards/pool/standard-bearer.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Coalition Flag",
+   "files": [
+    "engine/src/cards/pool/coalition-flag.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Coalition Honor Guard",
+   "files": [
+    "engine/src/cards/pool/coalition-honor-guard.ts"
+   ],
+   "tested": true
+  }
+ ],
+ "blocked": [
+  {
+   "name": "Brutal Suppression",
+   "needs": [
+    "cost:ability-additional-sacrifice-cost"
+   ],
+   "size": "major",
+   "why": "B345, costs-mana: activated abilities paying an extra sacrifice beside their own cost — the cast path's besideOwn sacrificeParts brought to activateAbility (~33 sites), mana abilities paying it by hand only; Drought's activated half shares it."
+  },
+  {
+   "name": "Pygmy Hippo",
+   "needs": [
+    "effect:force-mana-abilities-lose-unspent"
+   ],
+   "size": "major",
+   "why": "B345, costs-mana: the defending player chooses which mana ability of each land to activate, pays its costs and orders them — a new decision; Drain Power shares it."
+  },
+  {
+   "name": "Cunning Giant",
+   "needs": [
+    "static:unblocked-assign-damage-to-creature"
+   ],
+   "size": "major",
+   "why": "B345, combat-targeting: an unblocked attacker assigning its damage to a defending player's creature changes the assign-combat-damage offer (client prompt, bot answer, manual checks)."
+  },
+  {
+   "name": "Hollow Warrior",
+   "needs": [
+    "cost:attack-tap-untapped-creature-not-declared"
+   ],
+   "size": "major",
+   "why": "B345, combat-targeting: the attack half fits CombatPermanentTax with do: tap; the block half needs BlockerTax.permanents drawn in the block panel and a paused applyBlockerDeclarations."
+  },
+  {
+   "name": "Exchange of Words",
+   "needs": [
+    "effect:exchange-text-boxes-while-source"
+   ],
+   "size": "major",
+   "why": "B345, freed queue: Deadpool's textFrom as an ordered stack whose entries end when their source leaves (rule 612); B308 records the user leaving it for later."
+  },
+  {
+   "name": "Yixlid Jailer",
+   "needs": [
+    "static:graveyard-cards-lose-abilities"
+   ],
+   "size": "major",
+   "why": "B345 recheck: a graveyard loss-of-all-abilities pass and an audit of every graveyard ability reader."
+  },
+  {
+   "name": "Swirl the Mists",
+   "needs": [
+    "static:text-change-all-color-words"
+   ],
+   "size": "major",
+   "why": "B345 recheck: a continuous layer-3 text-change static over every spell and permanent; text changes are stored per object today."
+  },
+  {
+   "name": "Volrath's Shapeshifter",
+   "needs": [
+    "static:has-full-text-of-graveyard-top-creature"
+   ],
+   "size": "major",
+   "why": "B345 recheck: a continuous non-copiable full-text effect tracking the graveyard's top card."
+  }
+ ]
+}
