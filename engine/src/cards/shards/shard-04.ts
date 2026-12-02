@@ -820,6 +820,7 @@ import _poolSqueakBy from "../pool/squeak-by.js";
 import _poolSqueesToy from "../pool/squees-toy.js";
 import _poolSquirrelMob from "../pool/squirrel-mob.js";
 import _poolSquirrelNest from "../pool/squirrel-nest.js";
+import _poolStabilizer from "../pool/stabilizer.js";
 import _poolStarfleetCrew from "../pool/starfleet-crew.js";
 import _poolStartle from "../pool/startle.js";
 import _poolSteadfastArmasaur from "../pool/steadfast-armasaur.js";
@@ -1880,6 +1881,7 @@ const shard: CardShard = {
     _poolSqueesToy,
     _poolSquirrelMob,
     _poolSquirrelNest,
+    _poolStabilizer,
     _poolStarfleetCrew,
     _poolStartle,
     _poolSteadfastArmasaur,

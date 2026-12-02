@@ -760,6 +760,7 @@ import _poolRoughRhinoCavalry from "../pool/rough-rhino-cavalry.js";
 import _poolRubyCollector from "../pool/ruby-collector.js";
 import _poolRuinRaider from "../pool/ruin-raider.js";
 import _poolRukhEgg from "../pool/rukh-egg.js";
+import _poolRumblingAftershocks from "../pool/rumbling-aftershocks.js";
 import _poolRumorGatherer from "../pool/rumor-gatherer.js";
 import _poolRunAmok from "../pool/run-amok.js";
 import _poolRunBehind from "../pool/run-behind.js";
@@ -1841,6 +1842,7 @@ const shard: CardShard = {
     _poolRubyCollector,
     _poolRuinRaider,
     _poolRukhEgg,
+    _poolRumblingAftershocks,
     _poolRumorGatherer,
     _poolRunAmok,
     _poolRunBehind,

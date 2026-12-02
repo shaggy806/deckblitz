@@ -1044,6 +1044,7 @@ import _poolWorldheartPhoenix from "../pool/worldheart-phoenix.js";
 import _poolWreakHavoc from "../pool/wreak-havoc.js";
 import _poolWreckingBallArm from "../pool/wrecking-ball-arm.js";
 import _poolXenicPoltergeist from "../pool/xenic-poltergeist.js";
+import _poolYare from "../pool/yare.js";
 import _poolYavimayaDryad from "../pool/yavimaya-dryad.js";
 import _poolYunasWhistle from "../pool/yunas-whistle.js";
 import _poolZendikarResurgent from "../pool/zendikar-resurgent.js";
@@ -2125,6 +2126,7 @@ const shard: CardShard = {
     _poolWreakHavoc,
     _poolWreckingBallArm,
     _poolXenicPoltergeist,
+    _poolYare,
     _poolYavimayaDryad,
     _poolYunasWhistle,
     _poolZendikarResurgent,

@@ -288,6 +288,7 @@ import _poolFesteringGulch from "../pool/festering-gulch.js";
 import _poolFetidImp from "../pool/fetid-imp.js";
 import _poolFilterOut from "../pool/filter-out.js";
 import _poolFireAmbush from "../pool/fire-ambush.js";
+import _poolFireAndBrimstone from "../pool/fire-and-brimstone.js";
 import _poolFireLordOzai from "../pool/fire-lord-ozai.js";
 import _poolFireTempest from "../pool/fire-tempest.js";
 import _poolFirebornKnight from "../pool/fireborn-knight.js";
@@ -1308,6 +1309,7 @@ const shard: CardShard = {
     _poolFetidImp,
     _poolFilterOut,
     _poolFireAmbush,
+    _poolFireAndBrimstone,
     _poolFireLordOzai,
     _poolFireTempest,
     _poolFirebornKnight,

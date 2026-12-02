@@ -9974,6 +9974,7 @@ import _poolFinneasAceArcher from "./pool/finneas-ace-archer.js";
 import _poolFirbolgFlutist from "./pool/firbolg-flutist.js";
 import _poolFirdochCore from "./pool/firdoch-core.js";
 import _poolFireAmbush from "./pool/fire-ambush.js";
+import _poolFireAndBrimstone from "./pool/fire-and-brimstone.js";
 import _poolFireAnts from "./pool/fire-ants.js";
 import _poolFireAtWill from "./pool/fire-at-will.js";
 import _poolFireBellyChangeling from "./pool/fire-belly-changeling.js";
@@ -12354,6 +12355,7 @@ import _poolGrimPoppet from "./pool/grim-poppet.js";
 import _poolGrimReaperLethalLegionnaire from "./pool/grim-reaper-lethal-legionnaire.js";
 import _poolGrimReapersScythe from "./pool/grim-reapers-scythe.js";
 import _poolGrimReapersSprint from "./pool/grim-reapers-sprint.js";
+import _poolGrimReminder from "./pool/grim-reminder.js";
 import _poolGrimRepriser from "./pool/grim-repriser.js";
 import _poolGrimReturn from "./pool/grim-return.js";
 import _poolGrimRoustabout from "./pool/grim-roustabout.js";
@@ -22416,6 +22418,7 @@ import _poolRaphaelsTechnique from "./pool/raphaels-technique.js";
 import _poolRaphsBravado from "./pool/raphs-bravado.js";
 import _poolRapidAugmenter from "./pool/rapid-augmenter.js";
 import _poolRapidDecay from "./pool/rapid-decay.js";
+import _poolRapidFire from "./pool/rapid-fire.js";
 import _poolRapidHybridization from "./pool/rapid-hybridization.js";
 import _poolRapidRescue from "./pool/rapid-rescue.js";
 import _poolRapierWit from "./pool/rapier-wit.js";
@@ -23828,6 +23831,7 @@ import _poolRulesOfAcquisition from "./pool/rules-of-acquisition.js";
 import _poolRulikMonsWarrenChief from "./pool/rulik-mons-warren-chief.js";
 import _poolRumbleArena from "./pool/rumble-arena.js";
 import _poolRumbleweed from "./pool/rumbleweed.js";
+import _poolRumblingAftershocks from "./pool/rumbling-aftershocks.js";
 import _poolRumblingBaloth from "./pool/rumbling-baloth.js";
 import _poolRumblingCrescendo from "./pool/rumbling-crescendo.js";
 import _poolRumblingRockslide from "./pool/rumbling-rockslide.js";
@@ -27223,6 +27227,7 @@ import _poolSramsExpertise from "./pool/srams-expertise.js";
 import _poolStabWound from "./pool/stab-wound.js";
 import _poolStab from "./pool/stab.js";
 import _poolStabbingPain from "./pool/stabbing-pain.js";
+import _poolStabilizer from "./pool/stabilizer.js";
 import _poolStableWormhole from "./pool/stable-wormhole.js";
 import _poolStabwhiskerTheOdious from "./pool/stabwhisker-the-odious.js";
 import _poolStadiumHeadliner from "./pool/stadium-headliner.js";
@@ -28091,6 +28096,7 @@ import _poolSuperStrength from "./pool/super-strength.js";
 import _poolSuperSuit from "./pool/super-suit.js";
 import _poolSuperVillainLockup from "./pool/super-villain-lockup.js";
 import _poolSuperiorFoesOfSpiderMan from "./pool/superior-foes-of-spider-man.js";
+import _poolSuperiorNumbers from "./pool/superior-numbers.js";
 import _poolSuperiorSpiderMan from "./pool/superior-spider-man.js";
 import _poolSupernaturalRescue from "./pool/supernatural-rescue.js";
 import _poolSupernaturalStamina from "./pool/supernatural-stamina.js";
@@ -31458,6 +31464,7 @@ import _poolVeilOfSummer from "./pool/veil-of-summer.js";
 import _poolVeilbornGhoul from "./pool/veilborn-ghoul.js";
 import _poolVeiledApparition from "./pool/veiled-apparition.js";
 import _poolVeiledAscension from "./pool/veiled-ascension.js";
+import _poolVeiledCrocodile from "./pool/veiled-crocodile.js";
 import _poolVeiledSentry from "./pool/veiled-sentry.js";
 import _poolVeiledSerpent from "./pool/veiled-serpent.js";
 import _poolVeiledShade from "./pool/veiled-shade.js";
@@ -33348,6 +33355,7 @@ import _poolYamabushisFlame from "./pool/yamabushis-flame.js";
 import _poolYamabushisStorm from "./pool/yamabushis-storm.js";
 import _poolYanlingsHarbinger from "./pool/yanlings-harbinger.js";
 import _poolYannikScavengingSentinel from "./pool/yannik-scavenging-sentinel.js";
+import _poolYare from "./pool/yare.js";
 import _poolYargleAndMultani from "./pool/yargle-and-multani.js";
 import _poolYargleGluttonOfUrborg from "./pool/yargle-glutton-of-urborg.js";
 import _poolYargleGoliathOfOtaria from "./pool/yargle-goliath-of-otaria.js";
@@ -44475,6 +44483,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolFirbolgFlutist,
   _poolFirdochCore,
   _poolFireAmbush,
+  _poolFireAndBrimstone,
   _poolFireAnts,
   _poolFireAtWill,
   _poolFireBellyChangeling,
@@ -46855,6 +46864,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGrimReaperLethalLegionnaire,
   _poolGrimReapersScythe,
   _poolGrimReapersSprint,
+  _poolGrimReminder,
   _poolGrimRepriser,
   _poolGrimReturn,
   _poolGrimRoustabout,
@@ -56917,6 +56927,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolRaphsBravado,
   _poolRapidAugmenter,
   _poolRapidDecay,
+  _poolRapidFire,
   _poolRapidHybridization,
   _poolRapidRescue,
   _poolRapierWit,
@@ -58329,6 +58340,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolRulikMonsWarrenChief,
   _poolRumbleArena,
   _poolRumbleweed,
+  _poolRumblingAftershocks,
   _poolRumblingBaloth,
   _poolRumblingCrescendo,
   _poolRumblingRockslide,
@@ -61724,6 +61736,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolStabWound,
   _poolStab,
   _poolStabbingPain,
+  _poolStabilizer,
   _poolStableWormhole,
   _poolStabwhiskerTheOdious,
   _poolStadiumHeadliner,
@@ -62592,6 +62605,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSuperSuit,
   _poolSuperVillainLockup,
   _poolSuperiorFoesOfSpiderMan,
+  _poolSuperiorNumbers,
   _poolSuperiorSpiderMan,
   _poolSupernaturalRescue,
   _poolSupernaturalStamina,
@@ -65959,6 +65973,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolVeilbornGhoul,
   _poolVeiledApparition,
   _poolVeiledAscension,
+  _poolVeiledCrocodile,
   _poolVeiledSentry,
   _poolVeiledSerpent,
   _poolVeiledShade,
@@ -67849,6 +67864,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolYamabushisStorm,
   _poolYanlingsHarbinger,
   _poolYannikScavengingSentinel,
+  _poolYare,
   _poolYargleAndMultani,
   _poolYargleGluttonOfUrborg,
   _poolYargleGoliathOfOtaria,
@@ -78989,6 +79005,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/firbolg-flutist": _poolFirbolgFlutist,
   "pool/firdoch-core": _poolFirdochCore,
   "pool/fire-ambush": _poolFireAmbush,
+  "pool/fire-and-brimstone": _poolFireAndBrimstone,
   "pool/fire-ants": _poolFireAnts,
   "pool/fire-at-will": _poolFireAtWill,
   "pool/fire-belly-changeling": _poolFireBellyChangeling,
@@ -81369,6 +81386,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/grim-reaper-lethal-legionnaire": _poolGrimReaperLethalLegionnaire,
   "pool/grim-reapers-scythe": _poolGrimReapersScythe,
   "pool/grim-reapers-sprint": _poolGrimReapersSprint,
+  "pool/grim-reminder": _poolGrimReminder,
   "pool/grim-repriser": _poolGrimRepriser,
   "pool/grim-return": _poolGrimReturn,
   "pool/grim-roustabout": _poolGrimRoustabout,
@@ -91431,6 +91449,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/raphs-bravado": _poolRaphsBravado,
   "pool/rapid-augmenter": _poolRapidAugmenter,
   "pool/rapid-decay": _poolRapidDecay,
+  "pool/rapid-fire": _poolRapidFire,
   "pool/rapid-hybridization": _poolRapidHybridization,
   "pool/rapid-rescue": _poolRapidRescue,
   "pool/rapier-wit": _poolRapierWit,
@@ -92843,6 +92862,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/rulik-mons-warren-chief": _poolRulikMonsWarrenChief,
   "pool/rumble-arena": _poolRumbleArena,
   "pool/rumbleweed": _poolRumbleweed,
+  "pool/rumbling-aftershocks": _poolRumblingAftershocks,
   "pool/rumbling-baloth": _poolRumblingBaloth,
   "pool/rumbling-crescendo": _poolRumblingCrescendo,
   "pool/rumbling-rockslide": _poolRumblingRockslide,
@@ -96238,6 +96258,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/stab-wound": _poolStabWound,
   "pool/stab": _poolStab,
   "pool/stabbing-pain": _poolStabbingPain,
+  "pool/stabilizer": _poolStabilizer,
   "pool/stable-wormhole": _poolStableWormhole,
   "pool/stabwhisker-the-odious": _poolStabwhiskerTheOdious,
   "pool/stadium-headliner": _poolStadiumHeadliner,
@@ -97106,6 +97127,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/super-suit": _poolSuperSuit,
   "pool/super-villain-lockup": _poolSuperVillainLockup,
   "pool/superior-foes-of-spider-man": _poolSuperiorFoesOfSpiderMan,
+  "pool/superior-numbers": _poolSuperiorNumbers,
   "pool/superior-spider-man": _poolSuperiorSpiderMan,
   "pool/supernatural-rescue": _poolSupernaturalRescue,
   "pool/supernatural-stamina": _poolSupernaturalStamina,
@@ -100473,6 +100495,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/veilborn-ghoul": _poolVeilbornGhoul,
   "pool/veiled-apparition": _poolVeiledApparition,
   "pool/veiled-ascension": _poolVeiledAscension,
+  "pool/veiled-crocodile": _poolVeiledCrocodile,
   "pool/veiled-sentry": _poolVeiledSentry,
   "pool/veiled-serpent": _poolVeiledSerpent,
   "pool/veiled-shade": _poolVeiledShade,
@@ -102363,6 +102386,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/yamabushis-storm": _poolYamabushisStorm,
   "pool/yanlings-harbinger": _poolYanlingsHarbinger,
   "pool/yannik-scavenging-sentinel": _poolYannikScavengingSentinel,
+  "pool/yare": _poolYare,
   "pool/yargle-and-multani": _poolYargleAndMultani,
   "pool/yargle-glutton-of-urborg": _poolYargleGluttonOfUrborg,
   "pool/yargle-goliath-of-otaria": _poolYargleGoliathOfOtaria,

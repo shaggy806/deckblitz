@@ -1017,6 +1017,7 @@ import _poolUrzasMine from "../pool/urzas-mine.js";
 import _poolValgavothTerrorEater from "../pool/valgavoth-terror-eater.js";
 import _poolVannifarEvolvedEnigma from "../pool/vannifar-evolved-enigma.js";
 import _poolVaultbornTyrant from "../pool/vaultborn-tyrant.js";
+import _poolVeiledCrocodile from "../pool/veiled-crocodile.js";
 import _poolVenarianGlimmer from "../pool/venarian-glimmer.js";
 import _poolVendetta from "../pool/vendetta.js";
 import _poolVenerableMonk from "../pool/venerable-monk.js";
@@ -2152,6 +2153,7 @@ const shard: CardShard = {
     _poolValgavothTerrorEater,
     _poolVannifarEvolvedEnigma,
     _poolVaultbornTyrant,
+    _poolVeiledCrocodile,
     _poolVenarianGlimmer,
     _poolVendetta,
     _poolVenerableMonk,

@@ -715,6 +715,7 @@ import _poolRalStormConduit from "../pool/ral-storm-conduit.js";
 import _poolRallyingRoar from "../pool/rallying-roar.js";
 import _poolRampagingSpiketail from "../pool/rampaging-spiketail.js";
 import _poolRampantRejuvenator from "../pool/rampant-rejuvenator.js";
+import _poolRapidFire from "../pool/rapid-fire.js";
 import _poolRapidHybridization from "../pool/rapid-hybridization.js";
 import _poolRaptorCompanion from "../pool/raptor-companion.js";
 import _poolRashidaScalebane from "../pool/rashida-scalebane.js";
@@ -1814,6 +1815,7 @@ const shard: CardShard = {
     _poolRallyingRoar,
     _poolRampagingSpiketail,
     _poolRampantRejuvenator,
+    _poolRapidFire,
     _poolRapidHybridization,
     _poolRaptorCompanion,
     _poolRashidaScalebane,

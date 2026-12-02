@@ -367,6 +367,7 @@ import _poolGreenSlime from "../pool/green-slime.js";
 import _poolGreenSunsZenith from "../pool/green-suns-zenith.js";
 import _poolGreenbeltGuardian from "../pool/greenbelt-guardian.js";
 import _poolGrendelSpawnOfKnull from "../pool/grendel-spawn-of-knull.js";
+import _poolGrimReminder from "../pool/grim-reminder.js";
 import _poolGrimReturn from "../pool/grim-return.js";
 import _poolGristleback from "../pool/gristleback.js";
 import _poolGrowthChamberGuardian from "../pool/growth-chamber-guardian.js";
@@ -892,6 +893,7 @@ import _poolSunWarriors from "../pool/sun-warriors.js";
 import _poolSunbeamSpellbomb from "../pool/sunbeam-spellbomb.js";
 import _poolSunscapeApprentice from "../pool/sunscape-apprentice.js";
 import _poolSunstarExpansionist from "../pool/sunstar-expansionist.js";
+import _poolSuperiorNumbers from "../pool/superior-numbers.js";
 import _poolSurgeMare from "../pool/surge-mare.js";
 import _poolSurgeToVictory from "../pool/surge-to-victory.js";
 import _poolSurrakElusiveHunter from "../pool/surrak-elusive-hunter.js";
@@ -1463,6 +1465,7 @@ const shard: CardShard = {
     _poolGreenSunsZenith,
     _poolGreenbeltGuardian,
     _poolGrendelSpawnOfKnull,
+    _poolGrimReminder,
     _poolGrimReturn,
     _poolGristleback,
     _poolGrowthChamberGuardian,
@@ -1988,6 +1991,7 @@ const shard: CardShard = {
     _poolSunbeamSpellbomb,
     _poolSunscapeApprentice,
     _poolSunstarExpansionist,
+    _poolSuperiorNumbers,
     _poolSurgeMare,
     _poolSurgeToVictory,
     _poolSurrakElusiveHunter,
