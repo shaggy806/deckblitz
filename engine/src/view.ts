@@ -74,7 +74,7 @@ import {
   playersControlledBy,
 } from "./player-control.js";
 import { EVERY_CREATURE_TYPE, withoutTypeMarkers } from "./subtypes.js";
-import { stickerSheetsView } from "./stickers.js";
+import { stickerSheetsView, type StickerOnSheetView } from "./stickers.js";
 import { takeBackTurns, whyCannotTakeBack } from "./take-back.js";
 import type { TargetRef } from "./target.js";
 import { isStepWatch } from "./delayed-at.js";
@@ -139,12 +139,12 @@ export interface PublicPlayerInfo {
    * face up and public, each in `objects` for every seat (with its `lights`). */
   readonly junkyard: readonly ObjectId[];
   /** The sticker sheets they have access to (rules 103.2d, 123.2c),
-   * revealed to everyone: each with its name stickers and whether each is on
-   * an object they own now (123.3). Empty for a player who plays without
-   * stickers. */
+   * revealed to everyone: each with every sticker on it — its kind, what's
+   * printed on it, its ticket cost — and whether each is on an object they
+   * own now (123.3). Empty for a player who plays without stickers. */
   readonly stickerSheets: readonly {
     readonly name: string;
-    readonly names: readonly { readonly text: string; readonly used: boolean }[];
+    readonly stickers: readonly StickerOnSheetView[];
   }[];
 }
 

@@ -78,7 +78,7 @@ describe('describeEvent', () => {
   it('announces the name a name sticker makes (rule 123.6b)', () => {
     expect(
       describeEvent(
-        event({ type: 'name-sticker-put', player: p1, object: 'o1', sticker: 'Hot Dog', name: 'Hot Dog Goblin' }),
+        event({ type: 'sticker-put', player: p1, object: 'o1', kind: 'name', sticker: 'Hot Dog', paid: 0, name: 'Hot Dog Goblin' }),
         nameOf,
         seats,
       ),

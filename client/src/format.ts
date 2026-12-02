@@ -526,8 +526,15 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
             ? name(event.chosen.object)
             : 'nothing'
       } for ${name(event.source)}`
-    case 'name-sticker-put':
-      return `${who(event.player)} puts the name sticker “${event.sticker}” on ${name(event.object)}, now named ${event.name}`
+    case 'sticker-put': {
+      const paid = event.paid > 0 ? `, paying ${event.paid} ticket${event.paid === 1 ? '' : 's'}` : ''
+      if (event.kind === 'name') {
+        return `${who(event.player)} puts the name sticker “${event.sticker}” on ${name(event.object)}${paid}, now named ${event.name ?? name(event.object)}`
+      }
+      if (event.kind === 'art') return `${who(event.player)} puts an art sticker on ${name(event.object)}`
+      if (event.kind === 'pt') return `${who(event.player)} puts the ${event.sticker} sticker on ${name(event.object)}${paid}`
+      return `${who(event.player)} puts the ability sticker “${event.sticker}” on ${name(event.object)}${paid}`
+    }
     case 'assist-requested':
       return `${who(event.caster)} asks ${who(event.player)} to assist with ${name(event.object)}`
     case 'assist-chosen':

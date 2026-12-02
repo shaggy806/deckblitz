@@ -633,6 +633,10 @@
   font-size: var(--text-sm);
   color: #c98bd6;
 }
+.pp-tickets {
+  font-size: var(--text-sm);
+  color: #e8b86a;
+}
 /* Speed (rule 702.179), beside the counters; brighter at max speed, which is
    what the cards ask about. */
 .pp-speed {
@@ -6313,6 +6317,112 @@
 .dungeon-box {
   width: min(clamp(360px, 58vw, 860px), 100%);
   gap: clamp(8px, 1.4vh, 14px);
+}
+/* The put-sticker popup (`ui/StickerChoice.tsx`): the player's sheets side by
+   side, as the dungeon choice's maps are, so it takes the same wide box. */
+.sticker-box {
+  width: min(clamp(560px, 86vw, 1400px), 100%);
+  max-width: 100%;
+  gap: clamp(6px, 1.2vh, 12px);
+}
+.sticker-tickets {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.sticker-sheets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(220px, 24vw, 360px)), 1fr));
+  gap: clamp(6px, 1vw, 14px);
+  overflow-y: auto;
+  min-height: 0;
+}
+.sticker-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, 0.8vh, 8px);
+  padding: clamp(6px, 0.8vw, 12px);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.sticker-sheet h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  letter-spacing: 0.02em;
+}
+.sticker-row {
+  display: grid;
+  grid-template-columns: clamp(42px, 4.4vw, 64px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(4px, 0.5vw, 8px);
+}
+.sticker-row-label {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  opacity: 0.7;
+  padding-top: 0.35em;
+}
+.sticker-row-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(3px, 0.4vw, 6px);
+}
+.sticker {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4em;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+.sticker:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.sticker.used .sticker-text {
+  text-decoration: line-through;
+}
+/* A name sticker is a word on a label. */
+.sticker--name {
+  border-radius: 0.5em;
+  font-weight: 600;
+}
+/* An ability sticker's text runs to a sentence: a full-width line of its own. */
+.sticker-row--ability .sticker-row-items {
+  flex-direction: column;
+  align-items: stretch;
+}
+.sticker--ability {
+  display: flex;
+  justify-content: space-between;
+  line-height: 1.3;
+}
+.sticker--pt .sticker-text {
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+.sticker-sub,
+.sticker-cost {
+  font-size: var(--text-xs);
+  opacity: 0.8;
+  white-space: nowrap;
+}
+.sticker-cost.free {
+  color: var(--accent);
+}
+.sticker-places p {
+  margin: 0 0 0.5em;
+}
+.sticker-place-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(4px, 0.5vw, 8px);
+}
+.sticker-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: clamp(4px, 0.5vw, 8px);
+}
+.sticker-foot:empty {
+  display: none;
 }
 .dungeon-box--wide {
   width: min(clamp(560px, 86vw, 1400px), 100%);

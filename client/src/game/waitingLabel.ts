@@ -31,7 +31,7 @@ const DOING: Record<NonNullable<PlayerView['awaiting']>['kind'], string> = {
   'choose-number': 'choosing a number',
   'answer-shortcut': 'answering a loop shortcut',
   'replacement-order': 'choosing which effect applies first',
-  'put-name-sticker': 'putting a name sticker',
+  'put-sticker': 'putting a sticker',
   'choose-modes': 'choosing a mode',
   'choose-targets': 'targeting',
   'cast-now': 'deciding whether to cast',

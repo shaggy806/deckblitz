@@ -3225,6 +3225,7 @@
   "effect:each-opponent-exiles-card-from-hand-or-permanent",
   "effect:each-player-exiles-permanents-or-hand-cards",
   "mechanic:name-stickers",
+  "mechanic:stickers",
   "effect:text-change-creature-type-words",
   "effect:for-each-target-turn-order-chosen-at-resolution",
   "effect:for-each-target-apnap-order",

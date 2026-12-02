@@ -16759,6 +16759,34 @@
    "family": "keyword:cumulative-upkeep",
    "description": "The colours of mana spent paying cumulative upkeep, read by the paid trigger.",
    "example": "Balduvian Fallen: \"+1/+0 for each {B} or {R} spent this way\""
+  },
+  "stickers:sticker-kicker": {
+   "family": "mechanic:stickers",
+   "example": "Wicker Picker: 'sticker kicker {1}' granted to creature spells — an additional cost whose payment gets {TK} and puts a sticker on the spell as it resolves."
+  },
+  "stickers:grants-sticker-abilities": {
+   "family": "mechanic:stickers",
+   "example": "Pin Collection: 'has all abilities of ability stickers on' another object (an Equipment, other permanents you own, cards in your graveyard)."
+  },
+  "stickers:on-graveyard-cards": {
+   "family": "mechanic:stickers",
+   "example": "Scampire: stickers put on and read from cards in a graveyard, not only permanents you own."
+  },
+  "stickers:distribute-stickers": {
+   "family": "mechanic:stickers",
+   "example": "Roxi, Publicist to the Stars: 'distribute up to two art stickers among one or two nonland permanents you own'."
+  },
+  "stickers:choose-letter": {
+   "family": "mechanic:stickers",
+   "example": "_____ _____ Rocketship: 'choose a letter', read as name stickers that begin with it."
+  },
+  "stickers:hyphen-name-blank": {
+   "family": "mechanic:stickers",
+   "example": "_____-o-saurus: a name blank joined to the rest of its word by a hyphen, not a word of its own (rule 123.6a)."
+  },
+  "stickers:becomes-aura-on-enter": {
+   "family": "mechanic:stickers",
+   "example": "Last Voyage of the _____: an enchantment that becomes an Aura with enchant creature as it resolves its enters trigger, and attaches to the creature it returns."
   }
  },
  "groups": [

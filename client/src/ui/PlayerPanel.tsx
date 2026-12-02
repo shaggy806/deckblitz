@@ -213,6 +213,7 @@ export function PlayerPanel({
   const experience = info.counters.experience ?? 0
   const rad = info.counters.rad ?? 0
   const contract = info.counters.contract ?? 0
+  const tickets = info.counters.ticket ?? 0
   const classes = [
     'player-panel',
     seatClass,
@@ -256,7 +257,7 @@ export function PlayerPanel({
         {/* Every counter the player has, beside the name — poison, energy,
             experience — rather than on a row of its own: they're read with
             the player, and a quadrant has no height to spare. */}
-        {poison > 0 || info.energy > 0 || experience > 0 || rad > 0 || contract > 0 ? (
+        {poison > 0 || info.energy > 0 || experience > 0 || rad > 0 || contract > 0 || tickets > 0 ? (
           <span className="pp-counters">
             {poison > 0 ? (
               <span className="pp-poison" title="Poison counters (ten lose the game — rule 704.5c)">
@@ -287,6 +288,11 @@ export function PlayerPanel({
                 title="Contract counter (Miss Highwater): while they have one, when they lose the game, Miss Highwater's controller creates a token copy of each artifact and creature they controlled"
               >
                 ✍ contract
+              </span>
+            ) : null}
+            {tickets > 0 ? (
+              <span className="pp-tickets" title="Ticket counters ({TK} — rule 107.17): spent on stickers' ticket costs (rule 123.3c)">
+                🎟️ {tickets}
               </span>
             ) : null}
           </span>
@@ -354,14 +360,19 @@ export function PlayerPanel({
             🏛️
           </span>
         ) : null}
-        {/* Their sticker sheets, revealed all game (rule 123.2c): the name
-            stickers on each, and which are on something of theirs now. */}
+        {/* Their sticker sheets, revealed all game (rule 123.2c): every
+            sticker on each, and which are on something of theirs now. */}
         {(info.stickerSheets ?? []).length > 0 ? (
           <span
             className="pp-story"
             data-testid="pp-sticker-sheets"
             title={`Sticker sheets (rule 123.2c):\n${(info.stickerSheets ?? [])
-              .map((s) => `${s.name}: ${s.names.map((n) => (n.used ? `${n.text} (on)` : n.text)).join(', ')}`)
+              .map(
+                (s) =>
+                  `${s.name}:\n${s.stickers
+                    .map((n) => `  ${n.kind === 'pt' ? `${n.text} P/T` : n.text}${n.cost > 0 ? ` [${n.cost} 🎟️]` : ''}${n.used ? ' (on)' : ''}`)
+                    .join('\n')}`,
+              )
               .join('\n')}`}
           >
             🏷️

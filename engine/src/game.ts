@@ -118,15 +118,18 @@ import {
   readsGraveyardOrder,
 } from "./cards/define.js";
 import {
-  STICKER_SHEETS,
   STICKER_SHEETS_IN_PLAY,
-  availableNameStickers,
+  availableStickers,
   nameWordCount,
   putsStickers,
   stickerCount,
+  stickerPtTotal,
   stickerSheet,
-  type NameStickerRef,
+  stickerTally,
+  type StickerKind,
+  type StickerRef,
 } from "./stickers.js";
+import { STICKER_ABILITIES, isPlayableSheet, playableStickerSheets, stickerAbilityModifier } from "./cards/sticker-abilities.js";
 import type { CyclingAbility, KickerAlsoCost, MorphCost, SpellCastClause } from "./cards/define.js";
 import { costActMaxX, costActPaidLast, costActPayable, costActReadsX, payableCostAct } from "./cost-acts.js";
 import { DUNGEONS } from "./cards/dungeons.js";
@@ -298,7 +301,7 @@ import { chooseCopy } from "./decisions/choose-copy.js";
 import { chooseEnchant } from "./decisions/choose-enchant.js";
 import { choosePermanents } from "./decisions/choose-permanents.js";
 import { choosePermanentOrPlayer } from "./decisions/choose-permanent-or-player.js";
-import { putNameSticker, stickerPlaces } from "./decisions/put-name-sticker.js";
+import { putSticker, stickerCostHere, stickerPlaces } from "./decisions/put-sticker.js";
 import { separatePiles } from "./decisions/separate-piles.js";
 import { choosePile } from "./decisions/choose-pile.js";
 import { replacementOrder } from "./decisions/replacement-order.js";
@@ -3587,7 +3590,7 @@ export class Game {
       applyAssignCombatDamage: (p, a, forAll, unblocked, divide) => this.applyAssignCombatDamage(p, a, forAll, unblocked, divide),
       applyReplacementOrder: (player, option) => this.applyReplacementOrder(player, option),
       applyChoosePermanentOrPlayer: (player, choice) => this.applyChoosePermanentOrPlayer(player, choice),
-      applyPutNameSticker: (player, sticker, position) => this.applyPutNameSticker(player, sticker, position),
+      applyPutSticker: (player, sticker, position) => this.applyPutSticker(player, sticker, position),
       applyAttackerDeclarations: (p, d, life) => this.applyAttackerDeclarations(p, d, life),
       applyBlockerDeclarations: (p, b) => this.applyBlockerDeclarations(p, b),
       applyChooseTargets: (p, t, d) => this.applyChooseTargets(p, t, d),
@@ -9213,10 +9216,13 @@ export class Game {
    * stickers, else none — it plays without them. */
   private stickerSheetsBrought(listed: readonly string[] | undefined, cards: readonly string[]): string[] {
     if (listed !== undefined && listed.length > 0) {
-      return [...new Set(listed)].filter((name) => stickerSheet(name) !== undefined);
+      return [...new Set(listed)].filter((name) => {
+        const s = stickerSheet(name);
+        return s !== undefined && isPlayableSheet(s);
+      });
     }
     const puts = cards.some((name) => this.registry.has(name) && putsStickers(this.registry.get(name)));
-    return puts ? STICKER_SHEETS.map((s) => s.name) : [];
+    return puts ? playableStickerSheets().map((s) => s.name) : [];
   }
 
   private dealOpeningHands(opening: "mulligans" | "hands"): void {
@@ -41125,6 +41131,8 @@ export class Game {
     // as it resolved (rule 106.12a), not what is in the pool by the time
     // this resolves.
     const manaProduced = event.type === "permanent-tapped-for-mana" ? event.produced : undefined;
+    // "If it's an art sticker" (Goblin Airbrusher): the kind put.
+    const stickerKind = event.type === "sticker-put" ? event.kind : undefined;
     // "For each {B} or {R} spent this way" (Balduvian Fallen): the mana a
     // cumulative upkeep's payment spent, the trigger's own to read.
     const manaSpent = event.type === "cumulative-upkeep-paid" ? event.manaSpent : undefined;
@@ -41144,6 +41152,7 @@ export class Game {
       attackers === undefined &&
       counters === undefined &&
       manaProduced === undefined &&
+      stickerKind === undefined &&
       manaSpent === undefined &&
       batch === undefined
     ) {
@@ -41163,6 +41172,7 @@ export class Game {
       ...(attackers !== undefined ? { attackers } : {}),
       ...(counters !== undefined ? { counters } : {}),
       ...(manaProduced !== undefined ? { manaProduced } : {}),
+      ...(stickerKind !== undefined ? { stickerKind } : {}),
       ...(manaSpent !== undefined ? { manaSpent } : {}),
     };
   }
@@ -45707,6 +45717,8 @@ export class Game {
       // "If you won" (Rebellion of the Flamekin) — the value the triggering
       // event gave this triggered ability.
       if (condition.kind === "trigger-value") return compareNum(triggerValue, condition.compare, x);
+      // "If it's an art sticker" — the sticker this ability triggered on.
+      if (condition.kind === "trigger-sticker") return refs.stickerKind === condition.sticker;
       // "If ~ is still on the battlefield" — as the same object.
       if (condition.kind === "source-on-battlefield") {
         return opts.sourceLost !== true && this.state.objects[source]?.zone === "battlefield";
@@ -49880,6 +49892,18 @@ controlledBy,
         if (target.kind !== "object" || this.state.objects[target.object] === undefined) return 0;
         return computeCharacteristics(this.state, this.registry, target.object).toxic;
       },
+      stickerTallyOf: (target, tally) => {
+        const object = target.kind === "object" ? this.state.objects[target.object] : undefined;
+        return object === undefined ? 0 : stickerTally(object, tally);
+      },
+      stickerPtTotalOf: (player, which) =>
+        stickerPtTotal(
+          this.state.zones.shared.battlefield.flatMap((id) => {
+            const o = this.state.objects[id];
+            return o !== undefined && o.controller === player && this.inGame(o) ? [o] : [];
+          }),
+          which,
+        ),
       countersOf: (target, counter) => {
         const lki = lastKnownOf(target);
         const counters =
@@ -50329,8 +50353,8 @@ controlledBy,
           rerollStored: { object: source, stint: link.zoneChangeCount },
         };
       },
-      putNameSticker: (spec, object) =>
-        this.putNameSticker(spec, object, source, {
+      putSticker: (spec, object, free) =>
+        this.putSticker(spec, object, free, source, {
           controller,
           targets,
           x,
@@ -52096,7 +52120,7 @@ controlledBy,
         for (const [kind, n] of Object.entries(counts)) {
           if (n <= 0) continue;
           if (kind === "energy") this.changeEnergy(player, -Math.min(n, this.state.players[player]?.energy ?? 0));
-          else if (kind === "poison" || kind === "experience" || kind === "rad" || kind === "contract") {
+          else if (kind === "poison" || kind === "experience" || kind === "rad" || kind === "contract" || kind === "ticket") {
             this.changePlayerCounters(player, kind, -n);
           }
         }
@@ -63898,26 +63922,31 @@ controlledBy,
   }
 
   /**
-   * Raise the `put-name-sticker` decision for the `put-sticker` effect (rule
-   * 123.3): `putter` — the effect's controller — puts one of the name
-   * stickers they have access to and aren't using on `object`, if they own it
-   * (123.3b: otherwise that part does nothing) and have one. Its controller
-   * chooses the place (123.6b): in the same answer when that's `putter`.
+   * Raise the `put-sticker` decision for the `put-sticker` effect (rule
+   * 123.3): `putter` — the effect's controller — puts one of the stickers of
+   * the kinds the effect names that they have access to and aren't using on
+   * `object`, if they own it (123.3b: otherwise that part does nothing) and
+   * have one they can pay for (123.3c: its ticket cost, none up to `free`).
+   * A name sticker's place is its controller's (123.6b): in the same answer
+   * when that's `putter`.
    */
-  private putNameSticker(
+  private putSticker(
     spec: Extract<EffectSpec, { kind: "put-sticker" }>,
     object: ObjectId,
+    free: number | undefined,
     source: ObjectId,
     resume: ResolutionResume,
   ): void {
     const putter = resume.controller;
     const target = this.state.objects[object];
     if (target === undefined || target.owner !== putter || this.state.players[putter]?.hasLost !== false) return;
-    const options = availableNameStickers(this.state, putter);
+    const kinds: readonly StickerKind[] = spec.sticker === "any" ? ["name", "art", "ability", "pt"] : [spec.sticker];
+    const tickets = playerCountersHeld(this.state, putter, "ticket");
+    const options = availableStickers(this.state, putter, kinds).filter((o) => stickerCostHere(o, free) <= tickets);
     if (options.length === 0) return;
     const placer = target.zone === "battlefield" || target.zone === "stack" ? target.controller : target.owner;
     this.state.awaiting = {
-      kind: "put-name-sticker",
+      kind: "put-sticker",
       player: putter,
       putter,
       placer: this.state.players[placer]?.hasLost === false ? placer : putter,
@@ -63927,6 +63956,7 @@ controlledBy,
       stint: target.zoneChangeCount ?? 0,
       options,
       optional: spec.optional === true,
+      ...(free !== undefined ? { free } : {}),
       ...(spec.count !== undefined ? { count: spec.count } : {}),
       ...(spec.then !== undefined ? { then: spec.then } : {}),
       resume,
@@ -63934,25 +63964,36 @@ controlledBy,
   }
 
   /**
-   * Answers a pending `put-name-sticker` decision. The sticker chosen, its
+   * Answers a pending `put-sticker` decision. A name sticker chosen, its
    * place is asked of the object's controller when that's someone else and
-   * the name has more than one; then it's put on (rule 123.6b), the new name
-   * announced, and `then` carries on the resolution with X its `count`. None
-   * chosen, nothing more happens. An object gone by then (rule 400.7) gets
-   * none.
+   * the name has more than one; then it's put on: its ticket cost paid by
+   * its putter, who owns the object (rules 107.17a, 123.3c), an ability or
+   * power and toughness sticker's modifier added at its timestamp (123.7,
+   * 123.8, 613.7k), a name sticker's new name announced (123.6b). `then`
+   * carries on the resolution with X its `count`. None chosen, nothing more
+   * happens. An object gone by then (rule 400.7) gets none.
    */
-  private applyPutNameSticker(player: PlayerId, sticker: NameStickerRef | null, position: number): void {
-    const why = putNameSticker.whyCannot(this.decisionCtx, { type: "put-name-sticker", player, sticker, position }, player);
+  private applyPutSticker(player: PlayerId, sticker: StickerRef | null, position: number): void {
+    const why = putSticker.whyCannot(this.decisionCtx, { type: "put-sticker", player, sticker, position }, player);
     if (why !== null) throw new Error(why);
     const awaiting = this.state.awaiting;
-    if (awaiting === null || awaiting.kind !== "put-name-sticker") {
-      throw new Error("unreachable: putNameSticker.whyCannot should have caught this");
+    if (awaiting === null || awaiting.kind !== "put-sticker") {
+      throw new Error("unreachable: putSticker.whyCannot should have caught this");
     }
     this.state.awaiting = null;
-    const chosen = sticker === null ? undefined : awaiting.options.find((o) => o.sheet === sticker.sheet && o.index === sticker.index);
+    const chosen =
+      sticker === null
+        ? undefined
+        : awaiting.options.find((o) => o.sheet === sticker.sheet && o.kind === sticker.kind && o.index === sticker.index);
     const asked = this.state.objects[awaiting.object];
-    if (chosen !== undefined && asked !== undefined && (asked.zoneChangeCount ?? 0) === awaiting.stint) {
-      if (awaiting.stage === "choose" && awaiting.placer !== awaiting.putter) {
+    const cost = chosen === undefined ? 0 : stickerCostHere(chosen, awaiting.free);
+    if (
+      chosen !== undefined &&
+      asked !== undefined &&
+      (asked.zoneChangeCount ?? 0) === awaiting.stint &&
+      playerCountersHeld(this.state, awaiting.putter, "ticket") >= cost
+    ) {
+      if (chosen.kind === "name" && awaiting.stage === "choose" && awaiting.placer !== awaiting.putter) {
         const asking = { ...awaiting, player: awaiting.placer, stage: "place" as const, options: [chosen] };
         if (stickerPlaces(this.state, asking) > 1) {
           this.state.awaiting = asking;
@@ -63963,26 +64004,69 @@ controlledBy,
       // object, rule 111.1).
       const id = (asked.stackCount ?? 1) > 1 ? this.splitOneFromStack(awaiting.object) : awaiting.object;
       const target = this.state.objects[id] ?? asked;
-      const places = nameWordCount(nameIfAny(target)) + 1;
+      if (cost > 0) this.changePlayerCounters(awaiting.putter, "ticket", -cost);
+      const timestamp = this.freshTimestamp();
+      const places = chosen.kind === "name" ? nameWordCount(nameIfAny(target)) + 1 : 1;
       target.stickers = [
         ...(target.stickers ?? []),
         {
-          kind: "name",
+          kind: chosen.kind,
           sheet: chosen.sheet,
           index: chosen.index,
           text: chosen.text,
           position: Math.min(position, places - 1),
-          timestamp: this.freshTimestamp(),
+          timestamp,
         },
       ];
+      const modifier = this.stickerModifier(chosen, timestamp);
+      if (modifier !== null) target.modifiers = [...target.modifiers, modifier];
       invalidateComputedCache();
-      this.emit({ type: "name-sticker-put", player: awaiting.putter, object: id, sticker: chosen.text, name: nameOf(target) });
+      this.emit({
+        type: "sticker-put",
+        player: awaiting.putter,
+        object: id,
+        kind: chosen.kind,
+        sticker: chosen.text,
+        paid: cost,
+        ...(chosen.kind === "name" ? { name: nameOf(target) } : {}),
+      });
       if (awaiting.then !== undefined) {
         const x = awaiting.count === undefined ? 0 : stickerCount(chosen.text, awaiting.count);
         this.resumeResolution(awaiting.then, awaiting.source, { ...awaiting.resume, x });
       }
     }
     if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
+  }
+
+  /** What a sticker does as a modifier at `timestamp`, or `null` for a name
+   * or art sticker (whose effects are read off the sticker itself): an
+   * ability sticker's abilities (rule 123.7, `cards/sticker-abilities.ts`),
+   * a power and toughness sticker's set P/T (123.8, layer 7b — on a creature
+   * on the battlefield, or a creature or Vehicle card elsewhere, which is
+   * where P/T is read at all). */
+  private stickerModifier(
+    s: { readonly sheet: string; readonly kind: StickerKind; readonly index: number },
+    timestamp: number,
+  ): PtModifier | null {
+    if (s.kind === "ability") {
+      const sheet = stickerSheet(s.sheet);
+      const ability = sheet === undefined ? null : (STICKER_ABILITIES[sheet.collector]?.[s.index] ?? null);
+      return ability === null ? null : stickerAbilityModifier(ability, s, timestamp);
+    }
+    if (s.kind === "pt") {
+      const pt = stickerSheet(s.sheet)?.pts[s.index];
+      if (pt === undefined) return null;
+      return {
+        power: 0,
+        toughness: 0,
+        untilEndOfTurn: false,
+        keywords: [],
+        setPt: [pt.power, pt.toughness],
+        sticker: { kind: "pt", sheet: s.sheet, index: s.index },
+        timestamp,
+      };
+    }
+    return null;
   }
 
   /** Answers a pending `choose-permanent-or-player` decision: `then` with the
@@ -81592,7 +81676,13 @@ controlledBy,
     if (exileCounters !== undefined && to === "exile" && exileCounters.amount > 0) {
       object.counters[exileCounters.kind] = (object.counters[exileCounters.kind] ?? 0) + exileCounters.amount;
     }
-    object.modifiers = keptPrototype;
+    // The stickers kept (above) bring what they do with them, at their new
+    // timestamps (rules 123.5, 613.7k).
+    object.modifiers = keptPrototype.filter((m) => m.sticker === undefined);
+    for (const s of object.stickers ?? []) {
+      const modifier = this.stickerModifier(s, s.timestamp);
+      if (modifier !== null) object.modifiers.push(modifier);
+    }
     object.attachedTo = null;
     delete object.attachedToPlayer;
     // Leaving the battlefield unpairs it (rule 702.95e); its partner's half

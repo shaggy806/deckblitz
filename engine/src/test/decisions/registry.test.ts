@@ -138,8 +138,8 @@ const FIXTURES: Partial<Record<DecisionKind, AwaitingDecision>> = {
     then: { kind: "damage", amount: 3, target: 0 },
     x: 0,
   },
-  "put-name-sticker": {
-    kind: "put-name-sticker",
+  "put-sticker": {
+    kind: "put-sticker",
     player: ALICE,
     putter: ALICE,
     placer: ALICE,
@@ -147,7 +147,7 @@ const FIXTURES: Partial<Record<DecisionKind, AwaitingDecision>> = {
     source: asObjectId("obj-1"),
     object: asObjectId("obj-1"),
     stint: 1,
-    options: [{ sheet: "Spooky Clown Mox", index: 2, text: "Mox", uniqueVowels: 1 }],
+    options: [{ sheet: "Spooky Clown Mox", kind: "name", index: 2, text: "Mox", cost: 0, uniqueVowels: 1 }],
     optional: true,
     count: "unique-vowels",
     then: { kind: "add-mana", mana: "R", amount: "x" },

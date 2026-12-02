@@ -9,6 +9,7 @@ import type { CardType, CombatWord } from "./cards.js";
 import type { Color, ManaType, SpentMana } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import type { LastKnownInfo, LeftBattlefield, PlayerCounterKind, ZoneType } from "./state.js";
+import type { StickerKind } from "./stickers.js";
 import type { TargetRef } from "./target.js";
 import type { Phase, Step } from "./turn.js";
 import type { Expiry } from "./duration.js";
@@ -1594,13 +1595,18 @@ export type GameEvent =
       readonly chosen: TargetRef;
     })
   | (Base & {
-      /** `player` put a name sticker reading `sticker` on `object`, whose
-       * name is now `name` — announced to every player (rule 123.6b). */
-      readonly type: "name-sticker-put";
+      /** `player` put a sticker of `kind` reading `sticker` on `object`
+       * (rule 123.3), paying `paid` ticket counters for it (123.3c). After a
+       * name sticker, `name` is the object's name, announced to every player
+       * (123.6b). Triggers "whenever you put a sticker" (Goblin Airbrusher's
+       * "place", Tusk and Whiskers). */
+      readonly type: "sticker-put";
       readonly player: PlayerId;
       readonly object: ObjectId;
+      readonly kind: StickerKind;
       readonly sticker: string;
-      readonly name: string;
+      readonly paid: number;
+      readonly name?: string;
     })
   | (Base & {
       /** `player` chose `number` as `object` resolved (a `choose-value` of

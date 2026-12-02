@@ -3505,3 +3505,38 @@ export const hauntSpell = (): TriggeredAbility => ({
   resolve: null,
   text: "Haunt (When this spell card is put into a graveyard after resolving, exile it haunting target creature.)",
 });
+
+/**
+ * "You may put a sticker on a nonland permanent you own" (rule 123.3 —
+ * Aerialephant, Stiltstrider and the rest of Unfinity's): its controller
+ * chooses one of the permanents (none is "may"), then which of their
+ * stickers goes on it — any kind, or the kind `sticker` names ("an art
+ * sticker", "a name sticker") — or none. `filter` narrows which permanents
+ * ("a creature you own that entered this turn" — Park Bleater).
+ */
+export function putStickerOnPermanentYouOwn(
+  options: {
+    readonly sticker?: "name" | "art" | "ability" | "pt" | "any";
+    readonly filter?: CardFilter;
+    readonly prompt?: string;
+  } = {},
+): EffectSpec {
+  const sticker = options.sticker ?? "any";
+  const words = sticker === "any" ? "a sticker" : sticker === "pt" ? "a power and toughness sticker" : sticker === "art" || sticker === "ability" ? `an ${sticker} sticker` : "a name sticker";
+  return {
+    kind: "choose-permanents",
+    filter: options.filter ?? { notTypes: ["land"], ownedBy: "you" },
+    min: 0,
+    upTo: 1,
+    prompt: options.prompt ?? `You may put ${words} on a nonland permanent you own`,
+    then: { kind: "put-sticker", sticker, on: 0, optional: true },
+  };
+}
+
+/** "You get {TK}{TK}, then you may put a sticker on a nonland permanent you
+ * own" (rules 107.17, 123.3): `tickets` ticket counters, then
+ * {@link putStickerOnPermanentYouOwn}. */
+export const getTicketsThenSticker = (tickets: number): EffectSpec => ({
+  kind: "sequence",
+  effects: [{ kind: "add-player-counters", counter: "ticket", amount: tickets }, putStickerOnPermanentYouOwn()],
+});

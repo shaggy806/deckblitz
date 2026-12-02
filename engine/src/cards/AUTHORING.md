@@ -2815,9 +2815,30 @@ the number of unique vowels on that sticker" `then: { kind: "gain-life", amount:
 Gets the Worm); Wizards of the _____'s "then look at the top X cards" a `look-and-choose` of `count:
 "x"`. Words that happen whether or not a sticker went on are a step after it in a `sequence`, not
 `then`. A deck with such a card plays with stickers (`putsStickers`, `DeckList.stickerSheets`); a
-blank in a printed name ("_____ Goblin") is filled by a sticker put there (`nameWithSticker`). Not
-yet: ability, power/toughness and art stickers, tickets, "put a sticker" of any kind, triggers on
-putting one, "stickered" reads, a blank inside a word (_____-o-saurus).
+blank in a printed name ("_____ Goblin") is filled by a sticker put there (`nameWithSticker`).
+
+**Every kind of sticker, and tickets** (rules 107.17, 123.3c, 123.7-9; 2026-12-02, B346).
+`sticker` is `"name" | "art" | "ability" | "pt" | "any"` ("a sticker"); an ability or power and
+toughness sticker's ticket cost is paid as it goes on, and one its putter can't pay isn't offered;
+`free: N` puts one with ticket cost N or less for nothing (Pin Collection). Tickets are a player
+counter: "you get {TK}{TK}" is `add-player-counters { counter: "ticket", amount: 2 }`. The helpers
+say Unfinity's lines: `putStickerOnPermanentYouOwn({ sticker?, filter?, prompt? })` ("you may put a
+sticker on a nonland permanent you own" — a `filter` for "a creature you own", with a `prompt` to
+match) and `getTicketsThenSticker(n)` (Aerialephant, Stiltstrider). Reads: the amount `{ stickersOn:
+"source", kind?, letter?, letters?: { atLeast?, atMost? } }` (how many stickers, or of one letter in
+name stickers — "the number of u's in name stickers on this enchantment"); `{ stickerPtTotal:
+"power" | "toughness" }` (Ambassador Blorpityblorpboop); a static's `grantPtPerCount: {
+stickersOnSource: { kind: "name", letters: { atLeast: 8 } }, pt: [0, 2] }` (Fight the _____ Fight);
+filters `stickered: true` (rule 123.4 — "as long as you control a stickered permanent": a `controls`
+condition with `countsSelf`) and `hasSticker: "name" | "art" | ... | "any"` ("another target creature
+with a name sticker on it"). Triggers: `{ on: "event", event: "puts-sticker" | "puts-name-sticker" |
+"puts-art-sticker" | "puts-ability-sticker", by: "you", who?, filter? }` — `who: "self"` for "on this
+enchantment", `filter` for "on a creature" — and the resolution condition `{ kind: "trigger-sticker",
+sticker: "art" }` for "If it's an art sticker, instead" (Wee Champion). The ability stickers
+themselves are `cards/sticker-abilities.ts`'s table, one entry per sheet; a sheet whose two aren't
+both authored isn't brought. Not yet (B346's keys): sticker kicker, granting a sticker's abilities,
+stickers on graveyard cards, distributing stickers, choosing a letter, a blank inside a word
+(_____-o-saurus), and an enchantment becoming an Aura as it enters.
 
 `become-monarch { who? }` (`who` a scope, or a target slot holding a player — Jared Carthalion's "target opponent becomes the monarch"), `get-energy { amount, who? }` (`amount` an amount: Aetherflux Conduit's
 "equal to the amount of mana spent to cast that spell" is `{ manaSpentOf: "trigger-object" }`),

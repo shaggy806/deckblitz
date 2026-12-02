@@ -1,6 +1,6 @@
 /**
  * Stickers (rule 123): the sticker sheets a player plays with, putting a name
- * sticker on something (the `put-sticker` effect and the `put-name-sticker`
+ * sticker on something (the `put-sticker` effect and the `put-sticker`
  * decision), the name it makes and what it counts — _____ Goblin, _____ Bird
  * Gets the Worm, Wizards of the _____. See docs/plans/stickers.md.
  */
@@ -15,7 +15,7 @@ import { poolCounts } from "../mana.js";
 import { nameOf } from "../state.js";
 import {
   STICKER_SHEETS,
-  availableNameStickers,
+  availableStickers,
   blankSlot,
   nameWithSticker,
   stickerSheetProblems,
@@ -43,14 +43,14 @@ const SHEETS = [
   "Wild Ogre Bupkis",
 ];
 
-type Offer = Extract<LegalAction, { kind: "put-name-sticker" }>;
+type Offer = Extract<LegalAction, { kind: "put-sticker" }>;
 
 /** A seat's answer: the sticker reading `text`, after `position` words. */
 const answer = (text: string | null, position = 0) => (_view: unknown, offer: Offer) => {
   if (text === null) return { sticker: null, position: 0 };
   const s = offer.stickers.find((o) => o.text === text);
   if (s === undefined) throw new Error(`${text} wasn't offered: ${offer.stickers.map((o) => o.text).join(", ")}`);
-  return { sticker: { sheet: s.sheet, index: s.index }, position };
+  return { sticker: { sheet: s.sheet, kind: "name" as const, index: s.index }, position };
 };
 
 const red = (game: Game, player = A): number => poolCounts(game.state.players[player].manaPool).R;
@@ -106,15 +106,18 @@ describe("the sticker sheets (rule 123.2)", () => {
 
   it("stay revealed: everyone's view shows each player's sheets and which stickers are on something (123.2c)", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
-    a.putNameStickerFn = answer("Baloney");
+    a.putStickerFn = answer("Baloney");
     enter(game, "_____ Goblin");
     const seen = viewFor(game.state, game.registry, B).players[A].stickerSheets;
     expect(seen.map((s) => s.name)).toEqual(SHEETS.slice(0, 3));
-    expect(seen[1].names).toEqual([
-      { text: "Narrow-Minded", used: false },
-      { text: "Baloney", used: true },
-      { text: "Fireworks", used: false },
+    expect(seen[1].stickers.filter((s) => s.kind === "name")).toEqual([
+      { kind: "name", text: "Narrow-Minded", cost: 0, used: false },
+      { kind: "name", text: "Baloney", cost: 0, used: true },
+      { kind: "name", text: "Fireworks", cost: 0, used: false },
     ]);
+    // Every sticker on the sheet is shown, with its ticket cost (123.3c).
+    expect(seen[1].stickers.map((s) => s.kind)).toEqual(["name", "name", "name", "art", "art", "art", "ability", "ability", "pt", "pt"]);
+    expect(seen[1].stickers.filter((s) => s.kind !== "name" && s.kind !== "art").every((s) => s.cost >= 2)).toBe(true);
   });
 });
 
@@ -154,7 +157,7 @@ describe("_____ Goblin", () => {
   it("puts the name sticker chosen on itself and adds {R} for each unique vowel on it", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
     let offered: Offer | undefined;
-    a.putNameStickerFn = (view, offer) => {
+    a.putStickerFn = (view, offer) => {
       offered = offer;
       return answer("Baloney")(view, offer);
     };
@@ -180,12 +183,12 @@ describe("_____ Goblin", () => {
       name: "Baloney Goblin",
       nameStickers: ["Baloney"],
     });
-    expect(game.state.eventLog.some((e) => e.type === "name-sticker-put" && e.name === "Baloney Goblin")).toBe(true);
+    expect(game.state.eventLog.some((e) => e.type === "sticker-put" && e.name === "Baloney Goblin")).toBe(true);
   });
 
   it("puts nothing when its controller declines, and adds nothing", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
-    a.putNameStickerFn = answer(null);
+    a.putStickerFn = answer(null);
     const goblin = enter(game, "_____ Goblin");
     expect(game.state.objects[goblin].stickers).toBeUndefined();
     expect(nameOf(game.state.objects[goblin])).toBe("_____ Goblin");
@@ -195,7 +198,7 @@ describe("_____ Goblin", () => {
   it("asks nothing of a player who plays without stickers (123.3)", () => {
     const { game, a } = table();
     let asked = false;
-    a.putNameStickerFn = () => {
+    a.putStickerFn = () => {
       asked = true;
       return { sticker: null, position: 0 };
     };
@@ -206,24 +209,24 @@ describe("_____ Goblin", () => {
 
   it("can't use a sticker that's on something its player owns, until that goes to a hand (123.3, 123.5)", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
-    a.putNameStickerFn = answer("Minotaur");
+    a.putStickerFn = answer("Minotaur");
     const first = enter(game, "_____ Goblin");
-    expect(availableNameStickers(game.state, A).map((s) => s.text)).not.toContain("Minotaur");
+    expect(availableStickers(game.state, A, ["name"]).map((s) => s.text)).not.toContain("Minotaur");
     // Dying keeps it on the card: a graveyard is a public zone.
     game.debugMove(first, "graveyard");
     expect(nameOf(game.state.objects[first])).toBe("Minotaur Goblin");
-    expect(availableNameStickers(game.state, A).map((s) => s.text)).not.toContain("Minotaur");
+    expect(availableStickers(game.state, A, ["name"]).map((s) => s.text)).not.toContain("Minotaur");
     // To a hand it's lost, and the player may put it again.
     game.debugMove(first, "hand");
     expect(game.state.objects[first].stickers).toBeUndefined();
     expect(nameOf(game.state.objects[first])).toBe("_____ Goblin");
-    expect(availableNameStickers(game.state, A).map((s) => s.text)).toContain("Minotaur");
+    expect(availableStickers(game.state, A, ["name"]).map((s) => s.text)).toContain("Minotaur");
   });
 
   it("puts nothing on itself once it has left the battlefield (rule 400.7)", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
     let asked = false;
-    a.putNameStickerFn = (view, offer) => {
+    a.putStickerFn = (view, offer) => {
       asked = true;
       return answer("Baloney")(view, offer);
     };
@@ -238,11 +241,11 @@ describe("_____ Goblin", () => {
 
   it("is placed by the creature's controller when someone else's: the owner chooses the sticker (123.3b, 123.6b)", () => {
     const { game, a, b } = table({ stickerSheets: SHEETS });
-    a.putNameStickerFn = answer("Hot Dog");
+    a.putStickerFn = answer("Hot Dog");
     let placing: Offer | undefined;
-    b.putNameStickerFn = (_view, offer) => {
+    b.putStickerFn = (_view, offer) => {
       placing = offer;
-      return { sticker: { sheet: offer.stickers[0].sheet, index: offer.stickers[0].index }, position: 1 };
+      return { sticker: { sheet: offer.stickers[0].sheet, kind: "name" as const, index: offer.stickers[0].index }, position: 1 };
     };
     const goblin = enter(game, "_____ Goblin", A, { settle: false });
     game.debugApplyEffect(B, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [{ kind: "object", object: goblin }]);
@@ -257,7 +260,7 @@ describe("_____ Goblin", () => {
   it("gives nothing to a player putting one on what they don't own (123.3b)", () => {
     const { game, b } = table({ stickerSheets: { [B]: SHEETS } });
     let asked = false;
-    b.putNameStickerFn = () => {
+    b.putStickerFn = () => {
       asked = true;
       return { sticker: null, position: 0 };
     };
@@ -273,7 +276,7 @@ describe("_____ Goblin", () => {
 
   it("keeps its name stickers with other naming effects in timestamp order (123.6c)", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
-    a.putNameStickerFn = answer("Clown");
+    a.putStickerFn = answer("Clown");
     const goblin = enter(game, "_____ Goblin");
     const object = game.state.objects[goblin];
     // A later effect that names it replaces the whole name, sticker and all
@@ -295,13 +298,13 @@ describe("_____ Goblin", () => {
   it("a plain controller takes the sticker with the most unique vowels, over the blank", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
     let picked: unknown;
-    a.putNameStickerFn = (view, offer) => {
-      picked = new AutomaticController(A).putNameSticker(view, offer);
-      return picked as ReturnType<typeof a.putNameStickerFn>;
+    a.putStickerFn = (view, offer) => {
+      picked = new AutomaticController(A).putSticker(view, offer);
+      return picked as ReturnType<typeof a.putStickerFn>;
     };
     const goblin = enter(game, "_____ Goblin");
     // Minotaur, Narrow-Minded and Baloney have four; Minotaur comes first.
-    expect(picked).toEqual({ sticker: { sheet: SHEETS[0], index: 2 }, position: 0 });
+    expect(picked).toEqual({ sticker: { sheet: SHEETS[0], kind: "name", index: 2 }, position: 0 });
     expect(nameOf(game.state.objects[goblin])).toBe("Minotaur Goblin");
     expect(red(game)).toBe(4);
   });
@@ -309,16 +312,16 @@ describe("_____ Goblin", () => {
   it("offers the searching bots each sticker, the most vowels first, then none", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
     let offered: Offer | undefined;
-    a.putNameStickerFn = (view, offer) => {
+    a.putStickerFn = (view, offer) => {
       offered = offer;
       return answer("Mox")(view, offer);
     };
     enter(game, "_____ Goblin");
-    const candidates = DECISIONS["put-name-sticker"].candidates?.(offered as Offer, A, 3, undefined as never) ?? [];
+    const candidates = DECISIONS["put-sticker"].candidates?.(offered as Offer, A, 3, undefined as never) ?? [];
     const texts = (offered as Offer).stickers;
     expect(
       candidates.map((c) =>
-        c.type !== "put-name-sticker" || c.sticker === null
+        c.type !== "put-sticker" || c.sticker === null
           ? null
           : texts.find((s) => s.sheet === c.sticker?.sheet && s.index === c.sticker.index)?.text,
       ),
@@ -329,7 +332,7 @@ describe("_____ Goblin", () => {
 describe("the other name-sticker cards", () => {
   it("_____ Bird Gets the Worm: you gain X life, X the sticker's unique vowels", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
-    a.putNameStickerFn = answer("Fireworks");
+    a.putStickerFn = answer("Fireworks");
     const bird = enter(game, "_____ Bird Gets the Worm");
     expect(nameOf(game.state.objects[bird])).toBe("Fireworks Bird Gets the Worm");
     expect(life(game)).toBe(23);
@@ -337,7 +340,7 @@ describe("the other name-sticker cards", () => {
 
   it("Wizards of the _____: looks at the top X cards and takes one, its blank at the end", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
-    a.putNameStickerFn = answer("Spooky", 3);
+    a.putStickerFn = answer("Spooky", 3);
     let looked = 0;
     a.chooseFromZoneFn = (_view, eligible) => {
       looked = eligible.length;
@@ -351,33 +354,33 @@ describe("the other name-sticker cards", () => {
   });
 });
 
-describe("the put-name-sticker decision", () => {
+describe("the put-sticker decision", () => {
   it("refuses a sticker it didn't offer, a place past the name's end, and none when one must be put", () => {
     const { game, a } = table({ stickerSheets: SHEETS });
     let offered: Offer | undefined;
-    a.putNameStickerFn = (_view, offer) => {
+    a.putStickerFn = (_view, offer) => {
       offered = offer;
       // Answered by hand below.
       throw new Error("stop");
     };
     const goblin = enter(game, "_____ Goblin", A, { settle: false });
     expect(() => settle(game)).toThrow(/stop/);
-    expect(game.state.awaiting?.kind).toBe("put-name-sticker");
+    expect(game.state.awaiting?.kind).toBe("put-sticker");
     const s = offered?.stickers[0];
     expect(s).toBeDefined();
-    expect(game.canDispatch({ type: "put-name-sticker", player: A, sticker: { sheet: "Wild Ogre Bupkis", index: 0 }, position: 0 })).toMatch(/can't put/);
-    expect(game.canDispatch({ type: "put-name-sticker", player: A, sticker: { sheet: s!.sheet, index: s!.index }, position: 2 })).toMatch(/after 0 to 1/);
-    expect(game.canDispatch({ type: "put-name-sticker", player: B, sticker: null, position: 0 })).toMatch(/not being asked/);
-    game.dispatch({ type: "put-name-sticker", player: A, sticker: { sheet: s!.sheet, index: s!.index }, position: 0 });
+    expect(game.canDispatch({ type: "put-sticker", player: A, sticker: { sheet: "Wild Ogre Bupkis", kind: "name", index: 0 }, position: 0 })).toMatch(/can't put/);
+    expect(game.canDispatch({ type: "put-sticker", player: A, sticker: { sheet: s!.sheet, kind: "name", index: s!.index }, position: 2 })).toMatch(/after 0 to 1/);
+    expect(game.canDispatch({ type: "put-sticker", player: B, sticker: null, position: 0 })).toMatch(/not being asked/);
+    game.dispatch({ type: "put-sticker", player: A, sticker: { sheet: s!.sheet, kind: "name", index: s!.index }, position: 0 });
     expect(nameOf(game.state.objects[goblin])).toBe("Ancestral Goblin");
   });
 
   it("a seat left to its default answers it as a plain controller would", () => {
     const { game } = table({ stickerSheets: SHEETS });
     spawn(game, "_____ Goblin");
-    expect(availableNameStickers(game.state, A)).toHaveLength(9);
+    expect(availableStickers(game.state, A, ["name"])).toHaveLength(9);
     const goblin = enter(game, "_____ Goblin");
     expect(nameOf(game.state.objects[goblin])).toBe("Minotaur Goblin");
-    expect(availableNameStickers(game.state, A)).toHaveLength(8);
+    expect(availableStickers(game.state, A, ["name"])).toHaveLength(8);
   });
 });

@@ -1,7 +1,8 @@
 # Stickers
 
 Status: done — name stickers, the sheets and the decision, engine and client (2026-11-16, for
-author-top-cards batch 333). Ability, power/toughness and art stickers and tickets are not built.
+author-top-cards batch 333); every other kind and tickets (2026-12-02, batch 346: "Every kind of
+sticker" below). What's left is under "What it leaves out".
 
 Unfinity's stickers (rule 123): a player who plays with them brings at least ten sticker sheets,
 three of which are chosen at random as the game begins; cards then say "put a name sticker on it",
@@ -79,6 +80,42 @@ reads nothing without one ("Add {R} for each unique vowel on that sticker" adds 
 _____ looks at none), so the two are the same. A card whose next words happen either way puts them
 after the `put-sticker` instead, and the scaffolder writes it so.
 
+## Every kind of sticker (2026-12-02, B346)
+
+The user chose stickers as batch 346's major feature, for the rest of the `mechanic:stickers`
+cards (Aerialephant, Stiltstrider, Command Performance and 34 more).
+
+**The sheets' other stickers are data too.** Each sheet's two ability stickers and two power and
+toughness stickers, with their ticket costs, come from the snapshot (`COSTED_ROWS`, written by a
+script over its SUNF entries and checked against it by the tests); its three art stickers are
+counted, not described — an art sticker does nothing but be a sticker (123.9), and the snapshot has
+no art.
+
+**An ability sticker's text is a card ability, authored once** (`cards/sticker-abilities.ts`,
+`STICKER_ABILITIES`): each sheet's two as keywords, triggered, activated or static abilities, the
+same vocabulary as a card's. A sticker on an object grants them through a layer 6 modifier at the
+sticker's timestamp (123.7), so a later "loses all abilities" takes them away, and a P/T sticker
+sets base power and toughness in layer 7b (123.8). Both are tagged `sticker` on the modifier, and
+`moveObject` drops and rebuilds them from `object.stickers` as the object changes zones, so they
+follow it to a graveyard or exile and are gone in a hand or library with the stickers (123.5).
+Rule zero: four ability stickers aren't authored (sheets 1, 5, 39 and 41), so **a sheet is brought
+only when both its ability stickers are** (`playableStickerSheets`) — a player can't put a sticker
+the engine can't run. 44 sheets play.
+
+**Tickets are a player counter** (`PlayerCounterKind` `"ticket"`, 107.17), shown on the player
+panel. An ability or P/T sticker's ticket cost is paid as it goes on (123.3c); one its putter can't
+pay isn't offered, and the decision's offer carries the tickets held so the client can say so.
+
+**One decision for every kind**: `put-name-sticker` became `put-sticker`, its options any kind the
+effect names (`sticker: "any"` is "a sticker"), the place step still only for a name sticker. The
+client draws it as a popup of the player's sheets, side by side (the user's call, 2026-12-02: a
+banner of buttons named "Art sticker 1" three times over didn't say which sheet was which).
+
+**Reads**: the `stickersOn` amount (stickers on an object, of a kind, of a letter in name stickers,
+with `letters` bounds), `stickerPtTotal`, `grantPtPerCount.stickersOnSource`, the filters
+`stickered` (123.4) and `hasSticker`, the `puts-sticker` trigger events by kind, and the
+`trigger-sticker` resolution condition ("if it's an art sticker, instead").
+
 ## What the bots do with it
 
 A plain controller (v1, and every scripted seat's default) puts the sticker with the most of what
@@ -89,14 +126,14 @@ anything on the board; the payoffs (mana, life, cards) are what the evaluation s
 
 ## What it leaves out
 
-- Ability stickers (123.7), power/toughness stickers (123.8), art stickers (123.9) and the ticket
-  costs and `{TK}` counters that pay for them (107.17, 123.3c, 123.3d); "put a sticker" of any kind
-  (Aerialephant, Command Performance and most of the `mechanic:stickers` cards); sticker kicker
-  (702.33h). They need the sheets' ability text authored as abilities and art the snapshot doesn't
-  have.
-- Triggers on putting a sticker ("Whenever you put a sticker on …"), "stickered" (123.4, built as
-  `isStickered` but read by no filter yet), counting letters across an object's name stickers
-  (`letterCount` is there), and putting a sticker on a card in a graveyard (Scampire).
+- Four ability stickers (sheets 1, 5, 39 and 41), so those sheets aren't brought.
+- Sticker kicker (702.33h — Wicker Picker), granting a sticker's abilities to another object (Pin
+  Collection, Clandestine Chameleon), stickers on cards in a graveyard (Scampire, Roxi), distributing
+  stickers (Roxi), choosing a letter (_____ _____ Rocketship), a blank inside a word (_____-o-saurus)
+  and an enchantment becoming an Aura as it enters (Last Voyage of the _____): B346's
+  `stickers:*` keys, one card or two each.
+- The bots put the sticker a plain controller picks: by what the card counts, else the dearest it
+  can pay for. Nothing weighs which ability sticker suits which creature.
 - Melded and merged permanents' stickers (123.5a–c): a sticker on a merged permanent stays with the
   object keeping its id as it leaves, where 123.5c lets its owner choose which card keeps it. No
   card in the pool can sticker one yet.

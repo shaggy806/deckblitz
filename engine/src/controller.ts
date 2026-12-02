@@ -78,7 +78,7 @@ import {
 } from "./effect-worth.js";
 import type { Color, ManaType } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
-import type { NameStickerRef } from "./stickers.js";
+import type { StickerRef } from "./stickers.js";
 
 /** A `separate-piles` offer — see `PlayerController.separatePiles`. */
 export type SeparatePilesOffer = Extract<LegalAction, { kind: "separate-piles" }>;
@@ -90,11 +90,12 @@ export type ReplacementOrderOffer = Extract<LegalAction, { kind: "replacement-or
 export type ChooseNumberOffer = Extract<LegalAction, { kind: "choose-number" }>;
 /** A `choose-permanent-or-player` offer — see `PlayerController.choosePermanentOrPlayer`. */
 export type ChoosePermanentOrPlayerOffer = Extract<LegalAction, { kind: "choose-permanent-or-player" }>;
-/** A `put-name-sticker` offer — see `PlayerController.putNameSticker`. */
-export type PutNameStickerOffer = Extract<LegalAction, { kind: "put-name-sticker" }>;
-/** A `put-name-sticker` answer: the sticker (none, `null`) and its place. */
-export interface NameStickerAnswer {
-  readonly sticker: NameStickerRef | null;
+/** A `put-sticker` offer — see `PlayerController.putSticker`. */
+export type PutStickerOffer = Extract<LegalAction, { kind: "put-sticker" }>;
+/** A `put-sticker` answer: the sticker (none, `null`) and, for a name
+ * sticker, its place. */
+export interface StickerAnswer {
+  readonly sticker: StickerRef | null;
   readonly position: number;
 }
 import type { EnterAttackingChoice, GameObject, GameState, OverPlaneswalker, TriggerOrderEntry } from "./state.js";
@@ -212,17 +213,24 @@ export function defaultPermanentOrPlayer(view: ControllerView, offer: ChoosePerm
  * sticker's only cost is that it's then in use (rule 123.3) — put where the
  * name has a blank waiting for it (`fill`). Asked only where it goes, there.
  */
-export function defaultNameSticker(offer: PutNameStickerOffer): NameStickerAnswer {
+/** The plain bot's sticker: for a card that counts something on it, the one
+ * with the most (rule 123.6e), where the name waits for one; else the
+ * dearest it can put (a ticket cost is what a sticker is worth on its sheet),
+ * the first of those tied. It never declines: a sticker costs nothing but
+ * its tickets and being in use. */
+export function defaultSticker(offer: PutStickerOffer): StickerAnswer {
   let best = 0;
-  if (offer.count !== undefined) {
-    offer.stickers.forEach((s, i) => {
-      if (s.uniqueVowels > offer.stickers[best].uniqueVowels) best = i;
-    });
-  }
+  offer.stickers.forEach((s, i) => {
+    const b = offer.stickers[best];
+    if (offer.count !== undefined ? s.uniqueVowels > b.uniqueVowels : s.cost > b.cost) best = i;
+  });
   const chosen = offer.stickers[best];
   if (chosen === undefined) return { sticker: null, position: 0 };
   const places = offer.names[best]?.length ?? 1;
-  return { sticker: { sheet: chosen.sheet, index: chosen.index }, position: places === 1 ? 0 : offer.fill };
+  return {
+    sticker: { sheet: chosen.sheet, kind: chosen.kind, index: chosen.index },
+    position: places === 1 || chosen.kind !== "name" ? 0 : offer.fill,
+  };
 }
 
 /**
@@ -436,10 +444,11 @@ export interface PlayerController {
    * (Comet, Stellar Pup's "to a creature or player"): one of the offer's
    * `eligible`. */
   choosePermanentOrPlayer(view: ControllerView, offer: ChoosePermanentOrPlayerOffer): TargetRef;
-  /** Put a name sticker (rule 123.6b — _____ Goblin): which of the offer's
-   * `stickers` (or none, when `optional`) and after how many words of the
-   * name, an index into that sticker's `names`. */
-  putNameSticker(view: ControllerView, offer: PutNameStickerOffer): NameStickerAnswer;
+  /** Put a sticker (rule 123.3 — _____ Goblin, Aerialephant): which of the
+   * offer's `stickers` (or none, when `optional`) and, for a name sticker,
+   * after how many words of the name (123.6b), an index into that sticker's
+   * `names`. */
+  putSticker(view: ControllerView, offer: PutStickerOffer): StickerAnswer;
   /**
    * A modal spell/ability is resolving (rule 700.2), or a "you may" clause
    * (rule 601.3e). Return the indices of the modes to apply — distinct, and
@@ -991,8 +1000,8 @@ export class AutomaticController implements PlayerController {
     return defaultPermanentOrPlayer(view, offer);
   }
 
-  putNameSticker(_view: ControllerView, offer: PutNameStickerOffer): NameStickerAnswer {
-    return defaultNameSticker(offer);
+  putSticker(_view: ControllerView, offer: PutStickerOffer): StickerAnswer {
+    return defaultSticker(offer);
   }
 
   /** The order the engine works out as best for the player: the least damage
@@ -1453,8 +1462,8 @@ export class ScriptedController implements PlayerController {
   chooseNumberFn: (view: ControllerView, offer: ChooseNumberOffer) => number = (_view, offer) => offer.min;
   choosePermanentOrPlayerFn: (view: ControllerView, offer: ChoosePermanentOrPlayerOffer) => TargetRef = (view, offer) =>
     defaultPermanentOrPlayer(view, offer);
-  putNameStickerFn: (view: ControllerView, offer: PutNameStickerOffer) => NameStickerAnswer = (_view, offer) =>
-    defaultNameSticker(offer);
+  putStickerFn: (view: ControllerView, offer: PutStickerOffer) => StickerAnswer = (_view, offer) =>
+    defaultSticker(offer);
   chooseReplacementOrderFn: (view: ControllerView, offer: ReplacementOrderOffer) => number = (_view, offer) => offer.best;
   chooseModesFn: ModesChooser = (_view, minModes) =>
     Array.from({ length: minModes }, (_unused, i) => i);
@@ -1653,8 +1662,8 @@ export class ScriptedController implements PlayerController {
     return this.choosePermanentOrPlayerFn(view, offer);
   }
 
-  putNameSticker(view: ControllerView, offer: PutNameStickerOffer): NameStickerAnswer {
-    return this.putNameStickerFn(view, offer);
+  putSticker(view: ControllerView, offer: PutStickerOffer): StickerAnswer {
+    return this.putStickerFn(view, offer);
   }
 
   chooseReplacementOrder(view: ControllerView, offer: ReplacementOrderOffer): number {

@@ -75,7 +75,7 @@ import type { JournalWindow } from "./journal.js";
 import { isCardSet, isObjectSetRef, memberCount, onlyMember, type ObjectSetRef, type RememberSpec, type SetMember } from "./object-sets.js";
 import type { BoundObject, EffectProhibition, Prohibition } from "./prohibitions.js";
 import type { ObjectRef, PlayerRef } from "./refs.js";
-import type { StickerCount } from "./stickers.js";
+import type { StickerCount, StickerTally } from "./stickers.js";
 import type { ResolvedTargets, TargetRef, TargetSpec } from "./target.js";
 import { sameTargetRef } from "./target.js";
 import { largestOneEach } from "./zone-choice-together.js";
@@ -1073,6 +1073,16 @@ export type EffectAmount =
    * enchantment", Chasm Skulker's "X is the number of +1/+1 counters on this
    * creature" from its own dies trigger, which reads the counters it died
    * with (last-known information, rule 608.2h). `0` for a player. */
+  /** Stickers on whatever an {@link ObjectRef} points at, as a
+   * {@link StickerTally} says (rule 123) — Make a _____ Splash's "the number
+   * of u's in name stickers on this enchantment", _____ _____ _____
+   * Trespasser's "+1/+0 for each name sticker on it". Read now; 0 for a
+   * player or an object that has left. */
+  | ({ readonly stickersOn: ObjectRef } & StickerTally)
+  /** The total power (or toughness) of all stickers on permanents a player
+   * controls (rule 123.8a — only power and toughness stickers have one):
+   * Ambassador Blorpityblorpboop's. `who` omitted, you. */
+  | { readonly stickerPtTotal: "power" | "toughness"; readonly who?: PlayerRef }
   | {
       readonly countersOn: ObjectRef;
       /** One kind; omitted, every counter of every kind — "the number of
@@ -8807,16 +8817,22 @@ export type EffectSpec =
     }
   | {
       /**
-       * "You may put a name sticker on it" (rules 123.3, 123.6 — _____
-       * Goblin): the effect's controller chooses one of the name stickers
-       * they have access to and aren't using (`stickers.ts`), or none when
-       * `optional`; the object's controller chooses where in its name its
-       * words go (123.6b) — the `put-name-sticker` decision. `on` is the
-       * object (the source, "it", when omitted), acted on only while it's the
-       * same object (rule 400.7: the source gone, nothing is put — Last
-       * Voyage of the _____'s ruling) and only if the controller owns it
-       * (123.3b: otherwise that part does nothing). Nothing is asked with no
-       * sticker to put.
+       * "You may put a sticker on it" (rule 123.3): the effect's controller
+       * chooses one of the stickers they have access to and aren't using
+       * (`stickers.ts`), of the kinds `sticker` names — `"name"` (123.6 —
+       * _____ Goblin), `"art"` (123.9), `"ability"` (123.7), `"pt"` (a power
+       * and toughness sticker, 123.8), or `"any"` ("a sticker") — or none
+       * when `optional`. An ability or power and toughness sticker has a
+       * ticket cost its putter pays as it goes on (123.3c — they own the
+       * object, 123.3b); one they can't pay isn't offered. `free` is "with
+       * ticket cost N or less without paying that sticker's ticket cost"
+       * (Pin Collection): those are offered and put for nothing. A name
+       * sticker's place is chosen by the object's controller (123.6b) — the
+       * `put-sticker` decision. `on` is the object (the source, "it", when
+       * omitted), acted on only while it's the same object (rule 400.7: the
+       * source gone, nothing is put — Last Voyage of the _____'s ruling) and
+       * only if the controller owns it (123.3b: otherwise that part does
+       * nothing). Nothing is asked with no sticker to put.
        *
        * `then` follows only once a sticker is on — every card that reads
        * "that sticker" reads nothing without one — and reads `count` of it as
@@ -8825,9 +8841,10 @@ export type EffectSpec =
        * "x" }`.
        */
       readonly kind: "put-sticker";
-      readonly sticker: "name";
+      readonly sticker: "name" | "art" | "ability" | "pt" | "any";
       readonly on?: ObjectRef;
       readonly optional?: true;
+      readonly free?: EffectAmount;
       readonly count?: StickerCount;
       readonly then?: EffectSpec;
     }
@@ -14708,6 +14725,10 @@ export interface EffectApi {
   toxicOf(target: TargetRef): number;
   /** See the `{ countersOn }` {@link EffectAmount}. */
   countersOf(target: TargetRef, counter: string | undefined): number;
+  /** See the `{ stickersOn }` {@link EffectAmount}. */
+  stickerTallyOf(target: TargetRef, tally: StickerTally): number;
+  /** See the `{ stickerPtTotal }` {@link EffectAmount}. */
+  stickerPtTotalOf(player: PlayerId, which: "power" | "toughness"): number;
   /** See the `"put-on-bottom-of-library"` {@link EffectSpec}. */
   putOnBottomOfLibrary(target: TargetRef): void;
   /** See the `"exile-if-dies-this-turn"` {@link EffectSpec}. */
@@ -15993,9 +16014,10 @@ export interface EffectApi {
   /** Ask the controller which of the source's stored results to reroll —
    * the `reroll-stored-results` {@link EffectSpec}. */
   chooseStoredResultsToReroll(): void;
-  /** Put a name sticker on `object` (the `put-sticker` {@link EffectSpec}):
-   * the controller chooses one if they own it and have one to put. */
-  putNameSticker(spec: Extract<EffectSpec, { kind: "put-sticker" }>, object: ObjectId): void;
+  /** Put a sticker on `object` (the `put-sticker` {@link EffectSpec}): the
+   * controller chooses one if they own it and have one to put. `free` is
+   * the spec's `free`, worked out. */
+  putSticker(spec: Extract<EffectSpec, { kind: "put-sticker" }>, object: ObjectId, free: number | undefined): void;
   /** The roll a `{ roll }` amount reads: one this resolution made, else the
    * roll this ability triggered on, else the controller's last this turn. */
   lastRoll(): RollRecord | undefined;
@@ -20231,6 +20253,14 @@ export function signedAmountValue(
   if ("toxicOf" in amount) {
     const ref = objectRefRead(amount.toxicOf, ctx);
     return ref === undefined ? 0 : ctx.toxicOf(ref);
+  }
+  if ("stickersOn" in amount) {
+    const ref = objectRefRead(amount.stickersOn, ctx);
+    return ref === undefined ? 0 : ctx.stickerTallyOf(ref, amount);
+  }
+  if ("stickerPtTotal" in amount) {
+    const player = amount.who === undefined ? ctx.controller : resolvePlayerRef(amount.who, ctx);
+    return player === undefined ? 0 : ctx.stickerPtTotalOf(player, amount.stickerPtTotal);
   }
   if ("countersOn" in amount) {
     const ref = objectRefRead(amount.countersOn, ctx);
@@ -25615,7 +25645,9 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     case "put-sticker": {
       const on = objectRefAct(spec.on ?? "source", ctx);
-      if (on?.kind === "object") ctx.putNameSticker(spec, on.object);
+      if (on?.kind === "object") {
+        ctx.putSticker(spec, on.object, spec.free === undefined ? undefined : amountValue(spec.free, ctx));
+      }
       return;
     }
     case "flip-coin":

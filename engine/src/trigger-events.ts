@@ -320,6 +320,37 @@ export const TRIGGER_EVENTS = {
   "tapped-for-teamwork": row({ type: "creature-tapped-for", when: (e) => e.as === "teamwork", object: (e) => e.creature }),
   /** "Whenever you proliferate" (rule 701.34) — even choosing nothing. */
   proliferates: row({ type: "proliferated", player: (e) => e.player }),
+  /** "Whenever you put a sticker on …" / "whenever you place a sticker"
+   * (rule 123.3 — Goblin Airbrusher, Wee Champion; "on this enchantment",
+   * Make a _____ Splash): a sticker of any kind put on an object. The
+   * subject is the object it went on; `by` is who put it ("you"), and
+   * "that creature" (Tusk and Whiskers) is the object. The kind is the
+   * trigger's to read (`trigger-sticker`). */
+  "puts-sticker": row({ type: "sticker-put", object: (e) => e.object, by: (e) => e.player, recipient: (e) => e.object }),
+  /** "Whenever you put a name sticker on a creature" (A Good Day to Pie). */
+  "puts-name-sticker": row({
+    type: "sticker-put",
+    when: (e) => e.kind === "name",
+    object: (e) => e.object,
+    by: (e) => e.player,
+    recipient: (e) => e.object,
+  }),
+  /** "Whenever you put an art sticker on a creature" (Unlawful Entry). */
+  "puts-art-sticker": row({
+    type: "sticker-put",
+    when: (e) => e.kind === "art",
+    object: (e) => e.object,
+    by: (e) => e.player,
+    recipient: (e) => e.object,
+  }),
+  /** "Whenever you put an ability sticker on a creature" (Tusk and Whiskers). */
+  "puts-ability-sticker": row({
+    type: "sticker-put",
+    when: (e) => e.kind === "ability",
+    object: (e) => e.object,
+    by: (e) => e.player,
+    recipient: (e) => e.object,
+  }),
   /** "Whenever a player chooses one or more targets" (Psychic Battle): once
    * for the spell or ability they were chosen for — the subject, "that spell
    * or ability" (`trigger-object`) — as it went on the stack or as its

@@ -13,6 +13,7 @@
  */
 
 import type { CastVia } from "../actions.js";
+import type { StickerKind, StickerTally } from "../stickers.js";
 import type { KeywordValue } from "../keyword-values.js";
 import type { DieTest, RollReroll, RollShift } from "../random-results.js";
 import type { TriggerEventName } from "../trigger-events.js";
@@ -2196,6 +2197,13 @@ export type StaticCondition =
    */
   | { readonly kind: "source-on-battlefield" }
   /**
+   * "If it's an art sticker" (Goblin Airbrusher, Wee Champion — rule 123.9):
+   * the sticker whose putting triggered this ability (a `puts-sticker`
+   * trigger, `LastKnownRefs.stickerKind`) is of this kind. Only a
+   * resolution can answer it.
+   */
+  | { readonly kind: "trigger-sticker"; readonly sticker: StickerKind }
+  /**
    * A meld card's "if you both own and control ~ and a creature named
    * [the other card]" (rule 701.42 — Graf Rats): the source is on the
    * battlefield, and both it and a permanent matching `partner` (`{ name,
@@ -2806,6 +2814,10 @@ export interface StaticAbility extends TypePatch, ColorPatch {
      * Luxior, Giada's Gift's "equipped creature gets +1/+1 for each counter
      * on it". */
     readonly anyCountersOnAffected?: true;
+    /** Stickers on this permanent, as a {@link StickerTally} says (rule
+     * 123) — Fight the _____ Fight's "+0/+2 for each name sticker on this
+     * Aura with eight or more letters". */
+    readonly stickersOnSource?: StickerTally;
     /** That player's running total for a turn stat — Knowledge Is Power's "+X/+X,
      * where X is the number of cards you've drawn this turn". */
     readonly turnStat?: TurnStat;

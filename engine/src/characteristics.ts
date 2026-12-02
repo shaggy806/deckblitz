@@ -25,6 +25,7 @@
  * `GameObject.controller`, not here.
  */
 
+import { stickerTally } from "./stickers.js";
 import type { KeywordAbilityName } from "./characteristics-patch.js";
 import type { StaticPt } from "./characteristics-patch.js";
 import { isManaAbility, isTriggeredManaAbility } from "./abilities.js";
@@ -1719,6 +1720,7 @@ function evalStaticCondition(
     case "excess-damage-this-way":
     case "damage-dealt-this-way":
     case "source-on-battlefield":
+    case "trigger-sticker":
     case "vote-won":
     case "votes-cast":
     case "voted-number":
@@ -6982,6 +6984,8 @@ function collectStaticEffects(
           ? Object.values(source.counters).reduce((total, count) => total + (count ?? 0), 0)
           : per.anyCountersOnAffected === true
           ? Object.values(target.counters).reduce((total, count) => total + (count ?? 0), 0)
+          : per.stickersOnSource !== undefined
+          ? stickerTally(source, per.stickersOnSource)
           : per.turnStat !== undefined
           ? turnStatOf(state, side, per.turnStat)
           : per.turnHistory !== undefined

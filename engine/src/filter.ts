@@ -59,6 +59,7 @@ import { originallyPrintedIn } from "./cards/original-set.js";
 import type { OriginalSet } from "./cards/original-set.js";
 import type { TargetRef, TargetSpec } from "./target.js";
 import { thisWayEntries, votesThisWay } from "./this-way.js";
+import { isStickered, type StickerKind } from "./stickers.js";
 import { isObjectSetRef, staticSetMembers, type ObjectSetRef } from "./object-sets.js";
 import type { ObjectRef, PlayerRef } from "./refs.js";
 
@@ -1595,6 +1596,16 @@ export interface CardFilter {
    * renowned", "as long as this creature is renowned" (Goblin Glory Chaser),
    * "if it's renowned" (Consul's Lieutenant). Asked like `monstrous`. */
   readonly renowned?: boolean;
+  /** Is (or isn't) "stickered" (rule 123.4): it has a sticker of any kind
+   * on it now — "as long as you control a stickered permanent" (Big
+   * Winner). On the battlefield or off it; a permanent that has left reads
+   * as unstickered. */
+  readonly stickered?: boolean;
+  /** Has a sticker of this kind on it now — "creature with a name sticker
+   * on it" (Baaallerina), "with an art sticker" (Roxi), "with a power and
+   * toughness sticker on it" (Lineprancers, `"pt"`), "with a sticker on it"
+   * (Scampire, `"any"`). */
+  readonly hasSticker?: StickerKind | "any";
   /** Was declared as an attacker this turn (or wasn't) — Kratos, God of
    * War's "creatures that player controls that didn't attack this turn". A
    * permanent that left the battlefield and came back is a new object that
@@ -3976,6 +3987,13 @@ export function matchesFilter(
   if (filter.isCommander !== undefined) {
     const commander = live !== undefined ? live.isCommander : lki!.isCommander;
     if (commander !== filter.isCommander) return false;
+  }
+  if (filter.stickered !== undefined) {
+    if ((live !== undefined && isStickered(live)) !== filter.stickered) return false;
+  }
+  if (filter.hasSticker !== undefined) {
+    const kind = filter.hasSticker;
+    if (live === undefined || !(live.stickers ?? []).some((s) => kind === "any" || s.kind === kind)) return false;
   }
   if (filter.renowned !== undefined) {
     const renowned = live !== undefined ? live.zone === "battlefield" && live.renowned === true : lki!.renowned === true;

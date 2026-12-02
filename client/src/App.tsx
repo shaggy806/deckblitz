@@ -109,7 +109,7 @@ import { CountStepper } from './ui/CountStepper.tsx'
 import { PermanentPrefs } from './ui/PermanentPrefs.tsx'
 import { NumberChoice } from './ui/NumberChoice.tsx'
 import { LoopRepeat, ShortcutAnswer } from './ui/LoopShortcut.tsx'
-import { NameStickerChoice } from './ui/NameStickerChoice.tsx'
+import { StickerChoice } from './ui/StickerChoice.tsx'
 import {
   addToGroup,
   clickMembers,
@@ -531,7 +531,7 @@ type ChooseNumberAction = Extract<LegalAction, { kind: 'choose-number' }>
 type ShortcutAnswerAction = Extract<LegalAction, { kind: 'answer-shortcut' }>
 type ProposeShortcutAction = Extract<LegalAction, { kind: 'propose-shortcut' }>
 type ReplacementOrderAction = Extract<LegalAction, { kind: 'replacement-order' }>
-type NameStickerAction = Extract<LegalAction, { kind: 'put-name-sticker' }>
+type StickerAction = Extract<LegalAction, { kind: 'put-sticker' }>
 type ScryAction = Extract<LegalAction, { kind: 'scry' }>
 type CastNowAction = Extract<LegalAction, { kind: 'cast-now' }>
 
@@ -1154,7 +1154,7 @@ const AWAITING_LABEL: Record<NonNullable<PlayerView['awaiting']>['kind'], string
   'choose-number': 'choose a number',
   'answer-shortcut': 'answer a loop shortcut',
   'replacement-order': 'choose which effect applies first',
-  'put-name-sticker': 'put a name sticker',
+  'put-sticker': 'put a sticker',
   'choose-modes': 'choose a mode',
   'choose-targets': 'choose targets',
   'cast-now': 'decide whether to cast a spell',
@@ -3047,7 +3047,10 @@ function Table({
   // The marked loop come round (rule 732.2a): offered in a priority window.
   const proposeShortcutAction = actions.find((a): a is ProposeShortcutAction => a.kind === 'propose-shortcut')
   const replacementOrderAction = actions.find((a): a is ReplacementOrderAction => a.kind === 'replacement-order')
-  const nameStickerAction = actions.find((a): a is NameStickerAction => a.kind === 'put-name-sticker')
+  const stickerAction = actions.find((a): a is StickerAction => a.kind === 'put-sticker')
+  /** "_____ Goblin — a sticker on it", "Stiltstrider — a sticker on Grizzly Bears". */
+  const stickerTitle = (a: StickerAction): string =>
+    `${game.nameOf(a.source)} — a sticker on ${a.object === a.source ? 'it' : game.nameOf(a.object)}`
   // Piles of permanents (Liliana of the Veil) are made and shown on the
   // board; piles of cards (Fact or Fiction) in a popup.
   const pilesOnBoard = useMemo(() => {
@@ -3214,7 +3217,7 @@ function Table({
     | 'choose-number'
     | 'answer-shortcut'
     | 'replacement-order'
-    | 'put-name-sticker'
+    | 'put-sticker'
     | 'choose-modes'
     | 'sacrifice'
     | 'proliferate'
@@ -3271,8 +3274,8 @@ function Table({
           ? 'answer-shortcut'
         : replacementOrderAction
           ? 'replacement-order'
-        : nameStickerAction
-          ? 'put-name-sticker'
+        : stickerAction
+          ? 'put-sticker'
         : pendingPhyrexian !== null && (modesChoiceAction || attackAction)
           ? 'choose-phyrexian'
         // "Unless you waterbend {2}": which tap, once the player says yes.
@@ -6878,16 +6881,27 @@ function Table({
         onStop={(after) => game.dispatch({ type: 'answer-shortcut', player: seat, stopAfter: after })}
       />
     )
-  } else if (mode === 'put-name-sticker' && nameStickerAction) {
+  } else if (mode === 'put-sticker' && stickerAction) {
+    // Rule 123.3: the sticker is picked on the player's sheets, in the
+    // popup below; the strip only says so, with the way back to it once
+    // "View board" has hidden it.
     controls = (
-      <NameStickerChoice
-        key={`${nameStickerAction.object}|${nameStickerAction.stage}`}
-        title={`${game.nameOf(nameStickerAction.source)} — a name sticker on ${
-          nameStickerAction.object === nameStickerAction.source ? 'it' : game.nameOf(nameStickerAction.object)
-        }`}
-        offer={nameStickerAction}
-        onPut={(sticker, position) => game.dispatch({ type: 'put-name-sticker', player: seat, sticker, position })}
-      />
+      <div className="controls">
+        <span>{stickerTitle(stickerAction)}: choose a sticker</span>
+        {decisionCollapsed ? (
+          <button type="button" onClick={() => setDecisionCollapsed(false)}>
+            Show stickers
+          </button>
+        ) : null}
+        {decisionCollapsed && stickerAction.optional && stickerAction.stage === 'choose' ? (
+          <button
+            type="button"
+            onClick={() => game.dispatch({ type: 'put-sticker', player: seat, sticker: null, position: 0 })}
+          >
+            No sticker
+          </button>
+        ) : null}
+      </div>
     )
   } else if (mode === 'replacement-order' && replacementOrderAction) {
     controls = (
@@ -9930,6 +9944,17 @@ function Table({
             onCollapse={() => setDecisionCollapsed(true)}
           />
         ) : null
+      ) : null}
+
+      {mode === 'put-sticker' && stickerAction && !decisionCollapsed ? (
+        <StickerChoice
+          key={`${stickerAction.object}|${stickerAction.stage}`}
+          title={stickerTitle(stickerAction)}
+          offer={stickerAction}
+          sheets={view.players[seat]?.stickerSheets ?? []}
+          onPut={(sticker, position) => game.dispatch({ type: 'put-sticker', player: seat, sticker, position })}
+          onCollapse={() => setDecisionCollapsed(true)}
+        />
       ) : null}
 
       {dungeonViewOf !== null ? (

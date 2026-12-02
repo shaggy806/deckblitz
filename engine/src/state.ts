@@ -55,7 +55,7 @@ import type { ResolvedTargets, TargetRef, TargetSpec } from "./target.js";
 import type { Step } from "./turn.js";
 import { MERGED_PREFIX, MERGED_SEPARATOR } from "./cards/card-registry.js";
 import { textChangedKey, type TextChange } from "./text-change.js";
-import { nameWithStickers, type NameStickerOption, type StickerCount } from "./stickers.js";
+import { nameWithStickers, type StickerCount, type StickerKind, type StickerOption } from "./stickers.js";
 import type { ZoneChoiceTogether } from "./zone-choice-together.js";
 
 export type PrivateZone = "library" | "hand" | "graveyard";
@@ -2957,6 +2957,10 @@ export interface LastKnownRefs {
    * (`CardFilter.sharesColorWithMana`). Read as it resolves, however long it
    * waited on the stack. */
   readonly manaProduced?: readonly ManaType[];
+  /** For a trigger fired by a sticker being put on something (rule 123.3 —
+   * the `sticker-put` event): which kind it was, read by the
+   * `trigger-sticker` condition ("if it's an art sticker"). */
+  readonly stickerKind?: StickerKind;
   /** This triggered ability triggered because its own source attacked — the
    * attack declaration named it (rule 508.1, the events Isshin's `"attacks"`
    * cause reads): "a creature you control attacking causes a triggered
@@ -3164,8 +3168,10 @@ export interface ReflexiveTrigger {
 /** A kind of counter a player can have (rule 122.1), apart from energy — see
  * `PlayerState.counters`. */
 /** `"contract"`: Miss Highwater's ("they … get a contract counter"), which
- * does nothing of itself — her lasting effect reads it. */
-export type PlayerCounterKind = "poison" | "experience" | "rad" | "contract";
+ * does nothing of itself — her lasting effect reads it. `"ticket"`: {TK}
+ * (rule 107.17), "you get {TK}", spent as a sticker's ticket cost (107.17a,
+ * 123.3c). */
+export type PlayerCounterKind = "poison" | "experience" | "rad" | "contract" | "ticket";
 
 /** A permanent that left the battlefield, and where to. */
 export interface LeftBattlefield {
@@ -4008,17 +4014,21 @@ export interface EnterAttackingChoice {
 
 /**
  * A sticker on an object (rule 123.1) — not an object, a counter or a token.
- * Only name stickers are put (123.6): `text` is the word or words it adds to
- * the object's name, after `position` of its words (0 is the beginning) —
- * kept as a count of words, so it stays there as the name changes (123.6c).
- * `sheet` and `index` say which sticker it is: its owner's (the object's
- * owner, 123.3b) `index`th name sticker on that sheet, never on two objects
- * they own at once (123.3). `timestamp` orders it among the object's other
- * name changes (613.7k), and is renewed as the object moves to another
- * public zone, the stickers keeping their order.
+ * `kind` is which of the four it is: a name sticker's `text` is the word or
+ * words it adds to the object's name, after `position` of its words (0 is
+ * the beginning) — kept as a count of words, so it stays there as the name
+ * changes (123.6c); an ability sticker's is its ability (what it grants is a
+ * modifier marked as its, `PtModifier.sticker`, 123.7); a power and
+ * toughness sticker's is its "P/T" (its modifier sets them, 123.8); an art
+ * sticker's says which of its sheet's it is (123.9). `position` is 0 for all
+ * but a name sticker. `sheet`, `kind` and `index` say which sticker it is:
+ * its owner's (the object's owner, 123.3b), never on two objects they own at
+ * once (123.3). `timestamp` orders it among the object's other effects
+ * (613.7k), and is renewed as the object moves to another public zone, the
+ * stickers keeping their order.
  */
 export interface PlacedSticker {
-  readonly kind: "name";
+  readonly kind: StickerKind;
   readonly sheet: string;
   readonly index: number;
   readonly text: string;
@@ -5500,17 +5510,21 @@ export type AwaitingDecision =
     }
   | {
       /**
-       * A name sticker being put on `object` (rules 123.3, 123.6b) — the
-       * `put-sticker` effect, "you may put a name sticker on it". In two
-       * parts, which are one answer when one player makes both: `putter`
-       * chooses which sticker (`stage: "choose"`, among `options`, or none
-       * when `optional`), and the object's controller chooses where in its
-       * name the words go (`stage: "place"`, `options` then the one chosen) —
-       * `player` is whichever is being asked. `stint` is the object's
-       * `zoneChangeCount` when asked. Once it's on, `then` carries on the
-       * resolution with X the sticker's `count` (`resume`).
+       * A sticker being put on `object` (rule 123.3) — the `put-sticker`
+       * effect, "you may put a sticker / a name sticker / an art sticker on
+       * it". In two parts, which are one answer when one player makes both:
+       * `putter` chooses which sticker (`stage: "choose"`, among `options`,
+       * or none when `optional`), and, for a name sticker, the object's
+       * controller chooses where in its name the words go (`stage: "place"`,
+       * `options` then the one chosen, rule 123.6b) — `player` is whichever
+       * is being asked. `options` are those the putter could put now: of the
+       * kinds asked for, not on anything they own, and with a ticket cost
+       * they can pay (123.3c) — or, up to `free`, one they put without paying
+       * (Pin Collection). `stint` is the object's `zoneChangeCount` when
+       * asked. Once it's on, `then` carries on the resolution with X the
+       * sticker's `count` (`resume`).
        */
-      readonly kind: "put-name-sticker";
+      readonly kind: "put-sticker";
       readonly player: PlayerId;
       readonly putter: PlayerId;
       readonly placer: PlayerId;
@@ -5518,8 +5532,9 @@ export type AwaitingDecision =
       readonly source: ObjectId;
       readonly object: ObjectId;
       readonly stint: number;
-      readonly options: readonly NameStickerOption[];
+      readonly options: readonly StickerOption[];
       readonly optional: boolean;
+      readonly free?: number;
       readonly count?: StickerCount;
       readonly then?: EffectSpec;
       readonly resume: ResolutionResume;

@@ -53,7 +53,7 @@ import { replacementOrder } from "./replacement-order.js";
 import { chooseNumber } from "./choose-number.js";
 import { answerShortcut } from "./answer-shortcut.js";
 import { choosePermanentOrPlayer } from "./choose-permanent-or-player.js";
-import { putNameSticker } from "./put-name-sticker.js";
+import { putSticker } from "./put-sticker.js";
 
 export { defineDecision } from "./define.js";
 
@@ -93,7 +93,7 @@ export const DECISIONS: Record<DecisionKind, AnyDecisionModule> = {
   "answer-shortcut": answerShortcut,
   "replacement-order": replacementOrder,
   "choose-permanent-or-player": choosePermanentOrPlayer,
-  "put-name-sticker": putNameSticker,
+  "put-sticker": putSticker,
 };
 
 /** The module for `kind`. Total, so this cannot fail. */
