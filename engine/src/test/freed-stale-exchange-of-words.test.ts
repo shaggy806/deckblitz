@@ -7,7 +7,26 @@ import { describe, expect, it } from "vitest";
 import type { Action } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, cast, graveyard, lands, nextTurn, ref, settle, table, toHand, zone } from "./harness.js";
+import type { TargetRef } from "../target.js";
+import {
+  A,
+  B,
+  activate,
+  cast,
+  counters,
+  graveyard,
+  keywords,
+  lands,
+  nextTurn,
+  pickModes,
+  pickTargets,
+  ref,
+  settle,
+  spawn,
+  table,
+  toHand,
+  zone,
+} from "./harness.js";
 
 const EXTRAS = ["via", "graveyardGrant", "face", "free", "kicked"];
 
@@ -25,7 +44,7 @@ function castOffered(game: Game, card: ObjectId, player: PlayerId = A): void {
 }
 
 /** Bob casts `name` in his main phase; Alice answers with Thranduil's Decree. */
-function decreeOn(game: Game, name: string, targets: Parameters<typeof cast>[2]["targets"] = []): ObjectId {
+function decreeOn(game: Game, name: string, targets: readonly TargetRef[] = []): ObjectId {
   nextTurn(game);
   lands(game, "Taiga", 3, B);
   lands(game, "Island", 6);
@@ -62,5 +81,77 @@ describe("Thranduil's Decree", () => {
     expect(game.state.objects[bolt].playPermission).toBeUndefined();
     nextTurn(game);
     expect(offered(game, bolt)).toBeUndefined();
+  });
+});
+
+const faceName = (game: Game, id: ObjectId): string => {
+  const object = game.state.objects[id];
+  return object.faces?.[object.face ?? 0] ?? object.cardName;
+};
+
+describe("Blaster, Combat DJ // Blaster, Morale Booster", () => {
+  it("other nontoken artifact creatures you control enter with modular 1's counter; a token and Blaster itself don't", () => {
+    const { game } = table();
+    const blaster = spawn(game, "Blaster, Combat DJ");
+    const thopter = toHand(game, "Ornithopter");
+    cast(game, thopter);
+    expect(counters(game, thopter)).toBe(1);
+    expect(counters(game, blaster)).toBe(0);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Thopter Token", count: 1 }, []);
+    settle(game);
+    const token = game.state.zones.shared.battlefield.find((id) => game.state.objects[id].isToken);
+    expect(token).toBeDefined();
+    expect(counters(game, token as ObjectId)).toBe(0);
+  });
+
+  it("a granted modular's dies trigger moves the counters — also when Blaster dies with it (the ruling)", () => {
+    const { game, a } = table();
+    spawn(game, "Blaster, Combat DJ");
+    const thopter = toHand(game, "Ornithopter");
+    cast(game, thopter);
+    const bobs = spawn(game, "Ornithopter", B);
+    pickModes(a, 0);
+    pickTargets(a, bobs);
+    game.debugApplyEffect(A, { kind: "destroy-all", filter: { type: "creature", controlledBy: "you" } }, []);
+    settle(game);
+    expect(zone(game, thopter)).toBe("graveyard");
+    expect(counters(game, bobs)).toBe(1);
+  });
+
+  it("converts when you put +1/+1 counters on it; the back face moves X of them, gives haste and converts back once empty", () => {
+    const { game } = table();
+    const blaster = spawn(game, "Blaster, Combat DJ");
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "+1/+1", amount: 2 }, [ref(blaster)]);
+    settle(game);
+    expect(faceName(game, blaster)).toBe("Blaster, Morale Booster");
+    const thopter = spawn(game, "Ornithopter", A, { sick: true });
+    lands(game, "Taiga", 2);
+    activate(game, blaster, 0, { x: 1, targets: [ref(thopter)] });
+    expect(counters(game, thopter)).toBe(1);
+    expect(counters(game, blaster)).toBe(1);
+    expect(keywords(game, thopter).has("haste")).toBe(true);
+    expect(faceName(game, blaster)).toBe("Blaster, Morale Booster");
+    nextTurn(game);
+    nextTurn(game);
+    lands(game, "Taiga", 2);
+    // X more than it has: all of them move (the ruling), and it converts.
+    activate(game, blaster, 0, { x: 2, targets: [ref(thopter)] });
+    expect(counters(game, thopter)).toBe(2);
+    expect(counters(game, blaster)).toBe(0);
+    expect(faceName(game, blaster)).toBe("Blaster, Combat DJ");
+  });
+
+  it("cast converted, it enters as Morale Booster with modular 3's counters", () => {
+    const { game } = table();
+    lands(game, "Taiga", 3);
+    const blaster = toHand(game, "Blaster, Combat DJ");
+    const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === blaster && o.face === 1);
+    expect(offer).toBeDefined();
+    if (offer?.kind !== "cast-spell") return;
+    const { kind: _kind, ...fields } = offer;
+    game.dispatch({ ...fields, type: "cast-spell", player: A, card: blaster, targets: [] } as Action);
+    settle(game);
+    expect(faceName(game, blaster)).toBe("Blaster, Morale Booster");
+    expect(counters(game, blaster)).toBe(3);
   });
 });
