@@ -2413,7 +2413,9 @@ for "the spell's controller may choose new targets for it", Sudden
 Substitution): `how: "change"` —
 "change the target(s)", every one to another legal target or none, and it
 must change if it can (Bolt Bend, Redirect Lightning, Untimely Malfunction);
-`"change-one"` — "change a target" (115.7b); `"choose-new"` — "you may
+`"change-one"` — "change a target" (115.7b); `"change-any"` —
+"change any targets" (115.7c, Sideswipe): any of them, each to another legal
+one, the rest kept; `"choose-new"` — "you may
 choose new targets", any of them, a kept one even if no longer legal
 (Deflecting Swat, Wild Ricochet); `"random"` — "reselect the targets at
 random", each slot drawn afresh from every legal target (its own included),

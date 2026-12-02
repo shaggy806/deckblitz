@@ -59330,7 +59330,7 @@ controlledBy,
   private changeStackTargets(
     chooser: PlayerId,
     target: TargetRef,
-    how: "change" | "change-one" | "choose-new",
+    how: "change" | "change-one" | "change-any" | "choose-new",
     /** The only new target there may be (Spellskite's "to this creature",
      * Captured by the Consulate's "to enchanted creature"); `null` for any. */
     only: ObjectId | null,
@@ -59389,7 +59389,8 @@ controlledBy,
     // "Change the target(s)": if any can't go somewhere else, none does
     // (115.7a). The rest need one slot that can.
     if (how === "change" ? others.some((o) => o.length === 0) : others.every((o) => o.length === 0)) return;
-    const keepable = how === "choose-new" || optional;
+    // "Change any targets" (115.7c): each slot may keep its target.
+    const keepable = how === "choose-new" || how === "change-any" || optional;
     const options = found.current.map((now, i) =>
       how === "change" && !keepable ? [...others[i]] : [now, ...others[i]],
     );
@@ -59403,7 +59404,13 @@ controlledBy,
       }
     }
     const what =
-      how === "choose-new" ? "Choose new targets for" : how === "change-one" ? "Change a target of" : "Change the target of";
+      how === "choose-new"
+        ? "Choose new targets for"
+        : how === "change-one"
+          ? "Change a target of"
+          : how === "change-any"
+            ? "Change any targets of"
+            : "Change the target of";
     this.state.pendingRetarget = { object: target.object, slots: found.slots, ...(unseenBy !== undefined ? { unseenBy } : {}) };
     this.state.awaiting = {
       kind: "choose-targets",

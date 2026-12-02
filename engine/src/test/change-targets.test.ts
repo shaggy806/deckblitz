@@ -337,3 +337,46 @@ describe("a new target is judged from the spell, with what its filter reads", ()
     expect(targetsOf(game, arms)).toEqual([objectRef(second)]);
   });
 });
+
+describe("Sideswipe — you may change any targets of target Arcane spell (rule 115.7c)", () => {
+  it("changes one target of two and keeps the other", () => {
+    const game = setUp();
+    const first = game.debugSpawn("Grizzly Bears", B, "battlefield");
+    const second = game.debugSpawn("Hill Giant", B, "battlefield");
+    const third = game.debugSpawn("Grizzly Bears", A, "battlefield");
+    const toils = castBy(game, A, "Toils of Night and Day", [objectRef(first), objectRef(second)]);
+    passTo(game, B);
+    castBy(game, B, "Sideswipe", [objectRef(toils)]);
+    resolveTop(game);
+    const awaiting = game.state.awaiting;
+    expect(awaiting?.kind).toBe("choose-targets");
+    if (awaiting?.kind !== "choose-targets") return;
+    expect(awaiting.prompt).toMatch(/^Change any targets of/);
+    // Each slot may keep what it has.
+    expect(awaiting.options[0][0]).toEqual(objectRef(first));
+    expect(awaiting.options[1][0]).toEqual(objectRef(second));
+    expect(awaiting.options[0]).toContainEqual(objectRef(third));
+    game.dispatch({ type: "choose-targets", player: B, targets: [objectRef(third), objectRef(second)] });
+    expect(targetsOf(game, toils)).toEqual([objectRef(third), objectRef(second)]);
+  });
+
+  it("keeps them all if its controller chooses", () => {
+    const game = setUp();
+    const mine = game.debugSpawn("Grizzly Bears", B, "battlefield");
+    game.debugSpawn("Grizzly Bears", A, "battlefield");
+    const ray = castBy(game, A, "Glacial Ray", [objectRef(mine)]);
+    passTo(game, B);
+    castBy(game, B, "Sideswipe", [objectRef(ray)]);
+    resolveTop(game);
+    game.dispatch({ type: "choose-targets", player: B, targets: [objectRef(mine)] });
+    expect(targetsOf(game, ray)).toEqual([objectRef(mine)]);
+  });
+
+  it("can't target a spell that isn't Arcane", () => {
+    const game = setUp();
+    const mine = game.debugSpawn("Grizzly Bears", B, "battlefield");
+    const murder = castBy(game, A, "Murder", [objectRef(mine)]);
+    passTo(game, B);
+    expect(() => castBy(game, B, "Sideswipe", [objectRef(murder)])).toThrow();
+  });
+});

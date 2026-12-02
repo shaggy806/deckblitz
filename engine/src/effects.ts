@@ -9726,6 +9726,9 @@ export type EffectSpec =
        *   another legal one, and if any can't be, none is; it must change if
        *   it can (Bolt Bend's rulings).
        * - `"change-one"` — "change a target" (115.7b): one of them.
+       * - `"change-any"` — "change any targets" (115.7c, Sideswipe): any
+       *   number of them, each to another legal target; the rest stay as
+       *   they were.
        * - `"choose-new"` — "you may choose new targets" (115.7d): any number,
        *   each kept even if it's no longer legal (Deflecting Swat).
        * - `"random"` — "reselect the targets at random" (Chef's Kiss): each
@@ -9759,7 +9762,7 @@ export type EffectSpec =
        * still to ask about, top first, as the resolution waits on the
        * choice for the one before. */
       readonly progress?: readonly ObjectId[];
-      readonly how: "change" | "change-one" | "choose-new" | "random";
+      readonly how: "change" | "change-one" | "change-any" | "choose-new" | "random";
       /** With `"random"`: none of the new targets is this effect's controller
        * or a permanent they control. */
       readonly exceptYou?: true;
@@ -16354,7 +16357,7 @@ export interface EffectApi {
    * {@link EffectSpec}. */
   changeTargets(
     target: TargetRef,
-    how: "change" | "change-one" | "choose-new" | "random",
+    how: "change" | "change-one" | "change-any" | "choose-new" | "random",
     /** The `change-targets` {@link EffectSpec}'s `to`: the only new target. */
     to: "source" | "attached" | undefined,
     optional: boolean,

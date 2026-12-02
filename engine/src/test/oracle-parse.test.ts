@@ -19478,6 +19478,19 @@ describe("gaining control of a spell", () => {
     expect(face.targets).toEqual(["spell"]);
   });
 
+  it("reads Sideswipe's change of any targets (rule 115.7c)", () => {
+    const face = parseFace({
+      name: "Sideswipe",
+      type_line: "Instant",
+      mana_cost: "{1}{R}",
+      colors: ["R"],
+      oracle_text: "You may change any targets of target Arcane spell.",
+    });
+    expect(face.targets).toEqual([{ kind: "spell", filter: { subtype: "Arcane" } }]);
+    expect(face.effect).toEqual({ kind: "change-targets", target: 0, how: "change-any" });
+    expect(face.complete).toBe(true);
+  });
+
   it("reads Sudden Substitution's exchange of a spell and a creature, the spell's controller choosing", () => {
     const face = parseFace({
       name: "Sudden Substitution",

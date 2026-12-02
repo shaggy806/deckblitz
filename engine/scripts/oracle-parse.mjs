@@ -24881,6 +24881,13 @@ function copyForEachTargetAt(sentences, i, ctx) {
  * so the new targets are judged from the new controller's side.
  */
 function gainControlSpellAt(sentences, i, ctx) {
+  // "You may change any targets of target Arcane spell." (Sideswipe — rule
+  // 115.7c): any number of them, each to another legal one.
+  const any = /^you may change any targets of target ([A-Z][a-z]+) spell\.$/i.exec(sentences[i]);
+  if (any !== null) {
+    const target = ctx.target({ kind: "spell", filter: { subtype: any[1] } });
+    return { effect: { kind: "change-targets", target, how: "change-any" }, used: 1 };
+  }
   // "Exchange control of target noncreature spell and target creature. Then
   // the spell's controller may choose new targets for it." (Sudden
   // Substitution — rule 701.12b): the spell's controller, whoever that is
