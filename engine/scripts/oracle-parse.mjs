@@ -28873,6 +28873,17 @@ function parseStatic(line, text) {
       return { affects: { scope: m[1] === "~" ? "self" : "attached" }, ...bonus, restrictions, text };
     }
   }
+  // "~ can't attack unless a black or green creature also attacks" (Scarred
+  // Puma): `CantAttack.unlessJoinedBy`, one of the others declared beside it.
+  if ((m = /^~ can't attack unless an? (white|blue|black|red|green)(?: or (white|blue|black|red|green))? creature also attacks\.$/.exec(line))) {
+    const colourOf = { white: "W", blue: "U", black: "B", red: "R", green: "G" };
+    const colours = [m[1], m[2]].filter(Boolean).map((c) => colourOf[c]);
+    const unlessJoinedBy =
+      colours.length === 1
+        ? { type: "creature", colors: colours }
+        : { anyOf: colours.map((c) => ({ type: "creature", colors: [c] })) };
+    return { affects: { scope: "self" }, restrictions: [{ kind: "cant-attack", unlessJoinedBy }], text };
+  }
   // "Enchanted creature can't block creatures with power equal to or greater
   // than the enchanted creature's toughness" (Ironclaw Curse): the compare
   // read off the Aura's host as blockers are declared.

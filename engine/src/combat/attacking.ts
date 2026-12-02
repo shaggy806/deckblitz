@@ -102,8 +102,9 @@ export type AttackCompanyViolation =
   /** `attacker` needs at least `others` other attackers, and hasn't them. */
   | { readonly kind: "needs-company"; readonly attacker: ObjectId; readonly others: number }
   /** `attacker` needs one of its `joinedBy` beside it (Okk: a creature with
-   * greater power), and hasn't one. */
-  | { readonly kind: "needs-companion"; readonly attacker: ObjectId; readonly companion: "greater-power" }
+   * greater power; Scarred Puma: a black or green creature), and hasn't one.
+   * `companion` is what it needs in words ("a creature with greater power"). */
+  | { readonly kind: "needs-companion"; readonly attacker: ObjectId; readonly companion: string }
   /** Fewer requirements obeyed than could be without disobeying a restriction
    * (rule 508.1d): `obeyed` of `possible` creatures that must attack. */
   | { readonly kind: "fewer-requirements"; readonly obeyed: number; readonly possible: number }
@@ -371,7 +372,7 @@ export function attackCompanyViolations(
   for (const attacker of ids) {
     const limit = company.limits[attacker];
     if (limit === undefined) continue;
-    if (!joinedAsNeeded(limit, ids)) out.push({ kind: "needs-companion", attacker, companion: limit.joinedFor ?? "greater-power" });
+    if (!joinedAsNeeded(limit, ids)) out.push({ kind: "needs-companion", attacker, companion: limit.joinedFor ?? "a creature with greater power" });
     else if (size - 1 < limit.least) out.push({ kind: "needs-company", attacker, others: limit.least });
     else if (!fitsCompany(limit, size)) out.push({ kind: "attacks-alone", attacker });
   }

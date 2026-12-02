@@ -6181,6 +6181,19 @@ describe("templates for features built since the parser began (2026-10-11)", () 
     expect(self("This creature can't block unless a creature with greater power also blocks.")).toMatchObject({
       restrictions: ["cant-block-unless-greater-power-joins"],
     });
+    expect(self("This creature can't attack unless a black or green creature also attacks.")).toEqual({
+      affects: { scope: "self" },
+      restrictions: [
+        {
+          kind: "cant-attack",
+          unlessJoinedBy: { anyOf: [{ type: "creature", colors: ["B"] }, { type: "creature", colors: ["G"] }] },
+        },
+      ],
+      text: "This creature can't attack unless a black or green creature also attacks.",
+    });
+    expect(self("This creature can't attack unless a white creature also attacks.")).toMatchObject({
+      restrictions: [{ kind: "cant-attack", unlessJoinedBy: { type: "creature", colors: ["W"] } }],
+    });
     expect(
       face(
         "Enchant creature\nEnchanted creature can't block creatures with power equal to or greater than the enchanted creature's toughness.",

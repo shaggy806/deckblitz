@@ -4,6 +4,7 @@
  "built": [
     "filter:block-restriction-relative-to-attached-toughness",
     "effect:change-any-targets",
+    "static:cant-attack-unless-matching-also-attacks",
     "target:creature-defending-player-controls-spell",
     "static:players-cant-cycle",
     "effect:grant-rampage-if-lacking",

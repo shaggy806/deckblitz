@@ -369,7 +369,7 @@ describe("every definition speaks the one vocabulary", () => {
     "cant-crew",
   ]);
   const FIELDS: Record<string, readonly string[]> = {
-    "cant-attack": ["at", "unlessDefender", "ifDefender"],
+    "cant-attack": ["at", "unlessDefender", "ifDefender", "unlessJoinedBy"],
     "must-attack": ["at", "otherThan", "ifAttacks", "atLeastOne"],
     "cant-block": ["attacker", "attackers", "unlessAttacking"],
     "must-block": ["attacker", "each"],

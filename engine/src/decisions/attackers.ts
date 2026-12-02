@@ -17,7 +17,6 @@
  */
 
 import type { Action, AttackerDeclaration, LegalAction } from "../actions.js";
-import { computeCharacteristics, restrictionsOf } from "../characteristics.js";
 import {
   attackCompanyViolations,
   attackingViolations,
@@ -28,12 +27,13 @@ import {
   withRequiredAttackers,
 } from "../combat/attacking.js";
 import type { AttackOffer, AttackUnit } from "../combat/attacking.js";
-import { ableInCompany, attackCompanyOf, withGreaterPowerCompanions } from "../combat/company.js";
+import { ableInCompany } from "../combat/company.js";
 import { attackCaps } from "../combat/limits.js";
 import type { CombatCompany } from "../combat/company.js";
 import {
   attackGroupRequirements,
   attackRequirementsForbid,
+  attackCompanyFor,
   attackRequirementsReason,
   attacksIfOthersAttack,
   canBeAttacked,
@@ -89,13 +89,9 @@ function attackersOffer(ctx: DecisionReadCtx, player: PlayerId): AttackOffer {
   const limits: Record<ObjectId, CombatCompany> = {};
   const tokensOf = (id: ObjectId): number => ctx.state.objects[id]?.stackCount ?? 1;
   const candidates = Object.keys(defendersFor) as ObjectId[];
-  const powerOf = (id: ObjectId): number => computeCharacteristics(ctx.state, ctx.registry, id).power;
   for (const id of candidates) {
-    const restrictions = restrictionsOf(ctx.state, ctx.registry, id);
-    const limit = attackCompanyOf(restrictions);
-    if (limit !== null) {
-      limits[id] = withGreaterPowerCompanions(limit, restrictions, "cant-attack-unless-greater-power-joins", id, candidates, powerOf);
-    }
+    const limit = attackCompanyFor(ctx.state, ctx.registry, id, candidates);
+    if (limit !== null) limits[id] = limit;
   }
   // How many may attack (`combat/limits.ts`), which only the whole declaration
   // can break as well. Whom each attacks is the second step's, under Master
@@ -336,7 +332,7 @@ export const attackers = defineDecision({
       ctx.state.zones.shared.battlefield.some(
         (id) =>
           ctx.state.objects[id]?.controller === player &&
-          attackCompanyOf(restrictionsOf(ctx.state, ctx.registry, id)) !== null,
+          attackCompanyFor(ctx.state, ctx.registry, id, []) !== null,
       ) ||
       attackGroupRequirements(
         ctx.state,
@@ -365,7 +361,7 @@ export const attackers = defineDecision({
           return `No more than ${creatures} can attack ${named} each combat`;
         }
         if (broken.kind === "needs-companion") {
-          return `${nameOf(ctx, broken.attacker)} can't attack unless a creature with greater power also attacks`;
+          return `${nameOf(ctx, broken.attacker)} can't attack unless ${broken.companion} also attacks`;
         }
         return broken.kind === "attacks-alone"
           ? `${nameOf(ctx, broken.attacker)} can only attack alone`

@@ -88,9 +88,10 @@ import {
   creatureAttackTax,
   defenderAttackTax,
 } from "./combat/tax.js";
-import { ableInCompany, attackCompanyOf, withGreaterPowerCompanions } from "./combat/company.js";
+import { ableInCompany } from "./combat/company.js";
 import { attackCaps, blockersLeft } from "./combat/limits.js";
 import {
+  attackCompanyFor,
   creatureDef,
   currentAttackers,
   defendingPlayerOf,
@@ -15651,19 +15652,15 @@ export class Game {
       defenders.some((defender) => this.whyCannotAttack(this.activePlayer, id, defender) === null),
     );
     // A lone Mogg Flunkies has nothing to declare (rule 508.1c, `combat/company.ts`),
-    // nor an Okk with nothing of greater power.
-    const powerOf = (id: ObjectId): number => this.characteristics(id).power;
+    // nor an Okk with nothing of greater power, nor a Scarred Puma with
+    // nothing black or green.
     const able = ableInCompany(
       eligible.map((id) => {
-        const restrictions = restrictionsOf(this.state, this.registry, id);
-        const company = attackCompanyOf(restrictions);
+        const company = attackCompanyFor(this.state, this.registry, id, eligible);
         return {
           id,
           tokens: this.state.objects[id].stackCount ?? 1,
-          company:
-            company === null
-              ? undefined
-              : withGreaterPowerCompanions(company, restrictions, "cant-attack-unless-greater-power-joins", id, eligible, powerOf),
+          company: company === null ? undefined : company,
         };
       }),
       attackCaps(this.state, this.registry)?.most,

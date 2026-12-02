@@ -39,6 +39,9 @@ import { printedCardName, rulesTextName, seatingOf } from "../state.js";
 import type { GameObject, GameState } from "../state.js";
 import { LANDWALK } from "../subtypes.js";
 import { permanentSource, protectionBlocks } from "../targeting.js";
+import { filterWords } from "../target.js";
+import { attackCompanyOf, withGreaterPowerCompanions } from "./company.js";
+import type { CombatCompany } from "./company.js";
 import { aimNames, playerTestHolds, recordsOfKind, recordsOn } from "./rules.js";
 import { attackCovers, attackIsFree } from "./tax.js";
 import type { AttackAim, AttackerAim, CantAttack, CantBlock, MustAttack, RuleInForce } from "./rules.js";
@@ -458,6 +461,54 @@ function whyCannotAttackUncached(
   return null;
 }
 
+/**
+ * What `id`'s fellow attackers must be for it to attack (rule 508.1c, a
+ * restriction on the whole declaration, `combat/company.ts`), out of
+ * `candidates` (the creatures its controller could declare beside it): its
+ * words' company, Okk's companions of greater power, and each "can't attack
+ * unless a [filter] creature also attacks" record's (Scarred Puma —
+ * `CantAttack.unlessJoinedBy`), each read as the declaration is made.
+ * Several such needs on one creature are met by one companion meeting all of
+ * them (no card prints two). `null`: nothing asked.
+ */
+export function attackCompanyFor(
+  state: GameState,
+  registry: CardRegistry,
+  id: ObjectId,
+  candidates: readonly ObjectId[],
+): CombatCompany | null {
+  const restrictions = restrictionsOf(state, registry, id);
+  const joined = recordsOfKind(state, registry, id, "cant-attack").filter((r) => r.rule.unlessJoinedBy !== undefined);
+  let company = attackCompanyOf(restrictions);
+  if (company === null && joined.length === 0) return null;
+  company ??= { least: 1 };
+  if (joined.length > 0 && company.least < 1) company = { ...company, least: 1 };
+  company = withGreaterPowerCompanions(
+    company,
+    restrictions,
+    "cant-attack-unless-greater-power-joins",
+    id,
+    candidates,
+    (c) => computeCharacteristics(state, registry, c).power,
+  );
+  for (const { rule, you, source } of joined) {
+    const by = rule.unlessJoinedBy!;
+    const amount = sourceAmount(state, registry, source);
+    const matching = candidates.filter((c) => c !== id && matchesFilter(state, registry, c, by, { you, amount }));
+    const noun = filterWords(by, "creature");
+    const words = `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+    company =
+      company.joinedBy === undefined
+        ? { ...company, joinedBy: matching, joinedFor: words }
+        : {
+            ...company,
+            joinedBy: company.joinedBy.filter((c) => matching.includes(c)),
+            joinedFor: `${company.joinedFor ?? "a creature"} that is also ${noun}`,
+          };
+  }
+  return company;
+}
+
 /** Whether a "can't attack" record refuses this attack (rule 508.1c). */
 function attackRefused(
   state: GameState,
@@ -467,6 +518,8 @@ function attackRefused(
   target: PlayerId | ObjectId,
   defendingPlayer: PlayerId,
 ): boolean {
+  // Scarred Puma's: the whole declaration's (`attackCompanyFor`), not this attack's.
+  if (rule.unlessJoinedBy !== undefined) return false;
   return (
     (rule.at === undefined || aimNames(state, registry, rule.at, you, object, target, source)) &&
     (rule.unlessDefender === undefined || !playerTestHolds(state, registry, rule.unlessDefender, defendingPlayer, source)) &&

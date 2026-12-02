@@ -7502,7 +7502,7 @@ function Table({
             v.kind === 'attacks-alone'
               ? [`${game.nameOf(v.attacker)} can only attack alone`]
               : v.kind === 'needs-companion'
-                ? [`${game.nameOf(v.attacker)} can't attack unless a creature with greater power also attacks`]
+                ? [`${game.nameOf(v.attacker)} can't attack unless ${v.companion} also attacks`]
               : v.kind === 'needs-company'
                 ? [`${game.nameOf(v.attacker)} can't attack without ${v.others === 1 ? 'another attacker' : `${v.others} other attackers`}`]
                 : v.kind === 'too-many'

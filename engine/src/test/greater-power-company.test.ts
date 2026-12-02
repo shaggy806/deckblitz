@@ -53,7 +53,7 @@ describe("Okk: can't attack unless a creature with greater power also attacks", 
     expect(attackWhy(game, okk, dragon, bears)).toBeNull();
     if (offer === undefined) throw new Error("offered");
     expect(attackCompanyViolations(atBob(okk, bears), offer)).toEqual([
-      { kind: "needs-companion", attacker: okk, companion: "greater-power" },
+      { kind: "needs-companion", attacker: okk, companion: "a creature with greater power" },
     ]);
     // A driver's fix-up keeps Okk home rather than bring the Dragon.
     expect(ids(withinAttackCompany(atBob(okk, bears), offer))).toEqual([bears]);

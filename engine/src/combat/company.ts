@@ -26,8 +26,10 @@ export interface CombatCompany {
    * controller with greater power than it as the offer is made). Present
    * only on an offer's entry; `least` is then at least 1. */
   readonly joinedBy?: readonly ObjectId[];
-  /** Why `joinedBy` is who it is, for a refusal's words. */
-  readonly joinedFor?: "greater-power";
+  /** Why `joinedBy` is who it is, in a refusal's words: "a creature with
+   * greater power" (Okk), "a black creature or green creature" (Scarred
+   * Puma's `CantAttack.unlessJoinedBy`, `attackCompanyFor`). */
+  readonly joinedFor?: string;
 }
 
 /** What `restrictions` ask of a creature's fellow attackers. `null`: nothing.
@@ -73,7 +75,7 @@ export function withGreaterPowerCompanions(
   return {
     ...company,
     joinedBy: candidates.filter((id) => id !== self && powerOf(id) > power),
-    joinedFor: "greater-power",
+    joinedFor: "a creature with greater power",
   };
 }
 

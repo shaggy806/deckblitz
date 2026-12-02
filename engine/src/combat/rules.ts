@@ -156,6 +156,13 @@ export interface CantAttack {
   /** "Can't attack if defending player controls an untapped creature with
    * power 3 or greater" (Orgg). */
   readonly ifDefender?: PlayerTest;
+  /** "Can't attack unless a black or green creature also attacks" (Scarred
+   * Puma): a restriction on the whole declaration (rule 508.1c), as Okk's
+   * word is — at least one of the others its controller declares beside it
+   * matches this, read from `you`'s side as the declaration is made
+   * (`CombatCompany.joinedBy`, `combat/company.ts`). Not with the other
+   * fields: it refuses no attack on its own. */
+  readonly unlessJoinedBy?: CardFilter;
   readonly you?: PlayerId;
 }
 
