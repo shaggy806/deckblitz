@@ -49,6 +49,11 @@ export interface ManaProductionRule {
   /** "Instead of any other **color**" (Hall of Gemstone): {C} isn't a colour,
    * so colorless mana stays as it is (its ruling). */
   readonly colorsOnly?: true;
+  /** "Instead of **white** mana" (Quarum Trench Gnomes): only units of these
+   * types change; any other type the permanent makes stays as it is (a
+   * Plains Island's {U}). Absent, every type changes but what `colorsOnly`
+   * keeps. */
+  readonly insteadOf?: readonly ManaType[];
   /** "Instead of any other type **and amount**" (Contamination): one mana,
    * however much the land would have made. A land that would make none still
    * makes none: there's no mana to replace (rule 106.5). */

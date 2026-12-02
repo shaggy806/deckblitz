@@ -4787,6 +4787,21 @@ export function parseSentence(sentence, ctx) {
       manaProduction: { filter: { type: "land", notSupertype: "basic" }, produces: "C", tapper: "any" },
     };
   }
+  // "If target Plains is tapped for mana, it produces colorless mana instead
+  // of white mana. (This effect lasts indefinitely.)" (Quarum Trench Gnomes):
+  // that one permanent, whoever taps it, from now on; only that type changes.
+  if ((m = /^if target ([a-z]+) is tapped for mana, it produces (colorless|white|blue|black|red|green) mana instead of (white|blue|black|red|green) mana\.$/i.exec(s))) {
+    const type = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+    if (["Plains", "Island", "Swamp", "Mountain", "Forest"].includes(type)) {
+      const word = (w) => (w.toLowerCase() === "colorless" ? "C" : COLOR_WORDS[w.toLowerCase()]);
+      const target = ctx.target({ kind: "permanent", filter: { subtype: type } });
+      return {
+        kind: "player-effect",
+        duration: "permanent",
+        manaProduction: { filter: { inSet: { targets: [target] } }, produces: word(m[2]), insteadOf: [word(m[3])], tapper: "any" },
+      };
+    }
+  }
   // "Until your next turn, creatures can't attack you" (Chronomantic Escape):
   // a rule for a while, no cost.
   if (/^until your next turn, creatures can't attack you\.$/i.test(s)) {

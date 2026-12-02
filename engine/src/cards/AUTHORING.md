@@ -5631,6 +5631,10 @@ Naked Singularity's Plains Island) all apply in the tapper's order (rule 616.1d)
 tapper picks the type among theirs, as Pulse of Llanowar's colour is picked. In a
 filter, "you" is the permanent's controller or the effect's. What triggered mana
 abilities add isn't changed. `land-mana-instead.test.ts`, `mana-reads.test.ts`.
+`insteadOf: ["W"]` is "instead of **white** mana": only those types change, any other stays (Quarum Trench
+Gnomes's "if target Plains is tapped for mana, it produces colorless mana instead of white mana" — a
+`player-effect` with `duration: "permanent"` for "lasts indefinitely", its rule's `filter: { inSet: {
+targets: [0] } }` that one Plains in its stint). `mana-instead-of-type.test.ts`.
 `bySpellsAndAbilities: true`, on a `player-effect` only, is every unit any spell or ability its
 controller controls would add, not only a tap's: False Dawn's "until end of turn, spells and
 abilities you control that would add colored mana instead add that much white mana" is `{ produces:

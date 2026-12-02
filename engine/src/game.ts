@@ -1430,8 +1430,12 @@ function chosenManaType(holder: GameObject): ManaType | undefined {
 
 /** What `Game.landManaInsteadFor` says a tapped land makes instead: the type
  * half of a {@link ManaProductionRule} (`times` is the other). */
-type LandManaChange = Pick<ManaProductionRule, "colorsOnly" | "one"> & {
+type LandManaChange = Pick<ManaProductionRule, "one"> & {
   readonly produces: NonNullable<ManaProductionRule["produces"]>;
+  /** The types no rule changes, which stay as they are: {C} under "instead
+   * of any other color" (Hall of Gemstone), every type but white under
+   * "instead of white mana" (Quarum Trench Gnomes). Absent, none. */
+  readonly keeps?: readonly ManaType[];
   /** Of `"any-color"`: the types the tapper picks among, when it's not
    * every colour — several rules applying at once, each of which could be
    * the last applied (rule 616.1d): a Plains Island under Naked Singularity
@@ -1442,12 +1446,25 @@ type LandManaChange = Pick<ManaProductionRule, "colorsOnly" | "one"> & {
 /** The types a tapper picks among under an `"any-color"` change. */
 const landManaPalette = (change: LandManaChange): readonly ManaType[] => change.palette ?? COLORS;
 
+/** Whether a unit of `type` stays as it is under `change`. */
+const landManaKeeps = (change: LandManaChange, type: ManaType): boolean => change.keeps?.includes(type) === true;
+
+/** The types one rule leaves alone: {C} of a colours-only rule, all but its
+ * `insteadOf` of one naming the types it changes. */
+function manaRuleKeeps(rule: ManaProductionRule): readonly ManaType[] {
+  const changes = rule.insteadOf;
+  return MANA_TYPES.filter(
+    (type) => (changes !== undefined && !changes.includes(type)) || (rule.colorsOnly === true && type === "C"),
+  );
+}
+
 /** What every rule changing one tap of a land comes to (rules 616.1, 616.1d):
  * all of them apply, the tapper ordering them, so the mana is the type of
  * whichever they apply last — any one of theirs. Each applies once, so one
- * "and amount" rule makes it one mana (Contamination); a {C} unit stays {C}
- * only if every rule changes colours only (Hall of Gemstone). `null` for
- * none. */
+ * "and amount" rule makes it one mana (Contamination); a unit stays as it is
+ * only if every rule leaves its type alone — {C} under rules that change
+ * colours only (Hall of Gemstone), {U} under "instead of white mana" (Quarum
+ * Trench Gnomes). `null` for none. */
 function mergedLandManaChange(rules: readonly ManaProductionRule[]): LandManaChange | null {
   if (rules.length === 0) return null;
   const types = new Set<ManaType>();
@@ -1457,8 +1474,8 @@ function mergedLandManaChange(rules: readonly ManaProductionRule[]): LandManaCha
   }
   if (types.size === 0) return null;
   const one = rules.some((rule) => rule.one === true);
-  const colorsOnly = rules.every((rule) => rule.colorsOnly === true);
-  const flags = { ...(one ? { one: true as const } : {}), ...(colorsOnly ? { colorsOnly: true as const } : {}) };
+  const keeps = MANA_TYPES.filter((type) => rules.every((rule) => manaRuleKeeps(rule).includes(type)));
+  const flags = { ...(one ? { one: true as const } : {}), ...(keeps.length > 0 ? { keeps } : {}) };
   const palette = MANA_TYPES.filter((type) => types.has(type));
   if (palette.length === 1) return { ...flags, produces: palette[0] };
   const everyColor = palette.length === COLORS.length && COLORS.every((color) => types.has(color));
@@ -1467,10 +1484,10 @@ function mergedLandManaChange(rules: readonly ManaProductionRule[]): LandManaCha
 
 /** What a land's own mana `made` comes to under `change`, its type being
  * fixed: as many units (one, for "and amount"), every one the new type — but
- * {C}, under "instead of any other color". */
+ * a type it keeps ({C} under "instead of any other color"). */
 function landManaChanged(made: readonly ManaType[], change: LandManaChange, produces: ManaType): ManaType[] {
   const units = change.one === true ? made.slice(0, 1) : made;
-  return units.map((type) => (change.colorsOnly === true && type === "C" ? type : produces));
+  return units.map((type) => (landManaKeeps(change, type) ? type : produces));
 }
 
 /**
@@ -1519,7 +1536,7 @@ function landManaInsteadOptions(option: ManaOption, change: LandManaChange): Man
     const n = change.one === true ? 1 : units;
     const palette = landManaPalette(change);
     // "Any other color" leaves a {C} unit as it is, when that's all it makes.
-    if (change.colorsOnly === true && option.anyColor === 0 && option.fixed.slice(0, n).every((type) => type === "C")) {
+    if (option.anyColor === 0 && option.fixed.slice(0, n).every((type) => landManaKeeps(change, type))) {
       return [{ ...rest, fixed: option.fixed.slice(0, n), anyColor: 0 }];
     }
     return n === 1
@@ -1527,9 +1544,28 @@ function landManaInsteadOptions(option: ManaOption, change: LandManaChange): Man
       : palette.map((color) => ({ ...rest, fixed: Array<ManaType>(n).fill(color), anyColor: 0 }));
   }
   // An "any colour" unit is made as the new type (never {C}, so "any other
-  // color" changes it too).
-  const made = [...option.fixed, ...Array<ManaType>(option.anyColor).fill(produces)];
-  return [{ ...rest, fixed: landManaChanged(made, change, produces), anyColor: 0 }];
+  // color" changes it too) — unless it may be picked as a colour the change
+  // keeps: under "instead of white mana" it's any of the others as it is, or
+  // the new type in place of white. The units are picked one by one, so
+  // each count of them changed is an option.
+  const fixed = landManaChanged(option.fixed, change, produces);
+  const kept = (option.anyColorOf ?? COLORS).filter((type) => landManaKeeps(change, type));
+  if (option.anyColor === 0 || kept.length === 0 || change.one === true) {
+    const made = [...option.fixed, ...Array<ManaType>(option.anyColor).fill(produces)];
+    return [{ ...rest, fixed: landManaChanged(made, change, produces), anyColor: 0 }];
+  }
+  const changes = (option.anyColorOf ?? COLORS).some((type) => !landManaKeeps(change, type));
+  const out: ManaOption[] = [];
+  for (let k = 0; k <= (changes ? option.anyColor : 0); k += 1) {
+    const left = option.anyColor - k;
+    out.push({
+      ...rest,
+      fixed: [...fixed, ...Array<ManaType>(k).fill(produces)],
+      anyColor: left,
+      ...(left > 0 ? { anyColorOf: kept } : {}),
+    });
+  }
+  return out;
 }
 
 /** One draw event, as `Game.noteWouldDraw` saw it: whether it's the first
@@ -32486,7 +32522,7 @@ export class Game {
       if (amount <= 0 || (instead.one === true && madeOne)) return;
       madeOne = true;
       const n = instead.one === true ? 1 : amount;
-      const stays = instead.colorsOnly === true && mana === "C";
+      const stays = typeof mana === "string" && mana !== "any-color" && landManaKeeps(instead, mana);
       if (stays) {
         base.addMana(p, mana, n, spec);
         return;
@@ -32553,11 +32589,13 @@ export class Game {
         // used up, so a later pick still lines up.
         if (allowed.length === 0) return;
         // Its own colour is no longer the player's to pick: the mana is the
-        // new type whichever it would have been.
+        // new type whichever it would have been — unless it could be a type
+        // the change keeps, when the pick still decides.
         const units = Math.min(amount, Game.MAX_EFFECT_INSTANCES);
-        if (instead !== null && p === player && (instead.colorsOnly !== true || !allowed.includes("C"))) {
+        const insteadNow = instead as LandManaChange | null;
+        if (insteadNow !== null && p === player && !allowed.some((type) => landManaKeeps(insteadNow, type))) {
           // A pick it was offered still lines up with what follows.
-          if (manaColors !== undefined && instead.produces !== "any-color") picked += units;
+          if (manaColors !== undefined && insteadNow.produces !== "any-color") picked += units;
           make(p, mana, amount, spec);
           return;
         }
@@ -38448,8 +38486,13 @@ export class Game {
       addFrom(ability.effect);
       into = types;
       if (own.size === 0) continue;
-      for (const type of instead.produces === "any-color" ? landManaPalette(instead) : own) {
-        types.add(instead.produces === "any-color" || (instead.colorsOnly === true && type === "C") ? type : instead.produces);
+      // A type the change keeps stays one it could produce (rule 106.7).
+      for (const type of own) {
+        if (landManaKeeps(instead, type)) types.add(type);
+        else if (instead.produces !== "any-color") types.add(instead.produces);
+      }
+      if (instead.produces === "any-color") {
+        for (const type of landManaPalette(instead)) types.add(type);
       }
     }
     for (const ability of abilities) if (!ability.cost.tap) addFrom(ability.effect);

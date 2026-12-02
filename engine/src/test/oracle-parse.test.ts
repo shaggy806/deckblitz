@@ -27761,3 +27761,24 @@ describe("B334's scaffolder lines (2026-11-30)", () => {
     });
   });
 });
+
+describe("a target land's mana of one type, another instead", () => {
+  it("reads Quarum Trench Gnomes as a lasting rule on that one Plains, white only", () => {
+    const gnomes = parseFace({
+      name: "Quarum Trench Gnomes",
+      type_line: "Creature — Gnome",
+      oracle_text:
+        "{T}: If target Plains is tapped for mana, it produces colorless mana instead of white mana. (This effect lasts indefinitely.)",
+    });
+    expect(gnomes.complete).toBe(true);
+    expect(gnomes.activated[0]).toMatchObject({
+      cost: { mana: null, tap: true },
+      targets: [{ kind: "permanent", filter: { subtype: "Plains" } }],
+      effect: {
+        kind: "player-effect",
+        duration: "permanent",
+        manaProduction: { filter: { inSet: { targets: [0] } }, produces: "C", insteadOf: ["W"], tapper: "any" },
+      },
+    });
+  });
+});
