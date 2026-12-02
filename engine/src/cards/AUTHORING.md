@@ -4156,7 +4156,12 @@ where an illegal reference must fail it. Elsewhere read live.
 this turn**, by anyone, each named as it was on the stack (every player's
 `spellsCastThisTurnAs`): Twinning Glass's "cast a spell from your hand without
 paying its mana cost if it has the same name as a spell that was cast this
-turn" is `cast-now`'s `spell: { sameNameAsSpellCastThisTurn: true }`.
+turn" is `cast-now`'s `spell: { sameNameAsSpellCastThisTurn: true }`. The other
+way round — "each opponent who cast a spell this turn **with the same name as
+that card**" (Grim Reminder) — is a `for-each-player` `whoIf` of `{ kind:
+"of-player", player: "that-player", condition: { kind: "cast-this-turn", filter: {
+sameNameWith: 0 } } }`, the revealed find (`search-library`'s `destination:
+"stay"`, `thenAlways`) target 0 of its `then`.
 `sharesManaValueWith` (a `ShareReference`, as `sharesColorWith`) is the same
 mana value as one of the reference's objects, none matching when it names
 none: Thought Prison's "a spell that shares a color or mana value with the

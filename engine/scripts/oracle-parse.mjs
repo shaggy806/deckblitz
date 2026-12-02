@@ -12775,6 +12775,42 @@ export function parseEffect(text, outer) {
       hints: [],
     };
   }
+  // Grim Reminder's whole text: the find revealed and left in the library,
+  // then each opponent with a spell of its name cast this turn loses life,
+  // then the search's shuffle.
+  const reminder =
+    /^Search your library for an? ([a-z]+) card and reveal it\. Each opponent who cast a spell this turn with the same name as that card loses (\d+) life\. Then shuffle\.$/.exec(text);
+  if (reminder !== null) {
+    const filter = parseTypePhrase(reminder[1], { cards: true });
+    if (filter !== null) {
+      return {
+        effect: {
+          kind: "search-library",
+          filter,
+          destination: "stay",
+          min: 0,
+          max: 1,
+          reveal: true,
+          shufflesLater: true,
+          thenAlways: true,
+          then: {
+            kind: "sequence",
+            effects: [
+              {
+                kind: "for-each-player",
+                who: "each-opponent",
+                whoIf: { kind: "of-player", player: "that-player", condition: { kind: "cast-this-turn", filter: { sameNameWith: 0 } } },
+                effect: { kind: "lose-life", amount: Number(reminder[2]), who: "that-player" },
+              },
+              { kind: "shuffle-library", searchers: true },
+            ],
+          },
+        },
+        todo: [],
+        hints: [],
+      };
+    }
+  }
   // Feldon of the Third Path's whole text: a copy of a graveyard card as
   // printed, the haste and the sacrifice on the token, not on a copy of it.
   const graveyardCopy =

@@ -27688,4 +27688,30 @@ describe("B334's scaffolder lines (2026-11-30)", () => {
       },
     });
   });
+  it("reads Grim Reminder: a revealed find left in the library, and each opponent who cast a spell of its name", () => {
+    const face = parseFace({
+      name: "Grim Reminder",
+      type_line: "Instant",
+      oracle_text:
+        "Search your library for a nonland card and reveal it. Each opponent who cast a spell this turn with the same name as that card loses 6 life. Then shuffle.",
+    } as never) as unknown as { effect: unknown };
+    expect(face.effect).toMatchObject({
+      kind: "search-library",
+      filter: { notTypes: ["land"] },
+      destination: "stay",
+      thenAlways: true,
+      then: {
+        kind: "sequence",
+        effects: [
+          {
+            kind: "for-each-player",
+            who: "each-opponent",
+            whoIf: { kind: "of-player", player: "that-player", condition: { kind: "cast-this-turn", filter: { sameNameWith: 0 } } },
+            effect: { kind: "lose-life", amount: 6, who: "that-player" },
+          },
+          { kind: "shuffle-library", searchers: true },
+        ],
+      },
+    });
+  });
 });
