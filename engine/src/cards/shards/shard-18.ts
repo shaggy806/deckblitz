@@ -422,6 +422,7 @@ import _poolInvasionOfAlara from "../pool/invasion-of-alara.js";
 import _poolInventiveIteration from "../pool/inventive-iteration.js";
 import _poolInvigoratingSurge from "../pool/invigorating-surge.js";
 import _poolIridescentTiger from "../pool/iridescent-tiger.js";
+import _poolIronclawCurse from "../pool/ironclaw-curse.js";
 import _poolIsolate from "../pool/isolate.js";
 import _poolIvyLaneDenizen from "../pool/ivy-lane-denizen.js";
 import _poolIxallisLorekeeper from "../pool/ixallis-lorekeeper.js";
@@ -1485,6 +1486,7 @@ const shard: CardShard = {
     _poolInventiveIteration,
     _poolInvigoratingSurge,
     _poolIridescentTiger,
+    _poolIronclawCurse,
     _poolIsolate,
     _poolIvyLaneDenizen,
     _poolIxallisLorekeeper,

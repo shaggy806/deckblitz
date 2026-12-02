@@ -804,6 +804,7 @@ import _poolShiningArmor from "../pool/shining-armor.js";
 import _poolShockingGrasp from "../pool/shocking-grasp.js";
 import _poolShovingMatch from "../pool/shoving-match.js";
 import _poolSiblingRivalry from "../pool/sibling-rivalry.js";
+import _poolSideswipe from "../pool/sideswipe.js";
 import _poolSigilOfTheEmptyThrone from "../pool/sigil-of-the-empty-throne.js";
 import _poolSilence from "../pool/silence.js";
 import _poolSilvanRally from "../pool/silvan-rally.js";
@@ -1869,6 +1870,7 @@ const shard: CardShard = {
     _poolShockingGrasp,
     _poolShovingMatch,
     _poolSiblingRivalry,
+    _poolSideswipe,
     _poolSigilOfTheEmptyThrone,
     _poolSilence,
     _poolSilvanRally,

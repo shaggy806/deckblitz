@@ -299,6 +299,7 @@ import _poolFlameJet from "../pool/flame-jet.js";
 import _poolFleshEaterImp from "../pool/flesh-eater-imp.js";
 import _poolFlicker from "../pool/flicker.js";
 import _poolFloodhound from "../pool/floodhound.js";
+import _poolFloweringLumberknot from "../pool/flowering-lumberknot.js";
 import _poolFlowstoneEmbrace from "../pool/flowstone-embrace.js";
 import _poolFlowstoneGiant from "../pool/flowstone-giant.js";
 import _poolFodderTosser from "../pool/fodder-tosser.js";
@@ -1320,6 +1321,7 @@ const shard: CardShard = {
     _poolFleshEaterImp,
     _poolFlicker,
     _poolFloodhound,
+    _poolFloweringLumberknot,
     _poolFlowstoneEmbrace,
     _poolFlowstoneGiant,
     _poolFodderTosser,

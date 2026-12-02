@@ -727,6 +727,7 @@ import _poolSarkhansTriumph from "../pool/sarkhans-triumph.js";
 import _poolSatoruTheInfiltrator from "../pool/satoru-the-infiltrator.js";
 import _poolSavageOrder from "../pool/savage-order.js";
 import _poolScarbladeScout from "../pool/scarblade-scout.js";
+import _poolScarredPuma from "../pool/scarred-puma.js";
 import _poolScatteredGroves from "../pool/scattered-groves.js";
 import _poolScattershotArcher from "../pool/scattershot-archer.js";
 import _poolScorchingWinds from "../pool/scorching-winds.js";
@@ -1788,6 +1789,7 @@ const shard: CardShard = {
     _poolSatoruTheInfiltrator,
     _poolSavageOrder,
     _poolScarbladeScout,
+    _poolScarredPuma,
     _poolScatteredGroves,
     _poolScattershotArcher,
     _poolScorchingWinds,

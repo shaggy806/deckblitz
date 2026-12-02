@@ -10329,6 +10329,7 @@ import _poolFlowerFlourish from "./pool/flower-flourish.js";
 import _poolFlower from "./pool/flower.js";
 import _poolFlowerfootSwordmaster from "./pool/flowerfoot-swordmaster.js";
 import _poolFloweringField from "./pool/flowering-field.js";
+import _poolFloweringLumberknot from "./pool/flowering-lumberknot.js";
 import _poolFloweringOfTheWhiteTree from "./pool/flowering-of-the-white-tree.js";
 import _poolFlowstoneArmor from "./pool/flowstone-armor.js";
 import _poolFlowstoneBlade from "./pool/flowstone-blade.js";
@@ -11693,6 +11694,7 @@ import _poolGlyphOfDelusion from "./pool/glyph-of-delusion.js";
 import _poolGlyphOfDestruction from "./pool/glyph-of-destruction.js";
 import _poolGlyphOfDoom from "./pool/glyph-of-doom.js";
 import _poolGlyphOfLife from "./pool/glyph-of-life.js";
+import _poolGlyphOfReincarnation from "./pool/glyph-of-reincarnation.js";
 import _poolGnarlbackRhino from "./pool/gnarlback-rhino.js";
 import _poolGnarlbarkElm from "./pool/gnarlbark-elm.js";
 import _poolGnarledEffigy from "./pool/gnarled-effigy.js";
@@ -14639,6 +14641,7 @@ import _poolIroncladKrovod from "./pool/ironclad-krovod.js";
 import _poolIroncladRevolutionary from "./pool/ironclad-revolutionary.js";
 import _poolIroncladSlayer from "./pool/ironclad-slayer.js";
 import _poolIronclawBuzzardiers from "./pool/ironclaw-buzzardiers.js";
+import _poolIronclawCurse from "./pool/ironclaw-curse.js";
 import _poolIronclawOrcs from "./pool/ironclaw-orcs.js";
 import _poolIronfang from "./pool/ironfang.js";
 import _poolIronfistCrusher from "./pool/ironfist-crusher.js";
@@ -19920,6 +19923,7 @@ import _poolOgreBattlecaster from "./pool/ogre-battlecaster.js";
 import _poolOgreBattledriver from "./pool/ogre-battledriver.js";
 import _poolOgreBerserker from "./pool/ogre-berserker.js";
 import _poolOgreChitterlord from "./pool/ogre-chitterlord.js";
+import _poolOgreEnforcer from "./pool/ogre-enforcer.js";
 import _poolOgreErrant from "./pool/ogre-errant.js";
 import _poolOgreGatecrasher from "./pool/ogre-gatecrasher.js";
 import _poolOgreGeargrabber from "./pool/ogre-geargrabber.js";
@@ -24464,6 +24468,7 @@ import _poolScarletSpiderKaine from "./pool/scarlet-spider-kaine.js";
 import _poolScarletWitchChaoticAvenger from "./pool/scarlet-witch-chaotic-avenger.js";
 import _poolScarletWitchWandaMaximoff from "./pool/scarlet-witch-wanda-maximoff.js";
 import _poolScarmaker from "./pool/scarmaker.js";
+import _poolScarredPuma from "./pool/scarred-puma.js";
 import _poolScarredVinebreeder from "./pool/scarred-vinebreeder.js";
 import _poolScarringMemories from "./pool/scarring-memories.js";
 import _poolScarsOfTheVeteran from "./pool/scars-of-the-veteran.js";
@@ -25620,6 +25625,7 @@ import _poolSidequestCatchAFish from "./pool/sidequest-catch-a-fish.js";
 import _poolSidequestHuntTheMark from "./pool/sidequest-hunt-the-mark.js";
 import _poolSidequestPlayBlitzball from "./pool/sidequest-play-blitzball.js";
 import _poolSidequestRaiseAChocobo from "./pool/sidequest-raise-a-chocobo.js";
+import _poolSideswipe from "./pool/sideswipe.js";
 import _poolSidewinderNaga from "./pool/sidewinder-naga.js";
 import _poolSidewinderSliver from "./pool/sidewinder-sliver.js";
 import _poolSidisiBroodTyrant from "./pool/sidisi-brood-tyrant.js";
@@ -27908,6 +27914,7 @@ import _poolSufferThePast from "./pool/suffer-the-past.js";
 import _poolSuffering from "./pool/suffering.js";
 import _poolSuffocatingBlast from "./pool/suffocating-blast.js";
 import _poolSuffocatingFumes from "./pool/suffocating-fumes.js";
+import _poolSuffocation from "./pool/suffocation.js";
 import _poolSugarCoat from "./pool/sugar-coat.js";
 import _poolSugarRush from "./pool/sugar-rush.js";
 import _poolSuicidalCharge from "./pool/suicidal-charge.js";
@@ -44848,6 +44855,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolFlower,
   _poolFlowerfootSwordmaster,
   _poolFloweringField,
+  _poolFloweringLumberknot,
   _poolFloweringOfTheWhiteTree,
   _poolFlowstoneArmor,
   _poolFlowstoneBlade,
@@ -46212,6 +46220,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGlyphOfDestruction,
   _poolGlyphOfDoom,
   _poolGlyphOfLife,
+  _poolGlyphOfReincarnation,
   _poolGnarlbackRhino,
   _poolGnarlbarkElm,
   _poolGnarledEffigy,
@@ -49158,6 +49167,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolIroncladRevolutionary,
   _poolIroncladSlayer,
   _poolIronclawBuzzardiers,
+  _poolIronclawCurse,
   _poolIronclawOrcs,
   _poolIronfang,
   _poolIronfistCrusher,
@@ -54439,6 +54449,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolOgreBattledriver,
   _poolOgreBerserker,
   _poolOgreChitterlord,
+  _poolOgreEnforcer,
   _poolOgreErrant,
   _poolOgreGatecrasher,
   _poolOgreGeargrabber,
@@ -58983,6 +58994,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolScarletWitchChaoticAvenger,
   _poolScarletWitchWandaMaximoff,
   _poolScarmaker,
+  _poolScarredPuma,
   _poolScarredVinebreeder,
   _poolScarringMemories,
   _poolScarsOfTheVeteran,
@@ -60139,6 +60151,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSidequestHuntTheMark,
   _poolSidequestPlayBlitzball,
   _poolSidequestRaiseAChocobo,
+  _poolSideswipe,
   _poolSidewinderNaga,
   _poolSidewinderSliver,
   _poolSidisiBroodTyrant,
@@ -62427,6 +62440,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSuffering,
   _poolSuffocatingBlast,
   _poolSuffocatingFumes,
+  _poolSuffocation,
   _poolSugarCoat,
   _poolSugarRush,
   _poolSuicidalCharge,
@@ -79380,6 +79394,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/flower": _poolFlower,
   "pool/flowerfoot-swordmaster": _poolFlowerfootSwordmaster,
   "pool/flowering-field": _poolFloweringField,
+  "pool/flowering-lumberknot": _poolFloweringLumberknot,
   "pool/flowering-of-the-white-tree": _poolFloweringOfTheWhiteTree,
   "pool/flowstone-armor": _poolFlowstoneArmor,
   "pool/flowstone-blade": _poolFlowstoneBlade,
@@ -80744,6 +80759,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/glyph-of-destruction": _poolGlyphOfDestruction,
   "pool/glyph-of-doom": _poolGlyphOfDoom,
   "pool/glyph-of-life": _poolGlyphOfLife,
+  "pool/glyph-of-reincarnation": _poolGlyphOfReincarnation,
   "pool/gnarlback-rhino": _poolGnarlbackRhino,
   "pool/gnarlbark-elm": _poolGnarlbarkElm,
   "pool/gnarled-effigy": _poolGnarledEffigy,
@@ -83690,6 +83706,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/ironclad-revolutionary": _poolIroncladRevolutionary,
   "pool/ironclad-slayer": _poolIroncladSlayer,
   "pool/ironclaw-buzzardiers": _poolIronclawBuzzardiers,
+  "pool/ironclaw-curse": _poolIronclawCurse,
   "pool/ironclaw-orcs": _poolIronclawOrcs,
   "pool/ironfang": _poolIronfang,
   "pool/ironfist-crusher": _poolIronfistCrusher,
@@ -88971,6 +88988,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/ogre-battledriver": _poolOgreBattledriver,
   "pool/ogre-berserker": _poolOgreBerserker,
   "pool/ogre-chitterlord": _poolOgreChitterlord,
+  "pool/ogre-enforcer": _poolOgreEnforcer,
   "pool/ogre-errant": _poolOgreErrant,
   "pool/ogre-gatecrasher": _poolOgreGatecrasher,
   "pool/ogre-geargrabber": _poolOgreGeargrabber,
@@ -93515,6 +93533,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/scarlet-witch-chaotic-avenger": _poolScarletWitchChaoticAvenger,
   "pool/scarlet-witch-wanda-maximoff": _poolScarletWitchWandaMaximoff,
   "pool/scarmaker": _poolScarmaker,
+  "pool/scarred-puma": _poolScarredPuma,
   "pool/scarred-vinebreeder": _poolScarredVinebreeder,
   "pool/scarring-memories": _poolScarringMemories,
   "pool/scars-of-the-veteran": _poolScarsOfTheVeteran,
@@ -94671,6 +94690,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/sidequest-hunt-the-mark": _poolSidequestHuntTheMark,
   "pool/sidequest-play-blitzball": _poolSidequestPlayBlitzball,
   "pool/sidequest-raise-a-chocobo": _poolSidequestRaiseAChocobo,
+  "pool/sideswipe": _poolSideswipe,
   "pool/sidewinder-naga": _poolSidewinderNaga,
   "pool/sidewinder-sliver": _poolSidewinderSliver,
   "pool/sidisi-brood-tyrant": _poolSidisiBroodTyrant,
@@ -96959,6 +96979,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/suffering": _poolSuffering,
   "pool/suffocating-blast": _poolSuffocatingBlast,
   "pool/suffocating-fumes": _poolSuffocatingFumes,
+  "pool/suffocation": _poolSuffocation,
   "pool/sugar-coat": _poolSugarCoat,
   "pool/sugar-rush": _poolSugarRush,
   "pool/suicidal-charge": _poolSuicidalCharge,

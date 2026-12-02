@@ -635,6 +635,7 @@ import _poolOashraCultivator from "../pool/oashra-cultivator.js";
 import _poolOathOfLimDul from "../pool/oath-of-lim-dul.js";
 import _poolOdricsOutrider from "../pool/odrics-outrider.js";
 import _poolOgreBattledriver from "../pool/ogre-battledriver.js";
+import _poolOgreEnforcer from "../pool/ogre-enforcer.js";
 import _poolOldRutstein from "../pool/old-rutstein.js";
 import _poolOmnibian from "../pool/omnibian.js";
 import _poolOmnispellAdept from "../pool/omnispell-adept.js";
@@ -1718,6 +1719,7 @@ const shard: CardShard = {
     _poolOathOfLimDul,
     _poolOdricsOutrider,
     _poolOgreBattledriver,
+    _poolOgreEnforcer,
     _poolOldRutstein,
     _poolOmnibian,
     _poolOmnispellAdept,

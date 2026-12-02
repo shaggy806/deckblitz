@@ -920,6 +920,7 @@ import _poolStrixhavenSkycoach from "../pool/strixhaven-skycoach.js";
 import _poolStromkirkMentor from "../pool/stromkirk-mentor.js";
 import _poolSubterraneanCavern from "../pool/subterranean-cavern.js";
 import _poolSuddenStrike from "../pool/sudden-strike.js";
+import _poolSuffocation from "../pool/suffocation.js";
 import _poolSultaiAscendancy from "../pool/sultai-ascendancy.js";
 import _poolSunCollaredRaptor from "../pool/sun-collared-raptor.js";
 import _poolSunder from "../pool/sunder.js";
@@ -2052,6 +2053,7 @@ const shard: CardShard = {
     _poolStromkirkMentor,
     _poolSubterraneanCavern,
     _poolSuddenStrike,
+    _poolSuffocation,
     _poolSultaiAscendancy,
     _poolSunCollaredRaptor,
     _poolSunder,

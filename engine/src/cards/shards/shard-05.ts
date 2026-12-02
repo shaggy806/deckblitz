@@ -400,6 +400,7 @@ import _poolGloriousEnforcer from "../pool/glorious-enforcer.js";
 import _poolGlorySeeker from "../pool/glory-seeker.js";
 import _poolGlowsporeShaman from "../pool/glowspore-shaman.js";
 import _poolGluttonousZombie from "../pool/gluttonous-zombie.js";
+import _poolGlyphOfReincarnation from "../pool/glyph-of-reincarnation.js";
 import _poolGnarlrootPallbearer from "../pool/gnarlroot-pallbearer.js";
 import _poolGnatMiser from "../pool/gnat-miser.js";
 import _poolGoblinDiplomats from "../pool/goblin-diplomats.js";
@@ -1462,6 +1463,7 @@ const shard: CardShard = {
     _poolGlorySeeker,
     _poolGlowsporeShaman,
     _poolGluttonousZombie,
+    _poolGlyphOfReincarnation,
     _poolGnarlrootPallbearer,
     _poolGnatMiser,
     _poolGoblinDiplomats,
