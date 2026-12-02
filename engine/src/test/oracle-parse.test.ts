@@ -22316,6 +22316,10 @@ describe("trigger events of the triggers-journal lane (2026-11-13)", () => {
     expect(parseTrigger("Whenever a spell or ability causes a player to shuffle their library")).toEqual([
       { on: "event", event: "shuffles-library", who: "any" },
     ]);
+    // Widespread Panic: its controller, not a player any spell makes shuffle.
+    expect(parseTrigger("Whenever a spell or ability causes its controller to shuffle their library")).toEqual([
+      { on: "event", event: "shuffles-library-by-own-effect", who: "any" },
+    ]);
   });
 
   it("reads becoming the target of an Aura spell (Fugitive Druid, Brine Comber // Brinebound Gift)", () => {

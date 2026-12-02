@@ -699,6 +699,12 @@ export type GameEvent =
       /** A player shuffled their library (after a search / tutor). */
       readonly type: "library-shuffled";
       readonly player: PlayerId;
+      /** Who controls the spell or ability that caused it — the one
+       * resolving, or the permanent or card whose "shuffle it into its
+       * owner's library instead" applied (rule 109.5: its owner, where it
+       * has no controller). Absent where no spell or ability did (a debug
+       * shuffle). Widespread Panic's "causes its controller to shuffle". */
+      readonly by?: PlayerId;
     })
   | (Base & {
       /** A player foraged (rule 701.61a): exiled three cards from their

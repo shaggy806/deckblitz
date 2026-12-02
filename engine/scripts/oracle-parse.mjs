@@ -3510,6 +3510,10 @@ export function parseTrigger(clause) {
   ) {
     return [{ on: "event", event: "shuffles-library", who: m[1] === "an opponent" ? "opponent" : m[1] === "you" ? "you" : "any" }];
   }
+  // Widespread Panic: only a shuffle its owner's own spell or ability causes.
+  if (/^Whenever a spell or ability causes its controller to shuffle their library$/.test(c)) {
+    return [{ on: "event", event: "shuffles-library-by-own-effect", who: "any" }];
+  }
   // Once each combat, as blockers are declared, if any are (Tide of War).
   if ((m = /^Whenever one or more creatures (you control )?block$/.exec(c))) {
     return [{ on: "event", event: "creatures-block", ...(m[1] === undefined ? {} : { who: "you-control" }), batched: true }];

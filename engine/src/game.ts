@@ -54993,7 +54993,9 @@ controlledBy,
     invalidateComputedCache();
   }
 
-  private shuffleLibraryOf(player: PlayerId, exceptTop = 0): void {
+  /** `by`: who controls the spell or ability shuffling it, where that isn't
+   * the one resolving (`resolvingController`) — a self-replacement's. */
+  private shuffleLibraryOf(player: PlayerId, exceptTop = 0, by: PlayerId | undefined = this.state.resolvingController): void {
     this.endLibraryTopEffects(player);
     const library = this.state.zones.perPlayer[player].library;
     const kept = library.slice(0, Math.max(0, exceptTop));
@@ -55002,7 +55004,7 @@ controlledBy,
     library.push(...kept, ...order);
     this.state.rngState = this.rng.seed;
     this.forgetStints(order);
-    this.emit({ type: "library-shuffled", player });
+    this.emit({ type: "library-shuffled", player, ...(by !== undefined ? { by } : {}) });
   }
 
   /** Whether `player` could pay a permission's own additional costs for
@@ -80908,8 +80910,11 @@ controlledBy,
       if (from === "hand" || from === "library" || from === "battlefield") {
         this.emit({ type: "cards-revealed", player: owner, objects: [id], from });
       }
+      // Its own static ability shuffles it: its controller's, or its
+      // owner's where it has none (rule 109.5).
+      const by = from === "battlefield" || from === "stack" ? object.controller : owner;
       const moved = this.moveObjectUncached(id, "library", { ...enter, libraryPlacement: "shuffle" });
-      this.shuffleLibraryOf(owner);
+      this.shuffleLibraryOf(owner, 0, by);
       // Revealed on its way, so public (`cards-shuffled-into-library`).
       if (from !== "library") this.noteShuffledIn(owner, [id]);
       return moved;

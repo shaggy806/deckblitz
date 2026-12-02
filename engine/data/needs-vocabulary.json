@@ -12754,6 +12754,11 @@
   "trigger:player-shuffles-library": {
    "example": "Psychogenic Probe: 'Whenever a spell or ability causes a player to shuffle their library, this deals 2 damage to that player.'"
   },
+  "trigger:shuffles-library-by-own-effect": {
+   "family": "trigger:opponent-shuffles-library",
+   "description": "A shuffle caused by a spell or ability its library's owner controls: the library-shuffled event's `by`.",
+   "example": "Widespread Panic: 'Whenever a spell or ability causes its controller to shuffle their library' — the shuffle event didn't say whose spell or ability caused it."
+  },
   "trigger:cast-shares-color-or-mana-value-with-imprinted": {
    "family": "keyword:imprint-same-name",
    "example": "Thought Prison: 'Whenever a player casts a spell that shares a color or mana value with the exiled card, this deals 2 damage to that player.'"

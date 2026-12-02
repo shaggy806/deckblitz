@@ -235,6 +235,11 @@ export const TRIGGER_EVENTS = {
    * and then itself, Psychic Surgery's ruling). "That library" is the
    * `"trigger-player"`'s. */
   "shuffles-library": row({ type: "library-shuffled", player: (e) => e.player }),
+  /** "Whenever a spell or ability causes **its controller** to shuffle their
+   * library" (Widespread Panic): a shuffle whose cause (`by`, the resolving
+   * spell or ability's controller, or a self-replacement's) is the library's
+   * owner — not one an opponent's spell makes them do. */
+  "shuffles-library-by-own-effect": row({ type: "library-shuffled", when: (e) => e.by === e.player, player: (e) => e.player }),
   /** "Whenever one or more cards are put into a library from anywhere" (Wan
    * Shi Tong, All-Knowing; `batched`): once per simultaneous move of cards
    * into libraries from other zones — never a scry, a surveil or a shuffle,

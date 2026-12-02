@@ -3351,6 +3351,8 @@
   "trigger:exiled-by-your-spell-or-ability",
   "trigger:opponent-shuffles-library",
   "trigger:player-shuffles-library",
+  "trigger:shuffles-library-by-own-effect",
+  "filter:damaged-this-turn-by-target",
   "static:pt-per-graveyard-with-n-cards",
   "static:reveal-first-draw-every-turn",
   "trigger:becomes-target-by-aura-spell",
