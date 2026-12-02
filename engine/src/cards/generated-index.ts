@@ -919,6 +919,7 @@ export const PINNED_ART: Readonly<Partial<Record<string, string>>> = {
   "Black Panther, Hope Enduring": "https://cards.scryfall.io/art_crop/back/a/d/add7d3ce-aa58-4da0-8c2a-cfd01c3a8975.jpg",
   "Blackbloom Bog": "https://cards.scryfall.io/art_crop/back/3/2/32779721-b021-4bd4-95d1-4a19b78d9faa.jpg",
   "Bladewheel Chariot": "https://cards.scryfall.io/art_crop/back/2/4/24417388-f2bb-4783-bdce-264774531838.jpg",
+  "Blaster, Morale Booster": "https://cards.scryfall.io/art_crop/back/b/2/b2f8d457-ca4d-4b7d-83ed-17c2ba11ec0e.jpg",
   "Blightsower Thallid": "https://cards.scryfall.io/art_crop/back/f/1/f1150ea9-02b5-4767-a529-6149d758830e.jpg",
   "Blitzwing, Adaptive Assailant": "https://cards.scryfall.io/art_crop/back/d/2/d20738d2-a159-4e3e-be7a-561a121bd447.jpg",
   "Bloodbat Summoner": "https://cards.scryfall.io/art_crop/back/4/b/4b4390f4-451f-4575-96e0-dc4dcb45ad8f.jpg",
