@@ -7638,6 +7638,8 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   you control that turn, later arrivals too — Urza Assembles the Titans'
   chapter III, rule 611.2c); `boastsEachOfYourTurns: 2` (Birgi, God of Storytelling,
   rule 702.142b); `activate`'s `only: "loyalty"` (The Immortal Sun),
+  its `only: "cycling"` with `anyZone: true` ("players can't cycle cards" —
+  Stabilizer; typecycling too, rule 702.29f),
   its `except: ["loyalty"]` (Overwhelming Splendor) and
   `cast`'s `unless: "sorcery-timing"` ("each opponent can cast spells only any time
   they could cast a sorcery" — Teferi, Time Raveler). On an activated ability,

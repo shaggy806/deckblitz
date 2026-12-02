@@ -136,13 +136,15 @@ export type Prohibition<W = ProhibitedPlayer> =
   | ({
       /** "Activated abilities of [these] can't be activated" (rule 602.5).
        * `of` reaches permanents alone (rule 109.2) unless `anyZone`. No `of`,
-       * no objects: every ability. `only`: just loyalty abilities, or just
-       * those with {T} in their costs. */
+       * no objects: every ability. `only`: just loyalty abilities, just
+       * those with {T} in their costs, or just cycling abilities — "players
+       * can't cycle cards" (Stabilizer; typecycling too, rule 702.29f), with
+       * `anyZone`, since a card is cycled from a hand. */
       readonly act: "activate";
       readonly who: W;
       readonly of?: CardFilter;
       readonly except?: readonly AbilityExempt[];
-      readonly only?: "loyalty" | "tap";
+      readonly only?: "loyalty" | "tap" | "cycling";
       readonly anyZone?: true;
       readonly unless?: ProhibitionUnless;
     } & Pick<ObjectSide, "target" | "objects">)

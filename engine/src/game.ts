@@ -20527,7 +20527,7 @@ export class Game {
         return `${printedCardName(spell)} has split second`;
       }
     }
-    if (this.abilitiesProhibited(player, this.state.objects[cardId], false)) {
+    if (this.abilitiesProhibited(player, this.state.objects[cardId], false, false, false, true)) {
       return `${player} can't activate ${def.name}'s abilities`;
     }
     if (this.payMana(player, this.cyclingCost(player, cardId)) === null) {
@@ -30748,7 +30748,16 @@ export class Game {
     if (ability.powerUp === true && this.state.powerUpsBarredThisTurn === true) {
       return `${def.name}'s power-up ability can't be activated this turn`;
     }
-    if (this.abilitiesProhibited(player, source, isManaAbility(ability), ability.cost.tap, ability.loyaltyCost !== undefined)) {
+    if (
+      this.abilitiesProhibited(
+        player,
+        source,
+        isManaAbility(ability),
+        ability.cost.tap,
+        ability.loyaltyCost !== undefined,
+        ability.cycling === true,
+      )
+    ) {
       return `${player} can't activate ${def.name}'s abilities`;
     }
     if (
@@ -60234,8 +60243,16 @@ controlledBy,
   /** Whether `player` is barred from activating `source`'s activated
    * abilities this turn or by a static — `mana`: the ability is a mana
    * ability, which most prohibitions bar too (Myrel) but some spare (Pithing
-   * Needle's "unless they're mana abilities"). */
-  private abilitiesProhibited(player: PlayerId, source: GameObject, mana: boolean, tap = false, loyalty = false): boolean {
+   * Needle's "unless they're mana abilities"). `cycling`: the ability is a
+   * cycling or typecycling one (Stabilizer's `only: "cycling"`). */
+  private abilitiesProhibited(
+    player: PlayerId,
+    source: GameObject,
+    mana: boolean,
+    tap = false,
+    loyalty = false,
+    cycling = false,
+  ): boolean {
     // Detained (rule 701.35a) — the modifier is gone once its duration ends.
     if (source.modifiers.some((m) => m.abilitiesCantBeActivated === true)) return true;
     // "Of artifacts" reaches permanents alone (rule 109.2); "of sources"
@@ -60247,6 +60264,7 @@ controlledBy,
       if (costExempt(prohibition.except, mana, loyalty)) return false;
       if (prohibition.only === "loyalty" && !loyalty) return false;
       if (prohibition.only === "tap" && !tap) return false;
+      if (prohibition.only === "cycling" && !cycling) return false;
       if (prohibition.objects !== undefined) {
         return prohibition.objects.some((b) => b.object === source.id && b.stint === (source.zoneChangeCount ?? 0));
       }
