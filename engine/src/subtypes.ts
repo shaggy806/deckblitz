@@ -168,6 +168,15 @@ export function subtypeCount(subtypes: readonly string[]): number {
   return all.size;
 }
 
+/** How many creature types a list stands for (rule 205.3m): a changeling's
+ * marker is every one of them (702.73a). Notorious Sliver War's sticker's
+ * "creatures with two or more creature types" (the `creatureTypeCount`
+ * filter clause). */
+export function creatureTypeCount(subtypes: readonly string[]): number {
+  if (subtypes.includes(EVERY_CREATURE_TYPE)) return CREATURE_TYPES.length;
+  return new Set(subtypes.filter(isCreatureType)).size;
+}
+
 /** `subtypes` without the markers — the subtypes a type line prints. */
 export function withoutTypeMarkers(subtypes: readonly string[]): readonly string[] {
   return subtypes.some(isTypeMarker) ? subtypes.filter((s) => !isTypeMarker(s)) : subtypes;

@@ -849,6 +849,14 @@ export type EffectAmount =
    */
   | { readonly manaSymbolsOf: ObjectRef; readonly color: Color }
   /**
+   * The amount of generic mana in an object's mana cost (rule 107.4b): its
+   * generic number plus {X} at the value chosen while it's a spell (107.3),
+   * 0 elsewhere. Hybrid, Phyrexian, {C} and {S} pips aren't generic. As it
+   * last existed if it has left (608.2h). An ability sticker's "where X is
+   * the amount of generic mana in that spell's mana cost".
+   */
+  | { readonly genericManaOf: ObjectRef }
+  /**
    * How many permanents this effect's source devoured as it entered (rule
    * 702.82b), each as it last existed on the battlefield; `filter` narrows them
    * — Marrow Chomper's "for each creature it devoured", Voracious Dragon's "the
@@ -14680,6 +14688,8 @@ export interface EffectApi {
   devouredBySource(filter?: CardFilter): number;
   /** See the `{ manaSymbolsOf }` {@link EffectAmount}. */
   manaSymbolsOf(target: TargetRef, color: Color): number;
+  /** See the `{ genericManaOf }` {@link EffectAmount}. */
+  genericManaOf(target: TargetRef): number;
   /**
    * Who controls what `ref` points at — the player itself for a player ref,
    * else the object's controller.
@@ -20282,6 +20292,10 @@ export function signedAmountValue(
   if ("manaSymbolsOf" in amount) {
     const ref = objectRefRead(amount.manaSymbolsOf, ctx);
     return ref === undefined ? 0 : ctx.manaSymbolsOf(ref, amount.color);
+  }
+  if ("genericManaOf" in amount) {
+    const ref = objectRefRead(amount.genericManaOf, ctx);
+    return ref === undefined ? 0 : ctx.genericManaOf(ref);
   }
   if ("devoured" in amount) return ctx.devouredBySource(amount.filter);
   if ("manaSpentOf" in amount) {

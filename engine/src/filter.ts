@@ -53,7 +53,7 @@ import type { ObjectId, PlayerId } from "./primitives.js";
 import { spellCaster, activePlayerOf, blockedAttackersOf, controllersLastTurn, inCombatAlone,isTokenNow, manaCostOverride, nameOf, permanentCount, printedCardName, rulesTextName, seatingOf } from "./state.js";
 import type { AttachmentRecord, CastSpellRecord, GameObject, GameState, LastKnownInfo, Sector, ZoneType } from "./state.js";
 import { CREATURE_TYPES } from "./creature-types.js";
-import { EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, hasSubtype, isBasicLandType, isCreatureType, isLandType, isTypeMarker } from "./subtypes.js";
+import { creatureTypeCount, EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, hasSubtype, isBasicLandType, isCreatureType, isLandType, isTypeMarker } from "./subtypes.js";
 import { lastKnownNames, namesOf } from "./card-names.js";
 import { originallyPrintedIn } from "./cards/original-set.js";
 import type { OriginalSet } from "./cards/original-set.js";
@@ -138,7 +138,13 @@ export type DynamicOperand =
   | { readonly amount: EffectAmount; readonly forItsController?: true }
   | { readonly chosenThisWay: "power" }
   | { readonly own: "power" | "toughness" | "basePower" | "baseToughness" | "manaValue" }
-  | { readonly ownCounters: string };
+  | { readonly ownCounters: string }
+  /** The power or toughness of the source applying the filter
+   * (`FilterContext.source`), signed — an amount is never below 0 (rule
+   * 107.1b) and a power can be — as it last existed if it has left (608.2h).
+   * An ability sticker's "each creature an opponent controls with the same
+   * power and/or same toughness as this creature". No source, no match. */
+  | { readonly sourcePt: "power" | "toughness" };
 
 /**
  * Does any clause of `filter` compare against `{X}` — `n: "x"`, or an
@@ -167,6 +173,7 @@ export function filterReadsX(filter: CardFilter): boolean {
     readsX(filter.equipmentAttached) ||
     readsX(filter.coloredManaSymbols) ||
     readsX(filter.cardTypeCount) ||
+    readsX(filter.creatureTypeCount) ||
     readsX(typeof filter.colorCount === "object" ? filter.colorCount : undefined) ||
     (filter.nameDiffersFromEach !== undefined && filterReadsX(filter.nameDiffersFromEach)) ||
     (filter.anyOf ?? []).some(filterReadsX) ||
@@ -193,6 +200,7 @@ export function filterAtX(filter: CardFilter, x: number): CardFilter {
     "equipmentAttached",
     "coloredManaSymbols",
     "cardTypeCount",
+    "creatureTypeCount",
   ] as const;
   let out: CardFilter = filter;
   const set = (patch: Partial<CardFilter>): void => {
@@ -1075,6 +1083,13 @@ export interface CardFilter {
    * enchantment creature, a land creature. Its current types, like `type`.
    */
   readonly cardTypeCount?: NumCompare;
+  /**
+   * How many creature types it has (rule 205.3m), a changeling every one of
+   * them (702.73a) — "protection from creatures with **two or more creature
+   * types**" (Notorious Sliver War's sticker) is `{ op: "gte", n: 2 }`. Its
+   * current subtypes, like `subtype`.
+   */
+  readonly creatureTypeCount?: NumCompare;
   /**
    * Its name is different from the name of every battlefield permanent
    * matching this filter (rule 201.2c) — Light-Paws, Emperor's Voice's "an
@@ -3809,6 +3824,14 @@ export function matchesFilter(
       return powers.length === 0 ? undefined : Math.max(...powers);
     }
     if ("ownCounters" in operand) return (live !== undefined ? live.counters : lki!.counters)[operand.ownCounters] ?? 0;
+    if ("sourcePt" in operand) {
+      if (layered !== undefined || ctx.source === undefined) return undefined;
+      const source = state.objects[ctx.source];
+      if (source === undefined) return undefined;
+      const same = ctx.sourceStint === undefined || (source.zoneChangeCount ?? 0) === ctx.sourceStint;
+      if (source.zone === "battlefield" && same) return computeCharacteristics(state, registry, ctx.source)[operand.sourcePt];
+      return source.lastKnown?.[operand.sourcePt];
+    }
     if (operand.own === "manaValue") return manaValueNow();
     if (own === undefined && layered !== undefined) return undefined;
     own ??= computeCharacteristics(state, registry, id);
@@ -3877,6 +3900,12 @@ export function matchesFilter(
     !compareNum(types().length, filter.cardTypeCount, ctx.x, dynamic)
   ) {
     return false;
+  }
+  // How many creature types (changeling's every one counted, rule 702.73a).
+  if (filter.creatureTypeCount !== undefined) {
+    const subtypes =
+      live !== undefined ? (layered?.subtypes ?? effectiveSubtypes(state, registry, live)) : lki!.subtypes;
+    if (!compareNum(creatureTypeCount(subtypes), filter.creatureTypeCount, ctx.x, dynamic)) return false;
   }
   if (filter.manaSpent !== undefined) {
     const spent = (live !== undefined ? live.manaSpent : lki!.manaSpent) ?? [];

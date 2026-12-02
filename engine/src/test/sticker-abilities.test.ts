@@ -12,6 +12,7 @@ import { invalidateComputedCache } from "../characteristics.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { STICKER_ABILITIES, stickerAbilityModifier } from "../cards/sticker-abilities.js";
+import { STICKER_SHEETS } from "../stickers.js";
 import { hasSubtype } from "../subtypes.js";
 
 import {
@@ -74,7 +75,7 @@ describe("the sticker table", () => {
       for (const [index, entry] of pair.entries()) {
         if (entry === null) continue;
         const abilities = [...(entry.triggered ?? []), ...(entry.activated ?? []), ...(entry.static ?? [])];
-        expect(abilities.length + (entry.keywords?.length ?? 0) + (entry.protection !== undefined ? 1 : 0), `${sheet}/${index}`).toBeGreaterThan(0);
+        expect(abilities.length + (entry.keywords?.length ?? 0) + (entry.protection !== undefined ? 1 : 0) + (entry.mayPlaySelf !== undefined ? 1 : 0), `${sheet}/${index}`).toBeGreaterThan(0);
         for (const ability of abilities) expect(ability.text, `${sheet}/${index}`).toMatch(/\S/);
         expect(() => stickerAbilityModifier(entry, { sheet: String(sheet), index }, 1)).not.toThrow();
       }
@@ -865,5 +866,81 @@ describe("protection stickers", () => {
     expect(game.canDispatch({ type: "activate-ability", player: B, source: rod, abilityIndex: 0, targets: [ref(bears)] })).not.toBeNull();
     // A creature's ability still can.
     expect(game.canDispatch({ type: "activate-ability", player: B, source: pyro, abilityIndex: 0, targets: [ref(bears)] })).toBeNull();
+  });
+});
+
+describe("the last four stickers", () => {
+  it("5: a spell cast pumps it by the generic mana in its cost — {X} at its value, hybrid not generic", () => {
+    const { game } = table();
+    const bears = stuck(game, 5, 0);
+    lands(game, "Wastes", 2);
+    cast(game, toHand(game, "Mind Stone"));
+    expect(pt(game, bears)).toEqual({ power: 4, toughness: 4 });
+    // Blaze, {X}{R} with X = 3: three generic.
+    lands(game, "Mountain", 4);
+    cast(game, toHand(game, "Blaze"), { x: 3, targets: [{ kind: "player", player: B }] });
+    expect(pt(game, bears)).toEqual({ power: 7, toughness: 7 });
+    // Kitchen Finks, {1}{G/W}{G/W}: one — a hybrid pip isn't generic (107.4b).
+    lands(game, "Forest", 3);
+    cast(game, toHand(game, "Kitchen Finks"));
+    expect(pt(game, bears)).toEqual({ power: 8, toughness: 8 });
+  });
+
+  it("1: a card with it in your graveyard may be cast from there for 2 life more (rules 123.5, 123.7)", () => {
+    const { game } = table();
+    const bears = stuck(game, 1, 1);
+    const name = STICKER_SHEETS.find((s) => s.collector === 1)!.name;
+    game.state.objects[bears].stickers = [
+      { kind: "ability", sheet: name, index: 1, text: "", position: 0, timestamp: game.state.timestampSeq },
+    ];
+    const plain = spawn(game, "Grizzly Bears");
+    destroy(game, bears);
+    destroy(game, plain);
+    expect(zone(game, bears)).toBe("graveyard");
+    lands(game, "Forest", 4);
+    const viaGraveyard = (card: ObjectId) =>
+      game.legalActions(A).filter((a) => a.kind === "cast-spell" && a.card === card && a.via === "graveyard-permission");
+    expect(viaGraveyard(plain)).toEqual([]);
+    expect(viaGraveyard(bears).length).toBeGreaterThan(0);
+    cast(game, bears, { via: "graveyard-permission" });
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(life(game, A)).toBe(18);
+  });
+
+  it("39: attacking taps each opponent's creature sharing its power or toughness, signed", () => {
+    const { game, a } = table();
+    const bears = stuck(game, 39, 1);
+    const same = spawn(game, "Grizzly Bears", B);
+    const spider = spawn(game, "Giant Spider", B);
+    const thopter = spawn(game, "Ornithopter", B);
+    const wall = spawn(game, "Wall of Wood", B);
+    const mine = spawn(game, "Grizzly Bears", A);
+    attack(game, a, [bears]);
+    settle(game);
+    expect(game.state.objects[same].tapped).toBe(true);
+    expect(game.state.objects[spider].tapped).toBe(true);
+    expect(game.state.objects[thopter].tapped).toBe(true);
+    expect(game.state.objects[wall].tapped).toBe(false);
+    expect(game.state.objects[mine].tapped).toBe(false);
+  });
+
+  it("39: a power below 0 matches only that power, not 0 (rule 107.1b)", () => {
+    const { game, a } = table();
+    const bears = stuck(game, 39, 1);
+    game.debugApplyEffect(A, { kind: "modify-pt", target: 0, power: -3, toughness: 0, duration: "end-of-turn" }, [ref(bears)]);
+    const wall = spawn(game, "Wall of Wood", B);
+    attack(game, a, [bears]);
+    settle(game);
+    expect(game.state.objects[wall].tapped).toBe(false);
+  });
+
+  it("41: protection from creatures with two or more creature types", () => {
+    const { game } = table();
+    const bears = stuck(game, 41, 1);
+    const pyro = spawn(game, "Prodigal Pyromancer", B);
+    const fanatic = spawn(game, "Mogg Fanatic", B);
+    game.state.priority.holder = B;
+    expect(game.canDispatch({ type: "activate-ability", player: B, source: pyro, abilityIndex: 0, targets: [ref(bears)] })).not.toBeNull();
+    expect(game.canDispatch({ type: "activate-ability", player: B, source: fanatic, abilityIndex: 0, targets: [ref(bears)] })).toBeNull();
   });
 });

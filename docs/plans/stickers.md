@@ -98,9 +98,11 @@ sticker's timestamp (123.7), so a later "loses all abilities" takes them away, a
 sets base power and toughness in layer 7b (123.8). Both are tagged `sticker` on the modifier, and
 `moveObject` drops and rebuilds them from `object.stickers` as the object changes zones, so they
 follow it to a graveyard or exile and are gone in a hand or library with the stickers (123.5).
-Rule zero: four ability stickers aren't authored (sheets 1, 5, 39 and 41), so **a sheet is brought
-only when both its ability stickers are** (`playableStickerSheets`) — a player can't put a sticker
-the engine can't run. 44 sheets play.
+Rule zero: **a sheet is brought only when both its ability stickers are authored**
+(`playableStickerSheets`) — a player can't put a sticker the engine can't run. All 48 are since
+2026-12-02: sheet 1's graveyard cast is a granted `mayPlaySelf` (`PtModifier.grantsMayPlaySelf`,
+read by `Game.playOptions`), sheet 5's the `genericManaOf` amount, sheet 39's the signed
+`{ sourcePt }` filter operand, and sheet 41's the `creatureTypeCount` filter clause.
 
 **Tickets are a player counter** (`PlayerCounterKind` `"ticket"`, 107.17), shown on the player
 panel. An ability or P/T sticker's ticket cost is paid as it goes on (123.3c); one its putter can't

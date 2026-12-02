@@ -46,7 +46,7 @@ import type { DelayedStepWatch } from "./delayed-at.js";
 import type { Expiry, UntilCast, UntilPoint, WatchExpiry, WhileSource } from "./duration.js";
 import type { RollInProgress, RollRecord, RollRerollOption, RollShiftOption } from "./random-results.js";
 import type { ReplacementSpec } from "./replacements.js";
-import type { CardPlayPermission, CastNowTerms, EffectPlay, PlayedUnder, PlayTerms } from "./play-permission.js";
+import type { CardPlayPermission, CastNowTerms, EffectPlay, PlayedUnder, PlayTerms, SelfPlay } from "./play-permission.js";
 import type { Journal } from "./journal.js";
 import type { ObjectSets, SetMember } from "./object-sets.js";
 export type { JournalOrigin, JournalWhat } from "./journal.js";
@@ -2106,6 +2106,12 @@ export interface PtModifier {
    * (rule 613.7). Read through `grantedStatics`. A layer-4 part isn't
    * applied (no card grants one). */
   grantsStatic?: StaticAbility[];
+  /** Layer 6 — a permission to play the card it's on from a zone, as a
+   * card's own `mayPlaySelf` (rule 113.6f: it works from that zone), granted
+   * by an ability sticker on a card in a graveyard (123.7: "You may cast
+   * this card from your graveyard by paying 2 life…"). Read by
+   * `Game.playOptions` beside the definition's. */
+  grantsMayPlaySelf?: SelfPlay;
   /** Layer 4 — card types this modifier adds (a man-land's "becomes a …
    * creature. It's still a land." keeps the printed types and adds these). */
   addTypes?: CardType[];
@@ -2533,6 +2539,10 @@ export interface LastKnownInfo {
   /** Its mana cost (`printedManaCost`): what the chroma reads count the symbols
    * of, once it has gone. Absent or `null`, none. */
   readonly manaCost?: string | null;
+  /** The value chosen for its {X}, if it left from the stack with one (rule
+   * 107.3: X keeps that value while the spell is on the stack). The
+   * `genericManaOf` amount reads it. */
+  readonly xValue?: number;
   /** The mana spent to cast it, if it was cast (`GameObject.manaSpent`). */
   readonly manaSpent?: readonly SpentMana[];
   /** A Room's unlocked doors as it was (`GameObject.doors`), for the

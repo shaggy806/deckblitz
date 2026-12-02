@@ -392,7 +392,7 @@ from the same link.
 | `webSlinging` | `{ cost }` | **Web-slinging** (rule 702.188 — Spider-Man, Web-Slinger). An alternative cost: from the hand or — a commander — the command zone, under every normal timing rule (a creature at sorcery speed), for `cost` and returning a tapped creature the caster controls to its owner's hand. Offered once per tapped creature (`LegalAction.webSlingingReturn`, the action's `webSlingingReturn`; one token of a stack is split off); a creature its controller taps for mana first is tapped by then, so it can be the one returned (the ruling). Never with another alternative cost (a free cast, Fist of Suns, evoke, overload); a cost increase is paid on top, and so is commander tax. The spell's `castVia` is `"web-slinging"` (a `source` filter's `castVia` — Spiders-Man, Heroic Horde), and "X is the mana value of the returned creature" is an `enters-battlefield` replacement's `counters: { kind: "+1/+1", amount: "web-slinging-mana-value" }` — that creature as it last existed on the battlefield, 0 when not web-slung (Scarlet Spider, Ben Reilly). |
 | `emerge` | `{ cost, from? }` | **Emerge** (rule 702.119 — Elder Deep-Fiend, Wretched Gryff). An alternative cost: from the hand or — a commander — the command zone, under every normal timing rule, "paying `cost` and sacrificing a creature rather than paying its mana cost", the total cost then reduced by generic mana equal to that creature's mana value (after any increase, 601.2f; never the coloured part). `legalActions` offers it once per creature that could be sacrificed and that makes it affordable (`emergeSacrifice`), each echoed back as the cast's `sacrifice`; the creature taps for mana first where it can, then is sacrificed (a `permanent-sacrificed` event — its dies triggers fire). `from` is **emerge from [quality]** (702.119b — Crabomination's `{ type: "artifact" }`). "When you cast this spell" is the `this-cast` trigger. Not built: granting emerge (Herigast), reading whether the emerge cost was paid or the sacrificed creature as the permanent enters (Adipose Offspring), and an emerge card with a sacrifice cost of its own (refused). |
 | `mayhem` | `{ cost? }` | **Mayhem** (rule 702.187 — Marvel Super Heroes). While you discarded this card this turn, you may cast it from your graveyard for `cost` instead of its mana cost: an alternative cost, so timing rules still apply (a creature at sorcery speed). Without a `cost` the card is *played* from your graveyard (702.187c): a land with mayhem uses a land play (Oscorp Industries). "Discarded this turn" is `GameObject.discardedOnTurn`, stamped as `cards-discarded` is announced and cleared by any other zone change (400.7). Cast offers carry `via: "mayhem"`. Nothing grants mayhem yet, and cost changes don't yet name a graveyard cast (Norman Osborn waits on both). |
-| `mayPlaySelf` | `{ from, if?, …PlayTerms }` | The card's own "you may cast this card from your graveyard [as long as …] [by …]" or "… from exile" (rule 113.6f); see **`mayPlay` / `grant-play` / `impulse-exile`** in §6. |
+| `mayPlaySelf` | `{ from, if?, …PlayTerms }` | The card's own "you may cast this card from your graveyard [as long as …] [by …]" or "… from exile" (rule 113.6f); see **`mayPlay` / `grant-play` / `impulse-exile`** in §6. An ability sticker grants one through `PtModifier.grantsMayPlaySelf` (rule 123.7; `Game.selfPlaysOf` reads both). |
 | `castWhileSearchingLibrary` | `true` | "While you're searching your library, you may cast this card from your library" (Panglacial Wurm; rule 601.3): offered as a `cast-now` as each search of its owner's own library begins, before anything is found, at its normal cost, timing ignored, the library looked at; the search then goes on and the spell waits on the stack. Any number of them. |
 | `foretell` | `{ cost }` | pay `{2}` to exile face-down, cast later for `cost`. A permanent's `foretelling: { less?, anyTurn?, firstEachTurnFree? }` static changes the special action for its controller: "foretelling cards from your hand costs {1} less and can be done on any player's turn" (Cosmos Charger: `{ less: 1, anyTurn: true }`), "the first card you foretell each turn costs {0} to foretell" (Ranar the Ever-Watchful, read off the journal's `foretold`) |
 | `plot` | `{ cost }` | **Plot** (rule 702.170 — Aloe Alchemist's "Plot {1}{G}"): a special action (116.2k) — any time its owner has priority in their main phase with the stack empty, pay `cost` and exile it from the hand, face up. It's then **plotted** (`GameObject.plottedOnTurn`): on any *later* turn its owner may cast it from exile without paying its mana cost, as a sorcery even if it's an instant (`via: "plot"`; additional costs such as kicker or spree are paid on top, X is 0). Leaving exile ends it. "When this card becomes plotted" is a `this-plotted` trigger (§9); effects that make a card plotted are `become-plotted` and `exile-spell-as-it-resolves`'s `plotted` (§6). A card needn't have plot to be plotted (702.170d). "Plotting cards from your hand costs {2} less" (Doc Aurlock, Grizzled Genius) is a static's `plotCostReduction: 2`: generic mana only (118.7a), for its controller's plotting; the offer's `cost` is the reduced one. |
@@ -1069,7 +1069,9 @@ of them have, a changeling in every group (Skemfar Shadowsage, Basalt Ravager, W
 Lotus Tile; a `kind: "aggregate"` condition of `{ op: "gte", n: 2 }` is Synchronized
 Eviction's "at least two creatures that share a creature type"). `of: { manaSymbols:
 "B" }` is chroma, that colour's symbols in the costs, a hybrid one counting once (Umbra
-Stalker); of one object, `{ manaSymbolsOf: ref, color }` (Fiery Bombardment), of a
+Stalker); of one object, `{ manaSymbolsOf: ref, color }` (Fiery Bombardment); the
+generic mana in one object's cost, `{ genericManaOf: ref }` ({X} at its value on the
+stack, rule 107.4b; hybrid pips aren't generic — sticker sheet 5); of a
 set, an aggregate `of: { manaSymbols }` `in: { thisWay }` (Phosphorescent Feast), of the creature a static
 affects, `ofAffected: { manaSymbols }` (Light from Within). What a permanent devoured
 (rule 702.82b): `{ devoured: "source", filter? }` (Marrow Chomper; Voracious Dragon's
@@ -4563,6 +4565,9 @@ Clauses about the card's own properties:
   no mana cost (rule 712.8e), though its mana value is its front's.
 - `cardTypeCount` — how many card types it has now (Rendmaw's "a card with two
   or more card types" is `{ op: "gte", n: 2 }`).
+- `creatureTypeCount` — how many creature types it has now, a changeling's every
+  one counted (an ability sticker's "protection from creatures with two or more
+  creature types" is `{ op: "gte", n: 2 }`).
 - `nameDiffersFromEach: CardFilter` — a different name from every battlefield
   permanent the inner filter finds (rule 201.2c — Light-Paws' "with a different
   name than each Aura you control" is `{ subtype: "Aura", controlledBy: "you"
@@ -4606,6 +4611,12 @@ to the number of cards in its controller's graveyard" is `manaValue: { op:
   object being matched itself: Corrosion's "destroy each artifact with mana
   value less than or equal to the number of rust counters on it" is
   `manaValue: { op: "lte", n: { ownCounters: "rust" } }`. Needs no context.
+- `n: { sourcePt: "power" | "toughness" }` — the power or toughness of the
+  source applying the filter, **signed** (an `{ amount }` is never below 0, rule
+  107.1b), as it last existed if it has left: an ability sticker's "tap each
+  creature an opponent controls with the same power and/or same toughness as this
+  creature" is `anyOf: [{ power: { op: "eq", n: { sourcePt: "power" } } }, {
+  toughness: { op: "eq", n: { sourcePt: "toughness" } } }]`. No source, no match.
 
 Where `{ amount }` is answered, and when:
 

@@ -12,7 +12,7 @@ import type { KeywordAbilityName } from "./characteristics-patch.js";
 import { keywordCostString } from "./keyword-values.js";
 import type { KeywordCostsPaid, KeywordValue, KeywordValueName } from "./keyword-values.js";
 import { playCostMode, playSpendsSomething, playGrantOf } from "./play-permission.js";
-import type { CardPlayPermission, EffectPlay, PlayedUnder, PlayFrom, PlayGrant, PlayTerms, StaticPlay } from "./play-permission.js";
+import type { CardPlayPermission, EffectPlay, PlayedUnder, PlayFrom, PlayGrant, PlayTerms, SelfPlay, StaticPlay } from "./play-permission.js";
 import { objectRefAct, objectRefRead, resolvePlayerRef, tokenRiders } from "./effects.js";
 import {
   abilityLifeCost,
@@ -51368,6 +51368,21 @@ controlledBy,
         if (object === undefined || !this.registry.has(printedCardName(object))) return 0;
         return colorSymbols(parseManaCost(printedManaCost(this.registry, object)), [color]);
       },
+      // Generic mana in a mana cost (rule 107.4b: {X} is generic, counted at
+      // its chosen value while the object is a spell, rule 107.3, else 0).
+      // Hybrid, twobrid, Phyrexian, {C} and {S} pips aren't generic.
+      genericManaOf: (target) => {
+        if (target.kind !== "object") return 0;
+        const gone = lastKnownOf(target);
+        if (gone !== undefined) {
+          const cost = parseManaCost(gone.manaCost ?? null);
+          return cost.generic + cost.x * (gone.xValue ?? 0);
+        }
+        const object = this.state.objects[target.object];
+        if (object === undefined || !this.registry.has(printedCardName(object))) return 0;
+        const cost = parseManaCost(printedManaCost(this.registry, object));
+        return cost.generic + (object.zone === "stack" ? cost.x * (object.xValue ?? 0) : 0);
+      },
       sourceAsCast: (fact) => this.state.objects[source]?.asCastFacts?.[fact] ?? 0,
       sourceTimesKicked: () => {
         const live = this.state.objects[source];
@@ -55353,9 +55368,10 @@ controlledBy,
       out.push({ terms: own, carrier: { kind: "card", permission: own } });
     }
     // Its own text, for its owner (rule 113.6f), face up.
-    const self = this.registry.has(rulesTextName(card)) ? this.registry.get(rulesTextName(card)).mayPlaySelf : undefined;
+    // An ability sticker's (rule 123.7) is its own text too.
+    const ownTerms = out.length === 0;
+    for (const self of this.selfPlaysOf(card)) {
     if (
-      self !== undefined &&
       card.owner === player &&
       card.faceDown === undefined &&
       card.exiledFaceDown === undefined &&
@@ -55364,11 +55380,12 @@ controlledBy,
       from !== "outside" &&
       self.from.includes(from) &&
       !(isLand && self.play !== true) &&
-      out.length === 0 &&
+      ownTerms &&
       (self.if === undefined || staticConditionMet(this.state, this.registry, card, self.if, { includeSelf: true })) &&
       this.playCostsPayable(player, cardId, def, self)
     ) {
       out.push({ terms: self, carrier: { kind: "self" } });
+    }
     }
     // Resolved rules.
     (this.state.playerEffects ?? []).forEach((effect, index) => {
@@ -55636,8 +55653,19 @@ controlledBy,
     const card = this.state.objects[cardId];
     if (card === undefined) return false;
     if (card.playPermission?.player === player) return true;
-    if (card.owner !== player || !this.registry.has(rulesTextName(card))) return false;
-    return this.registry.get(rulesTextName(card)).mayPlaySelf?.from.includes(from) === true;
+    if (card.owner !== player) return false;
+    return this.selfPlaysOf(card).some((self) => self.from.includes(from));
+  }
+
+  /** A card's permissions to play itself from a zone: its text's
+   * (`mayPlaySelf`, rule 113.6f), then any an ability sticker on it grants
+   * (rule 123.7, `PtModifier.grantsMayPlaySelf`). */
+  private selfPlaysOf(card: GameObject): SelfPlay[] {
+    const out: SelfPlay[] = [];
+    const own = this.registry.has(rulesTextName(card)) ? this.registry.get(rulesTextName(card)).mayPlaySelf : undefined;
+    if (own !== undefined) out.push(own);
+    for (const m of card.modifiers) if (m.grantsMayPlaySelf !== undefined) out.push(m.grantsMayPlaySelf);
+    return out;
   }
 
   /** The terms a cast named by `via` is made under: the graveyard permission
@@ -80371,6 +80399,7 @@ controlledBy,
           ? this.manaValueOnStack(object)
           : manaValue(parseManaCost(printedManaCost(this.registry, object))),
       manaCost: printedManaCost(this.registry, object),
+      ...(object.zone === "stack" && object.xValue !== null ? { xValue: object.xValue } : {}),
       ...(object.manaSpent !== undefined ? { manaSpent: object.manaSpent } : {}),
       ...(object.doors !== undefined ? { doors: object.doors } : {}),
       isToken: isTokenNow(object),

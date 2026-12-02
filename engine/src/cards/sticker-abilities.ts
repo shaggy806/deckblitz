@@ -24,6 +24,7 @@
 
 import type { ActivatedAbility, TriggeredAbility } from "../abilities.js";
 import type { PtModifier } from "../state.js";
+import type { SelfPlay } from "../play-permission.js";
 import type { Keyword, StaticAbility } from "./define.js";
 import { STICKER_SHEETS, type StickerSheet } from "../stickers.js";
 import { afflict, bushido, mentor, outlast, persist, provoke, undying, ward } from "./helpers.js";
@@ -40,6 +41,9 @@ export interface StickerAbility {
   readonly activated?: readonly ActivatedAbility[];
   /** Its static abilities (Hellbent's "+3/+3 as long as…"). */
   readonly static?: readonly StaticAbility[];
+  /** "You may cast this card from your graveyard…": a permission to play the
+   * card it's on, as a card's own `mayPlaySelf`. */
+  readonly mayPlaySelf?: SelfPlay;
 }
 
 /** The modifier an ability sticker puts on the object it's on: its grants
@@ -59,6 +63,7 @@ export function stickerAbilityModifier(
     ...(ability.triggered !== undefined ? { grantsTriggered: [...ability.triggered] } : {}),
     ...(ability.activated !== undefined ? { grantsActivated: [...ability.activated] } : {}),
     ...(ability.static !== undefined ? { grantsStatic: [...ability.static] } : {}),
+    ...(ability.mayPlaySelf !== undefined ? { grantsMayPlaySelf: ability.mayPlaySelf } : {}),
     sticker: { kind: "ability", sheet: sticker.sheet, index: sticker.index },
     timestamp,
   };
@@ -68,11 +73,9 @@ export function stickerAbilityModifier(
 export const STICKER_ABILITIES: Readonly<Record<number, readonly [StickerAbility | null, StickerAbility | null]>> = {
   1: [
     { keywords: ["haste"] },
-    // "You may cast this card from your graveyard by paying 2 life…": a
-    // permission on the card itself is read only from its definition
-    // (`mayPlaySelf` in `Game.playOptions`), never from a modifier's
-    // `grantsStatic`; needs playOptions to read a granted self-permission.
-    null,
+    // Works where the card is in the graveyard, the sticker kept there (rule
+    // 123.5); a land can't be cast, so it's no permission for one.
+    { mayPlaySelf: { from: ["graveyard"], payLife: 2 } },
   ],
   2: [
     { keywords: ["deathtouch"] },
@@ -115,10 +118,23 @@ export const STICKER_ABILITIES: Readonly<Record<number, readonly [StickerAbility
     { keywords: ["shadow"] },
   ],
   5: [
-    // "+X/+X, where X is the amount of generic mana in that spell's mana
-    // cost": no amount reads the generic part of a mana cost (rule 107.4b);
-    // needs one, beside `manaSymbolsOf`.
-    null,
+    {
+      triggered: [
+        {
+          trigger: { on: "cast-spell", who: "you" },
+          targets: [],
+          effect: {
+            kind: "modify-pt",
+            target: "source",
+            power: { genericManaOf: "trigger-object" },
+            toughness: { genericManaOf: "trigger-object" },
+            duration: "end-of-turn",
+          },
+          resolve: null,
+          text: "Whenever you cast a spell, this creature gets +X/+X until end of turn, where X is the amount of generic mana in that spell's mana cost.",
+        },
+      ],
+    },
     { keywords: ["hexproof"] },
   ],
   6: [
@@ -858,11 +874,28 @@ export const STICKER_ABILITIES: Readonly<Record<number, readonly [StickerAbility
         },
       ],
     },
-    // "Tap each creature … with the same power and/or same toughness as this
-    // creature": a filter compares against an amount, which is never below 0
-    // (amountValue), so a negative power would match power 0; needs a signed
-    // read of the source's power and toughness in a filter.
-    null,
+    {
+      triggered: [
+        {
+          trigger: { on: "attacks", who: "self" },
+          targets: [],
+          effect: {
+            kind: "tap-all",
+            // Signed (`sourcePt`): a -1 power matches -1, not 0.
+            filter: {
+              type: "creature",
+              controlledBy: "opponent",
+              anyOf: [
+                { power: { op: "eq", n: { sourcePt: "power" } } },
+                { toughness: { op: "eq", n: { sourcePt: "toughness" } } },
+              ],
+            },
+          },
+          resolve: null,
+          text: "Whenever this creature attacks, tap each creature an opponent controls with the same power and/or same toughness as this creature.",
+        },
+      ],
+    },
   ],
   40: [
     {
@@ -905,10 +938,16 @@ export const STICKER_ABILITIES: Readonly<Record<number, readonly [StickerAbility
         },
       ],
     },
-    // "Protection from creatures with two or more creature types": no filter
-    // clause counts an object's creature types (a changeling has them all);
-    // needs one, as `cardTypeCount` counts card types.
-    null,
+    {
+      // A changeling has every creature type (702.73a), so it's one of them.
+      static: [
+        {
+          affects: { scope: "self" },
+          protection: { filter: { type: "creature", creatureTypeCount: { op: "gte", n: 2 } } },
+          text: "Protection from creatures with two or more creature types",
+        },
+      ],
+    },
   ],
   42: [
     {
