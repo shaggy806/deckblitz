@@ -5975,12 +5975,15 @@ function Table({
     const optional = minModes === 0 && maxModes === 1 && modeTexts.length === 1
     // The question with who or what it's about named in it ("attacking Carol?"
     // for myriad's "attacking this player?", "put Rootbound Crag on top" for
-    // Sylvan Library's "this card"), any seat id in it a name.
+    // Sylvan Library's "this card", "put Shock into your hand" for Tainted
+    // Pact's "that card", Primal Surge's "the exiled card"), any seat id in it
+    // a name.
+    const aboutCardWords = /\b(?:(?:this|that) (?:card|creature|permanent|spell|[A-Z][\w'-]*)|the (?:exiled|drawn|discarded) card)\b/
     const aboutNamed = withNames(
       about !== undefined && /\b(this|that) player\b/.test(modeTexts[0] ?? '')
         ? (modeTexts[0] ?? '').replace(/\b(this|that) player\b/, playerLabel(about, game.seats))
-        : aboutCard !== undefined && /\b(this|that) (card|creature|permanent|spell|[A-Z][\w'-]*)\b/.test(modeTexts[0] ?? '')
-          ? (modeTexts[0] ?? '').replace(/\b(this|that) (card|creature|permanent|spell|[A-Z][\w'-]*)\b/, game.nameOf(aboutCard))
+        : aboutCard !== undefined && aboutCardWords.test(modeTexts[0] ?? '')
+          ? (modeTexts[0] ?? '').replace(aboutCardWords, game.nameOf(aboutCard))
           : (modeTexts[0] ?? ''),
       game.seats,
       game.nameOf,

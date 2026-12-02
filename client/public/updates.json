@@ -2,7 +2,8 @@
   {
     "date": "2026-12-01",
     "notes": [
-      "Paying for a spell now spends mana that only some spells can use first, keeping your lands open: Séance Board pays for a Spirit and Ancient Ziggurat for a creature before your Islands and Forests do, for the bots and for automatic payment alike."
+      "Paying for a spell now spends mana that only some spells can use first, keeping your lands open: Séance Board pays for a Spirit and Ancient Ziggurat for a creature before your Islands and Forests do, for the bots and for automatic payment alike.",
+      "Tainted Pact asks \"Put Shock into your hand?\", naming each card it exiles, and Primal Surge names the card it would put onto the battlefield."
     ]
   },
   {
