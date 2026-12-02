@@ -20855,6 +20855,34 @@ function isPlayerRef(ref: ObjectRef | PlayerRef): ref is PlayerRef {
   return "target" in ref || "controllerOf" in ref || "ownerOf" in ref || "defendingPlayerOf" in ref || "assistantOf" in ref;
 }
 
+/** The fields of an instruction that hold its numbers: what
+ * `needsIllegalPlayerTarget` reads. */
+const AMOUNT_FIELDS = ["amount", "power", "toughness"] as const;
+
+/**
+ * Whether one of this instruction's numbers (`amount`, `power`,
+ * `toughness`) is read off a player target slot (`forTarget`) found illegal
+ * as the spell or ability began to resolve. That information can't be
+ * determined, so the instruction that needs it won't happen (rule 608.2b's
+ * last sentences) — Superior Numbers' "in excess of the number of
+ * creatures target opponent controls" deals no damage rather than counting
+ * that opponent's creatures as 0. Only the leaf instruction is skipped: a
+ * `sequence`'s other steps still happen.
+ */
+function needsIllegalPlayerTarget(spec: EffectSpec, ctx: ResolutionContext): boolean {
+  if (ctx.illegalTargets === undefined || ctx.illegalTargets.length === 0) return false;
+  const node = spec as unknown as Readonly<Record<string, unknown>>;
+  return AMOUNT_FIELDS.some((field) => readsIllegalForTarget(node[field], ctx));
+}
+
+function readsIllegalForTarget(value: unknown, ctx: ResolutionContext): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  if (Array.isArray(value)) return value.some((v) => readsIllegalForTarget(v, ctx));
+  const node = value as Readonly<Record<string, unknown>>;
+  if (typeof node.forTarget === "number" && illegalSlot(node.forTarget, ctx)) return true;
+  return Object.values(node).some((v) => readsIllegalForTarget(v, ctx));
+}
+
 /** Whether slot `ref` held a target found illegal as the spell or ability
  * began to resolve — see `ResolutionContext.illegalTargets` (rule 608.2b). */
 function illegalSlot(ref: ObjectRef, ctx: ResolutionContext): boolean {
@@ -22190,6 +22218,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     return;
   }
   const spec = bindDynamicCompares(unbound, ctx);
+  // A number read off a player target gone illegal can't be found out, and
+  // the instruction that needs it doesn't happen (rule 608.2b): Superior
+  // Numbers deals no damage when its opponent is gone.
+  if (needsIllegalPlayerTarget(spec, ctx)) return;
   switch (spec.kind) {
     case "sequence": {
       // Learn (rule 701.48a), which a `would-learn` replacement may replace

@@ -980,7 +980,10 @@ a source that is a member of a token stack leaves the rest of its stack
 counted. `forTarget: i` reads the filter from the side of the player in
 slot `i` — Will of the Mardu's "the number of creatures **target player**
 controls" is `{ countOf: { type: "creature", controlledBy: "you" },
-forTarget: 0 }`; `forEachPlayer: true` reads it from the side of each player
+forTarget: 0 }`. A `forTarget` player gone illegal by resolution can't be
+read, so an instruction whose `amount`, `power` or `toughness` reads it
+doesn't happen at all (rule 608.2b; `needsIllegalPlayerTarget` in effects.ts
+— Superior Numbers deals no damage, not the whole count); `forEachPlayer: true` reads it from the side of each player
 a scoped effect acts on, once for each — Zodiark, Umbral God's "each player
 sacrifices half the non-God creatures they control" is a `sacrifice` of
 `who: "each-player"` with `count: { half: { countOf: …, forEachPlayer: true
