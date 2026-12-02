@@ -14462,6 +14462,10 @@ export interface EffectApi {
   /** The colours of what `target` points at, as it last existed on the
    * battlefield if it has left — see `{ colorsOf }`. */
   colorsOf(target: TargetRef): readonly Color[];
+  /** Every type of mana what `target` points at could produce (rule 106.7),
+   * as it last existed on the battlefield if it has left (608.2h) — see
+   * `CardFilter.couldProduceAnyTypeOf`. */
+  couldProduceOf(target: TargetRef): readonly ManaType[];
   /** See the `{ colorsAmong }` {@link EffectAmount}. */
   colorsAmong(filter: CardFilter, except: readonly ObjectId[], andSpellsCastThisTurn?: boolean): number;
   /** See the `{ distinctTokenNames }` {@link EffectAmount}. */
@@ -21220,6 +21224,7 @@ function containsDynamicCompare(value: unknown): boolean {
       "sharesCreatureTypeWith" in value ||
       "sharesLandTypeWith" in value ||
       "sameNameWith" in value ||
+      "couldProduceAnyTypeOf" in value ||
       "sameNameAsSplicedOnto" in value ||
       "saddledSource" in value ||
       "crewedSource" in value ||
@@ -21626,6 +21631,15 @@ export function bindDynamicCompares(spec: EffectSpec, ctx: ResolutionContext): E
       } else {
         walked = { ...rest, sameNameAsAny: [...new Set(objects.flatMap((object) => ctx.namesForMatching(object)))] };
       }
+    }
+    // "That could produce any type of mana that land could produce" (Mana
+    // Web, rule 106.7): every type the reference objects could produce now,
+    // or as they last existed on the battlefield (608.2h).
+    if (walked["couldProduceAnyTypeOf"] !== undefined) {
+      const { couldProduceAnyTypeOf: reference, ...rest } = walked;
+      const objects = shareReferenceObjects(reference as ShareReference, ctx);
+      const types = objects.flatMap((object) => ctx.couldProduceOf({ kind: "object", object }));
+      walked = { ...rest, couldProduceAny: [...new Set(types)] };
     }
     // "With the same name as a card spliced onto that spell" (Minamo's
     // Meddling, 702.47): the spliced cards' names, off the spell as it was

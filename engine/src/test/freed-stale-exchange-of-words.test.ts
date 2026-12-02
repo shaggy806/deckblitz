@@ -14,10 +14,12 @@ import {
   activate,
   cast,
   counters,
+  enter,
   graveyard,
   keywords,
   lands,
   nextTurn,
+  pickFromZone,
   pickModes,
   pickTargets,
   ref,
@@ -25,6 +27,7 @@ import {
   spawn,
   table,
   toHand,
+  toLibrary,
   zone,
 } from "./harness.js";
 
@@ -81,6 +84,165 @@ describe("Thranduil's Decree", () => {
     expect(game.state.objects[bolt].playPermission).toBeUndefined();
     nextTurn(game);
     expect(offered(game, bolt)).toBeUndefined();
+  });
+});
+
+describe("Mana Web", () => {
+  const tapped = (game: Game, id: ObjectId): boolean => game.state.objects[id].tapped === true;
+  /** Bob's turn, his lands out, Alice's Mana Web on the battlefield. */
+  function board() {
+    const { game } = table();
+    spawn(game, "Mana Web");
+    const [alicesMountain] = lands(game, "Mountain", 1);
+    nextTurn(game);
+    const [mountain] = lands(game, "Mountain", 1, B);
+    const [taiga] = lands(game, "Taiga", 1, B);
+    const [forest] = lands(game, "Forest", 1, B);
+    const [island] = lands(game, "Island", 1, B);
+    return { game, alicesMountain, mountain, taiga, forest, island };
+  }
+
+  it("tapping a Mountain taps that player's lands that could produce {R}, and no other", () => {
+    const { game, alicesMountain, mountain, taiga, forest, island } = board();
+    activate(game, mountain, 0, { player: B, settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    settle(game);
+    expect(tapped(game, taiga)).toBe(true);
+    expect(tapped(game, forest)).toBe(false);
+    expect(tapped(game, island)).toBe(false);
+    expect(tapped(game, alicesMountain)).toBe(false);
+    // Tapped by the ability: no mana for them (the ruling).
+    expect(game.state.players[B].manaPool.length).toBe(1);
+  });
+
+  it("every type the land could produce, by any of its abilities, not only the one used (the ruling)", () => {
+    const { game, mountain, taiga, forest, island } = board();
+    activate(game, taiga, 0, { player: B });
+    expect(tapped(game, mountain)).toBe(true);
+    expect(tapped(game, forest)).toBe(true);
+    expect(tapped(game, island)).toBe(false);
+  });
+
+  it("the land read as it last existed when it has left before the trigger resolves (rule 608.2h)", () => {
+    const { game, mountain, taiga, forest, island } = board();
+    activate(game, forest, 0, { player: B, settle: false });
+    game.debugMove(forest, "graveyard");
+    settle(game);
+    expect(tapped(game, taiga)).toBe(true);
+    expect(tapped(game, mountain)).toBe(false);
+    expect(tapped(game, island)).toBe(false);
+  });
+
+  it("its controller's own lands don't trigger it", () => {
+    const { game } = table();
+    spawn(game, "Mana Web");
+    const [mountain] = lands(game, "Mountain", 1);
+    const [taiga] = lands(game, "Taiga", 1);
+    activate(game, mountain, 0, { settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(0);
+    expect(tapped(game, taiga)).toBe(false);
+  });
+});
+
+describe("Search the City", () => {
+  const exiledWith = (game: Game, source: ObjectId): ObjectId[] =>
+    game.state.zones.shared.exile.filter((id) => game.state.objects[id].exiledWith?.source === source);
+
+  it("exiles five; playing a card of one's name puts one back into hand, and it stays while any are left", () => {
+    const { game, a } = table();
+    const names = ["Grizzly Bears", "Island", "Lightning Bolt", "Ornithopter", "Llanowar Elves"];
+    const top = names.map((name) => toLibrary(game, name));
+    const city = enter(game, "Search the City");
+    expect(exiledWith(game, city).sort()).toEqual([...top].sort());
+    const thopter = top[names.indexOf("Ornithopter")];
+    const offered = pickFromZone(a, thopter);
+    cast(game, toHand(game, "Ornithopter"));
+    // Only the exiled cards with the played card's name.
+    expect(offered.offered).toEqual([thopter]);
+    expect(zone(game, thopter)).toBe("hand");
+    expect(zone(game, city)).toBe("battlefield");
+    // A land played counts as playing a card (the ruling).
+    const island = top[names.indexOf("Island")];
+    pickFromZone(a, island);
+    game.dispatch({ type: "play-land", player: A, card: toHand(game, "Island") });
+    settle(game);
+    expect(zone(game, island)).toBe("hand");
+    // A card of no exiled name does nothing.
+    cast(game, toHand(game, "Memnite"));
+    expect(exiledWith(game, city)).toHaveLength(3);
+  });
+
+  it("emptied, it's sacrificed and you take an extra turn", () => {
+    const { game, a } = table();
+    game.state.zones.perPlayer[A].library.length = 0;
+    const thopter = toLibrary(game, "Ornithopter");
+    const city = enter(game, "Search the City");
+    expect(exiledWith(game, city)).toEqual([thopter]);
+    pickFromZone(a, thopter);
+    cast(game, toHand(game, "Ornithopter"));
+    expect(zone(game, thopter)).toBe("hand");
+    expect(zone(game, city)).toBe("graveyard");
+    expect(game.state.extraTurns).toEqual([A]);
+  });
+
+  it("declining leaves the card exiled, and nothing is sacrificed", () => {
+    const { game, a } = table();
+    game.state.zones.perPlayer[A].library.length = 0;
+    const thopter = toLibrary(game, "Ornithopter");
+    const city = enter(game, "Search the City");
+    pickFromZone(a);
+    cast(game, toHand(game, "Ornithopter"));
+    expect(zone(game, thopter)).toBe("exile");
+    expect(zone(game, city)).toBe("battlefield");
+    expect(game.state.extraTurns ?? []).toEqual([]);
+  });
+});
+
+describe("Swindler's Scheme", () => {
+  /** Bob, on his turn, casts Grizzly Bears from his hand. */
+  function bobCastsBears(game: Game): ObjectId {
+    nextTurn(game);
+    lands(game, "Forest", 2, B);
+    const bears = toHand(game, "Grizzly Bears", B);
+    cast(game, bears, { player: B });
+    return bears;
+  }
+
+  it("a revealed creature counters the creature spell, and its caster may cast the revealed card free", () => {
+    const { game, a, b } = table();
+    spawn(game, "Swindler's Scheme");
+    const wurm = toLibrary(game, "Craw Wurm");
+    pickModes(a, 0);
+    let offeredTo: readonly ObjectId[] = [];
+    b.chooseCastNowFn = (_v, offer) => {
+      offeredTo = offer.cards;
+      return offer.casts.length === 0 ? null : { type: "cast-spell", player: B, card: wurm, targets: [], via: "effect", free: true };
+    };
+    const bears = bobCastsBears(game);
+    expect(offeredTo).toEqual([wurm]);
+    expect(zone(game, bears)).toBe("graveyard");
+    expect(zone(game, wurm)).toBe("battlefield");
+    expect(game.state.objects[wurm].controller).toBe(B);
+    expect(game.state.objects[wurm].owner).toBe(A);
+  });
+
+  it("a revealed card of no shared type does nothing", () => {
+    const { game, a } = table();
+    spawn(game, "Swindler's Scheme");
+    const island = toLibrary(game, "Island");
+    pickModes(a, 0);
+    const bears = bobCastsBears(game);
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(zone(game, island)).toBe("library");
+  });
+
+  it("not revealing does nothing", () => {
+    const { game, a } = table();
+    spawn(game, "Swindler's Scheme");
+    toLibrary(game, "Craw Wurm");
+    pickModes(a);
+    const bears = bobCastsBears(game);
+    expect(zone(game, bears)).toBe("battlefield");
   });
 });
 

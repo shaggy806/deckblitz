@@ -9372,6 +9372,14 @@
   "filter:land-could-produce-mana-type": {
    "example": "Obsidian Charmaw, Break the Ice: a land that could produce {C}"
   },
+  "filter:could-produce-any-type-that-land-could": {
+   "family": "filter:land-could-produce-mana-type",
+   "example": "Mana Web: tap all lands that player controls that could produce any type of mana that land could produce"
+  },
+  "effect:exchange-text-boxes-while-source": {
+   "family": "effect:exchange-text-boxes",
+   "example": "Exchange of Words: exchange two target creatures' text boxes for as long as this remains on the battlefield"
+  },
   "effect:player-hexproof-until-your-next-turn": {
    "family": "effect:temporary-player-effect",
    "example": "Blossoming Calm"

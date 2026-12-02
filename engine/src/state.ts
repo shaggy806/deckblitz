@@ -2516,6 +2516,10 @@ export interface LastKnownInfo {
    * and any ability at all (`hasAnyAbility`), its granted ones included. */
   readonly hasManaAbility: boolean;
   readonly hasAbilities: boolean;
+  /** Every type of mana it could produce (rule 106.7), when it was a land on
+   * the battlefield — "any type of mana that land could produce" read as it
+   * last existed (Mana Web, 608.2h). */
+  readonly couldProduce?: readonly ManaType[];
   readonly counters: Readonly<Record<string, number>>;
   /** Printed mana value of what it was (a copy effect's, a transformed card's
    * front face's); `{X}` is 0 off the stack (rule 202.3e). */

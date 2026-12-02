@@ -46373,6 +46373,12 @@ export class Game {
         const object = this.state.objects[target.object];
         return object === undefined ? [] : [...effectiveColors(this.state, this.registry, object)];
       },
+      couldProduceOf: (target) => {
+        if (target.kind !== "object") return [];
+        const lki = lastKnownOf(target);
+        if (lki !== undefined) return lki.couldProduce ?? [];
+        return this.couldProduce(target.object, new Set());
+      },
       colorsAmong: (filter, except, andSpellsCastThisTurn) => {
         if (andSpellsCastThisTurn !== true) {
           return colorsAmongPermanents(this.state, this.registry, controller, filter, except);
@@ -80242,6 +80248,9 @@ controlledBy,
         : {}),
       hasManaAbility: hasManaAbility(this.state, this.registry, object),
       hasAbilities: hasAnyAbility(this.state, this.registry, object),
+      // What a land could produce as it last existed (rule 106.7, 608.2h —
+      // Mana Web's "that land"): lands only, the one reference this has.
+      ...(object.zone === "battlefield" && c.types.includes("land") ? { couldProduce: [...this.couldProduce(id, new Set())] } : {}),
       counters: { ...object.counters },
       // Read before the move ends a copy effect (rule 707.2): a Clone that
       // entered as a Craw Wurm and died was a mana value 6 creature. A spell

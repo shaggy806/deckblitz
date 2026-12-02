@@ -3994,7 +3994,11 @@ effects included and whether or not it could be activated, so a tapped land coun
 Charmaw's `countOf: { type: "land", controlledBy: "opponent", couldProduce: "C" }`, Break the
 Ice's "land that is snow or could produce {C}" (`anyOf: [{ supertype: "snow" }, { couldProduce:
 "C" }]`). The game answers it (`Game.couldProduce`): on the battlefield only, never inside the
-layer fold (a static's scope). `couldEnchant: ObjectRef` is "an Aura card **that could
+layer fold (a static's scope). `couldProduceAnyTypeOf: ShareReference` is "that could produce
+any type of mana **that land** could produce": every type the reference could produce by any of
+its mana abilities, bound as the effect applies (as it last existed if it has left, 608.2h —
+`LastKnownInfo.couldProduce`, kept for lands) — Mana Web's `tap-all` of `{ type: "land",
+controlledByRef: "trigger-controller", couldProduceAnyTypeOf: "trigger-object" }`. `couldEnchant: ObjectRef` is "an Aura card **that could
 enchant** it" (rule 303.4: its enchant ability allows it, protection doesn't stop it, it isn't
 a creature): Auratouched Mage's `{ subtype: "Aura", couldEnchant: "source" }`, bound as the
 effect resolves to that object and the stint it means, and answered by the game

@@ -1961,6 +1961,20 @@ export interface CardFilter {
    */
   readonly couldProduce?: ManaType;
   /**
+   * A permanent that could produce **any type of mana the reference objects
+   * could produce** (rule 106.7) — Mana Web's "tap all lands that player
+   * controls that could produce any type of mana that land could produce"
+   * (`"trigger-object"`). The reference's types are read as the effect
+   * applies: now, or as it last existed on the battlefield if it has left
+   * (608.2h — `LastKnownInfo.couldProduce`), all its mana abilities and not
+   * only the one used (the ruling). Bound (`bindDynamicCompares`) to
+   * `couldProduceAny`; unbound, nothing matches.
+   */
+  readonly couldProduceAnyTypeOf?: ShareReference;
+  /** `couldProduceAnyTypeOf` bound — the types, never authored. Matches a
+   * permanent that could produce one of them, as `couldProduce` reads it. */
+  readonly couldProduceAny?: readonly ManaType[];
+  /**
    * An Aura card **that could enchant** the object this names (rule 303.4):
    * its enchant ability allows it, protection doesn't stop it, and it isn't
    * a creature (303.4d) — Auratouched Mage's "search your library for an Aura
@@ -4659,6 +4673,13 @@ export function matchesFilter(
     if (layered !== undefined || live === undefined || live.zone !== "battlefield") return false;
     const read = couldProduceReaders.get(state);
     if (read === undefined || !read(id).includes(filter.couldProduce)) return false;
+  }
+  if (filter.couldProduceAnyTypeOf !== undefined && filter.couldProduceAny === undefined) return false;
+  if (filter.couldProduceAny !== undefined) {
+    if (layered !== undefined || live === undefined || live.zone !== "battlefield") return false;
+    const read = couldProduceReaders.get(state);
+    const types = filter.couldProduceAny;
+    if (read === undefined || !read(id).some((type) => types.includes(type))) return false;
   }
 
   // "An Aura card that could enchant it" (rule 303.4): the game asks the

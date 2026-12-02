@@ -3596,7 +3596,8 @@
   "effect:grant-trigger-this-combat",
   "filter:phyrexian-mana-in-cost",
   "filter:phyrexian-mana-in-cost",
-  "filter:tapped-to-pay-for-source-this-turn"
+  "filter:tapped-to-pay-for-source-this-turn",
+  "filter:could-produce-any-type-that-land-could"
  ],
  "features": {
   "effect:add-mana-combination-of-card-colors": {
