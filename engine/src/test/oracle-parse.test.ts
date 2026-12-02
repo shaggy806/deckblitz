@@ -27688,6 +27688,7 @@ describe("B334's scaffolder lines (2026-11-30)", () => {
       },
     });
   });
+
   it("reads Fire and Brimstone's target: a player who attacked this turn", () => {
     const face = parseFace({
       name: "Fire and Brimstone",
@@ -27709,6 +27710,27 @@ describe("B334's scaffolder lines (2026-11-30)", () => {
     expect(face.triggered[0].effect).toMatchObject({
       kind: "may",
       effect: { kind: "damage", amount: { timesKicked: "trigger-spell" }, target: 0 },
+    });
+  });
+
+  it("reads Veiled Crocodile: a state trigger on any empty hand, and the source becoming a creature", () => {
+    const face = parseFace({
+      name: "Veiled Crocodile",
+      type_line: "Enchantment",
+      oracle_text: "When a player has no cards in hand, if this permanent is an enchantment, it becomes a 4/4 Crocodile creature.",
+    } as never) as unknown as { triggered: { trigger: unknown; effect: unknown }[] };
+    expect(face.triggered[0].trigger).toEqual({
+      on: "state",
+      state: { kind: "of-player", player: "a-player", condition: { kind: "hand-size", atMost: 0 } },
+    });
+    expect(face.triggered[0].effect).toEqual({
+      kind: "become",
+      target: "source",
+      power: 4,
+      toughness: 4,
+      setTypes: ["creature"],
+      setSubtypes: ["Crocodile"],
+      duration: "permanent",
     });
   });
 

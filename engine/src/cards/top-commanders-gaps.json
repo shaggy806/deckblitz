@@ -9,6 +9,7 @@
     "effect:search-reveal-punish-same-name-cast-this-turn",
     "amount:trigger-spell-times-kicked",
     "filter:target-player-attacked-this-turn",
+    "trigger:state-trigger-hand-change",
     "effect:doesnt-untap-while-counter-grant",
     "static:pt-from-sacrificed-total",
     "static:pt-from-sacrificed-as-entered",

@@ -3200,6 +3200,10 @@ export class Game {
   /** The players whose first tokens of the turn are in the entry under way.
    * Not game state: it spans one outermost `withEnterBatch`. */
   private readonly firstTokenCreators = new Set<PlayerId>();
+  /** A card has gone into or out of a hand since `emit` last looked for state
+   * triggers (rule 603.8 — Veiled Crocodile's "when a player has no cards in
+   * hand", mid-resolution too). Not game state: the next event clears it. */
+  private handChangedSinceStateCheck = false;
   /** A permanent on its way to exile that comes back at the next end step, for
    * the span of its `moveObject` — see `returnAtNextEndStep`. */
   private readonly exiledToReturn = new Map<ObjectId, { readonly source: ObjectId; readonly controller: PlayerId }>();
@@ -80108,6 +80112,7 @@ controlledBy,
         : [];
     const moved = suspendComputedCache(() => this.moveObjectUncached(id, to, enter));
     const now = this.state.objects[id]?.zone;
+    if (moved && (from === "hand" || now === "hand")) this.handChangedSinceStateCheck = true;
     if (moved && now === "battlefield") {
       for (const then of thens) {
         // Part of the one replaced event (rules 614.1a, 614.6): a sacrifice
@@ -83025,14 +83030,18 @@ controlledBy,
       this.endWhileItControl();
     }
     // A state trigger triggers as soon as its state is true (rule 603.8),
-    // mid-resolution too: these are what change the states cards name.
+    // mid-resolution too: these are what change the states cards name, and
+    // any card into or out of a hand ("when a player has no cards in hand",
+    // between a Wheel of Fortune's discard and its draws).
     if (
       full.type === "permanent-left-battlefield" ||
       full.type === "permanent-entered-battlefield" ||
       full.type === "control-changed" ||
       full.type === "counter-added" ||
-      full.type === "counter-removed"
+      full.type === "counter-removed" ||
+      this.handChangedSinceStateCheck
     ) {
+      this.handChangedSinceStateCheck = false;
       this.checkStateTriggers();
     }
     // "For as long as it has a [kind] counter on it" ends with the last one

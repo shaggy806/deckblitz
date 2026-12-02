@@ -2436,6 +2436,13 @@ export function parseTrigger(clause) {
     const leads = { kind: "most-common-color", color: "chosen", among: { nontoken: true, chosenPlayer: true }, untied: true };
     return [{ on: "state", state: { kind: "not", of: leads } }];
   }
+  // "When a player has no cards in hand" / "when you have no cards in hand"
+  // (Veiled Crocodile): a state trigger over a hand (rule 603.8).
+  if ((m = /^When (a player|an opponent|you) (?:has|have) no cards in hand$/.exec(c))) {
+    const empty = { kind: "hand-size", atMost: 0 };
+    const player = { "a player": "a-player", "an opponent": "an-opponent" }[m[1]];
+    return [{ on: "state", state: player === undefined ? empty : { kind: "of-player", player, condition: empty } }];
+  }
   if ((m = /^When you control (no|an?) (.+)$/.exec(c))) {
     const filter = parseTypePhrase(m[2]);
     if (filter === null) return null;
@@ -4060,6 +4067,23 @@ const CREATE_THEN_MILL = /^(create [^,]+), then (mill (?:a card|[a-z]+ cards))\.
 
 export function parseSentence(sentence, ctx) {
   const s = sentence.replace(/\s+/g, " ").trim();
+  // "~ becomes a 4/4 Crocodile creature" (Veiled Crocodile, whose "it" the
+  // trigger reading makes "~"): for good, and no longer an enchantment
+  // (rule 205.1a).
+  {
+    const m = /^~ becomes an? (\d+)\/(\d+) ([A-Z][a-z]+(?: [A-Z][a-z]+)*) creature\.$/.exec(s);
+    if (m !== null) {
+      return {
+        kind: "become",
+        target: "source",
+        power: Number(m[1]),
+        toughness: Number(m[2]),
+        setTypes: ["creature"],
+        setSubtypes: m[3].split(" "),
+        duration: "permanent",
+      };
+    }
+  }
   // "You may have ~ deal damage to any target equal to the number of times
   // that spell was kicked" (Rumbling Aftershocks): the kick count of the
   // spell whose casting fired it.
@@ -23158,6 +23182,11 @@ function parseFaceAsWritten(face, ctx = {}) {
         // "… if this creature attacked or blocked this combat, remove a counter
         // from it": no event names an object, so "it" is the source.
         if (condition === ATTACKED_OR_BLOCKED_THIS_COMBAT) rest = rest.replace(/ from it\.$/, " from ~.");
+        // "… if this permanent is an enchantment, it becomes a 4/4 Crocodile
+        // creature" (Veiled Crocodile): "it" is the source the if names.
+        if (condition?.kind === "source" && condition.filter?.type === "enchantment") {
+          rest = rest.replace(/^It becomes an? (\d+\/\d+ [A-Z][a-z]+(?: [A-Z][a-z]+)* creature\.)$/, "~ becomes a $1");
+        }
         // "If there are four or more cards exiled with ~, choose one of them
         // at random" (River Song's Diary): "them" is the cards just counted.
         if (condition?.kind === "exiled-with-source") {
