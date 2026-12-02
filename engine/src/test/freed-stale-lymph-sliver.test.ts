@@ -9,9 +9,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
-import type { ObjectId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 
-import { A, B, attack, cast, lands, ref, spawn, table, toHand } from "./harness.js";
+import { A, B, attack, cast, lands, life, ref, settle, spawn, table, toHand, toStep } from "./harness.js";
 
 const marked = (game: Game, id: ObjectId): number => game.state.objects[id].damageMarked;
 
@@ -65,5 +65,55 @@ describe("Lymph Sliver", () => {
     cast(game, toHand(game, "Shock"), { targets: [ref(other)] });
     expect(game.state.objects[other].zone).toBe("graveyard");
     expect(marked(game, sliver)).toBe(0);
+  });
+});
+
+const payOffers = (game: Game, player: PlayerId) =>
+  game.legalActions(player).flatMap((a) => (a.kind === "pay-delayed-deadline" ? [a] : []));
+
+describe("Quenchable Fire", () => {
+  it("unpaid, deals 3 more at the beginning of the caster's next upkeep, not the target's", () => {
+    const { game } = table();
+    lands(game, "Mountain", 4);
+    cast(game, toHand(game, "Quenchable Fire"), { targets: [ref(B)] });
+    expect(life(game, B)).toBe(17);
+    toStep(game, "upkeep", B);
+    settle(game);
+    expect(life(game, B)).toBe(17);
+    toStep(game, "upkeep", A);
+    settle(game);
+    expect(life(game, B)).toBe(14);
+    expect(game.state.delayedTriggers).toHaveLength(0);
+  });
+
+  it("the targeted player may pay {U} before that step; then no more damage", () => {
+    const { game } = table();
+    lands(game, "Mountain", 4);
+    lands(game, "Island", 1, B);
+    cast(game, toHand(game, "Quenchable Fire"), { targets: [ref(B)] });
+    expect(payOffers(game, A)).toHaveLength(0);
+    toStep(game, "upkeep", B);
+    const offers = payOffers(game, B);
+    expect(offers.map((o) => o.cost)).toEqual(["{U}"]);
+    game.dispatch({ type: "pay-delayed-deadline", player: B, delayed: offers[0].delayed });
+    toStep(game, "upkeep", A);
+    settle(game);
+    expect(life(game, B)).toBe(17);
+  });
+
+  it("aimed at a planeswalker: its controller may pay, and the 3 more go to the planeswalker", () => {
+    const { game } = table();
+    lands(game, "Mountain", 4);
+    lands(game, "Island", 1, B);
+    const jace = spawn(game, "Jace Beleren", B);
+    game.state.objects[jace].counters.loyalty = 10;
+    cast(game, toHand(game, "Quenchable Fire"), { targets: [ref(jace)] });
+    expect(game.state.objects[jace].counters.loyalty).toBe(7);
+    toStep(game, "upkeep", B);
+    expect(payOffers(game, B)).toHaveLength(1);
+    toStep(game, "upkeep", A);
+    settle(game);
+    expect(game.state.objects[jace].counters.loyalty).toBe(4);
+    expect(life(game, B)).toBe(20);
   });
 });
