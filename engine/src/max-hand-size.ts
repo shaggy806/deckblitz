@@ -10,7 +10,8 @@ import {
   ownStaticsKept,
   staticConditionMet,
   staticTimestamp,
-  staticsOfEmblem,
+  commandObjectStatics,
+  hasCommandStatics,
 } from "./characteristics.js";
 import type { CardRegistry } from "./cards/card-registry.js";
 import type { CountSpec, StaticAbility } from "./cards/define.js";
@@ -26,10 +27,12 @@ export type StaticsOf = (source: GameObject) => readonly StaticAbility[];
  * objects. */
 export function staticSourceIds(state: GameState): readonly ObjectId[] {
   const battlefield = state.zones.shared.battlefield;
-  if (state.emblems.length === 0) return battlefield;
+  if (!hasCommandStatics(state)) return battlefield;
   const emblems = state.emblems.flatMap((e) =>
     e.object !== undefined && (state.players[e.owner]?.hasLost !== true || e.expires !== undefined) ? [e.object] : [],
   );
+  // And the face-up planes and phenomena (rule 901.7).
+  for (const plane of state.planechase?.faceUp ?? []) emblems.push(plane.object);
   return emblems.length === 0 ? battlefield : [...battlefield, ...emblems];
 }
 
@@ -40,8 +43,7 @@ export function staticSourceIds(state: GameState): readonly ObjectId[] {
 function staticsOfObject(state: GameState, registry: CardRegistry): StaticsOf {
   return (source) => {
     if (source.kind === "emblem") {
-      const emblem = state.emblems.find((e) => e.object === source.id);
-      return emblem === undefined ? [] : staticsOfEmblem(emblem);
+      return commandObjectStatics(state, source.id);
     }
     if (state.players[source.owner]?.hasLost === true || state.players[source.controller]?.hasLost === true) return [];
     const own = ownStaticsKept(source, registry.get(rulesTextName(source)).static);

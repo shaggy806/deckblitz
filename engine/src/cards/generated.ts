@@ -20707,6 +20707,7 @@ import _poolPathOfPeace from "./pool/path-of-peace.js";
 import _poolPathOfPeril from "./pool/path-of-peril.js";
 import _poolPathOfTheAnimist from "./pool/path-of-the-animist.js";
 import _poolPathOfTheEnigma from "./pool/path-of-the-enigma.js";
+import _poolPathOfTheGhosthunter from "./pool/path-of-the-ghosthunter.js";
 import _poolPathOfThePyromancer from "./pool/path-of-the-pyromancer.js";
 import _poolPathOfTheSchemer from "./pool/path-of-the-schemer.js";
 import _poolPathToExile from "./pool/path-to-exile.js";
@@ -55298,6 +55299,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolPathOfPeril,
   _poolPathOfTheAnimist,
   _poolPathOfTheEnigma,
+  _poolPathOfTheGhosthunter,
   _poolPathOfThePyromancer,
   _poolPathOfTheSchemer,
   _poolPathToExile,
@@ -89902,6 +89904,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/path-of-peril": _poolPathOfPeril,
   "pool/path-of-the-animist": _poolPathOfTheAnimist,
   "pool/path-of-the-enigma": _poolPathOfTheEnigma,
+  "pool/path-of-the-ghosthunter": _poolPathOfTheGhosthunter,
   "pool/path-of-the-pyromancer": _poolPathOfThePyromancer,
   "pool/path-of-the-schemer": _poolPathOfTheSchemer,
   "pool/path-to-exile": _poolPathToExile,

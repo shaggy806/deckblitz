@@ -539,6 +539,15 @@ export interface PlayerView {
      * the card itself does. Absent for the default printing. */
     readonly art?: string;
   }[];
+  /** A Planechase game's planes (rule 901), public to every seat: the
+   * face-up plane or phenomenon cards (normally one — each its object, name
+   * and Oracle text), how many cards are left face down in the planar deck,
+   * and the planar controller (rule 311.5). Absent in any other game. */
+  readonly planechase?: {
+    readonly faceUp: readonly { readonly object: ObjectId; readonly name: string; readonly text: string }[];
+    readonly deckSize: number;
+    readonly controller: PlayerId;
+  };
   /** The delayed triggered abilities waiting to trigger (rule 603.7), public
    * as the spells and abilities that made them were: "return it at the
    * beginning of the next end step", rebound's cast at its next upkeep. Each
@@ -1759,6 +1768,18 @@ function viewForUncached(
             used: state.takeBacks.used,
             turns: takeBackTurns(state, viewer).map(({ turn, player }) => ({ turn, player })),
             cannot: whyCannotTakeBack(state, viewer),
+          },
+        }
+      : {}),
+    ...(state.planechase !== undefined
+      ? {
+          planechase: {
+            faceUp: state.planechase.faceUp.map(({ object }) => {
+              const name = state.objects[object]?.cardName ?? "";
+              return { object, name, text: registry.has(name) ? registry.get(name).text : "" };
+            }),
+            deckSize: state.planechase.deck.length,
+            controller: state.planechase.controller,
           },
         }
       : {}),

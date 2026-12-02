@@ -39,6 +39,9 @@ const orderTriggers = Boolean(process.env.MTG_ORDER_TRIGGERS);
 // random picks after them) aren't the default mode's: it's opt-in, and about
 // three times slower.
 const replicas = Boolean(process.env.MTG_REPLICA);
+// MTG_PLANECHASE=1: every game a Planechase game (rule 901), its communal planar
+// deck every plane the engine plays (`docs/plans/planechase.md`).
+const planechase = process.env.MTG_PLANECHASE ? { planechase: {} } : {};
 
 /** A short picture of a game in progress: its turn and step, the stack, and
  * the battlefield's size with the names most repeated on it (a token stack
@@ -93,13 +96,13 @@ parentPort.on("message", ({ seed, seats, maxTurns = null }) => {
     if (replicas) {
       // Played as a room plays it, two copies beside it.
       ({ game, copied } = playWithReplicas({
-        create: () => ordered(Game.create({ seed, mulligans: true, decks: seats })),
+        create: () => ordered(Game.create({ seed, mulligans: true, decks: seats, ...planechase })),
         controllers,
         stopAt: pastCap,
         onDecision: (g) => beat(g.state, g.events.length),
       }));
     } else {
-      game = ordered(Game.create({ seed, mulligans: true, controllers, decks: seats }));
+      game = ordered(Game.create({ seed, mulligans: true, controllers, decks: seats, ...planechase }));
       let ticks = 0;
       game.advanceUntil((state) => {
         // A copy shares, and so freezes, the live game's snapshots; it draws

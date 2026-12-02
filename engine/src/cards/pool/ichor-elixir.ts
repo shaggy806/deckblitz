@@ -1,9 +1,10 @@
 import { defineCard } from "../define.js";
 
-// EDHREC rank 10918. Duskmourn Commander. The planar-dice replacement never
-// applies: only a Planechase game has a planar die (rule 901.3), and this
-// engine never plays one (Fractured Powerstone's roll does nothing). It stays
-// in `text`; nothing else is needed for it to do exactly nothing (Susan Foreman).
+// EDHREC rank 10918. Duskmourn Commander. The planar-dice replacement isn't
+// built: only a Planechase game has a planar die (rule 901.3), and the engine
+// doesn't apply it there yet (BACKLOG "Planechase"; it needs the roller's
+// choice of which planar die to ignore). Outside Planechase it does exactly
+// nothing, as written (Susan Foreman).
 const PLANAR_TEXT =
   "If you would roll one or more planar dice, instead roll that many planar dice plus one and ignore one.";
 

@@ -1,0 +1,1804 @@
+{
+ "about": "The plane and phenomenon cards (rules 311, 312) for Planechase, from Scryfall (2026-12-02, search t:plane or t:phenomenon, unique cards): the Oracle snapshot leaves them out. Read by src/test/planes.test.ts, which pins every authored plane's text in cards/planes.ts against this.",
+ "cards": [
+  {
+   "name": "Academy at Tolaria West",
+   "id": "ed4f4210-9871-4cec-9b46-100c80f93cd4",
+   "set": "opca",
+   "type_line": "Plane — Dominaria",
+   "oracle_text": "At the beginning of your end step, if you have no cards in hand, draw seven cards.\nWhenever chaos ensues, discard your hand."
+  },
+  {
+   "name": "Agyrem",
+   "id": "6caf8b21-1807-442c-a461-c89c7591df70",
+   "set": "opca",
+   "type_line": "Plane — Ravnica",
+   "oracle_text": "Whenever a white creature dies, return it to the battlefield under its owner's control at the beginning of the next end step.\nWhenever a nonwhite creature dies, return it to its owner's hand at the beginning of the next end step.\nWhenever chaos ensues, creatures can't attack you until a player planeswalks."
+  },
+  {
+   "name": "Akoum",
+   "id": "a1c7f2eb-0654-46f9-ae3d-11efcac837b8",
+   "set": "opca",
+   "type_line": "Plane — Zendikar",
+   "oracle_text": "Players may cast enchantment spells as though they had flash.\nWhenever chaos ensues, destroy target creature that isn't enchanted."
+  },
+  {
+   "name": "Alesha's Arena",
+   "id": "9c843e53-c6b8-43e3-b6b7-e26355fff0c1",
+   "set": "ounk",
+   "type_line": "Plane — Tarkir",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, You may mill three cards.\nWhenever you attack, return target creature card with power 2 or less from your graveyard to the battlefield tapped and attacking.\nWhenever chaos ensues, put three +1/+1 counters on target creature you control. It gains first strike until end of turn."
+  },
+  {
+   "name": "Amy's Home",
+   "id": "ac0615cc-860a-4fed-9e9c-4377ba8ed22a",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "When you planeswalk to Amy's Home and at the beginning of your upkeep, you may exile a nonland card from your hand with a number of time counters on it equal to its mana value. If it doesn't have suspend, it gains suspend.\nWhenever chaos ensues, time travel. (For each suspended card you own and each permanent you control with a time counter on it, you may add or remove a time counter.)"
+  },
+  {
+   "name": "Antarctic Research Base",
+   "id": "3cc61f60-2f9d-4f67-8390-62873b4b8ddb",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "When you planeswalk to Antarctic Research Base and at the beginning of your upkeep, investigate.\nWhenever chaos ensues, put X +1/+1 counters on target creature you control, where X is the number of artifacts you control. It becomes a Plant in addition to its other types."
+  },
+  {
+   "name": "Aplan Mortarium",
+   "id": "855978a6-c81c-4e5e-a34f-41a54fef0c10",
+   "set": "who",
+   "type_line": "Plane — Alfava Metraxis",
+   "oracle_text": "Byzantium Radiation — At the beginning of your upkeep, put an exposure counter on Aplan Mortarium. Then you lose life equal to the number of exposure counters on it.\nWhenever chaos ensues, create two 2/2 black Alien Angel artifact creature tokens with first strike, vigilance, and \"Whenever an opponent casts a creature spell, this token isn't a creature until end of turn.\""
+  },
+  {
+   "name": "Aretopolis",
+   "id": "d6dc655e-d8ef-443a-bb3e-46c7ca1555ba",
+   "set": "opca",
+   "type_line": "Plane — Kephalai",
+   "oracle_text": "When you planeswalk to Aretopolis and at the beginning of your upkeep, put a scroll counter on Aretopolis, then you gain life equal to the number of scroll counters on it.\nWhen Aretopolis has ten or more scroll counters on it, planeswalk.\nWhenever chaos ensues, put a scroll counter on Aretopolis, then draw cards equal to the number of scroll counters on it."
+  },
+  {
+   "name": "Asmoranomardicadaistinaculdacar's Kitchen",
+   "id": "847b7b50-9262-4c35-be7a-00e9d2fb581e",
+   "set": "ounk",
+   "type_line": "Plane — Hell",
+   "oracle_text": "Whenever you planeswalk here and whenever a creature enters under your control, create a Food token.\nWhenever you gain life, target opponent loses that much life.\nWhenever Chaos ensues, you may sacrifice any number of artifacts or creatures. Draw that many cards and lose that much life."
+  },
+  {
+   "name": "Astral Arena",
+   "id": "56c735c0-9346-431b-869f-3accfa193016",
+   "set": "opca",
+   "type_line": "Plane — Kolbahan",
+   "oracle_text": "No more than one creature can attack each combat.\nNo more than one creature can block each combat.\nWhenever chaos ensues, Astral Arena deals 2 damage to each creature."
+  },
+  {
+   "name": "Bad Wolf Bay",
+   "id": "a068875e-9294-403d-a6db-15092b6c42d3",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "At the beginning of combat on your turn, exile up to one target creature. Return it to the battlefield under its owner's control at the beginning of the next end step.\nWhen chaos ensues, cards can't enter from exile this turn. Then planeswalk."
+  },
+  {
+   "name": "Bagel Valley",
+   "id": "e9a411f4-9448-4d5f-b4c6-6a7185e5154c",
+   "set": "ounk",
+   "type_line": "Plane — Lorwyn",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, put an everything counter on target creature or land you control. (It has all creature types or all land types.)\nWhenever you attack, discover X, where X is number of everything counters among permanents.\nWhenever chaos ensues, for each permanent you control with an everything counter on it, create a token that's a copy of it."
+  },
+  {
+   "name": "Bant",
+   "id": "434a2d09-5776-4168-b863-f3b0a736d19b",
+   "set": "opca",
+   "type_line": "Plane — Alara",
+   "oracle_text": "All creatures have exalted. (Whenever a creature attacks alone, it gets +1/+1 until end of turn for each instance of exalted among permanents its controller controls.)\nWhenever chaos ensues, put a divinity counter on target green, white, or blue creature. That creature has indestructible for as long as it has a divinity counter on it."
+  },
+  {
+   "name": "Besieged Viking Village",
+   "id": "8bb62bd5-79e5-4af0-aafd-c1bd53765c67",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "All creatures have \"Boast — {1}: Put a +1/+1 counter on this creature.\" (Activate only if that creature attacked this turn and only once each turn.)\nWhenever chaos ensues, put an indestructible counter on target creature you control that attacked this turn."
+  },
+  {
+   "name": "Bicycle Rack",
+   "id": "6080747e-7d56-404d-a08c-e6a35af60698",
+   "set": "ounk",
+   "type_line": "Plane — Amsterdam",
+   "oracle_text": "Cards in each player's hand have cycling {2}.\nChaos: Until end of turn, creatures you control have \"This creature gets +1/+1 for each card you've discarded this turn.\""
+  },
+  {
+   "name": "Black Lotus Lounge",
+   "id": "0ee28cd1-b50d-4de5-8d07-0e22cd9b011b",
+   "set": "ounk",
+   "type_line": "Plane — MagicCon",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, create a Black Lotus artifact token.\nWhenever Chaos ensues, each player draws a card for each artifact token they control."
+  },
+  {
+   "name": "Bloodhill Bastion",
+   "id": "9944763b-07b1-447d-b07c-b585ec00e883",
+   "set": "moc",
+   "type_line": "Plane — Equilor",
+   "oracle_text": "Whenever a creature enters, it gains double strike and haste until end of turn.\nWhenever chaos ensues, exile target nontoken creature you control, then return it to the battlefield under your control."
+  },
+  {
+   "name": "Bowie Base One",
+   "id": "22e3ec5a-4bd5-452f-873a-3801253754dd",
+   "set": "who",
+   "type_line": "Plane — Mars",
+   "oracle_text": "At the beginning of your end step, goad target creature controlled by the player to your left. (Until your next turn, that creature attacks each combat if able and attacks a player other than you if able.)\nWhenever chaos ensues, target creature gains islandwalk until end of turn. (It can't be blocked as long as defending player controls an Island.)"
+  },
+  {
+   "name": "Cat Café",
+   "id": "6c905d76-1683-40c1-ab01-7533b39ecafc",
+   "set": "ounk",
+   "type_line": "Plane — Amsterdam",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, create a Food token.\nWhenever you gain life, put that many +1/+1 counters on target creature you control. It gains trample until end of turn.\nWhenever chaos ensues, create an X/X red Cat creature token with haste, where X is the greatest number of counters on a permanent you control."
+  },
+  {
+   "name": "Caught in a Parallel Universe",
+   "id": "d8ddc6d0-50cc-4914-a6f2-00fb93d4402a",
+   "set": "who",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Caught in a Parallel Universe, each player chooses a creature controlled by the player to their left. Each player creates a token that's a copy of the creature they chose, except it has menace. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Celestine Reef",
+   "id": "0cf339cb-04c0-40e8-a64c-b80229a32cec",
+   "set": "opca",
+   "type_line": "Plane — Luvion",
+   "oracle_text": "Creatures without flying or islandwalk can't attack.\nWhenever chaos ensues, until a player planeswalks, you can't lose the game and your opponents can't win the game."
+  },
+  {
+   "name": "Chaotic Aether",
+   "id": "e6632cd1-aa23-46d0-8e72-0850de4873e1",
+   "set": "moc",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Chaotic Aether, each blank roll of the planar die is a {CHAOS} roll until a player planeswalks away from a plane. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Circus of the Sun",
+   "id": "c1fd6112-f71c-4f3d-979a-9a1178132338",
+   "set": "ounk",
+   "type_line": "Plane — Las Vegas",
+   "oracle_text": "Whenever you planeswalk here or at the beginning of your upkeep, create two 1/1 red performer creature tokens with flying and haste.\nWhenever one or more creatures you control with flying deal combat damage to a player, you may return it to your hand. If you do, draw cards equal to its power.\nWhenever Chaos ensues, put a flying counter on up to one target creature. It becomes a Performer in addition to its other types."
+  },
+  {
+   "name": "City Hall",
+   "id": "72d646af-0572-49fb-bb40-2390f40ed709",
+   "set": "ounk",
+   "type_line": "Plane — Chicago",
+   "oracle_text": "When you planeswalk here, you become the Monarch.\nWhenever Chaos ensues, each player may create two tapped treasure tokens. Each player who does can't attack you during their next turn."
+  },
+  {
+   "name": "City of the Daleks",
+   "id": "4f82f5b7-b4b9-489a-bbd7-98faaa566515",
+   "set": "who",
+   "type_line": "Plane — Skaro",
+   "oracle_text": "Whenever you attack, target opponent loses X life, where X is the number of artifacts you control.\nWhenever chaos ensues, for each opponent, you create a 3/3 black Dalek artifact creature token with menace that attacks that opponent this turn if able. Those tokens gain haste. Sacrifice them at the beginning of the next end step."
+  },
+  {
+   "name": "Clamilton Estate",
+   "id": "9b9095fc-542a-420e-8f41-2bb8fa40339b",
+   "set": "ounk",
+   "type_line": "Plane — Clamhattan",
+   "oracle_text": "If a wordy permanent entering the battlefield would cause an ability of that permanent or another wordy permanent to trigger, that ability triggers an additional time. (A permanent is wordy if it has four or more lines of rules text.)\nWhenever Chaos ensues, exile cards from the top of your library until you exile a wordy nonland card, Put that card into your hand. Put each card not cast this way on the bottom of your library in a random order."
+  },
+  {
+   "name": "Clash Me Outside",
+   "id": "4da7aaa7-c538-41c2-9b6e-babfd7837802",
+   "set": "ounk",
+   "type_line": "Plane — Clashablanca",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, clash with each opponent. The winner creates an Omenpath enchantment token with \"Sacrifice this enchantment: Choose one - Planeswalk; or chaos ensues. Activate only as a sorcery.\" (Each clashing player reveals the top card of their library, then puts that card on their choice of the top or bottom. A player wins if their card had a greater mana value.)\nWhenever chaos ensues, clash with each opponent. The winner may cast the card they revealed without paying its mana cost."
+  },
+  {
+   "name": "Cliffside Market",
+   "id": "ff65643b-e8bb-49d6-8887-13a146ee5174",
+   "set": "opca",
+   "type_line": "Plane — Mercadia",
+   "oracle_text": "When you planeswalk to Cliffside Market and at the beginning of your upkeep, you may exchange life totals with target player.\nWhenever chaos ensues, exchange control of two target permanents that share a card type."
+  },
+  {
+   "name": "Coal Hill School",
+   "id": "82e09673-c7f0-4377-abbd-b1ea4922d4b3",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "Whenever a player casts a historic spell, that player draws a card. (Artifacts, legendaries, and Sagas are historic.)\nWhenever chaos ensues, return target historic card from your graveyard to your hand."
+  },
+  {
+   "name": "Cola Bottling Plant",
+   "id": "df6763a8-363a-44da-bdff-c0ba2a9f8898",
+   "set": "ounk",
+   "type_line": "Plane — Atlanta",
+   "oracle_text": "When you planeswalk here and whenever a land you control enters, bottle the top card of your library. (Exile it. You may play it this turn.)\nWhenever chaos ensues and when you planeswalk away from here, each player puts each bottled card they own into their graveyard and creates that many 1/1 green Plant creature tokens."
+  },
+  {
+   "name": "Crime Scene",
+   "id": "ce602776-d993-4033-a81f-f0fb90afde30",
+   "set": "ounk",
+   "type_line": "Plane — Ravnica",
+   "oracle_text": "While voting, you may vote an additional time.\nWhen you planeswalk here and whenever chaos ensues, each player secretly votes for a creature and then the results are revealed. Destroy each creature that received the most votes or tied for most votes. Put two +1/+1 counters on each other creature that received at least one vote."
+  },
+  {
+   "name": "Dalek Intensive Care",
+   "id": "13dd9d2c-f1d3-4dbf-8101-e4fab9f42e40",
+   "set": "who",
+   "type_line": "Plane — The Dalek Asylum",
+   "oracle_text": "When you planeswalk to Dalek Intensive Care and at the beginning of your upkeep, exile a non-Dalek creature you control. If you do, create a 3/3 black Dalek artifact creature token with menace. It gains haste until end of turn.\nWhenever chaos ensues, target Dalek you control deals damage equal to its power to target creature you don't control."
+  },
+  {
+   "name": "Deceptive Divination",
+   "id": "6d241115-60b8-4fab-9877-4e2d35d638b9",
+   "set": "pssc",
+   "type_line": "Plane — Secret Lair",
+   "oracle_text": "Change the text of each sorcery spell and sorcery card not on the stack by replacing \"sorcery\" with \"instant.\"\nWhenever chaos ensues, choose two target players. Each of them searches their library for a card, then shuffles and puts that card on top."
+  },
+  {
+   "name": "Demo Tables",
+   "id": "aa3f0ff2-7d22-44bb-8e64-b828fce78825",
+   "set": "ounk",
+   "type_line": "Plane — MagicCon",
+   "oracle_text": "Play the Game, See the World — When you planeswalk here, each player may search their library for a basic land card, put it into their hand, then shuffle.\nHere I Rule — Whenever you play a basic land card or a card with a Foundations or core set expansion symbol (Alpha counts!), draw a card.\nIgnite Your Spark — Whenever chaos ensues, you gain life equal to the number of years you've played Magic. Then planeswalk."
+  },
+  {
+   "name": "Edge of Malacol",
+   "id": "ca4c429a-ca40-4656-aea5-86eb450e47b7",
+   "set": "opca",
+   "type_line": "Plane — Belenon",
+   "oracle_text": "If a creature you control would untap during your untap step, put two +1/+1 counters on it instead.\nWhenever chaos ensues, untap each creature you control."
+  },
+  {
+   "name": "Eloren Wilds",
+   "id": "bec61f7a-cf02-4150-aff9-9465fa14c779",
+   "set": "opca",
+   "type_line": "Plane — Shandalar",
+   "oracle_text": "Whenever a player taps a permanent for mana, that player adds one mana of any type that permanent produced.\nWhenever chaos ensues, target player can't cast spells until a player planeswalks."
+  },
+  {
+   "name": "Elvish Impersonation Contest",
+   "id": "46e49a31-3023-4fe7-8928-38658d71462b",
+   "set": "ounk",
+   "type_line": "Plane — Las Vegas",
+   "oracle_text": "Whenever you planeswalk here and at the beginning of your upkeep, create an Elvish Impersonators token. (It's a {3}{G} Elf creature with \"As this creature enters, roll a six-sided die twice. Its base power becomes the first result and its base toughness becomes the second result.\")\nThank you very much—Whenever Chaos ensues, target Elvish Impersonators becomes a 6/6. Its controller creates a Treasure token."
+  },
+  {
+   "name": "Elvish Impersonation Contest (Phenomenon)",
+   "id": "acf49ecc-1db5-4f3b-ab6b-638105c7f9ee",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, each player creates an Elvish Impersonators token. You become the monarch. (It's a green Elf creature with \"As this creature enters, roll a six-sided die twice. Its base power becomes the first result and its base toughness becomes the second result.\" and flavor text \"Uh-hunh.\")\n(Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Enigma Ridges",
+   "id": "a4400c14-2aed-4018-a3fb-7de2b0456c07",
+   "set": "moc",
+   "type_line": "Plane — Echoir",
+   "oracle_text": "When you planeswalk to Enigma Ridges, each player who controls fewer lands than the player who controls the most lands searches their library for a number of basic land cards less than or equal to the difference, reveals them, puts them into their hand, then shuffles.\nWhenever chaos ensues, draw a card, then you may put a land card from your hand onto the battlefield."
+  },
+  {
+   "name": "Esper",
+   "id": "ffdf27d3-80b4-4aa1-b943-d247e502d32c",
+   "set": "moc",
+   "type_line": "Plane — Alara",
+   "oracle_text": "Artifact spells cost {1} less to cast.\nWhenever chaos ensues, creatures you control that are white, blue, and/or black become artifacts in addition to their other types until end of turn. Then each artifact creature you control gains vigilance, menace, and lifelink until end of turn."
+  },
+  {
+   "name": "Event Horizon",
+   "id": "3ec0f146-e732-4524-b8f2-4220367fb528",
+   "set": "ounk",
+   "type_line": "Plane — Blind Eternities",
+   "oracle_text": "Nonbasic lands are Wastes.\nWhenever you tap a permanent for {C}, add an additional {C}.\nWhenever chaos ensues, choose one —\n• Draw four cards.\n• Destroy target permanent.\n• You may return target creature card from your graveyard to the battlefield."
+  },
+  {
+   "name": "Explore the Local Scene",
+   "id": "33f08b13-689a-463c-821a-6a9a7b5498ce",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, starting with you, each player in turn order may suggest a local restaurant or tourist attraction. Each player who made a suggestion creates a Map token.\n(Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Fblthp: Completely, Utterly, Totally Lost",
+   "id": "56826f4f-2bbe-464a-b023-faa83aa1c392",
+   "set": "pssc",
+   "type_line": "Plane — Secret Lair",
+   "oracle_text": "When you planeswalk to this plane and at the beginning of your upkeep, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")\nWhenever chaos ensues, draw two cards, then discard two cards. Untap up to three lands."
+  },
+  {
+   "name": "Feeding Grounds",
+   "id": "1dde33fa-f748-43c9-9ead-9461332e9e67",
+   "set": "opca",
+   "type_line": "Plane — Muraganda",
+   "oracle_text": "Red spells cost {1} less to cast.\nGreen spells cost {1} less to cast.\nWhenever chaos ensues, put X +1/+1 counters on target creature, where X is that creature's mana value."
+  },
+  {
+   "name": "Fields of Summer",
+   "id": "b52a233b-cc51-4f3e-94d0-a4b75ecb248e",
+   "set": "opca",
+   "type_line": "Plane — Moag",
+   "oracle_text": "Whenever a player casts a spell, that player may gain 2 life.\nWhenever chaos ensues, you may gain 10 life."
+  },
+  {
+   "name": "Finally! Left-Handed Magic Cards",
+   "id": "4c2d1022-3aaa-4139-bd11-ddc18a7c9cef",
+   "set": "pssc",
+   "type_line": "Plane — Secret Lair",
+   "oracle_text": "Each creature's base power is equal to its printed toughness.\nEach creature's base toughness is equal to its printed power.\nWhenever chaos ensues, draw a card from the bottom of your library."
+  },
+  {
+   "name": "Fixed Point in Time",
+   "id": "a05478f9-3a9a-4887-a8e7-63550eaa6030",
+   "set": "who",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Fixed Point in Time, until your next turn, if a player would planeswalk as a result of rolling the planar die, chaos ensues instead. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Flamekin Village Square",
+   "id": "96a5817d-26c7-44cb-b950-4c2afd31c174",
+   "set": "ounk",
+   "type_line": "Plane — Lorwyn",
+   "oracle_text": "Each creature spell you cast has evoke. Its evoke cost is equal to its mana cost reduced by {3}. (You may cast a spell for its evoke cost. If you do, it's sacrificed when it enters.)\nWhenever chaos ensues, return target creature card from your graveyard to the battlefield."
+  },
+  {
+   "name": "Fleem-for-All",
+   "id": "7b9f990d-5c58-413c-85ea-8bf7ebad8aee",
+   "set": "ounk",
+   "type_line": "Plane — The Edge",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, take Fleem and wake Fleem. If no Fleem, make Fleem. (Gain control of a creature named Fleem, Goben's Creation. Untap it. If no player controls one, create a Fleem, Goben's Creation token. It gains haste.)\nWhenever chaos ensues, create ten 1/1 green Goblin creature tokens named Follower of Fleem."
+  },
+  {
+   "name": "Forbidden Peach Orchard",
+   "id": "fae2c7f1-67fd-4258-9dae-1fd7712d64dd",
+   "set": "ounk",
+   "type_line": "Plane — Atlanta",
+   "oracle_text": "When you planeswalk here, each player draws a card. Then each player may put a land card from their hand onto the battlefield.\nWhenever you tap a nonbasic land for mana, each opponent creates a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever chaos ensues, create an 0/0 green Worm creature token with trample. Put X +1/+1 counters on it, where X is the number of Foods on the battlefield."
+  },
+  {
+   "name": "Fractured Realities",
+   "id": "1478fa41-0d46-4210-bef9-889de432850b",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, reveal cards from the top of your planar deck until you reveal two plane cards. Simultaneously planeswalk to both of them. Put all other cards revealed this way on the bottom of your planar deck in a random order. For each of those planes, if a triggered ability of that plane triggers, that ability triggers an additional time. (This includes abilities that trigger when you planeswalk there.)"
+  },
+  {
+   "name": "Furnace Layer",
+   "id": "d89133d1-06e7-4b8f-8f42-e0551fd93a5b",
+   "set": "opca",
+   "type_line": "Plane — New Phyrexia",
+   "oracle_text": "When you planeswalk to Furnace Layer and at the beginning of your upkeep, select target player at random. That player discards a card. If that player discards a land card this way, they lose 3 life.\nWhenever chaos ensues, you may destroy target nonland permanent."
+  },
+  {
+   "name": "Game Knights Live",
+   "id": "e476bec4-b53e-40e6-9ecd-2a488138697e",
+   "set": "ounk",
+   "type_line": "Plane — MagicCon",
+   "oracle_text": "Whenever a player casts their commander or attacks with their commander, they may say \"Only one may stand.\" If they do, that commander becomes a Knight in addition to its other types until a player planeswalks away from Game Knights Live.\nKnights you control have double strike and trample.\nWhenever chaos ensues, commanders you control can't be blocked this turn and gain \"Whenever this creature deals combat damage to a player, draw a card\" until end of turn."
+  },
+  {
+   "name": "Gardens of Tranquil Repose",
+   "id": "eb753c00-303d-49f3-ad98-b7772cc4a274",
+   "set": "who",
+   "type_line": "Plane — Necros",
+   "oracle_text": "Suspended Animation — Whenever a creature dies, exile it. Its controller scries 1.\nWhenever chaos ensues, create X 3/3 black Dalek artifact creature tokens with menace, where X is one plus the number of cards exiled with Gardens of Tranquil Repose."
+  },
+  {
+   "name": "Gavony",
+   "id": "cb03f60c-d317-4b4c-9747-380abf5fa7ef",
+   "set": "moc",
+   "type_line": "Plane — Innistrad",
+   "oracle_text": "All creatures have vigilance.\nWhenever chaos ensues, creatures you control gain indestructible until end of turn."
+  },
+  {
+   "name": "Georgia Technical Institute",
+   "id": "a192a84b-27d0-4ed2-a9eb-b9871ad375e0",
+   "set": "ounk",
+   "type_line": "Plane — Atlanta",
+   "oracle_text": "Spells with the letter T in their names cost {1} less to cast.\nCreatures with the letter T in their names have trample.\nWhenever chaos ensues, this plane deals X damage to up to one target creature and you gain X life, where X is the number of Ts among names of permanents you control."
+  },
+  {
+   "name": "Ghirapur",
+   "id": "0c8456bd-d290-43af-b2b9-06823bab65a2",
+   "set": "moc",
+   "type_line": "Plane — Avishkar",
+   "oracle_text": "At the beginning of combat on your turn, until end of turn, each noncreature, non-Vehicle artifact you control becomes a 5/3 Vehicle in addition to its other types and gains trample, haste, and crew 2.\nWhenever chaos ensues, return target noncreature artifact card from your graveyard to your hand."
+  },
+  {
+   "name": "Ghirapur Grand Prix",
+   "id": "f8a197a4-1e89-4772-8851-73dd2ffbf329",
+   "set": "ounk",
+   "type_line": "Plane — Avishkar",
+   "oracle_text": "When you planeswalk here, all players start their engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nAt the beginning of your end step, put X +1/+1 counters on target creature you control, where X is your speed.\nWhen you planeswalk away from Ghirapur Grand Prix, each player with the highest speed among players creates three Treasure tokens."
+  },
+  {
+   "name": "Glen Elendra",
+   "id": "fdaaef56-0c95-404a-8de5-e8f21e0282d3",
+   "set": "opca",
+   "type_line": "Plane — Lorwyn",
+   "oracle_text": "At end of combat, you may exchange control of target creature you control that dealt combat damage to a player this combat and target creature that player controls.\nWhenever chaos ensues, gain control of target creature you own."
+  },
+  {
+   "name": "Glimmervoid Basin",
+   "id": "a075316c-eb94-46a5-98f2-061b1674186f",
+   "set": "moc",
+   "type_line": "Plane — Mirrodin",
+   "oracle_text": "Whenever a player casts an instant or sorcery spell with a single target, that player copies that spell for each other spell, permanent, card not on the battlefield, and/or player the spell could target. Each copy targets a different one of them.\nWhenever chaos ensues, choose target creature. Each player except that creature's controller creates a token that's a copy of that creature."
+  },
+  {
+   "name": "Goldengrave",
+   "id": "dc365695-fae8-4638-af79-f899f7410f0d",
+   "set": "ounk",
+   "type_line": "Plane — Tarkir",
+   "oracle_text": "When you planeswalk here, each player secretly chooses a Tarkir clan. Reveal the choices, then each player joins the clan they chose for as long you are on this plane.\nWhenever you attack a player not in your clan, creatures attacking that player get +2/+0 until end of turn.\nWhenever chaos ensues, each player in your clan draws two cards and creates a Treasure token."
+  },
+  {
+   "name": "Goldmeadow",
+   "id": "830c7c81-335e-4f0b-81b9-209732408093",
+   "set": "opca",
+   "type_line": "Plane — Lorwyn",
+   "oracle_text": "Whenever a land enters, that land's controller creates three 0/1 white Goat creature tokens.\nWhenever chaos ensues, create a 0/1 white Goat creature token."
+  },
+  {
+   "name": "Grachtengordel",
+   "id": "83847de9-7b6c-4874-8db4-6b4cea032bc3",
+   "set": "ounk",
+   "type_line": "Plane — Amsterdam",
+   "oracle_text": "When you planeswalk here, each player creates a 3/2 Rondvaartboot Vehicle artifact token with crew 1.\nAll Vehicles have islandwalk and \"Whenever this creature deals combat damage to a player, draw a card.\"\nWhenever chaos ensues, put a flood counter on target land. It becomes an Island in addition to its other types. Then draw a card for each flood counter among permanents on the battlefield."
+  },
+  {
+   "name": "Grand Ossuary",
+   "id": "3dfccef2-4d55-423f-8375-4e349bbf615e",
+   "set": "opca",
+   "type_line": "Plane — Ravnica",
+   "oracle_text": "Whenever a creature dies, its controller distributes a number of +1/+1 counters equal to its power among any number of target creatures they control.\nWhenever chaos ensues, each player exiles all creatures they control and creates X 1/1 green Saproling creature tokens, where X is the total power of the creatures they exiled this way. Then planeswalk."
+  },
+  {
+   "name": "Gravitational Capture",
+   "id": "1bc7c1e2-f67c-4d67-81ca-9f569d1b980f",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, each player reveals cards from the top of their library until they reveal a nonland permanent card with mana value 5 or less. Each player puts that card onto the battlefield under the control of the player on their left and the other cards they revealed on the bottom of their library in a random order.\n(Then planeswalk away from this phenomenon)."
+  },
+  {
+   "name": "Grixis",
+   "id": "ecbe3339-2cd1-45e2-bac1-8ea995238c30",
+   "set": "opca",
+   "type_line": "Plane — Alara",
+   "oracle_text": "Blue, black, and/or red creature cards in your graveyard have unearth. The unearth cost is equal to the card's mana cost. (Pay the card's mana cost: Return it to the battlefield. The creature gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)\nWhenever chaos ensues, put target creature card from a graveyard onto the battlefield under your control."
+  },
+  {
+   "name": "Grove of the Dreampods",
+   "id": "c2cd3e28-cc48-416d-83d2-74208d2f4aa9",
+   "set": "moc",
+   "type_line": "Plane — Fabacin",
+   "oracle_text": "When you planeswalk to Grove of the Dreampods and at the beginning of your upkeep, reveal cards from the top of your library until you reveal a creature card. Put that card onto the battlefield and the rest on the bottom of your library in a random order.\nWhenever chaos ensues, return target creature card from your graveyard to the battlefield."
+  },
+  {
+   "name": "Happy Yargle Day!",
+   "id": "d0ff1a68-0424-4a9d-b07e-8426a38f86a6",
+   "set": "pssc",
+   "type_line": "Plane — Secret Lair",
+   "oracle_text": "At the beginning of each player's end step, if that player doesn't control a creature named Yargle, Glutton of Urborg, that player puts a bargle counter on a creature they control. It becomes a copy of Yargle, Glutton of Urborg, except it isn't legendary.\nWhenever chaos ensues, choose Swords to Plowshares, Opt, Fatal Push, Anger of the Gods, or Explore at random. Copy the chosen card. You may cast the copy without paying its mana cost."
+  },
+  {
+   "name": "Hedron Fields of Agadeem",
+   "id": "2588d0a3-0e63-4976-8fcc-cd6bc52b61aa",
+   "set": "moc",
+   "type_line": "Plane — Zendikar",
+   "oracle_text": "Creatures with power 7 or greater can't attack or block.\nWhenever chaos ensues, create a 7/7 colorless Eldrazi creature token with annihilator 1. (Whenever it attacks, defending player sacrifices a permanent of their choice.)"
+  },
+  {
+   "name": "High Noon At Thunder Junction",
+   "id": "57e2826a-7d0f-4227-981f-161587a70830",
+   "set": "ounk",
+   "type_line": "Plane — Thunder Junction",
+   "oracle_text": "Whenever a player draws their second card each turn, any of their opponents may say \"DRAW!\". The first opponent to do so clashes with that player. The player that wins the clash creates two 1/1 black Assassin creature tokens. (Each clashing player reveals the top card of their library, then puts that card on the top or bottom. A player wins if their card had a higher mana value.)\nWhenever Chaos ensues, draw a card."
+  },
+  {
+   "name": "High and Dry Black Market",
+   "id": "a422e17c-f0a3-48f4-ad55-1b78adc2ecf8",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "Whenever you planeswalk here, starting with you, each player chooses up to 5 ♦ worth of modes and may choose the same mode more than once. (Then Planeswalk away from this phenomenon.)\n♦ — Create a Treasure Token.\n♦ ♦ — Draw a card.\n♦ ♦ ♦ — Create a 3/2 colorless Shapeshifter creature token with Changeling."
+  },
+  {
+   "name": "Horizon Boughs",
+   "id": "61471ab4-749a-40e4-b06b-153edec80daa",
+   "set": "opca",
+   "type_line": "Plane — Pyrulea",
+   "oracle_text": "All permanents untap during each player's untap step.\nWhenever chaos ensues, you may search your library for up to three basic land cards, put them onto the battlefield tapped, then shuffle."
+  },
+  {
+   "name": "Hotel of Fears",
+   "id": "8b164271-6438-4135-b7a9-8573c3921052",
+   "set": "who",
+   "type_line": "Plane — Spacecraft",
+   "oracle_text": "At the beginning of your upkeep, exile the top card of your library. You lose life equal to its mana value. You may play that card this turn.\nPraise Him — Whenever chaos ensues, choose a color. Put X +1/+1 counters on target creature you control, where X is your devotion to that color. Then sacrifice another creature. (Your devotion to a color is the number of mana symbols of that color in the mana costs of permanents you control.)"
+  },
+  {
+   "name": "Human—Time Lord Meta-Crisis",
+   "id": "f5def75a-f511-42e8-a652-7de4abfbd968",
+   "set": "who",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Human—Time Lord Meta-Crisis, each player chooses one or two creatures they control. Each player creates a token that's a copy of the first creature they chose, except it isn't legendary. Then each player who chose a second creature puts a number of +1/+1 counters on the token they created equal to the power of the second creature they chose. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Ikori-All-You-Can-Eat",
+   "id": "722517cd-f360-4581-9f68-0859ea017a78",
+   "set": "ounk",
+   "type_line": "Plane — Ikoria",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, reveal cards from the top of your library until you reveal a non-Human creature card. Put that card into your hand. It perpetually gains mutate {4}. Put the rest on the bottom of your library in a random order.\nWhenever chaos ensues, destroy all Humans. They can't be regenerated."
+  },
+  {
+   "name": "Imaginary Friends (Plane)",
+   "id": "f82a89a6-f558-476c-a57d-5a1e5405320a",
+   "set": "pssc",
+   "type_line": "Plane — Secret Lair",
+   "oracle_text": "Players may cast spells as though they were other cards legal in this game's format with the same type and mana cost. (Mana cost includes color.)\nWhenever chaos ensues, exile cards from the top of your library until you reveal a nonland card. You may cast that card without paying its mana cost, but only as another card following this plane's first ability. Put the rest on the bottom of your library in a random order."
+  },
+  {
+   "name": "Immersturm",
+   "id": "d44a959c-7a04-4342-8827-882349f786fc",
+   "set": "opca",
+   "type_line": "Plane — Valla",
+   "oracle_text": "Whenever a creature enters, that creature's controller may have it deal damage equal to its power to any target of their choice.\nWhenever chaos ensues, exile target creature, then return it to the battlefield under its owner's control."
+  },
+  {
+   "name": "Interplanar Tunnel",
+   "id": "56e4874c-9d3d-4a1c-a027-186a33ce0da7",
+   "set": "opca",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Interplanar Tunnel, reveal cards from the top of your planar deck until you reveal five plane cards. Put a plane card from among them on top of your planar deck, then put the rest of the revealed cards on the bottom in a random order. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Inys Haen",
+   "id": "6a9b4ba6-12cb-488c-b9d5-245e094f72c3",
+   "set": "moc",
+   "type_line": "Plane — Cridhe",
+   "oracle_text": "When you planeswalk to Inys Haen and at the beginning of your upkeep, mill three cards.\nWhen you planeswalk away from Inys Haen, each player returns all land cards from their graveyard to the battlefield tapped.\nWhenever chaos ensues, return target nonland card from your graveyard to your hand."
+  },
+  {
+   "name": "Isle of Vesuva",
+   "id": "5fa27faa-f72c-4925-8ad5-c984113245bf",
+   "set": "moc",
+   "type_line": "Plane — Dominaria",
+   "oracle_text": "Whenever a nontoken creature enters, its controller creates a token that's a copy of that creature.\nWhenever chaos ensues, destroy target creature and all other creatures with the same name as that creature."
+  },
+  {
+   "name": "Izzet Steam Maze",
+   "id": "d01d1b4f-5ac5-40b0-b4ad-34ac70aeb488",
+   "set": "opca",
+   "type_line": "Plane — Ravnica",
+   "oracle_text": "Whenever a player casts an instant or sorcery spell, that player copies it. The player may choose new targets for the copy.\nWhenever chaos ensues, instant and sorcery spells you cast this turn cost {3} less to cast."
+  },
+  {
+   "name": "Jace's Bloomburrow",
+   "id": "af7799ce-03d9-4dbe-8851-97b31e640993",
+   "set": "ounk",
+   "type_line": "Plane — Bloomburrow",
+   "oracle_text": "Creatures you control with power 4 or greater can't be blocked by creatures with lesser power.\nAs an additional cost to cast creature spells, you may pay {3}. If you do, when that creature enters, it bites target creature an opponent controls. (It deals damage equal to its power to that creature.)\nWhenever chaos ensues, each creature your opponents control has base power and toughness 1/1 until end of turn."
+  },
+  {
+   "name": "Jace's Capenna",
+   "id": "4e420886-87d6-462d-be9a-79d235532029",
+   "set": "ounk",
+   "type_line": "Plane — New Capenna",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, create a 3/3 white Angel creature token with flying.\nWhenever an Angel dies, its controller chooses up to one target noncreature permanent. Destroy it.\nWhenever chaos ensues, create a 3/3 white Angel creature token with flying for each time the planar die was rolled this turn."
+  },
+  {
+   "name": "Jace's Thuuuuunder Junction",
+   "id": "f08c649d-a599-4d89-8fcc-00228c7a7f4f",
+   "set": "ounk",
+   "type_line": "Plane — Thunder Junction",
+   "oracle_text": "When you planeswalk here, exile all outlaws until the game leaves this plane. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)\nPlayers can't commit crimes. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nWhenever chaos ensues, put a +1/+1 counter on each creature you control, then put an additional +1/+1 counter on those creatures for each outlaw card exiled with this plane."
+  },
+  {
+   "name": "Jace's Zendikar",
+   "id": "2ce845c7-c5fd-4bdd-9a54-a5f2415c0cdb",
+   "set": "ounk",
+   "type_line": "Plane — Zendikar",
+   "oracle_text": "Whenever a player taps a permanent for mana, they add one mana of any type that permanent produced.\nA player losing unspent mana causes that player to lose that much life.\nWhenever chaos ensues, drain target player's mana. (They untap each land they control, then activate a mana ability of each of those lands, then they lose all unspent mana. Burn! You add the mana they lost this way.)"
+  },
+  {
+   "name": "Jalira's Show",
+   "id": "bb4c608e-07d2-4fd8-b291-5c102afca5f6",
+   "set": "ounk",
+   "type_line": "Plane — Las Vegas",
+   "oracle_text": "Whenever you attack, create a 1/1 red Performer creature token with flying.\nWhenever you planeswalk here or chaos ensues, destroy up to one target creature. When you do, its controller reveals cards from the top of their library until they reveal a creature card. The player puts that card onto the battlefield, then puts the rest on the bottom of their library in a random order."
+  },
+  {
+   "name": "Jalira's Showroom",
+   "id": "f4aeb4f4-98f5-4b74-ab18-437c355c8d7d",
+   "set": "ounk",
+   "type_line": "Plane — Las Vegas",
+   "oracle_text": "Whenever you cast a creature spell, draw a card, then discard a card.\nWhenever chaos ensues, destroy up to one target creature. Its controller reveals cards from the top of their library until they reveal a creature card. That player puts that card onto the battlefield, then puts the rest on the bottom of their library in a random order."
+  },
+  {
+   "name": "Jund",
+   "id": "585fde63-4cb5-4235-8c95-2a7a511e7c3f",
+   "set": "moc",
+   "type_line": "Plane — Alara",
+   "oracle_text": "Whenever a player casts a creature spell that's black, red, or green, it gains devour 5. (As that creature enters, you may sacrifice any number of creatures. It enters with five times that many +1/+1 counters on it.)\nWhenever chaos ensues, create two 1/1 red Goblin creature tokens."
+  },
+  {
+   "name": "Kerblam! Warehouse",
+   "id": "4c46b6c1-0c84-4bd3-b317-9b8191ad937e",
+   "set": "who",
+   "type_line": "Plane — Kandoka",
+   "oracle_text": "Whenever one or more creatures you control deal combat damage to a player, create a Treasure token.\nWhenever chaos ensues, until your next turn, noncreature artifacts you control gain \"{T}, Sacrifice this artifact: Flip a coin. If you win the flip, this artifact deals 3 damage to any target.\""
+  },
+  {
+   "name": "Kessig",
+   "id": "5271d8fd-3657-45a3-8147-00cc1d19425f",
+   "set": "opca",
+   "type_line": "Plane — Innistrad",
+   "oracle_text": "Prevent all combat damage that would be dealt by non-Werewolf creatures.\nWhenever chaos ensues, each creature you control gets +2/+2, gains trample, and becomes a Werewolf in addition to its other types until end of turn."
+  },
+  {
+   "name": "Ketria",
+   "id": "8d63dc8a-101c-4b12-bf56-06a8a3cea64e",
+   "set": "moc",
+   "type_line": "Plane — Ikoria",
+   "oracle_text": "When you planeswalk to Ketria and at the beginning of your upkeep, put your choice of a vigilance, menace, or trample counter on target creature you control.\nWhenever chaos ensues, exile cards from the top of your library until you exile a nonland permanent card. Put that card onto the battlefield or into your hand."
+  },
+  {
+   "name": "Kharasha Foothills",
+   "id": "f9724517-9e6b-4cb3-a3f7-ea8706f49fe9",
+   "set": "moc",
+   "type_line": "Plane — Mongseng",
+   "oracle_text": "Whenever a creature you control attacks a player, for each other opponent, you may create a token that's a copy of that creature, tapped and attacking that opponent. Exile those tokens at the beginning of the next end step.\nWhenever chaos ensues, you may sacrifice any number of creatures. If you do, Kharasha Foothills deals that much damage to target creature."
+  },
+  {
+   "name": "Kilnspire District",
+   "id": "93f386a5-08ce-4f76-944f-f38620a41027",
+   "set": "opca",
+   "type_line": "Plane — Ravnica",
+   "oracle_text": "When you planeswalk to Kilnspire District and at the beginning of your first main phase, put a charge counter on Kilnspire District, then add {R} for each charge counter on it.\nWhenever chaos ensues, you may pay {X}. If you do, Kilnspire District deals X damage to any target."
+  },
+  {
+   "name": "Krosa",
+   "id": "86b5e553-c871-4750-a839-82b7581c5a2d",
+   "set": "moc",
+   "type_line": "Plane — Dominaria",
+   "oracle_text": "All creatures get +2/+2.\nWhenever chaos ensues, you may add {W}{U}{B}{R}{G}."
+  },
+  {
+   "name": "Lair of the Ashen Idol",
+   "id": "b6078774-f681-46dd-a68e-1cefa8261d16",
+   "set": "opca",
+   "type_line": "Plane — Azgol",
+   "oracle_text": "At the beginning of your upkeep, sacrifice a creature. If you can't, planeswalk.\nWhenever chaos ensues, any number of target players each create a 2/2 black Zombie creature token."
+  },
+  {
+   "name": "Lake Silencio",
+   "id": "45091d2b-d872-4beb-af87-7675aaf0c2c8",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "Still Point in Time — All spells have split second. (As long as a spell with split second is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)\nWhenever chaos ensues, Lake Silencio deals 6 damage to target creature an opponent controls. If a creature dealt damage this way would die this turn, exile it instead."
+  },
+  {
+   "name": "Lethe Lake",
+   "id": "7a049235-2fda-48a7-b46e-d150a4893397",
+   "set": "opca",
+   "type_line": "Plane — Arkhos",
+   "oracle_text": "At the beginning of your upkeep, mill ten cards.\nWhenever chaos ensues, target player mills ten cards."
+  },
+  {
+   "name": "Li'l Giri Saves the Day",
+   "id": "a10f326e-51eb-44b8-9208-ee9db7e7c328",
+   "set": "pssc",
+   "type_line": "Plane — Secret Lair",
+   "oracle_text": "Legendary Food tokens you control have hexproof and indestructible.\nWhen you planeswalk to this plane, create Li'l Giri, a legendary 1/1 colorless Food Warrior artifact creature token.\nWhenever chaos ensues, put X +1/+1 counters on target legendary artifact creature you control, where X is the number of times you've rolled the planar die this turn."
+  },
+  {
+   "name": "Littjara",
+   "id": "2a098e3b-00e7-48d5-bc0d-f153e7cc5dfd",
+   "set": "moc",
+   "type_line": "Plane — Kaldheim",
+   "oracle_text": "When you planeswalk to Littjara and at the beginning of your upkeep, create a 2/2 blue Shapeshifter creature token with changeling. (It is every creature type.)\nWhenever chaos ensues, choose a creature type. Put a +1/+1 counter on each creature you control of that type."
+  },
+  {
+   "name": "Llanowar",
+   "id": "00832a47-dec8-411e-9708-b3ebbd3a2dfc",
+   "set": "opca",
+   "type_line": "Plane — Dominaria",
+   "oracle_text": "All creatures have \"{T}: Add {G}{G}.\"\nWhenever chaos ensues, untap all creatures you control."
+  },
+  {
+   "name": "LobbyCon",
+   "id": "8856f499-ed02-44ec-9289-08e295ddb1d6",
+   "set": "ounk",
+   "type_line": "Plane — MagicCon",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, create a Sleep Deprived token. (It's an artifact token with \"{2}, {T}, Sacrifice this token: Tap target creature and put a stun counter on it.\")\nWhenever chaos ensues, put X +1/+1 counters on up to one target creature, where X is the number of hours of sleep you got last night. (Be honest. We can see your eyes.)"
+  },
+  {
+   "name": "Lorwyn Arena",
+   "id": "0926b642-e62a-4e61-b997-f4817d825c6a",
+   "set": "ounk",
+   "type_line": "Plane — Lorwyn",
+   "oracle_text": "When you planeswalk here, and at the beginning of your upkeep, clash with target opponent. (Each clashing player reveals the top card of their library, then puts that card on their choice of the top or bottom. A player wins if their card had a greater mana value.)\nWhenever you win a clash, draw a card. Then you may cast a spell from your hand without paying its mana cost.\nWhenever chaos ensues, clash with target opponent."
+  },
+  {
+   "name": "Mad Labs",
+   "id": "22cfcc84-3709-4e1c-8100-b6d7d4e226b8",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, starting with the next player in turn order, that player chooses a permanent type. The next player chooses a number between 1 and 10. The next player chooses a keyword counter. Then reveal and resolve the following ability with those words. (don't reveal the second ability before the words have been chosen!)\nEach player creates a token that's a copy of a [permanent] and puts [number] +1/+1 counters on it. If it's not a creature, it becomes a 0/0 creature in addition to its other types. It enters with [keyword] counter."
+  },
+  {
+   "name": "Math is for Blockers (Plane)",
+   "id": "ed9d28e4-e317-458f-a5ab-40faedc53826",
+   "set": "pssc",
+   "type_line": "Plane — Secret Lair",
+   "oracle_text": "Whenever a nontoken creature attacks, exile it. Return it to the battlefield under its owner's control tapped and attacking at the beginning of that player's next declare attackers step.\nWhenever chaos ensues, goad target creature. (Until your next turn, It attacks each combat if able and attacks a player other than you if able.)"
+  },
+  {
+   "name": "Megaflora Jungle",
+   "id": "53f91325-e95a-4b68-9491-4249c2e940b4",
+   "set": "moc",
+   "type_line": "Plane — Gargantikar",
+   "oracle_text": "Each creature with mana value 2 or less gets +2/+2.\nWhenever chaos ensues, create a 1/1 green Insect creature token with flying named Butterfly."
+  },
+  {
+   "name": "Minamo",
+   "id": "9c155a59-afee-4821-9715-10dafb9f9d9a",
+   "set": "opca",
+   "type_line": "Plane — Kamigawa",
+   "oracle_text": "Whenever a player casts a spell, that player may draw a card.\nWhenever chaos ensues, each player may return a blue card from their graveyard to their hand."
+  },
+  {
+   "name": "Mirrored Depths",
+   "id": "d7a2b02e-3ff2-4c71-9022-b08472f53664",
+   "set": "opca",
+   "type_line": "Plane — Karsus",
+   "oracle_text": "Whenever a player casts a spell, that player flips a coin. If the player loses the flip, counter that spell.\nWhenever chaos ensues, target player reveals the top card of their library. If it's a nonland card, you may cast it without paying its mana cost."
+  },
+  {
+   "name": "Mojave Desert",
+   "id": "894be3e2-455f-4f9b-a2a4-6dfeaf7402d2",
+   "set": "ounk",
+   "type_line": "Plane — Las Vegas",
+   "oracle_text": "Whenever you planeswalk here, each player searches their library for up to two basic land or Desert cards and puts them onto the battlefield tapped, then shuffles their library. If a Desert entered the battlefield under a player's control this way, they create a 1/1 black Snake creature token with deathtouch.\nWhenever Chaos ensues, create X 1/1 black Snake creature token with deathtouch, where X is 1 plus the number of nonbasic land types among lands that player controls."
+  },
+  {
+   "name": "Mondassian Colony Ship",
+   "id": "ba6728e1-12f0-40a7-90f9-520f3572b190",
+   "set": "who",
+   "type_line": "Plane — Spacecraft",
+   "oracle_text": "Whenever a creature attacks, it gets +1/+1 until end of turn for each other creature its controller controls that shares a creature type with it.\nWhenever chaos ensues, turn target creature face down. It becomes a 2/2 Cyberman artifact creature."
+  },
+  {
+   "name": "Morphic Tide",
+   "id": "54327aa2-319d-4430-a266-03cadeed6146",
+   "set": "opca",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Morphic Tide, each player shuffles all permanents they own into their library, then reveals that many cards from the top of their library. Each player puts all artifact, creature, land, and planeswalker cards revealed this way onto the battlefield, then does the same for enchantment cards, then puts all cards revealed this way that weren't put onto the battlefield on the bottom of their library in any order. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Mount Keralia",
+   "id": "a4d3edeb-4a78-4de3-a167-4565c494ba23",
+   "set": "opca",
+   "type_line": "Plane — Regatha",
+   "oracle_text": "At the beginning of your end step, put a pressure counter on Mount Keralia.\nWhen you planeswalk away from Mount Keralia, it deals damage equal to the number of pressure counters on it to each creature and each planeswalker.\nWhenever chaos ensues, prevent all damage that planes named Mount Keralia would deal this game to permanents you control."
+  },
+  {
+   "name": "Multiversal Field Trip",
+   "id": "db3cdc4f-ce8e-4510-bedb-de285c734351",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, search the planar deck for a plane you've never planeswalked to before (like, ever), shuffle the planar deck, then planeswalk to that plane."
+  },
+  {
+   "name": "Multiversal High Council",
+   "id": "f7d4a7fe-df1d-46de-8509-f021f2edd0ca",
+   "set": "ounk",
+   "type_line": "Plane — Universia Beyondia",
+   "oracle_text": "Universes Beyond spells you cast cost {1} less to cast.\nEach creature gets +1/+1 for each different Universe among permanents its controller controls. (Magic: The Gathering and D&D each count as a universe.)\nWhenever Chaos ensues, for each universe, return up to one target card from that Universe from your graveyard to your hand."
+  },
+  {
+   "name": "Murasa",
+   "id": "46daa243-7c4e-4b0c-8ec2-e70cba8e72c3",
+   "set": "opca",
+   "type_line": "Plane — Zendikar",
+   "oracle_text": "Whenever a nontoken creature enters, its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.\nWhenever chaos ensues, target land becomes a 4/4 creature that's still a land."
+  },
+  {
+   "name": "Mutual Epiphany",
+   "id": "be4da23c-bc51-4601-8f86-4e6f4eb27e6a",
+   "set": "moc",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Mutual Epiphany, each player draws four cards. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Mycosynthwave",
+   "id": "9935490b-9bc7-48f5-9a11-59a043e346fb",
+   "set": "pssc",
+   "type_line": "Plane — Secret Lair",
+   "oracle_text": "All permanents are artifacts in addition to their other types.\nAll cards that aren't on the battlefield, spells, and permanents are colorless.\nPlayers may spend mana as though it were mana of any color.\nWhenever chaos ensues, the next spell you cast this turn has affinity for artifacts."
+  },
+  {
+   "name": "Mysterious Planet",
+   "id": "1b72921b-6997-42ee-801a-e579e3d4ee93",
+   "set": "ounk",
+   "type_line": "Plane — Sothera System",
+   "oracle_text": "Station (Tap another creature you control: Put charge counters equal to its power on this Planet. Station only as a sorcery.)\n6+: Whenever you attack a player, create a Lander token. (It's an artifact with {2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\")\nWhenever chaos ensues, put a +1/+1 counter on each creature you control. Untap those creatures."
+  },
+  {
+   "name": "Naar Isle",
+   "id": "f63b82f9-ebc4-465c-b25e-5ee710525143",
+   "set": "opca",
+   "type_line": "Plane — Wildfire",
+   "oracle_text": "At the beginning of your upkeep, put a flame counter on Naar Isle, then Naar Isle deals damage to you equal to the number of flame counters on it.\nWhenever chaos ensues, Naar Isle deals 3 damage to target player or planeswalker."
+  },
+  {
+   "name": "Naktamun",
+   "id": "7ff092bb-e284-4397-a584-6a046145424b",
+   "set": "moc",
+   "type_line": "Plane — Amonkhet",
+   "oracle_text": "Each creature card in your graveyard has embalm. Its embalm cost is equal to its mana cost. (Exile a creature card from your graveyard and pay its embalm cost: Create a token that's a copy of it, except it's a white Zombie in addition to its other types with no mana cost. Embalm only as a sorcery.)\nWhenever chaos ensues, you may discard a card. If you do, draw a card."
+  },
+  {
+   "name": "National Museum",
+   "id": "8a581b16-7f9a-444d-9523-630629aeb3fc",
+   "set": "ounk",
+   "type_line": "Plane — Amsterdam",
+   "oracle_text": "When you planeswalk here, each player searches their library for a nonland permanent card with their favorite art, shows it off to the table, puts that card into their hand, then shuffles.\nAs you cast your first spell each turn, describe your favorite thing about it in your best museum curator voice. It costs 2 less to cast.\nWhenever chaos ensues, choose a Magic artist. For each nontoken permanent you control by that artist, create a token that's a copy of it."
+  },
+  {
+   "name": "Naya",
+   "id": "15611e29-6f96-4c5c-a919-c8fe590581b0",
+   "set": "opca",
+   "type_line": "Plane — Alara",
+   "oracle_text": "You may play any number of lands on each of your turns.\nWhenever chaos ensues, target red, green, or white creature you control gets +1/+1 until end of turn for each land you control."
+  },
+  {
+   "name": "Neon Graveyard",
+   "id": "124df2de-0644-4628-8cac-40048d74e363",
+   "set": "ounk",
+   "type_line": "Plane — Las Vegas",
+   "oracle_text": "During your turn, for each color, you may cast a spell of that color from your graveyard. If a spell cast this way would be put into a graveyard, exile it instead. If you cast a permanent spell this way, it enters with a finality counter on it.\nWhen chaos ensues, add {W}{U}{B}{R}{G}. Spend this mana only to cast spells from your graveyard."
+  },
+  {
+   "name": "Nephalia",
+   "id": "9f4b51ac-3e56-494f-aad7-ff5b0c3ed6ed",
+   "set": "opca",
+   "type_line": "Plane — Innistrad",
+   "oracle_text": "At the beginning of your end step, mill seven cards. Then return a card at random from your graveyard to your hand.\nWhenever chaos ensues, return target card from your graveyard to your hand."
+  },
+  {
+   "name": "New Argive",
+   "id": "e22ac94f-03a7-49ee-a059-fc123708962e",
+   "set": "moc",
+   "type_line": "Plane — Dominaria",
+   "oracle_text": "Whenever a historic creature you control attacks, it gets +2/+2 until end of turn. (Artifacts, legendaries, and Sagas are historic.)\nWhenever chaos ensues, reveal cards from the top of your library until you reveal a historic card. Put that card into your hand and the rest on the bottom of your library in a random order."
+  },
+  {
+   "name": "New Coopenna",
+   "id": "c1eaf7ce-e1df-41b5-9630-1dcb2fe87ad7",
+   "set": "ounk",
+   "type_line": "Kindred Plane — New Coopenna Pigeon",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, create three 1/1 white Pigeon creature tokens with flying.\nWhenever chaos ensues, Pigeons you control gain annihilator 2 until end of turn. (Whenever a Pigeon you control attacks, defending player sacrifices two permanents of their choice.)"
+  },
+  {
+   "name": "New New York",
+   "id": "5185dfce-d3ad-4509-b356-f6750d7c6a09",
+   "set": "who",
+   "type_line": "Plane — New Earth",
+   "oracle_text": "At the beginning of combat on your turn, until end of turn, noncreature artifacts you control become 3/3 Vehicles in addition to their other types and gain flying, haste, and crew 1.\nWhenever chaos ensues, create a Treasure token and a 2/2 white Alien creature token."
+  },
+  {
+   "name": "New Player's Journey",
+   "id": "67156703-f6e2-4804-8cb0-57d7a98845b4",
+   "set": "ounk",
+   "type_line": "Plane — Foundations",
+   "oracle_text": "When you planeswalk here, each player may search their library for a basic land card, put it into their hand, then shuffle.\nWhenever you play a card from Foundations or a core set (including Alpha!), draw a card.\nWhenever chaos ensues, you gain life equal to the number of years you've played Magic, rounded up. Then planeswalk."
+  },
+  {
+   "name": "No Way Out",
+   "id": "44f6daf9-e3fa-474e-a6af-356c619f8d22",
+   "set": "ounk",
+   "type_line": "Plane — Duskmourn",
+   "oracle_text": "No Way Out enters with three dread counters.\nYou can never leave — If a player would planeswalk while this plane has dread counters, chaos ensues instead.\nWhenever you roll the planar die, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\nWhenever Chaos ensures each player may turn a face-down permanent they control face-up. Remove a dread counter from this plane."
+  },
+  {
+   "name": "Norn's Dominion",
+   "id": "20d23638-74fb-481d-a3c4-d7f5fd666211",
+   "set": "opca",
+   "type_line": "Plane — New Phyrexia",
+   "oracle_text": "When you planeswalk away from Norn's Dominion, destroy each nonland permanent without a fate counter on it, then remove all fate counters from all permanents.\nWhenever chaos ensues, you may put a fate counter on target permanent."
+  },
+  {
+   "name": "Norn's Seedcore",
+   "id": "1a4238ce-2a8f-404f-a893-9bb8b3f26835",
+   "set": "moc",
+   "type_line": "Plane — New Phyrexia",
+   "oracle_text": "When you planeswalk to Norn's Seedcore, chaos ensues.\nWhenever chaos ensues, reveal cards from the top of your planar deck until you reveal a plane card. Planeswalk to it, except don't planeswalk away from any plane. Put the rest of the revealed cards on the bottom of your planar deck in any order."
+  },
+  {
+   "name": "North Pole Research Base",
+   "id": "6489955c-1571-41dd-9419-5c071a8b3e30",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "At the beginning of your upkeep, target opponent draws a card and creates a Treasure token.\nWhenever chaos ensues, create a 2/2 white Alien creature token. When you do, tap target nontoken creature an opponent controls. Put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
+   "name": "Nyx",
+   "id": "d8da872d-55e0-4596-ba8e-f9ff7b2c0a86",
+   "set": "moc",
+   "type_line": "Plane — Theros",
+   "oracle_text": "Nontoken creatures are enchantments in addition to their other types.\nConstellation — Whenever an enchantment you control enters, you gain 1 life.\nWhenever chaos ensues, choose a color. Add an amount of mana of that color equal to your devotion to that color."
+  },
+  {
+   "name": "Omega-Level Threat",
+   "id": "8d286961-10ec-474c-a8c4-c786faa581fd",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, for each unique piece of Super Hero media a player has consumed in the last month, that player may save up to that many creatures. Destroy each creature not saved this way.\n(Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Omenpath Instability",
+   "id": "d248f19c-6fe5-4e42-ab77-81c41bacebbb",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, each player creates an Entropy enchantment token with \"Sacrifice this enchantment: Chaos ensues. Activate only as a sorcery\" and an Omenpath enchantment token with \"Sacrifice this enchantment: Planeswalk. Activate only as a sorcery.\" (Then Planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Onakke Catacomb",
+   "id": "2eef332f-d47f-4bc3-b39d-572dce4997b2",
+   "set": "opca",
+   "type_line": "Plane — Shandalar",
+   "oracle_text": "All creatures are black and have deathtouch.\nWhenever chaos ensues, creatures you control get +1/+0 and gain first strike until end of turn."
+  },
+  {
+   "name": "Ood Sphere",
+   "id": "642c9e68-4d5f-4e7f-894b-56dec4081fc7",
+   "set": "who",
+   "type_line": "Plane — Horsehead Nebula",
+   "oracle_text": "Song of the Ood — Noncreature spells have convoke. (A player's creatures can help cast those spells. Each creature they tap while casting a noncreature spell pays for {1} or one mana of that creature's color.)\nRed-Eye — Whenever chaos ensues, for each opponent, goad up to one target creature that opponent controls. Until your next turn, those creatures can't become tapped unless they're being declared as attackers."
+  },
+  {
+   "name": "Orochi Colony",
+   "id": "12655e0d-bb32-4aff-940a-fe14675629ca",
+   "set": "moc",
+   "type_line": "Plane — Kamigawa",
+   "oracle_text": "Whenever a creature you control deals combat damage to a player, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nWhenever chaos ensues, target creature can't be blocked this turn."
+  },
+  {
+   "name": "Orzhova",
+   "id": "be92be0a-e10d-478b-bc09-9cd09bfb269e",
+   "set": "opca",
+   "type_line": "Plane — Ravnica",
+   "oracle_text": "When you planeswalk away from Orzhova, each player returns all creature cards from their graveyard to the battlefield.\nWhenever chaos ensues, for each opponent, exile up to one target creature card from that player's graveyard."
+  },
+  {
+   "name": "Otaria",
+   "id": "35add85f-a70a-497d-9a11-593325a1a4ef",
+   "set": "opca",
+   "type_line": "Plane — Dominaria",
+   "oracle_text": "Instant and sorcery cards in graveyards have flashback. The flashback cost is equal to the card's mana cost. (Its owner may cast the card from their graveyard for its mana cost. Then they exile it.)\nWhenever chaos ensues, take an extra turn after this one."
+  },
+  {
+   "name": "Oteclán",
+   "id": "de1a9f98-bbfc-4ae7-b919-a5f652825138",
+   "set": "ounk",
+   "type_line": "Plane — Ixalan",
+   "oracle_text": "When you planeswalk to Oteclán and at the beginning of your upkeep, chaos ensues.\nWhenever chaos ensues, discover 3. (Exile cards from the top of your library until you exile a nonland card with that mana value or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
+   "name": "Overstuffed Bicycle Rack",
+   "id": "fc1c601a-d994-426f-a30d-0a608985213b",
+   "set": "ounk",
+   "type_line": "Plane — Amsterdam",
+   "oracle_text": "When you planeswalk here and at the beginning of each upkeep, you may draw a card. If you do, discard a card.\nCards in each player's hand have cycling 2.\nWhenever chaos ensues, creatures you control get +X/+X until end of turn, where X is the number of cards you've drawn this turn."
+  },
+  {
+   "name": "Paliano",
+   "id": "fe509cef-83e5-48d9-a9ec-e187ab65b5e0",
+   "set": "moc",
+   "type_line": "Plane — Fiora",
+   "oracle_text": "When one or more creatures you control deal combat damage to a player, if there is no monarch, you become the monarch.\nWhenever chaos ensues, create a 1/1 black Assassin creature token with deathtouch and haste."
+  },
+  {
+   "name": "Panopticon",
+   "id": "ecab1a2d-a47a-4572-a133-aca40384a908",
+   "set": "moc",
+   "type_line": "Plane — Mirrodin",
+   "oracle_text": "When you planeswalk to Panopticon, draw a card.\nAt the beginning of your draw step, draw an additional card.\nWhenever chaos ensues, draw a card."
+  },
+  {
+   "name": "Phoenix Nest",
+   "id": "0a43387d-2e2e-4dea-b4ed-2c5b108f93e4",
+   "set": "ounk",
+   "type_line": "Plane — Atlanta",
+   "oracle_text": "When you planeswalk here, this plane deals 4 damage to each creature without flying.\nCreatures you control with flying have lifelink.\nWhenever chaos ensues, return up to three target creature cards in your graveyard to the battlefield with a flying counter on each of them. Creatures you control gain haste until end of turn."
+  },
+  {
+   "name": "Pin Collector's Booth",
+   "id": "864746af-2a6c-49d8-953d-6e2dfa9e2c2a",
+   "set": "ounk",
+   "type_line": "Plane — MagicCon",
+   "oracle_text": "Whenever you attack, create a Pin token attached to target attacking creature you control. It's an Pin Aura enchantment with enchant creature and \"Enchanted creature gets +1/+1.\"\nWhenever Chaos ensues, each opponent loses X life, where X is the total number of pins attached to you and creatures you control. (This includes pins on your backpack.)"
+  },
+  {
+   "name": "Pin Trading",
+   "id": "76fa548a-8c93-458f-b0e2-bc1074359ae2",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this, draw a card for each pin you are wearing and each Pin token attached to creatures you control. (This includes pins on your backpack.) (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Pizza Parlor",
+   "id": "1f670108-d77d-4a27-8608-bbe0581c4c0f",
+   "set": "ounk",
+   "type_line": "Plane — New York",
+   "oracle_text": "Whenever a nontoken creature you control enters, create a Food token.\nWhenever chaos ensues, you may sacrifice any number of artifacts. Creatures you control get +X/+X and gain haste until end of turn, where X is the number of artifacts sacrificed this way."
+  },
+  {
+   "name": "Planewide Disaster",
+   "id": "0518b7a0-3bbb-4802-9faf-3f4256671e9e",
+   "set": "moc",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Planewide Disaster, destroy all creatures. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Pompeii",
+   "id": "a549ee7a-276b-45eb-a2c7-f74c85dc6a0d",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "When you planeswalk to Pompeii and at the beginning of your upkeep, put an eruption counter on it.\nWhenever you roll a blank on the planar die, scry 2. Then put an eruption counter on Pompeii.\nWhen chaos ensues, Pompeii deals damage to each creature and each player equal to the number of eruption counters on Pompeii. Each player sacrifices a land of their choice. Then planeswalk."
+  },
+  {
+   "name": "Pools of Becoming",
+   "id": "559007a6-c515-413a-8d3c-8ce1df0742ff",
+   "set": "opca",
+   "type_line": "Plane — Bolas's Meditation Realm",
+   "oracle_text": "At the beginning of your end step, put the cards in your hand on the bottom of your library in any order, then draw that many cards.\nWhenever chaos ensues, reveal the top three cards of your planar deck. Each of the revealed cards' chaos abilities triggers. Then put the revealed cards on the bottom of your planar deck in any order."
+  },
+  {
+   "name": "Prahv",
+   "id": "86ff49dd-9845-459e-baaf-f65126ccb648",
+   "set": "opca",
+   "type_line": "Plane — Ravnica",
+   "oracle_text": "If you cast a spell this turn, you can't attack with creatures.\nIf you attacked with creatures this turn, you can't cast spells.\nWhenever chaos ensues, you gain life equal to the number of cards in your hand."
+  },
+  {
+   "name": "Preston's Stage",
+   "id": "ee17ba4a-18b0-46a0-adad-c5db51b0367d",
+   "set": "ounk",
+   "type_line": "Plane — Las Vegas",
+   "oracle_text": "Whenever a player performs a magic trick, they create a Hat token. (You perform a magic trick when you cast an instant or spell with flash, or turn a face-down creature face-up. Hat tokens are artifact tokens with \"{1}, {T}, Sacrifice this artifact: Create a 1/1 white Rabbit creature token.\")\nWhenever Chaos ensues, until your next turn, creature cards in your hand have flash."
+  },
+  {
+   "name": "Prime Minister's Cabinet Room",
+   "id": "291478b8-a8f6-4449-8cd8-9d70484d3398",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "At the beginning of combat on your turn, up to one target creature you control becomes a copy of target creature an opponent controls.\nWill of the council — Whenever chaos ensues, starting with you, each player votes for a creature you don't control. Exile each creature with the most votes or tied for most votes."
+  },
+  {
+   "name": "Probability Flux",
+   "id": "8d6260b5-3973-4c11-a233-25139ba77a3f",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, until your next turn, if a player would roll one or more dice, instead they roll that many dice plus one and ignore one of the results.\n(Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Pursued by Something",
+   "id": "7810d18b-32be-485c-95df-8aabf89e57e7",
+   "set": "ounk",
+   "type_line": "Plane — Duskmourn",
+   "oracle_text": "At the beginning of your second main phase, if you control a tapped creature, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\nWhenever Chaos ensues, exile target creature. If it's an instant or sorcery, cast it without paying its mana cost. Otherwise put it onto the battlefield under its owner's control."
+  },
+  {
+   "name": "Quicksilver Sea",
+   "id": "072c1a59-dbdc-469c-9743-e083e52b0b6d",
+   "set": "opca",
+   "type_line": "Plane — Mirrodin",
+   "oracle_text": "When you planeswalk to Quicksilver Sea and at the beginning of your upkeep, scry 4. (Look at the top four cards of your library, then put any number of them on the bottom and the rest on top in any order.)\nWhenever chaos ensues, reveal the top card of your library. You may play it without paying its mana cost."
+  },
+  {
+   "name": "Raiders' Allegiance",
+   "id": "9bb7f942-ab95-47b7-b766-a01d95da5dca",
+   "set": "ounk",
+   "type_line": "Plane — Ixalan",
+   "oracle_text": "Raid — At the beginning of your second main phase, for each player dealt combat damage this turn, you get a point counter and create a 2/2 black Pirate creature token with menace.\nWhenever you planeswalk away from here, each player with the most point counters or tied for the most point counters creates three Treasure tokens and draws three cards. Then remove all point counters from each player.\nWhenever Chaos ensues, proliferate for each Pirate you control."
+  },
+  {
+   "name": "Raven's Run",
+   "id": "de770524-9afc-4971-842a-6ee0b81176fb",
+   "set": "opca",
+   "type_line": "Plane — Shadowmoor",
+   "oracle_text": "All creatures have wither. (They deal damage to creatures in the form of -1/-1 counters.)\nWhenever chaos ensues, put a -1/-1 counter on target creature, two -1/-1 counters on another target creature, and three -1/-1 counters on a third target creature."
+  },
+  {
+   "name": "Reality Shaping",
+   "id": "203c69fe-2ca5-45b2-9be8-e0443733c821",
+   "set": "moc",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Reality Shaping, starting with you, each player may put a permanent card from their hand onto the battlefield. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Riptide Island",
+   "id": "618dbae8-7e3f-47ba-8f02-292047e86a05",
+   "set": "moc",
+   "type_line": "Plane — Dominaria",
+   "oracle_text": "When you planeswalk to Riptide Island and at the beginning of your upkeep, create two 1/1 colorless Sliver creature tokens.\nWhenever chaos ensues, Slivers you control gain haste and get +X/+X until end of turn, where X is the number of Slivers you control."
+  },
+  {
+   "name": "Royal Booster",
+   "id": "2d65e2d8-bab3-4e4f-9cd7-f11ff3aa87a5",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, open a Magic: The Gathering booster pack and shuffle it without looking at its contents. Those cards become the booster deck. You become the monarch. For the rest of the game, at the beginning of the monarch's end step, that player draws a card from the booster deck. They may spend mana of any type to cast those cards. (Then Planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Rule 104.3a",
+   "id": "e7f38ad4-2067-48a1-a23d-6e862de3e267",
+   "set": "ounk",
+   "type_line": "Plane — City in a Bottle",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, flip a coin. If you win the flip, create a Mana Crypt token. If you lose the flip, each opponent creates a Treasure token.\nWhenever chaos ensues, all players may agree to play a subgame. Each player who doesn't win the subgame loses half their life, rounded up. (Planar decks also go to the subgame, but this plane stays here. Rule 104.3a always applies, even after MagicCon is over.)"
+  },
+  {
+   "name": "Samut's Training Grounds",
+   "id": "f76efc93-e5e0-4fd0-8086-89d5a9d5fde5",
+   "set": "ounk",
+   "type_line": "Plane — Amonkhet",
+   "oracle_text": "Creature spells cost {1} less to cast.\nCreatures you control have haste.\nWhenever chaos ensues, until end of turn, creatures you control can't be blocked except by creatures with haste."
+  },
+  {
+   "name": "Sanctum of Serra",
+   "id": "4c20e1cd-c541-4b44-8e20-adaa45a989a2",
+   "set": "opca",
+   "type_line": "Plane — Serra's Realm",
+   "oracle_text": "When you planeswalk away from Sanctum of Serra, destroy all nonland permanents.\nWhenever chaos ensues, you may have your life total become 20."
+  },
+  {
+   "name": "Sandbox Black Market",
+   "id": "2b5fa2b5-496a-422f-b21f-f772fbe83990",
+   "set": "ounk",
+   "type_line": "Plane — Schoolyard",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, exile target nontoken creature an opponent controls. You may cast that card without paying its mana cost.\nWhenever chaos ensues, exile all creatures. Starting with you, each player may cast a creature card exiled with this plane without paying its mana cost."
+  },
+  {
+   "name": "Sea of Sand",
+   "id": "0693024b-7eed-4aa5-a890-66c947db6b73",
+   "set": "opca",
+   "type_line": "Plane — Rabiah",
+   "oracle_text": "Players reveal each card they draw.\nWhenever a player draws a land card, that player gains 3 life.\nWhenever a player draws a nonland card, that player loses 3 life.\nWhenever chaos ensues, put target permanent on top of its owner's library."
+  },
+  {
+   "name": "Secret Lair",
+   "id": "4ece1b77-5936-4721-83f1-46ae3fe1ce6a",
+   "set": "ounk",
+   "type_line": "Plane — Unknown",
+   "oracle_text": "When you planeswalk here, each player searches their library for a shiny card, reveals it, puts it into their hand, then shuffles. (Foil cards and Secret Lair cards are shiny.)\nShiny cards have protection from non-shiny cards.\nWhenever chaos ensues, reveal cards from the top of your library until you reveal a shiny nonland card. You may cast it without paying its mana cost. If you don't, put it into your hand. Put the other revealed cards on the bottom of your library in a random order."
+  },
+  {
+   "name": "Selesnya Loft Gardens",
+   "id": "ea1537e5-b1a8-4735-acd4-9df627a8946c",
+   "set": "moc",
+   "type_line": "Plane — Ravnica",
+   "oracle_text": "If an effect would create one or more tokens, it creates twice that many of those tokens instead.\nIf an effect would put one or more counters on a permanent, it puts twice that many of those counters on that permanent instead.\nWhenever chaos ensues, until end of turn, whenever you tap a land for mana, add one mana of any type that land produced."
+  },
+  {
+   "name": "Serra's Jace's Realm",
+   "id": "8e57fee8-e8d3-4540-bee0-c0a12996d894",
+   "set": "ounk",
+   "type_line": "Plane — Serra's Jace's Realm",
+   "oracle_text": "When you planeswalk here, each player mills four cards, then they return an instant or sorcery card from their graveyard to their hand.\nWhenever you cast an instant or sorcery spell, create a 4/4 blue Angel Illusion creature token named Phantasmal Angel with flying and \"When this token becomes the target of a spell or ability, sacrifice it.\"\nWhenever chaos ensues, untap up to X target permanents, where X is 1 plus the number of Illusions you control."
+  },
+  {
+   "name": "Shiv",
+   "id": "8ce18193-76d6-4357-80e3-67ab453f47ac",
+   "set": "opca",
+   "type_line": "Plane — Dominaria",
+   "oracle_text": "All creatures have \"{R}: This creature gets +1/+0 until end of turn.\"\nWhenever chaos ensues, create a 5/5 red Dragon creature token with flying."
+  },
+  {
+   "name": "Showdown of the Supers",
+   "id": "95630d6b-a762-45db-8047-4b67adcd2ce0",
+   "set": "ounk",
+   "type_line": "Plane — Earth",
+   "oracle_text": "When you planeswalk here, each player secretly chooses to be a Super Hero or a Super Villain for as long as this plane is face up, then the choices are revealed.\nWhenever a creature a Super Hero controls attacks a Super Villain, it gets +2/+0 and gains first strike until end of turn.\nWhenever a Super Villain commits a crime, each Super Hero loses 2 life."
+  },
+  {
+   "name": "Shrinking Plane",
+   "id": "31a2845c-9fc8-4d77-9ce0-a402eac46533",
+   "set": "ounk",
+   "type_line": "Plane — Foldaria",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, fold this plane in half. Draw cards equal to the number of times it's been folded. If you can't fold it, planeswalk.\nChaos: Completely unfold this plane. Each opponent discards two cards."
+  },
+  {
+   "name": "Shy Town",
+   "id": "f167ffc1-8957-4c3d-ba7a-7ad86360a51e",
+   "set": "ounk",
+   "type_line": "Plane — Chicago",
+   "oracle_text": "Whenever you planeswalk here and whenever chaos ensues, for each opponent, put a shy counter on up to one target creature they control. That creature becomes a Coward in addition to its other types.\nAt the beginning of your upkeep, create a 2/2 red Warrior creature token with haste and \"Cowards can't block Warriors.\""
+  },
+  {
+   "name": "Singing Towers of Darillium",
+   "id": "b30f88bd-426a-48fb-a921-c7c5831120bd",
+   "set": "who",
+   "type_line": "Plane — Darillium",
+   "oracle_text": "Each nonland card in your hand without foretell has foretell. Its foretell cost is equal to its mana cost reduced by {2}. (During your turn, you may pay {2} and exile it from your hand face down. Cast it on a later turn for its foretell cost.)\nWhenever chaos ensues, you may cast a foretold card you own from exile without paying its mana cost this turn."
+  },
+  {
+   "name": "Sky Deck",
+   "id": "a8e8faaf-a266-47f9-8c64-40feb3524820",
+   "set": "ounk",
+   "type_line": "Plane — Chicago",
+   "oracle_text": "Whenever you planeswalk here, at the beginning of your upkeep, or whenever chaos ensues, put a glass counter on up to one target nonland permanent.\nWhen you planeswalk away from here, destroy all permanents with glass counters on them."
+  },
+  {
+   "name": "Skybreen",
+   "id": "24ad1b98-17ef-4c58-a947-384ef39f1193",
+   "set": "opca",
+   "type_line": "Plane — Kaldheim",
+   "oracle_text": "Players play with the top card of their libraries revealed.\nSpells that share a card type with the top card of a library can't be cast.\nWhenever chaos ensues, target player loses life equal to the number of cards in their hand."
+  },
+  {
+   "name": "Sokenzan",
+   "id": "a70f7633-0851-4205-a736-3b11d4823f10",
+   "set": "moc",
+   "type_line": "Plane — Kamigawa",
+   "oracle_text": "All creatures get +1/+1 and have haste.\nWhenever chaos ensues, untap all creatures that attacked this turn. If it's a main phase, there is an additional combat phase after this phase, followed by an additional main phase."
+  },
+  {
+   "name": "Sorin's Remastered Manor",
+   "id": "68762271-fffe-4a7f-9c8f-c8add913617e",
+   "set": "ounk",
+   "type_line": "Plane — Innistrad",
+   "oracle_text": "When you planeswalk here and at the beginning your upkeep, put a spooky counter on target creature you control.\nSpooky creatures you control have +1/+1 and menace. (A creature is spooky if it has a spooky counter or it could be a horror movie monster.)\nA Murder at Markov Manor — Whenever chaos ensues, target spooky creature you control bites target opponent or creature an opponent controls. (The creature deals damage equal to its power to the creature your opponent controls. You gain that much life.)"
+  },
+  {
+   "name": "Spatial Merging",
+   "id": "ac3d5e6a-64e6-4888-915f-874109e7830a",
+   "set": "moc",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Spatial Merging, reveal cards from the top of your planar deck until you reveal two plane cards. Simultaneously planeswalk to both of them. Put all other cards revealed this way on the bottom of your planar deck in any order."
+  },
+  {
+   "name": "Spectrox Mines",
+   "id": "84933e48-8b10-4ccf-a7e8-140fbb9c0c9b",
+   "set": "who",
+   "type_line": "Plane — Androzani Minor",
+   "oracle_text": "When you planeswalk to Spectrox Mines and at the beginning of your upkeep, you lose 3 life and create a Treasure token.\nWhenever chaos ensues, create a Food token and a 2/2 black Human Rogue creature token."
+  },
+  {
+   "name": "Stairs to Infinity",
+   "id": "eceba6df-8821-499b-b3c2-4d54c6eab257",
+   "set": "opca",
+   "type_line": "Plane — Xerex",
+   "oracle_text": "Players have no maximum hand size.\nWhenever you roll the planar die, draw a card.\nWhenever chaos ensues, reveal the top card of your planar deck. You may put it on the bottom of your planar deck."
+  },
+  {
+   "name": "Stensia",
+   "id": "c31b0240-38c7-4f0b-a851-cbfdfee9d193",
+   "set": "moc",
+   "type_line": "Plane — Innistrad",
+   "oracle_text": "Whenever a creature deals damage to one or more players for the first time each turn, put a +1/+1 counter on it.\nWhenever chaos ensues, each creature you control gains \"{T}: This creature deals 1 damage to target player or planeswalker\" until end of turn."
+  },
+  {
+   "name": "Stormcage Containment Facility",
+   "id": "5665c85f-f564-47fe-a123-4e5a70e179d9",
+   "set": "who",
+   "type_line": "Plane — Unknown Planet",
+   "oracle_text": "Each creature card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard. (You may cast cards from your graveyard for their escape cost.)\nWhenever chaos ensues, detain target creature an opponent controls. (Until your next turn, that creature can't attack or block and its activated abilities can't be activated.)"
+  },
+  {
+   "name": "Strixhaven",
+   "id": "6a8a8752-6849-4abc-9acb-bafffe685e94",
+   "set": "moc",
+   "type_line": "Plane — Arcavios",
+   "oracle_text": "Instant and sorcery spells players cast have demonstrate. (Whenever a player casts an instant or sorcery spell, they may copy it. If they do, they choose an opponent to also copy it. Players may choose new targets for their copies.)\nWhenever chaos ensues, return up to one target instant or sorcery card from a graveyard to its owner's hand."
+  },
+  {
+   "name": "Strixhaven Rivalry",
+   "id": "b369c8cf-ac28-48b9-9314-e2670f9f3810",
+   "set": "ounk",
+   "type_line": "Plane — Arcavios",
+   "oracle_text": "When you planeswalk here, each player enrolls in a Strixhaven college for as long this plane remains face up.\nWhenever you cast a spell that shares a color with your college, put a +1/+1 counter on up to one target creature.\nWhenever chaos ensues, double the number of each kind of counter on any number of target permanents you control."
+  },
+  {
+   "name": "Stronghold Furnace",
+   "id": "0ff946f3-a536-4b35-b953-e66667314afa",
+   "set": "moc",
+   "type_line": "Plane — Rath",
+   "oracle_text": "If a source would deal damage to a permanent or player, it deals double that damage instead.\nWhenever chaos ensues, Stronghold Furnace deals 1 damage to any target."
+  },
+  {
+   "name": "Stroopwafel Cafe",
+   "id": "c84ebff2-2040-4e6b-a4e1-a604d773ab0b",
+   "set": "ounk",
+   "type_line": "Plane — Amsterdam",
+   "oracle_text": "Players may look at the top card of their library at any time and may play cards from the top of their library.\nThe top card of each player's library is a Food artifact. (It's an artifact with \"{2}, {T}, Sacrifice this artifact: You gain 3 life.\" Activate this ability from the top of the library.)\nChaos: You may sacrifice a Food. If you do, draw a card, gain three life and each opponent loses 3 life."
+  },
+  {
+   "name": "TARDIS Bay",
+   "id": "0e2d8456-6e3c-42ee-8bd4-215db5fbda98",
+   "set": "who",
+   "type_line": "Plane — Gallifrey",
+   "oracle_text": "The first spell you cast during each of your turns with mana value 2 or greater has cascade. (When you cast that spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)\nWhen chaos ensues, gain control of target artifact. Then planeswalk."
+  },
+  {
+   "name": "Takenuma",
+   "id": "0dadba2e-1d9a-4f04-b9d5-a3edff017662",
+   "set": "opca",
+   "type_line": "Plane — Kamigawa",
+   "oracle_text": "Whenever a creature leaves the battlefield, its controller draws a card.\nWhenever chaos ensues, return target creature you control to its owner's hand."
+  },
+  {
+   "name": "Talon Gates",
+   "id": "09feed09-96de-4208-b6b9-cac0ec150e70",
+   "set": "opca",
+   "type_line": "Plane — Dominaria",
+   "oracle_text": "Any time you could cast a sorcery, you may exile a nonland card from your hand with X time counters on it, where X is its mana value. If the exiled card doesn't have suspend, it gains suspend. (At the beginning of its owner's upkeep, they remove a time counter. When the last is removed, the player may cast it without paying its mana cost. If it's a creature, it has haste.)\nWhenever chaos ensues, remove two time counters from each suspended card you own."
+  },
+  {
+   "name": "Tarnation",
+   "id": "6955d29c-0891-44ab-9c6f-2e2abc5729ff",
+   "set": "ounk",
+   "type_line": "Plane — Thunder Junction",
+   "oracle_text": "Whenever a player commits a crime, they may draw a card. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nWhenever chaos ensues, Tarnation deals 1 damage to any target."
+  },
+  {
+   "name": "Tazeem",
+   "id": "18c94ada-d864-4e94-9d95-e796ab0d0cff",
+   "set": "opca",
+   "type_line": "Plane — Zendikar",
+   "oracle_text": "Creatures can't block.\nWhenever chaos ensues, draw a card for each land you control."
+  },
+  {
+   "name": "Team-Up!",
+   "id": "e9e3a5b4-0ffb-42b1-9ba0-2e959577afd7",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "Whenever you encounter this Phenomenon, for the rest of the game, each player wins the game if the players to their left and right are eliminated. (Multiple players can win the game this way.)"
+  },
+  {
+   "name": "Tember City",
+   "id": "ec65904f-c0dd-45ab-a85a-af4a6a631e11",
+   "set": "opca",
+   "type_line": "Plane — Kinshala",
+   "oracle_text": "Whenever a player taps a land for mana, Tember City deals 1 damage to that player.\nWhenever chaos ensues, each other player sacrifices a nonland permanent of their choice."
+  },
+  {
+   "name": "Temple of Atropos",
+   "id": "75481e04-ab27-4fdd-b789-4a53ffc92430",
+   "set": "who",
+   "type_line": "Plane — Time",
+   "oracle_text": "At the beginning of each of your postcombat main phases, there is an additional beginning phase after this phase. (The beginning phase includes the untap, upkeep, and draw steps.)\nWhen chaos ensues, reverse the game's turn order. Then planeswalk. (For example, if play had proceeded clockwise around the table, it now goes counterclockwise.)"
+  },
+  {
+   "name": "Ten Wizards Mountain",
+   "id": "d2603e7a-1b1b-4f71-81d9-7e84c766312d",
+   "set": "moc",
+   "type_line": "Plane — Shenmeng",
+   "oracle_text": "Whenever you roll the planar die, put a +1/+1 counter on up to one target creature.\nWhenever chaos ensues, creatures you control gain flying until end of turn."
+  },
+  {
+   "name": "Terminus, End of the Line",
+   "id": "f3f8fa1e-77f0-4660-a37e-99b461503aeb",
+   "set": "ounk",
+   "type_line": "Plane — Atlanta",
+   "oracle_text": "When you planeswalk here, each player puts all creatures they control on the bottom of their deck in a random order.\nEach card in your hand has miracle. Its miracle cost is equal to its mana cost minus {4}. (You may cast a card for its miracle cost when you draw it if it's the first card you drew this turn.)"
+  },
+  {
+   "name": "That's Enough Slices",
+   "id": "7c1531a7-e68b-4512-a382-aa50bcad6017",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, each player creates a Pizza token. If that player has the least life or is tied for the least life, they create two Pizza tokens instead. (A Pizza token is a Food artifact with \"{2}, {T}, Sacrifice this token: You gain 6 life.\")\n(Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "The Aether Flues",
+   "id": "a22dfe5f-82cc-4d99-b454-82157ffd6a59",
+   "set": "moc",
+   "type_line": "Plane — Iquatana",
+   "oracle_text": "When you planeswalk to The Aether Flues and at the beginning of your upkeep, you may sacrifice a creature. If you do, reveal cards from the top of your library until you reveal a creature card, put that card onto the battlefield, then shuffle all other cards revealed this way into your library.\nWhenever chaos ensues, you may put a creature card from your hand onto the battlefield."
+  },
+  {
+   "name": "The Art of Magic",
+   "id": "5846ed57-88a5-4922-8dbf-aefea113ed03",
+   "set": "ounk",
+   "type_line": "Plane — MagicCon",
+   "oracle_text": "Whenever you planeswalk here and at the beginning of your upkeep, exile the top card of your library. You may play that card this turn.\nWhenever Chaos ensues, exile the top six cards of your library. An opponent or player outside the game chooses a nonland card with their favorite art. Then you may cast that spell without paying its mana cost."
+  },
+  {
+   "name": "The Bean",
+   "id": "61aa1c16-3491-4549-983d-448aecaebb8a",
+   "set": "ounk",
+   "type_line": "Plane — Chicago",
+   "oracle_text": "When you planeswalk here, each player chooses a creature they control and creates a token that's a copy of it, except it's a Reflection in addition to its other types.\nAll Reflections have shadow. (They can block or be blocked only by creatures with shadow.)\nWhenever chaos ensues, create a token that's a copy of a creature you control, except it's a Reflection in addition to its other types."
+  },
+  {
+   "name": "The Big Aquarium",
+   "id": "da40d103-0e33-456d-8f02-3d1bf2700b34",
+   "set": "ounk",
+   "type_line": "Plane — Atlanta",
+   "oracle_text": "Marine animals can't block or be blocked by non-marine animals. (Marine animals live in the ocean or other salt- water environments.)\nWhenever you attack, for each player you're attacking, create a 1/1 blue Fish creature token that's tapped and attacking that player. If chaos ensued this turn, instead create a 5/5 blue Whale Shark creature token that's tapped and attacking that player."
+  },
+  {
+   "name": "The Caldaia",
+   "id": "de4c566d-85ef-49af-a5cb-bcfa4aaba245",
+   "set": "moc",
+   "type_line": "Plane — Capenna",
+   "oracle_text": "Creature spells you cast from your hand have blitz {3}. (If you cast a spell for its blitz cost, it gains haste and \"When this creature dies, draw a card.\" Sacrifice it at the beginning of the next end step.)\nWhenever chaos ensues, return target creature card from your graveyard to your hand."
+  },
+  {
+   "name": "The Cave of Skulls",
+   "id": "74560139-0870-4184-887b-72d67c57b6ed",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "Each creature card in your graveyard has scavenge. The scavenge cost is equal to its mana cost. (Exile a creature card from your graveyard and pay its mana cost: Put a number of +1/+1 counters equal to that card's power on target creature. Scavenge only as a sorcery.)\nWhenever chaos ensues, create two 1/1 white Warrior creature tokens."
+  },
+  {
+   "name": "The Cheetah Planet",
+   "id": "4b6bd680-18c6-46d9-b747-825fb0fee6dd",
+   "set": "who",
+   "type_line": "Plane — Outside Mutter's Spiral",
+   "oracle_text": "When you planeswalk to The Cheetah Planet and at the beginning of your upkeep, put two +1/+1 counters on target non-Cat creature you control. It becomes a Cat in addition to its other types.\nWhenever chaos ensues, all Cats gain provoke until end of turn. (Whenever a Cat attacks, its controller may have target creature defending player controls untap and block it if able.)"
+  },
+  {
+   "name": "The Command Zone",
+   "id": "2af8a0e5-ddfd-4258-96b9-0c84d7cf539a",
+   "set": "ounk",
+   "type_line": "Plane — MagicCon",
+   "oracle_text": "When you planeswalk here, each player who controls their commander draws a card. Other players may put their commander from the command zone onto the battlefield.\nIf an ability of your commander would trigger during your turn, that ability triggers an additional time.\nWhenever chaos ensues, the number of times each commander has been cast from the command zone becomes 0. (This resets commander tax.)"
+  },
+  {
+   "name": "The Dark Barony",
+   "id": "0b8a0cad-92df-45a1-a3cc-561be2f06778",
+   "set": "opca",
+   "type_line": "Plane — Ulgrotha",
+   "oracle_text": "Whenever a nonblack card is put into a player's graveyard from anywhere, that player loses 1 life.\nWhenever chaos ensues, each opponent discards a card."
+  },
+  {
+   "name": "The Dining Car",
+   "id": "bf6193ea-4906-4097-8e30-431220f9e35c",
+   "set": "who",
+   "type_line": "Plane — Spacecraft",
+   "oracle_text": "When you planeswalk to The Dining Car, each player creates a Food token.\nSixty-Six Seconds — At the beginning of your upkeep, sacrifice a creature with the least toughness among creatures you control. Then investigate.\nWhenever chaos ensues, activated abilities of artifact tokens you control cost {2} less to activate this turn."
+  },
+  {
+   "name": "The Doctor's Childhood Barn",
+   "id": "f4c583ab-ad15-436b-9151-8b4d212cbeda",
+   "set": "who",
+   "type_line": "Plane — Gallifrey",
+   "oracle_text": "Creatures enter tapped.\nWhenever chaos ensues, for each opponent, choose up to one target nonland permanent that opponent controls. Untap those permanents. They phase out. They can't phase in for as long as The Doctor's Childhood Barn remains face up. When a player planeswalks, those permanents phase in."
+  },
+  {
+   "name": "The Doctor's Tomb",
+   "id": "2456bb33-6380-4b4d-bf23-7b071fc22be2",
+   "set": "who",
+   "type_line": "Plane — Trenzalore",
+   "oracle_text": "If a creature would die, instead exile it and that creature's controller loses 2 life.\nWhenever chaos ensues, redistribute any number of players' life totals. (Each of those players gets one life total back.)"
+  },
+  {
+   "name": "The Drum, Mining Facility",
+   "id": "9fdb7dca-017a-49a7-b8de-4a8ccf7ac679",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "Whenever you roll the planar die, creatures you control get +1/+1 and gain haste until end of turn.\nWhenever chaos ensues, end the turn. (Exile all spells and abilities from the stack. The player whose turn it is discards down to their maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)"
+  },
+  {
+   "name": "The Eon Fog",
+   "id": "501268b6-878b-4725-be1f-a64c90f79b87",
+   "set": "opca",
+   "type_line": "Plane — Equilor",
+   "oracle_text": "Players skip their untap steps.\nWhenever chaos ensues, untap all permanents you control."
+  },
+  {
+   "name": "The Fertile Lands of Saulvinia",
+   "id": "fe2e52fb-4633-46c1-a48a-cde89d709e07",
+   "set": "moc",
+   "type_line": "Plane — Antausia",
+   "oracle_text": "Whenever a player taps a land for mana, that player adds one mana of any type that land produced.\nWhenever chaos ensues, reveal cards from the top of your planar deck until you reveal a plane card. Chaos ensues on that plane. Then put all cards revealed this way on the bottom of your planar deck in any order."
+  },
+  {
+   "name": "The Food Court",
+   "id": "598d7f8d-fd60-40ff-8d56-2e38ca446b82",
+   "set": "ounk",
+   "type_line": "Plane — Eldraine",
+   "oracle_text": "Artifacts are Foods in addition to their other types (They have \"{2}, {T}, Sacrifice this artifact: You gain 3 life.\")\nSacrifice three Foods: Add {W}{U}{B}{R}{G}. Activate only once each turn and only during your turn.\nChaos: You become the Monarch. If you are already the Monarch, draw a card."
+  },
+  {
+   "name": "The Fourth Sphere",
+   "id": "decef464-d1d3-4459-a1c4-fbad684d5d02",
+   "set": "opca",
+   "type_line": "Plane — Phyrexia",
+   "oracle_text": "At the beginning of your upkeep, sacrifice a nonblack creature.\nWhenever chaos ensues, create a 2/2 black Zombie creature token."
+  },
+  {
+   "name": "The Golden City of Orazca",
+   "id": "03a2c40d-6adb-4ad7-ba8e-3954d33f0e09",
+   "set": "moc",
+   "type_line": "Plane — Ixalan",
+   "oracle_text": "Ascend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nWhenever one or more creatures you control deal combat damage to a player, create a Treasure token. Then draw a card if you have the city's blessing.\nWhenever chaos ensues, you may put a permanent card from your hand onto the battlefield tapped."
+  },
+  {
+   "name": "The Great Aerie",
+   "id": "4afe8c95-efeb-4f7d-834d-fa5b095c9a06",
+   "set": "moc",
+   "type_line": "Plane — Tarkir",
+   "oracle_text": "When you planeswalk to The Great Aerie and at the beginning of your upkeep, bolster 3. (Choose a creature with the least toughness among creatures you control and put three +1/+1 counters on it.)\nWhenever chaos ensues, choose up to one target creature you control and up to one target creature an opponent controls. Each of those creatures deals damage equal to its toughness to the other."
+  },
+  {
+   "name": "The Great Forest",
+   "id": "04075c37-1c1c-439c-9c54-770185fc0af1",
+   "set": "moc",
+   "type_line": "Plane — Lorwyn",
+   "oracle_text": "Each creature assigns combat damage equal to its toughness rather than its power.\nWhenever chaos ensues, creatures you control get +0/+2 and gain trample until end of turn."
+  },
+  {
+   "name": "The Hippodrome",
+   "id": "4ba7ce8f-e11d-4e06-8cb6-668de2a43a4e",
+   "set": "opca",
+   "type_line": "Plane — Segovia",
+   "oracle_text": "All creatures get -5/-0.\nWhenever chaos ensues, you may destroy target creature if its power is 0 or less."
+  },
+  {
+   "name": "The Lux Foundation Library",
+   "id": "c3cd9db0-b417-42e8-b3be-00fdc9330014",
+   "set": "who",
+   "type_line": "Plane — The Library",
+   "oracle_text": "Players have no maximum hand size.\nWhenever a creature you control deals combat damage to a player, you may draw a card.\nWhenever chaos ensues, put a shadow counter on target creature. (A creature with shadow can block or be blocked by only creatures with shadow.)"
+  },
+  {
+   "name": "The Maelstrom",
+   "id": "6223caca-e993-4834-a673-3eee65b8afe1",
+   "set": "opca",
+   "type_line": "Plane — Alara",
+   "oracle_text": "When you planeswalk to The Maelstrom and at the beginning of your upkeep, you may reveal the top card of your library. If a permanent card is revealed this way, you may put it onto the battlefield. If you revealed a card but didn't put it onto the battlefield, put it on the bottom of your library.\nWhenever chaos ensues, return target permanent card from your graveyard to the battlefield."
+  },
+  {
+   "name": "The Matrix of Time",
+   "id": "c343b9dd-edce-46ee-bdd6-f240cf061d59",
+   "set": "who",
+   "type_line": "Plane — Gallifrey",
+   "oracle_text": "When you planeswalk to The Matrix of Time, each player exiles the top card of their library.\nDuring your turn, you may play lands and cast spells from among cards exiled with The Matrix of Time.\nWhenever you play a land or cast a spell from among cards exiled with The Matrix of Time, that card's owner loses 3 life and exiles the top card of their library.\nWhenever chaos ensues, create two Treasure tokens."
+  },
+  {
+   "name": "The Merch Booth",
+   "id": "e6aafdd0-7dd4-413e-8902-a20d3bd513d6",
+   "set": "ounk",
+   "type_line": "Plane — MagicCon",
+   "oracle_text": "When you planeswalk here, at the beginning of your upkeep, and whenever you roll the planar die, you get ❖. Spend ❖ only during your turn.\n❖ — Create a Food token.\n❖ ❖ — Create a 1/1 colorless Toy artifact creature token named Fblthp.\n❖ ❖ ❖ ❖ — Draw two cards."
+  },
+  {
+   "name": "The Moonbase",
+   "id": "b715df92-e504-4844-9d74-6f4965fd32ee",
+   "set": "who",
+   "type_line": "Plane — Moon",
+   "oracle_text": "Low Gravity — All creatures have \"{2}: This creature gains flying until end of turn. Activate only as a sorcery.\"\nWhenever chaos ensues, for each opponent, choose up to one target creature card in that player's graveyard. Put those cards onto the battlefield face down under your control. They're 2/2 Cyberman artifact creatures."
+  },
+  {
+   "name": "The Pit",
+   "id": "fd571dc7-b0b0-49a2-938a-d4336efe5e76",
+   "set": "moc",
+   "type_line": "Plane — The Abyss",
+   "oracle_text": "When you planeswalk to The Pit, each player creates their choice of a 3/3 white Angel creature token with flying or a 6/6 black Demon creature token with flying, trample, and \"At the beginning of your upkeep, sacrifice another creature. If you can't, this token deals 6 damage to you.\"\nWhenever chaos ensues, each player sacrifices a nonartifact creature of their choice."
+  },
+  {
+   "name": "The Pro Tour",
+   "id": "8f3d801a-d021-40bf-8c88-adb0cc431756",
+   "set": "ounk",
+   "type_line": "Plane — MagicCon",
+   "oracle_text": "Draft—When you planeswalk here, each player opens a booster pack, drafts a card, and exiles it face down. Each player may play the card they drafted for as long as it remains exiled. Players may spend any type of mana to cast spells this way.\nStandard—Whenever chaos ensues, each player draws cards equal to the number of differently named Standard-legal cards they control. (Basic lands count. Tokens don't.)"
+  },
+  {
+   "name": "The Pyramid of Mars",
+   "id": "8aec22c6-4986-45aa-9b6b-8517bbbaed4e",
+   "set": "who",
+   "type_line": "Plane — Mars",
+   "oracle_text": "When you planeswalk to The Pyramid of Mars and at the beginning of your upkeep, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nWhenever chaos ensues, return target creature card from your graveyard to the battlefield."
+  },
+  {
+   "name": "The Sphere",
+   "id": "1221e9bc-775b-444b-b48e-82f6b0c64286",
+   "set": "ounk",
+   "type_line": "Plane — Las Vegas",
+   "oracle_text": "Whenever a creature you control becomes blocked, round both its power and toughness up to the nearest 5. (A creature with 5 power would round up to 5.)\nWhenever Chaos ensues, Amass Fans 5. (Put five +1/+1 counters on an Army you control. It's also a Fan. If you don't control an army, create a 0/0 red Fan Army creature token first.)"
+  },
+  {
+   "name": "The Western Cloud",
+   "id": "4a0e558d-cfd7-4ecf-b951-50016e8cc569",
+   "set": "moc",
+   "type_line": "Plane — Gobakhan",
+   "oracle_text": "Prevent all damage that would be dealt to creatures and planeswalkers you control.\nWhenever chaos ensues, create three tapped Treasure tokens. They each deal 1 damage to each creature and each planeswalker."
+  },
+  {
+   "name": "The Wilds",
+   "id": "1fccd76c-cce9-4ae3-84c1-000e54ca4734",
+   "set": "moc",
+   "type_line": "Plane — Eldraine",
+   "oracle_text": "When you planeswalk to The Wilds and at the beginning of your upkeep, create a Food token.\nWhenever chaos ensues, target player sacrifices a creature of their choice. If they do, you create a Food token. You create two Food tokens instead if the sacrificed creature's toughness was 4 or greater."
+  },
+  {
+   "name": "The Windy City",
+   "id": "6a88e7e7-a6f9-4ef2-b817-710546d3e8be",
+   "set": "ounk",
+   "type_line": "Plane — Chicago",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, put a flying counter on target nontoken creature you control without flying.\nWhenever chaos ensues, exile target creature with flying. For as long as it remains exiled, its owner may cast it by paying {2} rather than paying its mana cost.\nWhen you planeswalk away from The Windy City, remove all flying counters from all creatures."
+  },
+  {
+   "name": "The Zephyr Maze",
+   "id": "4c9dc306-92e9-46e1-a67c-d4f2a65ce339",
+   "set": "opca",
+   "type_line": "Plane — Kyneth",
+   "oracle_text": "Creatures with flying get +2/+0.\nCreatures without flying get -2/-0.\nWhenever chaos ensues, target creature gains flying until end of turn."
+  },
+  {
+   "name": "Through the Wormhole",
+   "id": "f4633085-55fe-4f45-8b3a-2f997b04ffd7",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, the player who is farthest from their home draws three cards. Each other player creates a Lander token. (It's an artifact with \"{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\"\n(Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Time Distortion",
+   "id": "ba38fb01-ea16-4a2d-964a-41f7b4d74024",
+   "set": "opca",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Time Distortion, reverse the game's turn order. (For example, if play had proceeded clockwise around the table, it now goes counterclockwise. Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Towashi",
+   "id": "6d37cf73-e128-4367-b030-313d987fda7a",
+   "set": "moc",
+   "type_line": "Plane — Kamigawa",
+   "oracle_text": "Modified creatures you control have trample and \"Whenever this creature deals combat damage to a player or planeswalker, draw a card.\" (Equipment, Auras you control, and counters are modifications.)\nWhenever chaos ensues, distribute three +1/+1 counters among one, two, or three target creatures you control."
+  },
+  {
+   "name": "Trail of the Mage-Rings",
+   "id": "f5f307bf-80ac-46cb-9003-3e70a0703e71",
+   "set": "opca",
+   "type_line": "Plane — Vryn",
+   "oracle_text": "Instant and sorcery spells have rebound. (The spell's controller exiles the spell as it resolves if they cast it from their hand. At the beginning of that player's next upkeep, they may cast that card from exile without paying its mana cost.)\nWhenever chaos ensues, you may search your library for an instant or sorcery card, reveal it, put it into your hand, then shuffle."
+  },
+  {
+   "name": "Truga Jungle",
+   "id": "bd6aa726-9979-42a5-a9ad-5c3f40b599ae",
+   "set": "moc",
+   "type_line": "Plane — Ergamon",
+   "oracle_text": "All lands have \"{T}: Add one mana of any color.\"\nWhenever chaos ensues, reveal the top three cards of your library. Put all land cards revealed this way into your hand and the rest on the bottom of your library in any order."
+  },
+  {
+   "name": "Turri Island",
+   "id": "70d12cff-ba93-4673-832c-f9261c1501cd",
+   "set": "moc",
+   "type_line": "Plane — Ir",
+   "oracle_text": "Creature spells cost {2} less to cast.\nWhenever chaos ensues, reveal the top three cards of your library. Put all creature cards revealed this way into your hand and the rest into your graveyard."
+  },
+  {
+   "name": "Two Streams Facility",
+   "id": "40732207-291c-4cea-be87-dd4dbb8b6259",
+   "set": "who",
+   "type_line": "Plane — Apalapucia",
+   "oracle_text": "Whenever you planeswalk to Two Streams Facility and at the beginning of the first upkeep of the game, each player chooses green anchor or red waterfall.\nEach player who last chose green anchor may play an additional land during each of their turns.\nCreatures controlled by players who last chose red waterfall get +2/+0 and have haste.\nWhenever chaos ensues, each player who last chose green anchor chooses red waterfall, and vice versa."
+  },
+  {
+   "name": "UNIT Headquarters",
+   "id": "9f7ec46f-1499-4c75-8568-d9266a3d1e69",
+   "set": "who",
+   "type_line": "Plane — Earth",
+   "oracle_text": "When you planeswalk to UNIT Headquarters and at the beginning of your upkeep, create a tapped 1/1 white Soldier creature token.\nWhenever chaos ensues, put a +1/+1 counter on each creature you control."
+  },
+  {
+   "name": "Ultimate Team-Up",
+   "id": "f7fd18ec-adc4-4ba9-b5f0-98b5d33f7bed",
+   "set": "ounk",
+   "type_line": "Plane — Earth",
+   "oracle_text": "Noncreature spells you cast have teamwork 4. (As an additional cost to cast a noncreature spell, you may tap any number of creatures you control with total power 4 or more.)\nWhenever you cast a spell that one or more creatures you control helped to cast, you may copy that spell and choose new targets for the copy. Do this only once each turn. (Tapping a creature to pay a cost or for mana counts as helping. So does sacrificing it, if you're a monster.)"
+  },
+  {
+   "name": "Undercity Reaches",
+   "id": "87a6b20d-93f8-4af4-936c-11606e9efd87",
+   "set": "moc",
+   "type_line": "Plane — Ravnica",
+   "oracle_text": "Whenever a creature deals combat damage to a player, its controller may draw a card.\nWhenever chaos ensues, you have no maximum hand size for the rest of the game."
+  },
+  {
+   "name": "Unknown Event",
+   "id": "6ef1a378-0aa6-474c-ad92-26f62efd04fe",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this, Each player opens a Magic the Gathering booster pack. They may select up to two cards from that pack and exile them face down. For the rest of the game, players may look at and play cards exiled this way without paying their mana costs. (Then Planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Unleash the Flux",
+   "id": "8e3c04ad-a8b5-453a-aff4-dce743b1c693",
+   "set": "who",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter Unleash the Flux, each player sacrifices a nonland permanent of their choice, then you flip a coin. If you lose the flip, repeat this process. (Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Unyaro",
+   "id": "6ef8454d-1aac-4907-91cf-535ea679042c",
+   "set": "moc",
+   "type_line": "Plane — Zhalfir",
+   "oracle_text": "At the beginning of your end step, if you planeswalked to Unyaro this turn, untap all creatures. They phase out until a player planeswalks. (Treat them and anything attached to them as though they didn't exist.)\nWhenever chaos ensues, create two 2/2 white and blue Knight creature tokens with vigilance."
+  },
+  {
+   "name": "Ureni's Lair",
+   "id": "86a60cd8-52a5-4338-9ccc-b28ca4a45fd6",
+   "set": "ounk",
+   "type_line": "Plane — Tarkir",
+   "oracle_text": "Whenever one or more creatures you control enter during your turn, put a flying counter on one of them. It becomes a Spirit Dragon with base power and toughness 5/5 in addition to its other types. This ability triggers only once each turn.\nWhenever chaos ensues, Dragons you control gain menace and haste until end of turn."
+  },
+  {
+   "name": "Valor's Reach",
+   "id": "450ed99e-7fb6-45d3-b043-27ff58fe8dbb",
+   "set": "moc",
+   "type_line": "Plane — Kylem",
+   "oracle_text": "Whenever your team attacks with exactly two creatures, those creatures gain double strike until end of turn.\nWhenever chaos ensues, untap up to two target creatures your team controls. If it's a main phase, there is an additional combat phase after this phase, followed by an additional main phase."
+  },
+  {
+   "name": "Velis Vel",
+   "id": "621a8224-7ea2-4ca4-be74-e460d05ad12b",
+   "set": "opca",
+   "type_line": "Plane — Lorwyn",
+   "oracle_text": "Each creature gets +1/+1 for each other creature on the battlefield that shares at least one creature type with it. (For example, if two Elemental Shamans and an Elemental Spirit are on the battlefield, each gets +2/+2.)\nWhenever chaos ensues, target creature gains all creature types until end of turn."
+  },
+  {
+   "name": "Waffle Hovel",
+   "id": "4b6d3f5e-63d3-44fe-a8e4-64a582c28fe8",
+   "set": "ounk",
+   "type_line": "Plane — Atlanta",
+   "oracle_text": "Whenever you attack and whenever a creature you control fights, create a Food token.\n{5}: Target creature you control fights target creature an opponent controls.\nWhen you planeswalk away from here, each player who controls the most Food tokens draws two cards."
+  },
+  {
+   "name": "We Hope You Like Squirrels",
+   "id": "7514322e-a277-43db-80b4-7ee189040d32",
+   "set": "pssc",
+   "type_line": "Plane — Secret Lair",
+   "oracle_text": "At the beginning of each player's upkeep and whenever a player casts a spell, that player creates a 1/1 green Squirrel creature token.\nWhenever chaos ensues, put a +1/+1 counter on each Squirrel you control."
+  },
+  {
+   "name": "Welcome to Valley",
+   "id": "3c94c2c8-46fc-49da-a37b-460e7464aa08",
+   "set": "ounk",
+   "type_line": "Plane — Bloomburrow",
+   "oracle_text": "Whenever you cast an animal spell, draw a card. (Animals are any non-human creature types that are animals in real life.)\nWhenever Chaos ensues, create a token that's a copy of target creature you control, except it's a 1/1."
+  },
+  {
+   "name": "Windmill Farm",
+   "id": "e88001d1-339d-4143-8ff5-ff09ef4adfb5",
+   "set": "ounk",
+   "type_line": "Plane — Amsterdam",
+   "oracle_text": "When you planeswalk here and at the beginning of your upkeep, create a Tulip Petal artifact token that has \"{T}, Sacrifice this artifact: Add one mana of any color.\"\nChaos: Spin this plane until the arrow lands on a permanent. If the plane rotated at least 360 degrees during the spin, create a token that's a copy of that permanent."
+  },
+  {
+   "name": "Windriddle Palaces",
+   "id": "27f3c16a-34f9-497d-835c-5942e395ded8",
+   "set": "opca",
+   "type_line": "Plane — Belenon",
+   "oracle_text": "Players play with the top card of their libraries revealed.\nYou may play lands and cast spells from the top of any player's library.\nWhenever chaos ensues, each player mills a card."
+  },
+  {
+   "name": "Year-End Review",
+   "id": "c0cf1c34-0e8f-4a1f-90aa-f827b48b81d3",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "Each player may choose a nontoken creature they own on the battlefield, reveal a creature card from their hand, or choose a creature card in their graveyard. Those cards become promoted to commander. Each player may put their new commander into the com- mand zone. Then planeswalk away from this phenom- enon. (All original commanders are still commanders.)"
+  },
+  {
+   "name": "You Encounter a Beholder!",
+   "id": "f658327a-9c8a-4d0c-9594-f9fca9e31675",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, starting with you, each player rolls a d20. Players who control their commander roll with advantage. (They roll 2d20 and ignore the lower roll.)\n1-9 | Create a Treasure token.\n10-19 | Draw a card.\n20 | Create a Treasure token, draw a card, then you may cast a spell from your hand without paying its mana cost.\n(Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "Your Turn at the Merch Booth",
+   "id": "d83f81b9-d14b-47a9-849e-03b61c803099",
+   "set": "ounk",
+   "type_line": "Phenomenon",
+   "oracle_text": "When you encounter this phenomenon, each player gets @@@. Starting with you, each player may spend their @.\n@@ — Draw a card.\n@ — Create a 1/1 Fblthp Toy artifact creature token.\n(Then planeswalk away from this phenomenon.)"
+  },
+  {
+   "name": "sAnS mERcY",
+   "id": "690ee95a-39b9-4e8e-af43-b7a133249a45",
+   "set": "pssc",
+   "type_line": "pLAnE — sECreT LaIR",
+   "oracle_text": "wHeN YoU pLAnESWalK tO tHIs pLAnE, eACh pLAyER cHoOSeS a nOnBlACk cREaTuRE tHEy cONtrOl. dEsTRoy tHOsE cREatUReS.\nwHeNEveR cHoAS EnSUEs, pERfoRm tHe foLLowiNG pROceSs X tiMEs, wHErE X iS tHe nUmBEr oF tImeS yOU'vE roLLeD tHe PlaNAr diE tHIs tuRN. eAcH oPPonENt LOseS 3 LiFE uNLeSs tHAt pLAyEr sAcRiFicEs A nOnLaND pErManENt OR diSCaRds a cArD."
+  }
+ ]
+}

@@ -850,6 +850,8 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
   },
   // Rerolls its own stored results: no target.
   "reroll-stored-results": none,
+  planeswalk: none,
+  "chaos-ensues": none,
   // Only on something its controller owns (rule 123.3b), and the
   // sticker's reward is theirs.
   "put-sticker": (n, v) => {

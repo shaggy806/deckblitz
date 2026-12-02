@@ -629,6 +629,7 @@ import _poolParapetThrasher from "../pool/parapet-thrasher.js";
 import _poolPariahsShield from "../pool/pariahs-shield.js";
 import _poolPartyDude from "../pool/party-dude.js";
 import _poolPathOfAngersFlame from "../pool/path-of-angers-flame.js";
+import _poolPathOfTheGhosthunter from "../pool/path-of-the-ghosthunter.js";
 import _poolPathwayArrows from "../pool/pathway-arrows.js";
 import _poolPatientNaturalist from "../pool/patient-naturalist.js";
 import _poolPatriotShieldWielder from "../pool/patriot-shield-wielder.js";
@@ -1672,6 +1673,7 @@ const shard: CardShard = {
     _poolPariahsShield,
     _poolPartyDude,
     _poolPathOfAngersFlame,
+    _poolPathOfTheGhosthunter,
     _poolPathwayArrows,
     _poolPatientNaturalist,
     _poolPatriotShieldWielder,

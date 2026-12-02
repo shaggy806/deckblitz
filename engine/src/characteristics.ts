@@ -886,6 +886,8 @@ function evalStaticCondition(
         : condition.who === "nobody"
           ? state.monarch === null
           : state.monarch !== null && state.monarch !== you;
+    case "planar-controller":
+      return state.planechase !== undefined && state.planechase.controller === you;
     case "starting-deck-size":
       return (state.players[you]?.startingDeckSize ?? 0) >= condition.atLeast;
     case "spells-cast-last-turn": {
@@ -2322,6 +2324,8 @@ const HEXPROOF_TYPE_WORDS: Readonly<Record<CardType, string>> = {
   planeswalker: "planeswalkers",
   battle: "battles",
   kindred: "kindred",
+  plane: "planes",
+  phenomenon: "phenomena",
 };
 /** The qualities a filter names that have a word of their own. */
 const HEXPROOF_FILTER_WORDS: readonly (readonly [string, CardFilter])[] = [
@@ -3094,8 +3098,17 @@ export function emblemStatics(
   state: GameState,
   owner?: PlayerId,
 ): readonly { readonly source: GameObject; readonly ability: StaticAbility }[] {
-  if (state.emblems.length === 0) return NO_EMBLEM_STATICS;
+  const planes = state.planechase?.faceUp;
+  if (state.emblems.length === 0 && (planes === undefined || planes.length === 0)) return NO_EMBLEM_STATICS;
   let out: { source: GameObject; ability: StaticAbility }[] | null = null;
+  // A face-up plane's or phenomenon's static abilities affect the game from
+  // the command zone (rules 311.4, 901.7), every player and object in it
+  // (901.13); "you" is the planar controller, who controls it (901.6).
+  for (const plane of planes ?? []) {
+    const source = state.objects[plane.object];
+    if (source === undefined || (owner !== undefined && source.controller !== owner)) continue;
+    for (const ability of plane.statics) (out ??= []).push({ source, ability });
+  }
   for (const emblem of state.emblems) {
     if (emblem.object === undefined || (owner !== undefined && emblem.owner !== owner)) continue;
     if (state.players[emblem.owner]?.hasLost === true && emblem.expires === undefined) continue;
@@ -3104,6 +3117,22 @@ export function emblemStatics(
     for (const ability of staticsOfEmblem(emblem)) (out ??= []).push({ source, ability });
   }
   return out ?? NO_EMBLEM_STATICS;
+}
+
+/** Whether anything in the command zone outside the zone lists has static
+ * abilities to read: an emblem, or a face-up plane or phenomenon. The
+ * shortcut every reader of {@link emblemStatics} may take before asking. */
+export function hasCommandStatics(state: GameState): boolean {
+  return state.emblems.length > 0 || (state.planechase?.faceUp.length ?? 0) > 0;
+}
+
+/** The static abilities of the command-zone object `id` that is no card in a
+ * zone list — an emblem's (kind `"emblem"`), or a face-up plane's or
+ * phenomenon's (rule 901.7). None for anything else. */
+export function commandObjectStatics(state: GameState, id: ObjectId): readonly StaticAbility[] {
+  const emblem = state.emblems.find((e) => e.object === id);
+  if (emblem !== undefined) return staticsOfEmblem(emblem);
+  return state.planechase?.faceUp.find((p) => p.object === id)?.statics ?? [];
 }
 
 /** One emblem's static abilities, in the order its text gives them. */

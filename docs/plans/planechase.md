@@ -1,6 +1,7 @@
 # Planechase (rule 901)
 
-Status: planned — 2026-12-02. Nothing built. The user picked a **single communal planar deck**
+Status: in progress — step 1 (the engine core) done 2026-12-02; steps 2-4 open (`BACKLOG.md`
+"Planechase, steps 2-4"). The user picked a **single communal planar deck**
 (901.15a) that day, over each player bringing their own: it needs no deck-building UI and works in a
 blitz game against bots on day one.
 
@@ -67,8 +68,9 @@ not a format of its own.
   (`cards/define.ts` gets `Plane` and `Phenomenon` card types) but in their own folder
   (`engine/src/cards/planes/`), never in a deck pool: no deck may play one (`deck-validation.ts`
   refuses them), the card library lists them apart.
-- **State**: `GameState.planechase?: { deck: string[] (names, top first — hidden); faceUp:
-  ObjectId[]; controller: PlayerId; rollsTaken: number (this turn's special actions) }`. The face-up
+- **State**: `GameState.planechase` (`PlanechaseState`: the deck as names, top first; the face-up
+  cards, each with its statics copied as it was turned up; the planar controller; the turn's
+  special-action rolls; the planar die's ability object). The face-up
   card is a command-zone object made with `makeCardObject(name, controller, { zone: "command" })`,
   the same way the initiative's and monarch's ability objects are, and like the initiative's its
   `controller` is moved when the planar controller changes (`ensureInitiativeAbility` is the
@@ -110,9 +112,19 @@ if that stays cheap. The bot gate gets a Planechase scenario or two.
 
 ## Order of work
 
-1. Engine core with a handful of simple planes (enough for tests, not a legal deck): state, the
-   special action, planeswalk, chaos, phenomena, durations, leaving the game, the ten pool cards'
-   effects made real. Manual checks and scenario-builder boards.
+1. **Done 2026-12-02.** Engine core with a handful of simple planes (Krosa, Tazeem, Gavony, The
+   Fourth Sphere, Lethe Lake, Panopticon, Sanctum of Serra, Ten Wizards Mountain; the phenomena
+   Planewide Disaster and Mutual Epiphany): state, the special action, planeswalk, chaos,
+   phenomena, leaving the game, a restart (727.2), the pool cards' planeswalk and chaos made real
+   (the four Paths, Missy, TARDIS, Start the TARDIS, Fractured Powerstone) and Path of the
+   Ghosthunter authored; `test/planes.test.ts`; the fuzzer's `MTG_PLANECHASE=1`. Left from it:
+   Susan Foreman's and Ichor Elixir's replacements (each a new player choice — they do nothing in
+   a Planechase game until built, so they block offering Planechase to players), "until a player
+   planeswalks" durations and "chaos ensues for" a revealed card (built with the first plane that
+   needs them), and the manual checks and scenario-builder boards (with the client, step 3: the
+   builder can't show a plane yet). A face-up plane's owner stays the player who turned it up;
+   only control follows the planar controller (901.15b makes them the same, and nothing the
+   engine reads tells them apart for a plane).
 2. `planes.json`, the verify step, and the first ~40 planes (a legal deck for four players),
    chosen simplest first.
 3. Client (desktop, then touch view) and the room setting; bots roll.

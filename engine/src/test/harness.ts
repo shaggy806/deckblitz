@@ -110,6 +110,10 @@ export function table(
     stickerSheets?: readonly string[] | Readonly<Partial<Record<PlayerId, readonly string[]>>>;
     /** Cards each player opens with (the rules' default otherwise). */
     openingHandSize?: number;
+    /** Play Planechase with this communal planar deck, top card first (the
+     * table doesn't shuffle): its first plane is the starting plane (rule
+     * 901.5). */
+    planarDeck?: readonly string[];
     /** The cards the game plays with, for a test that defines its own. */
     registry?: CardRegistry;
     /** A whole-pool registry of this table's own, for a test that registers a
@@ -132,6 +136,7 @@ export function table(
       ...(opts.openingHandSize !== undefined ? { openingHandSize: opts.openingHandSize } : {}),
     },
     controllers: Object.fromEntries(players.map((p, i) => [p, seats[i]])),
+    ...(opts.planarDeck !== undefined ? { planechase: { deck: opts.planarDeck } } : {}),
     decks: players.map((player) => ({
       player,
       cards: Array<string>(40).fill(opts.deck ?? "Wastes"),

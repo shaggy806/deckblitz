@@ -2671,9 +2671,22 @@ upkeep each turn" is the `step-begins` trigger with `firstTimeEachTurn: true` (u
 **Rolling dice** (rule 706) is `{ kind: "roll-dice", sides, count?, modifier?, table?, then? }` (`modifier` is signed — The Deck of Many Things' "subtract the number of cards in your hand" is `{ product: [{ cardsInHand: "you" }, -1] }`, and a row with a low `min` and `max: 0` is "0 or less"; a row's `mayRollAgain: true` is its "You may roll again", Delina, Wild Mage, rule 706.3c): "**Each player** rolls a d20" is a `for-each-player` over `"each-player"` of an `as-player` (`who: "that-player"`) of the roll, so each player's own roll replacements apply; the `"opponents-who-rolled-highest"` scope then names each opponent whose roll this resolution had the highest result, ties included (Chaos Dragon).
 the controller rolls `count` (1 by default; 0 rolls nothing) `sides`-sided dice
 as one roll on the seeded stream. `sides: "planar"` alone is "**Roll the
-planar die**" (Fractured Powerstone): Planechase's die (rule 901.3), which
-no game the engine plays has, so nothing happens — no roll, no roll trigger
-(rule 101.3 and the card's ruling). `table` is a results table (706.3a) — rows
+planar die**" (Fractured Powerstone): Planechase's die (rule 901.3) — in a
+Planechase game it rolls it as the special action does, without counting
+toward that action's cost (116.2i); in any other there is none and nothing
+happens (rule 101.3 and the card's ruling). **Planechase** (rule 901,
+`cards/planes.ts`): `{ kind: "planeswalk" }` ("planeswalk" — only the planar
+controller does, 701.31a; "you may planeswalk" is a `may` under a
+`{ kind: "planar-controller" }` `conditional`, so no one else is asked) and
+`{ kind: "chaos-ensues" }`; Will of the Planeswalkers is a `vote` of
+`["planeswalk", "chaos"]` then a `conditional` on `vote-won` option 0, `then`
+planeswalk, `else` chaos (Path of the Ghosthunter). The trigger events
+`rolls-planar-die`, `chaos-ensues` (a plane's chaos ability, `who: "any"`),
+`planeswalks-to` / `planeswalks-away-from` (`who: "self"`; a phenomenon's
+"when you encounter" is `planeswalks-to`). A plane or phenomenon is a
+definition in `cards/planes.ts`, not a pool file: `types: ["plane"]` with its
+planar type as the one subtype, or `["phenomenon"]`, text pinned against
+`data/oracle/planes.json`. `table` is a results table (706.3a) — rows
 `{ min, max?, effect }`, the first holding the result applying (no `max` is
 "N+"); `then` follows any row. Amounts read the roll: `{ roll: "total" }` is
 the result (the natural total plus `modifier`), `{ roll: "odd" }` /

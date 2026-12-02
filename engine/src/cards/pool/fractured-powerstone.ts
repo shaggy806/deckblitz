@@ -8,10 +8,11 @@ import { addManaAbility } from "../helpers.js";
 //   Rolling the planar die this way doesn't count when determining the cost of the special action
 //     of rolling the planar die.
 
-// The planar die is the Planechase variant's (rule 901.3), and the engine
-// plays no Planechase games: the ability can be activated — tapping the
-// artifact, at sorcery speed — and does nothing as it resolves (rule 101.3,
-// the first ruling).
+// The planar die is the Planechase variant's (rule 901.3): in a Planechase
+// game the ability rolls it (`Game.rollPlanarDie`), not counted toward the
+// special action's cost (the second ruling); in any other the ability can be
+// activated — tapping the artifact, at sorcery speed — and does nothing as it
+// resolves (rule 101.3, the first ruling).
 const ROLL = "{T}: Roll the planar die. Activate only as a sorcery.";
 
 export default defineCard({

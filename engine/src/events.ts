@@ -14,6 +14,7 @@ import type { TargetRef } from "./target.js";
 import type { Phase, Step } from "./turn.js";
 import type { Expiry } from "./duration.js";
 import type { PlayedUnder } from "./play-permission.js";
+import type { PlanarFace } from "./random-results.js";
 
 /**
  * What one vote was for (rule 701.38b): one of a vote's named options (its
@@ -483,6 +484,28 @@ export type GameEvent =
       readonly ignored?: readonly number[];
       /** What rolled them, if a permanent or a spell did. */
       readonly source?: ObjectId;
+      /** The planar die (rule 901.3a), with the face it came up: then
+       * `results` is empty and `sides` is 6. It triggers "whenever you roll
+       * one or more dice", but nothing that reads a number sees it (706.7,
+       * 901.9d). */
+      readonly planar?: PlanarFace;
+    })
+  | (Base & {
+      /** Chaos ensued (rule 311.7): a {CHAOS} roll of the planar die, or a
+       * resolving spell or ability saying so. `player` is who rolled it, or
+       * controls what said so. Triggers the face-up plane's chaos ability. */
+      readonly type: "chaos-ensued";
+      readonly player: PlayerId;
+    })
+  | (Base & {
+      /** `player` planeswalked (rules 701.31, 901.11): the cards in `from`
+       * were turned face down (their objects as they were, now gone) and those
+       * in `to` turned face up. Starting the game's first plane isn't one
+       * (901.5). */
+      readonly type: "planeswalked";
+      readonly player: PlayerId;
+      readonly from: readonly ObjectId[];
+      readonly to: readonly ObjectId[];
     })
   | (Base & {
       /** The Ring tempted `player` (rule 701.54d): they finished choosing a

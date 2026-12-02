@@ -5,8 +5,8 @@ const DIES_TEXT =
 const END_TEXT =
   "At the beginning of your end step, each opponent faces a villainous choice — Each artifact creature you control deals 1 damage to that opponent, or you draw a card and chaos ensues.";
 
-// "Chaos ensues" does nothing outside Planechase (rule 901.9b) — as Path of the
-// Schemer's — so the second choice is the draw.
+// "Chaos ensues" does nothing outside Planechase (rule 311.7) — as Path of the
+// Schemer's.
 export default defineCard({
   name: "Missy",
   manaCost: "{3}{U}{B}{R}",
@@ -48,7 +48,10 @@ export default defineCard({
               to: { who: "that-player" },
             },
           },
-          { text: "You draw a card and chaos ensues.", effect: { kind: "draw", amount: 1 } },
+          {
+            text: "You draw a card and chaos ensues.",
+            effect: { kind: "sequence", effects: [{ kind: "draw", amount: 1 }, { kind: "chaos-ensues" }] },
+          },
         ],
       },
       resolve: null,

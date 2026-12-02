@@ -136,6 +136,7 @@ import { DUNGEONS } from "./cards/dungeons.js";
 import { MADNESS_EFFECT, MADNESS_TEXT } from "./cards/madness.js";
 import { MIRACLE_EFFECT, MIRACLE_TEXT } from "./cards/miracle.js";
 import { INITIATIVE_CARD } from "./cards/initiative.js";
+import { PLANAR_DIE_CARD, PLANE_NAMES } from "./cards/planes.js";
 import { MONARCH_CARD } from "./cards/monarch.js";
 import { RAD_CARD } from "./cards/rad.js";
 import { SPEED_CARD } from "./cards/speed.js";
@@ -195,6 +196,8 @@ import {
   hasLostAbilities,
   hasKeywordOffBattlefield,
   emblemStatics,
+  commandObjectStatics,
+  hasCommandStatics,
   staticAffects,
   grantedStatics,
   ownStaticsKept,
@@ -521,6 +524,7 @@ import {
   lastRollEntry,
   lastRollIn,
   matchingDice,
+  planarFace,
   rollOfEvent,
   rollShiftText,
   rollsSince,
@@ -892,6 +896,11 @@ export interface GameConfig {
    * each player may put it back to the start of the turn in progress. Absent
    * or 0, the game allows none and keeps nothing for it. */
   readonly takeBacks?: number | "unlimited";
+  /** Play Planechase (rule 901) with one communal planar deck (901.15a,
+   * `docs/plans/planechase.md`): `deck` names its cards, each a different
+   * plane or phenomenon; absent, every one the engine plays
+   * (`cards/planes.ts`). Shuffled unless `shuffle` is false. */
+  readonly planechase?: { readonly deck?: readonly string[] };
   readonly registry?: CardRegistry;
   readonly controllers?: Partial<Record<PlayerId, PlayerController>>;
   readonly rules?: GameRulesConfig;
@@ -3664,6 +3673,7 @@ export class Game {
     }
 
     const game = new Game(state, registry, controllers, rng);
+    if (config.planechase !== undefined) game.setupPlanechase(config.planechase.deck, config.shuffle ?? true);
     game.setup(
       config.decks,
       config.shuffle ?? true,
@@ -3922,6 +3932,9 @@ export class Game {
         break;
       case "unlock-door":
         this.withLifeChoice(action.phyrexianLife, () => this.payToUnlock(action.player, action.permanent, action.door));
+        break;
+      case "roll-planar-die":
+        this.takePlanarRoll(action.player);
         break;
       case "end-licid-effect":
         this.withLifeChoice(action.phyrexianLife, () => this.endLicidEffect(action.player, action.permanent));
@@ -4562,6 +4575,8 @@ export class Game {
         return this.whyCannotTurnFaceUp(action.player, action.permanent, action.morph === true, action.xValue ?? 0);
       case "unlock-door":
         return this.whyCannotUnlock(action.player, action.permanent, action.door);
+      case "roll-planar-die":
+        return this.whyCannotRollPlanarDie(action.player);
       case "end-licid-effect":
         return this.whyCannotEndLicidEffect(action.player, action.permanent);
       case "ignore-static-effect":
@@ -5574,6 +5589,11 @@ export class Game {
           ...this.phyrexianPipsOffer(player, this.unlockCostText(player, id, door)),
         });
       }
+    }
+
+    // Rolling the planar die (rule 901.9) — a special action too.
+    if (this.state.planechase !== undefined && this.whyCannotRollPlanarDie(player) === null) {
+      out.push({ kind: "roll-planar-die", cost: this.planarRollCost() });
     }
 
     // Ending a Licid's Aura effect (rule 116.2c) — a special action any
@@ -9416,6 +9436,9 @@ export class Game {
       return;
     }
     this.state.awaiting = null;
+    // Every hand kept and every opening-hand action taken: the starting
+    // player turns up the starting plane (rule 901.5).
+    this.setStartingPlane();
     // A restart's "then": what it left in exile enters now, just before the
     // first turn's untap step (rule 727.4).
     if (this.state.restartHeld !== undefined && this.enterRestartHeld()) return;
@@ -12352,6 +12375,8 @@ export class Game {
     // "Until your next turn" effects end as that turn begins (the active
     // player is the new one by now).
     beginningFor.push(this.activePlayer);
+    // The planar controller is whoever the active player is (rule 311.5).
+    this.setPlanarController(this.activePlayer);
     // "Their last turn" is this one now (see `PlayerState.lastTurnTaken`).
     const seatNow = this.state.players[this.activePlayer];
     if (seatNow.lastTurnTaken !== undefined && seatNow.lastTurnTaken !== this.state.turn.number) {
@@ -34637,7 +34662,7 @@ export class Game {
       if (hasLostAbilities(this.state, this.registry, source)) return false;
       return this.ownStatics(source).some((ability) => which(ability) && this.staticActive(source, ability));
     });
-    if (onBattlefield || this.state.emblems.length === 0) return onBattlefield;
+    if (onBattlefield || !hasCommandStatics(this.state)) return onBattlefield;
     return emblemStatics(this.state, player).some(({ source, ability }) => which(ability) && this.staticActive(source, ability));
   }
 
@@ -39822,6 +39847,16 @@ export class Game {
     // And the initiative's three (rule 726.2), while someone has it.
     if (this.state.initiativeAbility !== undefined && (this.state.initiative ?? null) !== null) {
       candidates.add(this.state.initiativeAbility);
+    }
+    // A Planechase game's: the face-up planes' and phenomena's abilities work
+    // from the command zone (rule 901.7); the planar die's planeswalking
+    // ability (901.8); and a plane just planeswalked away from, seen as it
+    // was, for its "when you planeswalk away from" (701.31d).
+    const planechase = this.state.planechase;
+    if (planechase !== undefined) {
+      for (const { object } of planechase.faceUp) candidates.add(object);
+      if (planechase.planarDie !== undefined) candidates.add(planechase.planarDie);
+      if (event.type === "planeswalked") for (const id of event.from) candidates.add(id);
     }
     // Eminence (an ability word, rule 207.2c): a card in the command zone
     // whose triggered ability says it functions there (rule 113.6b). Added to
@@ -50586,6 +50621,9 @@ controlledBy,
         if (!this.state.result.over) this.endGame(null, `the game is a draw (${this.effectSourceName(source)})`);
       },
       loseGame: (players) => this.loseGame(players, `lost the game to ${this.effectSourceName(source)}`),
+      rollPlanarDie: () => this.rollPlanarDie(controller),
+      planeswalk: () => this.planeswalk(controller),
+      chaosEnsues: () => this.chaosEnsues(controller),
       restartGame: (spec) => {
         // "All non-Aura permanent cards exiled with Karn" (rule 607.2a): the
         // linked cards, in the stint this ability refers to, read now.
@@ -60444,6 +60482,7 @@ controlledBy,
   /** What a prohibition's reason names: its permanent, or the effect's card. */
   private prohibitionSourceName(source: GameObject): string {
     if (source.kind !== "emblem") return printedCardName(source);
+    if (this.state.planechase?.faceUp.some((p) => p.object === source.id) === true) return printedCardName(source);
     return this.state.emblems.find((e) => e.object === source.id)?.sourceName ?? "an effect";
   }
 
@@ -69445,8 +69484,7 @@ controlledBy,
       const granted = grantedStatics(this.state, this.registry, source);
       return granted.length === 0 ? own : [...own, ...granted];
     }
-    const emblem = this.state.emblems.find((e) => e.object === source.id);
-    return emblem === undefined ? [] : staticsOfEmblem(emblem);
+    return commandObjectStatics(this.state, source.id);
   }
 
   /**
@@ -75095,6 +75133,236 @@ controlledBy,
     }
   }
 
+  // ---- Planechase (rule 901, docs/plans/planechase.md) ----
+
+  /** A Planechase game's communal planar deck (rule 901.15a), shuffled
+   * before the libraries — only in a Planechase game, so any other game
+   * draws from the random stream as before. `deck` is the host's list; absent, every plane and
+   * phenomenon the engine plays. The engine plays any deck of distinct real
+   * planes it's given (a test board needs no forty — `planarDeckProblems`
+   * says what a room may offer). */
+  private setupPlanechase(deck: readonly string[] | undefined, shuffleDeck: boolean): void {
+    const names = [...(deck ?? PLANE_NAMES)];
+    if (names.length === 0) throw new Error("a planar deck needs at least one card (rule 901.15a)");
+    if (new Set(names).size !== names.length) throw new Error("each card in a planar deck must have a different name (rule 901.15a)");
+    for (const name of names) {
+      const types = this.registry.has(name) ? this.registry.get(name).types : [];
+      if (!types.includes("plane") && !types.includes("phenomenon")) {
+        throw new Error(`${name} is not a plane or phenomenon, so it can't be in a planar deck (rule 901.3)`);
+      }
+    }
+    const shuffled = shuffleDeck ? shuffle(names, this.rng) : names;
+    this.state.rngState = this.rng.seed;
+    this.state.planechase = { deck: shuffled, faceUp: [], controller: this.state.startingPlayer };
+  }
+
+  /** Rule 901.5: once every hand is kept and every opening-hand action
+   * taken, the starting player turns up the top card of the planar deck; a
+   * phenomenon goes to the bottom and the next is turned up, until a plane
+   * is. Nothing turned up this way triggers, and it isn't planeswalking
+   * (901.11). Done once a game. */
+  private setStartingPlane(): void {
+    const planechase = this.state.planechase;
+    if (planechase === undefined || planechase.faceUp.length > 0) return;
+    planechase.controller = this.state.startingPlayer;
+    for (let tries = planechase.deck.length; tries > 0; tries -= 1) {
+      const name = planechase.deck.shift();
+      if (name === undefined) return;
+      if (this.registry.get(name).types.includes("phenomenon")) {
+        planechase.deck.push(name);
+        continue;
+      }
+      this.turnPlanarCardFaceUp(name);
+      return;
+    }
+  }
+
+  /** `name`, just moved off the planar deck, turned face up in the command
+   * zone: a new object (rule 901.7a), owned and controlled by the planar
+   * controller (901.6, 901.15b), its static abilities affecting the game from
+   * now (901.7 — read through `emblemStatics`). Its `owner` stays the
+   * player who turned it up; only control follows the planar controller,
+   * which nothing in the engine tells apart from ownership for a plane. */
+  private turnPlanarCardFaceUp(name: string): ObjectId {
+    const planechase = this.state.planechase!;
+    const id = this.makeCardObject(name, planechase.controller, { zone: "command" });
+    const object = this.state.objects[id];
+    object.kind = "emblem";
+    object.timestamp = this.freshTimestamp();
+    planechase.faceUp.push({ object: id, statics: [...this.registry.get(name).static] });
+    this.openStint(id);
+    invalidateComputedCache();
+    return id;
+  }
+
+  /** Make `player` the planar controller (rule 311.5) — the controller of
+   * every face-up plane and phenomenon (901.6). */
+  private setPlanarController(player: PlayerId): void {
+    const planechase = this.state.planechase;
+    if (planechase === undefined || planechase.controller === player) return;
+    planechase.controller = player;
+    for (const { object } of planechase.faceUp) {
+      const face = this.state.objects[object];
+      if (face !== undefined) face.controller = player;
+    }
+    invalidateComputedCache();
+  }
+
+  /** Rule 311.5: if the planar controller would leave the game, the next
+   * player in turn order who wouldn't becomes the planar controller first.
+   * The abilities of a phenomenon on the stack stay, under them (901.10b). */
+  private passPlanarControllerFrom(leaving: PlayerId): void {
+    const planechase = this.state.planechase;
+    if (planechase === undefined || planechase.controller !== leaving) return;
+    const order = this.state.turnOrder;
+    const at = order.indexOf(leaving);
+    let next: PlayerId | undefined;
+    for (let step = 1; step < order.length; step += 1) {
+      const candidate = order[(at + step) % order.length];
+      if (candidate !== leaving && this.state.players[candidate]?.hasLost !== true) {
+        next = candidate;
+        break;
+      }
+    }
+    if (next === undefined) return;
+    const phenomena = new Set(
+      planechase.faceUp.filter(({ object }) => this.isPhenomenonObject(object)).map(({ object }) => object),
+    );
+    this.setPlanarController(next);
+    for (const id of this.state.zones.shared.stack) {
+      const ability = this.state.objects[id];
+      if (ability?.kind === "ability" && ability.sourceObjectId != null && phenomena.has(ability.sourceObjectId)) {
+        ability.controller = next;
+      }
+    }
+  }
+
+  private isPhenomenonObject(id: ObjectId): boolean {
+    const object = this.state.objects[id];
+    return object !== undefined && this.registry.get(object.cardName).types.includes("phenomenon");
+  }
+
+  /** What the next roll of the planar die as the special action costs: {N},
+   * N the times the active player has taken it this turn (rule 901.9). */
+  private planarRollCost(): string {
+    const rolls = this.state.planechase?.rolls;
+    return `{${rolls?.turn === this.state.turn.number ? rolls.count : 0}}`;
+  }
+
+  /** Why `player` can't roll the planar die as a special action now (rule
+   * 901.9): the active player, with priority, the stack empty, in a main
+   * phase of their turn, paying {N}. */
+  private whyCannotRollPlanarDie(player: PlayerId): string | null {
+    if (this.state.planechase === undefined) return "only a Planechase game has a planar die";
+    const blocked = this.whyCannotAct(player);
+    if (blocked !== null) return blocked;
+    const timing = this.whyNotSorcerySpeed(player, "roll the planar die");
+    if (timing !== null) return timing;
+    if (this.payMana(player, parseManaCost(this.planarRollCost()), undefined, undefined, { kind: "special", action: "other" }) === null) {
+      return `${player} cannot pay ${this.planarRollCost()} to roll the planar die`;
+    }
+    return null;
+  }
+
+  /** Roll the planar die as a special action (rules 116.2i, 901.9): paid,
+   * counted toward the next roll's cost, no stack, and the player keeps
+   * priority (116.3c). */
+  private takePlanarRoll(player: PlayerId): void {
+    const why = this.whyCannotRollPlanarDie(player);
+    if (why !== null) throw new Error(why);
+    const cost = this.planarRollCost();
+    const payment = this.payMana(player, parseManaCost(cost), undefined, undefined, { kind: "special", action: "other" });
+    if (payment === null) throw new Error(`${player} cannot pay ${cost} to roll the planar die`);
+    this.executePayment(player, payment);
+    const planechase = this.state.planechase!;
+    const rolls = planechase.rolls;
+    planechase.rolls = {
+      turn: this.state.turn.number,
+      count: (rolls?.turn === this.state.turn.number ? rolls.count : 0) + 1,
+    };
+    this.rollPlanarDie(player);
+    this.afterPlayerAction(player);
+  }
+
+  /**
+   * `player` rolls the planar die (rule 901.3a) — the special action's roll,
+   * or an effect's (Fractured Powerstone). One draw from the random stream,
+   * a d6 read as its faces (`planarFace`). A blank does nothing (901.9a); the
+   * chaos symbol: chaos ensues (901.9b); the Planeswalker symbol: the
+   * planeswalking ability triggers (901.9c, 901.8), controlled by the roller.
+   * Either way "whenever you roll one or more dice" sees it (901.9d), as a
+   * `dice-rolled` with no numerical result. No planar die outside a
+   * Planechase game: nothing happens (101.3).
+   */
+  private rollPlanarDie(player: PlayerId): void {
+    const planechase = this.state.planechase;
+    if (planechase === undefined || this.state.players[player]?.hasLost !== false) return;
+    const face = planarFace(1 + Math.floor(this.rng.next() * 6));
+    this.state.rngState = this.rng.seed;
+    // The planeswalking ability is controlled by the player whose roll
+    // makes it trigger (901.8).
+    if (planechase.planarDie === undefined) {
+      const object = this.makeCardObject(PLANAR_DIE_CARD, player, { zone: "command" });
+      this.state.objects[object].kind = "emblem";
+      this.state.objects[object].timestamp = this.freshTimestamp();
+      planechase.planarDie = object;
+      this.openStint(object);
+    } else {
+      this.state.objects[planechase.planarDie].controller = player;
+    }
+    this.emit({ type: "dice-rolled", player, sides: 6, results: [], planar: face });
+    this.emit({ type: "acted-at-random", player, act: "dice" });
+    if (face === "chaos") this.chaosEnsues(player);
+  }
+
+  /** Chaos ensues (rule 311.7): the face-up plane's chaos ability triggers,
+   * controlled by the planar controller. `player` rolled it or controls what
+   * said so. Nothing outside a Planechase game. */
+  private chaosEnsues(player: PlayerId): void {
+    if (this.state.planechase === undefined) return;
+    this.emit({ type: "chaos-ensued", player });
+  }
+
+  /**
+   * `player` planeswalks (rule 701.31): only the planar controller may
+   * (701.31a) — anyone else, or any other game, and nothing happens. Each
+   * face-up plane and phenomenon goes to the bottom of the planar deck face
+   * down (its object is no longer face up, 901.7a — kept, unmoved, to be read
+   * as it was), then the top card is turned face up (701.31b). "When you
+   * planeswalk to / away from" and "when you encounter" trigger on the
+   * `planeswalked` event (701.31d, 312.5, 901.11).
+   */
+  private planeswalk(player: PlayerId): void {
+    const planechase = this.state.planechase;
+    if (planechase === undefined || planechase.controller !== player) return;
+    const from = planechase.faceUp.map(({ object }) => object);
+    for (const id of from) planechase.deck.push(this.state.objects[id].cardName);
+    planechase.faceUp = [];
+    const next = planechase.deck.shift();
+    const to = next === undefined ? [] : [this.turnPlanarCardFaceUp(next)];
+    invalidateComputedCache();
+    this.emit({ type: "planeswalked", player, from, to });
+  }
+
+  /** Rule 312.7, a state-based action: a face-up phenomenon that isn't the
+   * source of a triggered ability that has triggered but not yet left the
+   * stack makes the planar controller planeswalk. Returns whether one did. */
+  private planeswalkFromPhenomena(): boolean {
+    const planechase = this.state.planechase;
+    if (planechase === undefined) return false;
+    for (const { object } of planechase.faceUp) {
+      if (!this.isPhenomenonObject(object)) continue;
+      const pending = this.state.pendingTriggers.some((t) => t.sourceObjectId === object);
+      const onStack = this.state.zones.shared.stack.some(
+        (id) => this.state.objects[id]?.kind === "ability" && this.state.objects[id]?.sourceObjectId === object,
+      );
+      if (pending || onStack) continue;
+      this.planeswalk(planechase.controller);
+      return true;
+    }
+    return false;
+  }
+
   /**
    * `player` ventures into the dungeon (rule 701.49), or into Undercity
    * (701.49d) when `undercity`. In no dungeon, they enter one (701.49a —
@@ -75649,6 +75917,9 @@ controlledBy,
       if (this.grantCitysBlessings()) changed = true;
       // A dungeon finished on its bottommost room is completed (rule 309.6).
       if (this.completeFinishedDungeons()) changed = true;
+      // A face-up phenomenon whose encounter has left the stack: the planar
+      // controller planeswalks (rule 312.7).
+      if (this.planeswalkFromPhenomena()) changed = true;
 
       // Continuous control effects (layer 2), recomputed each pass: a
       // permanent is controlled by its owner unless a control effect
@@ -76180,6 +76451,7 @@ controlledBy,
       pregame: this.state.pregame,
       takeBacks: this.state.takeBacks,
       restarts: this.state.restarts ?? 0,
+      planechase: this.state.planechase,
     };
 
     // Every card each player still in the game owns (727.2), in the order
@@ -76320,6 +76592,17 @@ controlledBy,
         pile.push(id);
       }
       if (pile.length > 0) this.state.players[player].attractionDeck = shuffleLibraries ? shuffle(pile, this.rng) : pile;
+    }
+    // The planar deck, every card of it, face up or not (727.2: nontraditional
+    // cards too), shuffled again; its starting plane is turned up after the
+    // new game's mulligans (901.5, `setStartingPlane`).
+    if (was.planechase !== undefined) {
+      const names = [...was.planechase.faceUp.map(({ object }) => was.objects[object].cardName), ...was.planechase.deck];
+      this.state.planechase = {
+        deck: shuffleLibraries ? shuffle(names, this.rng) : names,
+        faceUp: [],
+        controller: pending.by,
+      };
     }
     const held: ObjectId[] = [];
     for (const card of exempt) {
@@ -76517,6 +76800,11 @@ controlledBy,
    *   theirs to control (800.4d) — so the exile ends here.
    */
   private leaveGame(player: PlayerId, departing: readonly DepartingPermanent[]): void {
+    // The planar controller leaving: the next player in turn order who isn't
+    // becomes it first (rule 311.5). With the communal planar deck they own
+    // every plane in it (901.15b), so no plane leaves with this player, and
+    // a phenomenon's abilities stay on the stack under them (901.10b).
+    this.passPlanarControllerFrom(player);
     for (const id of [...this.state.zones.shared.stack]) {
       const object = this.state.objects[id];
       if (object === undefined) continue;
@@ -82162,6 +82450,10 @@ controlledBy,
       // "…it enters under your control instead" (Gather Specimens), first of
       // the replacements on how it enters (its ruling).
       const wouldEnterUnder = chosenUnder ?? enter.under ?? object.controller;
+      // Its new timestamp, face and the rest above are a mutation: what was
+      // kept per epoch (`staticAbilityLosses`, read by `enteringUnder`'s
+      // sources) is stale from here.
+      invalidateComputedCache();
       const enteringController = this.enteringUnder(id, wouldEnterUnder, enter);
       const redirectedUnder = enteringController !== wouldEnterUnder ? enteringController : undefined;
       object.controller = enteringController;

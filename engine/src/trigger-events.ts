@@ -143,6 +143,22 @@ export const TRIGGER_EVENTS = {
    * passes the trigger's `die` test, the value being that die's result
    * (`diceOccurrences`). */
   "rolls-die": row({ type: "dice-rolled", player: (e) => e.player }),
+  /** "Whenever you roll the planar die" (Ten Wizards Mountain): the special
+   * action's roll (rule 901.9) or an effect's (Fractured Powerstone). */
+  "rolls-planar-die": row({ type: "dice-rolled", when: (e) => e.planar !== undefined, player: (e) => e.player }),
+  /** "Whenever you roll the Planeswalker symbol on the planar die": the
+   * inherent planeswalking ability (rule 901.8, `cards/planes.ts`). */
+  "rolls-planeswalker": row({ type: "dice-rolled", when: (e) => e.planar === "planeswalker", player: (e) => e.player }),
+  /** "Whenever chaos ensues" (rule 311.7): a plane's chaos ability, which
+   * any chaos triggers — a {CHAOS} roll, or a spell or ability saying so. */
+  "chaos-ensues": row({ type: "chaos-ensued", player: (e) => e.player }),
+  /** "When you planeswalk to [this plane]" and a phenomenon's "when you
+   * encounter [this]" (rules 701.31d, 312.5): `who: "self"` — each card
+   * turned face up is a subject. */
+  "planeswalks-to": row({ type: "planeswalked", objects: (e) => e.to, player: (e) => e.player }),
+  /** "When you planeswalk away from [this plane]" (701.31d): each card turned
+   * face down, seen as it was (`Game.detectTriggers` scans it). */
+  "planeswalks-away-from": row({ type: "planeswalked", objects: (e) => e.from, player: (e) => e.player }),
   /** "Whenever you discard one or more cards at random, select one or more
    * targets at random, choose one or more modes at random, flip one or more
    * coins, or roll one or more dice" (Chira, All In): once per such

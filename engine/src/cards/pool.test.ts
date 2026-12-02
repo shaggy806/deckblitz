@@ -28,6 +28,7 @@ import { FACE_DOWN_DEFINITIONS } from "./face-down.js";
 import { SPEED_DEFINITIONS } from "./speed.js";
 import { RAD_DEFINITIONS } from "./rad.js";
 import { MONARCH_DEFINITIONS } from "./monarch.js";
+import { PLANECHASE_DEFINITIONS } from "./planes.js";
 import { INITIATIVE_DEFINITIONS } from "./initiative.js";
 import { DUNGEON_DEFINITIONS } from "./dungeons.js";
 import { CARD_FILES, POOL_CARDS, TOKEN_CARDS } from "./generated.js";
@@ -86,6 +87,7 @@ describe("card pool layout", () => {
       ...MONARCH_DEFINITIONS,
       ...INITIATIVE_DEFINITIONS,
       ...DUNGEON_DEFINITIONS,
+      ...PLANECHASE_DEFINITIONS,
     ];
     expect(registry.size).toBe(onDisk.size + internal.length);
     for (const def of internal) {

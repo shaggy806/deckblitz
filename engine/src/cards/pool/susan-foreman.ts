@@ -1,8 +1,9 @@
 import { defineCard } from "../define.js";
 
-// The planar-deck replacement never applies: a player may planeswalk only
-// during a Planechase game (rule 701.31a), and this engine never plays one.
-// It stays in `text`; nothing else is needed for it to do exactly nothing.
+// The planar-deck replacement isn't built: a player may planeswalk only during
+// a Planechase game (rule 701.31a), and the engine doesn't apply it there yet
+// (BACKLOG "Planechase"; it needs a look at the planar deck's top two and a
+// choice of order). Outside Planechase it does exactly nothing, as written.
 const PLANAR_TEXT =
   "If you would planeswalk, instead look at the top two cards of your planar deck, put one on the bottom of your planar deck and the other on top, then planeswalk.";
 

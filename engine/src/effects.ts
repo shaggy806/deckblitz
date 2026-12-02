@@ -8791,13 +8791,14 @@ export type EffectSpec =
        * `GameState.lastRoll`, so a step after a decision still reads it.
        *
        * `sides: "planar"` is "Roll the planar die" (Fractured Powerstone):
-       * the die of the Planechase variant (rule 901.3a), which only a
-       * Planechase game has (901.3). The engine plays none, so the
-       * instruction can't be performed and nothing happens (rule 101.3; the
-       * card's ruling: "In non-Planechase games, Fractured Powerstone's
-       * second ability will have no effect") — no die is thrown, no
-       * `dice-rolled` event, no draw from the random stream. It takes no
-       * `count`, `modifier`, `table` or `then`: the planar die has no
+       * the die of the Planechase variant (rule 901.3a), rolled as the
+       * special action's roll is (`Game.rollPlanarDie`) but not counted in
+       * that action's cost (116.2i). Outside a Planechase game there is no
+       * planar die (901.3), so the instruction can't be performed and nothing
+       * happens (rule 101.3; the card's ruling: "In non-Planechase games,
+       * Fractured Powerstone's second ability will have no effect") — no die
+       * is thrown, no `dice-rolled` event, no draw from the random stream. It
+       * takes no `count`, `modifier`, `table` or `then`: the planar die has no
        * numerical result (706.7).
        */
       readonly kind: "roll-dice";
@@ -8831,6 +8832,26 @@ export type EffectSpec =
        * nothing is asked.
        */
       readonly kind: "reroll-stored-results";
+    }
+  | {
+      /**
+       * "Planeswalk" (rule 701.31): the effect's controller planeswalks —
+       * each face-up plane and phenomenon goes to the bottom of the planar
+       * deck face down, then the top card is turned face up (701.31b). Only
+       * the planar controller of a Planechase game may (701.31a): for anyone
+       * else, and in any other game, nothing happens (TARDIS's and Start the
+       * TARDIS's "you may planeswalk", the ruling).
+       */
+      readonly kind: "planeswalk";
+    }
+  | {
+      /**
+       * "Chaos ensues" (rule 311.7): the face-up plane's chaos ability
+       * triggers, controlled by the planar controller. Outside a Planechase
+       * game there is no plane to trigger, and nothing happens (Missy, the
+       * four "Path of the …" sorceries).
+       */
+      readonly kind: "chaos-ensues";
     }
   | {
       /**
@@ -16369,6 +16390,14 @@ export interface EffectApi {
   /** The game restarts once this resolution is over — see the
    * `"restart-game"` {@link EffectSpec}. */
   restartGame(spec: Extract<EffectSpec, { readonly kind: "restart-game" }>): void;
+  /** The effect's controller rolls the planar die (rule 901.3a), if this is a
+   * Planechase game — see `roll-dice`'s `sides: "planar"`. */
+  rollPlanarDie(): void;
+  /** The effect's controller planeswalks — see the `"planeswalk"`
+   * {@link EffectSpec}. */
+  planeswalk(): void;
+  /** Chaos ensues — see the `"chaos-ensues"` {@link EffectSpec}. */
+  chaosEnsues(): void;
   /** Whether the game has ended — once it has, nothing more of a resolution
    * happens (rule 104.1). */
   gameOver(): boolean;
@@ -25632,10 +25661,19 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     case "restart-game":
       ctx.restartGame(spec);
       return;
+    case "planeswalk":
+      ctx.planeswalk();
+      return;
+    case "chaos-ensues":
+      ctx.chaosEnsues();
+      return;
     case "roll-dice": {
-      // The planar die: there is none outside a Planechase game (rule 901.3),
-      // so the instruction is ignored (101.3).
-      if (spec.sides === "planar") return;
+      // The planar die (rule 901.3a): none outside a Planechase game, where
+      // the instruction is ignored (101.3).
+      if (spec.sides === "planar") {
+        ctx.rollPlanarDie();
+        return;
+      }
       const { rolled, ...unrolled } = spec;
       // Resumed, `count` is the number the roll was made with.
       const count = spec.count === undefined ? 1 : Math.max(0, Math.floor(amountValue(spec.count, ctx)));

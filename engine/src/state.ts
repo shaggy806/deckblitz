@@ -7251,6 +7251,38 @@ export function publicNameAt(
   return undefined;
 }
 
+/**
+ * A Planechase game's planar deck and face-up planes (rule 901), played
+ * with one communal planar deck (901.15a — the only way the engine plays it,
+ * `docs/plans/planechase.md`).
+ */
+export interface PlanechaseState {
+  /** The planar deck, top card first, face down in the command zone
+   * (901.4): card names, each a different one (901.15a). A card in it is no
+   * object until it's turned face up, and turned up again it is a new one
+   * (901.7a). */
+  deck: string[];
+  /** The face-up plane and phenomenon cards (901.7), normally one: each an
+   * object in the command zone in no zone list (kind `"emblem"`, as the
+   * monarch's is), owned and controlled by the planar controller (901.6,
+   * 901.15b), with its static abilities copied as it was turned face up so
+   * `emblemStatics` can read them without the registry. */
+  faceUp: { readonly object: ObjectId; readonly statics: readonly StaticAbility[] }[];
+  /** The planar controller (rule 311.5): the active player, unless they
+   * would leave the game, when it's the next player in turn order who
+   * wouldn't, until a different player becomes the active player. */
+  controller: PlayerId;
+  /** How many times the active player has taken the special action of
+   * rolling the planar die (rule 901.9) on turn `turn` — what the next roll
+   * costs. A roll an effect made doesn't count (116.2i). */
+  rolls?: { readonly turn: number; readonly count: number };
+  /** The object the inherent "planeswalking ability" rides on (rule 901.8:
+   * "Whenever you roll the Planeswalker symbol on the planar die,
+   * planeswalk."): no source, controlled by whoever rolled — kept so as each
+   * roll is made (`cards/planes.ts`'s `PLANAR_DIE_CARD`). */
+  planarDie?: ObjectId;
+}
+
 export interface EmblemState {
   readonly id: string;
   readonly owner: PlayerId;
@@ -8358,6 +8390,9 @@ export interface GameState {
    * monarch's: made the first time anyone takes it, its controller always
    * the player who has it. */
   initiativeAbility?: ObjectId;
+  /** A Planechase game's planes (rule 901, `docs/plans/planechase.md`):
+   * absent in any other game. */
+  planechase?: PlanechaseState;
   /** Emblems in the game (rule 114 — ROADMAP Phase 10). An emblem is a
    * player-owned object with one ability and no other characteristics; it has
    * no zone and can't be removed. Its `ability` is applied by the layer system

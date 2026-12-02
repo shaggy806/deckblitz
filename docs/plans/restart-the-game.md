@@ -133,7 +133,10 @@ the two apart.
   carried across the pregame. No such card exists.
 - **Sideboarding between the games** isn't offered — correctly: the rulings say players can't move
   cards between their deck and sideboard before the new game.
-- **Sticker sheets, conspiracies, planar decks** (103.2d–e, 103.7) aren't modelled by the engine at
-  all.
+- **Sticker sheets and conspiracies** (103.2d–e) aren't carried into the new game (conspiracies
+  aren't modelled at all; the sticker sheets were built after this record, and the restart doesn't
+  deal them again). A Planechase game's planar deck
+  (103.7) is carried into the new game whole, face-up card and all, and shuffled (727.2,
+  2026-12-02); its starting plane is turned up after the new game's mulligans (901.5).
 - The engine's existing shortcut of asking every mulligan **in parallel** rather than in turn order
   (`Game.beginMulligans`) applies to the new game as to any other.

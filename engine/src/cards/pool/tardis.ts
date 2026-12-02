@@ -1,8 +1,8 @@
 import { defineCard } from "../define.js";
 import { crew } from "../helpers.js";
 
-// "You may planeswalk" does nothing outside a Planechase game (the ruling),
-// and Planechase isn't played here.
+// "You may planeswalk" does nothing outside a Planechase game (the ruling), or
+// for anyone but the planar controller (rule 701.31a): only they are asked.
 const ATTACK_TEXT =
   "Whenever this Vehicle attacks, if you control a Time Lord, the next spell you cast this turn has cascade and you may planeswalk.";
 
@@ -23,9 +23,19 @@ export default defineCard({
       condition: { kind: "controls", filter: { subtype: "Time Lord" }, atLeast: 1 },
       targets: [],
       effect: {
-        kind: "grant-spells-this-turn",
-        next: true,
-        triggered: [{ trigger: { on: "this-cast" }, targets: [], effect: { kind: "cascade" }, resolve: null, text: "Cascade" }],
+        kind: "sequence",
+        effects: [
+          {
+            kind: "grant-spells-this-turn",
+            next: true,
+            triggered: [{ trigger: { on: "this-cast" }, targets: [], effect: { kind: "cascade" }, resolve: null, text: "Cascade" }],
+          },
+          {
+            kind: "conditional",
+            condition: { kind: "planar-controller" },
+            then: { kind: "may", prompt: "Planeswalk?", effect: { kind: "planeswalk" } },
+          },
+        ],
       },
       resolve: null,
       text: ATTACK_TEXT,

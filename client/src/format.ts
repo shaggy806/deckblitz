@@ -300,6 +300,13 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
         : `${who(event.player)} ventures into ${event.roomName} (${event.dungeon})`
     case 'dungeon-completed':
       return `${who(event.player)} completes ${event.dungeon}`
+    // Planechase (rules 311.7, 701.31).
+    case 'chaos-ensued':
+      return 'Chaos ensues'
+    case 'planeswalked':
+      return event.to.length === 0
+        ? `${who(event.player)} planeswalks`
+        : `${who(event.player)} planeswalks to ${event.to.map((id) => name(id)).join(' and ')}`
     case 'energy-changed':
       return `${who(event.player)} ${event.delta >= 0 ? '+' : ''}${event.delta} energy (now ${event.energy})`
     case 'player-counters-changed':
@@ -699,6 +706,11 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
     case 'cards-put-into-graveyard':
       return `${event.arrivals.map((a) => name(a.object)).join(', ')} put into a graveyard`
     case 'dice-rolled': {
+      // The planar die (rule 901.3a) shows a symbol, not a number.
+      if (event.planar !== undefined) {
+        const face = event.planar === 'planeswalker' ? 'the Planeswalker symbol' : event.planar === 'chaos' ? 'chaos' : 'a blank'
+        return `${who(event.player)} rolls the planar die: ${face}`
+      }
       // A die shifted after the roll (Night Shift of the Living Dead) reads
       // as what it came up and what it became.
       const shifts = event.shifts

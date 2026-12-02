@@ -41,6 +41,24 @@ export interface RollRecord {
    * result (706.2). */
   readonly total: number;
   readonly ignored?: readonly number[];
+  /** A roll of the planar die (rule 901.3a): the face it came up, with no
+   * `results` and a `total` of 0. It is a die rolled — "whenever you roll one
+   * or more dice" triggers, "your third die each turn" counts it — but
+   * nothing that reads a number of a roll sees it (706.7, 901.9d):
+   * {@link matchingDice} gives it no result to test, and the reads of "the
+   * result" skip it ({@link lastRollEntry}, {@link rollsSince}). */
+  readonly planar?: PlanarFace;
+}
+
+/** A face of the planar die (rule 901.3a): one Planeswalker symbol, one
+ * chaos symbol, four blank. */
+export type PlanarFace = "planeswalker" | "chaos" | "blank";
+
+/** The planar die's face for a d6's natural result `n` (1-6), in the order
+ * its faces are drawn: the Planeswalker symbol, the chaos symbol, then the
+ * four blank faces (rule 901.3a — each equally likely, 706.1b). */
+export function planarFace(n: number): PlanarFace {
+  return n === 1 ? "planeswalker" : n === 2 ? "chaos" : "blank";
 }
 
 /** The `dice-rolled` event's fields, as a record. */
@@ -50,6 +68,7 @@ export function rollOfEvent(event: {
   readonly results: readonly number[];
   readonly modifier?: number;
   readonly shifts?: readonly number[];
+  readonly planar?: PlanarFace;
 }): RollRecord {
   const modifier = event.modifier ?? 0;
   const shifted = event.shifts?.reduce((n, s) => n + s, 0) ?? 0;
@@ -60,6 +79,7 @@ export function rollOfEvent(event: {
     modifier,
     ...(event.shifts !== undefined ? { shifts: event.shifts } : {}),
     total: event.results.reduce((n, r) => n + r, 0) + modifier + shifted,
+    ...(event.planar !== undefined ? { planar: event.planar } : {}),
   };
 }
 
@@ -252,8 +272,13 @@ export interface DieTest {
   readonly natural?: number | "highest";
 }
 
-/** Each die of the roll that passes `test`, as its result (706.2). */
+/** Each die of the roll that passes `test`, as its result (706.2). The
+ * planar die is a die rolled, its "result" 0 where nothing asks a number of
+ * it ("whenever you roll a die"), and passes no test of one (706.7). */
 export function matchingDice(roll: RollRecord, test: DieTest | undefined): readonly number[] {
+  if (roll.planar !== undefined) {
+    return test?.atLeast === undefined && test?.atMost === undefined && test?.natural === undefined ? [0] : [];
+  }
   const out: number[] = [];
   const results = dieResults(roll);
   for (let i = 0; i < roll.results.length; i += 1) {
@@ -330,7 +355,8 @@ export function lastRollEntry(state: GameState, player?: PlayerId): JournalEntry
   const entries = entriesOf(state);
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
-    if (entry.kind === "rolled" && entry.roll !== undefined && (player === undefined || entry.player === player)) return entry;
+    // The planar die's roll has no result to read (rule 706.7).
+    if (entry.kind === "rolled" && entry.roll !== undefined && entry.roll.planar === undefined && (player === undefined || entry.player === player)) return entry;
   }
   return undefined;
 }
@@ -340,7 +366,7 @@ export function lastRollEntry(state: GameState, player?: PlayerId): JournalEntry
 export function rollsSince(state: GameState, since: number): RollRecord[] {
   const out: RollRecord[] = [];
   for (const entry of entriesOf(state)) {
-    if (entry.kind === "rolled" && entry.roll !== undefined && (entry.seq ?? -1) >= since) out.push(entry.roll);
+    if (entry.kind === "rolled" && entry.roll !== undefined && entry.roll.planar === undefined && (entry.seq ?? -1) >= since) out.push(entry.roll);
   }
   return out;
 }
@@ -352,7 +378,8 @@ export function rollsSince(state: GameState, since: number): RollRecord[] {
  * never happened (706.6), and a rerolled one is the reroll alone (the
  * rulings). With `beforeSeq`, only the rolls made before that event: what a
  * roll's own dice come after ("your third die each turn" — Resolute
- * Veggiesaur). The planar die is never journaled (706.7).
+ * Veggiesaur). The planar die's roll is a die (706.7), with no result to
+ * pass a test of one (`matchingDice`).
  */
 export function diceRolledThisTurn(
   state: GameState,

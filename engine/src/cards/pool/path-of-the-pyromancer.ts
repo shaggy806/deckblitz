@@ -9,8 +9,8 @@ import { defineCard } from "../define.js";
 // Will of the Planeswalkers is a vote (rule 701.38), Selvala's Stampede's
 // shape. Only the planar controller of a Planechase game can planeswalk (rule
 // 701.31a), and "chaos ensues" triggers only a plane's chaos ability (311.7),
-// so outside Planechase — every game this engine runs — neither result does
-// anything; the vote itself still happens.
+// so outside Planechase neither result does anything; the vote itself still
+// happens.
 
 export default defineCard({
   name: "Path of the Pyromancer",
@@ -25,6 +25,8 @@ export default defineCard({
       { kind: "add-mana", mana: "R", amount: { thisWay: "discarded", who: "you" } },
       { kind: "draw", amount: { sum: [{ thisWay: "discarded", who: "you" }, 1] } },
       { kind: "vote", for: { options: ["planeswalk", "chaos"] } },
+      // "If planeswalk gets more votes": strictly more; a tie is chaos.
+      { kind: "conditional", condition: { kind: "vote-won", option: 0 }, then: { kind: "planeswalk" }, else: { kind: "chaos-ensues" } },
     ],
   },
 });

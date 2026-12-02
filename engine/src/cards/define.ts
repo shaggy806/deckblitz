@@ -57,7 +57,13 @@ export type CardType =
    * type, whose rules it's cast and resolved by (308.1), and the only other
    * type that has creature types (205.3m) — Bitterblossom is a "Kindred
    * Enchantment — Faerie". Listed first on the type line. */
-  | "kindred";
+  | "kindred"
+  /** Plane and phenomenon (rules 311, 312): Planechase's cards, never in a
+   * deck or on the battlefield — only in the planar deck and face up in the
+   * command zone (`cards/planes.ts`). A plane's one subtype is its planar
+   * type ("Dominaria", 311.3). */
+  | "plane"
+  | "phenomenon";
 
 export type Supertype = "basic" | "legendary" | "snow" | "world";
 
@@ -1392,6 +1398,10 @@ export type StaticCondition =
    * "if an opponent is the monarch") — false while nobody is — or
    * `"nobody"`: "if there is no monarch" (M'Baku, Jabari Chieftain). */
   | { readonly kind: "monarch"; readonly who: "you" | "opponent" | "nobody" }
+  /** You are the planar controller of a Planechase game (rule 311.5) — the
+   * one player who may planeswalk (701.31a). What keeps "you may planeswalk"
+   * (TARDIS) from asking anything it couldn't do; false in any other game. */
+  | { readonly kind: "planar-controller" }
   /** "If you had [N] or more cards in your starting deck" (Whtz, the
    * Bibliophile): `PlayerState.startingDeckSize`, fixed at setup. False on a
    * board built by hand, which has no starting deck. */

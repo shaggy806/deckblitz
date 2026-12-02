@@ -536,6 +536,14 @@ export type Action =
       readonly phyrexianLife?: number;
     }
   | {
+      /** Roll the planar die (rules 116.2i, 901.9): a special action of the
+       * active player's in a Planechase game, any time they have priority
+       * with the stack empty in a main phase of their turn, costing {N} for
+       * the N times they've taken it this turn. */
+      readonly type: "roll-planar-die";
+      readonly player: PlayerId;
+    }
+  | {
       /** End a Licid's Aura effect (its "you may pay [cost] to end this
        * effect"): a special action any time you have priority (rule
        * 116.2c), paying that cost — it's a creature again, unattached. */
@@ -1334,6 +1342,12 @@ export type LegalAction =
       /** See `phyrexianPips` on `cast-spell`. */
       readonly phyrexianPips?: number;
       readonly phyrexianLifeAtLeast?: number;
+    }
+  | {
+      /** The planar die can be rolled (rule 901.9), for `cost` ("{0}" the
+       * first time each turn). */
+      readonly kind: "roll-planar-die";
+      readonly cost: string;
     }
   | {
       /** Your revealed companion can go into your hand for `cost` (rule

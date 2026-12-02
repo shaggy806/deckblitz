@@ -23,6 +23,8 @@ export default defineCard({
         enterAs: { addTypes: ["artifact"] },
       },
       { kind: "vote", for: { options: ["planeswalk", "chaos"] } },
+      // "If planeswalk gets more votes": strictly more; a tie is chaos.
+      { kind: "conditional", condition: { kind: "vote-won", option: 0 }, then: { kind: "planeswalk" }, else: { kind: "chaos-ensues" } },
     ],
   },
 });

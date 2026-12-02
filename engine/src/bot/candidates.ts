@@ -407,6 +407,8 @@ export function candidateActions(
       ];
     case "unlock-door":
       return [{ type: "unlock-door", player, permanent: legal.permanent, door: legal.door }];
+    case "roll-planar-die":
+      return [{ type: "roll-planar-die", player }];
     // Ending a Licid's Aura effect: weighed like any other play (saving it
     // from a host about to die, say).
     case "end-licid-effect":

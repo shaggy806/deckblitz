@@ -268,4 +268,25 @@ describe("the computed-value cache across a lose-all source's move", () => {
     }
     expect(zone(game, grasp)).toBe("graveyard");
   });
+
+  // A permanent spell's new timestamp was made without a mutation, and
+  // `enteringUnder` then read the losses kept from before it: a lose-all Aura,
+  // attached as it enters, at its old timestamp (Utter Insignificance in the
+  // situation fuzzer, 2026-12-02).
+  it("sees a lose-all Aura's entry at its new timestamp", () => {
+    const { game } = table();
+    const angel = spawn(game, "Serra Angel", B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    lands(game, "Forest", 4);
+    cast(game, toHand(game, "Lignify"), { targets: [ref(bears)] });
+    const lignify = toHand(game, "Lignify");
+    setComputedCacheCheck(true);
+    try {
+      cast(game, lignify, { targets: [ref(angel)] });
+    } finally {
+      setComputedCacheCheck(false);
+    }
+    expect(zone(game, lignify)).toBe("battlefield");
+    expect([...keywords(game, angel)]).toEqual([]);
+  });
 });

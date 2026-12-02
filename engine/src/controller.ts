@@ -2150,6 +2150,8 @@ export class RandomController extends AutomaticController {
         };
       case "unlock-door":
         return { type: "unlock-door", player, permanent: legal.permanent, door: legal.door };
+      case "roll-planar-die":
+        return { type: "roll-planar-die", player };
       case "end-licid-effect":
         return { type: "end-licid-effect", player, permanent: legal.permanent };
       case "ignore-static-effect":
