@@ -937,6 +937,28 @@ export function entriesThisTurn(state: GameState, kind: JournalKind): JournalEnt
   return out;
 }
 
+/** Who controlled `attacker` (in its stint `attackerStint`) the last time
+ * this turn it became blocked by `blocker` (in `blockerStint`): the attacker
+ * as it was then, off the `blocked` entry. Glyph of Reincarnation's "the
+ * player who controlled that creature the last time it became blocked by
+ * that Wall". None if it wasn't. */
+export function controllerWhenLastBlockedBy(
+  state: GameState,
+  attacker: ObjectId,
+  attackerStint: number,
+  blocker: ObjectId,
+  blockerStint: number,
+): PlayerId | undefined {
+  let found: PlayerId | undefined;
+  for (const entry of entriesThisTurn(state, "blocked")) {
+    if (entry.object !== blocker || entry.was?.zoneChangeCount !== blockerStint) continue;
+    if (entry.target?.kind !== "object" || entry.target.object !== attacker) continue;
+    if (entry.targetWas?.zoneChangeCount !== attackerStint) continue;
+    found = entry.targetWas.controller;
+  }
+  return found;
+}
+
 /** How many spells and abilities made one or more players guess or group
  * cards or permanents into piles this turn (`piled-or-guessed`): each
  * resolution once, however many players it asked — The Celestial Toymaker's

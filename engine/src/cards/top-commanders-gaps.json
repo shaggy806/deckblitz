@@ -5,6 +5,7 @@
     "filter:block-restriction-relative-to-attached-toughness",
     "effect:change-any-targets",
     "static:cant-attack-unless-matching-also-attacks",
+    "effect:return-from-graveyard-per-died-under-last-blocked-controller",
     "target:creature-defending-player-controls-spell",
     "static:players-cant-cycle",
     "effect:grant-rampage-if-lacking",

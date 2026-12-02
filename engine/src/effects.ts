@@ -1547,6 +1547,15 @@ export type EffectAmount =
        * `"each-player"` of `{ thisWay: "cast", who: "each", byOwner: true,
        * sumOf: "mana-value" }`, the spells counted by their caster otherwise. */
       readonly byOwner?: true;
+      /** Whose by who controlled each object **the last time it became
+       * blocked this turn by** the permanent in this target slot (in the
+       * stint it's in now), for `who` — Glyph of Reincarnation's "for each
+       * creature that died this way, put a creature card from the graveyard
+       * of **the player who controlled that creature the last time it became
+       * blocked by that Wall**": a `for-each-player` whose `whoseAmount` and
+       * count are `{ thisWay: "died", who: "each", byBlockedBy: 0 }`. An
+       * object it never blocked is no one's. */
+      readonly byBlockedBy?: number;
       readonly filter?: CardFilter;
       readonly cardTypes?: boolean;
       /** The **greatest** of the players' own counts rather than their sum
@@ -16980,6 +16989,10 @@ export interface EffectApi {
   /** Who owns the object `target` names — as it last existed, if it has
    * ceased to exist — or the player itself. */
   ownerOf(target: TargetRef): PlayerId | undefined;
+  /** Who controlled `object` — in the stint it was in, as it last existed
+   * if it has left — the last time this turn it became blocked by `blocker`
+   * as it is now (see the `thisWay` amount's `byBlockedBy`). */
+  controllerWhenLastBlockedBy(object: ObjectId, blocker: ObjectId): PlayerId | undefined;
   /** See the `"remove-counter"` {@link EffectSpec}. */
   removeCounter(target: TargetRef, counter: string, amount: number | "all"): void;
   /** See the `"remove-counter-all"` {@link EffectSpec}. */
@@ -20058,7 +20071,14 @@ export function signedAmountValue(
               const owner = ctx.ownerOf({ kind: "object", object: entry.object });
               return owner === undefined || (players !== undefined && !players.includes(owner)) ? [] : [{ ...entry, player: owner }];
             })
-        : ctx.thisWay(amount.thisWay, players, amount.filter);
+        : amount.byBlockedBy !== undefined
+          ? ctx.thisWay(amount.thisWay, undefined, amount.filter).flatMap((entry) => {
+              const blocker = ctx.targets[amount.byBlockedBy ?? 0];
+              const whose =
+                blocker?.kind === "object" ? ctx.controllerWhenLastBlockedBy(entry.object, blocker.object) : undefined;
+              return whose === undefined || (players !== undefined && !players.includes(whose)) ? [] : [{ ...entry, player: whose }];
+            })
+          : ctx.thisWay(amount.thisWay, players, amount.filter);
     if (amount.cardTypes === true) return ctx.cardTypesAmong(done);
     if (amount.sharingManaValue === true) {
       const values = done.map((entry) => ctx.manaValueOf({ kind: "object", object: entry.object }));

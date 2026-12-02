@@ -494,6 +494,7 @@ import {
   noteTriggeredOnceEver,
   triggeredOnceEver,
   beginJournalTurn,
+  controllerWhenLastBlockedBy,
   entriesThisTurn,
   journalTotal,
   pileOrGuessEffectsThisTurn,
@@ -48021,6 +48022,15 @@ export class Game {
         ref.kind === "player"
           ? ref.player
           : (this.state.objects[ref.object]?.owner ?? lastKnownOf(ref)?.owner),
+      controllerWhenLastBlockedBy: (object, blocker) => {
+        const it = this.state.objects[object];
+        const wall = this.state.objects[blocker];
+        if (it === undefined || wall === undefined) return undefined;
+        const stint = it.zone === "battlefield" ? (it.zoneChangeCount ?? 0) : it.lastKnown?.zoneChangeCount;
+        return stint === undefined
+          ? undefined
+          : controllerWhenLastBlockedBy(this.state, object, stint, blocker, wall.zoneChangeCount ?? 0);
+      },
       removeCounter: (target, counter, amount) => {
         if (target.kind !== "object" || amount === 0) return;
         const before = this.state.objects[target.object];

@@ -1557,6 +1557,13 @@ rather than the player the kind names, for `who` and `perPlayer` — Kefka,
 Dancing Mad's "each player who owns a spell you cast this way loses life equal
 to its mana value" is a `lose-life` to `"each-player"` of `{ aggregate: "sum",
 of: "mana-value", filter: {}, in: { thisWay: "cast", who: "each", byOwner: true } }`.
+`byBlockedBy: n` reads whose each one is by who controlled it the last time
+this turn it became blocked by the permanent in target slot `n` (the attacker
+as it was in the journal's block) — Glyph of Reincarnation's "a creature card
+from the graveyard of the player who controlled that creature the last time it
+became blocked by that Wall" is a `for-each-player` with `whoseAmount: {
+thisWay: "died", who: "each", byBlockedBy: 0 }` around a `look-and-choose`
+`from: "that-player"`, `under: "owners"`, counting `who: "that-player"`.
 `perPlayer: "greatest"` sums each player's own and takes the largest —
 Windfall's "draws cards equal to the greatest number of cards **a player**
 discarded this way". **A total or the greatest of a characteristic is an
