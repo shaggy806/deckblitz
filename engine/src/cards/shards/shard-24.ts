@@ -91,6 +91,7 @@ import _poolBenalishHonorGuard from "../pool/benalish-honor-guard.js";
 import _poolBesottedKnight from "../pool/besotted-knight.js";
 import _poolBetorAncestorsVoice from "../pool/betor-ancestors-voice.js";
 import _poolBioengineeredFuture from "../pool/bioengineered-future.js";
+import _poolBioluminary from "../pool/bioluminary.js";
 import _poolBirthingHulk from "../pool/birthing-hulk.js";
 import _poolBitterbowSharpshooters from "../pool/bitterbow-sharpshooters.js";
 import _poolBjornaNightfallAlchemist from "../pool/bjorna-nightfall-alchemist.js";
@@ -1167,6 +1168,7 @@ const shard: CardShard = {
     _poolBesottedKnight,
     _poolBetorAncestorsVoice,
     _poolBioengineeredFuture,
+    _poolBioluminary,
     _poolBirthingHulk,
     _poolBitterbowSharpshooters,
     _poolBjornaNightfallAlchemist,

@@ -58,6 +58,13 @@ section keeps only what to do next.
   (`effect:exchange-text-boxes-while-source`: Deadpool's `textFrom` as an ordered stack, each entry
   ending when its source leaves). New cards now come only from new sets (`author-by-set`) and from
   refetching the EDHREC ranks.
+- **The sticker cards' small keys** (B346, 2026-12-02: stickers are built, 37 cards landed): eight
+  Unfinity cards wait on one `stickers:*` key or two each — sticker kicker (Wicker Picker),
+  granting a sticker's abilities (Pin Collection, Clandestine Chameleon), stickers on graveyard
+  cards (Scampire, Roxi), choosing a letter (_____ _____ Rocketship), a blank inside a word
+  (_____-o-saurus), an enchantment becoming an Aura (Last Voyage of the _____); and four sheets'
+  ability stickers (1, 5, 39, 41) to author so those sheets play (`cards/sticker-abilities.ts`).
+  `docs/card-blockers.md`, batch 346.
 - **New sets, once their previews are out**: every released and previewed set is whole but one
   card (the walk is in `COMPLETED.md`); Nauctis (NAU, out 2027-02-05) has no cards in the snapshot
   yet. Refresh the snapshot (`npm run gen:oracle -w engine`), then `cards:sets -- --sets` lists
@@ -250,7 +257,7 @@ delete its detail there and move this line to `COMPLETED.md`.
 
 - **What the scenario builder can't say yet** — stolen, transformed or face-down cards (manifested ones), turn-long effects, the stack.
 - **A touch view for phones and tablets** (the user, 2026-11-23; the hand and reading a card on the board done that day, `COMPLETED.md`): a phone is to show the whole desktop board small, as Chrome's "Desktop site" does, without scrolling, with what a finger hits or reads drawn large. Left: the stack, the mulligan, zone viewers, the other menus and the top bar at a finger's size, and the 980px layout on a phone whose page is as wide as its screen. Not yet tried on a real phone. Order and findings in `docs/client-gaps.md`; desktop must not change.
-- **A deck can't name its sticker sheets** (2026-11-16, B333): the deck builder and import don't set `DeckList.stickerSheets` (rule 123.2a), so a deck with a sticker card brings all 48.
+- **A deck can't name its sticker sheets** (2026-11-16, B333): the deck builder and import don't set `DeckList.stickerSheets` (rule 123.2a), so a deck with a sticker card brings all 44 playable ones (a sheet whose two ability stickers aren't both authored isn't brought, B346).
 - **The Pass bar sits over the rightmost hand cards** (2026-11-11): at 1366x768 their lower edges and the lowered tray's last cards are under it, so the pointer reaching them leaves the hand and the raised tray drops. A fix tried 2026-11-30 and taken out is in `docs/client-gaps.md`.
 - **The scenario builder can't hold the initiative or a dungeon position** — "Edit from here" drops both (`ScenarioSpec`), so a check of them has to reach them in play.
 - **Quality-of-life room options (house rules)**, opt-in per room.

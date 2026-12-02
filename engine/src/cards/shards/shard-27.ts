@@ -729,6 +729,7 @@ import _poolSavraQueenOfTheGolgari from "../pool/savra-queen-of-the-golgari.js";
 import _poolSawbladeSkinripper from "../pool/sawblade-skinripper.js";
 import _poolScaledDestruction from "../pool/scaled-destruction.js";
 import _poolScanTheClouds from "../pool/scan-the-clouds.js";
+import _poolScaredStiff from "../pool/scared-stiff.js";
 import _poolScholarOfStars from "../pool/scholar-of-stars.js";
 import _poolScionOfTheSwarm from "../pool/scion-of-the-swarm.js";
 import _poolScrapyardSteelbreaker from "../pool/scrapyard-steelbreaker.js";
@@ -1005,6 +1006,7 @@ import _poolWindsOfChange from "../pool/winds-of-change.js";
 import _poolWinnow from "../pool/winnow.js";
 import _poolWisedraftersWill from "../pool/wisedrafters-will.js";
 import _poolWitheringTorment from "../pool/withering-torment.js";
+import _poolWolfInClothing from "../pool/wolf-in-clothing.js";
 import _poolWoodlandBellower from "../pool/woodland-bellower.js";
 import _poolWoodlandCemetery from "../pool/woodland-cemetery.js";
 import _poolWordOfSeizing from "../pool/word-of-seizing.js";
@@ -1784,6 +1786,7 @@ const shard: CardShard = {
     _poolSawbladeSkinripper,
     _poolScaledDestruction,
     _poolScanTheClouds,
+    _poolScaredStiff,
     _poolScholarOfStars,
     _poolScionOfTheSwarm,
     _poolScrapyardSteelbreaker,
@@ -2060,6 +2063,7 @@ const shard: CardShard = {
     _poolWinnow,
     _poolWisedraftersWill,
     _poolWitheringTorment,
+    _poolWolfInClothing,
     _poolWoodlandBellower,
     _poolWoodlandCemetery,
     _poolWordOfSeizing,

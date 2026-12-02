@@ -1,0 +1,334 @@
+{
+ "batch": 346,
+ "status": "done",
+ "ranks": "author-top-cards, 2026-12-02: every card triaged, only majors left; the user chose stickers (rule 123), the Unfinity sticker cards' major feature. Built: ability, power/toughness and art stickers beside the name stickers of B333 — all 48 sheets' stickers as data, every ability sticker authored but four (a sheet is brought only with both of its ability stickers), tickets ({TK}, rule 107.17) and ticket costs (123.3c), the put-sticker decision for every kind with a sheet popup in the client, the stickers-on and sticker-P/T-total amounts, stickered/hasSticker filters, sticker-put trigger events, and stickers kept into public zones (123.5). 37 cards land; the 8 sticker cards left need small keys of their own.",
+ "authored": [
+  {
+   "name": "A Good Day to Pie",
+   "files": [
+    "engine/src/cards/pool/a-good-day-to-pie.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Aerialephant",
+   "files": [
+    "engine/src/cards/pool/aerialephant.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Ambassador Blorpityblorpboop",
+   "files": [
+    "engine/src/cards/pool/ambassador-blorpityblorpboop.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Baaallerina",
+   "files": [
+    "engine/src/cards/pool/baaallerina.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "_____ Balls of Fire",
+   "files": [
+    "engine/src/cards/pool/balls-of-fire.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Big Winner",
+   "files": [
+    "engine/src/cards/pool/big-winner.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Bioluminary",
+   "files": [
+    "engine/src/cards/pool/bioluminary.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Blorbian Buddy",
+   "files": [
+    "engine/src/cards/pool/blorbian-buddy.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Carnival Carnivore",
+   "files": [
+    "engine/src/cards/pool/carnival-carnivore.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Chicken Troupe",
+   "files": [
+    "engine/src/cards/pool/chicken-troupe.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Command Performance",
+   "files": [
+    "engine/src/cards/pool/command-performance.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Costume Shop",
+   "files": [
+    "engine/src/cards/pool/costume-shop.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Croakid Amphibonaut",
+   "files": [
+    "engine/src/cards/pool/croakid-amphibonaut.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Done for the Day",
+   "files": [
+    "engine/src/cards/pool/done-for-the-day.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Fight the _____ Fight",
+   "files": [
+    "engine/src/cards/pool/fight-the-fight.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Finishing Move",
+   "files": [
+    "engine/src/cards/pool/finishing-move.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Glitterflitter",
+   "files": [
+    "engine/src/cards/pool/glitterflitter.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Goblin Airbrusher",
+   "files": [
+    "engine/src/cards/pool/goblin-airbrusher.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Grabby Tabby",
+   "files": [
+    "engine/src/cards/pool/grabby-tabby.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Lineprancers",
+   "files": [
+    "engine/src/cards/pool/lineprancers.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Make a _____ Splash",
+   "files": [
+    "engine/src/cards/pool/make-a-splash.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Minotaur de Force",
+   "files": [
+    "engine/src/cards/pool/minotaur-de-force.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Park Bleater",
+   "files": [
+    "engine/src/cards/pool/park-bleater.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Prize Wall",
+   "files": [
+    "engine/src/cards/pool/prize-wall.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Proficient Pyrodancer",
+   "files": [
+    "engine/src/cards/pool/proficient-pyrodancer.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Robo-Piñata",
+   "files": [
+    "engine/src/cards/pool/robo-pinata.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Sanguine Sipper",
+   "files": [
+    "engine/src/cards/pool/sanguine-sipper.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Scared Stiff",
+   "files": [
+    "engine/src/cards/pool/scared-stiff.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Stiltstrider",
+   "files": [
+    "engine/src/cards/pool/stiltstrider.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Sword-Swallowing Seraph",
+   "files": [
+    "engine/src/cards/pool/sword-swallowing-seraph.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Ticket Turbotubes",
+   "files": [
+    "engine/src/cards/pool/ticket-turbotubes.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Ticketomaton",
+   "files": [
+    "engine/src/cards/pool/ticketomaton.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "_____ _____ _____ Trespasser",
+   "files": [
+    "engine/src/cards/pool/trespasser.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Tusk and Whiskers",
+   "files": [
+    "engine/src/cards/pool/tusk-and-whiskers.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Unlawful Entry",
+   "files": [
+    "engine/src/cards/pool/unlawful-entry.ts"
+   ],
+   "tested": false
+  },
+  {
+   "name": "Wee Champion",
+   "files": [
+    "engine/src/cards/pool/wee-champion.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Wolf in _____ Clothing",
+   "files": [
+    "engine/src/cards/pool/wolf-in-clothing.ts"
+   ],
+   "tested": true
+  }
+ ],
+ "blocked": [
+  {
+   "name": "Wicker Picker",
+   "needs": [
+    "stickers:sticker-kicker"
+   ],
+   "size": "small",
+   "why": "B346: 'sticker kicker {1}' granted to creature spells you cast — an optional additional cost whose payment gives {TK} and a sticker on the spell as it resolves (a stack object, not a permanent you own yet)."
+  },
+  {
+   "name": "Pin Collection",
+   "needs": [
+    "stickers:grants-sticker-abilities"
+   ],
+   "size": "small",
+   "why": "B346: 'has all abilities of ability stickers on this Equipment' — a static granting another object's sticker abilities (its free X-cost sticker already exists: put-sticker's free)."
+  },
+  {
+   "name": "Clandestine Chameleon",
+   "needs": [
+    "stickers:grants-sticker-abilities",
+    "stickers:on-graveyard-cards"
+   ],
+   "size": "small",
+   "why": "B346: has all abilities of ability stickers on other permanents you own and on cards in your graveyard."
+  },
+  {
+   "name": "Scampire",
+   "needs": [
+    "stickers:on-graveyard-cards"
+   ],
+   "size": "small",
+   "why": "B346: a sticker put on a creature card in your graveyard, and 'with a sticker on it' read there (put-sticker acts on permanents you own only)."
+  },
+  {
+   "name": "Roxi, Publicist to the Stars",
+   "needs": [
+    "stickers:on-graveyard-cards",
+    "stickers:distribute-stickers"
+   ],
+   "size": "small",
+   "why": "B346: power counts graveyard cards with an art sticker; 'distribute up to two art stickers among one or two nonland permanents you own'."
+  },
+  {
+   "name": "_____ _____ Rocketship",
+   "needs": [
+    "stickers:choose-letter"
+   ],
+   "size": "small",
+   "why": "B346: 'choose a letter' as it attacks, read as name stickers beginning with it; also 'up to two name stickers on it' (two put-stickers in a row)."
+  },
+  {
+   "name": "_____-o-saurus",
+   "needs": [
+    "stickers:hyphen-name-blank"
+   ],
+   "size": "small",
+   "why": "B346: its blank is joined to '-o-saurus' by a hyphen, not a word of its own (rule 123.6a): nameWithSticker has no place for a part-word blank."
+  },
+  {
+   "name": "Last Voyage of the _____",
+   "needs": [
+    "stickers:becomes-aura-on-enter"
+   ],
+   "size": "small",
+   "why": "B346: after the sticker it becomes an Aura with enchant creature, returns a creature card from your graveyard and attaches to it; its +2/+0 per name sticker of seven or fewer letters already reads (StickerTally letters atMost)."
+  }
+ ]
+}

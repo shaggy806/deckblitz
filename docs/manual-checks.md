@@ -8703,11 +8703,11 @@ These boards start before the first turn (the builder's `openingHands`), with th
 
 ## Name stickers (2026-11-16)
 
-A board's player with a card that puts stickers plays with the first three of Unfinity's sticker sheets: Eldrazi / Guacamole / Tightrope, Trendy / Circus / Pirate and Night / Brushwagg / Ringmaster.
+A board's player with a card that puts stickers plays with the first three of Unfinity's playable sticker sheets (a sheet whose ability stickers aren't all authored yet isn't brought): Trendy / Circus / Pirate, Night / Brushwagg / Ringmaster and Urza's / Dark / Cannonball.
 
 ### _____ Goblin: a name sticker fills its blank and adds {R} for each vowel
-- **Do:** Cast _____ Goblin. When it enters, pick "Guacamole", then "Guacamole Goblin". Then cast Hill Giant.
-- **Expect:** The banner lists nine name stickers, each with its vowels ("Guacamole (4 vowels)"), and "No sticker". After Guacamole it offers two places, "Guacamole Goblin" and "_____ Goblin Guacamole". The Goblin is named Guacamole Goblin, the log says you put the name sticker "Guacamole" on it, and the four {R} it added pay for Hill Giant.
+- **Do:** Cast _____ Goblin. When it enters, pick "Ringmaster", then "Ringmaster Goblin". Then cast Gray Ogre.
+- **Expect:** A popup shows your three sticker sheets side by side, each with its three name stickers and their vowels ("Ringmaster 3 vowels"), and "No sticker". After Ringmaster it offers two places, "Ringmaster Goblin" and "_____ Goblin Ringmaster". The Goblin is named Ringmaster Goblin, the log says you put the name sticker "Ringmaster" on it, and the three {R} it added pay for Gray Ogre.
 
 ### _____ Goblin: no sticker, no mana
 - **Do:** Cast _____ Goblin. When it enters, pick "No sticker".
@@ -8718,8 +8718,22 @@ A board's player with a card that puts stickers plays with the first three of Un
 - **Expect:** The places offered are "Pirate Wizards of the _____", "Wizards Pirate of the _____", "Wizards of Pirate the _____" and "Wizards of the Pirate". You look at three cards, Grizzly Bears, Hill Giant and Forest (Pirate has three vowels); Hill Giant goes to your hand and the other two to the bottom of your library in the order you pick.
 
 ### _____ Goblin: name stickers at a four-player table
-- **Do:** In this 4-player game, hover the 🏷️ on your player panel. Then cast _____ Goblin and pick "Eldrazi", then "Eldrazi Goblin". Then cast Gray Ogre.
-- **Expect:** The tooltip lists your three sticker sheets and their name stickers, none "(on)". The banner fits, the Goblin becomes Eldrazi Goblin, its three {R} pay for Gray Ogre, and the 🏷️ tooltip now shows "Eldrazi (on)". Nobody else has a 🏷️.
+- **Do:** In this 4-player game, hover the 🏷️ on your player panel. Then cast _____ Goblin and pick "Pirate", then "Pirate Goblin". Then cast Gray Ogre.
+- **Expect:** The tooltip lists your three sticker sheets and all their stickers, the ability and power and toughness ones with their ticket costs, none "(on)". The sticker popup fits, "View board" hides it and the banner's "Show stickers" brings it back, the Goblin becomes Pirate Goblin, its three {R} pay for Gray Ogre, and the 🏷️ tooltip now shows "Pirate (on)". Nobody else has a 🏷️.
+
+## Tickets, ability and power and toughness stickers (2026-12-02)
+
+### Stiltstrider: two tickets pay for an ability sticker
+- **Do:** Cast Stiltstrider. When it enters, pick your Grizzly Bears and Confirm, then the "Deathtouch" sticker.
+- **Expect:** Your panel shows 🎟️ 2 as the trigger resolves, then none. The popup draws your three sheets, every sticker on each: the ones you can pay for lit, each ability and power and toughness one with its ticket cost, the dearer ones (Persist's 3, the 10/10's 6) dimmed, one art sticker a sheet with how many are left, and "No sticker". Grizzly Bears has deathtouch, and the log says you put the ability sticker "Deathtouch" on it.
+
+### Wolf in _____ Clothing: a name sticker's vowels count its targets
+- **Do:** Cast Wolf in _____ Clothing. Pick "Circus", then "Wolf in Circus Clothing", then target Grizzly Bears and Llanowar Elves.
+- **Expect:** After Circus (two vowels) you're asked for "up to 2 creatures", and the second pick ends it. Each gets -1/-1 until end of turn: Llanowar Elves dies, Grizzly Bears is 1/1.
+
+### Lineprancers: a power and toughness sticker at a four-player table
+- **Do:** In this 4-player game, cast Lineprancers. Pick your Grizzly Bears and Confirm, then the 5/1 sticker.
+- **Expect:** The first banner asks for "a power and toughness sticker on a creature you own", and lights only your creatures. The popup shows only power and toughness stickers: the 5/1, 2/3 and 1/5 (two tickets each) lit, the 3/6, 10/10 and 7/4 you can't pay for dimmed. Grizzly Bears becomes 5/1 and your tickets are spent.
 
 ## One creature type for another in a card's text (2026-11-16)
 

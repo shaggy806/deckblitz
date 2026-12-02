@@ -655,6 +655,7 @@ import _poolPrimalCocoon from "../pool/primal-cocoon.js";
 import _poolPrimalWhisperer from "../pool/primal-whisperer.js";
 import _poolPrizedUnicorn from "../pool/prized-unicorn.js";
 import _poolProfaneProcession from "../pool/profane-procession.js";
+import _poolProficientPyrodancer from "../pool/proficient-pyrodancer.js";
 import _poolProsperousPartnership from "../pool/prosperous-partnership.js";
 import _poolProudPackRhino from "../pool/proud-pack-rhino.js";
 import _poolProwlingNightstalker from "../pool/prowling-nightstalker.js";
@@ -885,6 +886,7 @@ import _poolSunscorchedDivide from "../pool/sunscorched-divide.js";
 import _poolSurgeOfSalvation from "../pool/surge-of-salvation.js";
 import _poolSurveyTheWreckage from "../pool/survey-the-wreckage.js";
 import _poolSurvivalCache from "../pool/survival-cache.js";
+import _poolSwordSwallowingSeraph from "../pool/sword-swallowing-seraph.js";
 import _poolSylvanCaryatid from "../pool/sylvan-caryatid.js";
 import _poolSynthEradicator from "../pool/synth-eradicator.js";
 import _poolSzatsWill from "../pool/szats-will.js";
@@ -1734,6 +1736,7 @@ const shard: CardShard = {
     _poolPrimalWhisperer,
     _poolPrizedUnicorn,
     _poolProfaneProcession,
+    _poolProficientPyrodancer,
     _poolProsperousPartnership,
     _poolProudPackRhino,
     _poolProwlingNightstalker,
@@ -1964,6 +1967,7 @@ const shard: CardShard = {
     _poolSurgeOfSalvation,
     _poolSurveyTheWreckage,
     _poolSurvivalCache,
+    _poolSwordSwallowingSeraph,
     _poolSylvanCaryatid,
     _poolSynthEradicator,
     _poolSzatsWill,

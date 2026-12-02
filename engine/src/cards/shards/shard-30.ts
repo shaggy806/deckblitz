@@ -133,6 +133,7 @@ import _poolCameraLauncher from "../pool/camera-launcher.js";
 import _poolCandyTrail from "../pool/candy-trail.js";
 import _poolCapsizingWave from "../pool/capsizing-wave.js";
 import _poolCarapaceForger from "../pool/carapace-forger.js";
+import _poolCarnivalCarnivore from "../pool/carnival-carnivore.js";
 import _poolCaseTheJoint from "../pool/case-the-joint.js";
 import _poolCastOut from "../pool/cast-out.js";
 import _poolCaveSense from "../pool/cave-sense.js";
@@ -1227,6 +1228,7 @@ const shard: CardShard = {
     _poolCandyTrail,
     _poolCapsizingWave,
     _poolCarapaceForger,
+    _poolCarnivalCarnivore,
     _poolCaseTheJoint,
     _poolCastOut,
     _poolCaveSense,

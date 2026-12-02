@@ -162,6 +162,7 @@ import _poolCopperLonglegs from "../pool/copper-longlegs.js";
 import _poolCopperhoofVorrac from "../pool/copperhoof-vorrac.js";
 import _poolCormelaGlamourThief from "../pool/cormela-glamour-thief.js";
 import _poolCorpseChurn from "../pool/corpse-churn.js";
+import _poolCostumeShop from "../pool/costume-shop.js";
 import _poolCourierBat from "../pool/courier-bat.js";
 import _poolCovertCutpurse from "../pool/covert-cutpurse.js";
 import _poolCradleOfSafety from "../pool/cradle-of-safety.js";
@@ -209,6 +210,7 @@ import _poolDissipate from "../pool/dissipate.js";
 import _poolDivingGriffin from "../pool/diving-griffin.js";
 import _poolDoggedHunter from "../pool/dogged-hunter.js";
 import _poolDonatelloGadgetMaster from "../pool/donatello-gadget-master.js";
+import _poolDoneForTheDay from "../pool/done-for-the-day.js";
 import _poolDoomForetold from "../pool/doom-foretold.js";
 import _poolDoomskarWarrior from "../pool/doomskar-warrior.js";
 import _poolDoranBesiegedByTime from "../pool/doran-besieged-by-time.js";
@@ -1188,6 +1190,7 @@ const shard: CardShard = {
     _poolCopperhoofVorrac,
     _poolCormelaGlamourThief,
     _poolCorpseChurn,
+    _poolCostumeShop,
     _poolCourierBat,
     _poolCovertCutpurse,
     _poolCradleOfSafety,
@@ -1235,6 +1238,7 @@ const shard: CardShard = {
     _poolDivingGriffin,
     _poolDoggedHunter,
     _poolDonatelloGadgetMaster,
+    _poolDoneForTheDay,
     _poolDoomForetold,
     _poolDoomskarWarrior,
     _poolDoranBesiegedByTime,

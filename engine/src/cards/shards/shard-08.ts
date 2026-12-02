@@ -119,6 +119,7 @@ import _poolBlisterstickShaman from "../pool/blisterstick-shaman.js";
 import _poolBloodCurdle from "../pool/blood-curdle.js";
 import _poolBloodbondVampire from "../pool/bloodbond-vampire.js";
 import _poolBloodfireMentor from "../pool/bloodfire-mentor.js";
+import _poolBlorbianBuddy from "../pool/blorbian-buddy.js";
 import _poolBlossomBlessedAngel from "../pool/blossom-blessed-angel.js";
 import _poolBlowOffSteam from "../pool/blow-off-steam.js";
 import _poolBlowYourHouseDown from "../pool/blow-your-house-down.js";
@@ -588,6 +589,7 @@ import _poolMagesAttendant from "../pool/mages-attendant.js";
 import _poolMagetasBoon from "../pool/magetas-boon.js";
 import _poolMagisterOfWorth from "../pool/magister-of-worth.js";
 import _poolMagistratesVeto from "../pool/magistrates-veto.js";
+import _poolMakeASplash from "../pool/make-a-splash.js";
 import _poolMalakirCullblade from "../pool/malakir-cullblade.js";
 import _poolManaChains from "../pool/mana-chains.js";
 import _poolManabarbs from "../pool/manabarbs.js";
@@ -1238,6 +1240,7 @@ const shard: CardShard = {
     _poolBloodCurdle,
     _poolBloodbondVampire,
     _poolBloodfireMentor,
+    _poolBlorbianBuddy,
     _poolBlossomBlessedAngel,
     _poolBlowOffSteam,
     _poolBlowYourHouseDown,
@@ -1707,6 +1710,7 @@ const shard: CardShard = {
     _poolMagetasBoon,
     _poolMagisterOfWorth,
     _poolMagistratesVeto,
+    _poolMakeASplash,
     _poolMalakirCullblade,
     _poolManaChains,
     _poolManabarbs,

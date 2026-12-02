@@ -305,6 +305,7 @@ import _poolFestival from "../pool/festival.js";
 import _poolFeywildVisitor from "../pool/feywild-visitor.js";
 import _poolFieryCannonade from "../pool/fiery-cannonade.js";
 import _poolFightForTheThrone from "../pool/fight-for-the-throne.js";
+import _poolFightTheFight from "../pool/fight-the-fight.js";
 import _poolFiligreeAttendant from "../pool/filigree-attendant.js";
 import _poolFinalStingFaerie from "../pool/final-sting-faerie.js";
 import _poolFireLitThicket from "../pool/fire-lit-thicket.js";
@@ -1347,6 +1348,7 @@ const shard: CardShard = {
     _poolFeywildVisitor,
     _poolFieryCannonade,
     _poolFightForTheThrone,
+    _poolFightTheFight,
     _poolFiligreeAttendant,
     _poolFinalStingFaerie,
     _poolFireLitThicket,

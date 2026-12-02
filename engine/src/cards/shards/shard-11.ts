@@ -1040,6 +1040,7 @@ import _poolWayOfTheMentor from "../pool/way-of-the-mentor.js";
 import _poolWaywardGiant from "../pool/wayward-giant.js";
 import _poolWeddingSecurity from "../pool/wedding-security.js";
 import _poolWedgelightRammer from "../pool/wedgelight-rammer.js";
+import _poolWeeChampion from "../pool/wee-champion.js";
 import _poolWhipstitchedZombie from "../pool/whipstitched-zombie.js";
 import _poolWhiptongueHydra from "../pool/whiptongue-hydra.js";
 import _poolWhirlingCatapult from "../pool/whirling-catapult.js";
@@ -2140,6 +2141,7 @@ const shard: CardShard = {
     _poolWaywardGiant,
     _poolWeddingSecurity,
     _poolWedgelightRammer,
+    _poolWeeChampion,
     _poolWhipstitchedZombie,
     _poolWhiptongueHydra,
     _poolWhirlingCatapult,

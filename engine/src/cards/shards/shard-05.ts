@@ -554,6 +554,7 @@ import _poolLightUpTheNight from "../pool/light-up-the-night.js";
 import _poolLightningStrike from "../pool/lightning-strike.js";
 import _poolLilianaWakerOfTheDead from "../pool/liliana-waker-of-the-dead.js";
 import _poolLiltingRefrain from "../pool/lilting-refrain.js";
+import _poolLineprancers from "../pool/lineprancers.js";
 import _poolLithatog from "../pool/lithatog.js";
 import _poolLlanowarCavalry from "../pool/llanowar-cavalry.js";
 import _poolLlanowarScout from "../pool/llanowar-scout.js";
@@ -1618,6 +1619,7 @@ const shard: CardShard = {
     _poolLightningStrike,
     _poolLilianaWakerOfTheDead,
     _poolLiltingRefrain,
+    _poolLineprancers,
     _poolLithatog,
     _poolLlanowarCavalry,
     _poolLlanowarScout,

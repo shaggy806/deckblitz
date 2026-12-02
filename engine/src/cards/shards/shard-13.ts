@@ -74,6 +74,7 @@ import _poolAwakenerDruid from "../pool/awakener-druid.js";
 import _poolAxegrinderGiant from "../pool/axegrinder-giant.js";
 import _poolAzoriusAethermage from "../pool/azorius-aethermage.js";
 import _poolAzulaOnTheHunt from "../pool/azula-on-the-hunt.js";
+import _poolBaaallerina from "../pool/baaallerina.js";
 import _poolBadgermole from "../pool/badgermole.js";
 import _poolBagOfHolding from "../pool/bag-of-holding.js";
 import _poolBalduvianHydra from "../pool/balduvian-hydra.js";
@@ -636,6 +637,7 @@ import _poolPrideOfTheClouds from "../pool/pride-of-the-clouds.js";
 import _poolPrideOfTheRoad from "../pool/pride-of-the-road.js";
 import _poolPridemalkin from "../pool/pridemalkin.js";
 import _poolPrisonRealm from "../pool/prison-realm.js";
+import _poolPrizeWall from "../pool/prize-wall.js";
 import _poolProphetOfTheScarab from "../pool/prophet-of-the-scarab.js";
 import _poolProtectionMagic from "../pool/protection-magic.js";
 import _poolPupuUfo from "../pool/pupu-ufo.js";
@@ -899,6 +901,7 @@ import _poolThespiansStage from "../pool/thespians-stage.js";
 import _poolThornwindFaeries from "../pool/thornwind-faeries.js";
 import _poolThoughtweftLieutenant from "../pool/thoughtweft-lieutenant.js";
 import _poolThranTurbine from "../pool/thran-turbine.js";
+import _poolTicketomaton from "../pool/ticketomaton.js";
 import _poolTickingGnomes from "../pool/ticking-gnomes.js";
 import _poolTidalSurge from "../pool/tidal-surge.js";
 import _poolTimberPaladin from "../pool/timber-paladin.js";
@@ -1114,6 +1117,7 @@ const shard: CardShard = {
     _poolAxegrinderGiant,
     _poolAzoriusAethermage,
     _poolAzulaOnTheHunt,
+    _poolBaaallerina,
     _poolBadgermole,
     _poolBagOfHolding,
     _poolBalduvianHydra,
@@ -1676,6 +1680,7 @@ const shard: CardShard = {
     _poolPrideOfTheRoad,
     _poolPridemalkin,
     _poolPrisonRealm,
+    _poolPrizeWall,
     _poolProphetOfTheScarab,
     _poolProtectionMagic,
     _poolPupuUfo,
@@ -1939,6 +1944,7 @@ const shard: CardShard = {
     _poolThornwindFaeries,
     _poolThoughtweftLieutenant,
     _poolThranTurbine,
+    _poolTicketomaton,
     _poolTickingGnomes,
     _poolTidalSurge,
     _poolTimberPaladin,

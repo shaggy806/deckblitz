@@ -964,6 +964,7 @@ import _poolTranquilLandscape from "../pool/tranquil-landscape.js";
 import _poolTransmogrify from "../pool/transmogrify.js";
 import _poolTreetopSnarespinner from "../pool/treetop-snarespinner.js";
 import _poolTrenchingSteed from "../pool/trenching-steed.js";
+import _poolTrespasser from "../pool/trespasser.js";
 import _poolTriSentinelActOfVengeance from "../pool/tri-sentinel-act-of-vengeance.js";
 import _poolTriarchStalker from "../pool/triarch-stalker.js";
 import _poolTrollNegotiations from "../pool/troll-negotiations.js";
@@ -2049,6 +2050,7 @@ const shard: CardShard = {
     _poolTransmogrify,
     _poolTreetopSnarespinner,
     _poolTrenchingSteed,
+    _poolTrespasser,
     _poolTriSentinelActOfVengeance,
     _poolTriarchStalker,
     _poolTrollNegotiations,

@@ -7,6 +7,7 @@ import _pool17YearCicadas from "./pool/17-year-cicadas.js";
 import _pool2Mace from "./pool/2-mace.js";
 import _pool70000LightYearsFromHome from "./pool/70-000-light-years-from-home.js";
 import _poolAGoodDayToDie from "./pool/a-good-day-to-die.js";
+import _poolAGoodDayToPie from "./pool/a-good-day-to-pie.js";
 import _poolAIMBot from "./pool/a-i-m-bot.js";
 import _poolAIMLabs from "./pool/a-i-m-labs.js";
 import _poolAIMScientists from "./pool/a-i-m-scientists.js";
@@ -284,6 +285,7 @@ import _poolAerialPredation from "./pool/aerial-predation.js";
 import _poolAerialResponder from "./pool/aerial-responder.js";
 import _poolAerialSurveyor from "./pool/aerial-surveyor.js";
 import _poolAerialVolley from "./pool/aerial-volley.js";
+import _poolAerialephant from "./pool/aerialephant.js";
 import _poolAeridKonstrari from "./pool/aerid-konstrari.js";
 import _poolAerieAuxiliary from "./pool/aerie-auxiliary.js";
 import _poolAerieBowmasters from "./pool/aerie-bowmasters.js";
@@ -725,6 +727,7 @@ import _poolAmazingAcrobatics from "./pool/amazing-acrobatics.js";
 import _poolAmazingAlliance from "./pool/amazing-alliance.js";
 import _poolAmazingSpiderGirl from "./pool/amazing-spider-girl.js";
 import _poolAmazingSpiderMan from "./pool/amazing-spider-man.js";
+import _poolAmbassadorBlorpityblorpboop from "./pool/ambassador-blorpityblorpboop.js";
 import _poolAmbassadorKehleyr from "./pool/ambassador-kehleyr.js";
 import _poolAmbassadorLaquatus from "./pool/ambassador-laquatus.js";
 import _poolAmbassadorOak from "./pool/ambassador-oak.js";
@@ -1953,6 +1956,7 @@ import _poolAzureMage from "./pool/azure-mage.js";
 import _poolAzusaLostButSeeking from "./pool/azusa-lost-but-seeking.js";
 import _poolAzusasManyJourneys from "./pool/azusas-many-journeys.js";
 import _poolBaSingSe from "./pool/ba-sing-se.js";
+import _poolBaaallerina from "./pool/baaallerina.js";
 import _poolBabaLysagaNightWitch from "./pool/baba-lysaga-night-witch.js";
 import _poolBaboonSpirit from "./pool/baboon-spirit.js";
 import _poolBackForMore from "./pool/back-for-more.js";
@@ -2049,6 +2053,7 @@ import _poolBalloonStand from "./pool/balloon-stand.js";
 import _poolBallotBroker from "./pool/ballot-broker.js";
 import _poolBallroomBrawlers from "./pool/ballroom-brawlers.js";
 import _poolBallroom from "./pool/ballroom.js";
+import _poolBallsOfFire from "./pool/balls-of-fire.js";
 import _poolBallynockCohort from "./pool/ballynock-cohort.js";
 import _poolBallynockTrapper from "./pool/ballynock-trapper.js";
 import _poolBallyrushBanneret from "./pool/ballyrush-banneret.js";
@@ -2578,6 +2583,7 @@ import _poolBigMotherMouser from "./pool/big-mother-mouser.js";
 import _poolBigPlay from "./pool/big-play.js";
 import _poolBigScore from "./pool/big-score.js";
 import _poolBigWheel from "./pool/big-wheel.js";
+import _poolBigWinner from "./pool/big-winner.js";
 import _poolBigfinBouncer from "./pool/bigfin-bouncer.js";
 import _poolBiggerOnTheInside from "./pool/bigger-on-the-inside.js";
 import _poolBighornerRancher from "./pool/bighorner-rancher.js";
@@ -2618,6 +2624,7 @@ import _poolBiogenicOoze from "./pool/biogenic-ooze.js";
 import _poolBiogenicUpgrade from "./pool/biogenic-upgrade.js";
 import _poolBiolumeEgg from "./pool/biolume-egg.js";
 import _poolBiolumeSerpent from "./pool/biolume-serpent.js";
+import _poolBioluminary from "./pool/bioluminary.js";
 import _poolBiomancersFamiliar from "./pool/biomancers-familiar.js";
 import _poolBiomanticMastery from "./pool/biomantic-mastery.js";
 import _poolBiomassMutation from "./pool/biomass-mutation.js";
@@ -3077,6 +3084,7 @@ import _poolBloomingStinger from "./pool/blooming-stinger.js";
 import _poolBloomvineRegent from "./pool/bloomvine-regent.js";
 import _poolBloomwielderDryads from "./pool/bloomwielder-dryads.js";
 import _poolBlorTheImpervious from "./pool/blor-the-impervious.js";
+import _poolBlorbianBuddy from "./pool/blorbian-buddy.js";
 import _poolBlossomBlessedAngel from "./pool/blossom-blessed-angel.js";
 import _poolBlossomCladWerewolf from "./pool/blossom-clad-werewolf.js";
 import _poolBlossomDryad from "./pool/blossom-dryad.js";
@@ -4191,6 +4199,7 @@ import _poolCarnassid from "./pool/carnassid.js";
 import _poolCarnelianOrbOfDragonkind from "./pool/carnelian-orb-of-dragonkind.js";
 import _poolCarnifexDemon from "./pool/carnifex-demon.js";
 import _poolCarnivalCarnage from "./pool/carnival-carnage.js";
+import _poolCarnivalCarnivore from "./pool/carnival-carnivore.js";
 import _poolCarnivalHellsteed from "./pool/carnival-hellsteed.js";
 import _poolCarnivalOfSouls from "./pool/carnival-of-souls.js";
 import _poolCarnival from "./pool/carnival.js";
@@ -4726,6 +4735,7 @@ import _poolChemistersInsight from "./pool/chemisters-insight.js";
 import _poolChemistersTrick from "./pool/chemisters-trick.js";
 import _poolCherishedHatchling from "./pool/cherished-hatchling.js";
 import _poolChevillBaneOfMonsters from "./pool/chevill-bane-of-monsters.js";
+import _poolChickenTroupe from "./pool/chicken-troupe.js";
 import _poolChiefEngineer from "./pool/chief-engineer.js";
 import _poolChiefKyleTransporterTech from "./pool/chief-kyle-transporter-tech.js";
 import _poolChiefMagistrateOfMercadia from "./pool/chief-magistrate-of-mercadia.js";
@@ -5301,6 +5311,7 @@ import _poolCommandChair from "./pool/command-chair.js";
 import _poolCommandDecision from "./pool/command-decision.js";
 import _poolCommandMine from "./pool/command-mine.js";
 import _poolCommandOfUnsummoning from "./pool/command-of-unsummoning.js";
+import _poolCommandPerformance from "./pool/command-performance.js";
 import _poolCommandSubadjunct from "./pool/command-subadjunct.js";
 import _poolCommandTheDreadhorde from "./pool/command-the-dreadhorde.js";
 import _poolCommandTheStage from "./pool/command-the-stage.js";
@@ -5676,6 +5687,7 @@ import _poolCosmotronicWave from "./pool/cosmotronic-wave.js";
 import _poolCostOfBrilliance from "./pool/cost-of-brilliance.js";
 import _poolCostlyPlunder from "./pool/costly-plunder.js";
 import _poolCostumeCloset from "./pool/costume-closet.js";
+import _poolCostumeShop from "./pool/costume-shop.js";
 import _poolCouncilGuardian from "./pool/council-guardian.js";
 import _poolCouncilOfAdvisors from "./pool/council-of-advisors.js";
 import _poolCouncilOfEchoes from "./pool/council-of-echoes.js";
@@ -5891,6 +5903,7 @@ import _poolCripplingFatigue from "./pool/crippling-fatigue.js";
 import _poolCripplingFear from "./pool/crippling-fear.js";
 import _poolCrisisOfConscience from "./pool/crisis-of-conscience.js";
 import _poolCriticalHit from "./pool/critical-hit.js";
+import _poolCroakidAmphibonaut from "./pool/croakid-amphibonaut.js";
 import _poolCroakingCounterpart from "./pool/croaking-counterpart.js";
 import _poolCroakingCurse from "./pool/croaking-curse.js";
 import _poolCrocanura from "./pool/crocanura.js";
@@ -7537,6 +7550,7 @@ import _poolDonatelloTurtleTechie from "./pool/donatello-turtle-techie.js";
 import _poolDonatelloWayWithMachines from "./pool/donatello-way-with-machines.js";
 import _poolDonatellosScienceLesson from "./pool/donatellos-science-lesson.js";
 import _poolDonatellosTechnique from "./pool/donatellos-technique.js";
+import _poolDoneForTheDay from "./pool/done-for-the-day.js";
 import _poolDone from "./pool/done.js";
 import _poolDongZhouTheTyrant from "./pool/dong-zhou-the-tyrant.js";
 import _poolDonnaNoble from "./pool/donna-noble.js";
@@ -9923,6 +9937,7 @@ import _poolFightForTheThrone from "./pool/fight-for-the-throne.js";
 import _poolFightOn from "./pool/fight-on.js";
 import _poolFightOrFlight from "./pool/fight-or-flight.js";
 import _poolFightRigging from "./pool/fight-rigging.js";
+import _poolFightTheFight from "./pool/fight-the-fight.js";
 import _poolFightToTheDeath from "./pool/fight-to-the-death.js";
 import _poolFightWithFire from "./pool/fight-with-fire.js";
 import _poolFight from "./pool/fight.js";
@@ -9978,6 +9993,7 @@ import _poolFind from "./pool/find.js";
 import _poolFinestHour from "./pool/finest-hour.js";
 import _poolFinish from "./pool/finish.js";
 import _poolFinishingBlow from "./pool/finishing-blow.js";
+import _poolFinishingMove from "./pool/finishing-move.js";
 import _poolFinneasAceArcher from "./pool/finneas-ace-archer.js";
 import _poolFirbolgFlutist from "./pool/firbolg-flutist.js";
 import _poolFirdochCore from "./pool/firdoch-core.js";
@@ -11632,6 +11648,7 @@ import _poolGlisterBairn from "./pool/glister-bairn.js";
 import _poolGlitchGhostSurveyor from "./pool/glitch-ghost-surveyor.js";
 import _poolGlitchInterpreter from "./pool/glitch-interpreter.js";
 import _poolGlitterfang from "./pool/glitterfang.js";
+import _poolGlitterflitter from "./pool/glitterflitter.js";
 import _poolGlitteringFrost from "./pool/glittering-frost.js";
 import _poolGlitteringLion from "./pool/glittering-lion.js";
 import _poolGlitteringLynx from "./pool/glittering-lynx.js";
@@ -11746,6 +11763,7 @@ import _poolGoatnapper from "./pool/goatnapper.js";
 import _poolGobblingOoze from "./pool/gobbling-ooze.js";
 import _poolGobhobblerRats from "./pool/gobhobbler-rats.js";
 import _poolGobland from "./pool/gobland.js";
+import _poolGoblinAirbrusher from "./pool/goblin-airbrusher.js";
 import _poolGoblinAnarchomancer from "./pool/goblin-anarchomancer.js";
 import _poolGoblinArchaeologist from "./pool/goblin-archaeologist.js";
 import _poolGoblinArsonist from "./pool/goblin-arsonist.js";
@@ -12088,6 +12106,7 @@ import _poolGraazUnstoppableJuggernaut from "./pool/graaz-unstoppable-juggernaut
 import _poolGrabThePrize from "./pool/grab-the-prize.js";
 import _poolGrabTheReins from "./pool/grab-the-reins.js";
 import _poolGrabbyGiant from "./pool/grabby-giant.js";
+import _poolGrabbyTabby from "./pool/grabby-tabby.js";
 import _poolGracebladeArtisan from "./pool/graceblade-artisan.js";
 import _poolGracefulAdept from "./pool/graceful-adept.js";
 import _poolGracefulAntelope from "./pool/graceful-antelope.js";
@@ -16628,6 +16647,7 @@ import _poolLindblumIndustrialRegency from "./pool/lindblum-industrial-regency.j
 import _poolLindenTheSteadfastQueen from "./pool/linden-the-steadfast-queen.js";
 import _poolLineCutter from "./pool/line-cutter.js";
 import _poolLinebreakerBaloth from "./pool/linebreaker-baloth.js";
+import _poolLineprancers from "./pool/lineprancers.js";
 import _poolLinessaZephyrMage from "./pool/linessa-zephyr-mage.js";
 import _poolLingeringDeath from "./pool/lingering-death.js";
 import _poolLingeringMirage from "./pool/lingering-mirage.js";
@@ -17273,6 +17293,7 @@ import _poolMajesticHeliopterus from "./pool/majestic-heliopterus.js";
 import _poolMajesticMetamorphosis from "./pool/majestic-metamorphosis.js";
 import _poolMajesticMyriarch from "./pool/majestic-myriarch.js";
 import _poolMajorTeroh from "./pool/major-teroh.js";
+import _poolMakeASplash from "./pool/make-a-splash.js";
 import _poolMakeAStand from "./pool/make-a-stand.js";
 import _poolMakeAWish from "./pool/make-a-wish.js";
 import _poolMakeAnExample from "./pool/make-an-example.js";
@@ -18223,6 +18244,7 @@ import _poolMinnWilyIllusionist from "./pool/minn-wily-illusionist.js";
 import _poolMinorMisstep from "./pool/minor-misstep.js";
 import _poolMinotaurAbomination from "./pool/minotaur-abomination.js";
 import _poolMinotaurAggressor from "./pool/minotaur-aggressor.js";
+import _poolMinotaurDeForce from "./pool/minotaur-de-force.js";
 import _poolMinotaurExplorer from "./pool/minotaur-explorer.js";
 import _poolMinotaurIllusionist from "./pool/minotaur-illusionist.js";
 import _poolMinotaurRoxxonCeo from "./pool/minotaur-roxxon-ceo.js";
@@ -20643,6 +20665,7 @@ import _poolParhelionPatrol from "./pool/parhelion-patrol.js";
 import _poolPariah from "./pool/pariah.js";
 import _poolPariahsShield from "./pool/pariahs-shield.js";
 import _poolParishBladeTrainee from "./pool/parish-blade-trainee.js";
+import _poolParkBleater from "./pool/park-bleater.js";
 import _poolParkHeightsMaverick from "./pool/park-heights-maverick.js";
 import _poolParkHeightsPegasus from "./pool/park-heights-pegasus.js";
 import _poolParkerLuck from "./pool/parker-luck.js";
@@ -21649,6 +21672,7 @@ import _poolPrivateEye from "./pool/private-eye.js";
 import _poolPrivateResearch from "./pool/private-research.js";
 import _poolPrivilegedPosition from "./pool/privileged-position.js";
 import _poolPrizePig from "./pool/prize-pig.js";
+import _poolPrizeWall from "./pool/prize-wall.js";
 import _poolPrizedAmalgam from "./pool/prized-amalgam.js";
 import _poolPrizedElephant from "./pool/prized-elephant.js";
 import _poolPrizedGriffin from "./pool/prized-griffin.js";
@@ -21685,6 +21709,7 @@ import _poolProfessorOfZoomancy from "./pool/professor-of-zoomancy.js";
 import _poolProfessorOnyx from "./pool/professor-onyx.js";
 import _poolProfessorZeiAnthropologist from "./pool/professor-zei-anthropologist.js";
 import _poolProfessorsWarning from "./pool/professors-warning.js";
+import _poolProficientPyrodancer from "./pool/proficient-pyrodancer.js";
 import _poolProfitLoss from "./pool/profit-loss.js";
 import _poolProfit from "./pool/profit.js";
 import _poolProfoundJourney from "./pool/profound-journey.js";
@@ -23571,6 +23596,7 @@ import _poolRobberOfTheRich from "./pool/robber-of-the-rich.js";
 import _poolRobeOfMirrors from "./pool/robe-of-mirrors.js";
 import _poolRobeOfStars from "./pool/robe-of-stars.js";
 import _poolRobeOfTheArchmagi from "./pool/robe-of-the-archmagi.js";
+import _poolRoboPinata from "./pool/robo-pinata.js";
 import _poolRobobrainWarMind from "./pool/robobrain-war-mind.js";
 import _poolRobotDomination from "./pool/robot-domination.js";
 import _poolRoboticsMastery from "./pool/robotics-mastery.js";
@@ -24265,6 +24291,7 @@ import _poolSanguineMorass from "./pool/sanguine-morass.js";
 import _poolSanguinePraetor from "./pool/sanguine-praetor.js";
 import _poolSanguineSacrament from "./pool/sanguine-sacrament.js";
 import _poolSanguineSavior from "./pool/sanguine-savior.js";
+import _poolSanguineSipper from "./pool/sanguine-sipper.js";
 import _poolSanguineSpy from "./pool/sanguine-spy.js";
 import _poolSanguineStatuette from "./pool/sanguine-statuette.js";
 import _poolSanguineSyphoner from "./pool/sanguine-syphoner.js";
@@ -24473,6 +24500,7 @@ import _poolScareTactics from "./pool/scare-tactics.js";
 import _poolScarecrone from "./pool/scarecrone.js";
 import _poolScarecrowGuide from "./pool/scarecrow-guide.js";
 import _poolScarecrow from "./pool/scarecrow.js";
+import _poolScaredStiff from "./pool/scared-stiff.js";
 import _poolScaretiller from "./pool/scaretiller.js";
 import _poolScarlandThrinax from "./pool/scarland-thrinax.js";
 import _poolScarletSpiderBenReilly from "./pool/scarlet-spider-ben-reilly.js";
@@ -27518,6 +27546,7 @@ import _poolStillLife from "./pool/still-life.js";
 import _poolStillmoonCavalier from "./pool/stillmoon-cavalier.js";
 import _poolStillnessInMotion from "./pool/stillness-in-motion.js";
 import _poolStiltManToweringTerror from "./pool/stilt-man-towering-terror.js";
+import _poolStiltstrider from "./pool/stiltstrider.js";
 import _poolStiltzkinMoogleMerchant from "./pool/stiltzkin-moogle-merchant.js";
 import _poolStimulusPackage from "./pool/stimulus-package.js";
 import _poolStingBilbosSword from "./pool/sting-bilbos-sword.js";
@@ -28343,6 +28372,7 @@ import _poolSwordOfVengeance from "./pool/sword-of-vengeance.js";
 import _poolSwordOfWarAndPeace from "./pool/sword-of-war-and-peace.js";
 import _poolSwordOfWealthAndPower from "./pool/sword-of-wealth-and-power.js";
 import _poolSwordPointDiplomacy from "./pool/sword-point-diplomacy.js";
+import _poolSwordSwallowingSeraph from "./pool/sword-swallowing-seraph.js";
 import _poolSwordsToPlowshares from "./pool/swords-to-plowshares.js";
 import _poolSwordsmanSharpScoundrel from "./pool/swordsman-sharp-scoundrel.js";
 import _poolSwordsmansSteel from "./pool/swordsmans-steel.js";
@@ -29876,6 +29906,8 @@ import _poolTickedOff from "./pool/ticked-off.js";
 import _poolTicketBoothTunnelOfHate from "./pool/ticket-booth-tunnel-of-hate.js";
 import _poolTicketBooth from "./pool/ticket-booth.js";
 import _poolTicketTortoise from "./pool/ticket-tortoise.js";
+import _poolTicketTurbotubes from "./pool/ticket-turbotubes.js";
+import _poolTicketomaton from "./pool/ticketomaton.js";
 import _poolTickingGnomes from "./pool/ticking-gnomes.js";
 import _poolTidalBarracuda from "./pool/tidal-barracuda.js";
 import _poolTidalBore from "./pool/tidal-bore.js";
@@ -30465,6 +30497,7 @@ import _poolTrenoDarkCity from "./pool/treno-dark-city.js";
 import _poolTrenzaloreClocktower from "./pool/trenzalore-clocktower.js";
 import _poolTrepanationBlade from "./pool/trepanation-blade.js";
 import _poolTrespasserIlVec from "./pool/trespasser-il-vec.js";
+import _poolTrespasser from "./pool/trespasser.js";
 import _poolTrespassersCurse from "./pool/trespassers-curse.js";
 import _poolTrespassingSouleater from "./pool/trespassing-souleater.js";
 import _poolTresserhornSinks from "./pool/tresserhorn-sinks.js";
@@ -30701,6 +30734,7 @@ import _poolTurtleVan from "./pool/turtle-van.js";
 import _poolTurtlesForever from "./pool/turtles-forever.js";
 import _poolTurtlesInTime from "./pool/turtles-in-time.js";
 import _poolTurtleshellChangeling from "./pool/turtleshell-changeling.js";
+import _poolTuskAndWhiskers from "./pool/tusk-and-whiskers.js";
 import _poolTuskedColossodon from "./pool/tusked-colossodon.js";
 import _poolTuskeriFirewalker from "./pool/tuskeri-firewalker.js";
 import _poolTuskguardCaptain from "./pool/tuskguard-captain.js";
@@ -31085,6 +31119,7 @@ import _poolUniversalSolvent from "./pool/universal-solvent.js";
 import _poolUniversalSurveillance from "./pool/universal-surveillance.js";
 import _poolUniversityCampus from "./pool/university-campus.js";
 import _poolUnknownShores from "./pool/unknown-shores.js";
+import _poolUnlawfulEntry from "./pool/unlawful-entry.js";
 import _poolUnleashFury from "./pool/unleash-fury.js";
 import _poolUnleashShell from "./pool/unleash-shell.js";
 import _poolUnleashTheInferno from "./pool/unleash-the-inferno.js";
@@ -32625,6 +32660,7 @@ import _poolWeddingInvitation from "./pool/wedding-invitation.js";
 import _poolWeddingRing from "./pool/wedding-ring.js";
 import _poolWeddingSecurity from "./pool/wedding-security.js";
 import _poolWedgelightRammer from "./pool/wedgelight-rammer.js";
+import _poolWeeChampion from "./pool/wee-champion.js";
 import _poolWeeDragonauts from "./pool/wee-dragonauts.js";
 import _poolWeedPrunerPoplar from "./pool/weed-pruner-poplar.js";
 import _poolWeedStrangle from "./pool/weed-strangle.js";
@@ -33149,6 +33185,7 @@ import _poolWojekHalberdiers from "./pool/wojek-halberdiers.js";
 import _poolWojekInvestigator from "./pool/wojek-investigator.js";
 import _poolWojekSiren from "./pool/wojek-siren.js";
 import _poolWolfCoveVillager from "./pool/wolf-cove-villager.js";
+import _poolWolfInClothing from "./pool/wolf-in-clothing.js";
 import _poolWolfOfDevilsBreach from "./pool/wolf-of-devils-breach.js";
 import _poolWolfPack from "./pool/wolf-pack.js";
 import _poolWolfSkullShaman from "./pool/wolf-skull-shaman.js";
@@ -34556,6 +34593,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _pool2Mace,
   _pool70000LightYearsFromHome,
   _poolAGoodDayToDie,
+  _poolAGoodDayToPie,
   _poolAIMBot,
   _poolAIMLabs,
   _poolAIMScientists,
@@ -34833,6 +34871,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolAerialResponder,
   _poolAerialSurveyor,
   _poolAerialVolley,
+  _poolAerialephant,
   _poolAeridKonstrari,
   _poolAerieAuxiliary,
   _poolAerieBowmasters,
@@ -35274,6 +35313,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolAmazingAlliance,
   _poolAmazingSpiderGirl,
   _poolAmazingSpiderMan,
+  _poolAmbassadorBlorpityblorpboop,
   _poolAmbassadorKehleyr,
   _poolAmbassadorLaquatus,
   _poolAmbassadorOak,
@@ -36502,6 +36542,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolAzusaLostButSeeking,
   _poolAzusasManyJourneys,
   _poolBaSingSe,
+  _poolBaaallerina,
   _poolBabaLysagaNightWitch,
   _poolBaboonSpirit,
   _poolBackForMore,
@@ -36598,6 +36639,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolBallotBroker,
   _poolBallroomBrawlers,
   _poolBallroom,
+  _poolBallsOfFire,
   _poolBallynockCohort,
   _poolBallynockTrapper,
   _poolBallyrushBanneret,
@@ -37127,6 +37169,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolBigPlay,
   _poolBigScore,
   _poolBigWheel,
+  _poolBigWinner,
   _poolBigfinBouncer,
   _poolBiggerOnTheInside,
   _poolBighornerRancher,
@@ -37167,6 +37210,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolBiogenicUpgrade,
   _poolBiolumeEgg,
   _poolBiolumeSerpent,
+  _poolBioluminary,
   _poolBiomancersFamiliar,
   _poolBiomanticMastery,
   _poolBiomassMutation,
@@ -37626,6 +37670,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolBloomvineRegent,
   _poolBloomwielderDryads,
   _poolBlorTheImpervious,
+  _poolBlorbianBuddy,
   _poolBlossomBlessedAngel,
   _poolBlossomCladWerewolf,
   _poolBlossomDryad,
@@ -38740,6 +38785,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCarnelianOrbOfDragonkind,
   _poolCarnifexDemon,
   _poolCarnivalCarnage,
+  _poolCarnivalCarnivore,
   _poolCarnivalHellsteed,
   _poolCarnivalOfSouls,
   _poolCarnival,
@@ -39275,6 +39321,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolChemistersTrick,
   _poolCherishedHatchling,
   _poolChevillBaneOfMonsters,
+  _poolChickenTroupe,
   _poolChiefEngineer,
   _poolChiefKyleTransporterTech,
   _poolChiefMagistrateOfMercadia,
@@ -39850,6 +39897,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCommandDecision,
   _poolCommandMine,
   _poolCommandOfUnsummoning,
+  _poolCommandPerformance,
   _poolCommandSubadjunct,
   _poolCommandTheDreadhorde,
   _poolCommandTheStage,
@@ -40225,6 +40273,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCostOfBrilliance,
   _poolCostlyPlunder,
   _poolCostumeCloset,
+  _poolCostumeShop,
   _poolCouncilGuardian,
   _poolCouncilOfAdvisors,
   _poolCouncilOfEchoes,
@@ -40440,6 +40489,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCripplingFear,
   _poolCrisisOfConscience,
   _poolCriticalHit,
+  _poolCroakidAmphibonaut,
   _poolCroakingCounterpart,
   _poolCroakingCurse,
   _poolCrocanura,
@@ -42086,6 +42136,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolDonatelloWayWithMachines,
   _poolDonatellosScienceLesson,
   _poolDonatellosTechnique,
+  _poolDoneForTheDay,
   _poolDone,
   _poolDongZhouTheTyrant,
   _poolDonnaNoble,
@@ -44472,6 +44523,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolFightOn,
   _poolFightOrFlight,
   _poolFightRigging,
+  _poolFightTheFight,
   _poolFightToTheDeath,
   _poolFightWithFire,
   _poolFight,
@@ -44527,6 +44579,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolFinestHour,
   _poolFinish,
   _poolFinishingBlow,
+  _poolFinishingMove,
   _poolFinneasAceArcher,
   _poolFirbolgFlutist,
   _poolFirdochCore,
@@ -46181,6 +46234,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGlitchGhostSurveyor,
   _poolGlitchInterpreter,
   _poolGlitterfang,
+  _poolGlitterflitter,
   _poolGlitteringFrost,
   _poolGlitteringLion,
   _poolGlitteringLynx,
@@ -46295,6 +46349,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGobblingOoze,
   _poolGobhobblerRats,
   _poolGobland,
+  _poolGoblinAirbrusher,
   _poolGoblinAnarchomancer,
   _poolGoblinArchaeologist,
   _poolGoblinArsonist,
@@ -46637,6 +46692,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGrabThePrize,
   _poolGrabTheReins,
   _poolGrabbyGiant,
+  _poolGrabbyTabby,
   _poolGracebladeArtisan,
   _poolGracefulAdept,
   _poolGracefulAntelope,
@@ -51177,6 +51233,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolLindenTheSteadfastQueen,
   _poolLineCutter,
   _poolLinebreakerBaloth,
+  _poolLineprancers,
   _poolLinessaZephyrMage,
   _poolLingeringDeath,
   _poolLingeringMirage,
@@ -51822,6 +51879,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolMajesticMetamorphosis,
   _poolMajesticMyriarch,
   _poolMajorTeroh,
+  _poolMakeASplash,
   _poolMakeAStand,
   _poolMakeAWish,
   _poolMakeAnExample,
@@ -52772,6 +52830,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolMinorMisstep,
   _poolMinotaurAbomination,
   _poolMinotaurAggressor,
+  _poolMinotaurDeForce,
   _poolMinotaurExplorer,
   _poolMinotaurIllusionist,
   _poolMinotaurRoxxonCeo,
@@ -55192,6 +55251,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolPariah,
   _poolPariahsShield,
   _poolParishBladeTrainee,
+  _poolParkBleater,
   _poolParkHeightsMaverick,
   _poolParkHeightsPegasus,
   _poolParkerLuck,
@@ -56198,6 +56258,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolPrivateResearch,
   _poolPrivilegedPosition,
   _poolPrizePig,
+  _poolPrizeWall,
   _poolPrizedAmalgam,
   _poolPrizedElephant,
   _poolPrizedGriffin,
@@ -56234,6 +56295,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolProfessorOnyx,
   _poolProfessorZeiAnthropologist,
   _poolProfessorsWarning,
+  _poolProficientPyrodancer,
   _poolProfitLoss,
   _poolProfit,
   _poolProfoundJourney,
@@ -58120,6 +58182,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolRobeOfMirrors,
   _poolRobeOfStars,
   _poolRobeOfTheArchmagi,
+  _poolRoboPinata,
   _poolRobobrainWarMind,
   _poolRobotDomination,
   _poolRoboticsMastery,
@@ -58814,6 +58877,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSanguinePraetor,
   _poolSanguineSacrament,
   _poolSanguineSavior,
+  _poolSanguineSipper,
   _poolSanguineSpy,
   _poolSanguineStatuette,
   _poolSanguineSyphoner,
@@ -59022,6 +59086,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolScarecrone,
   _poolScarecrowGuide,
   _poolScarecrow,
+  _poolScaredStiff,
   _poolScaretiller,
   _poolScarlandThrinax,
   _poolScarletSpiderBenReilly,
@@ -62067,6 +62132,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolStillmoonCavalier,
   _poolStillnessInMotion,
   _poolStiltManToweringTerror,
+  _poolStiltstrider,
   _poolStiltzkinMoogleMerchant,
   _poolStimulusPackage,
   _poolStingBilbosSword,
@@ -62892,6 +62958,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSwordOfWarAndPeace,
   _poolSwordOfWealthAndPower,
   _poolSwordPointDiplomacy,
+  _poolSwordSwallowingSeraph,
   _poolSwordsToPlowshares,
   _poolSwordsmanSharpScoundrel,
   _poolSwordsmansSteel,
@@ -64425,6 +64492,8 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolTicketBoothTunnelOfHate,
   _poolTicketBooth,
   _poolTicketTortoise,
+  _poolTicketTurbotubes,
+  _poolTicketomaton,
   _poolTickingGnomes,
   _poolTidalBarracuda,
   _poolTidalBore,
@@ -65014,6 +65083,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolTrenzaloreClocktower,
   _poolTrepanationBlade,
   _poolTrespasserIlVec,
+  _poolTrespasser,
   _poolTrespassersCurse,
   _poolTrespassingSouleater,
   _poolTresserhornSinks,
@@ -65250,6 +65320,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolTurtlesForever,
   _poolTurtlesInTime,
   _poolTurtleshellChangeling,
+  _poolTuskAndWhiskers,
   _poolTuskedColossodon,
   _poolTuskeriFirewalker,
   _poolTuskguardCaptain,
@@ -65634,6 +65705,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolUniversalSurveillance,
   _poolUniversityCampus,
   _poolUnknownShores,
+  _poolUnlawfulEntry,
   _poolUnleashFury,
   _poolUnleashShell,
   _poolUnleashTheInferno,
@@ -67174,6 +67246,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolWeddingRing,
   _poolWeddingSecurity,
   _poolWedgelightRammer,
+  _poolWeeChampion,
   _poolWeeDragonauts,
   _poolWeedPrunerPoplar,
   _poolWeedStrangle,
@@ -67698,6 +67771,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolWojekInvestigator,
   _poolWojekSiren,
   _poolWolfCoveVillager,
+  _poolWolfInClothing,
   _poolWolfOfDevilsBreach,
   _poolWolfPack,
   _poolWolfSkullShaman,
@@ -69118,6 +69192,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/2-mace": _pool2Mace,
   "pool/70-000-light-years-from-home": _pool70000LightYearsFromHome,
   "pool/a-good-day-to-die": _poolAGoodDayToDie,
+  "pool/a-good-day-to-pie": _poolAGoodDayToPie,
   "pool/a-i-m-bot": _poolAIMBot,
   "pool/a-i-m-labs": _poolAIMLabs,
   "pool/a-i-m-scientists": _poolAIMScientists,
@@ -69395,6 +69470,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/aerial-responder": _poolAerialResponder,
   "pool/aerial-surveyor": _poolAerialSurveyor,
   "pool/aerial-volley": _poolAerialVolley,
+  "pool/aerialephant": _poolAerialephant,
   "pool/aerid-konstrari": _poolAeridKonstrari,
   "pool/aerie-auxiliary": _poolAerieAuxiliary,
   "pool/aerie-bowmasters": _poolAerieBowmasters,
@@ -69836,6 +69912,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/amazing-alliance": _poolAmazingAlliance,
   "pool/amazing-spider-girl": _poolAmazingSpiderGirl,
   "pool/amazing-spider-man": _poolAmazingSpiderMan,
+  "pool/ambassador-blorpityblorpboop": _poolAmbassadorBlorpityblorpboop,
   "pool/ambassador-kehleyr": _poolAmbassadorKehleyr,
   "pool/ambassador-laquatus": _poolAmbassadorLaquatus,
   "pool/ambassador-oak": _poolAmbassadorOak,
@@ -71064,6 +71141,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/azusa-lost-but-seeking": _poolAzusaLostButSeeking,
   "pool/azusas-many-journeys": _poolAzusasManyJourneys,
   "pool/ba-sing-se": _poolBaSingSe,
+  "pool/baaallerina": _poolBaaallerina,
   "pool/baba-lysaga-night-witch": _poolBabaLysagaNightWitch,
   "pool/baboon-spirit": _poolBaboonSpirit,
   "pool/back-for-more": _poolBackForMore,
@@ -71160,6 +71238,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/ballot-broker": _poolBallotBroker,
   "pool/ballroom-brawlers": _poolBallroomBrawlers,
   "pool/ballroom": _poolBallroom,
+  "pool/balls-of-fire": _poolBallsOfFire,
   "pool/ballynock-cohort": _poolBallynockCohort,
   "pool/ballynock-trapper": _poolBallynockTrapper,
   "pool/ballyrush-banneret": _poolBallyrushBanneret,
@@ -71689,6 +71768,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/big-play": _poolBigPlay,
   "pool/big-score": _poolBigScore,
   "pool/big-wheel": _poolBigWheel,
+  "pool/big-winner": _poolBigWinner,
   "pool/bigfin-bouncer": _poolBigfinBouncer,
   "pool/bigger-on-the-inside": _poolBiggerOnTheInside,
   "pool/bighorner-rancher": _poolBighornerRancher,
@@ -71729,6 +71809,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/biogenic-upgrade": _poolBiogenicUpgrade,
   "pool/biolume-egg": _poolBiolumeEgg,
   "pool/biolume-serpent": _poolBiolumeSerpent,
+  "pool/bioluminary": _poolBioluminary,
   "pool/biomancers-familiar": _poolBiomancersFamiliar,
   "pool/biomantic-mastery": _poolBiomanticMastery,
   "pool/biomass-mutation": _poolBiomassMutation,
@@ -72188,6 +72269,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/bloomvine-regent": _poolBloomvineRegent,
   "pool/bloomwielder-dryads": _poolBloomwielderDryads,
   "pool/blor-the-impervious": _poolBlorTheImpervious,
+  "pool/blorbian-buddy": _poolBlorbianBuddy,
   "pool/blossom-blessed-angel": _poolBlossomBlessedAngel,
   "pool/blossom-clad-werewolf": _poolBlossomCladWerewolf,
   "pool/blossom-dryad": _poolBlossomDryad,
@@ -73302,6 +73384,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/carnelian-orb-of-dragonkind": _poolCarnelianOrbOfDragonkind,
   "pool/carnifex-demon": _poolCarnifexDemon,
   "pool/carnival-carnage": _poolCarnivalCarnage,
+  "pool/carnival-carnivore": _poolCarnivalCarnivore,
   "pool/carnival-hellsteed": _poolCarnivalHellsteed,
   "pool/carnival-of-souls": _poolCarnivalOfSouls,
   "pool/carnival": _poolCarnival,
@@ -73837,6 +73920,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/chemisters-trick": _poolChemistersTrick,
   "pool/cherished-hatchling": _poolCherishedHatchling,
   "pool/chevill-bane-of-monsters": _poolChevillBaneOfMonsters,
+  "pool/chicken-troupe": _poolChickenTroupe,
   "pool/chief-engineer": _poolChiefEngineer,
   "pool/chief-kyle-transporter-tech": _poolChiefKyleTransporterTech,
   "pool/chief-magistrate-of-mercadia": _poolChiefMagistrateOfMercadia,
@@ -74412,6 +74496,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/command-decision": _poolCommandDecision,
   "pool/command-mine": _poolCommandMine,
   "pool/command-of-unsummoning": _poolCommandOfUnsummoning,
+  "pool/command-performance": _poolCommandPerformance,
   "pool/command-subadjunct": _poolCommandSubadjunct,
   "pool/command-the-dreadhorde": _poolCommandTheDreadhorde,
   "pool/command-the-stage": _poolCommandTheStage,
@@ -74787,6 +74872,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/cost-of-brilliance": _poolCostOfBrilliance,
   "pool/costly-plunder": _poolCostlyPlunder,
   "pool/costume-closet": _poolCostumeCloset,
+  "pool/costume-shop": _poolCostumeShop,
   "pool/council-guardian": _poolCouncilGuardian,
   "pool/council-of-advisors": _poolCouncilOfAdvisors,
   "pool/council-of-echoes": _poolCouncilOfEchoes,
@@ -75002,6 +75088,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/crippling-fear": _poolCripplingFear,
   "pool/crisis-of-conscience": _poolCrisisOfConscience,
   "pool/critical-hit": _poolCriticalHit,
+  "pool/croakid-amphibonaut": _poolCroakidAmphibonaut,
   "pool/croaking-counterpart": _poolCroakingCounterpart,
   "pool/croaking-curse": _poolCroakingCurse,
   "pool/crocanura": _poolCrocanura,
@@ -76648,6 +76735,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/donatello-way-with-machines": _poolDonatelloWayWithMachines,
   "pool/donatellos-science-lesson": _poolDonatellosScienceLesson,
   "pool/donatellos-technique": _poolDonatellosTechnique,
+  "pool/done-for-the-day": _poolDoneForTheDay,
   "pool/done": _poolDone,
   "pool/dong-zhou-the-tyrant": _poolDongZhouTheTyrant,
   "pool/donna-noble": _poolDonnaNoble,
@@ -79034,6 +79122,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/fight-on": _poolFightOn,
   "pool/fight-or-flight": _poolFightOrFlight,
   "pool/fight-rigging": _poolFightRigging,
+  "pool/fight-the-fight": _poolFightTheFight,
   "pool/fight-to-the-death": _poolFightToTheDeath,
   "pool/fight-with-fire": _poolFightWithFire,
   "pool/fight": _poolFight,
@@ -79089,6 +79178,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/finest-hour": _poolFinestHour,
   "pool/finish": _poolFinish,
   "pool/finishing-blow": _poolFinishingBlow,
+  "pool/finishing-move": _poolFinishingMove,
   "pool/finneas-ace-archer": _poolFinneasAceArcher,
   "pool/firbolg-flutist": _poolFirbolgFlutist,
   "pool/firdoch-core": _poolFirdochCore,
@@ -80743,6 +80833,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/glitch-ghost-surveyor": _poolGlitchGhostSurveyor,
   "pool/glitch-interpreter": _poolGlitchInterpreter,
   "pool/glitterfang": _poolGlitterfang,
+  "pool/glitterflitter": _poolGlitterflitter,
   "pool/glittering-frost": _poolGlitteringFrost,
   "pool/glittering-lion": _poolGlitteringLion,
   "pool/glittering-lynx": _poolGlitteringLynx,
@@ -80857,6 +80948,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/gobbling-ooze": _poolGobblingOoze,
   "pool/gobhobbler-rats": _poolGobhobblerRats,
   "pool/gobland": _poolGobland,
+  "pool/goblin-airbrusher": _poolGoblinAirbrusher,
   "pool/goblin-anarchomancer": _poolGoblinAnarchomancer,
   "pool/goblin-archaeologist": _poolGoblinArchaeologist,
   "pool/goblin-arsonist": _poolGoblinArsonist,
@@ -81199,6 +81291,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/grab-the-prize": _poolGrabThePrize,
   "pool/grab-the-reins": _poolGrabTheReins,
   "pool/grabby-giant": _poolGrabbyGiant,
+  "pool/grabby-tabby": _poolGrabbyTabby,
   "pool/graceblade-artisan": _poolGracebladeArtisan,
   "pool/graceful-adept": _poolGracefulAdept,
   "pool/graceful-antelope": _poolGracefulAntelope,
@@ -85739,6 +85832,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/linden-the-steadfast-queen": _poolLindenTheSteadfastQueen,
   "pool/line-cutter": _poolLineCutter,
   "pool/linebreaker-baloth": _poolLinebreakerBaloth,
+  "pool/lineprancers": _poolLineprancers,
   "pool/linessa-zephyr-mage": _poolLinessaZephyrMage,
   "pool/lingering-death": _poolLingeringDeath,
   "pool/lingering-mirage": _poolLingeringMirage,
@@ -86384,6 +86478,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/majestic-metamorphosis": _poolMajesticMetamorphosis,
   "pool/majestic-myriarch": _poolMajesticMyriarch,
   "pool/major-teroh": _poolMajorTeroh,
+  "pool/make-a-splash": _poolMakeASplash,
   "pool/make-a-stand": _poolMakeAStand,
   "pool/make-a-wish": _poolMakeAWish,
   "pool/make-an-example": _poolMakeAnExample,
@@ -87334,6 +87429,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/minor-misstep": _poolMinorMisstep,
   "pool/minotaur-abomination": _poolMinotaurAbomination,
   "pool/minotaur-aggressor": _poolMinotaurAggressor,
+  "pool/minotaur-de-force": _poolMinotaurDeForce,
   "pool/minotaur-explorer": _poolMinotaurExplorer,
   "pool/minotaur-illusionist": _poolMinotaurIllusionist,
   "pool/minotaur-roxxon-ceo": _poolMinotaurRoxxonCeo,
@@ -89754,6 +89850,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/pariah": _poolPariah,
   "pool/pariahs-shield": _poolPariahsShield,
   "pool/parish-blade-trainee": _poolParishBladeTrainee,
+  "pool/park-bleater": _poolParkBleater,
   "pool/park-heights-maverick": _poolParkHeightsMaverick,
   "pool/park-heights-pegasus": _poolParkHeightsPegasus,
   "pool/parker-luck": _poolParkerLuck,
@@ -90760,6 +90857,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/private-research": _poolPrivateResearch,
   "pool/privileged-position": _poolPrivilegedPosition,
   "pool/prize-pig": _poolPrizePig,
+  "pool/prize-wall": _poolPrizeWall,
   "pool/prized-amalgam": _poolPrizedAmalgam,
   "pool/prized-elephant": _poolPrizedElephant,
   "pool/prized-griffin": _poolPrizedGriffin,
@@ -90796,6 +90894,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/professor-onyx": _poolProfessorOnyx,
   "pool/professor-zei-anthropologist": _poolProfessorZeiAnthropologist,
   "pool/professors-warning": _poolProfessorsWarning,
+  "pool/proficient-pyrodancer": _poolProficientPyrodancer,
   "pool/profit-loss": _poolProfitLoss,
   "pool/profit": _poolProfit,
   "pool/profound-journey": _poolProfoundJourney,
@@ -92682,6 +92781,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/robe-of-mirrors": _poolRobeOfMirrors,
   "pool/robe-of-stars": _poolRobeOfStars,
   "pool/robe-of-the-archmagi": _poolRobeOfTheArchmagi,
+  "pool/robo-pinata": _poolRoboPinata,
   "pool/robobrain-war-mind": _poolRobobrainWarMind,
   "pool/robot-domination": _poolRobotDomination,
   "pool/robotics-mastery": _poolRoboticsMastery,
@@ -93376,6 +93476,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/sanguine-praetor": _poolSanguinePraetor,
   "pool/sanguine-sacrament": _poolSanguineSacrament,
   "pool/sanguine-savior": _poolSanguineSavior,
+  "pool/sanguine-sipper": _poolSanguineSipper,
   "pool/sanguine-spy": _poolSanguineSpy,
   "pool/sanguine-statuette": _poolSanguineStatuette,
   "pool/sanguine-syphoner": _poolSanguineSyphoner,
@@ -93584,6 +93685,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/scarecrone": _poolScarecrone,
   "pool/scarecrow-guide": _poolScarecrowGuide,
   "pool/scarecrow": _poolScarecrow,
+  "pool/scared-stiff": _poolScaredStiff,
   "pool/scaretiller": _poolScaretiller,
   "pool/scarland-thrinax": _poolScarlandThrinax,
   "pool/scarlet-spider-ben-reilly": _poolScarletSpiderBenReilly,
@@ -96629,6 +96731,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/stillmoon-cavalier": _poolStillmoonCavalier,
   "pool/stillness-in-motion": _poolStillnessInMotion,
   "pool/stilt-man-towering-terror": _poolStiltManToweringTerror,
+  "pool/stiltstrider": _poolStiltstrider,
   "pool/stiltzkin-moogle-merchant": _poolStiltzkinMoogleMerchant,
   "pool/stimulus-package": _poolStimulusPackage,
   "pool/sting-bilbos-sword": _poolStingBilbosSword,
@@ -97454,6 +97557,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/sword-of-war-and-peace": _poolSwordOfWarAndPeace,
   "pool/sword-of-wealth-and-power": _poolSwordOfWealthAndPower,
   "pool/sword-point-diplomacy": _poolSwordPointDiplomacy,
+  "pool/sword-swallowing-seraph": _poolSwordSwallowingSeraph,
   "pool/swords-to-plowshares": _poolSwordsToPlowshares,
   "pool/swordsman-sharp-scoundrel": _poolSwordsmanSharpScoundrel,
   "pool/swordsmans-steel": _poolSwordsmansSteel,
@@ -98987,6 +99091,8 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/ticket-booth-tunnel-of-hate": _poolTicketBoothTunnelOfHate,
   "pool/ticket-booth": _poolTicketBooth,
   "pool/ticket-tortoise": _poolTicketTortoise,
+  "pool/ticket-turbotubes": _poolTicketTurbotubes,
+  "pool/ticketomaton": _poolTicketomaton,
   "pool/ticking-gnomes": _poolTickingGnomes,
   "pool/tidal-barracuda": _poolTidalBarracuda,
   "pool/tidal-bore": _poolTidalBore,
@@ -99576,6 +99682,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/trenzalore-clocktower": _poolTrenzaloreClocktower,
   "pool/trepanation-blade": _poolTrepanationBlade,
   "pool/trespasser-il-vec": _poolTrespasserIlVec,
+  "pool/trespasser": _poolTrespasser,
   "pool/trespassers-curse": _poolTrespassersCurse,
   "pool/trespassing-souleater": _poolTrespassingSouleater,
   "pool/tresserhorn-sinks": _poolTresserhornSinks,
@@ -99812,6 +99919,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/turtles-forever": _poolTurtlesForever,
   "pool/turtles-in-time": _poolTurtlesInTime,
   "pool/turtleshell-changeling": _poolTurtleshellChangeling,
+  "pool/tusk-and-whiskers": _poolTuskAndWhiskers,
   "pool/tusked-colossodon": _poolTuskedColossodon,
   "pool/tuskeri-firewalker": _poolTuskeriFirewalker,
   "pool/tuskguard-captain": _poolTuskguardCaptain,
@@ -100196,6 +100304,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/universal-surveillance": _poolUniversalSurveillance,
   "pool/university-campus": _poolUniversityCampus,
   "pool/unknown-shores": _poolUnknownShores,
+  "pool/unlawful-entry": _poolUnlawfulEntry,
   "pool/unleash-fury": _poolUnleashFury,
   "pool/unleash-shell": _poolUnleashShell,
   "pool/unleash-the-inferno": _poolUnleashTheInferno,
@@ -101736,6 +101845,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/wedding-ring": _poolWeddingRing,
   "pool/wedding-security": _poolWeddingSecurity,
   "pool/wedgelight-rammer": _poolWedgelightRammer,
+  "pool/wee-champion": _poolWeeChampion,
   "pool/wee-dragonauts": _poolWeeDragonauts,
   "pool/weed-pruner-poplar": _poolWeedPrunerPoplar,
   "pool/weed-strangle": _poolWeedStrangle,
@@ -102260,6 +102370,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/wojek-investigator": _poolWojekInvestigator,
   "pool/wojek-siren": _poolWojekSiren,
   "pool/wolf-cove-villager": _poolWolfCoveVillager,
+  "pool/wolf-in-clothing": _poolWolfInClothing,
   "pool/wolf-of-devils-breach": _poolWolfOfDevilsBreach,
   "pool/wolf-pack": _poolWolfPack,
   "pool/wolf-skull-shaman": _poolWolfSkullShaman,

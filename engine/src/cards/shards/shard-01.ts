@@ -956,6 +956,7 @@ import _poolUncleIstvan from "../pool/uncle-istvan.js";
 import _poolUndeadExecutioner from "../pool/undead-executioner.js";
 import _poolUneshCriosphinxSovereign from "../pool/unesh-criosphinx-sovereign.js";
 import _poolUnexpectedWindfall from "../pool/unexpected-windfall.js";
+import _poolUnlawfulEntry from "../pool/unlawful-entry.js";
 import _poolUnseenWalker from "../pool/unseen-walker.js";
 import _poolUnshakableTail from "../pool/unshakable-tail.js";
 import _poolUpheaval from "../pool/upheaval.js";
@@ -2015,6 +2016,7 @@ const shard: CardShard = {
     _poolUndeadExecutioner,
     _poolUneshCriosphinxSovereign,
     _poolUnexpectedWindfall,
+    _poolUnlawfulEntry,
     _poolUnseenWalker,
     _poolUnshakableTail,
     _poolUpheaval,

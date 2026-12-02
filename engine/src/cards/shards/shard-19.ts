@@ -11,6 +11,7 @@ import _poolAccessTunnel from "../pool/access-tunnel.js";
 import _poolAcquire from "../pool/acquire.js";
 import _poolAdarkarUnicorn from "../pool/adarkar-unicorn.js";
 import _poolAerialPredation from "../pool/aerial-predation.js";
+import _poolAerialephant from "../pool/aerialephant.js";
 import _poolAetherGale from "../pool/aether-gale.js";
 import _poolAetherMutation from "../pool/aether-mutation.js";
 import _poolAffectionateIndrik from "../pool/affectionate-indrik.js";
@@ -1142,6 +1143,7 @@ const shard: CardShard = {
     _poolAcquire,
     _poolAdarkarUnicorn,
     _poolAerialPredation,
+    _poolAerialephant,
     _poolAetherGale,
     _poolAetherMutation,
     _poolAffectionateIndrik,

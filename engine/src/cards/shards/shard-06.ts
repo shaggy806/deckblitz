@@ -653,6 +653,7 @@ import _poolPaladinOfTheBloodstained from "../pool/paladin-of-the-bloodstained.j
 import _poolPaleMoon from "../pool/pale-moon.js";
 import _poolParagonOfTheAmesha from "../pool/paragon-of-the-amesha.js";
 import _poolPardicWanderer from "../pool/pardic-wanderer.js";
+import _poolParkBleater from "../pool/park-bleater.js";
 import _poolPartingThoughts from "../pool/parting-thoughts.js";
 import _poolPeerIntoTheAbyss from "../pool/peer-into-the-abyss.js";
 import _poolPegasusCourser from "../pool/pegasus-courser.js";
@@ -1735,6 +1736,7 @@ const shard: CardShard = {
     _poolPaleMoon,
     _poolParagonOfTheAmesha,
     _poolPardicWanderer,
+    _poolParkBleater,
     _poolPartingThoughts,
     _poolPeerIntoTheAbyss,
     _poolPegasusCourser,

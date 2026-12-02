@@ -587,6 +587,7 @@ import _poolMindRaker from "../pool/mind-raker.js";
 import _poolMindTransferProtocol from "../pool/mind-transfer-protocol.js";
 import _poolMindmoil from "../pool/mindmoil.js";
 import _poolMindspliceApparatus from "../pool/mindsplice-apparatus.js";
+import _poolMinotaurDeForce from "../pool/minotaur-de-force.js";
 import _poolMirageMesa from "../pool/mirage-mesa.js";
 import _poolMirriCatWarrior from "../pool/mirri-cat-warrior.js";
 import _poolMirrorRoomFracturedRealm from "../pool/mirror-room-fractured-realm.js";
@@ -1721,6 +1722,7 @@ const shard: CardShard = {
     _poolMindTransferProtocol,
     _poolMindmoil,
     _poolMindspliceApparatus,
+    _poolMinotaurDeForce,
     _poolMirageMesa,
     _poolMirriCatWarrior,
     _poolMirrorRoomFracturedRealm,

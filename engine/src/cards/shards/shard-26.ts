@@ -742,6 +742,7 @@ import _poolRiverSong from "../pool/river-song.js";
 import _poolRiverpyreVerge from "../pool/riverpyre-verge.js";
 import _poolRoadsideReliquary from "../pool/roadside-reliquary.js";
 import _poolRoast from "../pool/roast.js";
+import _poolRoboPinata from "../pool/robo-pinata.js";
 import _poolRogueElephant from "../pool/rogue-elephant.js";
 import _poolRohirrimLancer from "../pool/rohirrim-lancer.js";
 import _poolRootwaterShaman from "../pool/rootwater-shaman.js";
@@ -1846,6 +1847,7 @@ const shard: CardShard = {
     _poolRiverpyreVerge,
     _poolRoadsideReliquary,
     _poolRoast,
+    _poolRoboPinata,
     _poolRogueElephant,
     _poolRohirrimLancer,
     _poolRootwaterShaman,

@@ -168,6 +168,7 @@ import _poolColdCaseCracker from "../pool/cold-case-cracker.js";
 import _poolColiseumBehemoth from "../pool/coliseum-behemoth.js";
 import _poolCombatProfessor from "../pool/combat-professor.js";
 import _poolCombineChrysalis from "../pool/combine-chrysalis.js";
+import _poolCommandPerformance from "../pool/command-performance.js";
 import _poolCompost from "../pool/compost.js";
 import _poolContainmentBreach from "../pool/containment-breach.js";
 import _poolContaminantGrafter from "../pool/contaminant-grafter.js";
@@ -1306,6 +1307,7 @@ const shard: CardShard = {
     _poolColiseumBehemoth,
     _poolCombatProfessor,
     _poolCombineChrysalis,
+    _poolCommandPerformance,
     _poolCompost,
     _poolContainmentBreach,
     _poolContaminantGrafter,

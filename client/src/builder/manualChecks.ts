@@ -13005,13 +13005,13 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   // --- Name stickers (2026-11-16) ---------------------------------------------
-  // A board's player with a card that puts stickers brings every sheet, and
-  // has the first three: Eldrazi / Guacamole / Tightrope, Trendy / Circus /
-  // Pirate and Night / Brushwagg / Ringmaster.
+  // A board's player with a card that puts stickers brings every playable
+  // sheet, and has the first three: Trendy / Circus / Pirate, Night /
+  // Brushwagg / Ringmaster and Urza's / Dark / Cannonball.
   preset(
     '_____ Goblin: a name sticker fills its blank and adds {R} for each vowel',
     board({
-      you: { bf: ['Mountain*3'], hand: ['_____ Goblin', 'Hill Giant'] },
+      you: { bf: ['Mountain*3'], hand: ['_____ Goblin', 'Gray Ogre'] },
     }),
   ),
   preset(
@@ -13030,6 +13030,27 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     '_____ Goblin: name stickers at a four-player table',
     board({
       you: { bf: ['Mountain*3'], hand: ['_____ Goblin', 'Gray Ogre'] },
+      opp: [{}, {}, {}],
+    }),
+  ),
+  // --- Tickets, ability and P/T stickers (2026-12-02) -------------------------
+  preset(
+    'Stiltstrider: two tickets pay for an ability sticker',
+    board({
+      you: { bf: ['Forest*5', 'Grizzly Bears'], hand: ['Stiltstrider'] },
+    }),
+  ),
+  preset(
+    'Wolf in _____ Clothing: a name sticker\'s vowels count its targets',
+    board({
+      you: { bf: ['Swamp*4'], hand: ['Wolf in _____ Clothing'] },
+      opp: { bf: ['Grizzly Bears', 'Llanowar Elves', 'Savannah Lions'] },
+    }),
+  ),
+  preset(
+    'Lineprancers: a power and toughness sticker at a four-player table',
+    board({
+      you: { bf: ['Forest*2', 'Grizzly Bears'], hand: ['Lineprancers'] },
       opp: [{}, {}, {}],
     }),
   ),

@@ -404,6 +404,7 @@ import _poolGoneFishing from "../pool/gone-fishing.js";
 import _poolGoobbueGardener from "../pool/goobbue-gardener.js";
 import _poolGorillaChieftain from "../pool/gorilla-chieftain.js";
 import _poolGrabThePrize from "../pool/grab-the-prize.js";
+import _poolGrabbyTabby from "../pool/grabby-tabby.js";
 import _poolGraveEndeavor from "../pool/grave-endeavor.js";
 import _poolGreaterAuramancy from "../pool/greater-auramancy.js";
 import _poolGremlinTamer from "../pool/gremlin-tamer.js";
@@ -762,6 +763,7 @@ import _poolSanctumOfTheSun from "../pool/sanctum-of-the-sun.js";
 import _poolSanctumOfUgin from "../pool/sanctum-of-ugin.js";
 import _poolSandbarCrocodile from "../pool/sandbar-crocodile.js";
 import _poolSanguinePraetor from "../pool/sanguine-praetor.js";
+import _poolSanguineSipper from "../pool/sanguine-sipper.js";
 import _poolSaprolingSymbiosis from "../pool/saproling-symbiosis.js";
 import _poolSarpadianSimulacrum from "../pool/sarpadian-simulacrum.js";
 import _poolSatyaAetherfluxGenius from "../pool/satya-aetherflux-genius.js";
@@ -1470,6 +1472,7 @@ const shard: CardShard = {
     _poolGoobbueGardener,
     _poolGorillaChieftain,
     _poolGrabThePrize,
+    _poolGrabbyTabby,
     _poolGraveEndeavor,
     _poolGreaterAuramancy,
     _poolGremlinTamer,
@@ -1828,6 +1831,7 @@ const shard: CardShard = {
     _poolSanctumOfUgin,
     _poolSandbarCrocodile,
     _poolSanguinePraetor,
+    _poolSanguineSipper,
     _poolSaprolingSymbiosis,
     _poolSarpadianSimulacrum,
     _poolSatyaAetherfluxGenius,

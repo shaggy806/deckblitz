@@ -3,6 +3,7 @@
 
 import type { CardShard } from "../card-shards.js";
 
+import _poolAGoodDayToPie from "../pool/a-good-day-to-pie.js";
 import _poolAcademyRuins from "../pool/academy-ruins.js";
 import _poolAcidicDagger from "../pool/acidic-dagger.js";
 import _poolAcolyteOfAffliction from "../pool/acolyte-of-affliction.js";
@@ -178,6 +179,7 @@ import _poolCrazedArmodon from "../pool/crazed-armodon.js";
 import _poolCreakwoodSafewright from "../pool/creakwood-safewright.js";
 import _poolCreepyDoll from "../pool/creepy-doll.js";
 import _poolCrimsonManticore from "../pool/crimson-manticore.js";
+import _poolCroakidAmphibonaut from "../pool/croakid-amphibonaut.js";
 import _poolCrookedCustodian from "../pool/crooked-custodian.js";
 import _poolCrownOfVigor from "../pool/crown-of-vigor.js";
 import _poolCruelFeeding from "../pool/cruel-feeding.js";
@@ -1106,6 +1108,7 @@ import _tokensXXSpiritTokenBlack from "../tokens/x-x-spirit-token-black.js";
 
 const shard: CardShard = {
   pool: [
+    _poolAGoodDayToPie,
     _poolAcademyRuins,
     _poolAcidicDagger,
     _poolAcolyteOfAffliction,
@@ -1281,6 +1284,7 @@ const shard: CardShard = {
     _poolCreakwoodSafewright,
     _poolCreepyDoll,
     _poolCrimsonManticore,
+    _poolCroakidAmphibonaut,
     _poolCrookedCustodian,
     _poolCrownOfVigor,
     _poolCruelFeeding,

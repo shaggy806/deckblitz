@@ -380,6 +380,7 @@ import _poolGlorybringer from "../pool/glorybringer.js";
 import _poolGlyphKeeper from "../pool/glyph-keeper.js";
 import _poolGnarledScarhide from "../pool/gnarled-scarhide.js";
 import _poolGoatnap from "../pool/goatnap.js";
+import _poolGoblinAirbrusher from "../pool/goblin-airbrusher.js";
 import _poolGoblinArtisans from "../pool/goblin-artisans.js";
 import _poolGoblinGloryChaser from "../pool/goblin-glory-chaser.js";
 import _poolGoblinLegionnaire from "../pool/goblin-legionnaire.js";
@@ -1490,6 +1491,7 @@ const shard: CardShard = {
     _poolGlyphKeeper,
     _poolGnarledScarhide,
     _poolGoatnap,
+    _poolGoblinAirbrusher,
     _poolGoblinArtisans,
     _poolGoblinGloryChaser,
     _poolGoblinLegionnaire,

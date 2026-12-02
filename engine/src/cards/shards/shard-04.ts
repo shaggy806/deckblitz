@@ -18,6 +18,7 @@ import _poolAltairIbnLaAhad from "../pool/altair-ibn-la-ahad.js";
 import _poolAltarOfBhaal from "../pool/altar-of-bhaal.js";
 import _poolAltarOfTheGoyf from "../pool/altar-of-the-goyf.js";
 import _poolAmazingSpiderMan from "../pool/amazing-spider-man.js";
+import _poolAmbassadorBlorpityblorpboop from "../pool/ambassador-blorpityblorpboop.js";
 import _poolAnZerrinRuins from "../pool/an-zerrin-ruins.js";
 import _poolAngelicChorus from "../pool/angelic-chorus.js";
 import _poolAngelsGrace from "../pool/angels-grace.js";
@@ -65,6 +66,7 @@ import _poolBatrocTheLeaper from "../pool/batroc-the-leaper.js";
 import _poolBattleScarredSurvivalist from "../pool/battle-scarred-survivalist.js";
 import _poolBattlewandOak from "../pool/battlewand-oak.js";
 import _poolBedrockTortoise from "../pool/bedrock-tortoise.js";
+import _poolBigWinner from "../pool/big-winner.js";
 import _poolBiliousSkulldweller from "../pool/bilious-skulldweller.js";
 import _poolBitterRevelation from "../pool/bitter-revelation.js";
 import _poolBlackSunsZenith from "../pool/black-suns-zenith.js";
@@ -898,6 +900,7 @@ import _poolThreefoldSignal from "../pool/threefold-signal.js";
 import _poolThrorsMap from "../pool/thrors-map.js";
 import _poolThunderheads from "../pool/thunderheads.js";
 import _poolThunderingSparkmage from "../pool/thundering-sparkmage.js";
+import _poolTicketTurbotubes from "../pool/ticket-turbotubes.js";
 import _poolTigerClaws from "../pool/tiger-claws.js";
 import _poolTillingTreefolk from "../pool/tilling-treefolk.js";
 import _poolTimeStop from "../pool/time-stop.js";
@@ -1081,6 +1084,7 @@ const shard: CardShard = {
     _poolAltarOfBhaal,
     _poolAltarOfTheGoyf,
     _poolAmazingSpiderMan,
+    _poolAmbassadorBlorpityblorpboop,
     _poolAnZerrinRuins,
     _poolAngelicChorus,
     _poolAngelsGrace,
@@ -1128,6 +1132,7 @@ const shard: CardShard = {
     _poolBattleScarredSurvivalist,
     _poolBattlewandOak,
     _poolBedrockTortoise,
+    _poolBigWinner,
     _poolBiliousSkulldweller,
     _poolBitterRevelation,
     _poolBlackSunsZenith,
@@ -1961,6 +1966,7 @@ const shard: CardShard = {
     _poolThrorsMap,
     _poolThunderheads,
     _poolThunderingSparkmage,
+    _poolTicketTurbotubes,
     _poolTigerClaws,
     _poolTillingTreefolk,
     _poolTimeStop,

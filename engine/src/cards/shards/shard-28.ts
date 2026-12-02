@@ -347,6 +347,7 @@ import _poolGlassblowersPuzzleknot from "../pool/glassblowers-puzzleknot.js";
 import _poolGlasspoolMimic from "../pool/glasspool-mimic.js";
 import _poolGlasswingGrace from "../pool/glasswing-grace.js";
 import _poolGlidediveDuo from "../pool/glidedive-duo.js";
+import _poolGlitterflitter from "../pool/glitterflitter.js";
 import _poolGlorifierOfSuffering from "../pool/glorifier-of-suffering.js";
 import _poolGlowrider from "../pool/glowrider.js";
 import _poolGluttonousCyclops from "../pool/gluttonous-cyclops.js";
@@ -1445,6 +1446,7 @@ const shard: CardShard = {
     _poolGlasspoolMimic,
     _poolGlasswingGrace,
     _poolGlidediveDuo,
+    _poolGlitterflitter,
     _poolGlorifierOfSuffering,
     _poolGlowrider,
     _poolGluttonousCyclops,

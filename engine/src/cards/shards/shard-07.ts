@@ -314,6 +314,7 @@ import _poolFieryIntervention from "../pool/fiery-intervention.js";
 import _poolFinFangFoom from "../pool/fin-fang-foom.js";
 import _poolFinalFlare from "../pool/final-flare.js";
 import _poolFinalWordPhantom from "../pool/final-word-phantom.js";
+import _poolFinishingMove from "../pool/finishing-move.js";
 import _poolFireLordSozin from "../pool/fire-lord-sozin.js";
 import _poolFirebladeCharger from "../pool/fireblade-charger.js";
 import _poolFirstResponder from "../pool/first-responder.js";
@@ -965,6 +966,7 @@ import _poolTrenchBehemoth from "../pool/trench-behemoth.js";
 import _poolTrostaniSelesnyasVoice from "../pool/trostani-selesnyas-voice.js";
 import _poolTuinvaleGuide from "../pool/tuinvale-guide.js";
 import _poolTuinvaleTreefolk from "../pool/tuinvale-treefolk.js";
+import _poolTuskAndWhiskers from "../pool/tusk-and-whiskers.js";
 import _poolTwitchingDoll from "../pool/twitching-doll.js";
 import _poolUbulSarGatekeepers from "../pool/ubul-sar-gatekeepers.js";
 import _poolUhuraXenolinguist from "../pool/uhura-xenolinguist.js";
@@ -1414,6 +1416,7 @@ const shard: CardShard = {
     _poolFinFangFoom,
     _poolFinalFlare,
     _poolFinalWordPhantom,
+    _poolFinishingMove,
     _poolFireLordSozin,
     _poolFirebladeCharger,
     _poolFirstResponder,
@@ -2065,6 +2068,7 @@ const shard: CardShard = {
     _poolTrostaniSelesnyasVoice,
     _poolTuinvaleGuide,
     _poolTuinvaleTreefolk,
+    _poolTuskAndWhiskers,
     _poolTwitchingDoll,
     _poolUbulSarGatekeepers,
     _poolUhuraXenolinguist,
