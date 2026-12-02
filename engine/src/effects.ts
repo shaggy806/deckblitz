@@ -10750,6 +10750,14 @@ export type EffectSpec =
              * strongest first, and nothing asked when exactly `count` is all
              * there is. */
             readonly keep?: true;
+            /** Only with `choose`: "each player secretly chooses a creature
+             * they control **and** a creature they don't control" (Call to
+             * the Void) — a second question to each chooser, straight after
+             * their first, of this filter read from the same side (`own`),
+             * its answer one more choice held with the rest: with `secret`,
+             * none is seen until every one is in. A chooser with nothing
+             * matching one of the two is asked only the other. */
+            readonly and?: { readonly permanent: CardFilter; readonly prompt?: string };
           }
         /** A player still in the game — `"another"`: other than the voter
          * (Mob Verdict's "votes for another player"). */
@@ -10822,7 +10830,13 @@ export type EffectSpec =
        * optional: one its voter has said they'll cast while someone else
        * picks its result (Illusion of Choice), or one they get (Brago's
        * Representative). */
-      readonly toAsk?: readonly { readonly player: PlayerId; readonly extra: boolean | "taken"; readonly about?: PlayerId }[];
+      readonly toAsk?: readonly {
+        readonly player: PlayerId;
+        readonly extra: boolean | "taken";
+        readonly about?: PlayerId;
+        /** The `for.permanent`'s `and` question, not its first. */
+        readonly second?: true;
+      }[];
       /** Set by the engine on the copy parked behind a `graveyardCard`
        * question: the voter whose pick, kept by the `choose-from-zone`, is
        * cast as their vote as this resumes. */
@@ -18315,6 +18329,11 @@ function applyVote(whole: Extract<EffectSpec, { kind: "vote" }>, ctx: Resolution
     if (about !== undefined) {
       toAsk = eachPlayerMayAsks(about, ctx, true).map((player) => ({ player: ctx.controller, extra: false, about: player }));
     }
+    // "A creature they control and a creature they don't": each chooser's
+    // second question straight after their first.
+    if ("permanent" in spec.for && spec.for.and !== undefined) {
+      toAsk = toAsk.flatMap((ask) => [ask, { ...ask, second: true as const }]);
+    }
   }
   if (toAsk === undefined) {
     ctx.beginVoting(spec.secret === true);
@@ -18341,7 +18360,20 @@ function applyVote(whole: Extract<EffectSpec, { kind: "vote" }>, ctx: Resolution
     }
     const parked = ctx.parkedCount();
     const pendingBefore = ctx.decisionPending();
-    ctx.askVote(ask.player, spec, ask.extra, ask.about);
+    const what = spec.for;
+    const second = ask.second === true && "permanent" in what ? what.and : undefined;
+    const asked: typeof spec =
+      second === undefined || !("permanent" in what)
+        ? spec
+        : {
+            ...spec,
+            for: {
+              permanent: second.permanent,
+              ...(what.own === true ? { own: true as const } : {}),
+              ...(second.prompt !== undefined ? { prompt: second.prompt } : {}),
+            },
+          };
+    ctx.askVote(ask.player, asked, ask.extra, ask.about);
     if (!pendingBefore && ctx.decisionPending()) {
       ctx.resumeAfterDecisions({ ...spec, toAsk, ...("graveyardCard" in spec.for ? { castKept: ask.player } : {}) }, parked);
       return;

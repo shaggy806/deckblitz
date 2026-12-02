@@ -3453,7 +3453,13 @@ card" (Oblivion Ring) is two abilities, and its return is a real trigger:
   `upTo: 1`; with `choose`, `count: 3` is "chooses three", one vote a permanent;
   `keep: true` says what's chosen is spared, for how it's asked: "each player
   chooses a creature they control. Destroy the rest" (Divine Reckoning) is this
-  and a `destroy-all` of `{ type: "creature", notThisWay: "chosen" }`),
+  and a `destroy-all` of `{ type: "creature", notThisWay: "chosen" }`;
+  with `choose`, `and: { permanent, prompt? }` is a second question to each
+  chooser straight after their first, from the same side: Call to the Void's
+  "each player secretly chooses a creature they control **and** a creature
+  they don't control" is `{ permanent: { type: "creature", controlledBy: "you" },
+  own: true, and: { permanent: { type: "creature", controlledBy: "opponent" } } }`
+  with `secret`, then a `for-each-voted` destroying each once),
   `{ graveyardCard: <filter read from your side> }` (a card in your graveyard,
   picked from it: Custodi Squire's "votes for an artifact, creature, or
   enchantment card in your graveyard", then a `for-each-voted` of `which:

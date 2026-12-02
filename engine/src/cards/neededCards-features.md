@@ -5537,6 +5537,15 @@ Rootcoil Creeper (mana spendable only on spells cast from a graveyard), Altar
 of the Lost; the family's one-card units (Diabolic Servitude, Dark Impostor,
 Hedonist's Trove) are left.
 
+### A chosen pair, one of yours and one not — built 2026-12-02
+
+`effect:choose-permanent-pair`: a `vote`'s `for.permanent.and`, a second
+question to each chooser straight after their first, under its own filter, every
+answer held with the rest (so a `secret` one shows nothing until all are in). v1
+ranks the pair as a lone choice's (`loneChoiceFollowUp`): the least of its own,
+the most of theirs. Proving card: Call to the Void
+(`freed-stale-call-to-the-void.test.ts`).
+
 ### A secret choice — built 2026-11-03
 
 The need-keys Phase 2 key `decision:secret-choice` (no new decision kind). A

@@ -11206,6 +11206,11 @@
    "family": "mechanic:voting",
    "example": "Custodi Squire: each player votes for an artifact, creature or enchantment card in your graveyard — a vote over cards in a graveyard, not named options, permanents or players."
   },
+  "effect:choose-permanent-pair": {
+   "family": "mechanic:secret-choice",
+   "description": "Each chooser picks two permanents under two different filters in one (secret) choice — one they control and one they don't — every answer held until all are in: the vote's `for.permanent.and`.",
+   "example": "Call to the Void: \"Each player secretly chooses a creature they control and a creature they don't control. Then those choices are revealed.\""
+  },
   "effect:prohibit-until-your-next-turn": {
    "family": "effect:cast-and-activate-restrictions",
    "example": "Innocuous Researcher: \"you can't cast spells until your next turn\" — `prohibit` lasts this turn only."

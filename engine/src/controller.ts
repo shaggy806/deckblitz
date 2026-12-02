@@ -1209,7 +1209,11 @@ function loneChoiceFollowUp(registry: CardRegistry, name: string): Polarity | nu
       effects.forEach((effect, index) => {
         if (effect.kind !== "vote" || effect.choose !== true || !("permanent" in effect.for)) return;
         const who = effect.who;
-        if (!(who === "you" || (typeof who === "object" && "target" in who))) return;
+        // Each player's own pair — "a creature they control and a creature
+        // they don't" (Call to the Void) — is ranked the same whatever the
+        // others pick: the least of one's own, the most of theirs.
+        const paired = effect.for.and !== undefined;
+        if (!(paired || who === "you" || (typeof who === "object" && "target" in who))) return;
         const next = effects.slice(index + 1).find((e) => e.kind === "for-each-voted");
         if (next?.kind !== "for-each-voted") return;
         found.add(slotPolarities(next.effect, 1)[0] ?? "either");
