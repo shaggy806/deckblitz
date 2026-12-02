@@ -7384,7 +7384,9 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   a single source is marked on it" (Ogre Enforcer): the state-based action
   (704.5g) reads the damage marked source by source
   (`GameObject.damageMarkedBy`, cleared with the damage), so sources don't
-  add up; deathtouch and 0 toughness still kill it. The bots' combat
+  add up; deathtouch and 0 toughness still kill it. A token stack an effect
+  has deal it damage is woken first, each token its own source (and held
+  apart while its damage is read). The bots' combat
   arithmetic doesn't read it. `lethal-damage-single-source.test.ts`.
   Toughness 0 (704.5f), indestructible and deathtouch are unchanged.
   `docs/plans/lethal-damage-by-power.md`.

@@ -8432,6 +8432,10 @@ export class Game {
       // stack, the choice would name the whole stack.
       const chosen = this.state.objects[id].chosenPermanent;
       if (chosen !== undefined) pinned.add(chosen.id);
+      // A source whose own share of the damage marked here is still read
+      // (`damageMarkedBy`, Ogre Enforcer): folded back, two tokens' damage
+      // would read as one source's.
+      for (const m of this.state.objects[id].damageMarkedBy ?? []) pinned.add(m.source);
     }
     for (const trigger of this.state.delayedTriggers) {
       pinned.add(trigger.source);
@@ -13687,6 +13691,18 @@ export class Game {
   }
 
   /** Does `object` carry an active static of its own matching `test`? */
+  /** Whether the permanent `id` is destroyed by lethal damage only from a
+   * single source (Ogre Enforcer's `lethalDamageFromOneSource`), so the
+   * damage marked on it is read source by source (`damageMarkedBy`). */
+  private damageReadPerSource(id: ObjectId): boolean {
+    const object = this.state.objects[id];
+    return (
+      object !== undefined &&
+      object.zone === "battlefield" &&
+      this.hasOwnStatic(object, (a) => a.lethalDamageFromOneSource === true)
+    );
+  }
+
   private hasOwnStatic(object: GameObject, test: (ability: StaticAbility) => boolean): boolean {
     // One a `grant-static` gave it (Mindbender Spores' "This creature
     // doesn't untap during your untap step if it has a fungus counter on it").
@@ -65466,6 +65482,22 @@ controlledBy,
           }
           continue;
         }
+        // A permanent whose death reads each source's damage alone (Ogre
+        // Enforcer): wake the stack, so each token is its own source and a
+        // shield shared among them is shared as the recipient chooses
+        // (615.7), not as an even share.
+        if (
+          tokens > 1 &&
+          to.some((r) => r.kind === "object" && this.damageReadPerSource(r.object))
+        ) {
+          for (const token of this.materializeStack(id, undefined, Game.MAX_EFFECT_INSTANCES)) {
+            for (const recipient of to) {
+              if (recipient.kind === "object" && this.state.objects[recipient.object]?.zone !== "battlefield") continue;
+              this.dealDamage(token, recipient, dealt);
+            }
+          }
+          continue;
+        }
         // To anything else, a stack's tokens are that many identical
         // sources dealing it at once (`dealDamage`'s `sources`).
         const sources = Math.min(tokens, Game.MAX_EFFECT_INSTANCES);
@@ -73849,10 +73881,14 @@ controlledBy,
       this.sourceHasDamageKeyword(source, "wither", sourceLastKnown);
     if (!asCounters) {
       object.damageMarked += amount;
-      // Whose it is, source by source (Ogre Enforcer): each of a counted
-      // stack's tokens dealt its share.
+      // Whose it is, source by source (Ogre Enforcer). A counted stack's
+      // tokens are one record: each dealt the share `runDamageSteps` gives
+      // every one of them (`total / sources`, unrounded). Damage an effect
+      // has a stack deal to a permanent that reads this is dealt token by
+      // token instead (`eachDealsDamageByEffect`), so only an attacking
+      // stack's damage to the permanent it attacks comes here as a share.
       const stint = sourceLastKnown?.zoneChangeCount ?? this.state.objects[source]?.zoneChangeCount ?? 0;
-      const each = Math.ceil(amount / sources);
+      const each = amount / sources;
       const marked = object.damageMarkedBy ?? [];
       const had = marked.find((m) => m.source === source && m.stint === stint);
       object.damageMarkedBy =
@@ -76494,7 +76530,7 @@ controlledBy,
           !indestructible &&
           object.damageMarked >= lethalDamageOf(computed) &&
           // Ogre Enforcer: lethal from one source alone.
-          (!this.hasOwnStatic(object, (a) => a.lethalDamageFromOneSource === true) ||
+          (!this.damageReadPerSource(id) ||
             (object.damageMarkedBy ?? []).some((m) => m.amount >= lethalDamageOf(computed)))
         ) {
           // Rule 704.5g: damage marked, at or over its toughness — or its

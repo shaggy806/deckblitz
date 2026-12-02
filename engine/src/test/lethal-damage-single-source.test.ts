@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, attack, cast, lands, nextTurn, ref, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, attack, cast, lands, nextTurn, ref, spawn, table, toHand, toStep, zone } from "./harness.js";
 
 const damage = (game: Game, id: ObjectId): number => game.state.objects[id].damageMarked;
 
@@ -46,6 +46,34 @@ describe("Ogre Enforcer", () => {
     nextTurn(game);
     b.declareBlockersFn = () => [{ blocker: ogre, attacker: crusader }];
     attack(game, a, [crusader]);
+    expect(zone(game, ogre)).toBe("graveyard");
+  });
+
+  it("reads a token stack's damage token by token", () => {
+    const { game } = table();
+    const ogre = spawn(game, "Ogre Enforcer", B);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Goblin Token", count: 4 }, []);
+    const goblins = (): ObjectId[] =>
+      game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].cardName === "Goblin Token");
+    expect(goblins().reduce((n, id) => n + (game.state.objects[id].stackCount ?? 1), 0)).toBe(4);
+    const eachDeals = (amount: number): void =>
+      game.debugApplyEffect(
+        A,
+        { kind: "each-deals-damage", filter: { type: "creature", controlledBy: "you" }, amount, to: 0 },
+        [ref(ogre)],
+      );
+    // Four sources of 1: lethal in all, from none alone.
+    eachDeals(1);
+    // (A debug effect runs no state-based check: move on a step for one.)
+    toStep(game, "postcombat-main");
+    expect(damage(game, ogre)).toBe(4);
+    expect(game.state.objects[ogre].damageMarkedBy?.map((m) => m.amount)).toEqual([1, 1, 1, 1]);
+    expect(zone(game, ogre)).toBe("battlefield");
+    // The tokens stay apart while their damage is read source by source.
+    expect(goblins()).toHaveLength(4);
+    // Each token again for 3: now one source's damage is lethal by itself.
+    eachDeals(3);
+    toStep(game, "end");
     expect(zone(game, ogre)).toBe("graveyard");
   });
 
