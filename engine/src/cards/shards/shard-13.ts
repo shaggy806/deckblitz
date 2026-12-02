@@ -482,6 +482,7 @@ import _poolLandscapePainter from "../pool/landscape-painter.js";
 import _poolLargerThanLife from "../pool/larger-than-life.js";
 import _poolLashknifeBarrier from "../pool/lashknife-barrier.js";
 import _poolLastThoughts from "../pool/last-thoughts.js";
+import _poolLastVoyageOfThe from "../pool/last-voyage-of-the.js";
 import _poolLeadAstray from "../pool/lead-astray.js";
 import _poolLeadTheStampede from "../pool/lead-the-stampede.js";
 import _poolLeapfrog from "../pool/leapfrog.js";
@@ -1525,6 +1526,7 @@ const shard: CardShard = {
     _poolLargerThanLife,
     _poolLashknifeBarrier,
     _poolLastThoughts,
+    _poolLastVoyageOfThe,
     _poolLeadAstray,
     _poolLeadTheStampede,
     _poolLeapfrog,

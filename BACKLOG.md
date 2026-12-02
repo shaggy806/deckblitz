@@ -58,12 +58,11 @@ section keeps only what to do next.
   (`effect:exchange-text-boxes-while-source`: Deadpool's `textFrom` as an ordered stack, each entry
   ending when its source leaves). New cards now come only from new sets (`author-by-set`) and from
   refetching the EDHREC ranks.
-- **The sticker cards' small keys** (B346, 2026-12-02: stickers are built, 37 cards landed): eight
-  Unfinity cards wait on one `stickers:*` key or two each — sticker kicker (Wicker Picker),
-  granting a sticker's abilities (Pin Collection, Clandestine Chameleon), stickers on graveyard
-  cards (Scampire, Roxi), choosing a letter (_____ _____ Rocketship), a blank inside a word
-  (_____-o-saurus), an enchantment becoming an Aura (Last Voyage of the _____). All 48 sheets'
-  ability stickers are authored, so every sheet plays.
+- **The last three sticker cards** (B347, 2026-12-02: all 48 sheets play, five more sticker
+  cards landed): sticker kicker (Wicker Picker — a put-sticker decision inside casting, "just
+  before it's considered cast", per Wicker Picker) and granting other objects' sticker abilities
+  (Pin Collection, Clandestine Chameleon — a layer-6 grant; sticker abilities are modifiers read
+  straight from `object.modifiers`). `B347.json` has what each needs.
   `docs/card-blockers.md`, batch 346.
 - **New sets, once their previews are out**: every released and previewed set is whole but one
   card (the walk is in `COMPLETED.md`); Nauctis (NAU, out 2027-02-05) has no cards in the snapshot

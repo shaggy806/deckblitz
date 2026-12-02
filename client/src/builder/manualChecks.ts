@@ -13054,6 +13054,26 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       opp: [{}, {}, {}],
     }),
   ),
+  // --- The last sticker cards (2026-12-02) -----------------------------------
+  preset(
+    'Scampire: a sticker on a creature card in your graveyard',
+    board({
+      you: { bf: ['Swamp*3'], hand: ['Scampire'], gy: ['Grizzly Bears', 'Lightning Bolt'] },
+    }),
+  ),
+  preset(
+    '_____ _____ Rocketship: choose a letter as it attacks',
+    board({
+      you: { bf: ['_____ _____ Rocketship', 'Grizzly Bears', 'Hill Giant'] },
+      opp: [{}, {}, {}],
+    }),
+  ),
+  preset(
+    'Last Voyage of the _____: an enchantment becomes an Aura on a returned creature',
+    board({
+      you: { bf: ['Swamp*4'], hand: ['Last Voyage of the _____'], gy: ['Grizzly Bears'] },
+    }),
+  ),
   // --- One creature type for another in a card's text (2026-11-16) -----------
   preset(
     "New Blood: Bob's Goblin King becomes your Vampire lord",

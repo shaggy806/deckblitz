@@ -767,6 +767,7 @@ import _poolRootcastApprenticeship from "../pool/rootcast-apprenticeship.js";
 import _poolRosemaneCentaur from "../pool/rosemane-centaur.js";
 import _poolRosheenRoaringProphet from "../pool/rosheen-roaring-prophet.js";
 import _poolRottingGiant from "../pool/rotting-giant.js";
+import _poolRoxiPublicistToTheStars from "../pool/roxi-publicist-to-the-stars.js";
 import _poolRoyalTrooper from "../pool/royal-trooper.js";
 import _poolRuneOfMortality from "../pool/rune-of-mortality.js";
 import _poolRunoStromkirk from "../pool/runo-stromkirk.js";
@@ -1869,6 +1870,7 @@ const shard: CardShard = {
     _poolRosemaneCentaur,
     _poolRosheenRoaringProphet,
     _poolRottingGiant,
+    _poolRoxiPublicistToTheStars,
     _poolRoyalTrooper,
     _poolRuneOfMortality,
     _poolRunoStromkirk,

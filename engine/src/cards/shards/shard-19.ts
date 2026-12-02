@@ -835,6 +835,7 @@ import _poolSanguineSavior from "../pool/sanguine-savior.js";
 import _poolSaruliCaretaker from "../pool/saruli-caretaker.js";
 import _poolSatyrFiredancer from "../pool/satyr-firedancer.js";
 import _poolScaleguardSentinels from "../pool/scaleguard-sentinels.js";
+import _poolScampire from "../pool/scampire.js";
 import _poolScaretiller from "../pool/scaretiller.js";
 import _poolScavengerGrounds from "../pool/scavenger-grounds.js";
 import _poolScentOfIvy from "../pool/scent-of-ivy.js";
@@ -1967,6 +1968,7 @@ const shard: CardShard = {
     _poolSaruliCaretaker,
     _poolSatyrFiredancer,
     _poolScaleguardSentinels,
+    _poolScampire,
     _poolScaretiller,
     _poolScavengerGrounds,
     _poolScentOfIvy,

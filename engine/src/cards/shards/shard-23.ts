@@ -750,6 +750,7 @@ import _poolRoarOfTheFifthPeople from "../pool/roar-of-the-fifth-people.js";
 import _poolRoarOfTheKha from "../pool/roar-of-the-kha.js";
 import _poolRoaringFurnaceSteamingSauna from "../pool/roaring-furnace-steaming-sauna.js";
 import _poolRoaringSlagwurm from "../pool/roaring-slagwurm.js";
+import _poolRocketship from "../pool/rocketship.js";
 import _poolRoilingCanopy from "../pool/roiling-canopy.js";
 import _poolRoilingHorror from "../pool/roiling-horror.js";
 import _poolRoilingVortex from "../pool/roiling-vortex.js";
@@ -1842,6 +1843,7 @@ const shard: CardShard = {
     _poolRoarOfTheKha,
     _poolRoaringFurnaceSteamingSauna,
     _poolRoaringSlagwurm,
+    _poolRocketship,
     _poolRoilingCanopy,
     _poolRoilingHorror,
     _poolRoilingVortex,

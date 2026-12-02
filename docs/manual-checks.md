@@ -8735,6 +8735,20 @@ A board's player with a card that puts stickers plays with the first three of Un
 - **Do:** In this 4-player game, cast Lineprancers. Pick your Grizzly Bears and Confirm, then the 5/1 sticker.
 - **Expect:** The first banner asks for "a power and toughness sticker on a creature you own", and lights only your creatures. The popup shows only power and toughness stickers: the 5/1, 2/3 and 1/5 (two tickets each) lit, the 3/6, 10/10 and 7/4 you can't pay for dimmed. Grizzly Bears becomes 5/1 and your tickets are spent.
 
+## The last sticker cards (2026-12-02)
+
+### Scampire: a sticker on a creature card in your graveyard
+- **Do:** Cast Scampire. When it enters, pick Grizzly Bears in your graveyard, then the "Trendy" name sticker and its place.
+- **Expect:** You get 🎟️ 1. The popup shows your graveyard with only Grizzly Bears lit (Lightning Bolt isn't a creature card), and the card in your graveyard is now "Trendy Grizzly Bears" with its sticker.
+
+### _____ _____ Rocketship: choose a letter as it attacks
+- **Do:** In this 4-player game, crew the Rocketship with Hill Giant, then attack with it and pick a letter.
+- **Expect:** The banner reads "choose a letter" with 26 buttons, A to Z, fitting the banner at 768px tall. It has no name stickers, so whatever you pick it stays 2/3.
+
+### Last Voyage of the _____: an enchantment becomes an Aura on a returned creature
+- **Do:** Cast Last Voyage of the _____. Pick the "Pirate" name sticker and its place, then Grizzly Bears in your graveyard.
+- **Expect:** It's "Last Voyage of the Pirate", now an Aura: Grizzly Bears returns with it attached, 4/2 (Pirate has six letters).
+
 ## One creature type for another in a card's text (2026-11-16)
 
 ### New Blood: Bob's Goblin King becomes your Vampire lord

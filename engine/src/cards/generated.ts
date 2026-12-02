@@ -16190,6 +16190,7 @@ import _poolLastOneStanding from "./pool/last-one-standing.js";
 import _poolLastRites from "./pool/last-rites.js";
 import _poolLastStand from "./pool/last-stand.js";
 import _poolLastThoughts from "./pool/last-thoughts.js";
+import _poolLastVoyageOfThe from "./pool/last-voyage-of-the.js";
 import _poolLastWord from "./pool/last-word.js";
 import _poolLastingFayth from "./pool/lasting-fayth.js";
 import _poolLastingTarfire from "./pool/lasting-tarfire.js";
@@ -19810,6 +19811,7 @@ import _poolNyxbornWolf from "./pool/nyxborn-wolf.js";
 import _poolOKagachiMadeManifest from "./pool/o-kagachi-made-manifest.js";
 import _poolOKagachiVengefulKami from "./pool/o-kagachi-vengeful-kami.js";
 import _poolONaginata from "./pool/o-naginata.js";
+import _poolOSaurus from "./pool/o-saurus.js";
 import _poolOakStreetInnkeeper from "./pool/oak-street-innkeeper.js";
 import _poolOakaTravelingMerchant from "./pool/oaka-traveling-merchant.js";
 import _poolOakenBoon from "./pool/oaken-boon.js";
@@ -23619,6 +23621,7 @@ import _poolRocketLauncher from "./pool/rocket-launcher.js";
 import _poolRocketPoweredGoblinGlider from "./pool/rocket-powered-goblin-glider.js";
 import _poolRocketVolley from "./pool/rocket-volley.js";
 import _poolRocketeerBoostbuggy from "./pool/rocketeer-boostbuggy.js";
+import _poolRocketship from "./pool/rocketship.js";
 import _poolRockfaceVillage from "./pool/rockface-village.js";
 import _poolRockfallVale from "./pool/rockfall-vale.js";
 import _poolRockshardElemental from "./pool/rockshard-elemental.js";
@@ -23817,6 +23820,7 @@ import _poolRowdyResearch from "./pool/rowdy-research.js";
 import _poolRowdySnowballers from "./pool/rowdy-snowballers.js";
 import _poolRowen from "./pool/rowen.js";
 import _poolRoxanneStarfallSavant from "./pool/roxanne-starfall-savant.js";
+import _poolRoxiPublicistToTheStars from "./pool/roxi-publicist-to-the-stars.js";
 import _poolRoxxonBrutes from "./pool/roxxon-brutes.js";
 import _poolRoyalAssassin from "./pool/royal-assassin.js";
 import _poolRoyalDecree from "./pool/royal-decree.js";
@@ -24486,6 +24490,7 @@ import _poolScalestormSummoner from "./pool/scalestorm-summoner.js";
 import _poolScalpelexis from "./pool/scalpelexis.js";
 import _poolScamperingScorcher from "./pool/scampering-scorcher.js";
 import _poolScamperingSurveyor from "./pool/scampering-surveyor.js";
+import _poolScampire from "./pool/scampire.js";
 import _poolScanTheClouds from "./pool/scan-the-clouds.js";
 import _poolScandalmonger from "./pool/scandalmonger.js";
 import _poolScapegoat from "./pool/scapegoat.js";
@@ -50776,6 +50781,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolLastRites,
   _poolLastStand,
   _poolLastThoughts,
+  _poolLastVoyageOfThe,
   _poolLastWord,
   _poolLastingFayth,
   _poolLastingTarfire,
@@ -54396,6 +54402,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolOKagachiMadeManifest,
   _poolOKagachiVengefulKami,
   _poolONaginata,
+  _poolOSaurus,
   _poolOakStreetInnkeeper,
   _poolOakaTravelingMerchant,
   _poolOakenBoon,
@@ -58205,6 +58212,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolRocketPoweredGoblinGlider,
   _poolRocketVolley,
   _poolRocketeerBoostbuggy,
+  _poolRocketship,
   _poolRockfaceVillage,
   _poolRockfallVale,
   _poolRockshardElemental,
@@ -58403,6 +58411,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolRowdySnowballers,
   _poolRowen,
   _poolRoxanneStarfallSavant,
+  _poolRoxiPublicistToTheStars,
   _poolRoxxonBrutes,
   _poolRoyalAssassin,
   _poolRoyalDecree,
@@ -59072,6 +59081,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolScalpelexis,
   _poolScamperingScorcher,
   _poolScamperingSurveyor,
+  _poolScampire,
   _poolScanTheClouds,
   _poolScandalmonger,
   _poolScapegoat,
@@ -85375,6 +85385,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/last-rites": _poolLastRites,
   "pool/last-stand": _poolLastStand,
   "pool/last-thoughts": _poolLastThoughts,
+  "pool/last-voyage-of-the": _poolLastVoyageOfThe,
   "pool/last-word": _poolLastWord,
   "pool/lasting-fayth": _poolLastingFayth,
   "pool/lasting-tarfire": _poolLastingTarfire,
@@ -88995,6 +89006,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/o-kagachi-made-manifest": _poolOKagachiMadeManifest,
   "pool/o-kagachi-vengeful-kami": _poolOKagachiVengefulKami,
   "pool/o-naginata": _poolONaginata,
+  "pool/o-saurus": _poolOSaurus,
   "pool/oak-street-innkeeper": _poolOakStreetInnkeeper,
   "pool/oaka-traveling-merchant": _poolOakaTravelingMerchant,
   "pool/oaken-boon": _poolOakenBoon,
@@ -92804,6 +92816,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/rocket-powered-goblin-glider": _poolRocketPoweredGoblinGlider,
   "pool/rocket-volley": _poolRocketVolley,
   "pool/rocketeer-boostbuggy": _poolRocketeerBoostbuggy,
+  "pool/rocketship": _poolRocketship,
   "pool/rockface-village": _poolRockfaceVillage,
   "pool/rockfall-vale": _poolRockfallVale,
   "pool/rockshard-elemental": _poolRockshardElemental,
@@ -93002,6 +93015,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/rowdy-snowballers": _poolRowdySnowballers,
   "pool/rowen": _poolRowen,
   "pool/roxanne-starfall-savant": _poolRoxanneStarfallSavant,
+  "pool/roxi-publicist-to-the-stars": _poolRoxiPublicistToTheStars,
   "pool/roxxon-brutes": _poolRoxxonBrutes,
   "pool/royal-assassin": _poolRoyalAssassin,
   "pool/royal-decree": _poolRoyalDecree,
@@ -93671,6 +93685,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/scalpelexis": _poolScalpelexis,
   "pool/scampering-scorcher": _poolScamperingScorcher,
   "pool/scampering-surveyor": _poolScamperingSurveyor,
+  "pool/scampire": _poolScampire,
   "pool/scan-the-clouds": _poolScanTheClouds,
   "pool/scandalmonger": _poolScandalmonger,
   "pool/scapegoat": _poolScapegoat,
