@@ -1222,6 +1222,12 @@ export interface CardFilter {
    * its controller controls at least one permanent matching this, read from
    * that controller's side ("you" in it is them), as it is now. */
   readonly controllerControls?: CardFilter;
+  /** "Basic lands each player controls have shroud **as long as that player
+   * controls three or fewer lands**" (Sheltering Prayers): how many
+   * permanents matching `filter` its controller controls, read from that
+   * controller's side as with `controllerControls`, compared by `count`
+   * (`{ op: "lte", n: 3 }`). */
+  readonly controllerControlsCount?: { readonly filter: CardFilter; readonly count: NumCompare };
   /** Its controller's running total of a {@link TurnStat} this turn is at
    * least `atLeast` (1): the creatures of "each opponent **who cast a spell
    * this turn** can't attack with creatures" (Angelic Arbiter). Read from the
@@ -3911,6 +3917,12 @@ export function matchesFilter(
     const asked: CardFilter = { ...filter.controllerControls, controlledBy: "you" };
     const theirs: FilterContext = { you: controller, ...(ctx.source !== undefined ? { source: ctx.source } : {}) };
     if (!state.zones.shared.battlefield.some((other) => matchesFilter(state, registry, other, asked, theirs))) return false;
+  }
+  if (filter.controllerControlsCount !== undefined) {
+    const asked: CardFilter = { ...filter.controllerControlsCount.filter, controlledBy: "you" };
+    const theirs: FilterContext = { you: controller, ...(ctx.source !== undefined ? { source: ctx.source } : {}) };
+    const n = state.zones.shared.battlefield.filter((other) => matchesFilter(state, registry, other, asked, theirs)).length;
+    if (!compareNum(n, filter.controllerControlsCount.count, ctx.x ?? 0)) return false;
   }
   if (
     filter.controllerThisTurn !== undefined &&

@@ -3084,6 +3084,9 @@ card" (Oblivion Ring) is two abilities, and its return is a real trigger:
 - **"Target creature whose controller controls an Island"** is the filter clause `controllerControls: { subtype: "Island" }`: its
   controller controls at least one permanent matching the inner filter, read from that controller's side, as it is now (Seasinger, with
   `gain-control`'s `whileYouControlSource` + `whileSourceTapped`; the scaffolder reads both).
+- **"Basic lands each player controls have shroud as long as that player controls three or fewer lands"** is a `scope: "filter"`
+  static whose filter has `controllerControlsCount: { filter: { type: "land" }, count: { op: "lte", n: 3 } }`: how many matching
+  permanents each matched object's own controller controls, read from their side (Sheltering Prayers).
 - **"If enchanted Equipment is attached to a creature, destroy that creature"** (Artificer's Hex) needs no new words: the intervening if
   is `{ kind: "source", filter: { attachedTo: { attachedTo: { type: "creature" } } } }` (nested `attachedTo`), the effect `destroy`
   `{ hostOf: "attached" }`, which reads what the Equipment is attached to as it resolves (the ruling).

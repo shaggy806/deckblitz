@@ -4,6 +4,7 @@
  "built": [
     "cost:repeatable-additional-costs-adding-targets",
     "static:cant-be-regenerated-damaged-by-source",
+    "filter:controller-controls-count",
     "filter:block-restriction-relative-to-attached-toughness",
     "effect:change-any-targets",
     "static:cant-attack-unless-matching-also-attacks",
