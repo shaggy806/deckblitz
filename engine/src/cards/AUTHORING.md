@@ -2539,7 +2539,9 @@ and `givesUp` (the picks are what's at stake, so a bot picks its worst), and `th
 of a `may` with `costLife`, an empty `sequence` as its `effect`, and the other side as its `else`; the
 loop's `choicesHeld` and the `put-on-library`'s `atRelease` put the cards back together, one move. A
 `may`'s **`aboutTarget`** names the card in that slot beside the prompt (the offer's `aboutCard`), which
-a prompt can't when it's in a hand. Nothing eligible asks nothing.
+a prompt can't when it's in a hand. Nothing eligible asks nothing. A `may` whose prompt says "that card"
+or "the exiled card" about the one card the resolution exiled, drew or discarded (Tainted Pact's "Put
+that card into your hand?") names it without a field: `theCardThisWay` finds it from the effect.
 
 **A card from a hand, face down**: a `look-and-choose` with `zone: "hand"`, `destination:
 "exile-face-down"`, `leftover: "stay"`, linked to the source (rule 607.2a). **`faceDownLooks`** says

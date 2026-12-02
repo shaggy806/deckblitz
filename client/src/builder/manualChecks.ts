@@ -11213,6 +11213,14 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    'Tainted Pact: each question names the card it exiled',
+    board({ you: { bf: ['Swamp*2'], hand: ['Tainted Pact'], lib: ['Shock', 'Grizzly Bears', 'Hill Giant'] } }),
+  ),
+  preset(
+    'Primal Surge: the question names the permanent card it exiled',
+    board({ you: { bf: ['Forest*10'], hand: ['Primal Surge'], lib: ['Hill Giant', 'Grizzly Bears'] } }),
+  ),
+  preset(
     'Tainted Pact: a second card of the same name ends it',
     board({ you: { bf: ['Swamp*2'], hand: ['Tainted Pact'], lib: ['Shock', 'Grizzly Bears', 'Shock', 'Hill Giant'] } }),
   ),
