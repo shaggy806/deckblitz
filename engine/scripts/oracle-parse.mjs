@@ -21572,6 +21572,12 @@ function parseFaceAsWritten(face, ctx = {}) {
       out.kicker = { cost: m[1], multi: true, keyword: "additional cost" };
       continue;
     }
+    // "…you may pay {1}{R} and/or {1}{G} any number of times" (Primitive
+    // Justice): two such costs, counted apart (`kicker.second` with `multi`).
+    if (!/Land/.test(face.type_line ?? "") && (m = /^As an additional cost to cast ~, you may pay ((?:\{[^}]+\})+) and\/or ((?:\{[^}]+\})+) any number of times\.$/.exec(line))) {
+      out.kicker = { cost: m[1], second: m[2], multi: true, keyword: "additional cost" };
+      continue;
+    }
     // "You may collect evidence N" (rule 701.59a), the same: "if evidence was collected" is the card's own.
     if ((m = /^As an additional cost to cast ~, you may collect evidence (\d+)\.(?: ~ costs \{(\d+)\} less to cast if evidence was collected\.)?$/.exec(line))) {
       // "This spell costs {2} less to cast if evidence was collected" (Bite

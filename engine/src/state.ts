@@ -1304,6 +1304,12 @@ export interface GameObject {
    * (rule 702.33c–d) — set with `kicked` on a multikicker spell, cleared
    * with it. */
   timesKicked?: number;
+  /** Of `timesKicked`, how many paid the second of two costs each payable
+   * any number of times (`kicker.second` with `multi` — Primitive Justice's
+   * "for each additional {1}{G} you paid"), read by `{ timesKicked:
+   * "source", ofSecond: true }`. Set and cleared with `timesKicked`, copied
+   * to a copy of the spell (707.10). */
+  timesKickedSecond?: number;
   /** Which of a two-kicker card's kicker costs were paid as this spell was
    * cast (rule 702.33b, f — `kicker.second`): 1 the first, 2 the second, 3
    * both. Set with `kicked`, cleared with it; `timesKicked` counts them. */
@@ -1967,6 +1973,7 @@ export interface SpellSnapshot {
   readonly kicked?: boolean;
   readonly kickedByControl?: true;
   readonly timesKicked?: number;
+  readonly timesKickedSecond?: number;
   readonly kickedWith?: number;
   readonly costOptionPaid?: number;
   readonly spliced?: readonly string[];

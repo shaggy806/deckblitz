@@ -2147,7 +2147,24 @@ const MAY_ENTER_TAPPED_OPTIONS: readonly string[] = ["Enter untapped", "Enter ta
  * (`kicker.second`, 702.33b) the first (`n` 1), the second (2) or both (3). */
 function kickerCostPaid(kicker: NonNullable<CardDefinition["kicker"]>, n: number): string {
   if (kicker.second === undefined) return kicker.cost.repeat(n);
-  return ((n & 1) !== 0 ? kicker.cost : "") + ((n & 2) !== 0 ? kicker.second : "");
+  const { first, second } = kickTimesOf(kicker, n);
+  return kicker.cost.repeat(first) + kicker.second.repeat(second);
+}
+
+/** How far apart a kick count holds its two costs' times when each is paid
+ * any number of times (`kicker.second` with `multi` — Primitive Justice's
+ * "{1}{R} and/or {1}{G} any number of times"): the first's times plus the
+ * second's times this many over. */
+const KICK_SECOND_UNIT = 256;
+
+/** The times each kicker cost was paid, from a kicked cast's count `n`: a
+ * multikicker's `n` times (rule 702.33c); a card with two kicker costs
+ * (702.33b) the first (`n` 1), the second (2) or both (3); and two costs
+ * each paid any number of times, both counts ({@link KICK_SECOND_UNIT}). */
+function kickTimesOf(kicker: NonNullable<CardDefinition["kicker"]>, n: number): { readonly first: number; readonly second: number } {
+  if (kicker.second === undefined) return { first: kicker.multi === true ? n : 1, second: 0 };
+  if (kicker.multi === true) return { first: n % KICK_SECOND_UNIT, second: Math.floor(n / KICK_SECOND_UNIT) };
+  return { first: (n & 1) !== 0 ? 1 : 0, second: (n & 2) !== 0 ? 1 : 0 };
 }
 
 /** A keyword's non-mana cost `n` times over: squad's, paid any number of times
@@ -6591,7 +6608,26 @@ export class Game {
     // counts above one that failed.
     const kickedVariants = (free: boolean) => {
       // Two kicker costs (rule 702.33b): the first, the second, or both —
-      // `kickCount` names which (1, 2, 3), not how many times.
+      // `kickCount` names which (1, 2, 3), not how many times. Two costs
+      // each paid any number of times (Primitive Justice): one variant per
+      // pair of counts the mana could pay for, `kickCount` holding both
+      // (`kickTimesOf`), in an order that tries each pair after the two
+      // one fewer.
+      if (def.kicker?.second !== undefined && def.kicker.multi === true) {
+        const firstMana = Math.max(1, manaValue(parseManaCost(def.kicker.cost)));
+        const secondMana = Math.max(1, manaValue(parseManaCost(def.kicker.second)));
+        const cap =
+          this.manaSources(player).reduce((n, s) => n + Game.sourceCapacity(s), 0) +
+          poolSize(this.state.players[player].manaPool);
+        const pairs: { kicked: true; overload: false; free: boolean; kickCount: number }[] = [];
+        for (let first = 0; first * firstMana <= cap && first < KICK_SECOND_UNIT; first++) {
+          for (let second = 0; first * firstMana + second * secondMana <= cap; second++) {
+            if (first + second === 0) continue;
+            pairs.push({ kicked: true, overload: false, free, kickCount: first + second * KICK_SECOND_UNIT });
+          }
+        }
+        return pairs.length > 0 ? pairs : [{ kicked: true, overload: false, free, kickCount: 1 }];
+      }
       if (def.kicker?.second !== undefined) {
         return [1, 2, 3].map((kickCount) => ({ kicked: true, overload: false, free, kickCount }));
       }
@@ -6835,6 +6871,14 @@ export class Game {
       const kicked: boolean | number = kickCount ?? kickedFlag;
       const kickKey = `${free}|${altCost}|${altCostIndex}|${costOption}|${prototype}|${JSON.stringify(keywordCosts)}|${evoke}|${splice?.join(",")}|${optionalLife?.join(",")}`;
       if (kickCount !== undefined && kickCount > 1 && def.kicker?.second === undefined && kickFailed.has(kickKey)) continue;
+      // Two costs each paid any number of times: a pair is tried only when
+      // both pairs one fewer were offered (paying more is never easier).
+      const pairKick = kickCount !== undefined && def.kicker?.second !== undefined && def.kicker.multi === true;
+      if (pairKick) {
+        const { first, second } = kickTimesOf(def.kicker!, kickCount);
+        if (first > 0 && kickFailed.has(`${kickKey}|${first - 1},${second}`)) continue;
+        if (second > 0 && kickFailed.has(`${kickKey}|${first},${second - 1}`)) continue;
+      }
       const offeredBefore = out.length;
       // A prototyped variant is worked out as the prototyped spell it is: its
       // prototype cost, colors and size (rule 718 — the rulings).
@@ -8075,7 +8119,12 @@ export class Game {
         undoHarmonize();
         undoKickedReduction();
         undoPricedVia();
-        if (kickCount !== undefined && out.length === offeredBefore) kickFailed.add(kickKey);
+        if (kickCount !== undefined && out.length === offeredBefore) {
+          if (pairKick) {
+            const { first, second } = kickTimesOf(def.kicker!, kickCount);
+            kickFailed.add(`${kickKey}|${first},${second}`);
+          } else kickFailed.add(kickKey);
+        }
         // The optional life it pays, on every offer this variant made.
         if (optionalLife !== undefined) {
           const optionalLifeText = optionalLife
@@ -23558,7 +23607,8 @@ export class Game {
     card?: ObjectId,
   ): readonly TargetSpec[] {
     if (!groupReadsCastAmount(specs)) return specs;
-    const kicks = typeof kicked !== "number" ? (kicked ? 1 : 0) : def.kicker?.second === undefined ? kicked : kicked === 3 ? 2 : 1;
+    const kickTimes = typeof kicked === "number" && def.kicker != null ? kickTimesOf(def.kicker, kicked) : undefined;
+    const kicks = kickTimes !== undefined ? kickTimes.first + kickTimes.second : typeof kicked === "number" ? kicked : kicked ? 1 : 0;
     const ctxWith = (targets: ResolvedTargets) => ({
       ...this.makeResolutionContext(asObjectId("spell-being-cast"), caster, targets, 0),
       sourceTimesKicked: () => kicks,
@@ -27598,9 +27648,15 @@ export class Game {
       object.kicked = true;
       // Multikicker: how many times (rule 702.33c), for "for each time it was
       // kicked".
-      if (def.kicker?.multi === true) object.timesKicked = kicked === true ? 1 : kicked;
+      if (def.kicker?.multi === true && def.kicker.second !== undefined) {
+        // Two costs each paid any number of times (Primitive Justice): how
+        // many times in all, and how many of them the second.
+        const { first, second } = kickTimesOf(def.kicker, kicked === true ? 1 : kicked);
+        object.timesKicked = first + second;
+        if (second > 0) object.timesKickedSecond = second;
+      } else if (def.kicker?.multi === true) object.timesKicked = kicked === true ? 1 : kicked;
       // Two kicker costs: which were paid, and so how many times (702.33d).
-      if (def.kicker?.second !== undefined) {
+      else if (def.kicker?.second !== undefined) {
         const which = kicked === true ? 1 : kicked;
         object.kickedWith = which;
         object.timesKicked = which === 3 ? 2 : 1;
@@ -51256,6 +51312,11 @@ controlledBy,
         if (live?.zone === "stack" && refs.source === undefined) return live.timesKicked ?? 0;
         return departedSource()?.enteredTimesKicked ?? 0;
       },
+      // Primitive Justice's "for each additional {1}{G} you paid", as it resolves.
+      sourceTimesKickedSecond: () => {
+        const live = this.state.objects[source];
+        return live?.zone === "stack" && refs.source === undefined ? (live.timesKickedSecond ?? 0) : 0;
+      },
       becomePlotted: (card) => {
         const object = this.state.objects[card];
         if (object?.zone !== "exile" || object.isToken || object.plottedOnTurn !== undefined) return;
@@ -58400,6 +58461,7 @@ controlledBy,
       ...(object.kicked === true ? { kicked: true } : {}),
       ...(object.kickedByControl === true ? { kickedByControl: true as const } : {}),
       ...(object.timesKicked !== undefined ? { timesKicked: object.timesKicked } : {}),
+      ...(object.timesKickedSecond !== undefined ? { timesKickedSecond: object.timesKickedSecond } : {}),
       ...(object.kickedWith !== undefined ? { kickedWith: object.kickedWith } : {}),
       ...(object.costOptionPaid !== undefined ? { costOptionPaid: object.costOptionPaid } : {}),
       ...(object.spliced !== undefined ? { spliced: [...object.spliced] } : {}),
@@ -58497,6 +58559,7 @@ controlledBy,
       // cast, so not it (`kickedByControl` — the Draconic Roar ruling).
       ...(spell.kicked === true && spell.kickedByControl !== true ? { kicked: true } : {}),
       ...(spell.timesKicked !== undefined ? { timesKicked: spell.timesKicked } : {}),
+      ...(spell.timesKickedSecond !== undefined ? { timesKickedSecond: spell.timesKickedSecond } : {}),
       ...(spell.kickedWith !== undefined ? { kickedWith: spell.kickedWith } : {}),
       // And the additional cost paid for it (707.10).
       ...(spell.costOptionPaid !== undefined ? { costOptionPaid: spell.costOptionPaid } : {}),
@@ -67160,6 +67223,7 @@ controlledBy,
     if (was.kicked === true) spell.kicked = true;
     if (was.kickedByControl === true) spell.kickedByControl = true;
     if (was.timesKicked !== undefined) spell.timesKicked = was.timesKicked;
+    if (was.timesKickedSecond !== undefined) spell.timesKickedSecond = was.timesKickedSecond;
     if (was.kickedWith !== undefined) spell.kickedWith = was.kickedWith;
     if (was.spliced !== undefined) spell.spliced = [...was.spliced];
     if (was.overloaded === true) spell.overloaded = true;
@@ -81732,6 +81796,7 @@ controlledBy,
     object.kicked = undefined;
     object.kickedByControl = undefined;
     object.timesKicked = undefined;
+    object.timesKickedSecond = undefined;
     object.kickedWith = undefined;
     object.costOptionPaid = undefined;
     object.asCastFacts = undefined;

@@ -5801,9 +5801,17 @@ export interface CardDefinition {
      * (`LegalAction.kickCount` 1, 2 and 3 — which kickers, not how many
      * times); it's kicked with either (702.33d), twice with both, and
      * `GameObject.kickedWith` remembers which, for `self-kicked`'s `with`
-     * ("if it was kicked with its [A] kicker", 702.33f). Not with `multi`,
-     * `keyword`, `targets` or `effect`: what each kicker does is a
-     * `conditional` on `self-kicked` (Illuminate) or a trigger's condition.
+     * ("if it was kicked with its [A] kicker", 702.33f). Not with `targets`
+     * or `effect`: what each kicker does is a `conditional` on `self-kicked`
+     * (Illuminate) or a trigger's condition.
+     *
+     * With `multi` (and `keyword: "additional cost"`, rule 118.8): two costs
+     * each paid any number of times and counted apart — Primitive Justice's
+     * "you may pay {1}{R} and/or {1}{G} any number of times". Offered once
+     * per affordable pair of counts (`kickCount` holds both: the first's
+     * times plus 256 times the second's), `timesKicked` the total and
+     * `GameObject.timesKickedSecond` the second's, read by `{ timesKicked:
+     * "source", ofSecond: true }`. Not `kickedWith`.
      */
     readonly second?: string;
   } | null;
