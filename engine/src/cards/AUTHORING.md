@@ -4653,7 +4653,9 @@ lost life this turn" — Rix Maadi Guildmage, `turnStat: "life-lost"`; any
 `"land"`, `"artifact"`, `"artifact-an-opponent-controls"`, `"artifact-or-enchantment"`,
 `"artifact-enchantment-or-nonbasic-land-an-opponent-controls"`,
 `"creature-or-enchantment"`, `"enchantment"`,
-`"creature-or-enchantment-an-opponent-controls"`, `"attacking-or-blocking-creature"`, `"creature-defending-player-controls"`,
+`"creature-or-enchantment-an-opponent-controls"`, `"attacking-or-blocking-creature"`, `"creature-defending-player-controls"`
+(an attacker's ability: the player it attacks; a spell's, Yare's: any opponent of the attacking player, during combat
+only — rules 508.5a, 802.2; `whose: "defending-player"` reads the same),
 `"spell"`,
 `"creature-spell"`, `"noncreature-spell"`, `"instant-or-sorcery-spell"`,
 `"activated-or-triggered-ability"` (an ability on the stack — Sublime Epiphany; `counter` removes it; the

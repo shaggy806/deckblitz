@@ -534,6 +534,33 @@ function defendingPlayerOf(state: GameState, source: TargetSource | undefined): 
   return declared.target.kind === "player" ? declared.target.player : of(declared.target.object);
 }
 
+/**
+ * Whether `player` is "defending player" for `source`. A source that is or
+ * was attacking this combat names the one it attacked
+ * (`defendingPlayerOf`, rule 508.5). Any other — a spell, Yare's "target
+ * creature defending player controls" — means any defending player, its
+ * controller choosing which by choosing the target (rule 508.5a): during
+ * the combat phase every opponent of the attacking player still in the
+ * game (rules 506.2, 802.2), and nobody outside it.
+ */
+function isDefendingPlayerFor(state: GameState, source: TargetSource | undefined, player: PlayerId): boolean {
+  const named = defendingPlayerOf(state, source);
+  if (named !== undefined) return named === player;
+  if (source?.object !== undefined && attackedThisCombat(state, source.object)) return false;
+  if (phaseOfStep(state.turn.step) !== "combat") return false;
+  return player !== activePlayerOf(state) && state.players[player]?.hasLost === false;
+}
+
+/** Whether `object` is attacking, or was declared an attacker in this
+ * combat — a source whose "defending player" is the one it attacked. */
+function attackedThisCombat(state: GameState, object: ObjectId): boolean {
+  const attacking = state.objects[object]?.attacking;
+  if (attacking !== null && attacking !== undefined) return true;
+  if (phaseOfStep(state.turn.step) !== "combat") return false;
+  const combat = state.turn.combatPhases ?? 1;
+  return entriesThisTurn(state, "attacked").some((e) => e.object === object && e.combat === combat);
+}
+
 function isSpellOnStack(state: GameState, id: ObjectId): boolean {
   const object = state.objects[id];
   return object !== undefined && object.zone === "stack" && object.kind === "card";
@@ -828,7 +855,7 @@ function isLegalTargetUncached(
     if (whose === "trigger-player" && (source?.triggerPlayer === undefined || object.controller !== source.triggerPlayer)) {
       return false;
     }
-    if (whose === "defending-player" && object.controller !== defendingPlayerOf(state, source)) return false;
+    if (whose === "defending-player" && !isDefendingPlayerFor(state, source, object.controller)) return false;
     if (
       spec.attacking === "trigger-player" &&
       (source?.triggerPlayer === undefined || object.attacking !== source.triggerPlayer)
@@ -1004,7 +1031,7 @@ function isLegalTargetUncached(
     }
     if (whose === "you" && object.owner !== forPlayer) return false;
     if (whose === "opponent" && object.owner === forPlayer) return false;
-    if (whose === "defending-player" && object.owner !== defendingPlayerOf(state, source)) return false;
+    if (whose === "defending-player" && !isDefendingPlayerFor(state, source, object.owner)) return false;
     if (whose === "trigger-player" && (source?.triggerPlayer === undefined || object.owner !== source.triggerPlayer)) {
       return false;
     }
@@ -1143,11 +1170,9 @@ function isLegalTargetUncached(
       );
     case "creature-defending-player-controls": {
       if (ref.kind !== "object") return false;
-      const defender = defendingPlayerOf(state, source);
-      if (defender === undefined) return false;
       return (
         isLivingCreature(state, registry, ref.object) &&
-        state.objects[ref.object].controller === defender
+        isDefendingPlayerFor(state, source, state.objects[ref.object].controller)
       );
     }
     case "creature-attacking-you": {

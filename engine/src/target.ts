@@ -83,8 +83,10 @@ export type TargetSpec =
    * A creature controlled by the player *this ability's source is attacking*
    * — Tyrant's Familiar's "target creature defending player controls".
    *
-   * Needs `TargetSource.object` to know which creature is attacking, and so
-   * only means anything on an ability whose source is an attacker. In a
+   * Reads `TargetSource.object` to know which creature is attacking. A
+   * source that isn't (a spell: Yare) reaches a creature of any defending
+   * player during the combat phase — every opponent of the attacking player
+   * (rules 506.2, 508.5a, 802.2) — and none outside it. In a
    * two-player game this coincides with "a creature an opponent controls";
    * at a 3-4 player table it does not, which is why it isn't spelled that way.
    */
