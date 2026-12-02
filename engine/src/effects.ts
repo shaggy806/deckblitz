@@ -9921,6 +9921,12 @@ export type EffectSpec =
       /** Without `afterThisPhase`: "after the **second** main phase this turn"
        * (World at War): nothing once that phase is over (its rulings). */
       readonly afterSecondMain?: true;
+      /** Without `afterThisPhase`: "after the **first combat phase** this
+       * turn" (Swinging Ship): straight after the turn's first combat phase,
+       * ahead of anything else added after it (rule 500.8) — queued from
+       * before that phase begins, or added during it; nothing once it's over
+       * (its rulings). The turn's, whoever's effect it is. */
+      readonly afterFirstCombat?: true;
     }
   | {
       /**
@@ -16507,7 +16513,7 @@ export interface EffectApi {
       readonly forcedAttackers?: { readonly filter: CardFilter; readonly cantAttackYou?: true };
       readonly onlyAttackers?: CardFilter;
     },
-    how?: { readonly marked?: boolean; readonly afterSecondMain?: true },
+    how?: { readonly marked?: boolean; readonly afterSecondMain?: true; readonly afterFirstCombat?: true },
   ): number | undefined;
   /** See the `end-the-turn` {@link EffectSpec}. */
   endTurnOrCombat(what: "turn" | "combat"): void;
@@ -26157,7 +26163,11 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
               ...(spec.onlyAttackers !== undefined ? { onlyAttackers: spec.onlyAttackers } : {}),
             }
           : undefined,
-        { marked: spec.atBeginning !== undefined, ...(spec.afterSecondMain === true ? { afterSecondMain: true } : {}) },
+        {
+          marked: spec.atBeginning !== undefined,
+          ...(spec.afterSecondMain === true ? { afterSecondMain: true } : {}),
+          ...(spec.afterFirstCombat === true ? { afterFirstCombat: true } : {}),
+        },
       );
       if (combat !== undefined && spec.atBeginning !== undefined) {
         ctx.delayTrigger({ thatCombat: combat }, spec.atBeginning.effect, spec.atBeginning.text, ctx.controller);

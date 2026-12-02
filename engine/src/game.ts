@@ -12173,6 +12173,7 @@ export class Game {
     delete this.state.turnDefenderAttacks;
     delete this.state.turnUnblockedAssignments;
     delete this.state.phasesAfterThisCombat;
+    delete this.state.combatsAfterFirstCombat;
     delete this.state.turn.addedUpkeep;
     delete this.state.turn.addedBeginning;
     delete this.state.turn.addedMain;
@@ -12631,6 +12632,13 @@ export class Game {
     // combat phase of the turn").
     if (step === "begin-combat") {
       this.state.turn.combatPhases = (this.state.turn.combatPhases ?? 0) + 1;
+      // The combats owed "after the first combat phase this turn" (Swinging
+      // Ship) are owed after this one, ahead of anything else (rule 500.8).
+      const owedAfterFirst = this.state.combatsAfterFirstCombat;
+      if (owedAfterFirst !== undefined) {
+        delete this.state.combatsAfterFirstCombat;
+        this.state.phasesAfterThisCombat = [...owedAfterFirst, ...(this.state.phasesAfterThisCombat ?? [])];
+      }
       // "Your last combat" (Territorial Hellkite): the one before this.
       const active = this.state.players[this.activePlayer];
       if (active !== undefined) {
@@ -12973,6 +12981,7 @@ export class Game {
     delete this.state.extraCombatMarks;
     delete this.state.extraMainPhases;
     delete this.state.phasesAfterThisCombat;
+    delete this.state.combatsAfterFirstCombat;
     delete this.state.turn.addedUpkeep;
     delete this.state.turn.addedBeginning;
     delete this.state.turn.addedMain;
@@ -51407,6 +51416,20 @@ controlledBy,
         }
         // The queued event below moves `eventSeq` on, so no two share it.
         const mark = how?.marked === true ? this.state.eventSeq : undefined;
+        // "After the first combat phase this turn" (Swinging Ship): the
+        // turn's, whoever's effect it is; owed after that phase if it hasn't
+        // begun, straight after it if it's under way, and nothing once it's
+        // over (its rulings). The most recent goes first (rule 500.8).
+        if (how?.afterFirstCombat === true) {
+          const combats = this.state.turn.combatPhases ?? 0;
+          const phase: AddedPhase = { kind: "combat", withMain: false, ...(mark !== undefined ? { mark } : {}) };
+          if (combats === 0) (this.state.combatsAfterFirstCombat ??= []).unshift(phase);
+          else if (combats === 1 && PHASE_OF_STEP[this.state.turn.step] === "combat") {
+            (this.state.phasesAfterThisCombat ??= []).unshift(phase);
+          } else return undefined;
+          this.emit({ type: "additional-combat-queued", player: controller });
+          return mark;
+        }
         if (afterThisPhase === undefined) {
           this.state.extraCombats += 1;
           if (mark !== undefined || this.state.extraCombatMarks !== undefined) {

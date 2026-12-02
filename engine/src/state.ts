@@ -8186,6 +8186,11 @@ export interface GameState {
    * many additional upkeep steps after this phase" — rules 500.10, 500.11:
    * its untap and draw steps are skipped). Turn-scoped. */
   phasesAfterThisCombat?: AddedPhase[];
+  /** Combat phases owed straight after the turn's first combat phase, made
+   * before it began (Swinging Ship's "after the first combat phase this
+   * turn", rule 500.8), most recent first: moved to the head of
+   * `phasesAfterThisCombat` as that phase begins. Turn-scoped. */
+  combatsAfterFirstCombat?: AddedPhase[];
   /** Spells just cast whose casualty costs (rule 702.153a) are still to be
    * offered — see {@link CasualtyAsk}. Absent when there are none. */
   pendingCasualty?: CasualtyAsk[];
