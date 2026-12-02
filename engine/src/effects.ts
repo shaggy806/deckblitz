@@ -2215,6 +2215,10 @@ export const CHOSEN_CARD_TYPE = "$chosenCardType" as CardType;
 export const CHOSEN_COUNTER = "$chosenCounter";
 /** A `change-text`'s word, as each of its two choices is answered. */
 export const CHOSEN_TEXT_WORD = "$chosenTextWord";
+/** A `choose-value` of `"letter"`'s answer, A to Z. */
+export const CHOSEN_LETTER = "$chosenLetter";
+/** The letters a "choose a letter" offers. */
+export const LETTER_CHOICES: readonly string[] = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 
 /** The card types a "choose a card type" offers (rule 205.2a), in the
  * rule's order. */
@@ -5099,6 +5103,10 @@ export type EffectSpec =
        *   each, kept for later steps or kept secret, is a `vote`'s
        *   `for: { number }`.
        *
+       * - `"letter"`: one of the 26 letters, A to Z, `CHOSEN_LETTER` in
+       *   `then` — "choose a letter" (_____ _____ Rocketship, read by a
+       *   `stickersOn` tally's `beginsWith`).
+       *
        * The colour, card type and counter kind are asked as a short menu
        * (the `choose-creature-type` decision with `options`). The enclosing
        * ability's targets and X carry across.
@@ -5124,6 +5132,7 @@ export type EffectSpec =
         | "color"
         | "card-type"
         | "counter-kind"
+        | "letter"
         | "number"
         | "text-word"
         | "commander-mana-value"

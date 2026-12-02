@@ -6005,9 +6005,15 @@ function Table({
             }
           >
             {/* A battle's protector is chosen among players (rule 310.9a). */}
+            {/* A colour's letter is its name only in a menu of colours: "choose
+                a letter" offers B and G as letters. */}
             {view.turnOrder.includes(t as PlayerId)
               ? playerLabel(t as PlayerId, game.seats)
-              : (COLOR_CHOICE_NAMES[t] ?? SECTOR_CHOICE_NAMES[t] ?? t)}
+              : ((creatureTypeChoiceAction.options.every((o) => o.length !== 1 || o in COLOR_CHOICE_NAMES)
+                  ? COLOR_CHOICE_NAMES[t]
+                  : undefined) ??
+                SECTOR_CHOICE_NAMES[t] ??
+                t)}
           </button>
         ))}
       </div>

@@ -2827,8 +2827,11 @@ counter: "you get {TK}{TK}" is `add-player-counters { counter: "ticket", amount:
 say Unfinity's lines: `putStickerOnPermanentYouOwn({ sticker?, filter?, prompt? })` ("you may put a
 sticker on a nonland permanent you own" — a `filter` for "a creature you own", with a `prompt` to
 match) and `getTicketsThenSticker(n)` (Aerialephant, Stiltstrider). Reads: the amount `{ stickersOn:
-"source", kind?, letter?, letters?: { atLeast?, atMost? } }` (how many stickers, or of one letter in
-name stickers — "the number of u's in name stickers on this enchantment"); `{ stickerPtTotal:
+"source", kind?, letter?, letters?: { atLeast?, atMost? }, beginsWith? }` (how many stickers, or of one letter in
+name stickers — "the number of u's in name stickers on this enchantment"; `beginsWith: CHOSEN_LETTER`
+after a `choose-value` of `"letter"` is "each name sticker on it that begins with the chosen letter",
+_____ _____ Rocketship); a sticker on a card in a graveyard is a `look-and-choose` with
+`destination: "stay"` and `then` a `put-sticker` `on: 0` (Scampire); `{ stickerPtTotal:
 "power" | "toughness" }` (Ambassador Blorpityblorpboop); a static's `grantPtPerCount: {
 stickersOnSource: { kind: "name", letters: { atLeast: 8 } }, pt: [0, 2] }` (Fight the _____ Fight);
 filters `stickered: true` (rule 123.4 — "as long as you control a stickered permanent": a `controls`
@@ -3665,6 +3668,8 @@ card" (Oblivion Ring) is two abilities, and its return is a real trigger:
     Oath's `{ thisWay: "revealed", filter: { type: CHOSEN_CARD_TYPE } }`
     after a **`reveal-hand { who }`** ("target opponent reveals their hand":
     shown to all, left in the hand, counted as revealed this way).
+  - `value: "letter"`: one of A to Z, `CHOSEN_LETTER` in `then` (_____ _____
+    Rocketship's "choose a letter").
   - `value: "counter-kind"`: a kind of counter on the object in target slot
     `on` ("choose a counter on target permanent" — Ichormoon Gauntlet), or
     on a permanent matching `among`; `CHOSEN_COUNTER` is the kind (`add-counter

@@ -351,6 +351,8 @@ import {
   CHOSEN_CARD_NAME,
   CHOSEN_CARD_TYPE,
   CHOSEN_COLOR,
+  CHOSEN_LETTER,
+  LETTER_CHOICES,
   CHOSEN_COUNTER,
   CHOSEN_TEXT_WORD,
   SEARCHED_ZONES,
@@ -47643,6 +47645,10 @@ export class Game {
           options = CARD_TYPE_CHOICES;
           sentinel = CHOSEN_CARD_TYPE;
           prompt = "Choose a card type";
+        } else if (spec.value === "letter") {
+          options = LETTER_CHOICES;
+          sentinel = CHOSEN_LETTER;
+          prompt = spec.prompt ?? "Choose a letter";
         } else if (spec.value === "text-word") {
           // A text change's word (rule 612): any of the kind, there in the
           // text or not, but never the word it replaces.

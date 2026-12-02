@@ -333,6 +333,11 @@ export const stickerCount = (text: string, count: StickerCount): number => {
  * Clothing"): not a word (rule 123.6a). */
 const isBlank = (token: string): boolean => /^_+$/.test(token);
 
+/** A blank joined to the rest of a word by a hyphen ("_____-o-saurus"): the
+ * word is one (rule 123.6a: a hyphenated word counts once), and its blank is
+ * still the gap printed for a sticker's words. */
+const leadingBlank = (token: string): boolean => /^_+-/.test(token);
+
 /** How many words `name` has for the name-sticker rules (rule 123.6a): runs
  * of non-space characters, a hyphenated word or one with punctuation counted
  * once, a blank line not at all. `null` (no name, a face-down permanent) has
@@ -348,7 +353,7 @@ export const blankSlot = (name: string | null): number => {
   let words = 0;
   for (const token of name.split(" ")) {
     if (token.length === 0) continue;
-    if (isBlank(token)) return words;
+    if (isBlank(token) || leadingBlank(token)) return words;
     words += 1;
   }
   return 0;
@@ -365,7 +370,9 @@ export const blankSlot = (name: string | null): number => {
  * _____ Goblin". The rules say only that a blank isn't a word (123.6a); the
  * sticker is put over it, and so it's no longer there to read. Only the
  * first blank in that place is: "_____ _____ Rocketship" keeps its second
- * for a second sticker. Nothing else in the name changes (123.6b).
+ * for a second sticker. A blank joined to a word by a hyphen,
+ * "_____-o-saurus", is filled the same way: "Hot-o-saurus". Nothing else in
+ * the name changes (123.6b).
  */
 export function nameWithSticker(name: string | null, words: string, position: number): string {
   const tokens = name === null ? [] : name.split(" ").filter((t) => t.length > 0);
@@ -384,6 +391,10 @@ export function nameWithSticker(name: string | null, words: string, position: nu
     }
   }
   const added = words.split(" ").filter((t) => t.length > 0);
+  if (at < tokens.length && leadingBlank(tokens[at]) && added.length > 0) {
+    const joined = [...added.slice(0, -1), added[added.length - 1] + tokens[at].replace(/^_+/, "")];
+    return [...tokens.slice(0, at), ...joined, ...tokens.slice(at + 1)].join(" ");
+  }
   const fills = at < tokens.length && isBlank(tokens[at]) ? 1 : 0;
   return [...tokens.slice(0, at), ...added, ...tokens.slice(at + fills)].join(" ");
 }
@@ -432,6 +443,10 @@ export interface StickerTally {
   /** Count this letter on them instead of the stickers, a lowercase letter
    * the same as its uppercase (123.6d). */
   readonly letter?: string;
+  /** Only the name stickers whose word begins with this letter, a lowercase
+   * letter the same as its uppercase (123.6d) — "each name sticker on it that
+   * begins with the chosen letter" (_____ _____ Rocketship, `CHOSEN_LETTER`). */
+  readonly beginsWith?: string;
 }
 
 /** How many letters a sticker's text has. */
@@ -441,6 +456,10 @@ export const letterTotal = (text: string): number => (text.match(/[a-z]/gi) ?? [
 export function stickerTally(object: GameObject, tally: StickerTally): number {
   const matching = (object.stickers ?? []).filter((s) => {
     if (tally.kind !== undefined && s.kind !== tally.kind) return false;
+    if (tally.beginsWith !== undefined) {
+      const first = s.kind === "name" ? s.text.match(/[a-z]/i)?.[0] : undefined;
+      if (first === undefined || first.toUpperCase() !== tally.beginsWith.toUpperCase()) return false;
+    }
     if (tally.letters !== undefined) {
       const n = letterTotal(s.text);
       if (tally.letters.atLeast !== undefined && n < tally.letters.atLeast) return false;

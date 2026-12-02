@@ -1,0 +1,68 @@
+{
+  "batch": 347,
+  "status": "done",
+  "ranks": "author-top-cards, 2026-12-02 (continuing B346): the last four ability stickers (sheets 1, 5, 39, 41: a sticker-granted graveyard cast `grantsMayPlaySelf`, the `genericManaOf` amount, the signed `{ sourcePt }` filter operand, the `creatureTypeCount` clause), so all 48 sheets play; then the sticker cards' small keys — a sticker on a graveyard card (look-and-choose `stay`, rule 123.5), two art stickers distributed as two puts, `choose-value` of `\"letter\"` with a `stickersOn` tally's `beginsWith`, a blank joined to its word by a hyphen (123.6a), and Cloudform's `swap-enchant` for an enchantment becoming an Aura. 5 cards land; 3 wait on two larger keys.",
+  "authored": [
+    {
+      "name": "Scampire",
+      "files": [
+        "engine/src/cards/pool/scampire.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Roxi, Publicist to the Stars",
+      "files": [
+        "engine/src/cards/pool/roxi-publicist-to-the-stars.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "_____-o-saurus",
+      "files": [
+        "engine/src/cards/pool/o-saurus.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "_____ _____ Rocketship",
+      "files": [
+        "engine/src/cards/pool/rocketship.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Last Voyage of the _____",
+      "files": [
+        "engine/src/cards/pool/last-voyage-of-the.ts"
+      ],
+      "tested": true
+    }
+  ],
+  "blocked": [
+    {
+      "name": "Wicker Picker",
+      "needs": [
+        "stickers:sticker-kicker"
+      ],
+      "size": "small",
+      "why": "B347, not reached: sticker kicker is an optional additional cost (601.2b/f) granted per Wicker Picker (each its own, payable once per spell); paying it gives {TK} and a put-sticker decision on the spell 'just before it's considered cast' (the rulings), so cast triggers see it — a decision inside casting, not a cast trigger; it isn't 'kicked' for the spell's own kicker-linked abilities but is for Elfhame Druid-style reads."
+    },
+    {
+      "name": "Pin Collection",
+      "needs": [
+        "stickers:grants-sticker-abilities"
+      ],
+      "size": "small",
+      "why": "B347, not reached: 'equipped creature has all abilities of ability stickers on this Equipment' — a layer-6 grant of another object's sticker abilities (keywords, protection, triggered, activated, static, mayPlaySelf); sticker abilities are `PtModifier`s tagged `sticker` on the stickered object, read straight from `object.modifiers` at ~70 sites, so the grant wants one reader (a modifiers-with-granted-stickers view) or a static expanded per affected object. Its ETB is `put-sticker`'s `free` already."
+    },
+    {
+      "name": "Clandestine Chameleon",
+      "needs": [
+        "stickers:grants-sticker-abilities"
+      ],
+      "size": "small",
+      "why": "B347, not reached: 'has all abilities of ability stickers on other permanents you own and cards in your graveyard' — the same grant as Pin Collection over a set (stickers on graveyard cards are kept, 123.5, since B346)."
+    }
+  ]
+}
