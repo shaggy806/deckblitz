@@ -14,6 +14,7 @@
  *   illegal target slot names nothing (rule 608.2b).
  */
 
+import type { CardFilter } from "./filter.js";
 import type { ObjectSetRef } from "./object-sets.js";
 
 /**
@@ -123,4 +124,11 @@ export type PlayerRef =
   /** The player who helped pay for that spell through assist (rule
    * 702.132a) — Yume, Chronicler of Valor's "you and **that player** each
    * draw a card". Nobody when nobody did. */
-  | { readonly assistantOf: ObjectRef };
+  | { readonly assistantOf: ObjectRef }
+  /** Whoever controlled, as it dealt the damage, the source of the **last**
+   * damage dealt this turn to the effect's controller by a source matching
+   * this filter (each source read as it was then, the journal's `damage`
+   * entry) — Suffocation's "the controller of the last red instant or
+   * sorcery spell that dealt damage to you this turn". Read as it's applied;
+   * nobody when no such source has. */
+  | { readonly lastToDamageYou: CardFilter };

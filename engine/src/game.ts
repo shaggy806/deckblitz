@@ -48031,6 +48031,18 @@ export class Game {
           ? undefined
           : controllerWhenLastBlockedBy(this.state, object, stint, blocker, wall.zoneChangeCount ?? 0);
       },
+      lastToDamage: (to, filter) => {
+        // The journal's `damage` entries, oldest first: the source as it
+        // dealt it (`was`), and its controller then (`player`).
+        let dealer: PlayerId | undefined;
+        for (const e of entriesThisTurn(this.state, "damage")) {
+          if (e.target?.kind !== "player" || e.target.player !== to || (e.amount ?? 0) <= 0) continue;
+          if (e.object === undefined || e.was === undefined) continue;
+          if (!matchesFilter(this.state, this.registry, e.object, filter, { you: to, snapshot: e.was })) continue;
+          dealer = e.player;
+        }
+        return dealer;
+      },
       removeCounter: (target, counter, amount) => {
         if (target.kind !== "object" || amount === 0) return;
         const before = this.state.objects[target.object];

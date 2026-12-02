@@ -740,7 +740,11 @@ in the public zone it was expected in, and otherwise as it last existed (rules 6
   `{ controllerOf: ObjectRef }` (a card with no controller is read as its owner, 108.4a),
   `{ ownerOf: ObjectRef }` and `{ defendingPlayerOf: ObjectRef, orElse?: PlayerRef }` (508.5: as it was before it was
   removed from combat, from the journal; `orElse` for one that never attacked this combat — Kusari-Gama's
-  `orElse: "trigger-player"`, the damaged blocking creature's controller, rule 802.2a). A player who has left names nobody.
+  `orElse: "trigger-player"`, the damaged blocking creature's controller, rule 802.2a), and `{ lastToDamageYou:
+  CardFilter }` (whoever controlled, as it dealt it, the source of the last damage dealt to the effect's controller
+  this turn by a source matching the filter as it was — Suffocation's "the controller of the last red instant or sorcery
+  spell that dealt damage to you this turn"; "if you were dealt damage this turn by a red instant or sorcery spell" is
+  `turn-history` `damaged-by` with the same filter). A player who has left names nobody.
 - **`PlayerScope`** is any `PlayerRef` or a plural word (`"each-player"`, `"each-opponent"`, the vote
   scopes), or `{ otherThan: PlayerRef }` ("each other player", Oft-Nabbed Goat), or `{ youAnd: PlayerRef }`
   ("you and target opponent each …" as one scoped effect, in turn order from the active player — Keen

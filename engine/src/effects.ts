@@ -16993,6 +16993,10 @@ export interface EffectApi {
    * if it has left — the last time this turn it became blocked by `blocker`
    * as it is now (see the `thisWay` amount's `byBlockedBy`). */
   controllerWhenLastBlockedBy(object: ObjectId, blocker: ObjectId): PlayerId | undefined;
+  /** Who controlled, as it dealt it, the source of the last damage dealt
+   * this turn to `to` by a source matching `filter` as it was then (see the
+   * `{ lastToDamageYou }` {@link PlayerRef}). */
+  lastToDamage(to: PlayerId, filter: CardFilter): PlayerId | undefined;
   /** See the `"remove-counter"` {@link EffectSpec}. */
   removeCounter(target: TargetRef, counter: string, amount: number | "all"): void;
   /** See the `"remove-counter-all"` {@link EffectSpec}. */
@@ -20918,7 +20922,14 @@ function isPlayerRef(ref: ObjectRef | PlayerRef): ref is PlayerRef {
       ref === "that-player" || ref === "chosen-player" || ref === "player-to-your-left" || ref === "player-to-your-right"
     );
   }
-  return "target" in ref || "controllerOf" in ref || "ownerOf" in ref || "defendingPlayerOf" in ref || "assistantOf" in ref;
+  return (
+    "target" in ref ||
+    "controllerOf" in ref ||
+    "ownerOf" in ref ||
+    "defendingPlayerOf" in ref ||
+    "assistantOf" in ref ||
+    "lastToDamageYou" in ref
+  );
 }
 
 /** The fields of an instruction that hold its numbers: what
@@ -21092,6 +21103,10 @@ export function resolvePlayerRef(ref: PlayerRef, ctx: ResolutionContext): Player
     if (illegalSlot(ref.target, ctx)) return undefined;
     const target = ctx.targets[ref.target];
     return target?.kind === "player" ? target.player : undefined;
+  }
+  if ("lastToDamageYou" in ref) {
+    const dealer = ctx.lastToDamage(ctx.controller, ref.lastToDamageYou);
+    return dealer !== undefined && ctx.playersInScope("each-player").includes(dealer) ? dealer : undefined;
   }
   const inner = objectRefRead(
     "controllerOf" in ref ? ref.controllerOf : "ownerOf" in ref ? ref.ownerOf : "assistantOf" in ref ? ref.assistantOf : ref.defendingPlayerOf,
