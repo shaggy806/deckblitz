@@ -27688,6 +27688,21 @@ describe("B334's scaffolder lines (2026-11-30)", () => {
       },
     });
   });
+  it("reads Rumbling Aftershocks: a kicked spell's trigger, and damage equal to its kick count", () => {
+    const face = parseFace({
+      name: "Rumbling Aftershocks",
+      type_line: "Enchantment",
+      oracle_text:
+        "Whenever you cast a kicked spell, you may have this enchantment deal damage to any target equal to the number of times that spell was kicked.",
+    } as never) as unknown as { triggered: { trigger: unknown; targets: unknown; effect: unknown }[] };
+    expect(face.triggered[0].trigger).toEqual({ on: "cast-spell", who: "you", filter: { kicked: true } });
+    expect(face.triggered[0].targets).toEqual(["any-target"]);
+    expect(face.triggered[0].effect).toMatchObject({
+      kind: "may",
+      effect: { kind: "damage", amount: { timesKicked: "trigger-spell" }, target: 0 },
+    });
+  });
+
   it("reads Grim Reminder: a revealed find left in the library, and each opponent who cast a spell of its name", () => {
     const face = parseFace({
       name: "Grim Reminder",

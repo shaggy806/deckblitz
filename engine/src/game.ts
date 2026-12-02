@@ -50962,6 +50962,18 @@ controlledBy,
         if (triggerObject === undefined || refs.triggerSpell === undefined) return null;
         return this.triggerSpellOf(triggerObject, refs.triggerSpell);
       },
+      triggerSpellTimesKicked: () => {
+        // That spell as it is or last was on the stack (608.2h): a plain
+        // kicker once, multikicker or both kickers their count (702.33c-d).
+        // A spell whose kicker-shaped keyword (bargain, gift …) was paid
+        // wasn't kicked (the `kicked` filter's reading).
+        if (triggerObject === undefined || refs.triggerSpell === undefined) return 0;
+        const spell = this.triggerSpellOf(triggerObject, refs.triggerSpell);
+        if (spell === null || spell.kicked !== true) return 0;
+        const name = spell.cardName;
+        if (this.registry.has(name) && this.registry.get(name).kicker?.keyword !== undefined) return 0;
+        return spell.timesKicked ?? 1;
+      },
       doubleTriggerSpellX: () => {
         // Only that spell, still on the stack (rule 400.7): one countered or
         // resolved since has no X left to change.

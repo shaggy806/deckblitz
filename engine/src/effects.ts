@@ -1022,8 +1022,13 @@ export type EffectAmount =
    * (rule 702.33c): "draw a card for each time Spell Contortion was kicked"
    * as the spell resolves, and a permanent's "when this enters, … for each
    * time it was kicked" (Wolfbriar Elemental) as it entered — as it last
-   * existed if it has left. 0 when it wasn't kicked or wasn't cast. */
-  | { readonly timesKicked: "source" }
+   * existed if it has left. 0 when it wasn't kicked or wasn't cast.
+   * `"trigger-spell"`: the spell whose casting fired this ability, as it is
+   * on the stack or as it last was there (608.2h) — Rumbling Aftershocks'
+   * "equal to the number of times that spell was kicked": 1 for a plain
+   * kicker, the count for multikicker or both kickers (702.33c-d), 0 for a
+   * spell whose kicker-shaped keyword (bargain, gift …) was paid. */
+  | { readonly timesKicked: "source" | "trigger-spell" }
   /** A fact fixed as the source's spell was cast (`CardDefinition.asCast`, by
    * its index; a condition reads 1 or 0), whatever has changed since — Lethal
    * Exploit's "for each modified creature you controlled as you cast this
@@ -16444,6 +16449,10 @@ export interface EffectApi {
    * left; a spell on the stack (resolving, or a copy of one) reads its own
    * count; 0 for one not cast that way. */
   sourceTimesKicked(): number;
+  /** How many times the spell whose casting fired this ability was kicked
+   * (`{ timesKicked: "trigger-spell" }`), as it is on the stack or last was
+   * there; 0 with no such spell. */
+  triggerSpellTimesKicked?(): number;
   /** A fact fixed as the source's spell was cast (`CardDefinition.asCast`),
    * 0 if it wasn't cast. */
   sourceAsCast(fact: number): number;
@@ -19866,7 +19875,9 @@ export function signedAmountValue(
   }
   if ("countInExile" in amount) return ctx.countInExile?.(amount.countInExile) ?? 0;
   if ("suspendedCardsYouOwn" in amount) return ctx.suspendedCardsYouOwn?.() ?? 0;
-  if ("timesKicked" in amount) return ctx.sourceTimesKicked();
+  if ("timesKicked" in amount) {
+    return amount.timesKicked === "source" ? ctx.sourceTimesKicked() : (ctx.triggerSpellTimesKicked?.() ?? 0);
+  }
   if ("asCast" in amount) return ctx.sourceAsCast(amount.asCast);
   if ("ifCondition" in amount) {
     return signedAmountValue(ctx.conditionMet(amount.ifCondition) ? amount.then : amount.else, ctx, each);

@@ -2176,6 +2176,10 @@ export function parseTrigger(clause) {
   const c = clause.replace(/\s+/g, " ").trim();
   let m;
   const self = (on) => [{ on, who: "self" }];
+  // "A kicked spell" (Roost of Drakes, Rumbling Aftershocks): its kicker
+  // paid as it was cast (rule 702.33d). Up here: a later "a <type> spell"
+  // template reads "kicked" as a type and gives up.
+  if (c === "Whenever you cast a kicked spell") return [{ on: "cast-spell", who: "you", filter: { kicked: true } }];
   // "Whenever a creature blocking ~ dies" (Baneclaw Marauder): the creature
   // as it last existed, blocking it then (rule 603.10a).
   if (/^Whenever a creature blocking (?:~|this creature) dies$/.test(c)) {
@@ -4053,6 +4057,17 @@ const CREATE_THEN_MILL = /^(create [^,]+), then (mill (?:a card|[a-z]+ cards))\.
 
 export function parseSentence(sentence, ctx) {
   const s = sentence.replace(/\s+/g, " ").trim();
+  // "You may have ~ deal damage to any target equal to the number of times
+  // that spell was kicked" (Rumbling Aftershocks): the kick count of the
+  // spell whose casting fired it.
+  if (/^you may have ~ deal damage to any target equal to the number of times that spell was kicked\.$/i.test(s) && Array.isArray(ctx?.targets)) {
+    ctx.targets.push("any-target");
+    return {
+      kind: "may",
+      prompt: "Have ~ deal that damage?",
+      effect: { kind: "damage", amount: { timesKicked: "trigger-spell" }, target: ctx.targets.length - 1 },
+    };
+  }
   // "Until end of turn, spells and abilities you control that would add
   // colored mana instead add that much white mana" (False Dawn — rule
   // 614.1a): a turn's `manaProduction` rule over every spell and ability.

@@ -7,6 +7,7 @@
     "effect:grant-rampage-if-lacking",
     "bug:count-for-target-illegal-not-zero",
     "effect:search-reveal-punish-same-name-cast-this-turn",
+    "amount:trigger-spell-times-kicked",
     "effect:doesnt-untap-while-counter-grant",
     "static:pt-from-sacrificed-total",
     "static:pt-from-sacrificed-as-entered",

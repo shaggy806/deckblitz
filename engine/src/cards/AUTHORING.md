@@ -857,8 +857,11 @@ multikicker cost (rule 702.33c): a resolving spell's own count (Spell
 Contortion's "draw a card for each time Spell Contortion was kicked"), or a
 permanent's as it entered (Wolfbriar Elemental's "create a 2/2 green Wolf
 creature token for each time it was kicked"; Deathforge Shaman's twice that is a
-`product`); 0 when it wasn't kicked. Not built: the count of a *triggering*
-spell (Rumbling Aftershocks) or an "up to X targets" reading it (Voyager Drake);
+`product`); 0 when it wasn't kicked. `{ timesKicked: "trigger-spell" }` is the
+count of the spell whose casting fired the ability, as it is on the stack or
+last was there (Rumbling Aftershocks' "equal to the number of times that spell
+was kicked": 1 for a plain kicker, the count for multikicker or both kickers, 0
+for a bargain or gift paid). Not built: an "up to X targets" reading it (Voyager Drake);
 `{ suspendedCardsYouOwn: true }` — how many suspended cards (rule 702.62b)
 the effect's controller owns (Rose Tyler's "a time counter on it for each
 suspended card you own and each other permanent you control with a time
