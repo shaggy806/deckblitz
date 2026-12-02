@@ -3750,6 +3750,15 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    */
   readonly colorlessDamageSources?: CardFilter;
   /**
+   * "This creature can't be destroyed by lethal damage unless lethal damage
+   * dealt by a single source is marked on it" (Ogre Enforcer, `affects: {
+   * scope: "self" }`): the lethal-damage state-based action (704.5g) destroys
+   * it only once one source's share of the damage marked on it
+   * (`GameObject.damageMarkedBy`) is lethal by itself — sources don't add up
+   * (the ruling). Deathtouch (704.5h) and 0 toughness (704.5f) are untouched.
+   */
+  readonly lethalDamageFromOneSource?: true;
+  /**
    * "All damage is dealt as though its source had wither" (Everlasting
    * Torment, `{ keyword: "wither" }`): every source's damage, from any zone,
    * whoever controls it, is dealt as a source with that keyword deals it

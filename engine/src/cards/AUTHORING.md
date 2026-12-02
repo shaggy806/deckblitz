@@ -7379,6 +7379,13 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   and trample (702.19b), "excess damage" (120.4a, 120.10 — Flame Spill), the
   scenario builder's cap and the bots' arithmetic. Lethal by power is at
   least 1 (a 0-power creature dies only with damage marked — the ruling).
+- `lethalDamageFromOneSource: true` (`affects: { scope: "self" }`) — "This
+  creature can't be destroyed by lethal damage unless lethal damage dealt by
+  a single source is marked on it" (Ogre Enforcer): the state-based action
+  (704.5g) reads the damage marked source by source
+  (`GameObject.damageMarkedBy`, cleared with the damage), so sources don't
+  add up; deathtouch and 0 toughness still kill it. The bots' combat
+  arithmetic doesn't read it. `lethal-damage-single-source.test.ts`.
   Toughness 0 (704.5f), indestructible and deathtouch are unchanged.
   `docs/plans/lethal-damage-by-power.md`.
 - `crewsAs: { plus?, times?, toughness?, saddles?, stations? }` with `affects: { scope: "self" }`

@@ -15403,6 +15403,7 @@ export class Game {
       }
       if (object.damageMarked !== 0 || object.markedByDeathtouch) {
         object.damageMarked = 0;
+        delete object.damageMarkedBy;
         object.markedByDeathtouch = false;
         cleared.push(id);
       }
@@ -52014,6 +52015,7 @@ controlledBy,
         const object = this.state.objects[target.object];
         if (object === undefined || object.zone !== "battlefield" || object.damageMarked === 0) return;
         object.damageMarked = 0;
+        delete object.damageMarkedBy;
         invalidateComputedCache();
       },
       tokenEventReplaced: (spec, count, opts) => this.tokenEventReplaced(spec, count, controller, source, targets, x, opts, refs),
@@ -64322,6 +64324,7 @@ controlledBy,
     const object = this.state.objects[id];
     if (object.damageMarked !== 0 || object.markedByDeathtouch) {
       object.damageMarked = 0;
+      delete object.damageMarkedBy;
       object.markedByDeathtouch = false;
       this.emit({ type: "damage-cleared", objects: [id] });
     }
@@ -64590,6 +64593,7 @@ controlledBy,
     const object = this.state.objects[id];
     if (object.damageMarked !== 0 || object.markedByDeathtouch) {
       object.damageMarked = 0;
+      delete object.damageMarkedBy;
       object.markedByDeathtouch = false;
       this.emit({ type: "damage-cleared", objects: [id] });
     }
@@ -73820,7 +73824,19 @@ controlledBy,
     const asCounters =
       this.sourceHasDamageKeyword(source, "infect", sourceLastKnown) ||
       this.sourceHasDamageKeyword(source, "wither", sourceLastKnown);
-    if (!asCounters) object.damageMarked += amount;
+    if (!asCounters) {
+      object.damageMarked += amount;
+      // Whose it is, source by source (Ogre Enforcer): each of a counted
+      // stack's tokens dealt its share.
+      const stint = sourceLastKnown?.zoneChangeCount ?? this.state.objects[source]?.zoneChangeCount ?? 0;
+      const each = Math.ceil(amount / sources);
+      const marked = object.damageMarkedBy ?? [];
+      const had = marked.find((m) => m.source === source && m.stint === stint);
+      object.damageMarkedBy =
+        had === undefined
+          ? [...marked, { source, stint, amount: each }]
+          : marked.map((m) => (m === had ? { ...m, amount: m.amount + each } : m));
+    }
     if (this.sourceHasKeyword(source, "deathtouch", sourceLastKnown)) {
       object.markedByDeathtouch = true;
     }
@@ -76446,7 +76462,13 @@ controlledBy,
           // 0 toughness is a state-based *loss*, not destruction —
           // indestructible does not save it (rule 704.5f vs 704.5g).
           reason = "toughness is 0 or less";
-        } else if (!indestructible && object.damageMarked >= lethalDamageOf(computed)) {
+        } else if (
+          !indestructible &&
+          object.damageMarked >= lethalDamageOf(computed) &&
+          // Ogre Enforcer: lethal from one source alone.
+          (!this.hasOwnStatic(object, (a) => a.lethalDamageFromOneSource === true) ||
+            (object.damageMarkedBy ?? []).some((m) => m.amount >= lethalDamageOf(computed)))
+        ) {
           // Rule 704.5g: damage marked, at or over its toughness — or its
           // power under Zilortha (`lethalDamageOf`, at least 1: a 0-power
           // creature dies only once it has damage marked, the ruling).
@@ -82037,6 +82059,7 @@ controlledBy,
     } else {
       object.tapped = false;
       object.damageMarked = 0;
+      delete object.damageMarkedBy;
       object.enteredBattlefieldOnTurn = null;
       object.summoningSick = false;
       // A card entering a graveyard gets a timestamp there (rule 613.7d): a

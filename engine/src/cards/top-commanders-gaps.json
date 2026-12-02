@@ -18,6 +18,7 @@
     "trigger:state-trigger-hand-change",
     "cost:kicker-discard-filtered",
     "replacement:mana-production-only-of-type",
+    "static:lethal-damage-single-source",
     "effect:prevent-next-damage-from-source-to-you",
     "replacement:prevent-damage-from-targeting-sources",
     "static:colorless-damage-sources",

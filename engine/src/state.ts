@@ -210,6 +210,12 @@ export interface GameObject {
   phasedOut?: PhasedOutStatus;
   tapped: boolean;
   damageMarked: number;
+  /** `damageMarked` by source: each source (in the stint it dealt it from,
+   * rule 400.7) and how much of the damage marked is its — Ogre Enforcer's
+   * "unless lethal damage dealt by a single source is marked on it"
+   * (`StaticAbility.lethalDamageFromOneSource`). Cleared with the damage;
+   * absent while none is marked. */
+  damageMarkedBy?: readonly { readonly source: ObjectId; readonly stint: number; readonly amount: number }[];
   /**
    * This permanent's spell was cast kicked — the one piece of `kicked` that
    * survives the stack-to-battlefield move, for a permanent whose kicker
