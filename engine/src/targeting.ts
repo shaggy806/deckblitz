@@ -57,6 +57,10 @@ export interface TargetSource {
    * (`LastKnownRefs.source`), once it may have left — "dealt combat damage
    * by Hope of Ghirapur this turn" after it was sacrificed. */
   readonly sourceStint?: number;
+  /** A colorless source of damage (Ghostly Flame): `colors` is empty, and a
+   * protection filter reads `object` as colorless too
+   * (`FilterContext.colorless`). */
+  readonly colorless?: true;
   /** A card being cast as a face or half it isn't showing (rule 709.3): runs
    * a read of `object` with it as that face. Filter-based protection asks the
    * object what `colors` and `types` already answer for the half. */
@@ -484,6 +488,7 @@ function qualityMatches(
       you: controller,
       ...(source.lastKnown !== undefined ? { snapshot: source.lastKnown } : {}),
       ...(source.spell === true ? { asSpell: true as const } : {}),
+      ...(source.colorless === true ? { colorless: true as const } : {}),
     };
     const own = filterSource !== undefined ? { ...read, source: filterSource } : read;
     const matches = (): boolean =>

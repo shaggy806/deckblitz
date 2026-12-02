@@ -26,7 +26,7 @@ import { matchesFilter, weightedMatches, type CardFilter } from "./filter.js";
 import type { ObjectRef } from "./refs.js";
 import { rulesTextName } from "./state.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
-import type { GameObject, GameState, ZoneType } from "./state.js";
+import type { GameObject, GameState, LastKnownInfo, ZoneType } from "./state.js";
 import type { TargetRef, TargetSpec } from "./target.js";
 
 /** A static's words for who a prohibition binds, from its controller's side. */
@@ -545,6 +545,37 @@ export function playerCantLoseLife(state: GameState, registry: CardRegistry, pla
  * thing that doesn't happen. */
 export function playerLosesNoLifeToDamage(state: GameState, registry: CardRegistry, player: PlayerId): boolean {
   return prohibitionsOnPlayer(state, registry, "lose-life", player).some(({ prohibition }) => prohibition.from === "damage");
+}
+
+/** Whether `source` is a colorless source of damage (Ghostly Flame's
+ * `StaticAbility.colorlessDamageSources`): a permanent or a spell on the
+ * stack matching a live one's filter from that static's controller's side,
+ * or, given `lastKnown`, a source that has left read as it last existed. */
+export function isColorlessDamageSource(
+  state: GameState,
+  registry: CardRegistry,
+  source: ObjectId,
+  lastKnown: LastKnownInfo | undefined,
+): boolean {
+  const rules = computedCacheMemo("colorless-damage-sources", () => {
+    const out: { readonly source: GameObject; readonly ability: StaticAbility; readonly filter: CardFilter }[] = [];
+    eachStatic(state, registry, (from, ability) => {
+      if (ability.colorlessDamageSources !== undefined) out.push({ source: from, ability, filter: ability.colorlessDamageSources });
+    });
+    return out;
+  });
+  if (rules.length === 0) return false;
+  const live = state.objects[source];
+  if (lastKnown === undefined && (live === undefined || (live.zone !== "battlefield" && live.zone !== "stack"))) return false;
+  return rules.some(
+    ({ source: from, ability, filter }) =>
+      (ability.condition === undefined || staticConditionMet(state, registry, from, ability.condition)) &&
+      matchesFilter(state, registry, source, filter, {
+        you: from.controller,
+        source: from.id,
+        ...(lastKnown !== undefined ? { snapshot: lastKnown } : {}),
+      }),
+  );
 }
 
 /** Whether `searcher` can't search `owner`'s library right now, for a search

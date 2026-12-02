@@ -3736,6 +3736,20 @@ export interface StaticAbility extends TypePatch, ColorPatch {
     readonly combat?: true;
   };
   /**
+   * "Black and/or red permanents and spells are colorless sources of damage"
+   * (Ghostly Flame, `{ anyOf: [{ colors: ["B"] }, { colors: ["R"] }] }`): a
+   * permanent or a spell matching this filter, from this permanent's
+   * controller's side, is a colorless source as anything looks at the damage
+   * it would deal or deals — protection (702.16e), a prevention or
+   * replacement effect's source filter ("a red source"), a chosen source's
+   * shield rechecking its filter (609.7b) — while its own colours stay as
+   * they are for everything else (targeting, and a trigger on a red spell
+   * dealing damage still triggers: the rulings). A source that has left the
+   * battlefield is read as it last existed there. `Game.damageSourceColorless`
+   * (`isColorlessDamageSource` in prohibitions.ts).
+   */
+  readonly colorlessDamageSources?: CardFilter;
+  /**
    * "All damage is dealt as though its source had wither" (Everlasting
    * Torment, `{ keyword: "wither" }`): every source's damage, from any zone,
    * whoever controls it, is dealt as a source with that keyword deals it

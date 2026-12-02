@@ -245,6 +245,7 @@ import type { Characteristics } from "./characteristics.js";
 import {
   causeProhibited,
   costExempt,
+  isColorlessDamageSource,
   liveProhibitions,
   objectProhibited,
   playerCantLoseGame,
@@ -72039,7 +72040,13 @@ controlledBy,
       const stint = this.state.objects[source]?.zoneChangeCount ?? 0;
       const became = from.orBecomes === true && stint === from.zoneChangeCount + 1;
       if (stint !== from.zoneChangeCount && !became) return false;
-      if (from.filter !== undefined && !matchesFilter(this.state, this.registry, source, from.filter, { you: from.you })) {
+      if (
+        from.filter !== undefined &&
+        !matchesFilter(this.state, this.registry, source, from.filter, {
+          you: from.you,
+          ...this.damageSourceColorless(source, sourceLastKnown),
+        })
+      ) {
         return false;
       }
     }
@@ -72054,6 +72061,7 @@ controlledBy,
           you: by.you,
           ...(by.origin !== undefined ? { source: by.origin } : {}),
           ...(sourceLastKnown !== undefined ? { snapshot: sourceLastKnown } : {}),
+          ...this.damageSourceColorless(source, sourceLastKnown),
         })
       ) {
         return false;
@@ -72348,9 +72356,7 @@ controlledBy,
           this.state,
           this.registry,
           target.object,
-          sourceLastKnown !== undefined
-            ? { colors: sourceLastKnown.colors, types: sourceLastKnown.types, object: source, lastKnown: sourceLastKnown }
-            : this.permanentSource(source),
+          this.damageSourceQualities(source, sourceLastKnown),
         );
       if (blocked) {
         steps.push({ kind: "prevent-all", by: target.object, controller: object.controller, made: { key: `protection:${target.object}`, by: target.object } });
@@ -72921,6 +72927,26 @@ controlledBy,
   /** Whether a `would-deal-damage` replacement on `by` reaches damage from
    * `source` to `target` — its `combat` scope, `source` filter and `to`
    * scope, read from `by`'s controller's side. */
+  /** `{ colorless: true }` when `source` is a colorless source of damage
+   * (Ghostly Flame — `StaticAbility.colorlessDamageSources`), for a filter
+   * read of it as its damage is looked at; else nothing. */
+  private damageSourceColorless(source: ObjectId, sourceLastKnown: LastKnownInfo | undefined): { readonly colorless?: true } {
+    return isColorlessDamageSource(this.state, this.registry, source, sourceLastKnown) ? { colorless: true } : {};
+  }
+
+  /** What protection (rule 702.16e) reads of a damage source: the source as
+   * it is, or as it last existed, with no colour if it's a colorless source
+   * of damage (Ghostly Flame). */
+  private damageSourceQualities(source: ObjectId, sourceLastKnown: LastKnownInfo | undefined): TargetSource {
+    const base: TargetSource =
+      sourceLastKnown !== undefined
+        ? { colors: sourceLastKnown.colors, types: sourceLastKnown.types, object: source, lastKnown: sourceLastKnown }
+        : this.permanentSource(source);
+    return isColorlessDamageSource(this.state, this.registry, source, sourceLastKnown)
+      ? { ...base, colors: [], colorless: true }
+      : base;
+  }
+
   private damageReplacementReaches(
     r: DamageMultiplierReplacement,
     by: DamageReplacer,
@@ -73013,9 +73039,11 @@ controlledBy,
       // "To a creature by another creature if they share a color" (Well-Laid
       // Plans): the source as it is, or as it last existed.
       if (target.kind !== "object" || target.object === source) return false;
-      const from: Iterable<Color> =
-        sourceLastKnown?.colors ??
-        (this.state.objects[source] === undefined ? [] : computeCharacteristics(this.state, this.registry, source).colors);
+      // A colorless source of damage (Ghostly Flame) shares none.
+      const from: Iterable<Color> = isColorlessDamageSource(this.state, this.registry, source, sourceLastKnown)
+        ? []
+        : (sourceLastKnown?.colors ??
+          (this.state.objects[source] === undefined ? [] : computeCharacteristics(this.state, this.registry, source).colors));
       const to = computeCharacteristics(this.state, this.registry, target.object).colors;
       if (![...from].some((color) => to.has(color))) return false;
     }
@@ -73027,6 +73055,7 @@ controlledBy,
         // "Of the chosen type" reads this permanent's choice (Collective Inferno).
         source: by.id,
         ...(sourceLastKnown !== undefined ? { snapshot: sourceLastKnown } : {}),
+        ...this.damageSourceColorless(source, sourceLastKnown),
       })
     );
   }
@@ -73240,6 +73269,7 @@ controlledBy,
               you: object.controller,
               source: id,
               ...(sourceLastKnown !== undefined ? { snapshot: sourceLastKnown } : {}),
+              ...this.damageSourceColorless(source, sourceLastKnown),
             }))
         ) {
           continue;
@@ -73508,6 +73538,7 @@ controlledBy,
             matchesFilter(this.state, this.registry, source, shield.gainLifeFrom, {
               you: shield.gainLife,
               ...(sourceLastKnown !== undefined ? { snapshot: sourceLastKnown } : {}),
+              ...this.damageSourceColorless(source, sourceLastKnown),
             }))
         ) {
           // The prevention effect's own gain, its controller's (Healing Grace).
@@ -73616,9 +73647,7 @@ controlledBy,
           this.state,
           this.registry,
           target.player,
-          sourceLastKnown !== undefined
-            ? { colors: sourceLastKnown.colors, types: sourceLastKnown.types, object: source, lastKnown: sourceLastKnown }
-            : this.permanentSource(source),
+          this.damageSourceQualities(source, sourceLastKnown),
         )
       ) {
         this.emit({ type: "damage-prevented", source, target, amount });
@@ -73678,9 +73707,7 @@ controlledBy,
         this.state,
         this.registry,
         target.object,
-        sourceLastKnown !== undefined
-          ? { colors: sourceLastKnown.colors, types: sourceLastKnown.types, object: source, lastKnown: sourceLastKnown }
-          : this.permanentSource(source),
+        this.damageSourceQualities(source, sourceLastKnown),
       )
     ) {
       this.emit({ type: "damage-prevented", source, target, amount });

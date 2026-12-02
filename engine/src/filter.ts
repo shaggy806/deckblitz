@@ -2303,6 +2303,11 @@ export interface FilterContext {
    * over `lastKnown`, and answers even for a token that has ceased to exist.
    */
   readonly snapshot?: LastKnownInfo;
+  /** Read the object as having no colour: a colorless source of damage
+   * (Ghostly Flame — `StaticAbility.colorlessDamageSources`), judged as the
+   * damage it would deal or deals is looked at. Every colour clause sees an
+   * empty set; nothing else changes. */
+  readonly colorless?: true;
   /** Evaluates a `NumCompare`'s `{ amount }` operand in the context of
    * whatever is applying the filter (its source, controller, triggering
    * object, {X}, targets). Absent ⇒ such a comparison fails closed. `each` is
@@ -3054,6 +3059,9 @@ function castNumberThisTurn(state: GameState, id: ObjectId, byCaster: boolean): 
   return n;
 }
 
+/** The colours of an object read as colorless (`FilterContext.colorless`). */
+const NO_COLORS: ReadonlySet<Color> = new Set();
+
 export function matchesFilter(
   state: GameState,
   registry: CardRegistry,
@@ -3400,7 +3408,7 @@ export function matchesFilter(
   }
   if (filter.sharesColorBound !== undefined && !filter.sharesColorBound.objects.includes(id)) {
     const colors: ReadonlySet<Color> =
-      live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
+      ctx.colorless === true ? NO_COLORS : live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
     if (!filter.sharesColorBound.colors.some((col) => colors.has(col))) return false;
   }
   // Only a resolution knows the mana; it binds this to `sharesColorBound`.
@@ -3412,7 +3420,7 @@ export function matchesFilter(
     if (others === undefined || (ctx.layered !== undefined && !liveInFold)) return false;
     if (!others.includes(id)) {
       const colors: ReadonlySet<Color> =
-        live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
+        ctx.colorless === true ? NO_COLORS : live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
       const shared = others.some((other) => {
         const object = state.objects[other];
         return object !== undefined && [...effectiveColors(state, registry, object)].some((color) => colors.has(color));
@@ -3422,7 +3430,7 @@ export function matchesFilter(
   }
   if (filter.sameColorsBound !== undefined || filter.sameColorsAs !== undefined) {
     const colors: ReadonlySet<Color> =
-      live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
+      ctx.colorless === true ? NO_COLORS : live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
     const same = (others: Iterable<Color>): boolean => {
       const set = new Set(others);
       return set.size === colors.size && [...set].every((color) => colors.has(color));
@@ -3447,7 +3455,7 @@ export function matchesFilter(
   if (filter.sharesColorWithLastSpellCast === true) {
     const last = lastSpellCastColors(state, registry);
     const colors: ReadonlySet<Color> =
-      live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
+      ctx.colorless === true ? NO_COLORS : live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
     if (!last.some((col) => colors.has(col))) return false;
   }
 
@@ -3461,7 +3469,7 @@ export function matchesFilter(
     filter.onlyColorItsControllerChose !== undefined
   ) {
     const colors: ReadonlySet<Color> =
-      live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
+      ctx.colorless === true ? NO_COLORS : live !== undefined ? effectiveColors(state, registry, live) : new Set(lki!.colors);
     if (filter.ofChosenColor === true) {
       // As `ofChosenType`: a source that has left reads its last choice.
       // Of two chosen (Tablet of the Guilds), at least one of them.
@@ -3790,7 +3798,8 @@ export function matchesFilter(
     if (!shared) return false;
   }
   if (typeof filter.colorCount === "object") {
-    const colorCount = live !== undefined ? effectiveColors(state, registry, live).size : lki!.colors.length;
+    const colorCount =
+      ctx.colorless === true ? 0 : live !== undefined ? effectiveColors(state, registry, live).size : lki!.colors.length;
     if (!compareNum(colorCount, filter.colorCount, ctx.x, dynamic)) return false;
   }
   if (filter.xValue !== undefined) {
