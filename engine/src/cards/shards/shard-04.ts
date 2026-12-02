@@ -852,6 +852,7 @@ import _poolSuppressionField from "../pool/suppression-field.js";
 import _poolSurvivalOfTheFittest from "../pool/survival-of-the-fittest.js";
 import _poolSwarmyardMassacre from "../pool/swarmyard-massacre.js";
 import _poolSweatworksBrawler from "../pool/sweatworks-brawler.js";
+import _poolSwindlersScheme from "../pool/swindlers-scheme.js";
 import _poolSwoopingLookout from "../pool/swooping-lookout.js";
 import _poolSwordOfBodyAndMind from "../pool/sword-of-body-and-mind.js";
 import _poolSwordOfKaldra from "../pool/sword-of-kaldra.js";
@@ -1914,6 +1915,7 @@ const shard: CardShard = {
     _poolSurvivalOfTheFittest,
     _poolSwarmyardMassacre,
     _poolSweatworksBrawler,
+    _poolSwindlersScheme,
     _poolSwoopingLookout,
     _poolSwordOfBodyAndMind,
     _poolSwordOfKaldra,

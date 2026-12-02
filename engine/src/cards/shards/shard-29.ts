@@ -764,6 +764,7 @@ import _poolScytheOfTheWretched from "../pool/scythe-of-the-wretched.js";
 import _poolSeaSpirit from "../pool/sea-spirit.js";
 import _poolSeaSprite from "../pool/sea-sprite.js";
 import _poolSearchForSurvivors from "../pool/search-for-survivors.js";
+import _poolSearchTheCity from "../pool/search-the-city.js";
 import _poolSeasonOfTheBold from "../pool/season-of-the-bold.js";
 import _poolSeasonOfTheBurrow from "../pool/season-of-the-burrow.js";
 import _poolSeasonedPyromancer from "../pool/seasoned-pyromancer.js";
@@ -1842,6 +1843,7 @@ const shard: CardShard = {
     _poolSeaSpirit,
     _poolSeaSprite,
     _poolSearchForSurvivors,
+    _poolSearchTheCity,
     _poolSeasonOfTheBold,
     _poolSeasonOfTheBurrow,
     _poolSeasonedPyromancer,

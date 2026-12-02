@@ -105,6 +105,7 @@ import _poolBishopOfBinding from "../pool/bishop-of-binding.js";
 import _poolBitterDownfall from "../pool/bitter-downfall.js";
 import _poolBlackCatCunningThief from "../pool/black-cat-cunning-thief.js";
 import _poolBlanchwoodTreefolk from "../pool/blanchwood-treefolk.js";
+import _poolBlasterCombatDj from "../pool/blaster-combat-dj.js";
 import _poolBlazingBomb from "../pool/blazing-bomb.js";
 import _poolBlazingFiresinger from "../pool/blazing-firesinger.js";
 import _poolBlimComedicGenius from "../pool/blim-comedic-genius.js";
@@ -1238,6 +1239,7 @@ const shard: CardShard = {
     _poolBitterDownfall,
     _poolBlackCatCunningThief,
     _poolBlanchwoodTreefolk,
+    _poolBlasterCombatDj,
     _poolBlazingBomb,
     _poolBlazingFiresinger,
     _poolBlimComedicGenius,

@@ -151,6 +151,7 @@ import _poolCloisterGargoyle from "../pool/cloister-gargoyle.js";
 import _poolClone from "../pool/clone.js";
 import _poolCloudMidgarMercenary from "../pool/cloud-midgar-mercenary.js";
 import _poolCloudkill from "../pool/cloudkill.js";
+import _poolCoalitionHonorGuard from "../pool/coalition-honor-guard.js";
 import _poolCoastalDiscovery from "../pool/coastal-discovery.js";
 import _poolCoaxFromTheBlindEternities from "../pool/coax-from-the-blind-eternities.js";
 import _poolColfenorsUrn from "../pool/colfenors-urn.js";
@@ -1233,6 +1234,7 @@ const shard: CardShard = {
     _poolClone,
     _poolCloudMidgarMercenary,
     _poolCloudkill,
+    _poolCoalitionHonorGuard,
     _poolCoastalDiscovery,
     _poolCoaxFromTheBlindEternities,
     _poolColfenorsUrn,

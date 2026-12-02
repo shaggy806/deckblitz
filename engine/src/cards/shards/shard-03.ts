@@ -138,6 +138,7 @@ import _poolClarionUltimatum from "../pool/clarion-ultimatum.js";
 import _poolClashOfTheEikons from "../pool/clash-of-the-eikons.js";
 import _poolCleverConcealment from "../pool/clever-concealment.js";
 import _poolCloudthresher from "../pool/cloudthresher.js";
+import _poolCoalitionFlag from "../pool/coalition-flag.js";
 import _poolCommandTheStage from "../pool/command-the-stage.js";
 import _poolCommandTower from "../pool/command-tower.js";
 import _poolCompelBrutality from "../pool/compel-brutality.js";
@@ -1146,6 +1147,7 @@ const shard: CardShard = {
     _poolClashOfTheEikons,
     _poolCleverConcealment,
     _poolCloudthresher,
+    _poolCoalitionFlag,
     _poolCommandTheStage,
     _poolCommandTower,
     _poolCompelBrutality,

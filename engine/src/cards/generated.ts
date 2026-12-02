@@ -2769,8 +2769,10 @@ import _poolBlastFurnaceHellkite from "./pool/blast-furnace-hellkite.js";
 import _poolBlastOfGenius from "./pool/blast-of-genius.js";
 import _poolBlastZone from "./pool/blast-zone.js";
 import _poolBlastedLandscape from "./pool/blasted-landscape.js";
+import _poolBlasterCombatDj from "./pool/blaster-combat-dj.js";
 import _poolBlasterHulk from "./pool/blaster-hulk.js";
 import _poolBlasterMage from "./pool/blaster-mage.js";
+import _poolBlasterMoraleBooster from "./pool/blaster-morale-booster.js";
 import _poolBlastfireBolt from "./pool/blastfire-bolt.js";
 import _poolBlastingStation from "./pool/blasting-station.js";
 import _poolBlastoderm from "./pool/blastoderm.js";
@@ -5135,6 +5137,8 @@ import _poolCoalGolem from "./pool/coal-golem.js";
 import _poolCoalStoker from "./pool/coal-stoker.js";
 import _poolCoalbornEntity from "./pool/coalborn-entity.js";
 import _poolCoalhaulerSwine from "./pool/coalhauler-swine.js";
+import _poolCoalitionFlag from "./pool/coalition-flag.js";
+import _poolCoalitionHonorGuard from "./pool/coalition-honor-guard.js";
 import _poolCoalitionRelic from "./pool/coalition-relic.js";
 import _poolCoalitionSkyknight from "./pool/coalition-skyknight.js";
 import _poolCoalitionVictory from "./pool/coalition-victory.js";
@@ -17373,6 +17377,7 @@ import _poolManaTithe from "./pool/mana-tithe.js";
 import _poolManaVapors from "./pool/mana-vapors.js";
 import _poolManaVault from "./pool/mana-vault.js";
 import _poolManaVortex from "./pool/mana-vortex.js";
+import _poolManaWeb from "./pool/mana-web.js";
 import _poolManabarbs from "./pool/manabarbs.js";
 import _poolManabond from "./pool/manabond.js";
 import _poolManaclesOfDecay from "./pool/manacles-of-decay.js";
@@ -24769,6 +24774,7 @@ import _poolSearchForGlory from "./pool/search-for-glory.js";
 import _poolSearchForSurvivors from "./pool/search-for-survivors.js";
 import _poolSearchForTomorrow from "./pool/search-for-tomorrow.js";
 import _poolSearchPartyCaptain from "./pool/search-party-captain.js";
+import _poolSearchTheCity from "./pool/search-the-city.js";
 import _poolSearchThePremises from "./pool/search-the-premises.js";
 import _poolSearchWarrant from "./pool/search-warrant.js";
 import _poolSearchlightCompanion from "./pool/searchlight-companion.js";
@@ -27319,6 +27325,7 @@ import _poolStandTogether from "./pool/stand-together.js";
 import _poolStandUnited from "./pool/stand-united.js";
 import _poolStandUpForYourself from "./pool/stand-up-for-yourself.js";
 import _poolStand from "./pool/stand.js";
+import _poolStandardBearer from "./pool/standard-bearer.js";
 import _poolStandardize from "./pool/standardize.js";
 import _poolStandingStones from "./pool/standing-stones.js";
 import _poolStandingTroops from "./pool/standing-troops.js";
@@ -28300,6 +28307,7 @@ import _poolSwiftgearDrake from "./pool/swiftgear-drake.js";
 import _poolSwiftwaterCliffs from "./pool/swiftwater-cliffs.js";
 import _poolSwiftwingAssailant from "./pool/swiftwing-assailant.js";
 import _poolSwimmerInNightmares from "./pool/swimmer-in-nightmares.js";
+import _poolSwindlersScheme from "./pool/swindlers-scheme.js";
 import _poolSwingingShip from "./pool/swinging-ship.js";
 import _poolSwirlingSandstorm from "./pool/swirling-sandstorm.js";
 import _poolSwirlingSpriggan from "./pool/swirling-spriggan.js";
@@ -29697,6 +29705,7 @@ import _poolThranduilSindarinLiege from "./pool/thranduil-sindarin-liege.js";
 import _poolThranduilTheElvenking from "./pool/thranduil-the-elvenking.js";
 import _poolThranduilTheStrategist from "./pool/thranduil-the-strategist.js";
 import _poolThranduilsCompany from "./pool/thranduils-company.js";
+import _poolThranduilsDecree from "./pool/thranduils-decree.js";
 import _poolThrashOfRaptors from "./pool/thrash-of-raptors.js";
 import _poolThrashThreat from "./pool/thrash-threat.js";
 import _poolThrash from "./pool/thrash.js";
@@ -37309,8 +37318,10 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolBlastOfGenius,
   _poolBlastZone,
   _poolBlastedLandscape,
+  _poolBlasterCombatDj,
   _poolBlasterHulk,
   _poolBlasterMage,
+  _poolBlasterMoraleBooster,
   _poolBlastfireBolt,
   _poolBlastingStation,
   _poolBlastoderm,
@@ -39675,6 +39686,8 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCoalStoker,
   _poolCoalbornEntity,
   _poolCoalhaulerSwine,
+  _poolCoalitionFlag,
+  _poolCoalitionHonorGuard,
   _poolCoalitionRelic,
   _poolCoalitionSkyknight,
   _poolCoalitionVictory,
@@ -51913,6 +51926,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolManaVapors,
   _poolManaVault,
   _poolManaVortex,
+  _poolManaWeb,
   _poolManabarbs,
   _poolManabond,
   _poolManaclesOfDecay,
@@ -59309,6 +59323,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSearchForSurvivors,
   _poolSearchForTomorrow,
   _poolSearchPartyCaptain,
+  _poolSearchTheCity,
   _poolSearchThePremises,
   _poolSearchWarrant,
   _poolSearchlightCompanion,
@@ -61859,6 +61874,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolStandUnited,
   _poolStandUpForYourself,
   _poolStand,
+  _poolStandardBearer,
   _poolStandardize,
   _poolStandingStones,
   _poolStandingTroops,
@@ -62840,6 +62856,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSwiftwaterCliffs,
   _poolSwiftwingAssailant,
   _poolSwimmerInNightmares,
+  _poolSwindlersScheme,
   _poolSwingingShip,
   _poolSwirlingSandstorm,
   _poolSwirlingSpriggan,
@@ -64237,6 +64254,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolThranduilTheElvenking,
   _poolThranduilTheStrategist,
   _poolThranduilsCompany,
+  _poolThranduilsDecree,
   _poolThrashOfRaptors,
   _poolThrashThreat,
   _poolThrash,
@@ -71862,8 +71880,10 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/blast-of-genius": _poolBlastOfGenius,
   "pool/blast-zone": _poolBlastZone,
   "pool/blasted-landscape": _poolBlastedLandscape,
+  "pool/blaster-combat-dj": _poolBlasterCombatDj,
   "pool/blaster-hulk": _poolBlasterHulk,
   "pool/blaster-mage": _poolBlasterMage,
+  "pool/blaster-morale-booster": _poolBlasterMoraleBooster,
   "pool/blastfire-bolt": _poolBlastfireBolt,
   "pool/blasting-station": _poolBlastingStation,
   "pool/blastoderm": _poolBlastoderm,
@@ -74228,6 +74248,8 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/coal-stoker": _poolCoalStoker,
   "pool/coalborn-entity": _poolCoalbornEntity,
   "pool/coalhauler-swine": _poolCoalhaulerSwine,
+  "pool/coalition-flag": _poolCoalitionFlag,
+  "pool/coalition-honor-guard": _poolCoalitionHonorGuard,
   "pool/coalition-relic": _poolCoalitionRelic,
   "pool/coalition-skyknight": _poolCoalitionSkyknight,
   "pool/coalition-victory": _poolCoalitionVictory,
@@ -86466,6 +86488,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/mana-vapors": _poolManaVapors,
   "pool/mana-vault": _poolManaVault,
   "pool/mana-vortex": _poolManaVortex,
+  "pool/mana-web": _poolManaWeb,
   "pool/manabarbs": _poolManabarbs,
   "pool/manabond": _poolManabond,
   "pool/manacles-of-decay": _poolManaclesOfDecay,
@@ -93862,6 +93885,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/search-for-survivors": _poolSearchForSurvivors,
   "pool/search-for-tomorrow": _poolSearchForTomorrow,
   "pool/search-party-captain": _poolSearchPartyCaptain,
+  "pool/search-the-city": _poolSearchTheCity,
   "pool/search-the-premises": _poolSearchThePremises,
   "pool/search-warrant": _poolSearchWarrant,
   "pool/searchlight-companion": _poolSearchlightCompanion,
@@ -96412,6 +96436,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/stand-united": _poolStandUnited,
   "pool/stand-up-for-yourself": _poolStandUpForYourself,
   "pool/stand": _poolStand,
+  "pool/standard-bearer": _poolStandardBearer,
   "pool/standardize": _poolStandardize,
   "pool/standing-stones": _poolStandingStones,
   "pool/standing-troops": _poolStandingTroops,
@@ -97393,6 +97418,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/swiftwater-cliffs": _poolSwiftwaterCliffs,
   "pool/swiftwing-assailant": _poolSwiftwingAssailant,
   "pool/swimmer-in-nightmares": _poolSwimmerInNightmares,
+  "pool/swindlers-scheme": _poolSwindlersScheme,
   "pool/swinging-ship": _poolSwingingShip,
   "pool/swirling-sandstorm": _poolSwirlingSandstorm,
   "pool/swirling-spriggan": _poolSwirlingSpriggan,
@@ -98790,6 +98816,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/thranduil-the-elvenking": _poolThranduilTheElvenking,
   "pool/thranduil-the-strategist": _poolThranduilTheStrategist,
   "pool/thranduils-company": _poolThranduilsCompany,
+  "pool/thranduils-decree": _poolThranduilsDecree,
   "pool/thrash-of-raptors": _poolThrashOfRaptors,
   "pool/thrash-threat": _poolThrashThreat,
   "pool/thrash": _poolThrash,

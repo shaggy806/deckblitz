@@ -86,6 +86,7 @@ import _poolBladeInstructor from "../pool/blade-instructor.js";
 import _poolBladeSliver from "../pool/blade-sliver.js";
 import _poolBladewingTheRisen from "../pool/bladewing-the-risen.js";
 import _poolBlasterMage from "../pool/blaster-mage.js";
+import _poolBlasterMoraleBooster from "../pool/blaster-morale-booster.js";
 import _poolBleakCovenVampires from "../pool/bleak-coven-vampires.js";
 import _poolBlindObedience from "../pool/blind-obedience.js";
 import _poolBlindingFlare from "../pool/blinding-flare.js";
@@ -1162,6 +1163,7 @@ const shard: CardShard = {
     _poolBladeSliver,
     _poolBladewingTheRisen,
     _poolBlasterMage,
+    _poolBlasterMoraleBooster,
     _poolBleakCovenVampires,
     _poolBlindObedience,
     _poolBlindingFlare,

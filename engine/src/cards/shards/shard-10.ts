@@ -941,6 +941,7 @@ import _poolThopterArchitect from "../pool/thopter-architect.js";
 import _poolThoughtScour from "../pool/thought-scour.js";
 import _poolThoughtboundPhantasm from "../pool/thoughtbound-phantasm.js";
 import _poolThrabenDoomsayer from "../pool/thraben-doomsayer.js";
+import _poolThranduilsDecree from "../pool/thranduils-decree.js";
 import _poolThunderbolt from "../pool/thunderbolt.js";
 import _poolTigereyeCameo from "../pool/tigereye-cameo.js";
 import _poolTinkersTote from "../pool/tinkers-tote.js";
@@ -2025,6 +2026,7 @@ const shard: CardShard = {
     _poolThoughtScour,
     _poolThoughtboundPhantasm,
     _poolThrabenDoomsayer,
+    _poolThranduilsDecree,
     _poolThunderbolt,
     _poolTigereyeCameo,
     _poolTinkersTote,

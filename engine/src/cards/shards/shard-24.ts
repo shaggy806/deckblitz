@@ -528,6 +528,7 @@ import _poolMairsilThePretender from "../pool/mairsil-the-pretender.js";
 import _poolMalachiteTalisman from "../pool/malachite-talisman.js";
 import _poolMaliciousInvader from "../pool/malicious-invader.js";
 import _poolManaShort from "../pool/mana-short.js";
+import _poolManaWeb from "../pool/mana-web.js";
 import _poolManaclesOfDecay from "../pool/manacles-of-decay.js";
 import _poolMarbleGargoyle from "../pool/marble-gargoyle.js";
 import _poolMarchOfTheMachines from "../pool/march-of-the-machines.js";
@@ -1603,6 +1604,7 @@ const shard: CardShard = {
     _poolMalachiteTalisman,
     _poolMaliciousInvader,
     _poolManaShort,
+    _poolManaWeb,
     _poolManaclesOfDecay,
     _poolMarbleGargoyle,
     _poolMarchOfTheMachines,

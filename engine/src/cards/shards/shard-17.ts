@@ -847,6 +847,7 @@ import _poolSpireWinder from "../pool/spire-winder.js";
 import _poolSplendorMare from "../pool/splendor-mare.js";
 import _poolSquadronHawk from "../pool/squadron-hawk.js";
 import _poolSquawkroaster from "../pool/squawkroaster.js";
+import _poolStandardBearer from "../pool/standard-bearer.js";
 import _poolStarlightInvoker from "../pool/starlight-invoker.js";
 import _poolSteadfastPaladin from "../pool/steadfast-paladin.js";
 import _poolSteelOverseer from "../pool/steel-overseer.js";
@@ -1925,6 +1926,7 @@ const shard: CardShard = {
     _poolSplendorMare,
     _poolSquadronHawk,
     _poolSquawkroaster,
+    _poolStandardBearer,
     _poolStarlightInvoker,
     _poolSteadfastPaladin,
     _poolSteelOverseer,
