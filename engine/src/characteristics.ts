@@ -8105,6 +8105,18 @@ export function sourceAmount(
     if ("toughnessOf" in amount && amount.toughnessOf === "source" && amount.doubling === undefined) {
       return computeCharacteristics(state, registry, source.id).toughness;
     }
+    // "…with power equal to or greater than **the enchanted creature's
+    // toughness**" (Ironclaw Curse): what the source is attached to, as it
+    // is now; nothing (NaN, so no compare holds) while it's attached to none.
+    if (
+      ("powerOf" in amount && amount.powerOf === "attached" && amount.doubling === undefined) ||
+      ("toughnessOf" in amount && amount.toughnessOf === "attached" && amount.doubling === undefined)
+    ) {
+      const host = source.attachedTo;
+      if (host === null || state.objects[host]?.zone !== "battlefield") return Number.NaN;
+      const chars = computeCharacteristics(state, registry, host);
+      return "powerOf" in amount ? chars.power : chars.toughness;
+    }
     if ("manaValueOf" in amount && amount.manaValueOf === "source") {
       return manaValue(parseManaCost(printedManaCost(registry, source)));
     }

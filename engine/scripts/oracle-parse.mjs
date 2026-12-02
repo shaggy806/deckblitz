@@ -28866,6 +28866,16 @@ function parseStatic(line, text) {
       return { affects: { scope: m[1] === "~" ? "self" : "attached" }, ...bonus, restrictions, text };
     }
   }
+  // "Enchanted creature can't block creatures with power equal to or greater
+  // than the enchanted creature's toughness" (Ironclaw Curse): the compare
+  // read off the Aura's host as blockers are declared.
+  if (line === "Enchanted creature can't block creatures with power equal to or greater than the enchanted creature's toughness.") {
+    return {
+      affects: { scope: "attached" },
+      restrictions: [{ kind: "cant-block", attackers: { power: { op: "gte", n: { amount: { toughnessOf: "attached" } } } } }],
+      text,
+    };
+  }
   // Hazoret, Godseeker: "unless you have max speed" (rule 702.179e).
   if (line === "~ can't attack or block unless you have max speed.") {
     return { affects: { scope: "self" }, condition: { kind: "speed", atMost: 3 }, restrictions: ["cant-attack", "cant-block"], text };

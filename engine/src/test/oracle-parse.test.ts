@@ -6181,6 +6181,15 @@ describe("templates for features built since the parser began (2026-10-11)", () 
     expect(self("This creature can't block unless a creature with greater power also blocks.")).toMatchObject({
       restrictions: ["cant-block-unless-greater-power-joins"],
     });
+    expect(
+      face(
+        "Enchant creature\nEnchanted creature can't block creatures with power equal to or greater than the enchanted creature's toughness.",
+        "Enchantment",
+      ).static?.[0],
+    ).toMatchObject({
+      affects: { scope: "attached" },
+      restrictions: [{ kind: "cant-block", attackers: { power: { op: "gte", n: { amount: { toughnessOf: "attached" } } } } }],
+    });
     expect(face("Enchant creature\nEnchanted creature gets +3/+0 and can only attack alone.", "Enchantment").static?.[0]).toMatchObject({
       affects: { scope: "attached" },
       grantPt: [3, 0],
