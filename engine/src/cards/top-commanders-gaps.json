@@ -10,6 +10,7 @@
     "amount:trigger-spell-times-kicked",
     "filter:target-player-attacked-this-turn",
     "trigger:state-trigger-hand-change",
+    "cost:kicker-discard-filtered",
     "replacement:mana-production-only-of-type",
     "effect:doesnt-untap-while-counter-grant",
     "static:pt-from-sacrificed-total",

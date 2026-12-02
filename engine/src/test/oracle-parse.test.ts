@@ -27782,3 +27782,18 @@ describe("a target land's mana of one type, another instead", () => {
     });
   });
 });
+
+describe("a permanent's kicker of mana and a discard of a kind", () => {
+  it("reads Dralnu's Pet's kicker as its mana and a creature card discarded", () => {
+    const pet = parseFace({
+      name: "Dralnu's Pet",
+      type_line: "Creature — Shapeshifter",
+      oracle_text:
+        "Kicker—{2}{B}, Discard a creature card. (You may pay {2}{B} and discard a creature card in addition to any other costs as you cast this spell.)\nIf this creature was kicked, it enters with flying and with X +1/+1 counters on it, where X is the discarded card's mana value.",
+    });
+    expect(pet.kicker).toEqual({
+      cost: "{2}{B}",
+      also: { text: "Discard a creature card", discard: 1, discardFilter: { type: "creature" } },
+    });
+  });
+});

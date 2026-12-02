@@ -367,6 +367,11 @@ export interface KickerAlsoCost {
   readonly payLife?: number;
   readonly discard?: number;
   readonly discardAtRandom?: boolean;
+  /** "Kicker—{2}{B}, Discard **a creature card**" (Dralnu's Pet): the cards
+   * `discard` takes are of this kind. Offered only while the caster's hand
+   * (but the spell) holds that many; which ones chosen as the cost is paid
+   * (601.2h), and remembered as `{ paid: "discarded" }`. */
+  readonly discardFilter?: CardFilter;
   readonly sacrifice?: { readonly filter: CardFilter; readonly count: number };
   /** "Kicker—Return a creature you control to its owner's hand" (Arctic
    * Merfolk, Chocobo Kick — rule 702.33a, any cost): `count` permanents the

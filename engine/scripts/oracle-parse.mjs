@@ -1626,6 +1626,12 @@ function buybackAlso(text) {
     let m;
     if ((m = /^Pay (\d+) life$/i.exec(part))) also.payLife = Number(m[1]);
     else if (/^Discard a card at random$/i.test(part)) Object.assign(also, { discard: 1, discardAtRandom: true });
+    else if ((m = /^Discard an? (\w+) card$/i.exec(part))) {
+      // "Discard a creature card" (Dralnu's Pet's kicker).
+      const filter = parseTypePhrase(m[1]);
+      if (filter === null || Object.keys(filter).length === 0) return null;
+      Object.assign(also, { discard: 1, discardFilter: filter });
+    }
     else if ((m = new RegExp(`^Discard ${N} cards?$`, "i").exec(part))) {
       const count = numberOf(m[1]);
       if (typeof count !== "number") return null;
@@ -21212,6 +21218,15 @@ function parseFaceAsWritten(face, ctx = {}) {
       const also = kickerAlso(m[2]);
       if (also !== null) {
         out.kicker = { cost: "", ...(m[1] === "Entwine" ? { keyword: "entwine" } : {}), also };
+        continue;
+      }
+    }
+    // A permanent's kicker of mana and more: "Kicker—{2}{B}, Discard a
+    // creature card" (Dralnu's Pet) — the mana `cost`, the rest `also`.
+    if (!isSpell && (m = /^Kicker—((?:\{[^}]+\})+), (.+?)\.$/.exec(line))) {
+      const also = buybackAlso(m[2]);
+      if (also !== null) {
+        out.kicker = { cost: m[1], also };
         continue;
       }
     }

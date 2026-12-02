@@ -56044,6 +56044,13 @@ controlledBy,
     if (this.state.zones.perPlayer[player].hand.filter((id) => id !== cardId).length < sum((also) => also.discard)) {
       return `${player} has too few cards in hand to pay ${def.name}'s ${keyword} cost`;
     }
+    // "Discard a creature card" (Dralnu's Pet): that many of that kind.
+    for (const also of costs) {
+      if (also.discardFilter === undefined || also.discard === undefined) continue;
+      if (this.discardCandidates(player, also.discardFilter, cardId).length < also.discard) {
+        return `${player} has too few matching cards in hand to pay ${def.name}'s ${keyword} cost`;
+      }
+    }
     for (const { filter, count } of countsByFilter(costs.flatMap((also) => also.sacrifice ?? []))) {
       if (this.costSacrificeEligible(player, filter as CardFilter, undefined).length < count) {
         return `${player} has too few permanents to sacrifice for ${def.name}'s ${keyword} cost`;
@@ -56097,7 +56104,10 @@ controlledBy,
   /** How many times over `also` could be paid at most, by what's there and
    * whatever else the cast pays; `Infinity` when nothing in it runs out. */
   private alsoCostCap(player: PlayerId, cardId: ObjectId, also: KickerAlsoCost): number {
-    const hand = this.state.zones.perPlayer[player].hand.filter((id) => id !== cardId).length;
+    const hand =
+      also.discardFilter === undefined
+        ? this.state.zones.perPlayer[player].hand.filter((id) => id !== cardId).length
+        : this.discardCandidates(player, also.discardFilter, cardId).length;
     const caps = [
       also.payLife === undefined ? Infinity : Math.floor(this.state.players[player].life / Math.max(1, also.payLife)),
       also.discard === undefined ? Infinity : Math.floor(hand / Math.max(1, also.discard)),
@@ -56133,7 +56143,16 @@ controlledBy,
       if (also.payLife !== undefined) this.payLife(player, also.payLife);
       const queue = (this.state.pendingAlsoCosts ??= []);
       if (also.discard !== undefined) {
-        queue.push({ spell, player, priorityTo, discard: { count: also.discard, atRandom: also.discardAtRandom === true } });
+        queue.push({
+          spell,
+          player,
+          priorityTo,
+          discard: {
+            count: also.discard,
+            atRandom: also.discardAtRandom === true,
+            ...(also.discardFilter !== undefined ? { filter: also.discardFilter } : {}),
+          },
+        });
       }
       if (also.returnToHand !== undefined) queue.push({ spell, player, priorityTo, returnToHand: also.returnToHand });
       if (also.exileFromGraveyard !== undefined) {
@@ -56162,7 +56181,7 @@ controlledBy,
     }
     if (discard !== undefined) {
       this.payCostDiscard(spell, spell, () => {
-        this.discardByEffect({ kind: "player", player }, discard.count, discard.atRandom === true);
+        this.discardByEffect({ kind: "player", player }, discard.count, discard.atRandom === true, discard.filter);
       });
       this.costDiscardPriorityTo(priorityTo);
     }
