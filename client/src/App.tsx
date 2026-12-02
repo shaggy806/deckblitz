@@ -399,6 +399,8 @@ const castExtras = (cast: CastAction) => ({
   // Not echoed either: how many distinct targets are affordable, which the
   // targeting steps keep inside (`currentSlotOptions`).
   ...(cast.targetCount !== undefined ? { targetCount: cast.targetCount } : {}),
+  // Nor the Flagbearers it must name one of (`mustTargetHere`).
+  ...(cast.mustTargetOneOf !== undefined ? { mustTargetOneOf: cast.mustTargetOneOf } : {}),
   // Nor these: what a target adds to the cost (Boreal Elemental's "costs {2}
   // more to cast") or takes off it, which the targeting steps keep payable.
   ...(cast.targetTaxes !== undefined ? { targetTaxes: cast.targetTaxes } : {}),
@@ -792,6 +794,11 @@ interface Targeting {
   readonly xCost?: CastAction['xCost']
   /** Chosen modes for a targeted modal spell (Phase 11 EG-2). */
   readonly modes?: readonly number[]
+  /** The Flagbearers an opponent's Standard Bearer has this cast or
+   * activation name one of, if able (the offer's `mustTargetOneOf`, rule
+   * 601.2c): the last slot that could still take one offers only them
+   * (`mustTargetHere`). Not echoed. */
+  readonly mustTargetOneOf?: readonly ObjectId[]
   /** Chosen value for `{X}`, when casting an X spell. */
   readonly xValue?: number
   /** Permanent chosen to pay a "sacrifice a creature you control" ability cost. */
@@ -892,12 +899,22 @@ function modePlayerIndex(
 /** "Boreal Elemental costs {2} more" for each taxed object the slot being
  * filled offers, so the player sees the price before clicking it. */
 function targetTaxNotes(t: Targeting, nameOf: (id: ObjectId) => string): readonly string[] {
+  // Why only some targets are lit: an opponent's Standard Bearer (rule 601.2c).
+  const isRequired = mustTargetHere(t)
+  const flagbearers =
+    isRequired === null
+      ? []
+      : [...new Set(affordableSlotOptions(t).flatMap((ref) => (ref.kind === 'object' && isRequired(ref) ? [nameOf(ref.object)] : [])))]
+  const required = flagbearers.length === 0 ? [] : [`must target ${flagbearers.join(' or ')} if able`]
   const taxes = t.targetTaxes?.taxes
-  if (taxes === undefined || taxes.length === 0) return []
+  if (taxes === undefined || taxes.length === 0) return required
   const offered = currentSlotOptions(t)
-  return taxes
-    .filter((tax) => tax.generic > 0 && offered.some((ref) => ref.kind === 'object' && ref.object === tax.object))
-    .map((tax) => `${nameOf(tax.object)} costs {${tax.generic}} more`)
+  return [
+    ...required,
+    ...taxes
+      .filter((tax) => tax.generic > 0 && offered.some((ref) => ref.kind === 'object' && ref.object === tax.object))
+      .map((tax) => `${nameOf(tax.object)} costs {${tax.generic}} more`),
+  ]
 }
 
 /** `options` less the targets that would price the spell out of reach: a
@@ -923,6 +940,49 @@ function payableOptions(t: Targeting, options: readonly TargetRef[]): readonly T
  * count past the most, or leaves too few slots to reach the fewest, is out.
  */
 function currentSlotOptions(t: Targeting): readonly TargetRef[] {
+  const options = affordableSlotOptions(t)
+  // An opponent's Standard Bearer: the last place that could still take a
+  // Flagbearer offers only those (rule 601.2c) — inside an "any number of"
+  // group, only once a single member is left to add.
+  const isRequired = mustTargetHere(t)
+  if (isRequired === null) return options
+  const required = options.filter(isRequired)
+  if (required.length === 0) return options
+  if (!inTargetGroup(t)) return required
+  const { slot, start } = nextTargetSlot(t.specs, t.picked)
+  const room = groupBounds(t.specs[slot], t.picked).max - (t.picked.length - start)
+  return room <= 1 ? required : options
+}
+
+/**
+ * Under an opponent's Standard Bearer ("must choose at least one Flagbearer
+ * on the battlefield if able", the offer's `mustTargetOneOf`, rule 601.2c),
+ * the test for the permanents it asks for, when the place being filled is the
+ * last that could take one: none picked yet, and no later slot offers one.
+ * `null` when the requirement asks nothing of this place. The engine refuses
+ * a choice that skips them while one fits, so the picker never offers it.
+ */
+function mustTargetHere(t: Targeting): ((ref: TargetRef) => boolean) | null {
+  const required = t.mustTargetOneOf
+  if (required === undefined || required.length === 0) return null
+  const isRequired = (ref: TargetRef | null): boolean => ref?.kind === 'object' && required.includes(ref.object)
+  if (t.picked.some(isRequired)) return null
+  const { slot } = nextTargetSlot(t.specs, t.picked)
+  if (slot >= t.specs.length) return null
+  if (t.options.slice(slot + 1).some((options) => options.some(isRequired))) return null
+  return isRequired
+}
+
+/** Whether the place being filled must take one of an opponent's
+ * Flagbearers, and can (`mustTargetHere`): Skip and Done are then not
+ * offered. */
+function mustTakeRequiredHere(t: Targeting): boolean {
+  const isRequired = mustTargetHere(t)
+  return isRequired !== null && affordableSlotOptions(t).some(isRequired)
+}
+
+/** {@link currentSlotOptions} before an opponent's Standard Bearer narrows them. */
+function affordableSlotOptions(t: Targeting): readonly TargetRef[] {
   const i = t.picked.length
   const options = payableOptions(t, slotOptions(t.specs, t.options, i, t.picked, t.facts))
   const range = t.targetCount
@@ -1029,11 +1089,13 @@ function inLastGroup(t: Pick<Targeting, 'specs' | 'picked'>): boolean {
 /** Whether an "any number of" group may end with what's picked: at least
  * its fewest ("exile X target creatures" — Curse of the Swine, its specs
  * fixed at the X chosen), and the fewest distinct targets the cast allows. */
-function mayFinishGroup(t: Pick<Targeting, 'specs' | 'picked' | 'targetCount'>): boolean {
+function mayFinishGroup(t: Targeting): boolean {
   const { slot, start } = nextTargetSlot(t.specs, t.picked)
   const spec = t.specs[slot]
   if (spec === undefined || anyNumberSlot([spec]) !== 0) return true
   if (t.picked.length - start < groupBounds(spec).min) return false
+  // Not without the Flagbearer an opponent's Standard Bearer asks for.
+  if (mustTakeRequiredHere(t)) return false
   // Only the last group ends the choice, which the fewest is judged at.
   const range = t.targetCount
   return range === undefined || slot < t.specs.length - 1 || rangeTargetCount(t.picked, range) >= range.min
@@ -1048,6 +1110,9 @@ function currentSpec(t: Pick<Targeting, 'specs' | 'picked'>): TargetSpec | undef
  * could no longer reach the fewest distinct targets the cast is affordable
  * with. */
 function maySkipSlot(t: Targeting): boolean {
+  // An "up to one" slot left the last that could take the Flagbearer an
+  // opponent's Standard Bearer asks for (rule 601.2c): not skipped.
+  if (mustTakeRequiredHere(t)) return false
   const range = t.targetCount
   if (range === undefined || range.from !== undefined) return true
   const later = t.specs.length - nextTargetSlot(t.specs, t.picked).slot - 1
@@ -3765,6 +3830,7 @@ function Table({
         ...(action.divide !== undefined ? { divide: action.divide } : {}),
         ...(action.phyrexianPips !== undefined ? { phyrexianPips: action.phyrexianPips } : {}),
         ...(action.phyrexianLifeAtLeast !== undefined ? { phyrexianLifeAtLeast: action.phyrexianLifeAtLeast } : {}),
+        ...(action.mustTargetOneOf !== undefined ? { mustTargetOneOf: action.mustTargetOneOf } : {}),
       })
     },
     [beginTargeting],
@@ -3839,6 +3905,8 @@ function Table({
         ...(ab.divide !== undefined ? { divide: ab.divide } : {}),
         ...(ab.phyrexianPips !== undefined ? { phyrexianPips: ab.phyrexianPips } : {}),
         ...(ab.phyrexianLifeAtLeast !== undefined ? { phyrexianLifeAtLeast: ab.phyrexianLifeAtLeast } : {}),
+        // The Flagbearers an opponent's Standard Bearer asks for (rule 601.2c).
+        ...(ab.mustTargetOneOf !== undefined ? { mustTargetOneOf: ab.mustTargetOneOf } : {}),
       })
     },
     [beginTargeting],

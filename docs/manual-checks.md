@@ -28,6 +28,25 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## Flagbearers must be targeted (2026-12-02)
+
+### Standard Bearer: an opponent's Flagbearer is the only target offered
+- **Do:** Cast Murder.
+- **Expect:** Only Standard Bearer is lit to click, not Hill Giant, and the banner says "must target Standard Bearer if able". Click it: Standard Bearer dies.
+
+### Standard Bearer: the second target must be the Flagbearer when the first was not
+- **Do:** Cast Arc Trail and click Bob as its first target.
+- **Expect:** For the second target only Standard Bearer is lit (not Grizzly Bears or you), with "must target Standard Bearer if able" in the banner.
+- **Not a bug:** Clicking Standard Bearer first leaves every other target free for the second.
+
+### Standard Bearer: an ability you activate must target the Flagbearer too
+- **Do:** Click Prodigal Sorcerer and choose its damage ability.
+- **Expect:** Only Standard Bearer is lit; no player can be clicked. It takes the 1 damage and dies.
+
+### Coalition Honor Guard: at four players, any Flagbearer will do
+- **Do:** Cast Lightning Bolt.
+- **Expect:** Standard Bearer (Bob's) and Coalition Honor Guard (Carol's) are both lit, and nothing else; the banner names both. Bolt either one.
+
 ## A question names the card it exiled (2026-12-01)
 
 ### Tainted Pact: each question names the card it exiled

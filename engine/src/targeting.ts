@@ -6,6 +6,7 @@ import type { EffectAmount } from "./effects.js";
 import {
   chosenProtectionQualities,
   computeCharacteristics,
+  computedCacheMemo,
   effectiveSubtypes,
   effectiveSupertypes,
   effectiveTypes,
@@ -23,6 +24,7 @@ import type { CardFilter } from "./filter.js";
 import { damagedPlayersBy, entriesThisTurn } from "./journal.js";
 import type { Color } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
+import { sortedNames } from "./primitives.js";
 import { activePlayerOf, nameOf, printedCardName, rulesTextName } from "./state.js";
 import type { GameObject, GameState, LastKnownInfo } from "./state.js";
 import { EVERY_CREATURE_TYPE, hasSubtype, isCreatureType } from "./subtypes.js";
@@ -39,6 +41,8 @@ import {
   isSlotRelation,
   otherSlotConflict,
   playerAtSeat,
+  orList,
+  withRequiredTarget,
 } from "./target.js";
 import type { OtherThan, PlayerStat, TargetFacts, TargetShare } from "./target.js";
 import type { ResolvedTargets, TargetRef, TargetSpec } from "./target.js";
@@ -1513,6 +1517,91 @@ export function invalidTargetReason(
   }
   if (groupPowerExceeded(declared, chosen, facts)) return `${name}'s targets have too much total power`;
   return null;
+}
+
+/**
+ * The permanents `player` must name at least one of while choosing targets
+ * as they cast a spell or activate an ability: each matching an
+ * `opponentsMustTarget` static (Standard Bearer's "that player must choose
+ * at least one Flagbearer on the battlefield if able", rule 601.2c) of a
+ * permanent one of their opponents controls, read from that permanent's
+ * controller's side. Empty when no such static is in force.
+ */
+export function mustTargetCandidates(state: GameState, registry: CardRegistry, player: PlayerId): ObjectId[] {
+  // Read on every cast and activation judged (the bots judge many): once a
+  // cache region.
+  return computedCacheMemo(`must-target ${player}`, () => mustTargetCandidatesUncached(state, registry, player));
+}
+
+function mustTargetCandidatesUncached(state: GameState, registry: CardRegistry, player: PlayerId): ObjectId[] {
+  const filters: { readonly filter: CardFilter; readonly you: PlayerId; readonly source: ObjectId }[] = [];
+  for (const id of state.zones.shared.battlefield) {
+    const holder = state.objects[id];
+    if (holder === undefined || holder.controller === player) continue;
+    if (state.players[holder.controller]?.hasLost === true) continue;
+    const own = hasLostAbilities(state, registry, holder) ? [] : registry.get(rulesTextName(holder)).static;
+    for (const ability of [...own, ...grantedStatics(state, registry, holder)]) {
+      const filter = ability.opponentsMustTarget;
+      if (filter === undefined) continue;
+      if (ability.condition !== undefined && !staticConditionMet(state, registry, holder, ability.condition)) continue;
+      filters.push({ filter, you: holder.controller, source: holder.id });
+    }
+  }
+  if (filters.length === 0) return [];
+  return state.zones.shared.battlefield.filter((id) =>
+    filters.some(({ filter, you, source }) => matchesFilter(state, registry, id, filter, { you, source })),
+  );
+}
+
+/**
+ * Of {@link mustTargetCandidates}, those a legal target for some slot of
+ * `specs` — what a cast or activation by `player` must name one of (the
+ * offer's `mustTargetOneOf`). Empty when the requirement asks nothing.
+ */
+export function requiredTargetsFor(
+  state: GameState,
+  registry: CardRegistry,
+  specs: readonly TargetSpec[],
+  player: PlayerId,
+  source?: TargetSource,
+): ObjectId[] {
+  if (specs.length === 0) return [];
+  const candidates = mustTargetCandidates(state, registry, player);
+  if (candidates.length === 0) return [];
+  const options = specs.map((spec) => legalTargets(state, registry, spec, player, source));
+  return candidates.filter((id) => options.some((slot) => slot.some((ref) => ref.kind === "object" && ref.object === id)));
+}
+
+/**
+ * Why `chosen` — already a valid filling of `specs` ({@link
+ * invalidTargetReason}) — breaks a "must choose at least one Flagbearer if
+ * able" requirement (Standard Bearer; rules 601.2c, 602.2b), or `null`. It
+ * does when it names none of the required permanents and some choice that
+ * does would be valid: `withRequiredTarget`'s fit, the one the bots make, so
+ * a driver that fits its choice that way is never refused. Casting and
+ * activating only: a triggered ability's targets (603.3d) and a copy's new
+ * ones (707.10c) aren't chosen while casting or activating.
+ */
+export function requiredTargetUnmet(
+  state: GameState,
+  registry: CardRegistry,
+  specs: readonly TargetSpec[],
+  chosen: ResolvedTargets,
+  player: PlayerId,
+  name: string,
+  source?: TargetSource,
+): string | null {
+  const required = requiredTargetsFor(state, registry, specs, player, source);
+  if (required.length === 0) return null;
+  if (chosen.some((ref) => ref !== undefined && ref.kind === "object" && required.includes(ref.object))) return null;
+  const options = specs.map((spec) => legalTargets(state, registry, spec, player, source));
+  const facts = stateTargetFacts(state, registry);
+  const fitted = withRequiredTarget(specs, options, chosen, required, facts);
+  if (fitted === null) return null;
+  const asResolved = fitted.map((ref) => ref ?? undefined);
+  if (invalidTargetReason(state, registry, specs, asResolved, player, name, source) !== null) return null;
+  const names = sortedNames(required.map((id) => nameOf(state.objects[id])));
+  return `${name} must target ${orList([...new Set(names)])} if able`;
 }
 
 /**

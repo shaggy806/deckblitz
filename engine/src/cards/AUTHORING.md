@@ -7401,6 +7401,22 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   arithmetic doesn't read it. `lethal-damage-single-source.test.ts`.
   Toughness 0 (704.5f), indestructible and deathtouch are unchanged.
   `docs/plans/lethal-damage-by-power.md`.
+- `opponentsMustTarget: CardFilter` (`affects: { scope: "self" }`) — "While an
+  opponent is choosing targets as part of casting a spell they control or
+  activating an ability they control, that player must choose at least one
+  Flagbearer on the battlefield if able" (Standard Bearer, Coalition Honor
+  Guard, Coalition Flag: `{ subtype: "Flagbearer" }`). Any controller's
+  matching permanent counts, the caster's own too (the ruling). Whenever one
+  is a legal target for some slot of the cast or activation (the modes chosen
+  first, rule 601.2b), the targets must name one if some valid choice does
+  (targeting.ts `requiredTargetUnmet`, inside `Game.whyTargetsInvalid`); the
+  offers carry them as `mustTargetOneOf`, the bots fit their picks with
+  target.ts `withRequiredTarget` and the client's picker offers only them at
+  the last slot that could take one. Triggered abilities, changed targets and
+  a copy's new targets are free (the rulings). `must-target-flagbearer.test.ts`.
+  "Enchanted creature is a Flagbearer" is `setSubtypes: ["Flagbearer"]` on
+  `affects: { scope: "attached" }`: without "in addition to its other types" it
+  sets the creature types (205.1a).
 - `crewsAs: { plus?, times?, toughness?, saddles?, stations? }` with `affects: { scope: "self" }`
   (`times: 3` with `stations: true`: Sulu, Heroic Helmsman's "stations Spacecraft and crews
   Vehicles as though his power were tripled", the station read as it resolves, rule 702.184a)

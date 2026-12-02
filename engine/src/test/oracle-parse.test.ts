@@ -864,6 +864,22 @@ describe("when a spell may be cast or an ability activated", () => {
     expect(staticOf("Players can't activate planeswalkers' loyalty abilities.")?.prohibits).toEqual([{ act: "activate", who: "each-player", of: { type: "planeswalker" }, only: "loyalty" }]);
     expect(staticOf("Enchanted player can't activate abilities that aren't mana abilities or loyalty abilities.")?.prohibits).toEqual([{ act: "activate", who: "enchanted-player", except: ["mana", "loyalty"], anyZone: true }]);
   });
+
+  it("reads the Flagbearer rule (Standard Bearer, Coalition Flag)", () => {
+    const rule =
+      "While an opponent is choosing targets as part of casting a spell they control or activating an ability they control, that player must choose at least one Flagbearer on the battlefield if able.";
+    expect(staticOf(rule)).toMatchObject({ affects: { scope: "self" }, opponentsMustTarget: { subtype: "Flagbearer" } });
+    const flag = parseFace({
+      name: "Coalition Flag",
+      type_line: "Enchantment — Aura",
+      mana_cost: "{W}",
+      oracle_text: `Enchant creature you control\nEnchanted creature is a Flagbearer.\n${rule}`,
+    } as never) as unknown as { complete?: boolean; static?: Record<string, unknown>[] };
+    expect(flag.static).toEqual([
+      { affects: { scope: "attached" }, setSubtypes: ["Flagbearer"], text: "Enchanted creature is a Flagbearer." },
+      { affects: { scope: "self" }, opponentsMustTarget: { subtype: "Flagbearer" }, text: rule },
+    ]);
+  });
 });
 
 describe("what a spell costs: amounts, colours and targets", () => {

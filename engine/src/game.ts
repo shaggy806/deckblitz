@@ -769,9 +769,11 @@ import {
   invalidTargetReason,
   isLegalTarget,
   legalTargets,
+  mustTargetCandidates,
   permanentSource,
   playerProtectionBlocks,
   protectionBlocks,
+  requiredTargetUnmet,
   snapshotProtectionBlocks,
   stateTargetFacts,
   targetSpecReadsX,
@@ -4737,7 +4739,33 @@ export class Game {
     // rechecks conditions). One cache region covers the whole call; the only
     // mutation reachable from inside (`withFace`'s temporary face flip)
     // invalidates as it flips.
-    return withComputedCache(() => this.legalActionsUncached(player));
+    return withComputedCache(() => this.withMustTargets(player, this.legalActionsUncached(player)));
+  }
+
+  /**
+   * `offers` with each cast's and activation's `mustTargetOneOf`: the
+   * permanents an opponent's Standard Bearer has `player` name one of among
+   * its targets, those a legal target for some slot (rule 601.2c), so a
+   * driver can keep its choice to what `requiredTargetUnmet` accepts.
+   */
+  private withMustTargets(player: PlayerId, offers: LegalAction[]): LegalAction[] {
+    const candidates = mustTargetCandidates(this.state, this.registry, player);
+    if (candidates.length === 0) return offers;
+    const among = (slots: readonly (readonly TargetRef[])[]): ObjectId[] =>
+      candidates.filter((id) => slots.some((slot) => slot.some((ref) => ref.kind === "object" && ref.object === id)));
+    const cast = (offer: CastSpellOffer): CastSpellOffer => {
+      const ids = among([...offer.targetOptions, ...(offer.castModal?.modes ?? []).flatMap((mode) => mode.targetOptions)]);
+      return ids.length === 0 ? offer : { ...offer, mustTargetOneOf: ids };
+    };
+    return offers.map((offer) => {
+      if (offer.kind === "cast-spell") return cast(offer);
+      if (offer.kind === "cast-now") return { ...offer, casts: offer.casts.map(cast) };
+      if (offer.kind === "activate-ability") {
+        const ids = among(offer.targetOptions);
+        return ids.length === 0 ? offer : { ...offer, mustTargetOneOf: ids };
+      }
+      return offer;
+    });
   }
 
   private legalActionsUncached(player: PlayerId): LegalAction[] {
@@ -11592,14 +11620,12 @@ export class Game {
     name: string,
     source?: TargetSource,
   ): string | null {
-    return invalidTargetReason(
-      this.state,
-      this.registry,
-      specs,
-      chosen,
-      player,
-      name,
-      source,
+    return (
+      invalidTargetReason(this.state, this.registry, specs, chosen, player, name, source) ??
+      // Every caller judges a cast's or an activation's targets, as its
+      // controller chooses them: an opponent's Standard Bearer asks for a
+      // Flagbearer among them, if able (rules 601.2c, 602.2b).
+      requiredTargetUnmet(this.state, this.registry, specs, chosen, player, name, source)
     );
   }
 

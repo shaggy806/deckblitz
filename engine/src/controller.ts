@@ -99,7 +99,16 @@ export interface NameStickerAnswer {
 }
 import type { EnterAttackingChoice, GameObject, GameState, OverPlaneswalker, TriggerOrderEntry } from "./state.js";
 import { activePlayerOf, POISON_LETHAL, printedCardName, rulesTextName } from "./state.js";
-import { anyNumberSlot, concatModeSpecs, groupBounds, groupReadsX, isOptionalSpec, slotOptions, targetsFillable } from "./target.js";
+import {
+  anyNumberSlot,
+  concatModeSpecs,
+  groupBounds,
+  groupReadsX,
+  isOptionalSpec,
+  slotOptions,
+  targetsFillable,
+  withRequiredTarget,
+} from "./target.js";
 import type { TargetFacts, TargetRef, TargetSpec } from "./target.js";
 import { legalTargets, stateTargetFacts } from "./targeting.js";
 import { DUNGEONS } from "./cards/dungeons.js";
@@ -1793,12 +1802,33 @@ export function fitCastTargets(
   options: readonly (readonly TargetRef[])[],
   specs: readonly TargetSpec[],
 ): (TargetRef | null)[] | null {
-  const counted = legal.targetCount === undefined ? [...chosen] : fitTargetCount(chosen, options, specs, legal.targetCount);
+  // An opponent's Standard Bearer: a Flagbearer among them, where one fits
+  // (rule 601.2c) — first, so the counts and costs below judge it.
+  const aimed = withMustTarget(legal, chosen, options, specs);
+  const counted = legal.targetCount === undefined ? [...aimed] : fitTargetCount(aimed, options, specs, legal.targetCount);
   const fitted =
     counted === null || legal.reducingTargets === undefined
       ? counted
       : withReducingTarget(counted, options, legal.reducingTargets, legal.reducingTargetsAtLeast ?? 1);
   return fitted === null || !targetsWithinTaxes(legal, fitted) ? null : fitted;
+}
+
+/**
+ * A cast's or an activation's `chosen` targets with one of its offer's
+ * `mustTargetOneOf` among them where one fits (an opponent's Standard Bearer,
+ * rule 601.2c — `withRequiredTarget`), else as they stand: what every driver's
+ * pick goes through, so the engine never refuses one for skipping a
+ * Flagbearer. Draws nothing from any random source.
+ */
+export function withMustTarget(
+  legal: { readonly mustTargetOneOf?: readonly ObjectId[] },
+  chosen: readonly (TargetRef | null)[],
+  options: readonly (readonly TargetRef[])[],
+  specs: readonly TargetSpec[],
+  facts?: TargetFacts,
+): (TargetRef | null)[] {
+  if (legal.mustTargetOneOf === undefined) return [...chosen];
+  return withRequiredTarget(specs, options, chosen, legal.mustTargetOneOf, facts) ?? [...chosen];
 }
 
 /**
@@ -2230,7 +2260,13 @@ export class RandomController extends AutomaticController {
           player,
           source: legal.source,
           abilityIndex: legal.abilityIndex,
-          targets: this.pickTargets(legal.targetOptions, legal.targetSpecs),
+          targets: withMustTarget(
+            legal,
+            this.pickTargets(legal.targetOptions, legal.targetSpecs),
+            legal.targetOptions,
+            legal.targetSpecs,
+            this.facts,
+          ),
           ...(legal.modes !== undefined ? { modes: legal.modes } : {}),
           ...(legal.otherChooser !== undefined ? { otherChooser: legal.otherChooser } : {}),
           ...(legal.costOption !== undefined ? { costOption: legal.costOption } : {}),
@@ -3772,12 +3808,18 @@ export class HeuristicBotController extends AutomaticController {
       player,
       source: legal.source,
       abilityIndex: legal.abilityIndex,
-      targets: this.aimedTargets(
-        state,
+      targets: withMustTarget(
+        legal,
+        this.aimedTargets(
+          state,
+          legal.targetOptions,
+          legal.targetSpecs,
+          offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
+          offerDamage(this.registry, legal),
+        ),
         legal.targetOptions,
         legal.targetSpecs,
-        offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
-        offerDamage(this.registry, legal),
+        stateTargetFacts(state, this.registry),
       ),
       ...(sac !== undefined && sac.choices.length > 0
         ? { sacrifice: this.cheapestFodder(state, sac.choices, legal.source) }
@@ -4580,12 +4622,18 @@ export class HeuristicBotController extends AutomaticController {
     // A granted ability sits past the printed ones; the text says which (an
     // offer's text may carry an "(X=n)" after it).
     if (ability === undefined || !legal.text.startsWith(ability.text)) return 0;
-    const targets = this.aimedTargets(
-      state,
+    const targets = withMustTarget(
+      legal,
+      this.aimedTargets(
+        state,
+        legal.targetOptions,
+        legal.targetSpecs,
+        offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
+        offerDamage(this.registry, legal),
+      ),
       legal.targetOptions,
       legal.targetSpecs,
-      offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
-      offerDamage(this.registry, legal),
+      stateTargetFacts(state, this.registry),
     );
     let worth = effectWorth(ability.effect, {
       state,

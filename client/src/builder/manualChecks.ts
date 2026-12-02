@@ -11213,6 +11213,34 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    "Standard Bearer: an opponent's Flagbearer is the only target offered",
+    board({
+      you: { bf: ['Swamp*3'], hand: ['Murder'] },
+      opp: { bf: ['Standard Bearer', 'Hill Giant'] },
+    }),
+  ),
+  preset(
+    'Standard Bearer: the second target must be the Flagbearer when the first was not',
+    board({
+      you: { bf: ['Mountain*2'], hand: ['Arc Trail'] },
+      opp: { bf: ['Standard Bearer', 'Grizzly Bears'] },
+    }),
+  ),
+  preset(
+    'Standard Bearer: an ability you activate must target the Flagbearer too',
+    board({
+      you: { bf: ['Prodigal Sorcerer'] },
+      opp: { bf: ['Standard Bearer', 'Grizzly Bears'] },
+    }),
+  ),
+  preset(
+    'Coalition Honor Guard: at four players, any Flagbearer will do',
+    board({
+      you: { bf: ['Mountain'], hand: ['Lightning Bolt'] },
+      opp: [{ bf: ['Standard Bearer', 'Hill Giant'] }, { bf: ['Coalition Honor Guard'] }, { bf: ['Grizzly Bears'] }],
+    }),
+  ),
+  preset(
     'Tainted Pact: each question names the card it exiled',
     board({ you: { bf: ['Swamp*2'], hand: ['Tainted Pact'], lib: ['Shock', 'Grizzly Bears', 'Hill Giant'] } }),
   ),

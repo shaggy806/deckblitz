@@ -26480,6 +26480,9 @@ function parseStatic(line, text) {
     "Each player may attack only the nearest opponent in the last chosen direction and planeswalkers controlled by that opponent.": {
       attackOnlyNearestOpponent: true,
     },
+    // The Flagbearer rule (Standard Bearer, Coalition Flag; rule 601.2c).
+    "While an opponent is choosing targets as part of casting a spell they control or activating an ability they control, that player must choose at least one Flagbearer on the battlefield if able.":
+      { opponentsMustTarget: { subtype: "Flagbearer" } },
   }[line];
   if (fixed !== undefined) return { affects: { scope: "self" }, ...fixed, text };
   // Lethal damage by power (Zilortha, Strength Incarnate): a rule for every
@@ -29053,6 +29056,11 @@ function parseStatic(line, text) {
   // library are basic".
   if ((m = /^Enchanted (?:creature|land|permanent) is (legendary|snow)\.$/.exec(line))) {
     return { affects: { scope: "attached" }, addSupertypes: [m[1]], text };
+  }
+  // One creature type, not "in addition to its other types": it sets the
+  // creature types (rule 205.1a) — Coalition Flag's "is a Flagbearer".
+  if ((m = /^Enchanted creature is an? ([A-Z][a-z]+)\.$/.exec(line)) && CREATURE_TYPES.includes(m[1])) {
+    return { affects: { scope: "attached" }, setSubtypes: [m[1]], text };
   }
   if ((m = new RegExp(`^Enchanted creature is (legendary|snow), gets \\+(\\d+)/\\+(\\d+), and has ${KW}, ${KW}, and ${KW}\\.$`, "i").exec(line))) {
     return {

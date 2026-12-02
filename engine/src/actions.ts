@@ -1582,6 +1582,13 @@ export type LegalAction =
       /** How many of `reducingTargets` the cast must name, when one isn't
        * enough (two Spellwild Ouphes at once — rule 601.2f). */
       readonly reducingTargetsAtLeast?: number;
+      /** Set when an opponent's Standard Bearer (`opponentsMustTarget`) has
+       * the caster choose at least one Flagbearer on the battlefield if able
+       * (rule 601.2c): the ones some slot offers — of a modal spell, some
+       * slot of some mode. Whenever a slot of the modes chosen offers one,
+       * the targets must name one of these, or the cast is refused
+       * (`withRequiredTarget` fits a choice to it; `fitCastTargets` does). */
+      readonly mustTargetOneOf?: readonly ObjectId[];
       /** Set when some offered target makes the spell cost more
        * (`targetedBySpellsCost`'s mana — Boreal Elemental): what each adds,
        * and the most generic mana the caster can add at the X this was
@@ -1861,6 +1868,9 @@ export type LegalAction =
       readonly otherChooser?: PlayerId;
       readonly targetSpecs: readonly TargetSpec[];
       readonly targetOptions: readonly (readonly TargetRef[])[];
+      /** A cast's `mustTargetOneOf`, for an activation (rule 602.2b): the
+       * Flagbearers its slots offer, one of which its targets must name. */
+      readonly mustTargetOneOf?: readonly ObjectId[];
       /** Present when the cost includes sacrificing a creature you control:
        * `choices` is every permanent that could be sacrificed to pay it. A
        * `"self"` sacrifice is implicit (no field) — the source is always used. */

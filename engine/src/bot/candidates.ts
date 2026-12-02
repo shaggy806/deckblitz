@@ -18,7 +18,7 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import { modeChoicesBetween } from "../decisions/shared/subsets.js";
 import { targetCombos } from "../decisions/shared/target-combos.js";
 import { fitModalXGroup, fitTargetCount, maxXForTargets, minXForTargets, targetsWithinTaxes } from "../target-count.js";
-import { anyNumberSlot, concatModeSpecs } from "../target.js";
+import { anyNumberSlot, concatModeSpecs, withRequiredTarget } from "../target.js";
 import type { TargetRef, TargetSpec } from "../target.js";
 
 // Re-exported from its new home: a decision module needs it too, and nothing
@@ -286,8 +286,24 @@ function fitTargets(
   options: readonly (readonly TargetRef[])[],
   specs: readonly TargetSpec[],
 ): (TargetRef | null)[] | null {
-  const fitted = legal.targetCount === undefined ? [...chosen] : fitTargetCount(chosen, options, specs, legal.targetCount);
+  const aimed = mustTargetFit(legal, chosen, options, specs);
+  const fitted = legal.targetCount === undefined ? aimed : fitTargetCount(aimed, options, specs, legal.targetCount);
   return fitted === null || !targetsWithinTaxes(legal, fitted) ? null : fitted;
+}
+
+/**
+ * `chosen` with one of an opponent's Flagbearers among its targets where the
+ * offer's `mustTargetOneOf` says one must be and one fits (Standard Bearer,
+ * rule 601.2c — `withRequiredTarget`), else as it stands.
+ */
+function mustTargetFit(
+  legal: { readonly mustTargetOneOf?: readonly ObjectId[] },
+  chosen: readonly (TargetRef | null)[],
+  options: readonly (readonly TargetRef[])[],
+  specs: readonly TargetSpec[],
+): (TargetRef | null)[] {
+  if (legal.mustTargetOneOf === undefined) return [...chosen];
+  return withRequiredTarget(specs, options, chosen, legal.mustTargetOneOf) ?? [...chosen];
 }
 
 function abilityCandidates(legal: ActivateAbilityLegal, player: PlayerId): Action[] {
@@ -312,7 +328,15 @@ function abilityCandidates(legal: ActivateAbilityLegal, player: PlayerId): Actio
     // permanents that make it (Benthic Explorers, Squandered Resources).
     ...(legal.manaColors !== undefined ? { manaColors: legal.manaColors } : {}),
   };
-  const combos = targetCombos(legal.targetOptions, MAX_TARGET_COMBOS, legal.targetSpecs);
+  const seen = new Set<string>();
+  const combos = targetCombos(legal.targetOptions, MAX_TARGET_COMBOS, legal.targetSpecs)
+    .map((combo) => mustTargetFit(legal, combo, legal.targetOptions, legal.targetSpecs))
+    .filter((combo) => {
+      const key = JSON.stringify(combo);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   // A "−X" loyalty ability (rule 107.3a): X at its maximum spends every
   // counter and the planeswalker with them (704.5i), so each X from 1 up is
   // a candidate of its own — few, a planeswalker's loyalty being small — and

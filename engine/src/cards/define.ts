@@ -2959,6 +2959,20 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * (`nearestOpponentRule`; the Pramikon ruling). */
   readonly attackOnlyNearestOpponent?: boolean;
   /**
+   * "While an opponent is choosing targets as part of casting a spell they
+   * control or activating an ability they control, that player must choose
+   * at least one **Flagbearer on the battlefield** if able" (Standard Bearer,
+   * Coalition Honor Guard, Coalition Flag): the permanents matching this
+   * filter — any controller's, read from this permanent's controller's side —
+   * that each opponent of this permanent's controller must name among a
+   * cast's or an activation's targets whenever one of them is a legal target
+   * for some slot (rule 601.2c; `requiredTargetUnmet` in targeting.ts). A
+   * rule for those players, whatever `affects` says. Not a triggered
+   * ability's targets, nor a copy's new ones: those aren't chosen casting or
+   * activating. The offer names them (`LegalAction.mustTargetOneOf`).
+   */
+  readonly opponentsMustTarget?: CardFilter;
+  /**
    * The affected creatures assign combat damage equal to their **toughness**
    * rather than their power — the exception to rule 510.1a that Doran, the
    * Siege Tower prints ("each creature assigns …"), Felothar the Steadfast

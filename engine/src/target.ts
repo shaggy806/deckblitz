@@ -1828,6 +1828,64 @@ export function targetsFillable(
   );
 }
 
+/**
+ * `chosen`, a cast's or an activation's targets, with one of `required`
+ * among them — what an opponent's "must choose at least one Flagbearer on the
+ * battlefield if able" asks of them (Standard Bearer, rule 601.2c; the offer's
+ * `mustTargetOneOf`). As it stands when one already is; else the first fit, in
+ * this order: an empty optional slot filled, a member added at the end of an
+ * "any number of" group, then each chosen target in turn replaced — each
+ * place taking the first of `required` its slot's `options` list, so a driver
+ * that ranks its options keeps its order. Every other pick must still be one
+ * `slotOptions` allows after the change. `null` when nothing fits: the
+ * requirement can't be met ("if able"), and `chosen` stands.
+ */
+export function withRequiredTarget(
+  specs: readonly TargetSpec[],
+  options: readonly (readonly TargetRef[])[],
+  chosen: readonly (TargetRef | null | undefined)[],
+  required: readonly ObjectId[],
+  facts?: TargetFacts,
+): (TargetRef | null)[] | null {
+  const isRequired = (ref: TargetRef | null | undefined): boolean =>
+    ref !== null && ref !== undefined && ref.kind === "object" && required.includes(ref.object);
+  const list = chosen.map((ref) => ref ?? null);
+  if (required.length === 0 || list.some(isRequired)) return list;
+  const fits = (candidate: readonly (TargetRef | null)[]): boolean =>
+    candidate.every(
+      (ref, q) => ref === null || slotOptions(specs, options, q, candidate.slice(0, q), facts).some((o) => sameTarget(o, ref)),
+    );
+  const tryAt = (at: number, insert: boolean): (TargetRef | null)[] | null => {
+    const { slot } = nextTargetSlot(specs, list.slice(0, at));
+    for (const ref of options[slot] ?? []) {
+      if (!isRequired(ref)) continue;
+      const candidate = insert ? [...list.slice(0, at), ref, ...list.slice(at)] : list.map((r, q) => (q === at ? ref : r));
+      if (fits(candidate)) return candidate;
+    }
+    return null;
+  };
+  const spans = targetSpans(specs, list);
+  for (const [slot, spec] of specs.entries()) {
+    const at = spans[slot].start;
+    if (isGroupSpec(spec) || at >= list.length || list[at] !== null) continue;
+    const filled = tryAt(at, false);
+    if (filled !== null) return filled;
+  }
+  for (const [slot, spec] of specs.entries()) {
+    if (!isGroupSpec(spec)) continue;
+    const { start, members } = spans[slot];
+    if (start > list.length) continue;
+    const added = tryAt(Math.min(list.length, start + members), true);
+    if (added !== null) return added;
+  }
+  for (let at = 0; at < list.length; at += 1) {
+    if (list[at] === null) continue;
+    const replaced = tryAt(at, false);
+    if (replaced !== null) return replaced;
+  }
+  return null;
+}
+
 /** The first pair of slots whose "other than slot n" relation `chosen`
  * breaks — the later slot and the one it must differ from — or `null`. */
 export function otherSlotConflict(
