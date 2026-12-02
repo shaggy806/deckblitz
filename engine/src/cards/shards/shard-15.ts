@@ -91,6 +91,7 @@ import _poolBoltwave from "../pool/boltwave.js";
 import _poolBondBeetle from "../pool/bond-beetle.js";
 import _poolBondersOrnament from "../pool/bonders-ornament.js";
 import _poolBoneMiser from "../pool/bone-miser.js";
+import _poolBoneShaman from "../pool/bone-shaman.js";
 import _poolBorborygmosAndFblthp from "../pool/borborygmos-and-fblthp.js";
 import _poolBorealElemental from "../pool/boreal-elemental.js";
 import _poolBorosReckoner from "../pool/boros-reckoner.js";
@@ -374,6 +375,7 @@ import _poolGreaterHarvester from "../pool/greater-harvester.js";
 import _poolGreensideWatcher from "../pool/greenside-watcher.js";
 import _poolGrenzoDungeonWarden from "../pool/grenzo-dungeon-warden.js";
 import _poolGrimoireOfTheDead from "../pool/grimoire-of-the-dead.js";
+import _poolGrimoireThief from "../pool/grimoire-thief.js";
 import _poolGruulBeastmaster from "../pool/gruul-beastmaster.js";
 import _poolGruulGuildmage from "../pool/gruul-guildmage.js";
 import _poolGuardianScalelord from "../pool/guardian-scalelord.js";
@@ -660,6 +662,7 @@ import _poolPriestOfFellRites from "../pool/priest-of-fell-rites.js";
 import _poolPrimalAdversary from "../pool/primal-adversary.js";
 import _poolPrimalBellow from "../pool/primal-bellow.js";
 import _poolPrimalGrowth from "../pool/primal-growth.js";
+import _poolPrimitiveJustice from "../pool/primitive-justice.js";
 import _poolPrismArray from "../pool/prism-array.js";
 import _poolPrismaticWard from "../pool/prismatic-ward.js";
 import _poolPrizedAmalgam from "../pool/prized-amalgam.js";
@@ -844,6 +847,7 @@ import _poolSurgeOfBrilliance from "../pool/surge-of-brilliance.js";
 import _poolSurgicalSuite from "../pool/surgical-suite.js";
 import _poolSwabGoblin from "../pool/swab-goblin.js";
 import _poolSwamp from "../pool/swamp.js";
+import _poolSwingingShip from "../pool/swinging-ship.js";
 import _poolSymbioticElf from "../pool/symbiotic-elf.js";
 import _poolSyncopate from "../pool/syncopate.js";
 import _poolTajuruBeastmaster from "../pool/tajuru-beastmaster.js";
@@ -1113,6 +1117,7 @@ const shard: CardShard = {
     _poolBondBeetle,
     _poolBondersOrnament,
     _poolBoneMiser,
+    _poolBoneShaman,
     _poolBorborygmosAndFblthp,
     _poolBorealElemental,
     _poolBorosReckoner,
@@ -1396,6 +1401,7 @@ const shard: CardShard = {
     _poolGreensideWatcher,
     _poolGrenzoDungeonWarden,
     _poolGrimoireOfTheDead,
+    _poolGrimoireThief,
     _poolGruulBeastmaster,
     _poolGruulGuildmage,
     _poolGuardianScalelord,
@@ -1682,6 +1688,7 @@ const shard: CardShard = {
     _poolPrimalAdversary,
     _poolPrimalBellow,
     _poolPrimalGrowth,
+    _poolPrimitiveJustice,
     _poolPrismArray,
     _poolPrismaticWard,
     _poolPrizedAmalgam,
@@ -1866,6 +1873,7 @@ const shard: CardShard = {
     _poolSurgicalSuite,
     _poolSwabGoblin,
     _poolSwamp,
+    _poolSwingingShip,
     _poolSymbioticElf,
     _poolSyncopate,
     _poolTajuruBeastmaster,

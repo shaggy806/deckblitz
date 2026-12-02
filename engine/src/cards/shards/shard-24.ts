@@ -520,6 +520,7 @@ import _poolLoneWolfOfTheNatterknolls from "../pool/lone-wolf-of-the-natterknoll
 import _poolLotusPetal from "../pool/lotus-petal.js";
 import _poolLotusguardDisciple from "../pool/lotusguard-disciple.js";
 import _poolLoxodonSmiter from "../pool/loxodon-smiter.js";
+import _poolLumberingBattlement from "../pool/lumbering-battlement.js";
 import _poolLumberknot from "../pool/lumberknot.js";
 import _poolLumithreadField from "../pool/lumithread-field.js";
 import _poolMaestrosCharm from "../pool/maestros-charm.js";
@@ -993,6 +994,7 @@ import _poolVizierOfManyFaces from "../pool/vizier-of-many-faces.js";
 import _poolVizierOfTheAnointed from "../pool/vizier-of-the-anointed.js";
 import _poolVogarNecropolisTyrant from "../pool/vogar-necropolis-tyrant.js";
 import _poolVoldarenThrillseeker from "../pool/voldaren-thrillseeker.js";
+import _poolVortexElemental from "../pool/vortex-elemental.js";
 import _poolVraskasFall from "../pool/vraskas-fall.js";
 import _poolWakandanShieldGuard from "../pool/wakandan-shield-guard.js";
 import _poolWakeningSunsAvatar from "../pool/wakening-suns-avatar.js";
@@ -1593,6 +1595,7 @@ const shard: CardShard = {
     _poolLotusPetal,
     _poolLotusguardDisciple,
     _poolLoxodonSmiter,
+    _poolLumberingBattlement,
     _poolLumberknot,
     _poolLumithreadField,
     _poolMaestrosCharm,
@@ -2066,6 +2069,7 @@ const shard: CardShard = {
     _poolVizierOfTheAnointed,
     _poolVogarNecropolisTyrant,
     _poolVoldarenThrillseeker,
+    _poolVortexElemental,
     _poolVraskasFall,
     _poolWakandanShieldGuard,
     _poolWakeningSunsAvatar,

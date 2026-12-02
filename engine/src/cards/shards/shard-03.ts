@@ -762,6 +762,7 @@ import _poolSparkmageApprentice from "../pool/sparkmage-apprentice.js";
 import _poolSpecterOfMortality from "../pool/specter-of-mortality.js";
 import _poolSpectralDeluge from "../pool/spectral-deluge.js";
 import _poolSpectralSailor from "../pool/spectral-sailor.js";
+import _poolSpeedballNewWarrior from "../pool/speedball-new-warrior.js";
 import _poolSpeedwayFanatic from "../pool/speedway-fanatic.js";
 import _poolSpellSnip from "../pool/spell-snip.js";
 import _poolSpellshift from "../pool/spellshift.js";
@@ -1769,6 +1770,7 @@ const shard: CardShard = {
     _poolSpecterOfMortality,
     _poolSpectralDeluge,
     _poolSpectralSailor,
+    _poolSpeedballNewWarrior,
     _poolSpeedwayFanatic,
     _poolSpellSnip,
     _poolSpellshift,

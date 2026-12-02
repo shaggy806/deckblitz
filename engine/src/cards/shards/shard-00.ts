@@ -523,6 +523,7 @@ import _poolLongRiverLurker from "../pool/long-river-lurker.js";
 import _poolLoseFocus from "../pool/lose-focus.js";
 import _poolLostInSpace from "../pool/lost-in-space.js";
 import _poolLostInTheMaze from "../pool/lost-in-the-maze.js";
+import _poolLymphSliver from "../pool/lymph-sliver.js";
 import _poolLysAlanaBowmaster from "../pool/lys-alana-bowmaster.js";
 import _poolMaelstromDjinn from "../pool/maelstrom-djinn.js";
 import _poolMagmaticChasm from "../pool/magmatic-chasm.js";
@@ -1598,6 +1599,7 @@ const shard: CardShard = {
     _poolLoseFocus,
     _poolLostInSpace,
     _poolLostInTheMaze,
+    _poolLymphSliver,
     _poolLysAlanaBowmaster,
     _poolMaelstromDjinn,
     _poolMagmaticChasm,

@@ -839,6 +839,7 @@ import _poolSpatialBinding from "../pool/spatial-binding.js";
 import _poolSpawningPool from "../pool/spawning-pool.js";
 import _poolSpellSyphon from "../pool/spell-syphon.js";
 import _poolSpellboundDragon from "../pool/spellbound-dragon.js";
+import _poolSpelljack from "../pool/spelljack.js";
 import _poolSphinxOfTheSteelWind from "../pool/sphinx-of-the-steel-wind.js";
 import _poolSpiderIslanders from "../pool/spider-islanders.js";
 import _poolSpiderManWebSlinger from "../pool/spider-man-web-slinger.js";
@@ -1914,6 +1915,7 @@ const shard: CardShard = {
     _poolSpawningPool,
     _poolSpellSyphon,
     _poolSpellboundDragon,
+    _poolSpelljack,
     _poolSphinxOfTheSteelWind,
     _poolSpiderIslanders,
     _poolSpiderManWebSlinger,

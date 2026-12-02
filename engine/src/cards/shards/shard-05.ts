@@ -707,6 +707,7 @@ import _poolPutridPals from "../pool/putrid-pals.js";
 import _poolPyknite from "../pool/pyknite.js";
 import _poolPyrrhicRevival from "../pool/pyrrhic-revival.js";
 import _poolQuarumTrenchGnomes from "../pool/quarum-trench-gnomes.js";
+import _poolQuenchableFire from "../pool/quenchable-fire.js";
 import _poolQuicksilverAmulet from "../pool/quicksilver-amulet.js";
 import _poolQuicksilverPietroMaximoff from "../pool/quicksilver-pietro-maximoff.js";
 import _poolRaccoonRallier from "../pool/raccoon-rallier.js";
@@ -1770,6 +1771,7 @@ const shard: CardShard = {
     _poolPyknite,
     _poolPyrrhicRevival,
     _poolQuarumTrenchGnomes,
+    _poolQuenchableFire,
     _poolQuicksilverAmulet,
     _poolQuicksilverPietroMaximoff,
     _poolRaccoonRallier,

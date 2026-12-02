@@ -3240,6 +3240,7 @@ import _poolBonePicker from "./pool/bone-picker.js";
 import _poolBonePitBrute from "./pool/bone-pit-brute.js";
 import _poolBoneSabres from "./pool/bone-sabres.js";
 import _poolBoneSaw from "./pool/bone-saw.js";
+import _poolBoneShaman from "./pool/bone-shaman.js";
 import _poolBoneShards from "./pool/bone-shards.js";
 import _poolBoneShredder from "./pool/bone-shredder.js";
 import _poolBoneSplinters from "./pool/bone-splinters.js";
@@ -12379,6 +12380,7 @@ import _poolGrimdancer from "./pool/grimdancer.js";
 import _poolGrimeGorger from "./pool/grime-gorger.js";
 import _poolGrimgrinCorpseBorn from "./pool/grimgrin-corpse-born.js";
 import _poolGrimoireOfTheDead from "./pool/grimoire-of-the-dead.js";
+import _poolGrimoireThief from "./pool/grimoire-thief.js";
 import _poolGrindDust from "./pool/grind-dust.js";
 import _poolGrind from "./pool/grind.js";
 import _poolGrindclock from "./pool/grindclock.js";
@@ -16990,6 +16992,7 @@ import _poolLullmagesFamiliar from "./pool/lullmages-familiar.js";
 import _poolLuluLoyalHollyphant from "./pool/lulu-loyal-hollyphant.js";
 import _poolLuluSternGuardian from "./pool/lulu-stern-guardian.js";
 import _poolLumaretsFavor from "./pool/lumarets-favor.js";
+import _poolLumberingBattlement from "./pool/lumbering-battlement.js";
 import _poolLumberingFalls from "./pool/lumbering-falls.js";
 import _poolLumberingLaundry from "./pool/lumbering-laundry.js";
 import _poolLumberingMegasloth from "./pool/lumbering-megasloth.js";
@@ -17074,6 +17077,7 @@ import _poolLydiaFrye from "./pool/lydia-frye.js";
 import _poolLyevDecree from "./pool/lyev-decree.js";
 import _poolLyevSkyknight from "./pool/lyev-skyknight.js";
 import _poolLylaHolographicAssistant from "./pool/lyla-holographic-assistant.js";
+import _poolLymphSliver from "./pool/lymph-sliver.js";
 import _poolLynaVeilOfVengeance from "./pool/lyna-veil-of-vengeance.js";
 import _poolLyndeCheerfulTormentor from "./pool/lynde-cheerful-tormentor.js";
 import _poolLynx from "./pool/lynx.js";
@@ -20161,6 +20165,7 @@ import _poolOptimizationAnnex from "./pool/optimization-annex.js";
 import _poolOptimusPrimeAutobotLeader from "./pool/optimus-prime-autobot-leader.js";
 import _poolOptimusPrimeHero from "./pool/optimus-prime-hero.js";
 import _poolOpulentPalace from "./pool/opulent-palace.js";
+import _poolOracleEnVec from "./pool/oracle-en-vec.js";
 import _poolOracleOfBones from "./pool/oracle-of-bones.js";
 import _poolOracleOfDust from "./pool/oracle-of-dust.js";
 import _poolOracleOfMulDaya from "./pool/oracle-of-mul-daya.js";
@@ -21585,6 +21590,7 @@ import _poolPrimevalSpawn from "./pool/primeval-spawn.js";
 import _poolPrimevalTitan from "./pool/primeval-titan.js";
 import _poolPrimevalsGloriousRebirth from "./pool/primevals-glorious-rebirth.js";
 import _poolPrimitiveEtchings from "./pool/primitive-etchings.js";
+import _poolPrimitiveJustice from "./pool/primitive-justice.js";
 import _poolPrimoTheUnbounded from "./pool/primo-the-unbounded.js";
 import _poolPrimocEscapee from "./pool/primoc-escapee.js";
 import _poolPrimordialGnawer from "./pool/primordial-gnawer.js";
@@ -22043,6 +22049,7 @@ import _poolQueensBaySoldier from "./pool/queens-bay-soldier.js";
 import _poolQueensCommission from "./pool/queens-commission.js";
 import _poolQueensDiamond from "./pool/queens-diamond.js";
 import _poolQuench from "./pool/quench.js";
+import _poolQuenchableFire from "./pool/quenchable-fire.js";
 import _poolQuestForAncientSecrets from "./pool/quest-for-ancient-secrets.js";
 import _poolQuestForPureFlame from "./pool/quest-for-pure-flame.js";
 import _poolQuestForRenewal from "./pool/quest-for-renewal.js";
@@ -25362,6 +25369,7 @@ import _poolShelteringAncient from "./pool/sheltering-ancient.js";
 import _poolShelteringBoughs from "./pool/sheltering-boughs.js";
 import _poolShelteringLandscape from "./pool/sheltering-landscape.js";
 import _poolShelteringLight from "./pool/sheltering-light.js";
+import _poolShelteringPrayers from "./pool/sheltering-prayers.js";
 import _poolShelteringWord from "./pool/sheltering-word.js";
 import _poolShenanigans from "./pool/shenanigans.js";
 import _poolSheoldredTheApocalypse from "./pool/sheoldred-the-apocalypse.js";
@@ -26814,6 +26822,7 @@ import _poolSpectralSnatcher from "./pool/spectral-snatcher.js";
 import _poolSpectralSteel from "./pool/spectral-steel.js";
 import _poolSpectrumSentinel from "./pool/spectrum-sentinel.js";
 import _poolSpeedYoungAvenger from "./pool/speed-young-avenger.js";
+import _poolSpeedballNewWarrior from "./pool/speedball-new-warrior.js";
 import _poolSpeedwayFanatic from "./pool/speedway-fanatic.js";
 import _poolSpellBlast from "./pool/spell-blast.js";
 import _poolSpellBurst from "./pool/spell-burst.js";
@@ -26843,6 +26852,7 @@ import _poolSpellgorgerBarbarian from "./pool/spellgorger-barbarian.js";
 import _poolSpellgorgerWeird from "./pool/spellgorger-weird.js";
 import _poolSpellgyre from "./pool/spellgyre.js";
 import _poolSpellheartChimera from "./pool/spellheart-chimera.js";
+import _poolSpelljack from "./pool/spelljack.js";
 import _poolSpellkeeperWeird from "./pool/spellkeeper-weird.js";
 import _poolSpellpyrePhoenix from "./pool/spellpyre-phoenix.js";
 import _poolSpellruneHowler from "./pool/spellrune-howler.js";
@@ -28290,6 +28300,7 @@ import _poolSwiftgearDrake from "./pool/swiftgear-drake.js";
 import _poolSwiftwaterCliffs from "./pool/swiftwater-cliffs.js";
 import _poolSwiftwingAssailant from "./pool/swiftwing-assailant.js";
 import _poolSwimmerInNightmares from "./pool/swimmer-in-nightmares.js";
+import _poolSwingingShip from "./pool/swinging-ship.js";
 import _poolSwirlingSandstorm from "./pool/swirling-sandstorm.js";
 import _poolSwirlingSpriggan from "./pool/swirling-spriggan.js";
 import _poolSwirlingTorrent from "./pool/swirling-torrent.js";
@@ -30201,6 +30212,7 @@ import _poolTouchOfBrilliance from "./pool/touch-of-brilliance.js";
 import _poolTouchOfDarkness from "./pool/touch-of-darkness.js";
 import _poolTouchOfDeath from "./pool/touch-of-death.js";
 import _poolTouchOfInvisibility from "./pool/touch-of-invisibility.js";
+import _poolTouchOfMoonglove from "./pool/touch-of-moonglove.js";
 import _poolTouchOfTheEternal from "./pool/touch-of-the-eternal.js";
 import _poolTouchOfTheVoid from "./pool/touch-of-the-void.js";
 import _poolTouchOfVitae from "./pool/touch-of-vitae.js";
@@ -32087,6 +32099,7 @@ import _poolVoroshTheHunter from "./pool/vorosh-the-hunter.js";
 import _poolVorpalSword from "./pool/vorpal-sword.js";
 import _poolVorracBattlehorns from "./pool/vorrac-battlehorns.js";
 import _poolVorstclaw from "./pool/vorstclaw.js";
+import _poolVortexElemental from "./pool/vortex-elemental.js";
 import _poolVortexRunner from "./pool/vortex-runner.js";
 import _poolVotaryOfTheConclave from "./pool/votary-of-the-conclave.js";
 import _poolVoteOut from "./pool/vote-out.js";
@@ -32791,6 +32804,7 @@ import _poolWickerfolkThresher from "./pool/wickerfolk-thresher.js";
 import _poolWickersmithsTools from "./pool/wickersmiths-tools.js";
 import _poolWicksPatrol from "./pool/wicks-patrol.js";
 import _poolWidespreadBrutality from "./pool/widespread-brutality.js";
+import _poolWidespreadPanic from "./pool/widespread-panic.js";
 import _poolWidespreadThieving from "./pool/widespread-thieving.js";
 import _poolWidowsBite from "./pool/widows-bite.js";
 import _poolWidowsWalk from "./pool/widows-walk.js";
@@ -37766,6 +37780,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolBonePitBrute,
   _poolBoneSabres,
   _poolBoneSaw,
+  _poolBoneShaman,
   _poolBoneShards,
   _poolBoneShredder,
   _poolBoneSplinters,
@@ -46905,6 +46920,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGrimeGorger,
   _poolGrimgrinCorpseBorn,
   _poolGrimoireOfTheDead,
+  _poolGrimoireThief,
   _poolGrindDust,
   _poolGrind,
   _poolGrindclock,
@@ -51516,6 +51532,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolLuluLoyalHollyphant,
   _poolLuluSternGuardian,
   _poolLumaretsFavor,
+  _poolLumberingBattlement,
   _poolLumberingFalls,
   _poolLumberingLaundry,
   _poolLumberingMegasloth,
@@ -51600,6 +51617,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolLyevDecree,
   _poolLyevSkyknight,
   _poolLylaHolographicAssistant,
+  _poolLymphSliver,
   _poolLynaVeilOfVengeance,
   _poolLyndeCheerfulTormentor,
   _poolLynx,
@@ -54687,6 +54705,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolOptimusPrimeAutobotLeader,
   _poolOptimusPrimeHero,
   _poolOpulentPalace,
+  _poolOracleEnVec,
   _poolOracleOfBones,
   _poolOracleOfDust,
   _poolOracleOfMulDaya,
@@ -56111,6 +56130,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolPrimevalTitan,
   _poolPrimevalsGloriousRebirth,
   _poolPrimitiveEtchings,
+  _poolPrimitiveJustice,
   _poolPrimoTheUnbounded,
   _poolPrimocEscapee,
   _poolPrimordialGnawer,
@@ -56569,6 +56589,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolQueensCommission,
   _poolQueensDiamond,
   _poolQuench,
+  _poolQuenchableFire,
   _poolQuestForAncientSecrets,
   _poolQuestForPureFlame,
   _poolQuestForRenewal,
@@ -59888,6 +59909,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolShelteringBoughs,
   _poolShelteringLandscape,
   _poolShelteringLight,
+  _poolShelteringPrayers,
   _poolShelteringWord,
   _poolShenanigans,
   _poolSheoldredTheApocalypse,
@@ -61340,6 +61362,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSpectralSteel,
   _poolSpectrumSentinel,
   _poolSpeedYoungAvenger,
+  _poolSpeedballNewWarrior,
   _poolSpeedwayFanatic,
   _poolSpellBlast,
   _poolSpellBurst,
@@ -61369,6 +61392,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSpellgorgerWeird,
   _poolSpellgyre,
   _poolSpellheartChimera,
+  _poolSpelljack,
   _poolSpellkeeperWeird,
   _poolSpellpyrePhoenix,
   _poolSpellruneHowler,
@@ -62816,6 +62840,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSwiftwaterCliffs,
   _poolSwiftwingAssailant,
   _poolSwimmerInNightmares,
+  _poolSwingingShip,
   _poolSwirlingSandstorm,
   _poolSwirlingSpriggan,
   _poolSwirlingTorrent,
@@ -64727,6 +64752,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolTouchOfDarkness,
   _poolTouchOfDeath,
   _poolTouchOfInvisibility,
+  _poolTouchOfMoonglove,
   _poolTouchOfTheEternal,
   _poolTouchOfTheVoid,
   _poolTouchOfVitae,
@@ -66613,6 +66639,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolVorpalSword,
   _poolVorracBattlehorns,
   _poolVorstclaw,
+  _poolVortexElemental,
   _poolVortexRunner,
   _poolVotaryOfTheConclave,
   _poolVoteOut,
@@ -67317,6 +67344,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolWickersmithsTools,
   _poolWicksPatrol,
   _poolWidespreadBrutality,
+  _poolWidespreadPanic,
   _poolWidespreadThieving,
   _poolWidowsBite,
   _poolWidowsWalk,
@@ -72305,6 +72333,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/bone-pit-brute": _poolBonePitBrute,
   "pool/bone-sabres": _poolBoneSabres,
   "pool/bone-saw": _poolBoneSaw,
+  "pool/bone-shaman": _poolBoneShaman,
   "pool/bone-shards": _poolBoneShards,
   "pool/bone-shredder": _poolBoneShredder,
   "pool/bone-splinters": _poolBoneSplinters,
@@ -81444,6 +81473,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/grime-gorger": _poolGrimeGorger,
   "pool/grimgrin-corpse-born": _poolGrimgrinCorpseBorn,
   "pool/grimoire-of-the-dead": _poolGrimoireOfTheDead,
+  "pool/grimoire-thief": _poolGrimoireThief,
   "pool/grind-dust": _poolGrindDust,
   "pool/grind": _poolGrind,
   "pool/grindclock": _poolGrindclock,
@@ -86055,6 +86085,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/lulu-loyal-hollyphant": _poolLuluLoyalHollyphant,
   "pool/lulu-stern-guardian": _poolLuluSternGuardian,
   "pool/lumarets-favor": _poolLumaretsFavor,
+  "pool/lumbering-battlement": _poolLumberingBattlement,
   "pool/lumbering-falls": _poolLumberingFalls,
   "pool/lumbering-laundry": _poolLumberingLaundry,
   "pool/lumbering-megasloth": _poolLumberingMegasloth,
@@ -86139,6 +86170,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/lyev-decree": _poolLyevDecree,
   "pool/lyev-skyknight": _poolLyevSkyknight,
   "pool/lyla-holographic-assistant": _poolLylaHolographicAssistant,
+  "pool/lymph-sliver": _poolLymphSliver,
   "pool/lyna-veil-of-vengeance": _poolLynaVeilOfVengeance,
   "pool/lynde-cheerful-tormentor": _poolLyndeCheerfulTormentor,
   "pool/lynx": _poolLynx,
@@ -89226,6 +89258,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/optimus-prime-autobot-leader": _poolOptimusPrimeAutobotLeader,
   "pool/optimus-prime-hero": _poolOptimusPrimeHero,
   "pool/opulent-palace": _poolOpulentPalace,
+  "pool/oracle-en-vec": _poolOracleEnVec,
   "pool/oracle-of-bones": _poolOracleOfBones,
   "pool/oracle-of-dust": _poolOracleOfDust,
   "pool/oracle-of-mul-daya": _poolOracleOfMulDaya,
@@ -90650,6 +90683,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/primeval-titan": _poolPrimevalTitan,
   "pool/primevals-glorious-rebirth": _poolPrimevalsGloriousRebirth,
   "pool/primitive-etchings": _poolPrimitiveEtchings,
+  "pool/primitive-justice": _poolPrimitiveJustice,
   "pool/primo-the-unbounded": _poolPrimoTheUnbounded,
   "pool/primoc-escapee": _poolPrimocEscapee,
   "pool/primordial-gnawer": _poolPrimordialGnawer,
@@ -91108,6 +91142,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/queens-commission": _poolQueensCommission,
   "pool/queens-diamond": _poolQueensDiamond,
   "pool/quench": _poolQuench,
+  "pool/quenchable-fire": _poolQuenchableFire,
   "pool/quest-for-ancient-secrets": _poolQuestForAncientSecrets,
   "pool/quest-for-pure-flame": _poolQuestForPureFlame,
   "pool/quest-for-renewal": _poolQuestForRenewal,
@@ -94427,6 +94462,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/sheltering-boughs": _poolShelteringBoughs,
   "pool/sheltering-landscape": _poolShelteringLandscape,
   "pool/sheltering-light": _poolShelteringLight,
+  "pool/sheltering-prayers": _poolShelteringPrayers,
   "pool/sheltering-word": _poolShelteringWord,
   "pool/shenanigans": _poolShenanigans,
   "pool/sheoldred-the-apocalypse": _poolSheoldredTheApocalypse,
@@ -95879,6 +95915,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/spectral-steel": _poolSpectralSteel,
   "pool/spectrum-sentinel": _poolSpectrumSentinel,
   "pool/speed-young-avenger": _poolSpeedYoungAvenger,
+  "pool/speedball-new-warrior": _poolSpeedballNewWarrior,
   "pool/speedway-fanatic": _poolSpeedwayFanatic,
   "pool/spell-blast": _poolSpellBlast,
   "pool/spell-burst": _poolSpellBurst,
@@ -95908,6 +95945,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/spellgorger-weird": _poolSpellgorgerWeird,
   "pool/spellgyre": _poolSpellgyre,
   "pool/spellheart-chimera": _poolSpellheartChimera,
+  "pool/spelljack": _poolSpelljack,
   "pool/spellkeeper-weird": _poolSpellkeeperWeird,
   "pool/spellpyre-phoenix": _poolSpellpyrePhoenix,
   "pool/spellrune-howler": _poolSpellruneHowler,
@@ -97355,6 +97393,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/swiftwater-cliffs": _poolSwiftwaterCliffs,
   "pool/swiftwing-assailant": _poolSwiftwingAssailant,
   "pool/swimmer-in-nightmares": _poolSwimmerInNightmares,
+  "pool/swinging-ship": _poolSwingingShip,
   "pool/swirling-sandstorm": _poolSwirlingSandstorm,
   "pool/swirling-spriggan": _poolSwirlingSpriggan,
   "pool/swirling-torrent": _poolSwirlingTorrent,
@@ -99266,6 +99305,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/touch-of-darkness": _poolTouchOfDarkness,
   "pool/touch-of-death": _poolTouchOfDeath,
   "pool/touch-of-invisibility": _poolTouchOfInvisibility,
+  "pool/touch-of-moonglove": _poolTouchOfMoonglove,
   "pool/touch-of-the-eternal": _poolTouchOfTheEternal,
   "pool/touch-of-the-void": _poolTouchOfTheVoid,
   "pool/touch-of-vitae": _poolTouchOfVitae,
@@ -101152,6 +101192,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/vorpal-sword": _poolVorpalSword,
   "pool/vorrac-battlehorns": _poolVorracBattlehorns,
   "pool/vorstclaw": _poolVorstclaw,
+  "pool/vortex-elemental": _poolVortexElemental,
   "pool/vortex-runner": _poolVortexRunner,
   "pool/votary-of-the-conclave": _poolVotaryOfTheConclave,
   "pool/vote-out": _poolVoteOut,
@@ -101856,6 +101897,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/wickersmiths-tools": _poolWickersmithsTools,
   "pool/wicks-patrol": _poolWicksPatrol,
   "pool/widespread-brutality": _poolWidespreadBrutality,
+  "pool/widespread-panic": _poolWidespreadPanic,
   "pool/widespread-thieving": _poolWidespreadThieving,
   "pool/widows-bite": _poolWidowsBite,
   "pool/widows-walk": _poolWidowsWalk,

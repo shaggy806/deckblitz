@@ -907,6 +907,7 @@ import _poolTopiaryPanther from "../pool/topiary-panther.js";
 import _poolTornadoElemental from "../pool/tornado-elemental.js";
 import _poolTorpidMoloch from "../pool/torpid-moloch.js";
 import _poolTotemSpeaker from "../pool/totem-speaker.js";
+import _poolTouchOfMoonglove from "../pool/touch-of-moonglove.js";
 import _poolToweringViewpoint from "../pool/towering-viewpoint.js";
 import _poolTragicSlip from "../pool/tragic-slip.js";
 import _poolTranscendentDragon from "../pool/transcendent-dragon.js";
@@ -1961,6 +1962,7 @@ const shard: CardShard = {
     _poolTornadoElemental,
     _poolTorpidMoloch,
     _poolTotemSpeaker,
+    _poolTouchOfMoonglove,
     _poolToweringViewpoint,
     _poolTragicSlip,
     _poolTranscendentDragon,

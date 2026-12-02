@@ -763,6 +763,7 @@ import _poolShatterAssumptions from "../pool/shatter-assumptions.js";
 import _poolShatteredAngel from "../pool/shattered-angel.js";
 import _poolShellSkulkin from "../pool/shell-skulkin.js";
 import _poolShelter from "../pool/shelter.js";
+import _poolShelteringPrayers from "../pool/sheltering-prayers.js";
 import _poolShiftingBorders from "../pool/shifting-borders.js";
 import _poolShimmerOfPossibility from "../pool/shimmer-of-possibility.js";
 import _poolShrapnelBlast from "../pool/shrapnel-blast.js";
@@ -1827,6 +1828,7 @@ const shard: CardShard = {
     _poolShatteredAngel,
     _poolShellSkulkin,
     _poolShelter,
+    _poolShelteringPrayers,
     _poolShiftingBorders,
     _poolShimmerOfPossibility,
     _poolShrapnelBlast,

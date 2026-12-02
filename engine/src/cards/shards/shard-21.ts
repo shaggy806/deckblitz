@@ -607,6 +607,7 @@ import _poolOldHobAlleycatBlues from "../pool/old-hob-alleycat-blues.js";
 import _poolOmenOfFire from "../pool/omen-of-fire.js";
 import _poolOnakkeJavelineer from "../pool/onakke-javelineer.js";
 import _poolOpposition from "../pool/opposition.js";
+import _poolOracleEnVec from "../pool/oracle-en-vec.js";
 import _poolOrazcaRaptor from "../pool/orazca-raptor.js";
 import _poolOrcGeneral from "../pool/orc-general.js";
 import _poolOrcishSquatters from "../pool/orcish-squatters.js";
@@ -1648,6 +1649,7 @@ const shard: CardShard = {
     _poolOmenOfFire,
     _poolOnakkeJavelineer,
     _poolOpposition,
+    _poolOracleEnVec,
     _poolOrazcaRaptor,
     _poolOrcGeneral,
     _poolOrcishSquatters,

@@ -1041,6 +1041,7 @@ import _poolWhisperingShade from "../pool/whispering-shade.js";
 import _poolWhoosh from "../pool/whoosh.js";
 import _poolWhtzTheBibliophile from "../pool/whtz-the-bibliophile.js";
 import _poolWickerWarcrawler from "../pool/wicker-warcrawler.js";
+import _poolWidespreadPanic from "../pool/widespread-panic.js";
 import _poolWildGriffin from "../pool/wild-griffin.js";
 import _poolWildslayerElves from "../pool/wildslayer-elves.js";
 import _poolWillOfTheNaga from "../pool/will-of-the-naga.js";
@@ -2143,6 +2144,7 @@ const shard: CardShard = {
     _poolWhoosh,
     _poolWhtzTheBibliophile,
     _poolWickerWarcrawler,
+    _poolWidespreadPanic,
     _poolWildGriffin,
     _poolWildslayerElves,
     _poolWillOfTheNaga,
