@@ -11,7 +11,8 @@ import { describe, expect, it } from "vitest";
 import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, activate, cast, hand, nextTurn, spawn, table, toHand } from "./harness.js";
+import { changeDefinitionText } from "../text-change.js";
+import { A, B, activate, cast, hand, nextTurn, registryOf, spawn, table, toHand } from "./harness.js";
 
 const pool = (game: Game, player: PlayerId = A): string =>
   game.state.players[player].manaPool
@@ -103,6 +104,13 @@ describe("Quarum Trench Gnomes", () => {
     expect(() => cast(game, swords, { targets: [{ kind: "object", object: bear }] })).toThrow();
     cast(game, opt);
     expect(hand(game)).not.toContain(opt);
+  });
+
+  it("'white' is a colour word a text change reaches (rule 612.2)", () => {
+    const def = registryOf(table().game).get("Quarum Trench Gnomes");
+    const changed = changeDefinitionText(def, [{ from: "white", to: "blue" }]);
+    const effect = changed.activated[0].effect;
+    expect(effect?.kind === "player-effect" ? effect.manaProduction?.insteadOf : undefined).toEqual(["U"]);
   });
 
   it("a Plains that left and came back is a new object, and taps for {W} (rule 400.7)", () => {

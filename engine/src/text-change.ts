@@ -395,6 +395,8 @@ export const COLOR_WORD_KEYS: ReadonlySet<string> = new Set([
   "unspentManaBecomes",
   // "A creature with protection from red" (`CardFilter.protectionFromColor`).
   "protectionFromColor",
+  // Quarum Trench Gnomes's "instead of white mana" (`ManaProductionRule.insteadOf`).
+  "insteadOf",
 ]);
 
 /** Fields holding a name or a choice's options, never changed (612.2). */
