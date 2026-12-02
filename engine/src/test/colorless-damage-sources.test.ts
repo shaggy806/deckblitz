@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, cast, lands, life, ref, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, cast, lands, life, pickPermanents, ref, spawn, table, toHand, zone } from "./harness.js";
 
 const damage = (game: Game, id: ObjectId): number => game.state.objects[id].damageMarked;
 
@@ -34,6 +34,19 @@ describe("Ghostly Flame", () => {
     const walker = spawn(game, "Kor Firewalker", B);
     lands(game, "Mountain", 1);
     expect(() => cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(walker)] })).toThrow(/target/i);
+  });
+
+  it("is no red source to a shield's follow-up: Honorable Passage prevents but deals nothing back", () => {
+    const { game, a } = table();
+    spawn(game, "Ghostly Flame", B);
+    lands(game, "Plains", 2);
+    const bears = spawn(game, "Grizzly Bears", A);
+    const goblin = spawn(game, "Raging Goblin", B);
+    pickPermanents(a, goblin);
+    cast(game, toHand(game, "Honorable Passage"), { targets: [ref(bears)] });
+    game.debugApplyEffect(B, { kind: "damage", amount: 3, target: 0 }, [ref(bears)], { source: goblin });
+    expect(damage(game, bears)).toBe(0);
+    expect(life(game, B)).toBe(20);
   });
 
   it("keeps a red source's damage out of a red-source replacement", () => {

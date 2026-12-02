@@ -3076,7 +3076,10 @@ export class Game {
     /** "If damage is prevented this way, …" owed for this event, per shield:
      * once, for all it prevented (rule 615.5) — or once per source, for a
      * follow-up about that source or a triggered one (`thenPerSource`). */
-    readonly shieldThens: Map<NonNullable<ActiveReplacement["then"]>, { prevented: number; readonly source: ObjectId }[]>;
+    readonly shieldThens: Map<
+      NonNullable<ActiveReplacement["then"]>,
+      { prevented: number; readonly source: ObjectId; readonly colorless: boolean }[]
+    >;
     /** Whether damage to a player is dealt as though its source had a
      * keyword (`allDamageAsThough`), as it stood before any of this event's
      * damage was dealt, by `keyword:player`. */
@@ -45309,6 +45312,9 @@ export class Game {
         source,
         x,
         ...(snapshot !== undefined ? { snapshot } : {}),
+        // A shield's follow-up reading a colorless source of damage
+        // (Ghostly Flame beside Honorable Passage).
+        ...(refs.triggerObjectColorless === true && id === triggerObject ? { colorless: true as const } : {}),
       });
     };
     // What this resolution has done so far — see the `thisWay` amount.
@@ -73447,9 +73453,23 @@ controlledBy,
     targets: readonly (TargetRef | null)[],
     prevented: number,
     damageSource: ObjectId,
+    /** The damage's source was a colorless source of damage as it was
+     * prevented (Ghostly Flame): its `"trigger-object"` reads no colour. */
+    colorless = false,
   ): void {
     const resolved = targets.map((t) => t ?? undefined) as ResolvedTargets;
-    const ctx = this.makeResolutionContext(by, controller, resolved, prevented, 0, damageSource);
+    const ctx = this.makeResolutionContext(
+      by,
+      controller,
+      resolved,
+      prevented,
+      0,
+      damageSource,
+      1,
+      0,
+      [],
+      colorless ? { triggerObjectColorless: true } : {},
+    );
     // A "you may" in it (Channel Harm) is asked here; one already asking —
     // an earlier follow-up of the same simultaneous event — goes first.
     if (this.decisionOutstanding()) ctx.resumeAfterDecisions(spec);
@@ -73594,13 +73614,16 @@ controlledBy,
           // Part of a simultaneous event: once for all of it, after it.
           const owed = this.damageBatch?.shieldThens;
           const thatMany = thenAmount ?? prevented;
+          // Read as the damage was prevented: a colorless source of damage
+          // (Ghostly Flame) is no red source to Honorable Passage.
+          const colorless = isColorlessDamageSource(this.state, this.registry, source, sourceLastKnown);
           if (owed === undefined) {
-            this.applyPreventionFollowUp(t.spec, t.by, t.controller, t.targets, thatMany, source);
+            this.applyPreventionFollowUp(t.spec, t.by, t.controller, t.targets, thatMany, source, colorless);
           } else {
             const entries = owed.get(t) ?? [];
             if (entries.length === 0) owed.set(t, entries);
             const same = thenPerSource(t.spec) ? entries.find((e) => e.source === source) : entries[0];
-            if (same === undefined) entries.push({ prevented: thatMany, source });
+            if (same === undefined) entries.push({ prevented: thatMany, source, colorless });
             else same.prevented += thatMany;
           }
         }
@@ -74101,7 +74124,10 @@ controlledBy,
       id: this.state.eventSeq,
       lifelink: new Map<ObjectId, { controller: PlayerId; amount: number }>(),
       nextTimeSpent: [] as ActiveReplacement[],
-      shieldThens: new Map<NonNullable<ActiveReplacement["then"]>, { prevented: number; readonly source: ObjectId }[]>(),
+      shieldThens: new Map<
+        NonNullable<ActiveReplacement["then"]>,
+        { prevented: number; readonly source: ObjectId; readonly colorless: boolean }[]
+      >(),
       asThoughTo: new Map<string, boolean>(),
       dealtDamage: new Map<
         string,
@@ -74136,7 +74162,9 @@ controlledBy,
       this.state.delayedTriggers = this.state.delayedTriggers.filter((t) => !batch.onceUsed.includes(t));
     }
     for (const [t, owed] of batch.shieldThens) {
-      for (const { prevented, source } of owed) this.applyPreventionFollowUp(t.spec, t.by, t.controller, t.targets, prevented, source);
+      for (const { prevented, source, colorless } of owed) {
+        this.applyPreventionFollowUp(t.spec, t.by, t.controller, t.targets, prevented, source, colorless);
+      }
     }
     if (batch.nextTimeSpent.length > 0) {
       this.state.activeReplacements = this.state.activeReplacements.filter((s) => !batch.nextTimeSpent.includes(s));

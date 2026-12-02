@@ -2788,6 +2788,11 @@ export interface ChoosePermanentsResolution {
  * permanents.
  */
 export interface LastKnownRefs {
+  /** For a prevention shield's additional effect (615.5): the damage's
+   * source, its `"trigger-object"`, was a colorless source of damage as the
+   * damage was prevented (Ghostly Flame), so a filter on it reads no colour —
+   * Honorable Passage's "if damage from a red source is prevented this way". */
+  readonly triggerObjectColorless?: true;
   /** For an activated ability: the mana spent to activate it (rule 602.2b),
    * "if mana from a Treasure was spent to activate this ability". It goes
    * with the refs so a resolution parked on a decision still has it. For a
