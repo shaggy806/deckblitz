@@ -63,7 +63,11 @@ describe("Planechase", () => {
       expect(printed, `${def.name} is in planes.json`).toBeDefined();
       expect(def.text).toBe(printed!.oracle_text);
       const typeLine = def.types.includes("phenomenon") ? "Phenomenon" : `Plane — ${def.subtypes.join(" ")}`;
-      expect(typeLine).toBe(printed!.type_line);
+      expect(typeLine, def.name).toBe(printed!.type_line);
+      // No mana cost, so colorless (202.2); no supertype; a plane or a
+      // phenomenon and nothing else (311.1, 312.1).
+      expect([def.manaCost ?? null, def.colors, def.supertypes ?? []], def.name).toEqual([null, [], []]);
+      expect(def.types.length, def.name).toBe(1);
     }
   });
 

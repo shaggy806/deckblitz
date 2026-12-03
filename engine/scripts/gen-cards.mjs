@@ -321,9 +321,35 @@ for (const sub of SUBDIRS) {
   for (const entry of collected.get(sub)) shards[shardOf(entry.name)].push(entry);
 }
 
+/**
+ * Planechase's planes and phenomena (`src/cards/planes/`, one file each, the
+ * pool's shape): their own barrel, `generated-planes.ts`, read by
+ * `cards/planes.ts`. Not in the pool, the shards or the index: no deck holds
+ * one and no page looks one up by name (`docs/plans/planechase.md`).
+ */
+async function renderPlanes() {
+  const dir = path.join(CARDS_DIR, "planes");
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    .sort();
+  const texts = await readAll(files.map((file) => path.join(dir, file)));
+  const entries = files.map((file, i) => {
+    const base = file.slice(0, -3);
+    return { id: identifier(`planes-${base}`), base, name: readCard(`planes/${file}`, texts[i]).name };
+  });
+  return (
+    HEADER +
+    'import type { CardDefinition } from "./define.js";\n\n' +
+    `${entries.map((e) => `import ${e.id} from "./planes/${e.base}.js";`).join("\n")}\n\n` +
+    "/** Every plane and phenomenon the engine plays — every file under `planes/`. */\n" +
+    `export const PLANE_DEFINITIONS: readonly CardDefinition[] = [\n${list(entries)}\n];\n`
+  );
+}
+
 mkdirSync(SHARDS_DIR, { recursive: true });
 const outputs = [
   [OUT_FILE, renderBarrel(collected)],
+  [path.join(CARDS_DIR, "generated-planes.ts"), await renderPlanes()],
   [INDEX_FILE, renderIndex(collected)],
   [path.join(SHARDS_DIR, "index.ts"), renderShardLoaders()],
   ...shards.map((entries, i) => [path.join(SHARDS_DIR, `${shardFile(i)}.ts`), renderShard(entries)]),
