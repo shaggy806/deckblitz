@@ -9207,6 +9207,7 @@ import _poolExcavationTechnique from "./pool/excavation-technique.js";
 import _poolExcavation from "./pool/excavation.js";
 import _poolExcavator from "./pool/excavator.js";
 import _poolExcess from "./pool/excess.js";
+import _poolExchangeOfWords from "./pool/exchange-of-words.js";
 import _poolExciseTheImperfect from "./pool/excise-the-imperfect.js";
 import _poolExcise from "./pool/excise.js";
 import _poolExclude from "./pool/exclude.js";
@@ -43799,6 +43800,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolExcavation,
   _poolExcavator,
   _poolExcess,
+  _poolExchangeOfWords,
   _poolExciseTheImperfect,
   _poolExcise,
   _poolExclude,
@@ -78404,6 +78406,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/excavation": _poolExcavation,
   "pool/excavator": _poolExcavator,
   "pool/excess": _poolExcess,
+  "pool/exchange-of-words": _poolExchangeOfWords,
   "pool/excise-the-imperfect": _poolExciseTheImperfect,
   "pool/excise": _poolExcise,
   "pool/exclude": _poolExclude,

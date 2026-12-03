@@ -213,6 +213,12 @@ const SEPARATOR = "\u0002";
 
 /** The registry key of `base`'s rules text with `changes` applied in order. */
 export function textChangedKey(base: string, changes: readonly TextChange[]): string {
+  // A base that is itself changed text — another permanent's, taken in an
+  // exchange of text boxes (rule 612.5) — keeps one key: its changes first.
+  if (base.startsWith(TEXT_CHANGED_PREFIX)) {
+    const inner = parseTextChangedKey(base);
+    return textChangedKey(inner.base, [...inner.changes, ...changes]);
+  }
   return TEXT_CHANGED_PREFIX + changes.map((c) => `${c.from}>${c.to}`).join(";") + SEPARATOR + base;
 }
 

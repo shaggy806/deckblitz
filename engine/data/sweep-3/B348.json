@@ -1,0 +1,15 @@
+{
+  "batch": 348,
+  "status": "done",
+  "ranks": "author-top-cards, 2026-12-02: the by-rank queue was empty (every card triaged, B345), so the user picked one of the best-ranked majors to build — effect:exchange-text-boxes-while-source (EDHREC 10875): the `exchange-text-boxes` effect for a duration, a layer-3 `PtModifier.textBox` read through `rulesTextName` (the newest wins over Deadpool's `textFrom` and over any older text change, rule 613.7), and `textChangedKey` flattening a changed key taken as another's text. 1 card lands.",
+  "authored": [
+    {
+      "name": "Exchange of Words",
+      "files": [
+        "engine/src/cards/pool/exchange-of-words.ts"
+      ],
+      "tested": true
+    }
+  ],
+  "blocked": []
+}

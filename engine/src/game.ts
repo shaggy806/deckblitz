@@ -52563,7 +52563,35 @@ controlledBy,
         });
         invalidateComputedCache();
       },
-      chooseModes: (minModes, maxModes, modes, onDecline, cost, notChosenThisTurn, otherCost, about, xColor, aboutCard) =>
+      exchangeTextBoxes: (first, second, duration) => {
+        // All or nothing (rule 701.12a): both still permanents, two of them,
+        // and the duration's source still there to begin it (611.2b).
+        if (first.kind !== "object" || second.kind !== "object" || first.object === second.object) return;
+        const here = (id: ObjectId): boolean => this.state.objects[id]?.zone === "battlefield";
+        if (!here(first.object) || !here(second.object)) return;
+        const lasting = lastingHere(duration);
+        const a = this.state.objects[this.splitOneFromStack(first.object)];
+        const b = this.state.objects[this.splitOneFromStack(second.object)];
+        if (!durationBegins(a, lasting)) return;
+        // Each takes the other's previous rules text (701.12h), with one
+        // timestamp (613.7).
+        const mine = rulesTextName(a);
+        const theirs = rulesTextName(b);
+        const timestamp = this.freshTimestamp();
+        const box = (textBox: string): PtModifier => ({
+          timestamp,
+          power: 0,
+          toughness: 0,
+          keywords: [],
+          textBox,
+          ...durationFields(lasting),
+        });
+        a.modifiers.push(box(theirs));
+        b.modifiers.push(box(mine));
+        invalidateComputedCache();
+        this.emit({ type: "text-boxes-exchanged", object: a.id, withObject: b.id });
+      },
+      chooseModes:(minModes, maxModes, modes, onDecline, cost, notChosenThisTurn, otherCost, about, xColor, aboutCard) =>
         this.beginModesChoice(
           source,
           controller,

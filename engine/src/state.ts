@@ -2342,6 +2342,15 @@ export interface PtModifier {
    * `rulesTextName`, which names its changed definition, and
    * `characteristics.ts`'s `printedSubtypes` for its type line. */
   textChange?: TextChange;
+  /** Layer 3 — an exchange of text boxes for a duration (rule 612.5,
+   * 701.12h — Exchange of Words, "for as long as this enchantment remains on
+   * the battlefield"): the card whose rules text it has instead of its own,
+   * as the other permanent's then was. The newest such modifier wins over
+   * `GameObject.textFrom` and over any text change older than it, which
+   * applied to the text it replaced (613.7); read through
+   * `rulesTextName` and {@link textBoxFrom}. Ends with its duration — not
+   * when the other permanent leaves (the ruling). */
+  textBox?: string;
   untilEndOfTurn: boolean;
   /**
    * `GameState.timestampSeq` when the modifier was applied, for ordering its
@@ -8778,19 +8787,45 @@ export const mergedTextName = (object: GameObject): string | undefined => {
  * text says — goes through this; its name, mana cost, colors, types and P/T
  * still come from `printedCardName`. */
 export const rulesTextName = (object: GameObject): string => {
-  const base = object.textFrom ?? mergedTextName(object) ?? printedCardName(object);
-  const changes = textChangesOf(object);
+  const box = latestTextBox(object);
+  const base = box?.textBox ?? object.textFrom ?? mergedTextName(object) ?? printedCardName(object);
+  const changes = textChangesOf(object, box?.timestamp);
   return changes === undefined ? base : textChangedKey(base, changes);
+};
+
+/** The newest `PtModifier.textBox` on `object` (rule 613.7: the latest
+ * text-changing effect to replace its whole text). */
+const latestTextBox = (object: GameObject): { readonly textBox: string; readonly timestamp: number } | undefined => {
+  let best: { textBox: string; timestamp: number } | undefined;
+  for (const m of object.modifiers) {
+    if (m.textBox === undefined) continue;
+    const at = m.timestamp ?? 0;
+    if (best === undefined || at >= best.timestamp) best = { textBox: m.textBox, timestamp: at };
+  }
+  return best;
+};
+
+/** The other card whose text box `object` has now (rule 612.5): an
+ * exchange of text boxes' — Exchange of Words' (`PtModifier.textBox`), else
+ * Deadpool's (`GameObject.textFrom`) — or `undefined` when its rules text is
+ * its own card's. */
+export const textBoxFrom = (object: GameObject): string | undefined => {
+  const name = latestTextBox(object)?.textBox ?? object.textFrom;
+  return name === undefined || name === printedCardName(object) ? undefined : name;
 };
 
 /** The text changes that apply to `object` (rule 612, layer 3), in
  * timestamp order (613.7) — `PtModifier.textChange` — or `undefined` for
  * none. Its rules text is its base definition's with these applied
  * ({@link rulesTextName}). */
-export const textChangesOf = (object: GameObject): readonly TextChange[] | undefined => {
+export const textChangesOf = (object: GameObject, after?: number): readonly TextChange[] | undefined => {
   let changes: { readonly change: TextChange; readonly at: number }[] | undefined;
   for (const m of object.modifiers) {
-    if (m.textChange !== undefined) (changes ??= []).push({ change: m.textChange, at: m.timestamp ?? 0 });
+    if (m.textChange === undefined) continue;
+    const at = m.timestamp ?? 0;
+    // `after`: only those newer than a text box it took (613.7) — an older
+    // one changed the text that replaced.
+    if (after === undefined || at > after) (changes ??= []).push({ change: m.textChange, at });
   }
   if (changes === undefined) return undefined;
   return changes.sort((a, b) => a.at - b.at).map((c) => c.change);
@@ -8802,8 +8837,9 @@ export const textChangesOf = (object: GameObject): readonly TextChange[] | undef
  * text-changing effect (612.1). A triggered or activated ability is found by
  * this name and its index. `undefined` otherwise. */
 export const textNameOf = (object: GameObject): string | undefined => {
-  const base = object.textFrom ?? mergedTextName(object);
-  const changes = textChangesOf(object);
+  const box = latestTextBox(object);
+  const base = box?.textBox ?? object.textFrom ?? mergedTextName(object);
+  const changes = textChangesOf(object, box?.timestamp);
   if (changes === undefined) return base;
   return textChangedKey(base ?? printedCardName(object), changes);
 };

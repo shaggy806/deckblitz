@@ -1191,6 +1191,11 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
   // Which side a changed word helps depends on the words — it's the search
   // that tells (the choices are a resolving menu).
   "change-text": (n, v) => v.touch(n.target, "either", MINOR),
+  // Either side may be the one that gains: which depends on both texts.
+  "exchange-text-boxes": (n, v) => {
+    v.touch(n.objects[0], "either", MINOR);
+    v.touch(n.objects[1], "either", MINOR);
+  },
   // An announced modal ability's modes bring targets of their own, known
   // only once chosen — see `pendingTargetPolarities`.
   modal: (n, v) => {

@@ -82,6 +82,7 @@ import {
   rulesTextName,
   spellCaster,
   speedOf,
+  textBoxFrom,
   textChangesOf,
 } from "./state.js";
 import { changeSubtypes } from "./text-change.js";
@@ -3936,7 +3937,7 @@ export function grantedStatics(
  */
 export function staticTimestamp(registry: CardRegistry, source: GameObject, ability: StaticAbility): number {
   const at = source.doorUnlockedAt;
-  if (at === undefined || source.doors === undefined || source.textFrom !== undefined) return source.timestamp;
+  if (at === undefined || source.doors === undefined || textBoxFrom(source) !== undefined) return source.timestamp;
   const def = registry.get(rulesTextName(source));
   const index = def.static.indexOf(ability);
   if (index < 0) return source.timestamp;
@@ -6197,7 +6198,7 @@ export function intrinsicStandIns(def: CardDefinition): readonly (readonly Color
  * holds every typed land to that) — the case nearly every land is in, and
  * the one `Game.effectiveActivated` asks about for every permanent. */
 function printedLandTypesHold(state: GameState, registry: CardRegistry, object: GameObject): boolean {
-  if (object.textFrom !== undefined) return false;
+  if (textBoxFrom(object) !== undefined) return false;
   if (object.zone === "battlefield" && typeGrantSources(state, registry).length > 0) return false;
   if (object.zone === "battlefield" && staticAbilityLosses(state, registry).lost.has(object.id)) return false;
   return !object.modifiers.some(
@@ -6227,7 +6228,7 @@ export function inactiveStandIn(
 ): boolean {
   const colors = intrinsicStandIns(registry.get(rulesTextName(object)))[index];
   if (colors === null || colors === undefined) return false;
-  if (object.textFrom !== undefined) return true;
+  if (textBoxFrom(object) !== undefined) return true;
   if (printedLandTypesHold(state, registry, object)) return false;
   const has = intrinsicManaColors(state, registry, object);
   return colors.some((c) => !has.includes(c));
@@ -6246,7 +6247,7 @@ export function extraIntrinsicManaColors(
   if (has.length === 0) return has;
   // Its own stand-ins went with its text box (rule 612.5), or with its rules
   // text (305.7): every type's intrinsic ability is an extra.
-  if (object.textFrom !== undefined || landTextLost(state, registry, object)) return has;
+  if (textBoxFrom(object) !== undefined || landTextLost(state, registry, object)) return has;
   const covered = new Set<Color>();
   for (const colors of intrinsicStandIns(registry.get(printedCardName(object)))) {
     if (colors !== null && colors.every((c) => has.includes(c))) for (const c of colors) covered.add(c);

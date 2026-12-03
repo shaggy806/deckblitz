@@ -6005,6 +6005,26 @@ export type EffectSpec =
     }
   | {
       /**
+       * "Exchange the text boxes of those creatures" for `duration`
+       * (Exchange of Words, `"while-source"`): a text-changing effect (rules
+       * 612.5, 701.12h, layer 3) — the rules text of each becomes the
+       * other's previous rules text, as it is now (any text change or
+       * exchange already on it included), while name, cost, colors, types
+       * and P/T stay their own. One timestamp for both (613.7). All or
+       * nothing (701.12a): if either has left the battlefield or is an
+       * illegal target (608.2b), or the duration's source has already left
+       * (611.2b), nothing is exchanged. Once made, each side lasts the
+       * duration alone — the other leaving doesn't end it, nor does a later
+       * change to the other's text reach it (the rulings).
+       * `PtModifier.textBox`. Deadpool's exchange as he enters is
+       * `exchangeTextOnEnter`.
+       */
+      readonly kind: "exchange-text-boxes";
+      readonly objects: readonly [ObjectRef, ObjectRef];
+      readonly duration: PermanentDuration;
+    }
+  | {
+      /**
        * "You and target opponent each gain control of all creatures the other
        * controls until end of turn" (Reins of Power, Twist Allegiance): every
        * permanent matching `filter` that you control goes to `with`, and
@@ -16979,6 +16999,8 @@ export interface EffectApi {
   /** `target`'s text has every `change.from` replaced by `change.to` — see
    * the `"change-text"` {@link EffectSpec}. */
   changeText(target: TargetRef, change: TextChange, duration: PermanentDuration): void;
+  /** See the `"exchange-text-boxes"` {@link EffectSpec}. */
+  exchangeTextBoxes(first: TargetRef, second: TargetRef, duration: PermanentDuration): void;
   /** Raise a `choose-modes` decision — see the `modal` / `may` {@link EffectSpec}.
    * The chosen modes' effects are applied after the controller answers.
    * `onDecline` (a `may` effect's `else` only) applies when zero modes end up
@@ -23596,6 +23618,15 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         ctx.exchangeControl(first, second);
       const next = exchanged ? spec.then : spec.otherwise;
       if (next !== undefined) applyEffectSpec(next, ctx);
+      return;
+    }
+    case "exchange-text-boxes": {
+      const [a, b] = spec.objects;
+      if (illegalSlot(a, ctx) || illegalSlot(b, ctx)) return;
+      const first = objectRefAct(a, ctx);
+      const second = objectRefAct(b, ctx);
+      if (first === undefined || second === undefined) return;
+      ctx.exchangeTextBoxes(first, second, spec.duration);
       return;
     }
     case "exchange-control-all": {

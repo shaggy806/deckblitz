@@ -320,6 +320,7 @@ import _poolEternitySnare from "../pool/eternity-snare.js";
 import _poolEtherealArmor from "../pool/ethereal-armor.js";
 import _poolEvercoatUrsine from "../pool/evercoat-ursine.js";
 import _poolExcavationExplosion from "../pool/excavation-explosion.js";
+import _poolExchangeOfWords from "../pool/exchange-of-words.js";
 import _poolExplosiveProdigy from "../pool/explosive-prodigy.js";
 import _poolExquisiteFirecraft from "../pool/exquisite-firecraft.js";
 import _poolEyeOfSingularity from "../pool/eye-of-singularity.js";
@@ -1455,6 +1456,7 @@ const shard: CardShard = {
     _poolEtherealArmor,
     _poolEvercoatUrsine,
     _poolExcavationExplosion,
+    _poolExchangeOfWords,
     _poolExplosiveProdigy,
     _poolExquisiteFirecraft,
     _poolEyeOfSingularity,

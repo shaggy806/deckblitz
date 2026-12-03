@@ -9912,9 +9912,13 @@ Delete an entry in the same commit as the feature that retires it.
   every ability read goes through `rulesTextName`), and so is word
   replacement (612.2 — `change-text`: colour words, basic land types and,
   since 2026-11-16, creature types — Sleight of Mind, Magical Hack, Mind
-  Bend, Artificial Evolution, New Blood). Exchange of Words (its "for as
-  long as this enchantment remains on the battlefield" duration) and Swirl
-  the Mists' static over every object's text aren't built.
+  Bend, Artificial Evolution, New Blood). An exchange for a duration is the
+  `exchange-text-boxes` effect (`objects: [0, 1]`, `duration:
+  "while-source"` — Exchange of Words, since 2026-12-02): a
+  `PtModifier.textBox` on each, the newest of which wins over `textFrom` and
+  over older text changes (613.7); `textBoxFrom` says whether an object's
+  text is another card's. Swirl the Mists' static over every object's text
+  isn't built.
 - **Conditional statics / intervening-ifs** are limited to the
   `StaticCondition` kinds the union lists (`controls` / `opponent-controls` /
   `your-turn` / `threshold` / `delirium` / `metalcraft` / … — read the type).

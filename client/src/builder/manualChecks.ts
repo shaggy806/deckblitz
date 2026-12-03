@@ -6554,6 +6554,20 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    'Exchange of Words: Serra Angel and Grizzly Bears swap text boxes',
+    board({
+      you: { bf: ['Island*3', 'Grizzly Bears'], hand: ['Exchange of Words'] },
+      opp: { bf: ['Serra Angel'] },
+    }),
+  ),
+  preset(
+    'Exchange of Words: the swap ends when it leaves',
+    board({
+      you: { bf: ['Island*3', 'Plains*2', 'Grizzly Bears'], hand: ['Exchange of Words', 'Disenchant'] },
+      opp: { bf: ['Serra Angel'] },
+    }),
+  ),
+  preset(
     'Deadpool: Bob loses life at his upkeep',
     board({
       you: { bf: ['Swamp*2', 'Mountain*2'], hand: ['Deadpool, Trading Card'] },

@@ -28,6 +28,16 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## Exchange of Words (2026-12-02)
+
+### Exchange of Words: Serra Angel and Grizzly Bears swap text boxes
+- **Do:** Cast Exchange of Words, then pick Bob's Serra Angel and your Grizzly Bears as its targets.
+- **Expect:** Your Grizzly Bears is still a 2/2 Bear but has flying and vigilance, and its card reads "Flying, vigilance". The Angel is still a 4/4 Angel with no keywords and no text. The log says the two exchanged text boxes.
+
+### Exchange of Words: the swap ends when it leaves
+- **Do:** Cast Exchange of Words on Bob's Serra Angel and your Grizzly Bears, then cast Disenchant on Exchange of Words.
+- **Expect:** The Angel has flying and vigilance again, and your Grizzly Bears has no keywords.
+
 ## Flagbearers must be targeted (2026-12-02)
 
 ### Standard Bearer: an opponent's Flagbearer is the only target offered

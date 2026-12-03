@@ -29,7 +29,7 @@ decides into its section below.
   above), Pygmy Hippo (26341) and Drain Power (16523), both a forced mana-ability decision, Stone
   Calendar (20630, declining its "up to {1} less" while casting), Cryptic Spires (10790, a
   deck-construction choice of two colours), Spawnsire of Ulamog (11790, what "outside the game" is in Commander), and B308's, B309's and B334's
-  (Starlight Spectacular's ordering, Exchange of Words, The Toymaker's Trap, Command Performance,
+  (Starlight Spectacular's ordering, The Toymaker's Trap, Command Performance,
   Vedalken Squirrel-Whacker).
 
 ## Commander gap
@@ -53,9 +53,9 @@ section keeps only what to do next.
   (`cost:attack-tap-untapped-creature-not-declared`: a block cost paid in permanents, drawn in the
   block panel), **Brutal Suppression** (`cost:ability-additional-sacrifice-cost`: the cast path's
   beside-own sacrifice parts brought to `activateAbility`, ~33 `sacrificeParts` sites; Drought's
-  activated half too), **Stand or Fall** (piles) and **Exchange of Words**
-  (`effect:exchange-text-boxes-while-source`: Deadpool's `textFrom` as an ordered stack, each entry
-  ending when its source leaves). New cards now come only from new sets (`author-by-set`) and from
+  activated half too) and **Stand or Fall** (piles); Exchange of Words landed in B348. The next
+  best-ranked majors: Cryptic Spires (10790), Starlight Spectacular (11466), Spawnsire of Ulamog
+  (11790) — `cards:needs -- --by-rank`. New cards now come only from new sets (`author-by-set`) and from
   refetching the EDHREC ranks.
 - **The last three sticker cards** (B347, 2026-12-02: all 48 sheets play, five more sticker
   cards landed): sticker kicker (Wicker Picker — a put-sticker decision inside casting, "just
