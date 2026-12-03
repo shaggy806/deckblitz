@@ -15,7 +15,7 @@
  */
 
 import type { CardRegistry, StaticAbility } from "../cards.js";
-import { grantedStatics, hasLostAbilities, staticConditionMet } from "../characteristics.js";
+import { emblemStatics, grantedStatics, hasCommandStatics, hasLostAbilities, staticConditionMet } from "../characteristics.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { rulesTextName } from "../state.js";
 import type { GameObject, GameState } from "../state.js";
@@ -48,6 +48,13 @@ function limitStatics(
       if (ability.condition === undefined || staticConditionMet(state, registry, source, ability.condition)) {
         out.push({ source, ability });
       }
+    }
+  }
+  // An emblem's, or a face-up plane's (Astral Arena, rule 901.7).
+  if (hasCommandStatics(state)) {
+    for (const { source, ability } of emblemStatics(state)) {
+      if (!wanted(ability)) continue;
+      if (ability.condition === undefined || staticConditionMet(state, registry, source, ability.condition)) out.push({ source, ability });
     }
   }
   return out;

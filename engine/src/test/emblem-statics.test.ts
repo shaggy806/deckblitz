@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { POOL_CARDS } from "../cards.js";
+import { PLANE_DEFINITIONS } from "../cards/planes.js";
 import type { StaticAbility } from "../cards.js";
 import { playerCantLoseGame, playerCantWinGame } from "../prohibitions.js";
 import type { EffectSpec } from "../effects.js";
@@ -404,6 +405,19 @@ describe("what is read off an emblem", () => {
     "grantsActivated",
     "grantsTriggered",
     "grantsToSpells",
+    // Read off the command zone since Planechase's planes needed them
+    // (rule 901.7, 2026-12-02): `staticSkipsStep`, `castsAsThoughFlash`,
+    // `maxLandsFor`, `combat/limits.ts`, `scanColorSetSources`.
+    "skipsSteps",
+    "castAsThoughFlash",
+    "castAsThoughFlashAnyPlayer",
+    "castAsThoughFlashFirstEachTurn",
+    "extraLandsPerTurn",
+    "extraLandsForEachPlayer",
+    "attackLimit",
+    "blockLimit",
+    "setColors",
+    "addColors",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {
@@ -442,6 +456,24 @@ describe("what is read off an emblem", () => {
       }
     }
     expect(seen).toBeGreaterThan(30);
+    expect(unread).toEqual([]);
+  });
+
+  // A face-up plane's statics are read through the same readers (rule 901.7):
+  // a plane with a field none of them takes would do nothing at all.
+  it("every static on every plane and phenomenon uses only what a reader takes", () => {
+    const unread: string[] = [];
+    for (const plane of PLANE_DEFINITIONS) {
+      for (const ability of plane.static) {
+        for (const field of Object.keys(ability)) {
+          if (!READ.has(field)) unread.push(`${plane.name}: ${field}`);
+        }
+        const replacement = (ability as { replacement?: { event?: string } }).replacement;
+        if (replacement !== undefined && !["would-deal-damage", "would-gain-life", "would-lose-life", "would-mill"].includes(replacement.event ?? "")) {
+          unread.push(`${plane.name}: replacement ${replacement.event}`);
+        }
+      }
+    }
     expect(unread).toEqual([]);
   });
 });

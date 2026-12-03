@@ -3,27 +3,95 @@
 
 import type { CardDefinition } from "./define.js";
 
+import _planesAcademyAtTolariaWest from "./planes/academy-at-tolaria-west.js";
+import _planesAkoum from "./planes/akoum.js";
+import _planesAstralArena from "./planes/astral-arena.js";
+import _planesBloodhillBastion from "./planes/bloodhill-bastion.js";
+import _planesCoalHillSchool from "./planes/coal-hill-school.js";
+import _planesFeedingGrounds from "./planes/feeding-grounds.js";
+import _planesFieldsOfSummer from "./planes/fields-of-summer.js";
 import _planesGavony from "./planes/gavony.js";
+import _planesGoldmeadow from "./planes/goldmeadow.js";
+import _planesIsleOfVesuva from "./planes/isle-of-vesuva.js";
+import _planesKessig from "./planes/kessig.js";
 import _planesKrosa from "./planes/krosa.js";
 import _planesLetheLake from "./planes/lethe-lake.js";
+import _planesLlanowar from "./planes/llanowar.js";
+import _planesMegafloraJungle from "./planes/megaflora-jungle.js";
+import _planesMinamo from "./planes/minamo.js";
+import _planesMurasa from "./planes/murasa.js";
 import _planesMutualEpiphany from "./planes/mutual-epiphany.js";
+import _planesNephalia from "./planes/nephalia.js";
+import _planesOnakkeCatacomb from "./planes/onakke-catacomb.js";
+import _planesOrochiColony from "./planes/orochi-colony.js";
+import _planesPaliano from "./planes/paliano.js";
 import _planesPanopticon from "./planes/panopticon.js";
 import _planesPlanewideDisaster from "./planes/planewide-disaster.js";
+import _planesRealityShaping from "./planes/reality-shaping.js";
 import _planesSanctumOfSerra from "./planes/sanctum-of-serra.js";
+import _planesShiv from "./planes/shiv.js";
+import _planesSokenzan from "./planes/sokenzan.js";
+import _planesStrongholdFurnace from "./planes/stronghold-furnace.js";
+import _planesTakenuma from "./planes/takenuma.js";
 import _planesTazeem from "./planes/tazeem.js";
+import _planesTemberCity from "./planes/tember-city.js";
 import _planesTenWizardsMountain from "./planes/ten-wizards-mountain.js";
+import _planesTheDarkBarony from "./planes/the-dark-barony.js";
+import _planesTheEonFog from "./planes/the-eon-fog.js";
 import _planesTheFourthSphere from "./planes/the-fourth-sphere.js";
+import _planesTheGreatForest from "./planes/the-great-forest.js";
+import _planesTheHippodrome from "./planes/the-hippodrome.js";
+import _planesTheZephyrMaze from "./planes/the-zephyr-maze.js";
+import _planesTrugaJungle from "./planes/truga-jungle.js";
+import _planesTurriIsland from "./planes/turri-island.js";
+import _planesUndercityReaches from "./planes/undercity-reaches.js";
+import _planesUnitHeadquarters from "./planes/unit-headquarters.js";
+import _planesUnleashTheFlux from "./planes/unleash-the-flux.js";
 
 /** Every plane and phenomenon the engine plays — every file under `planes/`. */
 export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
+  _planesAcademyAtTolariaWest,
+  _planesAkoum,
+  _planesAstralArena,
+  _planesBloodhillBastion,
+  _planesCoalHillSchool,
+  _planesFeedingGrounds,
+  _planesFieldsOfSummer,
   _planesGavony,
+  _planesGoldmeadow,
+  _planesIsleOfVesuva,
+  _planesKessig,
   _planesKrosa,
   _planesLetheLake,
+  _planesLlanowar,
+  _planesMegafloraJungle,
+  _planesMinamo,
+  _planesMurasa,
   _planesMutualEpiphany,
+  _planesNephalia,
+  _planesOnakkeCatacomb,
+  _planesOrochiColony,
+  _planesPaliano,
   _planesPanopticon,
   _planesPlanewideDisaster,
+  _planesRealityShaping,
   _planesSanctumOfSerra,
+  _planesShiv,
+  _planesSokenzan,
+  _planesStrongholdFurnace,
+  _planesTakenuma,
   _planesTazeem,
+  _planesTemberCity,
   _planesTenWizardsMountain,
+  _planesTheDarkBarony,
+  _planesTheEonFog,
   _planesTheFourthSphere,
+  _planesTheGreatForest,
+  _planesTheHippodrome,
+  _planesTheZephyrMaze,
+  _planesTrugaJungle,
+  _planesTurriIsland,
+  _planesUndercityReaches,
+  _planesUnitHeadquarters,
+  _planesUnleashTheFlux,
 ];

@@ -11,12 +11,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { defineCard } from "../cards/define.js";
+import { validateCommanderDeck } from "../deck-validation.js";
 import { PLANE_DEFINITIONS, planarDeckProblems } from "../cards/planes.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { matchingDice, type PlanarFace } from "../random-results.js";
 
-import { A, B, C, cast, hand, lands, loyalty, nextTurn, pickModes, pt, ref, settle, spawn, table, toHand, tokensNamed } from "./harness.js";
+import { A, B, C, cast, hand, lands, loyalty, nextTurn, pickModes, pt, ref, registryOf, settle, spawn, table, toHand, tokensNamed } from "./harness.js";
 
 interface PlaneRecord {
   readonly name: string;
@@ -69,6 +70,12 @@ describe("Planechase", () => {
       expect([def.manaCost ?? null, def.colors, def.supertypes ?? []], def.name).toEqual([null, [], []]);
       expect(def.types.length, def.name).toBe(1);
     }
+  });
+
+  it("refuses a plane or phenomenon in a player's deck (901.3)", () => {
+    const registry = registryOf(table().game);
+    const result = validateCommanderDeck({ commanders: ["Atraxa, Praetors' Voice"], cards: ["Krosa", "Mutual Epiphany"], size: 3 }, registry);
+    expect(result.violations.join("; ")).toMatch(/"Krosa" is a plane .*planar deck.*"Mutual Epiphany" is a phenomenon/);
   });
 
   it("says what's wrong with a communal planar deck (901.15a)", () => {

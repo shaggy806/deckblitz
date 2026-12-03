@@ -2683,10 +2683,18 @@ controller does, 701.31a; "you may planeswalk" is a `may` under a
 planeswalk, `else` chaos (Path of the Ghosthunter). The trigger events
 `rolls-planar-die`, `chaos-ensues` (a plane's chaos ability, `who: "any"`),
 `planeswalks-to` / `planeswalks-away-from` (`who: "self"`; a phenomenon's
-"when you encounter" is `planeswalks-to`). A plane or phenomenon is a
-definition in `cards/planes.ts`, not a pool file: `types: ["plane"]` with its
-planar type as the one subtype, or `["phenomenon"]`, text pinned against
-`data/oracle/planes.json`. `table` is a results table (706.3a) — rows
+"when you encounter" is `planeswalks-to`). A plane or phenomenon is a file
+in `cards/planes/`, not the pool (`gen:cards` collects it into
+`generated-planes.ts`): `types: ["plane"]` with its planar type as the one
+subtype, or `["phenomenon"]`, no cost, no colour, text pinned against
+`data/oracle/planes.json` by `test/planes.test.ts`, the chaos trigger `CHAOS`
+from `cards/plane-helpers.ts`, tests in `test/planes-cards.test.ts` (`table({
+planarDeck: [name, "Krosa"] })` puts it face up; `debugApplyEffect(A, { kind:
+"chaos-ensues" })` makes chaos ensue). "You" is the planar controller; "all
+creatures" is a filter with no `controlledBy`. Its statics are read off the
+command zone only by the readers `test/emblem-statics.test.ts` lists, and it
+fails there for any other field: teach that reader the command zone
+(`emblemStatics`) first. `table` is a results table (706.3a) — rows
 `{ min, max?, effect }`, the first holding the result applying (no `max` is
 "N+"); `then` follows any row. Amounts read the roll: `{ roll: "total" }` is
 the result (the natural total plus `modifier`), `{ roll: "odd" }` /

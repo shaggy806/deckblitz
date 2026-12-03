@@ -13937,7 +13937,14 @@ export class Game {
         if (reaches && this.staticActive(source, ability)) return true;
       }
     }
-    return false;
+    // An emblem's, or a face-up plane's (The Eon Fog, rule 901.7).
+    if (!hasCommandStatics(this.state)) return false;
+    return emblemStatics(this.state).some(({ source, ability }) => {
+      const rule = ability.skipsSteps;
+      if (rule === undefined || !rule.steps.includes(step)) return false;
+      const reaches = rule.who === "each-player" || (rule.who === "you") === (player === source.controller);
+      return reaches && this.staticActive(source, ability);
+    });
   }
 
   /** Whether the active player's upkeep step, draw step or combat phase, about
@@ -18657,6 +18664,13 @@ export class Game {
         if (ability.extraLandsPerTurn !== undefined && this.staticActive(source, ability)) {
           extra += ability.extraLandsPerTurn;
         }
+      }
+    }
+    // An emblem's, or a face-up plane's (rule 901.7).
+    if (hasCommandStatics(this.state)) {
+      for (const { source, ability } of emblemStatics(this.state)) {
+        if (source.controller !== player && ability.extraLandsForEachPlayer !== true) continue;
+        if (ability.extraLandsPerTurn !== undefined && this.staticActive(source, ability)) extra += ability.extraLandsPerTurn;
       }
     }
     return (
@@ -60813,30 +60827,32 @@ controlledBy,
     // own that aren't on the battlefield have flash" (Teferi, Mage of
     // Zhalfir), read as the face being cast.
     if (hasKeywordOffBattlefield(this.state, this.registry, cardId, "flash")) return true;
+    const grants = (source: GameObject, ability: StaticAbility): boolean => {
+      const flash = ability.castAsThoughFlash;
+      if (flash === undefined) return false;
+      if (source.controller !== player && ability.castAsThoughFlashAnyPlayer !== true) return false;
+      if (ability.condition !== undefined && !this.staticActive(source, ability)) return false;
+      const filter = flash === true ? undefined : flash;
+      const context = { you: source.controller, source: source.id };
+      if (filter !== undefined && !matchesFilter(this.state, this.registry, cardId, filter, context)) return false;
+      // "The first creature spell you cast each turn": none cast yet.
+      return !(
+        ability.castAsThoughFlashFirstEachTurn === true &&
+        (this.state.players[player].spellsCastThisTurnAs ?? []).some(
+          ({ id: cast, spell }) =>
+            filter === undefined ||
+            matchesFilter(this.state, this.registry, cast, filter, { ...context, snapshot: spell }),
+        )
+      );
+    };
     for (const id of this.state.zones.shared.battlefield) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry, source)) continue;
-      for (const ability of this.ownStatics(source)) {
-        const flash = ability.castAsThoughFlash;
-        if (flash === undefined) continue;
-        if (source.controller !== player && ability.castAsThoughFlashAnyPlayer !== true) continue;
-        if (ability.condition !== undefined && !this.staticActive(source, ability)) continue;
-        const filter = flash === true ? undefined : flash;
-        const context = { you: source.controller, source: source.id };
-        if (filter !== undefined && !matchesFilter(this.state, this.registry, cardId, filter, context)) continue;
-        // "The first creature spell you cast each turn": none cast yet.
-        if (
-          ability.castAsThoughFlashFirstEachTurn === true &&
-          (this.state.players[player].spellsCastThisTurnAs ?? []).some(
-            ({ id: cast, spell }) =>
-              filter === undefined ||
-              matchesFilter(this.state, this.registry, cast, filter, { ...context, snapshot: spell }),
-          )
-        ) {
-          continue;
-        }
-        return true;
-      }
+      if (this.ownStatics(source).some((ability) => grants(source, ability))) return true;
+    }
+    // An emblem's, or a face-up plane's (Akoum, rule 901.7).
+    if (hasCommandStatics(this.state) && emblemStatics(this.state).some(({ source, ability }) => grants(source, ability))) {
+      return true;
     }
     for (const effect of this.state.playerEffects ?? []) {
       const flash = effect.castAsThoughFlash;

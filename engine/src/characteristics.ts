@@ -5149,6 +5149,12 @@ function scanColorSetSources(state: GameState, registry: CardRegistry): readonly
     if (state.players[source.controller]?.hasLost === true) continue;
     for (const ability of layer5) (out ??= []).push(doorTimed(registry, source, ability));
   }
+  // An emblem's, or a face-up plane's (Onakke Catacomb, rule 901.7).
+  if (hasCommandStatics(state)) {
+    for (const { source, ability } of emblemStatics(state)) {
+      if (ability.setColors !== undefined || ability.addColors !== undefined) (out ??= []).push({ source, ability });
+    }
+  }
   return out ?? NO_STATICS;
 }
 

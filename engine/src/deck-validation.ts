@@ -265,6 +265,11 @@ function notACardReason(name: string, def: CardDefinition): string | null {
   }
   // Rule 717.2: Attraction cards don't begin the game in a player's deck.
   if (def.attractionLights !== undefined) return `"${name}" is an Attraction — it goes in the Attraction deck (rule 717.2)`;
+  // Rules 901.3-901.4: a plane or phenomenon is in the planar deck, in the
+  // command zone, never in a player's deck.
+  if (def.types.includes("plane") || def.types.includes("phenomenon")) {
+    return `"${name}" is a ${def.types.includes("plane") ? "plane" : "phenomenon"} — it goes in the planar deck (rule 901.3)`;
+  }
   return null;
 }
 

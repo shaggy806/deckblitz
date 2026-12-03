@@ -1,7 +1,7 @@
 # Planechase (rule 901)
 
-Status: in progress — step 1 (the engine core) done 2026-12-02; steps 2-4 open (`BACKLOG.md`
-"Planechase, steps 2-4"). The user picked a **single communal planar deck**
+Status: in progress — steps 1 (the engine core) and 2 (44 planes and phenomena) done 2026-12-02;
+steps 3-4 open (`BACKLOG.md` "Planechase, steps 3-4"). The user picked a **single communal planar deck**
 (901.15a) that day, over each player bringing their own: it needs no deck-building UI and works in a
 blitz game against bots on day one.
 
@@ -63,11 +63,11 @@ not a format of its own.
 - **The planes as data**: the snapshot (`engine/data/oracle/cards.jsonl`) leaves planes and
   phenomena out, as it did dungeons. They go in a checked-in `engine/data/oracle/planes.json` from
   Scryfall, like `dungeons.json`, and a test pins each authored plane's text against it.
-  `scripts/verify-cards.mjs` refuses the Plane and Phenomenon types today (line 183) and has to
-  check them against this file instead. Plane cards are authored as ordinary card definitions
-  (`cards/define.ts` gets `Plane` and `Phenomenon` card types) but in their own folder
-  (`engine/src/cards/planes/`), never in a deck pool: no deck may play one (`deck-validation.ts`
-  refuses them), the card library lists them apart.
+  `card:verify` never sees them (it reads the pool); `test/planes.test.ts` pins each against this file
+  instead. Plane cards are authored as ordinary card definitions (`cards/define.ts` has `Plane` and
+  `Phenomenon` card types) but in their own folder (`engine/src/cards/planes/`), never in a deck
+  pool: no deck may play one (`deck-validation.ts` refuses them, rule 901.3), and the card library
+  lists them apart.
 - **State**: `GameState.planechase` (`PlanechaseState`: the deck as names, top first; the face-up
   cards, each with its statics copied as it was turned up; the planar controller; the turn's
   special-action rolls; the planar die's ability object). The face-up
@@ -125,8 +125,17 @@ if that stays cheap. The bot gate gets a Planechase scenario or two.
    builder can't show a plane yet). A face-up plane's owner stays the player who turned it up;
    only control follows the planar controller (901.15b makes them the same, and nothing the
    engine reads tells them apart for a plane).
-2. `planes.json`, the verify step, and the first ~40 planes (a legal deck for four players),
-   chosen simplest first.
+2. **Done 2026-12-02.** 34 more planes and phenomena, 44 in all (a legal deck for four players),
+   from the official sets, simplest first, one file each under `engine/src/cards/planes/` (the
+   folder this record planned; `gen:cards` collects them into `generated-planes.ts`). The "verify
+   step" is `test/planes.test.ts`'s pin against `planes.json`, not `card:verify`, which reads only
+   the pool and Scryfall's card objects. Five static readers learned the command zone on the way,
+   and `test/emblem-statics.test.ts` now holds every plane's statics to the fields a reader takes,
+   so a plane whose static nothing reads fails there. Skipped for now, each for a piece the engine
+   lacks: Naar Isle (counters on a command-zone object), Naya (any number of land plays), Spectrox
+   Mines and Hedron Fields of Agadeem (their tokens), Edge of Malacol (an untap replacement), Glen
+   Elendra (an end-of-combat exchange tied to combat damage). The Unknown Event playtest planes
+   (`ounk`, 96 of the 257) wait for step 4.
 3. Client (desktop, then touch view) and the room setting; bots roll.
 4. The other ~215 planes and phenomena through card-author agents, the odd ones (Interplanar
    Tunnel, Stairs to Infinity, Pools of Becoming, Spatial Merging's two planes face up at once —
