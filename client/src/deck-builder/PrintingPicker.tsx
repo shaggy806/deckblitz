@@ -85,7 +85,7 @@ export function PrintingPicker({
         </div>
 
         <p className="muted db-printing-note">
-          Art only — which printing you bring never changes how a card plays.
+          Art only — every printing plays the same.
         </p>
 
         {error ? <div className="error-banner">⚠ {error}</div> : null}

@@ -224,8 +224,7 @@ export function LandingScreen({
       ) : null}
       {notFound ? (
         <p className="landing-notice" role="status">
-          That room wasn't found — it may have closed. Start a new one, or check
-          the code and try again.
+          Room not found — it may have closed. Check the code or start a new one.
         </p>
       ) : null}
       {game.error ? (

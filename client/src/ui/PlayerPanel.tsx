@@ -260,7 +260,7 @@ export function PlayerPanel({
         {poison > 0 || info.energy > 0 || experience > 0 || rad > 0 || contract > 0 || tickets > 0 ? (
           <span className="pp-counters">
             {poison > 0 ? (
-              <span className="pp-poison" title="Poison counters (ten lose the game — rule 704.5c)">
+              <span className="pp-poison" title="Poison counters">
                 ☠ {poison}/{POISON_LETHAL}
               </span>
             ) : null}
@@ -277,7 +277,7 @@ export function PlayerPanel({
             {rad > 0 ? (
               <span
                 className="pp-rad"
-                title="Rad counters (rule 728): at the start of their precombat main phase they mill that many, then lose 1 life and a rad counter for each nonland card milled"
+                title="Rad counters"
               >
                 ☢ {rad}
               </span>

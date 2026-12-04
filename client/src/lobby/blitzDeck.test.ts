@@ -75,9 +75,9 @@ describe('bracket names', () => {
   it('calls the pools Brackets 2, 3 and 4, and still says where each deals from', () => {
     expect(['precon', 'upgraded', 'strong'].map((p) => poolLabel(p as never))).toEqual(['Bracket 2', 'Bracket 3', 'Bracket 4'])
     expect(BOT_DECK_POOLS.map((p) => p.hint)).toEqual([
-      expect.stringMatching(/precon as printed/),
+      expect.stringMatching(/a random precon/),
       expect.stringMatching(/upgraded precon/),
-      expect.stringMatching(/average of real Bracket 4 decks or a player's own/),
+      expect.stringMatching(/an EDHREC average or a player's deck/),
     ])
   })
 })

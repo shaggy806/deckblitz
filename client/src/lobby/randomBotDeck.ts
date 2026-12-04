@@ -28,23 +28,23 @@ export const BOT_DECK_POOLS: readonly {
     pool: 'precon',
     label: 'Bracket 2',
     bracket: '2',
-    hint: 'Add a Bracket 2 bot, playing a random precon as printed',
-    fillHint: 'Fill the table to four with Bracket 2 bots, each playing a random precon as printed',
+    hint: 'Add a Bracket 2 bot (a random precon)',
+    fillHint: 'Fill empty seats with Bracket 2 bots (random precons)',
   },
   {
     pool: 'upgraded',
     label: 'Bracket 3',
     bracket: '3',
-    hint: 'Add a Bracket 3 bot, playing a random upgraded precon',
-    fillHint: 'Fill the table to four with Bracket 3 bots, each playing a random upgraded precon',
+    hint: 'Add a Bracket 3 bot (a random upgraded precon)',
+    fillHint: 'Fill empty seats with Bracket 3 bots (random upgraded precons)',
   },
   {
     pool: 'strong',
     label: 'Bracket 4',
     bracket: '4',
-    hint: "Add a Bracket 4 bot, playing an average of real Bracket 4 decks or a player's own (the About page says which)",
+    hint: "Add a Bracket 4 bot (an EDHREC average or a player's deck)",
     fillHint:
-      "Fill the table to four with Bracket 4 bots, each playing an average of real Bracket 4 decks or a player's own (the About page says which)",
+      "Fill empty seats with Bracket 4 bots (EDHREC averages or players' decks)",
   },
 ]
 

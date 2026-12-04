@@ -2,6 +2,7 @@
   {
     "date": "2026-12-04",
     "notes": [
+      "Shorter wording across the site: the Settings panel, the pass buttons' tooltips, room settings, the deck builder's hints and both tours say the same things in fewer words.",
       "Lifelink now asks you which life gain effect applies first when the order changes how much you gain, as other gains already did.",
       "When a player leaves the game while something waits on their choice, and more than one opponent could make it in their place, the card's controller now picks who does.",
       "When Mana Leak or another spell asks whether you'll pay, you can tap the lands and mana rocks you want to pay with before you answer: they light up while it asks.",

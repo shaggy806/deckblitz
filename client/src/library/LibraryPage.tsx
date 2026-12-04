@@ -1048,14 +1048,12 @@ function CardOverlay({
           </div>
           {BANNED.has(entry.def.name) ? (
             <p className="lib-banned-note">
-              Banned in Commander. It's here for casual play: a room set to Commander-legal decks only refuses a
-              deck with it.
+              Banned in Commander. Playable only in rooms that allow any deck.
             </p>
           ) : null}
           {PLAYTEST.has(entry.def.name) ? (
             <p className="lib-banned-note">
-              A playtest card, not legal in Commander. It's here for casual play: a room set to Commander-legal decks
-              only refuses a deck with it.
+              A playtest card, not legal in Commander. Playable only in rooms that allow any deck.
             </p>
           ) : null}
           {entry.halves.length === 0 ? (

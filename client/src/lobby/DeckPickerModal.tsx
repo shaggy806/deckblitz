@@ -126,7 +126,7 @@ export function DeckPickerModal({
           // The user, 2026-11-22: the bots' play is tuned on the preset
           // decks, so say so where a bot is handed any other.
           <p className="deck-picker-warning" role="note">
-            Bots are tuned for the preset decks. With one of your own decks a bot will almost always make misplays.
+            Bots play the preset decks best; expect misplays with your own.
           </p>
         ) : null}
         <div className="deck-picker-list" role="tabpanel">

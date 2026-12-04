@@ -2149,7 +2149,7 @@ export function GameScreen({ game, replay }: { readonly game: NetworkGame; reado
         ) : null}
         {turnPassed.show ? (
           <HighrollToast onDismiss={turnPassed.dismiss}>
-            Your turn ended on its own: nothing was left that you could play. Settings has the stops.
+            Turn passed automatically: nothing to play. Set stops in Settings.
           </HighrollToast>
         ) : null}
         <NoticeLine game={game} />
@@ -5283,7 +5283,7 @@ function Table({
             className={`board-entry${own ? ' draggable' : ''}${dragged ? ' dragging' : ''}${dropSide}${entry.sample.phasedOut === true ? ' phased-out' : ''}${entry.sample.plotted === true ? ' plotted' : ''}`}
             title={
               entry.sample.phasedOut === true
-                ? 'Phased out — treated as though it doesn’t exist until it phases in'
+                ? 'Phased out'
                 : entry.sample.plotted === true
                   ? 'Plotted — in exile; its owner may cast it without paying its mana cost on a later turn, as a sorcery'
                   : undefined
@@ -5520,7 +5520,7 @@ function Table({
               // An empty library keeps the pile's place and shape, outlined —
               // drawing from it loses the game (rule 704.5b), so it should be
               // as plain to see as a full one.
-              <div className="library-empty" title="No cards left: drawing from an empty library loses the game">
+              <div className="library-empty" title="Library empty">
                 <span className="library-empty-count">0</span>
                 <span className="library-empty-label">empty</span>
               </div>
@@ -8373,7 +8373,7 @@ function Table({
                 data-tour="game-resolve-stack"
                 onClick={game.resolveAll}
                 disabled={!canPass}
-                title="Keep passing until the stack has resolved — stops if anything needs you"
+                title="Pass until the stack is empty; stops if anything needs you"
               >
                 Resolve stack (
                 {/* An entry standing for several identical triggers is that many. */}
@@ -8385,7 +8385,7 @@ function Table({
               data-tour="game-pass"
               onClick={pass}
               disabled={!canPass}
-              title="Pass priority once: do nothing now, so the top of the stack resolves or the turn moves to its next step (space)"
+              title="Pass priority (Space)"
             >
               {touch ? 'Pass' : 'Pass (space)'}
             </button>
@@ -8394,7 +8394,7 @@ function Table({
               data-tour="game-pass-turn"
               onClick={game.passTurn}
               disabled={!canPassTurn}
-              title="Keep passing for the rest of this turn — pauses if something happens you may want to answer"
+              title="Pass until end of turn; stops if you can respond"
             >
               Pass turn
             </button>
@@ -8407,10 +8407,10 @@ function Table({
               disabled={lesson?.allows.autoPass === false}
               title={
                 game.autoPassPaused
-                  ? 'Paused so you can respond — resumes by itself once the stack is clear. Click to turn it off.'
+                  ? 'Paused for a response; resumes when the stack clears. Click to turn off.'
                   : game.autoPassing
                     ? 'Stop passing automatically'
-                    : 'Pass automatically until my own turn comes round again'
+                    : 'Pass until my next turn'
               }
             >
               {/* Paused is still on: say so, or a button that reads "Stop

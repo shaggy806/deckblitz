@@ -62,7 +62,7 @@ export function ReplacementPicker({
           </button>
         </div>
         <p className="muted db-printing-note">
-          Cards that do much the same job, in your commander's colours and not already in the deck.
+          Similar cards in your colours, not already in the deck.
         </p>
         {error ? <div className="error-banner">⚠ {error}</div> : null}
         {options === null && error === null ? <p className="muted">Looking for replacements…</p> : null}

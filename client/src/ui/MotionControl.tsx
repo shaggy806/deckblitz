@@ -101,7 +101,7 @@ export function MotionControl({
               checked={pass.passToMain}
               onChange={(e) => setPassSettings({ passToMain: e.target.checked })}
             />
-            Pass to main — on my turn, pass upkeep and draw
+            Skip my upkeep and draw
           </label>
           <label className="motion-row">
             <input
@@ -109,7 +109,7 @@ export function MotionControl({
               checked={pass.passThroughCombat}
               onChange={(e) => setPassSettings({ passThroughCombat: e.target.checked })}
             />
-            Pass through combat — still asked to attack and block, and stops when I'm attacked
+            Pass through combat — except to attack, block, or when I'm attacked
           </label>
           <label className="motion-row">
             <input
@@ -117,7 +117,7 @@ export function MotionControl({
               checked={pass.skipManaOnly !== false}
               onChange={(e) => setPassSettings({ skipManaOnly: e.target.checked })}
             />
-            Skip mana stops — pass when tapping for mana is all I could do
+            Pass when I could only tap for mana
           </label>
           <label
             className="motion-row"
@@ -128,11 +128,11 @@ export function MotionControl({
               checked={pass.skipAbilityOnly !== false}
               onChange={(e) => setPassSettings({ skipAbilityOnly: e.target.checked })}
             />
-            Skip ability stops — pass when a permanent's ability is all I could use
+            Pass when I could only activate an ability
           </label>
           <label
             className="motion-row"
-            title="When several of your abilities trigger at once, the game puts them in a good order for you. Choose when you'd rather order them yourself."
+            title="Otherwise the game orders triggers that go on the stack together for you."
           >
             Order my own triggers:{' '}
             <select
@@ -143,15 +143,15 @@ export function MotionControl({
                 })
               }
             >
-              <option value="never">never — the game orders them</option>
-              <option value="matters">when it matters — when the order is a real choice</option>
-              <option value="always">always — whenever different ones trigger together</option>
+              <option value="never">Never</option>
+              <option value="matters">When it matters</option>
+              <option value="always">Always</option>
             </select>
           </label>
           <div className="motion-note motion-wrap">
-            Pass to main and pass through combat never pass with something on the stack.{' '}
-            {place === 'corner' ? 'In a game, click a step in the phase bar' : 'Click a step in the bar above'} to make it a
-            stop, where you keep priority whatever would pass it.
+            These never pass with something on the stack.{' '}
+            {place === 'corner' ? 'In a game, click a step in the phase bar' : 'Click a step in the bar above'} to set a
+            stop.
           </div>
           <StopList label="Stops on my turns" steps={pass.stops.mine} />
           <StopList label="Stops on others' turns" steps={pass.stops.theirs} />
@@ -278,7 +278,7 @@ function ReplayOpener() {
         />
       </div>
       <div className="motion-note motion-wrap">
-        A game&apos;s log, saved from its History with Export log, plays the game again as you saw it.
+        Plays back a log saved with History → Export log.
       </div>
       {error !== null ? (
         <div className="motion-note motion-wrap replay-open-error" role="alert">

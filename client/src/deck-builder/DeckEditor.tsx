@@ -881,7 +881,7 @@ export function DeckEditor({
             {deck.commanders.length === 0 ? (
               <div className="db-commander-slot">
                 <span className="muted">
-                  No commander — pick a legendary creature, or another card that can command, with ☆
+                  No commander — pick one with ☆
                 </span>
               </div>
             ) : !readOnly && deck.commanders.length === 1 && hasPartner(cardPool().registry, deck.commanders[0]) ? (
@@ -988,8 +988,7 @@ export function DeckEditor({
                 </p>
               ) : sideboard.length === 0 ? (
                 <p className="db-commander-hint muted">
-                  Cards outside the game, for a wish or learn to bring in, or a companion to reveal. Right-click a card
-                  to add it.
+                  For wishes, learn and companions. Right-click a card to add it.
                 </p>
               ) : null}
               <ul>
@@ -1057,8 +1056,7 @@ export function DeckEditor({
             <div className="db-sideboard db-attractions" data-testid="db-attractions">
               <div className="db-deck-group-head muted">Attraction deck · {attractions.length}</div>
               <p className="db-commander-hint muted">
-                Attractions start in their own deck, ten or more with different names, and are opened onto the
-                battlefield by other cards.
+                Ten or more Attractions, all with different names.
               </p>
               <ul>
                 {attractions.map((entry, index) => {

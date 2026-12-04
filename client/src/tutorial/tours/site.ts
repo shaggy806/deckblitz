@@ -10,8 +10,7 @@ const TO_THE_BOARD: Step = {
   page: 'landing',
   title: 'Now, the board',
   body:
-    'A game here works a little differently from a paper table: commander damage, looking through zones, the priority buttons, casting from a graveyard. ' +
-    'A practice table shows you each in a few minutes.',
+    'A practice table shows what differs from paper: commander damage, zones, the priority buttons, casting from a graveyard.',
   advance: 'next',
   buttons: [
     { label: 'Not now', link: true, onClick: () => apply(SITE_TOUR, { kind: 'finish' }) },

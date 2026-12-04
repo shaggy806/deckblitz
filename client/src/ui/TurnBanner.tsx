@@ -25,7 +25,7 @@ export function TurnBanner({
         <>
           <span
             className="turn-banner-round"
-            title={`Round ${view.turn.round}: each player's turn once is a round (turn ${view.turn.number} of the game)`}
+            title={`Round ${view.turn.round} (turn ${view.turn.number})`}
           >
             <span className="turn-banner-round-long">Round </span>
             <span className="turn-banner-round-short">R</span>

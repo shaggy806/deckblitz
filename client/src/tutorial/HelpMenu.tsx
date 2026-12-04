@@ -124,7 +124,7 @@ export function HelpMenu({
             ×
           </button>
           <p className="help-callout-title">New here?</p>
-          <p>Never played? Learn Commander in a short guided game. Know Magic already? Take a quick tour of the site.</p>
+          <p>New to Commander? Play a guided game. Know Magic? Take the tour.</p>
           <div className="help-callout-actions">
             <button type="button" className="coach-next" onClick={learn}>
               Learn to play

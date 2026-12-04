@@ -417,10 +417,8 @@ function ImportPanel({
         </button>
       </div>
       <p className="muted">
-        Paste a plain-text decklist export (Moxfield's "Export" feature, either with or without
-        the "(SET) collector-number" printing suffix). Any card the engine doesn't implement yet
-        is automatically swapped for a similar one already in the pool — you'll see exactly what
-        changed before you keep it.
+        Paste a text decklist (such as Moxfield's export). Cards the site can't play yet get a close
+        stand-in, which you review before saving.
       </p>
       <form onSubmit={submit}>
         <textarea

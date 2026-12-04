@@ -220,7 +220,7 @@ export function HouseRulesPanel({ game }: { readonly game: NetworkGame }) {
         <div className="rs-field">
           <span
             className="rs-label"
-            title="Each player may put the game back to the start of the turn in progress this many times a game. Everything since is undone for everyone, and the same cards are drawn again."
+            title="Times per game each player may rewind to the start of the current turn, for everyone. Draws repeat."
           >
             Take-backs
           </span>
@@ -276,7 +276,7 @@ function SeedControl({ seed, onChange }: { readonly seed: number | null; readonl
         spellCheck={false}
         className="rs-seed-input mono"
         placeholder="Random"
-        title="Paste a seed to deal a game's shuffles again, or leave it empty for a fresh shuffle"
+        title="Paste a seed to repeat a game's shuffles; empty for random"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}

@@ -362,7 +362,7 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
                 tall, so the box holds its height. */}
             <p className="muted seat-board-hint">
               {!amReady
-                ? 'Press Ready on your seat when your deck is picked.'
+                ? 'Pick a deck, then press Ready.'
                 : !allReady
                   ? 'Waiting for everyone to ready up…'
                 : !host

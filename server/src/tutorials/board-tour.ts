@@ -68,15 +68,13 @@ export const BOARD_TOUR: Lesson = {
           id: "welcome",
           title: "A practice table",
           body:
-            "Nothing here counts: it's a quick look at how a game works on this site, for anyone who already knows Magic. " +
-            "Each player has a corner of the table; yours is the one with your hand along the bottom.",
+            "Nothing here counts. Your corner is the one with your hand along the bottom.",
         },
         {
           id: "player-panel",
           title: "A player's corner",
           body:
-            "Name and life on top, then how many cards are in their hand, library, graveyard and exile. " +
-            "Rest the pointer on any card on the table to read it in full.",
+            "Name and life, then hand, library, graveyard and exile counts. Hover any card to read it.",
           anchor: "player:opponent",
           placement: "bottom",
         },
@@ -84,16 +82,14 @@ export const BOARD_TOUR: Lesson = {
           id: "commander-damage",
           title: "Commander damage",
           body:
-            "Combat damage from each commander is a chip beside the life total, with the commander's art and the running count: " +
-            "here, 6 from Rowan's Krenko. It turns amber at 15 and red at 18, and 21 from any one commander loses the game.",
+            "A chip beside the life total for each commander: here, 6 from Rowan's Krenko. Amber at 15, red at 18.",
           anchor: "tour:game-commander-damage",
         },
         {
           id: "command-zone",
           title: "Your commander",
           body:
-            "Marwyn waits in the command zone: click her there to cast her. " +
-            "Her cost already includes the tax, {2} more for each time she's been cast from the command zone.",
+            "Click Marwyn in the command zone to cast her. Her cost already includes the tax.",
           anchor: "card:Marwyn, the Nurturer",
           placement: "left",
         },
@@ -101,8 +97,7 @@ export const BOARD_TOUR: Lesson = {
           id: "abilities",
           title: "Abilities",
           body:
-            "Click a permanent to use it: a menu beside it lists what it can do right now. " +
-            "Mind Stone, say, can tap for mana or be sacrificed to draw a card.",
+            "Click a permanent for a menu of what it can do right now, like Mind Stone.",
           anchor: "card:Mind Stone",
           placement: "right",
         },
@@ -110,8 +105,8 @@ export const BOARD_TOUR: Lesson = {
           id: "cast-from-hand",
           title: "Casting a spell",
           body:
-            "Click a card in your hand to cast it. The mana is paid from your lands for you, and anything it targets you pick on the board. " +
-            "A card with more than one way to cast it shows a button for each.",
+            "Click a card in hand to cast it. Mana is paid for you; pick targets on the board. " +
+            "Each alternative cost gets its own button.",
           anchor: "card:Grizzly Bears",
           placement: "top",
           goals: [{ id: "bears", label: "Cast Grizzly Bears", when: { event: "spell-cast", player: YOU, card: "Grizzly Bears" } }],
@@ -120,8 +115,7 @@ export const BOARD_TOUR: Lesson = {
           id: "flashback",
           title: "Casting from the graveyard",
           body:
-            "At a table you'd just say \"flashback\". Here, click the graveyard count to open your graveyard (every zone's count opens it), " +
-            "then press Cast under Think Twice.",
+            "Click the graveyard count to open it (every zone's count does), then press Cast under Think Twice.",
           anchor: "zone:graveyard:me",
           goals: [{ id: "flashback", label: "Cast Think Twice from your graveyard", when: { event: "spell-cast", player: YOU, card: "Think Twice" } }],
         },
@@ -129,8 +123,8 @@ export const BOARD_TOUR: Lesson = {
           id: "phase-track",
           title: "The phase track, and stops",
           body:
-            "Where the turn is. Click a step to make it a stop: the game will wait for you there even when you have nothing to answer, " +
-            "say to cast an instant in someone's end step.",
+            "Click a step to set a stop: the game waits for you there even with nothing to respond to, " +
+            "such as an opponent's end step.",
           anchor: "tour:game-phase-track",
           placement: "bottom",
         },
@@ -138,29 +132,29 @@ export const BOARD_TOUR: Lesson = {
           id: "pass",
           title: "Pass",
           body:
-            "Passes priority once; Space does too. " +
-            "With spells on the stack, Resolve stack appears beside it and passes until the stack is empty, stopping if anything new happens.",
+            "Passes priority; so does Space. " +
+            "With spells on the stack, Resolve stack passes until it's empty or something new happens.",
           anchor: "tour:game-pass",
           placement: "top",
         },
         {
           id: "pass-turn",
           title: "Pass turn",
-          body: "Passes for the rest of this turn, but still stops whenever you have something to decide, like blockers.",
+          body: "Passes for the rest of the turn, still stopping for decisions like blocks.",
           anchor: "tour:game-pass-turn",
           placement: "top",
         },
         {
           id: "auto-pass",
           title: "Auto-pass",
-          body: "Keeps passing through everyone's turns until it's your turn again or something needs your decision. Click it again to stop.",
+          body: "Passes until your next turn or a decision. Click again to stop.",
           anchor: "tour:game-auto-pass",
           placement: "top",
         },
         {
           id: "history",
           title: "History",
-          body: "Everything that's happened this game, in order. Click an entry to see what it names on the board.",
+          body: "The game's log. Click an entry to see what it names on the board.",
           anchor: "tour:game-history",
           placement: "bottom",
         },
@@ -168,8 +162,7 @@ export const BOARD_TOUR: Lesson = {
           id: "settings",
           title: "Settings",
           body:
-            "When the game stops for you: pass your upkeep and draw, pass through combat, skip windows where all you could do is make mana, " +
-            "and the stops you've set. Bot and animation speed, and sound, are here too.",
+            "What the game passes for you, your stops, bot and animation speed, sound.",
           anchor: "tour:game-settings",
           placement: "bottom",
         },
@@ -183,7 +176,7 @@ export const BOARD_TOUR: Lesson = {
         {
           id: "done",
           title: "That's the board",
-          body: "You're ready. Blitz a deck from the main menu, or open a table for friends and bots.",
+          body: "You're ready. Blitz a deck, or open a table.",
         },
       ],
     },

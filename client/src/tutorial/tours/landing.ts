@@ -10,8 +10,8 @@ export const LANDING_STEPS: readonly Step[] = [
     page: 'landing',
     title: 'Welcome to Deck Blitz!',
     body:
-      "A minute on where things are, then a practice table to show how a game works here. " +
-      'Escape leaves the tour whenever you like.',
+      "A quick look around, then a practice table. " +
+      'Esc leaves the tour.',
     advance: 'next',
   },
   {
@@ -20,8 +20,8 @@ export const LANDING_STEPS: readonly Step[] = [
     anchor: tourAnchor('landing-blitz'),
     title: 'Blitz a deck',
     body:
-      "The quickest way to play. Copy a Commander decklist from wherever you keep it, click the bracket you want the bots to play at, and you're in a game against three of them. " +
-      "If the page can't read your clipboard, a box opens to paste the list into.",
+      "Copy a decklist, pick the bots' bracket, and you're in a game against three of them. " +
+      "If the clipboard can't be read, a paste box opens.",
     placement: 'top',
     advance: 'next',
   },
@@ -31,8 +31,8 @@ export const LANDING_STEPS: readonly Step[] = [
     anchor: tourAnchor('landing-create'),
     title: 'Play with friends',
     body:
-      'Create a game opens a room to fill with friends, bots or both; share its code or invite link. ' +
-      "Got a code from someone else? Paste it beside it to join their table.",
+      'Create a game opens a room for friends, bots or both; share its code or link. ' +
+      "Have a code? Enter it to join.",
     advance: 'next',
   },
   {
@@ -41,8 +41,7 @@ export const LANDING_STEPS: readonly Step[] = [
     anchor: tourAnchor('landing-deck-builder'),
     title: 'Decks and cards',
     body:
-      'The deck builder and the card library work much as you would expect. ' +
-      "One thing that's ours: a card the site can't play yet gets a close stand-in, and importing a deck lets you choose each one.",
+      "A card the site can't play yet gets a close stand-in; on import you choose each one.",
     advance: 'next',
   },
   {
@@ -51,8 +50,8 @@ export const LANDING_STEPS: readonly Step[] = [
     anchor: tourAnchor('corner-settings'),
     title: 'Settings',
     body:
-      'When the game stops to let you act, bot and animation speed, and sound. ' +
-      "They're saved on this device, and they're in every game's top bar too.",
+      'Stops and auto-passing, bot and animation speed, sound. ' +
+      "Saved on this device, and in every game's top bar.",
     placement: 'top',
     advance: 'next',
   },
@@ -61,7 +60,7 @@ export const LANDING_STEPS: readonly Step[] = [
     page: 'landing',
     anchor: tourAnchor('corner-help'),
     title: 'Help, any time',
-    body: 'This tour, the board tour and Learn Commander are all here whenever you want them.',
+    body: 'Every tour and tutorial is here.',
     placement: 'top',
     advance: 'next',
   },
