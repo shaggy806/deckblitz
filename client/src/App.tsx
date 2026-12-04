@@ -2995,15 +2995,6 @@ function Table({
   const mulliganAction = actions.find(
     (a): a is MulliganAction => a.kind === 'mulligan',
   )
-  // Declarations go one at a time in turn order (rule 103.5): a hand still to
-  // be declared on, while another player declares, shows in the popup with
-  // whom it waits for, and nothing to press yet.
-  const mulliganWaitingOn =
-    !mulliganAction &&
-    view.awaiting?.kind === 'mulligan' &&
-    view.awaiting.hands[seat]?.step === 'decide'
-      ? view.awaiting.player
-      : null
   // Any card with the ability: they all replace the same hand (rule 103.5b).
   const mulliganAbility = actions.find(
     (a): a is MulliganAbilityAction => a.kind === 'mulligan-hand-ability',
@@ -3249,7 +3240,7 @@ function Table({
     | 'assign-combat-damage'
     | 'targeting'
     | 'cast-now'
-    | 'priority' = mulliganAction || mulliganWaitingOn !== null
+    | 'priority' = mulliganAction
     ? 'mulligan'
     : commanderChoiceAction
       ? 'commander-replacement'
@@ -8826,16 +8817,7 @@ function Table({
   }
 
   const renderMulliganModal = () => {
-    if (mode !== 'mulligan') return null
-    if (!mulliganAction) {
-      if (mulliganWaitingOn === null) return null
-      return (
-        <div className="mulligan-modal">
-          <span>{`Waiting for ${playerLabel(mulliganWaitingOn, game.seats)} to decide on a mulligan…`}</span>
-          {renderHand()}
-        </div>
-      )
-    }
+    if (mode !== 'mulligan' || !mulliganAction) return null
     return (
       <div className="mulligan-modal">
         <span>

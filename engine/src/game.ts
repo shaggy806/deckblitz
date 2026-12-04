@@ -9549,12 +9549,15 @@ export class Game {
   }
 
   /**
-   * Deals opening hands, then runs the London mulligan phase (rule 103.5):
-   * the starting player declares whether they'll take a mulligan, then each
-   * other player in turn order; once all have, everyone who declared one
-   * takes it at the same time, and the round repeats for them. A player who
-   * keeps puts the cards they owe on the bottom as they keep, at any time
-   * (nobody waits on that). Turn 1 begins once every player has finished.
+   * Deals opening hands, then runs the London mulligan phase. Every player is
+   * asked to keep-or-mulligan **at the same time** — they act in parallel, in
+   * whatever order they choose. This is a deliberate shortcut of rule 103.5,
+   * which has the starting player declare first, then the others in turn
+   * order, and everyone who declared a mulligan take it together, round after
+   * round: here nobody waits on the table, and nobody can be made to declare
+   * before seeing another's. Each player loops their own decide → (mulligan
+   * → decide)* → keep → (bottom `taken` cards) independently; turn 1 begins
+   * once every player has finished.
    */
   private beginMulligans(): void {
     const hands: Record<string, MulliganHandState> = {};
@@ -9565,35 +9568,15 @@ export class Game {
       }
       hands[player] = { taken: 0, step: "decide" };
     }
-    this.advanceMulliganPhase(hands);
+    this.state.awaiting = { kind: "mulligan", player: players[0], hands };
+    this.prepareForPriority(players[0]);
   }
 
-  /** The players in the order they declare mulligans: the starting player,
-   * then each other player in turn order (rule 103.5). */
-  private mulliganOrder(): PlayerId[] {
-    const order = this.state.turnOrder;
-    const start = Math.max(0, order.indexOf(this.state.startingPlayer));
-    return [...order.slice(start), ...order.slice(0, start)];
-  }
-
-  /** After a mulligan-phase action: the next player in declaration order
-   * still to declare declares; with nobody left to, everyone who declared a
-   * mulligan takes it now, together (rule 103.5), and the next round's
-   * declarations begin. With nobody declaring, a player still bottoming is
-   * `awaiting.player`; with nobody at all, turn 1 begins. */
+  /** After a mulligan-phase action: if anyone is still to act, keep the phase
+   * open (repointing `awaiting.player` at the lowest-turn-order such player);
+   * otherwise begin turn 1. */
   private advanceMulliganPhase(hands: Record<string, MulliganHandState>): void {
-    const order = this.mulliganOrder();
-    const deciding = (): PlayerId | undefined => order.find((p) => hands[p]?.step === "decide");
-    if (deciding() === undefined) {
-      const declared = order.filter((p) => hands[p]?.step === "declared");
-      for (const player of declared) {
-        this.takeMulligan(player);
-        const taken = hands[player].taken + 1;
-        this.emit({ type: "mulligan-taken", player, count: taken });
-        hands[player] = { ...hands[player], taken, step: "decide" };
-      }
-    }
-    const next = deciding() ?? order.find((p) => hands[p] !== undefined);
+    const next = this.state.turnOrder.find((p) => hands[p] !== undefined);
     if (next === undefined) {
       this.state.awaiting = null;
       this.beginOpeningHandActions(0);
@@ -9601,21 +9584,6 @@ export class Game {
     }
     this.state.awaiting = { kind: "mulligan", player: next, hands };
     this.prepareForPriority(next);
-  }
-
-  /** `player` takes a mulligan (rule 103.5): their hand shuffled back into
-   * their library, then a new hand of their starting hand size drawn. */
-  private takeMulligan(player: PlayerId): void {
-    const hand = [...this.state.zones.perPlayer[player].hand];
-    this.withLibraryEnterBatch(() => {
-      for (const id of hand) this.moveObject(id, "library");
-    });
-    this.state.zones.perPlayer[player].library = shuffle(this.state.zones.perPlayer[player].library, this.rng);
-    this.state.rngState = this.rng.seed;
-    this.forgetStints(this.state.zones.perPlayer[player].library);
-    for (let i = 0; i < this.state.rules.openingHandSize; i += 1) {
-      this.drawCard(player, true);
-    }
   }
 
   private applyMulligan(player: PlayerId, keep: boolean): void {
@@ -9630,8 +9598,21 @@ export class Game {
     const taken = hands[player].taken;
 
     if (!keep) {
-      // Declared: taken with the others' once everyone has declared.
-      hands[player] = { ...hands[player], step: "declared" };
+      const hand = [...this.state.zones.perPlayer[player].hand];
+      this.withLibraryEnterBatch(() => {
+        for (const id of hand) this.moveObject(id, "library");
+      });
+      this.state.zones.perPlayer[player].library = shuffle(
+        this.state.zones.perPlayer[player].library,
+        this.rng,
+      );
+      this.state.rngState = this.rng.seed;
+      this.forgetStints(this.state.zones.perPlayer[player].library);
+      for (let i = 0; i < this.state.rules.openingHandSize; i += 1) {
+        this.drawCard(player, true);
+      }
+      this.emit({ type: "mulligan-taken", player, count: taken + 1 });
+      hands[player] = { ...hands[player], taken: taken + 1, step: "decide" };
       this.advanceMulliganPhase(hands);
       return;
     }

@@ -10,6 +10,14 @@ The 2026-11-30 run (eight agents, one area each) closed or checked every gap thi
 what each closed is in `COMPLETED.md`. What follows is what it left: each one needs the user's
 call, is larger than its worth today, or is reached by no pool card.
 
+## Deliberate departures (not open work)
+
+- **Mulligans are declared at once** (the user's call, 2026-12-04). Rule 103.5 has the starting
+  player declare first, then each other player in turn order, with every declared mulligan
+  taken together; `beginMulligans` (`game.ts`) asks every player in parallel instead, so nobody
+  waits on the table. Turn-order declarations were built (9ab01c0e0) and reverted the same day
+  at the user's word: the parallel phase is intended. Don't list it in `BACKLOG.md` or build it again.
+
 ## Waiting on the user's call
 
 - **Rhystic Cave** (paying an "unless … pays" inside a mana ability,

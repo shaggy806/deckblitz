@@ -86,46 +86,39 @@ const raced = { refused: 0, undone: 0 };
 describe("inputs racing at a table", () => {
   it("holds an opening-hand choice until the order gives it its place, each device's own included", () => {
     const table = new RacingTable({ seed: 31, seats: ["person", "person"] });
+    const [alice, bob] = table.devices;
     // Each is told to deal, and nothing else has arrived.
-    for (const device of table.devices) table.toDevice(device);
+    table.toDevice(alice);
+    table.toDevice(bob);
     const dealt = stateDigest(table.state, { events: true });
-    // The starting player declares first (rule 103.5); the other after.
-    const first = table.state.awaiting?.player === BOB ? 1 : 0;
-    const declarer = table.devices[first]!;
-    const other = table.devices[1 - first]!;
-    const [d, o] = first === 0 ? [ALICE, BOB] : [BOB, ALICE];
     const keep = (player: PlayerId) => ({ type: "mulligan", player, keep: true }) as const;
-    table.copyOf(declarer).room.dispatch(declarer.page, keep(d));
+    table.copyOf(alice).room.dispatch(alice.page, keep(ALICE));
+    table.copyOf(bob).room.dispatch(bob.page, keep(BOB));
     // Sent, asking for no place, and not applied where it was made.
-    expect(inputsOf(declarer)).toMatchObject([{ after: null, input: { kind: "action", action: keep(d) } }]);
-    expect(stateDigest(table.copyOf(declarer).room.game.state, { events: true })).toBe(dealt);
+    expect(inputsOf(alice)).toMatchObject([{ after: null, input: { kind: "action", action: keep(ALICE) } }]);
+    for (const device of [alice, bob]) {
+      expect(stateDigest(table.copyOf(device).room.game.state, { events: true })).toBe(dealt);
+    }
     // And until it lands, that device makes nothing more: a second click is
     // kept for after it.
-    table.copyOf(declarer).room.dispatch(declarer.page, keep(d));
-    expect(inputsOf(declarer)).toHaveLength(1);
+    table.copyOf(alice).room.dispatch(alice.page, keep(ALICE));
+    expect(inputsOf(alice)).toHaveLength(1);
 
-    table.toServer(declarer);
-    table.rest();
-    // The second click went once the first had landed. The opening hands
-    // are still being decided (the other player hasn't declared), so it went
-    // as the first did, out of turn, and every copy refuses it alike where
-    // it lands: the declarer has kept, and is asked nothing more.
-    expect(inputsOf(declarer)).toHaveLength(0);
-    expect(table.log.map((entry) => entry.from)).toEqual([d, d]);
-    const after = table.state.awaiting;
-    expect(after?.kind === "mulligan" ? Object.keys(after.hands) : []).toEqual([o]);
-
-    // Now the other declares, from a copy that has the first keep.
-    expect(table.copyOf(other).room.game.state.awaiting?.player).toBe(o);
-    table.copyOf(other).room.dispatch(other.page, keep(o));
-    table.toServer(other);
+    // Bob's reaches the server first.
+    table.toServer(bob);
+    table.toServer(alice);
+    expect(table.log.map((entry) => entry.from)).toEqual([BOB, ALICE]);
     table.rest();
     table.agree("once both hands are kept");
     expect(table.refused).toBe(0);
     expect(undone(table)).toEqual({ [ALICE]: 0, [BOB]: 0 });
     expect(table.state.awaiting?.kind).not.toBe("mulligan");
+    // The second click was tried once the first had landed, where the game
+    // no longer asks for it: refused there, to the page, and never sent.
+    expect(inputsOf(alice)).toHaveLength(0);
     const keeps = table.log.filter((entry) => entry.input.kind === "action" && entry.input.action.type === "mulligan");
-    expect(keeps.map((entry) => entry.from)).toEqual([d, d, o]);
+    expect(keeps.map((entry) => entry.from)).toEqual([BOB, ALICE]);
+    expect(table.toldTo(alice).map((m) => m.type)).toEqual(["error"]);
   });
 
   it("holds a move made while a setting of the person's own is on its way, and makes it once that has landed", () => {

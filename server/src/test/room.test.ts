@@ -920,11 +920,10 @@ describe("Room", () => {
       expect(() => room.addBot(ALICE)).toThrow(/already has a bot/);
     });
 
-    it("answers its own mulligan decision the moment it's added, when it declares first, leaving only the human", () => {
+    it("answers its own parallel mulligan decision the moment it's added, leaving only the human", () => {
       const game = Game.create({
         seed: 1,
         mulligans: true,
-        startingPlayer: BOB,
         decks: [
           { player: ALICE, cards: [...DECKS.alice] },
           { player: BOB, cards: [...DECKS.bob] },
@@ -940,29 +939,6 @@ describe("Room", () => {
       const after = room.game.state.awaiting;
       if (after === null || after.kind !== "mulligan") throw new Error("expected mulligan");
       expect(Object.keys(after.hands)).toEqual([ALICE]);
-    });
-
-    it("waits for a person who declares first, then declares the moment they have (rule 103.5)", () => {
-      const game = Game.create({
-        seed: 1,
-        mulligans: true,
-        decks: [
-          { player: ALICE, cards: [...DECKS.alice] },
-          { player: BOB, cards: [...DECKS.bob] },
-        ],
-      });
-      const room = new Room("MULL2", game, { pacing: "immediate" });
-      room.addBot(BOB);
-      const waiting = room.game.state.awaiting;
-      if (waiting === null || waiting.kind !== "mulligan") throw new Error("expected mulligan");
-      expect(waiting.hands[BOB]?.step).toBe("decide");
-      expect(waiting.player).toBe(ALICE);
-
-      const { connection } = fakeConnection();
-      room.claimSeat(ALICE, "token-a", connection);
-      room.dispatch(connection, { type: "mulligan", player: ALICE, keep: true });
-      const after = room.game.state.awaiting;
-      expect(after?.kind === "mulligan" ? after.hands[BOB] : undefined).toBeUndefined();
     });
 
     it("a companion is asked of the starting seat first, a bot answering at once and a person's question waiting (rule 103.2b)", () => {

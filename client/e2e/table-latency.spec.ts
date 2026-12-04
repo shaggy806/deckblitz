@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test'
-import { keepInTurnOrder } from './opening-keep.ts'
 import type { Browser, Page } from '@playwright/test'
 
 // Click to frame on a slowed connection (`docs/plans/replicated-rooms.md`,
@@ -123,7 +122,10 @@ async function measure(browser: Browser, flags: string, lag: number): Promise<{ 
   await host.page.waitForTimeout(lag + 300)
   await expect(start).toBeEnabled(paced)
   await host.page.getByRole('button', { name: 'Start game' }).click()
-  await keepInTurnOrder([host.page, guest.page])
+  for (const { page } of [host, guest]) {
+    await expect(page.getByText('Keep your opening hand?')).toBeVisible(paced)
+    await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  }
   await expect(host.page.getByText('Keep your opening hand?')).toHaveCount(0, paced)
   await expect(guest.page.getByText('Keep your opening hand?')).toHaveCount(0, paced)
   // The opening hands are everyone's to decide at once and wait for the

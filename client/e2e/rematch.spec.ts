@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test'
-import { keepInTurnOrder } from './opening-keep.ts'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 // A rematch from the end-of-game panel: a game played to its end, then the
@@ -79,9 +78,7 @@ async function stubImport(page: Page): Promise<void> {
   )
 }
 
-/** The opening-hand popup, whether this page declares now or waits on
- * another player's declaration first (rule 103.5). */
-const keepPrompt = (page: Page) => page.locator('.mulligan-modal')
+const keepPrompt = (page: Page) => page.getByText('Keep your opening hand?')
 const resultPanel = (page: Page) => page.getByRole('dialog', { name: 'Game over' })
 /** Bots and animations are paced, so a step of the game gets some room. */
 const paced = { timeout: 30_000 }
@@ -180,7 +177,10 @@ test("the host's rematch carries the other player into the new game", async ({ b
   await guest.getByRole('button', { name: 'Ready', exact: true }).click()
   await host.getByRole('button', { name: 'Start game' }).click()
 
-  await keepInTurnOrder([host, guest])
+  for (const page of [host, guest]) {
+    await expect(keepPrompt(page)).toBeVisible(paced)
+    await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  }
   await host.getByRole('button', { name: 'Game', exact: true }).click()
   await host.getByRole('button', { name: 'Concede…' }).click(paced)
   await host.getByRole('button', { name: 'Concede', exact: true }).click()
@@ -229,7 +229,10 @@ test('the host restarts a game mid-way, and the other player is told', async ({ 
   await guest.goto(`/?room=${room}`)
   await guest.getByRole('button', { name: 'Ready', exact: true }).click()
   await host.getByRole('button', { name: 'Start game' }).click()
-  await keepInTurnOrder([host, guest])
+  for (const page of [host, guest]) {
+    await expect(keepPrompt(page)).toBeVisible(paced)
+    await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  }
   await expect(keepPrompt(host)).toHaveCount(0, paced)
 
   // Only the host is offered it, and only mid-game.

@@ -49,14 +49,14 @@ describe("a room as a copy", () => {
     const table = new CopiesTable({ seed: 3, seats: ["person", "bot", "person", "bot"] });
     table.agree("once dealt");
     expect(table.copies.map((c) => c.player)).toEqual([ALICE, CAROL]);
-
-    play(table, 40);
-    table.agree("after forty moves");
-    // The bots' moves, their opening hands among them (each declared in its
-    // turn, rule 103.5), are made by the host's copy and nobody else's.
+    // The bots' opening hands are kept by the host's copy and nobody else's.
     const botInputs = table.log.filter((entry) => table.botSeats.has(inputPlayer(entry.input)));
     expect(botInputs.length).toBeGreaterThan(0);
     expect(new Set(botInputs.map((entry) => entry.from))).toEqual(new Set([table.host.index]));
+    expect(table.log.filter((entry) => !table.botSeats.has(inputPlayer(entry.input)))).toEqual([]);
+
+    play(table, 40);
+    table.agree("after forty moves");
     expect(table.state.turn.number).toBeGreaterThanOrEqual(1);
     // Every input came from the copy that holds its seat.
     for (const entry of table.log) {

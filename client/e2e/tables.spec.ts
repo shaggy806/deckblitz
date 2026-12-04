@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test'
-import { keepInTurnOrder } from './opening-keep.ts'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 
 // A game played on its players' own devices (on wherever solo games are
@@ -79,9 +78,7 @@ function watchTraffic(page: Page): Traffic {
 }
 
 const paced = { timeout: 45_000 }
-/** The opening-hand popup, whether this page declares now or waits on
- * another player's declaration first (rule 103.5). */
-const keepPrompt = (page: Page) => page.locator('.mulligan-modal')
+const keepPrompt = (page: Page) => page.getByText('Keep your opening hand?')
 const resultPanel = (page: Page) => page.getByRole('dialog', { name: 'Game over' })
 
 /** A page that can hold a copy of a game: one that plays solo games in its
@@ -270,9 +267,10 @@ test('two people and a bot play a table: a copy in each browser, only the order 
     expect(afterStart).not.toContain('state')
   }
 
-  // Both keep, in turn order (rule 103.5); each keep waits for the server
-  // to place it.
-  await keepInTurnOrder([host.page, guest.page])
+  // Both keep; an opening hand is everyone's to decide at once, so each
+  // waits for the server to place it.
+  await host.page.getByRole('button', { name: 'Keep', exact: true }).click()
+  await guest.page.getByRole('button', { name: 'Keep', exact: true }).click()
   await expect(keepPrompt(host.page)).toHaveCount(0, paced)
   await expect(keepPrompt(guest.page)).toHaveCount(0, paced)
   await expect(host.page.getByRole('button', { name: 'History' })).toBeVisible(paced)
@@ -357,7 +355,10 @@ test("a player's connection drops mid-game: a small mark, the board still theirs
   const { host, guest, room } = await lobby(browser, CAPABLE, CAPABLE, link)
   await capable(host, guest)
   await host.page.getByRole('button', { name: 'Start game' }).click()
-  await keepInTurnOrder([host.page, guest.page])
+  for (const { page } of [host, guest]) {
+    await expect(keepPrompt(page)).toBeVisible(paced)
+    await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  }
   await expect(keepPrompt(guest.page)).toHaveCount(0, paced)
 
   // Until the move is the guest's to make: the host passes, the bot plays.
@@ -451,7 +452,10 @@ test("a move made as someone concedes is taken back on the mover's page, which s
   const { host, guest, room } = await lobby(browser, CAPABLE, CAPABLE, lag)
   await capable(host, guest)
   await host.page.getByRole('button', { name: 'Start game' }).click()
-  await keepInTurnOrder([host.page, guest.page])
+  for (const { page } of [host, guest]) {
+    await expect(keepPrompt(page)).toBeVisible(paced)
+    await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  }
   await expect(keepPrompt(guest.page)).toHaveCount(0, paced)
 
   // Until the move is the guest's to make: the host passes, the bot plays.
@@ -509,7 +513,10 @@ test("the host's tab closes mid-game: the bots, and the game, carry on from the 
   const { host, guest, room } = await lobby(browser, CAPABLE, CAPABLE)
   await capable(host, guest)
   await host.page.getByRole('button', { name: 'Start game' }).click()
-  await keepInTurnOrder([host.page, guest.page])
+  for (const { page } of [host, guest]) {
+    await expect(keepPrompt(page)).toBeVisible(paced)
+    await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  }
   await playTo(2, [host.page, guest.page])
   // The creator's device runs the bots, and only its page has their controls.
   const pause = (page: Page) => page.getByRole('button', { name: 'Pause the bots' })
@@ -583,7 +590,10 @@ test('the copies check each other: one that drifts is put back on the host\u2019
   const { host, guest, room } = await lobby(browser, CAPABLE, CAPABLE)
   await capable(host, guest)
   await host.page.getByRole('button', { name: 'Start game' }).click()
-  await keepInTurnOrder([host.page, guest.page])
+  for (const { page } of [host, guest]) {
+    await expect(keepPrompt(page)).toBeVisible(paced)
+    await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  }
   await playTo(3, [host.page, guest.page])
   // Dealt once each, from the recipe: nobody had the game yet.
   expect(guest.traffic.starts).toEqual([{ state: false, resync: false, inputs: 0 }])
@@ -682,7 +692,10 @@ test('one page that cannot hold a copy, and the same lobby starts as a game on t
   const { host, guest, room } = await lobby(browser, CAPABLE, 'local=1&tables=0')
   await capable(host)
   await host.page.getByRole('button', { name: 'Start game' }).click()
-  await keepInTurnOrder([host.page, guest.page])
+  for (const page of [host.page, guest.page]) {
+    await expect(keepPrompt(page)).toBeVisible(paced)
+    await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  }
   const started = await status(request)
   expect(started.rooms.find((r) => r.id === room)).toMatchObject({ stage: 'playing' })
   expect(started.tables?.map((t) => t.id) ?? []).not.toContain(room)

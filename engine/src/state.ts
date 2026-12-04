@@ -4007,12 +4007,9 @@ export interface GameResult {
 export interface MulliganHandState {
   /** Mulligans taken so far (0 = first hand). */
   readonly taken: number;
-  /** `"decide"` — still to declare keep-or-mulligan this round;
-   * `"declared"` — declared a mulligan, taken once every player still
-   * deciding has declared (rule 103.5: all at the same time); `"bottom"` —
-   * kept, now owes `taken` cards to the bottom of the library (London
-   * mulligan). */
-  readonly step: "decide" | "declared" | "bottom";
+  /** `"decide"` — still choosing keep-or-mulligan-again; `"bottom"` — kept,
+   * now owes `taken` cards to the bottom of the library (London mulligan). */
+  readonly step: "decide" | "bottom";
   /** Hands replaced by a card's ability while deciding (rule 103.5b — Serum
    * Powder), which is no mulligan and so isn't in `taken`. Absent means 0.
    * Only the client reads it, to tell a hand it's still dealing from the one
@@ -4800,16 +4797,14 @@ export type AwaitingDecision =
     }
   | {
       /**
-       * The pre-turn-1 mulligan phase (London style). Declarations are made
-       * one at a time, the starting player first, then each other player in
-       * turn order (rule 103.5): `player` is who declares now. Once every
-       * player still deciding has declared, all who declared a mulligan
-       * (`"declared"`) take it at the same time, and the next round begins.
-       * Bottoming a kept hand is the one part done **in parallel**: a player
-       * whose step is `"bottom"` may act at any time (and `player` names one
-       * only when nobody is left to declare). A player is removed from
-       * `hands` once they've kept (and bottomed, if they took any
-       * mulligans); the phase ends and turn 1 begins when `hands` is empty.
+       * The pre-turn-1 mulligan phase (London style). Unlike every other
+       * decision this one is **parallel** — every player in `hands` may act
+       * right now, in any order, not turn order (rule 103.4 — players don't
+       * wait on each other). `player` is just the lowest-turn-order player
+       * still to act, for generic `awaiting.player` consumers. A player is
+       * removed from `hands` once they've kept (and bottomed, if they took
+       * any mulligans); the phase ends and turn 1 begins when `hands` is
+       * empty.
        */
       readonly kind: "mulligan";
       readonly player: PlayerId;

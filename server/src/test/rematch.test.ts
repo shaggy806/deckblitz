@@ -130,22 +130,11 @@ describe("rematch", () => {
   }
 
   /** Both humans keep their opening hands; the bot has kept its own. */
-  /** Both people keep, each when it's their turn to declare (rule 103.5);
-   * the bot declares in its own turn. */
   async function keepHands(alice: Client, bob: Client, roomId: string): Promise<void> {
-    for (let i = 0; i < 6; i += 1) {
-      const r = manager.get(roomId);
-      const awaiting = r instanceof Room ? r.game.state.awaiting : null;
-      if (awaiting?.kind !== "mulligan") break;
-      const player = awaiting.player;
-      const client = player === ALICE ? alice : player === BOB ? bob : null;
-      if (client === null) {
-        await alice.next(isState);
-        continue;
-      }
-      client.send({ type: "dispatch", roomId, action: { type: "mulligan", player, keep: true } });
-      await client.next(isState);
-    }
+    alice.send({ type: "dispatch", roomId, action: { type: "mulligan", player: ALICE, keep: true } });
+    await alice.next(isState);
+    bob.send({ type: "dispatch", roomId, action: { type: "mulligan", player: BOB, keep: true } });
+    await bob.next((m) => isState(m) && m.view.turn.number > 0);
   }
 
   it("deals a new game into the same room: same seats, players and decks, a fresh shuffle", async () => {
@@ -201,8 +190,7 @@ describe("rematch", () => {
     expect(aliceFrame.view.turn.number).toBe(0);
     const awaiting = aliceFrame.view.awaiting;
     expect(awaiting?.kind).toBe("mulligan");
-    // The bot declares in its own turn (rule 103.5), so it may still be there.
-    if (awaiting?.kind === "mulligan") expect(Object.keys(awaiting.hands)).toEqual(expect.arrayContaining([ALICE, BOB]));
+    if (awaiting?.kind === "mulligan") expect(Object.keys(awaiting.hands).sort()).toEqual([ALICE, BOB]);
     expect(aliceFrame.isHost).toBe(true);
     expect(bobFrame.isHost).toBe(false);
     expect(
