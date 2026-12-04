@@ -144,32 +144,34 @@ describe("room server (end to end over WebSocket)", () => {
     // the art of ahead of time — each player's deck, commanders included.
     expect(bobState.artManifest?.length).toBeGreaterThan(0);
     expect(aliceRebroadcast.artManifest?.some((e) => e.name === SEATS[0].commanders![0])).toBe(true);
-    // Real rooms turn on mulligans — both players are asked at once (parallel,
-    // not turn order) and keep their opening hand before turn 1's priority
-    // even exists.
+    // Real rooms turn on mulligans, declared in turn order from the starting
+    // player (rule 103.5), before turn 1's priority even exists.
+    const first = bobState.view.awaiting?.player === BOB ? BOB : ALICE;
+    const second = first === ALICE ? BOB : ALICE;
     expect(bobState.view.awaiting).toEqual({
       kind: "mulligan",
-      player: ALICE,
+      player: first,
       hands: {
         [ALICE]: { taken: 0, step: "decide" },
         [BOB]: { taken: 0, step: "decide" },
       },
     });
+    const socketOf = (player: string) => (player === ALICE ? aliceWs : bobWs);
 
-    aliceWs.send(
+    socketOf(first).send(
       JSON.stringify({
         type: "dispatch",
         roomId,
-        action: { type: "mulligan", player: ALICE, keep: true },
+        action: { type: "mulligan", player: first, keep: true },
       }),
     );
     await Promise.all([nextMessage(aliceWs), nextMessage(bobWs)]);
 
-    bobWs.send(
+    socketOf(second).send(
       JSON.stringify({
         type: "dispatch",
         roomId,
-        action: { type: "mulligan", player: BOB, keep: true },
+        action: { type: "mulligan", player: second, keep: true },
       }),
     );
     const [, bobAfterKeep] = await Promise.all([nextMessage(aliceWs), nextMessage(bobWs)]);
