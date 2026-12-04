@@ -3768,12 +3768,13 @@ export type EffectSpec =
       readonly kind: "reorder-graveyard";
     }
   | {
-      /** A `choose-from-zone` waiting for the question of who answers it —
-       * the mode of "an opponent chooses" (`SearchInstead`'s and
-       * `look-and-choose`'s `chooser: "an-opponent"`). Built by the engine —
-       * never authored. */
-      readonly kind: "offer-zone-choice";
-      readonly decision: Extract<AwaitingDecision, { kind: "choose-from-zone" }>;
+      /** A decision waiting for the question of who answers it: the mode
+       * of "an opponent chooses" (`SearchInstead`'s and `look-and-choose`'s
+       * `chooser: "an-opponent"`), and of the player the controller picks to
+       * make a departed player's choice (rule 800.4g,
+       * `Game.choiceStandIn`). Built by the engine — never authored. */
+      readonly kind: "offer-decision";
+      readonly decision: AwaitingDecision;
     }
   | {
       /** `effect` with `"that-player"` naming `player` — the mode a
@@ -17200,8 +17201,8 @@ export interface EffectApi {
       readonly atRandom?: true;
     },
   ): void;
-  /** A `choose-from-zone` an `offer-zone-choice` carries: ask it now. */
-  offerZoneChoice(decision: Extract<AwaitingDecision, { kind: "choose-from-zone" }>): void;
+  /** The decision an `offer-decision` carries: ask it now. */
+  offerDecision(decision: AwaitingDecision): void;
 }
 
 /** Which cards a resolution has done something to "this way", as an effect
@@ -28407,8 +28408,8 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       }
       return;
     }
-    case "offer-zone-choice":
-      ctx.offerZoneChoice(spec.decision);
+    case "offer-decision":
+      ctx.offerDecision(spec.decision);
       return;
     default:
       throw new Error(

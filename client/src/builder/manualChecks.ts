@@ -6554,6 +6554,12 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    'Lifelink: you order Leyline of Hope and Rhox Faithmender',
+    board({
+      you: { bf: ['Leyline of Hope', 'Rhox Faithmender', 'Vampire Nighthawk'] },
+    }),
+  ),
+  preset(
     'Mana Leak: pay its {3} with the lands you pick',
     board({
       you: { bf: ['Forest*2', 'Island*2', 'Plains*3', 'Swamp'], hand: ['Grizzly Bears', 'Mana Leak'] },

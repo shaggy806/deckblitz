@@ -17,21 +17,19 @@ call, is larger than its worth today, or is reached by no pool card.
   decisions. The other "unless … pays" are paid by hand since 2026-12-04 (`COMPLETED.md`).
 - **Replacement order at the sites that can't wait** (616.1). The `replacement-order` decision
   (2026-11-09) asks for damage, combat, destroy, `add-counter`, `counters-divided`, `gain-life`,
-  `lose-life` (2026-11-30) and a dying permanent's own "instead" beside an exile. Still chosen
-  for the player, the best order as Arena does: pain from mana abilities, life lost or gained as
-  a cost, lifelink, redirected sub-events, counters from wither, infect or entering, player
+  `lose-life` (2026-11-30), a dying permanent's own "instead" beside an exile, and lifelink's
+  gain with the damage it comes with (2026-12-04). Still chosen for the player, the best order
+  as Arena does: pain from mana abilities, life lost or gained as a cost, redirected sub-events, counters from wither, infect or entering, player
   counters, connive and proliferate, two opponents' Crafty Cutpurses on one token, the Words
   cycle's next draw beside Notion Thief, and a token minted straight onto the battlefield under
   two "enter as a copy of" effects (`Game.mintFreshTokenObject`). Each would carry the dry run
   and resume (`replacementOrdersAsked`) to its site, or defer like 903.9b — which changes how
   mana abilities and costs resolve.
-- **The rest of leaving the game** (rule 800.4). A choice an effect asks of a player who has
-  left goes to the next of the controller's opponents in turn order (`Game.choiceStandIn`),
-  where 800.4g has the controller pick which: a player question in the middle of each of ~9
-  choice sites that call it synchronously, about a day. Also left: options a leaving makes legal
-  aren't added to an open `choose-targets` (each of ~6 offer builders would need its per-slot
-  builder pulled out; a departed player's shroud Aura is the case); a cost's `remove-counters`
-  the rest can't pay is left as it was (the activation should be reversed);
+- **The rest of leaving the game** (rule 800.4). The controller picking a departed player's
+  stand-in (800.4g) was built 2026-12-04 (`COMPLETED.md`). Still left: options a leaving makes
+  legal aren't added to an open `choose-targets` (each of ~6 offer builders would need its
+  per-slot builder pulled out; a departed player's shroud Aura is the case); a cost's
+  `remove-counters` the rest can't pay is left as it was (the activation should be reversed);
   `choose-permanent-or-player` left with nothing. Checked 2026-11-30 and found unreachable:
   800.4h (no rule-asked choice reaches a departed player: what it concerns left with them, or
   their turn is skipped, 800.4j), and a loss by an effect with `choose-targets` open.

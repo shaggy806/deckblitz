@@ -28,6 +28,12 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## Lifelink's replacement order (2026-12-04)
+
+### Lifelink: you order Leyline of Hope and Rhox Faithmender
+- **Do:** Attack Bob with Vampire Nighthawk alone (Rhox Faithmender has lifelink too: leave it home). When asked which applies first to the life you'd gain, pick Rhox Faithmender.
+- **Expect:** You're asked before the damage is dealt, the Leyline first offering 6 life and the Faithmender first 5. Bob goes to 38 and you to 45.
+
 ## Paying an "unless … pays" by hand (2026-12-04)
 
 ### Mana Leak: pay its {3} with the lands you pick

@@ -3841,7 +3841,9 @@ export class Game {
       mark !== undefined && !this.shortcutRunning && actionPlayer(action) === mark.player && !LOOP_CONTROL.has(action.type)
         ? loopStepOf(this.state, action)
         : null;
+    this.standInAsk = null;
     this.dispatchOne(action);
+    this.askStandIn();
     if (mark !== undefined && this.state.loopMark === mark && !this.shortcutRunning) {
       if (this.state.turn.number !== mark.turn || this.state.turn.step !== mark.step) delete this.state.loopMark;
       else if (step !== null) {
@@ -14859,14 +14861,14 @@ export class Game {
       };
     };
     if (anOpponentOf !== undefined && opponents.length > 1 && eligible.length > 0) {
-      // Which opponent first, then which find (`offerZoneChoice` carries a
+      // Which opponent first, then which find (`offerDecision` carries a
       // forced one out at once).
       this.makeResolutionContext(awaiting.thenSource ?? asObjectId("choose-from-zone-source"), anOpponentOf, [], 0).chooseModes(
         1,
         1,
         opponents.map((opponent) => ({
           text: `Choose ${named(opponent)}`,
-          effect: { kind: "about-player", player: opponent, effect: { kind: "offer-zone-choice", decision: decisionUnder(opponent) } },
+          effect: { kind: "about-player", player: opponent, effect: { kind: "offer-decision", decision: decisionUnder(opponent) } },
         })),
       );
       return;
@@ -52831,11 +52833,12 @@ controlledBy,
           ),
         );
       },
-      offerZoneChoice: (decision) => {
+      offerDecision: (decision) => {
         // A search's split under the opponent just chosen, with nothing to
         // choose between (one find, "put one of them"): carried out at once,
         // as `beginSearchInstead` does a forced split.
         if (
+          decision.kind === "choose-from-zone" &&
           (decision.searchRest !== undefined || decision.searchNext !== undefined) &&
           decision.min === decision.max &&
           decision.max === decision.eligible.length
@@ -53360,7 +53363,7 @@ controlledBy,
       1,
       opponents.map((player) => ({
         text: `Choose ${player.charAt(0).toUpperCase()}${player.slice(1)}`,
-        effect: { kind: "about-player", player, effect: { kind: "offer-zone-choice", decision: forThem(player) } },
+        effect: { kind: "about-player", player, effect: { kind: "offer-decision", decision: forThem(player) } },
       })),
     );
   }
@@ -73259,7 +73262,7 @@ controlledBy,
       this.dryRunHits = null;
     }
     if (this.state.awaiting !== null) return true;
-    return this.shieldSharesAsked(hits, { site: "effect" });
+    return this.shieldSharesAsked(hits, { site: "effect" }) || this.lifelinkOrderAsked(hits, { site: "effect" });
   }
 
   /** Combat damage asks before any of it is dealt, one simultaneous event. */
@@ -73275,7 +73278,9 @@ controlledBy,
       return true;
     }
     // All of it one event (rule 510.2): a shield too small for all it covers
-    // is shared out by the player it protects (615.7).
+    // is shared out by the player it protects (615.7), and lifelink's gains
+    // with it (702.15b).
+    if (this.lifelinkOrderAsked(assignments, { site: "combat-damage" })) return true;
     return this.shieldSharesAsked(
       assignments.map(({ source, target, amount, sources }) => ({
         source,
@@ -74928,9 +74933,15 @@ controlledBy,
 
   /** Whether `player`'s gain of `amount` asks them first which replacement
    * applies (rule 616.1), the order being able to change what comes of it:
-   * an effect's gain, gone through dry (`replacementOrdersAsked`). A gain
-   * that can't wait (lifelink, a cost) takes the order best for them. */
-  private lifeOrderAsked(player: PlayerId, amount: number, byEffectOf?: PlayerId): void {
+   * an effect's gain, gone through dry (`replacementOrdersAsked`), and
+   * lifelink's, asked with the damage it comes with (`lifelinkOrderAsked`).
+   * A gain that can't wait (a cost) takes the order best for them. */
+  private lifeOrderAsked(
+    player: PlayerId,
+    amount: number,
+    byEffectOf?: PlayerId,
+    resume: ReplacementOrderResume = { site: "effect" },
+  ): void {
     const steps = this.lifeGainSteps(player, byEffectOf);
     if (steps.length < 2 || steps.length > 6) return;
     const first = this.answeredLifeSteps(steps, player);
@@ -74960,8 +74971,35 @@ controlledBy,
         named.findIndex((s) => nameOf(s) === nameOf(best) && lifeStepText(s) === lifeStepText(best)),
       ),
       answers: lifeAnswersKey(player, steps),
-      resume: { site: "effect" },
+      resume,
     };
+  }
+
+  /**
+   * Lifelink's gains (rule 702.15b) asked with the damage they come with: the
+   * gain is part of the damage event, so its replacements are ordered before
+   * any of it is dealt (rule 616.1). Each lifelinker's controller is asked
+   * once, about the most one source would gain them as assigned; the answer
+   * orders every lifelink gain of theirs in the event (`answeredLifeSteps`).
+   * Says whether it asked.
+   */
+  private lifelinkOrderAsked(
+    hits: readonly { readonly source: ObjectId; readonly amount: number; readonly sourceLastKnown?: LastKnownInfo | undefined }[],
+    resume: ReplacementOrderResume,
+  ): boolean {
+    const most = new Map<PlayerId, number>();
+    for (const { source, amount, sourceLastKnown } of hits) {
+      if (amount <= 0 || !this.sourceHasKeyword(source, "lifelink", sourceLastKnown)) continue;
+      const controller = sourceLastKnown?.controller ?? this.state.objects[source]?.controller;
+      if (controller === undefined) continue;
+      most.set(controller, Math.max(most.get(controller) ?? 0, amount));
+    }
+    for (const [player, amount] of most) {
+      if (playerGainLifeProhibited(this.state, this.registry, player)) continue;
+      this.lifeOrderAsked(player, amount, undefined, resume);
+      if (this.state.awaiting !== null) return true;
+    }
+    return false;
   }
 
   private changeLife(
@@ -76913,9 +76951,11 @@ controlledBy,
    * Who makes a choice an object asks of `chooser` (rule 800.4g): `chooser`
    * while they're still in the game. Once they've left, another player the
    * object's controller picks makes it — another of the controller's
-   * opponents if `chooser` was one, if possible. The engine takes the next
-   * such player in turn order after `chooser` rather than asking the
-   * controller which (`docs/engine-gaps.md`). `undefined` if no one is left.
+   * opponents if `chooser` was one, if possible. Returns the next such player
+   * in turn order after `chooser`; where the controller has more than one to
+   * pick from, that one is noted (`standInAsk`), and the decision the choice
+   * raises for them is put to the controller first (`askStandIn`): whoever
+   * they pick answers it. `undefined` if no one is left.
    */
   private choiceStandIn(chooser: PlayerId, controller: PlayerId): PlayerId | undefined {
     if (this.state.players[chooser]?.hasLost === false) return chooser;
@@ -76924,11 +76964,41 @@ controlledBy,
     const after = [...order.slice(at + 1), ...order.slice(0, Math.max(0, at))].filter(
       (p) => p !== chooser && this.state.players[p]?.hasLost === false,
     );
-    if (chooser !== controller) {
-      const opponent = after.find((p) => p !== controller);
-      if (opponent !== undefined) return opponent;
+    const candidates = chooser !== controller && after.some((p) => p !== controller) ? after.filter((p) => p !== controller) : after;
+    const standIn = candidates[0];
+    if (standIn !== undefined && candidates.length > 1 && this.state.players[controller]?.hasLost === false) {
+      this.standInAsk ??= { standIn, candidates, controller };
     }
-    return after[0];
+    return standIn;
+  }
+
+  /** A departed player's choice whose stand-in is the controller's to pick
+   * (rule 800.4g), noted by `choiceStandIn` until its decision is raised. */
+  private standInAsk: { readonly standIn: PlayerId; readonly candidates: readonly PlayerId[]; readonly controller: PlayerId } | null = null;
+
+  /**
+   * The decision raised for a stand-in `choiceStandIn` took provisionally,
+   * put to the object's controller first: which of the players they could
+   * pick makes it (rule 800.4g). Each answer is the same decision, its
+   * `player` the one picked (`offer-decision`).
+   */
+  private askStandIn(): void {
+    const ask = this.standInAsk;
+    this.standInAsk = null;
+    const awaiting = this.state.awaiting;
+    if (ask === null || awaiting === null || awaiting.player !== ask.standIn || this.state.result.over) return;
+    const source = this.state.decisionSource?.object ?? ("source" in awaiting ? awaiting.source : undefined);
+    const named = (p: PlayerId) => `${p.charAt(0).toUpperCase()}${p.slice(1)}`;
+    this.state.awaiting = null;
+    this.makeResolutionContext(source ?? asObjectId("stand-in-source"), ask.controller, [], 0).chooseModes(
+      1,
+      1,
+      ask.candidates.map((player) => ({
+        text: `${named(player)} makes the choice`,
+        effect: { kind: "about-player", player, effect: { kind: "offer-decision", decision: { ...awaiting, player } } },
+      })),
+    );
+    if (this.state.awaiting !== null) this.grantPriority(ask.controller);
   }
 
   /** The phased-in permanents `player` owns, each as it is now: taken before
