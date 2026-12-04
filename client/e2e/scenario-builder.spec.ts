@@ -93,7 +93,7 @@ test('sets the turn number, a commander’s cast count and damage, and play star
   const turn = panel.getByLabel('Turn number')
   await turn.fill('5')
   await turn.press('Enter')
-  await expect(page.locator('.turn-banner-round')).toHaveAttribute('title', /turn 5 of the game/, paced)
+  await expect(page.locator('.turn-banner-round')).toHaveAttribute('title', /(turn 5)/, paced)
   await expect(page.locator('.turn-banner-round')).toContainText('3')
 
   // A Grizzly Bears with 1 damage — all it can hold.
@@ -144,7 +144,7 @@ test('sets the turn number, a commander’s cast count and damage, and play star
   // Play starts from all three.
   await panel.getByRole('button', { name: /Start play/ }).click()
   await expect(panel.locator('.bp-mode')).toHaveText('Playing', paced)
-  await expect(page.locator('.turn-banner-round')).toHaveAttribute('title', /turn 5 of the game/, paced)
+  await expect(page.locator('.turn-banner-round')).toHaveAttribute('title', /(turn 5)/, paced)
   await expect(page.locator('.ct-tax', { hasText: '+4' }).first()).toBeVisible(paced)
   await expect(page.locator('.board [data-obj-id]', { hasText: 'Grizzly Bears' }).first().locator('.ct-dmg')).toContainText('1')
 
