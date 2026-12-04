@@ -12,21 +12,9 @@ call, is larger than its worth today, or is reached by no pool card.
 
 ## Waiting on the user's call
 
-- **Mulligans are declared at once** (found 2026-11-01). Rule 103.5 has each player declare in
-  turn order; `beginMulligans` (`game.ts`) asks in parallel, and changing it is a design call
-  (each player would wait on the ones before). 103.5c and 103.6b were settled 2026-11-09.
-- **An "unless … pays" is paid by the auto-planner** (2026-11-22). Every option whose cost is
-  paid as a mode is chosen goes through `Game.applyModesChoice` → `payMana` → `executePayment`,
-  so the payer never picks which sources pay: Mana Leak, the rhystic spells (`beginUnless`'s
-  `"any-player"`, Nakaya Shade) and every punisher option (rules 117.1d, 605.3a, 608.2g let
-  them activate mana abilities then). The narrow design (2026-11-30): `whyCannotAct` and
-  `legalActionsUncached` allow the paying player's mana abilities whose colour is fixed in the
-  action (`manaColors`; one that asks a question would overwrite `state.awaiting`) while a
-  `choose-modes` with a decision cost or a mode cost waits on them; `payMana` already spends the
-  pool first. About 100 lines of engine. The bulk is the client: the modes prompt has to take
-  land and mana-rock clicks while it's open, with a manual check and 2- and 4-player
-  play-throughs. Rhystic Cave (paying inside a mana ability, `cost:pay-unless-inside-mana-ability`,
-  its build is commit 401281830) needs nested waiting decisions and stays separate.
+- **Rhystic Cave** (paying an "unless … pays" inside a mana ability,
+  `cost:pay-unless-inside-mana-ability`, its build is commit 401281830) needs nested waiting
+  decisions. The other "unless … pays" are paid by hand since 2026-12-04 (`COMPLETED.md`).
 - **Replacement order at the sites that can't wait** (616.1). The `replacement-order` decision
   (2026-11-09) asks for damage, combat, destroy, `add-counter`, `counters-divided`, `gain-life`,
   `lose-life` (2026-11-30) and a dying permanent's own "instead" beside an exile. Still chosen

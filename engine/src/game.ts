@@ -4674,6 +4674,11 @@ export class Game {
           ) ?? this.whyCastTargetsInvalid(action),
         );
       case "activate-ability": {
+        // While a choice waits, only the plain mana abilities of
+        // `manaWindowFor`: none whose mana another player picks.
+        if (this.state.awaiting !== null && action.manaFor !== undefined && action.manaFor !== action.player) {
+          return "a declaration is pending";
+        }
         if (action.otherChooser !== undefined) {
           return this.otherChoice?.for !== action.source
             ? this.whyCannotRequestOtherChoice(action)
@@ -4796,7 +4801,23 @@ export class Game {
       // `mayActOn` is single-player for every kind but `mulligan`, whose
       // phase is parallel — any player still in `hands` may act.
       if (!mayActOn(awaiting, player)) return [];
-      return decisionFor(awaiting.kind).legal(this.decisionCtx, awaiting as never, player);
+      const answers = decisionFor(awaiting.kind).legal(this.decisionCtx, awaiting as never, player);
+      if (!this.manaWindowFor(player)) return answers;
+      // Asked to pay mana for a choice: the mana abilities that ask nothing
+      // more, to pick the sources by hand (`manaWindowFor`).
+      const mana: LegalAction[] = [];
+      this.pushActivations(player, mana);
+      return [
+        ...answers,
+        ...mana.filter(
+          (offer) =>
+            offer.kind === "activate-ability" &&
+            offer.manaAbility === true &&
+            offer.manaFor === undefined &&
+            offer.sacrifice === undefined &&
+            offer.manaSplit === undefined,
+        ),
+      ];
     }
 
     if (this.state.priority.holder !== player) return [];
@@ -9526,15 +9547,12 @@ export class Game {
   }
 
   /**
-   * Deals opening hands, then runs the London mulligan phase. Every player is
-   * asked to keep-or-mulligan **at the same time** — they act in parallel, in
-   * whatever order they choose. This is a deliberate shortcut of rule 103.5,
-   * which has the starting player declare first, then the others in turn
-   * order, and everyone who declared a mulligan take it together, round after
-   * round: here nobody waits on the table, and nobody can be made to declare
-   * before seeing another's. Each player loops their own decide → (mulligan
-   * → decide)* → keep → (bottom `taken` cards) independently; turn 1 begins
-   * once every player has finished.
+   * Deals opening hands, then runs the London mulligan phase (rule 103.5):
+   * the starting player declares whether they'll take a mulligan, then each
+   * other player in turn order; once all have, everyone who declared one
+   * takes it at the same time, and the round repeats for them. A player who
+   * keeps puts the cards they owe on the bottom as they keep, at any time
+   * (nobody waits on that). Turn 1 begins once every player has finished.
    */
   private beginMulligans(): void {
     const hands: Record<string, MulliganHandState> = {};
@@ -9545,15 +9563,35 @@ export class Game {
       }
       hands[player] = { taken: 0, step: "decide" };
     }
-    this.state.awaiting = { kind: "mulligan", player: players[0], hands };
-    this.prepareForPriority(players[0]);
+    this.advanceMulliganPhase(hands);
   }
 
-  /** After a mulligan-phase action: if anyone is still to act, keep the phase
-   * open (repointing `awaiting.player` at the lowest-turn-order such player);
-   * otherwise begin turn 1. */
+  /** The players in the order they declare mulligans: the starting player,
+   * then each other player in turn order (rule 103.5). */
+  private mulliganOrder(): PlayerId[] {
+    const order = this.state.turnOrder;
+    const start = Math.max(0, order.indexOf(this.state.startingPlayer));
+    return [...order.slice(start), ...order.slice(0, start)];
+  }
+
+  /** After a mulligan-phase action: the next player in declaration order
+   * still to declare declares; with nobody left to, everyone who declared a
+   * mulligan takes it now, together (rule 103.5), and the next round's
+   * declarations begin. With nobody declaring, a player still bottoming is
+   * `awaiting.player`; with nobody at all, turn 1 begins. */
   private advanceMulliganPhase(hands: Record<string, MulliganHandState>): void {
-    const next = this.state.turnOrder.find((p) => hands[p] !== undefined);
+    const order = this.mulliganOrder();
+    const deciding = (): PlayerId | undefined => order.find((p) => hands[p]?.step === "decide");
+    if (deciding() === undefined) {
+      const declared = order.filter((p) => hands[p]?.step === "declared");
+      for (const player of declared) {
+        this.takeMulligan(player);
+        const taken = hands[player].taken + 1;
+        this.emit({ type: "mulligan-taken", player, count: taken });
+        hands[player] = { ...hands[player], taken, step: "decide" };
+      }
+    }
+    const next = deciding() ?? order.find((p) => hands[p] !== undefined);
     if (next === undefined) {
       this.state.awaiting = null;
       this.beginOpeningHandActions(0);
@@ -9561,6 +9599,21 @@ export class Game {
     }
     this.state.awaiting = { kind: "mulligan", player: next, hands };
     this.prepareForPriority(next);
+  }
+
+  /** `player` takes a mulligan (rule 103.5): their hand shuffled back into
+   * their library, then a new hand of their starting hand size drawn. */
+  private takeMulligan(player: PlayerId): void {
+    const hand = [...this.state.zones.perPlayer[player].hand];
+    this.withLibraryEnterBatch(() => {
+      for (const id of hand) this.moveObject(id, "library");
+    });
+    this.state.zones.perPlayer[player].library = shuffle(this.state.zones.perPlayer[player].library, this.rng);
+    this.state.rngState = this.rng.seed;
+    this.forgetStints(this.state.zones.perPlayer[player].library);
+    for (let i = 0; i < this.state.rules.openingHandSize; i += 1) {
+      this.drawCard(player, true);
+    }
   }
 
   private applyMulligan(player: PlayerId, keep: boolean): void {
@@ -9575,21 +9628,8 @@ export class Game {
     const taken = hands[player].taken;
 
     if (!keep) {
-      const hand = [...this.state.zones.perPlayer[player].hand];
-      this.withLibraryEnterBatch(() => {
-        for (const id of hand) this.moveObject(id, "library");
-      });
-      this.state.zones.perPlayer[player].library = shuffle(
-        this.state.zones.perPlayer[player].library,
-        this.rng,
-      );
-      this.state.rngState = this.rng.seed;
-      this.forgetStints(this.state.zones.perPlayer[player].library);
-      for (let i = 0; i < this.state.rules.openingHandSize; i += 1) {
-        this.drawCard(player, true);
-      }
-      this.emit({ type: "mulligan-taken", player, count: taken + 1 });
-      hands[player] = { ...hands[player], taken: taken + 1, step: "decide" };
+      // Declared: taken with the others' once everyone has declared.
+      hands[player] = { ...hands[player], step: "declared" };
       this.advanceMulliganPhase(hands);
       return;
     }
@@ -18140,6 +18180,48 @@ export class Game {
       return `${player} does not have priority`;
     }
     return null;
+  }
+
+  /**
+   * Whether `player` is being asked to pay mana as a choice is made — Mana
+   * Leak's "unless its controller pays {3}", a rhystic spell's, a punisher's
+   * or a ward's option with a mana cost. They may activate mana abilities
+   * then (rules 117.1d, 605.3a, 608.2g), to pick the sources themselves:
+   * what they make goes to their pool, which the payment spends first.
+   */
+  private manaWindowFor(player: PlayerId): boolean {
+    const awaiting = this.state.awaiting;
+    return (
+      awaiting?.kind === "choose-modes" &&
+      awaiting.player === player &&
+      awaiting.secret !== true &&
+      awaiting.manaAbilityPick === undefined &&
+      (awaiting.cost !== undefined || awaiting.modes.some((mode) => mode.cost !== undefined))
+    );
+  }
+
+  /**
+   * A mana ability that asks nothing as it's activated and resolves (rule
+   * 605.3b), so it can be activated while another question waits without
+   * putting one of its own in that question's place: its costs are mana
+   * without X, {T}, {Q}, sacrificing itself, a fixed amount of life or
+   * energy, or counters on itself; its colour is the one the action names
+   * (`manaColors`).
+   */
+  private static asksNothingAsItPays(ability: ActivatedAbility): boolean {
+    if (!isManaAbility(ability) || Game.manaRevealFirst(ability) !== undefined) return false;
+    const cost = ability.cost;
+    for (const key of Object.keys(cost) as (keyof AbilityCost)[]) {
+      if (cost[key] === undefined) continue;
+      if (key === "tap" || key === "untap" || key === "addCounter" || key === "payEnergy" || key === "spendOnlyChosenColor") continue;
+      if (key === "mana" && (cost.mana === null || !cost.mana.includes("X"))) continue;
+      if (key === "sacrifice" && cost.sacrifice === "self") continue;
+      if (key === "payLife" && typeof cost.payLife === "number") continue;
+      const counters = cost.removeCounter;
+      if (key === "removeCounter" && counters !== undefined && typeof counters.count === "number" && counters.among !== true && counters.from === undefined && counters.orKinds === undefined) continue;
+      return false;
+    }
+    return true;
   }
 
   private whyNotSorcerySpeed(player: PlayerId, what: string): string | null {
@@ -30885,7 +30967,12 @@ export class Game {
     targets?: readonly (TargetRef | null | undefined)[],
   ): string | null {
     const blocked = this.whyCannotAct(player);
-    if (blocked !== null) return blocked;
+    if (blocked !== null) {
+      // Asked to pay mana for a choice: a mana ability that asks nothing
+      // more (`manaWindowFor`).
+      const asked = this.state.objects[sourceId] === undefined ? undefined : this.effectiveActivated(sourceId)[abilityIndex];
+      if (asked === undefined || !this.manaWindowFor(player) || !Game.asksNothingAsItPays(asked)) return blocked;
+    }
     const source = this.state.objects[sourceId];
     if (source === undefined) return "that object does not exist";
     const def = this.registry.get(printedCardName(source));
@@ -31596,6 +31683,8 @@ export class Game {
     tap?: readonly ObjectId[],
     division?: readonly number[],
   ): void {
+    // What was already being asked, if anything (`manaWindowFor`).
+    const askedBefore = this.state.awaiting;
     // "Any target chosen at random": picked now, before any cost is paid, as a
     // player would choose them (rules 602.2b, 601.2c), and judged like theirs.
     let targets = chosenTargets;
@@ -32146,7 +32235,9 @@ export class Game {
         this.afterPlayerAction(player);
         return;
       }
-      if (this.state.awaiting !== null) {
+      // A cost that asked waits for its answer; a question that was already
+      // waiting (an "unless ... pays", `manaWindowFor`) is not this one's.
+      if (this.state.awaiting !== null && this.state.awaiting !== askedBefore) {
         this.afterPlayerAction(player);
         return;
       }

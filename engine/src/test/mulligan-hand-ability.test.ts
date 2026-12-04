@@ -49,6 +49,10 @@ describe("Serum Powder (rule 103.5b)", () => {
       { kind: "mulligan", count: 0 },
       { kind: "mulligan-hand-ability", card: powder },
     ]);
+    // Bob declares after Alice (rule 103.5), and only then may use one.
+    expect(game.legalActions(B)).toEqual([]);
+    expect(() => game.dispatch({ type: "mulligan-hand-ability", player: B, card: powder })).toThrow(/declares after alice/);
+    game.dispatch({ type: "mulligan", player: A, keep: true });
     expect(game.legalActions(B)).toEqual([{ kind: "mulligan", count: 0 }]);
     // Bob names a card of his own that has no such ability: refused.
     const bobs = game.handOf(B)[0];
@@ -100,6 +104,7 @@ describe("Serum Powder (rule 103.5b)", () => {
     // "You can do this in addition to taking mulligans": what's owed is the
     // one mulligan, not the three hands.
     game.dispatch({ type: "mulligan", player: A, keep: false });
+    game.dispatch({ type: "mulligan", player: B, keep: true });
     game.dispatch({ type: "mulligan", player: A, keep: true });
     expect(game.legalActions(A)).toMatchObject([{ kind: "put-on-bottom", count: 1 }]);
   });
@@ -107,8 +112,8 @@ describe("Serum Powder (rule 103.5b)", () => {
   it("works after a mulligan too, in a later round (rule 103.5b)", () => {
     // Everything in the library is a Powder: the mulligan's new hand holds one.
     const game = newGame({ alice: Array.from({ length: 40 }, () => "Serum Powder"), bob: deck() });
-    game.dispatch({ type: "mulligan", player: B, keep: true });
     game.dispatch({ type: "mulligan", player: A, keep: false });
+    game.dispatch({ type: "mulligan", player: B, keep: true });
     expect(game.legalActions(A)).toHaveLength(8);
     game.dispatch({ type: "mulligan-hand-ability", player: A, card: powderOf(game, A) });
     const awaiting = game.state.awaiting;
@@ -120,6 +125,7 @@ describe("Serum Powder (rule 103.5b)", () => {
   it("isn't offered once they've kept, nor during the bottoming", () => {
     const game = newGame({ alice: Array.from({ length: 40 }, () => "Serum Powder"), bob: deck() });
     game.dispatch({ type: "mulligan", player: A, keep: false });
+    game.dispatch({ type: "mulligan", player: B, keep: true });
     game.dispatch({ type: "mulligan", player: A, keep: true });
     expect(game.legalActions(A).map((a) => a.kind)).toEqual(["put-on-bottom"]);
     const powder = powderOf(game, A);
@@ -144,11 +150,13 @@ describe("Serum Powder (rule 103.5b)", () => {
     expect(bobSees.objects[game.handOf(A)[0]]).toBeUndefined();
   });
 
-  it("waits on nobody at a four-player table, and what's owed still reads the free first mulligan", () => {
+  it("at a four-player table, at Bob's turn to declare, and what's owed still reads the free first mulligan", () => {
     const game = newGame(
       { alice: deck(), bob: powderDeck(), carol: deck(), dave: deck() },
       { rules: COMMANDER_RULES, startingPlayer: C },
     );
+    // Carol starts, then Dave, then Alice: Bob declares last.
+    for (const player of [C, asPlayerId("dave"), A]) game.dispatch({ type: "mulligan", player, keep: true });
     game.dispatch({ type: "mulligan-hand-ability", player: B, card: powderOf(game, B) });
     expect(game.handOf(B).map((id) => game.state.objects[id].cardName)).toEqual(NEXT_SEVEN);
     game.dispatch({ type: "mulligan", player: B, keep: false });
@@ -180,6 +188,7 @@ describe("Serum Powder (rule 103.5b)", () => {
       bob: deck(),
     });
     game.dispatch({ type: "mulligan", player: A, keep: false });
+    game.dispatch({ type: "mulligan", player: B, keep: true });
     game.dispatch({ type: "mulligan", player: A, keep: false });
     game.dispatch({ type: "mulligan-hand-ability", player: A, card: powderOf(game, A) ?? game.handOf(A)[0] });
     expect(game.handOf(A).length).toBe(1);
@@ -234,8 +243,16 @@ describe("Serum Powder (rule 103.5b)", () => {
 });
 
 describe("how far mulligans go (rule 103.5)", () => {
+  /** Alice's mulligans, Bob keeping after her first declaration so hers
+   * are taken as she declares them. */
   const taken = (game: Game, player: typeof A, times: number): void => {
-    for (let i = 0; i < times; i += 1) game.dispatch({ type: "mulligan", player, keep: false });
+    for (let i = 0; i < times; i += 1) {
+      game.dispatch({ type: "mulligan", player, keep: false });
+      const awaiting = game.state.awaiting;
+      if (awaiting?.kind === "mulligan" && awaiting.hands[B]?.step === "decide") {
+        game.dispatch({ type: "mulligan", player: B, keep: true });
+      }
+    }
   };
 
   it("stops at an opening hand of zero cards: seven mulligans, then only keep", () => {

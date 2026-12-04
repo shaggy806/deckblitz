@@ -1011,7 +1011,12 @@ function openingHand(
     startingPlayer: A,
     rules: { freeFirstMulligan: opts.free === true },
   });
-  for (let i = 0; i < taken; i += 1) game.dispatch({ type: "mulligan", player: A, keep: false });
+  // Declared in turn order (rule 103.5): alice's first mulligan is taken once
+  // bob, after her, has kept; the later ones at once.
+  for (let i = 0; i < taken; i += 1) {
+    game.dispatch({ type: "mulligan", player: A, keep: false });
+    if (i === 0) game.dispatch({ type: "mulligan", player: B, keep: true });
+  }
   game.state.zones.perPlayer[A].hand = [];
   for (const name of hand) game.debugSpawn(name, A, "hand");
   const awaiting = game.state.awaiting;

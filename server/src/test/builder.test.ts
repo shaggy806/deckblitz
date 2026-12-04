@@ -117,6 +117,9 @@ describe("buildScenario", () => {
     expect(game.state.objects[idOf(objects, "h0")].zone).toBe("hand");
     expect(game.state.zones.perPlayer[ALICE].library[0]).toBe(idOf(objects, "next"));
     expect(game.state.objects[idOf(objects, "next")].cardName).toBe("Grizzly Bears");
+    // Bob starts, so he declares first (rule 103.5); then Alice.
+    expect(game.legalActions(ALICE)).toEqual([]);
+    game.dispatch({ type: "mulligan", player: BOB, keep: true });
     expect(game.legalActions(ALICE).map((a) => a.kind)).toEqual(["mulligan", "mulligan-hand-ability"]);
     // Bob dealt from the fill, topped up to seven.
     expect(game.handOf(BOB)).toHaveLength(7);

@@ -52,10 +52,15 @@ describe("restarting the game in a room (rule 727)", () => {
     room.claimSeat(ALICE, "alice-token", alice.connection);
     room.addBot(BOB);
     ultimate(room, alice.connection, karn);
-    // The bot has kept (or mulliganed and kept); alice is still asked.
+    // The new game asks whoever declares first (rule 103.5); once alice has,
+    // the bot declares at once.
     const awaiting = room.game.state.awaiting;
     expect(awaiting?.kind).toBe("mulligan");
-    expect(Object.keys(awaiting?.kind === "mulligan" ? awaiting.hands : {})).toEqual([ALICE]);
+    if (awaiting?.kind === "mulligan" && awaiting.player === ALICE && awaiting.hands[BOB] !== undefined) {
+      expect(awaiting.hands[BOB]?.step).toBe("decide");
+    } else {
+      expect(Object.keys(awaiting?.kind === "mulligan" ? awaiting.hands : {})).toEqual([ALICE]);
+    }
     const view = viewFor(room.game.state, room.game.registry, ALICE);
     expect(view.restarts).toBe(1);
     expect(view.turn.number).toBe(0);

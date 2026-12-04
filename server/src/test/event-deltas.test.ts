@@ -136,12 +136,14 @@ describe("frames carry only the events a connection hasn't had", () => {
     expect(first.eventsFrom).toBe(0);
     aliceLog.take(first);
     await nextState(bob);
-    alice.send({ type: "dispatch", roomId, action: { type: "mulligan", player: ALICE, keep: true } });
-    aliceLog.take(await nextState(alice));
-    await nextState(bob);
-    bob.send({ type: "dispatch", roomId, action: { type: "mulligan", player: BOB, keep: true } });
-    aliceLog.take(await nextState(alice));
-    await nextState(bob);
+    // Kept in declaration order: the starting player first (rule 103.5).
+    const seats: [Client, typeof ALICE][] = [[alice, ALICE], [bob, BOB]];
+    if (first.view.awaiting?.player === BOB) seats.reverse();
+    for (const [client, player] of seats) {
+      client.send({ type: "dispatch", roomId, action: { type: "mulligan", player, keep: true } });
+      aliceLog.take(await nextState(alice));
+      await nextState(bob);
+    }
     return { alice, bob, roomId, aliceLog };
   }
 
@@ -285,8 +287,14 @@ describe("frames carry only the events a connection hasn't had", () => {
     expect(fresh.eventsFrom).toBe(0);
     expect(fresh.view.events).toEqual(wire(room(roomId).game.state.eventLog));
     aliceLog.take(fresh);
-    // And slices of the new game's log from there.
-    alice.send({ type: "dispatch", roomId, action: { type: "mulligan", player: ALICE, keep: true } });
+    // And slices of the new game's log from there, once whoever declares
+    // first in the new game (rule 103.5) keeps.
+    const declarer = room(roomId).game.state.awaiting?.player === BOB ? BOB : ALICE;
+    (declarer === BOB ? bob : alice).send({
+      type: "dispatch",
+      roomId,
+      action: { type: "mulligan", player: declarer, keep: true },
+    });
     const next = await nextState(alice, (m) => m.game === 2);
     expect(next.eventsFrom).toBe(fresh.view.events.length);
     aliceLog.take(next);

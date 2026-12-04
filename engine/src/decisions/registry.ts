@@ -180,8 +180,8 @@ export function randomAnswerFor(
  * Whether `player` may answer the pending decision.
  *
  * The default is `awaiting.player === player`, and `decisions/mulligan.ts`
- * is the one module that overrides it — that phase is parallel, so every
- * player still in `hands` may act at once.
+ * is the one module that overrides it — a player bottoming a kept hand may
+ * act beside the one declaring.
  *
  * The rule had been written out by hand in three places (`Game.legalActions`,
  * `controller.ts`'s `answerAwaited`, and `server/src/room.ts`'s bot driver),

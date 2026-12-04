@@ -99,11 +99,12 @@ test('a local blitz plays against three bots in the page, never on the room serv
   expect(roomId).toMatch(/^[A-Z0-9]{5}$/)
   await expect(page.locator('[data-player-id]')).toHaveCount(4, { timeout: 20_000 })
 
-  // The bots play. Alice keeps her hand if asked and never plays a card, so
+  // The bots play. Alice keeps her hand and never plays a card, so
   // whatever reaches the battlefield is a bot's: pass her turns until
   // something does.
   const keep = page.getByRole('button', { name: /^Keep/ })
-  if (await keep.isVisible({ timeout: 5_000 }).catch(() => false)) await keep.click()
+  // Asked once the players before her in turn order have declared (rule 103.5).
+  await keep.click({ timeout: 60_000 })
   await page.getByRole('button', { name: 'Auto-pass' }).click()
   await passUntilTheBoardHasSomething(page)
 
@@ -170,7 +171,8 @@ test('a local game picks up again after a reload, where it was', async ({ page, 
   await expect(page.getByRole('button', { name: 'History' })).toBeVisible({ timeout: 60_000 })
   const roomId = await page.evaluate(() => new URL(window.location.href).searchParams.get('room'))
   const keep = page.getByRole('button', { name: /^Keep/ })
-  if (await keep.isVisible({ timeout: 5_000 }).catch(() => false)) await keep.click()
+  // Asked once the players before her in turn order have declared (rule 103.5).
+  await keep.click({ timeout: 60_000 })
   await page.getByRole('button', { name: 'Auto-pass' }).click()
   await passUntilTheBoardHasSomething(page)
   // Let a save land (at most a second after a frame), then reload.

@@ -100,8 +100,6 @@ there and move this line to `COMPLETED.md`.
 
 - **Scan each new `games:pull` for rules faults** (`node scripts/game-rules-scan.mjs games/<day>/*.json.gz`; the audit's eight slices are done, and the kept games are where its real finds came from: `docs/plans/rules-audit-2026-11.md`, "More games, as they come"). `npm run rules:uncited -w engine` lists the leads.
 - **Waiting on the user's call** (the 2026-11-30 gaps run found each needs a new kind of player question or a design decision; `docs/engine-gaps.md` has each one's design and size):
-  - **Mulligans are declared at once**: rule 103.5 has turn-order declarations, but `beginMulligans` asks everyone in parallel.
-  - **An "unless … pays" is paid by the auto-planner** (Mana Leak, the rhystic spells, punisher options): the payer never picks which sources pay. The engine side is about 100 lines; the bulk is the client's modes prompt taking mana clicks mid-resolution. Rhystic Cave stays separate.
   - **Replacement order is still chosen at the sites that can't wait** (616.1): pain from mana abilities, life as a cost, lifelink, wither and infect, enters-with counters. Asking there changes how mana abilities and costs resolve.
   - **The rest of leaving the game** (800.4g): whoever controls the effect should pick which opponent makes a departed player's choice (about a day: a player question at ~9 choice sites). Also left: re-offering targets a leaving made legal, and a cost's `remove-counters` the rest can't pay.
 - **Limited-duration control of a player: Word of Command** (723.2): needs a lands-only payment restriction for its forced cast, about a day (`docs/engine-gaps.md`).

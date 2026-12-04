@@ -12,10 +12,12 @@
  * mulligan" lets a card in the hand act at a time its holder would declare,
  * and then they declare as before. Serum Powder.)
  *
- * **And it is the one parallel decision.** Every other kind asks
- * `awaiting.player`; this one asks everybody still in `hands` at once, which
- * is why {@link mulligan.mayAct} exists at all — it is the sole override of
- * the registry's default.
+ * **And part of it is parallel.** Declarations are made one at a time in
+ * turn order from the starting player (rule 103.5) — `awaiting.player` — but
+ * a player who has kept bottoms what they owe whenever they like, which is
+ * why {@link mulligan.mayAct} exists at all: it is the sole override of the
+ * registry's default. A player who declared a mulligan (`"declared"`) waits
+ * for the round's last declaration, when every declared mulligan is taken.
  */
 
 import type { Action, LegalAction } from "../actions.js";
@@ -37,10 +39,12 @@ export const mulligan = defineDecision({
   // Before the game proper; no card is behind it.
   hasSource: false,
 
-  /** The parallel phase: anyone still holding an undecided hand may act, not
-   * just the `awaiting.player` pointer. The only `mayAct` override in the
-   * engine — and it used to be written out identically in three files. */
-  mayAct: (awaiting, player) => awaiting.hands[player] !== undefined,
+  /** The declarer (`awaiting.player`), and anyone bottoming a kept hand at
+   * the same time. The only `mayAct` override in the engine. */
+  mayAct: (awaiting, player) => {
+    const step = awaiting.hands[player]?.step;
+    return step === "bottom" || (step === "decide" && awaiting.player === player);
+  },
 
   legal: (ctx, awaiting, player): LegalAction[] => {
     const hand = awaiting.hands[player];
@@ -71,10 +75,18 @@ export const mulligan = defineDecision({
     const awaiting = ctx.state.awaiting;
     const step = awaiting?.kind === "mulligan" ? awaiting.hands[player]?.step : undefined;
 
+    // Rule 103.5: the starting player declares first, then each other
+    // player in turn order.
+    const notYet =
+      awaiting?.kind === "mulligan" && step === "decide" && awaiting.player !== player
+        ? `${player} declares after ${awaiting.player}`
+        : null;
+
     if (action.type === "mulligan") {
       if (awaiting === null || awaiting.kind !== "mulligan" || step !== "decide") {
         return `${player} is not being asked about a mulligan`;
       }
+      if (notYet !== null) return notYet;
       // Rule 103.5: nobody mulligans past an opening hand of zero cards.
       if (!action.keep && !mayTakeMulligan(awaiting.hands[player].taken, ctx.state.rules)) {
         return `${player} can't take another mulligan: their hand would be no cards`;
@@ -86,6 +98,8 @@ export const mulligan = defineDecision({
       if (awaiting === null || awaiting.kind !== "mulligan" || step !== "decide") {
         return `${player} could not mulligan now`;
       }
+      // "At a time they would declare" (rule 103.5b).
+      if (notYet !== null) return notYet;
       if (!ctx.state.zones.perPlayer[player].hand.includes(action.card)) {
         return `${action.card} is not in ${player}'s hand`;
       }

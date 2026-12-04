@@ -28,6 +28,12 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## Paying an "unless … pays" by hand (2026-12-04)
+
+### Mana Leak: pay its {3} with the lands you pick
+- **Do:** Cast Grizzly Bears with the Forests, then Mana Leak on it with the Islands. When Mana Leak asks whether to pay {3}, click the Swamp and two Plains to tap them for mana, then choose to pay.
+- **Expect:** While it asks, your untapped lands light up and a click taps one, its mana in your pool. Paying leaves the third Plains untapped and your pool empty, and the Bears resolve.
+
 ## Fastbond (2026-12-04)
 
 ### Fastbond: three lands in one turn, 1 damage for each after the first

@@ -40,7 +40,7 @@ import {
   triggerOrderSetting,
   whyCannotTakeBack,
 } from "engine/local";
-import { answeringPlayer, askedPlayer, autoAnswerFor, decidingPlayer, forcedZoneChoice, playersControlledBy, stackCopyKey, standInFor, wouldAffectPlayer } from "engine/local";
+import { answeringPlayer, askedPlayer, autoAnswerFor, decidingPlayer, forcedZoneChoice, mayActOn, playersControlledBy, stackCopyKey, standInFor, wouldAffectPlayer } from "engine/local";
 import type { CaptureFactory, CaptureLog } from "./capture.js";
 import { cardRegistry } from "./card-registry.js";
 import { comboTable } from "./combo-table.js";
@@ -1735,14 +1735,14 @@ export class Room {
 
   /**
    * The bot seat (if any) that still owes a decision for `awaiting` right
-   * now. Mulligan is answered in parallel (`awaiting.hands`, not a single
-   * `awaiting.player` pointer — every seat still in `hands` may act) so it's
-   * checked seat-by-seat; every other `awaiting` kind has one decider.
+   * now. A mulligan's declarer is `awaiting.player`, but a seat bottoming a
+   * kept hand acts beside them (`mayActOn`), so it's checked seat-by-seat;
+   * every other `awaiting` kind has one decider.
    */
   private nextBotDecider(awaiting: AwaitingDecision): PlayerId | null {
     if (awaiting.kind === "mulligan") {
       const stillDeciding = Object.keys(awaiting.hands) as PlayerId[];
-      return stillDeciding.find((p) => this.bots.has(p) && this.answers(p)) ?? null;
+      return stillDeciding.find((p) => mayActOn(awaiting, p) && this.bots.has(p) && this.answers(p)) ?? null;
     }
     const answering = answeringPlayer(this.game.state, awaiting.player);
     return this.bots.has(answering) && this.answers(answering) ? answering : null;

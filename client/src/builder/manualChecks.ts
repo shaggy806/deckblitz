@@ -6554,6 +6554,12 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    'Mana Leak: pay its {3} with the lands you pick',
+    board({
+      you: { bf: ['Forest*2', 'Island*2', 'Plains*3', 'Swamp'], hand: ['Grizzly Bears', 'Mana Leak'] },
+    }),
+  ),
+  preset(
     'Fastbond: three lands in one turn, 1 damage for each after the first',
     board({
       you: { bf: ['Fastbond'], hand: ['Forest*3'] },

@@ -2995,6 +2995,15 @@ function Table({
   const mulliganAction = actions.find(
     (a): a is MulliganAction => a.kind === 'mulligan',
   )
+  // Declarations go one at a time in turn order (rule 103.5): a hand still to
+  // be declared on, while another player declares, shows in the popup with
+  // whom it waits for, and nothing to press yet.
+  const mulliganWaitingOn =
+    !mulliganAction &&
+    view.awaiting?.kind === 'mulligan' &&
+    view.awaiting.hands[seat]?.step === 'decide'
+      ? view.awaiting.player
+      : null
   // Any card with the ability: they all replace the same hand (rule 103.5b).
   const mulliganAbility = actions.find(
     (a): a is MulliganAbilityAction => a.kind === 'mulligan-hand-ability',
@@ -3240,7 +3249,7 @@ function Table({
     | 'assign-combat-damage'
     | 'targeting'
     | 'cast-now'
-    | 'priority' = mulliganAction
+    | 'priority' = mulliganAction || mulliganWaitingOn !== null
     ? 'mulligan'
     : commanderChoiceAction
       ? 'commander-replacement'
@@ -4589,6 +4598,13 @@ function Table({
         if (stack !== undefined) setBlockSplit((cur) => (cur === stack ? null : stack))
         return
       }
+      // Asked to pay for a choice ("unless its controller pays {3}"): the
+      // payer's mana abilities, to pick the sources by hand (rule 605.3a);
+      // the engine offers those alone then.
+      if (mode === 'choose-modes' && abilitiesBySource.has(id)) {
+        setSelectedSource((cur) => (cur === id ? null : id))
+        return
+      }
       if (
         mode === 'priority' &&
         (abilitiesBySource.has(id) ||
@@ -4991,6 +5007,9 @@ function Table({
     } else if (mode === 'choose-modes' && modesChoiceAction?.aboutObject !== undefined) {
       // "For each creature, … unless they pay": the one being asked about.
       highlight = ids.includes(modesChoiceAction.aboutObject)
+      // And the payer's mana abilities, to pay by hand (`clickPermanent`).
+      activatable = ids.some((i) => abilitiesBySource.has(i))
+      selected = selectedSource !== null && ids.includes(selectedSource)
     } else if (mode === 'choose-sacrifice' && pendingSac?.sacrifice !== undefined) {
       const choices = pendingSac.sacrifice.choices
       highlight = ids.some((i) => choices.includes(i))
@@ -5096,6 +5115,11 @@ function Table({
       highlight = members.length > 0 && taken === 0
       selected = taken > 0
       if (of > 1 && taken > 0) badge = `✓ ${taken}/${of}`
+    } else if (mode === 'choose-modes') {
+      // Asked to pay for a choice: the payer's mana abilities, to pay by
+      // hand (`clickPermanent`).
+      activatable = ids.some((i) => abilitiesBySource.has(i))
+      selected = selectedSource !== null && ids.includes(selectedSource)
     } else if (mode === 'priority') {
       // On another player's board too: an ability anyone may activate (Excavation,
       // Capricopian), which only comes in the offers when this seat may.
@@ -8802,7 +8826,16 @@ function Table({
   }
 
   const renderMulliganModal = () => {
-    if (mode !== 'mulligan' || !mulliganAction) return null
+    if (mode !== 'mulligan') return null
+    if (!mulliganAction) {
+      if (mulliganWaitingOn === null) return null
+      return (
+        <div className="mulligan-modal">
+          <span>{`Waiting for ${playerLabel(mulliganWaitingOn, game.seats)} to decide on a mulligan…`}</span>
+          {renderHand()}
+        </div>
+      )
+    }
     return (
       <div className="mulligan-modal">
         <span>
