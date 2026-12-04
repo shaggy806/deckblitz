@@ -131,10 +131,12 @@ if that stays cheap. The bot gate gets a Planechase scenario or two.
    step" is `test/planes.test.ts`'s pin against `planes.json`, not `card:verify`, which reads only
    the pool and Scryfall's card objects. Five static readers learned the command zone on the way,
    and `test/emblem-statics.test.ts` now holds every plane's statics to the fields a reader takes,
-   so a plane whose static nothing reads fails there. Skipped for now, each for a piece the engine
-   lacks: Naar Isle (counters on a command-zone object), Naya (any number of land plays), Spectrox
-   Mines and Hedron Fields of Agadeem (their tokens), Edge of Malacol (an untap replacement), Glen
-   Elendra (an end-of-combat exchange tied to combat damage). The Unknown Event playtest planes
+   so a plane whose static nothing reads fails there. Five it skipped landed 2026-12-04, 49 in
+   all: Naar Isle (counters on a face-up plane, in the view's `faceUp[].counters`), Naya
+   (`anyNumberOfLands`), Spectrox Mines and Hedron Fields of Agadeem (their tokens; a power-scoped
+   restriction read off the command zone), Edge of Malacol (the untap replacement's
+   `addCounter`). Still skipped: Glen Elendra (an end-of-combat exchange whose second target is a
+   creature of the player the first dealt combat damage to). The Unknown Event playtest planes
    (`ounk`, 96 of the 257) wait for step 4.
 3. Client (desktop, then touch view) and the room setting; bots roll.
 4. The other ~215 planes and phenomena through card-author agents, the odd ones (Interplanar

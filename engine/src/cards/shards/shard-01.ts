@@ -1045,6 +1045,7 @@ import _poolYoseiTheMorningStar from "../pool/yosei-the-morning-star.js";
 import _poolYoureAmbushedOnTheRoad from "../pool/youre-ambushed-on-the-road.js";
 import _poolZadasCommando from "../pool/zadas-commando.js";
 import _poolZephyrim from "../pool/zephyrim.js";
+import _tokens77EldraziTokenAnnihilator from "../tokens/7-7-eldrazi-token-annihilator.js";
 import _tokensAlienToken from "../tokens/alien-token.js";
 import _tokensBatTokenGreedsGambit from "../tokens/bat-token-greeds-gambit.js";
 import _tokensCatTokenArahboTheFirstFang from "../tokens/cat-token-arahbo-the-first-fang.js";
@@ -2107,6 +2108,7 @@ const shard: CardShard = {
     _poolZephyrim,
   ],
   tokens: [
+    _tokens77EldraziTokenAnnihilator,
     _tokensAlienToken,
     _tokensBatTokenGreedsGambit,
     _tokensCatTokenArahboTheFirstFang,

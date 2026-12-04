@@ -6554,6 +6554,12 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    'Fastbond: three lands in one turn, 1 damage for each after the first',
+    board({
+      you: { bf: ['Fastbond'], hand: ['Forest*3'] },
+    }),
+  ),
+  preset(
     'Exchange of Words: Serra Angel and Grizzly Bears swap text boxes',
     board({
       you: { bf: ['Island*3', 'Grizzly Bears'], hand: ['Exchange of Words'] },

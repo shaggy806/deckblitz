@@ -1055,6 +1055,7 @@ import _poolZombieCutthroat from "../pool/zombie-cutthroat.js";
 import _poolZombieInfestation from "../pool/zombie-infestation.js";
 import _poolZookeeperMechan from "../pool/zookeeper-mechan.js";
 import _poolZoyowasJustice from "../pool/zoyowas-justice.js";
+import _tokens22BlackHumanRogueToken from "../tokens/2-2-black-human-rogue-token.js";
 import _tokensAngelWarriorToken from "../tokens/angel-warrior-token.js";
 import _tokensBirdSoldierToken from "../tokens/bird-soldier-token.js";
 import _tokensCherubaelToken from "../tokens/cherubael-token.js";
@@ -2138,6 +2139,7 @@ const shard: CardShard = {
     _poolZoyowasJustice,
   ],
   tokens: [
+    _tokens22BlackHumanRogueToken,
     _tokensAngelWarriorToken,
     _tokensBirdSoldierToken,
     _tokensCherubaelToken,

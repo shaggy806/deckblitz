@@ -8,10 +8,12 @@ import _planesAkoum from "./planes/akoum.js";
 import _planesAstralArena from "./planes/astral-arena.js";
 import _planesBloodhillBastion from "./planes/bloodhill-bastion.js";
 import _planesCoalHillSchool from "./planes/coal-hill-school.js";
+import _planesEdgeOfMalacol from "./planes/edge-of-malacol.js";
 import _planesFeedingGrounds from "./planes/feeding-grounds.js";
 import _planesFieldsOfSummer from "./planes/fields-of-summer.js";
 import _planesGavony from "./planes/gavony.js";
 import _planesGoldmeadow from "./planes/goldmeadow.js";
+import _planesHedronFieldsOfAgadeem from "./planes/hedron-fields-of-agadeem.js";
 import _planesIsleOfVesuva from "./planes/isle-of-vesuva.js";
 import _planesKessig from "./planes/kessig.js";
 import _planesKrosa from "./planes/krosa.js";
@@ -21,6 +23,8 @@ import _planesMegafloraJungle from "./planes/megaflora-jungle.js";
 import _planesMinamo from "./planes/minamo.js";
 import _planesMurasa from "./planes/murasa.js";
 import _planesMutualEpiphany from "./planes/mutual-epiphany.js";
+import _planesNaarIsle from "./planes/naar-isle.js";
+import _planesNaya from "./planes/naya.js";
 import _planesNephalia from "./planes/nephalia.js";
 import _planesOnakkeCatacomb from "./planes/onakke-catacomb.js";
 import _planesOrochiColony from "./planes/orochi-colony.js";
@@ -31,6 +35,7 @@ import _planesRealityShaping from "./planes/reality-shaping.js";
 import _planesSanctumOfSerra from "./planes/sanctum-of-serra.js";
 import _planesShiv from "./planes/shiv.js";
 import _planesSokenzan from "./planes/sokenzan.js";
+import _planesSpectroxMines from "./planes/spectrox-mines.js";
 import _planesStrongholdFurnace from "./planes/stronghold-furnace.js";
 import _planesTakenuma from "./planes/takenuma.js";
 import _planesTazeem from "./planes/tazeem.js";
@@ -55,10 +60,12 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesAstralArena,
   _planesBloodhillBastion,
   _planesCoalHillSchool,
+  _planesEdgeOfMalacol,
   _planesFeedingGrounds,
   _planesFieldsOfSummer,
   _planesGavony,
   _planesGoldmeadow,
+  _planesHedronFieldsOfAgadeem,
   _planesIsleOfVesuva,
   _planesKessig,
   _planesKrosa,
@@ -68,6 +75,8 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesMinamo,
   _planesMurasa,
   _planesMutualEpiphany,
+  _planesNaarIsle,
+  _planesNaya,
   _planesNephalia,
   _planesOnakkeCatacomb,
   _planesOrochiColony,
@@ -78,6 +87,7 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesSanctumOfSerra,
   _planesShiv,
   _planesSokenzan,
+  _planesSpectroxMines,
   _planesStrongholdFurnace,
   _planesTakenuma,
   _planesTazeem,

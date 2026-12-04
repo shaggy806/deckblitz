@@ -13663,6 +13663,17 @@ export class Game {
           out.push({ option: { key, name: source.cardName, text: ability.text ?? "instead", object: sourceId }, ability: r, by: source.controller });
         });
       }
+      // A face-up plane's (Edge of Malacol, rule 901.7) or an emblem's.
+      if (hasCommandStatics(this.state)) {
+        emblemStatics(this.state).forEach(({ source, ability }, index) => {
+          const r = ability.replacement;
+          if (r?.event !== "would-untap-in-untap-step" || !this.staticActive(source, ability)) return;
+          const key = `replace:${source.id}:command:${index}`;
+          if (applied.includes(key)) return;
+          if (!matchesFilter(this.state, this.registry, id, r.filter, { you: source.controller, source: source.id })) return;
+          out.push({ option: { key, name: source.cardName, text: ability.text ?? "instead", object: source.id }, ability: r, by: source.controller });
+        });
+      }
       if (out.length > 0 && (object.counters.stun ?? 0) > 0 && !applied.includes("stun")) {
         out.push({ option: { key: "stun", name: "Stun counter", text: "remove a stun counter from it instead", object: id }, by: object.controller });
       }
@@ -13691,7 +13702,14 @@ export class Game {
         if (!this.countersLocked(id, "stun")) this.removeCountersFrom(id, "stun", 1, false);
         return false;
       }
-      const { removeCounter, amount, ifRemovedUntap } = pick.ability.instead;
+      const instead = pick.ability.instead;
+      if ("addCounter" in instead) {
+        // A token stack untaps as a whole, so it's given them as a whole.
+        this.addCounter({ kind: "object", object: id }, instead.addCounter, instead.amount, false, pick.by);
+        invalidateComputedCache();
+        return false;
+      }
+      const { removeCounter, amount, ifRemovedUntap } = instead;
       const removed = this.removeCountersFrom(id, removeCounter, amount, false, pick.by);
       invalidateComputedCache();
       if (ifRemovedUntap !== true || removed <= 0 || object?.zone !== "battlefield") return false;
@@ -18661,15 +18679,22 @@ export class Game {
       // 'You may play an additional land on each of your turns'").
       for (const ability of this.staticsOfSource(source)) {
         if (source.controller !== player && ability.extraLandsForEachPlayer !== true) continue;
+        if (ability.anyNumberOfLands === true && source.controller === player && this.staticActive(source, ability)) {
+          return Infinity;
+        }
         if (ability.extraLandsPerTurn !== undefined && this.staticActive(source, ability)) {
           extra += ability.extraLandsPerTurn;
         }
       }
     }
-    // An emblem's, or a face-up plane's (rule 901.7).
+    // An emblem's, or a face-up plane's (rule 901.7): Naya's "you may play
+    // any number of lands on each of your turns" is its planar controller's.
     if (hasCommandStatics(this.state)) {
       for (const { source, ability } of emblemStatics(this.state)) {
         if (source.controller !== player && ability.extraLandsForEachPlayer !== true) continue;
+        if (ability.anyNumberOfLands === true && source.controller === player && this.staticActive(source, ability)) {
+          return Infinity;
+        }
         if (ability.extraLandsPerTurn !== undefined && this.staticActive(source, ability)) extra += ability.extraLandsPerTurn;
       }
     }
@@ -41990,6 +42015,11 @@ export class Game {
       }
       case "draws":
         return event.type === "card-drawn" ? count("card-drawn", (e) => e.player === event.player) - 1 : undefined;
+      case "plays-land":
+        // "If it wasn't the first land you played this turn" (Fastbond): the
+        // lands this player played this turn, this one included (rule 305.2a
+        // counts those played as a special action and by effects alike).
+        return event.type === "land-played" ? count("land-played", (e) => e.player === event.player) - 1 : undefined;
       case "cast-spell": {
         // A copy isn't cast (rule 707.10): never counted, never the Nth.
         if (event.type !== "spell-cast") return undefined;
@@ -62237,8 +62267,13 @@ controlledBy,
     // permanent's counters applies (Doubling Season, Solemnity), and they
     // cease to exist as it leaves (rule 122.2).
     // So on a spell on the stack (Lightning Storm's charge counters).
+    // So on a face-up plane in the command zone (Naar Isle's flame counters):
+    // gone as it planeswalks away, a new object if it's turned up again.
     const exiled = this.state.objects[target.object];
-    if ((exiled?.zone === "exile" || exiled?.zone === "stack") && exiled.kind === "card") {
+    if (
+      ((exiled?.zone === "exile" || exiled?.zone === "stack") && exiled.kind === "card") ||
+      (exiled?.zone === "command" && this.state.planechase?.faceUp.some((up) => up.object === target.object) === true)
+    ) {
       exiled.counters[counter] = (exiled.counters[counter] ?? 0) + amount;
       invalidateComputedCache();
       return;

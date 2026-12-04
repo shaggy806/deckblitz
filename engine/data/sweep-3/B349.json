@@ -1,0 +1,15 @@
+{
+  "batch": 349,
+  "status": "done",
+  "ranks": "engine rules gaps, 2026-12-04: the user asked for the engine gaps; building Naya's any-number-of-lands static (and the Planechase planes step 2 skipped) freed Fastbond, banned in Commander for power — static:unlimited-land-plays (`anyNumberOfLands`, rule 305.2) and condition:not-first-land-played-this-turn (the `plays-land` trigger counted by the timing wrapper). 1 card lands.",
+  "authored": [
+    {
+      "name": "Fastbond",
+      "files": [
+        "engine/src/cards/pool/fastbond.ts"
+      ],
+      "tested": true
+    }
+  ],
+  "blocked": []
+}

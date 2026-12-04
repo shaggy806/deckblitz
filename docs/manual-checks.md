@@ -28,6 +28,12 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## Fastbond (2026-12-04)
+
+### Fastbond: three lands in one turn, 1 damage for each after the first
+- **Do:** Play all three Forests from your hand.
+- **Expect:** All three are played, and you're at 38 life: no damage for the first, 1 each for the other two. Your player panel's lands counter reads "lands 3/∞" (Bob's still "0/1").
+
 ## Exchange of Words (2026-12-02)
 
 ### Exchange of Words: Serra Angel and Grizzly Bears swap text boxes

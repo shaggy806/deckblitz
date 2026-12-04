@@ -700,3 +700,155 @@ describe("Onakke Catacomb", () => {
     expect(keywords(game, theirs).has("first-strike")).toBe(false);
   });
 });
+
+describe("Naar Isle", () => {
+  const plane = (game: Game): ObjectId => game.state.planechase!.faceUp[0]!.object;
+
+  it("puts a flame counter on itself each upkeep, then deals that much to its planar controller", () => {
+    const { game } = table({ planarDeck: ["Naar Isle", "Krosa"] });
+    const isle = plane(game);
+    // Turned up as hands were kept (901.5), so alice's first upkeep counted.
+    expect(game.state.objects[isle].counters.flame).toBe(1);
+    expect(life(game, A)).toBe(19);
+    nextTurn(game);
+    // Bob's upkeep: the plane is his now (311.5).
+    expect(game.state.objects[isle].counters.flame).toBe(2);
+    expect(life(game, B)).toBe(18);
+    expect(life(game, A)).toBe(19);
+    nextTurn(game);
+    expect(game.state.objects[isle].counters.flame).toBe(3);
+    expect(life(game, A)).toBe(16);
+    expect(game.viewFor(B).planechase?.faceUp[0]?.counters).toEqual({ flame: 3 });
+  });
+
+  it("loses its counters as it planeswalks away: turned up again, it's a new object", () => {
+    const { game } = table({ planarDeck: ["Naar Isle", "Krosa"] });
+    nextTurn(game);
+    nextTurn(game);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(game.state.objects[plane(game)].cardName).toBe("Naar Isle");
+    expect(game.state.objects[plane(game)].counters.flame ?? 0).toBe(0);
+  });
+
+  it("deals 3 damage to target player on chaos", () => {
+    const { game, a } = table({ planarDeck: ["Naar Isle", "Krosa"] });
+    a.chooseTargetsFn = () => [{ kind: "player", player: B }];
+    chaos(game);
+    expect(life(game, B)).toBe(17);
+  });
+});
+
+describe("Spectrox Mines", () => {
+  it("costs 3 life and makes a Treasure when you planeswalk to it, and at your upkeep", () => {
+    const { game } = table({ planarDeck: ["Krosa", "Spectrox Mines"] });
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(life(game, A)).toBe(17);
+    expect(tokensNamed(game, "Treasure Token", A)).toBe(1);
+    nextTurn(game);
+    expect(life(game, B)).toBe(17);
+    expect(tokensNamed(game, "Treasure Token", B)).toBe(1);
+  });
+
+  it("makes a Food and a 2/2 black Human Rogue on chaos", () => {
+    const { game } = table({ planarDeck: ["Spectrox Mines", "Krosa"] });
+    chaos(game);
+    expect(tokensNamed(game, "Food Token", A)).toBe(1);
+    const [rogue] = named(game, "2/2 Black Human Rogue Token", A);
+    expect(pt(game, rogue!)).toEqual({ power: 2, toughness: 2 });
+    expect(subtypes(game, rogue!)).toEqual(expect.arrayContaining(["Human", "Rogue"]));
+  });
+});
+
+describe("Hedron Fields of Agadeem", () => {
+  it("keeps creatures with power 7 or greater from attacking or blocking", () => {
+    const { game, a } = table({ planarDeck: ["Hedron Fields of Agadeem", "Krosa"] });
+    const six = spawn(game, "Colossal Dreadmaw");
+    const nine = spawn(game, "Ancient Brontodon");
+    let eligible: readonly ObjectId[] = [];
+    a.declareAttackersFn = () => {
+      const offer = game.legalActions(A).find((x) => x.kind === "declare-attackers");
+      eligible = offer?.kind === "declare-attackers" ? offer.eligible : [];
+      return [];
+    };
+    toStep(game, "postcombat-main");
+    expect(eligible).toContain(six);
+    expect(eligible).not.toContain(nine);
+  });
+
+  it("makes a 7/7 Eldrazi with annihilator 1 on chaos — which can't attack under it", () => {
+    const { game } = table({ planarDeck: ["Hedron Fields of Agadeem", "Krosa"] });
+    chaos(game);
+    const [eldrazi] = named(game, "7/7 Eldrazi Token (Annihilator 1)", A);
+    expect(pt(game, eldrazi!)).toEqual({ power: 7, toughness: 7 });
+    expect(game.state.objects[eldrazi!].controller).toBe(A);
+  });
+});
+
+describe("Edge of Malacol", () => {
+  it("puts two +1/+1 counters on your tapped creature instead of untapping it in your untap step", () => {
+    const { game } = table({ planarDeck: ["Edge of Malacol", "Krosa"] });
+    const mine = spawn(game, "Grizzly Bears", A, { tapped: true });
+    const land = spawn(game, "Forest", A, { tapped: true });
+    const theirs = spawn(game, "Grizzly Bears", B, { tapped: true });
+    nextTurn(game);
+    // Bob's untap step, the plane his (311.5): his creature is replaced, alice's waits.
+    expect(game.state.objects[theirs].tapped).toBe(true);
+    expect(counters(game, theirs)).toBe(2);
+    expect(game.state.objects[mine].tapped).toBe(true);
+    nextTurn(game);
+    expect(game.state.objects[mine].tapped).toBe(true);
+    expect(counters(game, mine)).toBe(2);
+    // Not a creature: it untaps.
+    expect(game.state.objects[land].tapped).toBe(false);
+  });
+
+  it("untaps each creature you control on chaos", () => {
+    const { game } = table({ planarDeck: ["Edge of Malacol", "Krosa"] });
+    const mine = spawn(game, "Grizzly Bears", A, { tapped: true });
+    const theirs = spawn(game, "Grizzly Bears", B, { tapped: true });
+    chaos(game);
+    expect(game.state.objects[mine].tapped).toBe(false);
+    expect(game.state.objects[theirs].tapped).toBe(true);
+  });
+});
+
+describe("Naya", () => {
+  /** The rules' one land a turn (the harness's table allows 99). */
+  const oneLand = (game: Game): void => {
+    game.state.rules = { ...game.state.rules, maxLandsPerTurn: 1 };
+  };
+  const playForests = (game: Game, count: number): ObjectId[] => {
+    const forests = Array.from({ length: count }, () => toHand(game, "Forest"));
+    for (const card of forests) game.dispatch({ type: "play-land", player: A, card });
+    return forests;
+  };
+
+  it("lets the planar controller play any number of lands (rule 305.2), shown as no limit", () => {
+    const { game } = table({ planarDeck: ["Naya", "Krosa"] });
+    oneLand(game);
+    for (const card of playForests(game, 3)) expect(zone(game, card)).toBe("battlefield");
+    expect(game.viewFor(A).players[A].maxLandsThisTurn).toBeNull();
+    expect(game.viewFor(A).players[B].maxLandsThisTurn).toBe(1);
+  });
+
+  it("allows only one land under another plane", () => {
+    const { game } = table({ planarDeck: ["Krosa", "Naya"] });
+    oneLand(game);
+    const [first] = playForests(game, 1);
+    expect(zone(game, first!)).toBe("battlefield");
+    expect(() => playForests(game, 1)).toThrow(/already played a land/);
+  });
+
+  it("pumps a red, green or white creature you control +1/+1 for each land you control on chaos", () => {
+    const { game, a } = table({ planarDeck: ["Naya", "Krosa"] });
+    lands(game, "Forest", 3);
+    const bear = spawn(game, "Grizzly Bears");
+    pickTargets(a, bear);
+    chaos(game);
+    expect(pt(game, bear)).toEqual({ power: 5, toughness: 5 });
+  });
+});

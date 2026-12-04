@@ -7941,6 +7941,10 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   a spell's payment only, only as many symbols as its mana cost has
   (additional costs paid normally), used up by the first spell that can't
   be paid without it (`spend-any-type-one-spell.test.ts`; scaffolded).
+- `anyNumberOfLands: true` — "you may play any number of lands on each of your turns" (Fastbond,
+  the plane Naya; rule 305.2): no limit on this permanent's controller's land drops, the view's
+  `maxLandsThisTurn` `null`. "If it wasn't the first land you played this turn" is the
+  `plays-land` trigger's `nthEachTurn: 2, orLater: true`.
 - `extraLandsPerTurn: number` — additional land drops per turn for this
   permanent's controller (Oracle of Mul Daya, Azusa, Lost but Seeking — needed-cards
   P16); granted ones count too (Nog, Ambitious Cadet's `become` with `static`). `affects` is ignored. With `extraLandsForEachPlayer: true` it reaches
@@ -9105,6 +9109,9 @@ The `prevent-damage` family makes the same record.
   an opponent controls", which reveals them.
 - `{ event: "would-be-destroyed", filter, instead: { effect } }` — another permanent's "if [filter] would be destroyed, instead [effect]" (rule 614.6), by an effect or lethal damage / deathtouch (704.5g-h), the creature the effect's slot `0`: Dr. McCoy, Surly Surgeon's "instead remove all +1/+1 counters from it and all damage already dealt to it is healed". Beside regeneration, a shield counter or umbra armor, its controller chooses (616.1). An Aura's "if enchanted land would be destroyed, instead sacrifice this Aura and that land gains indestructible until end of turn" (Harmonious and Crackling Emergence) is `filter: { hostOfSource: true }` with `effect` a `sequence` of `sacrifice-source` and `grant-keyword` indestructible on `0` (`test/attached-destroy-sacrifice-aura.test.ts`); a sacrifice of the land is no destruction, so it isn't replaced. Resolved, in a `replacement-effect` with `object: 0` and `next: true`, it's "the next time target land would be destroyed this turn, remove all damage marked on it instead" (Pyramids: `filter: {}`, `effect: { kind: "heal", target: 0 }`): on that permanent in its stint now, spent as it applies (`Game.destroyReplacementsOn`; `test/destroy-replacement-shield.test.ts`).
 - `{ event: "would-untap-in-untap-step", filter, instead: { removeCounter, amount, ifRemovedUntap? } }` — "if [filter] would untap during its controller's untap step, remove [amount | all] [kind] counters from it instead[. If you do, untap it]" (rules 502.3, 614.6), only the permanent's own controller's untap step, the counters removed by this permanent's controller: Freyalise's Winds (`counters` filter, `amount: "all"`), and Bewitching Leechcraft's granted "If this creature would untap during your untap step, remove a +1/+1 counter from it instead. If you do, untap it" (`grantsStatic`, `filter: { isSource: true }`, `ifRemovedUntap`). Applied one at a time beside a stun counter, the rest applying to an "if you do" untap (616.1f); its controller chooses the order where they differ (`replacement-order`, resume `untap-step`). `test/untap-step-replacement.test.ts`.
+- `{ event: "would-untap-in-untap-step", filter, instead: { addCounter, amount } }` — "if
+  [filter] would untap during your untap step, put [amount] [kind] counters on it instead" (Edge
+  of Malacol, a plane, read from the command zone too): it stays tapped and gets the counters.
 - `{ event: "would-be-put-into-graveyard", instead: "library-top", self: true, from: "battlefield" }`
   — "if this creature would die, put it on top of its owner's library instead"
   (Gravebane Zombie). `notCycled: true` beside an exile's `filter` is "and it

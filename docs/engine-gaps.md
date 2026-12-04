@@ -121,8 +121,12 @@ call, is larger than its worth today, or is reached by no pool card.
   face-down beside the permission, with a client offer.
 - **Raiding Party's log** doesn't say what another seat chose to tap (its held taps emit only
   `permanent-tapped`, which `format.ts` hides): a log line from `releaseHeldChoices`' held taps.
-- **Dinosaur Headdress's copy starts at the next state-based check** rather than as the Aura
-  attaches (611.3a), the timing Metamorphic Alteration's had (`note`'s `copyOf` in `game.ts`).
+- **Dinosaur Headdress chooses after it attaches, not as it does** (614.1e's timing; 611.3a).
+  Every `asBecomesAttached` choice waits for `prepareForPriority`
+  (`applyNextAsBecomesAttached`), after the attaching ability has resolved, so a trigger on the
+  `permanent-attached` event sees the host before its copy. The copy itself begins as soon as the
+  card is chosen (the state-based check runs `refreshStaticCopies` first; checked 2026-12-04).
+  Fix: ask the choice before the attach where the attach is done, holding the resolution.
 - **A merged permanent's other cards** reach every exile path (730.3c) and the graveyard's
   arrivals (2026-11-30); `grant-play` and other "that card" references still see the
   permanent's own card alone, and exile and library arrivals (`noteExileArrival`,

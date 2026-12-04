@@ -9617,6 +9617,7 @@ import _poolFascination from "./pool/fascination.js";
 import _poolFastForward from "./pool/fast-forward.js";
 import _poolFastFurious from "./pool/fast-furious.js";
 import _poolFast from "./pool/fast.js";
+import _poolFastbond from "./pool/fastbond.js";
 import _poolFasting from "./pool/fasting.js";
 import _poolFatalAttraction from "./pool/fatal-attraction.js";
 import _poolFatalBlow from "./pool/fatal-blow.js";
@@ -33774,6 +33775,7 @@ import _tokens11OozeToken from "./tokens/1-1-ooze-token.js";
 import _tokens11ThrullToken from "./tokens/1-1-thrull-token.js";
 import _tokens21BlackSkeletonToken from "./tokens/2-1-black-skeleton-token.js";
 import _tokens22BlackBirdToken from "./tokens/2-2-black-bird-token.js";
+import _tokens22BlackHumanRogueToken from "./tokens/2-2-black-human-rogue-token.js";
 import _tokens22GreenLizardToken from "./tokens/2-2-green-lizard-token.js";
 import _tokens22RedDwarfToken from "./tokens/2-2-red-dwarf-token.js";
 import _tokens22RedGreenWormToken from "./tokens/2-2-red-green-worm-token.js";
@@ -33785,6 +33787,7 @@ import _tokens44RedBirdToken from "./tokens/4-4-red-bird-token.js";
 import _tokens44RedOgreToken from "./tokens/4-4-red-ogre-token.js";
 import _tokens55DjinnArtifactToken from "./tokens/5-5-djinn-artifact-token.js";
 import _tokens55ElephantToken from "./tokens/5-5-elephant-token.js";
+import _tokens77EldraziTokenAnnihilator from "./tokens/7-7-eldrazi-token-annihilator.js";
 import _tokensAetherbornToken from "./tokens/aetherborn-token.js";
 import _tokensAjanisPridemateToken from "./tokens/ajanis-pridemate-token.js";
 import _tokensAkromaAngelOfWrathToken from "./tokens/akroma-angel-of-wrath-token.js";
@@ -44210,6 +44213,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolFastForward,
   _poolFastFurious,
   _poolFast,
+  _poolFastbond,
   _poolFasting,
   _poolFatalAttraction,
   _poolFatalBlow,
@@ -68373,6 +68377,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokens11ThrullToken,
   _tokens21BlackSkeletonToken,
   _tokens22BlackBirdToken,
+  _tokens22BlackHumanRogueToken,
   _tokens22GreenLizardToken,
   _tokens22RedDwarfToken,
   _tokens22RedGreenWormToken,
@@ -68384,6 +68389,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokens44RedOgreToken,
   _tokens55DjinnArtifactToken,
   _tokens55ElephantToken,
+  _tokens77EldraziTokenAnnihilator,
   _tokensAetherbornToken,
   _tokensAjanisPridemateToken,
   _tokensAkromaAngelOfWrathToken,
@@ -78816,6 +78822,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/fast-forward": _poolFastForward,
   "pool/fast-furious": _poolFastFurious,
   "pool/fast": _poolFast,
+  "pool/fastbond": _poolFastbond,
   "pool/fasting": _poolFasting,
   "pool/fatal-attraction": _poolFatalAttraction,
   "pool/fatal-blow": _poolFatalBlow,
@@ -102973,6 +102980,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/1-1-thrull-token": _tokens11ThrullToken,
   "tokens/2-1-black-skeleton-token": _tokens21BlackSkeletonToken,
   "tokens/2-2-black-bird-token": _tokens22BlackBirdToken,
+  "tokens/2-2-black-human-rogue-token": _tokens22BlackHumanRogueToken,
   "tokens/2-2-green-lizard-token": _tokens22GreenLizardToken,
   "tokens/2-2-red-dwarf-token": _tokens22RedDwarfToken,
   "tokens/2-2-red-green-worm-token": _tokens22RedGreenWormToken,
@@ -102984,6 +102992,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/4-4-red-ogre-token": _tokens44RedOgreToken,
   "tokens/5-5-djinn-artifact-token": _tokens55DjinnArtifactToken,
   "tokens/5-5-elephant-token": _tokens55ElephantToken,
+  "tokens/7-7-eldrazi-token-annihilator": _tokens77EldraziTokenAnnihilator,
   "tokens/aetherborn-token": _tokensAetherbornToken,
   "tokens/ajanis-pridemate-token": _tokensAjanisPridemateToken,
   "tokens/akroma-angel-of-wrath-token": _tokensAkromaAngelOfWrathToken,

@@ -4959,6 +4959,12 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * turns". */
   readonly extraLandsPerTurn?: number;
   readonly extraLandsForEachPlayer?: boolean;
+  /** "You may play any number of lands on each of your turns" (Naya,
+   * Fastbond): no limit on this permanent's controller's land drops (rule
+   * 305.2 — `Game.maxLandsFor` is `Infinity`, the view's
+   * `maxLandsThisTurn` `null`). Lands are played on your own turn alone
+   * (305.3), so "on each of your turns" needs nothing more. */
+  readonly anyNumberOfLands?: true;
   /** Panharmonicon-style doubling (needed-cards P15 — Starfield Vocalist:
    * "If a permanent entering the battlefield causes a triggered ability of a
    * permanent you control to trigger, that ability triggers an additional

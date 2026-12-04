@@ -537,6 +537,7 @@ export function timingCountable(spec: TriggerSpec): boolean {
       return spec.bySpell === undefined;
     case "loses-life":
     case "draws":
+    case "plays-land":
     case "cast-spell":
     case "attacks":
     case "becomes-saddled":

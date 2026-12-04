@@ -414,6 +414,7 @@ describe("what is read off an emblem", () => {
     "castAsThoughFlashFirstEachTurn",
     "extraLandsPerTurn",
     "extraLandsForEachPlayer",
+    "anyNumberOfLands",
     "attackLimit",
     "blockLimit",
     "setColors",
@@ -449,7 +450,7 @@ describe("what is read off an emblem", () => {
           // Only a damage or a life-gain replacement is read off an emblem
           // (`playerEventReplacements` reads mill and life loss there too).
           const replacement = (ability as { replacement?: { event?: string } }).replacement;
-          if (replacement !== undefined && !["would-deal-damage", "would-gain-life", "would-lose-life", "would-mill"].includes(replacement.event ?? "")) {
+          if (replacement !== undefined && !["would-deal-damage", "would-gain-life", "would-lose-life", "would-mill", "would-untap-in-untap-step"].includes(replacement.event ?? "")) {
             unread.push(`${card.name}: replacement ${replacement.event}`);
           }
         }
@@ -469,7 +470,7 @@ describe("what is read off an emblem", () => {
           if (!READ.has(field)) unread.push(`${plane.name}: ${field}`);
         }
         const replacement = (ability as { replacement?: { event?: string } }).replacement;
-        if (replacement !== undefined && !["would-deal-damage", "would-gain-life", "would-lose-life", "would-mill"].includes(replacement.event ?? "")) {
+        if (replacement !== undefined && !["would-deal-damage", "would-gain-life", "would-lose-life", "would-mill", "would-untap-in-untap-step"].includes(replacement.event ?? "")) {
           unread.push(`${plane.name}: replacement ${replacement.event}`);
         }
       }

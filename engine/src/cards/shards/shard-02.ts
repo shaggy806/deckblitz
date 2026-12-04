@@ -320,6 +320,7 @@ import _poolFangDruidSummoner from "../pool/fang-druid-summoner.js";
 import _poolFangedFlames from "../pool/fanged-flames.js";
 import _poolFangkeepersFamiliar from "../pool/fangkeepers-familiar.js";
 import _poolFarfinder from "../pool/farfinder.js";
+import _poolFastbond from "../pool/fastbond.js";
 import _poolFearOfBurningAlive from "../pool/fear-of-burning-alive.js";
 import _poolFederationFieldMedic from "../pool/federation-field-medic.js";
 import _poolFederationOutpost from "../pool/federation-outpost.js";
@@ -1403,6 +1404,7 @@ const shard: CardShard = {
     _poolFangedFlames,
     _poolFangkeepersFamiliar,
     _poolFarfinder,
+    _poolFastbond,
     _poolFearOfBurningAlive,
     _poolFederationFieldMedic,
     _poolFederationOutpost,

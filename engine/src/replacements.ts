@@ -138,16 +138,23 @@ export type ReplacementSpec =
  * haven't applied yet may apply to it, a stun counter's among them (rule
  * 616.1f). Where two would apply, its controller chooses which goes first
  * (616.1). Applied by `Game.untapInOwnUntapStep`.
+ *
+ * With `addCounter` instead: "if a creature you control would untap during
+ * your untap step, put two +1/+1 counters on it instead" (Edge of Malacol,
+ * a plane — read from the command zone too, rule 901.7): it doesn't untap,
+ * and gets the counters, put by this one's controller.
  */
 export interface UntapStepReplacement {
   readonly event: "would-untap-in-untap-step";
   readonly filter: CardFilter;
-  readonly instead: {
-    readonly removeCounter: string;
-    readonly amount: number | "all";
-    /** "If you do, untap it." */
-    readonly ifRemovedUntap?: true;
-  };
+  readonly instead:
+    | {
+        readonly removeCounter: string;
+        readonly amount: number | "all";
+        /** "If you do, untap it." */
+        readonly ifRemovedUntap?: true;
+      }
+    | { readonly addCounter: string; readonly amount: number };
 }
 
 /**

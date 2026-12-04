@@ -565,7 +565,7 @@ export function PlayerPanel({
           </button>
         ))}
         <span>
-          lands {info.landsPlayedThisTurn}/{info.maxLandsThisTurn}
+          lands {info.landsPlayedThisTurn}/{info.maxLandsThisTurn ?? "∞"}
         </span>
         {/* At the row's end rather than a row of its own, which came and
             went with every mana added and spent and moved the board under

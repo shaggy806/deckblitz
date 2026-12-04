@@ -97,8 +97,9 @@ export interface PublicPlayerInfo {
   readonly companion: ObjectId | null;
   readonly landsPlayedThisTurn: number;
   /** How many lands this player may play this turn — the rules' one, plus
-   * extra land drops (Oracle of Mul Daya, Explore). */
-  readonly maxLandsThisTurn: number;
+   * extra land drops (Oracle of Mul Daya, Explore); `null` for any number
+   * (Naya, Fastbond — JSON has no `Infinity`). */
+  readonly maxLandsThisTurn: number | null;
   readonly hasLost: boolean;
   readonly lossReason: string | null;
   /** Combat damage this player has taken from each commander so far, one
@@ -544,7 +545,14 @@ export interface PlayerView {
    * and Oracle text), how many cards are left face down in the planar deck,
    * and the planar controller (rule 311.5). Absent in any other game. */
   readonly planechase?: {
-    readonly faceUp: readonly { readonly object: ObjectId; readonly name: string; readonly text: string }[];
+    /** Each face-up plane or phenomenon, with the counters on it (Naar
+     * Isle's flame counters, rule 122.1). */
+    readonly faceUp: readonly {
+      readonly object: ObjectId;
+      readonly name: string;
+      readonly text: string;
+      readonly counters: Readonly<Record<string, number>>;
+    }[];
     readonly deckSize: number;
     readonly controller: PlayerId;
   };
@@ -624,6 +632,12 @@ export interface ViewOptions {
  */
 /** `PlayerView.myPermanentPreferences`: the viewer's, for objects still in
  * the battlefield stint they were set in. */
+/** `n`, or `null` for no limit: a view goes over the wire as JSON, which
+ * turns `Infinity` into `null` anyway. */
+function finiteOrNull(n: number): number | null {
+  return Number.isFinite(n) ? n : null;
+}
+
 function myPermanentPreferences(state: GameState, viewer: PlayerId): Pick<PlayerView, "myPermanentPreferences"> {
   const mine = (state.permanentPreferences ?? []).filter((p) => {
     const object = state.objects[p.object];
@@ -1545,9 +1559,9 @@ function viewForUncached(
       sideboardSize: sideboardOf(state, player).length,
       companion: revealedCompanion(state, player),
       landsPlayedThisTurn: journalTotal(state, "land-played", playerState.id, "count"),
-      maxLandsThisTurn:
-        options.maxLands?.(player) ??
-        state.rules.maxLandsPerTurn + (playerState.extraLandsThisTurn ?? 0),
+      maxLandsThisTurn: finiteOrNull(
+        options.maxLands?.(player) ?? state.rules.maxLandsPerTurn + (playerState.extraLandsThisTurn ?? 0),
+      ),
       hasLost: playerState.hasLost,
       lossReason: playerState.lossReason,
       commanderDamageTaken: Object.entries(playerState.commanderDamageTaken)
@@ -1776,7 +1790,12 @@ function viewForUncached(
           planechase: {
             faceUp: state.planechase.faceUp.map(({ object }) => {
               const name = state.objects[object]?.cardName ?? "";
-              return { object, name, text: registry.has(name) ? registry.get(name).text : "" };
+              return {
+                object,
+                name,
+                text: registry.has(name) ? registry.get(name).text : "",
+                counters: { ...(state.objects[object]?.counters ?? {}) },
+              };
             }),
             deckSize: state.planechase.deck.length,
             controller: state.planechase.controller,

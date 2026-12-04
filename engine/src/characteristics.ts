@@ -8241,6 +8241,13 @@ function ptScopedRestrictionSources(state: GameState, registry: CardRegistry): r
     if (statics.length === 0 || hasLostAbilities(state, registry, source)) continue;
     for (const ability of statics) (out ??= []).push({ source, ability });
   }
+  // A face-up plane's (Hedron Fields of Agadeem: "creatures with power 7 or
+  // greater can't attack or block", rule 901.7) or an emblem's.
+  if (hasCommandStatics(state)) {
+    for (const { source, ability } of emblemStatics(state)) {
+      if (isPtScopedRestriction(ability)) (out ??= []).push({ source, ability });
+    }
+  }
   const result = out ?? NO_STATICS;
   activeCache?.misc.set(key, result);
   return result;
