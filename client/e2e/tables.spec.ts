@@ -188,7 +188,7 @@ async function capable(...pages: readonly Seated[]): Promise<void> {
 /** The turn of the game a page shows, from the turn banner's tooltip. */
 async function turnOf(page: Page): Promise<number> {
   const title = await page.locator('.turn-banner-round').getAttribute('title')
-  const match = /turn (\d+) of the game/.exec(title ?? '')
+  const match = /\(turn (\d+)\)/.exec(title ?? '')
   return match === null ? 0 : Number(match[1])
 }
 
