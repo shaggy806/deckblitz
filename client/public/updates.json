@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-07",
+    "notes": [
+      "A spell that divides damage, cast for free or by another card's effect (cascade, a free X spell), now deals the split you choose instead of an even one."
+    ]
+  },
+  {
     "date": "2026-12-04",
     "notes": [
       "Shorter wording across the site: the Settings panel, the pass buttons' tooltips, room settings, the deck builder's hints and both tours say the same things in fewer words.",

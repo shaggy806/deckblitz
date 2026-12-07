@@ -27094,6 +27094,13 @@ export class Game {
           cast.graveyardGrant,
           cast.escapeExile,
           cast.prototype === true,
+          // The rest as an ordinary cast passes them: without the division a
+          // spell cast this way ("X damage divided as you choose") was split
+          // evenly whatever the caster announced (rule 601.2d; a bug report,
+          // 2026-12-07).
+          cast.evoke === true ? (cast.evokeCost ?? "") : null,
+          cast.division,
+          cast.delve,
         ),
       );
     });

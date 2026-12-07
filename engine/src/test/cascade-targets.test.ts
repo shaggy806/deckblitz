@@ -113,3 +113,56 @@ describe("cascade's \"you may cast it\" (rule 702.85a)", () => {
     expect(game.state.objects[bolt].zone).toBe("library");
   });
 });
+
+// A spell cast through a `cast-now` keeps the division its caster announced
+// (rule 601.2d). The cast-now path dropped it, so every such spell was split
+// evenly whatever was chosen (a bug report, 2026-12-07: a free X spell's 15
+// among creatures of toughness 4, 5 and 6 dealt 5 to each).
+describe("a divided spell cast through cascade", () => {
+  it("deals the division the caster announced, not an even split", () => {
+    const game = Game.create({
+      seed: 1,
+      shuffle: false,
+      rules: { maxLandsPerTurn: 99, skipFirstDraw: false },
+      decks: [
+        {
+          player: A,
+          cards: ["Bloodbraid Elf", ...Array(6).fill("Mountain"), "Mountain", "Island", "Arc Lightning", ...Array(40).fill("Mountain")],
+        },
+        { player: B, cards: Array(40).fill("Forest") },
+      ],
+    });
+    game.advanceUntil(atFirstMain);
+    game.debugSpawn("Forest", A, "battlefield");
+    for (let i = 0; i < 3; i++) game.debugSpawn("Mountain", A, "battlefield");
+    const giant = game.debugSpawn("Hill Giant", B, "battlefield");
+    const bears = game.debugSpawn("Grizzly Bears", B, "battlefield");
+    const elf = game.handOf(A).find((id) => game.state.objects[id].cardName === "Bloodbraid Elf");
+    if (elf === undefined) throw new Error("no Bloodbraid Elf in hand");
+    game.dispatch({ type: "cast-spell", player: A, card: elf, targets: [] });
+    game.advanceUntil((s) => cascadeOffer(s) || settled(s));
+    const arc = Object.values(game.state.objects).find((o) => o.cardName === "Arc Lightning");
+    if (arc === undefined || !cascadeOffer(game.state)) throw new Error("cascade didn't offer Arc Lightning");
+    // An even split of 3 between two would be 2 to the Giant and 1 to the Bears.
+    game.dispatch({
+      type: "cast-now",
+      player: A,
+      cast: {
+        type: "cast-spell",
+        player: A,
+        card: arc.id,
+        targets: [
+          { kind: "object", object: giant },
+          { kind: "object", object: bears },
+        ],
+        via: "effect",
+        free: true,
+        division: [1, 2],
+      },
+    });
+    expect(game.state.objects[arc.id].division).toEqual([1, 2]);
+    game.advanceUntil(settled);
+    expect(game.state.objects[giant].damageMarked).toBe(1);
+    expect(game.state.objects[bears].zone).toBe("graveyard");
+  });
+});
