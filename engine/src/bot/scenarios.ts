@@ -2413,6 +2413,67 @@ const SCENARIOS: readonly BotScenario[] = [
     }),
   ),
   asked({
+    name: "holds Last Chance when the extra turn can't win",
+    rule: "An extra turn that ends in our loss is taken only when that turn wins the game; otherwise the loss is certain and passing isn't.",
+    position(registry) {
+      // Reported from a live game (2026-11-28, XJUJR seed 3144662200, turn
+      // 24): alice cast Final Fortune with every opponent at 35 and lost at
+      // the extra turn's end step. Dead to the swing back either way in the
+      // search's eyes, the cast tied with passing; the loss lay past its
+      // horizon (`extra-turn-win.ts`). Last Chance, the sorcery with the same
+      // rider, so holding means not this turn: an instant Final Fortune
+      // passed in the main phase can still be cast at the end step. The
+      // capture itself gates the live board.
+      const game = table(registry, [A, B], A);
+      // Alice is dead to bob's Dragons next turn whatever she does, as she
+      // was to Kenrith's: the tie the cast won.
+      game.state.players[A].life = 10;
+      game.state.players[B].life = 30;
+      lands(game, "Mountain", A, 2);
+      onBoard(game, "Grizzly Bears", A);
+      lands(game, "Mountain", B, 6);
+      for (let i = 0; i < 4; i += 1) onBoard(game, "Shivan Dragon", B);
+      game.debugSpawn("Last Chance", A, "hand");
+      holding(game, [B], 3);
+      const chance = game.state.zones.perPlayer[A].hand.find((id) => game.state.objects[id]?.cardName === "Last Chance");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === chance),
+          detail: `with bob at 30 and no way to deal it, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "casts Last Chance when the extra turn wins",
+    rule: "An extra turn that ends in our loss is worth taking when the game is won before its end step.",
+    position(registry) {
+      // The other half of `extra-turn-win.ts`: a flat penalty on the loss
+      // would hold this one too. Last Chance, a sorcery, so the
+      // cast is now or not this turn (an instant Final Fortune waits for the end
+      // step, and passing is as right). Bob is at 4 with no blockers; alice's
+      // creatures are tapped this turn, and untap in the extra one.
+      const game = table(registry, [A, B], A);
+      game.state.players[B].life = 4;
+      lands(game, "Mountain", A, 2);
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Grizzly Bears", A, true);
+      lands(game, "Mountain", B, 4);
+      game.debugSpawn("Last Chance", A, "hand");
+      holding(game, [B], 3);
+      const chance = game.state.zones.perPlayer[A].hand.find((id) => game.state.objects[id]?.cardName === "Last Chance");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === chance,
+          detail: `with bob at 4, alice's 6 power tapped and Last Chance in hand, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "holds Copy Enchantment with no enchantment to copy",
     rule: "A clone with nothing to copy enters as a blank: three mana for nothing, and the card is better kept for when there's something to copy.",
     position(registry) {

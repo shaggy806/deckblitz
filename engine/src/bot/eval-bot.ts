@@ -123,6 +123,7 @@ import {
 import type { Horizon, RolloutPolicy } from "./simulate.js";
 import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDig } from "./dig.js";
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
+import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
 import {
   COMBO_SEARCH_LIMITS,
   assembledThreats,
@@ -2462,6 +2463,14 @@ export class EvalBotController extends HeuristicBotController {
       this.lastDecision = audit("priority", null, "dig for the win");
       return forTheWin;
     }
+    // **An extra turn we lose at the end of that wins first** (Final
+    // Fortune, `extra-turn-win.ts`): cast now. The search sees no further
+    // than this turn, so to it the card is only a card and mana spent.
+    const extraTurn = this.extraTurnForTheWin(view);
+    if (extraTurn !== null) {
+      this.lastDecision = audit("priority", null, "extra turn for the win");
+      return extraTurn;
+    }
 
     const player = this.playerId;
     const pass: Action = { type: "pass-priority", player };
@@ -3151,6 +3160,10 @@ export class EvalBotController extends HeuristicBotController {
         // (`holdsOwnPhaseOut`): the rollout shows an attack it turns away,
         // and cast before one is declared that attack only goes elsewhere.
         if (this.holdsOwnPhaseOut(view.state, legal)) continue;
+        // An extra turn we lose at the end of (Final Fortune) only when that
+        // turn wins (`extra-turn-win.ts`): past the search's horizon, the loss
+        // tied with passing when both read as dead to the swing back.
+        if (this.losesTheExtraTurn(view.state, legal)) continue;
         // A land that taps for mana and fetches (Bountiful Landscape) waits
         // for the end of the turn before ours (`holdsManaLandFetch`).
         if (this.holdsManaLandFetch(view.state, legal)) continue;
@@ -6004,6 +6017,51 @@ export class EvalBotController extends HeuristicBotController {
   /** The turn and hand `digForTheWin` last played out: asked again with
    * the same hand that turn, the answer is taken to be the same. */
   private digWinAsked: string | null = null;
+
+  /** The last {@link losesTheExtraTurn} playout: its position and answer. */
+  private extraTurnAsked: { readonly key: string; readonly holds: boolean } | null = null;
+
+  /**
+   * Whether `legal` casts a spell giving us an extra turn we lose at the end
+   * of (Final Fortune) that the turn doesn't win (`extra-turn-win.ts`), so
+   * it's held. A cleaved Alchemist's Gambit loses nothing, and a cast that
+   * needs targets isn't played out here (none in the pool does).
+   */
+  /** The cast of an extra turn we lose at the end of whose playout wins the
+   * game first (`extra-turn-win.ts`), or `null`; with the stack empty. */
+  private extraTurnForTheWin(view: ControllerView): Action | null {
+    const state = view.state;
+    if (state.zones.shared.stack.length > 0) return null;
+    for (const legal of view.legalActions()) {
+      if (legal.kind !== "cast-spell") continue;
+      const name = state.objects[legal.card]?.cardName;
+      if (name === undefined || !this.cards.has(name) || !losesAtExtraTurnEnd(this.cards.get(name))) continue;
+      if (!this.losesTheExtraTurn(state, legal) && legal.overloadKeyword !== "cleave" && legal.targetSpecs.length === 0) {
+        return { type: "cast-spell", player: this.playerId, card: legal.card, targets: [] };
+      }
+    }
+    return null;
+  }
+
+  private losesTheExtraTurn(state: GameState, legal: LegalAction): boolean {
+    if (legal.kind !== "cast-spell" || legal.overloadKeyword === "cleave" || legal.targetSpecs.length > 0) return false;
+    const name = state.objects[legal.card]?.cardName;
+    if (name === undefined || !this.cards.has(name) || !losesAtExtraTurnEnd(this.cards.get(name))) return false;
+    const me = this.playerId;
+    const key = [
+      state.turn.number,
+      state.turn.step,
+      legal.card,
+      state.zones.shared.stack.length,
+      state.zones.shared.battlefield.length,
+      ...state.turnOrder.map((p) => state.players[p]?.life ?? 0),
+    ].join(":");
+    if (this.extraTurnAsked?.key === key) return this.extraTurnAsked.holds;
+    const cast: Action = { type: "cast-spell", player: me, card: legal.card, targets: [] };
+    const holds = !winsInExtraTurn(state, this.cards, me, cast);
+    this.extraTurnAsked = { key, holds };
+    return holds;
+  }
   /** The Tainted Pact resolving (its turn and source) and the card its
    * earlier offers found to dig on for (`winningOffer`'s `sought`). */
   private digSeeks: { readonly dig: string; readonly sought: string | null } | null = null;

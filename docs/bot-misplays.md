@@ -212,8 +212,9 @@ drop left, holding still discards, which is what the rule is for. The capture wo
 
 ## 2026-11-28 — Nick Fury's deck: a blank Copy Enchantment, and Final Fortune into a certain loss
 
-Status: 1 fixed 2026-12-08 (`features.ts`'s `blankCopier`; its scenario gates, its capture
-resolved); 2 open (BACKLOG "Bots"). Kept game `games/2026-11-28/XJUJR-1-3144662200.json.gz` (every seat a bot; alice
+Status: both fixed 2026-12-08, their captures resolved: 1 by `features.ts`'s `blankCopier` (its
+scenario gates), 2 by `bot/extra-turn-win.ts`, the extra turn played out and cast only when it
+wins (gates "holds/casts Last Chance when the extra turn …"). Kept game `games/2026-11-28/XJUJR-1-3144662200.json.gz` (every seat a bot; alice
 Nick Fury, Agent of S.H.I.E.L.D., against Kenrith, Sharuum, Krenko). Both positions are local
 captures (`captures/2026-11-28-XJUJR-t13-alice.json`, `-t24-alice.json`, `expect: not-this`),
 and today's v2 makes both choices again.
