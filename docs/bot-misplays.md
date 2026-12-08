@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-08 — The December kept games: 64 screened, the 17 a person won read
 
-Status: six fixed 2026-12-08 (below); the rest open, one line each in BACKLOG "Bots". Not
+Status: seven fixed 2026-12-08 (below); the rest open, one line each in BACKLOG "Bots". Not
 live reports: `games:pull` brought 64 games of 2026-12-01..08; `bot:flags` screened every bot
 decision (42,704; 5 flagged), and four reader agents read the 17 games a person won, each claim
 re-asked of today's bot with `.scratch/probe/kept/ask.mjs` (their scratch in `.scratch/read-dec/`).
@@ -36,11 +36,15 @@ re-asked of today's bot with `.scratch/probe/kept/ask.mjs` (their scratch in `.s
   Concealment), and Vandalblast went at one artifact (XTP2N-7 t23: fifteen single-target
   fillings scored, the overload never). An overload is now scored before single targets and,
   dead to the crackback, creature casts before v1's pick. Two scenarios on count budgets.
+- **Cid's deck idle on seven mana** (745Q7-1 t25): not the clock — it passed at 5 s too. In the
+  swing-back the search plays, v1 chumped a 33/31 double striker with Cid rather than block it
+  for free with a 14/14 indestructible Hero token, which it read as dying to its toughness, so
+  every line casting Cid lost it. v1's blocks now read indestructible as surviving (702.12b).
 
 **Open** (each re-asked of today's bot, which does the same): Reclamation Sage and
 Parapet Thrasher aimed at a creature or mana rocks over Smothering Tithe and the equipment that
 won (2N8R6-1 t35, PZV3D-3 t8/t10); Heroic Intervention cast with nothing to save (68SG2-4 t14);
-Cid's deck idle on seven mana under the clock (745Q7-1 t25); Roon attacking with its last blocker
+Roon attacking with its last blocker
 into a second combat (2A3WT-1 t31, the known swing-back gap). Squall's number left at 0 is the known as-enters menus item.
 
 ## 2026-11-30 — Prossh attacks into blockers no damage can touch (and Alice's Kurbis shields bait it)

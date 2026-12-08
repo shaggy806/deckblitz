@@ -74,6 +74,24 @@ describe("v1 reads a blocker no damage reaches", () => {
     expect(blocks(true)).toHaveLength(1);
   });
 
+  it("blocks a lethal attacker with an indestructible creature, not a chump", () => {
+    // Kept game 745Q7-1 t25: a 14/14 indestructible Hero token beside Cid
+    // before a 33/31 double striker at 35 life. The token survives the block
+    // (rule 702.12b); read as dying to its toughness, Cid chumped instead.
+    let colossus: ObjectId | null = null;
+    let bear: ObjectId | null = null;
+    const game = at("blockers", (g) => {
+      g.state.players[A].life = 15;
+      colossus = g.debugSpawn("Darksteel Colossus", A, "battlefield", { summoningSick: false });
+      bear = g.debugSpawn("Grizzly Bears", A, "battlefield", { summoningSick: false });
+      g.debugSpawn("Impervious Greatwurm", B, "battlefield", { summoningSick: false });
+    });
+    expect(game.state.awaiting?.kind).toBe("blockers");
+    const blockers = new HeuristicBotController(A, game.registry).declareBlockers(viewOf(game)).map((b) => b.blocker);
+    expect(blockers).toContain(colossus);
+    expect(blockers).not.toContain(bear);
+  });
+
   it("doesn't attack into a gang of them that kills it", () => {
     const attacks = (withVigor: boolean) => {
       const game = at("attackers", (g) => {

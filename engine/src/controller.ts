@@ -7065,11 +7065,22 @@ export class HeuristicBotController extends AutomaticController {
     // over the rest of its controller's creatures, a shield on it), which
     // deathtouch can't get past either: a block it makes costs nothing. Read
     // as Infinity, Prossh's bot sent Multani at five such blockers expecting
-    // none (kept game Y9RMC, 2026-11-30).
+    // none (kept game Y9RMC, 2026-11-30). Nor does any kill an indestructible
+    // creature, which lethal damage and deathtouch don't destroy (rules
+    // 702.12b, 704.5g, 704.5h): read as dying to its toughness, a 14/14
+    // indestructible Hero token was passed over for the free block on a 33/31
+    // double striker and Cid chumped it instead, so every line that cast Cid
+    // read as losing it, and the deck held four Cids on seven mana (kept game
+    // 745Q7-1 t25).
     const proof = new Map<ObjectId, boolean>();
     const damageProofHere = (id: ObjectId): boolean => {
       let known = proof.get(id);
-      if (known === undefined) proof.set(id, (known = damageProof(state, this.registry, id)));
+      if (known === undefined) {
+        known =
+          damageProof(state, this.registry, id) ||
+          computeCharacteristics(state, this.registry, id).keywords.has("indestructible");
+        proof.set(id, known);
+      }
       return known;
     };
     const lethal = (id: ObjectId) =>
