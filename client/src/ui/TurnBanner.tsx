@@ -3,6 +3,7 @@ import { seatingOf } from 'engine/client'
 import { STEP_LABEL, playerLabel, possessive, seatClassOf } from '../format.ts'
 import type { SeatStatus } from 'protocol'
 import { StableLabel } from './StableLabel.tsx'
+import { MarkerIcon } from './MarkerIcon.tsx'
 
 /**
  * A large, unambiguous "whose turn, what phase" readout — the compact
@@ -55,7 +56,7 @@ export function TurnBanner({
             className={`turn-banner-daynight ${view.dayNight}`}
             title={`It is ${view.dayNight} (rule 731). ${view.dayNight === 'day' ? 'It becomes night as a turn begins if the last turn’s active player cast no spells during it' : 'It becomes day as a turn begins if the last turn’s active player cast two or more spells during it'} (rule 502.2).`}
           >
-            {view.dayNight === 'day' ? '☀ Day' : '☾ Night'}
+            <MarkerIcon marker={view.dayNight} /> {view.dayNight === 'day' ? 'Day' : 'Night'}
           </span>
         </>
       ) : null}

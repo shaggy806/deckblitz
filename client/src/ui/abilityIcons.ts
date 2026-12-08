@@ -114,6 +114,30 @@ export const KEYWORD_GLYPH: Record<Keyword, string> = {
   changeling: '', // ms-ability-changeling
 }
 
+/** The board's markers for a player's or a permanent's state — counters,
+ * the monarch, the initiative, a die result — from the same font, drawn by
+ * `MarkerIcon`. They replaced colour emoji (🤖 🎟️ 👑 🎲 …), which each
+ * system draws in its own style and which sat beside the font's keyword
+ * icons as a second, unrelated set. `scripts/keyword-icons.mjs` turns each
+ * into an outline (`MARKER_ICON`); re-run it when this table changes. The
+ * markers the font has nothing for are drawn by hand in `MarkerIcon`. */
+export const MARKER_GLYPH = {
+  poison: '', // ms-ability-toxic
+  energy: '', // ms-e
+  rad: '', // ms-counter-rad
+  contract: '', // ms-artist-nib
+  ticket: '', // ms-ticket
+  die: '', // ms-ability-d20
+  monarch: '', // ms-ability-role-royal
+  initiative: '', // ms-ability-dungeon
+  story: '', // ms-counter-lore
+  blessing: '', // ms-ability-ascend
+  shield: '', // ms-counter-shield
+  day: '', // ms-dfc-day
+  night: '', // ms-dfc-night
+  paw: '', // ms-paw
+} as const
+
 /** The shapes a planeswalker's loyalty is printed in: a cost that adds
  * counters, one that removes them, one that does neither, and the starting
  * loyalty in the card's corner. The number goes on top as ordinary text

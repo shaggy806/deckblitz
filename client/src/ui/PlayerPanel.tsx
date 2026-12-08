@@ -7,6 +7,7 @@ import { CommanderDamageChip } from './CommanderDamageChip.tsx'
 import { CurseChip, type CurseOnPlayer } from './CurseChip.tsx'
 import { dungeonProgress } from './dungeon.ts'
 import type { LatestChoice } from './latestChoice.ts'
+import { MarkerIcon } from './MarkerIcon.tsx'
 import { Symbols } from './Symbols.tsx'
 import { TargetedMark } from './TargetedMark.tsx'
 
@@ -238,8 +239,8 @@ export function PlayerPanel({
     >
       <div className="pp-head">
         {bot ? (
-          <span className="pp-bot" title="played by a bot" role="img" aria-label="bot">
-            🤖
+          <span className="pp-bot" title="played by a bot">
+            <MarkerIcon marker="bot" label="bot" />
           </span>
         ) : online === null ? null : (
           <span
@@ -261,12 +262,12 @@ export function PlayerPanel({
           <span className="pp-counters">
             {poison > 0 ? (
               <span className="pp-poison" title="Poison counters">
-                ☠ {poison}/{POISON_LETHAL}
+                <MarkerIcon marker="poison" /> {poison}/{POISON_LETHAL}
               </span>
             ) : null}
             {info.energy > 0 ? (
               <span className="pp-energy" title="Energy counters ({E} — rule 122)">
-                ⚡ {info.energy}
+                <MarkerIcon marker="energy" /> {info.energy}
               </span>
             ) : null}
             {experience > 0 ? (
@@ -279,7 +280,7 @@ export function PlayerPanel({
                 className="pp-rad"
                 title="Rad counters"
               >
-                ☢ {rad}
+                <MarkerIcon marker="rad" /> {rad}
               </span>
             ) : null}
             {contract > 0 ? (
@@ -287,12 +288,12 @@ export function PlayerPanel({
                 className="pp-contract"
                 title="Contract counter (Miss Highwater): while they have one, when they lose the game, Miss Highwater's controller creates a token copy of each artifact and creature they controlled"
               >
-                ✍ contract
+                <MarkerIcon marker="contract" /> contract
               </span>
             ) : null}
             {tickets > 0 ? (
               <span className="pp-tickets" title="Ticket counters ({TK} — rule 107.17): spent on stickers' ticket costs (rule 123.3c)">
-                🎟️ {tickets}
+                <MarkerIcon marker="ticket" /> {tickets}
               </span>
             ) : null}
           </span>
@@ -308,17 +309,25 @@ export function PlayerPanel({
                 : `Speed ${info.speed} of ${MAX_SPEED} (rule 702.179): rises once on each of their turns when an opponent loses life`
             }
           >
-            🏁 {info.speed >= MAX_SPEED ? 'max' : `${info.speed}/${MAX_SPEED}`}
+            <MarkerIcon marker="speed" /> {info.speed >= MAX_SPEED ? 'max' : `${info.speed}/${MAX_SPEED}`}
           </span>
         ) : null}
-        {wentFirst ? <span className="pp-went-first" title="Went first this game">🎲</span> : null}
-        {isMonarch ? <span className="pp-monarch" title="The monarch (rule 725)">👑</span> : null}
+        {wentFirst ? (
+          <span className="pp-went-first" title="Went first this game">
+            <MarkerIcon marker="die" label="went first" />
+          </span>
+        ) : null}
+        {isMonarch ? (
+          <span className="pp-monarch" title="The monarch (rule 725)">
+            <MarkerIcon marker="monarch" label="monarch" />
+          </span>
+        ) : null}
         {hasInitiative ? (
           <span
             className="pp-initiative"
             title="The initiative (rule 726): ventures into Undercity at their upkeep; combat damage to them takes it"
           >
-            {'\u{1F5DD}\u{FE0F}'}
+            <MarkerIcon marker="initiative" label="initiative" />
           </span>
         ) : null}
         {/* Where they are in a dungeon (rule 309 — public), and how many
@@ -352,12 +361,12 @@ export function PlayerPanel({
         ) : null}
         {info.enduringStory ? (
           <span className="pp-story" title="An enduring story (storied, rule 702.195), for the rest of the game">
-            📜
+            <MarkerIcon marker="story" label="enduring story" />
           </span>
         ) : null}
         {info.citysBlessing ? (
           <span className="pp-story" title="The city's blessing (ascend, rule 702.131), for the rest of the game">
-            🏛️
+            <MarkerIcon marker="blessing" label="city's blessing" />
           </span>
         ) : null}
         {/* Their sticker sheets, revealed all game (rule 123.2c): every
@@ -370,12 +379,12 @@ export function PlayerPanel({
               .map(
                 (s) =>
                   `${s.name}:\n${s.stickers
-                    .map((n) => `  ${n.kind === 'pt' ? `${n.text} P/T` : n.text}${n.cost > 0 ? ` [${n.cost} 🎟️]` : ''}${n.used ? ' (on)' : ''}`)
+                    .map((n) => `  ${n.kind === 'pt' ? `${n.text} P/T` : n.text}${n.cost > 0 ? ` [${n.cost} ${n.cost === 1 ? 'ticket' : 'tickets'}]` : ''}${n.used ? ' (on)' : ''}`)
                     .join('\n')}`,
               )
               .join('\n')}`}
           >
-            🏷️
+            <MarkerIcon marker="sticker" label="sticker sheets" />
           </span>
         ) : null}
         {info.commanderDamageTaken.length > 0 ? (

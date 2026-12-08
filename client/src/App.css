@@ -585,6 +585,9 @@
 .pp-story {
   margin-left: 4px;
 }
+.pp-monarch {
+  color: var(--gold);
+}
 /* Where a player is in a dungeon (rule 309): "Undercity 3/5", and a count of
    those completed — a button that opens the map. */
 .pp-dungeon {
@@ -4103,6 +4106,12 @@
   width: 1em;
   height: 1em;
   fill: currentColor;
+}
+/* A board marker (MarkerIcon.tsx) — a counter, the monarch, a die — inline
+   beside its text, sitting on the baseline as a capital does. */
+.marker-icon {
+  display: inline-block;
+  vertical-align: -0.14em;
 }
 .mt-badge {
   position: absolute;

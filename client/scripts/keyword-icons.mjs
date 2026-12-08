@@ -35,6 +35,16 @@ const glyphs = [...table.matchAll(/^\s*'?([a-z-]+)'?:\s*'(.)',/gmu)].map(([, key
   keyword,
   code: glyph.codePointAt(0),
 }))
+// The board's markers, off `MARKER_GLYPH`, read the same way.
+const markerStart = icons.indexOf('export const MARKER_GLYPH')
+const markerTable = icons.slice(markerStart, icons.indexOf('\n}', markerStart))
+const markers = [...markerTable.matchAll(/^\s*([a-z]+):\s*'(.)',/gmu)].map(([, keyword, glyph]) => ({
+  keyword,
+  code: glyph.codePointAt(0),
+}))
+if (markers.length === 0) throw new Error('found no MARKER_GLYPH entries in abilityIcons.ts')
+const keywordCount = glyphs.length
+glyphs.push(...markers)
 
 // glyph code point -> outline. One decimal place of a 1024-unit em is far
 // below a pixel at any size an icon is drawn, and halves the data.
@@ -99,7 +109,8 @@ const entries = glyphs.map((g, i) => {
   // needs is (cx, -cy).
   const cx = Math.round((b.x + b.width / 2) * 10) / 10
   const cy = Math.round((b.y + b.height / 2) * 10) / 10
-  return `  ${/^[a-z]+$/.test(g.keyword) ? g.keyword : `'${g.keyword}'`}: { cx: ${cx}, cy: ${cy}, d: '${g.d}' },`
+  const note = g.keyword === 'read-ahead' ? "  // Read ahead has no icon in the font: storied's, the Saga mark.\n" : ''
+  return `${note}  ${/^[a-z]+$/.test(g.keyword) ? g.keyword : `'${g.keyword}'`}: { cx: ${cx}, cy: ${cy}, d: '${g.d}' },`
 })
 
 writeFileSync(
@@ -111,8 +122,13 @@ import type { Keyword } from 'engine/client'
  * up), and the centre of its ink, for \`KeywordIcon\`. A \`Record\` over the
  * engine's \`Keyword\` union, as \`KEYWORD_GLYPH\` is. */
 export const KEYWORD_ICON: Record<Keyword, { readonly cx: number; readonly cy: number; readonly d: string }> = {
-${entries.join('\n')}
+${entries.slice(0, keywordCount).join('\n')}
 }
+
+/** The board's markers (\`MARKER_GLYPH\`), the same way, for \`MarkerIcon\`. */
+export const MARKER_ICON = {
+${entries.slice(keywordCount).join('\n')}
+} as const satisfies Record<string, { readonly cx: number; readonly cy: number; readonly d: string }>
 `,
 )
-console.log(`wrote ${glyphs.length} keyword icons to ${OUT}`)
+console.log(`wrote ${keywordCount} keyword icons and ${glyphs.length - keywordCount} markers to ${OUT}`)

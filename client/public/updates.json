@@ -2,6 +2,7 @@
   {
     "date": "2026-12-07",
     "notes": [
+      "The board's markers are icons in the keyword icons' style instead of emoji: a bot's seat, poison, energy, tickets, speed, the monarch, the initiative, a Room's lock, day and night. They look the same on every computer and phone.",
       "A spell that divides damage, cast for free or by another card's effect (cascade, a free X spell), now deals the split you choose instead of an even one."
     ]
   },

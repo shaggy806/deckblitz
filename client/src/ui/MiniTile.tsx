@@ -18,6 +18,7 @@ import { CounterChips } from './CounterChips.tsx'
 import type { ChosenAnswer, Goader } from './CardFlags.tsx'
 import { faceDownArtClass, faceDownLabel } from './faceDown.ts'
 import { roomLabel } from './rooms.ts'
+import { BadgeText, MarkerIcon } from './MarkerIcon.tsx'
 import { useCardArt } from './useCardArt.ts'
 import { AttractionLights } from './AttractionLights.tsx'
 import { textEmWidth, useFontEpoch } from './textWidth.ts'
@@ -184,16 +185,20 @@ export function MiniTile({
   // The name on the strip, and its width in ems for the strip's CSS to fit
   // a long one by (`.mt-banner-text`): measured once a name, on a canvas, so
   // a board of a hundred tiles reads no layout for it.
-  const bannerName = faceDown ?? roomLabel(obj) ?? obj.name ?? face
+  // A Room's name comes with a lock drawn for a locked door (`roomLabel`),
+  // measured as the em space it takes, beside a space.
+  const room = faceDown === null ? roomLabel(obj) : null
+  const bannerName = faceDown ?? room?.name ?? obj.name ?? face
+  const bannerMeasured = room?.lock ? `${bannerName}  ` : bannerName
   const bannerRef = useRef<HTMLSpanElement>(null)
   const fonts = useFontEpoch()
   useLayoutEffect(() => {
     const el = bannerRef.current
     if (!el) return
-    const em = textEmWidth(bannerName, 'board-name', el)
+    const em = textEmWidth(bannerMeasured, 'board-name', el)
     if (em === null) el.style.removeProperty('--name-em')
     else el.style.setProperty('--name-em', String(em))
-  }, [bannerName, fonts])
+  }, [bannerMeasured, fonts])
 
   const classes = [
     'mini-tile',
@@ -241,9 +246,20 @@ export function MiniTile({
             .mt-body — which is what carries the 4:3 aspect ratio (and is
             the positioning context for those overlays) now that the tile
             itself is banner + art, not art alone. */}
-        <span className="mt-banner" title={bannerName}>
+        <span className="mt-banner" title={room?.text ?? bannerName}>
           <span className="mt-banner-text" ref={bannerRef}>
+            {room?.lock === 'before' ? (
+              <>
+                <MarkerIcon marker="locked" label="locked" />{' '}
+              </>
+            ) : null}
             {bannerName}
+            {room?.lock === 'after' ? (
+              <>
+                {' '}
+                <MarkerIcon marker="locked" label="a door locked" />
+              </>
+            ) : null}
           </span>
         </span>
         <span className="mt-body">
@@ -301,14 +317,18 @@ export function MiniTile({
                   className="mt-blocked"
                   title={`${blockedCount} of ${stackCount ?? blockedCount} blocked`}
                 >
-                  <span aria-hidden="true">{'\u{1F6E1}'}</span>
+                  <MarkerIcon marker="shield" />
                   {blockedCount}
                 </span>
               ) : null}
             </span>
           ) : null}
           <CardFlags {...flagSources} compact />
-          {badge ? <span className="mt-badge">{badge}</span> : null}
+          {badge ? (
+            <span className="mt-badge">
+              <BadgeText text={badge} />
+            </span>
+          ) : null}
           {prefs !== null && (prefs.level > 0 || prefs.protect) ? (
             <span
               className="mt-prefs"
@@ -320,7 +340,7 @@ export function MiniTile({
                 .join(' · ')}
             >
               {prefs.level > 0 ? `▲${prefs.level}` : ''}
-              {prefs.protect ? <span aria-label="protected from auto-pay">{'\u{1F512}'}</span> : null}
+              {prefs.protect ? <MarkerIcon marker="locked" label="protected from auto-pay" /> : null}
             </span>
           ) : null}
           {obj.tapped && TAP_ICON_URL ? (

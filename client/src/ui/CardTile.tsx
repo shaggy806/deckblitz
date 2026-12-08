@@ -4,6 +4,7 @@ import { CostSymbols, LoyaltyCounter, Symbols } from './Symbols.tsx'
 import { cardTint } from './symbols.ts'
 import { manaSymbolUrl } from './mana.ts'
 import { TargetedMark } from './TargetedMark.tsx'
+import { BadgeText, MarkerIcon } from './MarkerIcon.tsx'
 import { stripReminders } from './textKeywords.ts'
 import { CardFlags } from './CardFlags.tsx'
 import type { ChosenAnswer, Goader } from './CardFlags.tsx'
@@ -437,7 +438,11 @@ export function CardTile({
             which assumed a one-line title: a long name wraps where a card
             is shown to be read (the hover card, the stack), and the badge
             used to land on its second line. */}
-        {badge ? <span className="card-badge">{badge}</span> : null}
+        {badge ? (
+          <span className="card-badge">
+            <BadgeText text={badge} />
+          </span>
+        ) : null}
         {aimedBy !== null ? <TargetedMark by={aimedBy} /> : null}
       </span>
 
@@ -483,8 +488,8 @@ export function CardTile({
         {obj.doors?.map((d) => (
           <span key={d.door} className={`ct-spellface ct-door${d.unlocked ? ' unlocked' : ' locked'}`}>
             <span className="ct-sf-head">
-              <span className="ct-door-lock" aria-label={d.unlocked ? 'unlocked' : 'locked'}>
-                {d.unlocked ? '🔓' : '🔒'}
+              <span className="ct-door-lock">
+                <MarkerIcon marker={d.unlocked ? 'unlocked' : 'locked'} label={d.unlocked ? 'unlocked' : 'locked'} />
               </span>{' '}
               <b>{d.name}</b>
               {d.manaCost ? (

@@ -1,5 +1,6 @@
 import { manaSymbolUrl } from './mana.ts'
 import { LOYALTY_GLYPH } from './abilityIcons.ts'
+import { MarkerIcon } from './MarkerIcon.tsx'
 import { parseSymbols, pipClass, SYMBOL_GLYPH, type LoyaltyCost } from './symbols.ts'
 import './symbols.css'
 
@@ -26,7 +27,8 @@ function symbolNode(c: ReturnType<typeof parseSymbols>[number], key: number, ext
   }
   return (
     <span key={key} className={`pip ${pipClass(c.symbol)}${extra}`}>
-      {SYMBOL_GLYPH[c.symbol] ?? c.symbol}
+      {/* The pawprint (rule 107.18): a mode's mark, not mana. */}
+      {c.symbol === 'P' ? <MarkerIcon marker="paw" label="pawprint" /> : (SYMBOL_GLYPH[c.symbol] ?? c.symbol)}
     </span>
   )
 }

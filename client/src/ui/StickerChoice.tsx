@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { LegalAction } from 'engine/client'
+import { MarkerIcon } from './MarkerIcon.tsx'
 
 type Offer = Extract<LegalAction, { kind: 'put-sticker' }>
 type Sticker = Offer['stickers'][number]
@@ -58,7 +59,7 @@ function CostTag({ offer, cost }: { readonly offer: Offer; readonly cost: number
   return (
     <span className={`sticker-cost${free ? ' free' : ''}`}>
       {free ? 'free · ' : ''}
-      {cost} 🎟️
+      {cost} <MarkerIcon marker="ticket" label={cost === 1 ? 'ticket' : 'tickets'} />
     </span>
   )
 }
@@ -186,7 +187,7 @@ export function StickerChoice({
           </h2>
           <div className="zone-viewer-head-actions">
             {offer.tickets > 0 || offer.stickers.some((s) => s.cost > 0) ? (
-              <span className="sticker-tickets">You have {offer.tickets} 🎟️</span>
+              <span className="sticker-tickets">You have {offer.tickets} <MarkerIcon marker="ticket" label={offer.tickets === 1 ? 'ticket' : 'tickets'} /></span>
             ) : null}
             <button type="button" onClick={onCollapse}>
               View board

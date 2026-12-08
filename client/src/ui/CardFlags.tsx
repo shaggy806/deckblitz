@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { VisibleObject } from 'engine/client'
+import { MarkerIcon, type Marker } from './MarkerIcon.tsx'
 
 /** A player who goaded a creature, as a tile draws them: their seat colour
  * class (`seatClassOf`) and display name. */
@@ -79,6 +80,8 @@ interface Flag {
   readonly key: string
   readonly className: string
   readonly compact: string
+  /** A marker drawn before the chip's text, short form or long. */
+  readonly icon?: Marker
   readonly long: string
   readonly name: string
   readonly text: string
@@ -171,7 +174,8 @@ function flagsOf({
     flags.push({
       key: 'protected',
       className: 'enchanting',
-      compact: `🛡 ${protectedBy.name}`,
+      icon: 'shield',
+      compact: protectedBy.name,
       long: `protected by ${protectedBy.name}`,
       name: `Protected by ${protectedBy.name}`,
       text: `${protectedBy.name} defends it when it's attacked.`,
@@ -294,7 +298,8 @@ function flagsOf({
     flags.push({
       key: 'stored',
       className: 'chosen',
-      compact: `🎲 ${dice}`,
+      icon: 'die',
+      compact: dice,
       long: `stored ${dice}`,
       name: `Stored results: ${dice}`,
       text: `Die results stored on it, oldest first: ${dice}.`,
@@ -332,7 +337,15 @@ export function CardFlags({ compact, ...sources }: FlagSources & { readonly comp
           style={f.seat !== undefined ? ({ '--goader': `var(--${f.seat})` } as CSSProperties) : undefined}
           title={`${f.name}: ${f.text}`}
         >
-          {compact ? f.compact : f.long}
+          {f.icon !== undefined && compact ? (
+            <>
+              <MarkerIcon marker={f.icon} /> {f.compact}
+            </>
+          ) : compact ? (
+            f.compact
+          ) : (
+            f.long
+          )}
         </span>
       ))}
     </span>

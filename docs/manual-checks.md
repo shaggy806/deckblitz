@@ -159,7 +159,7 @@ engine terms. A second thing to check is a second test.
 
 ### Brutal Cathar: day is shown in the top strip
 - **Do:** Cast Brutal Cathar, exiling Bob's Grizzly Bears.
-- **Expect:** The top strip's turn readout ends in "☀ Day", and stays there for the rest of the game.
+- **Expect:** The top strip's turn readout ends in a sun icon and "Day", and stays there for the rest of the game.
 
 ## What a hand card's ways and pills say (2026-11-24)
 
@@ -2981,7 +2981,7 @@ engine terms. A second thing to check is a second test.
 
 ### Blighted Agent: combat damage to a player is poison
 - **Do:** Attack Bob with Blighted Agent.
-- **Expect:** Bob's player panel shows his poison as '☠ 1/10' and his life stays 20.
+- **Expect:** Bob's player panel shows his poison as a poison drop and '1/10' and his life stays 20.
 
 ### Plague Myr: infect damage to a planeswalker removes loyalty
 - **Do:** Attack Ajani, Caller of the Pride with Plague Myr.
@@ -4672,7 +4672,7 @@ engine terms. A second thing to check is a second test.
 
 ### Unholy Annex: a locked Room on the board
 - **Do:** Look at the Room on your battlefield and hover it.
-- **Expect:** Its tile reads "🔒 Unholy Annex // Ritual Chamber", and its hover card shows both doors dimmed with locks.
+- **Expect:** Its tile reads "Unholy Annex // Ritual Chamber" after a padlock icon, and its hover card shows both doors dimmed with locks.
 
 ### Unholy Annex: unlocking a door
 - **Do:** Open the Room's menu and unlock Unholy Annex ({2}{B}). Then open the menu again.
@@ -4821,19 +4821,19 @@ engine terms. A second thing to check is a second test.
 
 ### Fíli the Pathfinder: two of three isn't an enduring story
 - **Do:** Cast Sol Ring.
-- **Expect:** With only Fíli and Sol Ring (two of three), nothing changes: no 📜 on your panel and Fíli isn't boosted.
+- **Expect:** With only Fíli and Sol Ring (two of three), nothing changes: no book icon on your panel and Fíli isn't boosted.
 
 ### Fíli the Pathfinder: the third makes an enduring story
 - **Do:** Cast Sol Ring, then Bifur, Melodic Rider.
-- **Expect:** Once Bifur is down, your panel shows a 📜 and the log says you have an enduring story. Your creatures get +1/+1 from Fíli.
+- **Expect:** Once Bifur is down, your panel shows a book icon and the log says you have an enduring story. Your creatures get +1/+1 from Fíli.
 
 ### Bifur, Melodic Rider: Fíli's Dwarf trigger happens twice
 - **Do:** Cast Sol Ring, then Bifur, then Dáin's Company.
 - **Expect:** Dáin's Company, a nontoken Dwarf, makes Fíli create two 2/2 red Dwarf tokens, not one.
 
 ### Fíli the Pathfinder: the enduring story stays
-- **Do:** Cast Sol Ring, then Bifur, Melodic Rider. Once the 📜 shows, cast Unsummon on Bifur.
-- **Expect:** The 📜 stays on your panel after Bifur leaves.
+- **Do:** Cast Sol Ring, then Bifur, Melodic Rider. Once the book icon shows, cast Unsummon on Bifur.
+- **Expect:** The book icon stays on your panel after Bifur leaves.
 
 ### Gristle Glutton: blight 1 as part of its cost
 - **Do:** Activate Gristle Glutton and pick Grizzly Bears for the blight. Discard the Forest.
@@ -4922,7 +4922,7 @@ engine terms. A second thing to check is a second test.
 
 ### Walking Sarcophagus: start your engines shows speed 1
 - **Do:** Before doing anything, look at your panel and Bob's.
-- **Expect:** Your panel shows "🏁 1/4" from the start. Bob's shows no speed.
+- **Expect:** Your panel shows the speed icon and "1/4" from the start. Bob's shows no speed.
 
 ### Gastal Thrillseeker: speed rises only once a turn
 - **Do:** Cast Gastal Thrillseeker (it deals 1 damage to Bob). Then attack Bob with Walking Sarcophagus.
@@ -4930,7 +4930,7 @@ engine terms. A second thing to check is a second test.
 
 ### Walking Sarcophagus: max speed
 - **Do:** Cast Gastal Thrillseeker, then attack Bob with Walking Sarcophagus. On each of your next two turns, attack Bob again.
-- **Expect:** Your speed rises to 3 on your next turn and 4 on the one after. At 4 the badge turns bright ("🏁 max"), Walking Sarcophagus is 3/3, and Gastal Thrillseeker has deathtouch and haste.
+- **Expect:** Your speed rises to 3 on your next turn and 4 on the one after. At 4 the badge turns bright (the speed icon and "max"), Walking Sarcophagus is 3/3, and Gastal Thrillseeker has deathtouch and haste.
 
 ### Venomsac Lagac: saddle needs total power 2
 - **Do:** Open Venomsac Lagac's menu and choose "Saddle 2". Pick Llanowar Elves alone, then switch to Grizzly Bears.
@@ -5162,7 +5162,7 @@ engine terms. A second thing to check is a second test.
 
 ### Contaminated Drink: rad counters mill at your precombat main
 - **Do:** Cast Contaminated Drink with X = 3. Pass to your next turn's precombat main.
-- **Expect:** After the Drink your panel shows ☢ 2. At your next precombat main the Rad Counters trigger mills two cards (Grizzly Bears and Hill Giant). For each nonland card milled you lose 1 life and a rad counter, and the log says so.
+- **Expect:** After the Drink your panel shows the rad icon and 2. At your next precombat main the Rad Counters trigger mills two cards (Grizzly Bears and Hill Giant). For each nonland card milled you lose 1 life and a rad counter, and the log says so.
 
 ### Crimestopper Sprite: collect evidence needs a total of 6
 - **Do:** Cast Crimestopper Sprite collecting evidence, picking cards from your graveyard, and target Bob's Grizzly Bears.
@@ -5340,11 +5340,11 @@ engine terms. A second thing to check is a second test.
 
 ### Invasion of Lorwyn: choosing the protector, four players
 - **Do:** Cast Invasion of Lorwyn.
-- **Expect:** The protector prompt says "choose its protector" and lists your three opponents by name. The battle then shows "🛡 <name>" for the one you picked, and 5 defense counters.
+- **Expect:** The protector prompt says "choose its protector" and lists your three opponents by name. The battle then shows a shield icon and <name> for the one you picked, and 5 defense counters.
 
 ### Invasion of Lorwyn: no protector prompt with one opponent
 - **Do:** Cast Invasion of Lorwyn.
-- **Expect:** You aren't asked to choose a protector: Bob, the only opponent, protects it, and the battle shows "🛡" with his name.
+- **Expect:** You aren't asked to choose a protector: Bob, the only opponent, protects it, and the battle shows a shield icon with his name.
 
 ### Invasion of Lorwyn: attacking the battle, four players
 - **Do:** Cast Invasion of Lorwyn, choose Carol as its protector, and destroy Bob's Grizzly Bears with its enters ability. Attack with Craw Wurm.
@@ -5362,7 +5362,7 @@ engine terms. A second thing to check is a second test.
 
 ### Aarakocra Sneak: taking the initiative
 - **Do:** Cast Aarakocra Sneak; let its trigger and Secret Entrance resolve (take a basic land). Click your panel's dungeon button.
-- **Expect:** The 🗝️ chip sits on your panel, and the log reads "takes the initiative". The room ability shows on the stack as Undercity's, with the room's own text. The dungeon button reads "Undercity 1/5" and opens the map, with the marker on the current room.
+- **Expect:** The initiative icon (a dungeon door) sits on your panel, and the log reads "takes the initiative". The room ability shows on the stack as Undercity's, with the room's own text. The dungeon button reads "Undercity 1/5" and opens the map, with the marker on the current room.
 
 ### Aarakocra Sneak: your upkeep ventures again, to a fork
 - **Do:** Cast Aarakocra Sneak; let its trigger and Secret Entrance resolve. Pass the turn to your next upkeep.
@@ -5378,11 +5378,11 @@ engine terms. A second thing to check is a second test.
 
 ### Aarakocra Sneak: the initiative passes to a player who hits you
 - **Do:** Cast Aarakocra Sneak, let it resolve, and pass the turn. Switch to Bob and attack you with the Grizzly Bears; don't block.
-- **Expect:** After the Bears' damage the 🗝️ chip moves to Bob's panel, and his dungeon button reads "Undercity 1/5".
+- **Expect:** After the Bears' damage the initiative icon (a dungeon door) moves to Bob's panel, and his dungeon button reads "Undercity 1/5".
 
 ### Aarakocra Sneak: taking the initiative back
 - **Do:** Cast Aarakocra Sneak and let it resolve. As Bob, attack you with the Grizzly Bears (don't block) and pass Bob's turn. As yourself, attack Bob with the Sneak.
-- **Expect:** When the Sneak hits, the 🗝️ chip moves back to your panel and you venture into Undercity again.
+- **Expect:** When the Sneak hits, the initiative icon (a dungeon door) moves back to your panel and you venture into Undercity again.
 
 ## Reconfigure (2026-10-19)
 
@@ -5504,15 +5504,15 @@ engine terms. A second thing to check is a second test.
 
 ### Dusk Charger: the city's blessing at ten permanents
 - **Do:** Play the Island from your hand.
-- **Expect:** Your player panel shows a 🏛️ badge ("The city's blessing…" on hover) at once, and the log says you get the city's blessing. Dusk Charger shows 5/5.
+- **Expect:** Your player panel shows a city's blessing icon ("The city's blessing…" on hover) at once, and the log says you get the city's blessing. Dusk Charger shows 5/5.
 
 ### Secrets of the Golden City: ascend as it resolves
 - **Do:** Cast Secrets of the Golden City (you control ten Islands).
-- **Expect:** You get the city's blessing (the 🏛️ badge) and draw three cards, not two.
+- **Expect:** You get the city's blessing (the city's blessing icon) and draw three cards, not two.
 
 ### Dusk Charger: the city's blessing stays when lands leave
 - **Do:** Play the Island from your hand (you now control ten permanents). Then use Strip Mine to destroy one of your Islands.
-- **Expect:** The 🏛️ badge stays on your panel after the Strip Mine and the Island leave.
+- **Expect:** The city's blessing icon stays on your panel after the Strip Mine and the Island leave.
 
 ### Circle of Protection: Red: a spell on the stack as the source
 - **Do:** Cast Lightning Bolt targeting yourself and, holding priority, activate the Circle. When asked to choose a source, click the Bolt on the stack.
@@ -5951,7 +5951,7 @@ engine terms. A second thing to check is a second test.
 
 ### Benalish Hero: attack in a band, and divide the blocker's damage
 - **Do:** Click Benalish Hero and Grizzly Bears to attack Bob. Click **Band…**, click both on the board, then **Make band** and **Attack with 2**. As Bob, block the Bears with Hill Giant.
-- **Expect:** The bar shows "Band 1: Benalish Hero + Grizzly Bears". The Giant blocks both: its badge reads "🛡 Grizzly Bears +1" with two arrows. Back as Alice you're asked "Banding: you divide Hill Giant's 3 damage"; put all 3 on the Hero and the Bears live.
+- **Expect:** The bar shows "Band 1: Benalish Hero + Grizzly Bears". The Giant blocks both: its badge reads "Grizzly Bears +1" after a shield icon with two arrows. Back as Alice you're asked "Banding: you divide Hill Giant's 3 damage"; put all 3 on the Hero and the Bears live.
 
 ### Benalish Hero: a band takes only one creature without banding
 - **Do:** Click Benalish Hero, Grizzly Bears and Hill Giant to attack Bob. Click **Band…**, click all three, **Make band**, then **Attack with 3**.
@@ -5979,7 +5979,7 @@ engine terms. A second thing to check is a second test.
 
 ### Two-Headed Giant of Foriys: block two attackers with one creature
 - **Do:** Attack Bob with both Grizzly Bears. As Bob, click the Giant and one Bears, then the Giant again and the other Bears; confirm the blocks.
-- **Expect:** After the second pair the Giant's badge reads "🛡 Grizzly Bears +1" and both Bears show as blocked. In damage Bob divides the Giant's 4 damage between them; both Bears die and so does the Giant.
+- **Expect:** After the second pair the Giant's badge reads "Grizzly Bears +1" after a shield icon and both Bears show as blocked. In damage Bob divides the Giant's 4 damage between them; both Bears die and so does the Giant.
 - **Not a bug:** Clicking the Giant a third time takes it out of both blocks.
 
 ### Lignify: the enchanted creature loses its abilities
@@ -8275,7 +8275,7 @@ These boards start before the first turn (the builder's `openingHands`), with th
 
 ### Miss Highwater: a contract counter shows beside the player
 - **Do:** Attack Bob with Miss Highwater. Sit at Bob's seat and accept the deal (discard your hand, draw seven).
-- **Expect:** Bob's panel shows "✍ contract" beside his name, and hovering it explains the counter. Attacking Bob with her again next turn asks him nothing.
+- **Expect:** Bob's panel shows "contract" after a pen-nib icon beside his name, and hovering it explains the counter. Attacking Bob with her again next turn asks him nothing.
 
 ## An additional beginning phase (2026-11-12)
 
@@ -8588,7 +8588,7 @@ These boards start before the first turn (the builder's `openingHands`), with th
 
 ### Centaur of Attention: five dice stored, some rerolled at the beginning of combat
 - **Do:** Cast Centaur of Attention. Go to combat, and in the banner pick two of the stored results.
-- **Expect:** As it enters, the card shows a 🎲 chip with five results, and its power and toughness are 3 plus the most results that match. At the beginning of combat the banner lists "Reroll result 1 (…)" to "Reroll result 5 (…)"; only the two picked change, and the chip and its size follow.
+- **Expect:** As it enters, the card shows a die chip (a d20 icon) with five results, and its power and toughness are 3 plus the most results that match. At the beginning of combat the banner lists "Reroll result 1 (…)" to "Reroll result 5 (…)"; only the two picked change, and the chip and its size follow.
 
 ## Attractions on the board (2026-11-14)
 
@@ -8746,14 +8746,14 @@ A board's player with a card that puts stickers plays with the first three of Un
 - **Expect:** The places offered are "Pirate Wizards of the _____", "Wizards Pirate of the _____", "Wizards of Pirate the _____" and "Wizards of the Pirate". You look at three cards, Grizzly Bears, Hill Giant and Forest (Pirate has three vowels); Hill Giant goes to your hand and the other two to the bottom of your library in the order you pick.
 
 ### _____ Goblin: name stickers at a four-player table
-- **Do:** In this 4-player game, hover the 🏷️ on your player panel. Then cast _____ Goblin and pick "Pirate", then "Pirate Goblin". Then cast Gray Ogre.
-- **Expect:** The tooltip lists your three sticker sheets and all their stickers, the ability and power and toughness ones with their ticket costs, none "(on)". The sticker popup fits, "View board" hides it and the banner's "Show stickers" brings it back, the Goblin becomes Pirate Goblin, its three {R} pay for Gray Ogre, and the 🏷️ tooltip now shows "Pirate (on)". Nobody else has a 🏷️.
+- **Do:** In this 4-player game, hover the sticker icon on your player panel. Then cast _____ Goblin and pick "Pirate", then "Pirate Goblin". Then cast Gray Ogre.
+- **Expect:** The tooltip lists your three sticker sheets and all their stickers, the ability and power and toughness ones with their ticket costs, none "(on)". The sticker popup fits, "View board" hides it and the banner's "Show stickers" brings it back, the Goblin becomes Pirate Goblin, its three {R} pay for Gray Ogre, and the sticker icon tooltip now shows "Pirate (on)". Nobody else has a sticker icon.
 
 ## Tickets, ability and power and toughness stickers (2026-12-02)
 
 ### Stiltstrider: two tickets pay for an ability sticker
 - **Do:** Cast Stiltstrider. When it enters, pick your Grizzly Bears and Confirm, then the "Deathtouch" sticker.
-- **Expect:** Your panel shows 🎟️ 2 as the trigger resolves, then none. The popup draws your three sheets, every sticker on each: the ones you can pay for lit, each ability and power and toughness one with its ticket cost, the dearer ones (Persist's 3, the 10/10's 6) dimmed, one art sticker a sheet with how many are left, and "No sticker". Grizzly Bears has deathtouch, and the log says you put the ability sticker "Deathtouch" on it.
+- **Expect:** Your panel shows the ticket icon and 2 as the trigger resolves, then none. The popup draws your three sheets, every sticker on each: the ones you can pay for lit, each ability and power and toughness one with its ticket cost, the dearer ones (Persist's 3, the 10/10's 6) dimmed, one art sticker a sheet with how many are left, and "No sticker". Grizzly Bears has deathtouch, and the log says you put the ability sticker "Deathtouch" on it.
 
 ### Wolf in _____ Clothing: a name sticker's vowels count its targets
 - **Do:** Cast Wolf in _____ Clothing. Pick "Circus", then "Wolf in Circus Clothing", then target Grizzly Bears and Llanowar Elves.
@@ -8767,7 +8767,7 @@ A board's player with a card that puts stickers plays with the first three of Un
 
 ### Scampire: a sticker on a creature card in your graveyard
 - **Do:** Cast Scampire. When it enters, pick Grizzly Bears in your graveyard, then the "Trendy" name sticker and its place.
-- **Expect:** You get 🎟️ 1. The popup shows your graveyard with only Grizzly Bears lit (Lightning Bolt isn't a creature card), and the card in your graveyard is now "Trendy Grizzly Bears" with its sticker.
+- **Expect:** You get 1 ticket (the ticket icon and 1 on your panel). The popup shows your graveyard with only Grizzly Bears lit (Lightning Bolt isn't a creature card), and the card in your graveyard is now "Trendy Grizzly Bears" with its sticker.
 
 ### _____ _____ Rocketship: choose a letter as it attacks
 - **Do:** In this 4-player game, crew the Rocketship with Hill Giant, then attack with it and pick a letter.

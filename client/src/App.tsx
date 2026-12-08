@@ -84,6 +84,7 @@ import { useBoardDrag, type BoardDragControls } from './game/useBoardDrag.ts'
 import { aimedEntry, useResolveState } from './game/resolveAims.ts'
 import type { ResolveAims } from './game/resolveAims.ts'
 import { Symbols } from './ui/Symbols.tsx'
+import { MarkerIcon } from './ui/MarkerIcon.tsx'
 import type { BoardEntry } from './game/board.ts'
 import { blockPairs, freeBlocker, leastBlocked, setPairCount } from './game/blockGroups.ts'
 import {
@@ -2144,7 +2145,12 @@ export function GameScreen({ game, replay }: { readonly game: NetworkGame; reado
               ? `${playerLabel(view.startingPlayer, game.seats)} restarted the game${restartedWith(view.events)} and goes first`
               : game.firstPlayerChosen
               ? `${playerLabel(view.startingPlayer, game.seats)} goes first, the host's pick`
-              : `🎲 ${playerLabel(view.startingPlayer, game.seats)} won the highroll and goes first`}
+              : (
+                <>
+                  <MarkerIcon marker="die" /> {playerLabel(view.startingPlayer, game.seats)} won the highroll and goes
+                  first
+                </>
+              )}
           </HighrollToast>
         ) : null}
         {turnPassed.show ? (
