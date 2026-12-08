@@ -44,13 +44,15 @@ re-asked of today's bot with `.scratch/probe/kept/ask.mjs` (their scratch in `.s
   rollouts' v1 blockers had blocked and killed the indestructible attacking token, so the spell
   read as saving it; now they leave it alone and the bot passes (15.22 against 16.48).
 
-**Read again, not changed** (BACKLOG "Bots" has a line each): Reclamation Sage at Spectrum Sentinel
+**Read again, not changed** (BACKLOG "Bots" keeps the Equipment line): Reclamation Sage at Spectrum Sentinel
 (2N8R6-1 t35) was at an 8/5 attacker carrying Sunforger, two players left, a fair target; Parapet
 Thrasher at Worn Powerstone and Chromatic Lantern (PZV3D-3 t8/t10) is a rock on turn 8 from a
 ramping deck, defensible, though Greatsword of Tyr and Mjölnir read as bare permanents (attack
-triggers only); Roon's Hero token attacking into Tifa's second combat (2A3WT-1 t31) is the attack
-search reading the crackback by arithmetic, blind to Jumbo Cactuar's attack pump, Ultima Weapon's
-removal on attack and Tifa's extra combat. Squall's number left at 0 is the known as-enters menus item.
+triggers only). Roon's Hero token attacking Tifa (2A3WT-1 t31) was not the loss: played out by
+the bot's own swing-back with everything home, Tifa's turn still kills it (Ultima Weapon destroys a
+blocker on each attack, Genji Glove gives a second combat, Jumbo Cactuar gets +9999/+0). The token
+mattered only because alice exiled her own Cactuar. A played-out check on every attack that sends a
+blocker was built and dropped, 2026-12-08: it held nothing here. Squall's number left at 0 is the known as-enters menus item.
 
 ## 2026-11-30 — Prossh attacks into blockers no damage can touch (and Alice's Kurbis shields bait it)
 
