@@ -34,6 +34,33 @@ describe("casts that would do nothing", () => {
     expect(casts(game, "Mox Diamond")).toBe(true);
   });
 
+  it("Flurry of Wings with no creature attacking: held (kept game RRFT7-3, turn 31)", () => {
+    const { game } = table({ step: "precombat-main" });
+    game.state.zones.perPlayer[A].hand = [];
+    for (const land of ["Forest", "Plains", "Island"]) lands(game, land, 1);
+    spawn(game, "Grizzly Bears", A);
+    toHand(game, "Flurry of Wings");
+    expect(casts(game, "Flurry of Wings")).toBe(false);
+  });
+
+  it("Flurry of Wings with a creature attacking reads as doing something", () => {
+    const { game } = table({ step: "precombat-main" });
+    for (const land of ["Forest", "Plains", "Island"]) lands(game, land, 1);
+    const bears = spawn(game, "Grizzly Bears", A);
+    game.state.objects[bears].attacking = B;
+    const card = toHand(game, "Flurry of Wings");
+    class Probe extends HeuristicBotController {
+      nothing(g: Game): boolean {
+        const offer = g.legalActions(A).find((l) => l.kind === "cast-spell" && l.card === card);
+        if (offer === undefined) throw new Error("Flurry of Wings isn't offered");
+        return this.doesNothingNow(g.state, offer);
+      }
+    }
+    expect(new Probe(A, game.registry).nothing(game)).toBe(false);
+    game.state.objects[bears].attacking = null;
+    expect(new Probe(A, game.registry).nothing(game)).toBe(true);
+  });
+
   it("Backdraft with no sorcery cast this turn: held", () => {
     const { game } = table();
     game.state.zones.perPlayer[A].hand = [];

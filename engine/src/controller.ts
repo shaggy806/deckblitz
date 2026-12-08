@@ -582,6 +582,22 @@ const passFor = (player: PlayerId): Action => ({
   player,
 });
 
+/** Whether `object` is an attacking creature (its `attacking` names whom). */
+const isAttacking = (object: GameObject | undefined): boolean =>
+  object?.attacking !== null && object?.attacking !== undefined;
+
+/** Whether `effect`'s whole amount is a count of attacking creatures —
+ * "create X tokens, where X is the number of attacking creatures" (Flurry
+ * of Wings): 0, and the spell nothing, outside a combat with attackers. */
+function countsOnlyAttackers(effect: EffectSpec | null | undefined): boolean {
+  if (effect === null || effect === undefined) return false;
+  const fields = effect as unknown as Record<string, unknown>;
+  const amount = fields.count ?? fields.amount;
+  if (amount === null || typeof amount !== "object" || !("countOf" in amount)) return false;
+  const filter = (amount as { readonly countOf: unknown }).countOf;
+  return filter !== null && typeof filter === "object" && (filter as { readonly attacking?: unknown }).attacking === true;
+}
+
 const discardFromFront = (
   hand: readonly GameObject[],
   count: number,
@@ -4066,6 +4082,13 @@ export class HeuristicBotController extends AutomaticController {
     }
     const effect = def.effect;
     const card = state.objects[offer.card];
+    // A spell whose whole effect is X of something, X the attacking
+    // creatures, cast with none attacking: X is 0 (Flurry of Wings in a
+    // precombat main phase, cast by v1 when v2's clock ran out, kept game
+    // RRFT7-3 turn 31, 2026-12-06).
+    if (countsOnlyAttackers(effect) && !state.zones.shared.battlefield.some((id) => isAttacking(state.objects[id]))) {
+      return true;
+    }
     // A tutor to hand followed by a random discard, with no other card in
     // hand: the discard can only take the card just found (Gamble, cast with
     // an empty hand in a live game, 2026-11-26).
