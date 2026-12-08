@@ -4,6 +4,25 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-08 — Tymna's "pay 1 life, draw 1" declined at 35 life with two cards in hand
+
+Kept game FQNSM-1, turn 21, postcombat main (all four seats bots, Tymna's deck). Live build
+0ff717c20; today's build does the same, though the margin is a fraction of a point and the 1 s
+clock flips it now and then.
+
+**Why:** Eladamri, Korvecdal let the seat see its top card, a Swamp, so the trigger offered
+exactly that Swamp. Both answers were played to the turn's end by `byTheTurnItLeaves`: paying
+drew the Swamp and played it; declining left it on top, where the Silverback Elder trigger from
+casting Esper Sentinel and Tana put it onto the battlefield for free. Either way the seat ended
+with the same hand (Ohran Frostfang) and the Swamp in play. Paying bought one card deeper for
+Silverback to dig, a further land on a board already past `landCap` (worth nothing), for 1 life.
+Declining won by 0.28 points.
+
+**Verdict: defensible, not changed.** A first guess blamed the seen card being valued as a
+Swamp rather than as a fresh draw. Re-planning the drawn card as an unknown one (2026-12-08,
+reverted) scored paying lower still (280 against 282.28). At the live clock it seemed to fix
+the decision only because the second plan ran out the clock before declining was valued.
+
 ## 2026-12-08 — The December kept games: 64 screened, the 17 a person won read
 
 Status: eight fixed 2026-12-08 (below); the rest open, one line each in BACKLOG "Bots". Not
