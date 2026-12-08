@@ -61,6 +61,24 @@ describe("casts that would do nothing", () => {
     expect(new Probe(A, game.registry).nothing(game)).toBe(true);
   });
 
+  it("Adapt on a creature that already has a +1/+1 counter is wasted (kept game XTP2N-7, turn 21)", () => {
+    const { game } = table({ step: "precombat-main" });
+    lands(game, "Forest", 6);
+    const druid = spawn(game, "Incubation Druid", A);
+    class Probe extends HeuristicBotController {
+      wasted(g: Game): boolean {
+        const offer = g.legalActions(A).find((l) => l.kind === "activate-ability" && l.source === druid && /Adapt/.test(l.text));
+        if (offer === undefined) throw new Error("Incubation Druid's adapt isn't offered");
+        return this.wastedNow(g.state, offer);
+      }
+    }
+    expect(new Probe(A, game.registry).wasted(game)).toBe(false);
+    game.state.objects[druid].counters["+1/+1"] = 3;
+    expect(new Probe(A, game.registry).wasted(game)).toBe(true);
+    game.state.objects[druid].adaptAsThoughNoCountersTurn = game.state.turn.number;
+    expect(new Probe(A, game.registry).wasted(game)).toBe(false);
+  });
+
   it("Backdraft with no sorcery cast this turn: held", () => {
     const { game } = table();
     game.state.zones.perPlayer[A].hand = [];

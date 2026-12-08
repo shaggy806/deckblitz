@@ -4,6 +4,39 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-08 — The December kept games: 64 screened, the 17 a person won read
+
+Status: four fixed 2026-12-08 (below); the rest open, one line each in BACKLOG "Bots". Not
+live reports: `games:pull` brought 64 games of 2026-12-01..08; `bot:flags` screened every bot
+decision (42,704; 5 flagged), and four reader agents read the 17 games a person won, each claim
+re-asked of today's bot with `.scratch/probe/kept/ask.mjs` (their scratch in `.scratch/read-dec/`).
+
+**Fixed:**
+- **Flurry of Wings with nothing attacking** (RRFT7-3 t31): v2's clock ran out with passing
+  scored higher, and it played v1's unscored cast. `doesNothingNow` reads a spell whose whole
+  amount counts attacking creatures (`countsOnlyAttackers`).
+- **One chump on a trampler, when all five blockers lived** (4FW2C-1 t29, at 12 life against a
+  22/10 trample-lifelink Cloud): every block added one at a time still died, and the wide start
+  (`wideBlock`) put one blocker on each attacker, the same one chump. It now piles what's left
+  onto the tramplers. Scenario "piles its blockers onto a trampler when one chump leaves it dead".
+- **Fated Clash never cast** (R5UWA-13, held turns 4-19; also held all game in 4FW2C-1 and
+  RRFT7-3): `opponentPump` dropped every filling of its "target creature an opponent controls
+  gains indestructible" (an opponent's creature at home). A spell that then destroys all
+  creatures is exempt (`destroysAllCreatures`): the spared creature is the wipe's price. Scenario
+  "casts Fated Clash into a bigger board, sparing one of theirs".
+- **Adapt on a creature that already has counters** (XTP2N-7 t21): Rafiq adapted Incubation Druid
+  (3 counters) twice, the second tapping both its blockers, and took 20 unblocked. `wastedNow`
+  reads it (rule 701.46a).
+
+**Open** (each re-asked of today's bot, which does the same): Dromoka discarded Beast Within to
+hand size, its one answer to the commander that killed it (S9HYT-1 t25); Reclamation Sage and
+Parapet Thrasher aimed at a creature or mana rocks over Smothering Tithe and the equipment that
+won (2N8R6-1 t35, PZV3D-3 t8/t10); Heroic Intervention cast with nothing to save (68SG2-4 t14);
+the live clock cutting a search before the play that mattered (RNTCX-3 t30 Derevi passed a turn
+with two castable blockers; XTP2N-7 t23 Vandalblast's overload never scored; 745Q7-1 t25 Cid's
+deck idle on seven mana); Roon attacking with its last blocker into a second combat (2A3WT-1
+t31, the known swing-back gap). Squall's number left at 0 is the known as-enters menus item.
+
 ## 2026-11-30 — Prossh attacks into blockers no damage can touch (and Alice's Kurbis shields bait it)
 
 Status: **fixed** (2026-11-30, `bot/damage-proof.ts`). Kept game Y9RMC

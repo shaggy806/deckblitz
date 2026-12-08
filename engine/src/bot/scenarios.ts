@@ -7608,6 +7608,60 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "casts Fated Clash into a bigger board, sparing one of theirs",
+    rule: "A wipe that spares one opponent's creature by its own text is still a wipe: the spared creature is its price, not help given away.",
+    position(registry) {
+      // Kept game R5UWA-13 (2026-12-07): Zurgo's bot held Fated Clash from
+      // turn 4 to its loss on turn 19 while Aerith grew past it. The rule
+      // that drops help to an opponent's creature at home dropped every
+      // filling of its "target creature an opponent controls gains
+      // indestructible", so it was never scored.
+      const game = table(registry, [A, B], A);
+      lands(game, "Plains", A, 5);
+      onBoard(game, "Grizzly Bears", A);
+      for (const big of ["Craw Wurm", "Craw Wurm", "Serra Angel"]) onBoard(game, big, B);
+      lands(game, "Forest", B, 5);
+      const clash = game.debugSpawn("Fated Clash", A, "hand");
+      holding(game, [B], 3);
+      const failed = toSecondMain(game);
+      if (failed !== null) return failed;
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === clash,
+          detail: `with two Craw Wurms and a Serra Angel against a Grizzly Bears, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "piles its blockers onto a trampler when one chump leaves it dead",
+    rule: "A trampler's damage past its blockers is what their toughness doesn't soak: when one chump still dies to it, every blocker that soaks enough is the block that lives.",
+    position(registry) {
+      // Kept game 4FW2C-1, turn 29 (2026-12-07): at 12 life against a 22/10
+      // trampling Cloud, the bot chumped with one 1/1 Hero token and died to
+      // the 21 through; all five blockers (11 toughness) left it on 1. Here
+      // Ghalta's 12 at 8 life: one Bear lets 10 through, two let 8 (dead
+      // either way), three let 6.
+      const game = table(registry, [A, B], B);
+      game.state.players[A].life = 8;
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Grizzly Bears", A);
+      const ghalta = onBoard(game, "Ghalta, Primal Hunger", B);
+      const failed = bobAttacks(game, [ghalta]);
+      if (failed !== null) return failed;
+      return {
+        game,
+        player: A,
+        judge(action) {
+          const blocks = action.type === "declare-blockers" ? action.blocks : [];
+          const onGhalta = blocks.filter((b) => b.attacker === ghalta).length;
+          return { passed: onGhalta >= 3, detail: `blocked Ghalta with ${onGhalta}: ${describeAction(action).slice(0, 200)}` };
+        },
+      };
+    },
+  }),
+  asked({
     name: "blocks with every lifelink Soldier when the life they gain is what keeps it alive",
     rule: "A lifelink blocker gains life as it blocks: against an attack too wide to stop, the blocks that gain the most are the ones that survive it.",
     position(registry) {

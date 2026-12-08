@@ -124,6 +124,7 @@ import type { Horizon, RolloutPolicy } from "./simulate.js";
 import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDig } from "./dig.js";
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
 import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
+import type { EffectSpec } from "../effects.js";
 import {
   COMBO_SEARCH_LIMITS,
   assembledThreats,
@@ -822,6 +823,16 @@ function freeManaOffered(state: GameState, me: PlayerId): boolean {
 /** A triggered ability on the stack as `holdPass`'s "the same trigger again"
  * compares it — its source, which ability, its controller and targets — or
  * `null` for anything else (a spell, an activation, a gone object). */
+/** Whether `effect` (or a step of its sequence) destroys every creature —
+ * a `destroy-all` whose filter is creatures with nothing narrower. */
+function destroysAllCreatures(effect: EffectSpec | null | undefined): boolean {
+  if (effect === null || effect === undefined) return false;
+  if (effect.kind === "sequence") return effect.effects.some(destroysAllCreatures);
+  if (effect.kind !== "destroy-all" || effect.controlledByTarget !== undefined) return false;
+  const filter = effect.filter as Record<string, unknown>;
+  return filter.type === "creature" && Object.keys(filter).length === 1;
+}
+
 function triggerShape(state: GameState, id: ObjectId | undefined): string | null {
   const object = id === undefined ? undefined : state.objects[id];
   if (object === undefined || object.kind !== "ability" || object.abilityKind !== "triggered") return null;
@@ -4768,6 +4779,22 @@ export class EvalBotController extends HeuristicBotController {
       left.set(able.blocker, (left.get(able.blocker) ?? 0) - 1);
       blocks.push((able.copies ?? 1) > 1 ? { blocker: able.blocker, attacker, count: 1 } : { blocker: able.blocker, attacker });
     }
+    // What's left goes onto the tramplers, the one dealing the most first:
+    // a trampler's damage past its blockers is what their toughness doesn't
+    // soak (rule 702.19c), so each more blocker is life kept. One chump on
+    // a 22/10 trampler at 12 life let 21 through; all five blockers, 11
+    // toughness, kept us on 1 (kept game 4FW2C-1, turn 29, 2026-12-07).
+    const tramplers = attackers.filter((a) => creatures.get(a)?.keywords.has("trample") === true);
+    for (const entry of legal.eligible) {
+      let copies = left.get(entry.blocker) ?? 0;
+      const attacker = tramplers.find((a) => entry.canBlock.includes(a));
+      if (attacker === undefined || legal.singleBlockerAttackers?.includes(attacker) === true) continue;
+      while (copies > 0) {
+        copies -= 1;
+        blocks.push((entry.copies ?? 1) > 1 ? { blocker: entry.blocker, attacker, count: 1 } : { blocker: entry.blocker, attacker });
+      }
+      left.set(entry.blocker, 0);
+    }
     return blocks;
   }
 
@@ -5138,6 +5165,14 @@ export class EvalBotController extends HeuristicBotController {
     if (action.type !== "cast-spell" && action.type !== "activate-ability") return "ok";
     const polarities = offerPolarities(this.cards, legal, polarityBias(state, this.playerId));
     if (polarities === null) return "ok";
+    // A spell that then destroys every creature (Fated Clash: "target
+    // creature an opponent controls gains indestructible … Then destroy all
+    // creatures"): the help is the one creature of theirs the wipe spares,
+    // the price of the wipe, and the rollout scores that. Dropped by the
+    // rule, the card could never be cast; a bot held it in hand all game
+    // while the board that beat it grew (kept games R5UWA-13, 4FW2C-1 and
+    // RRFT7-3, 2026-12-06/07).
+    if (destroysAllCreatures(this.offerEffect(legal))) return "ok";
     const me = this.playerId;
     let kills: PlayerId | null = null;
     for (const [i, target] of (action.targets ?? []).entries()) {

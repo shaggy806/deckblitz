@@ -3960,6 +3960,21 @@ export class HeuristicBotController extends AutomaticController {
    */
   protected wastedNow(state: GameState, offer: LegalAction): boolean {
     const effect = this.chosenModesEffect(offer, this.offerEffect(offer));
+    // Adapt on a creature that already has a +1/+1 counter does nothing
+    // (rule 701.46a), unless it's to adapt this turn as though it had none
+    // (Biomancer's Familiar). Rafiq's bot adapted Incubation Druid twice
+    // that way, the second time tapping both its blockers for the mana, and
+    // took 20 unblocked (kept game XTP2N-7, turn 21, 2026-12-07).
+    if (effect?.kind === "adapt" && offer.kind === "activate-ability") {
+      const source = state.objects[offer.source];
+      if (
+        source !== undefined &&
+        (source.counters["+1/+1"] ?? 0) > 0 &&
+        source.adaptAsThoughNoCountersTurn !== state.turn.number
+      ) {
+        return true;
+      }
+    }
     // A guard on our own life for the turn (Angel's Grace) waits for
     // something it would stop: an opponent's spell, an opponent's attack.
     if (onlyGuardsPlayerThisTurn(effect)) return !guardCanMatter(state, this.playerId);
