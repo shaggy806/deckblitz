@@ -7646,6 +7646,34 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  asked({
+    name: "shatters Mjölnir, not Chromatic Lantern, with a creature there to carry it",
+    rule: "An Equipment that works by attack triggers is worth what it does, not its bare mana value, while its controller has a creature to wear it.",
+    position(registry) {
+      // Kept game PZV3D-3, turn 10 (2026-12-07): Parapet Thrasher took
+      // Chromatic Lantern over Mjölnir and Greatsword of Tyr, which then dealt
+      // it 11. "Whenever equipped creature attacks" adds nothing to the
+      // host's P/T, so the equipment read as a bare permanent.
+      const game = table(registry, [A, B], A);
+      lands(game, "Mountain", A, 2);
+      onBoard(game, "Grizzly Bears", A);
+      onBoard(game, "Hill Giant", B);
+      const hammer = onBoard(game, "Mjölnir, Storm Hammer", B);
+      onBoard(game, "Chromatic Lantern", B);
+      lands(game, "Plains", B, 4);
+      game.debugSpawn("Shatter", A, "hand");
+      const failed = toSecondMain(game);
+      if (failed !== null) return failed;
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && (action.targets ?? []).some((t) => t !== null && t.kind === "object" && t.object === hammer),
+          detail: `chose ${describeAction(action).slice(0, 200)}`,
+        }),
+      };
+    },
+  }),
   {
     name: "scores Vandalblast's overload before its single targets when the search is cut short",
     rule: "Under the clock, an overloaded spell is scored ahead of the same card's one-target fillings.",

@@ -1193,7 +1193,15 @@ const PRICED = { draw: 4, value: 4, token: 2, mana: 0.5 } as const;
  * a Saga's chapters: one with only activated abilities is a mana rock or a
  * tool, priced where its use shows, and one whose only trigger is its own
  * entering has done its work (Bitter Reunion). Not an Aura or an Equipment,
- * whose worth is its host's, nor a planeswalker, which `loyalty` prices.
+ * whose worth is its host's, nor a planeswalker, which `loyalty` prices —
+ * except an Equipment `carried` (its controller has a creature to wear it)
+ * with a trigger that fires again: "whenever equipped creature attacks" adds
+ * nothing to its host's P/T, so Greatsword of Tyr and Mjölnir, Storm Hammer
+ * read as bare permanents and Parapet Thrasher took a Worn Powerstone and a
+ * Chromatic Lantern over them (kept game PZV3D-3, turns 8 and 10). Not one
+ * with a static ability as well: what it grants (Mace of the Valiant's
+ * +1/+1 a counter, Skullclamp's) shows on the host, and the floor on top
+ * counted it twice (two removal choices `bot:judge` found, one each way).
  */
 /**
  * Whether a planeswalker is one to keep rather than spend: no ability of its
@@ -1216,11 +1224,17 @@ export function staysToWork(def: CardDefinition): boolean {
   );
 }
 
-function standingWorth(registry: CardRegistry, def: CardDefinition, opponents: number): number {
+function standingWorth(registry: CardRegistry, def: CardDefinition, opponents: number, carried = false): number {
   const keepsWorking =
     def.static.length > 0 || def.triggered.some((t) => !isOneShot(t.trigger)) || (def.chapters?.length ?? 0) > 0;
   if (!keepsWorking || def.types.includes("planeswalker")) return 0;
-  if (def.subtypes.includes("Aura") || def.subtypes.includes("Equipment")) return 0;
+  if (def.subtypes.includes("Aura")) return 0;
+  if (
+    def.subtypes.includes("Equipment") &&
+    !(carried && def.static.length === 0 && def.triggered.some((t) => !isOneShot(t.trigger)))
+  ) {
+    return 0;
+  }
   const priced =
     PRICED.draw * drawRate(def, opponents) +
     PRICED.value * valueRate(registry, def, opponents) +
@@ -1902,6 +1916,11 @@ function playerFeaturesUncached(
   const graveyardPlays: GraveyardPlay[] = [];
   // Our own blockers count only where one would hold an attack off.
   const deterring = isMe ? deterringBlockers(state, registry, player) : null;
+  // A creature of the player's to wear an Equipment (`standingWorth`).
+  const carrier = state.zones.shared.battlefield.some((id) => {
+    const object = state.objects[id];
+    return object !== undefined && object.controller === player && computeCharacteristics(state, registry, id).types.includes("creature");
+  });
 
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
@@ -2013,7 +2032,7 @@ function playerFeaturesUncached(
       tokenEngines += tokenRate(registry, def, opponents) * n;
       valueEngines += valueRate(registry, def, opponents) * n;
       if (!isCreature && !object.isToken && !fleeting) {
-        const worth = standingWorth(registry, def, opponents) * n;
+        const worth = standingWorth(registry, def, opponents, carrier) * n;
         if (multipliesEveryonesDamage(def)) symmetricWorth += worth;
         else standingEffects += worth;
       }
