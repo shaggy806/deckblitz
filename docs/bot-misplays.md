@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-08 — The December kept games: 64 screened, the 17 a person won read
 
-Status: seven fixed 2026-12-08 (below); the rest open, one line each in BACKLOG "Bots". Not
+Status: eight fixed 2026-12-08 (below); the rest open, one line each in BACKLOG "Bots". Not
 live reports: `games:pull` brought 64 games of 2026-12-01..08; `bot:flags` screened every bot
 decision (42,704; 5 flagged), and four reader agents read the 17 games a person won, each claim
 re-asked of today's bot with `.scratch/probe/kept/ask.mjs` (their scratch in `.scratch/read-dec/`).
@@ -40,12 +40,17 @@ re-asked of today's bot with `.scratch/probe/kept/ask.mjs` (their scratch in `.s
   swing-back the search plays, v1 chumped a 33/31 double striker with Cid rather than block it
   for free with a 14/14 indestructible Hero token, which it read as dying to its toughness, so
   every line casting Cid lost it. v1's blocks now read indestructible as surviving (702.12b).
+- **Heroic Intervention with nothing to save** (68SG2-4 t14): fixed by the same change. The
+  rollouts' v1 blockers had blocked and killed the indestructible attacking token, so the spell
+  read as saving it; now they leave it alone and the bot passes (15.22 against 16.48).
 
-**Open** (each re-asked of today's bot, which does the same): Reclamation Sage and
-Parapet Thrasher aimed at a creature or mana rocks over Smothering Tithe and the equipment that
-won (2N8R6-1 t35, PZV3D-3 t8/t10); Heroic Intervention cast with nothing to save (68SG2-4 t14);
-Roon attacking with its last blocker
-into a second combat (2A3WT-1 t31, the known swing-back gap). Squall's number left at 0 is the known as-enters menus item.
+**Read again, not changed** (BACKLOG "Bots" has a line each): Reclamation Sage at Spectrum Sentinel
+(2N8R6-1 t35) was at an 8/5 attacker carrying Sunforger, two players left, a fair target; Parapet
+Thrasher at Worn Powerstone and Chromatic Lantern (PZV3D-3 t8/t10) is a rock on turn 8 from a
+ramping deck, defensible, though Greatsword of Tyr and Mjölnir read as bare permanents (attack
+triggers only); Roon's Hero token attacking into Tifa's second combat (2A3WT-1 t31) is the attack
+search reading the crackback by arithmetic, blind to Jumbo Cactuar's attack pump, Ultima Weapon's
+removal on attack and Tifa's extra combat. Squall's number left at 0 is the known as-enters menus item.
 
 ## 2026-11-30 — Prossh attacks into blockers no damage can touch (and Alice's Kurbis shields bait it)
 
