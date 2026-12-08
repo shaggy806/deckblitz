@@ -42,7 +42,7 @@ import { whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
 import { knownEnds, observe, seatMemory } from "./seat-memory.js";
-import { hiddenCardsInSight } from "../view.js";
+import { COMMANDER_DAMAGE_LETHAL, hiddenCardsInSight } from "../view.js";
 import { phaseOfStep } from "../turn.js";
 import { polarityBias } from "../deck-bias.js";
 import { newColorsFirst } from "../land-colors.js";
@@ -91,8 +91,10 @@ import type { EvalOutcome } from "./evaluate.js";
 import { aimedAt, aimedByLine } from "./interaction.js";
 import type { Aimed } from "./interaction.js";
 import {
+  answersAPermanent,
   engineScore,
   isAnswer,
+  isRemoval,
   libraryTopOf,
   lifeCost,
   staysToWork,
@@ -900,9 +902,66 @@ function keepFirstInHand(
     );
   }).length;
   const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost).length;
-  return mostWorthKeepingFirst(state, cards, me, ids, lands, weights.landCap, (def) =>
+  const ordered = mostWorthKeepingFirst(state, cards, me, ids, lands, weights.landCap, (def) =>
     worthKeeping(cards, def, opponents),
   );
+  // Under a threat that ends us (`answersToKeep`), the answers first.
+  const keep = answersToKeep(state, cards, weights, me, ids);
+  if (keep.size === 0) return ordered;
+  return [...ordered.filter((id) => keep.has(id)), ...ordered.filter((id) => !keep.has(id))];
+}
+
+/**
+ * The cards of `ids` (our hand) to keep through a discard because they answer
+ * what ends us next turn: removal and answers (`isRemoval`, `isAnswer`,
+ * `answersAPermanent`), while we're dead to the swing back or an opponent's
+ * commander is one hit from 21 commander damage on us; otherwise none.
+ *
+ * The evaluation reads such a card as interaction beside the hand's
+ * creatures, so a discard to hand size threw it away: Dromoka's bot drew 20
+ * off Shamanic Revelation and discarded 18, Beast Within among them, with
+ * Queen Marchesa at 18 commander damage; equipped with Sword of Hearth and
+ * Home (protection from its colours) she killed it next turn at 47 life
+ * (kept game S9HYT-1, turn 25, 2026-12-07). The commander's half is there
+ * because the crackback read her as blocked: the Sword went on her the
+ * next turn, and an Equipment moved, an evasion granted or a blocker
+ * removed is all one hit needs.
+ */
+function answersToKeep(
+  state: GameState,
+  cards: CardRegistry,
+  weights: EvalWeights,
+  me: PlayerId,
+  ids: readonly ObjectId[],
+): Set<ObjectId> {
+  const answers = ids.filter((id) => {
+    const name = state.objects[id]?.cardName;
+    if (name === undefined || !cards.has(name)) return false;
+    const def = cards.get(name);
+    return isRemoval(def) || isAnswer(def) || answersAPermanent(def);
+  });
+  if (answers.length === 0) return new Set();
+  const taken = state.players[me]?.commanderDamageTaken ?? {};
+  const commanderOneHitAway = state.zones.shared.battlefield.some((id) => {
+    const object = state.objects[id];
+    if (object === undefined || !object.isCommander || object.controller === me) return false;
+    const c = computeCharacteristics(state, cards, id);
+    return c.types.includes("creature") && c.power > 0 && (taken[id] ?? 0) + c.power >= COMMANDER_DAMAGE_LETHAL;
+  });
+  if (!commanderOneHitAway && !isLethal(state, me, crackback(state, cards, me, weights.crackbackParanoia))) return new Set();
+  return new Set(answers);
+}
+
+/** A discard of our own hand's candidates cut to those that keep every card
+ * {@link answersToKeep} names, when any do; otherwise as they were. */
+function keepingAnswers(state: GameState, cards: CardRegistry, weights: EvalWeights, me: PlayerId, candidates: readonly Action[]): readonly Action[] {
+  const asked = state.awaiting;
+  if (asked?.kind !== "discard" || asked.player !== me) return candidates;
+  const hand = state.zones.perPlayer[me]?.hand ?? [];
+  const keep = answersToKeep(state, cards, weights, me, hand);
+  if (keep.size === 0) return candidates;
+  const keeping = candidates.filter((a) => a.type !== "discard" || !a.cards.some((id) => keep.has(id)));
+  return keeping.length > 0 ? keeping : candidates;
 }
 
 /**
@@ -1007,10 +1066,12 @@ function bestDecision(
   // A trigger's divided amount (Dragonlord Atarka's 5): each choice of two
   // targets or more with the shares worth trying, not the even split an
   // answer without a `division` is given.
-  const candidates =
+  const divided =
     listed === null || legal === undefined
       ? (answers?.() ?? listed)
       : withComputedCache(() => withDivisions(view.state, cards, legal, listed));
+  // A discard keeps the answers to what ends us (`keepingAnswers`).
+  const candidates = divided === null ? null : withComputedCache(() => keepingAnswers(view.state, cards, weights, me, divided));
   if (candidates === null || candidates.length === 0) return inherited;
 
   const score = (action: Action): number | null => {
@@ -1039,8 +1100,14 @@ function bestDecision(
     legal !== undefined && legal.kind === "choose-targets" && action.type === "choose-targets"
       ? aimPremium(view.state, cards, weights, me, legal.cardName, action.targets)
       : 0;
-  let best = inherited;
-  const inheritedScore = score(inherited);
+  // v1's discard throws away an answer a candidate keeps: not the baseline.
+  const kept =
+    candidates !== divided && inherited.type === "discard"
+      ? answersToKeep(view.state, cards, weights, me, view.state.zones.perPlayer[me]?.hand ?? [])
+      : null;
+  const throwsAnswer = kept !== null && inherited.type === "discard" && inherited.cards.some((id) => kept.has(id));
+  let best = throwsAnswer ? candidates[0] : inherited;
+  const inheritedScore = throwsAnswer ? null : score(inherited);
   let bestScore = inheritedScore === null ? -Infinity : inheritedScore + keptBy + aim(inherited);
   const seen = JSON.stringify(inherited);
   for (const candidate of candidates) {
@@ -2745,10 +2812,34 @@ export class EvalBotController extends HeuristicBotController {
     // measured better" — once it *has* been scored. When the clock stops the
     // search before that (the pass baseline alone took the budget, or was
     // stopped in flight), nothing was measured, and `unsearched` answers.
+    // Under the clock the list may not be scored to its end, so the plays a
+    // cutoff costs most go ahead of the rest, in their own order. An
+    // overloaded spell comes before every single-target filling (Vandalblast
+    // went at one artifact, its overload never scored: kept game XTP2N-7
+    // t23); it still follows v1's pick, moved up next.
+    const overloaded = candidates.filter((a) => a.type === "cast-spell" && a.overload === true);
+    if (overloaded.length > 0) {
+      const rest = candidates.filter((a) => !overloaded.includes(a));
+      candidates.splice(0, candidates.length, ...overloaded, ...rest);
+    }
     const inheritedFirst = candidates.findIndex((a) => sameAction(a, inherited));
     if (inheritedFirst > 0) {
       const [preferred] = candidates.splice(inheritedFirst, 1);
       candidates.unshift(preferred);
+    }
+    // Dead to the crackback, the creatures that could block it go ahead even
+    // of v1's pick: two rollouts fitted, Pass and v1's Clever Concealment on
+    // a Profane Memento, and Derevi passed with two blockers in hand (kept
+    // game RNTCX-3 t30).
+    const castsCreature = (a: Action): boolean => {
+      if (a.type !== "cast-spell") return false;
+      const name = view.state.objects[a.card]?.cardName;
+      return name !== undefined && this.cards.has(name) && this.cards.get(name).types.includes("creature");
+    };
+    if (candidates.some((a, i) => i > 0 && castsCreature(a)) && this.crackbackLethal(view.state, false)) {
+      const blockers = candidates.filter(castsCreature);
+      const rest = candidates.filter((a) => !castsCreature(a));
+      candidates.splice(0, candidates.length, ...blockers, ...rest);
     }
     // Ahead of that, the payoff or the landfall permanent to cast before
     // the turn's other plays (above): scored first, it wins every tie.

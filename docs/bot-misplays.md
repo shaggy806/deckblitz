@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-08 — The December kept games: 64 screened, the 17 a person won read
 
-Status: four fixed 2026-12-08 (below); the rest open, one line each in BACKLOG "Bots". Not
+Status: six fixed 2026-12-08 (below); the rest open, one line each in BACKLOG "Bots". Not
 live reports: `games:pull` brought 64 games of 2026-12-01..08; `bot:flags` screened every bot
 decision (42,704; 5 flagged), and four reader agents read the 17 games a person won, each claim
 re-asked of today's bot with `.scratch/probe/kept/ask.mjs` (their scratch in `.scratch/read-dec/`).
@@ -27,15 +27,21 @@ re-asked of today's bot with `.scratch/probe/kept/ask.mjs` (their scratch in `.s
 - **Adapt on a creature that already has counters** (XTP2N-7 t21): Rafiq adapted Incubation Druid
   (3 counters) twice, the second tapping both its blockers, and took 20 unblocked. `wastedNow`
   reads it (rule 701.46a).
+- **Beast Within discarded to hand size** (S9HYT-1 t25, at 47 life with Queen Marchesa on 18
+  commander damage): v1's discard order kept the big spells. With a commander one hit from 21 or
+  the crackback lethal, a discard keeps every answer (`answersToKeep`). Scenario "keeps Beast
+  Within through a discard to hand size with a commander one hit from 21".
+- **The live clock stopped the search before the play that mattered**: Derevi passed at 13 life
+  with Incubation Druid in hand (RNTCX-3 t30: two rollouts fitted, Pass and v1's Clever
+  Concealment), and Vandalblast went at one artifact (XTP2N-7 t23: fifteen single-target
+  fillings scored, the overload never). An overload is now scored before single targets and,
+  dead to the crackback, creature casts before v1's pick. Two scenarios on count budgets.
 
-**Open** (each re-asked of today's bot, which does the same): Dromoka discarded Beast Within to
-hand size, its one answer to the commander that killed it (S9HYT-1 t25); Reclamation Sage and
+**Open** (each re-asked of today's bot, which does the same): Reclamation Sage and
 Parapet Thrasher aimed at a creature or mana rocks over Smothering Tithe and the equipment that
 won (2N8R6-1 t35, PZV3D-3 t8/t10); Heroic Intervention cast with nothing to save (68SG2-4 t14);
-the live clock cutting a search before the play that mattered (RNTCX-3 t30 Derevi passed a turn
-with two castable blockers; XTP2N-7 t23 Vandalblast's overload never scored; 745Q7-1 t25 Cid's
-deck idle on seven mana); Roon attacking with its last blocker into a second combat (2A3WT-1
-t31, the known swing-back gap). Squall's number left at 0 is the known as-enters menus item.
+Cid's deck idle on seven mana under the clock (745Q7-1 t25); Roon attacking with its last blocker
+into a second combat (2A3WT-1 t31, the known swing-back gap). Squall's number left at 0 is the known as-enters menus item.
 
 ## 2026-11-30 — Prossh attacks into blockers no damage can touch (and Alice's Kurbis shields bait it)
 

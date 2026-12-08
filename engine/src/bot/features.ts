@@ -799,7 +799,7 @@ const removalMemo = new WeakMap<CardDefinition, boolean>();
 
 /** An instant or sorcery that kills a target creature: Swords to Plowshares,
  * Murder, Lightning Bolt — the cards `earlyRemoval` holds back. */
-function isRemoval(def: CardDefinition): boolean {
+export function isRemoval(def: CardDefinition): boolean {
   let found = removalMemo.get(def);
   if (found === undefined) {
     // A mode of a modal spell counts on its own: Abrade's "3 damage to
@@ -814,6 +814,16 @@ function isRemoval(def: CardDefinition): boolean {
     removalMemo.set(def, found);
   }
   return found;
+}
+
+/** An instant or sorcery that destroys, exiles or damages a target
+ * noncreature permanent too — Beast Within, Vindicate, Anguished Unmaking:
+ * an answer to an Equipment or an Aura that `isRemoval` (creatures alone)
+ * doesn't name. */
+export function answersAPermanent(def: CardDefinition): boolean {
+  if (!def.types.includes("instant") && !def.types.includes("sorcery")) return false;
+  if (!removes(def.effect)) return false;
+  return (def.targets ?? []).some((spec) => /permanent|artifact|enchantment|planeswalker/.test(JSON.stringify(spec)));
 }
 
 const answerMemo = new WeakMap<CardDefinition, boolean>();

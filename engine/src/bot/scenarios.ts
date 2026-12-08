@@ -7608,6 +7608,93 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "keeps Beast Within through a discard to hand size with a commander one hit from 21",
+    rule: "An answer to what ends us next turn is the last card a discard gives up.",
+    position(registry) {
+      // Kept game S9HYT-1, turn 25 (2026-12-07): Dromoka's bot discarded 18
+      // to hand size, Beast Within among them, with Queen Marchesa at 18
+      // commander damage; the Sword of Hearth and Home went on her the next
+      // turn and she killed it at 47 life (`answersToKeep`).
+      const game = table(registry, [A, B], A);
+      game.state.players[A].life = 47;
+      const marchesa = onBoard(game, "Queen Marchesa", B);
+      game.state.objects[marchesa].isCommander = true;
+      game.state.players[A].commanderDamageTaken = { [marchesa]: 18 };
+      for (const blocker of ["Grizzly Bears", "Grizzly Bears"]) onBoard(game, blocker, A);
+      lands(game, "Forest", A, 3);
+      const beast = game.debugSpawn("Beast Within", A, "hand");
+      // The live hand's keeps and more of its cards: each read above an
+      // instant answer.
+      for (const big of [
+        "Adeline, Resplendent Cathar", "Moonshaker Cavalry", "Tendershoot Dryad", "Cryptolith Rite", "Mondrak, Glory Dominus",
+        "King Darien XLVIII", "Collective Blessing", "Eternal Witness", "Trostani Discordant", "Overrun", "Harmonize",
+      ]) {
+        game.debugSpawn(big, A, "hand");
+      }
+      const failed = toSecondMain(game);
+      if (failed !== null) return failed;
+      game.dispatch({ type: "pass-priority", player: A });
+      game.advanceUntil((s) => s.awaiting?.kind === "discard" || s.turn.step === "cleanup" || s.result.over);
+      if (game.state.awaiting?.kind !== "discard") return { passed: false, detail: "no discard to hand size was asked" };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "discard" && !action.cards.includes(beast),
+          detail: `discarding to seven with Marchesa at 18 commander damage, chose ${describeAction(action).slice(0, 200)}`,
+        }),
+      };
+    },
+  }),
+  {
+    name: "scores Vandalblast's overload before its single targets when the search is cut short",
+    rule: "Under the clock, an overloaded spell is scored ahead of the same card's one-target fillings.",
+    run(weights, registry) {
+      // Kept game XTP2N-7, turn 23 (2026-12-07): the clock stopped the
+      // search fifteen fillings in, every one a single target, and
+      // Vandalblast went at one artifact; its overload took Caduceus too. A
+      // count budget cuts it short the same way, and replays.
+      const game = table(registry, [A, B], A);
+      lands(game, "Mountain", A, 5);
+      onBoard(game, "Grizzly Bears", A);
+      for (const rock of ["Sol Ring", "Arcane Signet", "Mind Stone", "Fellwar Stone", "Thought Vessel"]) onBoard(game, rock, B);
+      lands(game, "Forest", B, 3);
+      game.debugSpawn("Vandalblast", A, "hand");
+      const failed = toSecondMain(game);
+      if (failed !== null) return failed;
+      const action = new EvalBotController(A, registry, { weights, maxSimulations: 3 }).act(viewOf(game, A));
+      return {
+        passed: action.type === "cast-spell" && action.overload === true,
+        detail: `three simulations, chose ${describeAction(action).slice(0, 200)}`,
+      };
+    },
+  },
+  {
+    name: "scores a blocker before v1's pick when dead to the crackback and the search is cut short",
+    rule: "Dead to the crackback, a creature that could block is scored first.",
+    run(weights, registry) {
+      // Kept game RNTCX-3, turn 30 (2026-12-06): two rollouts fitted the
+      // clock, Pass and v1's Clever Concealment on a Profane Memento, and
+      // Derevi passed with Incubation Druid in hand and died to the swing.
+      const game = table(registry, [A, B], A);
+      game.state.players[A].life = 8;
+      lands(game, "Plains", A, 2);
+      lands(game, "Forest", A, 2);
+      onBoard(game, "Profane Memento", A);
+      for (const big of ["Craw Wurm", "Craw Wurm"]) onBoard(game, big, B);
+      lands(game, "Forest", B, 3);
+      const druid = game.debugSpawn("Incubation Druid", A, "hand");
+      game.debugSpawn("Clever Concealment", A, "hand");
+      const failed = toSecondMain(game);
+      if (failed !== null) return failed;
+      const action = new EvalBotController(A, registry, { weights, maxSimulations: 2 }).act(viewOf(game, A));
+      return {
+        passed: action.type === "cast-spell" && action.card === druid,
+        detail: `two simulations at 8 life before two Craw Wurms, chose ${describeAction(action).slice(0, 200)}`,
+      };
+    },
+  },
+  asked({
     name: "casts Fated Clash into a bigger board, sparing one of theirs",
     rule: "A wipe that spares one opponent's creature by its own text is still a wipe: the spared creature is its price, not help given away.",
     position(registry) {
