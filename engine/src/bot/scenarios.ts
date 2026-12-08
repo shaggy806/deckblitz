@@ -2414,7 +2414,6 @@ const SCENARIOS: readonly BotScenario[] = [
   ),
   asked({
     name: "holds Copy Enchantment with no enchantment to copy",
-    kind: "training",
     rule: "A clone with nothing to copy enters as a blank: three mana for nothing, and the card is better kept for when there's something to copy.",
     position(registry) {
       // Reported from a live game (2026-11-28, XJUJR seed 3144662200): round
@@ -2424,6 +2423,8 @@ const SCENARIOS: readonly BotScenario[] = [
       // value) — kept above `hand` so a deployed card never scores below the
       // card in hand — so a Copy Enchantment that copied nothing is 3.5
       // points on the battlefield against 2 in hand, and casting it wins.
+      // Fixed 2026-12-08: a copier that entered as itself counts as nothing
+      // (`features.ts`'s `blankCopier`).
       const game = table(registry, [A, B, C, D], A);
       game.state.turn.number = 13;
       for (const land of ["Savannah", "Volcanic Island", "Taiga"]) onBoard(game, land, A);

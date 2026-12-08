@@ -1752,6 +1752,24 @@ export function playerFeatures(
  * thirteen past a planeswalker they had already killed instead of keeping
  * them home (reported from a live game, 2026-10-05).
  */
+/**
+ * Whether a permanent read by its rules text `name` is a copier that entered
+ * as itself: a `copyOnEnter` card with no other ability or keyword (Copy
+ * Enchantment, Copy Artifact, Sculpting Steel, Mirrormade). One that copied
+ * something reads by the copied card's name, so this is false for it.
+ */
+export function blankCopier(registry: CardRegistry, name: string): boolean {
+  if (!registry.has(name)) return false;
+  const def = registry.get(name);
+  return (
+    def.copyOnEnter !== null &&
+    def.activated.length === 0 &&
+    def.triggered.length === 0 &&
+    def.static.length === 0 &&
+    def.keywords.length === 0
+  );
+}
+
 function deterringBlockers(state: GameState, registry: CardRegistry, player: PlayerId): Map<ObjectId, number> {
   const out = new Map<ObjectId, number>();
   const mine = combatCreatures(state, registry, player, true);
@@ -1944,14 +1962,22 @@ function playerFeaturesUncached(
       !isLand &&
       goneAtOwnUpkeep(registry, rulesTextName(object)) &&
       registry.get(rulesTextName(object)).keywords?.includes("flash") === true;
+    // A Copy Enchantment, Copy Artifact or Sculpting Steel that entered as
+    // itself (nothing to copy, or declined) is a permanent with no abilities
+    // at all: nothing on the board, so nothing to count. Counted, it scored
+    // 3.5 against the card's 2 in hand and was cast blank (a kept live game,
+    // XJUJR-1 turn 13, 2026-11-28). One that copied reads as the copy.
+    const blank = !isCreature && !isLand && blankCopier(registry, rulesTextName(object));
     if (isLand) landCount += n;
-    else if (!fleeting) permanentManaValue += manaValueOf(registry, printedCardName(object)) * n;
+    else if (blank) {
+      // counts as nothing
+    } else if (!fleeting) permanentManaValue += manaValueOf(registry, printedCardName(object)) * n;
     if (!isLand && !isCreature) {
       if (object.isToken) {
         const name = printedCardName(object);
         const pile = tokenPiles.get(name) ?? { count: 0, resource: isResourceToken(registry, name) };
         tokenPiles.set(name, { ...pile, count: pile.count + n });
-      } else if (!fleeting) {
+      } else if (!fleeting && !blank) {
         otherPermanents += n;
       }
     }
