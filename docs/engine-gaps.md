@@ -64,9 +64,6 @@ call, is larger than its worth today, or is reached by no pool card.
   separately emitted events and a question as the trigger goes on the stack, with the client.
   (A `once` `dealt-damage` watch now counts every source's damage in the event that uses it,
   2026-11-30; a second recipient in that event is still not taken.)
-- **Zevlor's copies are aimed in turn order.** Rule 707.10d gives the controller the order only
-  for "each it could target"; Zevlor is 707.10e, which says nothing of order. If wanted: one
-  `choose-permanent-or-player` per copy over the opponents left, in `askNextChosenAim` (small).
 - **Goad or encore against an "at least one creature attacks" requirement** (508.1d).
   `attackRequirementsForbid` (`combat/eligibility.ts`) narrows each creature's defenders
   creature by creature, assuming one creature's best is the declaration's best; a Trove of
@@ -81,6 +78,10 @@ call, is larger than its worth today, or is reached by no pool card.
   lets the player apply any one's replacement: in `withEnterBatch`, when two or more entering
   objects have `removeAllCountersFrom`, defer the batch as 903.9b does and ask a
   `replacement-order` over them (two controllers have no clear chooser). About 150 lines.
+  Thief of Blood is the only card with it, and two of them come out the same whichever is
+  applied first (one takes every counter, the other none: it isn't on the battlefield yet to
+  lose any), so the choice matters only between Thieves that differ, a copy with something
+  else of its own entering beside one (looked at 2026-12-09, left).
 - **Token events a `may` replacement doesn't reach (Moonlit Meditation)**. A `create-token` whose
   `who` names one player is offered to that player's replacements (2026-11-30). Not: a scope
   naming several players, a gift's tokens (`Game.createTokens` from a callback that can't
@@ -116,8 +117,6 @@ call, is larger than its worth today, or is reached by no pool card.
   "face-down"`, legal only from hand or the command zone, so it can't combine with a
   permission's `via` (Vizier of the Menagerie and a morph on top). The cast action would carry
   face-down beside the permission, with a client offer.
-- **Raiding Party's log** doesn't say what another seat chose to tap (its held taps emit only
-  `permanent-tapped`, which `format.ts` hides): a log line from `releaseHeldChoices`' held taps.
 - **Dinosaur Headdress chooses after it attaches, not as it does** (614.1e's timing; 611.3a).
   Every `asBecomesAttached` choice waits for `prepareForPriority`
   (`applyNextAsBecomesAttached`), after the attaching ability has resolved, so a trigger on the

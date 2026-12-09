@@ -35,9 +35,10 @@ describe("Zevlor, Elturel Exile", () => {
       return ref(carolsBears);
     };
     cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)] });
-    // Carol is asked between herself and her Bears; Dave has only himself, so
+    // One question over every other opponent's candidates (the copies' order
+    // is Alice's); once Carol's Bears are chosen, Dave has only himself, so
     // his copy is made unasked. Bob, the one it targets, gets no copy.
-    expect(offers).toEqual([[ref(C), ref(carolsBears)]]);
+    expect(offers).toEqual([[ref(C), ref(carolsBears), ref(D)]]);
     expect(life(game, B)).toBe(17);
     expect(zone(game, carolsBears)).toBe("graveyard");
     expect(life(game, C)).toBe(20);
@@ -84,12 +85,33 @@ describe("Zevlor, Elturel Exile", () => {
     };
     cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(bobsBears)] });
     expect(offers).toEqual([
-      [ref(C), ref(carolsBears)],
+      [ref(C), ref(carolsBears), ref(D), ref(davesBears)],
       [ref(D), ref(davesBears)],
     ]);
     expect(zone(game, bobsBears)).toBe("graveyard");
     expect(zone(game, carolsBears)).toBe("graveyard");
     expect(zone(game, davesBears)).toBe("graveyard");
+  });
+
+  it("puts the copies on the stack in the order their controller chooses them", () => {
+    const { game, a } = table();
+    const zevlor = spawn(game, "Zevlor, Elturel Exile");
+    lands(game, "Mountain", 3);
+    activate(game, zevlor, 0);
+    const offers: (readonly TargetRef[])[] = [];
+    a.choosePermanentOrPlayerFn = (_view, offer) => {
+      offers.push(offer.eligible);
+      // Dave first, though Carol comes before him in turn order.
+      return offer.eligible.find((t) => t.kind === "player" && t.player === D) ?? offer.eligible[0];
+    };
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)], settle: false });
+    game.advanceUntil((s) => s.awaiting === null && stackCopies(game).length === 2);
+    // Each of Carol and Dave has only themselves, but which copy goes first is asked.
+    expect(offers).toEqual([[ref(C), ref(D)]]);
+    expect(stackCopies(game).map((id) => game.state.objects[id].targets?.[0])).toEqual([ref(D), ref(C)]);
+    game.advanceUntil((s) => s.zones.shared.stack.length === 0);
+    expect(life(game, C)).toBe(17);
+    expect(life(game, D)).toBe(17);
   });
 
   it("waits for a spell aimed at a single opponent's thing, and only this turn's", () => {

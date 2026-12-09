@@ -353,4 +353,12 @@ describe('events that used to print as their JSON', () => {
     }
     expect(isDetailOnlyEvent(event({ type: 'explored' }))).toBe(false)
   })
+  it("says who chose a tapping under \"each player may tap\", and shows it in the concise log", () => {
+    const chosen = event({ type: 'permanent-tapped', object: 'o1', by: p1, chosen: true })
+    expect(describeEvent(chosen, nameOf, seats)).toBe('Toby taps card:o1')
+    expect(isDetailOnlyEvent(chosen)).toBe(false)
+    const plain = event({ type: 'permanent-tapped', object: 'o1', by: p1 })
+    expect(describeEvent(plain, nameOf, seats)).toBe('card:o1 taps')
+    expect(isDetailOnlyEvent(plain)).toBe(true)
+  })
 })

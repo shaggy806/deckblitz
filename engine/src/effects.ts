@@ -9717,8 +9717,9 @@ export type EffectSpec =
        * `left`: with players among the targets (a `choose-permanent-or-player`
        * per copy), every one still without a copy, this one included — once
        * it's made, the next is asked about, or the last made. `aimGroups`: a
-       * `retargetToChosen`'s choices still to ask after this copy, one copy
-       * each. */
+       * `retargetToChosen`'s choices left as this copy was asked about, this
+       * copy's among them — the one its target came from is dropped once it's
+       * made, and the rest asked about (one copy each). */
       readonly spell?: {
         readonly snapshot: SpellSnapshot;
         readonly original: ObjectId;
@@ -16543,8 +16544,12 @@ export interface EffectApi {
   /** See `copy-spell`'s `retargetToChosen`: ask what a copy of the trigger's
    * `spell` targets (or make it, with one choice), a copy a choice. */
   copyTriggerSpellToChosen(spell: SpellSnapshot, choice: CopyAimChoice, copier: PlayerId): void;
-  /** After a `retargetToChosen`'s copy, its next choice (`spell.aimGroups`). */
-  copyNextChosenAim(spell: NonNullable<Extract<EffectSpec, { kind: "copy-spell" }>["spell"]>): void;
+  /** After a `retargetToChosen`'s copy aimed at `chosen`, its next choice
+   * (`spell.aimGroups`, less the group `chosen` was from). */
+  copyNextChosenAim(
+    spell: NonNullable<Extract<EffectSpec, { kind: "copy-spell" }>["spell"]>,
+    chosen: TargetRef | undefined,
+  ): void;
   /** The `copyAims` {@link EffectAmount}: how many `choice` offers for a
    * copy of the spell whose casting fired this. */
   copyAimCount(choice: CopyAimChoice): number;
@@ -26175,7 +26180,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
               // asked about, or the last made.
               if (spec.spell?.left !== undefined && retargetTo !== undefined) ctx.copyNextSpellAimed(spec.spell, retargetTo);
               // A `retargetToChosen`'s next choice.
-              if (spec.spell?.aimGroups !== undefined) ctx.copyNextChosenAim(spec.spell);
+              if (spec.spell?.aimGroups !== undefined) ctx.copyNextChosenAim(spec.spell, retargetTo);
             }
           }
         } else {

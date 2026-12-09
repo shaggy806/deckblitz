@@ -145,6 +145,9 @@ const NOISY_EVENTS: ReadonlySet<GameEvent['type']> = new Set([
 
 /** Whether `event` only shows up in the history's detailed mode. */
 export function isDetailOnlyEvent(event: GameEvent): boolean {
+  // A tapping its player chose under "each player may tap" (Raiding Party)
+  // is that player's decision, which the log says like any other.
+  if (event.type === 'permanent-tapped' && event.chosen) return false
   return NOISY_EVENTS.has(event.type)
 }
 
@@ -348,7 +351,9 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
     case 'permanent-untapped':
       return `${name(event.object)} untaps`
     case 'permanent-tapped':
-      return `${name(event.object)} taps`
+      return event.chosen && event.by !== undefined
+        ? `${who(event.by)} taps ${name(event.object)}`
+        : `${name(event.object)} taps`
     case 'permanent-tapped-for-mana':
       return `${who(event.player)} taps ${name(event.object)} for mana`
     case 'mana-added':

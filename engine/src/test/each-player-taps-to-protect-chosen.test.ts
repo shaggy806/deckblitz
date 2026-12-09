@@ -57,6 +57,21 @@ describe("Raiding Party", () => {
     for (const id of [alicePlains[0], bobPlains[1], bobPlains[2]]) expect(zone(game, id)).toBe("graveyard");
   });
 
+  it("marks the tappings the players chose, so the log can say who tapped what", () => {
+    const { game, a, b } = table();
+    const party = spawn(game, "Raiding Party");
+    const orc = spawn(game, "Orc General");
+    lands(game, "Plains", 1, B);
+    const lions = spawn(game, "Savannah Lions", B);
+    const log: Asked[] = [];
+    script(a, A, log, [[]]);
+    script(b, B, log, [[lions], []]);
+    activate(game, party, 0, { sacrifice: orc });
+    const taps = game.events.filter((e) => e.type === "permanent-tapped" && e.object === lions);
+    expect(taps).toHaveLength(1);
+    expect(taps[0]).toMatchObject({ by: B, chosen: true });
+  });
+
   it("offers only untapped white creatures the player controls, and two Plains for each one tapped", () => {
     const { game, a, b } = table();
     const party = spawn(game, "Raiding Party");

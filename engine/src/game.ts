@@ -51468,7 +51468,8 @@ controlledBy,
         const capture = { snapshot: spell, original: triggerObject, caster };
         this.askNextChosenAim(capture, this.copyAimGroups(capture, copier, choice, source), copier, source);
       },
-      copyNextChosenAim: (spell) => this.askNextChosenAim(spell, spell.aimGroups ?? [], controller, source),
+      copyNextChosenAim: (spell, chosen) =>
+        this.askNextChosenAim(spell, this.aimGroupsLeft(spell.aimGroups ?? [], chosen), controller, source),
       copyAimCount: (choice) => {
         if (triggerObject === undefined) return 0;
         const spell = this.triggerSpellOf(triggerObject, refs.triggerSpell);
@@ -59342,11 +59343,14 @@ controlledBy,
   }
 
   /**
-   * A `retargetToChosen`'s copies, a choice at a time (rule 707.10e): the
-   * next group's copy made at once when the group has one in it, or asked —
-   * a `choose-permanent-or-player` whose answer makes the copy aimed at the
-   * one chosen (none, if that isn't a legal target) and comes back here for
-   * the rest.
+   * A `retargetToChosen`'s copies, a choice at a time (rule 707.10e): with
+   * one group left, its copy made at once when the group has one in it;
+   * otherwise asked — a `choose-permanent-or-player` over every group's
+   * candidates, so the controller puts the copies on the stack in the order
+   * they like, as rule 707.10d has them do for "each it could target"
+   * (707.10e names no order). The answer makes the copy aimed at the one
+   * chosen (none, if that isn't a legal target) and comes back here for the
+   * groups but its own ({@link aimGroupsLeft}).
    */
   private askNextChosenAim(
     spell: NonNullable<Extract<EffectSpec, { kind: "copy-spell" }>["spell"]>,
@@ -59354,16 +59358,18 @@ controlledBy,
     controller: PlayerId,
     source: ObjectId,
   ): void {
-    let rest = groups;
-    while (rest.length > 0) {
-      const [group, ...after] = rest;
-      rest = after;
-      const live = group.filter((to) =>
-        to.kind === "object"
-          ? this.state.objects[to.object]?.zone === "battlefield"
-          : to.kind === "player" && this.state.players[to.player]?.hasLost !== true,
-      );
-      if (live.length === 0) continue;
+    const liveGroups = groups
+      .map((group) =>
+        group.filter((to) =>
+          to.kind === "object"
+            ? this.state.objects[to.object]?.zone === "battlefield"
+            : to.kind === "player" && this.state.players[to.player]?.hasLost !== true,
+        ),
+      )
+      .filter((group) => group.length > 0);
+    if (liveGroups.length > 0) {
+      const live = liveGroups.length === 1 ? liveGroups[0] : liveGroups.flat();
+      const rest = liveGroups;
       if (live.length === 1) {
         // One of a token stack singled out to be the target (rule 111.1).
         const only = live[0];
@@ -59371,7 +59377,7 @@ controlledBy,
           only.kind === "object" ? { kind: "object", object: this.splitOneFromStack(only.object) } : only;
         const aimed = this.retargetedSnapshot(spell.snapshot, to, spell.caster ?? controller, spell.original);
         if (aimed !== null) this.copySpellFrom(aimed, spell.original, controller, false, undefined, spell.snapshot);
-        continue;
+        return;
       }
       const caster = spell.caster ?? controller;
       const allLegal = live.every((to) => this.retargetedSnapshot(spell.snapshot, to, caster, spell.original) !== null);
@@ -59380,7 +59386,7 @@ controlledBy,
         player: controller,
         eligible: live,
         prompt:
-          `Choose what a copy of ${spell.snapshot.cardName} targets` +
+          `Choose what ${rest.length > 1 ? "the next" : "a"} copy of ${spell.snapshot.cardName} targets` +
           (allLegal ? "" : ` — one it can't target makes no copy`),
         then: {
           kind: "copy-spell",
@@ -59390,14 +59396,34 @@ controlledBy,
             snapshot: spell.snapshot,
             original: spell.original,
             caster,
-            ...(rest.length > 0 ? { aimGroups: rest } : {}),
+            aimGroups: rest,
           },
         },
         source,
         x: 0,
       };
-      return;
     }
+  }
+
+  /** A `retargetToChosen`'s groups once a copy was aimed at `chosen`: all but
+   * the group it came from — the one holding it, or else (a token singled
+   * out of a stack, a player since gone) the one of its player — so each
+   * group still gets its one copy. */
+  private aimGroupsLeft(
+    groups: readonly (readonly TargetRef[])[],
+    chosen: TargetRef | undefined,
+  ): readonly (readonly TargetRef[])[] {
+    if (chosen === undefined) return groups.slice(1);
+    const same = (a: TargetRef, b: TargetRef): boolean =>
+      a.kind === "object" ? b.kind === "object" && a.object === b.object : a.kind === "player" && b.kind === "player" && a.player === b.player;
+    const whose = (to: TargetRef): PlayerId | undefined =>
+      to.kind === "player" ? to.player : to.kind === "object" ? this.state.objects[to.object]?.controller : undefined;
+    let at = groups.findIndex((group) => group.some((to) => same(to, chosen)));
+    if (at < 0) {
+      const player = whose(chosen);
+      at = groups.findIndex((group) => player !== undefined && group.some((to) => whose(to) === player));
+    }
+    return groups.filter((_, i) => i !== (at < 0 ? 0 : at));
   }
 
   /**
@@ -64655,7 +64681,7 @@ controlledBy,
     );
   }
 
-  private setTapped(target: TargetRef, tapped: boolean, by?: PlayerId): void {
+  private setTapped(target: TargetRef, tapped: boolean, by?: PlayerId, chosen?: true): void {
     if (target.kind !== "object") return;
     const before = this.state.objects[target.object];
     if (before === undefined || before.zone !== "battlefield") return;
@@ -64669,7 +64695,12 @@ controlledBy,
       return;
     }
     this.state.objects[id].tapped = true;
-    this.emit({ type: "permanent-tapped", object: id, ...(by !== undefined ? { by } : {}) });
+    this.emit({
+      type: "permanent-tapped",
+      object: id,
+      ...(by !== undefined ? { by } : {}),
+      ...(chosen ? { chosen } : {}),
+    });
   }
 
   /** `split: false` (destroy-*all* draining `pendingDestruction`) hits the
@@ -71933,7 +71964,7 @@ controlledBy,
       for (const { object, stint, by } of held.taps) {
         const now = this.state.objects[object];
         if (now?.zone !== "battlefield" || (now.zoneChangeCount ?? 0) !== stint) continue;
-        this.setTapped({ kind: "object", object }, true, by);
+        this.setTapped({ kind: "object", object }, true, by, true);
       }
       this.tapBatchHeld = false;
     }

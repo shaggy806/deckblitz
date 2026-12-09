@@ -814,6 +814,11 @@ export type GameEvent =
       readonly forCostOf?: { readonly source: ObjectId; readonly stint: number };
       /** Tapped by being declared as an attacker (rule 508.1f). */
       readonly asAttacker?: true;
+      /** Tapped by its player's own choice under "each player may tap"
+       * (Raiding Party, Nihiloor), made at once after everyone chose (rule
+       * 101.4): the log says who chose it, where a tapping is otherwise a
+       * detail. */
+      readonly chosen?: true;
     })
   | (Base & {
       /** A mana ability of `object` with {T} in its cost resolved and made
