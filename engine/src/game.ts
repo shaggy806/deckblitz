@@ -83002,13 +83002,31 @@ controlledBy,
     // …or into exile — a token from the battlefield too, marked, for a
     // trigger that counts permanents exiled (it ceases to exist there at the
     // next state-based check, rule 704.5d).
+    // A merged permanent's other cards go with it, each an arrival (rule
+    // 730.3c), as they do into a graveyard above.
     if (to === "exile" && previousZone !== "exile" && (!object.isToken || previousZone === "battlefield")) {
-      this.noteExileArrival(id, previousZone);
+      const others = this.withCardsItBecame(id, "exile").slice(1);
+      if (others.length === 0) {
+        this.noteExileArrival(id, previousZone);
+      } else {
+        this.withGraveyardEnterBatch(() => {
+          this.noteExileArrival(id, previousZone);
+          for (const other of others) this.noteExileArrival(other, previousZone);
+        });
+      }
     }
     // …or into a library from another zone: a card moved within one (a
     // scry, a shuffle) isn't put into it.
-    if (to === "library" && previousZone !== "library" && !object.isToken) {
-      this.noteLibraryArrival(id, previousZone, leftExileFaceDown);
+    if (to === "library" && previousZone !== "library") {
+      const others = this.withCardsItBecame(id, "library").slice(1);
+      if (others.length === 0) {
+        if (!object.isToken) this.noteLibraryArrival(id, previousZone, leftExileFaceDown);
+      } else {
+        this.withLibraryEnterBatch(() => {
+          if (!object.isToken) this.noteLibraryArrival(id, previousZone, leftExileFaceDown);
+          for (const other of others) this.noteLibraryArrival(other, previousZone, false);
+        });
+      }
     }
     // …or into a hand: the `"put-into-hand"` this-way kind's record (a draw
     // clears it again — `drawCardRaw`).

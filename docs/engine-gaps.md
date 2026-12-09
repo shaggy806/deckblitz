@@ -121,14 +121,18 @@ call, is larger than its worth today, or is reached by no pool card.
   `permanent-attached` event sees the host before its copy. The copy itself begins as soon as the
   card is chosen (the state-based check runs `refreshStaticCopies` first; checked 2026-12-04).
   Fix: ask the choice before the attach where the attach is done, holding the resolution.
-- **A merged permanent's other cards** reach every exile path (730.3c) and the graveyard's
-  arrivals (2026-11-30); `grant-play` and other "that card" references still see the
-  permanent's own card alone, and exile and library arrivals (`noteExileArrival`,
-  `noteLibraryArrival`) probably miss the other cards as the graveyard's did (unchecked).
 
 ## Latent
 
 The engine departs from the rules here, but no pool card reaches it yet.
+
+- **A `grant-play` after a merged permanent left names its own card alone** (730.3c). Exile,
+  graveyard and library arrivals name every card it was (2026-12-09), and an exile's own
+  `mayPlay` (Hostage Taker) reaches each. A separate `grant-play` step does not; every pool card
+  with one names graveyard or revealed cards, never a permanent as it leaves. Widening
+  `Game.grantPlay` to a card's `leftWith` would be wrong (Emry targeting one card in a graveyard
+  would grant the others it once left with): it needs the reference to say it followed the
+  permanent out, as `objectSet` members carry stints.
 
 - **A created token records no entry source.** Only `moveObject` sets an entry's `by`, so
   "created with [this ability]" (rule 607.2c) can't be read for a token. A token's `entry` would
