@@ -4,6 +4,42 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-08 — Muldrotha never sacrificed Lord of Extinction to Jarad for a two-player kill
+
+Status: **open**. Kept game QYAYL-1 (all four seats bots), turn 28, Muldrotha's precombat main,
+build 72c7e666b. Training scenario "sacrifices Lord of Extinction to Jarad, Golgari Lich Lord to
+kill both opponents this turn".
+
+**What happened:** Player 1 at 35 and Teferi at 34 (Xenagos out). Muldrotha had Jarad, a 29-power
+Lord of Extinction, about 19 attackers and plenty of mana. Jarad's {1}{B}{G} sacrificing the Lord
+puts both opponents at 6 and 5, and an attack split between them finishes both. Instead it
+attacked Player 1 with everything (the Lord was chumped by Thraben Watcher), spent its mana on
+Phyrexian Reclamation and Putrefy, and won only on turn 30. On turn 25 it had used Jarad to
+sacrifice a 1-power Stitcher's Supplier.
+
+**Why** (re-asked on the game's own build in a worktree, `.scratch/probe/kept/ask-at.mjs`):
+- The live move was v1's: v2 ran out of its 1 s clock ("out of time" in the record).
+- v2 with time also passes it over. The sacrifice is offered (`withSacrificeChoices` tries the
+  biggest creatures first for an ability that reads the sacrificed one), but its playout attacks
+  with v1's planner, whose `wideLethal` sends everything at the one player it can kill. So the
+  sacrifice is scored as the same single kill plus the other opponent at 7, minus the Lord: 306
+  against 335 for passing.
+- At that point the evaluation prefers the Lord to the life: the last opponent's 28 life is about
+  22 points (`life` 0.5 a point, plus 8 of `lifeDanger`). The Lord is about 50 of Muldrotha's own:
+  its 28 power counted twice (`power` and `evasivePower`), plus toughness, a creature and mana
+  value.
+- In the scenario, six Bears and no blockers let the bot find the sacrifice and the split. Three
+  blockers per opponent and twelve Bears bring back the live play: everything at one player, the
+  Lord sacrificed after combat, the other opponent alive at 5.
+
+**Likely fix:** an attack plan in v1's `attackersFor` (which v2's playouts use) that, when no one
+player takes the whole swing, splits it to kill as many players as it can through their blockers
+(`wideLethal` over several players). With that, the sacrifice-first line shows two kills and
+outscores passing on its own. Risk: the split leaves less on each player, so if the blocks are
+misjudged it kills nobody where piling on would have killed one. Gate it on the existing attack
+scenarios and `bot:judge --kind attacks`. Checking the precombat sacrifice for a win that needs
+the split, without rebuilding the planner, would be a narrower fix.
+
 ## 2026-12-08 — Tymna's "pay 1 life, draw 1" declined at 35 life with two cards in hand
 
 Kept game FQNSM-1, turn 21, postcombat main (all four seats bots, Tymna's deck). Live build
