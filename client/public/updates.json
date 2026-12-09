@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-09",
+    "notes": [
+      "Pasted decklists find their commander more often: a list with the commander on its first line, a commander set apart at the top by a blank line, and TappedOut's and Deckstats' commander markers are all read without asking which card leads."
+    ]
+  },
+  {
     "date": "2026-12-08",
     "notes": [
       "Bots split an attack between two players when that finishes both, and see that sacrificing a big creature to an ability like Jarad, Golgari Lich Lord's can set that up.",

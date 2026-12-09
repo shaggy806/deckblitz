@@ -36,6 +36,53 @@ describe("parseDecklistText", () => {
     expect(commanderSource).toBe("trailing");
   });
 
+  it("reads a commander alone at the top, then a blank line, as a list typed by hand has it", () => {
+    const { commanders, commanderSource, entries } = parseDecklistText(
+      list("1 Krenko, Mob Boss", "", "1 Sol Ring", "1 Goblin Matron", "1 Mountain"),
+      registry,
+    );
+    expect(commanders).toEqual(["Krenko, Mob Boss"]);
+    expect(commanderSource).toBe("leading");
+    expect(entries.map((e) => e.name)).toContain("Krenko, Mob Boss");
+  });
+
+  it("reads no leading commander from a section a header opened, or a card the pool says can't lead", () => {
+    const rest = ["", "1 Goblin Matron", "1 Mountain", "1 Lightning Bolt"];
+    expect(parseDecklistText(list("Creatures", "1 Krenko, Mob Boss", ...rest), registry).commanderSource).toBeNull();
+    expect(parseDecklistText(list("1 Sol Ring", ...rest), registry).commanderSource).toBeNull();
+  });
+
+  it("drops a leading card the pool can see isn't a commander", () => {
+    const entries = [
+      { name: "Sol Ring", count: 1 },
+      { name: "Krenko, Mob Boss", count: 1 },
+      { name: "Mountain", count: 1 },
+    ];
+    expect(formatCheck(entries, registry, ["Sol Ring"], "leading").commanders).not.toContain("Sol Ring");
+  });
+
+  it("reads TappedOut's *CMDR* marker and Deckstats' # !Commander comment, and keeps them out of the name", () => {
+    const tapped = parseDecklistText(list("1x Krenko, Mob Boss *CMDR*", "1x Sol Ring *F*", "1x Mountain"), registry);
+    expect(tapped.commanders).toEqual(["Krenko, Mob Boss"]);
+    expect(tapped.commanderSource).toBe("section");
+    expect(tapped.entries.map((e) => e.name)).toEqual(["Krenko, Mob Boss", "Sol Ring", "Mountain"]);
+    const deckstats = parseDecklistText(list("1 Krenko, Mob Boss # !Commander", "1 Sol Ring # ramp", "1 Mountain"), registry);
+    expect(deckstats.commanders).toEqual(["Krenko, Mob Boss"]);
+    expect(deckstats.entries.map((e) => e.name)).toEqual(["Krenko, Mob Boss", "Sol Ring", "Mountain"]);
+  });
+
+  it("keeps a printing suffix and an Archidekt tag colour working beside the markers", () => {
+    const { entries, commanders } = parseDecklistText(
+      list("1x Krenko, Mob Boss (dom) 133 *F* [Commander{top}] ^Have,#37d67a^", "1 Sol Ring (SLD) 2683 *F*"),
+      registry,
+    );
+    expect(commanders).toEqual(["Krenko, Mob Boss"]);
+    expect(entries.map((e) => [e.name, e.printing?.collectorNumber])).toEqual([
+      ["Krenko, Mob Boss", "133"],
+      ["Sol Ring", "2683"],
+    ]);
+  });
+
   it("still prefers an explicit Commander header over the trailing block", () => {
     const { commanders, commanderSource } = parseDecklistText(
       list("Commander", "1 Azusa, Lost but Seeking", "", "1 Sol Ring", "", "1 Forest"),
@@ -966,6 +1013,24 @@ describe("runImportJob", () => {
     ]);
   });
 
+  it("asks nothing of a flat list grouped by card type with its commander on top (EDHREC's export)", async () => {
+    // Three red legends the colours can't choose between; the list isn't
+    // sorted by name, so only its first line says which leads.
+    const format = await formatOf(
+      [
+        "1 Krenko, Mob Boss",
+        "1 Goblin Matron",
+        "1 Zada, Hedron Grinder",
+        "1 Purphoros, God of the Forge",
+        "1 Lightning Bolt",
+        "1 Sol Ring",
+        "1 Mountain",
+      ].join("\n"),
+    );
+    expect(format.commanders).toEqual(["Krenko, Mob Boss"]);
+    expect(format.commanderCandidates).toBeUndefined();
+  });
+
   it("reads the order by the names the lines wrote, a flavor name among them", async () => {
     // A Moxfield export, sorted as it shows the cards: "Air Shoes" (Swiftfoot
     // Boots) among the A's, the commander a double-faced card written whole.
@@ -1145,9 +1210,13 @@ describe("settleCommanders", () => {
       expect(byOrder(["Selvala", "Æther Vial", "Azusa", "Forest", "Wilson"])).toEqual({ commanders: ["Selvala"] });
     });
 
-    it("says nothing for a list sorted from its first line, or with another card out of place", () => {
+    it("names the first card of a list not sorted by name: a flat list writes its commander first", () => {
+      // Grouped by type (EDHREC's export), the commander on top.
+      expect(byOrder(["Selvala", "Forest", "Azusa", "Sol Ring", "Wilson"])).toEqual({ commanders: ["Selvala"] });
+    });
+
+    it("says nothing for a list sorted from its first line: its first card is first by name", () => {
       expect(byOrder(["Azusa", "Forest", "Selvala", "Sol Ring", "Wilson"])).toEqual({ candidates: all });
-      expect(byOrder(["Selvala", "Forest", "Azusa", "Sol Ring", "Wilson"])).toEqual({ candidates: all });
     });
 
     it("says nothing when the first card can't be the commander", () => {

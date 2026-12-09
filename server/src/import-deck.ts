@@ -99,15 +99,50 @@ export interface ParsedDecklist {
    *   card alone after a blank line, with no header at all. That structure is
    *   strong evidence, but it is still an inference, so `formatCheck` drops it
    *   if the card turns out to be one it can see is not a legal commander.
-   * - `null` — neither; the commander is guessed.
+   * - `"leading"` — the mirror of it: one card (or a pair) alone at the top,
+   *   then a blank line, then the rest, as a list typed or copied by hand
+   *   usually has it. An inference too, trusted exactly as `"trailing"` is.
+   * - `null` — none of these; the commander is guessed.
+   *
+   * A line can also say it outright, which counts as `"section"`: TappedOut's
+   * `*CMDR*` marker and Deckstats' `# !Commander` comment ({@link splitMarkers}).
    */
-  readonly commanderSource: "section" | "trailing" | null;
+  readonly commanderSource: CommanderSource;
   /** The name a deck line first wrote each of `entries` under, where it
    * isn't the card's own: a flavor name ("Air Shoes" for Swiftfoot Boots),
    * or a double-faced card written whole ("Tony Stark / The Invincible Iron
    * Man"). The list was sorted by these, not by the names it's read as
    * (`settleCommanders`' order). */
   readonly writtenAs: ReadonlyMap<string, string>;
+}
+
+/** How a list's commander was read (`ParsedDecklist.commanderSource`). */
+export type CommanderSource = "section" | "trailing" | "leading" | null;
+
+/**
+ * A line's own markers, which aren't part of the card's name: TappedOut's
+ * `*CMDR*` (and any other `*word*` flag after a name: `*F*`, `*f-etch*`) and
+ * a trailing `#` comment, Deckstats' `# !Commander` among them. `commander`
+ * is whether one of them says the card is the commander. No card's name has
+ * a `*` or a `#` in it (checked against the Oracle snapshot, 2026-12-09), so
+ * nothing is cut from a real name. Run after `splitCategories`, whose
+ * Archidekt `^tag,#37d67a^` colour holds a `#` of its own.
+ */
+export function splitMarkers(rest: string): { rest: string; commander: boolean } {
+  let text = rest;
+  let commander = false;
+  const comment = /\s+#(.*)$/.exec(text);
+  if (comment !== null) {
+    if (/^\s*!?\s*commanders?\b/i.test(comment[1])) commander = true;
+    text = text.slice(0, comment.index);
+  }
+  for (;;) {
+    const flag = /\s+\*([A-Za-z-]+)\*\s*$/.exec(text);
+    if (flag === null) break;
+    if (/^cmdr$/i.test(flag[1])) commander = true;
+    text = text.slice(0, flag.index);
+  }
+  return { rest: text.trim(), commander };
 }
 
 /** Cards a trailing block may hold and still read as a commander line — one,
@@ -266,8 +301,15 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
   // there is.
   const blocks: { name: string; count: number }[][] = [];
   let block: { name: string; count: number }[] = [];
-  const endBlock = (): void => {
-    if (block.length > 0) blocks.push(block);
+  // Whether the first block stood at the top of the list (no header before
+  // it) and was closed by a blank line, as a lone commander written first is.
+  let headerSeen = false;
+  let firstBlockLeads = false;
+  const endBlock = (byBlank: boolean): void => {
+    if (block.length > 0) {
+      if (blocks.length === 0) firstBlockLeads = byBlank && !headerSeen;
+      blocks.push(block);
+    }
     block = [];
   };
 
@@ -278,7 +320,7 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
       inSideboard = false;
       inAttractions = false;
       inMaybeboard = false;
-      endBlock();
+      endBlock(true);
       continue;
     }
     // A comment, unless it's a header written as one ("// Commander").
@@ -297,12 +339,14 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
       inAttractions = ATTRACTIONS_HEADER.test(header);
       inMaybeboard = MAYBEBOARD_HEADER.test(header);
       // A header starts a new block as surely as a blank line does.
-      endBlock();
+      endBlock(false);
+      headerSeen = true;
       continue;
     }
     if (inMaybeboard) continue;
-    const { rest, place } = splitCategories(match[2].trim());
+    const { rest: categorised, place } = splitCategories(match[2].trim());
     if (place === "none") continue;
+    const { rest, commander: marked } = splitMarkers(categorised);
     const { name: written, printing } = splitPrintingSuffix(rest);
     // A card printed under another name ("Princess Sarah") is read as the
     // card it is (Azusa, Lost but Seeking), here, so every lookup after this
@@ -325,10 +369,10 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
     if (!counts.has(name) && name !== written) writtenAs.set(name, written);
     counts.set(name, (counts.get(name) ?? 0) + Number(match[1]));
     if (printing !== undefined && !printings.has(name)) printings.set(name, printing);
-    if ((inCommanderSection || place === "commander") && !commanders.includes(name)) commanders.push(name);
+    if ((inCommanderSection || place === "commander" || marked) && !commanders.includes(name)) commanders.push(name);
     block.push({ name, count: Number(match[1]) });
   }
-  endBlock();
+  endBlock(false);
 
   // **Moxfield puts the commander at the end, not the beginning**: a lone card
   // after a blank line, with no header at all. Without this the commander is
@@ -339,12 +383,26 @@ export function parseDecklistText(text: string, registry?: CardRegistry): Parsed
   // It is an inference from structure rather than a label, so it is marked as
   // one: `formatCheck` drops it if the card turns out to be one it can see is
   // not a legal commander.
-  let commanderSource: "section" | "trailing" | null = commanders.length > 0 ? "section" : null;
+  let commanderSource: CommanderSource = commanders.length > 0 ? "section" : null;
+  const lone = (b: readonly { count: number }[]): boolean =>
+    b.length <= MAX_TRAILING_COMMANDERS && b.every((e) => e.count === 1);
   if (commanderSource === null && blocks.length > 1) {
     const last = blocks[blocks.length - 1];
-    if (last.length <= MAX_TRAILING_COMMANDERS && last.every((e) => e.count === 1)) {
+    if (lone(last)) {
       commanders.push(...last.map((e) => e.name));
       commanderSource = "trailing";
+    } else if (
+      firstBlockLeads &&
+      lone(blocks[0]) &&
+      registry !== undefined &&
+      blocks[0].some((e) => !registry.has(e.name) || canCommandAlone(registry.get(e.name)))
+    ) {
+      // The mirror: the commander alone at the top, a blank line, the 99. A
+      // card set apart at the top is weaker evidence than Moxfield's trailing
+      // line (a "1 Sol Ring" above the rest is a hand-typed list's habit too),
+      // so it's read only where the pool can say a card of it could lead.
+      commanders.push(...blocks[0].map((e) => e.name));
+      commanderSource = "leading";
     }
   }
 
@@ -950,7 +1008,7 @@ export function formatCheck(
    * the registry can see it is not a legal commander; a `"section"` one is
    * taken at face value, including when it isn't implemented, so the report can
    * say so rather than silently naming a different card. */
-  commanderSource: "section" | "trailing" | null = "section",
+  commanderSource: CommanderSource = "section",
 ): DeckFormatReport {
   const flat: string[] = [];
   for (const e of entries) {
@@ -966,7 +1024,8 @@ export function formatCheck(
     canCommand(n) ||
     (explicitCommanders.length === 2 && registry.has(n) && isBackground(registry.get(n)));
   const trusted = explicitCommanders.filter(
-    (claimed) => !(commanderSource === "trailing" && registry.has(claimed) && !inferable(claimed)),
+    (claimed) =>
+      !((commanderSource === "trailing" || commanderSource === "leading") && registry.has(claimed) && !inferable(claimed)),
   );
   // Two commanders (a Partner pair) when the list says so: a `Commander`
   // section is taken at face value, as for one, and the report says if the
@@ -1136,13 +1195,18 @@ const SORT_KEYS: readonly ((name: string) => string)[] = (() => {
   ];
 })();
 
-/** Whether `names` read as an alphabetical list, under any one of the ways
- * sites sort ({@link SORT_KEYS}). */
-function alphabetical(names: readonly string[]): boolean {
-  return SORT_KEYS.some((key) => {
+/** The way of sorting ({@link SORT_KEYS}) `names` follow best: the one with
+ * the fewest neighbours out of order (the first on a tie). A list grouped by
+ * card type is sorted within each group, so it has a best way too. */
+function sortKeyOf(names: readonly string[]): (name: string) => string {
+  let best = SORT_KEYS[0];
+  let fewest = Infinity;
+  for (const key of SORT_KEYS) {
     const keys = names.map(key);
-    return keys.every((k, i) => i === 0 || keys[i - 1] <= k);
-  });
+    const out = keys.filter((k, i) => i > 0 && keys[i - 1] > k).length;
+    if (out < fewest) [best, fewest] = [key, out];
+  }
+  return best;
 }
 
 /**
@@ -1214,16 +1278,25 @@ export function settleCommanders(
     const [a, b] = fitted;
     if (a.pairsWith[0] === b.name && b.pairsWith[0] === a.name) return { commanders: [a.name, b.name] };
   }
-  // The order: only the first card out of place in a list sorted by name —
-  // by the names it was read as, or by those its lines wrote (a site sorts a
-  // flavor name where it shows it: "Air Shoes" among the A's).
+  // The order: a flat list writes its commander first (EDHREC's, Archidekt's
+  // plain text, a list typed by hand), so a first line the colours allow is
+  // the commander — unless it sorts before the line after it, where it may be
+  // first only by its name (by the names it was read as, or by those its
+  // lines wrote: a site sorts a flavor name where it shows it, "Air Shoes"
+  // among the A's). Widened 2026-12-09 from "the only card out of place in a
+  // list otherwise sorted" (the user: obvious commanders were still asked
+  // about): a list grouped by card type, the commander on top, was asked.
   const first = fitted.find((c) => c.name === names[0]);
   const commanders = first === undefined ? null : withPartner(first);
   if (commanders !== null && names.length >= 4) {
-    // A pair at the top leaves the rest sorted from the third line on.
+    // A pair at the top is set against the third line.
     const from = commanders.length === 2 && commanders[1] === names[1] ? 2 : 1;
     const orders = written === undefined ? [names] : [names, written];
-    if (orders.some((order) => !alphabetical(order) && alphabetical(order.slice(from)))) return { commanders };
+    const inPlace = (order: readonly string[]): boolean => {
+      const key = sortKeyOf(order.slice(from));
+      return key(order[from - 1]) <= key(order[from]);
+    };
+    if (!orders.some(inPlace)) return { commanders };
   }
   // Fewer than two left and still no answer (one lead, several partners that
   // complete its colours): the question as it would have been asked.
