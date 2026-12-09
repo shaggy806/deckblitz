@@ -776,7 +776,7 @@ function crackbackByOpponent(
   });
   for (const [i, opponent] of opponents.entries()) {
     if (!(i > 0 && shared === 0 && killWeight === 0)) {
-      const through = damageThrough(attackersOf(opponent), blockers);
+      const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers));
       const weight =
         i === 0 ? 1 : killWeight > shared && isLethal(state, me, through, -killShot.margin) ? killWeight : shared;
       if (weight !== 0) {
@@ -845,6 +845,107 @@ export function noncombatReach(state: GameState, registry: CardRegistry, opponen
   return reach;
 }
 
+/** A definition's activated "deals N damage to / loses N life" abilities that
+ * can be pointed at a player and cost nothing but mana and a tap. Read once
+ * per definition. */
+interface ActivatedBurn {
+  readonly amount: number;
+  /** Mana value of the cost; 0 for none. */
+  readonly mana: number;
+  readonly tap: boolean;
+  /** "Target player who lost life this turn": only after damage got through. */
+  readonly afterLoss: boolean;
+}
+
+const burnByDefinition = new WeakMap<object, readonly ActivatedBurn[]>();
+const BURN_ABILITY_KEYS: ReadonlySet<string> = new Set(["cost", "targets", "effect", "resolve", "text"]);
+const PLAYER_TARGETS: ReadonlySet<string> = new Set(["any-target", "player", "opponent", "player-or-planeswalker"]);
+
+function burnOf(def: { readonly activated?: readonly unknown[] }): readonly ActivatedBurn[] {
+  const known = burnByDefinition.get(def);
+  if (known !== undefined) return known;
+  const found: ActivatedBurn[] = [];
+  for (const ability of def.activated ?? []) {
+    const a = ability as {
+      cost?: Record<string, unknown>;
+      targets?: readonly unknown[];
+      effect?: { kind?: string; amount?: unknown; target?: unknown; who?: unknown } | null;
+    };
+    const e = a.effect;
+    if (e === null || e === undefined || (e.kind !== "damage" && e.kind !== "lose-life")) continue;
+    if (typeof e.amount !== "number" || e.amount <= 0) continue;
+    // Any rider (a condition, sorcery timing, a loyalty cost) or cost beyond
+    // mana and a tap is left uncounted: a floor, as `noncombatReach` is.
+    if (Object.keys(a as object).some((key) => !BURN_ABILITY_KEYS.has(key))) continue;
+    const cost = a.cost ?? {};
+    if (Object.entries(cost).some(([key, value]) => key !== "mana" && key !== "tap" && value !== undefined && value !== false)) continue;
+    const mana = typeof cost.mana === "string" ? cost.mana : null;
+    if (mana !== null && mana.includes("X")) continue;
+    let afterLoss = false;
+    if (e.who !== "each-opponent") {
+      if (typeof e.target !== "number") continue;
+      const spec = a.targets?.[e.target] as string | { kind?: string; turnStat?: string } | undefined;
+      if (typeof spec === "string") {
+        if (!PLAYER_TARGETS.has(spec)) continue;
+      } else if (spec?.kind === "player-with-turn-stat" && spec.turnStat === "life-lost") afterLoss = true;
+      else continue;
+    }
+    found.push({ amount: e.amount, mana: mana === null ? 0 : manaValue(parseManaCost(mana)), tap: cost.tap === true, afterLoss });
+  }
+  burnByDefinition.set(def, found);
+  return found;
+}
+
+/**
+ * Damage and life loss `opponent`'s activated abilities can add to its swing
+ * at `me` on its next turn, as its battlefield shows it: each ability that
+ * can name a player for nothing but mana and a tap, the free ones once a
+ * permanent and the rest in order of what a mana buys, out of
+ * {@link manaToAttackWith} (a permanent uses one such ability; one with no
+ * tap in its cost, as often as the mana lasts). `landed` is whether the
+ * swing itself took life, which "target player who lost life this turn"
+ * waits on. A floor: the mana may go elsewhere, but a player a few
+ * activations from an elimination mostly makes them (a random-deck game,
+ * 2026-12-09: a seat at 20 sent its one blocker out against 17 power and a
+ * Rix Maadi Guildmage with seven lands, and lost 17 and then 3).
+ */
+export function activatedReach(state: GameState, registry: CardRegistry, opponent: PlayerId, landed: boolean): number {
+  const paid: { amount: number; mana: number; times: number }[] = [];
+  let reach = 0;
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== opponent) continue;
+    const name = rulesTextName(object);
+    if (!registry.has(name)) continue;
+    const burns = burnOf(registry.get(name)).filter((burn) => landed || !burn.afterLoss);
+    if (burns.length === 0 || hasLostAbilities(state, registry, object)) continue;
+    const count = object.stackCount ?? 1;
+    const free = burns.filter((burn) => burn.mana === 0 && burn.tap);
+    if (free.length > 0) {
+      reach += Math.max(...free.map((burn) => burn.amount)) * count;
+      continue;
+    }
+    const best = burns
+      .filter((burn) => burn.mana > 0)
+      .sort((x, y) => y.amount / y.mana - x.amount / x.mana)[0];
+    if (best !== undefined) paid.push({ amount: best.amount, mana: best.mana, times: best.tap ? count : Infinity });
+  }
+  if (paid.length === 0) return reach;
+  let mana = manaToAttackWith(state, registry, opponent);
+  for (const burn of paid.sort((x, y) => y.amount / y.mana - x.amount / x.mana)) {
+    const times = Math.min(burn.times, Math.floor(mana / burn.mana));
+    reach += times * burn.amount;
+    mana -= times * burn.mana;
+  }
+  return reach;
+}
+
+/** `through` with `opponent`'s {@link activatedReach} added to its damage. */
+function withActivatedReach(state: GameState, registry: CardRegistry, opponent: PlayerId, through: DamageThrough): DamageThrough {
+  const reach = activatedReach(state, registry, opponent, through.damage > 0);
+  return reach === 0 ? through : { ...through, damage: through.damage + reach };
+}
+
 /** What `opponent`'s swing alone gets through the blockers `me` has home:
  * the crackback's reading of one opponent, counted in full. */
 export function swingFrom(
@@ -855,7 +956,7 @@ export function swingFrom(
   lost?: ReadonlySet<ObjectId> | "all",
 ): DamageThrough {
   const { blockers, attackersOf } = swingBack(state, registry, me, lost);
-  return damageThrough(attackersOf(opponent), blockers);
+  return withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers));
 }
 
 /**
@@ -878,7 +979,7 @@ export function opponentsLethalAlone(
 ): PlayerId[] {
   const { blockers, attackersOf } = swingBack(state, registry, me, lost);
   return opponentsToAct(state, me).filter((opponent) =>
-    isLethal(state, me, damageThrough(attackersOf(opponent), blockers), margin),
+    isLethal(state, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers)), margin),
   );
 }
 

@@ -9259,7 +9259,6 @@ const SCENARIOS: readonly BotScenario[] = [
   {
     name: "keeps its only blocker home when Rix Maadi Guildmage's three activations finish what the swing back starts",
     rule: "A repeatable 'target player loses 1 life' ability, with the mana to use it, is damage the swing back brings on top of its attackers.",
-    kind: "training",
     run(weights, registry, makeBot) {
       // A random-deck hunt (2026-12-09, `random:9-12` seed 1, turn 35): Sauron's
       // seat at 20 life sent Fandaniel, its one creature, at a 38-life Kaervek
@@ -9268,7 +9267,7 @@ const SCENARIOS: readonly BotScenario[] = [
       // seven lands (and a Judith ping), and it was out. The crackback counts
       // attackers and a 2-life margin (`crackbackMargin`); the Guildmage's
       // reach is 3. With the blocker home the biggest attacker is blocked and
-      // it lives. Open: `docs/bot-misplays.md` 2026-12-09.
+      // it lives. Fixed: `activatedReach`.
       const game = table(registry, [A, B], A);
       game.state.players[A].life = 20;
       game.state.players[B].life = 38;

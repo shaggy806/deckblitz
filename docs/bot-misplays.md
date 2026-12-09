@@ -6,9 +6,9 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-09 — The only blocker sent out, and Rix Maadi Guildmage finishes the swing back
 
-Status: **open**. Found by a random-deck hunt (`bot:hunt`, pod `random:9,random:10,random:11,random:12`
+Status: **fixed** 2026-12-09 (`activatedReach`, `engine/src/bot/combat-math.ts`; the scenario is gated; not benched). Found by a random-deck hunt (`bot:hunt`, pod `random:9,random:10,random:11,random:12`
 seed 1, count budgets, turn 35; `bot:watch … --count --turns 35-37` reads it while the bots play
-that seed the same way). Training scenario "keeps its only blocker home when Rix Maadi Guildmage's
+that seed the same way). Scenario "keeps its only blocker home when Rix Maadi Guildmage's
 three activations finish what the swing back starts".
 
 - **Position:** Sauron's seat at 20 life with one creature, Fandaniel, Telophoroi Ascian (4/5,
@@ -26,9 +26,12 @@ three activations finish what the swing back starts".
   (`crackbackMargin`): 17 + 2 is under 20, so the attack read as safe. Damage and life loss from
   abilities the opponent can pay for on its own turn aren't counted: `pingsOf` reads only triggered
   "each opponent" pings.
-- **Likely fix:** in the crackback, add each opponent's activated "deals N damage / loses N life"
-  abilities that can reach a player, as many times as its lands pay for (once for a tap cost).
-  Not the margin: at 3 the scenario passes and two gated scenarios fail (381/383).
+- **Fix:** the crackback adds each opponent's activated "deals N damage / loses N life" abilities
+  that can name a player for nothing but mana and a tap: free ones once a permanent, the rest as
+  often as its lands pay for, "who lost life this turn" only when the swing gets through. Not the
+  margin: at 3 the scenario passed and two gated scenarios failed (381/383).
+- **Left out:** an ability with any other cost or rider (a sacrifice, a condition, sorcery timing,
+  X), and triggered pings on events an opponent can set off at will.
 
 ## 2026-12-09 — Kaheera recast for eleven mana into the Siege-Gang Commander that had just shot it
 
