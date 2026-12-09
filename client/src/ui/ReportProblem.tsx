@@ -25,7 +25,7 @@ export function ReportProblem({ about }: { readonly about: ReportAbout }) {
   if (state === 'sent') {
     return (
       <p className="report-problem-sent" role="status">
-        Thanks: your report was sent with this game, so it can be played again to find the problem.
+        Report sent. Thanks!
       </p>
     )
   }
@@ -47,13 +47,12 @@ export function ReportProblem({ about }: { readonly about: ReportAbout }) {
   return (
     <div className="report-problem">
       <label>
-        <span>What went wrong? A card, a rule, a bot&apos;s play, something on screen.</span>
+        <span>What went wrong?</span>
         <textarea
           rows={4}
           maxLength={REPORT_NOTE_MAX}
           value={note}
           autoFocus
-          placeholder="e.g. Swords to Plowshares exiled my creature but I gained no life."
           onChange={(e) => setNote(e.target.value)}
           onKeyDown={(e) => {
             // The menu closes on Escape; Ctrl/Cmd+Enter sends.
@@ -61,13 +60,9 @@ export function ReportProblem({ about }: { readonly about: ReportAbout }) {
           }}
         />
       </label>
-      <p className="report-problem-note">
-        This game&apos;s plays are sent with it. Nothing says who you are; add a way to reach you if you&apos;d like
-        an answer.
-      </p>
       {state === 'failed' ? (
         <p className="report-problem-failed" role="alert">
-          It didn&apos;t go through. Try again in a moment.
+          Couldn&apos;t send. Try again.
         </p>
       ) : null}
       <div className="report-problem-actions">

@@ -448,10 +448,6 @@
   resize: vertical;
   min-height: 5em;
 }
-.report-problem-note {
-  margin: 0;
-  color: var(--muted);
-}
 .report-problem-failed {
   margin: 0;
   color: var(--bad);

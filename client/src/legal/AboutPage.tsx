@@ -161,9 +161,7 @@ export function AboutPage() {
       <section>
         <h2>Feedback</h2>
         <p>
-          Something went wrong in a game? Open the game&apos;s <strong>Game</strong> menu and choose{' '}
-          <strong>Report a problem…</strong>: the game goes with your report, so it can be played again to find the
-          problem. For anything else, a card you&apos;d like to see or an idea, write to{' '}
+          Something went wrong in a game? Use <strong>Game › Report a problem…</strong>. For anything else, write to{' '}
           <a href={FEEDBACK_HREF}>{FEEDBACK_EMAIL}</a>.
         </p>
       </section>

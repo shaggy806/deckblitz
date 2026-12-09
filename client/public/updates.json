@@ -2,7 +2,7 @@
   {
     "date": "2026-12-09",
     "notes": [
-      "Something went wrong in a game? The Game menu has \"Report a problem…\": say what happened, and the game goes with your report so it can be played again to find the problem.",
+      "You can now report a problem from the Game menu.",
       "Pasted decklists find their commander more often: a list with the commander on its first line, a commander set apart at the top by a blank line, and TappedOut's and Deckstats' commander markers are all read without asking which card leads."
     ]
   },

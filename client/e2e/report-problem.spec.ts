@@ -32,5 +32,5 @@ test('a report names its game, keeps its draft while the menu is closed, and say
   const body = JSON.parse((await sent).postData() ?? '{}') as Record<string, unknown>
   expect(body).toMatchObject({ note: 'The bot attacked with a tapped creature.', roomId: 'TWOAA', gameNumber: 1 })
   expect(body.screen).toMatchObject({ touch: false })
-  await expect(page.getByRole('status')).toContainText('your report was sent')
+  await expect(page.getByRole('status')).toContainText('Report sent')
 })
