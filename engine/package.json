@@ -58,6 +58,7 @@
     "cards:sets": "node scripts/set-backlog.mjs",
     "decks:stand-ins": "node scripts/stand-ins.mjs",
     "decks:strong": "node scripts/gen-strong-decks.mjs",
+    "decks:random": "node scripts/themed-decks-cli.mjs",
     "prebuild": "node scripts/gen-cards.mjs",
     "build": "node scripts/dist-complete.mjs && tsc && node scripts/bundle-shards.mjs",
     "pretypecheck": "node scripts/gen-cards.mjs",

@@ -232,6 +232,12 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   `node scripts/gen-tooling-precons.mjs` rewrites the file as the pool grows), or a deck file ending `.json`
   (`{ name, cards, commanders }`, a seat's deck as a kept game's record holds it). `--count` plays count budgets (the game
   `bot:losses`, `bot:outs` and `bot:judge` play for that seed), and `--turns` prints those turns alone.
+- `decks:random [-- --seeds 1-12 | --show 7 [--commander Name] | --report | --check | --pods 3 | --write DIR] [--spice 0..1]` (2026-12-09):
+  random Commander decks with a plan (`scripts/themed-decks.mjs`): a random commander, the themes its text names, a real
+  deck's skeleton and cards that share the themes, from the whole pool. Every `--decks` tool seats one as **`random:7`**
+  (or `random:7:Lathril`), and `bot:decks --pool random` deals tables of them: for watching the bots on cards the kept
+  decks never show them (`bot:losses --decks "$(npm run -s decks:random -w engine -- --pods 6)" --budget live`).
+  `RANDOM_DECK_SPICE` (default 0.5; 0.3 is about a precon's card quality) moves a whole bench. Tool-only.
 - `bot:bench:last`: whether this engine code already has a bench figure on this machine, so a "before" needn't be
   played again (`data/bench-log.jsonl`, keyed by a hash of the non-card source; a plain `bot:bench` appends to it, and
   the file is committed with the work it measured).

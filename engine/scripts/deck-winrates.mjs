@@ -8,7 +8,7 @@
 //   npm run build -w engine
 //   node engine/scripts/deck-winrates.mjs --rounds 30 [--bot v2|v1] [--players 4]
 //     [--workers N] [--timeout SECONDS] [--out FILE]
-//     [--pool precon|upgraded|blitz|upgrades|strong|strong-only|tooling] [--with "Deck,Deck"] [--without "Deck,Deck"]
+//     [--pool precon|upgraded|blitz|upgrades|strong|strong-only|tooling|random] [--with "Deck,Deck"] [--without "Deck,Deck"]
 //
 // Tables: each round deals every deck once into tables of `players` (a seeded
 // shuffle, so `rounds` rounds give every deck about the same number of

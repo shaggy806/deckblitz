@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 import { STARTER_DECKS, STRONG_DECKS } from "../dist/index.js";
+import { randomDeckNamed } from "./themed-decks.mjs";
 
 /** `{ name, code, released, commanders, cards }` each: the 99 as printed. */
 export const TOOLING_PRECONS = JSON.parse(readFileSync(new URL("../data/tooling-precons.json", import.meta.url), "utf8"));
@@ -35,6 +36,10 @@ export function findDeck(name) {
     const deck = JSON.parse(readFileSync(resolve(name.trim()), "utf8"));
     return { name: deck.name ?? basename(name.trim(), ".json"), cards: deck.cards, commanders: deck.commanders ?? [] };
   }
+  // A random deck with a plan, by its seed (`themed-decks.mjs`): `random:7`,
+  // or `random:7:Lathril` under a named commander.
+  const random = randomDeckNamed(name);
+  if (random !== null) return random;
   const wanted = name.trim().toLowerCase();
   const deck =
     TOOL_DECKS.find((d) => d.name.toLowerCase() === wanted) ?? TOOL_DECKS.find((d) => d.name.toLowerCase().includes(wanted));

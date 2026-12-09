@@ -8,8 +8,10 @@
 // `--pool strong-only` the strong decks among themselves; or with `--pool
 // tooling` the tooling precons (`tool-decks.mjs`: the other Wizards precons
 // the pool plays as printed, kept from players), to see which of their cards
-// the bots leave uncast.
+// the bots leave uncast; or with `--pool random` random decks with a plan
+// (`themed-decks.mjs`).
 import { SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS, botPool } from "../dist/index.js";
+import { themedDecks } from "./themed-decks.mjs";
 import { TOOLING_PRECONS, findDeck } from "./tool-decks.mjs";
 
 const POOLS = {
@@ -27,6 +29,10 @@ const POOLS = {
   // a host deals "Strong" bots from.
   "strong-only": () => [...STRONG_DECKS],
   tooling: () => [...TOOLING_PRECONS],
+  // Random decks with a plan (`themed-decks.mjs`), seeds 1 on: 24 of them,
+  // or `RANDOM_DECKS=N`, from seed `RANDOM_DECKS_FROM`. Cards and boards the
+  // kept decks never show the bots.
+  random: () => themedDecks(Number(process.env.RANDOM_DECKS ?? 24), Number(process.env.RANDOM_DECKS_FROM ?? 1)),
 };
 
 // `--with "A,B"` (`DECK_POOL_WITH`): those decks too, matched as the deck
