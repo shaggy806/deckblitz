@@ -14,6 +14,10 @@ import { HostRole } from "./host.js";
 import { allocateRoomCode } from "./room-code.js";
 import type { RoomKind } from "./room-host.js";
 
+/** How long a waiting room nobody is connected to stays (`reapIdle`): long
+ * enough for its host to reload or share the code and come back. */
+export const ABANDONED_LOBBY_MS = 5 * 60 * 1000;
+
 /**
  * Fresh random text for a game's `idSalt` (the engine's `GameConfig`): what
  * its cards' object ids are drawn from, so that an id in a hand says nothing
@@ -290,13 +294,20 @@ export class RoomManager {
     return this.tutorials.get(roomId);
   }
 
-  /** Deletes rooms with no connected seats that have been idle past
+  /** Deletes rooms nobody is connected to that have been idle past
    * `maxIdleMs`, so an abandoned or never-joined room doesn't sit in memory
-   * for the life of the process. Returns how many were reaped. */
-  reapIdle(maxIdleMs: number): number {
+   * for the life of the process. A waiting room goes sooner, past
+   * `lobbyIdleMs`: admission weighs an empty lobby as a full table of bots
+   * (`admission.ts`'s `roomWeight`), so a few opened and left would refuse
+   * every create on the box until the long threshold (2026-12-08: six empty
+   * lobbies filled the live shard). A lobby's host who hasn't taken a seat
+   * still counts as someone there. Returns how many were reaped. */
+  reapIdle(maxIdleMs: number, lobbyIdleMs: number = Math.min(maxIdleMs, ABANDONED_LOBBY_MS)): number {
     let reaped = 0;
     for (const [id, room] of [...this.rooms]) {
-      if (room.connectedSeats().length === 0 && room.idleMs() > maxIdleMs) {
+      const lobby = room instanceof PendingRoom;
+      const nobody = room.connectedSeats().length === 0 && (!lobby || room.unseatedHost() === null);
+      if (nobody && room.idleMs() > (lobby ? lobbyIdleMs : maxIdleMs)) {
         this.remove(id);
         reaped += 1;
       }

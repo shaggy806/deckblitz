@@ -122,10 +122,12 @@ const buildSha = ((): string | null => {
 // public request arrive from 127.0.0.1. See `status-server.ts`.
 const statusPort = Number(process.env.STATUS_PORT ?? 4010);
 
-// A room with nobody connected goes once it's been idle this long, checked
-// this often — by the room service, which owns the rooms.
+// A room with nobody connected goes once it's been idle this long (a waiting
+// room after 5 minutes: `RoomManager.reapIdle`), checked this often — by the
+// room service, which owns the rooms. A minute, so an abandoned lobby frees
+// its share of the shard cap soon after its grace.
 const IDLE_ROOM_MS = 30 * 60 * 1000;
-const REAP_INTERVAL_MS = 15 * 60 * 1000;
+const REAP_INTERVAL_MS = 60 * 1000;
 
 // The caps on opening rooms (`admission.ts`), in both modes. Only a create
 // is ever refused. `--max-rooms-per-shard M` (or `MAX_ROOMS_PER_SHARD`):

@@ -397,7 +397,10 @@ down (cloudflared stopped, or the instance is).
   alerts) — set up outside the repo, at uptimerobot.com. It should point at
   `https://ws.deckblitz.net`.
 - **Idle-room reaping**: rooms with no connected seats are deleted after 30 minutes
-  (`IDLE_ROOM_MS` in `server/src/index.ts`), swept every 15 minutes — no manual cleanup needed.
+  (`IDLE_ROOM_MS` in `server/src/index.ts`), a waiting room nobody is in (an unseated host counts)
+  after 5 (`ABANDONED_LOBBY_MS` in `room-manager.ts`: an empty lobby weighs a full table against
+  `MAX_ROOMS_PER_SHARD`, and six left open refused every create on 2026-12-08), swept every
+  minute — no manual cleanup needed.
 - **Rate limiting**: per-IP (via Cloudflare's `CF-Connecting-IP` header, since the tunnel means
   the socket's own remote address is always local, not the real visitor), 40 messages per
   5-second window — see `server/src/transport.ts`.

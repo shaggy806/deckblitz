@@ -686,6 +686,9 @@ export class PendingRoom {
    * reconnect that finds it still open takes it straight back. */
   disconnect(connection: Connection): void {
     this.host.drop(connection);
+    // An abandoned lobby's grace (`RoomManager.reapIdle`) runs from the last
+    // person leaving, not from the last thing done here.
+    this.lastActivityAt = Date.now();
     const index = this.seats.findIndex((s) => s.connection === connection);
     if (index === -1) return;
     const seat = this.seats[index];

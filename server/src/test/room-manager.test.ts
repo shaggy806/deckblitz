@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RoomManager } from "../room-manager.js";
+import { ABANDONED_LOBBY_MS, RoomManager } from "../room-manager.js";
 import { ALICE } from "../decks.js";
 
 function config(seed = 1) {
@@ -127,6 +127,41 @@ describe("RoomManager", () => {
       // 1000ms since the claim, not 2000ms since creation.
       expect(manager.reapIdle(1_500)).toBe(0);
       expect(manager.get(room.id)).toBe(room);
+    });
+
+    // 2026-12-08: six lobbies opened and left filled the live shard's cap
+    // (each weighs a full table of bots), refusing every create for 30 min.
+    it("reaps an empty lobby after its short grace, long before the idle threshold", () => {
+      const manager = new RoomManager();
+      const room = manager.createPending(2, config());
+      vi.advanceTimersByTime(ABANDONED_LOBBY_MS - 1_000);
+      expect(manager.reapIdle(30 * 60_000)).toBe(0);
+
+      vi.advanceTimersByTime(2_000);
+      expect(manager.reapIdle(30 * 60_000)).toBe(1);
+      expect(manager.get(room.id)).toBeUndefined();
+    });
+
+    it("counts a lobby's grace from the last person leaving", () => {
+      const manager = new RoomManager();
+      const room = manager.createPending(2, config());
+      const connection = { send: () => {} };
+      room.claimSeat(ALICE, "alice-token", connection);
+      vi.advanceTimersByTime(ABANDONED_LOBBY_MS * 2);
+      room.disconnect(connection);
+      vi.advanceTimersByTime(1_000);
+
+      expect(manager.reapIdle(30 * 60_000)).toBe(0);
+    });
+
+    it("never reaps a lobby whose host is there without a seat", () => {
+      const manager = new RoomManager();
+      const room = manager.createPending(2, config(), "host-token");
+      room.bindHost({ send: () => {} }, "host-token");
+      vi.advanceTimersByTime(1_000_000);
+
+      expect(room.unseatedHost()).not.toBeNull();
+      expect(manager.reapIdle(500)).toBe(0);
     });
   });
 });
