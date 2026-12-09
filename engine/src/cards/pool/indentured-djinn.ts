@@ -31,9 +31,9 @@ export default defineCard({
           minModes: 1,
           maxModes: 1,
           modes: [
-            { text: "Draw three cards.", effect: { kind: "draw", amount: 3 } },
-            { text: "Draw two cards.", effect: { kind: "draw", amount: 2 } },
-            { text: "Draw one card.", effect: { kind: "draw", amount: 1 } },
+            { text: "Draw three cards.", effect: { kind: "draw", amount: 3, atRelease: true } },
+            { text: "Draw two cards.", effect: { kind: "draw", amount: 2, atRelease: true } },
+            { text: "Draw one card.", effect: { kind: "draw", amount: 1, atRelease: true } },
           ],
         },
       },

@@ -89,9 +89,12 @@ call, is larger than its worth today, or is reached by no pool card.
   static).
 - **"Each player may" acts on each answer before asking the next** (101.4, `each-player-may` in
   `effects.ts`). A find bound for a hand waits in its library until the last player searched
-  (2026-11-30). Left: `modal` effects (Indentured Djinn's "draw up to three") and `options`
-  payments (pay mana or life, `doing`): the mode or option would be recorded with each answer
-  and carried out at release. Medium.
+  (2026-11-30), and so do Indentured Djinn's and Shah of Naar Isle's "draw up to three"
+  (2026-12-09: each mode's draw is `atRelease`). Left: Truce and Temporary Truce, whose life
+  for each card not drawn reads `thisWay: "drawn"`, which a held draw hasn't happened for yet
+  (the gain would move to the release too), and `options` payments (pay mana or life, `doing`):
+  the option would be recorded with each answer and carried out at release. Both change only
+  the order of what's public anyway. Medium.
 - **An object's own "instead" against an exile replacement**: asked for a dying permanent and a
   resolving spell (2026-11-30). Not: a Blightsteel Colossus or Wheel of Sun and Moon card milled
   or discarded beside Rest in Peace (the "instead" applies unasked), and a spell countered by
