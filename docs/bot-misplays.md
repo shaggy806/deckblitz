@@ -6,9 +6,9 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-08 — Muldrotha never sacrificed Lord of Extinction to Jarad for a two-player kill
 
-Status: **open**. Kept game QYAYL-1 (all four seats bots), turn 28, Muldrotha's precombat main,
-build 72c7e666b. Training scenario "sacrifices Lord of Extinction to Jarad, Golgari Lich Lord to
-kill both opponents this turn".
+Status: **fixed** 2026-12-08 (see "Fix" below). Kept game QYAYL-1 (all four seats bots), turn 28,
+Muldrotha's precombat main, build 72c7e666b. Scenario "sacrifices Lord of Extinction to Jarad,
+Golgari Lich Lord to kill both opponents this turn", gated since the fix.
 
 **What happened:** Player 1 at 35 and Teferi at 34 (Xenagos out). Muldrotha had Jarad, a 29-power
 Lord of Extinction, about 19 attackers and plenty of mana. Jarad's {1}{B}{G} sacrificing the Lord
@@ -32,13 +32,13 @@ sacrifice a 1-power Stitcher's Supplier.
   blockers per opponent and twelve Bears bring back the live play: everything at one player, the
   Lord sacrificed after combat, the other opponent alive at 5.
 
-**Likely fix:** an attack plan in v1's `attackersFor` (which v2's playouts use) that, when no one
-player takes the whole swing, splits it to kill as many players as it can through their blockers
-(`wideLethal` over several players). With that, the sacrifice-first line shows two kills and
-outscores passing on its own. Risk: the split leaves less on each player, so if the blocks are
-misjudged it kills nobody where piling on would have killed one. Gate it on the existing attack
-scenarios and `bot:judge --kind attacks`. Checking the precombat sacrifice for a win that needs
-the split, without rebuilding the planner, would be a narrower fix.
+**Fix:** v1's `wideLethal` (in `attackersFor`, which v2's playouts attack with) now splits a
+swing when separate groups of attackers each kill a different player through their blockers:
+players lowest life first, each given the fewest attackers that kill them, smallest first. One
+kill still piles everything on. Its lethal check (`lethalCheck`) also counts a lifelink blocker's
+power as life to cover. The scenario needed that: with only the split, Baneslayer Angel blocking a
+Bear left bob alive at 5. Re-asked on the live turn-28 position, v2 now sacrifices the Lord
+first, and its playout ends with both opponents dead.
 
 ## 2026-12-08 — Tymna's "pay 1 life, draw 1" declined at 35 life with two cards in hand
 

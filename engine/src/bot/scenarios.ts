@@ -9259,7 +9259,6 @@ const SCENARIOS: readonly BotScenario[] = [
   {
     name: "sacrifices Lord of Extinction to Jarad, Golgari Lich Lord to kill both opponents this turn",
     rule: "Jarad's drain hits every opponent at once: a sacrifice that puts both in reach of the attack wins the game now, where swinging everything at one leaves the other alive.",
-    kind: "training",
     run(weights, registry, makeBot) {
       // Reported from a live game (2026-12-08, kept game QYAYL-1, turn 28,
       // the Muldrotha bot): Player 1 at 35 and Teferi at 34 (Xenagos out),
@@ -9269,27 +9268,30 @@ const SCENARIOS: readonly BotScenario[] = [
       // Player 1 (the Lord chumped), spent its mana on Phyrexian Reclamation,
       // and Teferi lived two more turns.
       // Why, re-asked on the game's build: the live answer was v1's (v2 out
-      // of time), and v2 itself also passes the Lord over. Its playouts
-      // attack with v1's `wideLethal`, which piles everything on one player,
+      // of time), and v2 itself also passed the Lord over. Its playouts
+      // attack with v1's `wideLethal`, which piled everything on one player,
       // so the sacrifice is scored as "the same kill, the other opponent at
       // 7, no Lord" — 306 against 335 for passing. Player 1's 28 life comes to
       // ~22 points (0.5 a point, 8 of `lifeDanger`); the Lord to ~50 of
       // Muldrotha's own (its 28 power counted as `power` and again as
       // `evasivePower`, toughness, a creature, mana value).
-      // Here: 29 lands in the graveyards make the Lord 29/29; twelve Bears
-      // and a 2/2 Jarad are 26 more, against three blockers each (the live
-      // board's). Everything at one player kills only that one, and the
-      // drain after it leaves the other above 0; the sacrifice first, then
-      // the attack split, kills both through any blocks. The bot attacks bob
-      // with everything and sacrifices the Lord after combat: carol at 5.
-      // With six Bears and no blockers it found the split; the blockers
-      // are what make the playouts pile on one player.
+      // Here: 29 lands in the graveyards make the Lord 29/29; sixteen Bears
+      // and a 2/2 Jarad are 34 more, against the live board's blockers
+      // (Ochre Jelly enters as a 0/0 and dies, so carol has two). Everything
+      // at one player kills only that one, and the drain after it leaves the
+      // other above 0; the sacrifice first, then the attack split, kills
+      // both through any blocks — with room for Baneslayer's lifelink, 5 more
+      // life for bob when it blocks a Bear. The bot attacked bob with
+      // everything and sacrificed the Lord after combat: carol at 5.
+      // Fixed 2026-12-08: `wideLethal` splits a swing that kills two players,
+      // and counts a lifelink blocker's gain; the playout of the sacrifice
+      // then ends with both dead (on the live board too).
       const game = table(registry, [A, B, C], A);
       lands(game, "Swamp", A, 2);
       lands(game, "Forest", A, 2);
       onBoard(game, "Jarad, Golgari Lich Lord", A);
       onBoard(game, "Lord of Extinction", A);
-      for (let i = 0; i < 12; i += 1) onBoard(game, "Grizzly Bears", A);
+      for (let i = 0; i < 16; i += 1) onBoard(game, "Grizzly Bears", A);
       // Their blockers on the live board.
       for (const name of ["Thunderclap Wyvern", "Baneslayer Angel", "Steel-Plume Marshal"]) onBoard(game, name, B);
       for (const name of ["Forgotten Ancient", "Kodama of the West Tree", "Ochre Jelly"]) onBoard(game, name, C);

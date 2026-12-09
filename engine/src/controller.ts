@@ -6881,7 +6881,8 @@ export class HeuristicBotController extends AutomaticController {
       .flatMap((attacker) => {
         const options = [...(legal.defendersFor[attacker] ?? [])].filter(reachable).sort(byValue);
         if (options.length === 0) return [];
-        if (lethal !== null && options.includes(lethal)) return [{ attacker, defender: lethal }];
+        const killing = lethal?.get(attacker);
+        if (killing !== undefined && options.includes(killing)) return [{ attacker, defender: killing }];
         // Prefer a defender who can't eat this creature for free. Sorting on
         // life alone sent a 2/2 commander headlong into an untapped 6/4 while
         // an opponent with an empty board sat next to it — reported from a
@@ -6896,48 +6897,98 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
-   * A player that attacking with everything able to reach them kills
-   * however they block, or `null`. Each untapped creature of theirs that
-   * can block takes one attacker — the biggest it could stop — and what's
-   * left must cover their life, or an unblockable commander's damage the 21
-   * they have left of it. Deliberately cautious: trample is ignored, and
-   * menace too unless they have fewer than two blockers (both only let more
-   * through), and a flyer counts as blockable if they have any creature with
-   * flying or reach. A token stack attacks token by token, each one blockable
-   * alone.
+   * The kills an attack can make however they block, as which player each
+   * attacker goes at, or `null` for none. One kill is everything able to
+   * reach the lowest-life player it kills, piled on. Two or more are a
+   * split: the players are taken lowest life first, each given the fewest
+   * attackers that kill them (the smallest first, so the big ones are left
+   * for the next), and a split is used only when it kills more than one.
+   * Piling on would have killed one where a split kills two: Muldrotha
+   * swung everything at one player while Jarad's drain had both in reach
+   * (kept game QYAYL-1 turn 28, 2026-12-08), and v2's playouts, which
+   * attack through this, never saw the second kill.
    */
   private wideLethal(
     state: GameState,
     legal: DeclareAttackersLegal,
     able: readonly ObjectId[],
-  ): PlayerId | null {
-    const players = legal.defenders.filter(
-      (d): d is PlayerId =>
-        state.players[d as PlayerId] !== undefined && !playerProtectedFrom(state, d as PlayerId, this.playerId),
-    );
-    for (const player of [...players].sort((a, b) => state.players[a].life - state.players[b].life)) {
-      const blockers = state.zones.shared.battlefield.filter((id) => {
-        const object = state.objects[id];
-        if (object === undefined || object.controller !== player || object.tapped) return false;
-        const it = computeCharacteristics(state, this.registry, id);
-        return it.types.includes("creature") && !it.restrictions.has("cant-block");
-      });
-      const blockerCount = blockers.reduce((n, id) => n + (state.objects[id].stackCount ?? 1), 0);
-      const skyBlockers = blockers.some((id) => {
-        const it = computeCharacteristics(state, this.registry, id);
-        return it.keywords.has("flying") || it.keywords.has("reach");
-      });
+  ): ReadonlyMap<ObjectId, PlayerId> | null {
+    const players = legal.defenders
+      .filter(
+        (d): d is PlayerId =>
+          state.players[d as PlayerId] !== undefined && !playerProtectedFrom(state, d as PlayerId, this.playerId),
+      )
+      .sort((a, b) => state.players[a].life - state.players[b].life);
+    const reaches = (attacker: ObjectId, player: PlayerId): boolean =>
+      (legal.defendersFor[attacker] ?? []).includes(player);
+    const kills = new Map(players.map((player) => [player, this.lethalCheck(state, player)] as const));
+    const piled = players.find((player) => kills.get(player)!(able.filter((a) => reaches(a, player))));
+    if (piled === undefined) return null;
+    const damage = new Map(able.map((a) => [a, assignedCombatDamage(state, this.registry, a)] as const));
+    const split = new Map<ObjectId, PlayerId>();
+    let pool = [...able].sort((a, b) => (damage.get(a) ?? 0) - (damage.get(b) ?? 0));
+    let killed = 0;
+    for (const player of players) {
+      const lethal = kills.get(player)!;
+      // Only worth building up where everything that reaches them would do.
+      if (!lethal(pool.filter((a) => reaches(a, player)))) continue;
+      const sent: ObjectId[] = [];
+      for (const attacker of pool) {
+        if (!reaches(attacker, player)) continue;
+        sent.push(attacker);
+        if (lethal(sent)) break;
+      }
+      killed += 1;
+      for (const attacker of sent) split.set(attacker, player);
+      pool = pool.filter((a) => !split.has(a));
+    }
+    if (killed > 1) return split;
+    return new Map(able.filter((a) => reaches(a, piled)).map((a) => [a, piled] as const));
+  }
+
+  /**
+   * Whether a set of attackers at `player` kills them however they block,
+   * as a check made once for `player`'s blockers. Each
+   * untapped creature of theirs that can block takes one attacker — the
+   * biggest it could stop — and what's left must cover their life, or an
+   * unblockable commander's damage the 21 they have left of it.
+   * Deliberately cautious: trample is ignored, and menace too unless they
+   * have fewer than two blockers (both only let more through), and a flyer
+   * counts as blockable if they have any creature with flying or reach. A
+   * token stack attacks token by token, each one blockable alone.
+   */
+  private lethalCheck(state: GameState, player: PlayerId): (attackers: readonly ObjectId[]) => boolean {
+    const blockers = state.zones.shared.battlefield.filter((id) => {
+      const object = state.objects[id];
+      if (object === undefined || object.controller !== player || object.tapped) return false;
+      const it = computeCharacteristics(state, this.registry, id);
+      return it.types.includes("creature") && !it.restrictions.has("cant-block");
+    });
+    const blockerCount = blockers.reduce((n, id) => n + (state.objects[id].stackCount ?? 1), 0);
+    const skyBlockers = blockers.some((id) => {
+      const it = computeCharacteristics(state, this.registry, id);
+      return it.keywords.has("flying") || it.keywords.has("reach");
+    });
+    // A blocker with lifelink gains its controller the damage it deals
+    // (rule 702.15b), and first strike gains it before the rest lands: the
+    // kill must cover that too. Baneslayer Angel blocking a Bear put a split
+    // attack 5 short (the Jarad scenario, 2026-12-08).
+    const lifelinked = blockers.reduce((sum, id) => {
+      const it = computeCharacteristics(state, this.registry, id);
+      return it.keywords.has("lifelink") ? sum + Math.max(0, it.power) * (state.objects[id].stackCount ?? 1) : sum;
+    }, 0);
+    const life = state.players[player].life + lifelinked;
+    // A commander nobody can block: its damage alone counts toward the 21
+    // (rule 903.10a), whatever the player's life.
+    const taken = state.players[player].commanderDamageTaken;
+    return (attackers) => {
       let unblockable = 0;
       // Each attacker's damage and how many tokens deal it: a stack is one
       // entry, not one a token (a Krenko stack ran to trillions — bot:lag
       // seed 2, strong decks, 2026-11-29 — and one number a token overflowed).
       const blockable: { readonly damage: number; readonly tokens: number }[] = [];
-      // A commander nobody can block: its damage alone counts toward the 21
-      // (rule 903.10a), whatever the player's life.
-      const taken = state.players[player].commanderDamageTaken;
       let commanderKill = false;
-      for (const attacker of able) {
-        if (!(legal.defendersFor[attacker] ?? []).includes(player)) continue;
+      for (const attacker of attackers) {
         const it = computeCharacteristics(state, this.registry, attacker);
         const damage = assignedCombatDamage(state, this.registry, attacker);
         // Menace past fewer than two blockers is unblocked (rule 702.111b).
@@ -6953,7 +7004,7 @@ export class HeuristicBotController extends AutomaticController {
         if (unblocked) unblockable += damage * tokens;
         else blockable.push({ damage, tokens });
       }
-      if (commanderKill) return player;
+      if (commanderKill) return true;
       // Each blocker stops the biggest hit left: what gets through is the
       // rest, the smallest ones.
       let through = blockable.reduce((sum, b) => sum + b.damage * b.tokens, unblockable);
@@ -6964,9 +7015,8 @@ export class HeuristicBotController extends AutomaticController {
         through -= b.damage * stopped;
         blocks -= stopped;
       }
-      if (through >= state.players[player].life && through > 0) return player;
-    }
-    return null;
+      return through >= life && through > 0;
+    };
   }
 
   /**

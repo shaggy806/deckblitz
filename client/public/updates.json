@@ -2,6 +2,7 @@
   {
     "date": "2026-12-08",
     "notes": [
+      "Bots split an attack between two players when that finishes both, and see that sacrificing a big creature to an ability like Jarad, Golgari Lich Lord's can set that up.",
       "Forgotten Ancient (and other cards that move or remove any number of counters) now asks how many with a number box instead of a popup holding a button for every count.",
       "A game you start from \"Create a game\" with only bots across the table no longer offers \"Blitz again\" when it ends.",
       "Games that were created and then left empty now close after 5 minutes instead of 30, so they no longer fill the server and block \"Create a game\".",
