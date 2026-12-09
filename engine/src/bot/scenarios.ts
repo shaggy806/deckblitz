@@ -9257,6 +9257,46 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "doesn't recast Kaheera for eleven mana into the Siege-Gang Commander that just shot it",
+    rule: "A commander that died last turn to an ability still untapped on the battlefield, with its cost paid, dies to it again: the mana goes on a creature it can't kill.",
+    kind: "training",
+    run(weights, registry, makeBot) {
+      // Found in a bot game on random decks (2026-12-09, `bot:hunt`'s first
+      // watched pod, live clock, turn 58; `docs/bot-misplays.md`). Wort's
+      // seat had Siege-Gang Commander ("{1}{R}, Sacrifice a Goblin: 2 damage
+      // to any target"), two more Goblins, nine untapped lands and Night of
+      // Souls' Betrayal, under which Kaheera is a 2/1. It shot Kaheera on
+      // turn 57; on 58 Kaheera's seat recast it for the fifth time ({1}{G/W}
+      // {G/W} and eight of tax, eleven of its twelve lands), it was shot
+      // again before combat, and Felidar Guardian (a 0/3 the ping doesn't
+      // kill) stayed in hand with Vastwood Animist.
+      //
+      // Every rollout of the cast ends with Kaheera still there (-37.1
+      // against -39.8 for the Guardian and -44.1 for passing): the seats in
+      // a rollout are v1, and v1 holding Siege-Gang never activates it at a
+      // creature that has just come down, where the v2 seat in the game does
+      // every time. So the search never sees the answer on the table.
+      const game = commanderTable(registry, "Kaheera, the Orphanguard", "Forest", 12, 4);
+      lands(game, "Mountain", B, 9);
+      onBoard(game, "Siege-Gang Commander", B);
+      onBoard(game, "Wort, Boggart Auntie", B);
+      onBoard(game, "Goblin Chariot", B);
+      onBoard(game, "Night of Souls' Betrayal", B);
+      onBoard(game, "Herd Heirloom", A);
+      game.debugSpawn("Vastwood Animist", A, "hand");
+      game.debugSpawn("Felidar Guardian", A, "hand");
+      onBoard(game, "Kogla and Yidaro", C);
+      onBoard(game, "Littjara Kinseekers", D);
+      game.state.players[A].life = 19;
+      game.state.players[B].life = 15;
+      game.state.players[C].life = 15;
+      game.state.players[D].life = 14;
+      const action = makeBot(A, registry, weights).act(viewOf(game, A));
+      const cast = castName(game, action);
+      return { passed: cast !== "Kaheera, the Orphanguard", detail: `chose ${cast ?? describeAction(action)}` };
+    },
+  },
+  {
     name: "sacrifices Lord of Extinction to Jarad, Golgari Lich Lord to kill both opponents this turn",
     rule: "Jarad's drain hits every opponent at once: a sacrifice that puts both in reach of the attack wins the game now, where swinging everything at one leaves the other alive.",
     run(weights, registry, makeBot) {

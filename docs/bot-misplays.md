@@ -4,6 +4,34 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-09 — Kaheera recast for eleven mana into the Siege-Gang Commander that had just shot it
+
+Status: **open**. Found by reading a bot game on random decks (`random:1-4` as they were dealt
+that day, live clock, turn 58; not a kept game, and the decks have since changed with the draw's
+weights, so the scenario is the record). Training scenario "doesn't recast Kaheera for eleven
+mana into the Siege-Gang Commander that just shot it".
+
+**What happened:** Wort's seat had Siege-Gang Commander ({1}{R}, sacrifice a Goblin: 2 damage to
+any target), two more Goblins, nine lands and Night of Souls' Betrayal, under which Kaheera, the
+Orphanguard is a 2/1. Kaheera died on turn 54 (Harvest Pyre), was recast, was shot by Siege-Gang
+on turn 57, was recast on turn 58 for eleven of its seat's twelve lands (its fifth cast) and shot
+again before combat. Felidar Guardian (a 0/3 there, which the ping doesn't kill) and Vastwood
+Animist stayed in hand, and the seat attacked with nothing.
+
+**Why** (the board rebuilt and the search traced): every rollout of the cast ends at the next
+untap with Kaheera still on the battlefield, -37.1 against -39.8 for Felidar Guardian and -44.1
+for passing. The other seats in a rollout are v1, and v1 holding Siege-Gang never activates it at
+a creature that has just come down (checked: a v1 Wort passes the whole turn), where the v2 seat
+in the real game shoots it every time. So the search never sees an answer that is face up on the
+table, and nothing remembers that the same ability killed the same card a turn ago.
+
+**Likely fix** (not built): either v1 uses a damage or destroy ability it controls on the best
+creature it kills, at least on the turn that creature is cast (so rollouts see it), or v2 prices
+a creature cast under an opponent's untapped, affordable removal ability that kills it as likely
+to die (the standing-answer reading `bot-effect-knowledge.md` has for counterspells, on the
+battlefield). The second is narrower. Related: BACKLOG "A commander is recast in preference to a
+castable five- to seven-drop".
+
 ## 2026-12-08 — Muldrotha never sacrificed Lord of Extinction to Jarad for a two-player kill
 
 Status: **fixed** 2026-12-08 (see "Fix" below). Kept game QYAYL-1 (all four seats bots), turn 28,
