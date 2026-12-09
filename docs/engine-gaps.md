@@ -113,10 +113,6 @@ call, is larger than its worth today, or is reached by no pool card.
   Amity) would count its delve or exile cost. Fix: a depth flag around cost payment in
   `castSpell` and `activateAbility`, `asCost` on the exile and leave events, this-way skipping
   them. No real card is shown wrong (a free cast can't delve).
-- **A face-down cast under a play permission** (702.37c): a face-down cast is `via:
-  "face-down"`, legal only from hand or the command zone, so it can't combine with a
-  permission's `via` (Vizier of the Menagerie and a morph on top). The cast action would carry
-  face-down beside the permission, with a client offer.
 - **Dinosaur Headdress chooses after it attaches, not as it does** (614.1e's timing; 611.3a).
   Every `asBecomesAttached` choice waits for `prepareForPriority`
   (`applyNextAsBecomesAttached`), after the attaching ability has resolved, so a trigger on the

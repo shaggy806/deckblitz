@@ -9557,6 +9557,8 @@ function Table({
               // `other-hand` is a permission's play from a hidden zone: another
               // player's hand (Sen Triplets) or the sideboard (The Holodeck).
               if (c?.via === 'other-hand') return openZoneOf?.zone === 'sideboard' ? 'Cast from sideboard' : 'Cast from their hand'
+              // A morph a permission lets be cast only face down here.
+              if (c?.via === 'face-down') return 'Cast face down'
               if (c?.via) return `Cast (${c.via})`
               if (landByCard.has(id)) return 'Play land'
               return 'Cast'

@@ -28,6 +28,12 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## Casting face down under a permission (2026-12-09)
+
+### Vizier of the Menagerie: cast the morph on top of your library face down
+- **Do:** Click the top card of your library (Exalted Angel) and cast it face down for {3} with the Plains.
+- **Expect:** The top card offers "face down, a 2/2" for {3} (its own {4}{W}{W} is more than you have). It enters as a face-down 2/2, and the log names no card.
+
 ## Moving counters by number (2026-12-08)
 
 ### Forgotten Ancient: how many counters to move is one number

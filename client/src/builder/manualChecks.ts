@@ -6574,6 +6574,12 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    'Vizier of the Menagerie: cast the morph on top of your library face down',
+    board({
+      you: { bf: ['Vizier of the Menagerie', 'Plains*3'], lib: ['Exalted Angel'] },
+    }),
+  ),
+  preset(
     'Fastbond: three lands in one turn, 1 damage for each after the first',
     board({
       you: { bf: ['Fastbond'], hand: ['Forest*3'] },

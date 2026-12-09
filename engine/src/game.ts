@@ -2824,7 +2824,9 @@ function cyclingAsksMore(cycling: CyclingAbility): boolean {
 
 /** Whether a cast names a permission (a `playOptions` question), so its
  * additional costs are the permission's. */
-function isPermissionCast(via: CastVia | undefined): via is "graveyard-permission" | "impulse" | "library-top" | "other-hand" {
+type PermissionVia = "graveyard-permission" | "impulse" | "library-top" | "other-hand";
+
+function isPermissionCast(via: CastVia | undefined): via is PermissionVia {
   return via === "graveyard-permission" || via === "impulse" || via === "library-top" || via === "other-hand";
 }
 
@@ -3960,7 +3962,10 @@ export class Game {
       case "cast-spell":
         // Under the permission it names, from anywhere but a graveyard
         // (`playGrantChoices`), for all that follows.
-        if (isPermissionCast(action.via) && this.playGrantToScope(action.card, action.graveyardGrant)) {
+        if (
+          this.permissionVia(action.via, action.card, action.player) !== undefined &&
+          this.playGrantToScope(action.card, action.graveyardGrant)
+        ) {
           this.withCastGrantScope(action.card, action.graveyardGrant, () => this.dispatchOne(action));
           break;
         }
@@ -4594,8 +4599,10 @@ export class Game {
         // graveyard's (what it costs, `namedGraveyardPermission`), or one
         // from anywhere else (`playGrantChoices`).
         if (
-          (action.via === "graveyard-permission" && this.castGrantScope?.card !== action.card) ||
-          (isPermissionCast(action.via) && this.playGrantToScope(action.card, action.graveyardGrant))
+          (this.permissionVia(action.via, action.card, action.player) === "graveyard-permission" &&
+            this.castGrantScope?.card !== action.card) ||
+          (this.permissionVia(action.via, action.card, action.player) !== undefined &&
+            this.playGrantToScope(action.card, action.graveyardGrant))
         ) {
           return this.withCastGrantScope(action.card, action.graveyardGrant, () => this.canDispatch(action));
         }
@@ -6913,7 +6920,8 @@ export class Game {
     }
     // "Using its mutate ability" (Brokkos — `PlayTerms.using`): under that
     // permission, only the casts that pay that keyword's cost.
-    const using = isPermissionCast(via) ? this.castOnlyUsing(player, card, via, face ?? 0, graveyardGrant) : undefined;
+    const underVia = this.permissionVia(via, card, player);
+    const using = underVia !== undefined ? this.castOnlyUsing(player, card, underVia, face ?? 0, graveyardGrant) : undefined;
     if (using !== undefined) {
       const kept = variants.filter((v) => v.overload && def.overload?.keyword === using);
       variants.length = 0;
@@ -7846,9 +7854,9 @@ export class Game {
           : {}),
         // A graveyard permission's "by exiling three other cards from your
         // graveyard" (Kotis, Sibsig Champion) is chosen the same way.
-        ...(isPermissionCast(via)
+        ...(underVia !== undefined
           ? (() => {
-              const permission = this.castPermission(player, card, face ?? 0, via, graveyardGrant);
+              const permission = this.castPermission(player, card, face ?? 0, underVia, graveyardGrant);
               const count = permission?.exileOthers;
               return count === undefined || permission === undefined
                 ? {}
@@ -18285,6 +18293,36 @@ export class Game {
     return morph === null ? null : morph.keyword === "disguise" ? "disguise" : "morph";
   }
 
+  /**
+   * The permission a cast of `card` by `player` is under: its own `via` when
+   * that names one, and for a face-down cast (morph, disguise: "any time you
+   * could cast that card", rule 702.37c) the one that reaches where the card
+   * is — the top of a library (Vizier of the Menagerie, Mystic Forge's
+   * ruling), exile, a graveyard, another player's hand. None from the
+   * caster's own hand or the command zone, where a card is cast anyway. A
+   * spell already on the stack is read where it was cast from (`castFrom`,
+   * set as it moves there), so its costs are paid under the same one.
+   */
+  private permissionVia(via: CastVia | undefined, card: ObjectId, player: PlayerId): PermissionVia | undefined {
+    if (isPermissionCast(via)) return via;
+    if (via !== "face-down") return undefined;
+    const object = this.state.objects[card];
+    switch (object?.zone === "stack" ? object.castFrom : object?.zone) {
+      case "library":
+        return "library-top";
+      case "exile":
+        return "impulse";
+      case "graveyard":
+        return "graveyard-permission";
+      case "hand":
+        return object.owner === player ? undefined : "other-hand";
+      case "outside":
+        return "other-hand";
+      default:
+        return undefined;
+    }
+  }
+
   /** Run `fn` with `cardId` turned face down as `kind` — the face-down spell
    * it would be cast as (708.4), so every check sees a 2/2 with no name,
    * text or mana cost — and turned back, unless it has moved meanwhile (cast
@@ -23884,8 +23922,9 @@ export class Game {
       const emerge = this.emergeOptionPicked(player, card, this.faceDef(card, face));
       return emerge === null ? undefined : Game.emergeFilter(emerge);
     }
-    if (!isPermissionCast(via)) return undefined;
-    const permission = this.castPermission(player, card, face, via, grant);
+    const underVia = this.permissionVia(via, card, player);
+    if (underVia === undefined) return undefined;
+    const permission = this.castPermission(player, card, face, underVia, grant);
     // Several ("sacrificing two creatures") are chosen as they're paid, not
     // named on the cast: `spellSacrificeParts`. So is one beside a sacrifice
     // the card names of its own (Fling under Maestros Ascendancy).
@@ -24334,6 +24373,8 @@ export class Game {
         return `${def.name} isn't a spell this lets ${player} cast`;
       }
     }
+    // The permission a cast is under — a face-down one's from where the card is.
+    const underVia = this.permissionVia(via, cardId, player);
     if (via === "retrace") {
       // Rule 702.81a — from the caster's graveyard, discarding a land card.
       if (!this.hasRetrace(cardId)) return `${def.name} does not have retrace`;
@@ -24545,7 +24586,7 @@ export class Game {
         return `${def.name} is not on an adventure in ${player}'s exile`;
       }
       if (face !== 0) return `an adventure card is cast as its creature half`;
-    } else if (via === "impulse") {
+    } else if (underVia === "impulse") {
       // "Impulse draw" — exiled face-up with permission to play it, for its
       // ordinary cost — or a `playFromExile` static's permission (Grolnok).
       if (!this.mayPlayFromExile(player, cardId, face)) {
@@ -24555,21 +24596,21 @@ export class Game {
       if (asType !== undefined && this.impulseGroupTypes(player, cardId, face)?.includes(asType) !== true) {
         return `${def.name} can't be cast as ${asType} from exile now`;
       }
-    } else if (via === "other-hand") {
+    } else if (underVia === "other-hand") {
       // Another player's hand (Sen Triplets), or outside the game (The
       // Holodeck): a permission names it.
       const zone = this.state.objects[cardId]?.zone;
       if ((zone !== "hand" && zone !== "outside") || this.playOptions(player, cardId, face).length === 0) {
         return `${player} may not cast ${def.name} from that hand`;
       }
-    } else if (via === "library-top") {
+    } else if (underVia === "library-top") {
       // The top card of the caster's library, under a `castFromLibraryTop`
       // static that takes the spell it would be — at the X announced
       // (601.3e; Glarb's ruling).
       if (this.libraryTopCastPermissions(player, cardId, face, Math.max(0, Math.floor(xValue))).length === 0) {
         return `${player} may not cast ${def.name} from the top of their library`;
       }
-    } else if (via === "graveyard-permission") {
+    } else if (underVia === "graveyard-permission") {
       // At the X announced (601.3e): Lurrus's "mana value 2 or less" reaches
       // an {X} spell only at an X that keeps it there (its ruling).
       const found = this.findGraveyardGrant(player, cardId, face, graveyardGrant, Math.max(0, Math.floor(xValue)));
@@ -24590,7 +24631,7 @@ export class Game {
       }
       // "Rather than paying its mana cost" is an alternative cost: no other
       // goes with it (rule 118.9a).
-      if (found.permission.byPaying !== undefined && (altCost || free)) {
+      if (found.permission.byPaying !== undefined && (altCost || free || via === "face-down")) {
         return `${def.name} is cast from the graveyard this way for its own alternative cost`;
       }
       // Rule 601.2h: the costs can be paid in full.
@@ -24723,7 +24764,7 @@ export class Game {
     // another hand is under (`playGrantChoices`).
     if (
       graveyardGrant !== undefined &&
-      !isPermissionCast(via) &&
+      underVia === undefined &&
       via !== "escape" &&
       via !== "flashback" &&
       via !== "harmonize" &&
@@ -24731,7 +24772,7 @@ export class Game {
     ) {
       return "a permission is named only by a permission, escape, flashback, harmonize or sneak cast";
     }
-    if (escapeExile !== undefined && via !== "escape" && via !== "graveyard-permission") {
+    if (escapeExile !== undefined && via !== "escape" && underVia !== "graveyard-permission") {
       return "only an escape cast, or a graveyard permission's, exiles cards from the graveyard to pay for it";
     }
     if (def.types.includes("land")) return "lands are played, not cast";
@@ -24769,7 +24810,7 @@ export class Game {
       ) &&
       // The same of a permission (Elsha of the Infinite's "from the top of
       // your library"): only a cast under that permission, paid its way.
-      !this.permissionGivesFlash(player, cardId, face ?? 0, via, free, altCost, Math.max(0, Math.floor(xValue)), graveyardGrant) &&
+      !this.permissionGivesFlash(player, cardId, face ?? 0, underVia, free, altCost, Math.max(0, Math.floor(xValue)), graveyardGrant) &&
       // "You may cast this spell as though it had flash. If you cast it any
       // time a sorcery couldn't have been cast, … sacrifices it" (Spider
       // Climb) — `flashSacrificeOwed` says which casts owe the sacrifice.
@@ -24925,8 +24966,8 @@ export class Game {
       }
     }
     if (overload && def.overload === null) return `${def.name} has no overload cost`;
-    if (isPermissionCast(via)) {
-      const using = this.castOnlyUsing(player, cardId, via, face, graveyardGrant);
+    if (underVia !== undefined) {
+      const using = this.castOnlyUsing(player, cardId, underVia, face, graveyardGrant);
       if (using !== undefined && (!overload || def.overload?.keyword !== using)) {
         return `${def.name} may be cast this way only using its ${using} ability`;
       }
@@ -24938,20 +24979,24 @@ export class Game {
     if (overloadEvidence !== undefined && !this.canCollectEvidence(player, overloadEvidence, { filter: {}, except: cardId })) {
       return `${player}'s graveyard can't collect evidence ${overloadEvidence} for ${def.name}`;
     }
-    const impulseFree = via === "impulse" || via === "library-top" ? this.playFreeMode(cardId, player, face) : null;
+    // A face-down cast's {3} is an alternative cost (702.37c), so a
+    // permission that allows only another — free (Narset), for life (Bolas's
+    // Citadel) — never lets a card be cast face down (rule 118.9a).
+    const impulseFree =
+      underVia === "impulse" || underVia === "library-top" ? this.playFreeMode(cardId, player, face) : null;
     if (impulseFree === "only" && !free) {
-      return `${def.name} may be cast from ${via === "library-top" ? "the top of the library" : "exile"} only without paying its mana cost`;
+      return `${def.name} may be cast from ${underVia === "library-top" ? "the top of the library" : "exile"} only without paying its mana cost`;
     }
-    if (via === "impulse" && !altCost && this.playLifeMode(player, cardId, face ?? 0) === "only") {
+    if (underVia === "impulse" && !altCost && this.playLifeMode(player, cardId, face ?? 0) === "only") {
       return `${def.name} may be cast from exile only by paying life equal to its mana value`;
     }
-    if (via === "impulse" && !altCost && this.playWaterbendMode(player, cardId, face ?? 0) === "only") {
+    if (underVia === "impulse" && !altCost && this.playWaterbendMode(player, cardId, face ?? 0) === "only") {
       return `${def.name} may be cast from exile only by waterbending its mana value`;
     }
-    if (via === "graveyard-permission" && !altCost && this.graveyardPaysLife(player, cardId, face ?? 0)) {
+    if (underVia === "graveyard-permission" && !altCost && this.graveyardPaysLife(player, cardId, face ?? 0)) {
       return `${def.name} may be cast from a graveyard this way only by paying life equal to its mana value`;
     }
-    if (via === "library-top" && !altCost && this.libraryTopPaysLifeOnly(player, cardId, face)) {
+    if (underVia === "library-top" && !altCost && this.libraryTopPaysLifeOnly(player, cardId, face)) {
       return `${def.name} may be cast from the top of the library only by paying life equal to its mana value`;
     }
     if (
@@ -25443,6 +25488,40 @@ export class Game {
     ) {
       return this.withCastGrantScope(card, opts.graveyardGrant, () => this.castSpellActions(player, card, cardName, def, opts));
     }
+    // Morph or disguise under a permission (rule 702.37c: "any time you
+    // could cast that card"): face down for {3} too, judged as the 2/2 it
+    // would be — a creature spell with no name, color or mana value, so a
+    // permission for creature spells takes it (Vizier of the Menagerie) and
+    // one for historic spells doesn't (Crystal Skull's ruling).
+    const downKind = isPermissionCast(opts.via) && (opts.face ?? 0) === 0 ? this.faceDownKindOf(card) : null;
+    if (downKind !== null) {
+      const downDef = this.registry.get(FACE_DOWN_CARDS[downKind]);
+      const down = this.withFaceDown(card, downKind, () =>
+        this.castSpellActionsOfFace(player, card, cardName, downDef, {
+          via: "face-down",
+          costString: "{3}",
+          ...(opts.graveyardGrant !== undefined ? { graveyardGrant: opts.graveyardGrant } : {}),
+        }),
+      );
+      return [...this.castSpellActionsUp(player, card, cardName, def, opts), ...down];
+    }
+    return this.castSpellActionsUp(player, card, cardName, def, opts);
+  }
+
+  /** {@link castSpellActions}' face-up offers: the face named, and a
+   * converted back face beside it. */
+  private castSpellActionsUp(
+    player: PlayerId,
+    card: ObjectId,
+    cardName: string,
+    def: CardDefinition,
+    opts: {
+      via?: CastVia;
+      face?: number;
+      costString: string | null;
+      graveyardGrant?: GraveyardGrant;
+    },
+  ): LegalAction[] {
     // More Than Meets the Eye (rule 702.162a) under a permission: the card
     // cast converted, its back face up, for that cost: one more offer
     // beside its front face's.
@@ -27144,9 +27223,12 @@ export class Game {
       }
       return;
     }
+    // The permission it's cast under — a face-down cast's from where the
+    // card is (rule 702.37c), read before it moves.
+    const underVia = this.permissionVia(via, cardId, player);
     // From a graveyard under a named permission: what the payment below may
     // spend reads it (`spendAsFor`).
-    if (via === "graveyard-permission" && this.castGrantScope?.card !== cardId) {
+    if (underVia === "graveyard-permission" && this.castGrantScope?.card !== cardId) {
       this.withCastGrantScope(cardId, graveyardGrant, () =>
         this.castSpell(player, cardId, targets, xValue, via, face, modes, kicked, sacrifice, overload, free,
           convoke, altCost, costOption, tap, graveyardGrant, escapeExile, prototype, evoke, division, delve),
@@ -27591,7 +27673,7 @@ export class Game {
       via === "retrace" ||
       via === "escape" ||
       via === "disturb" ||
-      via === "graveyard-permission" ||
+      underVia === "graveyard-permission" ||
       via === "mayhem" ||
       via === "aftermath" ||
       warpedFromGraveyard ||
@@ -27604,7 +27686,7 @@ export class Game {
     // while the grant lookup can still see it there.
     let graveyardPermission: PlayTerms | undefined;
     let graveyardUnder: PlayedUnder | undefined;
-    if (via === "graveyard-permission") {
+    if (underVia === "graveyard-permission") {
       const found = this.findGraveyardGrant(player, cardId, face, graveyardGrant, chosenX);
       if (found !== null) {
         this.spendGraveyardGrant(found, this.faceDef(cardId, face).types);
@@ -27617,7 +27699,7 @@ export class Game {
     // happens afterwards — read before the move, which ends it (rule 400.7).
     // Which is the one that lets it be cast this way and spends least.
     const underPermission =
-      via === "impulse" || via === "library-top" || via === "other-hand"
+      underVia === "impulse" || underVia === "library-top" || underVia === "other-hand"
         ? this.chosenPlayOption(
             player,
             cardId,
@@ -27628,8 +27710,8 @@ export class Game {
           )
         : undefined;
     if (underPermission !== undefined) this.spendPlay(underPermission, graveyardGrant?.asType, def.types);
-    const permissionTerms = via === "graveyard-permission" ? graveyardPermission : underPermission?.terms;
-    const playedUnder = via === "graveyard-permission" ? graveyardUnder : this.playedUnder(underPermission);
+    const permissionTerms = underVia === "graveyard-permission" ? graveyardPermission : underPermission?.terms;
+    const playedUnder = underVia === "graveyard-permission" ? graveyardUnder : this.playedUnder(underPermission);
     // Commit: move to the stack, pay, announce. The targets are recorded
     // once the costs are paid, below. A face-down spell goes there face down
     // (708.4): nobody else ever learns what was cast.
@@ -29243,8 +29325,9 @@ export class Game {
         parts.push({ filter: flashback.filter, count: flashback.count === "x" ? Math.max(0, Math.floor(x)) : flashback.count });
       }
     }
-    if (isPermissionCast(via)) {
-      const permission = this.castPermission(player, cardId, face, via, grant);
+    const underVia = this.permissionVia(via, cardId, player);
+    if (underVia !== undefined) {
+      const permission = this.castPermission(player, cardId, face, underVia, grant);
       const besideOwn = Game.namesOwnSacrifice(def);
       if (permission?.sacrifice !== undefined && (permission.sacrificeCount !== undefined || besideOwn)) {
         parts.push({
