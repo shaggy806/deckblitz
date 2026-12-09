@@ -2,6 +2,7 @@
   {
     "date": "2026-12-08",
     "notes": [
+      "A game you start from \"Create a game\" with only bots across the table no longer offers \"Blitz again\" when it ends.",
       "Games that were created and then left empty now close after 5 minutes instead of 30, so they no longer fill the server and block \"Create a game\".",
       "Bots block a lethal attacker with an indestructible creature instead of chump blocking, and no longer gang-block a trampler in a way that lets the damage through.",
       "Bots keep the card that answers the threat about to kill them when they discard, and hold Flurry of Wings until something is attacking.",

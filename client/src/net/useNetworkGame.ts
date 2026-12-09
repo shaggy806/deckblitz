@@ -608,6 +608,9 @@ export function useNetworkGame(): NetworkGame {
     bots: readonly WireDeck[]
     sent: boolean
     seatIndex?: number
+    /** A lobby's game moved here (`startGameNow`), not a blitz: its room
+     * is no blitz room, so it offers no "Blitz again". */
+    fromLobby?: true
     /** A lobby's game moved here: your name and the bots', kept. */
     name?: string | null
     botNames?: readonly (string | null)[]
@@ -894,7 +897,9 @@ export function useNetworkGame(): NetworkGame {
             // the server's.
             if (pendingBlitzRef.current === null && pendingTutorialRef.current === null) newRoomRef.current = message.roomId
           }
-          if (pendingBlitzRef.current !== null) setBlitzRoomId(message.roomId)
+          // A lobby's game moved into this tab takes the blitz's way in but
+          // is no blitz (a bug report, 2026-12-08: it offered "Blitz again").
+          if (pendingBlitzRef.current !== null && pendingBlitzRef.current.fromLobby !== true) setBlitzRoomId(message.roomId)
           if (pendingTutorialRef.current !== null) pendingTutorialRef.current.seat = message.seat ?? null
           roomIdRef.current = message.roomId
           setRoomId(message.roomId)
@@ -1683,6 +1688,7 @@ export function useNetworkGame(): NetworkGame {
       deck: plan.deck,
       bots: plan.bots,
       sent: false,
+      fromLobby: true,
       seatIndex: plan.seatIndex,
       settings: plan.settings,
       botSpeed: plan.botSpeed,

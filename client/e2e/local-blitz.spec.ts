@@ -232,6 +232,18 @@ test('a lobby game with only bots across the table moves into the page as it sta
   expect(typesOf(sent)).toContain('leave-room')
   expect(typesOf(sent)).not.toContain('start-game')
   expect(sent.some((s) => s.includes(roomId!))).toBe(false)
+
+  // It's no blitz, so its end screen offers a plain Rematch and no "Blitz
+  // again" (a bug report, 2026-12-08).
+  await expect(page.getByText('Keep your opening hand?')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  await page.getByRole('button', { name: 'Game', exact: true }).click()
+  await page.getByRole('button', { name: 'Concede…' }).click({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Concede', exact: true }).click()
+  const result = page.getByRole('dialog', { name: 'Game over' })
+  await expect(result).toBeVisible({ timeout: 30_000 })
+  await expect(result.getByRole('button', { name: 'Rematch', exact: true })).toBeVisible()
+  await expect(result.getByRole('button', { name: /Blitz again/ })).toHaveCount(0)
 })
 
 test('local mode stays on for the tab, and ?local=0 turns it off', async ({ page }) => {
