@@ -4,6 +4,32 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-09 — The only blocker sent out, and Rix Maadi Guildmage finishes the swing back
+
+Status: **open**. Found by a random-deck hunt (`bot:hunt`, pod `random:9,random:10,random:11,random:12`
+seed 1, count budgets, turn 35; `bot:watch … --count --turns 35-37` reads it while the bots play
+that seed the same way). Training scenario "keeps its only blocker home when Rix Maadi Guildmage's
+three activations finish what the swing back starts".
+
+- **Position:** Sauron's seat at 20 life with one creature, Fandaniel, Telophoroi Ascian (4/5,
+  indestructible that turn from Endurance Bobblehead). Kaervek's seat at 38 life: Rix Maadi
+  Guildmage ({B}{R}: target player who lost life this turn loses 1 life), Judith, the Scourge Diva
+  and four more creatures, 17 power in all, tapped from their own attack, and six lands with a
+  seventh to come.
+- **Chose:** attacked Kaervek's seat with Fandaniel for 5.
+- **Then:** on Kaervek's turn, a Judith ping (Anowon's sacrifice), the Guildmage three times, and
+  17 through an empty board: out from 20.
+- **Right:** keep Fandaniel home. It blocks the largest attacker and the seat lives; 5 damage to a
+  player at 38 buys nothing.
+- **Why:** the attack's crackback check (`crackback`, `engine/src/bot/combat-math.ts`) adds up
+  attackers against the blockers left home and a flat 2 life for what it can't see
+  (`crackbackMargin`): 17 + 2 is under 20, so the attack read as safe. Damage and life loss from
+  abilities the opponent can pay for on its own turn aren't counted: `pingsOf` reads only triggered
+  "each opponent" pings.
+- **Likely fix:** in the crackback, add each opponent's activated "deals N damage / loses N life"
+  abilities that can reach a player, as many times as its lands pay for (once for a tap cost).
+  Not the margin: at 3 the scenario passes and two gated scenarios fail (381/383).
+
 ## 2026-12-09 — Kaheera recast for eleven mana into the Siege-Gang Commander that had just shot it
 
 Status: **half fixed** 2026-12-09 (see "Fix" below): the search now sees the shot, and still

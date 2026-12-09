@@ -9257,6 +9257,32 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "keeps its only blocker home when Rix Maadi Guildmage's three activations finish what the swing back starts",
+    rule: "A repeatable 'target player loses 1 life' ability, with the mana to use it, is damage the swing back brings on top of its attackers.",
+    kind: "training",
+    run(weights, registry, makeBot) {
+      // A random-deck hunt (2026-12-09, `random:9-12` seed 1, turn 35): Sauron's
+      // seat at 20 life sent Fandaniel, its one creature, at a 38-life Kaervek
+      // seat whose six creatures (17 power) had attacked and stood tapped. On
+      // the way back: 17 through, then Rix Maadi Guildmage three times off
+      // seven lands (and a Judith ping), and it was out. The crackback counts
+      // attackers and a 2-life margin (`crackbackMargin`); the Guildmage's
+      // reach is 3. With the blocker home the biggest attacker is blocked and
+      // it lives. Open: `docs/bot-misplays.md` 2026-12-09.
+      const game = table(registry, [A, B], A);
+      game.state.players[A].life = 20;
+      game.state.players[B].life = 38;
+      const mastodon = onBoard(game, "Siege Mastodon", A);
+      onBoard(game, "Rix Maadi Guildmage", B, true);
+      for (let i = 0; i < 5; i += 1) onBoard(game, "Hill Giant", B, true);
+      lands(game, "Swamp", B, 4);
+      lands(game, "Mountain", B, 3);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const attacked = taken.some((a) => a.type === "declare-attackers" && a.attackers.some((x) => x.attacker === mastodon));
+      return { passed: !attacked, detail: attacked ? "sent Siege Mastodon" : "kept Siege Mastodon home" };
+    },
+  },
+  {
     name: "doesn't recast Kaheera for eleven mana into the Siege-Gang Commander that just shot it",
     rule: "A commander that died last turn to an ability still untapped on the battlefield, with its cost paid, dies to it again: the mana goes on a creature it can't kill.",
     kind: "training",
