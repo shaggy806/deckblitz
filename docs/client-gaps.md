@@ -127,6 +127,14 @@ title; when one lands, delete it here and move its `BACKLOG.md` line to `COMPLET
   screen, and capping the tray to stay on it overlapped an 11-card hand's cards so their centres were covered
   (`exile-from-library.spec.ts` failed). So the narrowing costs card readability on short screens; the other
   option (the bar above the raised fan, or the tray not dropping while the pointer is on the bar) is untried.
+  **Re-measured 2026-12-09** (FOURP's 8 cards, the tray raised by the pointer): the raised fan's
+  bottom edge sits at or just above the bar's top at 1280x720, 1366x768, 1440x900, 1536x864,
+  1600x900 and 1920x1080, so no raised card is under it and the drop is gone. What's left is the
+  lowered peek: at 1366x768 the bar (x 992-1348, y 723-753) covers the 7th and 8th cards' peek
+  (y 726-768), and the hover band under it is reachable only below the bar. The fixes left each
+  cost something: lifting the bar above the peek (about 60px at 1366x768) moves it, and the
+  decision banner that shares its corner, over the bottom-right seat's rail in a 4-player
+  layout; drawing the peek over the bar hides Pass's lower half until the pointer moves.
 - **Quality-of-life room options (house rules).** Options the room creator can turn on before a
   game that are technically against the rules but make play smoother. The user's example: mana
   that, when tapped, doesn't have its colour decided until it's spent on a specific coloured
