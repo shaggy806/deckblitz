@@ -238,6 +238,10 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   (or `random:7:Lathril`), and `bot:decks --pool random` deals tables of them: for watching the bots on cards the kept
   decks never show them (`bot:losses --decks "$(npm run -s decks:random -w engine -- --pods 6)" --budget live`).
   `RANDOM_DECK_SPICE` (default 0.5; 0.3 is about a precon's card quality) moves a whole bench. Tool-only.
+- `bot:hunt [-- --minutes 30] [--findings 1] [--from N] [--budget live]` (2026-12-09; the `random-hunt` skill): pod after pod of
+  four fresh random decks, each through three screens on count budgets (a seat sitting on castable cards or its commander,
+  `bot:losses`, `bot:flags`; a throw or a hang), until one flags something or the time is up. Findings, each with the
+  `bot:watch` line for its turns, go to `.scratch/random-hunt/<run>/findings.md`; the next hunt carries on from its seed.
 - `bot:bench:last`: whether this engine code already has a bench figure on this machine, so a "before" needn't be
   played again (`data/bench-log.jsonl`, keyed by a hash of the non-card source; a plain `bot:bench` appends to it, and
   the file is committed with the work it measured).
