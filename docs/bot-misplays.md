@@ -6,7 +6,8 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-09 — Kaheera recast for eleven mana into the Siege-Gang Commander that had just shot it
 
-Status: **open**. Found by reading a bot game on random decks (`random:1-4` as they were dealt
+Status: **half fixed** 2026-12-09 (see "Fix" below): the search now sees the shot, and still
+recasts by a point of evaluation. Found by reading a bot game on random decks (`random:1-4` as they were dealt
 that day, live clock, turn 58; not a kept game, and the decks have since changed with the draw's
 weights, so the scenario is the record). Training scenario "doesn't recast Kaheera for eleven
 mana into the Siege-Gang Commander that just shot it".
@@ -25,12 +26,22 @@ a creature that has just come down (checked: a v1 Wort passes the whole turn), w
 in the real game shoots it every time. So the search never sees an answer that is face up on the
 table, and nothing remembers that the same ability killed the same card a turn ago.
 
-**Likely fix** (not built): either v1 uses a damage or destroy ability it controls on the best
-creature it kills, at least on the turn that creature is cast (so rollouts see it), or v2 prices
-a creature cast under an opponent's untapped, affordable removal ability that kills it as likely
-to die (the standing-answer reading `bot-effect-knowledge.md` has for counterspells, on the
-battlefield). The second is narrower. Related: BACKLOG "A commander is recast in preference to a
-castable five- to seven-drop".
+**Fix** (2026-12-09, both halves; `engine/src/test/bot-standing-kill.test.ts`):
+- v1 counts a kill: `activationWorth` adds a card (half for a token) when an ability's damage,
+  aimed at an opponent's permanent, kills it. `effect-worth.ts` reads no targeted effect, so this
+  was 0 and a sacrifice in the cost (-2) meant the ability was never used.
+- A rollout's stand-ins use a standing kill: `CombatRolloutController` passed every priority
+  window, so the "v1 never activates it" above was only half the reason. It now uses a
+  one-target damage ability it controls on a creature the active player put down this turn, where
+  the damage kills it and v1's arithmetic says yes (`standingKill` in `controller.ts`). A board
+  with no such ability pays one scan of it.
+
+**What's left:** with the shot in the rollout the recast scores -38.8, down from -37.1, and
+Felidar Guardian -39.8, so it is still cast. The exchange isn't one-sided on the evaluation's
+terms: the shot costs Wort's seat a Goblin and {1}{R} (in the game it ended up sacrificing
+Siege-Gang Commander itself), eleven mana is worth nothing once the turn ends, and a fifth cast's
+tax is half a point. `commanderTax` at 2 a cast (from 0.5) turns it down with the gate still at
+383/383; that is a shared weight and wants a bench (`ab-bench`) before it moves.
 
 ## 2026-12-08 — Muldrotha never sacrificed Lord of Extinction to Jarad for a two-player kill
 

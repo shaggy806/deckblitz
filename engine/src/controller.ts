@@ -2382,6 +2382,25 @@ type DeclareBlockersLegal = Extract<LegalAction, { kind: "declare-blockers" }>;
  * never passes priority hangs the game it's in. */
 const MAX_ACTIVATIONS_PER_TURN = 4;
 
+const damageAbilityMemo = new Map<string, boolean>();
+
+/** Whether the card named `name` has an activated ability that deals damage
+ * to a target (`standingKill`'s cheap first question, kept per name). */
+function hasDamageAbility(registry: CardRegistry, name: string): boolean {
+  let found = damageAbilityMemo.get(name);
+  if (found === undefined) {
+    found =
+      registry.has(name) &&
+      (registry.get(name).activated ?? []).some((a) => JSON.stringify(a.effect ?? null).includes('"kind":"damage"'));
+    damageAbilityMemo.set(name, found);
+  }
+  return found;
+}
+
+/** What an activated ability's damage is worth when it kills an opponent's
+ * permanent (`activationWorth`): a card, on `effect-worth.ts`'s scale. */
+const KILL_WORTH = 2;
+
 /** How far above its host a creature must rank (`targetValue`) before v1
  * moves equipment onto it: about a 2/2's worth, so near-equals never trade
  * it back and forth (`isPointlessReattach`). */
@@ -3870,6 +3889,69 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
+   * An answer standing on the table, used: an activated ability of ours whose
+   * damage kills a creature the active player has put down this turn, or
+   * `null`. For a rollout's stand-in (`CombatRolloutController`), which
+   * otherwise passes every priority window: with every other seat silent, a
+   * creature cast under an untapped Siege-Gang Commander ("{1}{R}, Sacrifice
+   * a Goblin: 2 damage to any target") lived through every rollout, and v2
+   * recast a 2/1 commander into it for eleven mana, turn after turn, to be
+   * shot each time by the seat that really held it (a random-deck game,
+   * 2026-12-09, `docs/bot-misplays.md`).
+   *
+   * Narrow on purpose. Only with the stack empty on another player's turn,
+   * only an ability with one target and a damage we can read
+   * (`offerDamage`), only at a creature that came under the active player's
+   * control this turn (`summoningSick`), and only where `activationWorth`'s
+   * arithmetic says yes (a sacrificed Goblin for a creature, not for a
+   * token). The board, the mana and the ability's text are all face up, so a
+   * seat's search may count on it. What an opponent's hand would answer with
+   * stays unread, and so does an ability that would be used on its
+   * controller's own turn. `legalActions` is asked only once a permanent of
+   * ours has such an ability, so a board without one pays a scan of it.
+   */
+  protected standingKill(view: ControllerView): Action | null {
+    const state = view.state;
+    const me = this.playerId;
+    const active = activePlayerOf(state);
+    if (active === me || state.zones.shared.stack.length > 0) return null;
+    const battlefield = state.zones.shared.battlefield;
+    const fresh = new Set<ObjectId>();
+    let armed = false;
+    for (const id of battlefield) {
+      const object = state.objects[id];
+      if (object === undefined) continue;
+      if (object.controller === active && object.summoningSick) fresh.add(id);
+      else if (object.controller === me && !armed) armed = hasDamageAbility(this.registry, rulesTextName(object));
+    }
+    if (!armed || fresh.size === 0) return null;
+    let best: { readonly offer: ActivateAbilityLegal; readonly target: TargetRef; readonly value: number } | null = null;
+    for (const offer of view.legalActions()) {
+      if (offer.kind !== "activate-ability" || offer.manaAbility === true || offer.targetOptions.length !== 1) continue;
+      if (offer.xCost !== undefined || offer.modes !== undefined) continue;
+      const damage = offerDamage(this.registry, offer)[0];
+      const polarity = offerPolarities(this.registry, offer, polarityBias(state, me))?.[0];
+      if (damage === undefined || polarity !== "harm") continue;
+      if ((this.activations.get(`${offer.source}:${offer.abilityIndex}`) ?? 0) >= MAX_ACTIVATIONS_PER_TURN) continue;
+      for (const ref of offer.targetOptions[0]) {
+        if (ref.kind !== "object" || !fresh.has(ref.object)) continue;
+        const object = state.objects[ref.object];
+        if (object === undefined || !damageLands(state, this.registry, ref, damage)) continue;
+        if (!computeCharacteristics(state, this.registry, ref.object).types.includes("creature")) continue;
+        const worth = (object.isToken ? KILL_WORTH / 2 : KILL_WORTH) - (offer.sacrifice !== undefined ? 2 : 0);
+        if (worth < 0) continue;
+        const value = targetValue(state, this.registry, ref);
+        if (best === null || value > best.value) best = { offer, target: ref, value };
+      }
+    }
+    if (best === null) return null;
+    const action = this.toActivateAbility(state, best.offer);
+    if (action.type !== "activate-ability") return null;
+    this.noteActivation(state.turn.number, best.offer.source, best.offer.abilityIndex);
+    return { ...action, targets: [best.target] };
+  }
+
+  /**
    * What a sacrifice *cost* is paid with: the cheapest of `choices`
    * (`cheapestPermanents`) that isn't what the sacrifice is for — the
    * ability's own `source`, or a permanent that watches things die, be
@@ -4671,15 +4753,11 @@ export class HeuristicBotController extends AutomaticController {
     // A granted ability sits past the printed ones; the text says which (an
     // offer's text may carry an "(X=n)" after it).
     if (ability === undefined || !legal.text.startsWith(ability.text)) return 0;
+    const polarities = offerPolarities(this.registry, legal, polarityBias(state, this.playerId));
+    const damages = offerDamage(this.registry, legal);
     const targets = withMustTarget(
       legal,
-      this.aimedTargets(
-        state,
-        legal.targetOptions,
-        legal.targetSpecs,
-        offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
-        offerDamage(this.registry, legal),
-      ),
+      this.aimedTargets(state, legal.targetOptions, legal.targetSpecs, polarities, damages),
       legal.targetOptions,
       legal.targetSpecs,
       stateTargetFacts(state, this.registry),
@@ -4691,6 +4769,24 @@ export class HeuristicBotController extends AutomaticController {
       targets: targets.map((t) => t ?? undefined),
       source: legal.source,
     });
+    // Damage aimed at an opponent's permanent that kills it takes a card
+    // from them (a token, half of one). `effectWorth` reads no targeted
+    // effect, so this was 0, and with a sacrifice in the cost the ability
+    // was never used: Siege-Gang Commander's "{1}{R}, Sacrifice a Goblin: 2
+    // damage to any target" sat beside a 2/1 commander through every
+    // rollout, so v2 recast that commander into it for eleven mana, to be
+    // shot by the v2 seat that really held it (a random-deck game,
+    // 2026-12-09, `docs/bot-misplays.md`). A Goblin for a token still isn't
+    // worth it; one for a creature is.
+    if (polarities !== null && legal.targetOptions.length === targets.length) {
+      targets.forEach((ref, i) => {
+        const damage = damages[i];
+        if (ref === null || ref === undefined || ref.kind !== "object" || damage === undefined || polarities[i] !== "harm") return;
+        const object = state.objects[ref.object];
+        if (object === undefined || object.zone !== "battlefield" || sideOf(state, ref, this.playerId) !== "opponent") return;
+        if (damageLands(state, this.registry, ref, damage)) worth += object.isToken === true ? KILL_WORTH / 2 : KILL_WORTH;
+      });
+    }
     if (legal.sacrifice !== undefined) worth -= 2;
     if (ability.cost.payLife !== undefined) {
       const life = abilityLifeCost(state, this.playerId, ability.cost, undefined, legal.source);

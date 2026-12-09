@@ -9271,11 +9271,16 @@ const SCENARIOS: readonly BotScenario[] = [
       // again before combat, and Felidar Guardian (a 0/3 the ping doesn't
       // kill) stayed in hand with Vastwood Animist.
       //
-      // Every rollout of the cast ends with Kaheera still there (-37.1
-      // against -39.8 for the Guardian and -44.1 for passing): the seats in
-      // a rollout are v1, and v1 holding Siege-Gang never activates it at a
-      // creature that has just come down, where the v2 seat in the game does
-      // every time. So the search never sees the answer on the table.
+      // As found, every rollout of the cast ended with Kaheera still there
+      // (-37.1 against -39.8 for the Guardian and -44.1 for passing): a
+      // rollout's other seats passed every priority window, and v1 never
+      // used Siege-Gang anyway. Both are fixed (`standingKill`,
+      // `activationWorth`'s kill), so the rollout now has Kaheera shot and
+      // scores the cast -38.8. That is still a point over the Guardian: the
+      // shot costs Wort's seat a Goblin and {1}{R}, and a fifth cast's tax is
+      // half a point (`commanderTax` 0.5 a cast). At 2 a cast the Guardian
+      // wins and the gate holds; a shared weight wants a bench, so it stays
+      // training.
       const game = commanderTable(registry, "Kaheera, the Orphanguard", "Forest", 12, 4);
       lands(game, "Mountain", B, 9);
       onBoard(game, "Siege-Gang Commander", B);

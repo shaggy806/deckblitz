@@ -430,7 +430,8 @@ export function canRepeat(game: Game, action: Action): boolean {
 /**
  * The stand-in for every seat in a *combat* simulation: v1's answer to
  * anything the engine is waiting on — above all, how to block — and a pass at
- * every priority window. The priority search's stand-ins never block
+ * every priority window but one: a damage ability it controls that kills a
+ * creature the active player has just put down is used (`standingKill`). The priority search's stand-ins never block
  * (`AutomaticController`), which would make every attack look free. Never a
  * searching bot, or the simulation would recurse.
  *
@@ -447,7 +448,9 @@ export class CombatRolloutController extends HeuristicBotController {
 
   act(view: ControllerView): Action {
     if (view.state.awaiting !== null) return super.act(view);
-    return { type: "pass-priority", player: this.playerId };
+    // One thing isn't passed over: an ability on the table that kills what
+    // the active player has just put down (`standingKill`).
+    return this.standingKill(view) ?? { type: "pass-priority", player: this.playerId };
   }
 }
 
