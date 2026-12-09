@@ -1,5 +1,14 @@
 [
   {
+    "date": "2026-12-08",
+    "notes": [
+      "Bots block a lethal attacker with an indestructible creature instead of chump blocking, and no longer gang-block a trampler in a way that lets the damage through.",
+      "Bots keep the card that answers the threat about to kill them when they discard, and hold Flurry of Wings until something is attacking.",
+      "Bots aim removal at Equipment that works when its creature attacks, such as Mjölnir, Storm Hammer, rather than at a mana rock.",
+      "Bots no longer take an extra turn they would lose at the end of unless it wins them the game, and hold Copy Enchantment when there is nothing worth copying."
+    ]
+  },
+  {
     "date": "2026-12-07",
     "notes": [
       "The board's markers are icons in the keyword icons' style instead of emoji: a bot's seat, poison, energy, tickets, speed, the monarch, the initiative, a Room's lock, day and night. They look the same on every computer and phone.",
