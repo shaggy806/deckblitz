@@ -324,9 +324,10 @@ delete its detail there and move this line to `COMPLETED.md`.
   (2026-11-18: `engine/src/state-wire.ts`'s `stateToJson` / `stateFromJson` keep a blank a blank,
   for a state sent between devices; what still writes plain JSON, a bot capture among them, still
   loses it. The fuzzer's `MTG_REPLICA=1` met it in four four-player games of 150.)
-- **Solo games in the player's browser: bug reports** (the user, 2026-10-13;
-  `docs/plans/local-rooms.md`, built steps in `COMPLETED.md`): bug-report uploads from a local
-  game (only a `--capture` dev server has the panel).
+- **A player's problem report can't carry a screenshot** (2026-12-09): the Game menu's "Report a
+  problem…" sends words and the game's record (`server/src/problem-reports.ts`), which replays the
+  game, but not a picture of what looked wrong, as the dev-only Capture panel's bug tab can. A
+  layout or display report would need one; it means an image upload with its own size cap.
 - **More rooms at once, and a bigger box that pays** (the user, 2026-10-13): `docs/plans/scaling-rooms.md` (its status line still says nothing is built, though rooms run on worker threads, `docs/plans/room-shards.md`, live with `SHARDS=1`): the load measurement (`npm run load-test -w server`) on a bigger box is left. Games at a table run on the players' devices since 2026-11-18 (`docs/plans/replicated-rooms.md`); what that plan leaves, small, is in its "The laptop": what a page on another build should do when the state's shape changed (a number on the shape, or refuse other builds), the lobby not saying whose page can hold a copy, a deploy ending a table though every device still holds it, two tabs on a two-core machine being slow, memory and frame smoothness not measured on the laptop, and the host's bot speed and pause reaching only the host's device.
 - **Drop the saved-deck migrations** (from about 2027). Since 2026-10-09 `client/src/deck-builder/decks.ts`
   writes a deck it migrated back on its first read (a lone `commander`, a flavor name); once old

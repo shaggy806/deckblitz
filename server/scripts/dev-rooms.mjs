@@ -38,6 +38,9 @@ import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 import { COMPRESSION, attachTransport } from "../dist/transport.js";
 import { handleImportRoute } from "../dist/import-route.js";
+import { ReportStore, handleReportRoute } from "../dist/problem-reports.js";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const PORT = Number(process.env.PORT ?? 4000);
 const CONTROL_PORT = Number(process.env.CONTROL_PORT ?? 4099);
@@ -63,8 +66,16 @@ const httpServer = createServer((req, res) => {
   ) {
     return;
   }
+  // `POST /report`: the Game menu's "Report a problem…", kept in the OS temp
+  // folder (`REPORTS_DIR` moves it) so a test's reports never reach `reports/`.
+  if (handleReportRoute(req, res, devReports, () => "dev", process.env.CLIENT_ORIGIN ?? "*")) return;
   res.writeHead(404);
   res.end();
+});
+// No hourly cap here: the e2e suite reports from one address, run after run.
+const devReports = new ReportStore({
+  dir: process.env.REPORTS_DIR ?? join(tmpdir(), "deckblitz-dev-reports"),
+  perHour: Infinity,
 });
 const wss = new WebSocketServer({ server: httpServer, perMessageDeflate: COMPRESSION });
 

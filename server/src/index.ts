@@ -26,6 +26,7 @@ import { startStatusServer } from "./status-server.js";
 import { COMPRESSION, attachTransport, clientIp } from "./transport.js";
 import { UsageLog, handleUsageRoute, renderUsage, summarizeUsage } from "./usage.js";
 import { GameStore, handleGamesRoute, renderGamesReport } from "./game-store.js";
+import { ReportStore, handleReportRoute } from "./problem-reports.js";
 
 const port = Number(process.env.PORT ?? 4000);
 
@@ -104,6 +105,13 @@ const games =
   process.env.GAMES === "0"
     ? null
     : new GameStore({ dir: gamesDir, ...(gamesMaxBytes !== undefined ? { maxBytes: gamesMaxBytes } : {}) });
+// Players' problem reports (`problem-reports.ts`): a small JSON file each in
+// `reports/` at the repo root (git-ignored), fetched with the games by
+// `npm run games:pull`. `REPORTS_DIR` moves it, `REPORTS=0` keeps none.
+const reports =
+  process.env.REPORTS === "0"
+    ? null
+    : new ReportStore({ dir: process.env.REPORTS_DIR ?? fileURLToPath(new URL("../../reports/", import.meta.url)) });
 /** The commit this server runs, for its own rooms' records: `BUILD_SHA`, else
  * what the checkout says. */
 const buildSha = ((): string | null => {
@@ -189,6 +197,8 @@ const httpServer = createServer((req, res) => {
   if (handleUsageRoute(req, res, usage, clientIp, clientOrigin)) return;
   // `POST /games`: a finished solo game's record, from the page that played it.
   if (handleGamesRoute(req, res, games, clientIp, clientOrigin)) return;
+  // `POST /report`: a player's "Report a problem…", naming the game it's about.
+  if (handleReportRoute(req, res, reports, clientIp, clientOrigin)) return;
   res.writeHead(404);
   res.end();
 });

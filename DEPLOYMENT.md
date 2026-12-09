@@ -367,6 +367,21 @@ with `--open` every hand face up in the players' panels (`scripts/record-to-repl
 exported log too (its room and seed find the record in `games/`), and builds the record's own commit once
 in `.scratch/builds/` where the engine has changed since (`-- --clean` removes those builds).
 
+### Players' problem reports (`reports/`)
+
+The Game menu's **"Report a problem…"** (2026-12-09; `server/src/problem-reports.ts`,
+`client/src/ui/ReportProblem.tsx`) posts the player's words to `POST /report` on the public port,
+with the room's code and the game's number (which name the game's kept record), the turn, the
+page's commit, its screen size and the browser's tag. The page sends the game's record so far just
+before, so a game still being played is there too (a game at a table is written when the table is
+forgotten; a server room's when it ends). One small JSON file a report in
+`/opt/mtg-engine/reports/<UTC day>/<HHMMSS>-<room>-<game>.json` (git-ignored); at most 4,000
+characters a note and 20 reports an hour an address. `Environment=REPORTS_DIR=…` moves it,
+`REPORTS=0` turns it off. `npm run games:pull` fetches them into `reports/` on the dev PC before
+the games and prints each new one with the kept game it names (`REPORTS_REMOTE_DIR` if the box keeps
+them elsewhere); `-- --delete` deletes the fetched ones on the box too. The About page's privacy
+section says reports are kept.
+
 ### Why it is a second listener, and not a route on :4000
 
 **A room code is a join credential** — anyone who knows one can walk into that game. Port 4000 is

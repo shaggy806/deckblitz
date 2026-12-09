@@ -151,15 +151,19 @@ export function AboutPage() {
           So that ten games from one player aren&apos;t counted as ten players, each kept game carries a short code:
           your browser makes up a random number the first time you play, keeps it to itself, and sends only a code
           worked out from it. The same browser always gives the same code, and nothing leads back from the code to
-          the number, your browser or you. It goes with kept games and nothing else, and clearing this site&apos;s data
-          makes a new one. Your saved decks and settings stay in your browser.
+          the number, your browser or you. It goes with kept games and problem reports and nothing else, and clearing
+          this site&apos;s data makes a new one. A problem report you send from a game&apos;s menu is kept as you wrote
+          it, with which game it was about, the turn, the size of your screen and that code. Your saved decks and
+          settings stay in your browser.
         </p>
       </section>
 
       <section>
         <h2>Feedback</h2>
         <p>
-          Found a bug, a card that plays wrong, or something you&apos;d like to see? Write to{' '}
+          Something went wrong in a game? Open the game&apos;s <strong>Game</strong> menu and choose{' '}
+          <strong>Report a problem…</strong>: the game goes with your report, so it can be played again to find the
+          problem. For anything else, a card you&apos;d like to see or an idea, write to{' '}
           <a href={FEEDBACK_HREF}>{FEEDBACK_EMAIL}</a>.
         </p>
       </section>

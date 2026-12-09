@@ -331,6 +331,13 @@ function watchForLeaving(): void {
   })
 }
 
+/** Sends each of this tab's games' records, as far as they haven't gone, to
+ * the room server now: a problem report (`problemReport.ts`) names a game, so
+ * the game is there to replay. Nothing where no game runs in this tab. */
+export function flushGameRecords(): void {
+  if (tabWorker !== null && !tabWorker.dead) tabWorker.records()
+}
+
 /** Where game records are posted: the room server's `POST /games`, by the
  * convention `usage.ts` and the room worker share. */
 const GAMES_URL = (): string =>

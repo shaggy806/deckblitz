@@ -12,6 +12,9 @@
 // (/opt/mtg-engine/games) say where. With `--delete`, a file is deleted on the
 // box only once its copy here has been read back whole. Then
 // `npm run game:replay -- <file>`.
+//
+// Players' problem reports (the Game menu's "Report a problem…") come with
+// them into reports/, and each new one is printed with the game it names.
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
@@ -33,6 +36,63 @@ function ssh(command, input = "") {
 }
 
 // A whole minute old (`-mmin +0`), so a file still being written isn't taken half done.
+// Players' problem reports first (`server/src/problem-reports.ts`): small
+// JSON files, fetched whole each time into reports/, and each new one printed
+// with the kept game it names. `REPORTS_REMOTE_DIR` (/opt/mtg-engine/reports).
+{
+  const reportsRemote = process.env.REPORTS_REMOTE_DIR ?? "/opt/mtg-engine/reports";
+  const reportsLocal = join(root, "reports");
+  const names = ssh(`cd ${reportsRemote} 2>/dev/null && find . -name '*.json' -printf '%p\\n' || true`)
+    .split("\n")
+    .map((line) => line.trim().replace(/^\.\//, ""))
+    .filter((path) => /^\d{4}-\d{2}-\d{2}\/[0-9A-Za-z-]+\.json$/.test(path));
+  const fresh = names.filter((path) => !existsSync(join(reportsLocal, path)));
+  console.log(`${host}:${reportsRemote}: ${names.length} report(s), ${fresh.length} new`);
+  if (fresh.length > 0 && !args.includes("--list")) {
+    mkdirSync(reportsLocal, { recursive: true });
+    const tar = spawnSync("tar", ["xf", "-", "-C", reportsLocal], {
+      input: spawnSync("ssh", [host, `cd ${reportsRemote} && tar cf - -T -`], { input: `${fresh.join("\n")}\n`, maxBuffer: 64 * 1024 * 1024 }).stdout,
+    });
+    if (tar.status !== 0) console.log("  the reports didn't arrive");
+    for (const path of fresh) {
+      let report;
+      try {
+        report = JSON.parse(readFileSync(join(reportsLocal, path), "utf8"));
+      } catch {
+        continue;
+      }
+      // The game it names: `<day>/<room>-<game>-<seed>.json.gz`, on the
+      // report's day or the day before (a game begun before midnight).
+      const day = path.slice(0, 10);
+      const before = new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+      const game =
+        report.roomId === undefined
+          ? null
+          : [day, before]
+              .flatMap((d) => remoteGames(d).map((name) => `${d}/${name}`))
+              .find((p) => p.split("/")[1].startsWith(`${report.roomId}-${report.gameNumber}-`)) ?? null;
+      console.log(`\n  reports/${path}${report.turn !== undefined ? `  (turn ${report.turn})` : ""}`);
+      console.log(`    game: ${game === null ? (report.roomId === undefined ? "none named" : `${report.roomId} game ${report.gameNumber}, not kept`) : `games/${game}`}`);
+      for (const line of String(report.note).split("\n")) console.log(`    ${line}`);
+    }
+    console.log("");
+  }
+  if (args.includes("--delete") && names.length > 0) {
+    const here = names.filter((path) => existsSync(join(reportsLocal, path)));
+    ssh(`cd ${reportsRemote} && xargs -d '\\n' rm -f -- && find . -mindepth 1 -type d -empty -delete`, `${here.join("\n")}\n`);
+  }
+}
+
+/** The kept games' file names on the box for one day (cached). */
+function remoteGames(day) {
+  remoteGames.cache ??= new Map();
+  if (!remoteGames.cache.has(day)) {
+    const out = ssh(`ls ${remote}/${day} 2>/dev/null || true`);
+    remoteGames.cache.set(day, out.split("\n").filter((n) => n.endsWith(".json.gz")));
+  }
+  return remoteGames.cache.get(day);
+}
+
 const listing = ssh(`cd ${remote} 2>/dev/null && find . -name '*.json.gz' -mmin +0 -printf '%s %p\\n' || true`);
 const files = listing
   .split("\n")

@@ -21,6 +21,7 @@ const MAIN_SIDE = [
   "import-route.ts",
   "usage.ts",
   "game-store.ts",
+  "problem-reports.ts",
   "load-monitor.ts",
   "admission.ts",
   // Tables: games on their players' devices. The order and the log, no game.

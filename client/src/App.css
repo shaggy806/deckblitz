@@ -422,6 +422,45 @@
   border: 1px solid var(--accent);
   box-shadow: var(--frame-raised), var(--shadow-popover);
 }
+/* "Report a problem…" (ui/ReportProblem.tsx): its box opens under the
+   button, as wide as the menu's buttons make the panel and no wider. */
+.report-problem,
+.report-problem-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4em;
+  width: 0;
+  min-width: max(100%, 18em);
+  white-space: normal;
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text);
+}
+.report-problem label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+}
+.report-problem textarea {
+  font: inherit;
+  font-size: var(--text-sm);
+  resize: vertical;
+  min-height: 5em;
+}
+.report-problem-note {
+  margin: 0;
+  color: var(--muted);
+}
+.report-problem-failed {
+  margin: 0;
+  color: var(--bad);
+}
+.report-problem-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
 /* "About & legal": a quiet link under the menu's buttons. */
 .seat-menu-link {
   padding: 2px 4px;

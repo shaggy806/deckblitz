@@ -52,7 +52,7 @@ that file.
   `docs/plans/room-shards.md`; production sets `SHARDS` explicitly in its unit, `DEPLOYMENT.md`,
   and both modes must behave the same — the loopback suite and the e2e matrix check it). Then main keeps sockets, routes and HTTP and **imports no engine**:
   `index.ts`, `transport.ts`, `worker-host.ts`, `room-host.ts`, `shard-protocol.ts`,
-  `room-code.ts`, `status-server.ts`, `import-route.ts`, `load-monitor.ts` and `admission.ts` import values only
+  `room-code.ts`, `status-server.ts`, `import-route.ts`, `problem-reports.ts`, `load-monitor.ts` and `admission.ts` import values only
   from Node, `ws` and each other (`test/main-imports.test.ts`); everything a room does is
   shard-side, behind `RoomService`. Keep per-connection state in the service, never a module.
 - **Only a create is ever refused** for load (`admission.ts`: `--max-rooms-per-shard`,

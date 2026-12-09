@@ -3,6 +3,8 @@ import type { PlayerView } from 'engine/client'
 import { playerLabel } from '../format.ts'
 import type { NetworkGame } from '../net/useNetworkGame.ts'
 import { reloadForNewVersion, useNewVersion } from './newVersion.ts'
+import { ReportProblem } from './ReportProblem.tsx'
+import { useTouch } from './touch.ts'
 
 /**
  * The top strip's "Game" menu: what a player can do with this game, in one
@@ -36,6 +38,7 @@ export function SeatMenu({
   // A newer build than this page's is out: said here, where it covers
   // nothing of the board, with a dot on the button until it's read.
   const newVersion = useNewVersion()
+  const touch = useTouch()
 
   // Closes on a click anywhere else, or Escape, as the animations panel does.
   useEffect(() => {
@@ -264,6 +267,11 @@ export function SeatMenu({
               Game result
             </button>
           ) : null}
+          {/* A player's report, sent with this game's record so it can be
+              played again (`problemReport.ts`). */}
+          <ReportProblem
+            about={{ roomId: game.roomId, gameNumber: game.gameNumber, turn: view.turn.number > 0 ? view.turn.number : null, touch }}
+          />
           {/* Leaving a game being played asks first, as conceding and
               restarting do: it was the one item here a stray click acted on
               (the site check, 2026-11-11). Watching, or once the game is
