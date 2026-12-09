@@ -109,7 +109,7 @@ describe("Etched Slith — one reflexive ability per +1/+1 counter put", () => {
     const slith = spawn(game, "Etched Slith");
     game.state.players[B].counters.poison = 3;
     a.chooseTargetsFn = () => [{ kind: "player", player: B }];
-    a.chooseModesFn = () => [1];
+    a.chooseNumberFn = (_view, offer) => offer.max ?? offer.min;
     attack(game, a, [slith]);
     expect(game.state.players[B].counters.poison).toBe(2);
   });

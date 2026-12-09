@@ -167,8 +167,8 @@ describe("Aetherborn Marauder", () => {
       const next = queue.shift();
       return next === undefined ? [] : [next];
     };
-    // Each "how many" question: take them all (the last option).
-    a.chooseModesFn = (_view, _min, _max, texts) => [texts.length - 1];
+    // Each "how many" question: take them all (the most offered).
+    a.chooseNumberFn = (_view, offer) => offer.max ?? offer.min;
     const marauder = enter(game, "Aetherborn Marauder");
     expect(offered[0]).toEqual(expect.arrayContaining([bears, ingot]));
     expect(offered[0]).not.toContain(marauder);

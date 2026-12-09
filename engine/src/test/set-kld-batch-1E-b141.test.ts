@@ -161,7 +161,7 @@ describe("Aetherborn Marauder", () => {
       return next === undefined ? [] : [next];
     };
     // Take as many as offered each time.
-    a.chooseModesFn = (_view, _min, _max, texts) => [texts.length - 1];
+    a.chooseNumberFn = (_view, offer) => offer.max ?? offer.min;
     const marauder = enter(game, "Aetherborn Marauder");
     expect(offered[0]).toEqual(expect.arrayContaining([p, q]));
     expect(offered[0]).not.toContain(marauder);

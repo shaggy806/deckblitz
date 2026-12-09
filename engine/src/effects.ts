@@ -2142,6 +2142,9 @@ export interface MoveCountersProgress {
   readonly kinds?: readonly string[];
   /** The move the answer to the last question asked for. */
   readonly pending?: { readonly counter: string; readonly amount: number };
+  /** How many of this kind to move was just asked as a number (a
+   * `choose-value`): the answer is this copy's `x`. */
+  readonly counting?: string;
   /** The `choose-permanents` answer is this copy's target 0. */
   readonly picking?: true;
 }
@@ -2163,6 +2166,9 @@ export interface PlayerCounterRemovalProgress {
   readonly kinds: readonly { readonly kind: string; readonly n: number }[];
   /** What's been chosen so far, removed together once every kind is asked. */
   readonly chosen: Readonly<Record<string, number>>;
+  /** How many of `kinds[0]` was just asked as a number (a `choose-value`):
+   * the answer is this copy's `x`. */
+  readonly counting?: true;
 }
 
 /** @deprecated Use {@link CardFilter} directly — kept as an alias so existing
@@ -7653,8 +7659,8 @@ export type EffectSpec =
        * A **player** as the target (a slot with `orPlayer` — Price of
        * Betrayal's "target artifact, creature, planeswalker, or opponent")
        * gives up their own counters (rule 122.1: poison, energy, experience,
-       * rad): how many of each kind is asked kind by kind (a `choose-modes`,
-       * only where there's a choice), and all of them come off together once
+       * rad): how many of each kind is asked kind by kind (a number, a
+       * `choose-value`, only where there's a choice), and all of them come off together once
        * every kind is answered. A player's counters aren't counted "this way"
        * (no card reads it).
        */
@@ -7702,7 +7708,7 @@ export type EffectSpec =
        *   none of (Goldberry, River-Daughter's "a counter of each kind not on
        *   Goldberry").
        * - `"any"`: "any number of counters" — kind by kind, how many of
-       *   each (a `choose-modes`, from none to all of them); `"one-or-more"`
+       *   each (a number, from none to all of them); `"one-or-more"`
        *   the same, but not none at all (Goldberry's second ability).
        *
        * With `"any"`, one end may be chosen as this resolves instead of
@@ -17511,8 +17517,8 @@ function kindsHere(ctx: ResolutionContext, ref: TargetRef, counter: string | und
  * A `"move-counters"` (rule 122.5). "A counter", "all" and "a counter of
  * each kind not on it" are one step, with at most a choice of kind; `"any"`
  * goes on across its decisions, the copy each answer applies carrying its
- * `progress`: for the pair of ends it has, one `choose-modes` per kind on
- * `from` (how many of that kind), each answer's move made as the next
+ * `progress`: for the pair of ends it has, one number (a `choose-value`) per
+ * kind on `from` (how many of that kind), each answer's move made as the next
  * question is asked; with a chosen end, a `choose-permanents` for it before
  * each pair, until none is chosen or nothing is left to move.
  */
@@ -17520,8 +17526,8 @@ type RemoveCountersSpec = Extract<EffectSpec, { kind: "remove-counters" }>;
 
 /**
  * A `remove-counters` from a targeted player (rule 122.1): kind by kind, how
- * many of it — a `choose-modes` whenever there's more than one answer, the
- * copy each answer applies carrying `p` — never fewer than the kinds still to
+ * many of it — a number (a `choose-value`) whenever there's more than one
+ * answer, the copy it resumes carrying `p` — never fewer than the kinds still to
  * come leave owed, never more than the count allows; then every chosen
  * counter comes off together.
  */
@@ -17544,17 +17550,26 @@ function applyPlayerCounterRemoval(spec: RemoveCountersSpec, p: PlayerCounterRem
       chosen: i > 0 ? { ...p.chosen, [kind]: i } : p.chosen,
     },
   });
+  if (p.counting === true) {
+    // The answer: as many as asked, within what's allowed.
+    applyPlayerCounterRemoval(spec, next(Math.min(most, Math.max(fewest, Math.floor(ctx.x)))).playerProgress!, ctx);
+    return;
+  }
   if (fewest >= most) {
     applyPlayerCounterRemoval(spec, next(most).playerProgress!, ctx);
     return;
   }
-  ctx.chooseModes(
-    1,
-    1,
-    Array.from({ length: most - fewest + 1 }, (_unused, k) => fewest + k).map((i) => ({
-      text: i === 0 ? `Remove no ${kind} counters` : `Remove ${countersText(i, kind)}`,
-      effect: next(i),
-    })),
+  // One number from the fewest to the most, never a button per count (the
+  // same bug report as `move-counters`', 2026-12-08).
+  ctx.chooseValue(
+    {
+      kind: "choose-value",
+      value: "number",
+      min: fewest,
+      prompt: `Remove how many ${kind} counters?`,
+      then: { ...spec, playerProgress: { ...p, counting: true } },
+    },
+    { max: most },
   );
 }
 
@@ -17633,8 +17648,10 @@ function applyMoveCounters(spec: MoveCountersSpec, ctx: ResolutionContext): void
   // The answer to the last question: that many of that kind.
   let moved = p.moved;
   const ref = (id: ObjectId): TargetRef => ({ kind: "object", object: id });
-  if (p.pending !== undefined && p.from !== undefined && p.to !== undefined) {
-    moved += ctx.moveCounters(ref(p.from), ref(p.to), p.pending.counter, p.pending.amount);
+  const pending =
+    p.counting !== undefined ? { counter: p.counting, amount: Math.max(0, Math.floor(ctx.x)) } : p.pending;
+  if (pending !== undefined && pending.amount > 0 && p.from !== undefined && p.to !== undefined) {
+    moved += ctx.moveCounters(ref(p.from), ref(p.to), pending.counter, pending.amount);
   }
   // This copy carries the permanent just chosen for the open end, as its
   // target 0.
@@ -17681,18 +17698,29 @@ function applyMoveCounters(spec: MoveCountersSpec, ctx: ResolutionContext): void
           ...(i > 0 ? { pending: { counter: kind, amount: i } } : {}),
         },
       });
-      const options = Array.from({ length: n - least + 1 }, (_unused, k) => least + k);
-      if (options.length === 1) {
-        applyMoveCounters(next(options[0]), ctx);
+      if (n === least) {
+        applyMoveCounters(next(least), ctx);
         return;
       }
-      ctx.chooseModes(
-        1,
-        1,
-        options.map((i) => ({
-          text: i === 0 ? `Move no ${kind} counters` : `Move ${countersText(i, kind)}`,
-          effect: next(i),
-        })),
+      // How many, as a number from `least` to all of them — one question,
+      // not a button per count (Forgotten Ancient with 16 counters asked 16;
+      // a bug report, 2026-12-08).
+      const where =
+        chooserTo !== undefined
+          ? `onto ${ctx.objectName(to)}`
+          : chooserFrom !== undefined
+            ? `from ${ctx.objectName(from)}`
+            : `from ${ctx.objectName(from)} onto ${ctx.objectName(to)}`;
+      ctx.chooseValue(
+        {
+          kind: "choose-value",
+          value: "number",
+          min: least,
+          // The client adds the range.
+          prompt: `Move how many ${kind} counters ${where}?`,
+          then: { ...spec, progress: { used: p.used, moved, from, to, kinds: rest, counting: kind } },
+        },
+        { max: n },
       );
       return;
     }

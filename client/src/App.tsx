@@ -6887,7 +6887,10 @@ function Table({
   } else if (mode === 'choose-number' && chooseNumberAction) {
     controls = (
       <NumberChoice
-        key={chooseNumberAction.source}
+        // A fresh stepper per question: one source may ask twice in a row
+        // (Price of Betrayal's energy, then its poison), a smaller range
+        // the second time.
+        key={`${chooseNumberAction.source}:${chooseNumberAction.prompt ?? ''}:${chooseNumberAction.min}:${chooseNumberAction.max ?? ''}`}
         // Only the first letter lowered: a prompt may name cards.
         title={`${askerName(chooseNumberAction.source)} — ${lowerFirst(chooseNumberAction.prompt ?? 'choose a number')}${
           chooseNumberAction.max === undefined ? '' : ` (${chooseNumberAction.min}–${chooseNumberAction.max})`

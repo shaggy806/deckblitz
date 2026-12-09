@@ -48,10 +48,8 @@ describe("Bioshift", () => {
     game.state.objects[from].counters["+1/+1"] = 3;
     const spell = toHand(game, "Bioshift");
     expect(() => cast(game, spell, { targets: [ref(from), ref(carols)] })).toThrow(/refused/);
-    a.chooseModesFn = (_view, _min, _max, texts) => {
-      const i = texts.findIndex((t) => t.includes("2 +1/+1"));
-      return i < 0 ? [] : [i];
-    };
+    // How many: a number, 2 of the 3.
+    a.chooseNumberFn = () => 2;
     cast(game, spell, { targets: [ref(from), ref(to)] });
     expect(counters(game, from)).toBe(1);
     expect(counters(game, to)).toBe(2);

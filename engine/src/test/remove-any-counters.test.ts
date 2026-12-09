@@ -22,17 +22,18 @@ describe("Price of Betrayal", () => {
     lands(game, "Swamp", 1);
     game.state.players[B].energy = 4;
     game.state.players[B].counters.poison = 3;
-    const asked: (readonly string[])[] = [];
+    const asked: [number, number | undefined][] = [];
     // Energy: 0–4, take 2; then poison: 0–3 (three left of the five), take 3.
+    // Each a number, never a button per count.
     const answers = [2, 3];
-    a.chooseModesFn = (_view, _min, _max, texts) => {
-      asked.push(texts);
-      return [answers[asked.length - 1]];
+    a.chooseNumberFn = (_view, offer) => {
+      asked.push([offer.min, offer.max]);
+      return answers[asked.length - 1];
     };
     cast(game, toHand(game, "Price of Betrayal"), { targets: [ref(B)] });
     expect(asked).toEqual([
-      ["Remove no energy counters", "Remove an energy counter", "Remove 2 energy counters", "Remove 3 energy counters", "Remove 4 energy counters"],
-      ["Remove no poison counters", "Remove a poison counter", "Remove 2 poison counters", "Remove 3 poison counters"],
+      [0, 4],
+      [0, 3],
     ]);
     expect(game.state.players[B].energy).toBe(2);
     expect(game.state.players[B].counters.poison).toBeUndefined();
@@ -43,14 +44,14 @@ describe("Price of Betrayal", () => {
     lands(game, "Swamp", 1);
     game.state.players[B].energy = 4;
     game.state.players[B].counters.poison = 3;
-    const asked: (readonly string[])[] = [];
-    a.chooseModesFn = (_view, _min, _max, texts) => {
-      asked.push(texts);
-      return [texts.length - 1];
+    const asked: [number, number | undefined][] = [];
+    a.chooseNumberFn = (_view, offer) => {
+      asked.push([offer.min, offer.max]);
+      return offer.max ?? offer.min;
     };
     cast(game, toHand(game, "Price of Betrayal"), { targets: [ref(B)] });
     // All four energy, then at most one poison.
-    expect(asked[1]).toEqual(["Remove no poison counters", "Remove a poison counter"]);
+    expect(asked[1]).toEqual([0, 1]);
     expect(game.state.players[B].energy).toBe(0);
     expect(game.state.players[B].counters.poison).toBe(2);
   });

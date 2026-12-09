@@ -6566,6 +6566,14 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    'Forgotten Ancient: how many counters to move is one number',
+    board({
+      you: { bf: [{ name: 'Forgotten Ancient', counters: { '+1/+1': 16 } }, 'Grizzly Bears', 'Hill Giant'] },
+      turn: 0,
+      step: 'end',
+    }),
+  ),
+  preset(
     'Fastbond: three lands in one turn, 1 damage for each after the first',
     board({
       you: { bf: ['Fastbond'], hand: ['Forest*3'] },

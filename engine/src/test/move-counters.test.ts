@@ -52,6 +52,21 @@ function pickModeTexts(seat: ScriptedController, ...wants: readonly string[]): {
   return seen;
 }
 
+/** Answer each choose-number with the next of `answers` (its least once they
+ * run out), recording each offer's range and prompt. */
+function pickNumbers(
+  seat: ScriptedController,
+  ...answers: readonly number[]
+): { asked: { min: number; max: number | undefined; prompt: string | undefined }[] } {
+  const seen = { asked: [] as { min: number; max: number | undefined; prompt: string | undefined }[] };
+  const queue = [...answers];
+  seat.chooseNumberFn = (_view, offer) => {
+    seen.asked.push({ min: offer.min, max: offer.max, prompt: offer.prompt });
+    return queue.shift() ?? offer.min;
+  };
+  return seen;
+}
+
 /** Answer each choose-permanents with the next of `picks` (none once they
  * run out), recording what each offered. */
 function pickInTurn(seat: ScriptedController, ...picks: readonly ObjectId[]): { offered: (readonly ObjectId[])[] } {
@@ -170,12 +185,16 @@ describe("move any number (Resourceful Defense, Goldberry)", () => {
     const from = spawn(game, "Grizzly Bears");
     const to = spawn(game, "Grizzly Bears");
     setCounters(game, from, { "+1/+1": 3, flying: 1 });
-    const asked = pickModeTexts(a, "Move 2 +1/+1", "no flying");
+    const modes = pickModeTexts(a);
+    const asked = pickNumbers(a, 2, 0);
     activate(game, defense, 0, { targets: [ref(from), ref(to)] });
-    expect(asked.asked).toEqual([
-      ["Move no +1/+1 counters", "Move a +1/+1 counter", "Move 2 +1/+1 counters", "Move 3 +1/+1 counters"],
-      ["Move no flying counters", "Move a flying counter"],
+    // A number each, from none to all there: never a button per count.
+    expect(modes.asked).toEqual([]);
+    expect(asked.asked.map(({ min, max }) => [min, max])).toEqual([
+      [0, 3],
+      [0, 1],
     ]);
+    expect(asked.asked[0].prompt).toBe("Move how many +1/+1 counters from Grizzly Bears onto Grizzly Bears?");
     expect(counters(game, to)).toBe(2);
     expect(counters(game, from)).toBe(1);
     expect(counters(game, to, "flying")).toBe(0);
@@ -226,7 +245,8 @@ describe("move any number with a chosen end", () => {
     const y = spawn(game, "Grizzly Bears", B);
     setCounters(game, ancient, { "+1/+1": 3 });
     const picks = pickInTurn(a, x, y);
-    const asked = pickModeTexts(a, "Move 2", "a +1/+1");
+    const modes = pickModeTexts(a);
+    const asked = pickNumbers(a, 2);
     toStep(game, "upkeep");
     settle(game);
     expect(counters(game, x)).toBe(2);
@@ -238,7 +258,33 @@ describe("move any number with a chosen end", () => {
     expect(picks.offered.length).toBe(2);
     expect(picks.offered[0]).not.toContain(ancient);
     expect(picks.offered[1]).not.toContain(x);
-    expect(asked.asked).toEqual([["Move a +1/+1 counter", "Move 2 +1/+1 counters", "Move 3 +1/+1 counters"]]);
+    // How many onto the first: one number from 1 to all 3, not a button per
+    // count (a bug report, 2026-12-08: sixteen buttons for sixteen counters).
+    expect(modes.asked).toEqual([]);
+    expect(asked.asked).toEqual([
+      { min: 1, max: 3, prompt: "Move how many +1/+1 counters onto Grizzly Bears?" },
+    ]);
+  });
+
+  it("sixteen counters are one number question, split across creatures", () => {
+    const { game, a } = table();
+    const ancient = spawn(game, "Forgotten Ancient");
+    const x = spawn(game, "Grizzly Bears");
+    const y = spawn(game, "Grizzly Bears");
+    setCounters(game, ancient, { "+1/+1": 16 });
+    pickInTurn(a, x, y);
+    const modes = pickModeTexts(a);
+    const asked = pickNumbers(a, 10, 4);
+    toStep(game, "upkeep");
+    settle(game);
+    expect(modes.asked).toEqual([]);
+    expect(asked.asked.map(({ min, max }) => [min, max])).toEqual([
+      [1, 16],
+      [1, 6],
+    ]);
+    expect(counters(game, x)).toBe(10);
+    expect(counters(game, y)).toBe(4);
+    expect(counters(game, ancient)).toBe(2);
   });
 
   it("choosing none moves nothing", () => {
@@ -262,7 +308,7 @@ describe("move any number with a chosen end", () => {
     setCounters(game, target, { "+1/+1": 1 });
     pickTargets(a, target);
     const picks = pickInTurn(a, p, q);
-    pickModeTexts(a, "Move 2", "a flying");
+    pickNumbers(a, 2, 1);
     enter(game, "Slippery Bogbonder");
     expect(picks.offered[0]).not.toContain(target);
     expect(picks.offered[0]).toEqual(expect.arrayContaining([p, q]));

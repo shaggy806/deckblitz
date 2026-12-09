@@ -58,15 +58,14 @@ describe("AER group V", () => {
     expect(counters(game, bandar)).toBe(2);
     const bears = spawn(game, "Grizzly Bears");
     pickTargets(a, bears);
-    const asked: string[][] = [];
-    a.chooseModesFn = (_view, _min, _max, texts) => {
-      asked.push([...texts]);
-      const i = texts.findIndex((t) => t.includes("a +1/+1"));
-      return i < 0 ? [] : [i];
+    const asked: [number, number | undefined][] = [];
+    a.chooseNumberFn = (_view, offer) => {
+      asked.push([offer.min, offer.max]);
+      return 1;
     };
     toStep(game, "upkeep");
     settle(game);
-    expect(asked[0]).toEqual(["Move no +1/+1 counters", "Move a +1/+1 counter", "Move 2 +1/+1 counters"]);
+    expect(asked[0]).toEqual([0, 2]);
     expect(counters(game, bears)).toBe(1);
     expect(counters(game, bandar)).toBe(1);
   });

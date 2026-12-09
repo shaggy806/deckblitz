@@ -28,6 +28,12 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## Moving counters by number (2026-12-08)
+
+### Forgotten Ancient: how many counters to move is one number
+- **Do:** At your upkeep, pick Grizzly Bears for Forgotten Ancient's counters and move 10; then pick Hill Giant and move 4.
+- **Expect:** Each time, the banner asks "Forgotten Ancient — move how many +1/+1 counters onto …? (1–16)" (then "(1–6)") with a number box, not a popup of buttons. The Bears end 12/12, the Giant 7/7, the Ancient 2/5.
+
 ## Lifelink's replacement order (2026-12-04)
 
 ### Lifelink: you order Leyline of Hope and Rhox Faithmender
