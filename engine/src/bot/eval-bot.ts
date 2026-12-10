@@ -582,6 +582,9 @@ type DeclareAttackersLegal = Extract<LegalAction, { kind: "declare-attackers" }>
  * home, the out it holds in hand (`outs`). */
 interface TapGuard {
   readonly grown: boolean;
+  /** `crackbackLethal`'s reading: `false` when even nothing tapped reads
+   * lethal cautiously, so every tap would. */
+  readonly cautious: boolean;
   readonly outs?: true;
 }
 type DeclareBlockersLegal = Extract<LegalAction, { kind: "declare-blockers" }>;
@@ -2836,7 +2839,7 @@ export class EvalBotController extends HeuristicBotController {
       const name = view.state.objects[a.card]?.cardName;
       return name !== undefined && this.cards.has(name) && this.cards.get(name).types.includes("creature");
     };
-    if (candidates.some((a, i) => i > 0 && castsCreature(a)) && this.crackbackLethal(view.state, false)) {
+    if (candidates.some((a, i) => i > 0 && castsCreature(a)) && this.crackbackLethal(view.state, false, undefined, undefined, false)) {
       const blockers = candidates.filter(castsCreature);
       const rest = candidates.filter((a) => !castsCreature(a));
       candidates.splice(0, candidates.length, ...blockers, ...rest);
@@ -2968,7 +2971,7 @@ export class EvalBotController extends HeuristicBotController {
         // on, only while a tap could matter (`tapGuard`), and not when
         // passing ends the turn just as open (`passEndsOpen`: Lathliss's
         // pump before combat was dropped for the attack the rollout made).
-        if (this.tapGuard !== null && !this.passEndsOpen && this.crackbackLethal(result.state, this.tapGuard.grown)) {
+        if (this.tapGuard !== null && !this.passEndsOpen && this.crackbackLethal(result.state, this.tapGuard.grown, undefined, undefined, this.tapGuard.cautious)) {
           continue;
         }
         const swing = this.swingBack(result.state, budget);
@@ -4222,7 +4225,7 @@ export class EvalBotController extends HeuristicBotController {
     const livesHeld =
       held !== null &&
       !held.result.over &&
-      this.crackbackLethal(held, false) &&
+      this.crackbackLethal(held, false, undefined, undefined, false) &&
       opponentsLethalAlone(held, this.cards, me).length > 0 &&
       this.survivesSwing(held) === true;
     const chosen = this.attackersSearched(view);
@@ -4277,7 +4280,7 @@ export class EvalBotController extends HeuristicBotController {
     // back buys nothing: drop the constraint and race. Read on the board as
     // it shows, without `crackbackGrowth`: scaled, a merely threatening board
     // would read as lost and turn the caution into an all-in race.
-    const deadAnyway = this.crackbackLethal(held, false);
+    const deadAnyway = this.crackbackLethal(held, false, undefined, undefined, false);
     // Dead to the table is not dead to each player at it (`diesSooner`): the
     // opponents it lives through with everything home still have their turns
     // to play before the one whose swing kills it. Racing is for when the
@@ -4307,7 +4310,12 @@ export class EvalBotController extends HeuristicBotController {
     // value alone, and the climb could take a swing the plain check calls
     // lethal: measured, 25 such swings in 119 four-player games, 19 of them
     // deaths. Then the plain check sorts them, as it did before the scaling.
-    const grown = !this.crackbackLethal(held, true);
+    // So too the cautious reading (`crackback`'s chumps counted once, kill
+    // shots at the life the earlier swings leave): `deadAnyway` reads the
+    // other, and where only the cautious one calls holding back lethal, it
+    // would call every attack lethal too.
+    const cautious = !this.crackbackLethal(held, false);
+    const grown = !this.crackbackLethal(held, true, undefined, undefined, cautious);
     // **Dead by the reserve is not dead.** `deadAnyway` keeps `crackbackMargin`
     // life back, which is right for calling a board safe and wrong for
     // calling it lost: on 8 life with 6.5 coming through, a bot is on its
@@ -4315,7 +4323,7 @@ export class EvalBotController extends HeuristicBotController {
     // attack to refuse is the one that leaves it dead to the last point. The
     // same game as `held`'s: read as dead anyway, the bot raced, and each
     // race it could pick left it dead outright.
-    const onLastPoints = deadAnyway && !this.crackbackLethal(held, false, undefined, 0);
+    const onLastPoints = deadAnyway && !this.crackbackLethal(held, false, undefined, 0, false);
     // **No race for nothing.** Dead to one opponent's whole swing whatever
     // stays home, an attack is free only if that reading is right, and it
     // is the cautious one: every creature they have, all at us. An attack
@@ -4344,13 +4352,14 @@ export class EvalBotController extends HeuristicBotController {
         return swingOf(after, killer) > before;
       });
     const loses = (after: GameState): boolean =>
-      (onLastPoints && this.crackbackLethal(after, false, undefined, 0)) || diesSooner(after) || racesForNothing(after);
+      (onLastPoints && this.crackbackLethal(after, false, undefined, 0, false)) || diesSooner(after) || racesForNothing(after);
 
     const alpha = this.alphaStrike(
       state,
       legal,
       deadAnyway,
       grown,
+      cautious,
       budget,
       somethingToLose || onLastPoints ? loses : undefined,
     );
@@ -4378,7 +4387,7 @@ export class EvalBotController extends HeuristicBotController {
       const value = evaluateState(after, this.cards, me, w) + SPREAD_BONUS * Math.max(0, players.size - 1);
       if (after.result.over) return value;
       if (deadAnyway) return loses(after) ? UNSAFE + value : value;
-      return lessBystanders(after, this.crackbackLethal(after, grown) ? UNSAFE + value : value);
+      return lessBystanders(after, this.crackbackLethal(after, grown, undefined, undefined, cautious) ? UNSAFE + value : value);
     };
 
     // What the players left out of the combat gain on us for each creature it
@@ -4908,6 +4917,7 @@ export class EvalBotController extends HeuristicBotController {
     legal: DeclareAttackersLegal,
     deadAnyway: boolean,
     grown: boolean,
+    cautious: boolean,
     budget: SearchBudget,
     /** Dead whatever stays home, but not to every opponent, or not to the
      * last point of life: whether the board after an attack is dead to one
@@ -5133,7 +5143,7 @@ export class EvalBotController extends HeuristicBotController {
       const after = played(plan);
       // Dead anyway: a kill that doesn't cost it a turn of life it had.
       if (deadAnyway) return { ok: after !== null && diesSooner?.(after) !== true, after };
-      return { ok: after !== null && !this.crackbackLethal(after, grown), after };
+      return { ok: after !== null && !this.crackbackLethal(after, grown, undefined, undefined, cautious), after };
     };
     for (const [i, plan] of ranked.entries()) {
       const first = allowed(plan);
@@ -5186,6 +5196,7 @@ export class EvalBotController extends HeuristicBotController {
       undefined,
       { weight: this.weights.crackbackKillShot, margin: this.weights.crackbackMargin },
       -this.weights.crackbackMargin,
+      false,
     );
   }
 
@@ -5212,17 +5223,25 @@ export class EvalBotController extends HeuristicBotController {
    * keeping `crackbackMargin` life in reserve — and, when `grown`, with the
    * damage through scaled up by `crackbackGrowth`? With `lost`, as though
    * those blockers (or all of them) weren't home. `reserve` is the life
-   * kept back: 0 asks whether it is dead to the last point. */
+   * kept back: 0 asks whether it is dead to the last point. `cautious`
+   * (`crackback`'s) is the reading for calling a board safe; `false` for
+   * calling it lost. */
   private crackbackLethal(
     state: GameState,
     grown = true,
     lost?: ReadonlySet<ObjectId> | "all",
     reserve: number = this.weights.crackbackMargin,
+    cautious = true,
   ): boolean {
-    const through = crackback(state, this.cards, this.playerId, this.weights.crackbackParanoia, lost, {
-      weight: this.weights.crackbackKillShot,
-      margin: this.weights.crackbackMargin,
-    });
+    const through = crackback(
+      state,
+      this.cards,
+      this.playerId,
+      this.weights.crackbackParanoia,
+      lost,
+      { weight: this.weights.crackbackKillShot, margin: this.weights.crackbackMargin },
+      cautious,
+    );
     const scale = grown ? 1 + this.weights.crackbackGrowth : 1;
     const scaled =
       scale === 1
@@ -5493,7 +5512,7 @@ export class EvalBotController extends HeuristicBotController {
     );
     if (action.type === "pass-priority") {
       this.passOutcome = outcome;
-      this.passEndsOpen = this.tapGuard !== null && this.crackbackLethal(after, this.tapGuard.grown);
+      this.passEndsOpen = this.tapGuard !== null && this.crackbackLethal(after, this.tapGuard.grown, undefined, undefined, this.tapGuard.cautious);
     }
     this.trace?.(action, after, outcome.hit === undefined ? undefined : outcome);
     // The opponents' turns from the board this leaves, under
@@ -5597,9 +5616,9 @@ export class EvalBotController extends HeuristicBotController {
     const me = this.playerId;
     if (state.turnOrder[state.turn.activePlayerIndex] !== me) return false;
     this.deadAsItStands ??=
-      this.crackbackLethal(state, false) && opponentsLethalAlone(state, this.cards, me, undefined, -this.weights.crackbackMargin).length > 0;
+      this.crackbackLethal(state, false, undefined, undefined, false) && opponentsLethalAlone(state, this.cards, me, undefined, -this.weights.crackbackMargin).length > 0;
     if (!this.deadAsItStands) return false;
-    return !after.result.over && after.players[me]?.hasLost === false && !this.crackbackLethal(after, false);
+    return !after.result.over && after.players[me]?.hasLost === false && !this.crackbackLethal(after, false, undefined, undefined, false);
   }
 
   /**
@@ -5945,7 +5964,7 @@ export class EvalBotController extends HeuristicBotController {
       // With an out in hand the board reads lethal at every step, so each is
       // asked outright whether it keeps the out.
       if (guard.outs === true) return !this.tapsIntoCrackback(state, step, budget);
-      return this.crackbackLethal(state, guard.grown) || !this.tapsIntoCrackback(state, step, budget);
+      return this.crackbackLethal(state, guard.grown, undefined, undefined, guard.cautious) || !this.tapsIntoCrackback(state, step, budget);
     });
   }
 
@@ -6084,7 +6103,7 @@ export class EvalBotController extends HeuristicBotController {
       const alive = timed(budget, () => this.survivesSwing(resolved));
       return alive === null ? budget.until !== Infinity && rolloutAborted() : !alive;
     }
-    return this.crackbackLethal(resolved, guard.grown);
+    return this.crackbackLethal(resolved, guard.grown, undefined, undefined, guard.cautious);
   }
 
   /**
@@ -6332,17 +6351,20 @@ export class EvalBotController extends HeuristicBotController {
     // blockers (found by `bot:losses`, 2026-11-15). The guard was our own
     // turn's alone.
     const ours = state.turnOrder[state.turn.activePlayerIndex] === this.playerId;
-    if (this.crackbackLethal(state, false)) {
+    if (this.crackbackLethal(state, false, undefined, undefined, false)) {
       // Dead on the board whatever stays home: holding creatures back buys
       // nothing, but an answer in hand may (`survivesSwing`). If passing
       // lives through the swing back, that is the out, and what a candidate
       // spends is checked against it. Our own turn only: the swing back is
       // played from a turn of ours.
-      return ours && this.holdsAnAnswer(state) && this.survivesSwing(state) === true ? { grown: false, outs: true } : null;
+      return ours && this.holdsAnAnswer(state) && this.survivesSwing(state) === true
+        ? { grown: false, cautious: false, outs: true }
+        : null;
     }
-    const grown = !this.crackbackLethal(state, true);
-    if (!this.crackbackLethal(state, grown, "all")) return null;
-    return { grown };
+    const cautious = !this.crackbackLethal(state, false);
+    const grown = !this.crackbackLethal(state, true, undefined, undefined, cautious);
+    if (!this.crackbackLethal(state, grown, "all", undefined, cautious)) return null;
+    return { grown, cautious };
   }
 
   /** A card in our hand that can be cast in an opponent's turn: an instant,

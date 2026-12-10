@@ -6,7 +6,10 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-10 — Numa's seat taps out at 26 life, and three swings in a row finish it
 
-Status: **open**. Found by a random-deck hunt (`bot:hunt`, pod
+Status: **fixed** 2026-12-09 (`crackback`'s cautious reading, `engine/src/bot/combat-math.ts`: a
+blocker that dies blocking one swing is gone for the next, and a later kill shot is judged at the life
+the earlier swings leave; calling a board lost keeps the older reading; the scenario is gated;
+`bot:judge --kind attacks` over 12 games +517 points). Found by a random-deck hunt (`bot:hunt`, pod
 `random:17,random:18,random:19,random:20` seed 1, count budgets, turns 31-34; `bot:watch … --count
 --turns 31-34` reads it while the bots play that seed the same way; the hunt of 2026-12-09 flagged the
 same pod at turns 51-52, before `commanderTax` changed the game). Training scenario "keeps a blocker

@@ -318,10 +318,15 @@ function usefulnessOf(blockers: number, legal: readonly (readonly number[])[]): 
  * Ten 1/1 lifelink Soldiers in front of seventeen attackers read as dead at
  * 12 life without it, and so "dead either way": the bot tapped eight of them
  * for Nullmage Shepherd and died to the attack (a watched game, 2026-11-15).
+ *
+ * `dying`, when given, is filled with the blockers the blocks lose: each
+ * one the attacker it blocks deals lethal damage to (deathtouch: any), in
+ * the order they were chosen, unless indestructible.
  */
 export function damageThrough(
   attackers: readonly CombatCreature[],
   blockers: readonly CombatCreature[],
+  dying?: Set<number>,
 ): DamageThrough {
   const free = new Set(blockers.map((_, i) => i));
   const legal = attackers.map((attacker) =>
@@ -364,9 +369,14 @@ export function damageThrough(
       const excess = trample ? Math.max(0, full - absorbed) : 0;
       // Worth spending the blockers only if they actually stop something.
       if (full - excess > 0) {
+        let left = full;
         for (const b of chosen) {
           free.delete(b);
           gained += lifelinkGain(blockers[b], attacker);
+          // The blockers the attacker's damage kills, in the order chosen.
+          const kills = attacker.keywords.has("deathtouch") ? 1 : Math.max(1, blockers[b].lethal);
+          if (dying !== undefined && left >= kills && !blockers[b].keywords.has("indestructible")) dying.add(b);
+          left -= kills;
         }
         blocked.push(index);
         through = excess;
@@ -695,13 +705,23 @@ function swingBack(
  * each swings every creature able to attack into the blockers `me` has
  * untapped right now, how much gets through?
  *
- * Blockers are reused across opponents — blocking doesn't tap — and each
+ * Blockers are reused across opponents — blocking doesn't tap — but not one
+ * that dies blocking an earlier swing, and each
  * opponent's damage is weighted by `paranoia`, except the one whose turn is
  * next, which always counts in full: at a four-player table the others have
  * each other to attack as well. Commander damage is summed per commander.
- * A later opponent whose swing alone would kill `me` (life within `margin`
- * of it, or 21 from one commander) counts at least `killShot`: a player who
- * can take an elimination mostly does, whoever else is at the table.
+ * A later opponent whose swing would kill `me` at the life the earlier
+ * swings leave, as counted (life within `margin` of it, or 21 from one
+ * commander), counts at least `killShot`: a player who can take an
+ * elimination mostly does, whoever else is at the table.
+ *
+ * Both of those are the cautious reading, right for calling a board safe.
+ * `cautious: false` is the older one, for calling a board lost (dead
+ * whatever stays home, so race): blockers reused against every swing, and a
+ * kill shot only one that kills alone at today's life. Read cautiously, the
+ * bot took more boards for lost and raced on them (`bot:judge --kind
+ * attacks`, 2026-12-09: three lines out of the game only under the new
+ * answer, among them a seat on 9 that sent every token).
  *
  * `lost` are blockers to count as gone — ones a cost is about to tap or
  * sacrifice — or `"all"`, for the crackback with nothing left home.
@@ -719,9 +739,10 @@ export function crackback(
   paranoia: number,
   lost?: ReadonlySet<ObjectId> | "all",
   killShot: { readonly weight: number; readonly margin: number } = { weight: 0, margin: 0 },
+  cautious = true,
 ): DamageThrough {
   let through: DamageThrough = { damage: 0, commanderDamage: new Map() };
-  crackbackByOpponent(state, registry, me, paranoia, lost, killShot, (_opponent, sofar) => {
+  crackbackByOpponent(state, registry, me, paranoia, lost, killShot, cautious, (_opponent, sofar) => {
     through = sofar;
     return true;
   });
@@ -755,9 +776,12 @@ function crackbackByOpponent(
   paranoia: number,
   lost: ReadonlySet<ObjectId> | "all" | undefined,
   killShot: { readonly weight: number; readonly margin: number },
+  cautious: boolean,
   each: (opponent: PlayerId, sofar: DamageThrough) => boolean,
 ): void {
-  const { blockers, attackersOf } = swingBack(state, registry, me, lost);
+  const home = swingBack(state, registry, me, lost);
+  const attackersOf = home.attackersOf;
+  let blockers = home.blockers;
   const opponents = opponentsToAct(state, me);
 
   let damage = 0;
@@ -776,10 +800,22 @@ function crackbackByOpponent(
   });
   for (const [i, opponent] of opponents.entries()) {
     if (!(i > 0 && shared === 0 && killWeight === 0)) {
-      const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers));
+      const dying = cautious ? new Set<number>() : undefined;
+      const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers, dying));
+      // A later swing is a kill shot at the life the earlier ones leave, as
+      // they are counted: three swings in a row that kill only together
+      // still end with the last one lethal (a random-deck hunt, 2026-12-09:
+      // Numa's seat at 26 sent everything but Lotus Cobra at a player on 32,
+      // took 4 and 3, and Arno's 19 found it on 19).
       const weight =
-        i === 0 ? 1 : killWeight > shared && isLethal(state, me, through, -killShot.margin) ? killWeight : shared;
+        i === 0
+          ? 1
+          : killWeight > shared && isLethal(state, me, cautious ? addedTo(sofar(), through) : through, -killShot.margin)
+            ? killWeight
+            : shared;
       if (weight !== 0) {
+        // A blocker that dies blocking this swing isn't home for the next.
+        if (dying !== undefined && dying.size > 0) blockers = blockers.filter((_, b) => !dying.has(b));
         gained += (through.gained ?? 0) * weight;
         damage += through.damage * weight;
         poison += (through.poison ?? 0) * weight;
@@ -790,6 +826,22 @@ function crackbackByOpponent(
     }
     if (!each(opponent, sofar())) return;
   }
+}
+
+/** Two swings' damage through, added in full. */
+function addedTo(a: DamageThrough, b: DamageThrough): DamageThrough {
+  const commanderDamage = new Map(a.commanderDamage);
+  for (const [commander, amount] of b.commanderDamage) {
+    commanderDamage.set(commander, (commanderDamage.get(commander) ?? 0) + amount);
+  }
+  const gained = (a.gained ?? 0) + (b.gained ?? 0);
+  const poison = (a.poison ?? 0) + (b.poison ?? 0);
+  return {
+    damage: a.damage + b.damage,
+    commanderDamage,
+    ...(gained > 0 ? { gained } : {}),
+    ...(poison > 0 ? { poison } : {}),
+  };
 }
 
 /** A definition's triggered "deals N damage to / loses N life, each
@@ -1003,9 +1055,10 @@ export function opponentsOutlived(
   lost?: ReadonlySet<ObjectId> | "all",
   killShot: { readonly weight: number; readonly margin: number } = { weight: 0, margin: 0 },
   margin = 0,
+  cautious = true,
 ): PlayerId[] {
   const outlived: PlayerId[] = [];
-  crackbackByOpponent(state, registry, me, paranoia, lost, killShot, (opponent, sofar) => {
+  crackbackByOpponent(state, registry, me, paranoia, lost, killShot, cautious, (opponent, sofar) => {
     if (isLethal(state, me, sofar, margin)) return false;
     outlived.push(opponent);
     return true;

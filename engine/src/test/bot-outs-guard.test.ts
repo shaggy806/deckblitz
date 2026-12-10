@@ -31,7 +31,7 @@ describe("the outs guard", () => {
   it("is set when an instant in hand is what lives through the swing back", () => {
     const { game } = board();
     const bot = new EvalBotController(A, game.registry);
-    expect(guardOn(bot, game.state)).toEqual({ grown: false, outs: true });
+    expect(guardOn(bot, game.state)).toEqual({ grown: false, cautious: false, outs: true });
   });
 
   it("is not set without the instant: dead either way, nothing to hold for", () => {
@@ -50,7 +50,7 @@ describe("the outs guard", () => {
     const { game, creatures } = board();
     const bot = new EvalBotController(A, game.registry);
     const state = game.state;
-    expect(guardOn(bot, state)).toEqual({ grown: false, outs: true });
+    expect(guardOn(bot, state)).toEqual({ grown: false, cautious: false, outs: true });
     // Tapped out by hand: nine of the ten lands, one left for a four-mana out.
     for (const card of creatures) cast(game, card);
     expect(game.state).toBe(state);

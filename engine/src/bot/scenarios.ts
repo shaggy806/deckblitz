@@ -4098,8 +4098,7 @@ const SCENARIOS: readonly BotScenario[] = [
   },
   {
     name: "keeps a blocker untapped when the three swings to come together kill it",
-    kind: "training",
-    rule: "Tapped out after an all-out swing, a seat draws every opponent's attack: the paranoia share undercounts the players after the next one.",
+    rule: "Tapped out after an all-out swing, a seat draws every opponent's attack: a chump blocks one swing, not three, and the last swing kills at the life the first two leave.",
     run(weights, registry, makeBot) {
       // Found by a random-deck hunt (2026-12-10, `bot:hunt`, pod
       // `random:17,random:18,random:19,random:20` seed 1, count budgets, turn
@@ -4109,7 +4108,10 @@ const SCENARIOS: readonly BotScenario[] = [
       // home. Tinybones hit back for 4, Abdel for 3 (the Cobra chumped), and
       // Arno's 19 power found no blocker: out from 19. The crackback counts
       // the next player in full and the other two at `crackbackParanoia`
-      // (half), and Arno's 19 alone isn't a kill shot at 26.
+      // (half), and Arno's 19 alone isn't a kill shot at 26; and the Cobra
+      // blocked in all three swings. Fixed 2026-12-09: `crackback`'s cautious
+      // reading takes a blocker that dies off for the swings after, and
+      // judges a later kill shot at the life the earlier swings leave.
       const game = table(registry, [A, B, C, D], A);
       game.state.players[A].life = 26;
       game.state.players[B].life = 32;

@@ -58,8 +58,28 @@ describe("the opponents a seat lives through", () => {
 
   it("leaves the crackback's own sum as it was", () => {
     const { game } = board();
-    // Bob's 3 in full, and Carol's 18 at the kill shot's weight, not the paranoia's.
-    expect(crackback(game.state, game.registry, A, 0.5, undefined, KILL_SHOT).damage).toBe(3 + 18);
-    expect(crackback(game.state, game.registry, A, 0.5).damage).toBe(3 + 9);
+    // Bob's 3 in full. Alice's Giants die trading with his, so Carol's six
+    // Wurms find no blocker: 36, at the kill shot's weight, not the paranoia's.
+    expect(crackback(game.state, game.registry, A, 0.5, undefined, KILL_SHOT).damage).toBe(3 + 36);
+    expect(crackback(game.state, game.registry, A, 0.5).damage).toBe(3 + 18);
+  });
+
+  it("keeps a blocker that lives through an earlier block home for the next swing", () => {
+    const { game } = table({ players: 4 });
+    game.state.players[A].life = 40;
+    spawn(game, "Craw Wurm");
+    spawn(game, "Grizzly Bears", B);
+    spawn(game, "Grizzly Bears", C);
+    // The Wurm blocks Bob's Bears and lives: Carol's are blocked too.
+    expect(crackback(game.state, game.registry, A, 1).damage).toBe(0);
+  });
+
+  it("counts a later swing a kill shot at the life the earlier ones leave", () => {
+    const { game } = table({ players: 4 });
+    game.state.players[A].life = 10;
+    for (let i = 0; i < 2; i += 1) spawn(game, "Grizzly Bears", B);
+    for (let i = 0; i < 3; i += 1) spawn(game, "Hill Giant", C);
+    // Bob's 4 leave 6, and Carol's 9 kill from there: in full, not halved.
+    expect(crackback(game.state, game.registry, A, 0.5, undefined, { weight: 1, margin: 0 }).damage).toBe(4 + 9);
   });
 });
