@@ -227,6 +227,11 @@ export class RoomManager {
     for (const { player, displayName } of old.botSeats()) {
       room.addBot(player, undefined, displayName ?? undefined);
     }
+    // A player who had dropped: a stand-in bot plays their seat until they
+    // reclaim it, or the game would wait on their opening hand.
+    for (const claim of old.humanClaims()) {
+      if (claim.connection === null) room.standInFor(claim.player);
+    }
     room.start();
     return room;
   }

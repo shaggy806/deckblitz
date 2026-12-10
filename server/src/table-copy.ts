@@ -207,6 +207,9 @@ export class TableCopy {
   /** The people whose devices are connected to the table, as the server
    * last said; `null` from a server that doesn't say: everyone. */
   private online: ReadonlySet<PlayerId> | null;
+  /** The people a stand-in bot plays for, gone as this game was dealt, until
+   * they're back (`Room.standInFor`). */
+  private readonly standIns = new Set<PlayerId>();
   /** The person's actions that arrived while an input of this copy's made
    * out of turn was on its way: made, in order, once it has landed. */
   private readonly held: (() => void)[] = [];
@@ -303,6 +306,17 @@ export class TableCopy {
       seatNames: names,
     });
     for (const seat of recipe.seats) if (seat.bot) this.room.addBot(seat.player, undefined, seat.name ?? undefined);
+    // A game dealt with a person's device gone (a rematch, say): a stand-in
+    // bot plays their seat until it's back, or the table would wait on their
+    // opening hand, since the host passes only their empty windows. Every
+    // copy dealt this way seats it; the host's alone plays it.
+    if (start.state === undefined && start.log.length === 0 && this.online !== null) {
+      for (const seat of recipe.seats) {
+        if (seat.bot || seat.player === this.seat || this.online.has(seat.player)) continue;
+        this.standIns.add(seat.player);
+        this.room.standInFor(seat.player);
+      }
+    }
     this.room.start();
     // Whatever the table has already done, in its order; then this copy's
     // own seats are its to play.
@@ -385,7 +399,8 @@ export class TableCopy {
     this.refusalsDue = 0;
     this.behind = 0;
     this.host = start.host;
-    this.online = start.online === undefined ? null : new Set(start.online);
+    if (start.online === undefined) this.online = null;
+    else this.nowOnline(start.online);
     this.resuming = true;
     try {
       for (const entry of start.log) {
@@ -435,13 +450,24 @@ export class TableCopy {
         this.giveState(message.request);
         return;
       case "table-seats":
-        this.online = new Set(message.online);
+        this.nowOnline(message.online);
         // Someone gone is the host's to pass for; someone back is their own.
         this.room.answersChanged();
         this.room.publish();
         return;
       default:
         return;
+    }
+  }
+
+  /** Who is connected to the table now, as the server says; a person a
+   * stand-in bot played for who is back plays their own seat again. */
+  private nowOnline(online: readonly PlayerId[]): void {
+    this.online = new Set(online);
+    for (const player of [...this.standIns]) {
+      if (!this.online.has(player)) continue;
+      this.standIns.delete(player);
+      this.room.dropStandIn(player);
     }
   }
 

@@ -307,6 +307,46 @@ describe("a table in a page's worker", () => {
     expect(new Set(t.digests()).size).toBe(1);
   }, PLAYS);
 
+  it("deals a rematch with a person gone: a stand-in bot plays their seat until they're back", () => {
+    const t = table(["person", "person", "person"]);
+    const [alice, bob, carol] = t.devices;
+    t.open();
+    t.playTo();
+
+    // Carol closes her tab; Alice deals the next game without her.
+    t.tables.close(carol.conn);
+    t.devices.splice(t.devices.indexOf(carol), 1);
+    t.rest();
+    t.tables.message(alice.conn, { type: "table-rematch", roomId: ROOM });
+    t.rest();
+    for (const d of t.devices) expect(errors(d)).toEqual([]);
+    expect(t.roomOf(alice).hasStandIn(carol.player as PlayerId)).toBe(true);
+    expect(t.roomOf(bob).hasStandIn(carol.player as PlayerId)).toBe(true);
+
+    // The opening hands are kept, hers by the stand-in: before it, the
+    // table waited on her mulligan with nobody to answer it.
+    for (let i = 0; i < 40; i += 1) {
+      t.rest();
+      if (t.roomOf(alice).game.state.awaiting?.kind !== "mulligan") break;
+      const waiting = t.waitingOn();
+      expect(waiting).not.toBeNull();
+      if (waiting !== null) t.move(waiting);
+    }
+    expect(t.roomOf(alice).game.state.awaiting?.kind).not.toBe("mulligan");
+    expect(new Set(t.digests()).size).toBe(1);
+
+    // Carol's back, by her token: her seat is hers again on every copy.
+    const back = t.device(61, carol.player, carol.token);
+    back.join = { type: "join-room", roomId: ROOM };
+    t.tables.message(back.conn, { type: "table-join", roomId: ROOM, clientToken: carol.token as string });
+    t.rest();
+    back.host.message({ type: "claim-seat", roomId: ROOM, seat: carol.player as PlayerId, clientToken: carol.token as string });
+    t.rest();
+    for (const d of [alice, bob]) expect(t.roomOf(d).hasStandIn(carol.player as PlayerId)).toBe(false);
+    expect(t.roomOf(back).hasStandIn(carol.player as PlayerId)).toBe(false);
+    expect(new Set(t.digests()).size).toBe(1);
+  }, PLAYS);
+
   it("shows an undo as one frame, marked as a game put in place of the last, and tells the person why", () => {
     const t = table(["person", "person", "person"], { seed: 32 });
     t.open();

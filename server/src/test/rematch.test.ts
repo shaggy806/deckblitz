@@ -240,9 +240,11 @@ describe("rematch", () => {
     const second = manager.get(roomId);
     if (!(second instanceof Room)) throw new Error("the room is gone");
     expect(second).not.toBe(first);
-    // Alice's seat is still hers, offline, and the bot hasn't taken it.
+    // Alice's seat is still hers, offline, a stand-in bot playing it until
+    // she's back (2026-12-10: without one the game waited on her mulligan).
     const aliceSeat = second.seatStatuses().find((s) => s.player === ALICE);
-    expect(aliceSeat).toMatchObject({ claimed: true, online: false, isBot: false, displayName: "Ann" });
+    expect(aliceSeat).toMatchObject({ claimed: true, online: false, isBot: true, displayName: "Ann" });
+    expect(second.hasStandIn(ALICE)).toBe(true);
 
     // She comes back with her stored token and the host token, and is in the
     // new game, the host again.
@@ -256,7 +258,9 @@ describe("rematch", () => {
     expect(resumed.game).toBe(2);
     expect(resumed.seat).toBe(ALICE);
     expect(resumed.isHost).toBe(true);
-    expect(resumed.view.awaiting?.kind).toBe("mulligan");
+    // Her seat is hers to play again.
+    expect(second.hasStandIn(ALICE)).toBe(false);
+    expect(second.seatStatuses().find((s) => s.player === ALICE)).toMatchObject({ online: true, isBot: false });
   });
 
   it("restarts a game still in progress when the host asks to, and only the host", async () => {

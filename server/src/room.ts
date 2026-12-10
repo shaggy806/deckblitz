@@ -632,6 +632,9 @@ export class Room {
   private unpublished = false;
   private readonly seats: Seat[];
   private readonly bots = new Map<PlayerId, PlayerController>();
+  /** The seats in `bots` whose bot stands in for a person who wasn't there
+   * as the game was dealt (`standInFor`), until they're back. */
+  private readonly standIns = new Set<PlayerId>();
   /** `affects`'s answers, by event index, object and player. */
   private readonly affectsSeen = new Map<string, boolean>();
   private lastActivityAt: number;
@@ -1185,6 +1188,8 @@ export class Room {
       seat.displayName = trimmed.slice(0, MAX_DISPLAY_NAME_LENGTH);
     }
     this.lastActivityAt = Date.now();
+    // Back to a seat a stand-in bot played while they were gone: theirs again.
+    this.dropStandIn(player);
   }
 
   seatOf(connection: Connection): PlayerId | null {
@@ -1218,6 +1223,38 @@ export class Room {
     let n = 0;
     for (const seat of this.bots.keys()) if (this.game.state.players[seat]?.hasLost !== true) n += 1;
     return n;
+  }
+
+  /**
+   * Seats a stand-in bot for a person who isn't there as a game is dealt: a
+   * rematch dealt with them gone (the user, 2026-12-10). Without it the game
+   * waited on their opening hand until they came back, since nothing answers
+   * a person's choices but their own device; their empty windows were all a
+   * room passed for them. In a copy (a table) every copy seats it, and only
+   * the one answering for the seat plays it, as for any bot. It leaves when
+   * they're back ({@link dropStandIn}): a reclaimed seat here, their device
+   * connected again at a table.
+   */
+  standInFor(player: PlayerId): void {
+    if (this.bots.has(player) || this.game.state.players[player]?.hasLost === true) return;
+    this.standIns.add(player);
+    this.bots.set(player, this.makeBot(player));
+    this.lastActivityAt = Date.now();
+    this.settle();
+  }
+
+  /** The person a stand-in bot played for is back: their seat is theirs to
+   * play again. Nothing for a seat with no stand-in. */
+  dropStandIn(player: PlayerId): void {
+    if (!this.standIns.delete(player)) return;
+    this.bots.delete(player);
+    this.lastActivityAt = Date.now();
+    this.settle();
+  }
+
+  /** Whether a stand-in bot is playing `player`'s seat ({@link standInFor}). */
+  hasStandIn(player: PlayerId): boolean {
+    return this.standIns.has(player);
   }
 
   /** Holds `player`'s seat for `clientToken` with nobody connected to it: a
@@ -1311,6 +1348,7 @@ export class Room {
       if (!this.bots.has(seat)) this.bots.set(seat, this.makeBot(seat));
     } else {
       this.bots.delete(seat);
+      this.standIns.delete(seat);
     }
     this.lastActivityAt = Date.now();
     this.settle();

@@ -71,7 +71,7 @@ that file.
   (`table-capable`'s `soon`, `RoomService.startGame`). The page's worker runs the copy through `local-host.ts` (`LocalRoomHost.table`),
   so what a copy's room tells its connections (frames, `isHost`, who is online, a `notice`) is
   what a player sees. The host's copy runs the bots and also passes the empty windows of a
-  person whose device is gone (`TableCopy.away`), never a choice of theirs. The copies send a
+  person whose device is gone (`TableCopy.away`), never a choice of theirs; a person gone as a game is dealt (a rematch) gets a stand-in bot on every copy until their device is back (`Room.standInFor`). The copies send a
   fingerprint of the game every 32 inputs (`table-digest`); one that isn't the host's is dealt
   the host's state, and so is any device that comes to a table under way (`table-start`'s
   `state`), so whatever a copy holds beyond `GameState` must not matter to the game. Nothing in `tables.ts` may import the engine
