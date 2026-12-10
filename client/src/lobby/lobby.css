@@ -428,6 +428,21 @@ button.seat-add-panel:hover {
 .seat-deck-hint.hidden {
   visibility: hidden;
 }
+/* On a seat of a game under way the line says something about the seat (a
+   bot is playing it for now; the question "Take this seat" asks): one line
+   whatever it says, so the slot is as tall as every other. */
+.seat-deck-hint.note,
+.seat-deck-hint.asks {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat-deck-hint.note {
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
 
 /* The room's game settings (RoomSettingsPanel.tsx), at the top of the
    settings box: labelled fields one under another, the host's to change.

@@ -151,8 +151,8 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
 
   const allReady = game.seats.every((s) => s.ready)
   // The seats of a game already started, shown to someone who came by its
-  // link: nothing here is being set up any more (a started room names no
-  // decks and calls every seat ready).
+  // link: nothing here is being set up any more (a started room calls every
+  // seat ready, and names the deck each is playing).
   const underWay = !roomPending
   // A person's seat nobody is connected to, in a game under way, shown to a
   // page with no seat: theirs to take over (the user, 2026-12-10). A player
@@ -220,16 +220,24 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
               // My own seat draws from the local deck, which has the whole
               // printings map; every other seat only gets its commanders' ones,
               // which the server forwards on its `SeatStatus`.
-              const deck: SlotDeck | null = isMySeat
-                ? myDeck === null
-                  ? null
-                  : { name: myDeck.name, commanders: commanderPrintings(myDeck) }
-                : s.deck
+              // In a game under way a seat's deck is the one it is playing, as
+              // the room names it (the user, 2026-12-10: every seat was a
+              // blank box there): never the deck this browser has picked,
+              // and nothing about it is still to choose.
+              const dealt = underWay ? s.deck : null
+              // Readied with no deck of my own, I play the starter deck the
+              // room gave the seat (`PendingRoom.claimSeat`'s fallback), and
+              // my slot says so as everyone else's page does: it read "No
+              // deck" beside "✓ Ready" (found 2026-12-10). Until then the
+              // empty slot is the prompt to pick one.
+              const mine: SlotDeck | null =
+                myDeck !== null ? { name: myDeck.name, commanders: commanderPrintings(myDeck) } : amReady ? s.deck : null
+              const deck: SlotDeck | null = dealt ?? (isMySeat ? mine : s.deck)
               // My own seat's deck is editable until I ready up; any other
               // still-open or bot-filled seat is editable by anyone at any time
               // (a bot has no ready state of its own to gate on); a human's
               // seat other than mine is never editable.
-              const deckEditable = isMySeat ? !amReady : host && !s.claimed
+              const deckEditable = dealt === null && (isMySeat ? !amReady : host && !s.claimed)
               const removable = isRemovable(s)
               // "Commander-legal decks only": what this seat's deck breaks,
               // the server's reason.
@@ -304,6 +312,7 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
                           ? 'A bot is playing it for now'
                           : undefined
                     }
+                    noteAsks={confirmingSeat?.player === s.player}
                     editable={deckEditable}
                     tour={isMySeat ? 'lobby-my-deck' : undefined}
                     pending={busy === `deck:${s.player}`}
@@ -509,18 +518,24 @@ function DeckSlot({
   deck,
   inPlay = false,
   inPlayNote,
+  noteAsks = false,
   editable,
   tour,
   pending = false,
   onClick,
 }: {
   readonly deck: SlotDeck | null
-  /** A seat of a game under way, whose deck the room no longer names: not
-   * drawn as a deck still to pick ("+", "No deck"). */
+  /** A seat of a game under way: where the room names no deck for it (a
+   * board built by hand, with no commander), not drawn as a deck still to
+   * pick ("+", "No deck"). */
   readonly inPlay?: boolean
-  /** What such a seat says in place of "In the game": that a bot is playing
-   * for a player who is away, or the question its "Take this seat" asks. */
+  /** What such a seat says about itself: that a bot is playing for a player
+   * who is away, or the question its "Take this seat" asks. Under its deck,
+   * on the line a waiting room's "Change deck" has; with no deck to draw,
+   * in place of "In the game". */
   readonly inPlayNote?: string
+  /** The note is that question: drawn as the slot's call, not as an aside. */
+  readonly noteAsks?: boolean
   readonly editable: boolean
   /** A deck chosen for it is still on its way to the server. */
   readonly pending?: boolean
@@ -529,6 +544,9 @@ function DeckSlot({
   readonly onClick: () => void
 }) {
   const commanderNames = deck?.commanders.map((c) => c.name).join(' & ') ?? ''
+  // A seat in play has no deck to pick, so the hint's line is free for what
+  // the seat has to say, and the slot keeps the height it has everywhere.
+  const note = inPlay && deck !== null ? inPlayNote : undefined
 
   return (
     <button
@@ -561,9 +579,13 @@ function DeckSlot({
         </>
       )}
       {/* Kept, hidden, once the slot locks: a readied seat lost its line. */}
-      <span className={`seat-deck-hint${editable ? '' : ' hidden'}`} aria-hidden={!editable}>
-        {deck ? 'Change deck' : 'Pick a deck'}
-      </span>
+      {note !== undefined ? (
+        <span className={`seat-deck-hint ${noteAsks ? 'asks' : 'note'}`}>{note}</span>
+      ) : (
+        <span className={`seat-deck-hint${editable ? '' : ' hidden'}`} aria-hidden={!editable}>
+          {deck ? 'Change deck' : 'Pick a deck'}
+        </span>
+      )}
     </button>
   )
 }

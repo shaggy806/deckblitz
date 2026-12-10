@@ -241,6 +241,25 @@ for (const where of [
     if (where.flags === CAPABLE) {
       await expect.poll(() => [host, guest].every((tab) => tab.sent.includes('table-capable')), paced).toBe(true)
     }
+    // What the waiting room shows of each seat's deck, to find it again on
+    // the seats of the game under way: each person's seat as the other's
+    // page draws it (a page draws its own from the deck it has picked).
+    const seatPanel = (page: Page, seat: number) => page.locator('.seat-board-grid .seat-panel').nth(seat)
+    const deckOn = async (page: Page, seat: number) => ({
+      name: await seatPanel(page, seat).locator('.seat-deck-name').innerText(),
+      commander: await seatPanel(page, seat).locator('.seat-deck-commander').innerText(),
+    })
+    const decks = [await deckOn(guest.page, 0), await deckOn(host.page, 1)]
+    for (const deck of decks) {
+      expect(deck.name).not.toBe('No deck')
+      expect(deck.commander.trim()).not.toBe('')
+      expect(deck.commander).not.toBe('No commander')
+    }
+    // Each page draws its own readied seat the same way: neither picked a
+    // deck, so each plays the starter deck the room gave its seat, and says
+    // so (it read "No deck" beside "✓ Ready").
+    await expect.poll(() => deckOn(host.page, 0)).toEqual(decks[0])
+    await expect.poll(() => deckOn(guest.page, 1)).toEqual(decks[1])
     await start.click()
     for (const tab of [host, guest]) await expect(keepPrompt(tab.page)).toBeVisible(paced)
     expect((await status(request)).tables?.some((t) => t.id === room) ?? false).toBe(where.flags === CAPABLE)
@@ -249,6 +268,20 @@ for (const where of [
     // none is offered: a seat is never taken from a player who is there.
     const other = await open(browser, `/?room=${room}&${where.flags}`)
     await expect(other.page.getByText('This game is already under way.')).toBeVisible(paced)
+    // Every seat is drawn with its deck and its commander, as the waiting
+    // room drew it: they were blank boxes reading "In the game" (the user,
+    // 2026-12-10), a started game no longer saying what its seats brought.
+    const drawsDecks = async (page: Page) => {
+      for (const [seat, deck] of decks.entries()) {
+        await expect(seatPanel(page, seat).locator('.seat-deck-name')).toHaveText(deck.name)
+        await expect(seatPanel(page, seat).locator('.seat-deck-commander')).toHaveText(deck.commander)
+        await expect(seatPanel(page, seat).locator('.seat-deck-art')).toHaveCSS('background-image', /^url\(/)
+        // Nothing of it is still to pick.
+        await expect(seatPanel(page, seat).locator('.seat-deck-slot')).toBeDisabled()
+      }
+      await expect(page.getByText('In the game')).toHaveCount(0)
+    }
+    await drawsDecks(other.page)
     const away = (page: Page) => page.locator('.seat-panel-tag', { hasText: 'Away' })
     const take = (page: Page) => page.getByRole('button', { name: 'Take this seat', exact: true })
     const asked = (page: Page) => page.getByRole('group', { name: /^Take over .+ seat\?$/ })
@@ -261,6 +294,8 @@ for (const where of [
     link.drop?.()
     await expect(take(other.page)).toBeVisible(paced)
     await expect(away(other.page)).toHaveCount(1)
+    // Still with its deck: the seat to take is shown for what it is playing.
+    await drawsDecks(other.page)
 
     // A double click only asks: its second click lands where "Take it" now
     // is, and answers nothing.
@@ -277,6 +312,10 @@ for (const where of [
     // Asked again, Cancel holds the focus: Enter backs out.
     await take(other.page).click()
     await expect(asked(other.page).getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+    // The question, under the deck it is about.
+    await expect(seatPanel(other.page, 1).locator('.seat-deck-hint')).toHaveText('Play this seat from here?')
+    await expect(seatPanel(other.page, 1).locator('.seat-deck-hint')).toBeVisible()
+    await drawsDecks(other.page)
     await other.page.screenshot({ path: test.info().outputPath('take-this-seat-asked.png') })
     await other.page.keyboard.press('Enter')
     await expect(asked(other.page)).toHaveCount(0)
@@ -323,6 +362,7 @@ for (const where of [
     await guest.page.reload()
     await expect(guest.page.getByText('This game is already under way.')).toBeVisible(paced)
     await expect(guest.page.locator('.seat-panel-tag', { hasText: 'Playing' })).toHaveCount(2, paced)
+    await drawsDecks(guest.page)
     await guest.page.waitForTimeout(1000)
     await expect(elsewhere(guest.page)).toHaveCount(0)
     await expect(take(guest.page)).toHaveCount(0)
