@@ -50,6 +50,7 @@ import { isRematch } from './rematch.ts'
 import { stopsBelongTo } from '../game/passSettings.ts'
 import { notePrintings } from '../game/seenPrintings.ts'
 import { rememberBotSpeed, rememberedBotSpeed } from '../ui/botSpeeds.ts'
+import { rememberTakeBacks, rememberedTakeBacks } from '../ui/takeBacks.ts'
 import { NO_EVENT_LOG, receiveFrame } from './eventLog.ts'
 import type { EventLogState } from './eventLog.ts'
 import { FIRST_GAME_PARAM, LESSON_PARAM } from '../tutorial/lesson.ts'
@@ -951,8 +952,9 @@ export function useNetworkGame(): NetworkGame {
               const others = message.seats.filter((_, i) => i !== at)
               if (blitz.settings) send({ type: 'set-room-settings', roomId: message.roomId, settings: blitz.settings })
               // A blitz has no waiting room to set house rules in, and
-              // nobody else at the table: take-backs without limit (the
-              // user, 2026-11-21).
+              // nobody else at the table: take-backs without limit, always,
+              // whatever a waiting room last set (the user, 2026-11-21 and
+              // 2026-12-10).
               else if (blitz.settings === undefined) {
                 send({ type: 'set-room-settings', roomId: message.roomId, settings: { takeBacks: 'unlimited' } })
               }
@@ -979,6 +981,12 @@ export function useNetworkGame(): NetworkGame {
             const speed = rememberedBotSpeed()
             if (speed !== null && speed !== message.botSpeed && message.isHost && message.pending === true) {
               send({ type: 'set-bot-speed', roomId: message.roomId, speed })
+            }
+            // Take-backs as this device last set them (on unless turned off),
+            // not the server's off every time.
+            const takeBacks = rememberedTakeBacks() ? 'unlimited' : 0
+            if (message.isHost && message.pending === true && (message.settings?.takeBacks ?? 0) !== takeBacks) {
+              send({ type: 'set-room-settings', roomId: message.roomId, settings: { takeBacks } })
             }
           }
           // A tutorial room, just made: claim the seat it kept for this tab.
@@ -1395,6 +1403,8 @@ export function useNetworkGame(): NetworkGame {
     (settings: Partial<RoomSettings>) => {
       const id = roomIdRef.current
       if (id === null) return
+      // The next room this device makes, and its next blitz, take it too.
+      if (settings.takeBacks !== undefined) rememberTakeBacks(settings.takeBacks !== 0)
       lobbyRequest('settings', () => send({ type: 'set-room-settings', roomId: id, settings }))
     },
     [send, lobbyRequest],

@@ -186,30 +186,27 @@ export function RoomSettingsPanel({
   )
 }
 
-/** What the host may set take-backs to: off, a few counts, or no limit. */
+/** What the host may set take-backs to: off, or on without limit (the user,
+ * 2026-12-10: it was off, 1, 2, 3, 5 or no limit). The pick is remembered on
+ * this device for the rooms it makes next (`ui/takeBacks.ts`). */
 const TAKE_BACK_OPTIONS: readonly (readonly [RoomSettings['takeBacks'], string])[] = [
   [0, 'Off'],
-  [1, '1'],
-  [2, '2'],
-  [3, '3'],
-  [5, '5'],
-  // The side column has no room for the words beside five counts.
-  ['unlimited', '∞'],
+  ['unlimited', 'On'],
 ]
 
 /**
  * The waiting room's house rules: ways this table plays that aren't the
  * game's own rules, off unless the host turns them on. Under the room
  * settings, and shown to everyone the same way those are. The first is
- * take-backs (the user, 2026-11-21): how many times a game each player may
- * put it back to the start of the turn in progress.
+ * take-backs (the user, 2026-11-21): whether each player may put it back to
+ * the start of the turn in progress, as often as they like.
  */
 export function HouseRulesPanel({ game }: { readonly game: NetworkGame }) {
   const settings = game.roomSettings
   if (settings === null) return null
-  const takeBacks = settings.takeBacks ?? 0
-  const label =
-    takeBacks === 0 ? 'Off' : takeBacks === 'unlimited' ? 'No limit' : `${takeBacks} per player`
+  // A count (a room made by an older page) reads as on.
+  const takeBacks = (settings.takeBacks ?? 0) === 0 ? 0 : 'unlimited'
+  const label = takeBacks === 0 ? 'Off' : 'On'
   return (
     <section
       className={`room-settings house-rules${game.lobbyBusy === 'settings' ? ' pending' : ''}`}
@@ -220,20 +217,18 @@ export function HouseRulesPanel({ game }: { readonly game: NetworkGame }) {
         <div className="rs-field">
           <span
             className="rs-label"
-            title="Times per game each player may rewind to the start of the current turn, for everyone. Draws repeat."
+            title="Any player may rewind to the start of the current turn, for everyone, as often as they like. Draws repeat."
           >
             Take-backs
           </span>
           {game.isHost ? (
-            <div className="rs-options" role="group" aria-label="Take-backs per player">
+            <div className="rs-options" role="group" aria-label="Take-backs">
               {TAKE_BACK_OPTIONS.map(([value, text]) => (
                 <button
                   key={text}
                   type="button"
                   className={`seg-option${takeBacks === value ? ' active' : ''}`}
                   aria-pressed={takeBacks === value}
-                  aria-label={value === 'unlimited' ? 'No limit' : value === 0 ? 'Off' : `${value} per player`}
-                  title={value === 'unlimited' ? 'No limit' : undefined}
                   onClick={() => game.setRoomSettings({ takeBacks: value })}
                 >
                   {text}

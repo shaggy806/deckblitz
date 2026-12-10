@@ -65,12 +65,12 @@ export function SeatMenu({
   // server refuses a concession then (`Game.whyCannotConcede`).
   const begun = view.turn.number > 0
   const takeBacks = view.takeBacks
+  // Take-backs are on without limit now (2026-12-10); a count is left only
+  // in a game from an older room.
   const takeBacksLeft =
-    takeBacks === undefined || seat === null
-      ? ''
-      : takeBacks.limit === 'unlimited'
-        ? 'no limit'
-        : `${Math.max(0, takeBacks.limit - (takeBacks.used[seat] ?? 0))} left`
+    takeBacks === undefined || seat === null || takeBacks.limit === 'unlimited'
+      ? null
+      : `${Math.max(0, takeBacks.limit - (takeBacks.used[seat] ?? 0))} left`
 
   return (
     <div className="motion-control seat-menu" ref={boxRef}>
@@ -138,7 +138,7 @@ export function SeatMenu({
                 }
                 onClick={() => setConfirmingTakeBack((on) => !on)}
               >
-                Take back… ({takeBacksLeft})
+                Take back…{takeBacksLeft !== null ? ` (${takeBacksLeft})` : ''}
               </button>
               {confirmingTakeBack && takeBacks.cannot === null ? (
                 <div className="seat-menu-takebacks" role="group" aria-label="Go back to the start of">
