@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { CommanderCandidate } from 'protocol'
-import { commanderPrintings, deckLabel, deckSourceNote, listPickableDecks } from '../deck-builder/decks.ts'
+import {
+  commanderPrintings,
+  deckLabel,
+  deckSourceNote,
+  getActiveRef,
+  listPickableDecks,
+  setActive,
+} from '../deck-builder/decks.ts'
 import type { PickableDeck } from '../deck-builder/decks.ts'
 import { CommanderPicker } from '../deck-builder/CommanderPicker.tsx'
 import { importAndSave } from '../deck-builder/importAndSave.ts'
@@ -47,7 +54,9 @@ function writeBotTab(id: string): void {
  * upgraded precons, and the strong decks: a player's to bring too since
  * 2026-11-24, a bot's only before), then Import list (`DeckImportTab`, a
  * pasted list saved and brought); for a bot (`forBot`) Brackets 2, 3 and 4,
- * the pools its "+ Bot" buttons deal from (`BOT_DECK_POOLS`), then My decks.
+ * the pools its "+ Bot" buttons deal from (`BOT_DECK_POOLS`), then My decks,
+ * then Import list (the user, 2026-12-10: a bot may play a list pasted in the
+ * lobby as well as a saved one).
  * A bot plays one of your saved decks only when you pick it here (the user,
  * 2026-11-22: "it should remain a manual choice"): the "+ Bot" buttons and
  * Fill with bots never deal one, and the tab comes last so the picker opens
@@ -83,8 +92,9 @@ export function DeckPickerModal({
     ...(forBot ? [saved] : []),
   ]
     .filter((g) => g.decks.length > 0)
-    // A pasted list, for your own seat: no visit to the deck builder first.
-    .concat(forBot ? [] : [{ id: IMPORT_TAB, label: 'Import list', decks: [] }])
+    // A pasted list, for your own seat or a bot's: no visit to the deck
+    // builder first.
+    .concat([{ id: IMPORT_TAB, label: 'Import list', decks: [] }])
   const [chosen, setChosen] = useState<string | null>(null)
   const [remembered] = useState(() => (forBot ? readBotTab() : null))
   const open =
@@ -122,7 +132,7 @@ export function DeckPickerModal({
             </button>
           ))}
         </div>
-        {forBot && open?.id === 'saved' ? (
+        {forBot && (open?.id === 'saved' || open?.id === IMPORT_TAB) ? (
           // The user, 2026-11-22: the bots' play is tuned on the preset
           // decks, so say so where a bot is handed any other.
           <p className="deck-picker-warning" role="note">
@@ -131,7 +141,7 @@ export function DeckPickerModal({
         ) : null}
         <div className="deck-picker-list" role="tabpanel">
           {open?.id === IMPORT_TAB ? (
-            <DeckImportTab onPick={onPick} />
+            <DeckImportTab onPick={onPick} forBot={forBot} />
           ) : (
             (open?.decks ?? []).map((d) => (
               <DeckPickerRow key={d.key} deck={d} onPick={onPick} current={d.name === current} />
@@ -152,7 +162,7 @@ export function DeckPickerModal({
 }
 
 /**
- * The picker's Import tab, for your own seat: a pasted list imported as the
+ * The picker's Import tab, for your own seat or a bot's: a pasted list imported as the
  * deck builder imports one (`importAndSave`: an unimplemented card swapped
  * for a stand-in, one with none dropped) and saved to your decks, so it's in
  * My decks and the deck builder afterwards and survives a reload of the room
@@ -160,7 +170,13 @@ export function DeckPickerModal({
  * deck builder first). A list the import didn't change is brought to the seat
  * at once; one it did shows what changed first, with a button to bring it.
  */
-function DeckImportTab({ onPick }: { readonly onPick: (deck: PickableDeck) => void }) {
+function DeckImportTab({
+  onPick,
+  forBot,
+}: {
+  readonly onPick: (deck: PickableDeck) => void
+  readonly forBot: boolean
+}) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<ImportProgress | null>(null)
@@ -173,12 +189,16 @@ function DeckImportTab({ onPick }: { readonly onPick: (deck: PickableDeck) => vo
     setBusy(true)
     setProgress(null)
     setError(null)
+    // A bot's list is saved like any other, but stays out of the way of the
+    // deck you bring yourself: your active deck is left as it was.
+    const active = getActiveRef()
     importAndSave(text, setProgress, commanders)
       .then((outcome) => {
         if (outcome.kind === 'ask') {
           setAsking(outcome.candidates)
           return
         }
+        if (forBot) setActive(active)
         const deck = listPickableDecks().find((d) => d.key === `saved:${outcome.deck.id}`)
         if (deck === undefined) throw new Error('The deck could not be saved in this browser.')
         if (outcome.report.substituted.length === 0 && outcome.report.dropped.length === 0) onPick(deck)

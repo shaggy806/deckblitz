@@ -2,6 +2,10 @@
   {
     "date": "2026-12-10",
     "notes": [
+      "Take-backs in a waiting room are now simply on or off, with no limit when on, and stay as you last set them for the rooms you host. Blitz games keep unlimited take-backs.",
+      "You can paste a decklist for a bot in the waiting room, as you can for your own seat: its deck picker has the Import list tab too.",
+      "A rematch dealt while a player is away no longer waits for them: a bot plays their seat until they're back.",
+      "House-rule commanders: in the deck builder, right-click any creature to make it your commander, legendary or not, or pair any two commanders whether or not they have Partner. The deck plays anywhere except a room set to Commander-legal decks only.",
       "Bots facing a lethal attacker with menace block it with two creatures, even when that means pulling one off another block."
     ]
   },
