@@ -6687,6 +6687,44 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  asked({
+    name: "double-blocks a lethal menace attacker with a blocker it would otherwise trade elsewhere",
+    rule: "Menace needs two blockers: when the menace attacker alone kills, both blockers go on it, even if one would win a fight against the other attacker.",
+    position(registry) {
+      // Found by a random-deck hunt (2026-12-10, `bot:hunt`, pod
+      // `random:29,random:30,random:31,random:32` seed 1, count budgets, turn
+      // 43; `bot:watch … --count --turns 42-43`): Hythonia's seat on 8 life,
+      // Masked Gorgon and Universal Automaton untapped, met Ultimecia,
+      // Omnipotent (8/8 menace) and Necroplasm (2/2). It blocked Necroplasm
+      // with the Gorgon, took 8 and was out; both on Ultimecia takes 2. The
+      // climb starts from v1's Gorgon block, and the pair needs the Gorgon
+      // it already spent: two steps, each as dead as the last. The wide
+      // block, tried when the climb still dies, skipped menace attackers.
+      // Why v1 blocked so: the two together don't kill Ultimecia, so it made
+      // no gang block there; the Gorgon's free block on the 2/2 came next;
+      // and its chump step, needing two for menace with one left free, moved
+      // no block it had made. Here a 6/5 menace Ripscale Predator and a 2/2
+      // at 6 life, against a 3/3 and a 1/1 (a 5/5 and a 1/1 kill the 6/5,
+      // so v1 paired them anyway).
+      const game = table(registry, [A, B, C, D], B);
+      game.state.players[A].life = 6;
+      const courser = onBoard(game, "Centaur Courser", A);
+      const automaton = onBoard(game, "Universal Automaton", A);
+      const ripscale = onBoard(game, "Ripscale Predator", B);
+      const bears = onBoard(game, "Grizzly Bears", B);
+      const refused = bobAttacks(game, [ripscale, bears]);
+      if (refused !== null) return refused;
+      return {
+        game,
+        player: A,
+        judge: (action) => {
+          const on = (blocker: ObjectId): boolean =>
+            blocksOf(action)?.some((b) => b.blocker === blocker && b.attacker === ripscale) === true;
+          return { passed: on(courser) && on(automaton), detail: `chose ${describeAction(action)}` };
+        },
+      };
+    },
+  }),
 
   // --- cantrips --------------------------------------------------------------
   ...(

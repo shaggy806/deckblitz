@@ -7422,7 +7422,23 @@ export class HeuristicBotController extends AutomaticController {
       const free = units
         .filter((e) => !used.has(e) && e.canBlock.includes(attacker))
         .sort((x, y) => worth(x.blocker) - worth(y.blocker));
-      if (free.length > 0 && free.length < needed) continue;
+      if (needed > 1 && free.length < needed) {
+        // Too few free for menace: blocks made for value, each on an attacker
+        // dealing less, are moved here to make up the two, the ones stopping
+        // least first. A Masked Gorgon free-blocking a 2/2 left a Universal
+        // Automaton alone in front of an 8/8 menace Ultimecia, lethal at 8
+        // life; both on Ultimecia take 2 (a random-deck hunt, 2026-12-10).
+        const movable = [...chosen]
+          .filter(([unit, on]) => unit.canBlock.includes(attacker) && !legal.mustBlock.includes(on) && power(on) < power(attacker))
+          .sort(([ux, x], [uy, y]) => power(x) - power(y) || worth(ux.blocker) - worth(uy.blocker));
+        if (free.length + movable.length < needed) continue;
+        const moved = movable.slice(0, needed - free.length);
+        for (const unit of free) used.add(unit);
+        for (const unit of [...free, ...moved.map(([unit]) => unit)]) chosen.set(unit, attacker);
+        for (const [, was] of moved) if (![...chosen.values()].includes(was)) left.push(was);
+        left = left.filter((a) => a !== attacker);
+        continue;
+      }
       const entry = free[0];
       if (entry === undefined) {
         // Every blocker is already on something: the one stopping the least

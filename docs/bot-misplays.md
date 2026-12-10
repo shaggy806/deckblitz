@@ -4,6 +4,29 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-10 — Hythonia's seat blocks the 2/2 and takes 8 from a menace Ultimecia at 8 life
+
+Status: **fixed** 2026-12-10 (v1's chump step in `declareBlockers`, `engine/src/controller.ts`: a
+lethal menace attacker short of free blockers takes blocks made for value off attackers dealing less;
+the scenario is gated; `bot:judge --kind blocks` over 9 random-pod games, 97 decisions, none differ, so
+narrow). Found by a random-deck hunt (`bot:hunt`, pod `random:29,random:30,random:31,random:32` seed 1,
+count budgets, turns 42-43; `bot:watch … --count --turns 42-43`; the decks are kept in
+`.scratch/random-decks/`, seeds 29-32). Training scenario "double-blocks a lethal menace attacker with
+a blocker it would otherwise trade elsewhere" (read wrong: the 3/3 on the 2/2, the 6/5 through).
+
+- **Position:** Hythonia's seat (dave) at 8 life, Masked Gorgon (5/5) and Universal Automaton (1/1)
+  untapped, Hythonia and Infernal Medusa tapped from its own attack. Ultimecia's seat attacks it
+  with Ultimecia, Omnipotent (8/8 menace) and Necroplasm (2/2).
+- **Chose:** Masked Gorgon blocks Necroplasm; Ultimecia unblocked for 8: out.
+- **Right:** both on Ultimecia: 2 through, the seat on 5 (checked by playing it).
+- **Why:** v2's block climb starts from v1's blocks. v1 made no gang block on Ultimecia (the pair
+  doesn't kill it), then the Gorgon's free block on Necroplasm, and its chump step, needing two for
+  menace with only the Automaton free, skipped Ultimecia: moving a block already made was ruled out
+  for menace. From there v2's pair needs the Gorgon back (two moves, each as dead), and the wide
+  block it tries when the climb dies skips menace attackers. 7 simulations at four players.
+- **Fix:** v1's chump step moves blocks made for value (on attackers dealing less, not required
+  ones) onto a lethal menace attacker to make up the two; v2's climb then starts there.
+
 ## 2026-12-10 — Numa's seat taps out at 26 life, and three swings in a row finish it
 
 Status: **fixed** 2026-12-09 (`crackback`'s cautious reading, `engine/src/bot/combat-math.ts`: a
