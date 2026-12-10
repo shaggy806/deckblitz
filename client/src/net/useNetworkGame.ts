@@ -435,6 +435,12 @@ export interface NetworkGame {
    * once a join. `asked`: the player pressed for it (a watcher sitting down
    * after all), so it goes whether or not the page has asked already. */
   takeSeat: (displayName?: string, deck?: WireDeck, asked?: boolean) => void
+  /** Takes over `seat` of a game under way: a player's seat nobody is
+   * connected to (their phone died, they are back in another browser), on
+   * the player's own confirm, never by the page itself. The seat is this
+   * tab's from then on, by a token of its own, and the device that held it
+   * can only watch. The server refuses while someone is connected to it. */
+  takeOverSeat: (seat: PlayerId) => void
   /** Whether the joined room is still the waiting room. */
   readonly roomPending: boolean
   /** Watching the room without a seat (`spectate`): its seat board, then its
@@ -1144,7 +1150,14 @@ export function useNetworkGame(): NetworkGame {
           // kept from a tab since closed, where nobody is in it
           // (`seatStore.ts`). The room's link opened again after the tab was
           // closed by accident is the player's way back to their seat.
-          const mine = stored ?? (message.pending !== true ? awaySpareSeat(message.roomId, message.seats) : null)
+          // Only as the answer to this page's own join, never on a seat
+          // board shown again as people come and go (a page on the seat
+          // screen of a game under way is told, since 2026-12-10): the seat
+          // of another tab of this browser, closed since, shows as Away with
+          // its "Take this seat" like anyone's, and a table's copy can't
+          // seat the page by a token the table hasn't seated it by.
+          const mine =
+            stored ?? (message.pending !== true && answersJoin ? awaySpareSeat(message.roomId, message.seats) : null)
           // A scenario builder just opened, or — in a dev build — a game
           // already under way with no seat of this tab's (a dev-rooms
           // board): take the first seat free and go straight to the board.
@@ -1296,6 +1309,17 @@ export function useNetworkGame(): NetworkGame {
           return
         }
         case 'notice': {
+          // A table saying this tab's token no longer holds its seat (taken
+          // over on another device): the tab's record of the seat goes, and
+          // the browser's, so nothing asks for the seat by that token again.
+          // Its copy would refuse it, a second message saying the same.
+          if (message.code === 'seat-taken-over') {
+            const stale = loadStoredSeat(message.roomId)
+            if (stale !== null) {
+              clearStoredSeat(message.roomId)
+              forgetSpareSeat(message.roomId, stale.clientToken)
+            }
+          }
           if (message.roomId !== roomIdRef.current) return
           setNotice((n) => ({ message: message.message, seq: (n?.seq ?? 0) + 1, sticky: message.sticky === true }))
           return
@@ -1671,6 +1695,26 @@ export function useNetworkGame(): NetworkGame {
       askForSeat(id, displayName, deck)
     },
     [askForSeat],
+  )
+
+  const takeOverSeat = useCallback(
+    (chosen: PlayerId) => {
+      const id = roomIdRef.current
+      if (id === null) return
+      lobbyRequest(`take-over:${chosen}`, () => {
+        // A token of this tab's own, which the seat is held by from here on.
+        // Whatever this tab kept for the room is not it (a seat it was put
+        // out of): a table seats the tab by the token it asks with
+        // (`seatToken`, in `openSocket`).
+        const clientToken = newClientToken()
+        clearStoredSeat(id)
+        pendingClaimRef.current = { seat: chosen, clientToken }
+        // Answered by a frame of the seat, stored then; or by an `error`,
+        // the seat board staying up.
+        send({ type: 'claim-seat', roomId: id, seat: chosen, clientToken, takeover: true })
+      })
+    },
+    [send, lobbyRequest],
   )
 
   const concede = useCallback(() => {
@@ -2153,6 +2197,7 @@ export function useNetworkGame(): NetworkGame {
     leaveRoom,
     claimSeat,
     takeSeat,
+    takeOverSeat,
     roomPending,
     spectating,
     spectate,

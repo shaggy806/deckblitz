@@ -720,13 +720,28 @@ export class HybridSocket implements RoomSocket {
    *   dealt from what comes back;
    * - a rematch is the table's to deal (`table-rematch`): every device is
    *   sent the new game;
+   * - a seat taken over (`claim-seat` with `takeover`: the player's "Take
+   *   this seat" on a seat nobody is connected to) is the table's to give,
+   *   not the copy's, whose seats are other devices'. The answer is a
+   *   `table-start` seating this tab there by the token it asked with (the
+   *   page's pending claim, `TableOptions.seatToken`), or an `error`, which
+   *   is the page's;
    * - leaving leaves both.
    */
   private toTable(roomId: string, data: string): void {
-    const type = (JSON.parse(data) as { type?: string }).type
+    const message = JSON.parse(data) as { type?: string; seat?: string; clientToken?: string; takeover?: boolean }
+    const type = message.type
     if (type === 'join-room' || (type === 'spectate-room' && !this.seated.has(roomId))) {
       this.joining.set(roomId, data)
       if (this.serverOpen) this.server.send(this.tableJoin(roomId, type === 'join-room'))
+      return
+    }
+    if (type === 'claim-seat' && message.takeover === true) {
+      if (this.serverOpen) {
+        this.server.send(
+          JSON.stringify({ type: 'table-join', roomId, clientToken: message.clientToken, take: message.seat }),
+        )
+      }
       return
     }
     if (type === 'rematch') {

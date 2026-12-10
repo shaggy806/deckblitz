@@ -91,6 +91,9 @@ describe('HybridSocket at a table', () => {
       readonly atTable?: boolean
       /** The seats the browser kept from other tabs, by seat, the last first. */
       readonly kept?: Readonly<Record<string, string>>
+      /** The token of a claim the page has on its way, with no seat stored
+       * yet: what the hook's `seatToken` falls back to. */
+      readonly asking?: () => string | null
     } = {},
   ) {
     const { HybridSocket } = await import('./localSocket.ts')
@@ -107,7 +110,7 @@ describe('HybridSocket at a table', () => {
       options.tables === false
         ? null
         : {
-            seatToken: () => own,
+            seatToken: () => own ?? options.asking?.() ?? null,
             ...(options.kept !== undefined
               ? {
                   spareTokens: () => Object.values(options.kept ?? {}),
@@ -261,6 +264,43 @@ describe('HybridSocket at a table', () => {
     other.send(JSON.stringify({ type: 'spectate-room', roomId: 'WATCH' }))
     servers[1].say({ type: 'error', code: 'table', roomId: 'WATCH', message: 'a table' })
     expect(servers[1].last('table-join')).toEqual({ type: 'table-join', roomId: 'WATCH' })
+  })
+
+  // 2026-12-10: the player's "Take this seat" on a seat nobody is connected to.
+  it('asks the table for a seat the page takes over, and seats the tab by the token it asked with', async () => {
+    let asking: string | null = null
+    const ws = await open({ asking: () => asking })
+    const join = JSON.stringify({ type: 'join-room', roomId: ROOM })
+    ws.send(join)
+    servers[0].say({ type: 'error', code: 'table', roomId: ROOM, message: 'a table' })
+    servers[0].say({ ...start, seat: null })
+    expect(worker().of('table')).toEqual([{ kind: 'table', data: JSON.stringify({ ...start, seat: null }), token: null, join }])
+
+    // The page's claim, by a token of its own: the table's to answer, not
+    // the copy's, whose seats are other devices'.
+    asking = 'new-token'
+    ws.send(JSON.stringify({ type: 'claim-seat', roomId: ROOM, seat: 'bob', clientToken: 'new-token', takeover: true }))
+    expect(servers[0].last('table-join')).toEqual({ type: 'table-join', roomId: ROOM, clientToken: 'new-token', take: 'bob' })
+    expect(worker().of('send').some((m) => m.data?.includes('"claim-seat"'))).toBe(false)
+    // Refused (the seat's player is back): the page's to show, the copy as
+    // it was.
+    servers[0].say({ type: 'error', message: "That seat's player is connected again, so it can't be taken over." })
+    expect(shown.at(-1)).toMatchObject({ type: 'error' })
+    expect(worker().of('table')).toHaveLength(1)
+    // Given: the copy is dealt again with the seat, held by that token, and
+    // the worker seats the page there (it has no join of the page's to answer).
+    ws.send(JSON.stringify({ type: 'claim-seat', roomId: ROOM, seat: 'bob', clientToken: 'new-token', takeover: true }))
+    servers[0].say({ ...start, seat: 'bob' })
+    expect(worker().of('table').at(-1)).toEqual({
+      kind: 'table',
+      data: JSON.stringify({ ...start, seat: 'bob' }),
+      token: 'new-token',
+      join: null,
+    })
+    // Any other claim is the copy's, as ever.
+    const claim = JSON.stringify({ type: 'claim-seat', roomId: ROOM, seat: 'bob', clientToken: 'new-token' })
+    ws.send(claim)
+    expect(worker().of('send').at(-1)?.data).toBe(claim)
   })
 
   it('sends a rematch to the table, and leaves both the table and the copy', async () => {

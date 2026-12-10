@@ -410,6 +410,21 @@ button.seat-add-panel:hover {
 .seat-panel-status.ready {
   color: var(--good);
 }
+/* "Take this seat", on a seat of a game under way nobody is connected to,
+   and its confirm in the same place: Cancel and the answer side by side,
+   half the row each, so asking moves nothing. */
+.seat-panel-takeover {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(2px, 0.3vw, 6px);
+}
+.seat-panel-takeover > button,
+.seat-panel-takeover-btn {
+  padding-inline: clamp(2px, 0.4vw, 8px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .seat-deck-hint.hidden {
   visibility: hidden;
 }

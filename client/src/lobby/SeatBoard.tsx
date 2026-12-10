@@ -84,6 +84,8 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
   const [name, setName] = useState('')
   const [myDeck, setMyDeck] = useState<DeckContents | null>(() => getActiveDeck())
   const [pickerSeat, setPickerSeat] = useState<PlayerId | null>(null)
+  /** The seat of a game under way whose "Take this seat" is being confirmed. */
+  const [takingOver, setTakingOver] = useState<PlayerId | null>(null)
 
   // Arriving in a waiting room takes a seat straight away, un-readied: until
   // it did, every device that hadn't readied drew itself in the same first
@@ -152,6 +154,20 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
   // link: nothing here is being set up any more (a started room names no
   // decks and calls every seat ready).
   const underWay = !roomPending
+  // A person's seat nobody is connected to, in a game under way, shown to a
+  // page with no seat: theirs to take over (the user, 2026-12-10). A player
+  // back on another device or in another browser, where the seat's token
+  // didn't come with them, could only watch a bot play their seat. Whether
+  // or not a bot plays it meanwhile (`isBot`); never a seat someone is at.
+  const canTakeOver = (s: (typeof game.seats)[number]) =>
+    underWay && !joined && !spectating && s.claimed && !s.online
+  // The seat whose "Take this seat" was pressed and is being confirmed,
+  // while it can still be taken: its player back, the question goes.
+  const confirmingSeat = game.seats.find((s) => s.player === takingOver && canTakeOver(s)) ?? null
+  // And it isn't asked again by itself should the seat come free once more:
+  // the press is forgotten as the seat stops being one to take (state put
+  // right while rendering, which React re-renders from at once).
+  if (takingOver !== null && confirmingSeat === null) setTakingOver(null)
   const host = game.isHost
   const canAddSeat = host && game.seats.length < MAX_SEATS
   const hostSeat = game.seats.find((s) => s.isHost)
@@ -247,20 +263,23 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
                     {s.isHost ? <span className="seat-host-badge">Host</span> : null}
                     <span className="seat-panel-tag">
                       {/* In a game under way every seat is "ready": what a
-                          newcomer wants to know is who is at the table. */}
-                      {s.isBot
-                        ? 'Bot'
-                        : s.claimed
-                          ? underWay
-                            ? s.online
+                          newcomer wants to know is who is at the table. A
+                          person's seat nobody is connected to is Away
+                          whether or not a bot plays it meanwhile: it read
+                          "Bot", as if it had never been anyone's. */}
+                      {underWay && s.claimed && !s.online
+                        ? 'Away'
+                        : s.isBot
+                          ? 'Bot'
+                          : s.claimed
+                            ? underWay
                               ? 'Playing'
-                              : 'Away'
-                            : s.ready
-                              ? 'Ready'
-                              : s.online
-                                ? 'Taken'
-                                : 'Taken · offline'
-                          : 'Open'}
+                              : s.ready
+                                ? 'Ready'
+                                : s.online
+                                  ? 'Taken'
+                                  : 'Taken · offline'
+                            : 'Open'}
                     </span>
                     {removable ? (
                       <button
@@ -278,6 +297,13 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
                   <DeckSlot
                     deck={deck}
                     inPlay={underWay && !isMySeat}
+                    inPlayNote={
+                      confirmingSeat?.player === s.player
+                        ? 'Play this seat from here?'
+                        : underWay && s.claimed && !s.online && s.isBot
+                          ? 'A bot is playing it for now'
+                          : undefined
+                    }
                     editable={deckEditable}
                     tour={isMySeat ? 'lobby-my-deck' : undefined}
                     pending={busy === `deck:${s.player}`}
@@ -316,6 +342,46 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
                           title={refused !== null ? 'Only Commander-legal decks may play in this room' : undefined}
                         >
                           Ready
+                        </button>
+                      )
+                    ) : canTakeOver(s) ? (
+                      confirmingSeat?.player === s.player ? (
+                        // The confirm, in the button's own place so asking
+                        // moves nothing. Cancel first and holding the focus,
+                        // the answer that does it last, as every confirm
+                        // here: a second Enter doesn't take the seat.
+                        <div
+                          className="seat-panel-takeover"
+                          role="group"
+                          aria-label={`Take over ${seatLabel(s)}'s seat?`}
+                        >
+                          <button type="button" autoFocus onClick={() => setTakingOver(null)}>
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="seat-panel-ready-btn next"
+                            title="Play this seat from this device. The device that had it can only watch from then on."
+                            onClick={(e) => {
+                              // The second click of a double-click on "Take
+                              // this seat" lands here, on the half of the
+                              // row this button took: it answers nothing.
+                              if (e.detail > 1) return
+                              setTakingOver(null)
+                              game.takeOverSeat(s.player)
+                            }}
+                          >
+                            Take it
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`seat-panel-ready-btn seat-panel-takeover-btn${pending(`take-over:${s.player}`)}`}
+                          title="Nobody is connected to this seat. Take it over to play it from this device."
+                          onClick={() => setTakingOver(s.player)}
+                        >
+                          Take this seat
                         </button>
                       )
                     ) : host && !s.claimed && !s.isBot ? (
@@ -394,9 +460,15 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
                   with no seat: there is no deck to pick and nothing to
                   ready (it said so to all three before 2026-12-10). */}
               {!roomPending
-                ? mySeatPlayer !== null
-                  ? 'This game is under way. Press Ready to take the open seat.'
-                  : 'This game is under way.'
+                ? confirmingSeat !== null
+                  ? // What taking a seat over does, said while it's asked.
+                    // (Two lines at most, like the rest: a third grew the box.)
+                    'Take this seat and the device that had it can only watch.'
+                  : mySeatPlayer !== null
+                    ? 'This game is under way. Press Ready to take the open seat.'
+                    : game.seats.some(canTakeOver)
+                      ? 'This game is under way. A seat marked Away can be taken over.'
+                      : 'This game is under way.'
                 : spectating || mySeatPlayer === null
                   ? null
                   : !amReady
@@ -436,6 +508,7 @@ type SlotDeck = {
 function DeckSlot({
   deck,
   inPlay = false,
+  inPlayNote,
   editable,
   tour,
   pending = false,
@@ -445,6 +518,9 @@ function DeckSlot({
   /** A seat of a game under way, whose deck the room no longer names: not
    * drawn as a deck still to pick ("+", "No deck"). */
   readonly inPlay?: boolean
+  /** What such a seat says in place of "In the game": that a bot is playing
+   * for a player who is away, or the question its "Take this seat" asks. */
+  readonly inPlayNote?: string
   readonly editable: boolean
   /** A deck chosen for it is still on its way to the server. */
   readonly pending?: boolean
@@ -480,7 +556,7 @@ function DeckSlot({
         // one and the row doesn't go ragged as decks are picked.
         <>
           <span className="seat-deck-art blank-art">{inPlay ? null : <span className="seat-deck-plus">+</span>}</span>
-          <span className="seat-deck-name muted">{inPlay ? 'In the game' : 'No deck'}</span>
+          <span className="seat-deck-name muted">{inPlay ? (inPlayNote ?? 'In the game') : 'No deck'}</span>
           <span className="seat-deck-commander">&nbsp;</span>
         </>
       )}

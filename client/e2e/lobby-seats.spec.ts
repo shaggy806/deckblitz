@@ -6,7 +6,8 @@ import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwrig
 // closed mid-game and the room's link opened again, the same seat opened in
 // two tabs, a double click on "Create a game", a watcher who wants to sit
 // down after all. Each of these left a player without their seat, or the
-// table with a seat nobody was in.
+// table with a seat nobody was in. And the one way a seat changes hands: a
+// player back on another device takes over the seat nobody is connected to.
 
 /** dev-rooms' loopback command port (`E2E_CONTROL_PORT`, playwright.config.ts). */
 const CONTROL = `http://127.0.0.1:${process.env.E2E_CONTROL_PORT ?? 4099}`
@@ -213,6 +214,132 @@ for (const where of [
     await expect(seatMoved(back.page)).toHaveCount(0)
     expect(back.errors).toEqual([])
     expect(beside.errors).toEqual([])
+  })
+}
+
+for (const where of [
+  { name: 'in a game on the server', flags: '' },
+  { name: 'at a table', flags: CAPABLE },
+]) {
+  // A player back on another device (a phone swapped for a PC mid-game, a
+  // browser that keeps nothing) has none of the seat's tokens: the seat was
+  // held for them, and all they could do was watch. "Take this seat" on a
+  // seat nobody is connected to, behind a confirm (the user, 2026-12-10).
+  test(`a seat nobody is connected to is taken over from another device, and taken back, ${where.name}`, async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(240_000)
+    const { host, room } = await hosting(browser, where.flags)
+    const link: Link = {}
+    const guest = await open(browser, `/?room=${room}&${where.flags}`, link)
+    await expect(ready(guest.page)).toBeVisible()
+    await ready(host.page).click()
+    await ready(guest.page).click()
+    const start = host.page.getByRole('button', { name: 'Start game' })
+    await expect(start).toBeEnabled()
+    if (where.flags === CAPABLE) {
+      await expect.poll(() => [host, guest].every((tab) => tab.sent.includes('table-capable')), paced).toBe(true)
+    }
+    await start.click()
+    for (const tab of [host, guest]) await expect(keepPrompt(tab.page)).toBeVisible(paced)
+    expect((await status(request)).tables?.some((t) => t.id === room) ?? false).toBe(where.flags === CAPABLE)
+
+    // Another device with the room's link. Everyone is at their seat, so
+    // none is offered: a seat is never taken from a player who is there.
+    const other = await open(browser, `/?room=${room}&${where.flags}`)
+    await expect(other.page.getByText('This game is already under way.')).toBeVisible(paced)
+    const away = (page: Page) => page.locator('.seat-panel-tag', { hasText: 'Away' })
+    const take = (page: Page) => page.getByRole('button', { name: 'Take this seat', exact: true })
+    const asked = (page: Page) => page.getByRole('group', { name: /^Take over .+ seat\?$/ })
+    const yes = (page: Page) => asked(page).getByRole('button', { name: 'Take it', exact: true })
+    await expect(other.page.locator('.seat-panel-tag', { hasText: 'Playing' })).toHaveCount(2)
+    await expect(take(other.page)).toHaveCount(0)
+
+    // The guest's device goes: the seat screen says so with no reload.
+    link.down = true
+    link.drop?.()
+    await expect(take(other.page)).toBeVisible(paced)
+    await expect(away(other.page)).toHaveCount(1)
+
+    // A double click only asks: its second click lands where "Take it" now
+    // is, and answers nothing.
+    const box = await take(other.page).boundingBox()
+    if (box === null) throw new Error('no "Take this seat" on screen')
+    await take(other.page).dblclick({ position: { x: box.width * 0.75, y: box.height / 2 } })
+    await expect(yes(other.page)).toBeVisible()
+    await other.page.waitForTimeout(600)
+    await expect(yes(other.page)).toBeVisible()
+    await expect(other.page.getByText('This game is already under way.')).toBeVisible()
+    await asked(other.page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(asked(other.page)).toHaveCount(0)
+
+    // Asked again, Cancel holds the focus: Enter backs out.
+    await take(other.page).click()
+    await expect(asked(other.page).getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+    await other.page.screenshot({ path: test.info().outputPath('take-this-seat-asked.png') })
+    await other.page.keyboard.press('Enter')
+    await expect(asked(other.page)).toHaveCount(0)
+
+    // The player back while it is asked: the question goes with the offer,
+    // and isn't asked again by itself when they are gone once more.
+    await take(other.page).click()
+    await expect(yes(other.page)).toBeVisible()
+    link.down = false
+    await expect(away(other.page)).toHaveCount(0, paced)
+    await expect(asked(other.page)).toHaveCount(0)
+    await expect(take(other.page)).toHaveCount(0)
+    await expect(keepPrompt(guest.page)).toBeVisible(paced)
+    link.down = true
+    link.drop?.()
+    await expect(take(other.page)).toBeVisible(paced)
+    await expect(asked(other.page)).toHaveCount(0)
+
+    // Taken: this device is the seat's player, its opening hand to keep.
+    await take(other.page).click()
+    await yes(other.page).click()
+    await expect(keepPrompt(other.page)).toBeVisible(paced)
+    await expect(other.page.locator('.hand-card').first()).toBeVisible()
+    await expect(other.page.locator('.ts-spectating')).toHaveCount(0)
+    await expect.poll(async () => (await people(request, room)).connected, paced).toBe(2)
+    // And stays its own: a reload keeps the seat.
+    await other.page.reload()
+    await expect(keepPrompt(other.page)).toBeVisible(paced)
+    await expect(other.page.locator('.ts-spectating')).toHaveCount(0)
+
+    // The device that had it, back with the token it had: told where its
+    // seat went, and with no hand to keep. (A game on the server shows it
+    // the seat screen; at a table it watches.)
+    const elsewhere = (page: Page) => page.getByText(/being played on another device now/)
+    link.down = false
+    await expect(elsewhere(guest.page)).toBeVisible(paced)
+    await expect(keepPrompt(guest.page)).toHaveCount(0)
+    if (where.flags === CAPABLE) await expect(guest.page.locator('.ts-spectating')).toBeVisible(paced)
+    else await expect(guest.page.getByText('This game is already under way.')).toBeVisible(paced)
+    await expect(keepPrompt(other.page)).toBeVisible()
+    // Reloaded, it is anyone with the link: the seat screen, every seat
+    // taken, and nothing said twice (its token is forgotten, not refused
+    // again).
+    await guest.page.reload()
+    await expect(guest.page.getByText('This game is already under way.')).toBeVisible(paced)
+    await expect(guest.page.locator('.seat-panel-tag', { hasText: 'Playing' })).toHaveCount(2, paced)
+    await guest.page.waitForTimeout(1000)
+    await expect(elsewhere(guest.page)).toHaveCount(0)
+    await expect(take(guest.page)).toHaveCount(0)
+
+    // The device that took it goes in its turn: the first may take its seat
+    // back the same way.
+    await other.page.context().close()
+    await expect(take(guest.page)).toBeVisible(paced)
+    await take(guest.page).click()
+    await yes(guest.page).click()
+    await expect(keepPrompt(guest.page)).toBeVisible(paced)
+    await expect(guest.page.locator('.ts-spectating')).toHaveCount(0)
+    await expect.poll(async () => (await people(request, room)).connected, paced).toBe(2)
+    await expect(keepPrompt(host.page)).toBeVisible()
+    expect(host.errors).toEqual([])
+    expect(guest.errors).toEqual([])
+    expect(other.errors).toEqual([])
   })
 }
 

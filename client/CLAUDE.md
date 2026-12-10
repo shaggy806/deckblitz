@@ -40,7 +40,10 @@ that file. The board-overhaul record is `BOARD_REDESIGN_PLAN.md`.
   each tab's seat (`net/seatStore.ts`, `localStorage`) so a room's link opened again after a closed
   tab gets the seat back, and only one nobody is connected to. A kept token is never sent as the
   tab's own before the server has given it that seat (a table gets them as `spares`, not as
-  `clientToken`): sent as its own, it takes the seat from the tab that is playing it.
+  `clientToken`): sent as its own, it takes the seat from the tab that is playing it. A seat
+  held by another token is asked for only by `takeOverSeat`, with a token minted for it, on the
+  player's confirm of the seat board's "Take this seat" (a game under way, a seat nobody is
+  connected to): the page never sends it by itself.
 - **`setState` updaters must stay pure.** Measure layout that changes what's drawn in a
   `useLayoutEffect` or a callback ref, never a plain `useEffect`.
 - **`data-tour="…"` attributes are the tutorials' contract** (`tutorial/anchors.ts` lists them):

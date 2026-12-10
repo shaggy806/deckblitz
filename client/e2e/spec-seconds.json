@@ -13,6 +13,7 @@
   "hover-carry.spec.ts": 66,
   "land-stack.spec.ts": 4,
   "library-top-hover.spec.ts": 6,
+  "lobby-seats.spec.ts": 90,
   "lobby-spectate.spec.ts": 50,
   "local-blitz.spec.ts": 69,
   "opening-hands.spec.ts": 4,

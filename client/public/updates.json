@@ -2,6 +2,8 @@
   {
     "date": "2026-12-10",
     "notes": [
+      "Switched devices mid-game? Open the room's link on the new one: a seat whose player isn't connected now shows as Away with a Take this seat button, and once you confirm you play it from there.",
+      "The seats shown when you open a game already under way now update by themselves as players leave and come back.",
       "Coming back to a waiting room after a dropped connection puts you back in your seat with your name and deck, and reloading many times in a row no longer sends you to the main menu.",
       "Closed the game's tab by accident? Opening the room's link again in the same browser puts you back in your seat, in a waiting room or mid-game.",
       "A player who readied up and then lost their connection keeps their seat when the host starts: a bot plays it until they're back.",

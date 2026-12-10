@@ -136,6 +136,7 @@ function SnapshotScreen({ snapshot }: { readonly snapshot: PromptSnapshot }) {
       leaveRoom: noop,
       claimSeat: noop,
       takeSeat: noop,
+      takeOverSeat: noop,
       roomPending: false,
       spectating: false,
       spectate: noop,

@@ -196,6 +196,7 @@ export function useReplayGame(data: ReplayData): { readonly game: NetworkGame; r
       leaveRoom: noop,
       claimSeat: noop,
       takeSeat: noop,
+      takeOverSeat: noop,
       roomPending: false,
       // Watching: nothing of the seat's own to do — no passing, no concession,
       // no Game menu of a player's — though the board is that seat's.
