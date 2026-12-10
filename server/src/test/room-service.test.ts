@@ -192,3 +192,223 @@ describe("RoomService create-room", () => {
     expect(new Set(salts).size).toBe(salts.length);
   });
 });
+
+// What players stumble into by accident (2026-12-10): a page with no seat, a
+// watcher who sits down, a tab that goes from one room to the next.
+describe("RoomService seats, watchers and the pages with neither", () => {
+  /** A two-seat waiting room, connection 1 its host and in its first seat. */
+  function lobby() {
+    const manager = new RoomManager({ pacing: "immediate" });
+    const { service, sent } = serviceWith(manager);
+    service.handle(1, { type: "create-room", hostToken: "host" });
+    const created = sent.find((s) => s.message.type === "room-created")?.message;
+    if (created?.type !== "room-created") throw new Error("no room-created");
+    const id = created.roomId;
+    service.handle(1, { type: "join-room", roomId: id, hostToken: "host" });
+    service.handle(1, { type: "take-seat", roomId: id, clientToken: "t1" });
+    /** Every seat board `conn` has been sent since `sent` was last emptied. */
+    const boards = (conn: number) =>
+      sent.flatMap((s) => (s.conn === conn && s.message.type === "room-joined" ? [s.message] : []));
+    const errors = () => sent.flatMap((s) => (s.message.type === "error" ? [s.message.message] : []));
+    return { manager, service, sent, id, boards, errors };
+  }
+
+  it("shows a page with no seat the table as it changes, and tells it when the game starts", () => {
+    const { manager, service, sent, id, boards } = lobby();
+    service.handle(2, { type: "take-seat", roomId: id, clientToken: "t2" });
+    // A third page comes by the link and only looks.
+    service.handle(3, { type: "join-room", roomId: id });
+    sent.length = 0;
+    service.handle(2, { type: "set-ready", roomId: id, ready: true });
+    expect(boards(3)).toHaveLength(1);
+    expect(boards(3)[0]).toMatchObject({ pending: true, seat: null });
+    expect(boards(3)[0].seats.map((s) => s.ready)).toEqual([false, true]);
+
+    service.handle(1, { type: "set-ready", roomId: id, ready: true });
+    sent.length = 0;
+    service.handle(1, { type: "start-game", roomId: id });
+    expect(manager.get(id)).toBeInstanceOf(Room);
+    // No frame of a game it has no seat in: the seat screen of a game under way.
+    expect(sent.filter((s) => s.conn === 3).map((s) => s.message.type)).toEqual(["room-joined"]);
+    expect(boards(3)[0]).toMatchObject({ pending: false, seat: null });
+  });
+
+  it("stops counting a watcher who sits down as watching, and sends them the table once", () => {
+    const { service, sent, id, boards } = lobby();
+    service.handle(2, { type: "spectate-room", roomId: id });
+    expect(boards(1).at(-1)?.spectators).toBe(1);
+    sent.length = 0;
+    service.handle(2, { type: "take-seat", roomId: id, clientToken: "t2" });
+    expect(boards(2)).toHaveLength(1);
+    expect(boards(2)[0].spectating).toBeUndefined();
+    expect(boards(2)[0].seat).toBe(BOB);
+    expect(boards(1).at(-1)?.spectators).toBeUndefined();
+    // And they are gone from the room like anyone seated when they close.
+    service.close(2);
+    expect(boards(1).at(-1)?.seats.map((s) => s.claimed)).toEqual([true, false]);
+  });
+
+  it("takes a connection out of a game it leaves without closing: no longer in the seat, which stays its token's", () => {
+    const { manager, service, sent, id, errors } = lobby();
+    service.handle(1, { type: "set-ready", roomId: id, ready: true });
+    service.handle(1, { type: "add-bot", roomId: id, seat: BOB });
+    service.handle(1, { type: "start-game", roomId: id });
+    const game = manager.get(id);
+    if (!(game instanceof Room)) throw new Error("the game didn't start");
+    expect(game.connectedSeats()).toHaveLength(1);
+    sent.length = 0;
+    // "Blitz again": out of the game, the tab still open.
+    service.handle(1, { type: "leave-room", roomId: id });
+    expect(errors()).toEqual([]);
+    expect(game.connectedSeats()).toEqual([]);
+    expect(game.seatStatuses()[0]).toMatchObject({ claimed: true, online: false });
+    // Back with its token, as after any drop.
+    service.handle(1, { type: "join-room", roomId: id, hostToken: "host" });
+    service.handle(1, { type: "claim-seat", roomId: id, seat: ALICE, clientToken: "t1" });
+    expect(errors()).toEqual([]);
+    expect(game.connectedSeats()).toHaveLength(1);
+  });
+
+  it("keeps a connection in one room: bound to the next, it is gone from the last", () => {
+    const { manager, service, sent, id, boards } = lobby();
+    service.handle(2, { type: "take-seat", roomId: id, clientToken: "t2" });
+    // Connection 2 opens a room of its own without a word to this one.
+    service.handle(2, { type: "create-room", hostToken: "host-2" });
+    const created = sent.findLast((s) => s.message.type === "room-created")?.message;
+    if (created?.type !== "room-created") throw new Error("no room-created");
+    sent.length = 0;
+    service.handle(2, { type: "join-room", roomId: created.roomId, hostToken: "host-2" });
+    // Its seat here is open again, and the host is shown so.
+    expect(boards(1).at(-1)?.seats.map((s) => s.claimed)).toEqual([true, false]);
+    expect(manager.get(id)?.connectedSeats()).toHaveLength(1);
+
+    // The same out of a game under way: the seat is held, nobody in it, and
+    // nothing of the old room is left "online" once the socket closes.
+    service.handle(2, { type: "take-seat", roomId: created.roomId, clientToken: "t3" });
+    service.handle(2, { type: "set-ready", roomId: created.roomId, ready: true });
+    service.handle(2, { type: "fill-bots", roomId: created.roomId });
+    service.handle(2, { type: "start-game", roomId: created.roomId });
+    const game = manager.get(created.roomId);
+    if (!(game instanceof Room)) throw new Error("the game didn't start");
+    service.handle(2, { type: "join-room", roomId: id });
+    expect(game.connectedSeats()).toEqual([]);
+    service.close(2);
+    expect(game.connectedSeats()).toEqual([]);
+    expect(manager.get(id)?.connectedSeats()).toHaveLength(1);
+
+    // Nor does a connection go on watching the room it left for another.
+    service.handle(3, { type: "join-room", roomId: id });
+    service.handle(3, { type: "spectate-room", roomId: id });
+    expect(boards(1).at(-1)?.spectators).toBe(1);
+    sent.length = 0;
+    service.handle(3, { type: "join-room", roomId: created.roomId });
+    // The table it left is told so: nobody is watching now.
+    expect(boards(1).length).toBeGreaterThan(0);
+    expect(boards(1).at(-1)?.spectators).toBeUndefined();
+    // A change at the table it left is none of its business now.
+    sent.length = 0;
+    service.handle(1, { type: "set-ready", roomId: id, ready: true });
+    expect(sent.filter((s) => s.conn === 3)).toEqual([]);
+  });
+
+  it("seats a page whose take-seat reaches a game that has started: its token's seat, or the game's seats to look at", () => {
+    const { manager, service, sent, id, boards, errors } = lobby();
+    service.handle(2, { type: "take-seat", roomId: id, clientToken: "t2" });
+    service.handle(2, { type: "set-ready", roomId: id, ready: true });
+    service.handle(1, { type: "set-ready", roomId: id, ready: true });
+    // Bob's connection drops as the host presses Start: his seat is held.
+    service.close(2);
+    service.handle(1, { type: "start-game", roomId: id });
+    const game = manager.get(id);
+    if (!(game instanceof Room)) throw new Error("the game didn't start");
+    expect(game.connectedSeats().map((s) => s.seat)).toEqual([ALICE]);
+    sent.length = 0;
+    // Back on a new connection, asking for a seat as it did in the waiting
+    // room, which is what its page still thinks this is.
+    service.handle(4, { type: "join-room", roomId: id });
+    service.handle(4, { type: "take-seat", roomId: id, clientToken: "t2", displayName: "Bob" });
+    expect(errors()).toEqual([]);
+    expect(game.connectedSeats().map((s) => s.seat)).toEqual([ALICE, BOB]);
+    const frame = sent.findLast((s) => s.conn === 4 && s.message.type === "state")?.message;
+    expect(frame).toMatchObject({ type: "state", seat: BOB });
+    // A page with no seat there is shown the game's seats, with no error.
+    sent.length = 0;
+    service.handle(5, { type: "join-room", roomId: id });
+    service.handle(5, { type: "take-seat", roomId: id, clientToken: "a stranger" });
+    expect(errors()).toEqual([]);
+    expect(boards(5)).toHaveLength(2);
+    expect(boards(5).at(-1)).toMatchObject({ pending: false, seat: null });
+    expect(game.connectedSeats().map((s) => s.seat)).toEqual([ALICE, BOB]);
+  });
+
+  it("tells a connection whose seat is taken with its own token from another tab, in the waiting room and in a game", () => {
+    const { manager, service, sent, id, boards } = lobby();
+    const notices = (conn: number) =>
+      sent.flatMap((s) => (s.conn === conn && s.message.type === "notice" ? [s.message.message] : []));
+    service.handle(2, { type: "take-seat", roomId: id, clientToken: "t2" });
+    sent.length = 0;
+    // The room opened in a duplicated tab: the same token, another connection.
+    service.handle(3, { type: "join-room", roomId: id });
+    service.handle(3, { type: "take-seat", roomId: id, clientToken: "t2" });
+    expect(notices(2)).toHaveLength(1);
+    expect(notices(3)).toEqual([]);
+    expect(notices(1)).toEqual([]);
+    // The tab moved aside is shown the board, in no seat; the new one, in Bob's.
+    expect(boards(2).at(-1)).toMatchObject({ pending: true, seat: null });
+    expect(boards(3).at(-1)).toMatchObject({ pending: true, seat: BOB });
+    // Sitting down again in the seat a connection already has moves nobody.
+    sent.length = 0;
+    service.handle(3, { type: "take-seat", roomId: id, clientToken: "t2" });
+    expect(notices(2).concat(notices(3))).toEqual([]);
+
+    service.handle(3, { type: "set-ready", roomId: id, ready: true });
+    service.handle(1, { type: "set-ready", roomId: id, ready: true });
+    service.handle(1, { type: "start-game", roomId: id });
+    expect(manager.get(id)).toBeInstanceOf(Room);
+    sent.length = 0;
+    // The game opened on a second device with the same link and token.
+    service.handle(6, { type: "join-room", roomId: id });
+    service.handle(6, { type: "claim-seat", roomId: id, seat: BOB, clientToken: "t2" });
+    expect(notices(3)).toHaveLength(1);
+    expect(notices(6)).toEqual([]);
+    expect(sent.findLast((s) => s.conn === 6 && s.message.type === "state")?.message).toMatchObject({ seat: BOB });
+  });
+
+  it("refuses a seat asked for with a token that is no string, or empty, and leaves the room as it was", () => {
+    const { manager, service, sent, id, boards, errors } = lobby();
+    service.handle(2, { type: "join-room", roomId: id });
+    for (const bad of [undefined, null, 7, {}, [], "", true]) {
+      sent.length = 0;
+      service.handle(2, { type: "take-seat", roomId: id, clientToken: bad as never });
+      expect(errors(), `take-seat with ${JSON.stringify(bad)}`).toEqual(["a seat is claimed with a token"]);
+      // Shown the board, in no seat, and no seat was added for them.
+      expect(boards(2).at(-1)).toMatchObject({ seat: null });
+      expect(boards(2).at(-1)?.seats.map((s) => s.claimed)).toEqual([true, false]);
+
+      sent.length = 0;
+      service.handle(2, { type: "claim-seat", roomId: id, seat: BOB, clientToken: bad as never });
+      expect(errors(), `claim-seat with ${JSON.stringify(bad)}`).toEqual(["a seat is claimed with a token"]);
+      expect(boards(2).at(-1)?.seats.map((s) => s.claimed)).toEqual([true, false]);
+    }
+    expect(manager.get(id)?.connectedSeats()).toHaveLength(1);
+    // A token of their own seats them like anyone.
+    sent.length = 0;
+    service.handle(2, { type: "take-seat", roomId: id, clientToken: "t2" });
+    expect(errors()).toEqual([]);
+    expect(boards(2).at(-1)).toMatchObject({ seat: BOB });
+
+    // And in a game under way: no seat there is found by a token like that.
+    service.handle(2, { type: "set-ready", roomId: id, ready: true });
+    service.handle(1, { type: "set-ready", roomId: id, ready: true });
+    service.handle(1, { type: "start-game", roomId: id });
+    const game = manager.get(id);
+    if (!(game instanceof Room)) throw new Error("the game didn't start");
+    service.handle(3, { type: "join-room", roomId: id });
+    sent.length = 0;
+    service.handle(3, { type: "take-seat", roomId: id, clientToken: null as never });
+    service.handle(3, { type: "claim-seat", roomId: id, seat: BOB, clientToken: 7 as never });
+    expect(errors()).toEqual(["a seat is claimed with a token", "a seat is claimed with a token"]);
+    expect(game.connectedSeats().map((s) => s.seat)).toEqual([ALICE, BOB]);
+    expect(sent.some((s) => s.conn === 3 && s.message.type === "state")).toBe(false);
+  });
+});

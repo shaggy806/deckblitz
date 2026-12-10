@@ -104,6 +104,8 @@ const DIGESTS_KEPT = 8;
  */
 export const MAX_TABLE_LOG = 100_000;
 const INPUT_KINDS: ReadonlySet<string> = new Set(["action", "concede", "take-back", "orders-own-triggers", "permanent-preference"]);
+/** How many of a `table-join`'s `spares` are looked at: a table seats four. */
+const MAX_SPARES = 8;
 /** The messages a table answers; anything else about its code is refused. */
 const SILENT: ReadonlySet<string> = new Set(["ack", "event-deltas", "table-capable"]);
 
@@ -225,7 +227,7 @@ export class Tables {
         this.input(table, conn, message.after, message.mine, message.input, message.copy);
         return;
       case "table-join":
-        this.join(table, conn, message.clientToken, message.from);
+        this.join(table, conn, message.clientToken, message.from, message.spares);
         return;
       case "table-rematch":
         this.rematch(table, conn);
@@ -445,19 +447,48 @@ export class Tables {
     for (const to of this.everyone(table)) this.send(to, message);
   }
 
-  private join(table: Table, conn: ConnId, token: unknown, from: unknown): void {
+  private join(table: Table, conn: ConnId, token: unknown, from: unknown, spares?: unknown): void {
     // Wherever it was at this table before, it is where it says now.
     this.unbind(table, conn);
     let seat: PlayerId | null = null;
+    /** The connection that was in the seat `conn` takes, if one was. */
+    let moved: ConnId | null = null;
     if (typeof token === "string") {
       for (const [player, held] of table.seats) {
-        if (held.token === token) {
-          held.conn = conn;
-          seat = player;
-        }
+        if (held.token !== token) continue;
+        moved = held.conn;
+        held.conn = conn;
+        seat = player;
+      }
+    }
+    // Tokens the browser kept from other tabs' seats (`spares`: the room's
+    // link opened again in a tab with none of its own) give a seat only
+    // while nobody is in it: two tabs open are two players, and one must not
+    // unseat the other.
+    if (seat === null && Array.isArray(spares)) {
+      for (const spare of spares.slice(0, MAX_SPARES)) {
+        if (typeof spare !== "string") continue;
+        const free = [...table.seats].find(([, held]) => held.token === spare && held.conn === null);
+        if (free === undefined) continue;
+        free[1].conn = conn;
+        seat = free[0];
+        break;
       }
     }
     if (seat === null) table.watchers.add(conn);
+    // The seat's last device, if its connection is still there (the game
+    // opened in a duplicated tab, which holds the same token), is told why
+    // its board has stopped: left without a word (before 2026-12-10), it sat
+    // on a game that no longer moved. A connection that had died unnoticed
+    // is sent one line and no more.
+    if (moved !== null) {
+      this.send(moved, {
+        type: "notice",
+        roomId: table.id,
+        message: "This seat is now being played in another tab or on another device. Reload this page to play it here.",
+        sticky: true,
+      });
+    }
     // A device back in its seat may be the host again (the creator), or the
     // one the bots were waiting for.
     this.rehost(table);

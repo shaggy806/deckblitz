@@ -369,6 +369,29 @@ describe("Room", () => {
     expect(() => room.claimSeat(ALICE, "token-b", stranger)).toThrow(/already claimed/);
   });
 
+  // 2026-12-10: one connection in both seats was sent both views, and
+  // `disconnect` let go of the first only, the other "online" from then on.
+  it("a connection claiming a second seat is taken off its first, which stays held for its token", () => {
+    const room = makeRoom();
+    const { connection } = fakeConnection();
+    room.claimSeat(ALICE, "token-a", connection);
+    room.claimSeat(BOB, "token-b", connection);
+    expect(room.seatOf(connection)).toBe(BOB);
+    expect(room.connectedSeats().map((s) => s.seat)).toEqual([BOB]);
+    expect(room.seatStatuses().map((s) => [s.claimed, s.online])).toEqual([
+      [true, false],
+      [true, true],
+    ]);
+
+    room.disconnect(connection);
+    expect(room.connectedSeats()).toEqual([]);
+    // The first seat is still its token's, as after any disconnect.
+    const { connection: back } = fakeConnection();
+    expect(() => room.claimSeat(ALICE, "token-c", back)).toThrow(/already claimed/);
+    room.claimSeat(ALICE, "token-a", back);
+    expect(room.seatOf(back)).toBe(ALICE);
+  });
+
   it("answers a zone choice with only one answer for a human seat (Dark Confidant)", () => {
     const room = makeSparseRoom();
     const { connection: aliceConn } = fakeConnection();

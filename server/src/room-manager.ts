@@ -153,6 +153,12 @@ export class RoomManager {
     for (const claim of pending.claims()) {
       room.claimSeat(claim.player, claim.clientToken, claim.connection, claim.displayName ?? undefined);
     }
+    // A player who readied up and then dropped keeps their seat, for their
+    // token to reclaim, as in a rematch. Left unclaimed (before 2026-12-10)
+    // it was anyone's: the first stranger with the link sat in it, with that
+    // player's deck, and the player's own token was then refused.
+    const away = pending.awayClaims();
+    for (const claim of away) room.reserveSeat(claim.player, claim.clientToken, claim.displayName);
     this.rooms.set(id, room);
     // Bot seats go on last, and each one settles the room as it lands — by
     // which point every human claim is already bound, so the opening frame
@@ -160,6 +166,9 @@ export class RoomManager {
     for (const { player, displayName } of pending.botSeats()) {
       room.addBot(player, undefined, displayName ?? undefined);
     }
+    // And, as in a rematch, a stand-in bot plays the dropped player's seat
+    // until they reclaim it, or the game would wait on their opening hand.
+    for (const claim of away) room.standInFor(claim.player);
     room.start();
     return room;
   }

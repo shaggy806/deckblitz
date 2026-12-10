@@ -389,4 +389,50 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
     await Promise.all([carol, dave].map((d) => d.next((m) => m.type === "state")));
     expect(served?.tables()).toEqual([]);
   }, 60_000);
+
+  // 2026-12-10: a page that came by the room's code and has no seat in it (a
+  // full table, a seat not taken yet) was told nothing of the start, and sat
+  // on a waiting room that no longer existed.
+  it("takes a page with no seat along when the game starts: watching a table, or told of the game on the server", async () => {
+    const [alice, bob, onlooker] = [await connect(), await connect(), await connect()];
+    alice.send({ type: "create-room", players: 3, hostToken: "host" });
+    const created = await alice.next((m) => m.type === "room-created");
+    if (created.type !== "room-created") throw new Error("unreachable");
+    const roomId = created.roomId;
+    alice.send({ type: "join-room", roomId, hostToken: "host" });
+    alice.send({ type: "claim-seat", roomId, seat: ALICE, clientToken: "alice-token", ready: true });
+    alice.send({ type: "add-bot", roomId, seat: CAROL });
+    // The onlooker arrives by the link, and only looks.
+    onlooker.send({ type: "join-room", roomId });
+    await onlooker.next((m) => m.type === "room-joined");
+    bob.send({ type: "join-room", roomId });
+    bob.send({ type: "claim-seat", roomId, seat: BOB, clientToken: "bob-token", ready: true });
+    // It is shown the table filling like anyone there.
+    const full = await onlooker.next((m) => m.type === "room-joined" && m.seats.every((s) => s.isBot || s.ready));
+    expect(full.type === "room-joined" && full.seat).toBeNull();
+    await alice.next((m) => m.type === "room-joined" && m.seats.every((s) => s.isBot || s.ready));
+    alice.send({ type: "start-game", roomId });
+    const starts = await Promise.all([alice, bob, onlooker].map((d) => d.next((m) => m.type === "table-start")));
+    expect(starts.map((m) => m.type === "table-start" && m.seat)).toEqual([ALICE, BOB, null]);
+    await rest([alice, bob, onlooker], roomId);
+
+    // An onlooker whose page can't hold a copy: the game is the server's, and
+    // it is told the room is a game now.
+    const [carol, dave, older] = [await connect(), await connect(), await connect(null)];
+    carol.send({ type: "create-room", players: 2, hostToken: "host-2" });
+    const second = await carol.next((m) => m.type === "room-created");
+    if (second.type !== "room-created") throw new Error("unreachable");
+    carol.send({ type: "join-room", roomId: second.roomId, hostToken: "host-2" });
+    carol.send({ type: "claim-seat", roomId: second.roomId, seat: ALICE, clientToken: "carol-token", ready: true });
+    dave.send({ type: "join-room", roomId: second.roomId });
+    dave.send({ type: "claim-seat", roomId: second.roomId, seat: BOB, clientToken: "dave-token", ready: true });
+    older.send({ type: "join-room", roomId: second.roomId });
+    await older.next((m) => m.type === "room-joined" && m.pending === true && m.seats.every((s) => s.ready));
+    await carol.next((m) => m.type === "room-joined" && m.seats.every((s) => s.ready));
+    carol.send({ type: "start-game", roomId: second.roomId });
+    await Promise.all([carol, dave].map((d) => d.next((m) => m.type === "state")));
+    const told = await older.next((m) => m.type === "room-joined" && m.pending === false);
+    expect(told.type === "room-joined" && told.seats.every((s) => s.claimed)).toBe(true);
+    expect(served?.tables().map((t) => t.id)).toEqual([roomId]);
+  }, 60_000);
 });

@@ -539,12 +539,34 @@ describe("room server (end to end over WebSocket)", () => {
       ws.send(JSON.stringify({ type: "join-room", roomId: "NOPE1" }));
     }
     const replies = await Promise.all(Array.from({ length: 60 }, () => nextMsg()));
-    expect(replies.some((r) => r.type === "error" && r.message === "too many requests, slow down"))
-      .toBe(true);
+    const refused = replies.filter((r) => r.type === "error" && r.message === "too many requests, slow down");
+    expect(refused.length).toBeGreaterThan(0);
+    // Coded, and saying when to ask again: a page on its way into a room
+    // must not read it as "no such room" (2026-12-10).
+    for (const r of refused) {
+      if (r.type !== "error") throw new Error("unreachable");
+      expect(r.code).toBe("slow-down");
+      expect(r.retryMs).toBeGreaterThanOrEqual(0);
+      expect(r.retryMs).toBeLessThanOrEqual(5_000);
+    }
     // Everything up to the limit still went through as normal "no such room" errors.
     expect(replies.some((r) => r.type === "error" && r.message === "no such room: NOPE1")).toBe(
       true,
     );
+  });
+
+  it("doesn't count what a page says of itself as it opens against the limit", async () => {
+    const ws = await openSocket();
+    const nextMsg = messageQueue(ws);
+    // Far past the limit of these, which every page load sends unasked…
+    for (let i = 0; i < 60; i += 1) {
+      ws.send(JSON.stringify({ type: "event-deltas" }));
+      ws.send(JSON.stringify({ type: "table-capable", build: "test" }));
+    }
+    // …and a join is still looked at.
+    ws.send(JSON.stringify({ type: "join-room", roomId: "NOPE1" }));
+    const reply = await nextMsg();
+    expect(reply).toMatchObject({ type: "error", message: "no such room: NOPE1" });
   });
 
   it("doesn't rate-limit ordinary play", async () => {

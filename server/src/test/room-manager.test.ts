@@ -81,6 +81,39 @@ describe("RoomManager", () => {
       expect(room.seatStatuses().find((s) => s.player === ALICE)?.displayName).toBe("Alice");
       expect(room.seatStatuses().every((s) => s.claimed || s.isBot)).toBe(true);
     });
+
+    it("keeps the seat of a player who readied up and then dropped, a stand-in playing it until they're back", () => {
+      const manager = new RoomManager({ pacing: "immediate" });
+      const pending = manager.createPending(2, config());
+      const bobSeat = pending.seatStatuses()[1].player;
+      pending.claimSeat(ALICE, "alice-token", { send: () => {} }, "Alice", undefined, true);
+      const bobConnection = { send: () => {} };
+      pending.claimSeat(bobSeat, "bob-token", bobConnection, "Bob", undefined, true);
+      // Bob's lid closes. He had readied, so the waiting room holds his seat
+      // and the host can still start.
+      pending.disconnect(bobConnection);
+      expect(pending.allReady()).toBe(true);
+
+      const room = manager.promote(pending.id);
+      // His seat is still his in the game, a stand-in bot playing it: left
+      // unclaimed (before 2026-12-10) the game waited on his opening hand and
+      // the first stranger with the link could sit in it, with his deck.
+      expect(room.seatStatuses().find((s) => s.player === bobSeat)).toMatchObject({
+        claimed: true,
+        online: false,
+        isBot: true,
+        displayName: "Bob",
+      });
+      expect(room.hasStandIn(bobSeat)).toBe(true);
+      expect(() => room.claimSeat(bobSeat, "a-stranger", { send: () => {} })).toThrow(/played by a bot|already claimed/);
+
+      // His own token takes it back, and the stand-in goes.
+      const back = { send: () => {} };
+      room.claimSeat(bobSeat, "bob-token", back);
+      expect(room.seatOf(back)).toBe(bobSeat);
+      expect(room.hasStandIn(bobSeat)).toBe(false);
+      expect(room.seatStatuses().find((s) => s.player === bobSeat)).toMatchObject({ online: true, isBot: false });
+    });
   });
 
   describe("reapIdle", () => {

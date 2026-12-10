@@ -685,11 +685,19 @@ export type ClientMessage =
        * it (`table-start`'s `state`) and the inputs since, which costs a
        * device nothing to start from however long the game has run; else
        * the whole log from the deal.
+       *
+       * `spares`: from a tab with no token of its own, the tokens its
+       * browser kept from other tabs' seats here (the room's link opened
+       * again after a tab was closed). The first whose seat nobody is
+       * connected to gives that seat back, where a tab's own `clientToken`
+       * takes its seat from whoever is in it; with none free the connection
+       * watches.
        */
       readonly type: "table-join";
       readonly roomId: string;
       readonly clientToken?: string;
       readonly from?: number;
+      readonly spares?: readonly string[];
     }
   | {
       /**
@@ -1026,20 +1034,32 @@ export type ServerMessage =
        * already has its share open); and on a `join-room` or `spectate-room`
        * for a room whose game is a **table** (`table`): there is no game on
        * the server to join, and a page that can hold a copy asks for the
-       * table (`table-join`) instead of showing this. Absent on every other
-       * error. */
-      readonly code?: "server-full" | "too-many-rooms" | "table";
+       * table (`table-join`) instead of showing this. `slow-down`: this
+       * address sent more than the server takes in a few seconds (a page
+       * reloaded over and over, a household on one connection), and the
+       * message it answers was not looked at: nothing is known about the
+       * room, so a page on its way into one asks again after `retryMs`
+       * rather than calling the room gone. Absent on every other error. */
+      readonly code?: "server-full" | "too-many-rooms" | "table" | "slow-down";
       /** The room a `table` error is about. */
       readonly roomId?: string;
+      /** With `slow-down`: how long until the server takes this address's
+       * messages again, in milliseconds. */
+      readonly retryMs?: number;
     }
   | {
       /** Something the player should be told that is nobody's mistake: a
        * move of theirs at a table that was taken back because someone else's
        * input came first (`docs/plans/replicated-rooms.md`, "The undo").
-       * Shown as a toast, like an `error`, without its warning. */
+       * Shown as a toast, like an `error`, without its warning.
+       *
+       * `sticky`: left up until the player dismisses it, where it explains a
+       * screen that won't move again by itself (their seat is now played
+       * from another tab or device). */
       readonly type: "notice";
       readonly roomId: string;
       readonly message: string;
+      readonly sticky?: true;
     }
   | {
       /** The answer to a `pay-preview` with this `key`, a preview for each of

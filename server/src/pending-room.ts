@@ -503,7 +503,11 @@ export class PendingRoom {
   ): void {
     const seat = this.seatFor(player);
     if (seat.isBot) throw new Error(`seat ${player} is played by a bot`);
-    if (seat.clientToken !== null && seat.clientToken !== clientToken) {
+    // The connection sitting in a seat may claim it under another token: a
+    // page that pressed Ready while its `take-seat` was still on its way sends
+    // one (2026-12-10: it was told its own seat "is already claimed"). Anyone
+    // else needs the seat's own token.
+    if (seat.clientToken !== null && seat.clientToken !== clientToken && seat.connection !== connection) {
       throw new Error(`seat ${player} is already claimed`);
     }
     // Every rejection happens before the first mutation, so a refused claim
@@ -513,6 +517,14 @@ export class PendingRoom {
       assertDeckIsBuildable(deck);
     }
     if (ready === true) this.assertDeckAllowed(deck ?? seat.deck ?? this.fallbackDeck(player));
+    // One connection, one seat: claiming this one gives up any other it sat
+    // in. Left holding both (before 2026-12-10), only the first was let go
+    // when its tab closed, and the other stayed "online" with nobody there:
+    // a seat no one could take or remove, in a lobby that was never reaped.
+    // One token, one seat too: a token is one player's, and everything that
+    // finds a seat by it (`takeSeat`, a start's `awayClaims`, the game's
+    // `seatOfToken`) takes the first it meets.
+    this.vacate(connection, player, clientToken);
     seat.connection = connection;
     seat.clientToken = clientToken;
     const trimmed = displayName?.trim();
@@ -538,7 +550,10 @@ export class PendingRoom {
    * it. A full four-seat table refuses. Returns the seat taken.
    */
   takeSeat(clientToken: string, connection: Connection, displayName?: string, deck?: PendingDeck): PlayerId {
-    const held = this.seats.find((s) => s.clientToken === clientToken);
+    // The token's own seat, or the one this connection already sits in
+    // (asking twice, under a second token, is not asking for a second seat).
+    const held =
+      this.seats.find((s) => s.clientToken === clientToken) ?? this.seats.find((s) => s.connection === connection);
     if (held !== undefined) {
       this.claimSeat(held.player, clientToken, connection, displayName, held.ready ? undefined : deck);
       return held.player;
@@ -674,9 +689,20 @@ export class PendingRoom {
    * here until it rejoins with the host token. */
   leave(connection: Connection): void {
     this.host.drop(connection);
-    const index = this.seats.findIndex((s) => s.connection === connection);
-    if (index !== -1) this.seats[index] = emptySeat(this.seats[index].player);
+    this.vacate(connection);
     this.lastActivityAt = Date.now();
+  }
+
+  /** Empties every seat `connection` sits in, and every seat `clientToken`
+   * holds if one is given, but `keep`. */
+  private vacate(connection: Connection, keep?: PlayerId, clientToken?: string): void {
+    for (let i = 0; i < this.seats.length; i++) {
+      const seat = this.seats[i];
+      if (seat.player === keep) continue;
+      if (seat.connection === connection || (clientToken !== undefined && seat.clientToken === clientToken)) {
+        this.seats[i] = emptySeat(seat.player);
+      }
+    }
   }
 
   seatOf(connection: Connection): PlayerId | null {
@@ -693,11 +719,12 @@ export class PendingRoom {
     // An abandoned lobby's grace (`RoomManager.reapIdle`) runs from the last
     // person leaving, not from the last thing done here.
     this.lastActivityAt = Date.now();
-    const index = this.seats.findIndex((s) => s.connection === connection);
-    if (index === -1) return;
-    const seat = this.seats[index];
-    if (seat.ready) seat.connection = null;
-    else this.seats[index] = emptySeat(seat.player);
+    for (let i = 0; i < this.seats.length; i++) {
+      const seat = this.seats[i];
+      if (seat.connection !== connection) continue;
+      if (seat.ready) seat.connection = null;
+      else this.seats[i] = emptySeat(seat.player);
+    }
   }
 
   connectedSeats(): { readonly seat: PlayerId; readonly connection: Connection }[] {
@@ -764,10 +791,8 @@ export class PendingRoom {
 
   /** Every claimed seat that's *currently connected*, so a freshly-promoted
    * `Room` can have its live connection replayed onto it immediately rather
-   * than waiting for a reconnect. A claimed-but-offline seat (rare — it
-   * would take losing the connection in the same instant the room's last
-   * seat fills) isn't included; its own stored session token still reclaims
-   * it normally once it reconnects, same as any other disconnect. */
+   * than waiting for a reconnect. A claimed seat whose player has dropped (a
+   * readied one: `disconnect` frees any other) is in {@link awayClaims}. */
   claims(): {
     readonly player: PlayerId;
     readonly clientToken: string;
@@ -788,6 +813,20 @@ export class PendingRoom {
           connection: s.connection,
           displayName: s.displayName,
         });
+      }
+    }
+    return out;
+  }
+
+  /** Every claimed seat nobody is connected to: a player who readied up and
+   * then dropped (a closed lid, a phone gone to another app), whose seat
+   * `disconnect` holds for their token. The game a start deals keeps it for
+   * them (`RoomManager.promote`), as a rematch keeps a dropped player's. */
+  awayClaims(): { readonly player: PlayerId; readonly clientToken: string; readonly displayName: string | null }[] {
+    const out: { player: PlayerId; clientToken: string; displayName: string | null }[] = [];
+    for (const s of this.seats) {
+      if (s.clientToken !== null && s.connection === null) {
+        out.push({ player: s.player, clientToken: s.clientToken, displayName: s.displayName });
       }
     }
     return out;

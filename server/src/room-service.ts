@@ -60,6 +60,11 @@ export interface RoomServerOptions {
 const START_HOLD_MS = 12_000;
 /** How long a page's "shortly" is believed. */
 const SOON_MS = 20_000;
+/** What a connection is told when its seat is taken with its own token, from
+ * another tab or device (`satDown`). A table says the same (`tables.ts`,
+ * which this file can't import values from). */
+const SEAT_MOVED =
+  "This seat is now being played in another tab or on another device. Reload this page to play it here.";
 
 /** What one broadcast's spectators have in common: the view, the seats, and
  * each distinct frame made so far, by the log slice and art it carries. */
@@ -88,6 +93,17 @@ function requireHost(room: Room | PendingRoom, connection: Connection, what: str
 
 /** A `room-joined` for one connection — `isHost` differs per recipient —
  * with how many watch a waiting room (`spectators`). */
+/**
+ * A seat is held by its token: a string its tab made up. One that is no
+ * string, or empty, came from a page gone wrong. Taken as it came (before
+ * 2026-12-10), a number or an object made a seat nobody could come back to,
+ * and `null` one a connection sat in that still read open, for the next
+ * `take-seat` to take from under it.
+ */
+function requireSeatToken(clientToken: unknown): asserts clientToken is string {
+  if (typeof clientToken !== "string" || clientToken === "") throw new Error("a seat is claimed with a token");
+}
+
 function roomJoined(
   room: Room | PendingRoom,
   connection: Connection,
@@ -260,10 +276,40 @@ export class RoomService {
     this.stopSpectating(connection);
     const bound = this.boundRoom.get(conn);
     this.boundRoom.delete(conn);
-    if (bound === undefined) return;
-    // A scenario builder has replaced the room this connection first bound
-    // to with each rebuild: the one under the code now is the one it's in.
-    const room = this.manager.get(bound.id) ?? bound;
+    if (bound !== undefined) this.walkOut(connection, bound.id);
+  }
+
+  /**
+   * Binds `conn` to `room`. A connection is in one room: it goes from any
+   * other as a closed tab would, since only the room it is bound to hears of
+   * its close. Left in the old one too (before 2026-12-10), its seat there
+   * stayed "online" after the socket closed, and a room with a connected seat
+   * is never reaped: a blitz played here and left for "Blitz again" stayed for
+   * good, three bots and all, weighed against every later create.
+   */
+  private bind(conn: ConnId, connection: Connection, room: Room | PendingRoom): void {
+    const was = this.boundRoom.get(conn);
+    this.boundRoom.set(conn, room);
+    if (was !== undefined && was.id !== room.id) this.walkOut(connection, was.id);
+    // Nor does it go on watching another room from this one (it watches one
+    // at a time, so whatever it watches elsewhere is all it watches).
+    for (const [id, watching] of this.spectators) {
+      if (id === room.id || !watching.has(connection)) continue;
+      this.stopSpectating(connection);
+      break;
+    }
+  }
+
+  /** `connection` is gone from the room under `roomId` (closed, or bound to
+   * another): a seat it held there is its token's to come back to, or open
+   * again where it hadn't readied in a waiting room. */
+  private walkOut(connection: Connection, roomId: string): void {
+    // By its code: a rematch or a scenario builder's rebuild has replaced the
+    // room this connection first bound to, and the one there now is the one
+    // it's in. One no longer there (a lobby that started as a table) has
+    // nothing to tell.
+    const room = this.manager.get(roomId);
+    if (room === undefined) return;
     room.disconnect(connection);
     // The host leaving hands the role to someone still here. A finished
     // game publishes no more frames of its own, so it says so with one:
@@ -380,14 +426,15 @@ export class RoomService {
     return [...(this.spectators.get(roomId) ?? [])];
   }
 
-  /** Stops `connection` watching anything — it left, or dropped. Returns
-   * whether it was watching `roomId`. */
-  private stopSpectating(connection: Connection, roomId?: string): boolean {
+  /** Stops `connection` watching anything — it left, dropped, or sat down.
+   * Returns whether it was watching `roomId`. `quiet`: the caller tells
+   * `roomId`'s own seats itself. */
+  private stopSpectating(connection: Connection, roomId?: string, quiet = false): boolean {
     let was = false;
     const left: string[] = [];
     for (const [id, set] of this.spectators) {
       if (!set.delete(connection)) continue;
-      left.push(id);
+      if (!(quiet && id === roomId)) left.push(id);
       if (id === roomId) was = true;
       if (set.size === 0) this.spectators.delete(id);
     }
@@ -397,6 +444,30 @@ export class RoomService {
       if (room instanceof PendingRoom) this.broadcastPending(room);
     }
     return was;
+  }
+
+  /**
+   * The connections in `room` with no place in it: bound to it (they came by
+   * its code) but not seated, not watching and not its host. A page looking
+   * at a full table, or one between its `join-room` and its `take-seat`.
+   * They are shown the seat board like anyone (before 2026-12-10 theirs
+   * stayed as it was when they arrived, whatever happened at the table) and
+   * are told when the game starts.
+   */
+  private bystanders(room: Room | PendingRoom): Connection[] {
+    const placed = new Set<Connection>(room.connectedSeats().map((s) => s.connection));
+    for (const watching of this.spectators.get(room.id) ?? []) placed.add(watching);
+    if (room instanceof PendingRoom) {
+      const host = room.unseatedHost();
+      if (host !== null) placed.add(host);
+    }
+    const out: Connection[] = [];
+    for (const [conn, bound] of this.boundRoom) {
+      if (bound.id !== room.id) continue;
+      const connection = this.connections.get(conn);
+      if (connection !== undefined && !placed.has(connection)) out.push(connection);
+    }
+    return out;
   }
 
   /** One frame of `room`'s game for a spectator: every hand hidden
@@ -463,12 +534,62 @@ export class RoomService {
     // picker, and needs to see it change as much as anyone seated.
     const host = room.unseatedHost();
     if (host !== null) connections.push(host);
+    // And so does a page with no place here yet: one looking at a full table
+    // sees a seat open, and one still on its way to a seat sees the table as
+    // it is.
+    connections.push(...this.bystanders(room));
     for (const connection of connections) {
       if (connection !== except) connection.send(this.joined(room, connection));
     }
     for (const connection of this.spectatorsOf(room.id)) {
       if (connection !== except) connection.send({ ...this.joined(room, connection), spectating: true });
     }
+  }
+
+  /** The connections seated at `room` as it stands. */
+  private seatedAt(room: Room | PendingRoom): ReadonlySet<Connection> {
+    return new Set(room.connectedSeats().map((s) => s.connection));
+  }
+
+  /**
+   * `connection` has just sat down in `room` (a claim, a take): it is bound
+   * there and no longer watching, whoever it took the seat from is told, and
+   * the room shows everyone.
+   *
+   * Sitting down ends watching: still counted a spectator (before
+   * 2026-12-10), a watcher who took a seat was sent the seat board twice,
+   * once as someone who can't sit, and the table went on counting them among
+   * those watching.
+   */
+  private satDown(conn: ConnId, connection: Connection, room: Room | PendingRoom, before: ReadonlySet<Connection>): void {
+    this.bind(conn, connection, room);
+    this.forgetSentEvents(connection, room.id);
+    this.stopSpectating(connection, room.id, true);
+    // A connection seated before and not now had its seat taken with its own
+    // token: the room opened in a duplicated tab, or on a second device with
+    // the same link and storage. If it is still there, it is told why its
+    // board has stopped (it said nothing before 2026-12-10); one that had
+    // died unnoticed is sent this line and no more.
+    const now = this.seatedAt(room);
+    for (const moved of before) {
+      if (moved !== connection && !now.has(moved)) {
+        moved.send({ type: "notice", roomId: room.id, message: SEAT_MOVED, sticky: true });
+      }
+    }
+    if (room instanceof PendingRoom) this.broadcastPending(room);
+    else room.publish();
+  }
+
+  /** Whether {@link broadcastPending} reaches `connection` at `room`: it is
+   * seated there, its host, watching, or bound to it. A handler whose caller
+   * it doesn't reach (one that never joined) answers that caller itself. */
+  private hearsLobby(conn: ConnId, connection: Connection, room: PendingRoom): boolean {
+    return (
+      room.seatOf(connection) !== null ||
+      room.unseatedHost() === connection ||
+      this.boundRoom.get(conn)?.id === room.id ||
+      (this.spectators.get(room.id)?.has(connection) ?? false)
+    );
   }
 
   private requireRoom(roomId: string): Room | PendingRoom {
@@ -513,8 +634,9 @@ export class RoomService {
   /**
    * `room` as a table, if it can start as one: every person seated is
    * connected, and every connection there (the people, anyone watching, a
-   * host who hasn't sat down) has said its page can hold a copy, all on one
-   * build. Otherwise `null`, and the game starts here as a `Room`.
+   * host who hasn't sat down, a page that came by the code and has no seat)
+   * has said its page can hold a copy, all on one build. Otherwise `null`,
+   * and the game starts here as a `Room`.
    */
   private tableFor(room: PendingRoom): TableOpening | null {
     if (!room.isReady()) return null;
@@ -523,7 +645,9 @@ export class RoomService {
     const people = statuses.filter((s) => !s.isBot);
     if (people.length === 0 || people.some((s) => !s.claimed || !s.online) || claims.length !== people.length) return null;
     const unseated = room.unseatedHost();
-    const watching = [...this.spectatorsOf(room.id), ...(unseated !== null ? [unseated] : [])];
+    // A page with no seat watches the table it was looking at: left out, it
+    // sat on a waiting room that no longer exists.
+    const watching = [...this.spectatorsOf(room.id), ...(unseated !== null ? [unseated] : []), ...this.bystanders(room)];
     const members = [...claims.map((c) => c.connection), ...watching];
     const builds = members.map((c) => this.copyBuilds.get(c));
     if (builds.some((b) => b === undefined || b !== builds[0])) return null;
@@ -552,10 +676,15 @@ export class RoomService {
   }
 
   /** Every connection in `room`: the people seated, anyone watching, a host
-   * who hasn't sat down. */
+   * who hasn't sat down, a page with no seat. */
   private membersOf(room: PendingRoom): Connection[] {
     const unseated = room.unseatedHost();
-    return [...room.claims().map((c) => c.connection), ...this.spectatorsOf(room.id), ...(unseated !== null ? [unseated] : [])];
+    return [
+      ...room.claims().map((c) => c.connection),
+      ...this.spectatorsOf(room.id),
+      ...(unseated !== null ? [unseated] : []),
+      ...this.bystanders(room),
+    ];
   }
 
   /**
@@ -626,8 +755,13 @@ export class RoomService {
   private tryPromote(connection: Connection, room: PendingRoom): Room | null {
     try {
       // `promote` settles the new room and publishes its opening frame itself,
-      // so there's nothing to broadcast here on the way out.
-      return this.manager.promote(room.id);
+      // so there's nothing to broadcast to its seats here on the way out.
+      const started = this.manager.promote(room.id);
+      // A page with no seat gets no frames: it is told the waiting room it
+      // was looking at is a game now (its seat screen offers to watch, and a
+      // page that holds a seat's token takes the seat back).
+      for (const bystander of this.bystanders(started)) bystander.send(this.joined(started, bystander));
+      return started;
     } catch (err) {
       connection.send({
         type: "error",
@@ -688,7 +822,7 @@ export class RoomService {
       }
       case "join-room": {
         const room = this.requireRoom(message.roomId);
-        this.boundRoom.set(conn, room);
+        this.bind(conn, connection, room);
         this.forgetSentEvents(connection, room.id);
         room.bindHost(connection, message.hostToken);
         connection.send(this.joined(room, connection));
@@ -699,7 +833,9 @@ export class RoomService {
       }
       case "claim-seat": {
         const room = this.requireRoom(message.roomId);
+        const seatedBefore = this.seatedAt(room);
         try {
+          requireSeatToken(message.clientToken);
           room.claimSeat(
             message.seat,
             message.clientToken,
@@ -719,16 +855,28 @@ export class RoomService {
           connection.send(this.joined(room, connection));
           return;
         }
-        this.boundRoom.set(conn, room);
-        this.forgetSentEvents(connection, room.id);
-        if (room instanceof PendingRoom) this.broadcastPending(room);
-        else room.publish();
+        this.satDown(conn, connection, room, seatedBefore);
         return;
       }
       case "take-seat": {
-        const room = this.requirePendingRoom(message.roomId);
+        const room = this.requireRoom(message.roomId);
+        const seatedBefore = this.seatedAt(room);
         try {
-          room.takeSeat(message.clientToken, connection, message.displayName, message.deck);
+          requireSeatToken(message.clientToken);
+          if (room instanceof PendingRoom) {
+            room.takeSeat(message.clientToken, connection, message.displayName, message.deck);
+          } else {
+            // The game started while this page was on its way to its seat (a
+            // connection back as the host pressed Start, 2026-12-10): the
+            // seat its token holds in the game is still its own. With none,
+            // it is shown the game's seats, as any page that comes to one.
+            const held = room.seatOfToken(message.clientToken);
+            if (held === null) {
+              connection.send(this.joined(room, connection));
+              return;
+            }
+            room.claimSeat(held, message.clientToken, connection, message.displayName);
+          }
         } catch (err) {
           connection.send({
             type: "error",
@@ -737,8 +885,7 @@ export class RoomService {
           connection.send(this.joined(room, connection));
           return;
         }
-        this.boundRoom.set(conn, room);
-        this.broadcastPending(room);
+        this.satDown(conn, connection, room, seatedBefore);
         return;
       }
       case "add-bot": {
@@ -760,7 +907,7 @@ export class RoomService {
         // picker) isn't in `connectedSeats()`, so the broadcast above
         // never reaches them — refresh their picker directly, same as a
         // rejected `claim-seat` does.
-        if (room.seatOf(connection) === null && !(room instanceof PendingRoom && room.unseatedHost() === connection)) {
+        if (room instanceof PendingRoom ? !this.hearsLobby(conn, connection, room) : room.seatOf(connection) === null) {
           connection.send(this.joined(room, connection));
         }
         return;
@@ -782,7 +929,7 @@ export class RoomService {
         if (room instanceof PendingRoom) this.broadcastPending(room);
         // Same as `add-bot` above — a caller still on the seat picker
         // isn't in `connectedSeats()`, so refresh them directly.
-        if (room.seatOf(connection) === null && !(room instanceof PendingRoom && room.unseatedHost() === connection)) {
+        if (room instanceof PendingRoom ? !this.hearsLobby(conn, connection, room) : room.seatOf(connection) === null) {
           connection.send(this.joined(room, connection));
         }
         return;
@@ -807,9 +954,7 @@ export class RoomService {
         // Same as `add-bot` above: whoever resized the table may not hold a
         // seat here yet, so they aren't in `connectedSeats()` and the
         // broadcast above never reaches them.
-        if (room.seatOf(connection) === null && room.unseatedHost() !== connection) {
-          connection.send(this.joined(room, connection));
-        }
+        if (!this.hearsLobby(conn, connection, room)) connection.send(this.joined(room, connection));
         return;
       }
       case "fill-bots": {
@@ -829,9 +974,7 @@ export class RoomService {
         this.broadcastPending(room);
         // Same as `add-bot` above: a host who holds no seat isn't in
         // `connectedSeats()`, so the broadcast never reaches them.
-        if (room.seatOf(connection) === null && room.unseatedHost() !== connection) {
-          connection.send(this.joined(room, connection));
-        }
+        if (!this.hearsLobby(conn, connection, room)) connection.send(this.joined(room, connection));
         return;
       }
       case "set-ready": {
@@ -868,7 +1011,17 @@ export class RoomService {
         if (this.stopSpectating(connection, message.roomId) && !(manager.get(message.roomId) instanceof PendingRoom)) {
           return;
         }
-        const room = this.requirePendingRoom(message.roomId);
+        const leaving = this.requireRoom(message.roomId);
+        if (!(leaving instanceof PendingRoom)) {
+          // Out of a game under way without closing the tab ("Blitz again"):
+          // gone from it as a closed tab is, the seat held for its token.
+          // Refused instead (before 2026-12-10), the connection stayed in
+          // the seat, "online" long after its socket closed.
+          if (this.boundRoom.get(conn)?.id === leaving.id) this.boundRoom.delete(conn);
+          this.walkOut(connection, leaving.id);
+          return;
+        }
+        const room = leaving;
         room.leave(connection);
         this.boundRoom.delete(conn);
         // The last person walking out of a waiting room — a host whose game

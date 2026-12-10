@@ -37,7 +37,14 @@ const RATE_LIMIT_WINDOW_MS = 5_000;
 const RATE_LIMIT_MAX_MESSAGES = 40;
 /** The messages that don't spend the rate limit: a page sends them by itself
  * as a game goes, however fast it goes. See where it is read. */
-const UNMETERED: ReadonlySet<string> = new Set(["ack", "table-input", "table-digest", "table-state"]);
+const UNMETERED: ReadonlySet<string> = new Set([
+  "ack",
+  "table-input",
+  "table-digest",
+  "table-state",
+  "event-deltas",
+  "table-capable",
+]);
 
 export function clientIp(req: IncomingMessage): string {
   const forwarded = req.headers["cf-connecting-ip"];
@@ -78,6 +85,21 @@ export function attachTransport(wss: WebSocketServer, host: RoomHost): void {
     }
     entry.count += 1;
     return entry.count > RATE_LIMIT_MAX_MESSAGES;
+  }
+
+  /** What a refused message is answered with: coded, and with how long until
+   * the address's window is over, so a page on its way into a room asks again
+   * then. Uncoded (before 2026-12-10), a page took the answer to its
+   * `join-room` for "no such room" and dropped the room: twelve quick reloads
+   * of a waiting room put the player on the landing page, their seat open. */
+  function slowDown(ip: string): ServerMessage {
+    const resetAt = rateLimitState.get(ip)?.resetAt ?? Date.now();
+    return {
+      type: "error",
+      code: "slow-down",
+      message: "too many requests, slow down",
+      retryMs: Math.max(0, Math.min(RATE_LIMIT_WINDOW_MS, resetAt - Date.now())),
+    };
   }
 
   let nextId: ConnId = 1;
@@ -121,9 +143,11 @@ export function attachTransport(wss: WebSocketServer, host: RoomHost): void {
       // 40 messages in five seconds a table stalled within its first turn.
       // What bounds them instead is the table's own log (`MAX_TABLE_LOG`).
       // A table's fingerprints and the state one device is asked for by the
-      // server are automatic too.
+      // server are automatic too, and so is what a page says of itself as it
+      // opens (`event-deltas`, `table-capable`): metered, they were half of
+      // what a reload spent.
       if (!UNMETERED.has(message.type) && isRateLimited(ip)) {
-        sendMessage(link, { type: "error", message: "too many requests, slow down" });
+        sendMessage(link, slowDown(ip));
         return;
       }
       try {

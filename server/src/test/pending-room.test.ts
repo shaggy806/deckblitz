@@ -480,6 +480,82 @@ describe("PendingRoom", () => {
       expect(() => room.takeSeat("t3", conn(), undefined, { cards: ["Not A Real Card"] })).toThrow();
       expect(room.seatStatuses()).toHaveLength(2);
     });
+
+    it("gives a connection the seat it already sits in, whatever token it asks with", () => {
+      const room = pendingRoom();
+      const mine = conn();
+      expect(room.takeSeat("t1", mine)).toBe(ALICE);
+      expect(room.takeSeat("t2", mine)).toBe(ALICE);
+      expect(room.seatStatuses().map((s) => s.claimed)).toEqual([true, false]);
+      // The seat answers to the token it was last asked for with.
+      const reloaded = conn();
+      expect(room.takeSeat("t2", reloaded)).toBe(ALICE);
+      expect(room.seatOf(reloaded)).toBe(ALICE);
+    });
+  });
+
+  // One connection in two seats (2026-12-10): `disconnect` and `leave` let go
+  // of the first only, so the other stayed "online" with nobody there, in a
+  // lobby that was then never reaped (it still had a connected seat).
+  describe("one connection, one seat", () => {
+    it("claiming another seat gives up the one the connection sat in", () => {
+      const room = pendingRoom();
+      const mine = { send: () => {} };
+      room.takeSeat("t1", mine, "Sam");
+      room.claimSeat(BOB, "t2", mine, "Sam", undefined, true);
+      expect(room.seatStatuses().map((s) => [s.claimed, s.ready, s.displayName])).toEqual([
+        [false, false, null],
+        [true, true, "Sam"],
+      ]);
+      expect(room.seatOf(mine)).toBe(BOB);
+      // Nothing of theirs is left once the tab closes and the seat is let go.
+      room.setReady(mine, false);
+      room.disconnect(mine);
+      expect(room.seatStatuses().map((s) => s.claimed)).toEqual([false, false]);
+      expect(room.connectedSeats()).toEqual([]);
+    });
+
+    it("a refused claim leaves the connection in the seat it had", () => {
+      const room = pendingRoom();
+      const mine = { send: () => {} };
+      room.takeSeat("t1", mine);
+      room.takeSeat("t2", { send: () => {} });
+      expect(() => room.claimSeat(BOB, "t1", mine)).toThrow(/already claimed/);
+      expect(room.seatOf(mine)).toBe(ALICE);
+    });
+
+    it("lets the connection in a seat claim it under a new token, and nobody else", () => {
+      const room = pendingRoom();
+      const mine = { send: () => {} };
+      room.takeSeat("t1", mine);
+      // Ready pressed while the `take-seat` was still on its way: the page
+      // claims the seat it sees open, under a token of its own.
+      room.claimSeat(ALICE, "t2", mine, "Sam", undefined, true);
+      expect(room.seatStatuses()[0]).toMatchObject({ claimed: true, ready: true, displayName: "Sam" });
+      expect(() => room.claimSeat(ALICE, "t3", { send: () => {} })).toThrow(/already claimed/);
+      // The seat answers to the newer token from here.
+      room.disconnect(mine);
+      expect(() => room.claimSeat(ALICE, "t1", { send: () => {} })).toThrow(/already claimed/);
+      const back = { send: () => {} };
+      room.claimSeat(ALICE, "t2", back);
+      expect(room.seatOf(back)).toBe(ALICE);
+    });
+
+    it("a token holds one seat too: claimed for another, it lets go of the first, whoever sat there by it", () => {
+      const room = pendingRoom();
+      const first = { send: () => {} };
+      const second = { send: () => {} };
+      room.claimSeat(ALICE, "shared", first, "Sam", undefined, true);
+      // The same token from another connection (a duplicated tab), for the
+      // other seat: two seats under one token had `takeSeat`, a start's away
+      // claims and the game's `seatOfToken` each finding only the first.
+      room.claimSeat(BOB, "shared", second, "Sam");
+      expect(room.seatStatuses().map((s) => s.claimed)).toEqual([false, true]);
+      expect(room.seatOf(first)).toBeNull();
+      expect(room.seatOf(second)).toBe(BOB);
+      expect(room.takeSeat("shared", first)).toBe(BOB);
+      expect(room.seatStatuses().map((s) => s.claimed)).toEqual([false, true]);
+    });
   });
 
   // A deck saved in a browser's localStorage outlives any card the pool later

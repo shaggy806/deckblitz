@@ -48,6 +48,15 @@ that file.
   bots, set bot decks and speed, start the game, and deal a rematch once it's over
   (`requireHost` in `room-service.ts`). A rematch is a new `Room` under the same code
   (`RoomManager.rematch`), its frames carrying the next `game` number.
+- **A seat is its token's, and a connection sits in one place** (2026-12-10). A connection is
+  in one room (`RoomService.bind` walks it out of the last one, as its closing would) and in one
+  seat (`claimSeat` and `takeSeat` take it out of any other): a seat left "online" by a
+  connection that had moved on keeps its room from ever being reaped. A seat a person claimed
+  stays their token's through a start as through a rematch: gone as the game is dealt, they get
+  a stand-in bot until they are back (`Room.standInFor`), never an open seat for whoever opens
+  the link next. A page in a room with no seat that isn't watching (a **bystander**: at a full
+  table, or between its join and its seat) is still sent the waiting room's changes and told of
+  the start. A handler that seats a connection goes through `satDown`.
 - **Rooms can run on worker threads** (`--shards N`, default 0 = on the main thread;
   `docs/plans/room-shards.md`; production sets `SHARDS` explicitly in its unit, `DEPLOYMENT.md`,
   and both modes must behave the same — the loopback suite and the e2e matrix check it). Then main keeps sockets, routes and HTTP and **imports no engine**:

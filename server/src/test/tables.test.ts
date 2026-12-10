@@ -218,6 +218,37 @@ describe("a table on the server", () => {
     expect(watching.message.log).toHaveLength(4);
   });
 
+  it("gives a seat back by a token the browser kept only while nobody is in it, and tells a device its seat went elsewhere", () => {
+    const { tables, take } = harness(0);
+    tables.open(opening());
+    take();
+    // The room's link opened in a second tab, Carol's first still open: the
+    // token her browser kept (`spares`) doesn't unseat her, and the tab watches.
+    tables.message(31, { type: "table-join", roomId: "TABLE", spares: ["c"], from: 0 });
+    expect(take().map((o) => [o.to, o.message.type === "table-start" ? o.message.seat : o.message.type])).toEqual([
+      [31, null],
+    ]);
+    tables.message(3, { type: "table-input", roomId: "TABLE", after: null, input: { kind: "concede", player: CAROL } });
+    expect(take().map((o) => o.to)).toEqual([1, 3, 4, 9, 31]);
+    // Her tab closed, the link opened again: the seat is hers. The browser
+    // played Dave's seat in another tab too, which is still open: his token
+    // is passed over, whichever comes first, and so is one nobody holds.
+    tables.close(3);
+    tables.close(31);
+    take();
+    tables.message(32, { type: "table-join", roomId: "TABLE", spares: ["d", "nobody", "c"], from: 1 });
+    expect(take()[0]).toMatchObject({ to: 32, message: { type: "table-start", seat: CAROL } });
+    // A tab's own token takes the seat from whoever is in it (a duplicated
+    // tab, a second device), and that one is told why its board has stopped.
+    tables.message(33, { type: "table-join", roomId: "TABLE", clientToken: "c", from: 1 });
+    const moved = take();
+    expect(moved.filter((o) => o.to === 32).map((o) => o.message.type)).toEqual(["notice"]);
+    expect(moved.find((o) => o.to === 33)?.message).toMatchObject({ type: "table-start", seat: CAROL });
+    // What the old tab sends now is refused: it has no seat.
+    tables.message(32, { type: "table-input", roomId: "TABLE", after: null, input: { kind: "concede", player: CAROL } });
+    expect(take().map((o) => [o.to, o.message.type])).toEqual([[32, "error"]]);
+  });
+
   it("sends a refusal back with the copy's number the input came with", () => {
     const { tables, take } = harness();
     tables.open(opening());

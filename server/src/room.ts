@@ -1176,6 +1176,10 @@ export class Room {
     if (seat.clientToken !== null && seat.clientToken !== clientToken) {
       throw new Error(`seat ${player} is already claimed`);
     }
+    // One connection, one seat: any other it sat in is left as a dropped
+    // player's is, held for its token. Sat in two, it was sent both seats'
+    // views and only the first was let go when it closed.
+    this.detach(connection, seat);
     seat.connection = connection;
     seat.clientToken = clientToken;
     // A fresh connection hasn't shown anything yet, so it starts out not
@@ -1194,6 +1198,11 @@ export class Room {
 
   seatOf(connection: Connection): PlayerId | null {
     return this.seats.find((s) => s.connection === connection)?.player ?? null;
+  }
+
+  /** The seat `clientToken` holds here, connected to it or not. */
+  seatOfToken(clientToken: string): PlayerId | null {
+    return this.seats.find((s) => s.clientToken === clientToken)?.player ?? null;
   }
 
   /** Every seat a human has claimed, for re-seating them in a room built to
@@ -2515,13 +2524,21 @@ export class Room {
 
   disconnect(connection: Connection): void {
     this.host.drop(connection);
-    const seat = this.seats.find((s) => s.connection === connection);
-    if (seat !== undefined) {
+    this.detach(connection);
+  }
+
+  /** Takes `connection` off every seat it sits in but `keep`, each left held
+   * for its token as a dropped player's is. */
+  private detach(connection: Connection, keep?: Seat): void {
+    let any = false;
+    for (const seat of this.seats) {
+      if (seat.connection !== connection || seat === keep) continue;
       seat.connection = null;
       seat.acksFrames = false;
-      // Whoever just dropped may have been the seat the gate was waiting on.
-      this.tryOpenGate();
+      any = true;
     }
+    // Whoever just dropped may have been the seat the gate was waiting on.
+    if (any) this.tryOpenGate();
   }
 
   /** Drops any parked bot move and its timers — for a room being reaped, so
