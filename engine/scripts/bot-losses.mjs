@@ -56,6 +56,7 @@ import {
   describeMove,
   isLethal,
 } from "../dist/index.js";
+import { forwardHeartbeats, heartbeat } from "./hunt-heartbeat.mjs";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
 
@@ -135,7 +136,10 @@ if (jobs.length > 1) {
       );
       let out = "";
       child.stdout.on("data", (chunk) => (out += chunk));
-      child.stderr.on("data", (chunk) => (out += chunk));
+      child.stderr.on("data", (chunk) => {
+        out += chunk;
+        forwardHeartbeats(chunk);
+      });
       // A game past its time is stopped and said so, not waited for: one
       // Krenko pod ran half an hour at 1.6 GB while nineteen games sat done.
       let overTime = false;
@@ -545,6 +549,7 @@ const started = Date.now();
 const out = new Set();
 while (!game.state.result.over && game.state.turn.number <= maxTurns) {
   const turn = game.state.turn.number;
+  heartbeat(turn);
   const active = game.state.turnOrder[game.state.turn.activePlayerIndex];
   drain();
   if (!game.state.players[active].hasLost) last[active] = fresh(turn, game.state.players[active].life);

@@ -32,9 +32,11 @@ cd "$(git rev-parse --show-toplevel)" && npm run -s bot:hunt -w engine -- --minu
 - It carries on from where the last hunt stopped
   (`.scratch/random-hunt/state.json`), so no pod is played twice; `--from N`
   picks a pod.
-- Count budgets by default, so **every finding replays move for move**. If
-  pods are hitting `--game-minutes` (a hang finding with a huge board), rerun
-  that pod with `--budget live`: it finishes, and no longer replays.
+- Count budgets by default, so **every finding replays move for move**. A game
+  still reaching new turns at `--game-minutes` (12) is stopped and noted
+  `slow` (not a finding: a big board on count budgets); to read that pod,
+  rerun it with `--from N --budget live`: it finishes, and no longer replays.
+  A `hang` is a game that sat on one turn for `--stall-minutes` (8).
 - `RANDOM_DECK_SPICE=0.3` plays nearer precon card quality; the default 0.5
   reaches the long tail, which is where unseen cards are.
 

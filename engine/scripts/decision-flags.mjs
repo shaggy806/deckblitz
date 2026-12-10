@@ -62,6 +62,7 @@ import {
   simulateAction,
 } from "../dist/index.js";
 import { computeCharacteristics } from "../dist/characteristics.js";
+import { heartbeat } from "./hunt-heartbeat.mjs";
 import { findDeck } from "./tool-decks.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -367,7 +368,11 @@ function freshGame(deckNames, seed, budget, maxTurns) {
     rules: COMMANDER_RULES,
     decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
   });
-  game.advanceUntil((s) => s.result.over || s.turn.number > maxTurns);
+  let beat = 0;
+  game.advanceUntil((s) => {
+    if (s.turn.number !== beat) heartbeat((beat = s.turn.number));
+    return s.result.over || s.turn.number > maxTurns;
+  });
   watcher.afterSettle(game);
   for (const f of flags) f.line = f.line.replace(` ${f.player}:`, ` ${f.player} (${label[f.player]}):`);
   const cast = game.events.filter((e) => e.type === "spell-cast").length;

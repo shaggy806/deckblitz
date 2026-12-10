@@ -19,7 +19,10 @@
 // - **losses** (`bot-losses.mjs`): a seat that died with an out it didn't use;
 // - **flags** (`decision-flags.mjs`): a cast or activation that did nothing.
 //
-// And a screen that throws or outruns `--game-minutes` is itself a finding.
+// And a screen that throws, or whose game sits on one turn for
+// `--stall-minutes`, is itself a finding (a hang). A game still reaching new
+// turns is only slow: it is stopped at `--game-minutes` and noted, not
+// counted (each screen reports its turns through `hunt-heartbeat.mjs`).
 // Each is a reason to read, not a verdict. Everything a pod printed is kept
 // under `.scratch/random-hunt/<run>/`, with `findings.md` naming each
 // finding and the command that shows its turns. The next seed is kept in
@@ -27,11 +30,12 @@
 //
 // Flags: --minutes N (default 30: no pod starts past it), --findings N
 // (default 1: stop after the pod that brings the total to N), --from N,
-// --game-minutes N (default 12), --max-turns N (default 80), --budget
+// --game-minutes N (default 12), --stall-minutes N (default 8), --max-turns N (default 80), --budget
 // MS|live (default count budgets), --screens idle,losses,flags. It plays
 // `dist/`: build first. `RANDOM_DECK_SPICE` moves the decks (`themed-decks.mjs`).
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { HEARTBEAT_MARK, heartbeat } from "./hunt-heartbeat.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,6 +143,7 @@ async function playOne() {
     });
     game.advanceUntil((s) => {
       if (s.turn.number !== lastTurn) {
+        heartbeat(s.turn.number);
         if (lastActive !== null && !s.players[lastActive].hasLost) closeTurn(lastActive, s);
         lastTurn = s.turn.number;
         lastActive = s.turnOrder[s.turn.activePlayerIndex];
@@ -176,6 +181,7 @@ async function hunt() {
   const minutes = Number(flag("minutes", "30"));
   const wanted = Number(flag("findings", "1"));
   const gameMinutes = Number(flag("game-minutes", "12"));
+  const stallMinutes = Number(flag("stall-minutes", "8"));
   const maxTurns = flag("max-turns", "80");
   const budget = flag("budget", null);
   const screens = flag("screens", "idle,losses,flags").split(",");
@@ -192,7 +198,7 @@ async function hunt() {
   const watchBudget = budget === null ? "--count" : `--budget ${budget === "live" ? 1000 : budget}`;
   const COMMANDS = {
     idle: (decks) => ["random-hunt.mjs", "--one", "--decks", decks, "--seed", "1", "--max-turns", maxTurns, ...budgetArgs],
-    losses: (decks) => ["bot-losses.mjs", "--decks", decks, "--seeds", "1", "--max-turns", maxTurns, "--parallel", "1", "--game-minutes", String(gameMinutes), ...budgetArgs],
+    losses: (decks) => ["bot-losses.mjs", "--decks", decks, "--seeds", "1", "--max-turns", maxTurns, "--parallel", "1", "--game-minutes", String(gameMinutes + 5), ...budgetArgs],
     flags: (decks) => ["decision-flags.mjs", "--decks", decks, "--seeds", "1", "--max-turns", maxTurns, "--parallel", "1", ...budgetArgs],
   };
 
@@ -200,18 +206,52 @@ async function hunt() {
   const run = (screen, decks, podName) =>
     new Promise((done) => {
       const file = join(dir, `${podName}-${screen}.txt`);
-      const child = spawn(process.execPath, COMMANDS[screen](decks).map((a, i) => (i === 0 ? join(HERE, a) : a)), { cwd: join(HERE, ".."), stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(process.execPath, COMMANDS[screen](decks).map((a, i) => (i === 0 ? join(HERE, a) : a)), {
+        cwd: join(HERE, ".."),
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, HUNT_HEARTBEAT: "1" },
+      });
       let out = "";
-      child.stdout.on("data", (d) => (out += d));
-      child.stderr.on("data", (d) => (out += d));
-      const timer = setTimeout(() => child.kill("SIGKILL"), (gameMinutes + 1) * 60_000);
-      child.on("close", (code, signal) => {
-        clearTimeout(timer);
+      // Each screen says when its game reaches a new turn (`hunt-heartbeat.mjs`):
+      // a game whose turns still come is slow, not hung, and is only stopped
+      // at --game-minutes; a hang is no new turn for --stall-minutes.
+      const began = Date.now();
+      let lastBeat = began;
+      let turn = 0;
+      let stopped = null;
+      const take = (d) => {
+        for (const line of String(d).split("\n")) {
+          if (line.startsWith(HEARTBEAT_MARK)) {
+            lastBeat = Date.now();
+            turn = Number(line.slice(HEARTBEAT_MARK.length)) || turn;
+          } else out += `${line}\n`;
+        }
+        out = out.slice(0, -1);
+      };
+      child.stdout.on("data", take);
+      child.stderr.on("data", take);
+      const stop = (why) => {
+        if (stopped !== null) return;
+        stopped = why;
+        // The screens spawn games of their own: stop the whole tree.
+        if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+        else child.kill("SIGKILL");
+      };
+      const watchdog = setInterval(() => {
+        if (Date.now() - lastBeat > stallMinutes * 60_000) stop("stall");
+        else if (Date.now() - began > gameMinutes * 60_000) stop("slow");
+      }, 10_000);
+      child.on("close", (code) => {
+        clearInterval(watchdog);
         writeFileSync(file, out);
         const found = [];
         const lines = out.split("\n");
-        if (signal === "SIGKILL") found.push({ kind: "hang", text: `the ${screen} screen's game was still going after ${gameMinutes + 1} minutes` });
-        else if (code !== 0) found.push({ kind: "error", text: `the ${screen} screen exited ${code}: ${lines.filter((l) => l.trim().length > 0).slice(-4).join(" | ").slice(0, 600)}` });
+        const mins = ((Date.now() - began) / 60_000).toFixed(1);
+        if (stopped === "stall") found.push({ kind: "hang", text: `the ${screen} screen's game sat on turn ${turn} for ${stallMinutes} minutes (stopped at ${mins})` });
+        else if (stopped === "slow") {
+          done([{ kind: "slow", note: true, screen, file, text: `the ${screen} screen's game was still moving at turn ${turn} after ${mins} minutes (stopped; --game-minutes N gives it longer, --budget live finishes it)` }]);
+          return;
+        } else if (code !== 0) found.push({ kind: "error", text: `the ${screen} screen exited ${code}: ${lines.filter((l) => l.trim().length > 0).slice(-4).join(" | ").slice(0, 600)}` });
         if (screen === "idle") {
           const mark = lines.find((l) => l.startsWith(MARK));
           if (mark !== undefined) for (const f of JSON.parse(mark.slice(MARK.length))) found.push({ ...f, read: `npm run bot:watch -w engine -- --decks "${decks}" --seed 1 ${watchBudget} --turns ${f.turns[0]}-${f.turns[1]}` });
@@ -241,10 +281,15 @@ async function hunt() {
     const what = seeds.map((s) => { const d = themedDeck(s); return `${d.commanders[0]} (${d.themes.join(" / ")})`; });
     console.log(`\n${podName}: ${what.join("; ")}`);
     const podStarted = Date.now();
-    const found = (await Promise.all(screens.map((screen) => run(screen, decks, podName)))).flat();
+    const results = (await Promise.all(screens.map((screen) => run(screen, decks, podName)))).flat();
+    const found = results.filter((f) => f.note !== true);
     writeFileSync(stateFile, `${JSON.stringify({ next })}\n`);
     console.log(`  ${Math.round((Date.now() - podStarted) / 1000)} s, ${found.length} finding${found.length === 1 ? "" : "s"}`);
     report.push(`## ${podName}: \`${decks}\``, "", ...what.map((w) => `- ${w}`), "");
+    for (const f of results.filter((r) => r.note === true)) {
+      console.log(`  [${f.screen}] ${f.kind} (not a finding): ${f.text}`);
+      report.push(`- ${f.kind} (${f.screen}, not a finding): ${f.text}`);
+    }
     for (const f of found) {
       console.log(`  [${f.screen}] ${f.kind}: ${f.text}`);
       if (f.read !== undefined) console.log(`      read: ${f.read}`);
