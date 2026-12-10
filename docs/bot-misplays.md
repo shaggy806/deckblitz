@@ -4,6 +4,36 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-10 — Numa's seat taps out at 26 life, and three swings in a row finish it
+
+Status: **open**. Found by a random-deck hunt (`bot:hunt`, pod
+`random:17,random:18,random:19,random:20` seed 1, count budgets, turns 31-34; `bot:watch … --count
+--turns 31-34` reads it while the bots play that seed the same way; the hunt of 2026-12-09 flagged the
+same pod at turns 51-52, before `commanderTax` changed the game). Training scenario "keeps a blocker
+untapped when the three swings to come together kill it" (reads wrong: only Lotus Cobra home).
+
+- **Position:** Numa's seat (carol) at 26 life on its own turn, with Numa, Joraga Chieftain, Arbor
+  Adherent, Lotus Cobra, Yeva, Broodlord, Hulking Raptor and Briarknit Kami, Strength Bobblehead
+  and six lands. Next to act: Tinybones (32 life, about 6 power), Abdel (37, about 7), Arno (41: six
+  creatures, 19 power).
+- **Chose:** paid Numa's {X}{X} with Arbor Adherent's mana among the rest (Numa 9/9), sent Numa
+  and four more at Tinybones for 9 and no kill, kept only Lotus Cobra untapped.
+- **Then:** Tinybones hit back for 4, Abdel for 3 (Cobra chumped and died), and Arno's 19 found no
+  blocker: out from 19.
+- **Right:** Numa home, or Arbor Adherent untapped: Adherent blocks one of Arno's 4/1s and the
+  seat lives on 4. Nine damage to a player at 32 bought nothing.
+- **Why:** the attack's crackback (`crackback`, `engine/src/bot/combat-math.ts`) counts the next
+  opponent in full and the later two at `crackbackParanoia` (half), and a later one in full only
+  when it kills alone (`crackbackKillShot`): Arno's 19 isn't lethal at 26. The players before
+  Arno bringing the seat into his range isn't counted, and a seat tapped out after an all-out
+  swing is the table's obvious target. Even at paranoia 1 the sum reads 19 through: home blockers
+  are reused against every opponent, so the Cobra blocks all three swings though it dies to the
+  first.
+- **Likely fix:** a chump blocker counts once across the swings (the first opponent it can block),
+  and a later opponent's kill shot is judged at the life left after the earlier swings at their
+  weights, not at today's life. Risk: more caution everywhere, so judge it by `bot:judge --kind
+  attacks` and the gate; "must not make the bot passive" is gated.
+
 ## 2026-12-09 — The only blocker sent out, and Rix Maadi Guildmage finishes the swing back
 
 Status: **fixed** 2026-12-09 (`activatedReach`, `engine/src/bot/combat-math.ts`; the scenario is gated; not benched). Found by a random-deck hunt (`bot:hunt`, pod `random:9,random:10,random:11,random:12`

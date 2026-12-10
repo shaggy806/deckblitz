@@ -50,6 +50,7 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import { printedCardName } from "../state.js";
 import type { GameState } from "../state.js";
 import type { TargetRef } from "../target.js";
+import { crackback } from "./combat-math.js";
 import { EvalBotController } from "./eval-bot.js";
 import { DEFAULT_WEIGHTS } from "./evaluate.js";
 import type { EvalWeights } from "./evaluate.js";
@@ -4092,6 +4093,71 @@ const SCENARIOS: readonly BotScenario[] = [
       return {
         passed: atBob(dragons) === 3 && atBob(giants) === 0,
         detail: `${atBob(dragons)} of 4 Dragons and ${atBob(giants)} of 2 Hill Giants at bob`,
+      };
+    },
+  },
+  {
+    name: "keeps a blocker untapped when the three swings to come together kill it",
+    kind: "training",
+    rule: "Tapped out after an all-out swing, a seat draws every opponent's attack: the paranoia share undercounts the players after the next one.",
+    run(weights, registry, makeBot) {
+      // Found by a random-deck hunt (2026-12-10, `bot:hunt`, pod
+      // `random:17,random:18,random:19,random:20` seed 1, count budgets, turn
+      // 31; `bot:watch … --count --turns 31-34`): Numa's seat on 26 life paid
+      // Numa's {X}{X} with Arbor Adherent's mana, sent its 9/9 commander and
+      // four more at Tinybones for 9 and no kill, and kept only Lotus Cobra
+      // home. Tinybones hit back for 4, Abdel for 3 (the Cobra chumped), and
+      // Arno's 19 power found no blocker: out from 19. The crackback counts
+      // the next player in full and the other two at `crackbackParanoia`
+      // (half), and Arno's 19 alone isn't a kill shot at 26.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.players[A].life = 26;
+      game.state.players[B].life = 32;
+      game.state.players[C].life = 37;
+      game.state.players[D].life = 41;
+      lands(game, "Forest", A, 5);
+      game.debugSpawn("Forest", A, "hand");
+      onBoard(game, "Commander's Sphere", A);
+      onBoard(game, "Strength Bobblehead", A);
+      const mine = ["Numa, Joraga Chieftain", "Arbor Adherent", "Lotus Cobra", "Yeva, Nature's Herald", "Broodlord", "Hulking Raptor", "Briarknit Kami"];
+      const ids = mine.map((name) => onBoard(game, name, A));
+      game.state.objects[ids[0]]!.isCommander = true;
+      lands(game, "Swamp", B, 5);
+      onBoard(game, "Kingpin's Enforcers", B);
+      onBoard(game, "Bone Miser", B, true);
+      onBoard(game, "Duty-Bound Dead", B);
+      lands(game, "Plains", C, 8);
+      onBoard(game, "The Mind Stone", C);
+      game.state.objects[onBoard(game, "Abdel Adrian, Gorion's Ward", C)]!.isCommander = true;
+      onBoard(game, "Lionheart Glimmer", C);
+      lands(game, "Mountain", D, 6);
+      for (const name of ["Hullcarver", "Three Tree Mascot", "Guildsworn Prowler"]) onBoard(game, name, D);
+      game.state.objects[onBoard(game, "Arno Dorian", D, true)]!.isCommander = true;
+      for (const name of ["Unliving Psychopath", "Agate-Blade Assassin"]) onBoard(game, name, D, true);
+      holding(game, [B], 4);
+      holding(game, [C], 2);
+      holding(game, [D], 1);
+      const bot = makeBot(A, registry, weights);
+      // Alice's own turn, played by the bot until its attack is declared.
+      for (let guard = 0; guard < 200; guard += 1) {
+        game.advanceUntil((s) => s.result.over || s.priority.holder === A || s.awaiting?.player === A || s.turn.step === "declare-blockers");
+        const s = game.state;
+        if (s.result.over || s.turn.step === "declare-blockers" || s.turnOrder[s.turn.activePlayerIndex] !== A) break;
+        if (s.turn.step === "declare-attackers" && s.awaiting === null) break;
+        game.dispatch(bot.act(viewOf(game, A)));
+      }
+      const home = game.state.zones.shared.battlefield.filter((id) => {
+        const o = game.state.objects[id];
+        return o?.controller === A && !o.tapped && mine.includes(o.cardName);
+      });
+      // Right: Numa home, or a second blocker untapped (Arbor Adherent home
+      // blocks a 4/1 of Arno's and the seat lives on 4). Not `crackback` at
+      // paranoia 1: it lets the Cobra block every opponent's swing, though it
+      // dies to the first (19 through, read as safe), where 26 came.
+      const numaHome = home.includes(ids[0]);
+      return {
+        passed: numaHome || home.length >= 2,
+        detail: `left ${home.map((id) => printedCardName(game.state.objects[id]!)).join(", ") || "nothing"} untapped (the whole table's crackback, unweighted: ${crackback(game.state, registry, A, 1).damage} at ${game.state.players[A].life} life)`,
       };
     },
   },
