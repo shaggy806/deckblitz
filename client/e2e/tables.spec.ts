@@ -101,6 +101,9 @@ interface Lag {
   down?: boolean
   /** Closes the page's open connections, as a network going away does. */
   drop?: () => void
+  /** What the page sends of these types never reaches the server, as on a
+   * connection about to go: noted as sent, and lost. */
+  lose?: ReadonlySet<string>
 }
 
 async function open(browser: Browser, url: string, lag?: Lag): Promise<Seated> {
@@ -133,6 +136,7 @@ async function open(browser: Browser, url: string, lag?: Lag): Promise<Seated> {
       ws.onMessage((message) => {
         const type = typeOf(message)
         if (type !== null) seated.traffic.sent.push(type)
+        if (type !== null && lag.lose?.has(type) === true) return
         setTimeout(() => server.send(message), lag.ms)
       })
       server.onMessage((message) => {
@@ -439,6 +443,45 @@ test("a connection drops in the waiting room: a small mark, the room still up, a
 
   link.down = false
   await expect(mark).toHaveCount(0, paced)
+  await expect(seats).toHaveCount(before + 1, paced)
+  await expect(host.page.getByRole('button', { name: 'Ready', exact: true })).toBeVisible()
+  expect(host.errors).toEqual([])
+})
+
+test('a connection that drops as the page is being seated: back, it has its seat, and what was changed meanwhile is still sent', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000)
+  // The page's request for a seat goes with the connection that carried it:
+  // the drop finds the page still on its way to a seat, where a drop a
+  // moment later finds it seated. Back, it asks again and is seated, which
+  // is not where it was, and what it was asked meanwhile was never sent
+  // (2026-12-10: the test above failed that way once in a long run, its
+  // drop landing as the seat's answer did).
+  const link: Lag = { ms: 0, lose: new Set(['take-seat']) }
+  const host = await open(browser, `/?${CAPABLE}`, link)
+  await host.page.getByRole('button', { name: 'Create a game' }).click()
+  await expect(host.page.getByRole('button', { name: 'Ready', exact: true })).toBeVisible()
+  await expect.poll(() => host.traffic.sent, paced).toContain('take-seat')
+  const seats = host.page.locator('.seat-board-grid .seat-panel')
+  const before = await seats.count()
+  // Nobody is in the first seat yet.
+  await expect(seats.first().locator('.seat-panel-tag')).toHaveText('Open')
+
+  link.down = true
+  link.drop?.()
+  link.lose = undefined
+  const mark = host.page.locator('.connection-mark')
+  await expect(mark).toBeVisible(paced)
+  await expect(seats).toHaveCount(before)
+  await host.page.locator('.seat-board-grid').getByRole('button', { name: /Add player/ }).first().click()
+  await host.page.waitForTimeout(500)
+  await expect(seats).toHaveCount(before)
+
+  link.down = false
+  await expect(mark).toHaveCount(0, paced)
+  // Seated now, and the seat asked for while the connection was down is there.
+  await expect(seats.first().locator('.seat-panel-tag')).toHaveText('Taken', paced)
   await expect(seats).toHaveCount(before + 1, paced)
   await expect(host.page.getByRole('button', { name: 'Ready', exact: true })).toBeVisible()
   expect(host.errors).toEqual([])

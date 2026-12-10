@@ -2108,11 +2108,18 @@ export function useNetworkGame(): NetworkGame {
   // the drop passes through the seat picker on its way back, and waits. In a
   // game, or out of the room, those clicks were made on something that isn't
   // there any more, and they go.
+  // A page that was still on its way to a seat comes back seated, since it
+  // asks for its seat again: that is no less than where it was, and its
+  // clicks go too. They never did (2026-12-10: a drop landing as the seat's
+  // answer does is recorded as "picking a seat" as well, `statusRef` being
+  // a render behind, and a browser test lost its click that way once).
   useEffect(() => {
     if (heldRef.current.length === 0 || !socketOpenRef.current) return
     if (status === 'connecting' || status === 'disconnected') return
     const lobby = status === 'waiting-for-players' || status === 'choosing-seat'
-    if (lobby && status !== droppedFromRef.current) return
+    const from = droppedFromRef.current
+    const whereItWas = status === from || (status === 'waiting-for-players' && from === 'choosing-seat')
+    if (lobby && !whereItWas) return
     const held = heldRef.current.splice(0)
     if (!lobby) return
     for (const data of held) {
