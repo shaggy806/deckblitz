@@ -3,6 +3,12 @@
     "date": "2026-12-09",
     "notes": [
       "You can now report a problem from the Game menu.",
+      "Bots keep enough blockers home for every opponent still to attack, not just the next one, and expect a chump blocker to stop only one attack.",
+      "Bots use damage abilities on the table, like Siege-Gang Commander's, to kill creatures, and expect yours to be used on their own creatures.",
+      "Bots count the damage your activated abilities can add to an attack when deciding what to keep home.",
+      "Bots no longer keep recasting a commander into an ability that just killed it.",
+      "Indentured Djinn and Shah of Naar Isle let each opponent choose how many cards to draw before anyone draws.",
+      "Exiling a mutated creature, or putting it into a library, counts every card in it for abilities that care about cards going there.",
       "Raiding Party's log says which creatures each player chose to tap.",
       "Zevlor, Elturel Exile's copies go on the stack in the order you choose them.",
       "A morph or disguise card can be cast face down from wherever a card lets you cast it: the top of your library with Vizier of the Menagerie or Mystic Forge, exile, or your graveyard with Muldrotha.",
