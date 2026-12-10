@@ -181,6 +181,9 @@ export class RoomService {
    * again for a rematch: it deals the same decks, so the art is already in. */
   private readonly sentArtManifest = new WeakSet<Connection>();
   private readonly artManifests = new WeakMap<Room, readonly ArtManifestEntry[]>();
+  /** Each game's seats as its pages with no place in it were last shown
+   * them (`tellBystanders`). */
+  private readonly seatsShown = new WeakMap<Room, string>();
 
   /** The stage and bots each room was last reported with, by code. */
   private readonly stages = new Map<string, { readonly stage: RoomStage; readonly bots: number }>();
@@ -316,7 +319,12 @@ export class RoomService {
     // otherwise whoever holds the role now would never be offered the
     // rematch.
     if (room instanceof PendingRoom) this.broadcastPending(room);
-    else if (room.game.state.result.over) room.publish();
+    else {
+      if (room.game.state.result.over) room.publish();
+      // No frame says a seat's player has gone: a page on the game's seat
+      // screen is shown the seat nobody is in now.
+      this.tellBystanders(room);
+    }
   }
 
   /**
@@ -331,6 +339,7 @@ export class RoomService {
     this.noteStage(room);
     const seats = room.seatStatuses();
     for (const { seat, connection } of room.connectedSeats()) connection.send(this.seatFrame(room, seat, connection, seats));
+    this.tellBystanders(room, seats);
     const spectators = this.spectatorsOf(room.id);
     if (spectators.length === 0) return;
     // Every spectator sees the same view; those who had the same frames
@@ -338,6 +347,22 @@ export class RoomService {
     const shared: SharedSpectatorFrame = { view: room.game.viewFor(SPECTATOR), seats, frames: new Map() };
     for (const connection of spectators) connection.send(this.spectatorFrame(room, connection, shared));
   };
+
+  /**
+   * Shows a game's seats again to the pages looking at them with no place in
+   * it ({@link bystanders}: the seat screen of a game under way), when they
+   * have changed since those pages were last told: someone left or is back,
+   * a seat changed hands. Theirs stayed as it was when they arrived (before
+   * 2026-12-10), so a player waiting to take their own seat over on a new
+   * device (`Room.takeOverSeat`) never saw it come free. Asked on every
+   * frame, and where a seat changes with no frame (a connection gone).
+   */
+  private tellBystanders(room: Room, seats: readonly SeatStatus[] = room.seatStatuses()): void {
+    const now = JSON.stringify(seats);
+    if (this.seatsShown.get(room) === now) return;
+    this.seatsShown.set(room, now);
+    for (const bystander of this.bystanders(room)) bystander.send(this.joined(room, bystander));
+  }
 
   /** One frame of `room`'s game for the connection seated at `seat`. */
   private seatFrame(
@@ -577,7 +602,11 @@ export class RoomService {
       }
     }
     if (room instanceof PendingRoom) this.broadcastPending(room);
-    else room.publish();
+    else {
+      room.publish();
+      // A frame a copy is holding back says nothing yet: the seat screens do.
+      this.tellBystanders(room);
+    }
   }
 
   /** Whether {@link broadcastPending} reaches `connection` at `room`: it is
@@ -759,8 +788,9 @@ export class RoomService {
       const started = this.manager.promote(room.id);
       // A page with no seat gets no frames: it is told the waiting room it
       // was looking at is a game now (its seat screen offers to watch, and a
-      // page that holds a seat's token takes the seat back).
-      for (const bystander of this.bystanders(started)) bystander.send(this.joined(started, bystander));
+      // page that holds a seat's token takes the seat back). The opening
+      // frame has told it already where this service was bound to the room.
+      this.tellBystanders(started);
       return started;
     } catch (err) {
       connection.send({
@@ -836,14 +866,21 @@ export class RoomService {
         const seatedBefore = this.seatedAt(room);
         try {
           requireSeatToken(message.clientToken);
-          room.claimSeat(
-            message.seat,
-            message.clientToken,
-            connection,
-            message.displayName,
-            message.deck,
-            message.ready,
-          );
+          if (message.takeover === true && !(room instanceof PendingRoom)) {
+            // A player's own "Take this seat" on a seat nobody is connected
+            // to, in a game under way: the seat changes hands. (A waiting
+            // room's seats aren't taken this way: the flag is nothing there.)
+            room.takeOverSeat(message.seat, message.clientToken, connection);
+          } else {
+            room.claimSeat(
+              message.seat,
+              message.clientToken,
+              connection,
+              message.displayName,
+              message.deck,
+              message.ready,
+            );
+          }
         } catch (err) {
           // Rejected claim (seat taken by someone else, etc.) — tell the
           // client why *and* re-send the current seat list so its picker

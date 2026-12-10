@@ -411,4 +411,72 @@ describe("RoomService seats, watchers and the pages with neither", () => {
     expect(game.connectedSeats().map((s) => s.seat)).toEqual([ALICE, BOB]);
     expect(sent.some((s) => s.conn === 3 && s.message.type === "state")).toBe(false);
   });
+
+  // 2026-12-10 (the user's call): a player back on another device, where the
+  // seat's token didn't come with them, takes their seat over once nobody is
+  // connected to it. Asked by the page on the player's confirm (`takeover`).
+  it("hands a seat nobody is connected to over to a page that asks to take it, and shows the seat screen who comes and goes", () => {
+    const { manager, service, sent, id, boards, errors } = lobby();
+    service.handle(2, { type: "take-seat", roomId: id, clientToken: "t2" });
+    service.handle(2, { type: "set-ready", roomId: id, ready: true });
+    service.handle(1, { type: "set-ready", roomId: id, ready: true });
+    // In a waiting room the flag is nothing: a seat there is its token's.
+    service.handle(3, { type: "join-room", roomId: id });
+    sent.length = 0;
+    service.handle(3, { type: "claim-seat", roomId: id, seat: BOB, clientToken: "t3", takeover: true });
+    expect(errors()).toEqual([expect.stringMatching(/already claimed/)]);
+    service.handle(1, { type: "start-game", roomId: id });
+    const game = manager.get(id);
+    if (!(game instanceof Room)) throw new Error("the game didn't start");
+    const online = (conn: number) => boards(conn).map((b) => b.seats.map((s) => s.online));
+
+    // Connection 3 is on the game's seat screen. Bob is at his seat: no.
+    sent.length = 0;
+    service.handle(3, { type: "claim-seat", roomId: id, seat: BOB, clientToken: "t3", takeover: true });
+    expect(errors()).toEqual(["That seat's player is connected again, so it can't be taken over."]);
+    expect(game.seatOfToken("t2")).toBe(BOB);
+    expect(boards(3).at(-1)).toMatchObject({ pending: false, seat: null });
+
+    // Bob's tab closes: the seat screen is shown the seat nobody is in, with
+    // no frame to say so. He is back by his token, and gone again.
+    sent.length = 0;
+    service.close(2);
+    expect(online(3)).toEqual([[true, false]]);
+    service.handle(4, { type: "join-room", roomId: id });
+    sent.length = 0;
+    service.handle(4, { type: "claim-seat", roomId: id, seat: BOB, clientToken: "t2" });
+    expect(errors()).toEqual([]);
+    expect(online(3)).toEqual([[true, true]]);
+    sent.length = 0;
+    service.close(4);
+    expect(online(3)).toEqual([[true, false]]);
+
+    // A plain claim of the seat by another token is refused as ever...
+    sent.length = 0;
+    service.handle(3, { type: "claim-seat", roomId: id, seat: BOB, clientToken: "t3" });
+    expect(errors()).toEqual([expect.stringMatching(/already claimed/)]);
+    expect(game.connectedSeats().map((s) => s.seat)).toEqual([ALICE]);
+    // ...and one that says it takes the seat over gets it: frames of the seat.
+    sent.length = 0;
+    service.handle(3, { type: "claim-seat", roomId: id, seat: BOB, clientToken: "t3", takeover: true });
+    expect(errors()).toEqual([]);
+    expect(game.connectedSeats().map((s) => s.seat)).toEqual([ALICE, BOB]);
+    expect(game.seatOfToken("t3")).toBe(BOB);
+    const frames = (conn: number) => sent.flatMap((s) => (s.conn === conn && s.message.type === "state" ? [s.message] : []));
+    expect(frames(3).at(-1)).toMatchObject({ seat: BOB });
+    expect(frames(1).at(-1)?.seats.map((s) => [s.claimed, s.online])).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+
+    // The tab that held the seat, back with its token: told where the seat
+    // went in words a player can read, and shown the game's seats.
+    service.handle(5, { type: "join-room", roomId: id });
+    sent.length = 0;
+    service.handle(5, { type: "claim-seat", roomId: id, seat: BOB, clientToken: "t2" });
+    expect(errors()).toEqual(["This seat is being played on another device now."]);
+    expect(boards(5).at(-1)).toMatchObject({ pending: false, seat: null });
+    expect(game.seatOfToken("t3")).toBe(BOB);
+    expect(sent.some((s) => s.conn === 5 && s.message.type === "state")).toBe(false);
+  });
 });

@@ -319,6 +319,10 @@ const COMBAT_STEPS: ReadonlySet<Step> = new Set<Step>([
 const stepKey = (state: GameState): string => `${state.restarts ?? 0}:${state.turn.number}:${state.turn.step}`;
 
 const MAX_DISPLAY_NAME_LENGTH = 20;
+/** What a page is told when the seat it asks for by a token is another
+ * device's now: taken over there (`Room.takeOverSeat`), or played there all
+ * along (a table's copy, `RoomCopy.seat`). Shown to the player as it is. */
+const SEAT_ELSEWHERE = "This seat is being played on another device now.";
 
 /** Swappable so tests can run a room's bot pacing on a fake clock. */
 /**
@@ -443,6 +447,13 @@ export interface RoomCopy {
   /** Whether the device of `player`, a person at another device, is
    * connected to the table: the dot beside their name. */
   readonly online?: (player: PlayerId) => boolean;
+  /** The seat this device plays at the table (`null`: it watches), which is
+   * the only one a connection here may claim: everyone else's is played
+   * where they are, and the table says who sits where. Without it, a page
+   * back with the token of a seat since taken over on another device
+   * (`Room.takeOverSeat`) would sit in its copy's seat again, every move it
+   * made there refused. */
+  readonly seat?: () => PlayerId | null;
 }
 
 export interface RoomOptions {
@@ -635,6 +646,10 @@ export class Room {
   /** The seats in `bots` whose bot stands in for a person who wasn't there
    * as the game was dealt (`standInFor`), until they're back. */
   private readonly standIns = new Set<PlayerId>();
+  /** The tokens seats were held by before another device took them over
+   * (`takeOverSeat`), each with its seat: the device that comes back with
+   * one is told where its seat went, not that a stranger claimed it. */
+  private readonly takenFrom = new Map<string, PlayerId>();
   /** `affects`'s answers, by event index, object and player. */
   private readonly affectsSeen = new Map<string, boolean>();
   private lastActivityAt: number;
@@ -1039,7 +1054,11 @@ export class Room {
   seatStatuses(): SeatStatus[] {
     // In a copy the other people's seats are held on their own devices: no
     // token or connection of theirs is here, so the copy says who is there.
-    const elsewhere = (s: Seat): boolean => this.copy !== null && s.clientToken === null && !this.bots.has(s.player);
+    // One a stand-in bot plays is still a person's, away: reported as a
+    // bot's own (before 2026-12-10), the seat board had nothing to tell it
+    // from a bot, and nobody could be offered it (`takeOverSeat`).
+    const elsewhere = (s: Seat): boolean =>
+      this.copy !== null && s.clientToken === null && (!this.bots.has(s.player) || this.standIns.has(s.player));
     return this.seats.map((s) => ({
       player: s.player,
       claimed: s.clientToken !== null || elsewhere(s),
@@ -1148,8 +1167,10 @@ export class Room {
   /**
    * Binds `connection` to `player`. A seat already claimed by a *different*
    * token is rejected — even while that token's connection is currently
-   * offline, so a dropped Wi-Fi connection can't hand the seat to a stranger
-   * mid-reconnect. The same token reclaims it (e.g. a page refresh, or
+   * offline, so a dropped Wi-Fi connection never hands the seat to whichever
+   * page asks next by itself: another device gets it only on its player's
+   * own confirm ({@link takeOverSeat}). The same token reclaims it (e.g. a
+   * page refresh, or
    * genuinely coming back online). `displayName` is optional and, when
    * omitted, leaves whatever name (if any) this seat already had alone —
    * a silent reconnect shouldn't blank out a name chosen earlier. `deck` and
@@ -1169,6 +1190,14 @@ export class Room {
     void deck;
     void ready;
     const seat = this.seatFor(player);
+    // A copy's seats are played where their people are: only the one the
+    // table gave this device is claimed here (`RoomCopy.seat`).
+    const here = this.copy?.seat?.();
+    if (here !== undefined && here !== player) throw new Error(SEAT_ELSEWHERE);
+    // The device this seat was taken over from, back with the token it had.
+    if (seat.clientToken !== clientToken && this.takenFrom.get(clientToken) === player) {
+      throw new Error(SEAT_ELSEWHERE);
+    }
     // A seat its player handed to a bot is still theirs to reconnect to.
     if (this.bots.has(player) && (seat.clientToken === null || seat.clientToken !== clientToken)) {
       throw new Error(`seat ${player} is played by a bot`);
@@ -1194,6 +1223,47 @@ export class Room {
     this.lastActivityAt = Date.now();
     // Back to a seat a stand-in bot played while they were gone: theirs again.
     this.dropStandIn(player);
+  }
+
+  /**
+   * Gives `player`'s seat to another device: a seat held for a person nobody
+   * is connected to (a phone that died, a player back in another browser,
+   * where the seat's token didn't come with them), asked for by whoever has
+   * the room's link, on their own confirm (`claim-seat`'s `takeover`). The
+   * user's call, 2026-12-10: until then a seat was only ever its token's,
+   * and that player could do nothing but watch a bot play their seat.
+   *
+   * The seat is `clientToken`'s from here on. The device that held it, back
+   * with the old token, is refused and told where its seat went
+   * ({@link claimSeat}). Refused while a connection is in the seat, so nobody
+   * at the table can be put out of theirs; and for a seat that was never a
+   * person's: a bot's own, or one nobody has sat in, which a plain claim
+   * takes.
+   *
+   * A stand-in bot stops playing the seat, as when its own player is back;
+   * one its player handed to a bot stays the bot's until whoever holds it
+   * now takes it back ({@link setBotTakeover}).
+   */
+  takeOverSeat(player: PlayerId, clientToken: string, connection: Connection): void {
+    const seat = this.seatFor(player);
+    if (seat.clientToken === null) throw new Error(`seat ${player} isn't a player's to take over`);
+    // Asked twice (the answer to the first not yet in): the seat is this
+    // connection's by this token already, and the claim below changes nothing.
+    const again = seat.connection === connection && seat.clientToken === clientToken;
+    if (seat.connection !== null && !again) {
+      throw new Error("That seat's player is connected again, so it can't be taken over.");
+    }
+    // One token, one seat: a token is how a seat is found again.
+    if (this.seats.some((other) => other !== seat && other.clientToken === clientToken)) {
+      throw new Error("that token already holds a seat here");
+    }
+    if (seat.clientToken !== clientToken) {
+      this.takenFrom.set(seat.clientToken, player);
+      // Back in a seat this token was itself put out of: its own again.
+      this.takenFrom.delete(clientToken);
+      seat.clientToken = clientToken;
+    }
+    this.claimSeat(player, clientToken, connection);
   }
 
   seatOf(connection: Connection): PlayerId | null {

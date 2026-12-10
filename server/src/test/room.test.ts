@@ -392,6 +392,172 @@ describe("Room", () => {
     expect(room.seatOf(back)).toBe(ALICE);
   });
 
+  // 2026-12-10 (the user's call): a player back on another device, where the
+  // seat's token didn't come with them, could only watch.
+  describe("taking over a seat nobody is connected to", () => {
+    it("gives the seat to the new device's token, and tells the old device where its seat went", () => {
+      const room = makeRoom();
+      const { connection: phone } = fakeConnection();
+      room.claimSeat(ALICE, "token-phone", phone, "Ann");
+      room.disconnect(phone);
+
+      const { connection: laptop } = fakeConnection();
+      room.takeOverSeat(ALICE, "token-laptop", laptop);
+      expect(room.seatOf(laptop)).toBe(ALICE);
+      expect(room.seatOfToken("token-laptop")).toBe(ALICE);
+      expect(room.seatOfToken("token-phone")).toBeNull();
+      // The seat keeps its player's name: it is theirs, on another device.
+      expect(room.seatStatuses()[0]).toMatchObject({ claimed: true, online: true, displayName: "Ann", isBot: false });
+
+      // The phone, back with the token it had, is told so in words a player
+      // can read; anyone else's token is refused as ever.
+      const { connection: phoneAgain } = fakeConnection();
+      expect(() => room.claimSeat(ALICE, "token-phone", phoneAgain)).toThrow(/played on another device/);
+      expect(() => room.claimSeat(ALICE, "token-other", phoneAgain)).toThrow(/already claimed/);
+      expect(room.seatOf(laptop)).toBe(ALICE);
+
+      // And the laptop gone in its turn, the phone may take the seat back
+      // the same way: its old token is its own again.
+      room.disconnect(laptop);
+      room.takeOverSeat(ALICE, "token-phone", phoneAgain);
+      expect(room.seatOf(phoneAgain)).toBe(ALICE);
+      room.disconnect(phoneAgain);
+      const { connection: reload } = fakeConnection();
+      room.claimSeat(ALICE, "token-phone", reload);
+      expect(room.seatOf(reload)).toBe(ALICE);
+      expect(() => room.claimSeat(ALICE, "token-laptop", laptop)).toThrow(/played on another device/);
+    });
+
+    it("refuses while the seat's player is connected, and a seat that was never a person's", () => {
+      const room = makeRoom();
+      const { connection: mine } = fakeConnection();
+      room.claimSeat(ALICE, "token-a", mine);
+
+      const { connection: other } = fakeConnection();
+      expect(() => room.takeOverSeat(ALICE, "token-b", other)).toThrow(/connected again/);
+      expect(room.seatOf(mine)).toBe(ALICE);
+      expect(room.seatOfToken("token-a")).toBe(ALICE);
+      // Nobody has sat in Bob's seat: there is no player to take it over
+      // from (a plain claim takes an open seat), and a bot's seat is a bot's.
+      expect(() => room.takeOverSeat(BOB, "token-b", other)).toThrow(/isn't a player's/);
+      room.addBot(BOB);
+      expect(() => room.takeOverSeat(BOB, "token-b", other)).toThrow(/isn't a player's/);
+      expect(room.seatOf(other)).toBeNull();
+    });
+
+    it("refuses a token that holds another seat, and a second token from the connection in the seat", () => {
+      const room = makeRoom();
+      const { connection: mine } = fakeConnection();
+      const { connection: gone } = fakeConnection();
+      room.claimSeat(ALICE, "token-a", mine);
+      room.claimSeat(BOB, "token-b", gone);
+      room.disconnect(gone);
+
+      // One token, one seat: Alice's can't hold Bob's as well.
+      expect(() => room.takeOverSeat(BOB, "token-a", mine)).toThrow(/already holds a seat/);
+      expect(room.seatOfToken("token-b")).toBe(BOB);
+      expect(room.seatOf(mine)).toBe(ALICE);
+
+      const { connection: laptop } = fakeConnection();
+      room.takeOverSeat(BOB, "token-laptop", laptop);
+      // Asked again before the first answer was in: nothing changes.
+      room.takeOverSeat(BOB, "token-laptop", laptop);
+      expect(room.seatOf(laptop)).toBe(BOB);
+      // In the seat, it doesn't trade its token for another.
+      expect(() => room.takeOverSeat(BOB, "token-new", laptop)).toThrow(/connected again/);
+      expect(room.seatOfToken("token-laptop")).toBe(BOB);
+      expect(room.seatOfToken("token-new")).toBeNull();
+    });
+
+    it("ends a stand-in bot's turn at the seat, as its own player coming back does", () => {
+      const room = makeRoom();
+      const { connection: alice } = fakeConnection();
+      room.claimSeat(ALICE, "token-a", alice);
+      // Bob was gone as the game was dealt: his seat held, a bot playing it.
+      room.reserveSeat(BOB, "token-bob", "Bob");
+      room.standInFor(BOB);
+      expect(room.seatStatuses()[1]).toMatchObject({ claimed: true, online: false, isBot: true, displayName: "Bob" });
+
+      const { connection: laptop } = fakeConnection();
+      room.takeOverSeat(BOB, "token-laptop", laptop);
+      expect(room.hasStandIn(BOB)).toBe(false);
+      expect(room.seatStatuses()[1]).toMatchObject({ claimed: true, online: true, isBot: false, displayName: "Bob" });
+    });
+
+    it("leaves a seat its player handed to a bot with the bot, for whoever holds it now to take back", () => {
+      const room = makeRoom();
+      const { connection: phone } = fakeConnection();
+      room.claimSeat(ALICE, "token-phone", phone);
+      room.setBotTakeover(phone, true);
+      room.disconnect(phone);
+      expect(room.seatStatuses()[0]).toMatchObject({ claimed: true, online: false, isBot: true });
+
+      const { connection: laptop } = fakeConnection();
+      room.takeOverSeat(ALICE, "token-laptop", laptop);
+      expect(room.seatStatuses()[0]).toMatchObject({ claimed: true, online: true, isBot: true });
+      room.setBotTakeover(laptop, false);
+      expect(room.seatStatuses()[0]).toMatchObject({ claimed: true, online: true, isBot: false });
+    });
+
+    it("moves a connection out of the seat it was in", () => {
+      const room = makeRoom();
+      const { connection: mine } = fakeConnection();
+      const { connection: gone } = fakeConnection();
+      room.claimSeat(ALICE, "token-a", mine);
+      room.claimSeat(BOB, "token-b", gone);
+      room.disconnect(gone);
+
+      room.takeOverSeat(BOB, "token-c", mine);
+      expect(room.seatOf(mine)).toBe(BOB);
+      expect(room.connectedSeats().map((s) => s.seat)).toEqual([BOB]);
+      // Alice's seat is still her token's, with nobody in it.
+      expect(room.seatStatuses()[0]).toMatchObject({ claimed: true, online: false });
+    });
+  });
+
+  // A table's copy: everyone else's seat is played on their own device.
+  describe("a copy's seats", () => {
+    function makeCopy(seat: typeof ALICE | typeof BOB | null, online: (player: string) => boolean = () => true): Room {
+      const game = Game.create({
+        seed: 1,
+        decks: [
+          { player: ALICE, cards: [...DECKS.alice] },
+          { player: BOB, cards: [...DECKS.bob] },
+        ],
+      });
+      autoSettle(game);
+      return new Room("COPY1", game, {
+        pacing: "immediate",
+        copy: { answersFor: () => false, sent: () => {}, online, seat: () => seat },
+      });
+    }
+
+    it("lets a connection claim only the seat the table gave its device", () => {
+      const copy = makeCopy(ALICE);
+      const { connection } = fakeConnection();
+      // A page back with the token of a seat since taken over elsewhere
+      // would otherwise sit in its copy's seat, every move refused.
+      expect(() => copy.claimSeat(BOB, "token-old", connection)).toThrow(/played on another device/);
+      expect(copy.seatOf(connection)).toBeNull();
+      copy.claimSeat(ALICE, "token-a", connection);
+      expect(copy.seatOf(connection)).toBe(ALICE);
+
+      const watching = makeCopy(null);
+      expect(() => watching.claimSeat(ALICE, "token-old", connection)).toThrow(/played on another device/);
+      expect(() => watching.claimSeat(BOB, "token-old", connection)).toThrow(/played on another device/);
+    });
+
+    it("says a seat a stand-in bot plays is a person's who is away, not a bot's own", () => {
+      const copy = makeCopy(ALICE, (player) => player !== BOB);
+      copy.standInFor(BOB);
+      // Reported as a bot's own (`claimed: false`), the seat board had
+      // nothing to tell it from a bot, and nobody could be offered it.
+      expect(copy.seatStatuses()[1]).toMatchObject({ claimed: true, online: false, isBot: true });
+      copy.dropStandIn(BOB);
+      expect(copy.seatStatuses()[1]).toMatchObject({ claimed: true, online: false, isBot: false });
+    });
+  });
+
   it("answers a zone choice with only one answer for a human seat (Dark Confidant)", () => {
     const room = makeSparseRoom();
     const { connection: aliceConn } = fakeConnection();

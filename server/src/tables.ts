@@ -106,6 +106,12 @@ export const MAX_TABLE_LOG = 100_000;
 const INPUT_KINDS: ReadonlySet<string> = new Set(["action", "concede", "take-back", "orders-own-triggers", "permanent-preference"]);
 /** How many of a `table-join`'s `spares` are looked at: a table seats four. */
 const MAX_SPARES = 8;
+/** What a device is told when it comes back with the token of a seat since
+ * taken over on another (`takeOver`), and when the seat it asks to take
+ * over has its player in it again. `room.ts` says the same of a game the
+ * server holds. Shown to the player as they are. */
+const SEAT_TAKEN_OVER = "Your seat in this game is being played on another device now.";
+const SEAT_BACK = "That seat's player is connected again, so it can't be taken over.";
 /** The messages a table answers; anything else about its code is refused. */
 const SILENT: ReadonlySet<string> = new Set(["ack", "event-deltas", "table-capable"]);
 
@@ -139,6 +145,10 @@ interface Table {
   recipe: TableRecipe;
   log: TableEntry[];
   readonly seats: Map<PlayerId, Seat>;
+  /** The tokens seats were held by before another device took them over
+   * (`takeOver`), each with its seat: the device that comes back with one
+   * is told where its seat went. */
+  readonly retired: Map<string, PlayerId>;
   readonly watchers: Set<ConnId>;
   readonly creator: PlayerId | null;
   host: PlayerId | null;
@@ -196,6 +206,7 @@ export class Tables {
       recipe: opening.recipe,
       log: [],
       seats: new Map(opening.people.map((p) => [p.player, { token: p.token, conn: p.conn }])),
+      retired: new Map(),
       watchers: new Set(opening.watchers),
       creator: opening.creator,
       host: null,
@@ -227,7 +238,7 @@ export class Tables {
         this.input(table, conn, message.after, message.mine, message.input, message.copy);
         return;
       case "table-join":
-        this.join(table, conn, message.clientToken, message.from, message.spares);
+        this.join(table, conn, message.clientToken, message.from, message.spares, message.take);
         return;
       case "table-rematch":
         this.rematch(table, conn);
@@ -447,7 +458,16 @@ export class Tables {
     for (const to of this.everyone(table)) this.send(to, message);
   }
 
-  private join(table: Table, conn: ConnId, token: unknown, from: unknown, spares?: unknown): void {
+  private join(table: Table, conn: ConnId, token: unknown, from: unknown, spares?: unknown, take?: unknown): void {
+    if (take !== undefined) {
+      // A seat asked for by name: given to this token, or the device stays
+      // wherever it was at the table and is told why not.
+      const refused = this.takeOver(table, token, take);
+      if (refused !== null) {
+        this.send(conn, { type: "error", message: refused });
+        return;
+      }
+    }
     // Wherever it was at this table before, it is where it says now.
     this.unbind(table, conn);
     let seat: PlayerId | null = null;
@@ -476,6 +496,21 @@ export class Tables {
       }
     }
     if (seat === null) table.watchers.add(conn);
+    // Back with the token of a seat since taken over on another device: it
+    // has no seat, and is told where its seat went, in a message its page
+    // also reads as "forget that token" (`code`). Told before the game is
+    // dealt it, so the page has dropped the token by the time its copy shows
+    // it the seats: asking the copy for the seat by it would only be refused,
+    // a second message saying the same.
+    if (seat === null && typeof token === "string" && table.retired.has(token)) {
+      this.send(conn, {
+        type: "notice",
+        roomId: table.id,
+        message: SEAT_TAKEN_OVER,
+        sticky: true,
+        code: "seat-taken-over",
+      });
+    }
     // The seat's last device, if its connection is still there (the game
     // opened in a duplicated tab, which holds the same token), is told why
     // its board has stopped: left without a word (before 2026-12-10), it sat
@@ -499,6 +534,31 @@ export class Tables {
       this.deal(table, conn, seat, false);
     }
     if (seat !== null) this.seatsChanged(table, conn);
+  }
+
+  /**
+   * Gives the seat `take` to `token`: a seat held for a person whose device
+   * isn't connected, asked for by another device on its player's own confirm
+   * (`table-join`'s `take`; `Room.takeOverSeat` is the same for a game the
+   * server holds). The token it was held by is kept as retired, so the device
+   * that comes back with it is told where its seat went. Returns why not, or
+   * `null` once the seat is `token`'s: `join` then seats the connection by
+   * it as it would a device back at its own seat.
+   */
+  private takeOver(table: Table, token: unknown, take: unknown): string | null {
+    if (typeof token !== "string" || token === "") return "a seat is claimed with a token";
+    const held = typeof take === "string" ? table.seats.get(take as PlayerId) : undefined;
+    if (held === undefined) return `room ${table.id} has no such seat to take over`;
+    // The seat is this token's already (asked twice): `join` seats it.
+    if (held.token === token) return null;
+    // Nobody at the table is put out of their seat, whoever asks.
+    if (held.conn !== null) return SEAT_BACK;
+    // One token, one seat: `join` seats a connection wherever its token is.
+    for (const other of table.seats.values()) if (other.token === token) return "that token already holds a seat here";
+    table.retired.set(held.token, take as PlayerId);
+    table.retired.delete(token);
+    table.seats.set(take as PlayerId, { token, conn: held.conn });
+    return null;
   }
 
   /**

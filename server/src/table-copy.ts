@@ -298,6 +298,7 @@ export class TableCopy {
         quiet: () => this.catchingUp || this.resuming,
         isHost: () => this.isHost,
         online: (player) => this.online === null || this.online.has(player),
+        seat: () => this.seat,
       },
       botSpeed: recipe.botSpeed,
       firstPlayerChosen: recipe.firstPlayer !== "random",

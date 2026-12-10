@@ -119,8 +119,13 @@ export interface SeatStatus {
   /** The claimer's chosen name, or `null` to fall back to the seat's own
    * label ("Alice", "Bob", ...). */
   readonly displayName: string | null;
-  /** This seat is played by a basic heuristic bot, not a human — never
-   * `claimed`/`online`. */
+  /** A bot is playing this seat. A bot's own seat is never `claimed` or
+   * `online`. A person's seat a bot plays for them is both `isBot` and
+   * `claimed`: one they handed over (`bot-takeover`), or one a stand-in bot
+   * plays while they're away from a game dealt without them. `claimed` and
+   * not `online` is a person's seat nobody is connected to, whether or not a
+   * bot plays it meanwhile: what another device may take over
+   * (`claim-seat`'s `takeover`). */
   readonly isBot: boolean;
   /** The deck this seat is bringing, so every device in the room (not just
    * this seat's own) can show it on the seat-picker screen — `null` before a
@@ -307,6 +312,14 @@ export type ClientMessage =
        * changes `deck` is rejected while the seat is currently ready — see
        * `PendingRoom.claimSeat`; un-ready first (`set-ready`). */
       readonly ready?: boolean;
+      /** Takes over a seat of a game under way that is held for a player
+       * nobody is connected to (their phone died, they came back in another
+       * browser): the seat's token becomes this `clientToken`, so the device
+       * that held it can't take it back by the old one. Asked on the
+       * player's own confirm, never by a page itself (`Room.takeOverSeat`).
+       * Refused while a connection is in the seat; a waiting room's seats
+       * aren't taken this way (the flag is ignored there). */
+      readonly takeover?: boolean;
     }
   | {
       /** Fills an open seat with a basic heuristic bot instead of a human.
@@ -692,12 +705,19 @@ export type ClientMessage =
        * connected to gives that seat back, where a tab's own `clientToken`
        * takes its seat from whoever is in it; with none free the connection
        * watches.
+       *
+       * `take`: the seat of a person nobody is connected to, taken over by
+       * this device on its player's confirm (`claim-seat`'s `takeover`, at
+       * a table): the seat is held by `clientToken` from here on. Refused
+       * with an `error`, the connection left where it was, while a device
+       * is in the seat.
        */
       readonly type: "table-join";
       readonly roomId: string;
       readonly clientToken?: string;
       readonly from?: number;
       readonly spares?: readonly string[];
+      readonly take?: PlayerId;
     }
   | {
       /**
@@ -1055,11 +1075,18 @@ export type ServerMessage =
        *
        * `sticky`: left up until the player dismisses it, where it explains a
        * screen that won't move again by itself (their seat is now played
-       * from another tab or device). */
+       * from another tab or device).
+       *
+       * `code` `"seat-taken-over"`: the token this connection came to a table
+       * with held a seat that another device has since taken over
+       * (`table-join`'s `take`). The page forgets that token, so nothing
+       * asks for the seat by it again; a game the server holds says the same
+       * by refusing the token's claim. */
       readonly type: "notice";
       readonly roomId: string;
       readonly message: string;
       readonly sticky?: true;
+      readonly code?: "seat-taken-over";
     }
   | {
       /** The answer to a `pay-preview` with this `key`, a preview for each of

@@ -249,6 +249,76 @@ describe("a table on the server", () => {
     expect(take().map((o) => [o.to, o.message.type])).toEqual([[32, "error"]]);
   });
 
+  // 2026-12-10 (the user's call): a player back on another device, where the
+  // seat's token didn't come with them, takes the seat over once nobody is
+  // connected to it (`table-join`'s `take`, sent on the player's confirm).
+  it("gives a seat nobody is connected to to a device that asks to take it over, and tells the one that held it", () => {
+    const { tables, take } = harness(0);
+    tables.open(opening());
+    take();
+    // A new device comes by the link and watches. Carol is at her seat: no,
+    // and it goes on watching as it was.
+    tables.message(31, { type: "table-join", roomId: "TABLE", from: 0 });
+    take();
+    tables.message(31, { type: "table-join", roomId: "TABLE", clientToken: "new", take: CAROL, from: 0 });
+    expect(take().map((o) => [o.to, o.message.type])).toEqual([[31, "error"]]);
+    tables.message(3, { type: "table-input", roomId: "TABLE", after: null, input: { kind: "concede", player: CAROL } });
+    expect(take().map((o) => o.to)).toEqual([1, 3, 4, 9, 31]);
+
+    // Her device goes. Still not without a token of its own, for a seat
+    // that isn't a person's, or by a token that holds a seat already.
+    tables.close(3);
+    take();
+    const refused: { clientToken?: string; take: PlayerId }[] = [
+      { take: CAROL },
+      { clientToken: "", take: CAROL },
+      { clientToken: "new", take: BOB },
+      { clientToken: "new", take: "nobody" as PlayerId },
+      { clientToken: "d", take: CAROL },
+    ];
+    for (const bad of refused) {
+      tables.message(31, { type: "table-join", roomId: "TABLE", from: 0, ...bad });
+      expect(take().map((o) => [o.to, o.message.type]), JSON.stringify(bad)).toEqual([[31, "error"]]);
+    }
+    tables.message(4, { type: "table-input", roomId: "TABLE", after: null, input: { kind: "concede", player: DAVE } });
+    expect(take().map((o) => o.to)).toEqual([1, 4, 9, 31]);
+
+    // With a token of its own: the seat, and everyone is told she is there.
+    tables.message(31, { type: "table-join", roomId: "TABLE", clientToken: "new", take: CAROL, from: 2 });
+    const taken = take();
+    expect(taken.find((o) => o.to === 31)?.message).toMatchObject({ type: "table-start", seat: CAROL, from: 2 });
+    expect(taken.filter((o) => o.message.type === "table-seats").map((o) => o.to)).toEqual([1, 4, 9]);
+    expect(taken.find((o) => o.message.type === "table-seats")?.message).toMatchObject({ online: [ALICE, CAROL, DAVE] });
+    // Its inputs are taken, in her place at the table; it watches no more.
+    tables.message(31, { type: "table-input", roomId: "TABLE", after: null, input: { kind: "concede", player: CAROL } });
+    expect(take().map((o) => o.to)).toEqual([1, 31, 4, 9]);
+    // The seat is that token's: a reload of the new device gets it back.
+    tables.close(31);
+    take();
+    tables.message(32, { type: "table-join", roomId: "TABLE", clientToken: "new", from: 3 });
+    expect(take()[0]).toMatchObject({ to: 32, message: { type: "table-start", seat: CAROL } });
+    // In the seat, it doesn't trade its token for another; asked again by
+    // the token it has, it is where it was.
+    tables.message(32, { type: "table-join", roomId: "TABLE", clientToken: "newer", take: CAROL, from: 3 });
+    expect(take().map((o) => [o.to, o.message.type])).toEqual([[32, "error"]]);
+    tables.message(32, { type: "table-join", roomId: "TABLE", clientToken: "new", take: CAROL, from: 3 });
+    expect(take().find((o) => o.to === 32)?.message).toMatchObject({ type: "table-start", seat: CAROL });
+
+    // The device that held it, back with the token it had: it watches, and
+    // is told where its seat went. The token gives nothing as a spare either.
+    tables.message(3, { type: "table-join", roomId: "TABLE", clientToken: "c", from: 3 });
+    const back = take().filter((o) => o.to === 3);
+    expect(back.map((o) => o.message.type)).toEqual(["notice", "table-start"]);
+    expect(back[0].message).toMatchObject({
+      sticky: true,
+      code: "seat-taken-over",
+      message: expect.stringMatching(/played on another device/),
+    });
+    expect(back[1].message).toMatchObject({ seat: null });
+    tables.message(33, { type: "table-join", roomId: "TABLE", spares: ["c"], from: 3 });
+    expect(take().map((o) => [o.to, o.message.type === "table-start" ? o.message.seat : o.message.type])).toEqual([[33, null]]);
+  });
+
   it("sends a refusal back with the copy's number the input came with", () => {
     const { tables, take } = harness();
     tables.open(opening());

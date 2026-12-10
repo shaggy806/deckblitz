@@ -56,7 +56,13 @@ that file.
   a stand-in bot until they are back (`Room.standInFor`), never an open seat for whoever opens
   the link next. A page in a room with no seat that isn't watching (a **bystander**: at a full
   table, or between its join and its seat) is still sent the waiting room's changes and told of
-  the start. A handler that seats a connection goes through `satDown`.
+  the start, and in a game under way is sent the seats again whenever one changes
+  (`tellBystanders`). A handler that seats a connection goes through `satDown`. **A seat changes
+  tokens one way only** (the user, 2026-12-10): `Room.takeOverSeat`, and `table-join`'s `take` at
+  a table, give a person's seat of a game under way to another device while no connection is in
+  it, asked on that device's player's own confirm and never by a page itself. Never while its
+  player is connected, and never in a waiting room. The token it was held by is remembered, so
+  the device that comes back with it is told where its seat went.
 - **Rooms can run on worker threads** (`--shards N`, default 0 = on the main thread;
   `docs/plans/room-shards.md`; production sets `SHARDS` explicitly in its unit, `DEPLOYMENT.md`,
   and both modes must behave the same — the loopback suite and the e2e matrix check it). Then main keeps sockets, routes and HTTP and **imports no engine**:

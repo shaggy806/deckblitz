@@ -347,6 +347,114 @@ describe("a table in a page's worker", () => {
     expect(new Set(t.digests()).size).toBe(1);
   }, PLAYS);
 
+  // 2026-12-10 (the user's call): a player back on another device takes over
+  // the seat nobody is connected to.
+  it("hands an away person's seat to another device that takes it over, the old device watching from then on", () => {
+    const t = table(["person", "person"]);
+    const [alice, bob] = t.devices;
+    t.open();
+    t.playTo();
+    const before = t.digests()[0];
+
+    // Bob's phone loses its connection for good, the page still open on it.
+    bob.host.serverDown();
+    t.tables.close(bob.conn);
+    t.devices.splice(t.devices.indexOf(bob), 1);
+    t.rest();
+
+    // He opens the room's link on a laptop, which has no token of his. It is
+    // dealt a copy to show the seats by: his own, with nobody in it.
+    const laptop = t.device(60, bob.player, "token-laptop");
+    laptop.join = { type: "join-room", roomId: ROOM };
+    t.tables.message(laptop.conn, { type: "table-join", roomId: ROOM });
+    t.rest();
+    const joined = laptop.got.find((m) => m.type === "room-joined");
+    expect(joined).toMatchObject({ roomId: ROOM, pending: false, seat: null });
+    expect(joined?.type === "room-joined" && joined.seats.map((s) => [s.claimed, s.online])).toEqual([
+      [true, true],
+      [true, false],
+    ]);
+    // A copy's seats are other devices': the page can't sit in one by itself.
+    laptop.host.message({ type: "claim-seat", roomId: ROOM, seat: bob.player as PlayerId, clientToken: "token-laptop" });
+    expect(errors(laptop)).toMatchObject([{ message: "This seat is being played on another device now." }]);
+    expect(t.frames(laptop)).toEqual([]);
+    laptop.got.length = 0;
+
+    // "Take this seat": asked of the table, which deals the laptop his seat.
+    t.tables.message(laptop.conn, {
+      type: "table-join",
+      roomId: ROOM,
+      clientToken: "token-laptop",
+      take: bob.player as PlayerId,
+    });
+    t.rest();
+    expect(errors(laptop)).toEqual([]);
+    expect(t.frames(laptop).at(-1)).toMatchObject({ seat: bob.player, eventsFrom: 0 });
+    expect(stateDigest(t.roomOf(laptop).game.state, { events: true })).toBe(before);
+    expect(t.frames(alice).at(-1)?.seats.map((s) => [s.claimed, s.online])).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+
+    // The game goes on from the laptop.
+    for (let i = 0; i < 20; i += 1) {
+      t.rest();
+      const waiting = t.waitingOn();
+      if (waiting === null) break;
+      t.move(waiting);
+    }
+    t.rest();
+    expect(new Set(t.digests()).size).toBe(1);
+    expect(t.digests()[0]).not.toBe(before);
+
+    // The phone finds its connection again. Its token holds no seat now: its
+    // copy can't carry on as Bob's, and is dealt afresh to watch by.
+    const old = t.roomOf(bob);
+    t.devices.push(bob);
+    bob.got.length = 0;
+    bob.host.serverUp();
+    t.rest();
+    expect(errors(bob)).toEqual([]);
+    expect(t.roomOf(bob)).not.toBe(old);
+    expect(t.frames(bob).at(-1)).toMatchObject({ spectating: true, actions: [] });
+    expect(new Set(t.digests()).size).toBe(1);
+  }, PLAYS);
+
+  it("ends the stand-in bot's turn at a seat taken over, on every copy", () => {
+    const t = table(["person", "person", "person"]);
+    const [alice, bob, carol] = t.devices;
+    t.open();
+    t.playTo();
+
+    // Carol closes her tab; Alice deals the next game without her.
+    t.tables.close(carol.conn);
+    t.devices.splice(t.devices.indexOf(carol), 1);
+    t.rest();
+    t.tables.message(alice.conn, { type: "table-rematch", roomId: ROOM });
+    t.rest();
+    expect(t.roomOf(alice).hasStandIn(carol.player as PlayerId)).toBe(true);
+    // Her seat reads as a person's who is away, a bot playing it: what the
+    // seat screen offers to another device (it read as a bot's own).
+    expect(t.roomOf(bob).seatStatuses()[2]).toMatchObject({ claimed: true, online: false, isBot: true });
+
+    // She is back on another device, and takes her seat over.
+    const laptop = t.device(61, carol.player, "token-laptop");
+    t.tables.message(laptop.conn, {
+      type: "table-join",
+      roomId: ROOM,
+      clientToken: "token-laptop",
+      take: carol.player as PlayerId,
+    });
+    t.rest();
+    for (const d of t.devices) expect(errors(d)).toEqual([]);
+    expect(t.frames(laptop).at(-1)).toMatchObject({ seat: carol.player, game: 2 });
+    for (const d of [alice, bob, laptop]) expect(t.roomOf(d).hasStandIn(carol.player as PlayerId)).toBe(false);
+    expect(t.roomOf(bob).seatStatuses()[2]).toMatchObject({ claimed: true, online: true, isBot: false });
+    expect(new Set(t.digests()).size).toBe(1);
+    t.playTo();
+    expect(new Set(t.digests()).size).toBe(1);
+  }, PLAYS);
+
   it("shows an undo as one frame, marked as a game put in place of the last, and tells the person why", () => {
     const t = table(["person", "person", "person"], { seed: 32 });
     t.open();

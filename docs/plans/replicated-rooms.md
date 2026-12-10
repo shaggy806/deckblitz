@@ -421,6 +421,14 @@ What building it taught:
   worker answers the page's join once the copy is dealt from the log. The page then takes its
   seat by its token or, at a full table, offers to watch, exactly as at a room. A page that
   can't hold a copy is told so in words.
+- **Taking over a seat nobody is connected to** (2026-12-10, the user: a player back on another
+  device had none of the seat's tokens and could only watch): the seat screen's "Take this
+  seat" is the table's to answer, not the copy's, whose seats are other devices'. The socket
+  sends `table-join` with `take` and a token the page mints; the table gives the seat to that
+  token while no device is in it, and the `table-start` that answers seats the tab. The token
+  the seat was held by is retired: its device, back, has no seat and is told where it went (a
+  `notice` its page also reads as "forget that token"). A copy refuses a claim on any seat but
+  its device's own (`RoomCopy.seat`).
 - **A rematch** is a new `table-start` to every device: a new copy under the same code, the
   page still seated, frames counting on.
 - **A copy that lost its place** (`TableCopy.outOfStep`) asks for the table again and is dealt
