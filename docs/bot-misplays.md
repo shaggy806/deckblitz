@@ -4,6 +4,38 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-10 — Kodama of the West Tree, double-blocked, kills the Goblin token and leaves Ironwill Forger
+
+Status: **open**. Reported by the user from a live game (room BFX2V, their own seat played by a bot
+all game, turn 33; the exported log and the replay kept in it). Today's build answers the same.
+Training scenario "kills the blocker worth more when its damage can kill only one" (reads wrong:
+2 to Ironwill Forger, 1 to the Goblin token).
+
+- **Position:** the bot's Kodama of the West Tree (3/3) attacks alone and is blocked by Ironwill
+  Forger (3/3) and a Goblin token (1/1). It is asked to divide Kodama's 3 damage (rule 510.1c: any
+  division among the blockers is legal).
+- **Chose:** 2 to the Forger, 1 to the Goblin. The token died, the Forger lived, Kodama died.
+- **Right:** all 3 to the Forger. Kodama dies either way; one answer takes a four-mana 3/3 with it,
+  the other a token.
+- **Why:** no bot chooses this. `AutomaticController.assignCombatDamage` (`engine/src/controller.ts`)
+  is the answer v1 and v2 both inherit, nothing under `engine/src/bot/` overrides it, and it is the
+  engine's standard split (`standardAssignment`, `engine/src/combat/damage.ts`): lethal damage to
+  the blockers cheapest to kill first, as many as the damage reaches, and what is left on the next
+  one. Lethal was 3 and 1, so the Goblin's 1 went first and the 2 left, short of the Forger's 3, were
+  put on it for nothing. Both answers kill one blocker: the split counts kills and never asks which.
+  The bots' blocks already assume the opposite. `gangLoss` (`controller.ts`) prices a double block at
+  the worth of the best blocker the attacker can kill (`blockWorth`: the Forger 11, the token 7), so
+  the defending side plans for a sharper attacker than the bots are.
+- **Fix (likely):** the bots' own answer, in `HeuristicBotController` so that v2 and the rollout
+  seats (`CombatRolloutController`) get it: kill the blockers worth the most by `blockWorth` whose
+  lethal damage fits in what there is to assign (two blockers: `gangLoss`'s own choice; more: a
+  small knapsack over the damage), a blocker lethal damage won't destroy or no damage reaches
+  (`damageProof`) worth nothing, then the standard split's rules for the rest (trample over only once
+  every blocker has lethal). The engine's automatic split and the page's damage bar keep
+  `standardAssignment`. To watch: every rollout's fights divide the same way, so attacks into a
+  possible double block are judged differently (the gate, `bot:judge --kind attacks` and `--kind
+  blocks`); an attacker blocked by a woken token stack has hundreds of blockers and must stay cheap.
+
 ## 2026-12-10 — Hythonia's seat blocks the 2/2 and takes 8 from a menace Ultimecia at 8 life
 
 Status: **fixed** 2026-12-10 (v1's chump step in `declareBlockers`, `engine/src/controller.ts`: a

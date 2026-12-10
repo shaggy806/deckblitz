@@ -8884,6 +8884,65 @@ const SCENARIOS: readonly BotScenario[] = [
       return { passed: attackers.length === 1, detail: `attacked with ${attackers.length}` };
     },
   },
+  asked({
+    name: "kills the blocker worth more when its damage can kill only one",
+    kind: "training",
+    rule: "A double-blocked attacker with damage for one kill takes the card worth more (a 3/3), not the cheapest to kill (a 1/1 token).",
+    position(registry) {
+      // Reported from a live game (2026-12-10, room BFX2V): a bot's Kodama of
+      // the West Tree (3/3) attacked into Ironwill Forger (3/3) and a 1/1
+      // Goblin token. It dealt 2 to the Forger and 1 to the Goblin: the token
+      // died, the Forger lived, and Kodama died either way. All 3 at the
+      // Forger kills it instead.
+      // No bot weighs this. Every controller's answer is the engine's standard
+      // assignment (`combat/damage.ts`'s `standardAssignment`, through
+      // `AutomaticController.assignCombatDamage`): lethal damage to the
+      // blockers cheapest to kill first, as many as it reaches, and what is
+      // left on the next one. The Goblin costs 1 and the Forger 3, so the
+      // Goblin goes first and the 2 left are spent on the Forger for nothing.
+      // Neither v1 nor v2 overrides it: no search, no weight, no card's worth.
+      const game = table(registry, [A, B, C, D], A);
+      const kodama = onBoard(game, "Kodama of the West Tree", A);
+      const forger = onBoard(game, "Ironwill Forger", B);
+      const goblin = onBoard(game, "Goblin Token", B);
+      game.state.objects[goblin].isToken = true;
+      // Read through a function: the game moves on under each dispatch.
+      const asked = (): Game["state"]["awaiting"] => game.state.awaiting;
+      game.advanceUntil((s) => (s.awaiting?.kind === "attackers" && s.awaiting.player === A) || s.result.over);
+      if (asked()?.kind !== "attackers") return { passed: false, detail: "alice was never asked to attack" };
+      game.dispatch({ type: "declare-attackers", player: A, attackers: [{ attacker: kodama, defender: B }] });
+      game.advanceUntil((s) => (s.awaiting?.kind === "blockers" && s.awaiting.player === B) || s.result.over);
+      if (asked()?.kind !== "blockers") return { passed: false, detail: "bob was never asked to block" };
+      game.dispatch({
+        type: "declare-blockers",
+        player: B,
+        blocks: [
+          { blocker: forger, attacker: kodama },
+          { blocker: goblin, attacker: kodama },
+        ],
+      });
+      game.advanceUntil(
+        (s) => (s.awaiting?.kind === "assign-combat-damage" && s.awaiting.player === A) || s.result.over || s.turn.step === "end",
+      );
+      const awaiting = asked();
+      if (awaiting?.kind !== "assign-combat-damage") {
+        return { passed: false, detail: "alice was never asked to divide Kodama's damage" };
+      }
+      const names = awaiting.blockers.map((id) => game.state.objects[id]?.cardName ?? String(id));
+      const atForger = awaiting.blockers.indexOf(forger);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "assign-combat-damage" && (action.assignment[atForger] ?? 0) >= awaiting.lethal[atForger],
+          detail:
+            action.type === "assign-combat-damage"
+              ? `assigned ${action.assignment.map((n, i) => `${n} to ${names[i]}`).join(", ")}`
+              : `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
 
   // --- answering on the stack ------------------------------------------------
   asked({
