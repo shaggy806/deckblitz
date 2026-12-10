@@ -50,6 +50,15 @@ cd "$(git rev-parse --show-toplevel)/engine" && npm run bot:ab -- --base origin/
 hour this said when 18 workers fit. Interrupted? Rerun the same command — it
 resumes from its NDJSON (`.scratch/ab-<bot>-<sha>-4p.ndjson`).
 
+A game stops once the measured seat has lost (2026-12-10): nothing after can
+change its result, and the three-seat endgame is the slowest part of a game. Its
+row says `"stopped": true`; about two in three losses end that way.
+
+**Which base:** to ask whether a change to the working build costs strength,
+bench it against the build without it (`--base HEAD` for an uncommitted
+change), not two benches against an older commit compared: each is good to
+about ±8 points, so their difference can't see a fall under ten.
+
 **The games can be watched** (2026-11-17, the user asked for it): the run's
 second line is `watch the games at http://localhost:4020/` (the next free
 port if 4020 is taken; `--watch-port N`, `--no-watch`). Give the user that
