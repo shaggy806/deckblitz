@@ -9284,7 +9284,6 @@ const SCENARIOS: readonly BotScenario[] = [
   {
     name: "doesn't recast Kaheera for eleven mana into the Siege-Gang Commander that just shot it",
     rule: "A commander that died last turn to an ability still untapped on the battlefield, with its cost paid, dies to it again: the mana goes on a creature it can't kill.",
-    kind: "training",
     run(weights, registry, makeBot) {
       // Found in a bot game on random decks (2026-12-09, `bot:hunt`'s first
       // watched pod, live clock, turn 58; `docs/bot-misplays.md`). Wort's
@@ -9304,8 +9303,8 @@ const SCENARIOS: readonly BotScenario[] = [
       // scores the cast -38.8. That is still a point over the Guardian: the
       // shot costs Wort's seat a Goblin and {1}{R}, and a fifth cast's tax is
       // half a point (`commanderTax` 0.5 a cast). At 2 a cast the Guardian
-      // wins and the gate holds; a shared weight wants a bench, so it stays
-      // training.
+      // wins: benched level (2026-12-10, `bot:ab` against the build at 0.5,
+      // 25.2% over 102 four-player games), so 2 shipped and this gates.
       const game = commanderTable(registry, "Kaheera, the Orphanguard", "Forest", 12, 4);
       lands(game, "Mountain", B, 9);
       onBoard(game, "Siege-Gang Commander", B);

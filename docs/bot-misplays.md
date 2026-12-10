@@ -35,11 +35,11 @@ three activations finish what the swing back starts".
 
 ## 2026-12-09 — Kaheera recast for eleven mana into the Siege-Gang Commander that had just shot it
 
-Status: **half fixed** 2026-12-09 (see "Fix" below): the search now sees the shot, and still
-recasts by a point of evaluation. Found by reading a bot game on random decks (`random:1-4` as they were dealt
+Status: **fixed** 2026-12-10 (see "Fix" below): the search sees the shot (2026-12-09), and
+`commanderTax` at 2 a cast turns the recast down (2026-12-10, benched level). Found by reading a bot game on random decks (`random:1-4` as they were dealt
 that day, live clock, turn 58; not a kept game, and the decks have since changed with the draw's
-weights, so the scenario is the record). Training scenario "doesn't recast Kaheera for eleven
-mana into the Siege-Gang Commander that just shot it".
+weights, so the scenario is the record). Scenario "doesn't recast Kaheera for eleven
+mana into the Siege-Gang Commander that just shot it", gated since 2026-12-10.
 
 **What happened:** Wort's seat had Siege-Gang Commander ({1}{R}, sacrifice a Goblin: 2 damage to
 any target), two more Goblins, nine lands and Night of Souls' Betrayal, under which Kaheera, the
@@ -71,6 +71,11 @@ terms: the shot costs Wort's seat a Goblin and {1}{R} (in the game it ended up s
 Siege-Gang Commander itself), eleven mana is worth nothing once the turn ends, and a fifth cast's
 tax is half a point. `commanderTax` at 2 a cast (from 0.5) turns it down with the gate still at
 383/383; that is a shared weight and wants a bench (`ab-bench`) before it moves.
+
+**Benched and shipped** (2026-12-10): `bot:ab`, one seat at `commanderTax` 2 against three of the
+build at 0.5, came out level at 25.2% [17.8, 34.5] over 102 four-player games, so 2 shipped and
+the scenario gates (424/424). The same day the build with `standingKill` and `activatedReach`
+against the commit before them came out level too: 25.7% [18.5, 34.5] over 112 games.
 
 ## 2026-12-08 — Muldrotha never sacrificed Lord of Extinction to Jarad for a two-player kill
 

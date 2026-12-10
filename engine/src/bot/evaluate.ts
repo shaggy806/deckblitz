@@ -377,7 +377,12 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   monarch: 3,
   initiative: 3,
   emblems: 3,
-  commanderTax: 0.5,
+  // 2 a cast since 2026-12-10 (from 0.5): at 0.5 a fifth recast of Kaheera
+  // into the Siege-Gang Commander that had just shot it outscored a creature
+  // the ping couldn't kill (scenarios, "doesn't recast Kaheera…"). Benched
+  // level: 25.2% [17.8, 34.5] over 102 four-player games against the build at
+  // 0.5 (`bot:ab`).
+  commanderTax: 2,
   // At 1 and 2 (with `commanderOnBoard` 2 and `idlePower` 0.5) it benched
   // 26.0% [21.9, 30.5] against three of the vector without it, four players,
   // 400 games — level (`docs/plans/bot-effect-knowledge.md`, step 5), so it sat
