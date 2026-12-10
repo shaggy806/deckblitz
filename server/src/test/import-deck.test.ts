@@ -857,7 +857,7 @@ describe("formatCheck (over a pasted list's implemented cards)", () => {
     });
   });
 
-  it("takes a Commander section's pair at face value and says when it isn't legal", () => {
+  it("takes a Commander section's pair at face value and says when it pairs only by house rule", () => {
     const text = [
       "Commander",
       "1 Atraxa, Praetors' Voice",
@@ -869,9 +869,10 @@ describe("formatCheck (over a pasted list's implemented cards)", () => {
     const { entries, commanders, commanderSource } = parseDecklistText(text);
     const r = formatCheck(entries, registry, commanders, commanderSource);
     expect(r.commanders).toEqual(["Atraxa, Praetors' Voice", "Ureni of the Unwritten"]);
+    // Illegal for its size alone; the pair is a house rule (2026-12-10).
     expect(r.legal).toBe(false);
-    expect(r.violations).toContain(
-      `"Atraxa, Praetors' Voice" and "Ureni of the Unwritten" can't be paired: both commanders need Partner`,
+    expect(r.houseRules).toContain(
+      `"Atraxa, Praetors' Voice" and "Ureni of the Unwritten" can't be paired: both commanders need Partner, so they command together only by house rule (rule 702.124)`,
     );
   });
 });

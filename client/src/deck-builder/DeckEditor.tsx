@@ -4,6 +4,7 @@ import type { CardDefinition, Color } from 'engine/client'
 import {
   attractionDeckProblems,
   canCommandAlone,
+  canCommandByHouseRule,
   canPairCommanders,
   colorIdentityOf,
   companionProblem,
@@ -109,8 +110,11 @@ function identityOf(def: CardDefinition): ReadonlySet<Color> {
  * partnering with none of them it replaces them, which is what starring a
  * second legend always did.
  */
-function toggledCommanders(commanders: readonly string[], cardName: string): readonly string[] {
+function toggledCommanders(commanders: readonly string[], cardName: string, pairAnyway = false): readonly string[] {
   if (commanders.includes(cardName)) return commanders.filter((n) => n !== cardName)
+  // A house-rule pair (the user, 2026-12-10): the one commander there is,
+  // and this card beside it, whether or not they partner.
+  if (pairAnyway && commanders.length === 1) return [commanders[0], cardName]
   const partner = commanders.find((n) => canPairCommanders(cardPool().registry, n, cardName))
   return partner === undefined ? [cardName] : [partner, cardName]
 }
@@ -320,8 +324,9 @@ export function DeckEditor({
       ? result
       : { ...result, legal: false, violations: [...result.violations, ...attractionIssues] }
   }, [deck.commanders, deck.cards, deck.commanderColors, attractions])
-  /** Cards a real Commander table refuses but this site plays: banned and playtest. */
-  const notLegal = legality.banned.length + legality.playtest.length
+  /** What a real Commander table refuses but this site plays: banned and
+   * playtest cards, and house-rule commanders. */
+  const notLegal = legality.banned.length + legality.playtest.length + legality.houseRules.length
 
   // The Attraction deck (rule 717.2): only Attractions, which never go in the
   // 99, so an Attraction card's "add" puts it here.
@@ -408,8 +413,8 @@ export function DeckEditor({
    * commander that a newly starred card replaces. See `toggledCommanders`
    * for which one that is.
    */
-  const toggleCommander = (cardName: string) => {
-    const commanders = toggledCommanders(deck.commanders, cardName)
+  const toggleCommander = (cardName: string, pairAnyway = false) => {
+    const commanders = toggledCommanders(deck.commanders, cardName, pairAnyway)
     if (deck.commanders.includes(cardName)) {
       change({ ...deck, commanders })
       return
@@ -427,6 +432,34 @@ export function DeckEditor({
     const replaced = deck.commanders.filter((n) => !next.includes(n))
     const replacing = replaced.length === 0 ? '' : ` (replacing ${replaced.join(' and ')})`
     return next.length === 2 ? `Pair with ${next[0]} as a second commander${replacing}` : `Make commander${replacing}`
+  }
+
+  /** The right-click menu's house-rule commander items for `def`
+   * (`canCommandByHouseRule`; the user, 2026-12-10): "Make commander" for a
+   * creature that isn't legendary, and a pair with the one commander there is
+   * when the rules wouldn't pair them. In the menu alone, so the ☆ buttons
+   * still mark the cards a real table takes as commanders. */
+  const houseRuleCommanderItems = (def: CardDefinition) => {
+    if (readOnly || deck.commanders.includes(def.name) || !canCommandByHouseRule(def)) return []
+    const registry = cardPool().registry
+    const items: MenuItem[] = []
+    if (!canCommandAlone(def)) {
+      const replacing = deck.commanders.length === 0 ? '' : ` (replacing ${deck.commanders.join(' and ')})`
+      items.push({ label: `Make commander by house rule${replacing}`, onSelect: () => toggleCommander(def.name) })
+    }
+    const [only] = deck.commanders
+    if (
+      deck.commanders.length === 1 &&
+      registry.has(only) &&
+      canCommandByHouseRule(registry.get(only)) &&
+      !canPairCommanders(registry, only, def.name)
+    ) {
+      items.push({
+        label: `Pair with ${only} as a second commander by house rule`,
+        onSelect: () => toggleCommander(def.name, true),
+      })
+    }
+    return items
   }
 
   /** Records (or clears) which printing this deck brings for one card.
@@ -592,6 +625,7 @@ export function DeckEditor({
                     legality.playtest.length > 0
                       ? `${legality.playtest.length} playtest ${legality.playtest.length === 1 ? 'card' : 'cards'}`
                       : null,
+                    legality.houseRules.length > 0 ? 'house-rule commanders' : null,
                   ]
                     .filter(Boolean)
                     .join(', ')}`
@@ -619,6 +653,13 @@ export function DeckEditor({
           <p className="db-banned muted">
             {legality.playtest.join(', ')} — playtest {legality.playtest.length === 1 ? 'card' : 'cards'}, not legal in
             Commander. A room set to Commander-legal decks only refuses this deck.
+          </p>
+        ) : null}
+        {legality.legal && legality.houseRules.length > 0 ? (
+          // A creature that isn't legendary, or two that don't partner:
+          // played by house rule (the user, 2026-12-10), refused the same way.
+          <p className="db-banned muted">
+            House rule: {legality.houseRules.join('; ')}. A room set to Commander-legal decks only refuses this deck.
           </p>
         ) : null}
         {showIssues && legality.violations.length > 0 ? (
@@ -755,6 +796,7 @@ export function DeckEditor({
                           },
                         ]
                       : []),
+                    ...houseRuleCommanderItems(c),
                     ...(n > 0
                       ? [
                           {
@@ -936,6 +978,7 @@ export function DeckEditor({
                                 },
                               ]
                             : []),
+                          ...(row.def !== undefined ? houseRuleCommanderItems(row.def) : []),
                         ])}
                       >
                         <span className="db-count mono">{row.n}</span>

@@ -20,6 +20,7 @@ const format = (commanders: readonly string[]): DeckFormatReport => ({
   violations: [],
   banned: [],
   playtest: [],
+  houseRules: [],
   identity: 'G',
   commanders,
 })

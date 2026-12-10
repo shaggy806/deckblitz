@@ -49,6 +49,14 @@ export interface DeckValidationResult {
    * does a banned card, and they're kept for casual play the same way (rule
    * 100.7; the user, 2026-11-23). Not a violation either. */
   readonly playtest: readonly string[];
+  /** What the deck plays only by house rule, as sentences: a creature card
+   * that isn't legendary as a commander, and two commanders that could each
+   * command but don't pair under rule 702.124 ({@link canCommandByHouseRule};
+   * the user, 2026-12-10). Not a violation either: the game's commander rules
+   * (903.6-903.10) go by the designation, never by what the card is, so the
+   * deck plays exactly; only rule 903.3's deck-building check is waived, and a
+   * room open only to Commander-legal decks refuses it. */
+  readonly houseRules: readonly string[];
   /** The combined colour identity of the commander(s), as a WUBRG string. */
   readonly identity: string;
   /** The colours chosen for the commanders that choose one (rule 903.4b):
@@ -111,6 +119,19 @@ export function canCommandAlone(def: CardDefinition): boolean {
     def.subtypes.includes("Vehicle") ||
     (def.subtypes.includes("Spacecraft") && def.power !== null)
   );
+}
+
+/**
+ * Whether `def` may command by house rule, where {@link canCommandAlone} says
+ * no: any creature card, legendary or not (the user, 2026-12-10). Rule 903.3
+ * is a deck-building rule; once a card is its owner's commander, the game's
+ * commander rules read the designation (903.6-903.10), so it plays exactly. A
+ * double-faced card counts by its front face (712.3: it's listed that way).
+ * Not a noncreature card: an instant or a land as commander raises questions
+ * the rules never answer for one.
+ */
+export function canCommandByHouseRule(def: CardDefinition): boolean {
+  return canCommandAlone(def) || (def.types.includes("creature") && !isTokenCard(def) && isCardFront(def));
 }
 
 /** A legendary Background enchantment — the second commander a "Choose a
@@ -370,6 +391,7 @@ export function validateCommanderDeck(
   registry: CardRegistry,
 ): DeckValidationResult {
   const violations: string[] = [];
+  const houseRules: string[] = [];
   const size = deck.size ?? 100;
 
   // --- commanders --------------------------------------------------------
@@ -405,6 +427,8 @@ export function validateCommanderDeck(
           `"${name}" can't be a commander on its own (a Background needs a commander with "Choose a Background")`,
         );
       }
+    } else if (canCommandByHouseRule(def) && !canCommandAlone(def)) {
+      houseRules.push(`"${name}" isn't legendary, so it commands only by house rule (rule 903.3)`);
     } else if (!canCommandAlone(def)) {
       violations.push(
         `"${name}" can't be a commander (not a legendary creature or Vehicle, and it doesn't say it can be your commander)`,
@@ -416,7 +440,13 @@ export function validateCommanderDeck(
   const [first, second] = deck.commanders;
   if (paired && registry.has(first) && registry.has(second)) {
     const problem = pairingProblem(registry, first, second);
-    if (problem !== null) violations.push(problem);
+    // Two that could each command, by the rules or by house rule, pair by
+    // house rule; a Background still needs its "Choose a Background"
+    // commander, as it can't command alone.
+    const eachCommands = [first, second].every((n) => canCommandByHouseRule(registry.get(n)));
+    if (problem !== null && first !== second && eachCommands) {
+      houseRules.push(`${problem}, so they command together only by house rule (rule 702.124)`);
+    } else if (problem !== null) violations.push(problem);
   }
 
   // --- the 99 ----------------------------------------------------------
@@ -479,6 +509,7 @@ export function validateCommanderDeck(
     violations,
     banned: names.filter((name) => bannedNames.has(name)),
     playtest: names.filter((name) => playtestNames.has(name)),
+    houseRules,
     identity: identityString(commanderIdentity),
     ...(Object.keys(commanderColors).length > 0 ? { commanderColors } : {}),
   };

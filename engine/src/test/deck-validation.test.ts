@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   canCommandAlone,
+  canCommandByHouseRule,
   canPairCommanders,
   commandersOf,
   validateCommanderDeck,
@@ -78,6 +79,52 @@ describe("validateCommanderDeck", () => {
       reg,
     );
     expect(r.violations.some((v) => v.includes("can't be a commander"))).toBe(true);
+    expect(r.houseRules).toEqual([]);
+  });
+
+  // House rules (the user, 2026-12-10): any creature card commands, and any
+  // two cards that could each command pair; reported, not violations.
+  describe("house-rule commanders", () => {
+    const deck = (commanders: readonly string[], n = 100 - commanders.length) =>
+      validateCommanderDeck({ commanders, cards: basics(n), size: 100 }, reg);
+
+    it("lets a creature that isn't legendary command, and says so", () => {
+      const r = deck(["Llanowar Elves"]);
+      expect(r.legal).toBe(true);
+      expect(r.identity).toBe("G");
+      expect(r.houseRules).toEqual([`"Llanowar Elves" isn't legendary, so it commands only by house rule (rule 903.3)`]);
+      expect(canCommandByHouseRule(reg.get("Llanowar Elves"))).toBe(true);
+    });
+
+    it("pairs two creatures that aren't legendary, each named once", () => {
+      const r = deck(["Llanowar Elves", "Elvish Mystic"]);
+      expect(r.legal).toBe(true);
+      expect(r.houseRules).toHaveLength(3);
+      expect(r.houseRules[2]).toContain("command together only by house rule");
+    });
+
+    it("a legal commander and pair report nothing", () => {
+      expect(deck(["Atraxa, Praetors' Voice"]).houseRules).toEqual([]);
+      expect(deck(["Thrasios, Triton Hero", "Tana, the Bloodsower"]).houseRules).toEqual([]);
+    });
+
+    it("still refuses a noncreature card, a Background alone, and a token", () => {
+      expect(canCommandByHouseRule(reg.get("Lightning Bolt"))).toBe(false);
+      expect(canCommandByHouseRule(reg.get("Garruk Wildspeaker"))).toBe(false);
+      expect(canCommandByHouseRule(reg.get("Treasure Token"))).toBe(false);
+      // A Background beside a creature that doesn't choose one: the
+      // Background can't command, so the pair stays a violation.
+      const bg = reg.get("Raised by Giants");
+      expect(canCommandByHouseRule(bg)).toBe(false);
+      const r = validateCommanderDeck({ commanders: ["Llanowar Elves", "Raised by Giants"], cards: basics(98), size: 100 }, reg);
+      expect(r.legal).toBe(false);
+    });
+
+    it("the rest of the deck's rules still hold for a house-rule commander", () => {
+      const r = validateCommanderDeck({ commanders: ["Llanowar Elves"], cards: ["Lightning Bolt", ...basics(98)], size: 100 }, reg);
+      expect(r.legal).toBe(false);
+      expect(r.violations.some((v) => v.includes("Lightning Bolt") && v.includes("colour identity"))).toBe(true);
+    });
   });
 
   // A token and a back face are both fully-registered definitions, so without
@@ -127,12 +174,13 @@ describe("two commanders (Partner, rule 702.124c)", () => {
 
   // It used to be enough for either one to have it, which made Thrasios the
   // partner of any legend at all.
-  it("won't pair a Partner commander with one that lacks it", () => {
+  it("won't pair a Partner commander with one that lacks it, but plays them by house rule", () => {
     const r = deckOf(["Thrasios, Triton Hero", "Atraxa, Praetors' Voice"]);
-    expect(r.legal).toBe(false);
-    expect(r.violations).toContain(
-      `"Thrasios, Triton Hero" and "Atraxa, Praetors' Voice" can't be paired: both commanders need Partner`,
-    );
+    expect(r.legal).toBe(true);
+    expect(r.violations).toEqual([]);
+    expect(r.houseRules).toEqual([
+      `"Thrasios, Triton Hero" and "Atraxa, Praetors' Voice" can't be paired: both commanders need Partner, so they command together only by house rule (rule 702.124)`,
+    ]);
     expect(canPairCommanders(reg, "Atraxa, Praetors' Voice", "Thrasios, Triton Hero")).toBe(false);
   });
 
