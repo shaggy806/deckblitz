@@ -130,9 +130,12 @@ export interface SeatStatus {
   /** The deck this seat is bringing, so every device in the room (not just
    * this seat's own) can show it on the seat-picker screen — `null` before a
    * `PendingRoom` seat has resolved one (never true once `claimed` or
-   * `isBot`, both of which always resolve a deck immediately). Always `null`
-   * once the room is promoted to a real `Room`; nothing needs it once the
-   * game itself is visible. */
+   * `isBot`, both of which always resolve a deck immediately). Once the game
+   * is under way, the deck the seat is playing: the seats are still shown
+   * then, to a page that opened the game's link with no seat in it (always
+   * `null` there before 2026-12-10, which drew four blank boxes). Its
+   * commanders are the ones the game was dealt, and `null` is left for a
+   * seat of a board built by hand that has neither a name nor a commander. */
   readonly deck: {
     readonly name: string;
     /** Its commanders — none, one, or a Partner pair — each with the printing
@@ -802,6 +805,11 @@ export interface TableSeat {
   readonly name: string | null;
   /** Played by a bot, which the host's device runs. */
   readonly bot: boolean;
+  /** What its deck is called, as the waiting room showed it: every copy
+   * names it on the seats of the game under way (`SeatStatus.deck`), since
+   * the game's config has the deck's cards and commanders but no name.
+   * Absent, the seat's deck goes by a nameless one's label. */
+  readonly deck?: string;
 }
 
 /**

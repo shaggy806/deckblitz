@@ -263,7 +263,13 @@ export class TableCopy {
     this.gameNumber = recipe.gameNumber;
     this.botSeats = new Set(recipe.seats.filter((s) => s.bot).map((s) => s.player));
     const names: Record<string, string> = {};
-    for (const seat of recipe.seats) if (seat.name !== null) names[seat.player] = seat.name;
+    // And what each deck is called, which the game itself doesn't say: this
+    // copy's seats are drawn with their decks (`Room.seatStatuses`).
+    const deckNames: Record<string, string> = {};
+    for (const seat of recipe.seats) {
+      if (seat.name !== null) names[seat.player] = seat.name;
+      if (seat.deck !== undefined) deckNames[seat.player] = seat.deck;
+    }
     // From the game as another device holds it, where the server sent one:
     // the same game the recipe would deal and the log replay, with no replay.
     const game =
@@ -302,7 +308,7 @@ export class TableCopy {
       },
       botSpeed: recipe.botSpeed,
       firstPlayerChosen: recipe.firstPlayer !== "random",
-      recipe: { config: recipe.config, firstPlayer: recipe.firstPlayer },
+      recipe: { config: recipe.config, firstPlayer: recipe.firstPlayer, deckNames },
       gameNumber: recipe.gameNumber,
       seatNames: names,
     });

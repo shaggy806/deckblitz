@@ -27,6 +27,10 @@ export interface SeatDeck {
   readonly printings?: Readonly<Record<string, string>>;
 }
 
+/** What a seat's deck is called where nobody named it: a pasted list, a board
+ * built by hand. The waiting room's seats and a started game's say the same. */
+export const UNNAMED_DECK = "Custom deck";
+
 /** Every seat a room could have, in seating order — sliced to however many
  * players were asked for (2-4). */
 export const SEATS: readonly SeatDeck[] = [ALICE, BOB, CAROL, DAVE].map((id, i) => ({

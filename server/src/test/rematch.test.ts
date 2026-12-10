@@ -143,6 +143,19 @@ describe("rematch", () => {
     const firstLibraries = [ALICE, BOB, CAROL].map((p) => libraryOrder(first.game.state, p));
     const botName = first.seatStatuses().find((s) => s.player === CAROL)?.displayName;
     expect(botName).toBeTruthy();
+    // Every seat is still drawn with its deck once the game is under way,
+    // as the waiting room named it: the two people play their seats' starter
+    // decks, in their precons' printings, and the bot the deck it was given.
+    const seatDeck = (index: number, printed: boolean) => ({
+      name: SEATS[index].name,
+      commanders: (SEATS[index].commanders ?? []).map((name) => ({
+        name,
+        printing: printed ? (SEATS[index].printings?.[name] ?? null) : null,
+      })),
+    });
+    const decksShown = [seatDeck(0, true), seatDeck(1, true), seatDeck(3, false)];
+    expect(decksShown.every((d) => d.commanders.length > 0)).toBe(true);
+    expect(first.seatStatuses().map((s) => s.deck)).toEqual(decksShown);
     await keepHands(alice, bob, roomId);
 
     // Not before the game is over.
@@ -203,6 +216,9 @@ describe("rematch", () => {
 
     // The same decks, the bot's chosen one included, shuffled afresh.
     expect(decksOf(second.game.state)).toEqual(firstDecks);
+    // And still named on the seats, in the room and in what the pages get.
+    expect(second.seatStatuses().map((s) => s.deck)).toEqual(decksShown);
+    expect(aliceFrame.seats.map((s) => s.deck)).toEqual(decksShown);
     expect(second.game.state.seed).not.toBe(first.game.state.seed);
     expect([ALICE, BOB, CAROL].map((p) => libraryOrder(second.game.state, p))).not.toEqual(firstLibraries);
     // The same settings: Commander's 40 life, as the waiting room left it.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Game, autoSettle } from "engine";
 import type { ObjectId } from "engine";
 import type { ServerMessage } from "protocol";
+import { buildScenario, defaultScenario } from "../builder.js";
 import { Room } from "../room.js";
 import { ALICE, BOB, DECKS } from "../decks.js";
 
@@ -512,6 +513,93 @@ describe("Room", () => {
       expect(room.connectedSeats().map((s) => s.seat)).toEqual([BOB]);
       // Alice's seat is still her token's, with nobody in it.
       expect(room.seatStatuses()[0]).toMatchObject({ claimed: true, online: false });
+    });
+  });
+
+  // The seat board of a game under way (a page that opened the game's link
+  // with no seat in it) draws every seat's deck as the waiting room did.
+  describe("the decks on a started game's seats", () => {
+    const PRINTING = "3d3f4e6a-1c5d-4f8b-9a2e-7b1c0d5e6f70";
+    const forests = Array<string>(40).fill("Forest");
+    const config = {
+      seed: 1,
+      decks: [
+        {
+          player: ALICE,
+          cards: forests,
+          commanders: ["Ureni of the Unwritten"],
+          printings: { "Ureni of the Unwritten": PRINTING, Forest: PRINTING },
+        },
+        { player: BOB, cards: forests, commanders: ["Thrasios, Triton Hero", "Tymna the Weaver"] },
+      ],
+    };
+
+    it("names each seat's deck: its commanders as the game was dealt them, in the printing the deck brought", () => {
+      const room = new Room("DECKS", Game.create(config), {
+        pacing: "immediate",
+        recipe: { config, firstPlayer: "random", deckNames: { [ALICE]: "Dragons", [BOB]: "Thrasios & Tymna" } },
+      });
+      expect(room.seatStatuses().map((s) => s.deck)).toEqual([
+        // Only the commander's printing: it is the one card the seat board draws.
+        { name: "Dragons", commanders: [{ name: "Ureni of the Unwritten", printing: PRINTING }] },
+        // A Partner pair is two, in the deck's order.
+        {
+          name: "Thrasios & Tymna",
+          commanders: [
+            { name: "Thrasios, Triton Hero", printing: null },
+            { name: "Tymna the Weaver", printing: null },
+          ],
+        },
+      ]);
+    });
+
+    it("still names a player's commanders once they have lost, and from a state put in the game's place", () => {
+      const room = new Room("DECKS", Game.create(config), { pacing: "immediate" });
+      room.start();
+      const { connection } = fakeConnection();
+      room.claimSeat(BOB, "token-b", connection);
+      room.concede(connection);
+      expect(room.game.state.players[BOB].hasLost).toBe(true);
+      // Nobody told this room what the decks are called.
+      expect(room.seatStatuses()[1].deck).toEqual({
+        name: "Custom deck",
+        commanders: [
+          { name: "Thrasios, Triton Hero", printing: null },
+          { name: "Tymna the Weaver", printing: null },
+        ],
+      });
+      // A copy caught up from another device's state reads the same game.
+      const copy = new Room("DECKS", Game.fromSnapshot(room.game.snapshot()), { pacing: "immediate" });
+      expect(copy.seatStatuses().map((s) => s.deck)).toEqual(room.seatStatuses().map((s) => s.deck));
+    });
+
+    it("names a built board's commanders, leaves a seat with none blank, and reads the cards marked as one where the game kept no list", () => {
+      const { game } = buildScenario({
+        ...defaultScenario(),
+        cards: [
+          { key: "cmdr", name: "Chandra, Acolyte of Flame", owner: BOB, zone: "battlefield", commander: true },
+          { key: "bears", name: "Grizzly Bears", owner: ALICE, zone: "battlefield" },
+        ],
+      });
+      // Alice has neither a deck's name nor a commander.
+      const built = [null, { name: "Custom deck", commanders: [{ name: "Chandra, Acolyte of Flame", printing: null }] }];
+      const room = new Room("BUILT", game, { pacing: "immediate", frozen: true });
+      expect(room.seatStatuses().map((s) => s.deck)).toEqual(built);
+      // A state with no list of its own (`PlayerState.commanders`: a board
+      // whose cards were marked by hand): the mark on the card says.
+      const state = game.snapshot();
+      delete state.players[BOB].commanders;
+      const marked = new Room("MARKED", Game.fromSnapshot(state), { pacing: "immediate", frozen: true });
+      expect(marked.seatStatuses().map((s) => s.deck)).toEqual(built);
+    });
+
+    it("names a deck with no commander by its name alone", () => {
+      const plain = { seed: 1, decks: [{ player: ALICE, cards: forests }, { player: BOB, cards: forests }] };
+      const room = new Room("PLAIN", Game.create(plain), {
+        pacing: "immediate",
+        recipe: { config: plain, firstPlayer: "random", deckNames: { [ALICE]: "Forty Forests" } },
+      });
+      expect(room.seatStatuses().map((s) => s.deck)).toEqual([{ name: "Forty Forests", commanders: [] }, null]);
     });
   });
 

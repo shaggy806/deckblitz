@@ -44,6 +44,7 @@ import { answeringPlayer, askedPlayer, autoAnswerFor, decidingPlayer, forcedZone
 import type { CaptureFactory, CaptureLog } from "./capture.js";
 import { cardRegistry } from "./card-registry.js";
 import { comboTable } from "./combo-table.js";
+import { UNNAMED_DECK } from "./decks.js";
 import { GameRecorder, concession as concede } from "./game-record.js";
 import type { DealtConfig, GameRecordPart, GameRecordSink, RecordSoFar } from "./game-record.js";
 import type {
@@ -566,6 +567,11 @@ export interface RoomOptions {
 export interface GameRecipe {
   readonly config: GameConfig;
   readonly firstPlayer: "random" | PlayerId;
+  /** What each seat's deck is called, as the waiting room showed it
+   * (`PendingRoom.deckNames`): the seats of a game under way are drawn with
+   * their decks (`Room.seatStatuses`), and the config has no place for a
+   * name, which nothing in a game reads. */
+  readonly deckNames?: Readonly<Record<string, string>>;
 }
 
 /** A human seat's claim, as `Room.humanClaims` hands it to a room built to
@@ -712,6 +718,8 @@ export class Room {
   private readonly seatNames: Readonly<Record<string, string>>;
   /** See `RoomOptions.recipe`; `null` when this room can't be rematched. */
   readonly recipe: GameRecipe | null;
+  /** What `deckOf` has worked out, by seat. */
+  private readonly seatDecks = new Map<PlayerId, SeatStatus["deck"]>();
   /** See `RoomOptions.gameNumber`. */
   readonly gameNumber: number;
   /** This game's record as it is played (`RoomOptions.dealt`), or `null`. */
@@ -1067,10 +1075,7 @@ export class Room {
       // person at another device, in a copy.
       displayName: s.displayName ?? this.seatNames[s.player] ?? null,
       isBot: this.bots.has(s.player),
-      // Once promoted to a real `Room`, every seat's deck is already baked
-      // into `game.state` — the seat-picker screen that shows `deck` is
-      // behind us, so there's nothing to report here.
-      deck: null,
+      deck: this.deckOf(s.player),
       // The ready/start-game dance is behind us too — every seat that's
       // going to play is, definitionally, already in.
       ready: true,
@@ -1079,6 +1084,43 @@ export class Room {
         (this.copy?.isHost !== undefined ? this.copy.isHost() : s.connection === this.hostConnection()),
       deckProblem: null,
     }));
+  }
+
+  /**
+   * The deck `player` is playing, as the seat board draws it for a game
+   * under way (the user, 2026-12-10: a page that opened a game's link saw
+   * four blank boxes where the waiting room had shown every commander). Its
+   * commanders as the game was dealt them, each in the printing its deck
+   * brought: the game's own record, so a copy on a player's device, a game
+   * put back from a snapshot and one built by hand all say the same, and a
+   * player who has lost still has theirs. They are no secret: every
+   * commander starts face up in the command zone (rule 903.6). The name is
+   * the one this room was told (`GameRecipe.deckNames`). `null` for a seat
+   * with neither. Worked out once: neither changes while a game is played.
+   */
+  private deckOf(player: PlayerId): SeatStatus["deck"] {
+    const known = this.seatDecks.get(player);
+    if (known !== undefined) return known;
+    const { players, objects } = this.game.state;
+    const dealt = players[player];
+    // The game keeps no list where a board's cards were marked by hand
+    // (`PlayerState.commanders` is absent): the mark on the card says.
+    const commanders =
+      dealt?.commanders ??
+      [...new Set(Object.values(objects).flatMap((o) => (o.isCommander === true && o.owner === player ? [o.cardName] : [])))];
+    const name = this.recipe?.deckNames?.[player];
+    const deck: SeatStatus["deck"] =
+      name === undefined && commanders.length === 0
+        ? null
+        : {
+            name: name ?? UNNAMED_DECK,
+            commanders: commanders.map((commander) => ({
+              name: commander,
+              printing: dealt?.printings[commander] ?? null,
+            })),
+          };
+    this.seatDecks.set(player, deck);
+    return deck;
   }
 
   private humanSeats(): Seat[] {

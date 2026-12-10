@@ -15,7 +15,7 @@ import { AutomaticController, HeuristicBotController, answeringPlayer, stateDige
 import type { PlayerId } from "engine";
 import type { ClientMessage, ServerMessage } from "protocol";
 import { cardRegistry } from "../card-registry.js";
-import { ALICE, BOB, CAROL } from "../decks.js";
+import { ALICE, BOB, CAROL, SEATS } from "../decks.js";
 import { loopbackChannel } from "../loopback-channel.js";
 import { RoomManager } from "../room-manager.js";
 import type { Connection } from "../room.js";
@@ -230,6 +230,12 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
     await rest(devices, roomId);
   }
 
+  /** What `d`'s copy shows as each seat's deck: its name and its commanders. */
+  const decksOn = (d: Device) =>
+    d.copy?.room.seatStatuses().map((s) => [s.deck?.name, s.deck?.commanders.map((c) => c.name)]);
+  /** A `lobby`'s three seats: nobody brought a deck, so each its starter. */
+  const startersShown = SEATS.slice(0, 3).map((seat) => [seat.name, seat.commanders ?? []]);
+
   const digests = (devices: readonly Device[]): string[] =>
     devices.map((d) => (d.copy === null ? "none" : stateDigest(d.copy.room.game.state, { events: true })));
 
@@ -246,10 +252,12 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
     expect(forWatcher.recipe).toEqual(forAlice.recipe);
     expect([forAlice.seat, forBob.seat, forWatcher.seat]).toEqual([ALICE, BOB, null]);
     expect(starts.every((m) => m.type === "table-start" && m.host === ALICE && m.log.length === 0)).toBe(true);
+    // Each seat with what its deck is called (nobody brought one: the seats'
+    // starter decks), which the game's config has no place for.
     expect(forAlice.recipe.seats).toMatchObject([
-      { player: ALICE, bot: false },
-      { player: BOB, bot: false },
-      { player: CAROL, bot: true },
+      { player: ALICE, bot: false, deck: SEATS[0].name },
+      { player: BOB, bot: false, deck: SEATS[1].name },
+      { player: CAROL, bot: true, deck: SEATS[2].name },
     ]);
     expect(typeof forAlice.recipe.config.seed).toBe("number");
     expect(typeof forAlice.recipe.config.idSalt).toBe("string");
@@ -262,6 +270,8 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
     expect(inputs).toBeGreaterThan(40);
     expect(new Set(digests(all)).size).toBe(1);
     expect(alice.copy?.room.game.state.turn.number).toBeGreaterThan(1);
+    // Every copy's seats are still drawn with their decks, the watcher's too.
+    for (const d of all) expect(decksOn(d)).toEqual(startersShown);
     // The bot's moves came from the host's device.
     const botMoves = bob.got.filter((m) => m.type === "table-input" && m.input.kind === "action" && m.input.action.player === CAROL);
     expect(botMoves.length).toBeGreaterThan(0);
@@ -332,6 +342,9 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
     if (first.type !== "table-start" || again.type !== "table-start") throw new Error("unreachable");
     expect(again.recipe.gameNumber).toBe(2);
     expect(again.recipe.config.seed).not.toBe(first.recipe.config.seed);
+    // The same seats, each deck still by its name.
+    expect(again.recipe.seats).toEqual(first.recipe.seats);
+    expect(decksOn(alice)).toEqual(startersShown);
     expect(again.log).toEqual([]);
     expect(alice.copy).not.toBe(old);
     await play([alice, bob], roomId, 8);

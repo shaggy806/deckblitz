@@ -696,7 +696,12 @@ export class RoomService {
         config,
         firstPlayer: room.settings.firstPlayer,
         botSpeed: room.botSpeed,
-        seats: statuses.map((s) => ({ player: s.player, name: s.displayName, bot: s.isBot })),
+        seats: statuses.map((s) => ({
+          player: s.player,
+          name: s.displayName,
+          bot: s.isBot,
+          ...(s.deck !== null ? { deck: s.deck.name } : {}),
+        })),
       },
       people: claims.map((c) => ({ player: c.player, token: c.clientToken, conn: idOf(c.connection) })),
       watchers: [...new Set(watching.map(idOf))],

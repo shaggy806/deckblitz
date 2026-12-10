@@ -33,7 +33,7 @@ import { botNameFits, botNameFor } from "./bot-names.js";
 import type { Connection } from "./room.js";
 import { HostRole } from "./host.js";
 import type { BotSpeed, RoomSettings, SeatStatus, WireDeck } from "protocol";
-import { SEATS } from "./decks.js";
+import { SEATS, UNNAMED_DECK } from "./decks.js";
 
 export type PendingDeck = WireDeck;
 
@@ -342,7 +342,7 @@ export class PendingRoom {
         s.deck === null
           ? null
           : {
-              name: s.deck.name ?? "Custom deck",
+              name: s.deck.name ?? UNNAMED_DECK,
               commanders: commandersOf(s.deck).map((name) => ({
                 name,
                 printing: s.deck?.printings?.[name] ?? null,
@@ -752,6 +752,16 @@ export class PendingRoom {
         (s.isBot || (s.clientToken !== null && s.ready)) &&
         (!this.settings.commanderLegalOnly || deckProblemOf(s.deck) === null),
     );
+  }
+
+  /** What each seat's deck is called, as `seatStatuses` names it, for the
+   * game this room starts: its seats are still drawn with their decks while
+   * it is played (`GameRecipe.deckNames`), and the game's own config has no
+   * place for a name. */
+  deckNames(): Record<string, string> {
+    const names: Record<string, string> = {};
+    for (const s of this.seats) if (s.deck !== null) names[s.player] = s.deck.name ?? UNNAMED_DECK;
+    return names;
   }
 
   /** The finished `GameConfig` — only meaningful once `isReady()`. The

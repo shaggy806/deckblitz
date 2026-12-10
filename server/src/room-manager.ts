@@ -146,7 +146,7 @@ export class RoomManager {
       host: pending.host,
       botSpeed: pending.botSpeed,
       firstPlayerChosen: pending.settings.firstPlayer !== "random",
-      recipe: { config, firstPlayer: pending.settings.firstPlayer },
+      recipe: { config, firstPlayer: pending.settings.firstPlayer, deckNames: pending.deckNames() },
       dealt: config,
       ...this.sharedOptions(),
     });

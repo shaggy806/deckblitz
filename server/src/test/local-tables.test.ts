@@ -60,7 +60,7 @@ function table(seats: readonly ("person" | "bot")[], options: { readonly watcher
     },
     firstPlayer: "random",
     botSpeed: "fast",
-    seats: players.map((player, i) => ({ player, name: `Seat ${i + 1}`, bot: seats[i] === "bot" })),
+    seats: players.map((player, i) => ({ player, name: `Seat ${i + 1}`, bot: seats[i] === "bot", deck: SEATS[i].name })),
   };
   const devices: Device[] = [];
   const byConn = new Map<number, Device>();
@@ -175,6 +175,14 @@ function table(seats: readonly ("person" | "bot")[], options: { readonly watcher
 
 const errors = (d: Device): ServerMessage[] => d.got.filter((m) => m.type === "error");
 
+/** What the first `seats` seats' decks are shown as in a game under way: the
+ * name the recipe gives each, and its commanders (no printing was brought). */
+const decksShown = (seats: number) =>
+  SEATS.slice(0, seats).map((seat) => ({
+    name: seat.name,
+    commanders: (seat.commanders ?? []).map((name) => ({ name, printing: null })),
+  }));
+
 describe("a table in a page's worker", () => {
   it("seats each page at its own copy when the waiting room starts as a table", () => {
     const t = table(["person", "bot", "person"], { watchers: 1 });
@@ -203,6 +211,9 @@ describe("a table in a page's worker", () => {
       [false, false, true],
       [true, true, false],
     ]);
+    // And every copy names each seat's deck, a bot's too: the name from the
+    // table's recipe, the commanders from the game it dealt.
+    for (const d of t.devices) expect(t.frames(d).at(-1)?.seats.map((s) => s.deck)).toEqual(decksShown(3));
     // One game, in three places; and nothing of a table is saved for a reload.
     expect(new Set(t.digests()).size).toBe(1);
     expect(alice.host.save()).toEqual([]);
@@ -262,6 +273,9 @@ describe("a table in a page's worker", () => {
     const joined = back.got.find((m) => m.type === "room-joined");
     expect(joined).toMatchObject({ roomId: ROOM, pending: false, seat: null });
     expect(joined?.type === "room-joined" && joined.seats.every((s) => s.claimed)).toBe(true);
+    // The seats it is shown, with no place in the game yet, have their decks:
+    // dealt from another device's state, the copy still reads the commanders.
+    expect(joined?.type === "room-joined" && joined.seats.map((s) => s.deck)).toEqual(decksShown(2));
     expect(t.frames(back)).toEqual([]);
     // The page claims it with the token it kept, as it would a room's seat.
     back.host.message({ type: "claim-seat", roomId: ROOM, seat: bob.player as PlayerId, clientToken: bob.token as string });
