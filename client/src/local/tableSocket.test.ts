@@ -84,8 +84,18 @@ describe('HybridSocket at a table', () => {
 
   /** A hybrid socket as the page holds one, its server open; `token` is the
    * seat token the page has for the room, `tables` whether it plays them. */
-  async function open(options: { readonly token?: string | null; readonly tables?: boolean; readonly atTable?: boolean } = {}) {
+  async function open(
+    options: {
+      readonly token?: string | null
+      readonly tables?: boolean
+      readonly atTable?: boolean
+      /** The seats the browser kept from other tabs, by seat, the last first. */
+      readonly kept?: Readonly<Record<string, string>>
+    } = {},
+  ) {
     const { HybridSocket } = await import('./localSocket.ts')
+    // The tab's own token: the one it came with, or a kept one it was given.
+    let own = options.token ?? null
     const ws = new HybridSocket(
       () => {
         const server = new FakeServer()
@@ -94,10 +104,25 @@ describe('HybridSocket at a table', () => {
       },
       () => options.atTable === true,
       false,
-      options.tables === false ? null : { seatToken: () => options.token ?? null },
+      options.tables === false
+        ? null
+        : {
+            seatToken: () => own,
+            ...(options.kept !== undefined
+              ? {
+                  spareTokens: () => Object.values(options.kept ?? {}),
+                  adoptSpare: (_room: string, seat: string) => {
+                    const token = options.kept?.[seat] ?? null
+                    if (token !== null) own = token
+                    return token
+                  },
+                }
+              : {}),
+          },
     )
     ws.onmessage = (event) => shown.push(JSON.parse(event.data as string) as { type: string })
-    servers[0].onopen?.()
+    // The server this socket just made (a test's second socket has its own).
+    servers.at(-1)?.onopen?.()
     return ws
   }
   const worker = (): FakeWorker => FakeWorker.made[0]
@@ -202,6 +227,40 @@ describe('HybridSocket at a table', () => {
     ws.send(spectate)
     expect(worker().of('send').at(-1)?.data).toBe(spectate)
     expect(servers[0].types.filter((type) => type === 'table-join')).toHaveLength(1)
+  })
+
+  it("comes to a table with the seats its browser kept from closed tabs, and holds only the one it is given", async () => {
+    // No token of its own: the room's link opened again in a new tab.
+    const ws = await open({ kept: { bob: 'bob-token', alice: 'alice-token' } })
+    const join = JSON.stringify({ type: 'join-room', roomId: ROOM })
+    ws.send(join)
+    servers[0].say({ type: 'error', code: 'table', roomId: ROOM, message: 'a table' })
+    // Every one of them, as kept tokens: the table gives a seat by one only
+    // while nobody is in it.
+    expect(servers[0].last('table-join')).toEqual({ type: 'table-join', roomId: ROOM, spares: ['bob-token', 'alice-token'] })
+    // Alice's it is (Bob's tab is still open): the copy holds her token, and
+    // it is this tab's own from here on.
+    servers[0].say(start)
+    expect(worker().of('table')).toEqual([{ kind: 'table', data: JSON.stringify(start), token: 'alice-token', join }])
+    ws.send(join)
+    expect(servers[0].last('table-join')).toEqual({ type: 'table-join', roomId: ROOM, clientToken: 'alice-token' })
+  })
+
+  it("holds no kept token at a table that gave it no seat, and doesn't offer them to watch", async () => {
+    // Both of the browser's seats have their tabs open: this one watches.
+    const ws = await open({ kept: { bob: 'bob-token', alice: 'alice-token' } })
+    const join = JSON.stringify({ type: 'join-room', roomId: ROOM })
+    ws.send(join)
+    servers[0].say({ type: 'error', code: 'table', roomId: ROOM, message: 'a table' })
+    servers[0].say({ ...start, seat: null })
+    // A copy holding one would join by it when the connection came back,
+    // and take the seat from the tab playing it.
+    expect(worker().of('table')).toEqual([{ kind: 'table', data: JSON.stringify({ ...start, seat: null }), token: null, join }])
+    // Asked to watch from the start, no token goes at all.
+    const other = await open({ kept: { bob: 'bob-token' } })
+    other.send(JSON.stringify({ type: 'spectate-room', roomId: 'WATCH' }))
+    servers[1].say({ type: 'error', code: 'table', roomId: 'WATCH', message: 'a table' })
+    expect(servers[1].last('table-join')).toEqual({ type: 'table-join', roomId: 'WATCH' })
   })
 
   it('sends a rematch to the table, and leaves both the table and the copy', async () => {

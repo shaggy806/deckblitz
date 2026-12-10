@@ -770,6 +770,11 @@
 .toast.toast-long {
   animation: toast-in 140ms ease-out, toast-out 500ms ease-in 11.5s both;
 }
+/* One that stays until it is clicked (`NoticeLine`'s `sticky`: this seat is
+   now played from another tab): it comes in and doesn't fade. */
+.toast.toast-sticky {
+  animation: toast-in 140ms ease-out;
+}
 .blitz-report {
   font-weight: 600;
 }

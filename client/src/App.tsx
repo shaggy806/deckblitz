@@ -1350,7 +1350,15 @@ function AppScreen({ game }: { readonly game: NetworkGame }) {
   const held = connected ? null : opening ? 'no-room' : lastShown
 
   if (!connected && held === null) {
-    if (game.status === 'connecting') return <CenteredScreen title="Connecting…" />
+    if (game.status === 'connecting') {
+      // What the server said while this page waits to be let in (asked to
+      // slow down after a run of reloads): the wait is otherwise unexplained.
+      return (
+        <CenteredScreen title="Connecting…">
+          {game.notice ? <p className="muted">{game.notice.message}</p> : null}
+        </CenteredScreen>
+      )
+    }
     // A first visit that never got through fails exactly like a mid-game
     // drop — `onerror` then `onclose` — but telling someone who has only just
     // arrived that they "lost the connection" is untrue and reads as though
@@ -1484,18 +1492,27 @@ function ErrorLine({ game }: { readonly game: NetworkGame }) {
  * moment they made it. Without it the board would simply not be the one
  * their click made, with nothing to say why. A toast like an error's, in the
  * notices' colour and up for as long as the blitz's report, since it is to
- * be read and not just noticed.
+ * be read and not just noticed. One marked `sticky` stays until it is
+ * clicked: it says why this screen has stopped for good (the seat is now
+ * played from another tab), which a player back at this tab a minute later
+ * still needs to be told.
  */
 function NoticeLine({ game }: { readonly game: NetworkGame }) {
   const { notice, clearNotice } = game
   useEffect(() => {
-    if (!notice) return
+    if (!notice || notice.sticky === true) return
     const t = window.setTimeout(clearNotice, BLITZ_REPORT_LINGER_MS)
     return () => window.clearTimeout(t)
   }, [notice, clearNotice])
   if (!notice) return null
   return (
-    <div key={notice.seq} className="toast info toast-long" onClick={clearNotice} role="status" title="Click to dismiss">
+    <div
+      key={notice.seq}
+      className={`toast info ${notice.sticky === true ? 'toast-sticky' : 'toast-long'}`}
+      onClick={clearNotice}
+      role="status"
+      title="Click to dismiss"
+    >
       {withNames(notice.message, game.seats, game.nameOf)}
     </div>
   )
@@ -1772,13 +1789,18 @@ function SeatPickerScreen({ game }: { readonly game: NetworkGame }) {
             way, a full table) there's nothing to share. */}
         {game.roomId !== null ? <InviteLink roomId={game.roomId} /> : null}
         <div className="toast-stack">
+          {/* What the room tells this page that isn't a mistake of its own:
+              its seat went to another tab, the server asked it to wait. */}
+          <NoticeLine game={game} />
           <ErrorLine game={game} />
         </div>
         {/* A full table can still be watched: every hand hidden, nothing
             to do (`spectate-room`). */}
         {roomFull ? (
           <p className="muted room-full">
-            Room is full.{' '}
+            {/* A game under way has no seat to wait for: said so, where
+                "Room is full" read as a table that might still open up. */}
+            {game.roomPending ? 'Room is full.' : 'This game is already under way.'}{' '}
             <button type="button" onClick={game.spectate}>
               Spectate
             </button>
@@ -1807,6 +1829,7 @@ function WaitingForPlayersScreen({ game }: { readonly game: NetworkGame }) {
         ) : null}
         {game.roomId !== null ? <InviteLink roomId={game.roomId} /> : null}
         <div className="toast-stack">
+          <NoticeLine game={game} />
           <ErrorLine game={game} />
         </div>
       </SeatBoard>

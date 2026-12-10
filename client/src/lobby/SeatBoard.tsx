@@ -118,6 +118,16 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
     }
   }
 
+  /** A watcher sits down after all: someone left, the host added a place or
+   * took one out, and the table has room again (an open seat, or fewer than
+   * four, which the server adds to for a newcomer). A watcher's page takes
+   * no seat by itself, and had no way to but reloading (2026-12-10). */
+  const roomToSit = nextSeat !== null || game.seats.length < MAX_SEATS
+  const sitDown = () => {
+    if (!roomToSit) return
+    takeSeat(name.trim() || undefined, myDeck ? toWire(myDeck) : undefined, true)
+  }
+
   const pickingForMySeat = pickerSeat !== null && pickerSeat === mySeatPlayer
 
   const pick = (deck: PickableDeck) => {
@@ -138,6 +148,10 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
   }
 
   const allReady = game.seats.every((s) => s.ready)
+  // The seats of a game already started, shown to someone who came by its
+  // link: nothing here is being set up any more (a started room names no
+  // decks and calls every seat ready).
+  const underWay = !roomPending
   const host = game.isHost
   const canAddSeat = host && game.seats.length < MAX_SEATS
   const hostSeat = game.seats.find((s) => s.isHost)
@@ -173,6 +187,14 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
       <div className="seat-board-main">
         <div className="overlay-box seat-board-box" data-tour="lobby-room">
           {children}
+          {spectating && roomPending && roomToSit ? (
+            <p className="muted room-full">
+              {nextSeat !== null ? 'A seat is open.' : 'There is room at the table.'}{' '}
+              <button type="button" disabled={busy !== null} onClick={sitDown}>
+                {nextSeat !== null ? 'Take it' : 'Take a seat'}
+              </button>
+            </p>
+          ) : null}
           {/* Always four places, so the board never moves as seats come and
               go: the seats, then an Add player tile in each place left —
               a plain empty place for anyone but the host. */}
@@ -224,14 +246,20 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
                     )}
                     {s.isHost ? <span className="seat-host-badge">Host</span> : null}
                     <span className="seat-panel-tag">
+                      {/* In a game under way every seat is "ready": what a
+                          newcomer wants to know is who is at the table. */}
                       {s.isBot
                         ? 'Bot'
                         : s.claimed
-                          ? s.ready
-                            ? 'Ready'
-                            : s.online
-                              ? 'Taken'
-                              : 'Taken · offline'
+                          ? underWay
+                            ? s.online
+                              ? 'Playing'
+                              : 'Away'
+                            : s.ready
+                              ? 'Ready'
+                              : s.online
+                                ? 'Taken'
+                                : 'Taken · offline'
                           : 'Open'}
                     </span>
                     {removable ? (
@@ -249,6 +277,7 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
 
                   <DeckSlot
                     deck={deck}
+                    inPlay={underWay && !isMySeat}
                     editable={deckEditable}
                     tour={isMySeat ? 'lobby-my-deck' : undefined}
                     pending={busy === `deck:${s.player}`}
@@ -310,7 +339,7 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
                           </button>
                         ))}
                       </div>
-                    ) : s.ready ? (
+                    ) : underWay ? null : s.ready ? (
                       // Someone else's seat says where it stands in the
                       // place mine has its Ready button: it was a blank gap
                       // under every bot.
@@ -361,13 +390,22 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
             {/* Always there (empty for a host with everyone ready), two lines
                 tall, so the box holds its height. */}
             <p className="muted seat-board-hint">
-              {!amReady
-                ? 'Pick a deck, then press Ready.'
-                : !allReady
-                  ? 'Waiting for everyone to ready up…'
-                : !host
-                  ? `Waiting for ${hostSeat ? playerLabel(hostSeat.player, game.seats) : 'the host'} to start the game…`
-                  : null}
+              {/* Looking at a game under way, watching, or at a full table
+                  with no seat: there is no deck to pick and nothing to
+                  ready (it said so to all three before 2026-12-10). */}
+              {!roomPending
+                ? mySeatPlayer !== null
+                  ? 'This game is under way. Press Ready to take the open seat.'
+                  : 'This game is under way.'
+                : spectating || mySeatPlayer === null
+                  ? null
+                  : !amReady
+                    ? 'Pick a deck, then press Ready.'
+                    : !allReady
+                      ? 'Waiting for everyone to ready up…'
+                      : !host
+                        ? `Waiting for ${hostSeat ? playerLabel(hostSeat.player, game.seats) : 'the host'} to start the game…`
+                        : null}
             </p>
           </div>
         </aside>
@@ -397,12 +435,16 @@ type SlotDeck = {
 
 function DeckSlot({
   deck,
+  inPlay = false,
   editable,
   tour,
   pending = false,
   onClick,
 }: {
   readonly deck: SlotDeck | null
+  /** A seat of a game under way, whose deck the room no longer names: not
+   * drawn as a deck still to pick ("+", "No deck"). */
+  readonly inPlay?: boolean
   readonly editable: boolean
   /** A deck chosen for it is still on its way to the server. */
   readonly pending?: boolean
@@ -437,10 +479,8 @@ function DeckSlot({
         // commander lines — so an empty seat is exactly as tall as a filled
         // one and the row doesn't go ragged as decks are picked.
         <>
-          <span className="seat-deck-art blank-art">
-            <span className="seat-deck-plus">+</span>
-          </span>
-          <span className="seat-deck-name muted">No deck</span>
+          <span className="seat-deck-art blank-art">{inPlay ? null : <span className="seat-deck-plus">+</span>}</span>
+          <span className="seat-deck-name muted">{inPlay ? 'In the game' : 'No deck'}</span>
           <span className="seat-deck-commander">&nbsp;</span>
         </>
       )}

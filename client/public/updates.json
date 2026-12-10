@@ -2,6 +2,12 @@
   {
     "date": "2026-12-10",
     "notes": [
+      "Coming back to a waiting room after a dropped connection puts you back in your seat with your name and deck, and reloading many times in a row no longer sends you to the main menu.",
+      "Closed the game's tab by accident? Opening the room's link again in the same browser puts you back in your seat, in a waiting room or mid-game.",
+      "A player who readied up and then lost their connection keeps their seat when the host starts: a bot plays it until they're back.",
+      "If your seat is opened in a second tab, the first tab now says so and stays put; reloading it takes the seat back.",
+      "Spectators in a waiting room can take a seat when one opens, and a link to a game already under way says so and offers to watch, instead of asking you to pick a deck.",
+      "Double-clicking Create a game makes one room, not two.",
       "Take-backs in a waiting room are now simply on or off, with no limit when on, and stay as you last set them for the rooms you host. Blitz games keep unlimited take-backs.",
       "You can paste a decklist for a bot in the waiting room, as you can for your own seat: its deck picker has the Import list tab too.",
       "A rematch dealt while a player is away no longer waits for them: a bot plays their seat until they're back.",

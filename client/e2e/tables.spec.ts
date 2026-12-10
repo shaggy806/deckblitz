@@ -300,10 +300,10 @@ test('two people and a bot play a table: a copy in each browser, only the order 
   await agree([host.page, guest.page])
   expect((await status(request)).rooms.map((r) => r.id)).not.toContain(room)
 
-  // Someone comes to watch by the room's code: told the table is full, and
-  // watching it is a copy of their own.
+  // Someone comes to watch by the room's code: told the game is under way,
+  // and watching it is a copy of their own.
   const watcher = await open(browser, `/?room=${room}&${CAPABLE}`)
-  await expect(watcher.page.getByText('Room is full.')).toBeVisible(paced)
+  await expect(watcher.page.getByText('This game is already under way.')).toBeVisible(paced)
   await watcher.page.getByRole('button', { name: 'Spectate' }).click()
   await expect(watcher.page.locator('.ts-spectating')).toBeVisible(paced)
   await expect(watcher.page.locator('.hand-card')).toHaveCount(0)

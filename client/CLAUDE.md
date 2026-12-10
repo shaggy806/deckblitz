@@ -33,6 +33,14 @@ that file. The board-overhaul record is `BOARD_REDESIGN_PLAN.md`.
 - **`seat` on the table can be someone else's.** A seat making another player's decisions (rule
   723) has `Table` drawn as `view.perspective`, so everything it does is theirs; only `GameScreen`
   and what it hands down as its own use `game.seat`.
+- **A page's seat is what the server says, and its token is the tab's** (2026-12-10). The seat
+  comes from `room-joined`'s `seat`, never from the page's own last claim: back from a dropped
+  connection it asks for its seat again with the name and deck it had (`askForSeat` in
+  `net/useNetworkGame.ts`). The token lives in the tab (`sessionStorage`); the browser also keeps
+  each tab's seat (`net/seatStore.ts`, `localStorage`) so a room's link opened again after a closed
+  tab gets the seat back, and only one nobody is connected to. A kept token is never sent as the
+  tab's own before the server has given it that seat (a table gets them as `spares`, not as
+  `clientToken`): sent as its own, it takes the seat from the tab that is playing it.
 - **`setState` updaters must stay pure.** Measure layout that changes what's drawn in a
   `useLayoutEffect` or a callback ref, never a plain `useEffect`.
 - **`data-tour="…"` attributes are the tutorials' contract** (`tutorial/anchors.ts` lists them):

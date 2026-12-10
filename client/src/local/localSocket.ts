@@ -294,6 +294,15 @@ export interface TableOptions {
    * gives it the seat back at the table, and what the page claims the
    * copy's seat with. */
   readonly seatToken: (roomId: string) => string | null
+  /** For a tab with no token of its own there: the ones this browser kept
+   * from other tabs' seats in `roomId` (`net/seatStore.ts`), the seat held
+   * last first. The table gives a seat back by one only while nobody is
+   * connected to that seat (`table-join`'s `spares`). */
+  readonly spareTokens?: (roomId: string) => readonly string[]
+  /** The table seated this tab at `seat` by one of those: the token kept
+   * for that seat, which is this tab's own from here on (`seatToken`
+   * answers with it). Null if the browser keeps none for the seat. */
+  readonly adoptSpare?: (roomId: string, seat: string) => string | null
 }
 
 /** The longest wait between attempts to reopen the server's connection under
@@ -646,7 +655,7 @@ export class HybridSocket implements RoomSocket {
     }
     const tableMessage = data.includes('"type":"table-')
     if (!tableMessage && !data.includes('"code":"table"')) return false
-    let message: { type?: string; roomId?: string; code?: string }
+    let message: { type?: string; roomId?: string; code?: string; seat?: string | null }
     try {
       message = JSON.parse(data) as typeof message
     } catch {
@@ -660,8 +669,7 @@ export class HybridSocket implements RoomSocket {
       if (asked === undefined || workerFailed) return false
       tableRooms.add(roomId)
       // A seat is taken back by its token; to watch, none is given.
-      const token = asked.includes('"spectate-room"') ? null : this.tables?.seatToken(roomId) ?? null
-      this.server.send(JSON.stringify({ type: 'table-join', roomId, ...(token !== null ? { clientToken: token } : {}) }))
+      this.server.send(this.tableJoin(roomId, !asked.includes('"spectate-room"')))
       return true
     }
     if (!tableMessage || typeof message.type !== 'string' || !message.type.startsWith('table-')) return false
@@ -671,12 +679,35 @@ export class HybridSocket implements RoomSocket {
       this.seated.add(roomId)
       const join = this.joining.get(roomId) ?? null
       this.joining.delete(roomId)
-      const token = join !== null && join.includes('"spectate-room"') ? null : this.tables?.seatToken(roomId) ?? null
+      const watching = join !== null && join.includes('"spectate-room"')
+      // The token the copy's seat is held by, here and at the table from now
+      // on: this tab's own, or the one the browser kept for the seat the
+      // table just gave it. Never a kept token for a seat it wasn't given:
+      // the copy joins again by its token whenever the connection comes
+      // back, and that would take the seat from the tab that is in it.
+      const token = watching
+        ? null
+        : (this.tables?.seatToken(roomId) ??
+          (typeof message.seat === 'string' ? (this.tables?.adoptSpare?.(roomId, message.seat) ?? null) : null))
       this.worker().table(data, token, join)
     } else {
       this.worker().tableMessage(data)
     }
     return true
+  }
+
+  /** A `table-join` for `roomId`: to its seat (`seated`) by this tab's own
+   * token or, with none, by whichever of the tokens the browser kept from
+   * tabs since closed has nobody in its seat (`spares`); or to watch. */
+  private tableJoin(roomId: string, seated: boolean): string {
+    const own = seated ? (this.tables?.seatToken(roomId) ?? null) : null
+    const spares = seated && own === null ? (this.tables?.spareTokens?.(roomId) ?? []) : []
+    return JSON.stringify({
+      type: 'table-join',
+      roomId,
+      ...(own !== null ? { clientToken: own } : {}),
+      ...(spares.length > 0 ? { spares } : {}),
+    })
   }
 
   /**
@@ -695,10 +726,7 @@ export class HybridSocket implements RoomSocket {
     const type = (JSON.parse(data) as { type?: string }).type
     if (type === 'join-room' || (type === 'spectate-room' && !this.seated.has(roomId))) {
       this.joining.set(roomId, data)
-      const token = type === 'join-room' ? this.tables?.seatToken(roomId) ?? null : null
-      if (this.serverOpen) {
-        this.server.send(JSON.stringify({ type: 'table-join', roomId, ...(token !== null ? { clientToken: token } : {}) }))
-      }
+      if (this.serverOpen) this.server.send(this.tableJoin(roomId, type === 'join-room'))
       return
     }
     if (type === 'rematch') {

@@ -61,6 +61,15 @@ import { createDeckFromImport, listDecks, listPickableDecks } from '../deck-buil
 import { HybridSocket, isLocalRoom, isTableRoom } from '../local/localSocket.ts'
 import { tablesMode } from '../local/tablesMode.ts'
 import type { RoomSocket } from '../local/localSocket.ts'
+import {
+  adoptSpareSeat,
+  awaySpareSeat,
+  clearStoredSeat,
+  forgetSpareSeat,
+  loadStoredSeat,
+  spareSeats,
+  storeSeat,
+} from './seatStore.ts'
 
 const SERVER_URL =
   (import.meta.env.VITE_SERVER_URL as string | undefined) ??
@@ -126,38 +135,6 @@ const NOT_HELD: ReadonlySet<string> = new Set([
   'take-seat',
 ])
 
-interface StoredSeat {
-  readonly seat: PlayerId
-  readonly clientToken: string
-}
-
-const storageKey = (roomId: string): string => `mtg-engine:room:${roomId}`
-
-// sessionStorage, not localStorage: it's scoped per-tab even on the same
-// origin, so two seats claimed from two tabs of the same browser (two
-// people on one device, or just testing) don't stomp on each other's stored
-// token the way a shared per-room localStorage key would. The cost is that
-// closing a tab (not just reloading it) forgets the seat — reopening the
-// room just means picking it again, since the server frees a seat as soon
-// as its connection closes.
-function loadStoredSeat(roomId: string): StoredSeat | null {
-  try {
-    const raw = window.sessionStorage.getItem(storageKey(roomId))
-    return raw ? (JSON.parse(raw) as StoredSeat) : null
-  } catch {
-    return null
-  }
-}
-
-function storeSeat(roomId: string, seat: PlayerId, clientToken: string): void {
-  try {
-    window.sessionStorage.setItem(storageKey(roomId), JSON.stringify({ seat, clientToken }))
-  } catch {
-    // A private window or blocked storage just skips persistence — the seat
-    // picker still works, it just won't auto-reclaim on the next load.
-  }
-}
-
 /** The host token for a room this tab created (see the server's `HostRole`).
  * Per-tab for the same reason the seat token is: two tabs are two players. */
 const hostKey = (roomId: string): string => `mtg-engine:host:${roomId}`
@@ -178,13 +155,10 @@ function storeHostToken(roomId: string, token: string): void {
   }
 }
 
-function clearStoredSeat(roomId: string): void {
-  try {
-    window.sessionStorage.removeItem(storageKey(roomId))
-  } catch {
-    // ignore — see storeSeat
-  }
-}
+/** How long a `create-room` waits for its answer before another may be
+ * sent: the server answers in a moment, so this only frees the button where
+ * something went wrong on the way. */
+const CREATE_ANSWER_MS = 8_000
 
 function newClientToken(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -344,8 +318,9 @@ export interface NetworkGame {
   /** Something the player is told that is nobody's mistake (the server's
    * `notice`): a move of theirs at a table that was taken back because
    * someone else's input came first. `seq` restarts its toast, as
-   * `errorSeq` does an error's. */
-  readonly notice: { readonly message: string; readonly seq: number } | null
+   * `errorSeq` does an error's. `sticky`: up until dismissed (the seat is
+   * now played from another tab, and this board has stopped for good). */
+  readonly notice: { readonly message: string; readonly seq: number; readonly sticky?: boolean } | null
   readonly roomId: string | null
   readonly seats: readonly SeatStatus[]
   readonly seat: PlayerId | null
@@ -456,8 +431,10 @@ export interface NetworkGame {
    * first click claims and readies in one round trip. */
   claimSeat: (seat: PlayerId, displayName?: string, deck?: WireDeck, ready?: boolean) => void
   /** Takes whichever seat the waiting room has free (adding one to a full
-   * table under four), un-readied — what arriving in a waiting room does. */
-  takeSeat: (displayName?: string, deck?: WireDeck) => void
+   * table under four), un-readied — what arriving in a waiting room does,
+   * once a join. `asked`: the player pressed for it (a watcher sitting down
+   * after all), so it goes whether or not the page has asked already. */
+  takeSeat: (displayName?: string, deck?: WireDeck, asked?: boolean) => void
   /** Whether the joined room is still the waiting room. */
   readonly roomPending: boolean
   /** Watching the room without a seat (`spectate`): its seat board, then its
@@ -590,6 +567,35 @@ export function useNetworkGame(): NetworkGame {
    * only written to `sessionStorage` once confirmed, so a rejected claim never
    * poisons the auto-reclaim on the next load. */
   const pendingClaimRef = useRef<{ seat: PlayerId | null; clientToken: string } | null>(null)
+  /** Whether the page may still take a seat by itself since it last joined
+   * the room (each `join-room` allows one). A page whose seat is taken from
+   * under it on the same connection (the room opened in a duplicated tab,
+   * which holds the same token) must not take it straight back: the two tabs
+   * would trade the seat for as long as both were open. */
+  const mayTakeSeatRef = useRef(false)
+  /** The name and deck this page last asked for its waiting-room seat with
+   * (`takeSeat`, `claimSeat`): what a new connection asks with again where it
+   * finds the page no longer seated (its seat was let go when the old
+   * connection dropped, or is held for its token). */
+  const lastSeatAskRef = useRef<{ roomId: string; displayName?: string; deck?: WireDeck } | null>(null)
+  /** A claim asked for while a `take-seat` was still on its way (Ready
+   * pressed in that instant): sent when the server names the seat, for the
+   * seat it named. Sent at once under a token of its own (before 2026-12-10)
+   * it was refused as someone else's claim on the seat the page had just
+   * been given. */
+  const afterTakeRef = useRef<{ displayName?: string; deck?: WireDeck; ready?: boolean } | null>(null)
+  /** The seat board as the server last sent it, for the callbacks. */
+  const seatsRef = useRef<readonly SeatStatus[]>([])
+  /** Whether the room is still a waiting room, as last heard. */
+  const roomPendingRef = useRef(false)
+  /** The room this page is watching (`spectate`), to watch again on a new
+   * connection: the server forgets a watcher with its socket. */
+  const watchingRef = useRef<string | null>(null)
+  /** When a `create-room` was sent that hasn't been answered yet, else 0:
+   * one room a click (`createRoom`). */
+  const creatingRef = useRef(0)
+  /** The wait before asking again after a `slow-down` (`transport.ts`). */
+  const slowDownTimerRef = useRef<number | null>(null)
   /** The host token sent with `create-room`, kept until `room-created` says
    * which room it belongs to. */
   const pendingHostTokenRef = useRef<string | null>(null)
@@ -669,7 +675,7 @@ export function useNetworkGame(): NetworkGame {
   }, [status])
   const [error, setError] = useState<string | null>(null)
   const [errorSeq, setErrorSeq] = useState(0)
-  const [notice, setNotice] = useState<{ readonly message: string; readonly seq: number } | null>(null)
+  const [notice, setNotice] = useState<{ readonly message: string; readonly seq: number; readonly sticky?: boolean } | null>(null)
   // The payment previews the room has answered since the game last changed
   // (each frame clears them), and the ones asked for: a hand swept twice
   // asks once. A state tick re-draws the page as answers land.
@@ -791,6 +797,20 @@ export function useNetworkGame(): NetworkGame {
     else ws?.send(data)
   }, [])
 
+  /** Asks waiting room `id` for a seat (`take-seat`): the one this tab's
+   * token holds there, else the one the browser kept from a tab since closed
+   * if nobody is in it (`seatStore.ts`), else whichever is free. */
+  const askForSeat = useCallback(
+    (id: string, displayName?: string, deck?: WireDeck) => {
+      const token =
+        loadStoredSeat(id)?.clientToken ?? awaySpareSeat(id, seatsRef.current)?.clientToken ?? newClientToken()
+      pendingClaimRef.current = { seat: null, clientToken: token }
+      pendingTakeDeckRef.current = deck ?? null
+      send({ type: 'take-seat', roomId: id, clientToken: token, displayName, deck })
+    },
+    [send],
+  )
+
   const openSocket = useCallback(() => {
     // In local mode a blitz's and a lesson's rooms run in a worker in this
     // tab instead (`local/localSocket.ts`); the messages are the same either
@@ -809,6 +829,11 @@ export function useNetworkGame(): NetworkGame {
           tablesMode()
             ? {
                 seatToken: (id) => loadStoredSeat(id)?.clientToken ?? pendingClaimRef.current?.clientToken ?? null,
+                // A tab with no seat of its own there: the ones this browser
+                // kept from tabs since closed, the table's to give or not.
+                // The one it gives is this tab's own from then on.
+                spareTokens: (id) => spareSeats(id).map((s) => s.clientToken),
+                adoptSpare: (id, seat) => adoptSpareSeat(id, seat as PlayerId),
               }
             : null,
         )
@@ -816,6 +841,19 @@ export function useNetworkGame(): NetworkGame {
     wsRef.current = ws
     socketOpenRef.current = false
     isPlayingRef.current = false
+    // Whatever the last connection was asked went with it: nothing is on
+    // its way on this one. Kept (before 2026-12-10), a claim the old
+    // connection had confirmed read as confirmed on the new one too, so a
+    // page back from a dropped connection showed itself seated in a waiting
+    // room where the server had let its seat go, and "Ready" was refused.
+    pendingClaimRef.current = null
+    pendingTakeDeckRef.current = null
+    afterTakeRef.current = null
+    // A room asked for on the landing page before the connection opened is
+    // still to be sent; any other create went with the last connection.
+    if (!(preOpenRef.current ?? []).some((queued) => queued.data.includes('"type":"create-room"'))) creatingRef.current = 0
+    if (slowDownTimerRef.current !== null) window.clearTimeout(slowDownTimerRef.current)
+    slowDownTimerRef.current = null
     const isCurrent = () => wsRef.current === ws
     if (ws instanceof HybridSocket) {
       ws.onlink = (up) => {
@@ -826,6 +864,7 @@ export function useNetworkGame(): NetworkGame {
 
     const joinRoomId = (id: string) => {
       joiningRef.current = true
+      mayTakeSeatRef.current = true
       roomIdRef.current = id
       if (leftRoomRef.current === id) leftRoomRef.current = null
       send({ type: 'join-room', roomId: id, hostToken: loadHostToken(id) })
@@ -891,6 +930,7 @@ export function useNetworkGame(): NetworkGame {
       const message = JSON.parse(event.data as string) as ServerMessage
       switch (message.type) {
         case 'room-created': {
+          creatingRef.current = 0
           if (pendingHostTokenRef.current !== null) {
             storeHostToken(message.roomId, pendingHostTokenRef.current)
             pendingHostTokenRef.current = null
@@ -920,22 +960,38 @@ export function useNetworkGame(): NetworkGame {
           const blitzBound = pendingBlitzRef.current !== null && message.pending === true
           // The seat board as the server now has it: whatever it was asked.
           if (!blitzBound) endLobbyRequest()
+          // The answer to this connection's own `join-room`, as against a
+          // refresh of a board it is already looking at.
+          const answersJoin = joiningRef.current
           joiningRef.current = false
           roomIdRef.current = message.roomId
           setRoomId(message.roomId)
-          if (!blitzBound) setSeats(message.seats)
+          if (!blitzBound) {
+            setSeats(message.seats)
+            seatsRef.current = message.seats
+          }
           setIsHost(message.isHost)
           setBotSpeedState(message.botSpeed)
           setRoomSettingsState(message.settings ?? null)
           setRoomPending(message.pending === true)
+          roomPendingRef.current = message.pending === true
           setRoomSpectators(message.spectators ?? 0)
           // Watching, not seated: the seat board as it changes, no seat.
           if (message.spectating === true) {
+            watchingRef.current = message.roomId
             setSpectating(true)
             setSeat(null)
             setStatus('waiting-for-players')
             return
           }
+          // Back on a new connection to a room this page was watching: the
+          // server forgot the watcher with its socket, so it asks again
+          // (left as it was, the page said "spectating" and was sent nothing).
+          if (answersJoin && watchingRef.current === message.roomId) {
+            send({ type: 'spectate-room', roomId: message.roomId })
+            return
+          }
+          setSpectating(false)
           // A blitz's room, just made: take the first seat with the deck,
           // ready, fill the rest with bots and start, all in one go (the
           // server handles a socket's messages in order). Until the first
@@ -999,7 +1055,20 @@ export function useNetworkGame(): NetworkGame {
             send({ type: 'claim-seat', roomId: message.roomId, seat: lesson.seat, clientToken })
             return
           }
-          const pending = pendingClaimRef.current
+          let pending = pendingClaimRef.current
+          // Where the server has this connection sitting in a waiting room:
+          // its word, not what this page last asked for.
+          const sitting = message.pending === true ? (message.seat ?? null) : undefined
+          if (pending && pending.seat === null && message.pending !== true) {
+            // The game started while this page's `take-seat` was on its way
+            // (a connection back as the host pressed Start): there is no
+            // seat board to be seated at now. A seat its token holds in the
+            // game is claimed below, as for any page coming to a game.
+            pendingClaimRef.current = null
+            pendingTakeDeckRef.current = null
+            afterTakeRef.current = null
+            pending = null
+          }
           if (pending && pending.seat === null) {
             // A `take-seat` in flight: the server names the seat it gave us.
             // A board refresh from before it was handled has none yet.
@@ -1007,34 +1076,82 @@ export function useNetworkGame(): NetworkGame {
             if (given === null) return
             if (pendingTakeDeckRef.current !== null) noteSentDeck(message.roomId, given, pendingTakeDeckRef.current)
             pendingTakeDeckRef.current = null
-            pendingClaimRef.current = { seat: given, clientToken: pending.clientToken }
+            pendingClaimRef.current = null
             storeSeat(message.roomId, given, pending.clientToken)
+            watchingRef.current = null
             setSeat(given)
             setStatus('waiting-for-players')
+            // Ready pressed while the seat was still on its way: asked for
+            // now, for the seat the server gave.
+            const after = afterTakeRef.current
+            afterTakeRef.current = null
+            if (after !== null) {
+              if (after.deck !== undefined) noteSentDeck(message.roomId, given, after.deck)
+              pendingClaimRef.current = { seat: given, clientToken: pending.clientToken }
+              send({ type: 'claim-seat', roomId: message.roomId, seat: given, clientToken: pending.clientToken, ...after })
+            }
             return
           }
           if (pending && pending.seat !== null) {
-            // My own claim-seat (just now, or the auto-reclaim below on an
-            // earlier room-joined) evidently succeeded — an outright
-            // rejection would have come back as `error` instead, not this.
-            // The room just isn't ready to start yet (see the server's
-            // `PendingRoom`) — persist the claim now rather than waiting for
-            // a `state` that might be a while off, so a refresh while
-            // waiting still reclaims the same seat; stay on this status
-            // showing a waiting panel until a real `state` promotes us.
+            // A claim of this page's is on its way. In a waiting room the
+            // server says where this connection sits: a board sent before it
+            // handled the claim (someone else's change crossing it) doesn't
+            // have us there yet, and the answer is still to come. In a game
+            // the answer is a frame, or an `error`.
+            if (message.pending !== true || (sitting !== undefined && sitting !== pending.seat)) {
+              if (sitting !== undefined && sitting !== null) setSeat(sitting)
+              return
+            }
+            // My own claim-seat succeeded — an outright rejection would
+            // have come back as `error` instead. The room just isn't ready
+            // to start yet (see the server's `PendingRoom`) — persist the
+            // claim now rather than waiting for a `state` that might be a
+            // while off, so a refresh while waiting still reclaims the same
+            // seat; stay on this status showing a waiting panel until a
+            // real `state` promotes us.
+            pendingClaimRef.current = null
             storeSeat(message.roomId, pending.seat, pending.clientToken)
+            watchingRef.current = null
             setSeat(pending.seat)
             setStatus('waiting-for-players')
             return
           }
+          if (sitting !== undefined) {
+            // A waiting room, with nothing of this page's on its way.
+            if (sitting !== null) {
+              setSeat(sitting)
+              setStatus('waiting-for-players')
+              return
+            }
+            // Not seated on this connection. A new connection to a room this
+            // page sat in (a dropped Wi-Fi, a laptop woken) asks for its
+            // seat again, with the token, name and deck it had: readied, the
+            // seat was held for it; not readied, it was let go and is taken
+            // again. Once a join: a page whose seat went to another tab with
+            // its token stays out of it (`mayTakeSeatRef`).
+            const last = lastSeatAskRef.current
+            if (mayTakeSeatRef.current && last !== null && last.roomId === message.roomId) {
+              mayTakeSeatRef.current = false
+              askForSeat(message.roomId, last.displayName, last.deck)
+              return
+            }
+            setSeat(null)
+            setStatus('choosing-seat')
+            return
+          }
           const stored = loadStoredSeat(message.roomId)
+          // No seat of this tab's in a game under way: the one this browser
+          // kept from a tab since closed, where nobody is in it
+          // (`seatStore.ts`). The room's link opened again after the tab was
+          // closed by accident is the player's way back to their seat.
+          const mine = stored ?? (message.pending !== true ? awaySpareSeat(message.roomId, message.seats) : null)
           // A scenario builder just opened, or — in a dev build — a game
           // already under way with no seat of this tab's (a dev-rooms
           // board): take the first seat free and go straight to the board.
           // The seat picker there was the lobby's seat board, deck pickers
           // and a Ready button that only claimed the seat. A full room still
           // gets the picker, to spectate.
-          if (!stored && message.pending !== true && (pendingBuilderRef.current || import.meta.env.DEV)) {
+          if (!mine && message.pending !== true && (pendingBuilderRef.current || import.meta.env.DEV)) {
             pendingBuilderRef.current = false
             const free = message.seats.find((s) => !s.claimed && !s.isBot)
             if (free !== undefined) {
@@ -1048,18 +1165,19 @@ export function useNetworkGame(): NetworkGame {
           // which reuses the stored token, so a readied seat comes back and
           // an un-readied one, freed when this device dropped, is taken
           // again with the deck it had).
-          if (stored && message.pending !== true) {
+          if (mine && message.pending !== true) {
             pendingClaimRef.current = {
-              seat: stored.seat,
-              clientToken: stored.clientToken,
+              seat: mine.seat,
+              clientToken: mine.clientToken,
             }
             send({
               type: 'claim-seat',
               roomId: message.roomId,
-              seat: stored.seat,
-              clientToken: stored.clientToken,
+              seat: mine.seat,
+              clientToken: mine.clientToken,
             })
           } else {
+            setSeat(null)
             setStatus('choosing-seat')
           }
           return
@@ -1093,6 +1211,8 @@ export function useNetworkGame(): NetworkGame {
           const view = events === message.view.events ? message.view : { ...message.view, events }
           const wasPlaying = isPlayingRef.current
           isPlayingRef.current = true
+          roomPendingRef.current = false
+          seatsRef.current = message.seats
           pendingBlitzRef.current = null
           setBlitzing(false)
           setTutorialStarting(false)
@@ -1100,11 +1220,17 @@ export function useNetworkGame(): NetworkGame {
           if (message.artManifest) prefetchArt(message.artManifest)
           // A `state` for our pending seat confirms the claim — persist it now,
           // and clear any "seat is taken" error from an earlier failed attempt.
+          // (A `take-seat` on its way as the game started is answered by a
+          // frame too, for the seat its token holds.)
           const pending = pendingClaimRef.current
-          if (pending && pending.seat !== null && message.seat === pending.seat) {
-            storeSeat(message.roomId, pending.seat, pending.clientToken)
+          if (pending && message.spectating !== true && (pending.seat === null || message.seat === pending.seat)) {
+            storeSeat(message.roomId, message.seat, pending.clientToken)
             pendingClaimRef.current = null
+            pendingTakeDeckRef.current = null
+            afterTakeRef.current = null
           }
+          // Watching, to watch again on a new connection; or seated.
+          watchingRef.current = message.spectating === true ? message.roomId : null
           if (!wasPlaying) setError(null)
           // A rematch: what the blitz's import changed was the last game's
           // news, not this one's.
@@ -1171,7 +1297,7 @@ export function useNetworkGame(): NetworkGame {
         }
         case 'notice': {
           if (message.roomId !== roomIdRef.current) return
-          setNotice((n) => ({ message: message.message, seq: (n?.seq ?? 0) + 1 }))
+          setNotice((n) => ({ message: message.message, seq: (n?.seq ?? 0) + 1, sticky: message.sticky === true }))
           return
         }
         case 'capture-list': {
@@ -1198,6 +1324,39 @@ export function useNetworkGame(): NetworkGame {
           const left = leftRoomRef.current
           if (left !== null && message.code === undefined && message.message.includes(`room ${left} `)) return
           endLobbyRequest()
+          creatingRef.current = 0
+          const slowDown = message.code === 'slow-down'
+          if (slowDown) {
+            // This address sent the server more than it takes in a few
+            // seconds (a page reloaded over and over, a household on one
+            // connection), and it looked at nothing: whatever was on its way
+            // is gone, and says nothing about the room.
+            pendingClaimRef.current = null
+            pendingTakeDeckRef.current = null
+            afterTakeRef.current = null
+            const id = roomIdRef.current
+            if (id !== null && !isPlayingRef.current) {
+              // In a waiting room, or on the way into a room: asked again
+              // once the server listens, the page staying where it is. Read
+              // as any other error (before 2026-12-10), the answer to a
+              // `join-room` meant "no such room": a dozen quick reloads put
+              // the player on the landing page, out of their seat.
+              setNotice((n) => ({
+                message: 'The server is getting a lot of requests from this connection. Trying again in a few seconds…',
+                seq: (n?.seq ?? 0) + 1,
+              }))
+              if (slowDownTimerRef.current === null) {
+                slowDownTimerRef.current = window.setTimeout(
+                  () => {
+                    slowDownTimerRef.current = null
+                    if (isCurrent() && socketOpenRef.current && roomIdRef.current === id) joinRoomId(id)
+                  },
+                  (message.retryMs ?? 5_000) + 300 + Math.random() * 400,
+                )
+              }
+              return
+            }
+          }
           if (joiningRef.current) {
             // The room itself doesn't exist (e.g. the server restarted) —
             // distinct from a rejected seat claim or in-game dispatch.
@@ -1218,12 +1377,17 @@ export function useNetworkGame(): NetworkGame {
             setStatus('room-not-found')
             return
           }
-          setError(message.message)
+          setError(
+            slowDown
+              ? 'The server is getting a lot of requests from this connection. Give it a few seconds and try again.'
+              : message.message,
+          )
           setErrorSeq((n) => n + 1)
           // A create the server refused for its limits (full, or this
           // address has too many rooms open): no room was made, so the host
           // token minted for it and a blitz's report of its list go too.
-          if (message.code !== undefined) {
+          // (Told to slow down inside a room, nothing was being made.)
+          if (message.code !== undefined && !(slowDown && roomIdRef.current !== null)) {
             pendingHostTokenRef.current = null
             setBlitzReport(null)
           }
@@ -1235,13 +1399,27 @@ export function useNetworkGame(): NetworkGame {
           pendingTutorialRef.current = null
           setTutorialStarting(false)
           if (!isPlayingRef.current && roomIdRef.current !== null) {
-            // A rejected seat claim — drop the unconfirmed claim and any stored
-            // token for it, so nothing (an auto-reclaim included) retries it in
-            // a loop. The server follows up with a fresh `room-joined`.
+            // A rejected seat claim — drop the unconfirmed claim. The server
+            // follows up with a fresh `room-joined`.
             if (pendingClaimRef.current !== null) {
               const id = roomIdRef.current
-              if (id !== null) clearStoredSeat(id)
+              const refused = pendingClaimRef.current.clientToken
+              // In a game under way it was the token that was refused: it
+              // goes wherever it is kept, so nothing (an auto-reclaim
+              // included) retries it in a loop. In a waiting room the claim
+              // may have been refused for its deck (one the room doesn't
+              // allow, a change while readied) with the seat still this
+              // page's: the token stays, and the seat board that follows
+              // says where the page sits. Dropped there too (before
+              // 2026-12-10), a reload after such a refusal took a second
+              // seat and left the first, readied, with nobody in it.
+              if (id !== null && !roomPendingRef.current) {
+                clearStoredSeat(id)
+                forgetSpareSeat(id, refused)
+              }
               pendingClaimRef.current = null
+              pendingTakeDeckRef.current = null
+              afterTakeRef.current = null
             }
             setStatus('choosing-seat')
           }
@@ -1259,6 +1437,14 @@ export function useNetworkGame(): NetworkGame {
       // there waits for the next connection, as on a first visit.
       if (roomIdRef.current === null && preOpenRef.current === null) preOpenRef.current = []
       isPlayingRef.current = false
+      // Nothing asked of this connection will be answered now (a room asked
+      // for before it ever opened is still waiting to be sent).
+      pendingClaimRef.current = null
+      pendingTakeDeckRef.current = null
+      afterTakeRef.current = null
+      if (!(preOpenRef.current ?? []).some((queued) => queued.data.includes('"type":"create-room"'))) creatingRef.current = 0
+      if (slowDownTimerRef.current !== null) window.clearTimeout(slowDownTimerRef.current)
+      slowDownTimerRef.current = null
       pendingBlitzRef.current = null
       setBlitzing(false)
       endLobbyRequest()
@@ -1274,7 +1460,7 @@ export function useNetworkGame(): NetworkGame {
       setError('Could not reach the room server.')
       setErrorSeq((n) => n + 1)
     }
-  }, [send, noteSentDeck, endLobbyRequest])
+  }, [send, noteSentDeck, endLobbyRequest, askForSeat])
 
   useEffect(() => {
     openSocketRef.current = openSocket
@@ -1294,6 +1480,14 @@ export function useNetworkGame(): NetworkGame {
   }, [openSocket])
 
   const createRoom = useCallback(() => {
+    // One room a click: a second click before the first was answered (a
+    // double-click on "Create a game") made a second room, the first left
+    // empty on the server with nobody to close it (2026-12-10). A create
+    // the server never answers stops counting after a few seconds.
+    if (Date.now() - creatingRef.current < CREATE_ANSWER_MS) return
+    // (Nor while one asked for before the connection opened is still to go.)
+    if ((preOpenRef.current ?? []).some((queued) => queued.data.includes('"type":"create-room"'))) return
+    creatingRef.current = Date.now()
     const hostToken = newClientToken()
     pendingHostTokenRef.current = hostToken
     setBlitzReport(null)
@@ -1378,6 +1572,7 @@ export function useNetworkGame(): NetworkGame {
   const joinRoom = useCallback(
     (id: string) => {
       joiningRef.current = true
+      mayTakeSeatRef.current = true
       roomIdRef.current = id
       // Back into a room left earlier: its frames count again.
       if (leftRoomRef.current === id) leftRoomRef.current = null
@@ -1435,10 +1630,26 @@ export function useNetworkGame(): NetworkGame {
       // different device trying to steal an already-claimed seat.
       const existing = loadStoredSeat(id)
       const token = existing && existing.seat === chosen ? existing.clientToken : newClientToken()
+      // What a new connection asks for this page's seat with again.
+      const asked = lastSeatAskRef.current?.roomId === id ? lastSeatAskRef.current : { roomId: id }
+      lastSeatAskRef.current = {
+        ...asked,
+        ...(displayName ? { displayName } : {}),
+        ...(deck !== undefined ? { deck } : {}),
+      }
       // Not persisted yet — the `room-joined`/`state` handlers store it once
       // the server confirms the claim (see `pendingClaimRef`).
       const key = ready === true ? 'ready' : deck !== undefined ? `deck:${chosen}` : `claim:${chosen}`
       lobbyRequest(key, () => {
+        if (pendingClaimRef.current !== null && pendingClaimRef.current.seat === null) {
+          // The page's `take-seat` is still on its way, so `chosen` is only
+          // where the seat board guessed it would sit: asked for once the
+          // server names the seat (`afterTakeRef`). The default name went
+          // with the guess; the server has named the seat it gave.
+          const typed = displayName !== undefined && !/^Player \d+$/.test(displayName) ? displayName : undefined
+          afterTakeRef.current = { ...(typed !== undefined ? { displayName: typed } : {}), ...(deck !== undefined ? { deck } : {}), ...(ready !== undefined ? { ready } : {}) }
+          return
+        }
         pendingClaimRef.current = { seat: chosen, clientToken: token }
         if (deck !== undefined) noteSentDeck(id, chosen, deck)
         send({ type: 'claim-seat', roomId: id, seat: chosen, clientToken: token, displayName, deck, ready })
@@ -1448,17 +1659,18 @@ export function useNetworkGame(): NetworkGame {
   )
 
   const takeSeat = useCallback(
-    (displayName?: string, deck?: WireDeck) => {
+    (displayName?: string, deck?: WireDeck, asked?: boolean) => {
       const id = roomIdRef.current
       if (id === null) return
-      // A token this device already holds a seat with here takes that seat
-      // back rather than a second one.
-      const token = loadStoredSeat(id)?.clientToken ?? newClientToken()
-      pendingClaimRef.current = { seat: null, clientToken: token }
-      pendingTakeDeckRef.current = deck ?? null
-      send({ type: 'take-seat', roomId: id, clientToken: token, displayName, deck })
+      // By itself, once a join (`mayTakeSeatRef`), and only on a connection
+      // that can carry it: one that is down asks when it is back. A player's
+      // own press (`asked`) is not the page asking by itself.
+      if ((!mayTakeSeatRef.current && asked !== true) || !socketOpenRef.current) return
+      mayTakeSeatRef.current = false
+      lastSeatAskRef.current = { roomId: id, ...(displayName ? { displayName } : {}), ...(deck !== undefined ? { deck } : {}) }
+      askForSeat(id, displayName, deck)
     },
-    [send],
+    [askForSeat],
   )
 
   const concede = useCallback(() => {
@@ -1588,16 +1800,28 @@ export function useNetworkGame(): NetworkGame {
     send({ type: 'leave-room', roomId: id })
     leftRoomRef.current = id
     // The server has just freed the seat, so the stored claim would only
-    // reclaim someone else's the next time this room is joined.
+    // reclaim someone else's the next time this room is joined. The one
+    // the browser keeps for a closed tab goes with it, if it is this tab's.
+    const mine = loadStoredSeat(id)
+    if (mine !== null) forgetSpareSeat(id, mine.clientToken)
     clearStoredSeat(id)
     pendingClaimRef.current = null
+    pendingTakeDeckRef.current = null
+    afterTakeRef.current = null
+    lastSeatAskRef.current = null
+    mayTakeSeatRef.current = false
+    watchingRef.current = null
+    if (slowDownTimerRef.current !== null) window.clearTimeout(slowDownTimerRef.current)
+    slowDownTimerRef.current = null
     joiningRef.current = false
     roomIdRef.current = null
     clearRoomFromUrl()
     setRoomId(null)
     setSeats([])
+    seatsRef.current = []
     setSeat(null)
     setRoomPending(false)
+    roomPendingRef.current = false
     setSpectating(false)
     setIsHost(false)
     setError(null)
@@ -1623,6 +1847,8 @@ export function useNetworkGame(): NetworkGame {
     const id = roomIdRef.current
     if (id === null) return
     pendingClaimRef.current = null
+    pendingTakeDeckRef.current = null
+    afterTakeRef.current = null
     setError(null)
     send({ type: 'spectate-room', roomId: id })
   }, [send])
