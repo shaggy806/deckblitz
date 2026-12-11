@@ -108,9 +108,8 @@ describe("validateCommanderDeck", () => {
       expect(deck(["Thrasios, Triton Hero", "Tana, the Bloodsower"]).houseRules).toEqual([]);
     });
 
-    it("still refuses a noncreature card, a Background alone, and a token", () => {
+    it("still refuses a card neither creature nor planeswalker, a Background alone, and a token", () => {
       expect(canCommandByHouseRule(reg.get("Lightning Bolt"))).toBe(false);
-      expect(canCommandByHouseRule(reg.get("Garruk Wildspeaker"))).toBe(false);
       expect(canCommandByHouseRule(reg.get("Treasure Token"))).toBe(false);
       // A Background beside a creature that doesn't choose one: the
       // Background can't command, so the pair stays a violation.
@@ -228,13 +227,18 @@ describe("who can be a commander (rule 903.3)", () => {
     expect(canCommandAlone(defineCard({ ...vehicleDraft, name: "Test Vehicle", supertypes: [] }))).toBe(false);
   });
 
-  it("is a planeswalker only when it says it can be your commander (903.3a)", () => {
+  it("is a planeswalker only when it says it can be your commander (903.3a), any other by house rule", () => {
     expect(canCommandAlone(reg.get("Lord Windgrace"))).toBe(true);
     expect(canCommandAlone(reg.get("Garruk Wildspeaker"))).toBe(false);
+    // Any planeswalker commands by house rule (the user, 2026-12-11).
+    expect(canCommandByHouseRule(reg.get("Garruk Wildspeaker"))).toBe(true);
     const r = validateCommanderDeck(
       { commanders: ["Garruk Wildspeaker"], cards: Array<string>(99).fill("Forest"), size: 100 },
       reg,
     );
-    expect(r.violations.some((v) => v.includes("can't be a commander"))).toBe(true);
+    expect(r.violations).toEqual([]);
+    expect(r.houseRules).toEqual([
+      `"Garruk Wildspeaker" doesn't say it can be your commander, so it commands only by house rule (rule 903.3a)`,
+    ]);
   });
 });

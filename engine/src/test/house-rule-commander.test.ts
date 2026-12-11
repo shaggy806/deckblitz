@@ -88,6 +88,21 @@ describe("a creature that isn't legendary as commander (house rule)", () => {
     expect(game.state.players[B].commanderDamageTaken[elves]).toBe(1);
   });
 
+  it("a planeswalker that doesn't say it can command is cast from the command zone (2026-12-11)", () => {
+    const game = start(["Garruk Wildspeaker"]);
+    const garruk = named(game, game.state.zones.shared.command, "Garruk Wildspeaker");
+    expect(game.state.objects[garruk].isCommander).toBe(true);
+    expect(game.state.players[A].commanderIdentity).toEqual(["G"]);
+    const lands = untapped(game);
+    game.dispatch({ type: "cast-spell", player: A, card: garruk, targets: [] });
+    game.advanceUntil(stackEmpty);
+    expect(game.state.objects[garruk].zone).toBe("battlefield");
+    // `untapped` counts Garruk itself now, untapped on the battlefield.
+    expect(lands - (untapped(game) - 1)).toBe(4);
+    expect(game.state.objects[garruk].counters.loyalty).toBe(3);
+    expect(game.state.players[A].commanderCastCounts["Garruk Wildspeaker"]).toBe(1);
+  });
+
   it("two creatures that don't partner both start in the command zone", () => {
     const game = start(["Llanowar Elves", "Vampire Nighthawk"]);
     const command = game.state.zones.shared.command;

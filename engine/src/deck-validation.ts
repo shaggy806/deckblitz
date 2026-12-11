@@ -127,11 +127,17 @@ export function canCommandAlone(def: CardDefinition): boolean {
  * is a deck-building rule; once a card is its owner's commander, the game's
  * commander rules read the designation (903.6-903.10), so it plays exactly. A
  * double-faced card counts by its front face (712.3: it's listed that way).
- * Not a noncreature card: an instant or a land as commander raises questions
- * the rules never answer for one.
+ * Any planeswalker card too (the user, 2026-12-11), as 903.3a lets the ones
+ * that say so: a planeswalker in the command zone is cast and taxed like any
+ * commander, and deals commander damage only while it's a creature (903.10a).
+ * Not another noncreature card: an instant or a land as commander raises
+ * questions the rules never answer for one.
  */
 export function canCommandByHouseRule(def: CardDefinition): boolean {
-  return canCommandAlone(def) || (def.types.includes("creature") && !isTokenCard(def) && isCardFront(def));
+  return (
+    canCommandAlone(def) ||
+    ((def.types.includes("creature") || def.types.includes("planeswalker")) && !isTokenCard(def) && isCardFront(def))
+  );
 }
 
 /** A legendary Background enchantment — the second commander a "Choose a
@@ -428,7 +434,11 @@ export function validateCommanderDeck(
         );
       }
     } else if (canCommandByHouseRule(def) && !canCommandAlone(def)) {
-      houseRules.push(`"${name}" isn't legendary, so it commands only by house rule (rule 903.3)`);
+      houseRules.push(
+        def.types.includes("creature")
+          ? `"${name}" isn't legendary, so it commands only by house rule (rule 903.3)`
+          : `"${name}" doesn't say it can be your commander, so it commands only by house rule (rule 903.3a)`,
+      );
     } else if (!canCommandAlone(def)) {
       violations.push(
         `"${name}" can't be a commander (not a legendary creature or Vehicle, and it doesn't say it can be your commander)`,
