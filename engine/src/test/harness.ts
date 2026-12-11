@@ -447,7 +447,21 @@ export const named = (game: Game, name: string, player?: PlayerId): ObjectId[] =
 /** Destroy `id` as though `by`'s (bob's) spell did — settled. */
 export function destroy(game: Game, id: ObjectId, by: PlayerId = B): void {
   game.debugApplyEffect(by, { kind: "destroy", target: 0 }, [ref(id)]);
+  // As the game would before anyone next gets priority (rule 704.3): an
+  // effect applied from outside a resolution checks nothing by itself, and
+  // `settle` stops at once where nothing else is pending, so an Aura stayed
+  // on a creature already in its graveyard (batch 208).
+  checkStateBased(game);
   settle(game);
+}
+
+/** State-based actions checked and waiting triggers put on the stack, as the
+ * game does before granting priority: for an effect applied from outside a
+ * resolution (`debugApplyEffect`), which checks nothing by itself. */
+export function checkStateBased(game: Game): void {
+  const holder = game.state.priority.holder;
+  if (!game.state.priority.active || holder === null || game.state.result.over) return;
+  (game as unknown as { prepareForPriority(player: PlayerId): void }).prepareForPriority(holder);
 }
 
 /** `id` gains `keyword` until end of turn. */

@@ -156,7 +156,8 @@ describe("Sentinel Sarah Lyons", () => {
     expect(pt(game, theirs)).toEqual({ power: 2, toughness: 2 });
     const [treasure] = named(game, "Treasure Token", A);
     destroy(game, treasure);
-    expect(zone(game, treasure) === "battlefield").toBe(false);
+    // A token gone from the battlefield ceases to exist (rule 704.5d).
+    expect(game.state.objects[treasure]?.zone).not.toBe("battlefield");
     expect(pt(game, bears)).toEqual({ power: 4, toughness: 4 });
   });
 

@@ -285,10 +285,6 @@ delete its detail there and move this line to `COMPLETED.md`.
   went from 8 to 6 on the dev PC's measurement of the bots' one-second budget
   (`docs/plans/room-shards.md`, "The one-second budget"); run `npm run load-test -w server` on the
   box with nobody playing, as `DEPLOYMENT.md` describes, and adjust from its knee.
-- **The test harness's `destroy()` leaves an Aura on a dead creature** (found 2026-10-26, batch
-  208): it applies the destroy and settles, but with nothing else pending no state-based actions
-  run, so an Aura stays attached to a creature already in the graveyard (Chime of Night's test
-  destroys the Aura itself instead). Have `destroy()` check state-based actions after it.
 - **Refresh the snapshots.** The EDHREC card-rank snapshot (`top-commander-cards.txt`) and
   `edhrec-rank.ts` are frozen (`top-commanders.txt` was refetched 2026-11-14). Re-fetching them
   moves the roster, so do it on purpose. `release-date.ts` (the library's first-printing dates) wants `npm run gen:release-dates -w engine` after each `gen:oracle` or a batch of new cards: a card it doesn't list sorts last.
