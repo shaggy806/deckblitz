@@ -70,7 +70,7 @@ life total" (reads wrong: activates the Orb).
 
 ## 2026-12-10 — Kodama of the West Tree, double-blocked, kills the Goblin token and leaves Ironwill Forger
 
-Status: **open**. Reported by the user from a live game (room BFX2V, their own seat played by a bot
+Status: **fixed** 2026-12-10 (`controller.ts`'s `worthiestKills`, in `HeuristicBotController.assignCombatDamage` so v2 and the rollout seats have it: where the damage can't kill every blocker, lethal to the set worth the most by `blockWorth`, a knapsack over the damage; the standard split everywhere else; `test/bot-damage-split.test.ts`; the scenario is gated). Reported by the user from a live game (room BFX2V, their own seat played by a bot
 all game, turn 33; the exported log and the replay kept in it). Today's build answers the same.
 Training scenario "kills the blocker worth more when its damage can kill only one" (reads wrong:
 2 to Ironwill Forger, 1 to the Goblin token).

@@ -2,6 +2,7 @@
   {
     "date": "2026-12-10",
     "notes": [
+      "A bot's attacker blocked by several creatures now kills the most valuable blockers its damage can, instead of always the easiest ones to kill.",
       "Bots with Zuran Orb (and other free \"sacrifice: gain life\" cards) keep their lands for when the life is needed instead of trading them away at a healthy life total.",
       "Bots with riot now give haste to creatures that enter together when attacking with all of them this turn is worth it, instead of always taking the +1/+1 counter one at a time.",
       "Bots now take every card a free \"up to two\" lets them (Defense of the Heart and the like) instead of sometimes taking just one.",

@@ -5491,6 +5491,16 @@ export class HeuristicBotController extends AutomaticController {
     return fillModes(enough(aimable) ? aimable : fillable(), cm.minModes, cm.maxModes, repeat);
   }
 
+  /** Dividing combat damage among blockers (rule 510.1c: any division): the
+   * automatic answer, except where it can't kill every blocker — then
+   * {@link worthiestKills}. */
+  assignCombatDamage(view: ControllerView, a: DamageAssignmentAsk): DamageAnswer {
+    const automatic = super.assignCombatDamage(view, a);
+    if (typeof automatic === "string" || a.forOpponent === true || a.dividing !== undefined) return automatic;
+    if (a.overPlaneswalker !== undefined) return automatic;
+    return worthiestKills(view.state, this.registry, a) ?? automatic;
+  }
+
   /** "You may cast [a card]": cast it — of several, the one of highest mana
    * value, which a free cast gets the most for — as the first of its
    * variants that builds into a cast, the same way this bot casts from
@@ -7494,6 +7504,60 @@ export class HeuristicBotController extends AutomaticController {
 function blockWorth(state: GameState, registry: CardRegistry, id: ObjectId): number {
   const c = computeCharacteristics(state, registry, id);
   return 5 + combatDamageOf(c) + c.toughness + (state.objects[id]?.isCommander === true ? 6 : 0);
+}
+
+/** Past this much damage a division is left to the standard split (the
+ * knapsack below is blockers × damage). */
+const MAX_KNAPSACK_DAMAGE = 1000;
+
+/**
+ * The bots' division of combat damage where it can't kill every blocker:
+ * lethal damage to the set of blockers worth the most by {@link blockWorth}
+ * whose lethal damage fits in it (a knapsack over the damage), a blocker
+ * lethal damage won't destroy worth nothing; what is left goes on the
+ * survivor nearest to dying. `null` where the standard split already kills
+ * them all, or the damage is past {@link MAX_KNAPSACK_DAMAGE}.
+ *
+ * The standard split kills the cheapest to kill first, which counts kills
+ * and never asks which: Kodama of the West Tree, blocked by Ironwill Forger
+ * (3/3) and a Goblin token, gave the token its 1 and the Forger the 2 left,
+ * and killed the token (a live report, 2026-12-10, `docs/bot-misplays.md`).
+ * The bots' blocks already assumed this attacker (`gangLoss`).
+ */
+function worthiestKills(state: GameState, registry: CardRegistry, a: DamageAssignmentAsk): number[] | null {
+  const { power, lethal } = a;
+  const n = lethal.length;
+  if (n < 2 || power <= 0 || power > MAX_KNAPSACK_DAMAGE) return null;
+  if (lethal.reduce((sum, l) => sum + l, 0) <= power) return null;
+  const worth = a.blockers.map((id, i) =>
+    a.indestructible[i] === true || state.objects[id] === undefined ? 0 : blockWorth(state, registry, id),
+  );
+  // best[d]: the most worth killed with d damage, and the kills.
+  let best: { worth: number; kills: number[] }[] = Array.from({ length: power + 1 }, () => ({ worth: 0, kills: [] }));
+  for (let i = 0; i < n; i += 1) {
+    const cost = Math.max(1, lethal[i]!);
+    if (worth[i]! <= 0 || cost > power) continue;
+    const next = best.slice();
+    for (let d = cost; d <= power; d += 1) {
+      const take = best[d - cost]!;
+      const value = take.worth + worth[i]!;
+      if (value > next[d]!.worth) next[d] = { worth: value, kills: [...take.kills, i] };
+    }
+    best = next;
+  }
+  const { kills } = best[power]!;
+  const amounts = lethal.map(() => 0);
+  let left = power;
+  for (const i of kills) {
+    amounts[i] = lethal[i]!;
+    left -= lethal[i]!;
+  }
+  if (left > 0) {
+    const survivors = lethal.map((_, i) => i).filter((i) => !kills.includes(i));
+    const nearest = survivors.sort((x, y) => (lethal[x]! - amounts[x]!) - (lethal[y]! - amounts[y]!) || x - y)[0];
+    amounts[nearest ?? kills[kills.length - 1] ?? 0] += left;
+  }
+  return amounts;
 }
 
 /** What an attacker dealing `damage` takes back from the gang block of `x`

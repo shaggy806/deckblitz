@@ -8886,7 +8886,6 @@ const SCENARIOS: readonly BotScenario[] = [
   },
   asked({
     name: "kills the blocker worth more when its damage can kill only one",
-    kind: "training",
     rule: "A double-blocked attacker with damage for one kill takes the card worth more (a 3/3), not the cheapest to kill (a 1/1 token).",
     position(registry) {
       // Reported from a live game (2026-12-10, room BFX2V): a bot's Kodama of
@@ -8901,6 +8900,8 @@ const SCENARIOS: readonly BotScenario[] = [
       // left on the next one. The Goblin costs 1 and the Forger 3, so the
       // Goblin goes first and the 2 left are spent on the Forger for nothing.
       // Neither v1 nor v2 overrides it: no search, no weight, no card's worth.
+      // Fixed 2026-12-10: the bots divide it themselves where it can't kill
+      // every blocker (`controller.ts`'s `worthiestKills`).
       const game = table(registry, [A, B, C, D], A);
       const kodama = onBoard(game, "Kodama of the West Tree", A);
       const forger = onBoard(game, "Ironwill Forger", B);
