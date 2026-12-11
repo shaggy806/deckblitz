@@ -1,7 +1,7 @@
 import { defineCard } from "../define.js";
 
 // "Target player investigates" is a Clue made under the target player's
-// control (rule 701.36a; `who: "target-controller"` reads a player slot as
+// control (rule 701.16a; `who: "target-controller"` reads a player slot as
 // that player — Emeritus of Truce's shape).
 
 export default defineCard({

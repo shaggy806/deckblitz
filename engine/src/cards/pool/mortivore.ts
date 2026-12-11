@@ -1,7 +1,7 @@
 import { defineCard } from "../define.js";
 import { regenerateSelfAbility } from "../helpers.js";
 
-/** Regeneration (rule 701.15) saves it from being destroyed, not from the
+/** Regeneration (rule 701.19) saves it from being destroyed, not from the
  * 0 toughness of empty graveyards (704.5f isn't destruction). */
 export default defineCard({
   name: "Mortivore",

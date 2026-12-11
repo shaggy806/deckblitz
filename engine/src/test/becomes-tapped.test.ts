@@ -1,5 +1,5 @@
 /**
- * "Whenever ~ becomes tapped" (rule 701.21a), and the path that was missing it.
+ * "Whenever ~ becomes tapped" (rule 701.26a), and the path that was missing it.
  *
  * Declaring an attacker taps it, so the trigger has to fire there — which is
  * the *commonest* way a creature gets tapped and was the one path that set the

@@ -9,7 +9,7 @@ import { defineCard } from "../define.js";
 //
 // Read ahead (rule 702.155): the chapters before the one picked never trigger. Chapter II's
 // search is for "a card" — no stated quality — so a card must be found if the library has one
-// (rule 701.19b).
+// (rule 701.23b).
 
 const CHAPTER_I =
   "I — Target opponent reveals their hand. You choose a creature or planeswalker card from it. That player discards that card.";

@@ -2,7 +2,7 @@ import { defineCard } from "../define.js";
 
 // #179 in top-commanders.txt.
 //
-// A villainous choice (rule 701.56): each opponent in turn must pick one,
+// A villainous choice (rule 701.55): each opponent in turn must pick one,
 // and the one picked is Dr. Eggman's controller's effect — "that player"
 // discarding, or you putting one of those cards from your hand onto the
 // battlefield (a "you may", so up to one).

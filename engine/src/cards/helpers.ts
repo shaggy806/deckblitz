@@ -1779,7 +1779,7 @@ export const extort = (): TriggeredAbility => ({
 });
 
 /**
- * Investigate (rule 701.36a): "create a Clue token", `times` over —
+ * Investigate (rule 701.16a): "create a Clue token", `times` over —
  * "investigate twice" is `investigate(2)`. It's a keyword action with no
  * effect of its own beyond the token, so it's written as the `create-token`
  * it is rather than a new effect kind: every token multiplier, stack rule
@@ -2452,7 +2452,7 @@ export const enduringReturn = (name: string): TriggeredAbility => ({
 });
 
 /**
- * "{B}: Regenerate this creature." (rule 701.15a — Mortivore) — `mana` is the
+ * "{B}: Regenerate this creature." (rule 701.19a — Mortivore) — `mana` is the
  * cost as printed. `text` is the ability as the card prints it, reminder text
  * included where it has one.
  */

@@ -1,5 +1,5 @@
 /**
- * Amass (rule 701.44) — "Amass Zombies N": put N +1/+1 counters on an Army
+ * Amass (rule 701.47) — "Amass Zombies N": put N +1/+1 counters on an Army
  * you control; it's also a Zombie; if you control no Army, create a 0/0 black
  * Army creature token first.
  *

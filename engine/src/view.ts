@@ -1540,7 +1540,7 @@ function viewForUncached(
     ...state.zones.shared.command,
   ];
   visibleIds.push(...awaitedCardsShownTo(state, viewer));
-  // A real reveal (rule 701.16) is to *everyone*, which is the whole point —
+  // A real reveal (rule 701.20) is to *everyone*, which is the whole point —
   // this is the only path that puts a card another player owns, and that is
   // sitting in a hidden zone, into your view. Turn-scoped, so it stops being
   // a window into their hand once the turn is over (see `revealedThisTurn`).

@@ -248,7 +248,7 @@ describe("the Forgotten Realms dungeons (rule 701.49a)", () => {
     };
     a.chooseScryFn = () => [];
     ventureTo(game, a, "Dungeon of the Mad Mage", []);
-    // All three revealed to everyone (rule 701.16); the land can't be cast,
+    // All three revealed to everyone (rule 701.20); the land can't be cast,
     // so it isn't offered.
     expect(game.state.revealedThisTurn).toEqual(expect.arrayContaining([giant, bears, island]));
     expect(offered).toHaveLength(1);

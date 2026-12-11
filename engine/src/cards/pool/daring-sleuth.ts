@@ -10,7 +10,7 @@ import { defineCard } from "../define.js";
 //   [2016-04-08] If an effect refers to a Clue, it means any Clue artifact, not just a Clue
 //     artifact token.
 // Graf Mole's trigger. A second trigger finding it already transformed since it
-// went on the stack does nothing (rule 701.28f — the engine's `transformSince`).
+// went on the stack does nothing (rule 701.27f — the engine's `transformSince`).
 
 const TEXT = "When you sacrifice a Clue, transform this creature.";
 

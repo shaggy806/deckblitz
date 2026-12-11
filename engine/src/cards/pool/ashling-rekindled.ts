@@ -85,7 +85,7 @@ export default defineCard({
     },
     {
       // Won't transform her if she has transformed since it triggered (the
-      // ruling; rule 701.28f).
+      // ruling; rule 701.27f).
       trigger: { on: "step-begins", step: "precombat-main", who: "you" },
       targets: [],
       effect: {

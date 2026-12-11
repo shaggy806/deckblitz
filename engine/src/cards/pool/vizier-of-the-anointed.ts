@@ -4,7 +4,7 @@ import { defineCard } from "../define.js";
 // `hasKeyword` over the abilities `embalmAbility` / `eternalizeAbility` mark
 // (`ActivatedAbility.keywordAbility`); the draw is `activates-ability`'s
 // `keywordAbility`, a granted embalm included. The search may find nothing
-// (rule 701.19b), so `min: 0` inside the `may`.
+// (rule 701.23b), so `min: 0` inside the `may`.
 
 const ETB =
   "When this creature enters, you may search your library for a creature card with eternalize or embalm, put that card into your graveyard, then shuffle.";

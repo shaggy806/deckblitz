@@ -2,7 +2,7 @@ import { defineCard } from "../define.js";
 
 // Transforms into Avacyn, the Purifier. The delayed transform fires at the
 // next upkeep, whoever's it is, and does nothing if Avacyn has transformed
-// since it was set up (rule 701.28f — the ruling), as Aang's does.
+// since it was set up (rule 701.27f — the ruling), as Aang's does.
 const ENTER_TEXT = "When Archangel Avacyn enters, creatures you control gain indestructible until end of turn.";
 const DIES_TEXT =
   "When a non-Angel creature you control dies, transform Archangel Avacyn at the beginning of the next upkeep.";

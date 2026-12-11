@@ -5488,7 +5488,7 @@
   z-index: 190;
 }
 
-/* Cards someone revealed to the table (rule 701.16 — a tutor's "reveal it").
+/* Cards someone revealed to the table (rule 701.20 — a tutor's "reveal it").
    Held up near the top of the screen rather than centred, so it never covers
    the card a play animation is showing in the middle, and it is
    `pointer-events: none` like everything else in this layer: it fades on its

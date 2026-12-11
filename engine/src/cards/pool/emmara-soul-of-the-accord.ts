@@ -1,6 +1,6 @@
 import { defineCard } from "../define.js";
 
-// The trigger is "becomes tapped" (rule 701.21a), so it fires for tapping to
+// The trigger is "becomes tapped" (rule 701.26a), so it fires for tapping to
 // attack, to pay a cost, or to convoke — not only for an activated ability.
 export default defineCard({
   name: "Emmara, Soul of the Accord",

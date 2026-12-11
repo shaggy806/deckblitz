@@ -3,7 +3,7 @@ import { defineCard } from "../define.js";
 // #464 in top-commanders.txt. Transforms into Aang, Destined Savior.
 //
 // The delayed transform does nothing if Aang has transformed since it was
-// set up (rule 701.28f), so two creatures leaving don't flip him back.
+// set up (rule 701.27f), so two creatures leaving don't flip him back.
 const ENTER_TEXT =
   "When Aang enters, look at the top five cards of your library. You may put a creature card with mana " +
   "value 4 or less from among them onto the battlefield. Put the rest on the bottom of your library in " +

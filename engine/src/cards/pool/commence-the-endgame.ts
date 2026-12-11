@@ -4,7 +4,7 @@ import { defineCard } from "../define.js";
 //
 // The draw and the amass are one resolution (its ruling): X is the hand
 // counted as the amass happens, after the two cards are drawn. Can't be
-// countered (rule 701.5f) — a counterspell's other effects still happen.
+// countered (rule 101.2) — a counterspell's other effects still happen.
 
 export default defineCard({
   name: "Commence the Endgame",

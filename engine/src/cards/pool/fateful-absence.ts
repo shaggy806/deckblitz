@@ -11,7 +11,7 @@ export default defineCard({
   targets: [{ kind: "permanent", whose: "any", filter: { typesAnyOf: ["creature", "planeswalker"] } }],
   // Beast Within's shape: the controller is read as the permanent last
   // existed, so it investigates even once the permanent is gone. Investigate
-  // is the creation of a Clue (rule 701.36a — the `investigate` helper).
+  // is the creation of a Clue (rule 701.16a — the `investigate` helper).
   effect: {
     kind: "sequence",
     effects: [

@@ -17089,7 +17089,7 @@ export class Game {
     this.tapBatchHeld = true;
     for (const { id, defender, taps } of declaredNow) {
       // Attacking *taps* the creature, so a "becomes tapped" trigger (rule
-      // 701.21a) fires here exactly as it would for a cost or for convoke —
+      // 701.26a) fires here exactly as it would for a cost or for convoke —
       // Emmara, Soul of the Accord makes its Soldier when it attacks. This was
       // setting the flag without announcing it, so those triggers silently
       // never fired on the commonest way a creature gets tapped.
@@ -39128,7 +39128,7 @@ export class Game {
       {
         ...(sourceLost ? { sourceLost: true } : {}),
         ...(abilityKey !== undefined ? { abilityKey } : {}),
-        // Rule 701.28f: it transforms its source only if the source hasn't
+        // Rule 701.27f: it transforms its source only if the source hasn't
         // transformed since it was put on the stack — a delayed trigger,
         // since it was created.
         ...(transformSince !== undefined ? { transformSince } : {}),
@@ -60199,7 +60199,7 @@ controlledBy,
   /**
    * The finding half of a `reveal-until`: reveal (or exile, face up, one at
    * a time) `owner`'s library from the top until a card matches the spec's
-   * filter. Revealed cards are shown to every player (rule 701.16); exiled
+   * filter. Revealed cards are shown to every player (rule 701.20); exiled
    * ones are public anyway. Putting the card found where it goes is
    * `placeFound`'s.
    */
@@ -62597,7 +62597,7 @@ controlledBy,
   }
 
   /**
-   * Everything that could be proliferated right now (rule 701.27a): every
+   * Everything that could be proliferated right now (rule 701.34a): every
    * battlefield permanent carrying at least one counter, in battlefield
    * order, then every player still in the game with a counter — energy,
    * poison or experience (rule 122: those are counters a player has, and
@@ -62622,7 +62622,7 @@ controlledBy,
   }
 
   /**
-   * Proliferate (rule 701.27) — see the `"proliferate"` {@link EffectSpec}.
+   * Proliferate (rule 701.34) — see the `"proliferate"` {@link EffectSpec}.
    *
    * Raises a decision rather than acting, because "choose **any number** of
    * permanents and/or players" is the card. This used to add a counter to
@@ -65121,7 +65121,7 @@ controlledBy,
     );
   }
 
-  /** A regeneration shield on `target` (rule 701.15a — see the
+  /** A regeneration shield on `target` (rule 701.19a — see the
    * `regenerate` {@link EffectSpec}). Nothing for a permanent that has left. */
   private regenerateByEffect(target: TargetRef, rider?: RegenerationRider): void {
     if (target.kind !== "object") return;
@@ -65144,11 +65144,11 @@ controlledBy,
   }
 
   /**
-   * Rule 701.15a: if `id` has a regeneration shield, use it up instead of
+   * Rule 701.19a: if `id` has a regeneration shield, use it up instead of
    * destroying it — remove all damage from it, tap it and remove it from
    * combat. Whether it did. Every destruction comes here, an effect's and the
    * lethal-damage and deathtouch state-based actions' (704.5g-h), unless it
-   * "can't be regenerated" (701.15c); a sacrifice, the legend rule or 0
+   * "can't be regenerated" (701.19c); a sacrifice, the legend rule or 0
    * toughness isn't destruction, so none of those does.
    */
   private regenerateInstead(id: ObjectId, chosen?: string): boolean {
@@ -66226,7 +66226,7 @@ controlledBy,
   /**
    * "Sacrifice ~" naming the effect's own source (Defense of the Heart), as
    * opposed to the choice-raising {@link sacrificeByEffect}. Immediate, like a
-   * sacrifice paid as a cost — there's nothing to choose (rule 701.17).
+   * sacrifice paid as a cost — there's nothing to choose (rule 701.21).
    * Returns whether it happened: `false` if the source already left the
    * battlefield (or is back as a new object), or `by` — the ability's
    * controller — no longer controls it, which is what gates an "if you do"
@@ -68337,7 +68337,7 @@ controlledBy,
   }
 
   /**
-   * Show `ids` to every player (rule 701.16) and record that it happened.
+   * Show `ids` to every player (rule 701.20) and record that it happened.
    *
    * The record is what makes the reveal real: `viewFor` reads
    * `revealedThisTurn` to put these cards' identities in *every* seat's view,
@@ -70847,7 +70847,7 @@ controlledBy,
     invalidateComputedCache();
   }
 
-  /** Counter a spell on the stack (rule 701.5): it's removed from the stack and
+  /** Counter a spell on the stack (rule 701.6): it's removed from the stack and
    * put into its owner's graveyard without resolving. A countered permanent
    * spell never enters the battlefield; a countered commander is redirected to
    * the command zone by `moveObject` like any other. */
@@ -71153,11 +71153,11 @@ controlledBy,
   }
 
   /**
-   * Counter the spell/ability on the stack (rule 701.5). Returns `false`
+   * Counter the spell/ability on the stack (rule 701.6). Returns `false`
    * without countering when it "can't be countered" — printed, granted by a
    * permanent ("creature spells you control can't be countered"), or from how
    * it was paid for (`spellCantBeCountered`, `GameObject.uncounterable` —
-   * rule 701.5f) — so the caller lets it resolve; `true` when it was countered.
+   * rule 101.2) — so the caller lets it resolve; `true` when it was countered.
    *
    * A countered spell goes to its owner's graveyard, or with `into: "hand"`
    * to their hand instead (Remand's "if that spell is countered this way,
@@ -71226,7 +71226,7 @@ controlledBy,
     return true;
   }
 
-  /** "Can't be countered" (rule 701.5f): printed, granted by a permanent, or
+  /** "Can't be countered" (rule 101.2): printed, granted by a permanent, or
    * from how it was paid for. */
   private cantBeCountered(object: GameObject, counterer?: ObjectId): boolean {
     const by = counterer === undefined ? undefined : this.state.objects[counterer];
@@ -72457,7 +72457,7 @@ controlledBy,
   }
 
   /**
-   * Discard `player`'s whole hand (rule 701.8 — Dragon Mage, Runehorn
+   * Discard `player`'s whole hand (rule 701.9 — Dragon Mage, Runehorn
    * Hellkite). There is nothing to choose, so unlike {@link discardByEffect}
    * this never raises a `discard` decision, which is what lets "each player
    * discards their hand, then draws seven" resolve in one pass instead of
@@ -77534,7 +77534,7 @@ controlledBy,
           reason = null;
         }
         // Both damage checks destroy it (704.5g-h), which a regeneration
-        // shield replaces (701.15a); 0 toughness doesn't.
+        // shield replaces (701.19a); 0 toughness doesn't.
         if (reason !== null && reason !== "toughness is 0 or less" && umbraChosen === undefined && this.regenerateInstead(id, destroyChosen)) {
           reason = null;
         }
@@ -81428,7 +81428,7 @@ controlledBy,
     // hand, or drawn) — unless the spell or ability putting it into a hand
     // revealed it as it resolved: "search … for a card, reveal it, put it
     // into your hand" leaves everyone knowing which card that hand holds
-    // (rule 701.16).
+    // (rule 701.20).
     if (open !== undefined && hidden(from)) {
       const since = this.state.resolutionSince;
       if (from === "library" && to === "hand" && since !== undefined && open.from >= since) return;
@@ -82801,7 +82801,7 @@ controlledBy,
     object.notedName = undefined;
     object.exileIfDiesTurn = undefined;
     object.adaptAsThoughNoCountersTurn = undefined;
-    // So was having transformed (rule 701.28f) — and entering transformed
+    // So was having transformed (rule 701.27f) — and entering transformed
     // isn't transforming.
     object.transformedAtSeq = undefined;
     // Its arrival in a hand was the card that just left it (set below).

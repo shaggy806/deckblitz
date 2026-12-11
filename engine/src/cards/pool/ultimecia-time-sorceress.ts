@@ -8,7 +8,7 @@ import { defineCard } from "../define.js";
 // that can't be paid in full can't be paid at all, rule 118.3), the mana paid
 // as the choice is answered and the eight cards — the player's pick — exiled
 // at once; only then, "if you do", does Ultimecia transform. She won't if she
-// has transformed since the trigger (rule 701.28f).
+// has transformed since the trigger (rule 701.27f).
 const SURVEIL_TEXT =
   "Whenever Ultimecia enters or attacks, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)";
 const TRANSFORM_TEXT =

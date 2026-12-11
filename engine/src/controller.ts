@@ -481,7 +481,7 @@ export interface PlayerController {
     mode: "scry" | "surveil",
   ): readonly ObjectId[];
   /**
-   * Proliferate (rule 701.27): return any subset of `eligible` — permanents
+   * Proliferate (rule 701.34): return any subset of `eligible` — permanents
    * and/or players with counters — to give another counter of each kind they
    * already have. The empty subset is a legal answer.
    */

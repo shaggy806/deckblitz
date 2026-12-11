@@ -3,7 +3,7 @@
  * (`neededCards-features.md`) — 53 top-200 Commander staples, almost all of
  * them expressible with the vocabulary already in the engine. The one new
  * piece of engine surface is `TriggerSpec.on: "becomes-tapped"` (rule
- * 701.21a), which City of Brass needs and a `predicate` trigger can't express:
+ * 701.26a), which City of Brass needs and a `predicate` trigger can't express:
  * a predicate sees only the raw event, not which permanent carries the
  * ability, so two Cities on the battlefield would each fire for the other's
  * tapping. It also can't be a `painToController` rider on the mana ability —

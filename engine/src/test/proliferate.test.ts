@@ -1,5 +1,5 @@
 /**
- * Proliferate (rule 701.27) as the choice it is printed as.
+ * Proliferate (rule 701.34) as the choice it is printed as.
  *
  * The engine used to add a counter to *every* permanent on the battlefield.
  * That is not a weaker proliferate, it is a different and often worse one:

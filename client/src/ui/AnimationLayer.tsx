@@ -117,7 +117,7 @@ const PHASE_LABEL: Record<Phase, string> = {
   ending: 'End Phase',
 }
 
-/** Cards someone showed the table (rule 701.16). Held up briefly and then
+/** Cards someone showed the table (rule 701.20). Held up briefly and then
  * gone — the History log keeps the permanent record, so this never has to be
  * dismissed and never blocks anyone. */
 interface Reveal {

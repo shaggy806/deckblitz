@@ -2,7 +2,7 @@ import { defineCard } from "../define.js";
 
 // Doctor Who (WHO). "For each lore counter on Genesis of the Daleks" is read
 // as each chapter ability resolves (as the Saga last existed if it has left,
-// rule 608.2h). Chapter IV's villainous choice (rule 701.56) is the target
+// rule 608.2h). Chapter IV's villainous choice (rule 701.55) is the target
 // opponent's to make, and either option is the Saga's controller's effect:
 // "each of **your** opponents" are the controller's. "The total power of
 // Daleks that died this turn" is a sum over the journal's `died` set — every

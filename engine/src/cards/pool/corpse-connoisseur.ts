@@ -2,7 +2,7 @@ import { defineCard } from "../define.js";
 
 // EDHREC rank 9114.
 // The search is optional ("you may search"), and a search of a hidden zone for
-// a quality may find nothing (rule 701.19b), so it's `min: 0` inside the `may`.
+// a quality may find nothing (rule 701.23b), so it's `min: 0` inside the `may`.
 
 const ETB = "When this creature enters, you may search your library for a creature card, put that card into your graveyard, then shuffle.";
 

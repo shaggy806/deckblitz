@@ -1,5 +1,5 @@
 /**
- * Scry and surveil (rules 701.17 and 701.42) — look at the top N of your
+ * Scry and surveil (rules 701.22 and 701.25) — look at the top N of your
  * library and choose which to move away, to the bottom or to the graveyard.
  *
  * One `AwaitingDecision` covers both, distinguished by `awaiting.mode`: the

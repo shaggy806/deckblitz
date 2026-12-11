@@ -3,7 +3,7 @@ import { defineCard } from "../define.js";
 // Ice Age (ICE). EDHREC rank 11508.
 //
 // One destroy-all over the three types, as one event (rule 603.10a), none
-// regenerated (rule 701.15).
+// regenerated (rule 701.19).
 
 export default defineCard({
   name: "Jokulhaups",

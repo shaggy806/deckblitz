@@ -198,7 +198,7 @@ describe("damage-all — Pyroclasm", () => {
   });
 });
 
-describe("sacrifice effect — edicts (rule 701.16)", () => {
+describe("sacrifice effect — edicts (rule 701.21)", () => {
   it("Diabolic Edict: target with one creature auto-sacrifices it", () => {
     const { game } = mkGame(["Diabolic Edict"]);
     game.advanceUntil(toPrecombat);

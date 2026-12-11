@@ -2,7 +2,7 @@ import { defineCard } from "../define.js";
 
 // EDHREC rank 8302.
 //
-// The villainous choice is `each-player-may`'s `choices` (rule 701.56), asked of
+// The villainous choice is `each-player-may`'s `choices` (rule 701.55), asked of
 // the defending player (the attack trigger's player). Its second option is the
 // villain's: a creature of their choice that player controls (`choose-permanents`,
 // not a target), gained until end of turn, tapped, and stated to be attacking that

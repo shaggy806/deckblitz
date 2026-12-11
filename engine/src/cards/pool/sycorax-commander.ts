@@ -14,7 +14,7 @@ import { defineCard } from "../define.js";
 //     player makes their choice. Then each of the remaining players repeat this process in turn
 //     order.
 //
-// A villainous choice (rule 701.56 — Dr. Eggman's `choices`), each opponent in
+// A villainous choice (rule 701.55 — Dr. Eggman's `choices`), each opponent in
 // turn. The first option is Dark Deal's for one player: the draw reads only
 // what "that player" discarded this way (an empty hand draws nothing). The
 // second is damage from this creature — as it last existed, if it has left —

@@ -1,6 +1,6 @@
 import { defineCard } from "../define.js";
 
-// "Becomes tapped" (rule 701.21a) fires however Kilo is tapped: attacking,
+// "Becomes tapped" (rule 701.26a) fires however Kilo is tapped: attacking,
 // paying another permanent's "tap an untapped creature you control" cost
 // (the player picks which creature pays it), or convoking.
 export default defineCard({

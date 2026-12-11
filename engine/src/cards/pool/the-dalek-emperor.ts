@@ -16,7 +16,7 @@ import { affinity } from "../helpers.js";
 //     order.
 //
 // The villainous choice is Damocles Base's / Dr. Eggman's `choices` (rule
-// 701.56): each opponent in turn picks one, done before the next is asked.
+// 701.55): each opponent in turn picks one, done before the next is asked.
 
 const COMBAT_TEXT =
   "At the beginning of combat on your turn, each opponent faces a villainous choice — That player sacrifices a creature of their choice, or you create a 3/3 black Dalek artifact creature token with menace.";

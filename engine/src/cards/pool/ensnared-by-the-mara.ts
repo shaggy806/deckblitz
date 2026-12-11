@@ -1,6 +1,6 @@
 import { defineCard } from "../define.js";
 
-// EDHREC rank 3401. A villainous choice (rule 701.56), each opponent in turn
+// EDHREC rank 3401. A villainous choice (rule 701.55), each opponent in turn
 // order, each choice carried out before the next opponent chooses (the
 // ruling). The first option's cast is the caster's, and optional; the
 // second option's damage counts only that opponent's exiled cards.

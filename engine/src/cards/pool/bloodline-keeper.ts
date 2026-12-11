@@ -1,7 +1,7 @@
 import { defineCard } from "../define.js";
 
 /** A transforming DFC that turns over via its own activated ability (rule
- * 701.28 — a transform ability uses the stack), gated by an "Activate only
+ * 701.27 — a transform ability uses the stack), gated by an "Activate only
  * if…" condition (rule 602.5). */
 export default defineCard({
   name: "Bloodline Keeper",

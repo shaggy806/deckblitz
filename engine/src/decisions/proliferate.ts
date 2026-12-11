@@ -1,5 +1,5 @@
 /**
- * Proliferate (rule 701.27) — choose any number of players and permanents
+ * Proliferate (rule 701.34) — choose any number of players and permanents
  * that already have a counter, and give each one more of each kind it has.
  *
  * It is a *choice*, not something done to you: the proliferating player picks
@@ -74,7 +74,7 @@ export const proliferate = defineDecision({
       if (named > limit) return limit > 1 ? `${k} is only ${limit} tokens` : `${player} chose ${k} twice`;
       seen.set(k, named);
     }
-    // No length check on purpose: zero is a legal answer (rule 701.27a).
+    // No length check on purpose: zero is a legal answer (rule 701.34a).
     return null;
   },
 

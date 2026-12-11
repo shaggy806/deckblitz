@@ -2740,7 +2740,7 @@ function Table({
     readonly anchor: ObjectId
     readonly members: readonly ObjectId[]
   } | null>(null)
-  // Proliferate picks are `TargetRef`s, not ids: rule 701.27 lets you choose
+  // Proliferate picks are `TargetRef`s, not ids: rule 701.34 lets you choose
   // players as well as permanents (a player with energy, poison or experience
   // counters).
   const [proliferatePicks, setProliferatePicks] = useState<readonly TargetRef[]>([])
@@ -2979,7 +2979,7 @@ function Table({
   // Which defenders *this* attacker may legally be sent at. Not the same as
   // `attackAction.defenders`, which is the union across every attacker: a
   // goaded creature has to attack someone other than its goader when it can
-  // (rule 701.38b), and picking from the union builds a declaration the
+  // (rule 701.15b), and picking from the union builds a declaration the
   // server rejects.
   const defendersFor = useCallback(
     (attacker: ObjectId): readonly (PlayerId | ObjectId)[] =>
@@ -2999,7 +2999,7 @@ function Table({
    * that union says who may be attacked *at all*, and a declaration built
    * from it is one the engine refuses (both `actions.ts` and
    * `decisions/attackers.ts` warn about exactly this, and a refusal surfaces
-   * as a red error banner rather than a partial attack). Goad (rule 701.38b)
+   * as a red error banner rather than a partial attack). Goad (rule 701.15b)
    * and Vow of Duty are what make the legal set differ per creature.
    */
   const canSendPicksAt = useCallback(
@@ -7167,7 +7167,7 @@ function Table({
         >
           Clear
         </button>
-        {/* Never disabled: choosing nothing is a legal answer (rule 701.27a). */}
+        {/* Never disabled: choosing nothing is a legal answer (rule 701.34a). */}
         <button
           type="button"
           className={proliferatePicks.length > 0 ? 'primary' : undefined}

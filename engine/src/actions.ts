@@ -1081,7 +1081,7 @@ export type Action =
       readonly permanents: readonly ObjectId[];
     }
   | {
-      /** Answers a pending `proliferate` decision (rule 701.27): the
+      /** Answers a pending `proliferate` decision (rule 701.34): the
        * permanents and/or players to give another counter of each kind they
        * already have. Any subset of `awaiting.eligible`, **including the
        * empty one** — "any number" includes none. */
@@ -2716,7 +2716,7 @@ export type LegalAction =
       readonly exile?: true;
     }
   | {
-      /** Proliferate (rule 701.27) — choose any number of `eligible`,
+      /** Proliferate (rule 701.34) — choose any number of `eligible`,
        * including none. No `count`: that is the point of the card. */
       readonly kind: "proliferate";
       readonly eligible: readonly TargetRef[];

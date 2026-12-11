@@ -1,8 +1,8 @@
 /**
- * Regeneration (rule 701.15): a shield replaces the next destruction this
+ * Regeneration (rule 701.19): a shield replaces the next destruction this
  * turn — by an effect, or by lethal or deathtouch damage — with removing the
  * damage, tapping the permanent and removing it from combat. "Can't be
- * regenerated" (701.15c) gets past it; 0 toughness and sacrifice aren't
+ * regenerated" (701.19c) gets past it; 0 toughness and sacrifice aren't
  * destruction. Shipped against Mortivore.
  */
 import { describe, expect, it } from "vitest";

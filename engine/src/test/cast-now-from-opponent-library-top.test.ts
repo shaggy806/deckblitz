@@ -43,7 +43,7 @@ describe("Talent of the Telepath", () => {
     let seenByCarol = false;
     a.chooseCastNowFn = (_view, offered) => {
       offer = offered;
-      // Revealed (rule 701.16a): every player sees them, not only the caster.
+      // Revealed (rule 701.20a): every player sees them, not only the caster.
       seenByCarol = seven.every((id) => viewFor(game.state, game.registry, C).objects[id] !== undefined);
       return free(divination);
     };

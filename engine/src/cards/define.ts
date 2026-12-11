@@ -3853,7 +3853,7 @@ export interface StaticAbility extends TypePatch, ColorPatch {
      * from an artifact was spent to cast it" (`filter: { manaFrom: { type:
      * "artifact" } }`). Read wherever a printed split second is. */
     readonly splitSecond?: boolean;
-    /** The spells **can't be countered** (rule 701.5f): Prowling
+    /** The spells **can't be countered** (rule 101.2): Prowling
      * Serpopard's "creature spells you control can't be countered"
      * (`filter: { type: "creature" }`), Hexing Squelcher's "spells you
      * control" (no filter). Read where a printed "this spell can't be
@@ -6970,7 +6970,7 @@ export interface CardDefinition {
    * single-faced card. Every face's own `CardDefinition` should carry the same
    * `faces` list so `registry.get(backName).faces` works too. */
   readonly faces: readonly string[] | null;
-  /** "This spell can't be countered." (rule 701.5f) — a `counter` effect / a
+  /** "This spell can't be countered." (rule 101.2) — a `counter` effect / a
    * ward "counter it" clause does nothing to this spell. `false` for normal
    * cards. */
   /** A condition is "**if** [it holds], this spell can't be countered" (Spell

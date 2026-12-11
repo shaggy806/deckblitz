@@ -1,6 +1,6 @@
 import { defineCard } from "../define.js";
 
-/** ROADMAP Phase 10 — "This spell can't be countered." (rule 701.5f). */
+/** ROADMAP Phase 10 — "This spell can't be countered." (rule 101.2). */
 export default defineCard({
   name: "Carnage Tyrant",
   manaCost: "{4}{G}{G}",

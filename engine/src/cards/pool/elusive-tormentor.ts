@@ -4,7 +4,7 @@ const TEXT = "{1}, Discard a card: Transform this creature.";
 
 // Its ruling: activated several times, only the first to resolve transforms
 // it — an ability transforms its permanent only if it hasn't transformed
-// since the ability was put on the stack (rule 701.28f).
+// since the ability was put on the stack (rule 701.27f).
 export default defineCard({
   name: "Elusive Tormentor",
   manaCost: "{2}{B}{B}",

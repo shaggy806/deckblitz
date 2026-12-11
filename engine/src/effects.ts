@@ -2553,7 +2553,7 @@ export type ThisWayKind =
   /** Spells and abilities it countered — Swift Silence's "draw a card for each
    * spell countered this way", Glen Elendra's Answer's "for each spell and
    * ability countered this way". One that can't be countered wasn't (rule
-   * 701.5f). Counted by its controller, an ability object standing for several
+   * 101.2). Counted by its controller, an ability object standing for several
    * copies once for each it countered. */
   | "countered"
   /** Spells it cast off a `cast-now`, counted by their caster: Ogre
@@ -4304,7 +4304,7 @@ export type EffectSpec =
        * destroy **that creature**" — untargeted, and only while it's still
        * the same permanent (rule 400.7; `damage`'s `toTriggerRecipient`). */
       readonly target: ObjectRef;
-      /** "It can't be regenerated" (rule 701.15c — Terminate): a
+      /** "It can't be regenerated" (rule 701.19c — Terminate): a
        * regeneration shield doesn't replace this destruction. */
       readonly cantBeRegenerated?: boolean;
       /** With choices held (a `for-each-unless`'s declines): it's destroyed
@@ -4318,7 +4318,7 @@ export type EffectSpec =
     }
   | {
       /**
-       * Regenerate a permanent (rule 701.15a — "{B}: Regenerate this
+       * Regenerate a permanent (rule 701.19a — "{B}: Regenerate this
        * creature", "Regenerate target creature"): it gets a shield that
        * replaces the next time it would be destroyed this turn with removing
        * all damage from it, tapping it and removing it from combat. The shield
@@ -4417,7 +4417,7 @@ export type EffectSpec =
        * clause because it's a fact about the source, not about the permanent
        * being matched. */
       readonly onlyControllersDamagedBySource?: boolean;
-      /** "They can't be regenerated" (rule 701.15c — Wrath of God). */
+      /** "They can't be regenerated" (rule 701.19c — Wrath of God). */
       readonly cantBeRegenerated?: boolean;
       /** "Destroy all **other** creatures" (Novablast Wurm), "all permanents
        * **other than this Equipment**" (Worldslayer): the effect's source is
@@ -4609,7 +4609,7 @@ export type EffectSpec =
       /**
        * "Draw three cards **and reveal them**" (Dungeon of the Mad Mage's
        * Mad Wizard's Lair): every player is shown the cards this resolution
-       * has had each player draw, those still in their hand (rule 701.16).
+       * has had each player draw, those still in their hand (rule 701.20).
        * A step of its own after the `draw`, so a draw waiting behind a
        * dredge question is drawn before anything is revealed.
        */
@@ -4636,7 +4636,7 @@ export type EffectSpec =
   | {
       /** Sacrifice the permanent this effect's own source is (Defense of the
        * Heart: "sacrifice ~. If you do, …"). No choice and no decision — rule
-       * 701.17. `then` is the "if you do" tail: applied only when the
+       * 701.21. `then` is the "if you do" tail: applied only when the
        * sacrifice actually happened, so a source that already left the
        * battlefield in response does nothing at all. needed-cards P7. */
       readonly kind: "sacrifice-source";
@@ -4723,7 +4723,7 @@ export type EffectSpec =
        * - `"stack"` — a **spell** to its owner's hand (Unsubstantiate,
        *   Venser, Shaper Savant — not Remand, which counters the spell and
        *   is the `counter` effect's `into: "hand"`). Not a counter
-       *   (rule 701.5): "can't be countered" doesn't stop it, and nothing
+       *   (rule 701.6): "can't be countered" doesn't stop it, and nothing
        *   that watches for a spell being countered sees it. A copy of a spell
        *   ceases to exist instead (rule 707.10c); an ability on the stack
        *   isn't a card and is left alone. With `"source"`, the spell that is
@@ -5829,7 +5829,7 @@ export type EffectSpec =
     }
   | {
       /** Counter a target spell on the stack — it moves to its owner's
-       * graveyard without resolving (rule 701.5). A spell that can't be
+       * graveyard without resolving (rule 701.6). A spell that can't be
        * countered stays on the stack and resolves, and a copy of a spell
        * ceases to exist rather than going anywhere (rule 707.10c). */
       readonly kind: "counter";
@@ -6539,7 +6539,7 @@ export type EffectSpec =
         | {
             readonly libraryTop: EffectAmount;
             /** "**Reveal** the top X cards" (Sunbird's Invocation): every
-             * player sees them (rule 701.16), not only their owner. */
+             * player sees them (rule 701.20), not only their owner. */
             readonly reveal?: true;
             /** Whose library, when it isn't the effect's controller's:
              * "**target opponent** reveals the top seven cards of their
@@ -7870,7 +7870,7 @@ export type EffectSpec =
       /** Only the next matching spell this turn (see above). */
       readonly next?: true;
       readonly triggered?: readonly TriggeredAbility[];
-      /** The spell **can't be countered** (rule 701.5f) — read as
+      /** The spell **can't be countered** (rule 101.2) — read as
        * `grantsToSpells.cantBeCountered` is. */
       readonly cantBeCountered?: true;
       /** The spell **can't be countered by spells** matching this filter
@@ -9511,7 +9511,7 @@ export type EffectSpec =
   | {
       /**
        * Reveal cards from the top of a library until one matches `filter` —
-       * a generalised cascade (rule 701.16): The Prismatic Bridge's "reveal
+       * a generalised cascade (rule 701.20): The Prismatic Bridge's "reveal
        * cards from the top of your library until you reveal a creature or
        * planeswalker card. Put that card onto the battlefield and the rest on
        * the bottom of your library in a random order", Umbris's "target
@@ -11299,7 +11299,7 @@ export type EffectSpec =
     }
   | {
       /** Transform `target` — turn a transforming double-faced permanent over
-       * to its other face (rule 701.28 / 712.10 — ROADMAP Phase 10b). No-op
+       * to its other face (rule 701.27 / 712.10 — ROADMAP Phase 10b). No-op
        * for a permanent that isn't a transforming DFC. `"source"` transforms
        * the ability's own permanent (a werewolf, "sacrifice …: transform ~").
        * A face that says "as this transforms into [it], choose an opponent"
@@ -11320,7 +11320,7 @@ export type EffectSpec =
       readonly copyCard?: ObjectId | null;
       /** "Transform ~. If you do, …" (Aang, Master of Elements): applied
        * only if it did transform — not one that has left, or transformed
-       * since (701.28f). */
+       * since (701.27f). */
       readonly then?: EffectSpec;
       /** "Then if this creature didn't transform this way, you lose the
        * game" (Enduring Angel): applied only if it didn't — a token, a
@@ -12641,7 +12641,7 @@ export type EffectSpec =
       /**
        * Instead of a "may": a choice each of them **must** make between
        * these — "each opponent faces a villainous choice — [one], or
-       * [other]" (rule 701.56). Unlike `effect` and `options`, the chosen one
+       * [other]" (rule 701.55). Unlike `effect` and `options`, the chosen one
        * is the **effect's controller's** effect, with `"that-player"` naming
        * the player who chose ("you draw a card" is the villain's; "that
        * player discards a card" the chooser's). `ifDid` / `ifDidnt` don't
@@ -13204,7 +13204,7 @@ export type EffectSpec =
     }
   | {
       /**
-       * Reveal the top card of your library to every player (rule 701.16),
+       * Reveal the top card of your library to every player (rule 701.20),
        * then apply `then` with **that card as target 0** — the same way
        * `look-and-choose`'s `then` sees the cards it chose. Thrasios, Triton
        * Hero: "reveal the top card of your library. If it's a land card, put
@@ -13320,7 +13320,7 @@ export type EffectSpec =
       readonly revealProgress?: RevealThatManyProgress;
     }
   | {
-      /** Surveil `amount` (rule 701.43) — look at the top N, put any number
+      /** Surveil `amount` (rule 701.25) — look at the top N, put any number
        * into the graveyard, keep the rest on top. `then` applied after. */
       readonly kind: "surveil";
       /** How many; a live amount is read as the effect applies. */
@@ -13396,7 +13396,7 @@ export type EffectSpec =
        * become. Nobody there, no search. */
       readonly enterUnder?: PlayerRef;
       /** "…, **reveal it**, …" (Enlightened Tutor, Kodama's Reach): show the
-       * find to every player (rule 701.16). Off by default — a plain "search
+       * find to every player (rule 701.20). Off by default — a plain "search
        * your library for a card" (Vampiric Tutor) reveals nothing. */
       readonly reveal?: boolean;
       /** Where chosen cards after the first go, for a tutor that splits its
@@ -13749,7 +13749,7 @@ export type EffectSpec =
        * `{ triggerValue: true }`, the combat damage it dealt. */
       readonly count?: EffectAmount;
       /** The looked-at library cards are **revealed** to every player (rule
-       * 701.16), not just seen by the chooser: Gishath's "reveal that many
+       * 701.20), not just seen by the chooser: Gishath's "reveal that many
        * cards". `"chosen"` reveals only the cards taken, as they're taken —
        * "look at the top five cards … You may **reveal** a historic card from
        * among them and put it into your hand" (Monumental Henge, Adaptive
@@ -14904,7 +14904,7 @@ export interface EffectApi {
   /** `id` loses the prepared designation (rule 722.3b — `Game.unprepare`). */
   becomeUnprepared(id: ObjectId): void;
   untapPermanent(target: TargetRef): void;
-  /** `cantBeRegenerated`: rule 701.15c. */
+  /** `cantBeRegenerated`: rule 701.19c. */
   destroyPermanent(target: TargetRef, cantBeRegenerated?: boolean): void;
   /** Destroy every battlefield permanent matching `filter`. With
    * `onlyControllersDamagedBySource`, restricted to those whose controller
@@ -14918,7 +14918,7 @@ export interface EffectApi {
     /** Left out, whatever `filter` says of it — one token of a stack. */
     except?: ObjectId,
   ): void;
-  /** Give a permanent a regeneration shield (rule 701.15a). */
+  /** Give a permanent a regeneration shield (rule 701.19a). */
   regenerate(target: TargetRef, ifRegenerates?: EffectSpec, thatPlayer?: PlayerId): void;
   /** Give every battlefield permanent matching `filter` one. */
   regenerateAll(filter: CardFilter): void;
@@ -16851,7 +16851,7 @@ export interface EffectApi {
   /** Transform `target` (a transforming DFC permanent) — see the `"transform"`
    * {@link EffectSpec}. `chosenPlayer`: the player chosen as it transforms
    * into a face with `choosePlayerOnTransform` (`null`: nobody could be). */
-  /** Whether it transformed (rule 701.28f's "if you do"). `copyCard`: the
+  /** Whether it transformed (rule 701.27f's "if you do"). `copyCard`: the
    * card exiled with it the face it turns into copies (`copyOnTransform`,
    * `null`: none). */
   transform(target: TargetRef, chosenPlayer?: PlayerId | null, copyCard?: ObjectId | null): boolean;

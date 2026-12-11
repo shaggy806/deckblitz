@@ -57,7 +57,7 @@ describe("Fact or Fiction", () => {
     expect(separating?.fates).toEqual({ chosen: "hand", rest: "graveyard" });
     expect(choosing?.piles).toEqual([cards.slice(0, 2), cards.slice(2)]);
     expect(choosing?.separator).toBe(B);
-    // Revealed to everyone (rule 701.16), so both seats saw them.
+    // Revealed to everyone (rule 701.20), so both seats saw them.
     expect(game.state.revealedThisTurn).toEqual(expect.arrayContaining(cards));
     for (const id of cards.slice(2)) expect(hand(game)).toContain(id);
     for (const id of cards.slice(0, 2)) expect(graveyard(game)).toContain(id);

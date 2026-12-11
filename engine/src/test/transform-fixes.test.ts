@@ -6,7 +6,7 @@
  *   enters are the back face's — a planeswalker back face enters with its
  *   loyalty (Nicol Bolas, the Ravager's "exile Nicol Bolas, then return him
  *   to the battlefield transformed");
- * - rule 701.28f: an ability of a permanent transforms it only if it hasn't
+ * - rule 701.27f: an ability of a permanent transforms it only if it hasn't
  *   transformed since the ability was put on the stack, and a delayed
  *   triggered ability only if it hasn't since the delayed ability was
  *   created (Aang, at the Crossroads' "transform Aang at the beginning of
@@ -153,7 +153,7 @@ describe("entering transformed", () => {
   });
 });
 
-describe("rule 701.28f", () => {
+describe("rule 701.27f", () => {
   it("two transform activations on the stack: the second does nothing", () => {
     const game = setUp();
     const pup = game.debugSpawn(PUP, A, "battlefield");

@@ -3765,7 +3765,7 @@
   "bug:transform-fixes": {
    "size": "small",
    "ui": false,
-   "description": "Transform fixes: a permanent entering transformed applies its back face's enters replacements, and a delayed trigger transforms a permanent only if it hasn't transformed since (rule 701.28f)."
+   "description": "Transform fixes: a permanent entering transformed applies its back face's enters replacements, and a delayed trigger transforms a permanent only if it hasn't transformed since (rule 701.27f)."
   },
   "bug:x-value-propagation": {
    "size": "small",
@@ -4250,7 +4250,7 @@
   "effect:regenerate": {
    "size": "medium",
    "ui": false,
-   "description": "Regeneration (rule 701.15): a turn-scoped shield that replaces destruction by tapping the permanent, removing it from combat and removing damage."
+   "description": "Regeneration (rule 701.19): a turn-scoped shield that replaces destruction by tapping the permanent, removing it from combat and removing damage."
   },
   "effect:repeat-process": {
    "size": "small",

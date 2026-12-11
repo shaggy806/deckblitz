@@ -330,7 +330,7 @@ export type GameEvent =
     })
   | (Base & {
       /** A `counter` effect / ward tried to counter a spell that can't be
-       * countered (rule 701.5f — ROADMAP Phase 10). */
+       * countered (rule 101.2 — ROADMAP Phase 10). */
       readonly type: "counter-failed";
       readonly object: ObjectId;
     })
@@ -695,7 +695,7 @@ export type GameEvent =
     })
   | (Base & {
       /**
-       * Cards shown to every player (rule 701.16) — a tutor's "reveal it".
+       * Cards shown to every player (rule 701.20) — a tutor's "reveal it".
        * The identity crosses the wire because `revealedThisTurn` keeps those
        * ids visible in everyone's `PlayerView` until cleanup; without that a
        * client would receive an event naming cards it can't render.
@@ -782,7 +782,7 @@ export type GameEvent =
       readonly movedAway: number;
     })
   | (Base & {
-      /** A proliferate resolved (rule 701.27): `count` permanents and/or
+      /** A proliferate resolved (rule 701.34): `count` permanents and/or
        * players were chosen. The individual `counter-added` events come
        * first; this one marks what caused them, and records a choice of
        * *none* — which is legal, and otherwise leaves no trace at all. */
@@ -1861,13 +1861,13 @@ export type GameEvent =
       readonly exploitedBy?: ObjectId;
     })
   | (Base & {
-      /** `reason` "regenerated": a regeneration shield used up (rule 701.15a). */
+      /** `reason` "regenerated": a regeneration shield used up (rule 701.19a). */
       readonly type: "permanent-destroy-prevented";
       readonly object: ObjectId;
       readonly reason: string;
     })
   | (Base & {
-      /** A permanent got a regeneration shield (rule 701.15a). */
+      /** A permanent got a regeneration shield (rule 701.19a). */
       readonly type: "regeneration-shield-created";
       readonly object: ObjectId;
     })

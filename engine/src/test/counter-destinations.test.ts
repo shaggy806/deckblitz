@@ -1,5 +1,5 @@
 /**
- * Where a countered spell goes (rule 701.5a), and Guile's replacement of the
+ * Where a countered spell goes (rule 701.6a), and Guile's replacement of the
  * counter. `counter`'s `into` takes the top or the bottom of its owner's library
  * (Memory Lapse, Spell Crumple, Hinder), and exile with time counters (Delay,
  * rule 702.62b); a would-counter replacement exiles the spell and offers it.

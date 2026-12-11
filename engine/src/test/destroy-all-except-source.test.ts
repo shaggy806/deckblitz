@@ -58,7 +58,7 @@ describe("destroy-all: exceptSource", () => {
     expect(onBattlefield(game, bears)).toBe(true);
   });
 
-  it("Mageta the Lion: the discards paid, others destroyed and not regenerated (rule 701.15c)", () => {
+  it("Mageta the Lion: the discards paid, others destroyed and not regenerated (rule 701.19c)", () => {
     const { game } = table();
     const mageta = spawn(game, "Mageta the Lion");
     const bears = spawn(game, "Grizzly Bears", B);

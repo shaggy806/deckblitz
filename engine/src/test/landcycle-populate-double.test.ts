@@ -1,6 +1,6 @@
 /**
  * The last of phase D's named mechanics: landcycling (rule 702.29f),
- * populate (701.32), and the two shapes of "double" — a one-shot power
+ * populate (701.36), and the two shapes of "double" — a one-shot power
  * doubling (Unleash Fury) and a global damage-doubling replacement (Dictate
  * of the Twin Gods).
  */

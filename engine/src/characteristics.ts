@@ -2992,7 +2992,7 @@ export function spellHasSplitSecond(state: GameState, registry: CardRegistry, sp
   return false;
 }
 
-/** Whether an ability on the stack can't be countered (rule 701.5f): a
+/** Whether an ability on the stack can't be countered (rule 101.2): a
  * `grantsToSpells` static with `cantBeCountered` and `andAbilities` on the
  * battlefield or an emblem — Spider-Punk's "spells and abilities can't be
  * countered" — reaching every player's (`allSpells`) or its controller's. */
@@ -3014,7 +3014,7 @@ function abilityCantBeCountered(state: GameState, registry: CardRegistry, abilit
   return emblemStatics(state).some(({ source, ability: granting }) => reaches(source, granting));
 }
 
-/** Whether `spell`, on the stack, can't be countered (rule 701.5f): printed
+/** Whether `spell`, on the stack, can't be countered (rule 101.2): printed
  * ("this spell can't be countered"), or given by a `grantsToSpells` static
  * on the battlefield ("creature spells you control can't be countered").
  * How it was paid for (Cavern of Souls) is `GameObject.uncounterable`, read

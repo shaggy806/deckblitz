@@ -1,7 +1,7 @@
 import { defineCard } from "../define.js";
 
 // EDHREC rank 3180. A search for cards with a stated quality may find fewer
-// (rule 701.19b), so up to four.
+// (rule 701.23b), so up to four.
 
 export default defineCard({
   name: "Planar Engineering",

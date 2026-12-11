@@ -423,7 +423,7 @@ export interface GameObject {
    * it isn't destroyed by losing indestructible later in the turn. */
   markedByDeathtouch: boolean;
   /**
-   * Regeneration shields on this permanent (rule 701.15a): each replaces the
+   * Regeneration shields on this permanent (rule 701.19a): each replaces the
    * next time it would be destroyed this turn — by an effect, or by lethal
    * or deathtouch damage (704.5g-h) — with removing all damage from it,
    * tapping it and removing it from combat. Gone at cleanup (514.2) and when
@@ -793,9 +793,9 @@ export interface GameObject {
   delayedTrigger?: DelayedTrigger;
   /** For an ability object: the `eventSeq` as it was put on the stack. An
    * ability of a permanent transforms that permanent only if it hasn't
-   * transformed since (rule 701.28f — see `transformedAtSeq`). */
+   * transformed since (rule 701.27f — see `transformedAtSeq`). */
   stackedAtSeq?: number;
-  /** The `eventSeq` this permanent last transformed at (rule 701.28f).
+  /** The `eventSeq` this permanent last transformed at (rule 701.27f).
    * Cleared as it changes zones — entering transformed isn't transforming. */
   transformedAtSeq?: number;
   /** The `eventSeq` this card was put into its hand at, from another zone
@@ -5201,7 +5201,7 @@ export type AwaitingDecision =
       readonly resume?: ResolutionResume;
     }
   | {
-      /** A scry / surveil (rule 701.18 / 701.43): `player` has looked at the
+      /** A scry / surveil (rule 701.22 / 701.25): `player` has looked at the
        * top `cards` of their library and chooses which to move away — to the
        * bottom (scry) or the graveyard (surveil); the rest stay on top in
        * their current order (the "reorder the ones you keep" clause isn't
@@ -5217,7 +5217,7 @@ export type AwaitingDecision =
   | {
       /** A sacrifice *effect* (Diabolic Edict, Fleshbag Marauder) — `player`
        * chooses `count` of `eligible` permanents they control to sacrifice
-       * (rule 701.16). Only raised when there's an actual choice (they
+       * (rule 701.21). Only raised when there's an actual choice (they
        * control more than `count` matches). */
       readonly kind: "sacrifice";
       readonly player: PlayerId;
@@ -5233,7 +5233,7 @@ export type AwaitingDecision =
     }
   | {
       /**
-       * Proliferate (rule 701.27): `player` chooses **any number** of
+       * Proliferate (rule 701.34): `player` chooses **any number** of
        * permanents and/or players that have counters on them, and each chosen
        * one gets another counter of each kind already there.
        *
@@ -6279,7 +6279,7 @@ export interface DelayedTrigger {
    * ability that made this sacrificed the source first. */
   readonly sourceWas?: number;
   /** The `eventSeq` it was created at: it transforms its source only if the
-   * source hasn't transformed since (rule 701.28f). */
+   * source hasn't transformed since (rule 701.27f). */
   readonly createdAtSeq?: number;
   /** The resolution that set it up (its `resolutionSince`) — what its own
    * "damage prevented this way" means (`LastKnownRefs.madeIn`). */
@@ -6705,7 +6705,7 @@ export interface ParkedSteps {
   /** See `ResolutionContext.abilityKey`. */
   readonly abilityKey?: string;
   /** The `eventSeq` after which its source transforming stops the ability
-   * transforming it (rule 701.28f) — see `GameObject.stackedAtSeq`. */
+   * transforming it (rule 701.27f) — see `GameObject.stackedAtSeq`. */
   readonly transformSince?: number;
   /** See `ResolutionContext.division`: the split chosen as it went on the
    * stack, so a divided amount after a decision still deals its shares. */
@@ -7427,7 +7427,7 @@ export interface GameState {
    */
   restartHeld?: { readonly player: PlayerId; readonly cards: readonly ObjectId[] };
   /**
-   * Cards revealed to all players this turn (rule 701.16), so `viewFor` can
+   * Cards revealed to all players this turn (rule 701.20), so `viewFor` can
    * put their identity in *every* seat's view — a reveal is momentary, but a
    * client only ever sees whole frames, so the identity has to outlive the
    * instant or the event names a card nobody can draw.
@@ -7630,7 +7630,7 @@ export interface GameState {
    */
   pendingDestruction: ObjectId[];
   /** The members of `pendingDestruction` that "can't be regenerated" (rule
-   * 701.15c — Wrath of God). */
+   * 701.19c — Wrath of God). */
   pendingDestructionNoRegen?: ObjectId[];
   /**
    * Players still owed a "discard N cards" decision from a *scoped* discard

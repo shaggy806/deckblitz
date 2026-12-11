@@ -3,7 +3,7 @@ import { defineCard } from "../define.js";
 // Legions (LGN). EDHREC rank 30843.
 //
 // Ruling: setting up the regeneration shield doesn't remove it from combat;
-// only a regeneration that replaces a destruction does (rule 701.15a).
+// only a regeneration that replaces a destruction does (rule 701.19a).
 
 export default defineCard({
   name: "Duskworker",

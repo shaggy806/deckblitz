@@ -1,5 +1,5 @@
 /**
- * Revealing cards (rule 701.16).
+ * Revealing cards (rule 701.20).
  *
  * The event is the easy half. The half that matters is that the card's
  * *identity* reaches every seat: a reveal is momentary, but a client only ever

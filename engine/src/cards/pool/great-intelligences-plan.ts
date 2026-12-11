@@ -8,7 +8,7 @@ import { defineCard } from "../define.js";
 //   - They can always choose either option, even one that would do nothing
 //     (an empty hand to discard from).
 //
-// Dr. Eggman's villainous choice (rule 701.56), asked of one player: the
+// Dr. Eggman's villainous choice (rule 701.55), asked of one player: the
 // target opponent, named through `controllerOf` — a player slot names
 // the player itself. The option chosen is the spell's controller's effect,
 // with `"that-player"` the opponent: "they discard three cards" is theirs,
