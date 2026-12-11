@@ -810,8 +810,21 @@ export class Room {
     this.gameChanged();
     // The take-back house rule: the game as it stands before the first thing
     // done in a turn is that turn's start. Here, so every copy keeps the same
-    // one (each applies the same inputs to the same game).
+    // one (each applies the same inputs to the same game). An input the
+    // engine refuses changes nothing, the mark included: kept, it was one
+    // copy's alone where that copy's own move was refused (2026-12-11).
+    const marks = this.game.state.takeBacks;
     this.game.markTurnStart();
+    try {
+      this.applyTo(input);
+    } catch (error) {
+      this.game.restoreTurnStarts(marks);
+      throw error;
+    }
+  }
+
+  /** `applyInput`'s input itself, once the turn's start is marked. */
+  private applyTo(input: RoomInput): void {
     switch (input.kind) {
       case "action":
         this.game.dispatch(input.action);

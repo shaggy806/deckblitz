@@ -4274,6 +4274,20 @@ export class Game {
   }
 
   /**
+   * Puts the take-back marks back as they were before a `markTurnStart`
+   * (`before`, `state.takeBacks` as it stood), where the input it was made
+   * for was refused. The engine refusing an input changes nothing else, so
+   * the mark mustn't stay either: a table's copy that refused its own move
+   * kept a turn start the others never made (2026-12-11, `tables:fuzz` seed
+   * 97). `markTurnStart` replaces the record rather than changing it, so the
+   * old one is exactly what was there.
+   */
+  restoreTurnStarts(before: GameState["takeBacks"]): void {
+    if (before === undefined) delete this.state.takeBacks;
+    else this.state.takeBacks = before;
+  }
+
+  /**
    * `player` concedes: they lose and leave the game at once (rule 104.3a),
    * with everything leaving the game takes (800.4a, `leaveGame`). If they had
    * priority it passes to the next player still in the game; the last one

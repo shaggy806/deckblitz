@@ -418,6 +418,23 @@ describe("inputs racing at a table", () => {
     180_000,
   );
 
+  // 2026-12-11: a copy's own move the engine refused still left the turn's
+  // take-back mark it made first, which no other copy had (seed 97, after
+  // nine inputs: the turn-1 mark on Bob's alone; on the server's own decks,
+  // seed 47 at a table of three people and a bot).
+  it("keeps the take-back marks the same where a copy's own move is refused", () => {
+    const result = playTable({
+      seed: 47,
+      seats: ["bot", "person", "person", "person"],
+      maxTurn: 4,
+      sideEvents: 0.05,
+      stalls: 0.02,
+      leaves: 0.01,
+      pacing: "immediate",
+    });
+    expect(result.checks).toBeGreaterThan(3);
+  }, 60_000);
+
   it("and across those games inputs did lose their place, and copies went back on them", () => {
     // How many depends on the order the fuzz happens to deliver in, which
     // anything a copy sends changes: enough that both did happen.
