@@ -7,6 +7,7 @@
 //   npm run bot:probe -w engine                    # every probe file
 //   npm run bot:probe -w engine -- lands           # files or boards whose name has "lands"
 //   npm run bot:probe -w engine -- lands --log     # every board's moves, not only the failures'
+//   npm run bot:probe -w engine -- "pod's own" --log --scores   # and what each of her decisions compared
 //   npm run bot:probe -w engine -- --list          # the concepts and their boards, unplayed
 //
 // A probe file is `engine/scripts/probes/<name>.mjs`, default-exporting
@@ -140,11 +141,22 @@ function play(board, registry, hand) {
   let own = 0;
   let lastOwnTurn = -1;
   for (const player of players) {
-    const bot = new E.EvalBotController(player, registry, {});
+    // `--scores`: every candidate the search simulated for a decision of
+    // hers, with the evaluation of the board its rollout ended on.
+    const scored = [];
+    let asked = null;
+    const trace = (action, after) =>
+      scored.push({
+        text: describeAnswer(E, asked, action, registry),
+        score: after === null ? null : E.evaluateState(after, registry, ME, E.DEFAULT_WEIGHTS),
+      });
+    const bot = new E.EvalBotController(player, registry, player === ME && has("scores") ? { trace } : {});
     if (player === ME) {
       const act = bot.act.bind(bot);
       bot.act = (view) => {
         const s = view.state;
+        asked = s;
+        scored.length = 0;
         const active = s.turnOrder[s.turn.activePlayerIndex];
         if (active === ME && s.turn.number !== lastOwnTurn) {
           lastOwnTurn = s.turn.number;
@@ -152,7 +164,7 @@ function play(board, registry, hand) {
           if (own > turns) throw new Stop();
         }
         const action = act(view);
-        if (action.type !== "pass-priority") {
+        if (action.type !== "pass-priority" || scored.length > 1) {
           const card = action.card ?? action.source;
           moves.push({
             own,
@@ -162,6 +174,7 @@ function play(board, registry, hand) {
             type: action.type,
             card: card === undefined ? undefined : s.objects[card]?.cardName,
             text: describeAnswer(E, s, action, registry),
+            scores: [...scored].sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity)),
           });
         }
         return action;
@@ -239,6 +252,9 @@ function printMoves(run) {
     if (label !== turn) console.log(`          ${label}:`);
     turn = label;
     console.log(`            ${m.step.padEnd(17)} ${m.text.slice(0, 130)}`);
+    for (const row of m.scores.slice(0, 8)) {
+      console.log(`                ${row.score === null ? "refused" : row.score.toFixed(2).padStart(9)}  ${row.text.slice(0, 110)}`);
+    }
   }
   if (run.moves.length === 0) console.log("          (she did nothing)");
 }
