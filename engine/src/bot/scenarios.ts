@@ -9572,7 +9572,6 @@ const SCENARIOS: readonly BotScenario[] = [
   {
     name: "on 4 life, two players left, keeps its two big blockers home when their attack can't kill",
     rule: "An attack that leaves the last opponent alive and its own seat dead to the swing back is worse than no attack.",
-    kind: "training",
     run(weights, registry, makeBot) {
       // A random-deck hunt (2026-12-11, `random:81-84` seed 1, turn 53;
       // `bot:watch … --count --turns 53-54`): two players left. Rishkar's
@@ -9583,8 +9582,8 @@ const SCENARIOS: readonly BotScenario[] = [
       // the 21 still come through: `deadAnyway` (read even at no margin), so
       // it raced, for 19 short. What that misses is Setessan Champion in hand,
       // with the mana for it: cast, a fourth blocker, and it lives on 1 with
-      // the Grafter's trample there next turn. The swing back counts only the
-      // blockers on the battlefield.
+      // the Grafter's trample there next turn. The swing back counted only
+      // the blockers on the battlefield. Fixed: `blockersInHand`.
       const game = table(registry, [A, B], A);
       game.state.players[A].life = 4;
       game.state.players[B].life = 24;
@@ -9594,7 +9593,7 @@ const SCENARIOS: readonly BotScenario[] = [
       game.state.objects[rishkar].counters["+1/+1"] = 8;
       const pig = onBoard(game, "Prize Pig", A);
       game.state.objects[pig].counters["+1/+1"] = 3;
-      game.debugSpawn("Setessan Champion", A, "hand");
+      const champion = game.debugSpawn("Setessan Champion", A, "hand");
       lands(game, "Forest", A, 8);
       onBoard(game, "Spider-Rex, Daring Dino", B, true);
       const recluse = onBoard(game, "Ruins Recluse", B, true);
@@ -9610,7 +9609,11 @@ const SCENARIOS: readonly BotScenario[] = [
         .flatMap((a) => (a.type === "declare-attackers" ? a.attackers.map((x) => x.attacker) : []))
         .filter((id) => id === grafter || id === rishkar);
       const names = sent.map((id) => game.state.objects[id]?.cardName ?? id);
-      return { passed: sent.length === 0, detail: sent.length === 0 ? "kept both home" : `sent ${names.join(" and ")}` };
+      const cast = taken.some((a) => a.type === "cast-spell" && a.card === champion);
+      return {
+        passed: sent.length === 0 && cast,
+        detail: `${sent.length === 0 ? "kept both home" : `sent ${names.join(" and ")}`}, ${cast ? "cast" : "didn't cast"} Setessan Champion`,
+      };
     },
   },
   {

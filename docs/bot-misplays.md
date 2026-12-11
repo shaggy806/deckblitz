@@ -6,10 +6,10 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-11 — On 4 life, raced for 19 short because the blocker in hand wasn't counted
 
-Status: **open** (found by a random-deck hunt: `bot:hunt`, pod `random:81,random:82,random:83,random:84`
+Status: **fixed** 2026-12-11 (`blockersInHand`, `combat-math.ts`: during our own combat the swing back counts the creature cards in hand our untapped mana can cast; the scenario gates; found by a random-deck hunt: `bot:hunt`, pod `random:81,random:82,random:83,random:84`
 seed 1, count budgets, turn 53; `bot:watch … --count --turns 53-54` reads it while the bots play that
 seed the same way; the decks are kept in `engine/.scratch/random-decks/`). Training scenario "on 4 life,
-two players left, keeps its two big blockers home when their attack can't kill" (reads wrong).
+two players left, keeps its two big blockers home when their attack can't kill" (gate).
 
 - **Position:** two players left. Rishkar's seat at 4 life with Contaminant Grafter (23/23, trample),
   Rishkar, Peema Renegade (10/10) and Prize Pig (4/7), Setessan Champion in hand and the mana for it.

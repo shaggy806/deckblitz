@@ -607,6 +607,139 @@ function commandersToCome(state: GameState, registry: CardRegistry, opponent: Pl
   return out;
 }
 
+/** The steps of a combat phase: the second main phase is still to come. */
+const COMBAT_STEPS: ReadonlySet<string> = new Set([
+  "begin-combat",
+  "declare-attackers",
+  "declare-blockers",
+  "combat-damage",
+  "end-combat",
+]);
+
+const LAND_COLORS: Readonly<Record<string, Color>> = { Plains: "W", Island: "U", Swamp: "B", Mountain: "R", Forest: "G" };
+
+/** The colours a land or other mana permanent can tap for: its basic land
+ * types' (rule 305.6) and its printed mana abilities'. */
+function colorsMadeBy(registry: CardRegistry, object: GameObject, subtypes: readonly string[]): Set<Color> {
+  const out = new Set<Color>();
+  for (const s of subtypes) if (LAND_COLORS[s] !== undefined) out.add(LAND_COLORS[s]);
+  const name = rulesTextName(object);
+  if (!registry.has(name)) return out;
+  for (const ability of registry.get(name).activated) {
+    if (!isManaAbility(ability)) continue;
+    const effect = ability.effect;
+    if (effect === null || effect.kind !== "add-mana") continue;
+    const mana = effect.mana;
+    const add = (m: string): void => {
+      if (m === "W" || m === "U" || m === "B" || m === "R" || m === "G") out.add(m);
+    };
+    if (typeof mana === "string") {
+      if (mana === "any-color") for (const c of ["W", "U", "B", "R", "G"] as const) out.add(c);
+      else add(mana);
+    } else if ("oneOf" in mana) mana.oneOf.forEach(add);
+    else if ("all" in mana) mana.all.forEach(add);
+  }
+  return out;
+}
+
+/**
+ * The creature cards in `me`'s hand it can cast in its second main phase
+ * with the untapped lands and noncreature mana permanents it has now, as
+ * blockers for the swing back: as many as that mana pays for, the cheapest
+ * first. Read narrowly, so a board is never called safer than it is: each
+ * source a single mana, a creature's mana (it may be summoning sick) left out,
+ * and only a plain cost (no {X}, hybrid, Phyrexian, snow or {C}) with a
+ * printed power and toughness.
+ *
+ * Without it, a seat on 4 life read its board as lost whatever stayed home,
+ * three blockers against six attackers, and raced for 19 short; the Setessan
+ * Champion in hand, cast after combat, was the fourth blocker and the game
+ * (a random-deck hunt, 2026-12-11, `docs/bot-misplays.md`).
+ */
+export function blockersInHand(state: GameState, registry: CardRegistry, me: PlayerId): CombatCreature[] {
+  const hand = state.zones.perPlayer[me]?.hand ?? [];
+  if (hand.length === 0) return [];
+  const sources: Set<Color>[] = [];
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== me || object.tapped) continue;
+    const c = computeCharacteristics(state, registry, id);
+    if (c.types.includes("creature")) continue;
+    const name = rulesTextName(object);
+    const makes = c.types.includes("land") || (registry.has(name) && registry.get(name).activated.some(isManaAbility));
+    if (!makes) continue;
+    const colors = colorsMadeBy(registry, object, c.subtypes);
+    for (let i = 0; i < (object.stackCount ?? 1); i += 1) sources.push(colors);
+  }
+  if (sources.length === 0) return [];
+  const candidates: { id: ObjectId; def: ReturnType<CardRegistry["get"]>; cost: ReturnType<typeof parseManaCost>; value: number }[] = [];
+  for (const id of hand) {
+    const object = state.objects[id];
+    if (object === undefined || !registry.has(object.cardName)) continue;
+    const def = registry.get(object.cardName);
+    if (!def.types.includes("creature") || def.types.includes("land") || def.manaCost === null) continue;
+    if (typeof def.power !== "number" || typeof def.toughness !== "number") continue;
+    const cost = parseManaCost(def.manaCost);
+    if (cost.x > 0 || cost.hybrid.length > 0 || cost.snow > 0 || cost.colorless > 0) continue;
+    candidates.push({ id, def, cost, value: manaValue(cost) });
+  }
+  candidates.sort((a, b) => a.value - b.value || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const used = new Array<boolean>(sources.length).fill(false);
+  const out: CombatCreature[] = [];
+  const controllerLands = landTypesControlledBy(state, registry, me);
+  for (const { id, def, cost, value } of candidates) {
+    if (value > used.filter((u) => !u).length) break;
+    // Each coloured pip from a source that makes its colour, the sources that
+    // make the fewest colours first; the generic part from any left.
+    const taken: number[] = [];
+    let paid = true;
+    for (const [color, n] of Object.entries(cost.colored) as [Color, number][]) {
+      for (let k = 0; k < n; k += 1) {
+        let best = -1;
+        for (let i = 0; i < sources.length; i += 1) {
+          if (used[i] || taken.includes(i) || !sources[i].has(color)) continue;
+          if (best < 0 || sources[i].size < sources[best].size) best = i;
+        }
+        if (best < 0) {
+          paid = false;
+          break;
+        }
+        taken.push(best);
+      }
+      if (!paid) break;
+    }
+    if (!paid) continue;
+    let generic = cost.generic;
+    for (let i = 0; i < sources.length && generic > 0; i += 1) {
+      if (used[i] || taken.includes(i)) continue;
+      taken.push(i);
+      generic -= 1;
+    }
+    if (generic > 0) continue;
+    for (const i of taken) used[i] = true;
+    const power = def.power as number;
+    const toughness = def.toughness as number;
+    out.push({
+      id,
+      power,
+      toughness,
+      damage: power,
+      lethal: toughness,
+      keywords: new Set(def.keywords),
+      colors: new Set(def.colors),
+      types: def.types,
+      protectionColors: new Set(),
+      protectionTypes: new Set(),
+      canBlock: true,
+      canAttack: false,
+      isCommander: false,
+      controllerLands,
+      controller: me,
+    });
+  }
+  return out;
+}
+
 /**
  * The swing back as the turns to come will find the board, not as it stands:
  * who attacks `me` with what, and what `me` has home to block with.
@@ -627,6 +760,9 @@ function commandersToCome(state: GameState, registry: CardRegistry, opponent: Pl
  * - A hasty commander in the command zone its owner can pay for
  *   ({@link commandersToCome}) is in its owner's swing, and, handed round,
  *   in the swing of each opponent who acts after its owner.
+ * - In `me`'s own combat, a creature card in its hand that its untapped
+ *   lands pay for ({@link blockersInHand}) is among its blockers: the second
+ *   main phase is still to come.
  */
 function swingBack(
   state: GameState,
@@ -665,7 +801,10 @@ function swingBack(
   const blockers =
     lost === "all"
       ? []
-      : combatCreatures(state, registry, me, true).filter((c) => !leaving.has(c.id) && (lost === undefined || !lost.has(c.id)));
+      : [
+          ...combatCreatures(state, registry, me, true).filter((c) => !leaving.has(c.id) && (lost === undefined || !lost.has(c.id))),
+          ...(myTurn && COMBAT_STEPS.has(state.turn.step) ? blockersInHand(state, registry, me) : []),
+        ];
   // Behind an attack tax (Ghostly Prison), only as many as the opponent can
   // pay for come: a seat with Prison, Windborn Muse and seven mana read the
   // same eight creatures as before and cast neither (a kept live game,
