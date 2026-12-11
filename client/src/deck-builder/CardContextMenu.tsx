@@ -13,6 +13,10 @@ export interface MenuAnchor {
   /** Viewport coordinates of the right-click. */
   readonly x: number
   readonly y: number
+  /** Where the menu's bottom goes when it doesn't fit below `y`: the top of
+   * the row a left click opened it under, so it never covers that row — a
+   * double-click's second click has to land on the row, not the menu. */
+  readonly flipAbove?: number
   readonly title: string
   readonly items: readonly MenuItem[]
 }
@@ -20,7 +24,8 @@ export interface MenuAnchor {
 const MARGIN = 6
 
 /**
- * The deck builder's right-click menu on a card row.
+ * The deck builder's card menu on a card row: a right-click opens it at the
+ * pointer, a plain left click under the row (`flipAbove`).
  *
  * Portalled to `document.body` and positioned from JS, for the same reason
  * `CardHoverPreview` is: the card lists it hangs off are scroll boxes, so an
@@ -46,9 +51,14 @@ export function CardContextMenu({
       return
     }
     const { width, height } = el.getBoundingClientRect()
+    const fitsBelow = anchor.y + height <= window.innerHeight - MARGIN
+    const top =
+      !fitsBelow && anchor.flipAbove !== undefined
+        ? anchor.flipAbove - height
+        : Math.min(anchor.y, window.innerHeight - height - MARGIN)
     setPos({
       left: Math.max(MARGIN, Math.min(anchor.x, window.innerWidth - width - MARGIN)),
-      top: Math.max(MARGIN, Math.min(anchor.y, window.innerHeight - height - MARGIN)),
+      top: Math.max(MARGIN, top),
     })
   }, [anchor])
 

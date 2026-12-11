@@ -457,12 +457,40 @@
   justify-content: flex-end;
   gap: 6px;
 }
-/* "About & legal": a quiet link under the menu's buttons. */
+/* The Game menu's last line: "Report a problem…", "Updates" and "About &
+   legal" as quiet links side by side. The report's box, once open, takes
+   the whole line above the two links. */
+.seat-menu-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+  /* One line while the report is closed, widening the panel if it must; once
+     open, the report's box sets the width and the links go under it. */
+  min-width: max-content;
+}
+.seat-menu-links:has(> .report-problem, > .report-problem-sent) {
+  min-width: 0;
+}
+.seat-menu-links > .report-problem,
+.seat-menu-links > .report-problem-sent {
+  flex: 1 1 100%;
+}
 .seat-menu-link {
   padding: 2px 4px;
   font-size: var(--text-xs);
   color: var(--muted);
   text-align: center;
+}
+.ts-menu .seat-menu-panel button.seat-menu-link {
+  border-color: transparent;
+  padding: 2px 4px;
+  font-size: var(--text-xs);
+}
+.ts-menu .seat-menu-panel button.seat-menu-link:hover {
+  border-color: transparent;
+  color: var(--text);
+  text-decoration: underline;
 }
 /* A history entry can be clicked to point its cards out on the board. */
 .event-log .ev.selectable {

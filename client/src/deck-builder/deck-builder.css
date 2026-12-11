@@ -363,6 +363,14 @@
   font-size: var(--text-sm);
   color: var(--muted);
 }
+/* A card's commander-by-house-rule button: dashed, so it doesn't read as the
+   ☆ a real table's commanders have. */
+.db-card-list button.db-house-rule,
+.db-deck-list button.db-house-rule {
+  border-style: dashed;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
 
 /* A precon's stand-in for a card the engine doesn't implement yet. */
 .db-deck-list li.db-stand-in .db-card-name::after {

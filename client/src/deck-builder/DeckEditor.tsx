@@ -409,9 +409,11 @@ export function DeckEditor({
    * sits on the deck rows themselves.
    *
    * Demoting leaves the card out of the 99, matching what "Clear commander"
-   * has always done: the slot empties and you pick again. So does a
-   * commander that a newly starred card replaces. See `toggledCommanders`
-   * for which one that is.
+   * has always done: the slot empties and you pick again. A commander that a
+   * newly starred card replaces goes back into the 99 instead (the user,
+   * 2026-12-10: replacing it had dropped it from the deck), so swapping which
+   * card leads the deck keeps the deck. See `toggledCommanders` for which one
+   * is replaced.
    */
   const toggleCommander = (cardName: string, pairAnyway = false) => {
     const commanders = toggledCommanders(deck.commanders, cardName, pairAnyway)
@@ -420,8 +422,9 @@ export function DeckEditor({
       return
     }
     const at = deck.cards.indexOf(cardName)
-    const cards = at === -1 ? deck.cards : [...deck.cards.slice(0, at), ...deck.cards.slice(at + 1)]
-    change({ ...deck, commanders, cards })
+    const kept = at === -1 ? deck.cards : [...deck.cards.slice(0, at), ...deck.cards.slice(at + 1)]
+    const replaced = deck.commanders.filter((n) => !commanders.includes(n))
+    change({ ...deck, commanders, cards: [...kept, ...replaced] })
   }
 
   /** What starring `cardName` would do, for its button's tooltip and its
@@ -437,15 +440,16 @@ export function DeckEditor({
   /** The right-click menu's house-rule commander items for `def`
    * (`canCommandByHouseRule`; the user, 2026-12-10): "Make commander" for a
    * creature that isn't legendary, and a pair with the one commander there is
-   * when the rules wouldn't pair them. In the menu alone, so the ☆ buttons
-   * still mark the cards a real table takes as commanders. */
+   * when the rules wouldn't pair them. In the menu and on the row's "HR"
+   * button (`houseRuleButton`), not on ☆, so the ☆ buttons still mark the
+   * cards a real table takes as commanders. */
   const houseRuleCommanderItems = (def: CardDefinition) => {
     if (readOnly || deck.commanders.includes(def.name) || !canCommandByHouseRule(def)) return []
     const registry = cardPool().registry
     const items: MenuItem[] = []
     if (!canCommandAlone(def)) {
-      const replacing = deck.commanders.length === 0 ? '' : ` (replacing ${deck.commanders.join(' and ')})`
-      items.push({ label: `Make commander by house rule${replacing}`, onSelect: () => toggleCommander(def.name) })
+      const replacing = deck.commanders.length === 0 ? '' : `, replacing ${deck.commanders.join(' and ')}`
+      items.push({ label: `House rule: make commander${replacing}`, onSelect: () => toggleCommander(def.name) })
     }
     const [only] = deck.commanders
     if (
@@ -455,7 +459,7 @@ export function DeckEditor({
       !canPairCommanders(registry, only, def.name)
     ) {
       items.push({
-        label: `Pair with ${only} as a second commander by house rule`,
+        label: `House rule: pair with ${only}`,
         onSelect: () => toggleCommander(def.name, true),
       })
     }
@@ -509,29 +513,69 @@ export function DeckEditor({
    * second, different vocabulary — "Change printing…" is the one thing it
    * offers that has nowhere else to live.
    */
-  const menuProps = (def: CardDefinition | undefined, extra: readonly MenuItem[]) =>
-    def === undefined || readOnly
-      ? {}
-      : {
-          onContextMenu: (e: MouseEvent) => {
-            e.preventDefault()
-            setHover(null)
-            setMenu({
-              x: e.clientX,
-              y: e.clientY,
-              title: def.name,
-              items: [
-                { label: 'Change printing…', onSelect: () => setPicking(def.name) },
-                // The import's card replacer, asked about this one card: only
-                // for a card the deck has.
-                ...(deck.cards.includes(def.name) || deck.commanders.includes(def.name)
-                  ? [{ label: 'Suggest a replacement…', onSelect: () => setReplacing(def.name) }]
-                  : []),
-                ...extra.map((item, i) => (i === 0 ? { ...item, separated: true } : item)),
-              ],
-            })
-          },
-        }
+  const menuProps = (def: CardDefinition | undefined, extra: readonly MenuItem[]) => {
+    if (def === undefined || readOnly) return {}
+    const items: MenuItem[] = [
+      { label: 'Change printing…', onSelect: () => setPicking(def.name) },
+      // The import's card replacer, asked about this one card: only
+      // for a card the deck has.
+      ...(deck.cards.includes(def.name) || deck.commanders.includes(def.name)
+        ? [{ label: 'Suggest a replacement…', onSelect: () => setReplacing(def.name) }]
+        : []),
+      ...extra.map((item, i) => (i === 0 ? { ...item, separated: true } : item)),
+    ]
+    return {
+      onContextMenu: (e: MouseEvent) => {
+        e.preventDefault()
+        setHover(null)
+        setMenu({ x: e.clientX, y: e.clientY, title: def.name, items })
+      },
+      // A plain left click opens the same menu (the user, 2026-12-10), under
+      // the row rather than at the pointer: a double-click (which adds the
+      // card) then lands its second click on the row, which closes the menu
+      // the first opened. A drag fires no click; a click on one of the row's
+      // own buttons or pickers is theirs.
+      onClick: (e: MouseEvent) => {
+        if (e.button !== 0 || e.detail > 1) return
+        if ((e.target as HTMLElement).closest('button, select, input, a') !== null) return
+        const row = (e.currentTarget as HTMLElement).getBoundingClientRect()
+        setHover(null)
+        setMenu({ x: e.clientX, y: row.bottom, flipAbove: row.top, title: def.name, items })
+      },
+    }
+  }
+
+  /** The house-rule commander button on a row (the user, 2026-12-10: the
+   * items were right-click only). Marked "HR" rather than ☆, which still
+   * means a card a real table takes as a commander; one item it just does,
+   * two (make, or pair with the commander there) it offers under itself.
+   * Only on a card with no ☆: a legendary creature the rules won't pair with
+   * the commander there keeps that pairing in its menu (a left click opens
+   * it), or every legendary row in a deck would carry one more button and
+   * squeeze its name at a laptop's width. */
+  const houseRuleButton = (def: CardDefinition | undefined) => {
+    if (def === undefined || canCommandAlone(def)) return null
+    const items = houseRuleCommanderItems(def)
+    if (items.length === 0) return null
+    return (
+      <button
+        type="button"
+        className="db-house-rule"
+        title={items.map((i) => i.label).join(' · ')}
+        onClick={(e) => {
+          if (items.length === 1) {
+            items[0].onSelect()
+            return
+          }
+          const at = e.currentTarget.getBoundingClientRect()
+          setHover(null)
+          setMenu({ x: at.left, y: at.bottom, flipAbove: at.top, title: def.name, items })
+        }}
+      >
+        HR
+      </button>
+    )
+  }
 
   // Stable, because `CardContextMenu` registers it as a window listener.
   const closeMenu = useCallback(() => setMenu(null), [])
@@ -778,6 +822,16 @@ export function DeckEditor({
                   onDragStart={(e) => {
                     e.dataTransfer.setData(DRAG_MIME, c.name)
                     e.dataTransfer.effectAllowed = 'copy'
+                    // Drag the card as the hover preview draws it, not the
+                    // row (the user, 2026-12-10). The preview is on screen
+                    // from the hover that came before the drag, and the
+                    // browser takes its picture here, before the setHover
+                    // below takes it away.
+                    const tile = document.querySelector<HTMLElement>('.card-hover-preview > *')
+                    if (tile !== null) {
+                      const box = tile.getBoundingClientRect()
+                      e.dataTransfer.setDragImage(tile, box.width / 2, box.height / 5)
+                    }
                     setHover(null)
                   }}
                   onDoubleClick={() => addCard(c.name)}
@@ -831,6 +885,7 @@ export function DeckEditor({
                       {isThisCommander ? '★' : '☆'}
                     </button>
                   ) : null}
+                  {readOnly ? null : houseRuleButton(c)}
                   {n > 0 ? <span className="db-count mono">×{n}</span> : null}
                   <button type="button" title={addLabel} onClick={() => addCard(c.name)} disabled={isThisCommander}>
                     +
@@ -1001,6 +1056,7 @@ export function DeckEditor({
                                 ☆
                               </button>
                             ) : null}
+                            {houseRuleButton(row.def)}
                             <button type="button" title="Remove one" onClick={() => removeCard(row.name)}>
                               −
                             </button>

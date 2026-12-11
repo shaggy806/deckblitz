@@ -2,6 +2,10 @@
   {
     "date": "2026-12-10",
     "notes": [
+      "In the deck builder, making a card the commander in place of another now moves the old commander into the deck instead of dropping it.",
+      "In the deck builder, a plain click on a card opens its menu (as a right-click does), and a non-legendary creature has an HR button to make it your commander by house rule. The house-rule items read shorter too.",
+      "Dragging a card from the deck builder's card pool now shows the card itself, not its row.",
+      "The Game menu is shorter: Report a problem, Updates and About sit on one line at the bottom, Mark loop start shows only when you can use it, and Save deck goes away once the deck is saved.",
       "Decklists that use the Secret Lair crossover names (Star Trek, Dune, Masters of the Universe and more, like Galactic Menagerie for Mutavault) now import as the card they're printed on.",
       "A bot's attacker blocked by several creatures now kills the most valuable blockers its damage can, instead of always the easiest ones to kill.",
       "Bots with Zuran Orb (and other free \"sacrifice: gain life\" cards) keep their lands for when the life is needed instead of trading them away at a healthy life total.",

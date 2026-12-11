@@ -12,7 +12,15 @@ const drafts = new Map<string, string>()
  * box for the player's words under it, sent with which game it is
  * (`problemReport.ts`). Says whether it went; a failure keeps the words.
  */
-export function ReportProblem({ about }: { readonly about: ReportAbout }) {
+export function ReportProblem({
+  about,
+  link = false,
+}: {
+  readonly about: ReportAbout
+  /** Drawn as one of the Game menu's quiet links (`.seat-menu-link`) until
+   * it's opened. */
+  readonly link?: boolean
+}) {
   const key = `${about.roomId ?? ''}#${about.gameNumber}`
   const [open, setOpen] = useState(false)
   const [note, setNoteState] = useState(() => drafts.get(key) ?? '')
@@ -31,7 +39,7 @@ export function ReportProblem({ about }: { readonly about: ReportAbout }) {
   }
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)}>
+      <button type="button" className={link ? 'seat-menu-link' : undefined} onClick={() => setOpen(true)}>
         Report a problem…
       </button>
     )

@@ -34,6 +34,7 @@ export function SeatMenu({
   const [confirmingRestart, setConfirmingRestart] = useState(false)
   const [confirmingLeave, setConfirmingLeave] = useState(false)
   const [confirmingTakeBack, setConfirmingTakeBack] = useState(false)
+  const [savedHere, setSavedHere] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
   // A newer build than this page's is out: said here, where it covers
   // nothing of the board, with a dot on the button until it's read.
@@ -94,6 +95,7 @@ export function SeatMenu({
           setConfirmingRestart(false)
           setConfirmingLeave(false)
           setConfirmingTakeBack(false)
+          setSavedHere(false)
           setOpen((o) => !o)
         }}
       >
@@ -168,10 +170,11 @@ export function SeatMenu({
               mark where a loop begins, play it once, and the pass row offers
               to repeat it once it has come round. Only at our own priority
               with nothing waiting, which the engine also insists on. */}
-          {inGame && begun && !botPlaying ? (
+          {/* Only while it can be pressed (the user, 2026-12-10: the menu
+              was crowded), not greyed out the rest of the game. */}
+          {inGame && begun && !botPlaying && view.priority.holder === seat && view.awaiting === null ? (
             <button
               type="button"
-              disabled={view.priority.holder !== seat || view.awaiting !== null}
               title={
                 view.loopMark?.player === seat
                   ? `Marked: ${view.loopMark.steps.length} steps since. Mark again to start the loop afresh.`
@@ -218,12 +221,17 @@ export function SeatMenu({
               </button>
             </div>
           ) : null}
-          {game.blitzDeck !== null ? (
+          {/* Gone once saved, but for the ✓ while the menu it was saved
+              from is still open. */}
+          {game.blitzDeck !== null && (!game.blitzDeckSaved || savedHere) ? (
             <button
               type="button"
               disabled={game.blitzDeckSaved}
               title="Keep this deck in your decks, to edit in the deck builder or play again"
-              onClick={game.saveBlitzDeck}
+              onClick={() => {
+                game.saveBlitzDeck()
+                setSavedHere(true)
+              }}
             >
               {game.blitzDeckSaved ? 'Deck saved ✓' : 'Save deck'}
             </button>
@@ -267,11 +275,6 @@ export function SeatMenu({
               Game result
             </button>
           ) : null}
-          {/* A player's report, sent with this game's record so it can be
-              played again (`problemReport.ts`). */}
-          <ReportProblem
-            about={{ roomId: game.roomId, gameNumber: game.gameNumber, turn: view.turn.number > 0 ? view.turn.number : null, touch }}
-          />
           {/* Leaving a game being played asks first, as conceding and
               restarting do: it was the one item here a stray click acted on
               (the site check, 2026-11-11). Watching, or once the game is
@@ -301,14 +304,24 @@ export function SeatMenu({
               Leave the room
             </button>
           )}
-          {/* The Fan Content Policy notice and credits, in a tab of its own
-              so the game isn't left. */}
-          <a className="seat-menu-link" href="/about" target="_blank" rel="noreferrer">
-            About &amp; legal
-          </a>
-          <a className="seat-menu-link" href="/updates" target="_blank" rel="noreferrer">
-            Updates
-          </a>
+          {/* One quiet line under the buttons (the user, 2026-12-10: the
+              menu was crowded): a player's report, sent with this game's
+              record so it can be played again (`problemReport.ts`), whose
+              box opens across the panel above the links; the updates; and
+              the Fan Content Policy notice and credits, each in a tab of
+              its own so the game isn't left. */}
+          <div className="seat-menu-links">
+            <ReportProblem
+              link
+              about={{ roomId: game.roomId, gameNumber: game.gameNumber, turn: view.turn.number > 0 ? view.turn.number : null, touch }}
+            />
+            <a className="seat-menu-link" href="/updates" target="_blank" rel="noreferrer">
+              Updates
+            </a>
+            <a className="seat-menu-link" href="/about" target="_blank" rel="noreferrer">
+              About &amp; legal
+            </a>
+          </div>
         </div>
       ) : null}
     </div>
