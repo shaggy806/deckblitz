@@ -110,36 +110,46 @@ Tried:
   whole team at an open player, a pump for the last points, a spell and a
   ping together. Clean.
 - **A creature cast when nothing else wants the mana** (`tempo.mjs`,
-  2026-12-11, from a random pod): cast on plain boards; on the pod's own
-  board (a commander in the command zone, Ashnod's Altar in hand) the Altar
-  is cast over it. A lead, unread.
+  2026-12-11, from a random pod): cast on plain boards, and beside an instant
+  or a counterspell it can't pay for. The pod's own passes were mana held for
+  a narrow counterspell (BACKLOG "Bots"), which a quiet table doesn't show.
 - **A free benefit taken** (`free-value.mjs`, 2026-12-11): a "you may draw",
   "up to two" targets, a cascade's free spell, a "you may search". Clean.
   Not yet asked: a free cast off suspend or discover, a "may" whose price is
   life (Tymna).
 
+- **No overkill** (`overkill.mjs`, 2026-12-11): a burn spell sized, tokens
+  at a planeswalker and Atarka's five over creatures right; Forked Bolt and
+  Arc Lightning pile on one target where two die, and a pinger shoots a face
+  on 40 over the creature four pings kill.
+- **A resource not spent for nothing** (`waste.mjs`, 2026-12-11): Claws of
+  Gix, Ashnod's Altar, Sylvan Safekeeper, a pump paid once, an edict held on
+  an empty table. Clean, over about forty boards tried.
+- **Planeswalkers** (`planeswalkers.mjs`, 2026-12-11): used every turn, the
+  minus that kills, the plus that makes the attack lethal. One wrong: with
+  no opposing permanent, Ajani Vengeant's plus freezes her own land.
+- **Equipment and Auras** (`equipment.mjs`, 2026-12-11): the right creature,
+  before combat, the equip that kills. Wrong: a creature tapped for its mana
+  Aura instead of attacking, and an equip never made with mana nothing else
+  wants.
+- **The commander** (`commander.mjs`, 2026-12-11): cast, kept, recast with
+  the tax, not cast into a static that kills it. Wrong: recast every turn
+  into the untapped pinger that shoots it.
+- **X spells and kickers** (`x-and-kicker.mjs`, 2026-12-11): X creatures,
+  kickers, overload right. Wrong: a symmetric X (Earthquake) is offered only
+  at its largest, and a counterspell with X in its text is never cast.
+- **Blocks** (`blocks.mjs`, 2026-12-11, two players): chumps, first strike,
+  deathtouch, trample, menace, a two-blocker kill right; a three-blocker
+  kill isn't found.
+- **Sacrifices and discards** (`sacrifice.mjs`, 2026-12-11): a ward cost and
+  a discard give the least. Wrong: a forced sacrifice gives Sol Ring over a
+  1/1, and Deadly Dispute, Phyrexian Tower and exploit never take the 1/1.
+- **Mana use** (`mana-use.mjs`, 2026-12-11): two spells over one, turns
+  packed full, a rock on turn two, the right land tapped. Clean. Not yet
+  asked: an instant held to the last opponent's end step.
+
 Untried, roughly by how often the log has a relative:
 
-- No overkill: damage divided to kill two things, the fourth ping not the
-  fifth, tokens at a planeswalker in the number that kills it.
-- A resource not spent for nothing: lands or creatures sacrificed for life at
-  a safe total, an ability activated again when the first already did the job
-  (Zuran Orb, Kurbis, Towering Titan).
-- Planeswalkers: an ability every turn, the minus that wins, loyalty kept
-  from the attack that is coming.
-- Equipment and Auras: on the creature that attacks, not the one about to
-  die; equip before combat, not after.
-- The commander: cast when castable, recast with the tax counted, not into
-  the thing that just killed it.
-- X spells and kickers: X as large as the mana allows when bigger is better,
-  the kicker paid when it can be.
-- Blocks: a chump only at lethal, first strike and deathtouch read, a
-  trampler gang-blocked, menace given two blockers or none.
-- Sacrifices and discards: the least valuable goes, the answer to what kills
-  us stays.
-- Mana use: two spells that use all the mana over one that doesn't, an
-  instant held to the end of the last opponent's turn rather than cast into
-  nothing.
 - Tutors and fetches: the card the hand is missing (a colour, a land, the
   combo's other half).
 - Counterspells and protection: held for the spell that matters, cast in

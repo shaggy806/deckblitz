@@ -242,10 +242,11 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   four fresh random decks, each through three screens on count budgets (a seat sitting on castable cards or its commander,
   `bot:losses`, `bot:flags`; a throw or a hang), until one flags something or the time is up. Findings, each with the
   `bot:watch` line for its turns, go to `.scratch/random-hunt/<run>/findings.md`; the next hunt carries on from its seed.
-- `bot:probe [-- <file or board name>] [--log] [--list] [--strict]` (2026-12-11; the `bot-probe` skill): concept probes, small
+- `bot:probe [-- <file or board name>] [--log] [--scores] [--list] [--strict]` (2026-12-11; the `bot-probe` skill): concept probes, small
   built boards that each ask one thing a decent player knows (a fast land goes down while it enters untapped, the cost
   reducer is cast first, a kill is taken), played by v2 for a turn or a few and checked against the expected play, in both
-  hand orders (a board passing one way only is order-dependent: a tie left to listing order). Boards are
+  hand orders (a board passing one way only is order-dependent: a tie left to listing order). `--scores` prints what each
+  decision compared, and a board marked `known` is a recorded lead (BACKLOG "Bots"), listed but not a failure. Boards are
   `scripts/probes/<concept>.mjs`; a failure is a lead with its board already built. Seconds a file; not in `verify`.
 - `bot:second -- --decks "A,B,C,D" [--seed 1] [--max-turns 40] [--think deep|more|next] [--all]` (2026-12-11): a second
   opinion on one count-budget game, for picking the turns worth reading where no screen flagged anything. At every
