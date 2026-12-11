@@ -247,6 +247,12 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   reducer is cast first, a kill is taken), played by v2 for a turn or a few and checked against the expected play, in both
   hand orders (a board passing one way only is order-dependent: a tie left to listing order). Boards are
   `scripts/probes/<concept>.mjs`; a failure is a lead with its board already built. Seconds a file; not in `verify`.
+- `bot:second -- --decks "A,B,C,D" [--seed 1] [--max-turns 40] [--think deep|more|next] [--all]` (2026-12-11): a second
+  opinion on one count-budget game, for picking the turns worth reading where no screen flagged anything. At every
+  decision a second v2 for that seat, with far more thinking, is asked the same question; the disagreements are listed by
+  kind, a pass where the second plays something first (a seat sitting on a castable creature one turn short of the idle
+  screen), and "one play over another" only counted. Same evaluation, so what both value wrongly isn't flagged, and the
+  second is sometimes the wrong one: a place to read, not a verdict. About four times a plain game's time.
 - `bot:bench:last`: whether this engine code already has a bench figure on this machine, so a "before" needn't be
   played again (`data/bench-log.jsonl`, keyed by a hash of the non-card source; a plain `bot:bench` appends to it, and
   the file is committed with the work it measured).

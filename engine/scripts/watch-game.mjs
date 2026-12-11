@@ -30,9 +30,10 @@ import {
   asPlayerId,
   computeCharacteristics,
   createDefaultRegistry,
-  describeMove,
   jsonKeepingBlanks,
 } from "../dist/index.js";
+import * as E from "../dist/index.js";
+import { describeAnswer } from "./describe-answer.mjs";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
 
@@ -83,7 +84,7 @@ for (const seat of seats) {
       // What asked, for an answer that doesn't say ("Choose no mode").
       const asking = s.awaiting?.source !== undefined ? s.objects[s.awaiting.source]?.cardName : undefined;
       const asked = asking !== undefined ? ` (${asking})` : "";
-      console.log(`  ${label[seat].padEnd(13)} ${s.turn.step.padEnd(17)} ${describeMove(s, action, registry)}${asked}${how}`);
+      console.log(`  ${label[seat].padEnd(13)} ${s.turn.step.padEnd(17)} ${describeAnswer(E, s, action, registry)}${asked}${how}`);
     }
     return action;
   };

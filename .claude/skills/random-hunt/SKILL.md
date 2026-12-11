@@ -57,6 +57,21 @@ poll it: wait for the background command to end.
 
 A flag is a reason to read, never a verdict.
 
+**When the screens flag nothing** (nine pods in a row by 2026-12-11), the
+games still hold misplays the screens can't see: nobody died of them. Take
+the last pod and ask for a second opinion, which lists the decisions a
+deeper-thinking v2 would have made differently, a pass over a castable card
+first:
+
+```bash
+npm run -s bot:second -w engine -- --decks "random:117,random:118,random:119,random:120" --max-turns 40
+```
+
+About one in four of its flags is worth reading (it shares the bots'
+evaluation, and is sometimes the one that's wrong). And where a finding is
+one card of a kind, the `bot-probe` skill asks the rest of the kind on built
+boards, which has found more a minute than any hunt.
+
 ## 3. Read it
 
 Run the finding's `read:` line (`bot:watch … --count --turns a-b`); widen the

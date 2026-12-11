@@ -62,6 +62,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import * as E from "../dist/index.js";
 
+import { describeAnswer } from "./describe-answer.mjs";
+
 const args = process.argv.slice(2);
 const has = (name) => args.includes(`--${name}`);
 const filters = args.filter((a) => !a.startsWith("--")).map((a) => a.toLowerCase());
@@ -156,7 +158,7 @@ function play(board, registry, hand) {
             step: s.turn.step,
             type: action.type,
             card: card === undefined ? undefined : s.objects[card]?.cardName,
-            text: E.describeMove(s, action, registry),
+            text: describeAnswer(E, s, action, registry),
           });
         }
         return action;
