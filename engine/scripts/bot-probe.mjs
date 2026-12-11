@@ -19,6 +19,7 @@
 //     why: "Forest first leaves the Snarl nothing to reveal: it enters tapped and the Courser waits a turn.",
 //     hand: ["Forest", "Necroblossom Snarl", "Llanowar Elves", "Centaur Courser"],
 //     board: ["Forest", { name: "Grizzly Bears", tapped: true }],   // Alice's permanents (not summoning sick)
+//     graveyard: ["Craw Wurm"],    // hers; an opponent's the same way
 //     opponents: { bob: { board: ["Craw Wurm"], hand: ["Lightning Bolt"], life: 12 } },
 //     life: 40,                    // Alice's (Commander's 40 by default)
 //     commander: "Krenko, Mob Boss", // hers, in the command zone
@@ -36,7 +37,8 @@
 // of that kind on her turn N, or by it; `attack` and `move` match the move's
 // words), `{ never: RegExp }` (no move of hers reads so), `{ before: [A, B] }`
 // (her move with card A comes before the one with card B, or B never comes),
-// `{ dead: "bob" }`, `{ controls: name }` (hers at the end), or a function
+// `{ dead: "bob" }`, `{ controls: name }` and `{ holds: name }` (hers on the
+// battlefield, in her hand, at the end), or a function
 // `(run) => ({ passed, detail })` over `run.moves` (`{ own, turn, active,
 // step, type, card, text }`), `run.state`, `run.me`, `run.E` and
 // `run.registry` for anything else (a board at the end, a life total).
@@ -126,9 +128,10 @@ function play(board, registry, hand) {
       game.debugSpawn(name, player, "battlefield", { summoningSick: sick, tapped });
     }
     for (const name of spec.hand ?? []) game.debugSpawn(name, player, "hand");
+    for (const name of spec.graveyard ?? []) game.debugSpawn(name, player, "graveyard");
     if (spec.life !== undefined) state.players[player].life = spec.life;
   };
-  put(ME, { board: board.board, hand, life: board.life });
+  put(ME, { board: board.board, hand, graveyard: board.graveyard, life: board.life });
   for (const [name, spec] of Object.entries(board.opponents ?? {})) put(E.asPlayerId(name), spec);
   for (const name of [...(board.draws ?? [])].reverse()) game.debugSpawn(name, ME, "library");
 
@@ -197,6 +200,10 @@ function check(expectation, run) {
     });
     return { passed: out, detail: `controls ${words(expectation.controls)} at the end` };
   }
+  if (expectation.holds !== undefined) {
+    const held = run.state.zones.perPlayer[run.me].hand.some((id) => matches(expectation.holds, run.state.objects[id]?.cardName));
+    return { passed: held, detail: `holds ${words(expectation.holds)} at the end` };
+  }
   if (expectation.before !== undefined) {
     const [first, then] = expectation.before;
     const at = (want) => run.moves.findIndex((m) => matches(want, m.card) || (want instanceof RegExp && want.test(m.text)));
@@ -205,7 +212,7 @@ function check(expectation, run) {
     return { passed: a >= 0 && (b < 0 || a < b), detail: `${words(first)} before ${words(then)}` };
   }
   const kind = Object.keys(expectation).find((k) => k in KINDS || k === "move");
-  if (kind === undefined) throw new Error(`an expectation with no cast, play, activate, attack, move, never, dead, controls or before: ${JSON.stringify(expectation)}`);
+  if (kind === undefined) throw new Error(`an expectation with no cast, play, activate, attack, move, never, dead, controls, holds or before: ${JSON.stringify(expectation)}`);
   const want = expectation[kind];
   const when = (m) =>
     (expectation.on === undefined || m.own === expectation.on) && (expectation.by === undefined || m.own <= expectation.by);
@@ -253,7 +260,7 @@ for (const file of files) {
       console.log(`  - ${board.name}`);
       continue;
     }
-    for (const name of [...(board.hand ?? []), ...(board.board ?? []).map((e) => permanent(e).name), ...(board.draws ?? [])]) {
+    for (const name of [...(board.hand ?? []), ...(board.board ?? []).map((e) => permanent(e).name), ...(board.draws ?? []), ...(board.graveyard ?? [])]) {
       if (!registry.has(name)) throw new Error(`${fileName}, "${board.name}": no card named "${name}" in the pool`);
     }
     const orders = [{ label: "", hand: board.hand ?? [] }];

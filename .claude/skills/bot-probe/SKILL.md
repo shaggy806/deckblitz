@@ -113,12 +113,13 @@ Tried:
   2026-12-11, from a random pod): cast on plain boards; on the pod's own
   board (a commander in the command zone, Ashnod's Altar in hand) the Altar
   is cast over it. A lead, unread.
+- **A free benefit taken** (`free-value.mjs`, 2026-12-11): a "you may draw",
+  "up to two" targets, a cascade's free spell, a "you may search". Clean.
+  Not yet asked: a free cast off suspend or discover, a "may" whose price is
+  life (Tymna).
 
 Untried, roughly by how often the log has a relative:
 
-- A free benefit taken: a "you may" with no cost, "up to N" taking N, a free
-  cast off suspend, cascade or discover (Tymna, Defense of the Heart,
-  Ancestral Vision).
 - No overkill: damage divided to kill two things, the fourth ping not the
   fifth, tokens at a planeswalker in the number that kills it.
 - A resource not spent for nothing: lands or creatures sacrificed for life at
