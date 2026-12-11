@@ -179,6 +179,23 @@ catches the timid misses, and it judged level. What would change the verdict is 
 sees the swing back after our attack (the turn passed on through the opponents' attacks, as the
 tap guard's `simulateSwingBack` does), and that is a horizon question, not an attacker one.
 
+**Judged again with the swing back on (2026-12-11, the user's ask).** The swing back became the
+default the same night as the judgements above, after them, so both variants were judged again on
+the same twelve games (`--kind priority --base self --options`, the three deck sets, seeds 1-4),
+the swing back on both sides:
+
+- **`"v2-when-v1-holds"`**: 43 moves changed, **9 better, 13 worse, 21 even**, the decider's own
+  life −12 and its opponents' +3; lines out of the game 2 under the old move alone, 1 under the
+  new, so the points total (−999,535) is one line out and says little. Not better.
+- **`"v2"`**: 60 changed, **16 better, 20 worse, 24 even, net +182 points**, own life **+37**,
+  opponents' **−39**, lines out 3 under each alone. Where it was −791 and own life −81 without
+  the swing back, it is now level to a little ahead by magnitude, behind by count.
+
+Neither is turned on: `"v2"` is the one the swing back changed, but twelve games and a count of
+16 against 20 don't carry a default that slows the gate from 29 s to 54 s and every decision
+with it (count budgets don't show what the live clock loses). What would: the same judge over
+more seeds (5-12), and if it holds, a clocked `bot:losses --budget live` bench of both.
+
 **The swing back, tried as a longer horizon (2026-11-27).** `rolloutSwingBack`, as first built:
 on our own turn the priority rollouts (single moves, batches, land drops, untap plans) ran to
 our next turn (the `"round"` horizon), and so did the turn plan's passing out, the opponents
