@@ -2,6 +2,7 @@
   {
     "date": "2026-12-10",
     "notes": [
+      "Bots now take every card a free \"up to two\" lets them (Defense of the Heart and the like) instead of sometimes taking just one.",
       "On a full room or a game under way, the Spectate button now sits under the seats instead of above them.",
       "Opening the link to a game already under way now shows each player's commander and deck on their seat, as the waiting room does, instead of a blank box.",
       "Readied up without picking a deck? Your seat now shows the starter deck you'll be playing, instead of No deck.",
