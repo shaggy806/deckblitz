@@ -29513,6 +29513,7 @@ import _poolTheThirteenthDoctor from "./pool/the-thirteenth-doctor.js";
 import _poolTheThreeSeasons from "./pool/the-three-seasons.js";
 import _poolTheTombOfAclazotz from "./pool/the-tomb-of-aclazotz.js";
 import _poolTheTormentOfGollum from "./pool/the-torment-of-gollum.js";
+import _poolTheToymakersTrap from "./pool/the-toymakers-trap.js";
 import _poolTheTraveler from "./pool/the-traveler.js";
 import _poolTheTricksterGodsHeist from "./pool/the-trickster-gods-heist.js";
 import _poolTheTriumphOfAnax from "./pool/the-triumph-of-anax.js";
@@ -64131,6 +64132,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolTheThreeSeasons,
   _poolTheTombOfAclazotz,
   _poolTheTormentOfGollum,
+  _poolTheToymakersTrap,
   _poolTheTraveler,
   _poolTheTricksterGodsHeist,
   _poolTheTriumphOfAnax,
@@ -98762,6 +98764,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/the-three-seasons": _poolTheThreeSeasons,
   "pool/the-tomb-of-aclazotz": _poolTheTombOfAclazotz,
   "pool/the-torment-of-gollum": _poolTheTormentOfGollum,
+  "pool/the-toymakers-trap": _poolTheToymakersTrap,
   "pool/the-traveler": _poolTheTraveler,
   "pool/the-trickster-gods-heist": _poolTheTricksterGodsHeist,
   "pool/the-triumph-of-anax": _poolTheTriumphOfAnax,

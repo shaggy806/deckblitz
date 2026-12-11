@@ -21,11 +21,13 @@ type Offer = Extract<LegalAction, { kind: "choose-number" }>;
 export const NUMBER_CHOICE_SPAN = 11;
 
 /** The numbers worth trying, lowest first: `min` up to `max`, or up to
- * {@link NUMBER_CHOICE_SPAN} of them when nothing bounds the choice. */
+ * {@link NUMBER_CHOICE_SPAN} of them when nothing bounds the choice — none of
+ * the offer's `except`. */
 export function numberChoices(offer: Offer, limit: number): number[] {
-  const top = Math.min(offer.max ?? offer.min + NUMBER_CHOICE_SPAN - 1, offer.min + limit - 1);
+  const except = offer.except ?? [];
   const out: number[] = [];
-  for (let n = offer.min; n <= top; n++) out.push(n);
+  const top = offer.max ?? offer.min + NUMBER_CHOICE_SPAN - 1 + except.length;
+  for (let n = offer.min; n <= top && out.length < limit; n++) if (!except.includes(n)) out.push(n);
   return out;
 }
 
@@ -41,6 +43,7 @@ export const chooseNumber = defineDecision({
       min: awaiting.min,
       ...(awaiting.max !== undefined ? { max: awaiting.max } : {}),
       ...(awaiting.prompt !== undefined ? { prompt: awaiting.prompt } : {}),
+      ...(awaiting.except !== undefined && awaiting.except.length > 0 ? { except: awaiting.except } : {}),
     },
   ],
 
@@ -54,6 +57,7 @@ export const chooseNumber = defineDecision({
     if (awaiting.max !== undefined && action.number > awaiting.max) {
       return `${action.number} is more than ${awaiting.max}`;
     }
+    if (awaiting.except?.includes(action.number) === true) return `${action.number} has already been chosen`;
     return null;
   },
 
@@ -65,7 +69,14 @@ export const chooseNumber = defineDecision({
   ask: (controller, view, _awaiting, player): Action => {
     const offer = view.legalActions().find((a): a is Offer => a.kind === "choose-number");
     if (offer === undefined) throw new Error(`${player} has no choose-number offer`);
-    return { type: "choose-number", player, number: controller.chooseNumber(view, offer) };
+    const number = controller.chooseNumber(view, offer);
+    // A controller that doesn't read `except` gets the nearest number it allows.
+    if (offer.except?.includes(number) === true) {
+      const allowed = numberChoices(offer, NUMBER_CHOICE_SPAN);
+      const nearest = allowed.reduce((best, n) => (Math.abs(n - number) < Math.abs(best - number) ? n : best), allowed[0]);
+      return { type: "choose-number", player, number: nearest };
+    }
+    return { type: "choose-number", player, number };
   },
 
   /** Each number from `min` on: the search sees what the resolution does

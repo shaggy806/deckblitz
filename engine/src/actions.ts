@@ -2582,6 +2582,9 @@ export type LegalAction =
       /** Absent: no upper bound ("choose a number"). */
       readonly max?: number;
       readonly prompt?: string;
+      /** Numbers in the range that may not be chosen (The Toymaker's Trap's
+       * ones already chosen). */
+      readonly except?: readonly number[];
     }
   | {
       /** Which replacement or prevention effect applies first — see

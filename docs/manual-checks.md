@@ -28,6 +28,12 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## A secret number and a guess (2026-12-11)
+
+### The Toymaker's Trap: a number already chosen can't be chosen again
+- **Do:** Click "Pass turn" and let Bob's turn go by. At your upkeep, secretly choose 3; at your next upkeep, step the number to 3.
+- **Expect:** The first time the stepper runs 1 to 5 freely. The second time it reads "Already chosen: 3", starts on 1, and "Choose 3" is greyed out. Each time Bob guesses and the two numbers are shown together.
+
 ## A parade, and a discard at will (2026-12-11)
 
 ### Starlight Spectacular: lining your creatures up one at a time

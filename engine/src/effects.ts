@@ -10907,9 +10907,21 @@ export type EffectSpec =
          * decision. Wheel of Misfortune's "each player secretly chooses a
          * number 0 or greater", Choice of Damnations' "target opponent
          * chooses a number". `{ votedNumber }` and the `voted-number`
-         * condition read them. */
-        | { readonly number: { readonly min?: number; readonly max?: number } };
+         * condition read them.
+         *
+         * `fresh`: the effect's controller's number is one "that hasn't been
+         * chosen" for this source before, in its stint (The Toymaker's Trap;
+         * `GameObject.numbersChosen`, noted as the vote finishes). The other
+         * choosers may choose any number in the range. With none left for the
+         * controller, there is no vote at all ("if you do"): nobody is asked,
+         * and `votes-cast` is false. */
+        | { readonly number: { readonly min?: number; readonly max?: number; readonly fresh?: true } };
       readonly secret?: boolean;
+      /** The choices of every player but the effect's controller are a
+       * guess: "an opponent **guesses** which number you chose" (The
+       * Toymaker's Trap). Each is noted as having guessed (The Celestial
+       * Toymaker's count, the `pileOrGuessEffectsThisTurn` amount). */
+      readonly guess?: true;
       /**
        * "Each player chooses …" rather than "votes" — the same questions
        * (rule 101.4: one player at a time, each knowing the choices before
@@ -14591,9 +14603,20 @@ export interface EffectApi {
    * in a "whenever players finish voting" trigger, of the vote that fired
    * it. None, with neither. */
   votes(): readonly Vote[];
+  /** The numbers chosen for this resolution's source in its current stint
+   * (`GameObject.numbersChosen`) — a `fresh` number vote's. */
+  numbersChosenForSource(): readonly number[];
+  /** Note `n` as chosen for the source, while it's still in the stint it
+   * was in as this resolution began. */
+  noteNumberChosenForSource(n: number): void;
   /** A `vote` begins: votes cast from now are kept (out of sight, for a
-   * secret one) until `finishVoting`. */
-  beginVoting(secret: boolean, choice?: boolean): void;
+   * secret one) until `finishVoting`. `numbers`: a secret number's bounds
+   * (`GameState.voting`'s). */
+  beginVoting(
+    secret: boolean,
+    choice?: boolean,
+    numbers?: { readonly min: number; readonly max: number; readonly fresh?: true },
+  ): void;
   /** Ask `player` for one vote in `spec` — `extra` an additional, optional
    * one (rule 701.38d). Nothing, for a player out of the game or with
    * nothing to vote for. */
@@ -18507,12 +18530,29 @@ function aroundTheTable(
 
 function applyVote(whole: Extract<EffectSpec, { kind: "vote" }>, ctx: ResolutionContext): void {
   const { castKept, ...spec } = whole;
+  const fresh = "number" in spec.for && spec.for.number.fresh === true ? spec.for.number : undefined;
+  // "A number … that hasn't been chosen. If you do, …": none left, no vote.
+  if (fresh !== undefined && spec.toAsk === undefined) {
+    const used = ctx.numbersChosenForSource();
+    let left = fresh.max === undefined;
+    for (let n = fresh.min ?? 0; !left && n <= (fresh.max ?? 0); n++) left = !used.includes(n);
+    if (!left) return;
+  }
   // A card in a graveyard, picked by a `choose-from-zone`: cast as the vote.
   if (castKept !== undefined) for (const card of ctx.takeKept()) ctx.castVote(castKept, { card });
   let toAsk = spec.toAsk;
+  // A secret number with both ends: kept with the votes, for a bot's copy.
+  const numbers =
+    spec.secret === true && "number" in spec.for && spec.for.number.max !== undefined
+      ? {
+          min: spec.for.number.min ?? 0,
+          max: spec.for.number.max,
+          ...(spec.for.number.fresh === true ? { fresh: true as const } : {}),
+        }
+      : undefined;
   if (toAsk === undefined && spec.choose === true) {
     // "Each player chooses …": no additional votes — it isn't a vote.
-    ctx.beginVoting(spec.secret === true, true);
+    ctx.beginVoting(spec.secret === true, true, numbers);
     const fromYou =
       eachPlayerMayAsks(spec.who ?? "each-player", ctx, true);
     const order =
@@ -18544,7 +18584,7 @@ function applyVote(whole: Extract<EffectSpec, { kind: "vote" }>, ctx: Resolution
     }
   }
   if (toAsk === undefined) {
-    ctx.beginVoting(spec.secret === true);
+    ctx.beginVoting(spec.secret === true, false, numbers);
     toAsk = eachPlayerMayAsks("each-player", ctx, true).flatMap((player) => {
       // The votes a player gets, then the ones they may cast (701.38d).
       const additional = ctx.additionalVotes(player);
@@ -18588,6 +18628,15 @@ function applyVote(whole: Extract<EffectSpec, { kind: "vote" }>, ctx: Resolution
     }
   }
   ctx.finishVoting();
+  if (fresh !== undefined) {
+    const mine = votedNumberOf(ctx.votes(), ctx.controller);
+    if (mine !== undefined) ctx.noteNumberChosenForSource(mine);
+  }
+  if (spec.guess === true) {
+    for (const voter of new Set(ctx.votes().map((vote) => vote.voter))) {
+      if (voter !== ctx.controller) ctx.notePileOrGuess(voter);
+    }
+  }
 }
 
 /**

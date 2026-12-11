@@ -51260,10 +51260,22 @@ controlledBy,
         this.placeFound(hit, put, tapped, attacking, underYourControl === true ? controller : undefined),
       placeRevealed: (owner, revealed, rest, exiled) => this.placeRevealed(owner, revealed, rest, exiled),
       votes,
-      beginVoting: (secret, choice) => {
+      numbersChosenForSource: () => this.numbersChosenFor(source),
+      noteNumberChosenForSource: (n) => {
+        const object = this.state.objects[source];
+        if (object === undefined) return;
+        const stint = object.zoneChangeCount ?? 0;
+        object.numbersChosen = { stint, numbers: [...this.numbersChosenFor(source), n] };
+      },
+      beginVoting: (secret, choice, numbers) => {
         this.state.voting = {
           ...(this.state.voting ?? {}),
-          [source]: { secret, votes: [], ...(choice === true ? { choice: true } : {}) },
+          [source]: {
+            secret,
+            votes: [],
+            ...(choice === true ? { choice: true } : {}),
+            ...(numbers === undefined ? {} : { numbers }),
+          },
         };
       },
       askVote: (player, spec, extra, about) => this.askVote(source, controller, player, spec, extra, x, about),
@@ -55008,6 +55020,14 @@ controlledBy,
    * be declined. Nothing, for a player out of the game or with nothing to
    * vote for.
    */
+  /** The numbers chosen for `source`'s "number … that hasn't been chosen" in
+   * its current stint — none once it's a new object (rule 400.7). */
+  private numbersChosenFor(source: ObjectId): readonly number[] {
+    const object = this.state.objects[source];
+    const noted = object?.numbersChosen;
+    return noted !== undefined && noted.stint === (object?.zoneChangeCount ?? 0) ? noted.numbers : [];
+  }
+
   private askVote(
     source: ObjectId,
     controller: PlayerId,
@@ -55053,12 +55073,16 @@ controlledBy,
       // Answered as a `choose-number`, cast as the number it names. Nothing
       // about the answer reaches a view until the vote's `votes-finished`.
       const min = what.number.min ?? 0;
+      // "A number … that hasn't been chosen" (The Toymaker's Trap): the
+      // controller's own, not another chooser's guess.
+      const except = what.number.fresh === true && player === controller ? this.numbersChosenFor(source) : [];
       this.state.awaiting = {
         kind: "choose-number",
         player,
         source,
         min,
         ...(what.number.max !== undefined ? { max: what.number.max } : {}),
+        ...(except.length > 0 ? { except } : {}),
         prompt: secret ? "Secretly choose a number" : "Choose a number",
         then: { kind: "cast-vote", voter: player, choice: "number" },
         resume: { controller, targets: [], x, triggerValue: 0, targetZones: [], refs: {} },

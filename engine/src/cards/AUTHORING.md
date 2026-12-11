@@ -1449,7 +1449,11 @@ permanents into piles this turn, each once (The Celestial Toymaker's drain, a
 `product` with 2). It counts a `guess`, a `separate-into-piles` that asked
 someone to separate, an `exile-into-piles` that exiled anything, and an
 `each-player-may` marked `guess: true` — mark any guess written as an
-`each-player-may` that way (Liar's Pendulum). `separate-into-piles`' `exilePiles`
+`each-player-may` that way (Liar's Pendulum), and a `vote`'s `guess: true` journals
+each voter but the controller as guessing (The Toymaker's Trap). A `vote`'s
+`for.number.fresh` is "a number … that hasn't been chosen": the controller's
+number is never one chosen for this object before (`GameObject.numbersChosen`),
+and with none left nothing is voted. `separate-into-piles`' `exilePiles`
 (with `faceDown`) exiles the piles as they're made, the face-down one face down,
 before the choice: "Exile any number of them in a face-down pile and the rest in
 a face-up pile. Defending player chooses one of those piles" (The Celestial

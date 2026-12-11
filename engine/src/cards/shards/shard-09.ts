@@ -951,6 +951,7 @@ import _poolTheLunarWhale from "../pool/the-lunar-whale.js";
 import _poolTheMindStone from "../pool/the-mind-stone.js";
 import _poolThePhasingOfZhalfir from "../pool/the-phasing-of-zhalfir.js";
 import _poolTheStoneBrain from "../pool/the-stone-brain.js";
+import _poolTheToymakersTrap from "../pool/the-toymakers-trap.js";
 import _poolThermalNavigator from "../pool/thermal-navigator.js";
 import _poolThievesAuction from "../pool/thieves-auction.js";
 import _poolThirst from "../pool/thirst.js";
@@ -2062,6 +2063,7 @@ const shard: CardShard = {
     _poolTheMindStone,
     _poolThePhasingOfZhalfir,
     _poolTheStoneBrain,
+    _poolTheToymakersTrap,
     _poolThermalNavigator,
     _poolThievesAuction,
     _poolThirst,

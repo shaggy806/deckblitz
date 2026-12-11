@@ -23,7 +23,7 @@ decides into its section below.
   Mask (25391, face-down casts and face-up replacements), Pygmy Hippo (26341) and Drain Power (16523), both a forced mana-ability decision, Stone
   Calendar (20630, declining its "up to {1} less" while casting), Cryptic Spires (10790, a
   deck-construction choice of two colours), and B308's, B309's and B334's
-  (The Toymaker's Trap, Command Performance, Vedalken Squirrel-Whacker).
+  (Command Performance, Vedalken Squirrel-Whacker).
 
 ## Commander gap
 
@@ -47,8 +47,7 @@ section keeps only what to do next.
   block panel), **Brutal Suppression** (`cost:ability-additional-sacrifice-cost`: the cast path's
   beside-own sacrifice parts brought to `activateAbility`, ~33 `sacrificeParts` sites; Drought's
   activated half too) and **Stand or Fall** (piles); Exchange of Words landed in B348. The next
-  best-ranked majors: Cryptic Spires (10790), The Toymaker's Trap (13781), Vedalken
-  Squirrel-Whacker (16324) — `cards:needs -- --by-rank`. New cards now come only from new sets (`author-by-set`) and from
+  best-ranked majors: Cryptic Spires (10790), Vedalken Squirrel-Whacker (16324) — `cards:needs -- --by-rank`. New cards now come only from new sets (`author-by-set`) and from
   refetching the EDHREC ranks.
 - **The last three sticker cards** (B347, 2026-12-02: all 48 sheets play, five more sticker
   cards landed): sticker kicker (Wicker Picker — a put-sticker decision inside casting, "just
@@ -115,6 +114,7 @@ big boards and deep stacks under count budgets, deck biases, 1/1 tokens since `s
 and Shiko or the other spell; haste enablers in the crackback were measured and tried on
 2026-11-15 and closed, `docs/plans/bot-next-steps.md` step 6).
 
+- **v2 reads other players' secret votes of other kinds**: B351 hid a bounded secret number (The Toymaker's Trap; `withHiddenVotes`, `bot/determinize.ts`), but an unbounded one (Wheel of Misfortune) or a secret council's permanent or option is still read from `GameState.voting` as cast, so a later chooser plans on the earlier choices.
 - **Mana spent on its own turn with a block tax coming** (2026-12-10, a random-deck hunt: pod `random:25,random:26,random:27,random:28` seed 1, count budgets, turns 34-35; no scenario yet): L'Rell's seat at 16 spent every mana source on its turn (a Food for 3 life among them) with Archangel of Tithes untapped across the table; Ghalta's seat then attacked with the Archangel, every block cost {1}, and it blocked nothing and died to 22 where paid blocks would have left it on about 1. The crackback (`combat-math.ts`) treats blocks as free, and nothing holds mana for a block tax (it knows attack taxes, `attackTaxAt`).
 - **Standing answers a rollout doesn't use yet** (2026-12-09, a random-deck game; `docs/bot-misplays.md` 2026-12-09, Kaheera): a rollout's other seats now use a damage ability that kills a creature put down this turn (`standingKill`), but not a standing answer that isn't damage (a destroy or exile ability), nor one its controller would use on their own turn.
 - **The combo search's nodes cost ~24 ms on a wide board** (2026-11-29, `bot:lag`; 37 ms before two cuts, COMPLETED): on the clock the search stops at three budgets (`COMBO_CLOCK_BUDGETS`), and Heliod, Sun-Crowned and Walking Ballista on 64 permanents (150 nodes and 64 repeats, 3.5 s from 5.6) is a win the bot still misses. What's left a step: the state-based check folds every permanent's characteristics again after each priority pass (a third), an activation's legality, and the seven win checks that play the turn out; the first wants the engine to tell a pass that changes nothing from a mutation. `npm run bot:lag -w engine -- --pool strong --games 18` finds such boards and `--rebuild` saves them.

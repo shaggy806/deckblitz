@@ -14428,4 +14428,10 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       you: { bf: ['Swamp'], hand: ['Circling Vultures'] },
     }),
   ),
+  preset(
+    "The Toymaker's Trap: a number already chosen can't be chosen again",
+    board({
+      you: { bf: ["The Toymaker's Trap"] },
+    }),
+  ),
 ]

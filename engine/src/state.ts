@@ -933,6 +933,14 @@ export interface GameObject {
    * interprets.
    */
   chosenOnEnter?: string | null;
+  /**
+   * The numbers chosen for this permanent's "secretly choose a number … that
+   * hasn't been chosen" (The Toymaker's Trap) in the stint `stint` — a vote
+   * of `for: { number: { fresh: true } }` notes its controller's number here.
+   * A new object (rule 400.7) remembers none (the card's ruling): read only
+   * while `stint` is still the object's.
+   */
+  numbersChosen?: { readonly stint: number; readonly numbers: readonly number[] };
   /** The options chosen after `chosenOnEnter` as it entered, for "choose
    * **two** colors" (`CardDefinition.chooseOnEnterCount` — Tablet of the
    * Guilds). Cleared with it. */
@@ -5086,6 +5094,10 @@ export type AwaitingDecision =
       readonly min: number;
       readonly max?: number;
       readonly prompt?: string;
+      /** Numbers in the range that may not be chosen: the ones already
+       * chosen for The Toymaker's Trap ("a number … that hasn't been
+       * chosen"). */
+      readonly except?: readonly number[];
     } & (
       | {
           readonly then: EffectSpec;
@@ -7737,8 +7749,19 @@ export interface GameState {
    * whose spell or ability holds it, until every one is in and the
    * `votes-finished` event shows them. Not in any player's view, so a secret
    * vote stays secret until then. `choice`: an "each player chooses"
-   * (rule 101.4), not a vote. */
-  voting?: Record<ObjectId, { readonly secret: boolean; readonly votes: readonly Vote[]; readonly choice?: true }>;
+   * (rule 101.4), not a vote. `numbers`: a secret choice of a number with
+   * both ends (The Toymaker's Trap's 1 to 5, `fresh` its "that hasn't been
+   * chosen"), so a bot's copy can stand a number of its own in for one it
+   * can't see (`withHiddenCards`). */
+  voting?: Record<
+    ObjectId,
+    {
+      readonly secret: boolean;
+      readonly votes: readonly Vote[];
+      readonly choice?: true;
+      readonly numbers?: { readonly min: number; readonly max: number; readonly fresh?: true };
+    }
+  >;
   /** Draws waiting behind a dredge question (rule 702.52): the rest of an
    * instruction's draws, each made — and offered dredge again — one at a
    * time once the question before it is answered (the ruling). `replacing`:

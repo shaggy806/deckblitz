@@ -14,18 +14,29 @@ export function NumberChoice({
   title,
   min,
   max,
+  except = [],
   onChoose,
 }: {
   /** What's asking, in words: "Void — choose a number". */
   readonly title: string
   readonly min: number
   readonly max?: number
+  /** Numbers that may not be chosen (The Toymaker's Trap's ones already
+   * chosen): Choose is off on them, and the stepper starts on the first
+   * free one. */
+  readonly except?: readonly number[]
   readonly onChoose: (n: number) => void
 }) {
-  const [count, setCount] = useState(min)
+  const [count, setCount] = useState(() => {
+    let n = min
+    while (except.includes(n) && (max === undefined || n < max)) n++
+    return n
+  })
+  const taken = except.includes(count)
   return (
     <div className="controls">
       <span>{title}</span>
+      {except.length > 0 ? <span>Already chosen: {[...except].sort((a, b) => a - b).join(', ')}</span> : null}
       <CountStepper
         label="Number"
         count={count}
@@ -34,7 +45,7 @@ export function NumberChoice({
         showMax={max !== undefined}
         onChange={setCount}
       />
-      <button type="button" onClick={() => onChoose(count)}>
+      <button type="button" disabled={taken} onClick={() => onChoose(count)}>
         Choose {count}
       </button>
     </div>

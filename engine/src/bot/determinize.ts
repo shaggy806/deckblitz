@@ -311,10 +311,54 @@ export function withHiddenCards(
       if (!now.has(id)) (objects ??= { ...state.objects })[id] = { ...state.objects[id], zone: "library" };
     }
   }
+  const voting = hideHands ? withHiddenVotes(state, me, answering, seed) : state.voting;
   return {
     ...state,
     rngState: hash(`${seed}:rng`),
     zones: { ...state.zones, perPlayer },
     ...(objects === null ? {} : { objects }),
+    ...(voting === state.voting ? {} : { voting }),
   };
+}
+
+/**
+ * `state.voting` with the secret numbers `me` can't see yet stood in for:
+ * each other player's (not one `me` answers for, rule 723) a number of the
+ * deal's own between the choice's ends, leaving out, for a `fresh` choice's
+ * chooser, the numbers already chosen (they were revealed). Without it a
+ * bot guessing The Toymaker's Trap's number read the real one and never
+ * missed (2026-12-11). A secret vote of another kind (an unbounded number,
+ * a permanent, an option) is still read as cast: `BACKLOG.md`.
+ */
+function withHiddenVotes(
+  state: GameState,
+  me: PlayerId,
+  answering: readonly PlayerId[],
+  seed: string,
+): GameState["voting"] {
+  const voting = state.voting;
+  if (voting === undefined) return voting;
+  let out: NonNullable<GameState["voting"]> | null = null;
+  for (const [key, held] of Object.entries(voting)) {
+    const source = key as ObjectId;
+    const numbers = held.numbers;
+    if (!held.secret || numbers === undefined) continue;
+    const owner = state.objects[source];
+    const chosen =
+      numbers.fresh === true && owner?.numbersChosen?.stint === (owner.zoneChangeCount ?? 0)
+        ? owner.numbersChosen.numbers
+        : [];
+    let changed = false;
+    const votes = held.votes.map((vote) => {
+      if (vote.voter === me || answering.includes(vote.voter) || !("number" in vote.choice)) return vote;
+      const except = vote.voter === owner?.controller ? chosen : [];
+      const open: number[] = [];
+      for (let n = numbers.min; n <= numbers.max; n++) if (!except.includes(n)) open.push(n);
+      if (open.length === 0) return vote;
+      changed = true;
+      return { ...vote, choice: { number: open[hash(`${seed}:vote:${source}:${vote.voter}`) % open.length]! } };
+    });
+    if (changed) (out ??= { ...voting })[source] = { ...held, votes };
+  }
+  return out ?? voting;
 }

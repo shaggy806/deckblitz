@@ -50,6 +50,7 @@
     "effect:cast-from-outside-the-game",
     "decision:order-creatures-one-at-a-time",
     "static:discard-self-any-time-instant-speed",
+    "decision:secret-number-opponent-guesses",
     "cost:multikicker-not-kicker",
     "cost:x-from-target-mana-value",
     "effect:discard-spliced-names",

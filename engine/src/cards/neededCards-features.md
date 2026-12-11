@@ -5562,9 +5562,9 @@ reads an ability too; a player's protection from a player
 `fromChosenPlayer`. Key also marked: `effect:protection-from-player-for-permanent`.
 `secret-choice.test.ts` (engine and server, whose test reads real frames). Proving
 cards: Stalking Leonin, Guardian Archon, Emissary of Grudges, A Killer Among Us,
-Goblin Game. Two of the key's cards are still blocked: The Toymaker's Trap (a
-number not chosen before, then an opponent's guess) and Stronghold Gambit (each
-player secretly picks a card in hand, then the lowest creature enters).
+Goblin Game. The Toymaker's Trap landed in B351 (a `vote`'s `for.number.fresh`, the
+numbers chosen for the object, and `guess`); Stronghold Gambit (each player
+secretly picks a card in hand, then the lowest creature enters) is still blocked.
 
 ### The chosen player — built 2026-10-29
 

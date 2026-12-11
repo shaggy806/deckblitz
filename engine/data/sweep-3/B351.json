@@ -1,0 +1,15 @@
+{
+ "batch": 351,
+ "status": "done",
+ "ranks": "author majors, 2026-12-11 (the user: \"work on authoring cards that require big new pieces\"): The Toymaker's Trap (13781), `decision:secret-number-opponent-guesses`: a secret `vote` of numbers, the chooser's `fresh` (`GameObject.numbersChosen` by stint, offered as `choose-number`'s `except`, rule 400.7 per its ruling) and the opponent's `guess` (journalled as a guess for The Celestial Toymaker). v2's search state hides another player's secret bounded number (`withHiddenVotes` in `bot/determinize.ts`).",
+ "authored": [
+  {
+   "name": "The Toymaker's Trap",
+   "files": [
+    "engine/src/cards/pool/the-toymakers-trap.ts"
+   ],
+   "tested": true
+  }
+ ],
+ "blocked": []
+}
