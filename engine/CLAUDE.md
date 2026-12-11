@@ -242,6 +242,11 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   four fresh random decks, each through three screens on count budgets (a seat sitting on castable cards or its commander,
   `bot:losses`, `bot:flags`; a throw or a hang), until one flags something or the time is up. Findings, each with the
   `bot:watch` line for its turns, go to `.scratch/random-hunt/<run>/findings.md`; the next hunt carries on from its seed.
+- `bot:probe [-- <file or board name>] [--log] [--list] [--strict]` (2026-12-11; the `bot-probe` skill): concept probes, small
+  built boards that each ask one thing a decent player knows (a fast land goes down while it enters untapped, the cost
+  reducer is cast first, a kill is taken), played by v2 for a turn or a few and checked against the expected play, in both
+  hand orders (a board passing one way only is order-dependent: a tie left to listing order). Boards are
+  `scripts/probes/<concept>.mjs`; a failure is a lead with its board already built. Seconds a file; not in `verify`.
 - `bot:bench:last`: whether this engine code already has a bench figure on this machine, so a "before" needn't be
   played again (`data/bench-log.jsonl`, keyed by a hash of the non-card source; a plain `bot:bench` appends to it, and
   the file is committed with the work it measured).

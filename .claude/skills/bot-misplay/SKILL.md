@@ -87,3 +87,8 @@ skill's checks (the engine suite covers the scenarios) and commit:
 
 A few lines: what the bot compared and why the wrong option won, the scenario
 name, and the fix you'd make. Ask before making it.
+
+Once it is fixed, **probe its siblings** (the `bot-probe` skill): the fix
+covered one card, and the other cards of its shape were never asked (the
+Glacial Fortress fix left fast, reveal and no-mana lands wrong for two
+months).

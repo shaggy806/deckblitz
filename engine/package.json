@@ -95,7 +95,8 @@
     "bot:decks": "node scripts/deck-winrates.mjs",
     "bot:autopsy": "node scripts/deck-autopsy.mjs",
     "bot:crackback": "node scripts/bot-crackback.mjs",
-    "bot:hunt": "node scripts/random-hunt.mjs"
+    "bot:hunt": "node scripts/random-hunt.mjs",
+    "bot:probe": "node scripts/bot-probe.mjs"
   },
   "keywords": [],
   "author": "",
