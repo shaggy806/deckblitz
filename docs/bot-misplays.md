@@ -4,6 +4,70 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-10 — Riot's counter on four Dragons at once, when their haste together finished a second seat
+
+Status: **open**. Reported by the user from a live game (room NCCSY, all four seats bots, kept game
+`games/2026-12-10/NCCSY-1-3709003872.json.gz`, turn 30, the Surrak seat, Ureni of the Unwritten's
+deck). Today's build answers the same at every riot question of the game. Training scenario "takes
+riot's haste on every creature a spell puts in when their attack together wins" (reads wrong: the
+counter).
+
+- **Position:** precombat main, Rhythm of the Wild out; Last March of the Ents puts Broodcaller
+  Scourge, Atarka, World Render, Old Gnawbone and Hellkite Tyrant in at once, each asked riot's
+  "+1/+1 counter or haste". The Ur-Dragon's seat was on 4 and already dead to the attack that came.
+- **Chose:** the counter, all four times (and on Hellkite Courser in the upkeep).
+- **Right:** haste. Played out from the live board with v2 in every seat, haste on all four also puts
+  out Player 1's seat (18 to -8); with the counters it lives on 4.
+- **Why:** each riot question is searched alone (`decisions/choose-creature-type.ts` lists both
+  words; v2's `bestDecision` plays each out to the end of the turn). In both playouts the seat on 4
+  dies anyway, and the rollout's attack sends the one hasty Dragon at it too, where it adds nothing
+  and ends the turn tapped; the counter stays. Counter 103.3 against haste 102.3 on the first Dragon.
+  What only the four together do, no one question sees.
+- **Fix (likely):** answer riot for every creature entering in one event together: where several
+  riot questions come from one event, play out "haste on all of them" against "the counter on all"
+  once, and give each the winner. Or let the rollout's own attack aim past a player already dead
+  (that is the attack planner's question too, so more reach). To watch: riot cards in the sample decks
+  (Rhythm of the Wild decks), and the two gated riot scenarios.
+
+## 2026-12-10 — Defense of the Heart puts in one creature of "up to two"
+
+Status: **open**. Same live game (NCCSY, turn 30 upkeep, the Surrak seat). Today's build answers
+the same. Training scenario "takes two creatures with Defense of the Heart from a library full of
+them" (reads wrong: one Shivan Dragon).
+
+- **Position:** the trigger offered 22 creature cards, up to two, onto the battlefield.
+- **Chose:** Hellkite Courser alone. **Right:** two, Hellkite Courser and another.
+- **Why:** v2 searches the candidates `decisions/choose-from-zone.ts` lists: every legal-sized subset,
+  smallest first, capped at `MAX_DECISION_CANDIDATES` (32, `bot/decisions.ts`). Taking none and the
+  22 single cards use 23 places, so only nine pairs are listed, each with the one top-ranked card.
+  v1's pair (Ureni, the Song Unending + Utvara Hellkite) is the baseline; the single Courser beat it
+  in the playouts, and a pair with Courser in it was never tried.
+- **Fix (likely):** for a choice that only gains (cards onto our battlefield or into our hand for
+  free, no cost or loss attached), list the largest subsets first, or build pairs from the best
+  singles, so "Courser and the next best" is among them. To watch: tutors with "up to" counts, and
+  any choice where taking fewer is right (exile as a cost already ranks the other way).
+
+## 2026-12-10 — The Hearthhull seat sacrifices six lands to Zuran Orb at 18-26 life
+
+Status: **open**. Same live game (NCCSY, from turn 21, the seat named Korvold playing Hearthhull, the
+Worldseed; Hearthhull never came out, so no land drained anyone). Today's build answers the same at the
+first three. Training scenario "keeps its lands rather than sacrificing them to Zuran Orb at a healthy
+life total" (reads wrong: activates the Orb).
+
+- **Chose:** four lands in one turn (21) at 18, 20, 22 and 24 life, six lands to two over the game.
+  v1 passes. **Right:** keep the lands; 2 life at 18 isn't worth one.
+- **Why:** the search scores one sacrifice above passing. The land costs `lands` (4.5); the 2 life
+  gains `life` (1) and also lowers `threat` by 3 (subtracted: the opponents' power that could hit us,
+  scaled by `THREAT_LIFE`/life, `bot/features.ts`; 34.4 to 31.4 on that board); and the land in the
+  graveyard counts as castable (`graveyardCastable` +1: Ramunap Excavator was out). Net +0.55. The
+  next sacrifice is searched again from the board the last left, and wins again.
+- **Fix (likely):** `threat` is a whole-game worry read at the end of one turn: gaining life that
+  doesn't change whether we live through the next swing shouldn't be paid for in lands. Either read
+  life gain's drop in `threat` only where the swing back would otherwise kill or nearly kill us, or
+  make a sacrificed land cost what it does for the rest of the game (the mana it would make, past
+  `lands`). And a graveyard land counts castable only with a land drop left to play it. To watch:
+  lifegain payoffs and the "chump for life" scenarios that `threat`'s scaling was built for.
+
 ## 2026-12-10 — Kodama of the West Tree, double-blocked, kills the Goblin token and leaves Ironwill Forger
 
 Status: **open**. Reported by the user from a live game (room BFX2V, their own seat played by a bot

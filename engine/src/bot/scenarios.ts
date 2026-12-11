@@ -8943,6 +8943,120 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  asked({
+    name: "takes riot's haste on every creature a spell puts in when their attack together wins",
+    kind: "training",
+    rule: "Creatures entering together are one attack: haste on all three is lethal, so the first riot answer is haste even though one hasty creature alone kills nothing.",
+    position(registry) {
+      // Reported from a live game (2026-12-10, room NCCSY, turn 30): the
+      // Surrak seat's Last March of the Ents put four Dragons in under Rhythm
+      // of the Wild, and each took the +1/+1 counter. Played out from that
+      // board, haste on all four also puts out Player 1's seat (18 to -8);
+      // with the counters that seat lives on 4.
+      // Each riot question is searched alone (`decisions/choose-creature-type.ts`,
+      // v2's `bestDecision`): the creature's two answers are played out, the
+      // others still to enter answered as v1 answers them (the counter). One
+      // hasty Dragon alone attacks into a player it can't finish, and ends the
+      // turn tapped; the counter is permanent. So the counter wins every time.
+      // As live: one seat (dave) is already dead to an attacker alice has,
+      // and the playouts' attack sends a hasty Dragon there too, where it
+      // adds nothing. Bob, at 12 with no blockers, dies only to all three.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.players[B].life = 12;
+      game.state.players[D].life = 4;
+      lands(game, "Forest", A, 8);
+      onBoard(game, "Rhythm of the Wild", A);
+      onBoard(game, "Craw Wurm", A);
+      onBoard(game, "Craw Wurm", C);
+      const march = game.debugSpawn("Last March of the Ents", A, "hand");
+      const dragons = [0, 1, 2].map(() => game.debugSpawn("Shivan Dragon", A, "hand"));
+      const asked = (): Game["state"]["awaiting"] => game.state.awaiting;
+      game.dispatch({ type: "cast-spell", player: A, card: march, targets: [] });
+      game.advanceUntil((s) => (s.awaiting?.kind === "choose-from-zone" && s.awaiting.player === A) || s.result.over);
+      if (asked()?.kind !== "choose-from-zone") return { passed: false, detail: "Last March of the Ents never offered the Dragons" };
+      game.dispatch({ type: "choose-from-zone", player: A, chosen: dragons });
+      game.advanceUntil((s) => (s.awaiting?.kind === "choose-creature-type" && s.awaiting.player === A) || s.result.over);
+      if (asked()?.kind !== "choose-creature-type") return { passed: false, detail: "riot was never asked" };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "choose-creature-type" && action.creatureType === "Haste",
+          detail: action.type === "choose-creature-type" ? `chose ${action.creatureType}` : `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "takes two creatures with Defense of the Heart from a library full of them",
+    kind: "training",
+    rule: "\"Up to two\" creature cards onto the battlefield for free: take two, not one.",
+    position(registry) {
+      // Reported from a live game (2026-12-10, room NCCSY, turn 30): the
+      // Surrak seat's Defense of the Heart was offered 22 creatures and put
+      // in only Hellkite Courser. v1 takes two (`chooseFromZone`'s
+      // `mostUsefulTo`, `take` = max); v2 searches candidates
+      // (`decisions/choose-from-zone.ts`), listed smallest first and capped
+      // at `MAX_DECISION_CANDIDATES` (32): taking none, then every single
+      // card, then the pairs, so with 22 creatures only nine pairs are
+      // listed, each with the one top-ranked card. Its best single beat v1's
+      // pair, and the pair with that single in it was never tried.
+      const game = table(registry, [A, B], B);
+      onBoard(game, "Defense of the Heart", A);
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Grizzly Bears", B);
+      const names = ["Shivan Dragon", "Craw Wurm", "Serra Angel", "Hill Giant", "Centaur Courser", "Air Elemental", "Gray Ogre", "Grizzly Bears"];
+      for (let i = 0; i < 24; i += 1) game.debugSpawn(names[i % names.length], A, "library");
+      game.advanceUntil((s) => (s.awaiting?.kind === "choose-from-zone" && s.awaiting.player === A) || s.result.over);
+      const awaiting = game.state.awaiting;
+      if (awaiting?.kind !== "choose-from-zone") return { passed: false, detail: "Defense of the Heart's search never came" };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "choose-from-zone" && action.chosen.length === 2,
+          detail:
+            action.type === "choose-from-zone"
+              ? `took ${action.chosen.map((id) => game.state.objects[id]?.cardName ?? id).join(" + ") || "nothing"}`
+              : `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps its lands rather than sacrificing them to Zuran Orb at a healthy life total",
+    kind: "training",
+    rule: "A land is mana for the rest of the game; 2 life at 18, with nothing about to kill us, isn't worth one.",
+    position(registry) {
+      // Reported from a live game (2026-12-10, room NCCSY, turn 21): the
+      // Hearthhull seat (shown as Korvold) sacrificed four lands to Zuran
+      // Orb on one turn at 18-24 life, and six over the game, with Hearthhull
+      // itself never out to make each one drain the table.
+      // v2's search scores one sacrifice above passing: the land costs
+      // `lands` (4.5), and the 2 life gains `life` (1) but also lowers
+      // `threat` (subtracted, the opponents' power scaled by THREAT_LIFE/life:
+      // 34.4 to 31.4 on that board), and the land in the graveyard was
+      // counted castable (`graveyardCastable`, +1, a Ramunap Excavator out).
+      // +0.55 net; each later sacrifice is searched again from the new board.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.players[A].life = 18;
+      lands(game, "Swamp", A, 6);
+      onBoard(game, "Zuran Orb", A);
+      onBoard(game, "Ramunap Excavator", A);
+      for (const p of [B, C, D]) {
+        onBoard(game, "Craw Wurm", p);
+        onBoard(game, "Shivan Dragon", p);
+      }
+      game.state.players[A].lastAttackedBy = { [B]: game.state.turn.number - 1, [C]: game.state.turn.number - 2 };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "activate-ability" && game.state.objects[action.source]?.cardName === "Zuran Orb"),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
 
   // --- answering on the stack ------------------------------------------------
   asked({
