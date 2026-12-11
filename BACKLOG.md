@@ -20,7 +20,7 @@ decides into its section below.
   build in commit 401281830) and Drought (28369, a sacrifice inside a mana payment, the same
   window), Volrath's Shapeshifter (23484, a non-copiable whole-text change in layer 3), Yixlid
   Jailer (26058, graveyard cards losing all abilities across every graveyard reader), Illusionary
-  Mask (25391, face-down casts and face-up replacements), Pygmy Hippo (26341) and Drain Power (16523), both a forced mana-ability decision, Stone
+  Mask (25391, face-down casts and face-up replacements), Stone
   Calendar (20630, declining its "up to {1} less" while casting), Cryptic Spires (10790, a
   deck-construction choice of two colours), and B308's, B309's and B334's
   (Command Performance).

@@ -393,6 +393,9 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
   "discard-hand": (n, v) => v.touch(n.who, "harm", MAJOR),
   "gain-life": (n, v) => v.touch(n.toControllerOfTarget, "help", MINOR),
   "lose-unspent-mana": (n, v) => v.touch(n.target, "harm", MINOR),
+  // "Target player activates a mana ability of each land they control"
+  // (Drain Power): their lands tapped, their mana lost after.
+  "activate-mana-of-each-land": (n, v) => v.touch(n.target, "harm", MINOR),
   "lose-life": (n, v) => {
     v.touch(n.target, "harm", MINOR);
     if (typeof n.who === "object" && "target" in n.who) v.touch(slotOfPlayer(n.who), "harm", MINOR);

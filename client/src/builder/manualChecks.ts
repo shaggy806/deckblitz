@@ -14440,4 +14440,10 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       you: { bf: ['Island*8'], hand: ['Vedalken Squirrel-Whacker*2'] },
     }),
   ),
+  preset(
+    'Drain Power: you choose the order of your lands, a filter land last',
+    board({
+      you: { bf: ['Island*2', 'Plains', 'Mystic Gate', 'Forest'], hand: ['Drain Power', 'Knight of Autumn'] },
+    }),
+  ),
 ]

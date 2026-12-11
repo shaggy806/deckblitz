@@ -394,6 +394,7 @@ import type {
   CopyForEach,
   CopyAimChoice,
   WardCost,
+  LandManaOffer,
   ModeOption,
   ModesCostSacrifice,
   PileFate,
@@ -3873,6 +3874,77 @@ export class Game {
     }
   }
 
+  /** An `activate-ability` action applied (it has been checked): as a
+   * player activates it, or as an effect has them activate a mana ability
+   * (`activateLandMana`, rule 605.3a). */
+  private applyActivateAbility(action: Extract<Action, { type: "activate-ability" }>): void {
+    // "Of an opponent's choice" (rules 602.2b, 601.2c), as a cast's.
+    if (action.otherChooser !== undefined) {
+      if (this.otherChoice?.for !== action.source) this.requestOtherChoice(action);
+      else this.dispatchOne(this.expandOtherChoice(action));
+      return;
+    }
+    // A {T} cost taps one token of a stack, not every token in it: that
+    // one is split off first and activates (a stack is a representation
+    // — it may not change a result).
+    let source = action.source;
+    this.activationModes = action.modes === undefined ? undefined : [...action.modes];
+    // The branch of a choice of costs it pays (`AbilityCost.options`).
+    this.activationCostOption =
+      action.costOption === undefined
+        ? undefined
+        : { source, index: action.abilityIndex, option: action.costOption };
+    // The graveyard card an "exile … and pay its mana cost" names.
+    this.activationCostCard =
+      action.costCard === undefined ? undefined : { source, index: action.abilityIndex, card: action.costCard };
+    if ((this.state.objects[source]?.stackCount ?? 1) > 1) {
+      const ability = this.effectiveActivated(source)[action.abilityIndex];
+      if (ability?.cost.tap === true && this.whyCannotActivateAbility(action.player, source, action.abilityIndex, action.tap, action.xValue ?? 0, normalizeTargets(action.targets)) === null) {
+        source = this.splitOneFromStack(source);
+        // The opponent's choice goes with the token that activates.
+        if (this.otherChoice?.for === action.source) this.otherChoice = { ...this.otherChoice, for: source };
+        if (this.activationCostOption !== undefined) this.activationCostOption = { ...this.activationCostOption, source };
+        if (this.activationCostCard !== undefined) this.activationCostCard = { ...this.activationCostCard, source };
+      }
+    }
+    this.phyrexianLifeChoice = action.phyrexianLife;
+    // Only a player still in the game: a client's word otherwise.
+    this.manaForChoice =
+      action.manaFor !== undefined &&
+      this.state.players[action.manaFor] !== undefined &&
+      this.state.players[action.manaFor].hasLost !== true
+        ? action.manaFor
+        : undefined;
+    // A craft ability's activation (Market Gnome's "while you're
+    // activating a craft ability").
+    const crafting =
+      this.state.objects[source] !== undefined &&
+      this.effectiveActivated(source)[action.abilityIndex]?.cost.craft !== undefined
+        ? action.player
+        : undefined;
+    try {
+      this.withWaterbendChoice(source, action.waterbend, () =>
+        this.whileCrafting(crafting, () => this.activateAbility(
+          action.player,
+          source,
+          action.abilityIndex,
+          normalizeTargets(action.targets),
+          action.sacrifice,
+          action.xValue ?? 0,
+          action.manaColors,
+          action.tap,
+          action.division,
+        )),
+      );
+    } finally {
+      this.phyrexianLifeChoice = undefined;
+      this.manaForChoice = undefined;
+      this.activationModes = undefined;
+      this.activationCostOption = undefined;
+      this.activationCostCard = undefined;
+    }
+  }
+
   private applyAction(given: Action): void {
     // A decision applies through its module, which calls the same `apply*`
     // this switch used to call directly. What is left below is the seven
@@ -4049,74 +4121,9 @@ export class Game {
           this.phyrexianLifeChoice = undefined;
         }
         break;
-      case "activate-ability": {
-        // "Of an opponent's choice" (rules 602.2b, 601.2c), as a cast's.
-        if (action.otherChooser !== undefined) {
-          if (this.otherChoice?.for !== action.source) this.requestOtherChoice(action);
-          else this.dispatchOne(this.expandOtherChoice(action));
-          break;
-        }
-        // A {T} cost taps one token of a stack, not every token in it: that
-        // one is split off first and activates (a stack is a representation
-        // — it may not change a result).
-        let source = action.source;
-        this.activationModes = action.modes === undefined ? undefined : [...action.modes];
-        // The branch of a choice of costs it pays (`AbilityCost.options`).
-        this.activationCostOption =
-          action.costOption === undefined
-            ? undefined
-            : { source, index: action.abilityIndex, option: action.costOption };
-        // The graveyard card an "exile … and pay its mana cost" names.
-        this.activationCostCard =
-          action.costCard === undefined ? undefined : { source, index: action.abilityIndex, card: action.costCard };
-        if ((this.state.objects[source]?.stackCount ?? 1) > 1) {
-          const ability = this.effectiveActivated(source)[action.abilityIndex];
-          if (ability?.cost.tap === true && this.whyCannotActivateAbility(action.player, source, action.abilityIndex, action.tap, action.xValue ?? 0, normalizeTargets(action.targets)) === null) {
-            source = this.splitOneFromStack(source);
-            // The opponent's choice goes with the token that activates.
-            if (this.otherChoice?.for === action.source) this.otherChoice = { ...this.otherChoice, for: source };
-            if (this.activationCostOption !== undefined) this.activationCostOption = { ...this.activationCostOption, source };
-            if (this.activationCostCard !== undefined) this.activationCostCard = { ...this.activationCostCard, source };
-          }
-        }
-        this.phyrexianLifeChoice = action.phyrexianLife;
-        // Only a player still in the game: a client's word otherwise.
-        this.manaForChoice =
-          action.manaFor !== undefined &&
-          this.state.players[action.manaFor] !== undefined &&
-          this.state.players[action.manaFor].hasLost !== true
-            ? action.manaFor
-            : undefined;
-        // A craft ability's activation (Market Gnome's "while you're
-        // activating a craft ability").
-        const crafting =
-          this.state.objects[source] !== undefined &&
-          this.effectiveActivated(source)[action.abilityIndex]?.cost.craft !== undefined
-            ? action.player
-            : undefined;
-        try {
-          this.withWaterbendChoice(source, action.waterbend, () =>
-            this.whileCrafting(crafting, () => this.activateAbility(
-              action.player,
-              source,
-              action.abilityIndex,
-              normalizeTargets(action.targets),
-              action.sacrifice,
-              action.xValue ?? 0,
-              action.manaColors,
-              action.tap,
-              action.division,
-            )),
-          );
-        } finally {
-          this.phyrexianLifeChoice = undefined;
-          this.manaForChoice = undefined;
-          this.activationModes = undefined;
-          this.activationCostOption = undefined;
-          this.activationCostCard = undefined;
-        }
+      case "activate-ability":
+        this.applyActivateAbility(action);
         break;
-      }
       default:
         throw new Error(
           `unhandled action: ${(action as { type: string }).type}`,
@@ -31170,7 +31177,10 @@ export class Game {
       // Asked to pay mana for a choice: a mana ability that asks nothing
       // more (`manaWindowFor`).
       const asked = this.state.objects[sourceId] === undefined ? undefined : this.effectiveActivated(sourceId)[abilityIndex];
-      if (asked === undefined || !this.manaWindowFor(player) || !Game.asksNothingAsItPays(asked)) return blocked;
+      // An effect having this player activate mana abilities (Drain Power,
+      // rule 605.3a): one of those, priority or not.
+      const byEffect = this.effectAsksManaOf === player && asked !== undefined && isManaAbility(asked);
+      if (!byEffect && (asked === undefined || !this.manaWindowFor(player) || !Game.asksNothingAsItPays(asked))) return blocked;
     }
     const source = this.state.objects[sourceId];
     if (source === undefined) return "that object does not exist";
@@ -34102,7 +34112,31 @@ export class Game {
   }
 
   private afterPlayerAction(player: PlayerId): void {
+    // A mana ability an effect has a player activate (Drain Power, rule
+    // 605.3a) is part of that resolution: no one receives priority, and the
+    // state-based actions wait for it to finish (117.5).
+    if (this.effectActivatingMana > 0) return;
     this.prepareForPriority(player);
+  }
+
+  /** How many mana abilities an effect is activating right now
+   * (`activateLandMana`) — see `afterPlayerAction`. */
+  private effectActivatingMana = 0;
+
+  /** The player an effect is having activate mana abilities (Drain Power),
+   * while it lists and activates them: one without priority may (rule
+   * 605.3a) — see `whyCannotActivateAbility`. */
+  private effectAsksManaOf: PlayerId | undefined;
+
+  /** `run` with `player` asked by an effect to activate mana abilities. */
+  private withEffectAskingMana<T>(player: PlayerId, run: () => T): T {
+    const outer = this.effectAsksManaOf;
+    this.effectAsksManaOf = player;
+    try {
+      return run();
+    } finally {
+      this.effectAsksManaOf = outer;
+    }
   }
 
   /** A reflexive ability's slot over "cards exiled this way" (Espers to
@@ -46635,7 +46669,94 @@ export class Game {
         const pool = this.state.players[who]?.manaPool ?? [];
         return poolSize(pool, type);
       },
-      loseUnspentMana: (who) => this.manaLossCostsLife(who, this.loseUnspentMana(who)),
+      loseUnspentMana: (who) => {
+        const lost: ManaUnit[] = [];
+        this.manaLossCostsLife(who, this.loseUnspentMana(who, undefined, lost));
+        return lost.map((unit) => ({ type: unit.type, count: unit.count ?? 1 }));
+      },
+      // Drain Power's question (rule 605.3a): each different mana ability of
+      // the player's lands not yet done, as `legalActions` would offer it —
+      // one of each kind, so ten Forests are one answer.
+      landManaOffers: (player, done) => this.withEffectAskingMana(player, () => {
+        const offers: LandManaOffer[] = [];
+        const seen = new Set<string>();
+        for (const id of this.state.zones.shared.battlefield) {
+          const land = this.state.objects[id];
+          if (land === undefined || land.controller !== player || done.includes(id)) continue;
+          if (!computeCharacteristics(this.state, this.registry, id).types.includes("land")) continue;
+          const out: LegalAction[] = [];
+          this.pushActivations(player, out, id);
+          for (const legal of out) {
+            if (legal.kind !== "activate-ability" || legal.manaAbility !== true || legal.source !== id) continue;
+            if (legal.manaFor !== undefined && legal.manaFor !== player) continue;
+            if (legal.otherChooser !== undefined || legal.targetSpecs.length > 0) continue;
+            const base = {
+              type: "activate-ability" as const,
+              player,
+              source: id,
+              abilityIndex: legal.abilityIndex,
+              ...(legal.manaColors !== undefined ? { manaColors: legal.manaColors } : {}),
+              ...(legal.manaFor !== undefined ? { manaFor: legal.manaFor } : {}),
+              ...(legal.costOption !== undefined ? { costOption: legal.costOption } : {}),
+              ...(legal.costCard !== undefined ? { costCard: legal.costCard.card } : {}),
+            };
+            // Each X it could be activated with (rule 107.3), each permanent
+            // its cost could sacrifice: the player's choices (605.3a, 602.2b).
+            const xs =
+              legal.xCost === undefined
+                ? [undefined]
+                : Array.from({ length: Math.min(legal.xCost.maxX - (legal.xCost.minX ?? 0) + 1, 21) }, (_, i) => (legal.xCost?.minX ?? 0) + i);
+            const sacrifices = legal.sacrifice === undefined || legal.sacrifice.choices.length === 0 ? [undefined] : legal.sacrifice.choices;
+            // "Tap an untapped creature you control" (Survivors' Encampment):
+            // each set of `count` it could tap.
+            const tapCost = legal.tapCost;
+            const taps: (readonly ObjectId[] | undefined)[] =
+              tapCost === undefined || tapCost.anyNumber === true || tapCost.totalPower !== undefined
+                ? [undefined]
+                : chooseSubsets(tapCost.choices, tapCost.count, 21);
+            const named = (ids: readonly ObjectId[]): string =>
+              ids.map((o) => { const object = this.state.objects[o]; return object === undefined ? o : printedCardName(object); }).join(", ");
+            for (const x of xs) {
+              for (const sacrificed of sacrifices) {
+                for (const tapped of taps) {
+                  const action = {
+                    ...base,
+                    ...(x !== undefined ? { xValue: x } : {}),
+                    ...(sacrificed !== undefined ? { sacrifice: sacrificed } : {}),
+                    ...(tapped !== undefined ? { tap: tapped } : {}),
+                  };
+                  if (this.whyCannotActivateAbility(player, id, legal.abilityIndex, tapped, x ?? 0, []) !== null) continue;
+                  const text = [
+                    `${legal.cardName}: ${legal.text}`,
+                    ...(x !== undefined ? [`(X = ${x})`] : []),
+                    ...(sacrificed !== undefined ? [`(sacrificing ${named([sacrificed])})`] : []),
+                    ...(tapped !== undefined && tapped.length > 0 ? [`(tapping ${named(tapped)})`] : []),
+                  ].join(" ");
+                  if (seen.has(text)) continue;
+                  seen.add(text);
+                  offers.push({ action, text });
+                }
+              }
+            }
+          }
+        }
+        return offers;
+      }),
+      activateLandMana: (player, offer) => {
+        const { action } = offer;
+        if (action.player !== player || this.state.objects[action.source]?.zone !== "battlefield") return;
+        // What it names is still there (offers are made just before asking).
+        if (action.sacrifice !== undefined && this.state.objects[action.sacrifice]?.zone !== "battlefield") return;
+        this.withEffectAskingMana(player, () => {
+          if (this.whyCannotActivateAbility(player, action.source, action.abilityIndex, action.tap, action.xValue ?? 0, []) !== null) return;
+          this.effectActivatingMana += 1;
+          try {
+            this.applyActivateAbility(action);
+          } finally {
+            this.effectActivatingMana -= 1;
+          }
+        });
+      },
       // Rule 903.8: only a commander's owner casts it from the command zone,
       // and the count is kept under that player, by name.
       commanderCastsOf: (target) => {
@@ -80150,7 +80271,12 @@ controlledBy,
    * loss, restrictions and all (its rulings; rule 106.6), whichever caused it.
    * The amount really lost, for Yurlok's life loss.
    */
-  private loseUnspentMana(player: PlayerId, keeps: (unit: ManaUnit) => boolean = () => false): number {
+  private loseUnspentMana(
+    player: PlayerId,
+    keeps: (unit: ManaUnit) => boolean = () => false,
+    /** Given, what was lost is pushed here, unit by unit. */
+    lostOut?: ManaUnit[],
+  ): number {
     const state = this.state.players[player];
     const pool = state.manaPool;
     const kept = pool.filter(keeps);
@@ -80162,6 +80288,7 @@ controlledBy,
       return 0;
     }
     state.manaPool = kept;
+    if (lostOut !== undefined) for (const unit of pool) if (!keeps(unit)) lostOut.push(unit);
     return poolSize(pool) - poolSize(kept);
   }
 
@@ -84431,4 +84558,19 @@ controlledBy,
     if (full.type === "priority-passed" || full.type === "priority-received") return;
     this.detectTriggers(full);
   }
+}
+
+/** Up to `limit` of the ways to pick `count` of `items`, in order. */
+function chooseSubsets<T>(items: readonly T[], count: number, limit: number): (readonly T[])[] {
+  const out: T[][] = [];
+  const pick = (from: number, chosen: T[]): void => {
+    if (out.length >= limit) return;
+    if (chosen.length === count) {
+      out.push([...chosen]);
+      return;
+    }
+    for (let i = from; i <= items.length - (count - chosen.length); i += 1) pick(i + 1, [...chosen, items[i]]);
+  };
+  pick(0, []);
+  return out;
 }

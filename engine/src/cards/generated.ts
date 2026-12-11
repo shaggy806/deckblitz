@@ -7764,6 +7764,7 @@ import _poolDragonwingGlider from "./pool/dragonwing-glider.js";
 import _poolDragoonsLance from "./pool/dragoons-lance.js";
 import _poolDragoonsWyvern from "./pool/dragoons-wyvern.js";
 import _poolDrainLife from "./pool/drain-life.js";
+import _poolDrainPower from "./pool/drain-power.js";
 import _poolDrainTheWell from "./pool/drain-the-well.js";
 import _poolDrainingWhelk from "./pool/draining-whelk.js";
 import _poolDrainpipeVermin from "./pool/drainpipe-vermin.js";
@@ -21977,6 +21978,7 @@ import _poolPutridPals from "./pool/putrid-pals.js";
 import _poolPutridRaptor from "./pool/putrid-raptor.js";
 import _poolPutridWarrior from "./pool/putrid-warrior.js";
 import _poolPygmyAllosaurus from "./pool/pygmy-allosaurus.js";
+import _poolPygmyHippo from "./pool/pygmy-hippo.js";
 import _poolPygmyKavu from "./pool/pygmy-kavu.js";
 import _poolPygmyPyrosaur from "./pool/pygmy-pyrosaur.js";
 import _poolPygmyRazorback from "./pool/pygmy-razorback.js";
@@ -42384,6 +42386,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolDragoonsLance,
   _poolDragoonsWyvern,
   _poolDrainLife,
+  _poolDrainPower,
   _poolDrainTheWell,
   _poolDrainingWhelk,
   _poolDrainpipeVermin,
@@ -56597,6 +56600,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolPutridRaptor,
   _poolPutridWarrior,
   _poolPygmyAllosaurus,
+  _poolPygmyHippo,
   _poolPygmyKavu,
   _poolPygmyPyrosaur,
   _poolPygmyRazorback,
@@ -77017,6 +77021,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/dragoons-lance": _poolDragoonsLance,
   "pool/dragoons-wyvern": _poolDragoonsWyvern,
   "pool/drain-life": _poolDrainLife,
+  "pool/drain-power": _poolDrainPower,
   "pool/drain-the-well": _poolDrainTheWell,
   "pool/draining-whelk": _poolDrainingWhelk,
   "pool/drainpipe-vermin": _poolDrainpipeVermin,
@@ -91230,6 +91235,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/putrid-raptor": _poolPutridRaptor,
   "pool/putrid-warrior": _poolPutridWarrior,
   "pool/pygmy-allosaurus": _poolPygmyAllosaurus,
+  "pool/pygmy-hippo": _poolPygmyHippo,
   "pool/pygmy-kavu": _poolPygmyKavu,
   "pool/pygmy-pyrosaur": _poolPygmyPyrosaur,
   "pool/pygmy-razorback": _poolPygmyRazorback,

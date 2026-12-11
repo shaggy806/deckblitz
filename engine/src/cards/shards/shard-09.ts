@@ -714,6 +714,7 @@ import _poolPterodonKnight from "../pool/pterodon-knight.js";
 import _poolPucasEye from "../pool/pucas-eye.js";
 import _poolPunySnack from "../pool/puny-snack.js";
 import _poolPuppeteer from "../pool/puppeteer.js";
+import _poolPygmyHippo from "../pool/pygmy-hippo.js";
 import _poolQueenAllenalOfRuadach from "../pool/queen-allenal-of-ruadach.js";
 import _poolQuestForTheGemblades from "../pool/quest-for-the-gemblades.js";
 import _poolQuicksilverBehemoth from "../pool/quicksilver-behemoth.js";
@@ -1826,6 +1827,7 @@ const shard: CardShard = {
     _poolPucasEye,
     _poolPunySnack,
     _poolPuppeteer,
+    _poolPygmyHippo,
     _poolQueenAllenalOfRuadach,
     _poolQuestForTheGemblades,
     _poolQuicksilverBehemoth,

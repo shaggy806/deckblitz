@@ -28,6 +28,12 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## An effect that has a player tap their lands for mana (2026-12-11)
+
+### Drain Power: you choose the order of your lands, a filter land last
+- **Do:** Cast Drain Power with the two Islands, targeting yourself. Answer the questions: Plains first, then Mystic Gate's "{W/U}, {T}: Add {W}{W}…", then whatever is left.
+- **Expect:** One question per land, each listing the mana abilities left; Mystic Gate's filter pays with the Plains' {W}. The Forest, the last land left, is activated without a question. At the end every land is tapped and your pool holds {W}{W}{G}, lost and added back to you: enough to cast Knight of Autumn.
+
 ## A die exchanged with a creature's base power (2026-12-11)
 
 ### Vedalken Squirrel-Whacker: exchange a die with its base power

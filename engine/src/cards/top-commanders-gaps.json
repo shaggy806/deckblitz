@@ -52,6 +52,8 @@
     "static:discard-self-any-time-instant-speed",
     "decision:secret-number-opponent-guesses",
     "replacement:exchange-die-result-with-base-pt",
+    "effect:force-mana-abilities-take-mana",
+    "effect:force-mana-abilities-lose-unspent",
     "cost:multikicker-not-kicker",
     "cost:x-from-target-mana-value",
     "effect:discard-spliced-names",

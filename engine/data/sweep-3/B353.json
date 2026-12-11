@@ -1,0 +1,22 @@
+{
+ "batch": 353,
+ "status": "done",
+ "ranks": "author majors, 2026-12-11 (the user: \"build Drain Power next\"): Drain Power (16523) and Pygmy Hippo (26341), `effect:force-mana-abilities-take-mana` and `effect:force-mana-abilities-lose-unspent`: the `activate-mana-of-each-land` effect (rule 605.3a), the player asked as a `choose-modes` of each different mana ability left on their lands, land by land (its colour, the permanent its cost sacrifices or the creatures it taps, its X), activated through the dispatcher's own path with no priority given until the effect ends, a cost that asks parking the rest; `lose-unspent-mana`'s `addLostTo` (the mana lost, type by type, to you) and `then` (the amount lost as X).",
+ "authored": [
+  {
+   "name": "Drain Power",
+   "files": [
+    "engine/src/cards/pool/drain-power.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Pygmy Hippo",
+   "files": [
+    "engine/src/cards/pool/pygmy-hippo.ts"
+   ],
+   "tested": true
+  }
+ ],
+ "blocked": []
+}

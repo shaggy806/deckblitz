@@ -8,6 +8,7 @@
  * into the spell's or ability's chosen targets, or the literal `"source"`.
  */
 
+import type { Action } from "./actions.js";
 import type { CharacteristicsPatch, CopyExceptions, ResolvedPatch } from "./characteristics-patch.js";
 import type { CastNowTerms, EffectPlay, EffectPlaySpec, PlayGrant } from "./play-permission.js";
 import type { AmountChange, ReplacementSpec } from "./replacements.js";
@@ -4223,6 +4224,34 @@ export type EffectSpec =
       readonly kind: "lose-unspent-mana";
       readonly who?: PlayerScope;
       readonly target?: number;
+      /** "… and you add the mana lost this way" (Drain Power): what left the
+       * pool, type by type, added to the resolving ability's controller.
+       * Nothing, where the loss was replaced (Kruphix). */
+      readonly addLostTo?: "you";
+      /** Then this, reading "the amount of mana that player lost this way"
+       * as X (Pygmy Hippo's delayed {C}, which keeps it): one player's loss,
+       * `target`'s or a `who` naming one. */
+      readonly then?: EffectSpec;
+    }
+  | {
+      /**
+       * "Target player activates a mana ability of each land they control"
+       * (Drain Power; rule 605.3a: a mana ability may be activated whenever an
+       * effect asks for it): the player in `target`'s slot activates one, of
+       * each land of theirs, one land at a time, choosing which land next,
+       * which of its mana abilities and its colour (its rulings) — asked as a
+       * `choose-modes` of every different one on offer (lands alike are one
+       * mode), forced while any is. A land with none that can be activated
+       * (tapped, a cost that can't be paid) is passed over. `done` and
+       * `activate` are the answers so far, written by the question. The
+       * player is `target`'s, or `who` ("defending player" — Pygmy Hippo:
+       * `{ defendingPlayerOf: "source" }`).
+       */
+      readonly kind: "activate-mana-of-each-land";
+      readonly target?: number;
+      readonly who?: PlayerRef;
+      readonly done?: readonly ObjectId[];
+      readonly activate?: LandManaOffer;
     }
   | {
       /** Life loss (Zulaport Cutthroat: "each opponent loses 1 life"). An
@@ -14417,6 +14446,16 @@ export interface ProtectionChoice {
   readonly optional?: true;
 }
 
+/** One mana ability of a land, as Drain Power's question offers it (the
+ * `activate-mana-of-each-land` {@link EffectSpec}): the activation, with
+ * every choice its offer carries — the colour where it has a choice, the
+ * permanent its cost sacrifices, its branch of a choice of costs, its X. */
+export interface LandManaOffer {
+  readonly action: Extract<Action, { readonly type: "activate-ability" }>;
+  /** As the question reads: "Forest: {T}: Add {G}." */
+  readonly text: string;
+}
+
 export interface ModeOption {
   /** Rules text of this mode, shown in the chooser. */
   readonly text: string;
@@ -14524,7 +14563,17 @@ export interface EffectApi {
   /** How many units of mana `who` has in their pool, of `type` if given. */
   unspentMana(who: PlayerId, type?: ManaType): number;
   /** `who` loses all their unspent mana (rule 106.4): {@link Game.loseUnspentMana}. */
-  loseUnspentMana(who: PlayerId): void;
+  /** `who` loses their unspent mana (rule 106.4): what left the pool, type
+   * by type — none, where the loss was replaced (Kruphix). */
+  loseUnspentMana(who: PlayerId): readonly { readonly type: ManaType; readonly count: number }[];
+  /** The mana abilities `player` could activate now of their lands not in
+   * `done`, as a `choose-modes` would offer them: one of each different
+   * kind (lands alike are one), each with its colour where it has a choice
+   * — see the `activate-mana-of-each-land` {@link EffectSpec}. */
+  landManaOffers(player: PlayerId, done: readonly ObjectId[]): readonly LandManaOffer[];
+  /** `player` activates the mana ability `offer` names (rule 605.3a), if it
+   * still can be. */
+  activateLandMana(player: PlayerId, offer: LandManaOffer): void;
   /** See the `{ commanderCastsOf }` {@link EffectAmount}. */
   commanderCastsOf(target: TargetRef): number;
   /** See the `{ commanderCasts }` {@link EffectAmount}: `player`'s casts of
@@ -23335,15 +23384,63 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       }
       return;
     }
+    case "activate-mana-of-each-land": {
+      const ref = spec.target === undefined ? undefined : ctx.targets[spec.target];
+      const player =
+        spec.target !== undefined
+          ? ref?.kind === "player"
+            ? ref.player
+            : undefined
+          : spec.who === undefined
+            ? undefined
+            : resolvePlayerRef(spec.who, ctx);
+      if (player === undefined) return;
+      let done = spec.done ?? [];
+      let next = spec.activate;
+      for (;;) {
+        if (next !== undefined) {
+          const parked = ctx.parkedCount();
+          const pendingBefore = ctx.decisionPending();
+          ctx.activateLandMana(player, next);
+          done = [...done, next.action.source];
+          next = undefined;
+          // A cost that asks (a discard, a sacrifice of another): the mana
+          // waits on the answer, and the other lands after it.
+          if (!pendingBefore && ctx.decisionPending()) {
+            const { activate: _asked, ...rest } = spec;
+            ctx.resumeAfterDecisions({ ...rest, done }, parked);
+            return;
+          }
+        }
+        const offers = ctx.landManaOffers(player, done);
+        if (offers.length === 0) return;
+        // One way left (lands alike, one ability each): nothing to choose.
+        if (offers.length === 1) {
+          next = offers[0];
+          continue;
+        }
+        ctx.asPlayer(player).chooseModes(
+          1,
+          1,
+          offers.map((offer) => ({ text: offer.text, effect: { ...spec, done, activate: offer } })),
+        );
+        return;
+      }
+    }
     case "lose-unspent-mana": {
       if (spec.target !== undefined) {
         const ref = ctx.targets[spec.target];
-        if (ref?.kind === "player") ctx.loseUnspentMana(ref.player);
+        if (ref?.kind !== "player") return;
+        const lost = ctx.loseUnspentMana(ref.player);
+        if (spec.addLostTo === "you") for (const unit of lost) ctx.addMana(ctx.controller, unit.type, unit.count);
+        if (spec.then !== undefined) applyEffectSpec(spec.then, ctx.withX(lost.reduce((n, unit) => n + unit.count, 0)));
         return;
       }
       if (typeof spec.who === "object" && !("otherThan" in spec.who) && !("youAnd" in spec.who)) {
         const who = resolvePlayerRef(spec.who, ctx);
-        if (who !== undefined) ctx.loseUnspentMana(who);
+        const lost = who === undefined ? [] : ctx.loseUnspentMana(who);
+        if (spec.addLostTo === "you") for (const unit of lost) ctx.addMana(ctx.controller, unit.type, unit.count);
+        if (spec.then !== undefined) applyEffectSpec(spec.then, ctx.withX(lost.reduce((n, unit) => n + unit.count, 0)));
         return;
       }
       for (const p of ctx.playersInScope(spec.who ?? "you")) ctx.loseUnspentMana(p);

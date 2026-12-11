@@ -252,6 +252,7 @@ import _poolDragonHatchling from "../pool/dragon-hatchling.js";
 import _poolDragonKamisEgg from "../pool/dragon-kamis-egg.js";
 import _poolDragonMage from "../pool/dragon-mage.js";
 import _poolDragonsSmile from "../pool/dragons-smile.js";
+import _poolDrainPower from "../pool/drain-power.js";
 import _poolDranasEmissary from "../pool/dranas-emissary.js";
 import _poolDreamsOfLaguna from "../pool/dreams-of-laguna.js";
 import _poolDregReaver from "../pool/dreg-reaver.js";
@@ -1320,6 +1321,7 @@ const shard: CardShard = {
     _poolDragonKamisEgg,
     _poolDragonMage,
     _poolDragonsSmile,
+    _poolDrainPower,
     _poolDranasEmissary,
     _poolDreamsOfLaguna,
     _poolDregReaver,
