@@ -4,6 +4,33 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-11 — On 4 life, raced for 19 short because the blocker in hand wasn't counted
+
+Status: **open** (found by a random-deck hunt: `bot:hunt`, pod `random:81,random:82,random:83,random:84`
+seed 1, count budgets, turn 53; `bot:watch … --count --turns 53-54` reads it while the bots play that
+seed the same way; the decks are kept in `engine/.scratch/random-decks/`). Training scenario "on 4 life,
+two players left, keeps its two big blockers home when their attack can't kill" (reads wrong).
+
+- **Position:** two players left. Rishkar's seat at 4 life with Contaminant Grafter (23/23, trample),
+  Rishkar, Peema Renegade (10/10) and Prize Pig (4/7), Setessan Champion in hand and the mana for it.
+  Spider-Rex's seat at 24 life: Spider-Rex 6/6, Ruins Recluse 7/7 and Ezekiel Sims 3/5 tapped from its
+  attack, Rib Cage Spider, Solemn Simulacrum and Penumbra Spider untapped: 21 power to swing back.
+- **Chose:** attacked with the Grafter and Rishkar. Three chump blocks, 19 through: Spider-Rex's seat
+  on 5. Then Setessan Champion after combat.
+- **Then:** Spider-Rex's swing (20 power, Penumbra's token among it) into Prize Pig and the Champion:
+  5 through, and it was out.
+- **Right:** hold both back and cast the Champion: four blockers take the four biggest attackers, 3
+  come through, and it lives on 1 with a 23/23 trampler for next turn.
+- **Why:** the attack check (`attackersSearched`, `eval-bot.ts`) reads the board held back as dead
+  anyway (`deadAnyway`, even at no margin: three blockers against six attackers let 5 through at 4),
+  and dead anyway it races. The swing back (`swingBack`, `combat-math.ts`) counts the blockers on the
+  battlefield only: the Champion, castable from hand in the second main phase, is not one.
+- **Likely fix:** count as blockers, in the held-back reading only, creature cards in hand that the
+  untapped mana left after the attack can cast (the cheapest first, sorcery-speed ones included: the
+  second main phase comes before the swing back), as `commandersToCome` counts an opponent's commander
+  on its way back. It could make the bot hold back more on boards where it then casts something else
+  with that mana; judge it with `bot:judge --kind attacks`.
+
 ## 2026-12-10 — Riot's counter on four Dragons at once, when their haste together finished a second seat
 
 Status: **fixed** 2026-12-10 (`eval-bot.ts`: each riot answer is played out as the answer to every riot asked after it in the playout, `DecisionRolloutController.riotWord`; the scenario is gated; from the live board v2 now takes haste on three of the four and puts out Player 1's seat that turn as well). Reported by the user from a live game (room NCCSY, all four seats bots, kept game

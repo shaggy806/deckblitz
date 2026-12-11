@@ -9570,6 +9570,50 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "on 4 life, two players left, keeps its two big blockers home when their attack can't kill",
+    rule: "An attack that leaves the last opponent alive and its own seat dead to the swing back is worse than no attack.",
+    kind: "training",
+    run(weights, registry, makeBot) {
+      // A random-deck hunt (2026-12-11, `random:81-84` seed 1, turn 53;
+      // `bot:watch … --count --turns 53-54`): two players left. Rishkar's
+      // seat at 4 life sent Contaminant Grafter (23/23, trample) and Rishkar
+      // (10/10) at a 24-life Spider-Rex seat, which chumped and took 19.
+      // Back came 21 power into Prize Pig and Setessan Champion, and it was
+      // out. Held back, its three blockers take the three biggest and 5 of
+      // the 21 still come through: `deadAnyway` (read even at no margin), so
+      // it raced, for 19 short. What that misses is Setessan Champion in hand,
+      // with the mana for it: cast, a fourth blocker, and it lives on 1 with
+      // the Grafter's trample there next turn. The swing back counts only the
+      // blockers on the battlefield.
+      const game = table(registry, [A, B], A);
+      game.state.players[A].life = 4;
+      game.state.players[B].life = 24;
+      const grafter = onBoard(game, "Contaminant Grafter", A);
+      game.state.objects[grafter].counters["+1/+1"] = 18;
+      const rishkar = onBoard(game, "Rishkar, Peema Renegade", A);
+      game.state.objects[rishkar].counters["+1/+1"] = 8;
+      const pig = onBoard(game, "Prize Pig", A);
+      game.state.objects[pig].counters["+1/+1"] = 3;
+      game.debugSpawn("Setessan Champion", A, "hand");
+      lands(game, "Forest", A, 8);
+      onBoard(game, "Spider-Rex, Daring Dino", B, true);
+      const recluse = onBoard(game, "Ruins Recluse", B, true);
+      game.state.objects[recluse].counters["+1/+1"] = 6;
+      onBoard(game, "Ezekiel Sims, Spider-Totem", B, true);
+      onBoard(game, "Rib Cage Spider", B);
+      onBoard(game, "Solemn Simulacrum", B);
+      onBoard(game, "Penumbra Spider", B);
+      lands(game, "Forest", B, 8);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const sent = taken
+        .filter((a) => a.type === "declare-attackers")
+        .flatMap((a) => (a.type === "declare-attackers" ? a.attackers.map((x) => x.attacker) : []))
+        .filter((id) => id === grafter || id === rishkar);
+      const names = sent.map((id) => game.state.objects[id]?.cardName ?? id);
+      return { passed: sent.length === 0, detail: sent.length === 0 ? "kept both home" : `sent ${names.join(" and ")}` };
+    },
+  },
+  {
     name: "doesn't recast Kaheera for eleven mana into the Siege-Gang Commander that just shot it",
     rule: "A commander that died last turn to an ability still untapped on the battlefield, with its cost paid, dies to it again: the mana goes on a creature it can't kill.",
     run(weights, registry, makeBot) {
