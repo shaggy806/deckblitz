@@ -555,6 +555,7 @@ import _poolMorkrutNecropod from "../pool/morkrut-necropod.js";
 import _poolMosscoatGoriak from "../pool/mosscoat-goriak.js";
 import _poolMournfulZombie from "../pool/mournful-zombie.js";
 import _poolMouserFoundry from "../pool/mouser-foundry.js";
+import _poolMuaddibProphetForetold from "../pool/muaddib-prophet-foretold.js";
 import _poolMulticlassBaldric from "../pool/multiclass-baldric.js";
 import _poolMultiversalIncursion from "../pool/multiversal-incursion.js";
 import _poolMunitionsExpert from "../pool/munitions-expert.js";
@@ -687,6 +688,7 @@ import _poolResoundingThunder from "../pool/resounding-thunder.js";
 import _poolRestlessCottage from "../pool/restless-cottage.js";
 import _poolRetaliatorGriffin from "../pool/retaliator-griffin.js";
 import _poolRetreatToKazandu from "../pool/retreat-to-kazandu.js";
+import _poolReverendMotherJessica from "../pool/reverend-mother-jessica.js";
 import _poolRhinoBarrelingBrute from "../pool/rhino-barreling-brute.js";
 import _poolRibbonsOfTheReikai from "../pool/ribbons-of-the-reikai.js";
 import _poolRibskiff from "../pool/ribskiff.js";
@@ -887,6 +889,7 @@ import _poolTheFourteenthDoctor from "../pool/the-fourteenth-doctor.js";
 import _poolTheKeyToTheVault from "../pool/the-key-to-the-vault.js";
 import _poolTheLionTurtle from "../pool/the-lion-turtle.js";
 import _poolTheMasterTranscendent from "../pool/the-master-transcendent.js";
+import _poolTheNobleSerpent from "../pool/the-noble-serpent.js";
 import _poolTheOddAcornGang from "../pool/the-odd-acorn-gang.js";
 import _poolThePowerfulDragon from "../pool/the-powerful-dragon.js";
 import _poolTheSixthDoctor from "../pool/the-sixth-doctor.js";
@@ -1612,6 +1615,7 @@ const shard: CardShard = {
     _poolMosscoatGoriak,
     _poolMournfulZombie,
     _poolMouserFoundry,
+    _poolMuaddibProphetForetold,
     _poolMulticlassBaldric,
     _poolMultiversalIncursion,
     _poolMunitionsExpert,
@@ -1744,6 +1748,7 @@ const shard: CardShard = {
     _poolRestlessCottage,
     _poolRetaliatorGriffin,
     _poolRetreatToKazandu,
+    _poolReverendMotherJessica,
     _poolRhinoBarrelingBrute,
     _poolRibbonsOfTheReikai,
     _poolRibskiff,
@@ -1944,6 +1949,7 @@ const shard: CardShard = {
     _poolTheKeyToTheVault,
     _poolTheLionTurtle,
     _poolTheMasterTranscendent,
+    _poolTheNobleSerpent,
     _poolTheOddAcornGang,
     _poolThePowerfulDragon,
     _poolTheSixthDoctor,

@@ -644,6 +644,7 @@ import _poolOvergrownArch from "../pool/overgrown-arch.js";
 import _poolOverseerOfVault76 from "../pool/overseer-of-vault-76.js";
 import _poolOverwhelmingVictory from "../pool/overwhelming-victory.js";
 import _poolPacksBetrayal from "../pool/packs-betrayal.js";
+import _poolPadishahEmperorShaddamIv from "../pool/padishah-emperor-shaddam-iv.js";
 import _poolPanicSpellbomb from "../pool/panic-spellbomb.js";
 import _poolParallaxTide from "../pool/parallax-tide.js";
 import _poolParanormalAnalyst from "../pool/paranormal-analyst.js";
@@ -1749,6 +1750,7 @@ const shard: CardShard = {
     _poolOverseerOfVault76,
     _poolOverwhelmingVictory,
     _poolPacksBetrayal,
+    _poolPadishahEmperorShaddamIv,
     _poolPanicSpellbomb,
     _poolParallaxTide,
     _poolParanormalAnalyst,

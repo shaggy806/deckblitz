@@ -128,6 +128,7 @@ import _poolChameleonBlur from "../pool/chameleon-blur.js";
 import _poolChampionsOfThePerfect from "../pool/champions-of-the-perfect.js";
 import _poolChandrasPyreling from "../pool/chandras-pyreling.js";
 import _poolChangeOfPlans from "../pool/change-of-plans.js";
+import _poolChaniBladeOfSietchTabr from "../pool/chani-blade-of-sietch-tabr.js";
 import _poolChaosHarlequin from "../pool/chaos-harlequin.js";
 import _poolCheekyHouseMouse from "../pool/cheeky-house-mouse.js";
 import _poolCheeringFanatic from "../pool/cheering-fanatic.js";
@@ -1194,6 +1195,7 @@ const shard: CardShard = {
     _poolChampionsOfThePerfect,
     _poolChandrasPyreling,
     _poolChangeOfPlans,
+    _poolChaniBladeOfSietchTabr,
     _poolChaosHarlequin,
     _poolCheekyHouseMouse,
     _poolCheeringFanatic,

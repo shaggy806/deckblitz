@@ -358,6 +358,7 @@ import _poolGoblinRazerunners from "../pool/goblin-razerunners.js";
 import _poolGoblinTaskmaster from "../pool/goblin-taskmaster.js";
 import _poolGoblin from "../pool/goblin.js";
 import _poolGodFavoredGeneral from "../pool/god-favored-general.js";
+import _poolGoramouTheCoralTaken from "../pool/goramou-the-coral-taken.js";
 import _poolGraveServitude from "../pool/grave-servitude.js";
 import _poolGreatHornKrushok from "../pool/great-horn-krushok.js";
 import _poolGrindclock from "../pool/grindclock.js";
@@ -1402,6 +1403,7 @@ const shard: CardShard = {
     _poolGoblinTaskmaster,
     _poolGoblin,
     _poolGodFavoredGeneral,
+    _poolGoramouTheCoralTaken,
     _poolGraveServitude,
     _poolGreatHornKrushok,
     _poolGrindclock,

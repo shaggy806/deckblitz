@@ -969,7 +969,9 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
   "gain-control-spell": (n, v) => v.touch(n.target, "harm", DECISIVE),
   "exile-spell-as-it-resolves": none,
   // A plotted card is its owner's to cast free: always one's own card.
-  "become-plotted": (n, v) => v.touch(n.target, "help", MINOR),
+  "become-plotted": (n, v) => {
+    if (n.target !== "exiled-this-way") v.touch(n.target, "help", MINOR);
+  },
   // A card a delay held back, put back onto the stack: never aimed, it's
   // what the delay set up (Ertai's Meddling's upkeep ability).
   "put-on-stack-as-spell": none,

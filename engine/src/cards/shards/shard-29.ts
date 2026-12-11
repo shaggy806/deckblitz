@@ -898,6 +898,7 @@ import _poolTangleAngler from "../pool/tangle-angler.js";
 import _poolTangledSkyline from "../pool/tangled-skyline.js";
 import _poolTaxCollector from "../pool/tax-collector.js";
 import _poolTeachingsOfTheArchaics from "../pool/teachings-of-the-archaics.js";
+import _poolTectonMalignantRuin from "../pool/tecton-malignant-ruin.js";
 import _poolTectonicEdge from "../pool/tectonic-edge.js";
 import _poolTeferiHeroOfDominaria from "../pool/teferi-hero-of-dominaria.js";
 import _poolTemperedInSolitude from "../pool/tempered-in-solitude.js";
@@ -1980,6 +1981,7 @@ const shard: CardShard = {
     _poolTangledSkyline,
     _poolTaxCollector,
     _poolTeachingsOfTheArchaics,
+    _poolTectonMalignantRuin,
     _poolTectonicEdge,
     _poolTeferiHeroOfDominaria,
     _poolTemperedInSolitude,

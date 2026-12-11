@@ -812,6 +812,7 @@ import _poolSetessanPetitioner from "../pool/setessan-petitioner.js";
 import _poolShadowSummoning from "../pool/shadow-summoning.js";
 import _poolShadowbloodRidge from "../pool/shadowblood-ridge.js";
 import _poolShambleBack from "../pool/shamble-back.js";
+import _poolShimmeringCitadel from "../pool/shimmering-citadel.js";
 import _poolShipwreckLooter from "../pool/shipwreck-looter.js";
 import _poolShivanZombie from "../pool/shivan-zombie.js";
 import _poolShootDown from "../pool/shoot-down.js";
@@ -1911,6 +1912,7 @@ const shard: CardShard = {
     _poolShadowSummoning,
     _poolShadowbloodRidge,
     _poolShambleBack,
+    _poolShimmeringCitadel,
     _poolShipwreckLooter,
     _poolShivanZombie,
     _poolShootDown,

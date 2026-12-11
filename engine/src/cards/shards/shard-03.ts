@@ -590,6 +590,7 @@ import _poolPalianoVanguard from "../pool/paliano-vanguard.js";
 import _poolPalladiaMors from "../pool/palladia-mors.js";
 import _poolPardicLancer from "../pool/pardic-lancer.js";
 import _poolPathbreakerWurm from "../pool/pathbreaker-wurm.js";
+import _poolPaulAtreidesDucalHeir from "../pool/paul-atreides-ducal-heir.js";
 import _poolPenregonStrongbull from "../pool/penregon-strongbull.js";
 import _poolPersist from "../pool/persist.js";
 import _poolPheliaExuberantShepherd from "../pool/phelia-exuberant-shepherd.js";
@@ -1600,6 +1601,7 @@ const shard: CardShard = {
     _poolPalladiaMors,
     _poolPardicLancer,
     _poolPathbreakerWurm,
+    _poolPaulAtreidesDucalHeir,
     _poolPenregonStrongbull,
     _poolPersist,
     _poolPheliaExuberantShepherd,

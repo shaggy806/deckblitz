@@ -1095,6 +1095,7 @@ import _poolWreckAndRebuild from "../pool/wreck-and-rebuild.js";
 import _poolWretchedConfluence from "../pool/wretched-confluence.js";
 import _poolWuSpy from "../pool/wu-spy.js";
 import _poolWyluliWolf from "../pool/wyluli-wolf.js";
+import _poolXekethRevenistFaithful from "../pool/xeketh-revenist-faithful.js";
 import _poolYathanTombguard from "../pool/yathan-tombguard.js";
 import _poolYavimayaWurm from "../pool/yavimaya-wurm.js";
 import _poolYawgmothsVileOffering from "../pool/yawgmoths-vile-offering.js";
@@ -2228,6 +2229,7 @@ const shard: CardShard = {
     _poolWretchedConfluence,
     _poolWuSpy,
     _poolWyluliWolf,
+    _poolXekethRevenistFaithful,
     _poolYathanTombguard,
     _poolYavimayaWurm,
     _poolYawgmothsVileOffering,

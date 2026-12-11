@@ -129,6 +129,7 @@ import _poolCacklingCounterpart from "../pool/cackling-counterpart.js";
 import _poolCallInAProfessional from "../pool/call-in-a-professional.js";
 import _poolCallerOfTheUntamed from "../pool/caller-of-the-untamed.js";
 import _poolCallowJushi from "../pool/callow-jushi.js";
+import _poolCalmwaterMentor from "../pool/calmwater-mentor.js";
 import _poolCameraLauncher from "../pool/camera-launcher.js";
 import _poolCandyTrail from "../pool/candy-trail.js";
 import _poolCapsizingWave from "../pool/capsizing-wave.js";
@@ -1224,6 +1225,7 @@ const shard: CardShard = {
     _poolCallInAProfessional,
     _poolCallerOfTheUntamed,
     _poolCallowJushi,
+    _poolCalmwaterMentor,
     _poolCameraLauncher,
     _poolCandyTrail,
     _poolCapsizingWave,

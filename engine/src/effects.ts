@@ -4854,9 +4854,18 @@ export type EffectSpec =
        * of a `look-and-choose` that exiles ("you may exile a nonland card …
        * from your hand", Kellan Joins Up; "… from among them", Make Your Own
        * Luck), whose chosen card is its target 0. Nothing for a card no
-       * longer in exile, a token, or one already plotted. */
+       * longer in exile, a token, or one already plotted.
+       *
+       * `"exiled-this-way"`: every card this resolution has exiled and that
+       * is still in exile, as `become-foretold`'s — Mohiam, Imperial
+       * Truthsayer's "exile the top card of two target players' libraries.
+       * For each nonland card exiled this way, … it becomes plotted", with
+       * `filter` the cards that do (`{ notTypes: ["land"] }`). */
       readonly kind: "become-plotted";
-      readonly target: ObjectRef;
+      readonly target: ObjectRef | "exiled-this-way";
+      /** With `"exiled-this-way"`: only the cards matching this, read in
+       * exile. */
+      readonly filter?: CardFilter;
     }
   | {
       /** "The player puts it onto the stack **as a copy of the original
@@ -23855,6 +23864,12 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     }
     case "become-plotted": {
+      if (spec.target === "exiled-this-way") {
+        for (const card of ctx.cardsExiledThisWay(true)) {
+          if (spec.filter === undefined || ctx.cardMatches(card, spec.filter)) ctx.becomePlotted(card);
+        }
+        return;
+      }
       const target = objectRefAct(spec.target, ctx);
       if (target !== undefined && target.kind === "object") ctx.becomePlotted(target.object);
       return;

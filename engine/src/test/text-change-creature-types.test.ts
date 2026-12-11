@@ -350,6 +350,7 @@ describe("the pool's text holds no creature type the change can't reach", () => 
       "Laughing Jasper Flint: subtypes Mercenary",
       "Rakish Crew: subtypes Mercenary",
       "The Best of Both Worlds: setSubtypes Borg",
+      "The Noble Serpent: subtypes Serpent",
       "Thief of Hope: subtype Spirit",
       "Vihaan, Goldwaker: subtypes Assassin",
       "Vizier of Many Faces: addSubtypes Zombie",

@@ -2543,6 +2543,10 @@ exile or a token does nothing. "Exile target spell. It becomes plotted" (Aven In
 enters trigger) is an `exile` of the spell (it leaves the stack uncountered) then a
 `become-plotted` of the same slot: the card's owner may cast it on a later turn, and a cost
 increase still applies to that free cast (the Interrupter's own {2} on an opponent's).
+`become-plotted { target: "exiled-this-way", filter? }` plots every card the resolution has
+exiled and that is still in exile, those matching `filter` only (2026-12-11 — Mohiam, Imperial
+Truthsayer's "exile the top card of two target players' libraries. For each nonland card exiled
+this way, … it becomes plotted": two `exile-from-library`, then `filter: { notTypes: ["land"] }`).
 
 `become-foretold { target, costReducedBy? }` is "it becomes foretold" (rule 702.143d): a card an
 instruction just exiled is a foretold card, face down, its owner's to look at and to cast for any

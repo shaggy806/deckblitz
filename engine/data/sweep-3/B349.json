@@ -1,12 +1,131 @@
 {
   "batch": 349,
   "status": "done",
-  "ranks": "engine rules gaps, 2026-12-04: the user asked for the engine gaps; building Naya's any-number-of-lands static (and the Planechase planes step 2 skipped) freed Fastbond, banned in Commander for power — static:unlimited-land-plays (`anyNumberOfLands`, rule 305.2) and condition:not-first-land-played-this-turn (the `plays-land` trigger counted by the timing wrapper). 1 card lands.",
+  "ranks": "author-top-cards, 2026-12-11: the 18 cards the 2026-12-10 Oracle refresh brought untriaged, ranks 19233-32506 — the Dune Secret Lair drop (SLD 2912-2920) and the Nauctis: The Sunken Realm previews (NAU, NAC). One engine option built: `become-plotted`'s `target: \"exiled-this-way\"` with a `filter` (Mohiam). The rest on existing vocabulary; \"sea monster\" is `SEA_MONSTER_SUBTYPES` in cards/helpers.ts. 18 cards land.",
   "authored": [
     {
-      "name": "Fastbond",
+      "name": "Muad'Dib, Prophet Foretold",
       "files": [
-        "engine/src/cards/pool/fastbond.ts"
+        "engine/src/cards/pool/muaddib-prophet-foretold.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Shai-Hulud",
+      "files": [
+        "engine/src/cards/pool/shai-hulud.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Princess Irulan Corrino",
+      "files": [
+        "engine/src/cards/pool/princess-irulan-corrino.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Chani, Blade of Sietch Tabr",
+      "files": [
+        "engine/src/cards/pool/chani-blade-of-sietch-tabr.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Reverend Mother Jessica",
+      "files": [
+        "engine/src/cards/pool/reverend-mother-jessica.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Mohiam, Imperial Truthsayer",
+      "files": [
+        "engine/src/cards/pool/mohiam-imperial-truthsayer.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Padishah Emperor Shaddam IV",
+      "files": [
+        "engine/src/cards/pool/padishah-emperor-shaddam-iv.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Paul Atreides, Ducal Heir",
+      "files": [
+        "engine/src/cards/pool/paul-atreides-ducal-heir.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Baron Vladimir Harkonnen",
+      "files": [
+        "engine/src/cards/pool/baron-vladimir-harkonnen.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Goramou the Coral-Taken",
+      "files": [
+        "engine/src/cards/pool/goramou-the-coral-taken.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Salinae, the Ocean Mother",
+      "files": [
+        "engine/src/cards/pool/salinae-the-ocean-mother.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Tecton, Malignant Ruin",
+      "files": [
+        "engine/src/cards/pool/tecton-malignant-ruin.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Ring of Unity",
+      "files": [
+        "engine/src/cards/pool/ring-of-unity.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Calmwater Mentor",
+      "files": [
+        "engine/src/cards/pool/calmwater-mentor.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Abyssal Lotus",
+      "files": [
+        "engine/src/cards/pool/abyssal-lotus.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Shimmering Citadel",
+      "files": [
+        "engine/src/cards/pool/shimmering-citadel.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "The Noble Serpent",
+      "files": [
+        "engine/src/cards/pool/the-noble-serpent.ts"
+      ],
+      "tested": true
+    },
+    {
+      "name": "Xeketh, Revenist Faithful",
+      "files": [
+        "engine/src/cards/pool/xeketh-revenist-faithful.ts"
       ],
       "tested": true
     }

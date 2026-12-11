@@ -5,6 +5,7 @@ import type { CardShard } from "../card-shards.js";
 
 import _poolAbigaleEloquentFirstYear from "../pool/abigale-eloquent-first-year.js";
 import _poolAbundantHarvest from "../pool/abundant-harvest.js";
+import _poolAbyssalLotus from "../pool/abyssal-lotus.js";
 import _poolAdarkarSentinel from "../pool/adarkar-sentinel.js";
 import _poolAdarkarWindform from "../pool/adarkar-windform.js";
 import _poolAdvocateOfTheBeast from "../pool/advocate-of-the-beast.js";
@@ -58,6 +59,7 @@ import _poolBambooGroveArcher from "../pool/bamboo-grove-archer.js";
 import _poolBanesInvoker from "../pool/banes-invoker.js";
 import _poolBantCharm from "../pool/bant-charm.js";
 import _poolBarishi from "../pool/barishi.js";
+import _poolBaronVladimirHarkonnen from "../pool/baron-vladimir-harkonnen.js";
 import _poolBarrageOfExpendables from "../pool/barrage-of-expendables.js";
 import _poolBattleHymn from "../pool/battle-hymn.js";
 import _poolBattleOfFrostAndFire from "../pool/battle-of-frost-and-fire.js";
@@ -661,6 +663,7 @@ import _poolPrestonTheVanisher from "../pool/preston-the-vanisher.js";
 import _poolPrideOfLions from "../pool/pride-of-lions.js";
 import _poolPriestOfYawgmoth from "../pool/priest-of-yawgmoth.js";
 import _poolPrimevalTitan from "../pool/primeval-titan.js";
+import _poolPrincessIrulanCorrino from "../pool/princess-irulan-corrino.js";
 import _poolPrincessLucrezia from "../pool/princess-lucrezia.js";
 import _poolPrintlifterOoze from "../pool/printlifter-ooze.js";
 import _poolPrismaticLens from "../pool/prismatic-lens.js";
@@ -717,6 +720,7 @@ import _poolRetromancer from "../pool/retromancer.js";
 import _poolRhoxBodyguard from "../pool/rhox-bodyguard.js";
 import _poolRiddlemasterSphinx from "../pool/riddlemaster-sphinx.js";
 import _poolRidersOfGavony from "../pool/riders-of-gavony.js";
+import _poolRingOfUnity from "../pool/ring-of-unity.js";
 import _poolRitesOfReaping from "../pool/rites-of-reaping.js";
 import _poolRitesOfRefusal from "../pool/rites-of-refusal.js";
 import _poolRithTheAwakener from "../pool/rith-the-awakener.js";
@@ -783,6 +787,7 @@ import _poolShacklesOfTreachery from "../pool/shackles-of-treachery.js";
 import _poolShadowRitePriest from "../pool/shadow-rite-priest.js";
 import _poolShadowfeed from "../pool/shadowfeed.js";
 import _poolShadyTraveler from "../pool/shady-traveler.js";
+import _poolShaiHulud from "../pool/shai-hulud.js";
 import _poolShapeshifter from "../pool/shapeshifter.js";
 import _poolShardOfBrokenGlass from "../pool/shard-of-broken-glass.js";
 import _poolShatteredYard from "../pool/shattered-yard.js";
@@ -1066,6 +1071,7 @@ const shard: CardShard = {
   pool: [
     _poolAbigaleEloquentFirstYear,
     _poolAbundantHarvest,
+    _poolAbyssalLotus,
     _poolAdarkarSentinel,
     _poolAdarkarWindform,
     _poolAdvocateOfTheBeast,
@@ -1119,6 +1125,7 @@ const shard: CardShard = {
     _poolBanesInvoker,
     _poolBantCharm,
     _poolBarishi,
+    _poolBaronVladimirHarkonnen,
     _poolBarrageOfExpendables,
     _poolBattleHymn,
     _poolBattleOfFrostAndFire,
@@ -1722,6 +1729,7 @@ const shard: CardShard = {
     _poolPrideOfLions,
     _poolPriestOfYawgmoth,
     _poolPrimevalTitan,
+    _poolPrincessIrulanCorrino,
     _poolPrincessLucrezia,
     _poolPrintlifterOoze,
     _poolPrismaticLens,
@@ -1778,6 +1786,7 @@ const shard: CardShard = {
     _poolRhoxBodyguard,
     _poolRiddlemasterSphinx,
     _poolRidersOfGavony,
+    _poolRingOfUnity,
     _poolRitesOfReaping,
     _poolRitesOfRefusal,
     _poolRithTheAwakener,
@@ -1844,6 +1853,7 @@ const shard: CardShard = {
     _poolShadowRitePriest,
     _poolShadowfeed,
     _poolShadyTraveler,
+    _poolShaiHulud,
     _poolShapeshifter,
     _poolShardOfBrokenGlass,
     _poolShatteredYard,

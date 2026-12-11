@@ -765,6 +765,7 @@ import _poolSacredNectar from "../pool/sacred-nectar.js";
 import _poolSacredRites from "../pool/sacred-rites.js";
 import _poolSageOfShailasClaim from "../pool/sage-of-shailas-claim.js";
 import _poolSaheeliTheSunsBrilliance from "../pool/saheeli-the-suns-brilliance.js";
+import _poolSalinaeTheOceanMother from "../pool/salinae-the-ocean-mother.js";
 import _poolSallyPrideLionessLeader from "../pool/sally-pride-lioness-leader.js";
 import _poolSalvage from "../pool/salvage.js";
 import _poolSamitePilgrim from "../pool/samite-pilgrim.js";
@@ -1851,6 +1852,7 @@ const shard: CardShard = {
     _poolSacredRites,
     _poolSageOfShailasClaim,
     _poolSaheeliTheSunsBrilliance,
+    _poolSalinaeTheOceanMother,
     _poolSallyPrideLionessLeader,
     _poolSalvage,
     _poolSamitePilgrim,
