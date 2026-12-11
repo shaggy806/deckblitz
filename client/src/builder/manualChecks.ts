@@ -14434,4 +14434,10 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       you: { bf: ["The Toymaker's Trap"] },
     }),
   ),
+  preset(
+    'Vedalken Squirrel-Whacker: exchange a die with its base power',
+    board({
+      you: { bf: ['Island*8'], hand: ['Vedalken Squirrel-Whacker*2'] },
+    }),
+  ),
 ]

@@ -16691,7 +16691,11 @@ export class Game {
       return;
     }
     const entering = this.state.objects[then.object];
-    if (entering !== undefined) entering.enterChoice = { ...entering.enterChoice, rolledAsEnters: total };
+    if (entering === undefined) return;
+    entering.enterChoice =
+      then.basePt === true
+        ? { ...entering.enterChoice, basePtRolls: [...(entering.enterChoice?.basePtRolls ?? []), total] }
+        : { ...entering.enterChoice, rolledAsEnters: total };
   }
 
   /**
@@ -16807,6 +16811,33 @@ export class Game {
       const by = this.state.objects[id];
       if (by === undefined || by.controller !== roll.player || hasLostAbilities(this.state, this.registry, by)) continue;
       this.staticsOfSource(by).forEach((ability, index) => {
+        // "You may exchange one result with this creature's base power or
+        // base toughness" (Vedalken Squirrel-Whacker): only from the
+        // battlefield (its ruling), once a roll, a die of its own sides.
+        const exchange = ability.exchangesRoll;
+        if (
+          exchange !== undefined &&
+          exchange.sides === roll.sides &&
+          by.zone === "battlefield" &&
+          this.staticActive(by, ability)
+        ) {
+          const stint = by.zoneChangeCount ?? 0;
+          const key = `${by.id}~${stint}#exchanges-roll:${index}`;
+          const chars = computeCharacteristics(this.state, this.registry, by.id);
+          if (chars.types.includes("creature") && !roll.used.some((u) => u.startsWith(`${key}@`))) {
+            roll.results.forEach((_natural, die) => {
+              for (const which of ["power", "toughness"] as const) {
+                const base = which === "power" ? chars.basePower : chars.baseToughness;
+                // Exchanging a result for the same number changes nothing.
+                if (base === dice[die]) continue;
+                const same = `${key}|${which}|${dice[die]}`;
+                if (seen.has(same)) continue;
+                seen.add(same);
+                options.push({ by: by.id, stint, key, die, delta: base - dice[die], exchange: { with: which, base } });
+              }
+            });
+          }
+        }
         const shift = ability.shiftsRoll;
         if (shift === undefined || !this.staticActive(by, ability)) return;
         const stint = by.zoneChangeCount ?? 0;
@@ -17006,6 +17037,20 @@ export class Game {
       }
       if (paid && option.removeCounter !== undefined) {
         paid = this.removeCountersFrom(option.by, option.removeCounter, 1, false, player) > 0;
+      }
+      if (paid && option.exchange !== undefined) {
+        // The die's result becomes its base power or toughness, and that
+        // becomes the die's result (layer 7b, from now: rule 613.7).
+        const result = dieResults({ ...roll, total: 0 })[option.die];
+        applyEffectSpec(
+          {
+            kind: "become",
+            target: "source",
+            ...(option.exchange.with === "power" ? { power: result } : { toughness: result }),
+            duration: "permanent",
+          },
+          this.makeResolutionContext(option.by, player, [], 0),
+        );
       }
       if (paid) {
         if (option.oncePerTurn === true) this.markDone(option.key, player);
@@ -19119,6 +19164,7 @@ export class Game {
     | { readonly kind: "flip-form"; readonly heads: string; readonly tails: string }
     | { readonly kind: "at-random"; readonly options: readonly string[] }
     | { readonly kind: "roll"; readonly sides: number; readonly count: EffectAmount | "x" }
+    | { readonly kind: "roll-base-pt"; readonly sides: number }
     | { readonly kind: "instead"; readonly spec: EnterInstead }
     | { readonly kind: "as-enters"; readonly spec: AsEntersAction }
     | { readonly kind: "enchant"; readonly as: CardDefinition }
@@ -19362,6 +19408,17 @@ export class Game {
       for (const ability of becoming.static) {
         const r = ability.replacement;
         if (r?.event === "enters-battlefield" && r.rollAsEnters !== undefined) return { kind: "roll", ...r.rollAsEnters };
+      }
+    }
+    // "Roll a six-sided die twice. Its base power becomes the first result
+    // and its base toughness becomes the second" (Vedalken Squirrel-Whacker):
+    // one roll at a time, each final before the next (its ruling).
+    if ((answered?.basePtRolls?.length ?? 0) < 2) {
+      for (const ability of becoming.static) {
+        const r = ability.replacement;
+        if (r?.event === "enters-battlefield" && r.basePtFromRolls !== undefined) {
+          return { kind: "roll-base-pt", sides: r.basePtFromRolls.sides };
+        }
       }
     }
     // Riot (rule 702.136a): "you may have this permanent enter with an
@@ -20087,6 +20144,14 @@ export class Game {
           dice > 0 ? this.rollDice(chooser, id, next.sides, dice, 0, undefined, { kind: "enters", object: id }) : 0;
         if (total === undefined) return true;
         object.enterChoice = { ...object.enterChoice, rolledAsEnters: total };
+        continue;
+      }
+      if (next.kind === "roll-base-pt") {
+        // One of its two rolls for its base power and toughness: a shift
+        // asked of it holds the entry until it's final (`carryOnFromRoll`).
+        const total = this.rollDice(chooser, id, next.sides, 1, 0, undefined, { kind: "enters", object: id, basePt: true });
+        if (total === undefined) return true;
+        object.enterChoice = { ...object.enterChoice, basePtRolls: [...(object.enterChoice?.basePtRolls ?? []), total] };
         continue;
       }
       if (next.kind === "name") {
@@ -78878,6 +78943,7 @@ controlledBy,
     asEntersCounters?: readonly string[],
     choseTapped?: boolean,
     rolledAsEnters?: number,
+    basePtRolls?: readonly number[],
   ): EnteringReplacement {
     // It isn't on the battlefield yet as these are judged (rule 614.12), so
     // its mana cost — and what enters with it — doesn't count toward a
@@ -78898,6 +78964,7 @@ controlledBy,
         asEntersCounters,
         choseTapped,
         rolledAsEnters,
+        basePtRolls,
       ),
     );
     this.enterBatch?.add(id);
@@ -79493,6 +79560,8 @@ controlledBy,
     choseTapped?: boolean,
     /** What its `rollAsEnters` rolled before it moved (`askEnterChoice`). */
     rolledBefore?: number,
+    /** What its `basePtFromRolls` rolled before it moved (`askEnterChoice`). */
+    basePtBefore?: readonly number[],
   ): EnteringReplacement {
     const object = this.state.objects[id];
     // Its text as changed (rule 612.2), a permanent spell's change kept (400.7a).
@@ -79619,6 +79688,19 @@ controlledBy,
             ? (object.xValue ?? 0)
             : this.enteringCounterAmount(id, object.controller, id, r.rollAsEnters.count);
         if (dice > 0) rolledAsEnters = this.rollDice(object.controller, id, r.rollAsEnters.sides, dice, 0, undefined, null) ?? 0;
+      }
+      // Vedalken Squirrel-Whacker's base power and toughness from two rolls:
+      // rolled before it moved, or — entering some way that asked nothing —
+      // here, one at a time with no shift to ask. Set as it enters (layer 7b,
+      // from then: a later setting effect wins, rule 613.7).
+      if (r.basePtFromRolls !== undefined) {
+        const rolled = [...(basePtBefore ?? [])];
+        while (rolled.length < 2 && !this.probingEnter) {
+          rolled.push(this.rollDice(object.controller, id, r.basePtFromRolls.sides, 1, 0, undefined, null) ?? 0);
+        }
+        if (rolled.length >= 2) {
+          asEntersEffects.push({ kind: "become", target: "source", power: rolled[0], toughness: rolled[1], duration: "permanent" });
+        }
       }
       // A copy whose "starting loyalty is 1" (Jace, Mirror Mage — a copiable
       // value, rule 707.9b) enters with that many in place of the printed
@@ -83031,6 +83113,7 @@ controlledBy,
         enterChoice?.asEntersCounters,
         enterChoice?.enterTapped,
         enterChoice?.rolledAsEnters,
+        enterChoice?.basePtRolls,
       );
       object.tapped = entering.tapped;
       for (const c of entering.counters) {

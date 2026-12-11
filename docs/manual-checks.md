@@ -28,6 +28,12 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## A die exchanged with a creature's base power (2026-12-11)
+
+### Vedalken Squirrel-Whacker: exchange a die with its base power
+- **Do:** Cast one Vedalken Squirrel-Whacker, then the other. When the first offers an exchange after the second's first roll, take "Exchange the N with its base power".
+- **Expect:** The first enters with no question asked, its power and toughness the two dice in the log. On the second's rolls the first offers to exchange each one; taking it swaps the first's power with that die, and the second's power is the first's old power.
+
 ## A secret number and a guess (2026-12-11)
 
 ### The Toymaker's Trap: a number already chosen can't be chosen again

@@ -31558,6 +31558,7 @@ import _poolVedalkenOrrery from "./pool/vedalken-orrery.js";
 import _poolVedalkenOutlander from "./pool/vedalken-outlander.js";
 import _poolVedalkenPlotter from "./pool/vedalken-plotter.js";
 import _poolVedalkenShackles from "./pool/vedalken-shackles.js";
+import _poolVedalkenSquirrelWhacker from "./pool/vedalken-squirrel-whacker.js";
 import _poolVegaTheWatcher from "./pool/vega-the-watcher.js";
 import _poolVegetationAbomination from "./pool/vegetation-abomination.js";
 import _poolVeilOfAssimilation from "./pool/veil-of-assimilation.js";
@@ -66177,6 +66178,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolVedalkenOutlander,
   _poolVedalkenPlotter,
   _poolVedalkenShackles,
+  _poolVedalkenSquirrelWhacker,
   _poolVegaTheWatcher,
   _poolVegetationAbomination,
   _poolVeilOfAssimilation,
@@ -100809,6 +100811,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/vedalken-outlander": _poolVedalkenOutlander,
   "pool/vedalken-plotter": _poolVedalkenPlotter,
   "pool/vedalken-shackles": _poolVedalkenShackles,
+  "pool/vedalken-squirrel-whacker": _poolVedalkenSquirrelWhacker,
   "pool/vega-the-watcher": _poolVegaTheWatcher,
   "pool/vegetation-abomination": _poolVegetationAbomination,
   "pool/veil-of-assimilation": _poolVeilOfAssimilation,

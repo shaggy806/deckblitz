@@ -2727,6 +2727,12 @@ when the dice differ: its own `then` reads the chosen one as `"x"` (a filter's
 Valiant Endeavor, Wild Endeavor). Not yet: "roll an extra die and ignore the
 lowest", "roll again", and each player rolling.
 
+**Exchanging a die's result with base power or toughness** is a static's
+`exchangesRoll: { sides: 6 }` (Vedalken Squirrel-Whacker: "you may exchange one
+result with this creature's base power or base toughness"): offered with the
+shifts below, once a roll for each permanent with it, only from the battlefield;
+the die takes the base value and the creature the die's (layer 7b, from then).
+
 **Shifting a die's result after the roll** (rule 706.2a) is a static's
 `shiftsRoll: { by, payLife?, removeCounter?, oncePerTurn? }` (`affects: { scope:
 "self" }`): "After you roll a die, you may pay 1 life. If you do, increase or
@@ -8767,7 +8773,11 @@ clause (section 9):
   enters (rules 614.1c, 706), a roll like any other to roll triggers and
   replacements, nothing rolled with no dice, and `counters: { kind: "+1/+1",
   amount: "rolled-as-enters" }` is "counters equal to the total of those
-  results".
+  results". `basePtFromRolls: { sides: 6 }` is "As this creature enters, roll a
+  six-sided die twice. Its base power becomes the first result and its base
+  toughness becomes the second result" (Vedalken Squirrel-Whacker): two rolls
+  of one die, each asked of any shift before the next, and a layer-7b setting
+  of its base power and toughness as it enters (print its P/T as 0/0).
   `tapped` is unconditional; `tappedUnless: StaticCondition` is the check-land
   cycle (Rootbound Crag: `{ kind: "controls", filter: { subtypes: [...] },
   atLeast: 1 }`, via the `checkLandStatic`/`enterTappedUnlessLands` helpers),

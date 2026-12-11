@@ -51,6 +51,7 @@
     "decision:order-creatures-one-at-a-time",
     "static:discard-self-any-time-instant-speed",
     "decision:secret-number-opponent-guesses",
+    "replacement:exchange-die-result-with-base-pt",
     "cost:multikicker-not-kicker",
     "cost:x-from-target-mana-value",
     "effect:discard-spliced-names",

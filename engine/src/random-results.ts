@@ -163,6 +163,11 @@ export interface RollShiftOption {
   readonly payLife?: number;
   readonly removeCounter?: string;
   readonly oncePerTurn?: true;
+  /** Not a shift but an exchange (`StaticAbility.exchangesRoll`, Vedalken
+   * Squirrel-Whacker): the die takes `by`'s base power or toughness, `base`,
+   * as its result (so `delta` is `base` less the die's), and that becomes the
+   * die's. Once a roll for each permanent. */
+  readonly exchange?: { readonly with: "power" | "toughness"; readonly base: number };
 }
 
 /**
@@ -171,6 +176,10 @@ export interface RollShiftOption {
  * permanent's `name` when more than one offers.
  */
 export function rollShiftText(option: RollShiftOption, dice: readonly number[], name?: string): string {
+  if (option.exchange !== undefined) {
+    const die = dice.length > 1 ? `die ${option.die + 1} (${dice[option.die]})` : `the ${dice[option.die]}`;
+    return `${name !== undefined ? `${name}: ` : ""}Exchange ${die} with its base ${option.exchange.with}, ${option.exchange.base}`;
+  }
   const cost =
     option.payLife !== undefined
       ? `Pay ${option.payLife} life`
@@ -201,7 +210,12 @@ export type RollThen =
       readonly into: readonly number[];
       readonly rest: readonly { readonly sides: number; readonly into: readonly number[] }[];
     }
-  | { readonly kind: "enters"; readonly object: ObjectId };
+  | {
+      readonly kind: "enters";
+      readonly object: ObjectId;
+      /** One of its `basePtFromRolls`' rolls, not a `rollAsEnters`. */
+      readonly basePt?: true;
+    };
 
 /**
  * A roll thrown and not yet final: its dice are on the table and a shift is

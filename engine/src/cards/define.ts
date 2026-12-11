@@ -2590,6 +2590,14 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * each roll its controller makes, before any shift — see
    * `random-results.ts`'s {@link RollReroll}. `affects` is unused. */
   readonly rerollsRoll?: RollReroll;
+  /** "If you would roll one or more six-sided dice, instead roll them and you
+   * may exchange one result with this creature's base power or base
+   * toughness" (Vedalken Squirrel-Whacker): offered with the shifts after
+   * each roll of dice of `sides` sides its controller makes, once a roll
+   * (its ruling: one result at most, however many dice). The die takes the
+   * base value as its result and the creature's base power or toughness
+   * becomes the die's (layer 7b, from then). Only on the battlefield. */
+  readonly exchangesRoll?: { readonly sides: number };
   /** `[power, toughness]` bonus applied in layer 7d. */
   readonly grantPt?: readonly [number, number];
   /**

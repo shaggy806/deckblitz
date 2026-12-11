@@ -1,0 +1,15 @@
+{
+ "batch": 352,
+ "status": "done",
+ "ranks": "author majors, 2026-12-11 (the user: \"work on authoring cards that require big new pieces\"): Vedalken Squirrel-Whacker (16324), `replacement:exchange-die-result-with-base-pt`: a static's `exchangesRoll`, one more option on the after-the-roll `shiftRoll` question (once a roll for each permanent, only from the battlefield; the die takes the base value, the creature the die's through a layer-7b `become`), and the enters replacement's `basePtFromRolls` (two rolls of one die, asked one at a time, its own exchange not applying to them per its ruling).",
+ "authored": [
+  {
+   "name": "Vedalken Squirrel-Whacker",
+   "files": [
+    "engine/src/cards/pool/vedalken-squirrel-whacker.ts"
+   ],
+   "tested": true
+  }
+ ],
+ "blocked": []
+}

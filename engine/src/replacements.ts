@@ -610,6 +610,17 @@ export interface EntersBattlefieldReplacement {
    */
   readonly rollAsEnters?: { readonly sides: number; readonly count: EffectAmount | "x" };
   /**
+   * "As this creature enters, roll a six-sided die twice. Its base power
+   * becomes the first result and its base toughness becomes the second
+   * result" (Vedalken Squirrel-Whacker): two rolls of one die of `sides`
+   * sides, one after the other as it enters (rule 614.1c; its ruling: a
+   * reroll of the first comes before the second is rolled), each asked of
+   * any shift (706.2a) before the next. It enters with its base power and
+   * toughness set to them, a layer-7b effect from then (613.4b), which a
+   * later one replaces.
+   */
+  readonly basePtFromRolls?: { readonly sides: number };
+  /**
    * "As this enchantment enters, note your life total" (Sigarda's Splendor):
    * the number is read as it enters (rule 614.1c — part of the replacement,
    * so nothing can respond and nothing that stops enters triggers stops it)

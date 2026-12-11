@@ -1155,6 +1155,9 @@ export interface GameObject {
      * it moved so a shift of that roll could be asked (rule 706.2a): what
      * its `"rolled-as-enters"` counters count. */
     readonly rolledAsEnters?: number;
+    /** The results its `basePtFromRolls` rolled so far, one a roll, before it
+     * moved (Vedalken Squirrel-Whacker: its base power, then toughness). */
+    readonly basePtRolls?: readonly number[];
     /** The cards its `AsEntersAction` exiled: linked to it as it enters (rule
      * 607.2a), for its stint there. */
     readonly asEntersExiled?: readonly ObjectId[];

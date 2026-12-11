@@ -1005,6 +1005,7 @@ import _poolVampireGourmand from "../pool/vampire-gourmand.js";
 import _poolVampireNocturnus from "../pool/vampire-nocturnus.js";
 import _poolVanguardOfTheRestless from "../pool/vanguard-of-the-restless.js";
 import _poolVassalSoul from "../pool/vassal-soul.js";
+import _poolVedalkenSquirrelWhacker from "../pool/vedalken-squirrel-whacker.js";
 import _poolVelukanDragon from "../pool/velukan-dragon.js";
 import _poolVerdantMastery from "../pool/verdant-mastery.js";
 import _poolVerixBladewing from "../pool/verix-bladewing.js";
@@ -2089,6 +2090,7 @@ const shard: CardShard = {
     _poolVampireNocturnus,
     _poolVanguardOfTheRestless,
     _poolVassalSoul,
+    _poolVedalkenSquirrelWhacker,
     _poolVelukanDragon,
     _poolVerdantMastery,
     _poolVerixBladewing,
