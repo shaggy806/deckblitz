@@ -9529,6 +9529,60 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   {
+    name: "sacrifices the 1/1 to Phyrexian Tower for the sixth mana and Grave Titan",
+    rule: "A mana ability that taps and sacrifices a creature is used, fodder given, for a spell no other mana reaches.",
+    run(weights, registry, makeBot) {
+      // A probe (2026-12-11): the by-hand mana line took a source that
+      // sacrifices only if it didn't also tap, so the Tower's {B}{B} was never
+      // seen and the Titan waited a turn (`sacrificesFodderForMana`).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 4);
+      onBoard(game, "Phyrexian Tower", A);
+      onBoard(game, "Eager Cadet", A);
+      game.debugSpawn("Grave Titan", A, "hand");
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const cast = taken.some((a) => castName(game, a) === "Grave Titan");
+      return { passed: cast, detail: taken.map(describeAction).join(" | ").slice(0, 300) || "passed the turn" };
+    },
+  },
+  {
+    name: "Braids, Cabal Minion's upkeep sacrifice takes the 1/1, not Sol Ring",
+    rule: "A forced sacrifice keeps a mana rock the next draws need over a vanilla one-drop.",
+    run(weights, registry, makeBot) {
+      // A probe (2026-12-11): at `nonlandMana` 0.5 the Ring went, 0.6 behind
+      // the Cadet, with only five-drops to draw that four Islands can't cast.
+      // Dave's turn, so Alice's upkeep and Braids' trigger come next.
+      const game = table(registry, [A, B, C, D], D);
+      lands(game, "Island", A, 4);
+      const ring = onBoard(game, "Sol Ring", A);
+      onBoard(game, "Eager Cadet", A);
+      for (let i = 0; i < 5; i += 1) game.debugSpawn("Air Elemental", A, "library");
+      lands(game, "Swamp", B, 4);
+      onBoard(game, "Braids, Cabal Minion", B);
+      game.advanceUntil(
+        (s) => s.awaiting?.player === A || (s.turnOrder[s.turn.activePlayerIndex] === A && s.turn.step === "draw") || s.result.over,
+      );
+      if (game.state.awaiting?.player === A) game.dispatch(makeBot(A, registry, weights).act(viewOf(game, A)));
+      const kept = game.state.objects[ring]?.zone === "battlefield";
+      return { passed: kept, detail: kept ? "kept Sol Ring" : "sacrificed Sol Ring" };
+    },
+  },
+  {
+    name: "Sidisi, Undead Vizier exploits the 1/1 for a tutor",
+    rule: "An exploit that finds any card is taken when a token or a one-drop is there to give.",
+    run(weights, registry, makeBot) {
+      // A probe (2026-12-11): the card found is a card in hand to the
+      // evaluation, worth less than the 1/1 kept (`exploitsForATutor`).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 5);
+      const cadet = onBoard(game, "Eager Cadet", A);
+      game.debugSpawn("Sidisi, Undead Vizier", A, "hand");
+      playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const given = game.state.objects[cadet]?.zone !== "battlefield";
+      return { passed: given, detail: given ? "exploited the Cadet" : "kept the Cadet" };
+    },
+  },
+  {
     name: "pings Seedborn Muse dead with Shivan Hellkite rather than a player on 40",
     rule: "A repeatable ping is tried at the creature its pings together kill, not only where the first one lands.",
     run(weights, registry, makeBot) {

@@ -390,8 +390,13 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // nothing, and the behaviour sweep found Sol Ring, Signets, Fellwar Stone
   // and Talismans held at the end of the bot's own turn — Sol Ring three turns
   // running with the spells it would have cast stuck in hand ("spends a
-  // Treasure on Sol Ring", with `resourceTokens` below).
-  nonlandMana: 0.5,
+  // Treasure on Sol Ring", with `resourceTokens` below). 1 since 2026-12-11:
+  // at 0.5 Braids, Cabal Minion's upkeep sacrifice took Sol Ring over an
+  // Eager Cadet by 0.6 with five-drops to draw that only the Ring cast (the
+  // rollouts pass our own seat, so this term is all that speaks for the
+  // mana). Judged over six strong-deck games: no answer and no own-turn move
+  // changed (`bot:judge --kind answers` and `priority`, `--weights`).
+  nonlandMana: 1,
   // A card a round at 4 — about two cards, a couple of turns of Phyrexian
   // Arena — so an opponent's Rhystic Study is worth a Counterspell's reserve
   // (`answers`): at 0, countering one scored 1.4, below a Divination. Priced

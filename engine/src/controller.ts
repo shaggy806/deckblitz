@@ -7070,9 +7070,9 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
-   * Whether `offer` is a mana ability paid by **sacrificing a permanent and
-   * not tapping** (Skirk Prospector's "Sacrifice a Goblin: Add {R}", Blood
-   * Pet's own), with fodder worth about a mana to pay it: a token, or a
+   * Whether `offer` is a mana ability paid by **sacrificing a permanent**
+   * (Skirk Prospector's "Sacrifice a Goblin: Add {R}", Blood Pet's own,
+   * Phyrexian Tower's with a `{T}`), with fodder worth about a mana to pay it: a token, or a
    * creature card of mana value 1 or less (not a Sol Ring to Krark-Clan
    * Ironworks), and no commander. The payer takes a `{T}` source
    * and a Treasure's sacrifice and leaves this one to the player
@@ -7084,10 +7084,22 @@ export class HeuristicBotController extends AutomaticController {
    */
   private sacrificesFodderForMana(state: GameState, offer: ActivateAbilityLegal, ability: ActivatedAbility): boolean {
     const cost = ability.cost;
-    if (cost.sacrifice === undefined || cost.tap) return false;
+    // A `{T}` one too when what it sacrifices is something else (Phyrexian
+    // Tower's "{T}, Sacrifice a creature: Add {B}{B}", 2026-12-11): the payer
+    // takes its plain `{T}: Add {C}` and never the second. One that taps and
+    // sacrifices itself stays out: the payer pays those (a Treasure's shape).
+    if (cost.sacrifice === undefined || (cost.tap && cost.sacrifice === "self")) return false;
     const choices = offer.sacrifice?.choices ?? [];
     const fodder = cost.sacrifice === "self" ? offer.source : choices.length > 0 ? this.cheapestFodder(state, choices, offer.source) : undefined;
-    const object = fodder === undefined ? undefined : state.objects[fodder];
+    return fodder !== undefined && this.isFodder(state, fodder);
+  }
+
+  /**
+   * Whether `id` is worth about a mana to sacrifice: a token, or a creature
+   * card of mana value {@link FODDER_MANA_VALUE} or less, and no commander.
+   */
+  protected isFodder(state: GameState, id: ObjectId): boolean {
+    const object = state.objects[id];
     if (object === undefined || object.isCommander) return false;
     if (object.isToken) return true;
     const name = printedCardName(object);

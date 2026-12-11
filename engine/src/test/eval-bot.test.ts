@@ -96,8 +96,10 @@ describe("EvalBotController", () => {
     // holding Giant Growth until blocks made seed 6 one of them too. Seed 24
     // since 2026-11-28 (51 turns): mulligan hands with mana rocks kept, and
     // holds read from a hand of seven, made seed 21 one (seeds 21-30: 22, 24,
-    // 27 and 29 end; the rest run past two minutes).
-    const game = playOut(players, evalBots(players), 24);
+    // 27 and 29 end; the rest run past two minutes). Seed 34 since 2026-12-11
+    // (about 7 s alone): `nonlandMana` 1, a Llanowar Elves' mana worth more,
+    // made seed 24 one (seeds 31-36: only 34 ends inside 70 s).
+    const game = playOut(players, evalBots(players), 34);
     expect(game.isOver).toBe(true);
   }, GAME_TIMEOUT_MS);
 

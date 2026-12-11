@@ -3983,6 +3983,15 @@ export class EvalBotController extends HeuristicBotController {
       this.lastDecision = audit("decision", null, "free mana");
       return { type: "choose-modes", player: this.playerId, modes: [0] };
     }
+    // An exploit whose payoff finds any card (Sidisi, Undead Vizier), with a
+    // token or a one-drop to give: taken, unsearched. The card found is a card
+    // in hand to the evaluation, worth at most `QUALITY_MAX` of an average
+    // one, so a 1/1 kept outscored a tutor to a Grave Titan castable next
+    // turn (a probe, 2026-12-11).
+    if (this.exploitsForATutor(view.state)) {
+      this.lastDecision = audit("decision", null, "exploit for a tutor");
+      return { type: "choose-modes", player: this.playerId, modes: [0] };
+    }
     // A shock land's 2 life is v1's call (`payLifeForUntapped`): it pays only
     // for a spell the untapped land casts this turn, and the rollouts pass our
     // own seat for the rest of the turn, so they never see that spell and
@@ -4111,6 +4120,40 @@ export class EvalBotController extends HeuristicBotController {
       this.cards.has(name) && this.cards.get(name).types.some((t) => t !== "instant" && t !== "sorcery");
     if (offer.casts.length > 0 && offer.casts.every((c) => permanent(c.cardName))) return [];
     return this.castNowAnswers(view, offer).map((cast) => ({ type: "cast-now", player: this.playerId, cast }));
+  }
+
+  /**
+   * Whether we are asked an exploit (a "may" sacrifice marked `exploit`)
+   * whose source's "when this exploits a creature" puts a card of our choice
+   * from the library into our hand, with a creature of ours other than the
+   * source that is fodder (`isFodder`) to give.
+   */
+  private exploitsForATutor(state: GameState): boolean {
+    const asked = state.awaiting;
+    if (asked?.kind !== "choose-modes" || asked.player !== this.playerId || asked.modes.length !== 1) return false;
+    if (asked.guess !== undefined || asked.cost !== undefined || asked.costLife !== undefined || asked.onDecline !== undefined) return false;
+    const effect = asked.modes[0].effect;
+    if (effect.kind !== "sacrifice" || effect.exploit !== true) return false;
+    const ability = state.objects[asked.source];
+    const host = ability?.sourceObjectId != null ? state.objects[ability.sourceObjectId] : ability;
+    if (host === undefined || !this.cards.has(rulesTextName(host))) return false;
+    const findsToHand = (spec: EffectSpec): boolean =>
+      spec.kind === "may"
+        ? findsToHand(spec.effect)
+        : spec.kind === "search-library" && spec.destination === "hand" && Object.keys(spec.filter).length === 0;
+    const tutors = (this.cards.get(rulesTextName(host)).triggered ?? []).some(
+      (t) => t.trigger.on === "exploits" && t.effect !== null && findsToHand(t.effect),
+    );
+    if (!tutors) return false;
+    return state.zones.shared.battlefield.some((id) => {
+      const object = state.objects[id];
+      return (
+        id !== host.id &&
+        object?.controller === this.playerId &&
+        computeCharacteristics(state, this.cards, id).types.includes("creature") &&
+        this.isFodder(state, id)
+      );
+    });
   }
 
   private byTheTurnItLeaves(

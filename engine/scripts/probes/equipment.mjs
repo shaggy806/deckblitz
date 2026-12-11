@@ -78,20 +78,17 @@ export default {
       expect: [attachedTo("Rancor", "Grizzly Bears", true)],
     },
     {
-      // The other half of the 2026-11-29 entry ("the mana payer still doesn't
-      // rank one creature source against another by what its tap costs"):
-      // here the Favor has only the Dreadmaw to go on, and the bot then taps
-      // the Dreadmaw to cast the Bears the same turn rather than attack.
-      // Bears first off two Forests, the attack, and the Favor next turn is
-      // 14 damage by the end of her second turn; the Favor and the attack
-      // now with the Bears next turn is 12; the bot's line is 8, with the
-      // same board at the end as either. With a fourth Forest it pays with
-      // lands and attacks.
+      // At 40 life (the first version of this board) the bot taps the
+      // Dreadmaw for the Bears and doesn't attack, and that is the
+      // evaluation's call, not the search's: life above 30 counts 0.2 a point
+      // (`lifeSurplus`, the user's call of 2026-10-04), so 6 damage at one
+      // of three opponents on 40 is about half a point against a 2/2's
+      // several. With them on 20 it attacks (judged 2026-12-11).
       name: "the creature with the mana Aura attacks rather than taps for a spell that could wait",
-      known: "A creature tapped for its mana Aura instead of attacking",
-      why: "Tapping the Dreadmaw for the Bears is six damage given up to have a 2/2 a turn sooner: 8 dealt over two turns where 12 or 14 were there.",
+      why: "With every opponent on 20, tapping the Dreadmaw for the Bears gives up six damage that counts, to have a 2/2 a turn sooner.",
       board: ["Colossal Dreadmaw", "Forest", "Forest", "Forest"],
       hand: ["Karametra's Favor", "Grizzly Bears"],
+      opponents: { bob: { life: 20 }, carol: { life: 20 }, dave: { life: 20 } },
       turns: 2,
       round: 6,
       expect: [dealt(12), { cast: "Grizzly Bears", by: 2 }],

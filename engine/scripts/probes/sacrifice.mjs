@@ -76,10 +76,13 @@ export default {
     },
     {
       name: "Braids' upkeep sacrifice takes the 1/1, not Sol Ring",
-      known: "A forced sacrifice takes Sol Ring over a 1/1",
       why: "Braids, Cabal Minion asks for an artifact, creature or land each upkeep: a vanilla Eager Cadet is the least of them, Sol Ring is two mana a turn.",
       board: ["Island", "Island", "Island", "Island", "Sol Ring", "Eager Cadet"],
       hand: [],
+      // Draws that need Sol Ring: first written with Colossal Dreadmaws, which
+      // four Islands and a Sol Ring never cast, and there the Cadet's attacks
+      // were the better keep (2026-12-11).
+      library: "Air Elemental",
       opponents: { bob: { board: ["Braids, Cabal Minion", "Swamp", "Swamp", "Swamp", "Swamp"] } },
       round: 8,
       turns: 2,
@@ -95,7 +98,6 @@ export default {
     },
     {
       name: "Phyrexian Tower takes the 1/1 for the sixth mana and Grave Titan",
-      known: "Phyrexian Tower's creature never sacrificed for the mana",
       why: "Four Swamps and the Tower are five mana; the Tower's {B}{B} for the Cadet makes six, and Grave Titan comes a turn early (she does exactly this with Ashnod's Altar).",
       board: ["Phyrexian Tower", "Swamp", "Swamp", "Swamp", "Swamp", "Eager Cadet", "Seedborn Muse"],
       hand: ["Grave Titan"],
@@ -104,15 +106,20 @@ export default {
     },
     {
       name: "Sidisi exploits the 1/1 for a tutor",
-      known: "Exploit declined with a 1/1 to give",
       why: "Sidisi, Undead Vizier's exploit trades Eager Cadet for any card in the library (here Grave Titan): declining keeps a 1/1 over a tutor.",
       board: ["Swamp", "Swamp", "Swamp", "Swamp", "Swamp", "Eager Cadet", "Seedborn Muse"],
       hand: ["Sidisi, Undead Vizier"],
-      library: "Grave Titan",
+      // A Swamp on top, so the Titan found is cast next turn; one Titan,
+      // deep. First written with a library of nothing but Grave Titans and
+      // no sixth land ever: the tutor found a card she couldn't cast, and
+      // declining was fair (2026-12-11).
+      draws: ["Swamp", "Swamp", "Swamp", "Grave Titan"],
+      library: "Swamp",
       round: 8,
+      turns: 2,
       expect: [
         { cast: "Sidisi, Undead Vizier", on: 1 },
-        { holds: "Grave Titan" },
+        { cast: "Grave Titan", by: 2 },
         kept("Sidisi, Undead Vizier"),
         kept("Seedborn Muse"),
       ],
