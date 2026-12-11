@@ -96,7 +96,9 @@ async function playOne() {
       const main = s.turn.step === "precombat-main" || s.turn.step === "postcombat-main" || s.turn.step === "main";
       if (mine && main && (s.awaiting === undefined || s.awaiting === null) && s.zones.shared.stack.length === 0) {
         for (const offer of view.legalActions()) {
-          if (offer.kind === "cast-spell" && sorcerySpeed(offer.cardName)) turn.offered.add(offer.cardName);
+          // An X spell payable only at X = 0 (a 0/0 Construct, a mana rock with no
+          // counters) is no card held: the seat has nothing to put into it.
+          if (offer.kind === "cast-spell" && sorcerySpeed(offer.cardName) && !(offer.xCost !== undefined && offer.xCost.maxX < 1)) turn.offered.add(offer.cardName);
         }
       }
       const action = act(view);
