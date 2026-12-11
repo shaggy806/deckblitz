@@ -1026,6 +1026,15 @@ function openToCrackback(state: GameState, cards: CardRegistry, me: PlayerId, we
   return isLethal(state, me, through, -weights.crackbackMargin);
 }
 
+/** The riot word `action` answers, where the pending decision is our riot
+ * question — for `DecisionRolloutController.riotWord`. */
+function riotWordOf(state: GameState, action: Action): string | undefined {
+  const asked = state.awaiting;
+  return asked?.kind === "choose-creature-type" && asked.riot === true && action.type === "choose-creature-type"
+    ? action.creatureType
+    : undefined;
+}
+
 /** Playouts a free "up to N" card choice gets on top of `DECISION_ROLLOUTS`,
  * spent growing the best single card it found one card at a time
  * ({@link growGain}). */
@@ -1067,7 +1076,7 @@ function bestDecision(
   horizon: Horizon,
   rollout: RolloutPolicy,
   budget: SearchBudget,
-  selfFor?: () => PlayerController,
+  selfFor?: (action: Action) => PlayerController,
   trace?: EvalBotOptions["trace"],
   keptBy = 0,
   /** Another measure of an answer, in place of the rollout to `horizon`;
@@ -1115,7 +1124,7 @@ function bestDecision(
     const other = scoreBy?.(action);
     if (other !== undefined) return other;
     const after = timed(budget, () =>
-      simulateAction(view.state, cards, action, horizon, rollout, selfFor?.()),
+      simulateAction(view.state, cards, action, horizon, rollout, selfFor?.(action)),
     );
     trace?.(action, after);
     if (after === null) return null;
@@ -1378,6 +1387,15 @@ class DecisionRolloutController extends CombatRolloutController {
   private readonly horizon: Horizon;
   private readonly rollout: RolloutPolicy;
   private readonly budget: SearchBudget = newBudget(NESTED_DECISION_ROLLOUTS, Infinity);
+  /**
+   * The riot answer ("+1/+1 counter" or "Haste") whose rollout this is: every
+   * riot asked of our seat later in it gets the same answer. Creatures that
+   * enter together are one attack, so each one's riot is judged as the answer
+   * for all of them: haste on four Dragons put a second seat out where one
+   * hasty Dragon, judged alone beside three counters, added nothing (a live
+   * report, 2026-12-10, `docs/bot-misplays.md`).
+   */
+  private readonly riotWord: string | undefined;
 
   constructor(
     playerId: PlayerId,
@@ -1385,15 +1403,27 @@ class DecisionRolloutController extends CombatRolloutController {
     weights: EvalWeights,
     horizon: Horizon,
     rollout: RolloutPolicy,
+    riotWord?: string,
   ) {
     super(playerId, cards);
     this.cards = cards;
     this.weights = weights;
     this.horizon = horizon;
     this.rollout = rollout;
+    this.riotWord = riotWord;
   }
 
   act(view: ControllerView): Action {
+    const asked = view.state.awaiting;
+    if (
+      this.riotWord !== undefined &&
+      asked?.kind === "choose-creature-type" &&
+      asked.riot === true &&
+      asked.player === this.playerId &&
+      asked.options.includes(this.riotWord)
+    ) {
+      return { type: "choose-creature-type", player: this.playerId, creatureType: this.riotWord };
+    }
     const inherited = super.act(view);
     if (view.state.awaiting === null || !NESTED_DECISION_KINDS.has(view.state.awaiting.kind)) return inherited;
     return bestDecision(
@@ -3993,7 +4023,9 @@ export class EvalBotController extends HeuristicBotController {
         horizon,
         this.rollout,
         budget,
-        () => this.selfInRollouts(),
+        // Riot's answer is played out as the answer to every riot asked
+        // after it in the playout (`DecisionRolloutController.riotWord`).
+        (action) => this.selfInRollouts(riotWordOf(view.state, action)),
         this.trace,
         keptBy,
         byTurn === undefined ? undefined : (action) => byTurn(action, budget),
@@ -4277,13 +4309,14 @@ export class EvalBotController extends HeuristicBotController {
     return combatCreatures(state, this.cards, active, false).some((c) => c.canAttack);
   }
 
-  private selfInRollouts(): DecisionRolloutController {
+  private selfInRollouts(riotWord?: string): DecisionRolloutController {
     return new DecisionRolloutController(
       this.playerId,
       this.cards,
       this.weights,
       this.horizon,
       this.rollout,
+      riotWord,
     );
   }
 

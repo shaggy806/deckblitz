@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-10 — Riot's counter on four Dragons at once, when their haste together finished a second seat
 
-Status: **open**. Reported by the user from a live game (room NCCSY, all four seats bots, kept game
+Status: **fixed** 2026-12-10 (`eval-bot.ts`: each riot answer is played out as the answer to every riot asked after it in the playout, `DecisionRolloutController.riotWord`; the scenario is gated; from the live board v2 now takes haste on three of the four and puts out Player 1's seat that turn as well). Reported by the user from a live game (room NCCSY, all four seats bots, kept game
 `games/2026-12-10/NCCSY-1-3709003872.json.gz`, turn 30, the Surrak seat, Ureni of the Unwritten's
 deck). Today's build answers the same at every riot question of the game. Training scenario "takes
 riot's haste on every creature a spell puts in when their attack together wins" (reads wrong: the

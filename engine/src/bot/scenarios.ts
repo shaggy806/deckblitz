@@ -8945,7 +8945,6 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "takes riot's haste on every creature a spell puts in when their attack together wins",
-    kind: "training",
     rule: "Creatures entering together are one attack: haste on all three is lethal, so the first riot answer is haste even though one hasty creature alone kills nothing.",
     position(registry) {
       // Reported from a live game (2026-12-10, room NCCSY, turn 30): the
@@ -8958,6 +8957,8 @@ const SCENARIOS: readonly BotScenario[] = [
       // others still to enter answered as v1 answers them (the counter). One
       // hasty Dragon alone attacks into a player it can't finish, and ends the
       // turn tapped; the counter is permanent. So the counter wins every time.
+      // Fixed 2026-12-10: each riot answer is played out as the answer to
+      // every riot asked after it (`DecisionRolloutController.riotWord`).
       // As live: one seat (dave) is already dead to an attacker alice has,
       // and the playouts' attack sends a hasty Dragon there too, where it
       // adds nothing. Bob, at 12 with no blockers, dies only to all three.
