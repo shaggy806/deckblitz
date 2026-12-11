@@ -2099,6 +2099,18 @@ export function GameScreen({ game, replay }: { readonly game: NetworkGame; reado
           ) : game.spectating ? (
             <span className="ts-spectating"> · spectating</span>
           ) : null}
+          {/* A person's seat nobody is connected to can be taken over, on the
+              seat screen (2026-12-11: a watcher was never offered it). */}
+          {replay === undefined && game.spectating && !over && game.seats.some((s) => s.claimed && !s.online) ? (
+            <button
+              type="button"
+              className="ts-take-seat"
+              title="Nobody is connected to a player's seat. Open the seat screen to take it over."
+              onClick={game.toSeatScreen}
+            >
+              take a seat
+            </button>
+          ) : null}
         </span>
         {/* A finished game has no turn or step: the strip says "Game over"
             alone, where it went on reading "Alice's turn · Precombat Main

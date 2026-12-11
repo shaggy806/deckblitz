@@ -75,6 +75,18 @@
   white-space: nowrap;
   font-family: var(--font-mono);
 }
+/* A watcher's way to a seat nobody is connected to (`toSeatScreen`): a link
+   in the strip's own small type, where a button would crowd the step pips. */
+.ts-take-seat {
+  margin-left: 0.6em;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .ts-control {
   flex: 0 0 auto;
   font-weight: 700;

@@ -322,8 +322,9 @@ export class RoomService {
     else {
       if (room.game.state.result.over) room.publish();
       // No frame says a seat's player has gone: a page on the game's seat
-      // screen is shown the seat nobody is in now.
-      this.tellBystanders(room);
+      // screen is shown the seat nobody is in now, and so is a watcher
+      // (2026-12-11), whose strip then offers the way to take it.
+      this.tellBystanders(room, room.seatStatuses(), true);
     }
   }
 
@@ -356,12 +357,19 @@ export class RoomService {
    * 2026-12-10), so a player waiting to take their own seat over on a new
    * device (`Room.takeOverSeat`) never saw it come free. Asked on every
    * frame, and where a seat changes with no frame (a connection gone).
+   * There, `watchers` sends the spectators the frame again too, with the
+   * seats as they are now: a frame they have shown is only redrawn.
    */
-  private tellBystanders(room: Room, seats: readonly SeatStatus[] = room.seatStatuses()): void {
+  private tellBystanders(room: Room, seats: readonly SeatStatus[] = room.seatStatuses(), watchers = false): void {
     const now = JSON.stringify(seats);
     if (this.seatsShown.get(room) === now) return;
     this.seatsShown.set(room, now);
     for (const bystander of this.bystanders(room)) bystander.send(this.joined(room, bystander));
+    if (!watchers) return;
+    const spectators = this.spectatorsOf(room.id);
+    if (spectators.length === 0) return;
+    const shared: SharedSpectatorFrame = { view: room.game.viewFor(SPECTATOR), seats, frames: new Map() };
+    for (const connection of spectators) connection.send(this.spectatorFrame(room, connection, shared));
   }
 
   /** One frame of `room`'s game for the connection seated at `seat`. */

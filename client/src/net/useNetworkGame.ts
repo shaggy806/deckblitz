@@ -474,6 +474,10 @@ export interface NetworkGame {
   readonly spectating: boolean
   /** Watch the joined room without a seat — what a full table offers. */
   spectate: () => void
+  /** A watcher back to the seat screen, where "Take this seat" is offered for
+   * a person's seat nobody is connected to: the watch forgotten and the page
+   * loaded again, as opening the room's link afresh would (2026-12-11). */
+  toSeatScreen: () => void
   /** Concede the game (rule 104.3a): lose and leave it, and keep watching. */
   concede: () => void
   /** Spend one of my take-backs (the house rule, `RoomSettings.takeBacks`):
@@ -1930,6 +1934,11 @@ export function useNetworkGame(): NetworkGame {
     )
   }, [leaveRoom, blitz, blitzDeckSaved])
 
+  const toSeatScreen = useCallback(() => {
+    storeWatching(null)
+    window.location.reload()
+  }, [])
+
   const spectate = useCallback(() => {
     const id = roomIdRef.current
     if (id === null) return
@@ -2253,6 +2262,7 @@ export function useNetworkGame(): NetworkGame {
     roomPending,
     spectating,
     spectate,
+    toSeatScreen,
     concede,
     takeBack,
     setBotTakeover,

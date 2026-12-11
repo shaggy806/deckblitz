@@ -5,6 +5,7 @@
       "In the deck builder, a card you drag from the card pool now shows solid instead of see-through.",
       "In the deck builder, the commander items in a card's menu now read simply Make commander and Pair commander; hover one to see what it replaces or pairs with.",
       "House-rule commanders now include any planeswalker: right-click one in the deck builder to make it your commander.",
+      "While you spectate, a \"take a seat\" link appears at the top when a player's device has gone, and takes you to where you can take their seat over.",
       "When your seat is opened in another tab, this tab now says so over the whole screen, with a Play here button to take the seat back.",
       "In a waiting room, the host can now free the seat of a player who readied and then left (the × on their seat), so someone else can sit there.",
       "Reloading the page while you spectate keeps you spectating, instead of putting you back on the seat screen.",

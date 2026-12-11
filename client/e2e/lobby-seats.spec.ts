@@ -389,6 +389,43 @@ for (const where of [
     expect(guest.errors).toEqual([])
     expect(other.errors).toEqual([])
   })
+
+  // 2026-12-11: "Take this seat" is on the seat screen, which a page that
+  // pressed Spectate has left; it had to go to the main menu and open the
+  // link again.
+  test(`a watcher is shown the way to a seat nobody is connected to, ${where.name}`, async ({ browser }) => {
+    test.setTimeout(180_000)
+    const { host, room } = await hosting(browser, where.flags)
+    const link: Link = {}
+    const guest = await open(browser, `/?room=${room}&${where.flags}`, link)
+    await expect(ready(guest.page)).toBeVisible()
+    await ready(host.page).click()
+    await ready(guest.page).click()
+    const start = host.page.getByRole('button', { name: 'Start game' })
+    await expect(start).toBeEnabled()
+    if (where.flags === CAPABLE) {
+      await expect.poll(() => [host, guest].every((tab) => tab.sent.includes('table-capable')), paced).toBe(true)
+    }
+    await start.click()
+    for (const tab of [host, guest]) await expect(keepPrompt(tab.page)).toBeVisible(paced)
+
+    const watcher = await open(browser, `/?room=${room}&${where.flags}`)
+    await watcher.page.getByRole('button', { name: 'Spectate' }).click(paced)
+    await expect(watcher.page.locator('.ts-spectating')).toBeVisible(paced)
+    const takeASeat = watcher.page.getByRole('button', { name: 'take a seat' })
+    // Everyone at their seat: nothing offered.
+    await expect(takeASeat).toHaveCount(0)
+
+    link.down = true
+    link.drop?.()
+    await expect(takeASeat).toBeVisible(paced)
+    await watcher.page.screenshot({ path: test.info().outputPath('watcher-take-a-seat.png') })
+    await takeASeat.click()
+    // The seat screen, with the seat's own offer.
+    await expect(watcher.page.getByRole('button', { name: 'Take this seat', exact: true })).toBeVisible(paced)
+    await expect(watcher.page.locator('.ts-spectating')).toHaveCount(0)
+    expect(watcher.errors).toEqual([])
+  })
 }
 
 test('a seat opened in a second tab: the first tab is told and stays put, and a reload takes the seat back', async ({

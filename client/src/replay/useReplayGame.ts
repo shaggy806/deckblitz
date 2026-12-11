@@ -202,6 +202,7 @@ export function useReplayGame(data: ReplayData): { readonly game: NetworkGame; r
       // no Game menu of a player's — though the board is that seat's.
       spectating: true,
       spectate: noop,
+      toSeatScreen: noop,
       concede: noop,
       takeBack: noop,
       setBotTakeover: noop,
