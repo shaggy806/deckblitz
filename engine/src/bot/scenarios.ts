@@ -9026,7 +9026,6 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "keeps its lands rather than sacrificing them to Zuran Orb at a healthy life total",
-    kind: "training",
     rule: "A land is mana for the rest of the game; 2 life at 18, with nothing about to kill us, isn't worth one.",
     position(registry) {
       // Reported from a live game (2026-12-10, room NCCSY, turn 21): the
@@ -9039,10 +9038,17 @@ const SCENARIOS: readonly BotScenario[] = [
       // 34.4 to 31.4 on that board), and the land in the graveyard was
       // counted castable (`graveyardCastable`, +1, a Ramunap Excavator out).
       // +0.55 net; each later sacrifice is searched again from the new board.
+      // Fixed 2026-12-10: `threat` reads life we can gain at will for no
+      // mana as life already had (`features.ts`'s `lifeAtWill`).
       const game = table(registry, [A, B, C, D], A);
       game.state.players[A].life = 18;
-      lands(game, "Swamp", A, 6);
+      lands(game, "Swamp", A, 5);
       onBoard(game, "Zuran Orb", A);
+      // The turn's land drop already used, as on the live board: with it
+      // left, a Swamp sacrificed and played again from the graveyard through
+      // Ramunap Excavator is 2 life for nothing, and right.
+      const played = game.debugSpawn("Swamp", A, "hand");
+      game.dispatch({ type: "play-land", player: A, card: played });
       onBoard(game, "Ramunap Excavator", A);
       for (const p of [B, C, D]) {
         onBoard(game, "Craw Wurm", p);

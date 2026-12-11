@@ -554,6 +554,53 @@ function graveyardPlaysInForce(
  * `sacrifice`, `exileOthers`), nor another player's graveyard
  * (`anyGraveyard`).
  */
+/** The most `lifeAtWill` counts: past this much life, `threat` hardly moves. */
+const MAX_LIFE_AT_WILL = THREAT_LIFE;
+
+/**
+ * Life `player` can gain at any moment, for no mana and no tap: an ability of
+ * theirs whose whole cost is a sacrifice and whose whole effect is "you gain
+ * N life" (Zuran Orb's "Sacrifice a land: You gain 2 life", Bottle Gnomes),
+ * N for each permanent of theirs that could pay it. `threat` reads it as life
+ * already had. Read without it, every land given to Zuran Orb at 18 life
+ * lowered `threat` by 3, past what the land was worth, and a seat
+ * sacrificed six of them to it with nothing attacking (a live report,
+ * 2026-12-10, `docs/bot-misplays.md`). Held back, the life is there for the
+ * attack that needs it, and an answer in response to one still sees it.
+ */
+function lifeAtWill(state: GameState, registry: CardRegistry, player: PlayerId): number {
+  let reserve = 0;
+  const ours = state.zones.shared.battlefield.filter((id) => {
+    const object = state.objects[id];
+    return object !== undefined && object.controller === player;
+  });
+  for (const id of ours) {
+    const object = state.objects[id]!;
+    const name = rulesTextName(object);
+    if (!registry.has(name)) continue;
+    for (const ability of registry.get(name).activated ?? []) {
+      const { cost, effect } = ability;
+      if (cost.mana !== null && cost.mana !== undefined) continue;
+      if (cost.tap || cost.untap || cost.payLife !== undefined || cost.removeCounter !== undefined) continue;
+      if (cost.addCounter !== undefined || cost.payEnergy !== undefined || cost.options !== undefined) continue;
+      if (Object.keys(cost).some((key) => !["mana", "tap", "sacrifice"].includes(key))) continue;
+      if (effect === null || effect === undefined || effect.kind !== "gain-life" || effect.who !== "you") continue;
+      if (typeof effect.amount !== "number" || ability.targets.length > 0 || ability.resolve !== null) continue;
+      const sacrifice = cost.sacrifice;
+      if (sacrifice === "self") reserve += effect.amount * (object.stackCount ?? 1);
+      else if (typeof sacrifice === "object" && "filter" in sacrifice && sacrifice.count === undefined) {
+        const context = { you: player, source: id };
+        let payers = 0;
+        for (const other of ours) {
+          if (matchesFilter(state, registry, other, sacrifice.filter, context)) payers += state.objects[other]!.stackCount ?? 1;
+        }
+        reserve += effect.amount * payers;
+      }
+    }
+  }
+  return Math.min(reserve, MAX_LIFE_AT_WILL);
+}
+
 function reachedFromGraveyard(
   state: GameState,
   registry: CardRegistry,
@@ -2059,6 +2106,9 @@ function playerFeaturesUncached(
   // swinging at it ("kills the creature attacking it, not the leader's").
   let threat = 0;
   if (isMe) {
+    /** Life we can gain whenever we like, for no mana (`lifeAtWill`): read
+     * as life already had. */
+    const reserve = lifeAtWill(state, registry, player);
     let incoming = 0;
     /** `incoming` at its printed size, no multiplier counted. */
     let plainIncoming = 0;
@@ -2122,7 +2172,7 @@ function playerFeaturesUncached(
       // `life`, and v2 chump-blocked a Craw Wurm with a Soldier token at 35
       // (the Mardu autopsy) — while at 6 going to 1 every creature on the
       // table is still lethal.
-      const life = p.life + Math.min(lostThisTurn, Math.max(0, p.life - THREAT_LIFE));
+      const life = p.life + reserve + Math.min(lostThisTurn, Math.max(0, p.life - THREAT_LIFE));
       const scale = Math.min(
         MAX_THREAT_SCALE,
         THREAT_LIFE / Math.max(1, Math.min(life, commanderLeft)),

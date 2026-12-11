@@ -49,7 +49,7 @@ them" (reads wrong: one Shivan Dragon).
 
 ## 2026-12-10 — The Hearthhull seat sacrifices six lands to Zuran Orb at 18-26 life
 
-Status: **open**. Same live game (NCCSY, from turn 21, the seat named Korvold playing Hearthhull, the
+Status: **fixed** 2026-12-10 (`features.ts`'s `lifeAtWill`: `threat` counts life the seat can gain at will for no mana as life it already has, so cashing it in early no longer lowers `threat`; the scenario is gated; at the live game's six sacrifices v2 now passes at five, and gives its last land in an opponent's upkeep only where the playout has that opponent attacking it). Same live game (NCCSY, from turn 21, the seat named Korvold playing Hearthhull, the
 Worldseed; Hearthhull never came out, so no land drained anyone). Today's build answers the same at the
 first three. Training scenario "keeps its lands rather than sacrificing them to Zuran Orb at a healthy
 life total" (reads wrong: activates the Orb).
