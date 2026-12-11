@@ -808,6 +808,7 @@ import _poolSoullessOne from "../pool/soulless-one.js";
 import _poolSoulquake from "../pool/soulquake.js";
 import _poolSparasAdjudicators from "../pool/sparas-adjudicators.js";
 import _poolSpartanVeteran from "../pool/spartan-veteran.js";
+import _poolSpawnsireOfUlamog from "../pool/spawnsire-of-ulamog.js";
 import _poolSpawnwrithe from "../pool/spawnwrithe.js";
 import _poolSpellSatchel from "../pool/spell-satchel.js";
 import _poolSpellscornCoven from "../pool/spellscorn-coven.js";
@@ -1837,6 +1838,7 @@ const shard: CardShard = {
     _poolSoulquake,
     _poolSparasAdjudicators,
     _poolSpartanVeteran,
+    _poolSpawnsireOfUlamog,
     _poolSpawnwrithe,
     _poolSpellSatchel,
     _poolSpellscornCoven,

@@ -2152,6 +2152,8 @@ export class RandomController extends AutomaticController {
         };
       case "foretell":
         return { type: "foretell", player, card: legal.card };
+      case "discard-at-will":
+        return { type: "discard-at-will", player, card: legal.card };
       case "plot":
         return { type: "plot", player, card: legal.card, cost: legal.cost };
       case "take-companion":

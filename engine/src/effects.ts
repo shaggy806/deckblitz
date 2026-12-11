@@ -6531,6 +6531,12 @@ export type EffectSpec =
          * cost (601.2f), with `withoutPaying` too — the card's reminder text,
          * its rulings — and the cast counts toward the next one's tax. */
         | "command-zone"
+        /** "Cast any number of Eldrazi spells from among **cards you own
+         * outside the game**" (Spawnsire of Ulamog): the caster's sideboard
+         * (rule 400.11a) — none in a Commander game, which uses no sideboard
+         * (903.5e), so there the offer is empty. A player controlled by
+         * another sees nothing there (rule 723.4), as a wish's search. */
+        | "outside-the-game"
         /** The engine's own, before a search of the caster's library goes on
          * (`castWhileSearchingLibrary` — Panglacial Wurm): the cards that may
          * be cast from there, the library looked at. Not for card
@@ -15291,6 +15297,11 @@ export interface EffectApi {
   /** `player`'s commanders in the command zone, which they may cast from
    * there (rule 903.8) — a `cast-now`'s `"command-zone"`. */
   commandersInCommandZone(player: PlayerId): readonly ObjectId[];
+  /** The cards `player` owns outside the game that they can see — their
+   * sideboard (rule 400.11a; none in a Commander game, 903.5e), or nothing
+   * while another player controls them (723.4) — a `cast-now`'s
+   * `"outside-the-game"`. */
+  outsideTheGameOwned(player: PlayerId): readonly ObjectId[];
   /** The cards in `player`'s hand or graveyard. */
   cardsIn(player: PlayerId, zone: "hand" | "graveyard" | "library"): readonly ObjectId[];
   /** The cards in `player`'s library they may cast while searching it
@@ -19691,6 +19702,9 @@ function applyCastNowSpec(spec: Extract<EffectSpec, { kind: "cast-now" }>, ctx: 
     } else if (from === "command-zone") {
       const caster = spec.by === undefined ? ctx.controller : resolvePlayerRef(spec.by, ctx);
       cards = caster === undefined ? [] : ctx.commandersInCommandZone(caster);
+    } else if (from === "outside-the-game") {
+      const caster = spec.by === undefined ? ctx.controller : resolvePlayerRef(spec.by, ctx);
+      cards = caster === undefined ? [] : ctx.outsideTheGameOwned(caster);
     } else if (from === "any-graveyard") {
       cards = ctx.playersInScope("each-player").flatMap((p) => ctx.cardsIn(p, "graveyard"));
     } else if (from === "opponents-graveyards") {

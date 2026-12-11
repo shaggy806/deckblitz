@@ -874,6 +874,7 @@ import _poolSpurnmageAdvocate from "../pool/spurnmage-advocate.js";
 import _poolStaffOfTheDeathMagus from "../pool/staff-of-the-death-magus.js";
 import _poolStaffOfTheStoryteller from "../pool/staff-of-the-storyteller.js";
 import _poolStampede from "../pool/stampede.js";
+import _poolStarlightSpectacular from "../pool/starlight-spectacular.js";
 import _poolSteelExemplar from "../pool/steel-exemplar.js";
 import _poolSteelclawLance from "../pool/steelclaw-lance.js";
 import _poolStiltzkinMoogleMerchant from "../pool/stiltzkin-moogle-merchant.js";
@@ -2013,6 +2014,7 @@ const shard: CardShard = {
     _poolStaffOfTheDeathMagus,
     _poolStaffOfTheStoryteller,
     _poolStampede,
+    _poolStarlightSpectacular,
     _poolSteelExemplar,
     _poolSteelclawLance,
     _poolStiltzkinMoogleMerchant,

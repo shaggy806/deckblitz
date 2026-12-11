@@ -14416,4 +14416,16 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       opp: [{ bf: ['Plains*2'] }, { bf: ['Plains*2'] }, { bf: ['Plains*2'] }],
     }),
   ),
+  preset(
+    'Starlight Spectacular: lining your creatures up one at a time',
+    board({
+      you: { bf: ['Starlight Spectacular', 'Grizzly Bears', 'Savannah Lions', 'Llanowar Elves'] },
+    }),
+  ),
+  preset(
+    'Circling Vultures: discarding it from your hand',
+    board({
+      you: { bf: ['Swamp'], hand: ['Circling Vultures'] },
+    }),
+  ),
 ]

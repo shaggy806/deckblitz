@@ -468,6 +468,7 @@ interface OpenZone {
 type LandAction = Extract<LegalAction, { kind: 'play-land' }>
 type SuspendAction = Extract<LegalAction, { kind: 'suspend' }>
 type ForetellAction = Extract<LegalAction, { kind: 'foretell' }>
+type DiscardAtWillAction = Extract<LegalAction, { kind: 'discard-at-will' }>
 type PlotAction = Extract<LegalAction, { kind: 'plot' }>
 type CycleAction = Extract<LegalAction, { kind: 'cycle' }>
 type AttackAction = Extract<LegalAction, { kind: 'declare-attackers' }>
@@ -2818,6 +2819,13 @@ function Table({
     for (const a of actions) if (a.kind === 'foretell') m.set(a.card, a)
     return m
   }, [actions])
+  // "You may discard this card any time you could cast an instant" (Circling
+  // Vultures, rule 116.2e): a Discard button, as Foretell's.
+  const discardAtWillByCard = useMemo(() => {
+    const m = new Map<ObjectId, DiscardAtWillAction>()
+    for (const a of actions) if (a.kind === 'discard-at-will') m.set(a.card, a)
+    return m
+  }, [actions])
   // One offer per plot cost: a card's own and one a static gives it
   // (Fblthp, Lost on the Range's top card) are each a button.
   const plotByCard = useMemo(() => {
@@ -4144,8 +4152,9 @@ function Table({
       cycleByCard.has(id) ||
       suspendByCard.has(id) ||
       foretellByCard.has(id) ||
+      discardAtWillByCard.has(id) ||
       (abilitiesBySource.get(id)?.length ?? 0) > 0,
-    [cycleByCard, suspendByCard, foretellByCard, abilitiesBySource],
+    [cycleByCard, suspendByCard, foretellByCard, discardAtWillByCard, abilitiesBySource],
   )
 
   const clickHandCard = useCallback(
@@ -8543,9 +8552,14 @@ function Table({
   const selectedCycle = selectedInHand ? cycleByCard.get(selectedSource) : undefined
   const selectedSuspend = selectedInHand ? suspendByCard.get(selectedSource) : undefined
   const selectedForetell = selectedInHand ? foretellByCard.get(selectedSource) : undefined
+  const selectedDiscardAtWill = selectedInHand ? discardAtWillByCard.get(selectedSource) : undefined
   const selectedHandAbilities = selectedInHand ? (abilitiesBySource.get(selectedSource) ?? []) : []
   const selectedHandExtras =
-    selectedCycle !== undefined || selectedSuspend !== undefined || selectedForetell !== undefined || selectedHandAbilities.length > 0
+    selectedCycle !== undefined ||
+    selectedSuspend !== undefined ||
+    selectedForetell !== undefined ||
+    selectedDiscardAtWill !== undefined ||
+    selectedHandAbilities.length > 0
 
   const renderPlayerPanel = (pid: PlayerId) => (
     <PlayerPanel
@@ -9088,6 +9102,7 @@ function Table({
           }
           const suspend = mode === 'priority' ? suspendByCard.get(id) : undefined
           const foretell = mode === 'priority' ? foretellByCard.get(id) : undefined
+          const discardAtWill = mode === 'priority' ? discardAtWillByCard.get(id) : undefined
           const plot = mode === 'priority' ? plotByCard.get(id) : undefined
           const cycle = mode === 'priority' ? cycleByCard.get(id) : undefined
           // Abilities that work from the hand (ninjutsu, channel): a button
@@ -9138,7 +9153,7 @@ function Table({
               ) : null}
               <CardTile
                 obj={shownObj}
-                highlight={highlight || Boolean(suspend) || Boolean(foretell) || Boolean(plot) || Boolean(cycle) || handAbilities.length > 0}
+                highlight={highlight || Boolean(suspend) || Boolean(foretell) || Boolean(discardAtWill) || Boolean(plot) || Boolean(cycle) || handAbilities.length > 0}
                 selected={selected || (multiFace && selectedSource === id)}
                 layout="art-first"
                 onClick={() => tapHandCard(id)}
@@ -9158,7 +9173,7 @@ function Table({
               <KeywordTips obj={shownObj} className={`hand-kw-tips${fanOffset > 0 ? ' to-left' : ''}`} />
               {/* What else the card can do from the hand: pills on its top
                   edge (App.css), seen in the lowered tray too. */}
-              {multiFace || suspend || foretell || plot || cycle || handAbilities.length > 0 || offAbilities.length > 0 ? (
+              {multiFace || suspend || foretell || discardAtWill || plot || cycle || handAbilities.length > 0 || offAbilities.length > 0 ? (
               <div className="hand-card-actions">
               {multiFace ? (
                 <button
@@ -9190,6 +9205,14 @@ function Table({
                   onClick={() => game.dispatch({ type: 'foretell', player: seat, card: id })}
                 >
                   Foretell
+                </button>
+              ) : null}
+              {discardAtWill ? (
+                <button
+                  type="button"
+                  onClick={() => game.dispatch({ type: 'discard-at-will', player: seat, card: id })}
+                >
+                  Discard
                 </button>
               ) : null}
               {plot ? plotButtons(id, plot) : null}
@@ -9454,6 +9477,18 @@ function Table({
                     onSelect: () => {
                       setSelectedSource(null)
                       game.dispatch({ type: 'foretell', player: seat, card: selectedSource })
+                    },
+                  },
+                ]
+              : []),
+            ...(selectedDiscardAtWill !== undefined
+              ? [
+                  {
+                    key: 'discard-at-will',
+                    label: 'Discard it',
+                    onSelect: () => {
+                      setSelectedSource(null)
+                      game.dispatch({ type: 'discard-at-will', player: seat, card: selectedSource })
                     },
                   },
                 ]

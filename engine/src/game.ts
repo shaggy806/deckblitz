@@ -3923,6 +3923,9 @@ export class Game {
       case "foretell":
         this.foretellCard(action.player, action.card);
         break;
+      case "discard-at-will":
+        this.discardAtWill(action.player, action.card);
+        break;
       case "plot":
         this.withLifeChoice(action.phyrexianLife, () => this.plotCard(action.player, action.card, action.cost));
         break;
@@ -4591,6 +4594,8 @@ export class Game {
         return this.whyCannotSuspend(action.player, action.card, action.xValue);
       case "foretell":
         return this.whyCannotForetell(action.player, action.card);
+      case "discard-at-will":
+        return this.whyCannotDiscardAtWill(action.player, action.card);
       case "plot":
         return this.whyCannotPlot(action.player, action.card, action.cost);
       case "take-companion":
@@ -5054,6 +5059,10 @@ export class Game {
       // Foretell (rule 702.143) — a special action.
       if (this.whyCannotForetell(player, card) === null) {
         out.push({ kind: "foretell", card, cardName });
+      }
+      // "Discard this card any time you could cast an instant" (rule 116.2e).
+      if (this.whyCannotDiscardAtWill(player, card) === null) {
+        out.push({ kind: "discard-at-will", card, cardName });
       }
       // Plot (rule 702.170a) — a special action (116.2k), one offer a cost.
       for (const plotCost of this.plotCostsOf(player, card)) {
@@ -21459,6 +21468,30 @@ export class Game {
   /** Why `player` cannot foretell `cardId` from hand right now (rule 702.143 —
    * ROADMAP Phase 6b). A special action on your own turn whenever you have
    * priority; pay `{2}`. */
+  /** Why `player` cannot discard `cardId` at will now (rule 116.2e — Circling
+   * Vultures): a special action any time they have priority, with the card
+   * in their hand and its text saying so. */
+  private whyCannotDiscardAtWill(player: PlayerId, cardId: ObjectId): string | null {
+    const blocked = this.whyCannotAct(player);
+    if (blocked !== null) return blocked;
+    const object = this.state.objects[cardId];
+    if (object === undefined || !this.state.zones.perPlayer[player].hand.includes(cardId)) {
+      return `${player} does not have that card in hand`;
+    }
+    const def = this.registry.get(rulesTextName(object));
+    if (def.discardAnyTime !== true) return `${def.name} can't be discarded at will`;
+    return null;
+  }
+
+  /** The special action itself (rule 116.2e): discarded like any discard
+   * (madness, "whenever you discard"), and its player keeps priority. */
+  private discardAtWill(player: PlayerId, cardId: ObjectId): void {
+    const why = this.whyCannotDiscardAtWill(player, cardId);
+    if (why !== null) throw new Error(why);
+    this.discardCards(player, [cardId]);
+    this.afterPlayerAction(player);
+  }
+
   private whyCannotForetell(player: PlayerId, cardId: ObjectId): string | null {
     const blocked = this.whyCannotAct(player);
     if (blocked !== null) return blocked;
@@ -50979,6 +51012,8 @@ controlledBy,
       cardsIn: (player, zone) => [...(this.state.zones.perPlayer[player]?.[zone] ?? [])],
       commandersInCommandZone: (player) =>
         this.state.zones.shared.command.filter((id) => this.isCastableCommander(player, id)),
+      outsideTheGameOwned: (player) =>
+        decidingPlayer(this.state, player) === player ? [...sideboardOf(this.state, player)] : [],
       cantSearchLibrary: (player, owner) => this.cantSearchLibrary(player, owner),
       beginSearchControl: (player) => this.beginSearchControl(player),
       castableWhileSearching: (player) => {

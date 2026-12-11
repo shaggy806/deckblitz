@@ -486,6 +486,14 @@ export type Action =
       readonly card: ObjectId;
     }
   | {
+      /** "You may discard this card any time you could cast an instant"
+       * (Circling Vultures): a special action (rule 116.2e) any time the
+       * player has priority — no stack, and they keep priority (116.3). */
+      readonly type: "discard-at-will";
+      readonly player: PlayerId;
+      readonly card: ObjectId;
+    }
+  | {
       /** Plot a card from hand (rule 702.170a): a special action (116.2k)
        * any time you have priority in your main phase with the stack empty —
        * pay its plot cost and exile it; it becomes plotted, to be cast free
@@ -1307,6 +1315,13 @@ export type LegalAction =
     }
   | {
       readonly kind: "foretell";
+      readonly card: ObjectId;
+      readonly cardName: string;
+    }
+  | {
+      /** A card in hand its owner may discard at will (rule 116.2e —
+       * Circling Vultures). */
+      readonly kind: "discard-at-will";
       readonly card: ObjectId;
       readonly cardName: string;
     }

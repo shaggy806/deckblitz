@@ -162,6 +162,7 @@ import _poolChildOfThorns from "../pool/child-of-thorns.js";
 import _poolChocoboKnights from "../pool/chocobo-knights.js";
 import _poolChokingMiasma from "../pool/choking-miasma.js";
 import _poolChosenOfMarkov from "../pool/chosen-of-markov.js";
+import _poolCirclingVultures from "../pool/circling-vultures.js";
 import _poolClanCrafter from "../pool/clan-crafter.js";
 import _poolCleansingScreech from "../pool/cleansing-screech.js";
 import _poolClevelandBookerEmpath from "../pool/cleveland-booker-empath.js";
@@ -1240,6 +1241,7 @@ const shard: CardShard = {
     _poolChocoboKnights,
     _poolChokingMiasma,
     _poolChosenOfMarkov,
+    _poolCirclingVultures,
     _poolClanCrafter,
     _poolCleansingScreech,
     _poolClevelandBookerEmpath,

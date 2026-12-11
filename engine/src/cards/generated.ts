@@ -4913,6 +4913,7 @@ import _poolCircleOfProtectionWhite from "./pool/circle-of-protection-white.js";
 import _poolCircleOfSolace from "./pool/circle-of-solace.js";
 import _poolCircleOfTheLandDruid from "./pool/circle-of-the-land-druid.js";
 import _poolCircleOfTheMoonDruid from "./pool/circle-of-the-moon-druid.js";
+import _poolCirclingVultures from "./pool/circling-vultures.js";
 import _poolCircuDimirLobotomist from "./pool/circu-dimir-lobotomist.js";
 import _poolCircuitMender from "./pool/circuit-mender.js";
 import _poolCircuitousRoute from "./pool/circuitous-route.js";
@@ -26823,6 +26824,7 @@ import _poolSpawningGrounds from "./pool/spawning-grounds.js";
 import _poolSpawningKraken from "./pool/spawning-kraken.js";
 import _poolSpawningPit from "./pool/spawning-pit.js";
 import _poolSpawningPool from "./pool/spawning-pool.js";
+import _poolSpawnsireOfUlamog from "./pool/spawnsire-of-ulamog.js";
 import _poolSpawnwrithe from "./pool/spawnwrithe.js";
 import _poolSpeakSecrets from "./pool/speak-secrets.js";
 import _poolSpeakeasyServer from "./pool/speakeasy-server.js";
@@ -27413,6 +27415,7 @@ import _poolStarkeOfRath from "./pool/starke-of-rath.js";
 import _poolStarksIngenuity from "./pool/starks-ingenuity.js";
 import _poolStarlightInvoker from "./pool/starlight-invoker.js";
 import _poolStarlightSnare from "./pool/starlight-snare.js";
+import _poolStarlightSpectacular from "./pool/starlight-spectacular.js";
 import _poolStarlight from "./pool/starlight.js";
 import _poolStarlingAerialAlly from "./pool/starling-aerial-ally.js";
 import _poolStarlitAngel from "./pool/starlit-angel.js";
@@ -39528,6 +39531,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolCircleOfSolace,
   _poolCircleOfTheLandDruid,
   _poolCircleOfTheMoonDruid,
+  _poolCirclingVultures,
   _poolCircuDimirLobotomist,
   _poolCircuitMender,
   _poolCircuitousRoute,
@@ -61438,6 +61442,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolSpawningKraken,
   _poolSpawningPit,
   _poolSpawningPool,
+  _poolSpawnsireOfUlamog,
   _poolSpawnwrithe,
   _poolSpeakSecrets,
   _poolSpeakeasyServer,
@@ -62028,6 +62033,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolStarksIngenuity,
   _poolStarlightInvoker,
   _poolStarlightSnare,
+  _poolStarlightSpectacular,
   _poolStarlight,
   _poolStarlingAerialAlly,
   _poolStarlitAngel,
@@ -74156,6 +74162,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/circle-of-solace": _poolCircleOfSolace,
   "pool/circle-of-the-land-druid": _poolCircleOfTheLandDruid,
   "pool/circle-of-the-moon-druid": _poolCircleOfTheMoonDruid,
+  "pool/circling-vultures": _poolCirclingVultures,
   "pool/circu-dimir-lobotomist": _poolCircuDimirLobotomist,
   "pool/circuit-mender": _poolCircuitMender,
   "pool/circuitous-route": _poolCircuitousRoute,
@@ -96066,6 +96073,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/spawning-kraken": _poolSpawningKraken,
   "pool/spawning-pit": _poolSpawningPit,
   "pool/spawning-pool": _poolSpawningPool,
+  "pool/spawnsire-of-ulamog": _poolSpawnsireOfUlamog,
   "pool/spawnwrithe": _poolSpawnwrithe,
   "pool/speak-secrets": _poolSpeakSecrets,
   "pool/speakeasy-server": _poolSpeakeasyServer,
@@ -96656,6 +96664,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/starks-ingenuity": _poolStarksIngenuity,
   "pool/starlight-invoker": _poolStarlightInvoker,
   "pool/starlight-snare": _poolStarlightSnare,
+  "pool/starlight-spectacular": _poolStarlightSpectacular,
   "pool/starlight": _poolStarlight,
   "pool/starling-aerial-ally": _poolStarlingAerialAlly,
   "pool/starlit-angel": _poolStarlitAngel,

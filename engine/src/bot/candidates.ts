@@ -386,6 +386,10 @@ export function candidateActions(
       return [{ type: "suspend", player, card: legal.card, ...(legal.xCost !== undefined ? { xValue: legal.xCost.maxX } : {}) }];
     case "foretell":
       return [{ type: "foretell", player, card: legal.card }];
+    // Weighed as any discard: worth it only where something pays for it
+    // (madness, a graveyard to fill).
+    case "discard-at-will":
+      return [{ type: "discard-at-will", player, card: legal.card }];
     case "plot":
       return [{ type: "plot", player, card: legal.card, cost: legal.cost }];
     // A companion into the hand: the search weighs {3} for the card against

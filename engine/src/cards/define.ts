@@ -6716,6 +6716,12 @@ export interface CardDefinition {
    * (601.2h), so the cast is refused. Cast without paying its mana cost,
    * there's nothing to pay. */
   readonly cantSpendManaToCast?: true;
+  /** "You may discard this card any time you could cast an instant"
+   * (Circling Vultures): a special action (rule 116.2e) its owner may take
+   * any time they have priority with it in their hand — no stack, priority
+   * kept (116.3) — the `discard-at-will` action. A discard like any other
+   * (madness, "whenever you discard"). */
+  readonly discardAnyTime?: true;
   /** An Attraction card's printings (rule 717.1): each lights a different set
    * of the numbers 1-6 ("Note that multiple Attraction cards with the same
    * English name may have different numbers lit up"), by collector number.
@@ -7365,6 +7371,8 @@ const PRINTED_ABILITY: {
   chooseColorAsCommander: (def) => def.chooseColorAsCommander === true,
   // A static ability that functions on the stack (rule 604.5).
   cantSpendManaToCast: (def) => def.cantSpendManaToCast === true,
+  // Works from the hand (rule 116.2e), as cycling does.
+  discardAnyTime: (def) => def.discardAnyTime === true,
   attractionLights: (def) => def.attractionLights !== undefined,
   chapters: (def) => def.chapters !== null && def.chapters.length > 0,
   readAhead: (def) => def.readAhead,
@@ -7695,6 +7703,8 @@ interface CardDraft {
   chooseColorAsCommander?: true;
   /** See {@link CardDefinition.cantSpendManaToCast}. */
   cantSpendManaToCast?: true;
+  /** See {@link CardDefinition.discardAnyTime}. */
+  discardAnyTime?: true;
   /** See {@link CardDefinition.attractionLights}. */
   attractionLights?: readonly AttractionPrinting[];
   harmonize?: { readonly cost: string };
@@ -8120,6 +8130,7 @@ function rareCardFields(draft: CardDraft) {
     ...(draft.colorsOutsideIdentity === true ? { colorsOutsideIdentity: true as const } : {}),
     ...(draft.chooseColorAsCommander === true ? { chooseColorAsCommander: true as const } : {}),
     ...(draft.cantSpendManaToCast === true ? { cantSpendManaToCast: true as const } : {}),
+    ...(draft.discardAnyTime === true ? { discardAnyTime: true as const } : {}),
     ...(draft.attractionLights !== undefined ? { attractionLights: draft.attractionLights } : {}),
   };
 }

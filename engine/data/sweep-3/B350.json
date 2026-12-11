@@ -1,0 +1,29 @@
+{
+ "batch": 350,
+ "status": "done",
+ "ranks": "author majors, 2026-12-11 (the user: \"work on authoring cards that require big new pieces\"): three of the majors in BACKLOG's question, none needing a design call after all. Spawnsire of Ulamog: `cast-now`'s `from: \"outside-the-game\"` (the caster's sideboard, rule 400.11a; none in Commander, 903.5e). Starlight Spectacular: no new decision kind — a `repeat` of one-creature `choose-permanents` (`thenTogether`, so each pick is `thisWay: \"chosen\"`), none chosen twice (`notThisWay` across passes), pumped by `{ repeatPass } - 1`. Circling Vultures: `discardAnyTime`, the `discard-at-will` special action (rule 116.2e) with a Discard button on the hand card.",
+ "authored": [
+  {
+   "name": "Spawnsire of Ulamog",
+   "files": [
+    "engine/src/cards/pool/spawnsire-of-ulamog.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Starlight Spectacular",
+   "files": [
+    "engine/src/cards/pool/starlight-spectacular.ts"
+   ],
+   "tested": true
+  },
+  {
+   "name": "Circling Vultures",
+   "files": [
+    "engine/src/cards/pool/circling-vultures.ts"
+   ],
+   "tested": true
+  }
+ ],
+ "blocked": []
+}

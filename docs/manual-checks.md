@@ -28,6 +28,16 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## A parade, and a discard at will (2026-12-11)
+
+### Starlight Spectacular: lining your creatures up one at a time
+- **Do:** Pass priority into combat and let the trigger resolve. Choose Savannah Lions, then Llanowar Elves, then Grizzly Bears.
+- **Expect:** "Choose the next creature in the parade" is asked three times, each with one creature fewer. Savannah Lions stays 2/1, Llanowar Elves becomes 2/2, Grizzly Bears 4/4.
+
+### Circling Vultures: discarding it from your hand
+- **Do:** Click "Discard" on Circling Vultures in your hand.
+- **Expect:** It goes to your graveyard with nothing put on the stack, and it's still your turn to act.
+
 ## Casting face down under a permission (2026-12-09)
 
 ### Vizier of the Menagerie: cast the morph on top of your library face down
