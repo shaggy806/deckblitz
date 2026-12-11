@@ -174,6 +174,7 @@ function play(board, registry, hand) {
             type: action.type,
             card: card === undefined ? undefined : s.objects[card]?.cardName,
             text: describeAnswer(E, s, action, registry),
+            via: bot.lastDecision?.via,
             scores: [...scored].sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity)),
           });
         }
@@ -251,7 +252,8 @@ function printMoves(run) {
     const label = m.active === ME ? `her turn ${m.own}` : `${m.active}'s turn after it`;
     if (label !== turn) console.log(`          ${label}:`);
     turn = label;
-    console.log(`            ${m.step.padEnd(17)} ${m.text.slice(0, 130)}`);
+    const via = has("scores") && m.via !== undefined ? `  [${m.via}]` : "";
+    console.log(`            ${m.step.padEnd(17)} ${m.text.slice(0, 130)}${via}`);
     for (const row of m.scores.slice(0, 8)) {
       console.log(`                ${row.score === null ? "refused" : row.score.toFixed(2).padStart(9)}  ${row.text.slice(0, 110)}`);
     }

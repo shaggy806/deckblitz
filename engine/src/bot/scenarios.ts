@@ -9365,6 +9365,96 @@ const SCENARIOS: readonly BotScenario[] = [
       return { passed: cast, detail: cast ? "cast Deadly Dispute" : `never cast it: ${taken.map(describeAction).join(" | ")}` };
     },
   },
+  {
+    name: "sacrifices the 1/1 token to Deadly Dispute, not the Sol Ring beside it",
+    rule: "A sacrifice cost is paid with the least of what may go: a mana rock that makes two a turn is worth more than a 1/1.",
+    run(weights, registry, makeBot) {
+      // A probe (2026-12-11): the cost was offered to the search with the
+      // cheapest choice alone (`withSacrificeChoices`), and the quick price
+      // (`targetValue`) put Sol Ring at its mana value, 1, under the token:
+      // Dispute was offered sacrificing the Ring and never cast.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 3);
+      const token = onBoard(game, "Soldier Token", A);
+      game.state.objects[token].isToken = true;
+      const ring = onBoard(game, "Sol Ring", A);
+      const dispute = game.debugSpawn("Deadly Dispute", A, "hand");
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const cast = taken.find((a) => a.type === "cast-spell" && a.card === dispute);
+      const gave = cast?.type === "cast-spell" ? cast.sacrifice : undefined;
+      return {
+        passed: gave === token && game.state.objects[ring]?.zone === "battlefield",
+        detail: cast === undefined ? `never cast it: ${taken.map(describeAction).join(" | ")}` : `sacrificed ${gave === ring ? "Sol Ring" : gave === token ? "the token" : String(gave)}`,
+      };
+    },
+  },
+  asked({
+    name: "Forked Bolt kills both 1/1s rather than one",
+    rule: "Divided damage goes where each share kills: two 1/1s take one each, not both points on one or one at a player on 40.",
+    position(registry) {
+      // A probe (2026-12-11): ranked, the players sat between the two Elves,
+      // and an "any number" group was offered as runs of that ranking only
+      // (`targetCombos`), so both Elves together were never a candidate.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Mountain", A, 1);
+      const elves = onBoard(game, "Llanowar Elves", B);
+      const mystic = onBoard(game, "Elvish Mystic", B);
+      const bolt = game.debugSpawn("Forked Bolt", A, "hand");
+      return {
+        game,
+        player: A,
+        judge(action) {
+          const aimed = action.type === "cast-spell" && action.card === bolt ? (action.targets ?? []) : [];
+          const hits = (id: ObjectId) => aimed.some((t) => t?.kind === "object" && t.object === id);
+          return { passed: hits(elves) && hits(mystic), detail: describeAction(action).slice(0, 200) };
+        },
+      };
+    },
+  }),
+  asked({
+    name: "casts Earthquake small enough to live through, on 5 life against four Bears",
+    rule: "An X that hits its caster too is no larger than leaves the caster alive.",
+    position(registry) {
+      // A probe (2026-12-11): an X spell was offered at its largest X alone,
+      // and at seven Mountains that Earthquake killed its caster, so she cast
+      // nothing and died to the Bears' attack.
+      const game = table(registry, [A, B], A);
+      game.state.players[A].life = 5;
+      lands(game, "Mountain", A, 7);
+      for (let i = 0; i < 4; i += 1) onBoard(game, "Grizzly Bears", B);
+      const quake = game.debugSpawn("Earthquake", A, "hand");
+      return {
+        game,
+        player: A,
+        judge(action) {
+          const x = action.type === "cast-spell" && action.card === quake ? (action.xValue ?? 0) : 0;
+          return { passed: x >= 2 && x <= 4, detail: describeAction(action).slice(0, 200) };
+        },
+      };
+    },
+  }),
+  asked({
+    name: "Syncopates a tapped-out player's 10/10 at a small X",
+    rule: "A counter's \"unless its controller pays {X}\" needs X past what that player can pay, however small.",
+    position(registry) {
+      // A probe (2026-12-11): the floor on small X instants (`xTooSmall`,
+      // X_FLOOR 3) dropped Syncopate at X = 2, and the 10/10 resolved.
+      const game = table(registry, [A, B], B);
+      lands(game, "Island", A, 3);
+      lands(game, "Forest", B, 5);
+      const syncopate = game.debugSpawn("Syncopate", A, "hand");
+      const giant = game.debugSpawn("Gigantosaurus", B, "hand");
+      castAndPassTo(game, B, giant, A);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === syncopate,
+          detail: describeAction(action).slice(0, 200),
+        }),
+      };
+    },
+  }),
   asked({
     name: "casts Urza's Incubator first so Miirym fits in the same turn",
     rule: "A cost reducer that pays for itself this turn goes first: Incubator naming Dragon, then Miirym, is seven mana for both.",

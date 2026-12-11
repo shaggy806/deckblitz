@@ -52,7 +52,7 @@ import { CardRegistry } from "./cards/card-registry.js";
 import { defaultRegistry } from "./cards/default-registry.js";
 import { isNameableAs } from "./card-names.js";
 import { namedDigIn, nameToDigFor, offeredByDig, takesOffered } from "./bot/dig.js";
-import { enoughX, manaPayableNow } from "./bot/enough-x.js";
+import { enoughX, manaPayableNow, xIsAPayment } from "./bot/enough-x.js";
 import { journalTotal } from "./journal.js";
 import { maxHandSize } from "./max-hand-size.js";
 import { handCardQuality } from "./bot/hand-worth.js";
@@ -5471,6 +5471,10 @@ export class HeuristicBotController extends AutomaticController {
       if (this.discardedIfHeld(state, offer.card)) return false;
     }
     const def = this.registry.get(offer.cardName);
+    // Syncopate's X is a payment it asks for: X = 2 at a tapped-out player's
+    // spell counters it as surely as X = 10, and the floor held it from a
+    // 10/10 (a probe, 2026-12-11). Whether X is enough is the search's.
+    if (xIsAPayment(def.effect)) return false;
     const spell = def.types.includes("instant") || def.types.includes("sorcery");
     const x = action.xValue;
     if (x >= (spell ? X_FLOOR : 1)) return false;

@@ -75,7 +75,6 @@ export default {
       // mana pays for (`largestX`, the cast builder in controller.ts), so
       // here the only cast it scores is the one that kills her.
       name: "an X that hits her too kills the attackers and not her",
-      known: "A symmetric X spell offered only at its largest X",
       why: "At 5 life, Bob's four Bears are lethal next turn. Earthquake at X = 2, 3 or 4 kills them and she lives; uncast she dies to the attack, and at X = 5 or more to her own spell.",
       players: 2,
       board: ["Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain"],
@@ -94,7 +93,6 @@ export default {
       // not, with a graveyard or without. "Unless its controller pays {X}"
       // is the difference.
       name: "a counterspell with X is cast at the spell a tapped-out opponent can't pay for",
-      known: "A counterspell with X in its text is never cast",
       why: "Bob taps five Forests for Gigantosaurus: Syncopate at X = 1 or 2 counters a 10/10 he can pay nothing for, and she has nothing else to spend three Islands on.",
       players: 2,
       board: ["Island", "Island", "Island"],
@@ -111,7 +109,6 @@ export default {
       // reason: the Knot is never cast, so the delve question (the X = 46
       // misplay; `bot/enough-x.ts` is its fix) goes unasked until it is.
       name: "delve exiles no more of the graveyard than the X needs",
-      known: "A counterspell with X in its text is never cast",
       why: "Bob taps out for Gigantosaurus: Logic Knot at X = 1, paid by her third Island, counters it. Exiling the graveyard for a bigger X makes the Treasure Cruise she draws uncastable next turn.",
       players: 2,
       board: ["Island", "Island", "Island"],

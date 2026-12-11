@@ -40,7 +40,6 @@ export default {
   boards: [
     {
       name: "Forked Bolt's two kill two 1/1s",
-      known: "Divided damage piled on one target",
       why: "One damage each kills both Elves; both on one Elf, or one at a player on 40, kills one.",
       board: ["Mountain"],
       hand: ["Forked Bolt"],
@@ -50,7 +49,6 @@ export default {
     },
     {
       name: "Arc Lightning's three kill a 2/2 and a 1/1",
-      known: "Divided damage piled on one target",
       why: "Two on the Bears and one on the Elves kills both; the third point at a player on 40 instead leaves the Elves alive.",
       board: ["Mountain", "Mountain", "Mountain"],
       hand: ["Arc Lightning"],

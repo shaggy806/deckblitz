@@ -51,9 +51,20 @@ export function targetCombos(
         const { min, max } = groupBounds(spec, combo);
         const most = Number.isFinite(max) ? Math.min(max, options.length) : options.length;
         const prefixes = Array.from({ length: most }, (_, k) => options.slice(0, k + 1));
+        // The same over the permanents alone: ranked, a player can sit
+        // between two creatures, and Forked Bolt was then never offered the
+        // two 1/1s its two points kill, only one Elf or an Elf and a player
+        // on 40 (a probe, 2026-12-11).
+        const objects = options.filter((ref) => ref.kind === "object");
+        const objectPrefixes =
+          objects.length === options.length
+            ? []
+            : Array.from({ length: Math.max(0, Math.min(most, objects.length) - 1) }, (_, k) => objects.slice(0, k + 2)).filter(
+                (tail) => !prefixes.some((p) => p.length === tail.length && p.every((ref, j) => ref === tail[j])),
+              );
         // None of them only where none is a number the group allows (not
         // Inferno Titan's "one, two, or three targets").
-        return [[], ...prefixes, ...(most >= 1 ? options.slice(1).map((ref) => [ref]) : [])].filter(
+        return [[], ...prefixes, ...objectPrefixes, ...(most >= 1 ? options.slice(1).map((ref) => [ref]) : [])].filter(
           (tail) => tail.length >= min,
         );
       };

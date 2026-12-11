@@ -34,7 +34,7 @@ import { lentOut, onLoan } from "./handed-round.js";
 import { insteadEffect } from "./replacements.js";
 import { combatRuleHelps, combatRuleSlots } from "./combat/rules.js";
 import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
-import { costLosesSource } from "./abilities.js";
+import { costLosesSource, isManaAbility } from "./abilities.js";
 import type { LegalAction } from "./actions.js";
 import type { CardRegistry } from "./cards.js";
 import type { CardDefinition } from "./cards/define.js";
@@ -2122,7 +2122,47 @@ export function targetValue(state: GameState, registry: CardRegistry, ref: Targe
   }
   if (c.types.includes("planeswalker")) return 2 * (object.counters.loyalty ?? 0) + printed;
   if (c.types.includes("land")) return 0.5;
-  return Math.max(1, printed);
+  // A mana rock by the mana it makes, two a mana: Sol Ring is 4, over a
+  // vanilla 1/1's 3. By its mana value alone it was 1, and Braids, Cabal
+  // Minion's upkeep sacrifice took it over Eager Cadet, as annihilator and
+  // Deadly Dispute's cost did (probes, 2026-12-11).
+  const def = registry.has(rulesTextName(object)) ? registry.get(rulesTextName(object)) : undefined;
+  return Math.max(1, printed, def === undefined ? 0 : 2 * manaPerTurn(def));
+}
+
+/** Mana one activation of an `add-mana` effect makes: Sol Ring's `{C}` twice
+ * is 2, a Signet's `{W}{U}` is 2. A live amount (Gaea's Cradle) counts 1 —
+ * enough to say it makes mana without guessing how much. */
+function manaMade(effect: EffectSpec | null | undefined): number {
+  if (effect === null || effect === undefined) return 0;
+  if (effect.kind === "sequence") return effect.effects.reduce((sum, e) => sum + manaMade(e), 0);
+  if (effect.kind !== "add-mana") return 0;
+  const units = typeof effect.amount === "number" ? effect.amount : 1;
+  const mana = effect.mana;
+  return units * (typeof mana === "object" && "all" in mana ? mana.all.length : 1);
+}
+
+const manaMemo = new WeakMap<CardDefinition, number>();
+
+/**
+ * The mana a permanent adds each turn, net of what the ability costs: Sol
+ * Ring 2, a Signet 1 (two for `{1}`), a dork 1. Its best `{T}` mana ability,
+ * since it taps once a turn; a sacrifice (a Treasure) is one mana once, not a
+ * mana source. The bots' `nonlandMana` (`bot/features.ts`) and
+ * {@link targetValue} read it.
+ */
+export function manaPerTurn(def: CardDefinition): number {
+  let found = manaMemo.get(def);
+  if (found === undefined) {
+    found = 0;
+    for (const ability of def.activated) {
+      if (!ability.cost.tap || ability.cost.sacrifice !== undefined || !isManaAbility(ability)) continue;
+      const cost = ability.cost.mana === null ? 0 : manaValue(parseManaCost(ability.cost.mana));
+      found = Math.max(found, manaMade(ability.effect) - cost);
+    }
+    manaMemo.set(def, found);
+  }
+  return found;
 }
 
 /**

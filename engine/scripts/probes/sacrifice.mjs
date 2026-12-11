@@ -87,7 +87,6 @@ export default {
     },
     {
       name: "Deadly Dispute is cast with the 1/1, Sol Ring beside it",
-      known: "Deadly Dispute never cast with Sol Ring beside the 1/1",
       why: "Without the Ring she casts it at the last opponent's end step, the Cadet for two cards and a Treasure; with the Ring also there to sacrifice she never casts it.",
       board: ["Swamp", "Swamp", "Sol Ring", "Eager Cadet"],
       hand: ["Deadly Dispute"],

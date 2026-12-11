@@ -61,7 +61,7 @@ import { manaValue, parseManaCost } from "../mana.js";
 import type { StaticPlay } from "../play-permission.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { POISON_LETHAL, printedCardName, rulesTextName, settledTally } from "../state.js";
-import { HARMFUL_COUNTERS } from "../target-polarity.js";
+import { HARMFUL_COUNTERS, manaPerTurn } from "../target-polarity.js";
 import { playersAttackableNextTurn, readyToBlock } from "../combat/eligibility.js";
 import { attackTaxAt, canBlock, combatCreatures, manaToAttackWith } from "./combat-math.js";
 import { handCardQuality, handQuality as handQualityOf } from "./hand-worth.js";
@@ -647,40 +647,6 @@ function reachedFromGraveyard(
 
 const count = (c: Characteristics, keywords: readonly Keyword[]): number =>
   keywords.filter((k) => c.keywords.has(k)).length;
-
-/** Mana one activation of an `add-mana` effect makes: Sol Ring's `{C}` twice
- * is 2, a Signet's `{W}{U}` is 2. A live amount (Gaea's Cradle) counts 1 —
- * enough to say it makes mana without guessing how much. */
-function manaMade(effect: EffectSpec | null | undefined): number {
-  if (effect === null || effect === undefined) return 0;
-  if (effect.kind === "sequence") return effect.effects.reduce((sum, e) => sum + manaMade(e), 0);
-  if (effect.kind !== "add-mana") return 0;
-  const units = typeof effect.amount === "number" ? effect.amount : 1;
-  const mana = effect.mana;
-  return units * (typeof mana === "object" && "all" in mana ? mana.all.length : 1);
-}
-
-const manaMemo = new WeakMap<CardDefinition, number>();
-
-/**
- * The mana a permanent adds each turn, net of what the ability costs: Sol
- * Ring 2, a Signet 1 (two for `{1}`), a dork 1. Its best `{T}` mana ability,
- * since it taps once a turn; a sacrifice (a Treasure) is one mana once, not a
- * mana source.
- */
-function manaPerTurn(def: CardDefinition): number {
-  let found = manaMemo.get(def);
-  if (found === undefined) {
-    found = 0;
-    for (const ability of def.activated) {
-      if (!ability.cost.tap || ability.cost.sacrifice !== undefined || !isManaAbility(ability)) continue;
-      const cost = ability.cost.mana === null ? 0 : manaValue(parseManaCost(ability.cost.mana));
-      found = Math.max(found, manaMade(ability.effect) - cost);
-    }
-    manaMemo.set(def, found);
-  }
-  return found;
-}
 
 /**
  * The mana permanent `id` adds each turn ({@link manaPerTurn}), but none
