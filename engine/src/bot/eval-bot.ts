@@ -1026,6 +1026,39 @@ function openToCrackback(state: GameState, cards: CardRegistry, me: PlayerId, we
   return isLethal(state, me, through, -weights.crackbackMargin);
 }
 
+/** Playouts a free "up to N" card choice gets on top of `DECISION_ROLLOUTS`,
+ * spent growing the best single card it found one card at a time
+ * ({@link growGain}). */
+const GAIN_STEPS = 3;
+
+/**
+ * Whether a pending choice of cards only gains us something, so that taking
+ * more of them is the usual answer: up to two or more of our own cards onto
+ * our battlefield or into our hand, given up by nobody and paying for
+ * nothing (Defense of the Heart's "up to two creature cards"). The
+ * candidates `decisions/choose-from-zone.ts` lists run smallest first, and
+ * past the single cards a 22-card search had room for only pairs holding the
+ * one top-ranked card: the best single beat v1's pair, and a pair with it
+ * was never tried (a live report, 2026-12-10, `docs/bot-misplays.md`).
+ */
+function freeGain(legal: LegalAction | undefined, me: PlayerId): legal is Extract<LegalAction, { kind: "choose-from-zone" }> {
+  return (
+    legal !== undefined &&
+    legal.kind === "choose-from-zone" &&
+    legal.max > 1 &&
+    legal.eligible.length > 1 &&
+    (legal.destination === "battlefield" || legal.destination === "hand") &&
+    (legal.forPlayer === undefined || legal.forPlayer === me) &&
+    legal.together === undefined &&
+    legal.forCostOf === undefined &&
+    legal.givesUp !== true &&
+    legal.revealForChoice !== true &&
+    legal.behold !== true &&
+    legal.openingHand !== true &&
+    legal.split !== true
+  );
+}
+
 function bestDecision(
   view: ControllerView,
   inherited: Action,
@@ -1112,18 +1145,81 @@ function bestDecision(
   let best = throwsAnswer ? candidates[0] : inherited;
   const inheritedScore = throwsAnswer ? null : score(inherited);
   let bestScore = inheritedScore === null ? -Infinity : inheritedScore + keptBy + aim(inherited);
-  const seen = JSON.stringify(inherited);
+  const seen = new Set([JSON.stringify(inherited)]);
+  // A free "up to N" keeps `GAIN_STEPS` playouts back to grow its best
+  // single card (`decide` gave it them on top of the usual count).
+  const gain = freeGain(legal, me);
+  const reserve = gain ? GAIN_STEPS : 0;
+  /** Each single card's score, for `growGain`. */
+  const singles: { id: ObjectId; value: number }[] = [];
+  /** Every answer's score, by its JSON. */
+  const scoredValues = new Map<string, number>();
   for (const candidate of candidates) {
-    if (spent(budget)) break;
-    if (JSON.stringify(candidate) === seen) continue;
+    if (spent(budget) || budget.left <= reserve) break;
+    const key = JSON.stringify(candidate);
+    if (seen.has(key)) continue;
+    seen.add(key);
     const scored = score(candidate);
     const value = scored === null ? null : scored + aim(candidate);
+    if (value !== null) scoredValues.set(key, value);
+    if (value !== null && candidate.type === "choose-from-zone" && candidate.chosen.length === 1) {
+      singles.push({ id: candidate.chosen[0]!, value });
+    }
     if (value !== null && value > bestScore) {
       best = candidate;
       bestScore = value;
     }
   }
+  if (gain && singles.length > 1) {
+    // Greedy: the best single, then that with each of the next best two
+    // singles, the better pair, and so on up to `max`. Kept only where it
+    // beats everything scored above.
+    const ranked = [...singles].sort((a, b) => b.value - a.value);
+    let chosen = [ranked[0]!.id];
+    while (chosen.length < legal.max && !spent(budget)) {
+      let step: { action: Action; value: number; chosen: ObjectId[] } | null = null;
+      for (const { id } of ranked.filter((s) => !chosen.includes(s.id)).slice(0, 2)) {
+        if (spent(budget)) break;
+        const next = [...chosen, id];
+        const action: Action = { type: "choose-from-zone", player: me, chosen: next };
+        const key = JSON.stringify(action);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const value = score(action);
+        if (value !== null && (step === null || value > step.value)) step = { action, value, chosen: next };
+      }
+      if (step === null) break;
+      if (step.value > bestScore) {
+        best = step.action;
+        bestScore = step.value;
+      }
+      chosen = step.chosen;
+    }
+  }
+  // Out of playouts (or clock) with fewer cards than the choice allows: the
+  // rest are the next best ones unplayed, for nothing (the user, 2026-12-10).
+  // First the singles scored, best first, but none that scored below taking
+  // nothing (a card that hurts its own side); then v1's own picks.
+  if (gain && best.type === "choose-from-zone" && best.chosen.length < legal.max) {
+    const none = candidates.find((c) => c.type === "choose-from-zone" && c.chosen.length === 0);
+    const noneValue = none === undefined ? undefined : singlesFloor(none);
+    const filled = [...best.chosen];
+    const add = (id: ObjectId): void => {
+      if (filled.length < legal.max && !filled.includes(id) && legal.eligible.includes(id)) filled.push(id);
+    };
+    for (const s of [...singles].sort((a, b) => b.value - a.value)) {
+      if (noneValue === undefined || s.value >= noneValue) add(s.id);
+    }
+    const scoredIds = new Set(singles.map((s) => s.id));
+    if (inherited.type === "choose-from-zone") for (const id of inherited.chosen) if (!scoredIds.has(id)) add(id);
+    if (filled.length > best.chosen.length) best = { type: "choose-from-zone", player: me, chosen: filled };
+  }
   return best;
+
+  /** What taking nothing scored, if it was played out. */
+  function singlesFloor(action: Action): number | undefined {
+    return scoredValues.get(JSON.stringify(action));
+  }
 }
 
 /** What a card a round of engine adds to a target's rank, on
@@ -3873,7 +3969,10 @@ export class EvalBotController extends HeuristicBotController {
       return inherited;
     }
     // One baseline: v1's answer, which every other is compared with.
-    const budget = this.budget(Math.min(DECISION_ROLLOUTS, this.maxSimulations), 1);
+    // A free "up to N" card choice gets `GAIN_STEPS` more, to try the best
+    // single card with others (`bestDecision`).
+    const gainSteps = freeGain(view.legalActions().find((l) => l.kind !== "pass-priority"), this.playerId) ? GAIN_STEPS : 0;
+    const budget = this.budget(Math.min(DECISION_ROLLOUTS + gainSteps, this.maxSimulations + gainSteps), 1);
     // A free "you may cast" is judged by what the spell does as the stack
     // resolves, not through the other players' turns: the cast costs nothing
     // to weigh against later, and one playout of each answer through those

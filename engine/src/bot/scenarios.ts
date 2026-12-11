@@ -8989,7 +8989,6 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "takes two creatures with Defense of the Heart from a library full of them",
-    kind: "training",
     rule: "\"Up to two\" creature cards onto the battlefield for free: take two, not one.",
     position(registry) {
       // Reported from a live game (2026-12-10, room NCCSY, turn 30): the
@@ -9000,7 +8999,9 @@ const SCENARIOS: readonly BotScenario[] = [
       // at `MAX_DECISION_CANDIDATES` (32): taking none, then every single
       // card, then the pairs, so with 22 creatures only nine pairs are
       // listed, each with the one top-ranked card. Its best single beat v1's
-      // pair, and the pair with that single in it was never tried.
+      // pair, and the pair with that single in it was never tried. Fixed
+      // 2026-12-10: a free "up to N" grows its best single card one card at
+      // a time (`eval-bot.ts`'s `freeGain`, `GAIN_STEPS`).
       const game = table(registry, [A, B], B);
       onBoard(game, "Defense of the Heart", A);
       for (let i = 0; i < 3; i += 1) onBoard(game, "Grizzly Bears", B);

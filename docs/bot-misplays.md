@@ -31,7 +31,7 @@ counter).
 
 ## 2026-12-10 — Defense of the Heart puts in one creature of "up to two"
 
-Status: **open**. Same live game (NCCSY, turn 30 upkeep, the Surrak seat). Today's build answers
+Status: **fixed** 2026-12-10 (`eval-bot.ts`'s `freeGain`: a free "up to N" gets `GAIN_STEPS` more playouts to grow its best single card, and is topped up to `max` with the next best cards for nothing when the search runs out; the scenario is gated; at the live position v2 now takes Hellkite Courser + Marang River Regent). Same live game (NCCSY, turn 30 upkeep, the Surrak seat). Today's build answers
 the same. Training scenario "takes two creatures with Defense of the Heart from a library full of
 them" (reads wrong: one Shivan Dragon).
 
