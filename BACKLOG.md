@@ -315,12 +315,6 @@ delete its detail there and move this line to `COMPLETED.md`.
 - **Drop the saved-deck migrations** (from about 2027). Since 2026-10-09 `client/src/deck-builder/decks.ts`
   writes a deck it migrated back on its first read (a lone `commander`, a flavor name); once old
   decks have had time to be read, `fromStorage`'s rewrites can go.
-- **Two pool audits a batch 199 agent raised** (unverified): a `becomes-target` trigger whose first
-  slot can hold a player is filled with the targeting spell's controller unless it sets
-  `targeterNotTarget: true` (`game.ts` ~18984) — sweep the pool for any-target slots that aren't
-  "that player" (Livewire Lash needed the flag); and emblem statics apply only in the
-  `creatures-you-control` scope (`characteristics.ts` ~3220), so Nissa, Who Shakes the World's
-  lands emblem may never apply — check it with a test.
 - **Vocabulary built ahead of any card.** Effect, trigger, condition, filter and replacement
   pieces, plus optional fields, built before any card used them. Keep them for the cards they
   were built for, but review the first card that uses each. The list is in
