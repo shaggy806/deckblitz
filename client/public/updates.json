@@ -2,6 +2,7 @@
   {
     "date": "2026-12-10",
     "notes": [
+      "On a full room or a game under way, the Spectate button now sits under the seats instead of above them.",
       "Opening the link to a game already under way now shows each player's commander and deck on their seat, as the waiting room does, instead of a blank box.",
       "Readied up without picking a deck? Your seat now shows the starter deck you'll be playing, instead of No deck.",
       "Something you change in a waiting room while your connection is down is now sent when you're back even if the connection dropped just as you were sitting down.",

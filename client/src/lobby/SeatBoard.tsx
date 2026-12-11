@@ -71,7 +71,17 @@ const toWire = (d: DeckContents): WireDeck => {
  * One box holding both ran the screen's width: a long, mostly empty panel
  * around a small table.
  */
-export function SeatBoard({ game, children }: { readonly game: NetworkGame; readonly children?: ReactNode }) {
+export function SeatBoard({
+  game,
+  children,
+  below,
+}: {
+  readonly game: NetworkGame
+  readonly children?: ReactNode
+  /** Under the seats, in the room's box: a full table's Spectate (the user,
+   * 2026-12-10: it sat above the tiles). */
+  readonly below?: ReactNode
+}) {
   const joined = game.seat !== null
   const nextSeatIndex = game.seats.findIndex((s) => !s.claimed && !s.isBot)
   const nextSeat = nextSeatIndex === -1 ? null : game.seats[nextSeatIndex]
@@ -203,14 +213,6 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
       <div className="seat-board-main">
         <div className="overlay-box seat-board-box" data-tour="lobby-room">
           {children}
-          {spectating && roomPending && roomToSit ? (
-            <p className="muted room-full">
-              {nextSeat !== null ? 'A seat is open.' : 'There is room at the table.'}{' '}
-              <button type="button" disabled={busy !== null} onClick={sitDown}>
-                {nextSeat !== null ? 'Take it' : 'Take a seat'}
-              </button>
-            </p>
-          ) : null}
           {/* Always four places, so the board never moves as seats come and
               go: the seats, then an Add player tile in each place left —
               a plain empty place for anyone but the host. */}
@@ -444,6 +446,17 @@ export function SeatBoard({ game, children }: { readonly game: NetworkGame; read
               ),
             )}
           </div>
+          {/* Watching, or able to watch: under the seats, which are what the
+              screen is about. */}
+          {spectating && roomPending && roomToSit ? (
+            <p className="muted room-full">
+              {nextSeat !== null ? 'A seat is open.' : 'There is room at the table.'}{' '}
+              <button type="button" disabled={busy !== null} onClick={sitDown}>
+                {nextSeat !== null ? 'Take it' : 'Take a seat'}
+              </button>
+            </p>
+          ) : null}
+          {below}
         </div>
 
         <aside className="overlay-box seat-board-side">

@@ -1779,7 +1779,23 @@ function SeatPickerScreen({ game }: { readonly game: NetworkGame }) {
   return (
     <div className="overlay menu-overlay">
       <MenuBackdrop />
-      <SeatBoard game={game}>
+      <SeatBoard
+        game={game}
+        below={
+          // A full table can still be watched: every hand hidden, nothing to
+          // do (`spectate-room`). Under the seats (the user, 2026-12-10).
+          roomFull ? (
+            <p className="muted room-full">
+              {/* A game under way has no seat to wait for: said so, where
+                  "Room is full" read as a table that might still open up. */}
+              {game.roomPending ? 'Room is full.' : 'This game is already under way.'}{' '}
+              <button type="button" onClick={game.spectate}>
+                Spectate
+              </button>
+            </p>
+          ) : null
+        }
+      >
         <BackToMenu game={game} />
         <h2>Room {game.roomId ?? ''}</h2>
         {/* No "share this room code" line: arriving in a waiting room takes
@@ -1794,18 +1810,6 @@ function SeatPickerScreen({ game }: { readonly game: NetworkGame }) {
           <NoticeLine game={game} />
           <ErrorLine game={game} />
         </div>
-        {/* A full table can still be watched: every hand hidden, nothing
-            to do (`spectate-room`). */}
-        {roomFull ? (
-          <p className="muted room-full">
-            {/* A game under way has no seat to wait for: said so, where
-                "Room is full" read as a table that might still open up. */}
-            {game.roomPending ? 'Room is full.' : 'This game is already under way.'}{' '}
-            <button type="button" onClick={game.spectate}>
-              Spectate
-            </button>
-          </p>
-        ) : null}
       </SeatBoard>
       <CornerToolbar />
     </div>
