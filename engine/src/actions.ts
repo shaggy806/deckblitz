@@ -570,6 +570,14 @@ export type Action =
       readonly delayed: string;
     }
   | {
+      /** Pay a cost an effect lets you pay "any time you could cast an
+       * instant" this turn (Guardian Angel's {1}, rule 116.2c): a special
+       * action any time you have priority. `payment` is its offer's id. */
+      readonly type: "pay-any-time";
+      readonly player: PlayerId;
+      readonly payment: string;
+    }
+  | {
       /** Activate a mana ability the player has rather than a permanent
        * (Channel's "any time you could activate a mana ability, you may pay
        * 1 life. If you do, add {C}" — rule 605.3a): `ability` is its offer's.
@@ -1380,6 +1388,16 @@ export type LegalAction =
        * 116.2c): `cardName` is its source's, `text` what it would do. */
       readonly kind: "pay-delayed-deadline";
       readonly delayed: string;
+      readonly cardName: string;
+      readonly cost: string;
+      readonly text: string;
+    }
+  | {
+      /** A cost an effect lets you pay any time you have priority this turn
+       * (rule 116.2c — Guardian Angel): pay `cost`, and `text` is done.
+       * `cardName` is the effect's source's. */
+      readonly kind: "pay-any-time";
+      readonly payment: string;
       readonly cardName: string;
       readonly cost: string;
       readonly text: string;

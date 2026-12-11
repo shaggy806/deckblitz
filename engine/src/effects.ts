@@ -12280,6 +12280,25 @@ export type EffectSpec =
     }
   | {
       /**
+       * "Until end of turn, you may pay {1} any time you could cast an
+       * instant. If you do, prevent the next 1 damage that would be dealt to
+       * that permanent or player this turn" (Guardian Angel): this effect's
+       * controller may, until end of turn, pay `cost` as a special action
+       * any time they have priority (rule 116.2c — the `pay-any-time`
+       * action; it doesn't use the stack, and they keep priority), as many
+       * times as they like, and each time `effect` is done as theirs, with
+       * this effect's targets — a target permanent no longer the object it
+       * was (rule 400.7) reads as none. `PlayerEffect.payAnyTime` holds it.
+       */
+      readonly kind: "pay-any-time";
+      /** A mana cost. */
+      readonly cost: string;
+      readonly effect: EffectSpec;
+      /** What paying does, for the offer: "Prevent the next 1 damage to …". */
+      readonly text: string;
+    }
+  | {
+      /**
        * "**For each creature**, its controller sacrifices it **unless they pay
        * X life**" (Killing Wave): one `unless` question per object, each asked
        * of whoever the text names, the players in turn order and each knowing
@@ -16165,6 +16184,8 @@ export interface EffectApi {
    * echo cost: they control the source, and a permanent with
    * `StaticAbility.echoCostMayBeZero` (Thick-Skinned Goblin). */
   echoCostMayBeZero(): boolean;
+  /** See the `"pay-any-time"` {@link EffectSpec}. */
+  payAnyTime(spec: Extract<EffectSpec, { kind: "pay-any-time" }>): void;
   /** The mana cost an effect telling a player to pay `ref`'s would have them
    * pay (rule 107.3h), or `null` for an object with none (rule 118.6). */
   manaCostToPay(ref: TargetRef): string | null;
@@ -28141,6 +28162,9 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     }
     case "for-each-unless":
       applyForEachUnless(spec, ctx);
+      return;
+    case "pay-any-time":
+      ctx.payAnyTime(spec);
       return;
     case "for-found":
       applyEffectSpec(spec.effect, ctx.withFoundAt(spec.as, spec.object));

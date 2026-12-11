@@ -2174,6 +2174,8 @@ export class RandomController extends AutomaticController {
         return { type: "ignore-static-effect", player, permanent: legal.permanent };
       case "pay-delayed-deadline":
         return { type: "pay-delayed-deadline", player, delayed: legal.delayed };
+      case "pay-any-time":
+        return { type: "pay-any-time", player, payment: legal.payment };
       case "player-mana-ability":
         return { type: "player-mana-ability", player, ability: legal.ability };
       case "cycle":

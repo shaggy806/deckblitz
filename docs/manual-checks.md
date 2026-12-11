@@ -9531,3 +9531,13 @@ Each board's die comes up 4.
 ### Pelakka Wurm: picking the triggers one at a time
 - **Do:** With "Order my own triggers" on "always", cast Pelakka Wurm and click "Pick them one at a time instead". Click Terror of the Peaks, then Cathars' Crusade, then "Confirm — the rest as listed".
 - **Expect:** Each pick is numbered (1, 2) above the triggers left. Terror of the Peaks resolves first, then Cathars' Crusade puts its counters; the rest follow in the listed order.
+
+## Paying any time to prevent more damage (2026-11-28)
+
+### Guardian Angel: each {1} paid prevents 1 more damage
+- **Do:** Cast Guardian Angel with X=0, targeting yourself. Click "Guardian Angel: pay {1}" on your player row twice, then cast Shock at yourself.
+- **Expect:** Each click taps a Plains with nothing going on the stack, and the log says you paid. Shock's 2 damage is prevented: you stay at 20.
+
+### Guardian Angel: four players, only its caster may pay
+- **Do:** Cast Guardian Angel with X=0, targeting yourself.
+- **Expect:** "Guardian Angel: pay {1}" appears on your row only; no other player's row has it.

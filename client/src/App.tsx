@@ -2819,6 +2819,12 @@ function Table({
     () => actions.filter((a): a is Extract<LegalAction, { kind: 'pay-delayed-deadline' }> => a.kind === 'pay-delayed-deadline'),
     [actions],
   )
+  // A cost you may pay any time you could cast an instant this turn
+  // (Guardian Angel's {1}, rule 116.2c): on your own panel too.
+  const anyTimePayments = useMemo(
+    () => actions.filter((a): a is Extract<LegalAction, { kind: 'pay-any-time' }> => a.kind === 'pay-any-time'),
+    [actions],
+  )
   // A mana ability you have rather than a permanent (Channel's "pay 1 life:
   // add {C}", rule 605.3a): on your own panel too, for the same reason.
   const heldManaAbilities = useMemo(
@@ -8562,6 +8568,16 @@ function Table({
               cost: pay.cost,
               text: pay.text,
               onPay: () => game.dispatch({ type: 'pay-delayed-deadline', player: seat, delayed: pay.delayed }),
+            })),
+          }
+        : {})}
+      {...(pid === seat && mode === 'priority' && anyTimePayments.length > 0
+        ? {
+            anyTimePayments: anyTimePayments.map((pay) => ({
+              cardName: pay.cardName,
+              cost: pay.cost,
+              text: pay.text,
+              onPay: () => game.dispatch({ type: 'pay-any-time', player: seat, payment: pay.payment }),
             })),
           }
         : {})}

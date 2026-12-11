@@ -12,8 +12,6 @@ built.
 Each waits on a decision only the user can make. Once one is answered, move the work it
 decides into its section below.
 
-- **Should "pay {1} any time you could cast an instant" be a special action with its own button?** (2026-11-28, B344) Guardian Angel is built and tested on its agent's branch (`worktree-agent-a497e4844c77ea891`, commit `1c761cbb4`; the same commit as a patch in `engine/.cache/held/`) and kept off `main`: a `pay-any-time` effect makes a special action (rule 116.2c) the player takes from a "<card>: pay {1}" button on their own panel, with no stack, and both bots can take it (no rule yet for when). It's a new kind of player action with its own UI, so it's the user's call, like Circling Vultures' discard. Saying yes also settles the shape for the "ignore this effect" cards (Damping Engine, Volrath's Curse, Lost in Thought), which wait on the same kind of action. To land it: pick the commit (its hunks in `effects.ts` and `game.ts` sit beside `echoCostMayBeZero`), `gen:cards`, verify, and check the button live.
-
 - **Which of the cards left as majors to build?** Each needs a major engine change, so each waits
   on the user's word (the batch record named beside it says what the change is): Spellweaver
   Volute (18930, an Aura on a graveyard card), Word of Command (19342, controlling a player for a

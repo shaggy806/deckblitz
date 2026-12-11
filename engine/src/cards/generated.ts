@@ -12537,6 +12537,7 @@ import _poolGuardDogs from "./pool/guard-dogs.js";
 import _poolGuardDuty from "./pool/guard-duty.js";
 import _poolGuardGomazoa from "./pool/guard-gomazoa.js";
 import _poolGuardedHeir from "./pool/guarded-heir.js";
+import _poolGuardianAngel from "./pool/guardian-angel.js";
 import _poolGuardianArchon from "./pool/guardian-archon.js";
 import _poolGuardianAugmenter from "./pool/guardian-augmenter.js";
 import _poolGuardianAutomaton from "./pool/guardian-automaton.js";
@@ -47133,6 +47134,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolGuardDuty,
   _poolGuardGomazoa,
   _poolGuardedHeir,
+  _poolGuardianAngel,
   _poolGuardianArchon,
   _poolGuardianAugmenter,
   _poolGuardianAutomaton,
@@ -81742,6 +81744,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/guard-duty": _poolGuardDuty,
   "pool/guard-gomazoa": _poolGuardGomazoa,
   "pool/guarded-heir": _poolGuardedHeir,
+  "pool/guardian-angel": _poolGuardianAngel,
   "pool/guardian-archon": _poolGuardianArchon,
   "pool/guardian-augmenter": _poolGuardianAugmenter,
   "pool/guardian-automaton": _poolGuardianAutomaton,

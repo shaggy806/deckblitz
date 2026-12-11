@@ -14403,4 +14403,17 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       },
     }),
   ),
+  preset(
+    'Guardian Angel: each {1} paid prevents 1 more damage',
+    board({
+      you: { bf: ['Plains*3', 'Mountain'], hand: ['Guardian Angel', 'Shock'] },
+    }),
+  ),
+  preset(
+    'Guardian Angel: four players, only its caster may pay',
+    board({
+      you: { bf: ['Plains*3'], hand: ['Guardian Angel'] },
+      opp: [{ bf: ['Plains*2'] }, { bf: ['Plains*2'] }, { bf: ['Plains*2'] }],
+    }),
+  ),
 ]

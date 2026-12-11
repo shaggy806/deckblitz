@@ -421,6 +421,10 @@ export function candidateActions(
     // like any other play.
     case "pay-delayed-deadline":
       return [{ type: "pay-delayed-deadline", player, delayed: legal.delayed }];
+    // Guardian Angel's "pay {1} any time … prevent the next 1 damage": weighed
+    // like any other play, which only damage on its way makes worth the mana.
+    case "pay-any-time":
+      return [{ type: "pay-any-time", player, payment: legal.payment }];
     case "cycle":
       return [{ type: "cycle", player, card: legal.card }];
     // A mana ability the bot has (Channel): never floated by hand — every

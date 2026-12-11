@@ -380,6 +380,7 @@ import _poolGrimoireOfTheDead from "../pool/grimoire-of-the-dead.js";
 import _poolGrimoireThief from "../pool/grimoire-thief.js";
 import _poolGruulBeastmaster from "../pool/gruul-beastmaster.js";
 import _poolGruulGuildmage from "../pool/gruul-guildmage.js";
+import _poolGuardianAngel from "../pool/guardian-angel.js";
 import _poolGuardianScalelord from "../pool/guardian-scalelord.js";
 import _poolGuruPathik from "../pool/guru-pathik.js";
 import _poolGuulDrazSpecter from "../pool/guul-draz-specter.js";
@@ -1408,6 +1409,7 @@ const shard: CardShard = {
     _poolGrimoireThief,
     _poolGruulBeastmaster,
     _poolGruulGuildmage,
+    _poolGuardianAngel,
     _poolGuardianScalelord,
     _poolGuruPathik,
     _poolGuulDrazSpecter,

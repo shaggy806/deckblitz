@@ -460,6 +460,16 @@ export type GameEvent =
       readonly text: string;
     })
   | (Base & {
+      readonly type: "paid-any-time";
+      /** `player` paid `cost`, as `source`'s effect let them any time they
+       * could cast an instant this turn, and `text` is done (rule 116.2c —
+       * Guardian Angel). */
+      readonly player: PlayerId;
+      readonly source: ObjectId;
+      readonly cost: string;
+      readonly text: string;
+    })
+  | (Base & {
       readonly type: "door-unlocked";
       /** A Room was given an unlocked designation (rule 709.5h): its `door`
        * (the card's left or right half), by `player` — as it entered with the

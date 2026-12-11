@@ -3949,6 +3949,9 @@ export class Game {
       case "pay-delayed-deadline":
         this.payDelayedDeadline(action.player, action.delayed);
         break;
+      case "pay-any-time":
+        this.payAnyTime(action.player, action.payment);
+        break;
       case "player-mana-ability": {
         const why = this.whyCannotHeldManaAbility(action.player, action.ability);
         if (why !== null) throw new Error(why);
@@ -4590,6 +4593,8 @@ export class Game {
         return this.whyCannotIgnoreStatic(action.player, action.permanent);
       case "pay-delayed-deadline":
         return this.whyCannotPayDelayedDeadline(action.player, action.delayed);
+      case "pay-any-time":
+        return this.whyCannotPayAnyTime(action.player, action.payment);
       case "player-mana-ability":
         return this.whyCannotHeldManaAbility(action.player, action.ability);
       case "cycle":
@@ -5655,6 +5660,15 @@ export class Game {
         cost: delayed.unlessPaid.cost,
         text: delayed.text,
       });
+    }
+
+    // A cost an effect lets its player pay any time they could cast an
+    // instant this turn (rule 116.2c — Guardian Angel).
+    for (const effect of this.state.playerEffects ?? []) {
+      const pay = effect.payAnyTime;
+      if (pay === undefined || effect.owner !== player) continue;
+      if (this.whyCannotPayAnyTime(player, pay.id) !== null) continue;
+      out.push({ kind: "pay-any-time", payment: pay.id, cardName: pay.sourceName, cost: pay.cost, text: pay.text });
     }
 
     this.pushActivations(player, out);
@@ -49813,6 +49827,30 @@ controlledBy,
       echoCostMayBeZero: () =>
         this.state.objects[source]?.controller === controller &&
         this.activeStaticsOf(controller, (a) => a.echoCostMayBeZero === true).length > 0,
+      // "Until end of turn, you may pay {1} any time you could cast an
+      // instant" (Guardian Angel): a special action of the controller's for
+      // the rest of the turn (rule 116.2c).
+      payAnyTime: (spec) => {
+        this.state.playerEffects = [
+          ...(this.state.playerEffects ?? []),
+          {
+            owner: controller,
+            expires: "end-of-turn",
+            payAnyTime: {
+              id: `pay-any-time-${this.state.nextObjectSeq++}`,
+              cost: spec.cost,
+              effect: spec.effect,
+              text: spec.text,
+              source,
+              sourceName: this.state.objects[source] === undefined ? spec.text : printedCardName(this.state.objects[source]),
+              targets: [...targets],
+              targetStints: this.stintsOfTargets(targets),
+              x,
+            },
+          },
+        ];
+        invalidateComputedCache();
+      },
       unless: (chooser, options, otherwise, aboutObject) =>
         this.beginUnless(source, controller, x, targets, triggerObject, chooser, options, otherwise, {
           triggerValue,
@@ -67303,6 +67341,42 @@ controlledBy,
       return `${player} cannot pay ${delayed.unlessPaid.cost}`;
     }
     return null;
+  }
+
+  private whyCannotPayAnyTime(player: PlayerId, id: string): string | null {
+    const blocked = this.whyCannotAct(player);
+    if (blocked !== null) return blocked;
+    const effect = (this.state.playerEffects ?? []).find((e) => e.payAnyTime?.id === id);
+    const pay = effect?.payAnyTime;
+    if (effect === undefined || pay === undefined) return "there's no such payment to make";
+    if (effect.owner !== player) return `${player} can't pay for that`;
+    if (this.payMana(player, parseManaCost(pay.cost)) === null) return `${player} cannot pay ${pay.cost}`;
+    return null;
+  }
+
+  /** "Until end of turn, you may pay {1} any time you could cast an instant.
+   * If you do, prevent the next 1 damage that would be dealt to that
+   * permanent or player this turn" (Guardian Angel): a special action, so it
+   * doesn't use the stack and the player keeps priority (rules 116.2c,
+   * 116.3); paid as often as they like while it lasts, `effect` done each
+   * time as theirs, with the targets it was made with — one no longer the
+   * object it was (rule 400.7) as none. */
+  private payAnyTime(player: PlayerId, id: string): void {
+    const why = this.whyCannotPayAnyTime(player, id);
+    if (why !== null) throw new Error(why);
+    const pay = (this.state.playerEffects ?? []).find((e) => e.payAnyTime?.id === id)?.payAnyTime;
+    const payment = pay === undefined ? null : this.payMana(player, parseManaCost(pay.cost));
+    if (pay === undefined || payment === null) throw new Error(`${player} cannot pay`);
+    this.executePayment(player, payment);
+    const targets: ResolvedTargets = pay.targets.map((t, slot) => {
+      if (t?.kind !== "object") return t;
+      const object = this.state.objects[t.object];
+      return object !== undefined && (object.zoneChangeCount ?? 0) === pay.targetStints[slot] ? t : undefined;
+    });
+    this.emit({ type: "paid-any-time", player, source: pay.source, cost: pay.cost, text: pay.text });
+    applyEffectSpec(pay.effect, this.makeResolutionContext(pay.source, player, targets, pay.x));
+    invalidateComputedCache();
+    this.afterPlayerAction(player);
   }
 
   /** "… unless they pay {2} before that step" (Sabertooth Cobra, Glass Asp):

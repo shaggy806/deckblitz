@@ -7113,6 +7113,22 @@ export interface PlayerEffect {
    * (rule 116.2d — Leonin Arbiter's "any player may pay {2} for that player to
    * ignore this effect"): the permanent, in the stint it was paid for. */
   readonly ignoresStatic?: { readonly source: ObjectId; readonly stint: number };
+  /** `owner` may pay `cost` any time they have priority, as a special action
+   * (rule 116.2c — the `pay-any-time` effect and action; Guardian Angel), and
+   * each time `effect` is done as theirs from `source`, with `targets` — a
+   * permanent no longer in the stint `targetStints` names reads as none
+   * (400.7). `id` names it on the action. */
+  readonly payAnyTime?: {
+    readonly id: string;
+    readonly cost: string;
+    readonly effect: EffectSpec;
+    readonly text: string;
+    readonly source: ObjectId;
+    readonly sourceName: string;
+    readonly targets: ResolvedTargets;
+    readonly targetStints: readonly (number | null)[];
+    readonly x: number;
+  };
   /** "Damage that would reduce your life total to less than `floor` reduces
    * it to `floor` instead" (Angel's Grace, `floor: 1`) — for damage dealt to
    * one of `players`. Only damage, and only a total at or above the floor:

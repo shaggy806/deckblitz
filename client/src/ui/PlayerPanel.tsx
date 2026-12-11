@@ -91,6 +91,14 @@ export interface PlayerPanelProps {
     readonly text: string
     readonly onPay: () => void
   }[]
+  /** Costs an effect lets you pay any time you could cast an instant this
+   * turn (Guardian Angel's {1}, rule 116.2c), when you could pay now. */
+  readonly anyTimePayments?: readonly {
+    readonly cardName: string
+    readonly cost: string
+    readonly text: string
+    readonly onPay: () => void
+  }[]
   readonly targetable?: boolean
   /** Picked in a decision still being built (a proliferate's players). */
   readonly selected?: boolean
@@ -203,6 +211,7 @@ export function PlayerPanel({
   companionCost,
   heldManaAbilities = [],
   delayedPayments = [],
+  anyTimePayments = [],
   targetable = false,
   selected = false,
   aimedBy = null,
@@ -565,6 +574,21 @@ export function PlayerPanel({
             className="pp-zone-link"
             title={`Pay ${pay.cost} so ${pay.cardName}'s delayed ability won't trigger: ${pay.text}`}
             data-delayed-pay={info.id}
+            onClick={(e) => {
+              e.stopPropagation()
+              pay.onPay()
+            }}
+          >
+            {pay.cardName}: pay <Symbols text={pay.cost} />
+          </button>
+        ))}
+        {anyTimePayments.map((pay, i) => (
+          <button
+            key={pay.cardName + pay.text + i}
+            type="button"
+            className="pp-zone-link"
+            title={`Pay ${pay.cost} (${pay.cardName}): ${pay.text}`}
+            data-any-time-pay={info.id}
             onClick={(e) => {
               e.stopPropagation()
               pay.onPay()

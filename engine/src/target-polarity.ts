@@ -1216,6 +1216,9 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
     v.touch(typeof n.chooser === "number" ? n.chooser : undefined, "harm", MINOR);
     v.child(n.otherwise);
   },
+  // Guardian Angel's "you may pay {1} … prevent the next 1 damage that would
+  // be dealt to that permanent or player": what paying does, to its slots.
+  "pay-any-time": (n, v) => v.child(n.effect),
   "each-player-may": (n, v) => {
     // "Target player may …" (partner with's search): the choice is theirs,
     // so being offered it is help — minor, so a punisher in `ifDidnt`

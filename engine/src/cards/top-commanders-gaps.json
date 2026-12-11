@@ -46,6 +46,7 @@
     "filter:entered-since-your-last-turn-ended",
     "filter:dealt-damage-to-source-this-turn",
     "static:echo-cost-zero-alternative",
+    "effect:pay-any-time-prevent-until-end-of-turn",
     "cost:multikicker-not-kicker",
     "cost:x-from-target-mana-value",
     "effect:discard-spliced-names",
