@@ -389,7 +389,15 @@ async function runStep(page: Page, step: string): Promise<boolean> {
         return true
       }
       const onBoard = await findId(page, 'battlefield', arg, nth)
-      if (onBoard === null) return false
+      if (onBoard === null) {
+        // A card shown on top of a library (Future Sight's): its hover card,
+        // and the payment preview of casting it.
+        const top = page.locator('.library-top', { has: page.locator('.ct-name', { hasText: pattern(arg) }) })
+        if ((await top.count()) === 0) return false
+        await top.first().hover({ timeout: 3_000 })
+        await page.waitForTimeout(900)
+        return true
+      }
       await page.locator(`.board [data-obj-id="${onBoard}"]`).first().hover({ timeout: 3_000 })
       await page.waitForTimeout(900)
       return true

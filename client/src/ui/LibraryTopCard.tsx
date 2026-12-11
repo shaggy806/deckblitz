@@ -16,6 +16,10 @@ export interface LibraryTopCardProps {
   /** A card newly on top — not the one the board before showed there: it
    * turns face up as the board appears (the user, 2026-10-10). */
   readonly flipIn?: boolean
+  /** The pointer onto the card and off it (a mouse's only): the payment
+   * preview of casting it, as a card in hand has (2026-12-11). */
+  readonly onEnter?: () => void
+  readonly onLeave?: () => void
 }
 
 /**
@@ -26,7 +30,7 @@ export interface LibraryTopCardProps {
  * battlefield tile or a commander does (the user, 2026-10-07). The popover
  * is portalled and JS-placed by `useHoverPopover`, for the same reasons.
  */
-export function LibraryTopCard({ obj, highlight, onClick, flipIn = false }: LibraryTopCardProps) {
+export function LibraryTopCard({ obj, highlight, onClick, flipIn = false, onEnter, onLeave }: LibraryTopCardProps) {
   const { wrapRef, popoverRef, open, handlers } = useHoverPopover(obj)
   const backRef = useRef<HTMLDivElement>(null)
   // A card back swings edge-on and the card swings round from behind it, as
@@ -55,7 +59,20 @@ export function LibraryTopCard({ obj, highlight, onClick, flipIn = false }: Libr
   return (
     // `data-library-top` names the card shown: a mill or exile off this pile
     // starts that card face up, as it's seen (AnimationLayer's `peelFrom`).
-    <div className="library-top" ref={wrapRef} data-library-top={obj.id} {...handlers}>
+    <div
+      className="library-top"
+      ref={wrapRef}
+      data-library-top={obj.id}
+      {...handlers}
+      onMouseEnter={(e) => {
+        handlers.onMouseEnter?.(e)
+        onEnter?.()
+      }}
+      onMouseLeave={(e) => {
+        handlers.onMouseLeave?.(e)
+        onLeave?.()
+      }}
+    >
       <CardTile obj={obj} layout="art-first" highlight={highlight} onClick={onClick} />
       {flipIn ? <div className="card-back library-top-back" ref={backRef} aria-hidden="true" /> : null}
       {open

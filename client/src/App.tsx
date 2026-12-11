@@ -5514,6 +5514,14 @@ function Table({
           highlight={faceOpts.length > 0 || plots.length > 0}
           onClick={() => clickHandCard(obj.id)}
           flipIn={flipIn}
+          // What casting it would tap, lit as for a card in hand (the user,
+          // 2026-12-08): Future Sight's top card, an impulse play.
+          onEnter={
+            mode === 'priority' && !touch
+              ? () => hoverPay(castByCard.get(obj.id), `top:${obj.id}`, [...castByCard.values()])
+              : undefined
+          }
+          onLeave={mode === 'priority' && !touch ? () => hoverPay(null) : undefined}
         />
         {plots.length > 0 ? <div className="library-top-actions">{plotButtons(obj.id, plots)}</div> : null}
         {/* A column beside the card, as the plot buttons are: a way each. */}

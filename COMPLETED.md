@@ -4291,6 +4291,7 @@ then `git log --grep`, before starting. This file starts on 2026-10-14; anything
 
 ## Client / UI
 
+- **Hovering a castable card on top of your library shows what a cast would tap** (2026-12-11, the user's 2026-12-08 item): `LibraryTopCard` takes `onEnter`/`onLeave`, and `libraryTopTile` gives them `hoverPay` as a hand card has; checked on the Future Sight manual check (`run-check`'s `hover:` step now reaches a library's top card).
 - **A watcher wasn't offered an Away seat** (2026-12-11, the seat takeover's list): a watcher's top strip says "take a seat" while a person's seat has nobody connected, which opens the seat screen and its "Take this seat"; a game on the server sends its watchers the seats again when a connection goes (`tellBystanders`' `watchers`).
 
 - **A tab whose seat moved to another tab kept its stopped board under a toast** (2026-12-11, the last of the 2026-12-10 lobby break-test's list): the page is veiled with "Seat moved", "Play here" (a reload, which takes the seat back) and "Main menu", and a table's copy under it takes no clicks (`notice` `code: "seat-moved"`, `NoticeLine`). The list's wire-only item, a second `start-game` answered "room X has already started", is the right answer and stays.

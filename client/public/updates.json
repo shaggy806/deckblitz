@@ -2,6 +2,7 @@
   {
     "date": "2026-12-11",
     "notes": [
+      "Hovering a card you may cast from the top of your library (Future Sight) now shows which lands the cast would tap, as a card in hand does.",
       "In the deck builder, a card you drag from the card pool now shows solid instead of see-through.",
       "In the deck builder, the commander items in a card's menu now read simply Make commander and Pair commander; hover one to see what it replaces or pairs with.",
       "House-rule commanders now include any planeswalker: right-click one in the deck builder to make it your commander.",
