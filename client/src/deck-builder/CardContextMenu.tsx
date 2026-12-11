@@ -22,6 +22,8 @@ export interface MenuAnchor {
 }
 
 const MARGIN = 6
+/** How far a mouse may stray from the menu before it closes, in rem. */
+const AWAY_REM = 6
 
 /**
  * The deck builder's card menu on a card row: a right-click opens it at the
@@ -76,15 +78,30 @@ export function CardContextMenu({
       if (ref.current?.contains(e.target as Node)) return
       onClose()
     }
+    // A mouse wandered well away from the menu closes it (the user,
+    // 2026-12-10), as far as the pointer can stray on its way to an item
+    // and no further: AWAY_REM from the menu's box, in the page's own text
+    // size. A touch has no pointer to wander, so only a mouse counts.
+    const onPointerMove = (e: PointerEvent) => {
+      const el = ref.current
+      if (el === null || e.pointerType !== 'mouse') return
+      const box = el.getBoundingClientRect()
+      const dx = Math.max(box.left - e.clientX, 0, e.clientX - box.right)
+      const dy = Math.max(box.top - e.clientY, 0, e.clientY - box.bottom)
+      const away = AWAY_REM * parseFloat(getComputedStyle(document.documentElement).fontSize)
+      if (Math.hypot(dx, dy) > away) onClose()
+    }
     // `scroll` in capture, since it doesn't bubble: the menu is placed in
     // viewport coordinates, so a scrolled list leaves it pointing at nothing.
     window.addEventListener('keydown', onKey)
     window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('scroll', onClose, true)
     window.addEventListener('resize', onClose)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('scroll', onClose, true)
       window.removeEventListener('resize', onClose)
     }

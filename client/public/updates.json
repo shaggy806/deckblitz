@@ -2,6 +2,7 @@
   {
     "date": "2026-12-10",
     "notes": [
+      "In the deck builder, a card's menu now closes when you move the mouse well away from it.",
       "In the deck builder, making a card the commander in place of another now moves the old commander into the deck instead of dropping it.",
       "In the deck builder, a plain click on a card opens its menu (as a right-click does), and a non-legendary creature has an HR button to make it your commander by house rule. The house-rule items read shorter too.",
       "Dragging a card from the deck builder's card pool now shows the card itself, not its row.",

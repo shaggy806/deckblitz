@@ -824,13 +824,26 @@ export function DeckEditor({
                     e.dataTransfer.effectAllowed = 'copy'
                     // Drag the card as the hover preview draws it, not the
                     // row (the user, 2026-12-10). The preview is on screen
-                    // from the hover that came before the drag, and the
-                    // browser takes its picture here, before the setHover
-                    // below takes it away.
-                    const tile = document.querySelector<HTMLElement>('.card-hover-preview > *')
-                    if (tile !== null) {
+                    // from the hover that came before the drag, but the
+                    // setHover below removes it before the browser takes
+                    // its picture (after this handler, once React has
+                    // rendered), and a drag image gone by then drew nothing
+                    // and stopped the drag. So the picture is of a copy,
+                    // put where the preview is and taken away once the
+                    // drag is under way.
+                    const preview = document.querySelector<HTMLElement>('.card-hover-preview')
+                    const tile = preview?.firstElementChild
+                    if (preview != null && tile instanceof HTMLElement) {
                       const box = tile.getBoundingClientRect()
-                      e.dataTransfer.setDragImage(tile, box.width / 2, box.height / 5)
+                      const copy = document.createElement('div')
+                      copy.className = preview.className
+                      copy.setAttribute('aria-hidden', 'true')
+                      copy.style.left = `${box.left}px`
+                      copy.style.top = `${box.top}px`
+                      copy.appendChild(tile.cloneNode(true))
+                      document.body.appendChild(copy)
+                      e.dataTransfer.setDragImage(copy, box.width / 2, box.height / 5)
+                      setTimeout(() => copy.remove(), 0)
                     }
                     setHover(null)
                   }}
