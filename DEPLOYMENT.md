@@ -400,7 +400,14 @@ Other things worth knowing while logged in:
 sudo systemctl status mtg-server      # up? how long? last exit?
 sudo journalctl -u mtg-server -n 100  # recent logs, including reaped-room lines
 sudo journalctl -u mtg-server -f      # follow
+sudo journalctl -u mtg-server --since "3 days ago" | grep heartbeat   # missed pongs
 ```
+
+The heartbeat lines (2026-12-11, `transport.ts`): every connection is pinged every 20 seconds,
+and one that misses a pong is logged, then again when it answers after misses or closes after
+them. Nothing is ended on them yet. Before a missed pong may end a connection (what frees a seat
+whose phone went dark for "Take this seat"), the log should show no "answered after" lines for
+players who were there: each is a connection that would have been dropped alive.
 
 If SSH itself doesn't answer, the Lightsail console shows the instance's state and can reboot
 it, and its browser SSH works without this PC's key. A 530 from Cloudflare means the tunnel is

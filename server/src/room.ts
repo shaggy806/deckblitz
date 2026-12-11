@@ -445,6 +445,10 @@ export interface RoomCopy {
    * bots, and may deal a rematch): what its own connections are told, there
    * being nobody else's here to compare with. */
   readonly isHost?: () => boolean;
+  /** The seat whose device holds the table's host role, else null: the Host
+   * badge on the seat board, on every copy (2026-12-11; marked only where
+   * the copy's own connection sat before, so a page with no seat saw none). */
+  readonly hostSeat?: () => PlayerId | null;
   /** Whether the device of `player`, a person at another device, is
    * connected to the table: the dot beside their name. */
   readonly online?: (player: PlayerId) => boolean;
@@ -1080,8 +1084,10 @@ export class Room {
       // going to play is, definitionally, already in.
       ready: true,
       isHost:
-        s.connection !== null &&
-        (this.copy?.isHost !== undefined ? this.copy.isHost() : s.connection === this.hostConnection()),
+        this.copy?.hostSeat !== undefined
+          ? s.player === this.copy.hostSeat()
+          : s.connection !== null &&
+            (this.copy?.isHost !== undefined ? this.copy.isHost() : s.connection === this.hostConnection()),
       deckProblem: null,
     }));
   }
@@ -1301,6 +1307,8 @@ export class Room {
     }
     if (seat.clientToken !== clientToken) {
       this.takenFrom.set(seat.clientToken, player);
+      // The host's seat takes the host role along (`HostRole`).
+      this.host.retoken(seat.clientToken, clientToken);
       // Back in a seat this token was itself put out of: its own again.
       this.takenFrom.delete(clientToken);
       seat.clientToken = clientToken;

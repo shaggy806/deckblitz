@@ -250,6 +250,23 @@ describe("PendingRoom", () => {
     expect(room.botSeats()).toEqual([]);
   });
 
+  it("removeSeat frees the seat of a readied player who has gone, never one still connected (2026-12-11)", () => {
+    const room = pendingRoom(3);
+    const bob = { send: () => {} };
+    room.claimSeat(ALICE, "alice-token", { send: () => {} });
+    room.claimSeat(BOB, "bob-token", bob);
+    room.setReady(bob, true);
+    expect(() => room.removeSeat(BOB)).toThrow("claimed by a player");
+    room.disconnect(bob);
+    expect(room.seatStatuses().find((s) => s.player === BOB)).toMatchObject({ claimed: true, online: false });
+    room.removeSeat(BOB);
+    // Freed, not removed: the chair stays, open, for someone else.
+    expect(room.seatStatuses().map((s) => s.player)).toEqual([ALICE, BOB, SEATS[2].id]);
+    expect(room.seatStatuses().find((s) => s.player === BOB)).toMatchObject({ claimed: false, ready: false, deck: null });
+    room.claimSeat(BOB, "carol-token", { send: () => {} });
+    expect(room.seatStatuses().find((s) => s.player === BOB)?.claimed).toBe(true);
+  });
+
   it("removeSeat at two seats takes a bot out and leaves its seat open", () => {
     const room = pendingRoom(2);
     room.claimSeat(ALICE, "alice-token", { send: () => {} });

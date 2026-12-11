@@ -67,8 +67,10 @@ import {
   clearStoredSeat,
   forgetSpareSeat,
   loadStoredSeat,
+  loadWatching,
   spareSeats,
   storeSeat,
+  storeWatching,
 } from './seatStore.ts'
 
 const SERVER_URL =
@@ -119,6 +121,24 @@ const EMPTY_ACTIONS: readonly LegalAction[] = []
 
 /** The most the page keeps of what it sent with its connection down. */
 const HELD_MAX = 40
+
+/** How long past a reconnect what was kept waits for the page to be back
+ * where it was (2026-12-11, the lobby break-test): a page that comes back
+ * unseated (its seat taken meanwhile, the room full) would otherwise keep a
+ * click until it next sat down there, maybe minutes on, and an "Add player"
+ * from before the drop would suddenly be sent. Long enough for the seat's
+ * own answer to come back first. */
+const HELD_GRACE_MS = 8000
+
+/** The room watched (or none), kept for this page's reconnects. The tab's
+ * storage, which a reload watches again by (`seatStore.ts`), is written only
+ * where the player pressed Spectate (`spectate`): a device put out of its
+ * seat at a table watches too, and its reload is the seat screen, where the
+ * seat can be taken back. Seated or gone, both forget it. */
+function setWatching(ref: { current: string | null }, roomId: string | null): void {
+  ref.current = roomId
+  if (roomId === null) storeWatching(null)
+}
 
 /** What is never kept for a connection that is down: a game's moves and
  * acks (the frame they answered won't be the one that comes back), and the
@@ -596,7 +616,7 @@ export function useNetworkGame(): NetworkGame {
   const roomPendingRef = useRef(false)
   /** The room this page is watching (`spectate`), to watch again on a new
    * connection: the server forgets a watcher with its socket. */
-  const watchingRef = useRef<string | null>(null)
+  const watchingRef = useRef<string | null>(loadWatching())
   /** When a `create-room` was sent that hasn't been answered yet, else 0:
    * one room a click (`createRoom`). */
   const creatingRef = useRef(0)
@@ -672,6 +692,9 @@ export function useNetworkGame(): NetworkGame {
    * page is where it was (`HELD_MAX` at most); a game's own moves aren't
    * kept here, the frame they answered being gone by then. */
   const heldRef = useRef<string[]>([])
+  /** When the socket last opened: what was kept is dropped `HELD_GRACE_MS`
+   * after it, unless sent by then or the socket has opened again since. */
+  const reopenedAtRef = useRef(0)
   /** The status the page had when its connection last dropped: where it has
    * to be again before what it kept is sent. */
   const droppedFromRef = useRef<ConnectionStatus | null>(null)
@@ -881,6 +904,15 @@ export function useNetworkGame(): NetworkGame {
       const preOpen = preOpenRef.current ?? []
       preOpenRef.current = null
       socketOpenRef.current = true
+      if (heldRef.current.length > 0) {
+        const at = Date.now()
+        reopenedAtRef.current = at
+        window.setTimeout(() => {
+          // Still open, and not opened again since: nothing can have been
+          // kept after this reopen, so whatever is left is from before it.
+          if (socketOpenRef.current && reopenedAtRef.current === at) heldRef.current = []
+        }, HELD_GRACE_MS)
+      }
       // A new connection is sent the whole log on its first frame; until
       // then there's nothing to add to. And from here on, frames need carry
       // only the events this socket hasn't had.
@@ -984,7 +1016,7 @@ export function useNetworkGame(): NetworkGame {
           setRoomSpectators(message.spectators ?? 0)
           // Watching, not seated: the seat board as it changes, no seat.
           if (message.spectating === true) {
-            watchingRef.current = message.roomId
+            setWatching(watchingRef, message.roomId)
             setSpectating(true)
             setSeat(null)
             setStatus('waiting-for-players')
@@ -1084,7 +1116,7 @@ export function useNetworkGame(): NetworkGame {
             pendingTakeDeckRef.current = null
             pendingClaimRef.current = null
             storeSeat(message.roomId, given, pending.clientToken)
-            watchingRef.current = null
+            setWatching(watchingRef, null)
             setSeat(given)
             setStatus('waiting-for-players')
             // Ready pressed while the seat was still on its way: asked for
@@ -1117,7 +1149,7 @@ export function useNetworkGame(): NetworkGame {
             // real `state` promotes us.
             pendingClaimRef.current = null
             storeSeat(message.roomId, pending.seat, pending.clientToken)
-            watchingRef.current = null
+            setWatching(watchingRef, null)
             setSeat(pending.seat)
             setStatus('waiting-for-players')
             return
@@ -1243,7 +1275,7 @@ export function useNetworkGame(): NetworkGame {
             afterTakeRef.current = null
           }
           // Watching, to watch again on a new connection; or seated.
-          watchingRef.current = message.spectating === true ? message.roomId : null
+          setWatching(watchingRef, message.spectating === true ? message.roomId : null)
           if (!wasPlaying) setError(null)
           // A rematch: what the blitz's import changed was the last game's
           // news, not this one's.
@@ -1854,7 +1886,7 @@ export function useNetworkGame(): NetworkGame {
     afterTakeRef.current = null
     lastSeatAskRef.current = null
     mayTakeSeatRef.current = false
-    watchingRef.current = null
+    setWatching(watchingRef, null)
     if (slowDownTimerRef.current !== null) window.clearTimeout(slowDownTimerRef.current)
     slowDownTimerRef.current = null
     joiningRef.current = false
@@ -1894,6 +1926,8 @@ export function useNetworkGame(): NetworkGame {
     pendingTakeDeckRef.current = null
     afterTakeRef.current = null
     setError(null)
+    // Pressed by the player: a reload watches again (`setWatching`).
+    storeWatching(id)
     send({ type: 'spectate-room', roomId: id })
   }, [send])
 

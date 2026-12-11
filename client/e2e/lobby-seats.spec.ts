@@ -334,8 +334,13 @@ for (const where of [
     await expect(take(other.page)).toBeVisible(paced)
     await expect(asked(other.page)).toHaveCount(0)
 
-    // Taken: this device is the seat's player, its opening hand to keep.
+    // Taken: this device is the seat's player, its opening hand to keep. A
+    // "Take it" straight after the question is a phone's second tap, which
+    // may not count as a double-click: it answers nothing (2026-12-11).
     await take(other.page).click()
+    await yes(other.page).click()
+    await expect(yes(other.page)).toBeVisible()
+    await other.page.waitForTimeout(600)
     await yes(other.page).click()
     await expect(keepPrompt(other.page)).toBeVisible(paced)
     await expect(other.page.locator('.hand-card').first()).toBeVisible()
@@ -372,6 +377,7 @@ for (const where of [
     await other.page.context().close()
     await expect(take(guest.page)).toBeVisible(paced)
     await take(guest.page).click()
+    await guest.page.waitForTimeout(600)
     await yes(guest.page).click()
     await expect(keepPrompt(guest.page)).toBeVisible(paced)
     await expect(guest.page.locator('.ts-spectating')).toHaveCount(0)
@@ -424,6 +430,28 @@ test('a seat opened in a second tab: the first tab is told and stays put, and a 
   expect(host.errors).toEqual([])
 })
 
+test('the host frees the seat of a readied guest who has gone, for someone else', async ({ browser, request }) => {
+  test.setTimeout(120_000)
+  const { host, room } = await hosting(browser)
+  const guest = await open(browser, `/?room=${room}`)
+  await expect(ready(guest.page)).toBeVisible()
+  await ready(guest.page).click()
+  await expect.poll(() => people(request, room), paced).toEqual({ seated: 2, connected: 2 })
+  // Readied, then gone: the seat is kept for them, and was the host's to keep
+  // waiting on (2026-12-10's lobby break-test).
+  await guest.page.context().close()
+  await expect.poll(() => people(request, room), paced).toEqual({ seated: 2, connected: 1 })
+  const free = host.page.getByRole('button', { name: 'Free seat 2' })
+  await expect(free).toBeVisible(paced)
+  await free.click()
+  await expect.poll(() => people(request, room), paced).toEqual({ seated: 1, connected: 1 })
+  // Open again: someone new opening the link sits down in it.
+  const next = await open(browser, `/?room=${room}`)
+  await expect(ready(next.page)).toBeVisible(paced)
+  await expect.poll(() => people(request, room), paced).toEqual({ seated: 2, connected: 2 })
+  expect(host.errors).toEqual([])
+})
+
 test('two quick clicks on Create a game make one room', async ({ browser, request }) => {
   const before = new Set((await status(request)).rooms.map((r) => r.id))
   const host = await open(browser, '/')
@@ -470,5 +498,21 @@ test('someone watching a full waiting room sits down when there is room again', 
   await ready(watcher.page).click()
   await expect(host.page.getByRole('button', { name: 'Start game' })).toBeEnabled(paced)
   expect(host.errors).toEqual([])
+  expect(watcher.errors).toEqual([])
+})
+
+test("a watcher's reload goes on watching", async ({ browser }) => {
+  const { host, room } = await hosting(browser)
+  await host.page.getByRole('group', { name: 'Fill with bots' }).getByRole('button').first().click()
+  await expect(host.page.locator('.seat-board-grid .seat-panel-tag', { hasText: 'Bot' })).toHaveCount(3)
+
+  const watcher = await open(browser, `/?room=${room}`)
+  await watcher.page.getByRole('button', { name: 'Spectate' }).click()
+  await expect(watcher.page.getByText(/You're spectating/)).toBeVisible()
+  // Before 2026-12-11 the reload forgot it, and the page came back to the
+  // seat screen with Spectate to press again.
+  await watcher.page.reload()
+  await expect(watcher.page.getByText(/You're spectating/)).toBeVisible(paced)
+  await expect(watcher.page.getByRole('button', { name: 'Spectate' })).toHaveCount(0)
   expect(watcher.errors).toEqual([])
 })

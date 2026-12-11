@@ -55,6 +55,28 @@ export function clearStoredSeat(roomId: string): void {
   }
 }
 
+const WATCHING_KEY = 'mtg-engine:watching'
+
+/** The room this tab is watching without a seat (Spectate), kept in the
+ * tab's `sessionStorage` so a reload watches again rather than coming back to
+ * the seat screen (2026-12-11). Null where none is, or storage is blocked. */
+export function loadWatching(): string | null {
+  try {
+    return window.sessionStorage.getItem(WATCHING_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function storeWatching(roomId: string | null): void {
+  try {
+    if (roomId === null) window.sessionStorage.removeItem(WATCHING_KEY)
+    else window.sessionStorage.setItem(WATCHING_KEY, roomId)
+  } catch {
+    // Blocked storage: the page's own ref still watches again on a reconnect.
+  }
+}
+
 /**
  * The seats this *browser* held in each room, whichever tabs held them
  * (`localStorage`). A tab closed by accident takes its `sessionStorage` with

@@ -148,6 +148,37 @@ describe("room host", () => {
     expect((await next(guest.queue, "room-joined")).isHost).toBe(false);
   });
 
+  // 2026-12-11: a creator back in a new tab (no host token there) got their
+  // seat by the browser's kept token, but the role only as the first seat.
+  it("gives the role back to a creator who returns to their seat in a new tab", async () => {
+    const { host, roomId } = await hostedRoom();
+    const guest = await client();
+    guest.send({ type: "join-room", roomId });
+    await next(guest.queue, "room-joined");
+    // The guest sits first in seating order, the creator second.
+    guest.send({ type: "claim-seat", roomId, seat: ALICE, clientToken: "ann" });
+    await next(guest.queue, "room-joined");
+    host.send({ type: "claim-seat", roomId, seat: BOB, clientToken: "creator" });
+    expect((await next(host.queue, "room-joined")).isHost).toBe(true);
+    await next(guest.queue, "room-joined");
+
+    host.ws.close();
+    expect((await next(guest.queue, "room-joined")).isHost).toBe(true);
+
+    const back = await client();
+    back.send({ type: "join-room", roomId });
+    await next(back.queue, "room-joined");
+    back.send({ type: "claim-seat", roomId, seat: BOB, clientToken: "creator" });
+    expect((await next(back.queue, "room-joined")).isHost).toBe(true);
+    for (;;) {
+      const seen = await next(guest.queue, "room-joined");
+      if (seen.seats.find((s) => s.player === BOB)?.online) {
+        expect(seen.isHost).toBe(false);
+        break;
+      }
+    }
+  });
+
   it("shows everyone the room settings, and refuses a bad one whole", async () => {
     const { host, roomId } = await hostedRoom();
     const guest = await client();

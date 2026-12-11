@@ -288,6 +288,11 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
     const roomId = await lobby(alice, bob);
     await Promise.all([alice, bob].map((d) => d.next((m) => m.type === "table-start")));
     await play([alice, bob], roomId, 12);
+    /** The seat Bob's seat board badges as the host's (2026-12-11: none but
+     * where the copy's own connection sat). */
+    const badged = (): PlayerId[] =>
+      bob.copy!.room.seatStatuses().filter((s) => s.isHost).map((s) => s.player);
+    expect(badged()).toEqual([ALICE]);
     /** Who the game is waiting on, as Bob's copy has it. */
     const waitingOn = (): PlayerId | null => {
       const state = bob.copy!.room.game.state;
@@ -302,6 +307,7 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
     alice.ws.close();
     await bob.next((m) => m.type === "table-host" && m.host === BOB);
     expect(bob.copy?.isHost).toBe(true);
+    expect(badged()).toEqual([BOB]);
     // The game goes on between Bob and the bot until it waits on Alice.
     const before = await rest([bob], roomId);
     for (let i = 0; i < 400 && waitingOn() === BOB; i += 1) await play([bob], roomId, 1);
@@ -327,6 +333,7 @@ describe.each(HOSTS)("a table, end to end: %s", (_label, serve) => {
     expect(new Set(digests([bob, back])).size).toBe(1);
     expect(back.copy?.isHost).toBe(true);
     expect(bob.copy?.isHost).toBe(false);
+    expect(badged()).toEqual([ALICE]);
     await play([bob, back], roomId, 12);
     expect(new Set(digests([bob, back])).size).toBe(1);
   }, 60_000);

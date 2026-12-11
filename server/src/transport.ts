@@ -57,8 +57,27 @@ export function sendMessage(link: ClientLink, message: ServerMessage): void {
   link.send(JSON.stringify(message));
 }
 
+/**
+ * How often each connection is pinged (2026-12-11). The server learns a device
+ * is gone only when its socket closes, and a phone that lost its signal or
+ * slept without a close keeps its seat "Playing", out of reach of "Take this
+ * seat", until the connection times out somewhere between it and the server.
+ * A browser answers a ping by itself. For now a missed pong is only logged,
+ * never acted on: behind Cloudflare's tunnel a heartbeat it doesn't carry
+ * would drop every healthy connection, so the live log has to show players
+ * who are there answering before a missed pong may end a connection.
+ */
+export const HEARTBEAT_MS = 20_000;
+
+export interface TransportOptions {
+  /** How often to ping; 0 for never. `HEARTBEAT_MS` by default. */
+  readonly heartbeatMs?: number;
+  /** Where the heartbeat's lines go: `console.log` by default. */
+  readonly log?: (line: string) => void;
+}
+
 /** Every socket `wss` accepts from now on goes to `host`. */
-export function attachTransport(wss: WebSocketServer, host: RoomHost): void {
+export function attachTransport(wss: WebSocketServer, host: RoomHost, options: TransportOptions = {}): void {
   // Keyed by client IP rather than per-connection, since nothing stops one
   // IP from opening many sockets — a fixed window is enough to blunt a bot
   // hammering `join-room`/`claim-seat` to brute-force room codes without
@@ -104,6 +123,32 @@ export function attachTransport(wss: WebSocketServer, host: RoomHost): void {
 
   let nextId: ConnId = 1;
 
+  /** Each open socket's heartbeat: whether it has answered the last ping,
+   * and how many it has missed in a row. */
+  const beats = new Map<WebSocket, { id: ConnId; opened: number; answered: boolean; missed: number }>();
+  const log = options.log ?? ((line: string) => console.log(line));
+  const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS;
+  if (heartbeatMs > 0) {
+    const beat = setInterval(() => {
+      for (const [ws, b] of beats) {
+        if (!b.answered) {
+          b.missed += 1;
+          if (b.missed === 1) {
+            log(`heartbeat: connection ${b.id} missed a pong (open ${Math.round((Date.now() - b.opened) / 1000)} s)`);
+          }
+        }
+        b.answered = false;
+        try {
+          ws.ping();
+        } catch {
+          // Closing already: its close listener forgets it.
+        }
+      }
+    }, heartbeatMs);
+    beat.unref();
+    wss.once("close", () => clearInterval(beat));
+  }
+
   wss.on("connection", (ws: WebSocket, req: IncomingMessage) => {
     const ip = clientIp(req);
     const link: ClientLink = {
@@ -116,6 +161,15 @@ export function attachTransport(wss: WebSocketServer, host: RoomHost): void {
       close: (code, reason) => ws.close(code, reason),
     };
     host.open(link);
+    const heartbeat = { id: link.id, opened: Date.now(), answered: true, missed: 0 };
+    beats.set(ws, heartbeat);
+    ws.on("pong", () => {
+      // What decides whether ending connections on a missed pong is safe: a
+      // connection that misses and then answers would have been dropped alive.
+      if (heartbeat.missed > 0) log(`heartbeat: connection ${link.id} answered after ${heartbeat.missed} missed`);
+      heartbeat.answered = true;
+      heartbeat.missed = 0;
+    });
 
     ws.on("message", (data) => {
       const raw = data.toString();
@@ -157,6 +211,10 @@ export function attachTransport(wss: WebSocketServer, host: RoomHost): void {
       }
     });
 
-    ws.on("close", () => host.close(link));
+    ws.on("close", () => {
+      beats.delete(ws);
+      if (heartbeat.missed > 0) log(`heartbeat: connection ${link.id} closed after ${heartbeat.missed} missed`);
+      host.close(link);
+    });
   });
 }

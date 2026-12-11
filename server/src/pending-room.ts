@@ -585,14 +585,24 @@ export class PendingRoom {
   }
 
   /** Drops a seat. A seat a human holds is never pulled out from under them
-   * — leaving is that player's own call — but the host may remove an open or
-   * bot-filled one. At the smallest table a bot's seat stays and only the
+   * while they are connected — leaving is that player's own call — but the
+   * host may remove an open or bot-filled one, and free the seat of a player
+   * who has gone (kept for them because they had readied). At the smallest table a bot's seat stays and only the
    * bot goes, back to an open seat: otherwise a bot in a two-seat lobby
    * could never be taken out (a bug report, 2026-11-25). */
   removeSeat(player: PlayerId): void {
     const index = this.seats.findIndex((s) => s.player === player);
     if (index === -1) throw new Error(`no such seat: ${player}`);
-    if (this.seats[index].clientToken !== null) throw new Error(`seat ${player} is claimed by a player`);
+    if (this.seats[index].clientToken !== null) {
+      if (this.seats[index].connection !== null) throw new Error(`seat ${player} is claimed by a player`);
+      // A player who has gone (readied or not): the host frees the seat for
+      // someone else (2026-12-11). Freed, not removed — the chair stays, open,
+      // and a second press removes it as any open seat. Their kept token no
+      // longer names a seat, so coming back they choose one as anyone does.
+      this.seats[index] = emptySeat(player);
+      this.lastActivityAt = Date.now();
+      return;
+    }
     if (this.seats.length <= MIN_SEATS) {
       if (!this.seats[index].isBot) throw new Error(`a game needs at least ${MIN_SEATS} seats`);
       this.seats[index] = emptySeat(player);

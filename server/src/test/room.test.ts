@@ -4,13 +4,14 @@ import type { ObjectId } from "engine";
 import type { ServerMessage } from "protocol";
 import { buildScenario, defaultScenario } from "../builder.js";
 import { Room } from "../room.js";
+import { HostRole } from "../host.js";
 import { ALICE, BOB, DECKS } from "../decks.js";
 
 /** `pacing: "immediate"` throughout this file: it runs bot seats straight
  * through inside `settle()`, the way a room did before bot moves were paced
  * against the clients' animations, so these tests stay synchronous. The
  * paced path has its own file (`room-pacing.test.ts`). */
-function makeRoom(): Room {
+function makeRoom(host?: HostRole): Room {
   const game = Game.create({
     seed: 1,
     decks: [
@@ -19,7 +20,7 @@ function makeRoom(): Room {
     ],
   });
   autoSettle(game);
-  return new Room("TEST1", game, { pacing: "immediate" });
+  return new Room("TEST1", game, { pacing: "immediate", host });
 }
 
 function namedCard(room: Room, ids: readonly ObjectId[], name: string): ObjectId {
@@ -427,6 +428,35 @@ describe("Room", () => {
       room.claimSeat(ALICE, "token-phone", reload);
       expect(room.seatOf(reload)).toBe(ALICE);
       expect(() => room.claimSeat(ALICE, "token-laptop", laptop)).toThrow(/played on another device/);
+    });
+
+    // 2026-12-11: the creator's tab, put out of its seat and back to watch,
+    // kept the role (its host token) and a rematch was its to deal.
+    it("takes the creator's host role along to the device that took the seat", () => {
+      const room = makeRoom(new HostRole("secret"));
+      const { connection: phone } = fakeConnection();
+      room.bindHost(phone, "secret");
+      room.claimSeat(ALICE, "token-phone", phone, "Ann");
+      const { connection: guest } = fakeConnection();
+      room.claimSeat(BOB, "token-bob", guest, "Bob");
+      expect(room.isHost(phone)).toBe(true);
+      room.disconnect(phone);
+      // Gone: the role falls to the one connected seat.
+      expect(room.isHost(guest)).toBe(true);
+
+      const { connection: laptop } = fakeConnection();
+      room.takeOverSeat(ALICE, "token-laptop", laptop);
+      expect(room.isHost(laptop)).toBe(true);
+      expect(room.isHost(guest)).toBe(false);
+      // The phone back with its host token watches, and isn't the host.
+      const { connection: phoneAgain } = fakeConnection();
+      room.bindHost(phoneAgain, "secret");
+      expect(room.isHost(phoneAgain)).toBe(false);
+      expect(room.isHost(laptop)).toBe(true);
+      expect(room.seatStatuses().find((s) => s.player === ALICE)?.isHost).toBe(true);
+      // The laptop gone too, the creator's own tab has it back.
+      room.disconnect(laptop);
+      expect(room.isHost(phoneAgain)).toBe(true);
     });
 
     it("refuses while the seat's player is connected, and a seat that was never a person's", () => {

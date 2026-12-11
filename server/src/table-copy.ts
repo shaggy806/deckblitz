@@ -303,6 +303,7 @@ export class TableCopy {
         // then each input again.
         quiet: () => this.catchingUp || this.resuming,
         isHost: () => this.isHost,
+        hostSeat: () => this.host,
         online: (player) => this.online === null || this.online.has(player),
         seat: () => this.seat,
       },

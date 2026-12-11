@@ -5,6 +5,11 @@
       "In the deck builder, a card you drag from the card pool now shows solid instead of see-through.",
       "In the deck builder, the commander items in a card's menu now read simply Make commander and Pair commander; hover one to see what it replaces or pairs with.",
       "House-rule commanders now include any planeswalker: right-click one in the deck builder to make it your commander.",
+      "In a waiting room, the host can now free the seat of a player who readied and then left (the × on their seat), so someone else can sit there.",
+      "Reloading the page while you spectate keeps you spectating, instead of putting you back on the seat screen.",
+      "If the room's creator closes their tab and opens the room's link again, they get the host controls back along with their seat. Whoever takes over the creator's seat in a game also takes the host controls.",
+      "In a game played on its players' own devices, the seat screen now shows the Host badge on the host's seat to everyone.",
+      "\"Take it\" no longer answers the tap that opened it: a quick double-tap on \"Take this seat\" only asks.",
       "18 new cards: the Dune Secret Lair's Shai-Hulud, Muad'Dib, Prophet Foretold, Princess Irulan Corrino and six more, and the first Nauctis previews, among them Salinae, the Ocean Mother, The Noble Serpent and Xeketh, Revenist Faithful.",
       "New card: Guardian Angel. After casting it, a \"Guardian Angel: pay {1}\" button on your player row prevents 1 more damage each time you click it, any time you could cast an instant this turn."
     ]

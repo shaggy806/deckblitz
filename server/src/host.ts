@@ -10,11 +10,19 @@
  * reconnect keeps the role, and the host needn't have claimed a seat.
  *
  * **When they're gone.** A room shouldn't be stuck because its creator closed
- * the tab. While the host isn't connected, the role falls to the first
- * connected human seat in seating order; it returns to the creator the moment
- * they reconnect. Nothing is stored for the fallback, so there's no hand-off
+ * the tab. While the host isn't connected, the role goes to whoever is in the
+ * host's seat (below), else the first connected human seat in seating order;
+ * it returns to the creator the moment they reconnect. Nothing is stored for the fallback, so there's no hand-off
  * to get out of sync. With nobody eligible at all (no host token, nobody
  * seated — scripts and tests), no one is excluded.
+ *
+ * **The host's seat** (2026-12-11). The role also goes with the seat the host
+ * sat in, found by its token: a creator whose tab was closed, back in a new
+ * one by the seat the browser kept (no host token there), is the host again
+ * rather than whoever sits first; and a creator's seat taken over by another
+ * device (`Room.takeOverSeat`) takes the role along, as a table's does, so the
+ * tab put out of it only watches. The host's own connection still holds the
+ * role while nobody else is in that seat.
  *
  * Shared by `PendingRoom` and `Room`, and carried across promotion, so the
  * host of the waiting room is the host of the game.
@@ -22,9 +30,17 @@
 
 import type { Connection } from "./room.js";
 
+/** A human seat as the role reads it: who is in it, and the token it's held by. */
+export interface HostSeat {
+  readonly connection: Connection | null;
+  readonly clientToken?: string | null;
+}
+
 export class HostRole {
   private readonly token: string | null;
   private connection: Connection | null = null;
+  /** The token of the seat the host last sat in, else null. */
+  private seatToken: string | null = null;
 
   constructor(token: string | null) {
     this.token = token;
@@ -40,18 +56,28 @@ export class HostRole {
     if (this.connection === connection) this.connection = null;
   }
 
+  /** The host's seat now holds `to` where it held `from`: taken over by
+   * another device (`Room.takeOverSeat`). */
+  retoken(from: string, to: string): void {
+    if (this.seatToken === from) this.seatToken = to;
+  }
+
   /** The connection holding the role right now, given the room's human seats
    * in seating order — or `null` when nobody is eligible. */
-  current(humanSeats: readonly { readonly connection: Connection | null }[]): Connection | null {
-    if (this.connection !== null) return this.connection;
+  current(humanSeats: readonly HostSeat[]): Connection | null {
+    if (this.connection !== null) {
+      const sat = humanSeats.find((s) => s.connection === this.connection);
+      if (sat?.clientToken != null) this.seatToken = sat.clientToken;
+    }
+    const own = this.seatToken === null ? undefined : humanSeats.find((s) => s.clientToken === this.seatToken);
+    const inOwn = own?.connection ?? null;
+    if (this.connection !== null && (inOwn === null || inOwn === this.connection)) return this.connection;
+    if (inOwn !== null) return inOwn;
     return humanSeats.find((s) => s.connection !== null)?.connection ?? null;
   }
 
   /** Whether `connection` may take a host-only action. */
-  allows(
-    connection: Connection,
-    humanSeats: readonly { readonly connection: Connection | null }[],
-  ): boolean {
+  allows(connection: Connection, humanSeats: readonly HostSeat[]): boolean {
     const host = this.current(humanSeats);
     return host === null || host === connection;
   }

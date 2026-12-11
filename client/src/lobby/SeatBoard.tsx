@@ -16,6 +16,9 @@ import './lobby.css'
  * actually enforce this — these only decide whether to draw the control. */
 const MIN_SEATS = 2
 const MAX_SEATS = 4
+/** A phone's double-tap may not count its second tap as a double-click
+ * (2026-12-11): a "Take it" this soon after the question is that tap. */
+const TAKE_IT_GRACE_MS = 500
 
 const toWire = (d: DeckContents): WireDeck => {
   const sideboard = playableSideboard(d)
@@ -96,6 +99,9 @@ export function SeatBoard({
   const [pickerSeat, setPickerSeat] = useState<PlayerId | null>(null)
   /** The seat of a game under way whose "Take this seat" is being confirmed. */
   const [takingOver, setTakingOver] = useState<PlayerId | null>(null)
+  /** When "Take this seat" was pressed: "Take it" ignores a click within
+   * `TAKE_IT_GRACE_MS` of it, whatever click count the browser gives. */
+  const askedAtRef = useRef(0)
 
   // Arriving in a waiting room takes a seat straight away, un-readied: until
   // it did, every device that hadn't readied drew itself in the same first
@@ -187,8 +193,15 @@ export function SeatBoard({
   // The seat I haven't claimed yet but would take on "Ready" counts as
   // mine: removing the chair out from under myself just shunts me to the
   // next one, which reads as a bug.
+  // A player's seat they've gone from (readied, then their connection
+  // closed): the host frees it for someone else (2026-12-11), never while
+  // they're there.
+  const isGoneFrom = (s: (typeof game.seats)[number]) =>
+    !underWay && s.claimed && !s.online && !s.isBot && s.player !== mySeatPlayer
   const isRemovable = (s: (typeof game.seats)[number]) =>
-    host && !s.claimed && s.player !== mySeatPlayer && (game.seats.length > MIN_SEATS || s.isBot)
+    host &&
+    !underWay &&
+    ((!s.claimed && s.player !== mySeatPlayer && (game.seats.length > MIN_SEATS || s.isBot)) || isGoneFrom(s))
   const seatLabel = (s: (typeof game.seats)[number]) =>
     s.claimed || s.isBot
       ? playerLabel(s.player, game.seats)
@@ -295,8 +308,20 @@ export function SeatBoard({
                       <button
                         type="button"
                         className={`seat-panel-remove${pending(`remove-seat:${s.player}`)}`}
-                        title={game.seats.length > MIN_SEATS ? 'Remove this seat' : 'Remove this bot'}
-                        aria-label={game.seats.length > MIN_SEATS ? `Remove seat ${i + 1}` : `Remove the bot in seat ${i + 1}`}
+                        title={
+                          isGoneFrom(s)
+                            ? 'Free this seat: its player has gone'
+                            : game.seats.length > MIN_SEATS
+                              ? 'Remove this seat'
+                              : 'Remove this bot'
+                        }
+                        aria-label={
+                          isGoneFrom(s)
+                            ? `Free seat ${i + 1}`
+                            : game.seats.length > MIN_SEATS
+                              ? `Remove seat ${i + 1}`
+                              : `Remove the bot in seat ${i + 1}`
+                        }
                         onClick={() => game.removeSeat(s.player)}
                       >
                         ×
@@ -377,7 +402,7 @@ export function SeatBoard({
                               // The second click of a double-click on "Take
                               // this seat" lands here, on the half of the
                               // row this button took: it answers nothing.
-                              if (e.detail > 1) return
+                              if (e.detail > 1 || performance.now() - askedAtRef.current < TAKE_IT_GRACE_MS) return
                               setTakingOver(null)
                               game.takeOverSeat(s.player)
                             }}
@@ -390,7 +415,10 @@ export function SeatBoard({
                           type="button"
                           className={`seat-panel-ready-btn seat-panel-takeover-btn${pending(`take-over:${s.player}`)}`}
                           title="Nobody is connected to this seat. Take it over to play it from this device."
-                          onClick={() => setTakingOver(s.player)}
+                          onClick={() => {
+                            askedAtRef.current = performance.now()
+                            setTakingOver(s.player)
+                          }}
                         >
                           Take this seat
                         </button>
