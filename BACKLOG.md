@@ -14,8 +14,6 @@ decides into its section below.
 
 - **Should "pay {1} any time you could cast an instant" be a special action with its own button?** (2026-11-28, B344) Guardian Angel is built and tested on its agent's branch (`worktree-agent-a497e4844c77ea891`, commit `1c761cbb4`; the same commit as a patch in `engine/.cache/held/`) and kept off `main`: a `pay-any-time` effect makes a special action (rule 116.2c) the player takes from a "<card>: pay {1}" button on their own panel, with no stack, and both bots can take it (no rule yet for when). It's a new kind of player action with its own UI, so it's the user's call, like Circling Vultures' discard. Saying yes also settles the shape for the "ignore this effect" cards (Damping Engine, Volrath's Curse, Lost in Thought), which wait on the same kind of action. To land it: pick the commit (its hunks in `effects.ts` and `game.ts` sit beside `echoCostMayBeZero`), `gen:cards`, verify, and check the button live.
 
-- **Does "dies" reach a noncreature, nonplaneswalker permanent?** Rule 700.4 says any permanent "is put into a graveyard from the battlefield"; the Glossary says "a creature or planeswalker", and so does Oracle's practice (Boggart Mischief says "Goblin creature"). The engine follows the Glossary (`dies-creature-only.test.ts`). The BACKLOG line **"A Zombie … dies" is read as a Zombie creature** waits on this: keep it, or close it.
-
 - **Which of the cards left as majors to build?** Each needs a major engine change, so each waits
   on the user's word (the batch record named beside it says what the change is): Spellweaver
   Volute (18930, an Aura on a graveyard card), Word of Command (19342, controlling a player for a
@@ -111,7 +109,6 @@ Latent: the engine departs from the rules here, but no pool card reaches it yet.
 when a card that needs it is authored.
 
 - **A created token records no entry source** — only `moveObject` sets an entry's `by`, so "put onto the battlefield with [this ability]" (rule 607.2c) can't be read for a token. No pool card asks it of a source that makes tokens, and recording it would keep tokens of different sources out of one stack (`docs/engine-gaps.md`).
-- **"A Zombie … dies" is read as a Zombie creature**: rule 700.4's "dies" takes any permanent, so a noncreature Kindred permanent with that subtype is missed. The parser and the 42 pool cards agree on `type: "creature"`, so a fix changes them together.
 - **The 2026-11-30 run's latent edges** (`docs/engine-gaps.md`, "Latent"): a `grant-play` after a merged permanent left; Henzie's blitz discount and `{X}`; splice's last limits; a target moved by a set-wide step still followed by its slot; Dichotomancy's slots; a token stack's `dealtDamageToSourceThisTurn`; two shields from one resolution sharing a share key; `spell-would-destroy` on a spell with its own resolver; a Room's exchanged text box and its door timestamp; a damage replacement's `may` on a modify.
 
 ## Bots
