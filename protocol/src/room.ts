@@ -1089,12 +1089,17 @@ export type ServerMessage =
        * with held a seat that another device has since taken over
        * (`table-join`'s `take`). The page forgets that token, so nothing
        * asks for the seat by it again; a game the server holds says the same
-       * by refusing the token's claim. */
+       * by refusing the token's claim.
+       *
+       * `code` `"seat-moved"` (2026-12-11): this connection's seat is now
+       * played from another tab or device. The page veils its stopped board
+       * with the message and a "Play here" (a reload, which takes the seat
+       * back), so a table's copy under it takes no clicks. */
       readonly type: "notice";
       readonly roomId: string;
       readonly message: string;
       readonly sticky?: true;
-      readonly code?: "seat-taken-over";
+      readonly code?: "seat-taken-over" | "seat-moved";
     }
   | {
       /** The answer to a `pay-preview` with this `key`, a preview for each of

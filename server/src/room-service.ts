@@ -598,7 +598,7 @@ export class RoomService {
     const now = this.seatedAt(room);
     for (const moved of before) {
       if (moved !== connection && !now.has(moved)) {
-        moved.send({ type: "notice", roomId: room.id, message: SEAT_MOVED, sticky: true });
+        moved.send({ type: "notice", roomId: room.id, message: SEAT_MOVED, sticky: true, code: "seat-moved" });
       }
     }
     if (room instanceof PendingRoom) this.broadcastPending(room);

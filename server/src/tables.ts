@@ -522,6 +522,7 @@ export class Tables {
         roomId: table.id,
         message: "This seat is now being played in another tab or on another device. Reload this page to play it here.",
         sticky: true,
+        code: "seat-moved",
       });
     }
     // A device back in its seat may be the host again (the creator), or the

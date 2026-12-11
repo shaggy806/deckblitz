@@ -848,6 +848,11 @@
 /* While the result is up, the bottom bar's own "Bob wins · … · Main menu"
    stays out of sight: it showed through the scrim, saying the same thing
    twice. It is there for once the dialog is put aside. */
+/* A page whose seat is played elsewhere now (`NoticeLine`): over everything
+   but the toasts, the seat board included. */
+.result-overlay.seat-moved-veil {
+  z-index: 10002;
+}
 .app:has(.result-overlay) .controls {
   visibility: hidden;
 }

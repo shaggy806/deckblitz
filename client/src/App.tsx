@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type {
   Action,
   CastVia,
@@ -1505,6 +1506,33 @@ function NoticeLine({ game }: { readonly game: NetworkGame }) {
     return () => window.clearTimeout(t)
   }, [notice, clearNotice])
   if (!notice) return null
+  // The seat is played from another tab or device now: the board under it
+  // has stopped for good, and a table's copy would still take clicks the
+  // server refuses. Veiled rather than toasted (2026-12-11), with the way
+  // back on it: a reload asks for the seat by this tab's token again.
+  if (notice.code === 'seat-moved') {
+    // On <body>: the notices' stack is `translate`d, which would make it the
+    // box a fixed veil covers.
+    return createPortal(
+      <div className="result-overlay seat-moved-veil" role="dialog" aria-label="Seat moved">
+        <div className="result-box">
+          <p className="result-kicker">Seat moved</p>
+          <p>This seat is now being played in another tab or on another device.</p>
+          <div className="result-actions">
+            <button type="button" className="result-primary" onClick={() => window.location.reload()}>
+              Play here
+            </button>
+            {/* Not `leaveRoom`: it frees the seat this tab's token holds and
+                forgets the token, which the tab now playing holds too. */}
+            <button type="button" onClick={() => window.location.assign('/')}>
+              Main menu
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    )
+  }
   return (
     <div
       key={notice.seq}

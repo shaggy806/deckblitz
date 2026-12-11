@@ -51,7 +51,9 @@ const paced = { timeout: 45_000 }
 const ready = (page: Page) => page.getByRole('button', { name: 'Ready', exact: true })
 const keepPrompt = (page: Page) => page.getByText('Keep your opening hand?')
 /** What a tab is shown when its seat is taken from another tab by its own token. */
-const seatMoved = (page: Page) => page.locator('.toast-sticky', { hasText: 'now being played in another tab' })
+/** The veil over a page whose seat is played elsewhere now (2026-12-11; a
+ * sticky toast before, over a board that still took clicks at a table). */
+const seatMoved = (page: Page) => page.getByRole('dialog', { name: 'Seat moved' })
 
 /** A page that can hold a copy of a game (`tables.spec.ts`): with it on every
  * page of a lobby, the game is played on the players' own devices. */
@@ -411,8 +413,10 @@ test('a seat opened in a second tab: the first tab is told and stays put, and a 
   await expect(ready(twin)).toBeVisible()
 
   // One player still, in one seat, now played from the copy; the first tab
-  // says where its seat went, in a notice that doesn't fade.
+  // says where its seat went, over everything, until it is answered.
   await expect(seatMoved(host.page)).toBeVisible(paced)
+  await expect(seatMoved(host.page)).toContainText('now being played in another tab')
+  await host.page.screenshot({ path: test.info().outputPath('seat-moved-veil.png') })
   await expect.poll(() => people(request, room), paced).toEqual({ seated: 1, connected: 1 })
   await expect(seatMoved(twin)).toHaveCount(0)
   // It doesn't take the seat straight back: the two would trade it for as
@@ -421,9 +425,9 @@ test('a seat opened in a second tab: the first tab is told and stays put, and a 
   await expect(seatMoved(host.page)).toBeVisible()
   await expect(seatMoved(twin)).toHaveCount(0)
 
-  // A reload is the player saying "here": the seat comes back, and the copy
-  // is told in its turn.
-  await host.page.reload()
+  // "Play here" (a reload) is the player saying "here": the seat comes back,
+  // and the copy is told in its turn.
+  await seatMoved(host.page).getByRole('button', { name: 'Play here' }).click()
   await expect(ready(host.page)).toBeVisible()
   await expect(seatMoved(twin)).toBeVisible(paced)
   await expect.poll(() => people(request, room), paced).toEqual({ seated: 1, connected: 1 })

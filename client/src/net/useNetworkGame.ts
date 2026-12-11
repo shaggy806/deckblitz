@@ -340,7 +340,13 @@ export interface NetworkGame {
    * someone else's input came first. `seq` restarts its toast, as
    * `errorSeq` does an error's. `sticky`: up until dismissed (the seat is
    * now played from another tab, and this board has stopped for good). */
-  readonly notice: { readonly message: string; readonly seq: number; readonly sticky?: boolean } | null
+  readonly notice: {
+    readonly message: string
+    readonly seq: number
+    readonly sticky?: boolean
+    /** `seat-moved`: this seat is played elsewhere now (App's `SeatMovedVeil`). */
+    readonly code?: 'seat-moved'
+  } | null
   readonly roomId: string | null
   readonly seats: readonly SeatStatus[]
   readonly seat: PlayerId | null
@@ -704,7 +710,7 @@ export function useNetworkGame(): NetworkGame {
   }, [status])
   const [error, setError] = useState<string | null>(null)
   const [errorSeq, setErrorSeq] = useState(0)
-  const [notice, setNotice] = useState<{ readonly message: string; readonly seq: number; readonly sticky?: boolean } | null>(null)
+  const [notice, setNotice] = useState<NetworkGame['notice']>(null)
   // The payment previews the room has answered since the game last changed
   // (each frame clears them), and the ones asked for: a hand swept twice
   // asks once. A state tick re-draws the page as answers land.
@@ -1353,7 +1359,12 @@ export function useNetworkGame(): NetworkGame {
             }
           }
           if (message.roomId !== roomIdRef.current) return
-          setNotice((n) => ({ message: message.message, seq: (n?.seq ?? 0) + 1, sticky: message.sticky === true }))
+          setNotice((n) => ({
+            message: message.message,
+            seq: (n?.seq ?? 0) + 1,
+            sticky: message.sticky === true,
+            ...(message.code === 'seat-moved' ? { code: 'seat-moved' as const } : {}),
+          }))
           return
         }
         case 'capture-list': {
