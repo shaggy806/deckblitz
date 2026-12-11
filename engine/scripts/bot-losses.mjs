@@ -9,7 +9,8 @@
 // - **attacked itself open**: the same, of the creatures it attacked with on
 //   its own last turn, where the board that killed it was there to see when
 //   it attacked: lethal through the blockers it left, or within half again
-//   of it (a board that grew afterwards is noted, not flagged);
+//   of it (a board that grew afterwards is noted, not flagged), and without
+//   the life its attackers' lifelink brought it in that attack;
 // - **blocks**: the arithmetic had it alive against that attack as it
 //   blocked, and combat dealt it more than the arithmetic allowed (a death
 //   the rest of which was a drain or a trigger is noted, not flagged);
@@ -419,7 +420,16 @@ function attackOn(s, by, defender, attackers, when) {
   const fromAttack = tapped.filter((c) => attackedLast.has(c.id));
   const other = tapped.filter((c) => !attackedLast.has(c.id) && forCost.has(c.id));
   const home = (extra) => theirs.map((c) => (extra.includes(c) ? { ...c, canBlock: true } : c));
-  const lethalWith = (blockers) => isLethal(s, defender, damageThrough(attackers, blockers));
+  // Home, its attackers would not have gained what their lifelink did in
+  // that attack: the life it has now above what it had as it attacked is
+  // taken off again (random:73-76 seed 1 t46: Wurmcoil Engine's attack took
+  // it from 10 to 17, and "home, it lives" was read at 17).
+  const lifeThen = last[defender]?.swingBack[by]?.life;
+  const earned =
+    lifeThen !== undefined && fromAttack.some((c) => c.keywords.has("lifelink"))
+      ? Math.max(0, s.players[defender].life - lifeThen)
+      : 0;
+  const lethalWith = (blockers, margin = 0) => isLethal(s, defender, damageThrough(attackers, blockers), margin);
   const through = damageThrough(attackers, theirs);
   const names = (list) => tallyNames(list.map((c) => s.objects[c.id]?.cardName ?? "?"));
   return {
@@ -435,8 +445,8 @@ function attackOn(s, by, defender, attackers, when) {
     other: names(other),
     fromAttack: names(fromAttack),
     lethalWithOther: other.length > 0 ? lethalWith(home(other)) : null,
-    lethalWithAttack: fromAttack.length > 0 ? lethalWith(home(fromAttack)) : null,
-    lethalWithBoth: other.length > 0 && fromAttack.length > 0 ? lethalWith(home(tapped)) : null,
+    lethalWithAttack: fromAttack.length > 0 ? lethalWith(home(fromAttack), -earned) : null,
+    lethalWithBoth: other.length > 0 && fromAttack.length > 0 ? lethalWith(home(tapped), -earned) : null,
   };
 }
 
