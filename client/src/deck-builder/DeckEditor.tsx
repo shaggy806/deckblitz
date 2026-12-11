@@ -27,6 +27,7 @@ import type { HoverTarget } from '../ui/CardHoverPreview.tsx'
 import { CardContextMenu } from './CardContextMenu.tsx'
 import { StableLabel } from '../ui/StableLabel.tsx'
 import type { MenuAnchor, MenuItem } from './CardContextMenu.tsx'
+import { startDragGhost } from './dragGhost.ts'
 import { matchesTerms, searchHaystack, searchTerms } from '../library/search.ts'
 import { PrintingPicker } from './PrintingPicker.tsx'
 import { ReplacementPicker } from './ReplacementPicker.tsx'
@@ -437,6 +438,18 @@ export function DeckEditor({
     return next.length === 2 ? `Pair with ${next[0]} as a second commander${replacing}` : `Make commander${replacing}`
   }
 
+  /** The ☆ action as a menu item: a short label (the user, 2026-12-11:
+   * "Make commander", "Pair commander"), the whole of it as the tooltip. */
+  const commanderMenuItem = (cardName: string): MenuItem => {
+    const title = commanderAction(cardName)
+    const label = deck.commanders.includes(cardName)
+      ? 'Clear commander'
+      : title.startsWith('Pair with')
+        ? 'Pair commander'
+        : 'Make commander'
+    return { label, title, onSelect: () => toggleCommander(cardName) }
+  }
+
   /** The right-click menu's house-rule commander items for `def`
    * (`canCommandByHouseRule`; the user, 2026-12-10): "Make commander" for a
    * creature that isn't legendary, and a pair with the one commander there is
@@ -449,7 +462,11 @@ export function DeckEditor({
     const items: MenuItem[] = []
     if (!canCommandAlone(def)) {
       const replacing = deck.commanders.length === 0 ? '' : `, replacing ${deck.commanders.join(' and ')}`
-      items.push({ label: `House rule: make commander${replacing}`, onSelect: () => toggleCommander(def.name) })
+      items.push({
+        label: 'Make commander',
+        title: `House rule: make commander${replacing}`,
+        onSelect: () => toggleCommander(def.name),
+      })
     }
     const [only] = deck.commanders
     if (
@@ -459,7 +476,8 @@ export function DeckEditor({
       !canPairCommanders(registry, only, def.name)
     ) {
       items.push({
-        label: `House rule: pair with ${only}`,
+        label: 'Pair commander',
+        title: `House rule: pair with ${only}`,
         onSelect: () => toggleCommander(def.name, true),
       })
     }
@@ -561,7 +579,7 @@ export function DeckEditor({
       <button
         type="button"
         className="db-house-rule"
-        title={items.map((i) => i.label).join(' · ')}
+        title={items.map((i) => i.title ?? i.label).join(' · ')}
         onClick={(e) => {
           if (items.length === 1) {
             items[0].onSelect()
@@ -823,27 +841,16 @@ export function DeckEditor({
                     e.dataTransfer.setData(DRAG_MIME, c.name)
                     e.dataTransfer.effectAllowed = 'copy'
                     // Drag the card as the hover preview draws it, not the
-                    // row (the user, 2026-12-10). The preview is on screen
-                    // from the hover that came before the drag, but the
-                    // setHover below removes it before the browser takes
-                    // its picture (after this handler, once React has
-                    // rendered), and a drag image gone by then drew nothing
-                    // and stopped the drag. So the picture is of a copy,
-                    // put where the preview is and taken away once the
-                    // drag is under way.
+                    // row (the user, 2026-12-10), and opaque (2026-12-11):
+                    // a copy of the preview's tile the page moves itself,
+                    // since a browser's drag picture is always translucent
+                    // (`startDragGhost`). A copy, because the setHover below
+                    // removes the preview itself.
                     const preview = document.querySelector<HTMLElement>('.card-hover-preview')
                     const tile = preview?.firstElementChild
                     if (preview != null && tile instanceof HTMLElement) {
                       const box = tile.getBoundingClientRect()
-                      const copy = document.createElement('div')
-                      copy.className = preview.className
-                      copy.setAttribute('aria-hidden', 'true')
-                      copy.style.left = `${box.left}px`
-                      copy.style.top = `${box.top}px`
-                      copy.appendChild(tile.cloneNode(true))
-                      document.body.appendChild(copy)
-                      e.dataTransfer.setDragImage(copy, box.width / 2, box.height / 5)
-                      setTimeout(() => copy.remove(), 0)
+                      startDragGhost(e.dataTransfer, tile, preview.className, box.width / 2, box.height / 5)
                     }
                     setHover(null)
                   }}
@@ -855,14 +862,7 @@ export function DeckEditor({
                       onSelect: () => addCard(c.name),
                       disabled: isThisCommander,
                     },
-                    ...(canCommandAlone(c)
-                      ? [
-                          {
-                            label: commanderAction(c.name),
-                            onSelect: () => toggleCommander(c.name),
-                          },
-                        ]
-                      : []),
+                    ...(canCommandAlone(c) ? [commanderMenuItem(c.name)] : []),
                     ...houseRuleCommanderItems(c),
                     ...(n > 0
                       ? [
@@ -1039,12 +1039,7 @@ export function DeckEditor({
                           // gets one guessed, and fixing that meant hunting the
                           // right card down in the pool.
                           ...(row.def !== undefined && canCommandAlone(row.def)
-                            ? [
-                                {
-                                  label: commanderAction(row.name),
-                                  onSelect: () => toggleCommander(row.name),
-                                },
-                              ]
+                            ? [commanderMenuItem(row.name)]
                             : []),
                           ...(row.def !== undefined ? houseRuleCommanderItems(row.def) : []),
                         ])}

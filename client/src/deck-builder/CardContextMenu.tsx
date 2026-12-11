@@ -5,6 +5,9 @@ export interface MenuItem {
   readonly label: string
   readonly onSelect: () => void
   readonly disabled?: boolean
+  /** A tooltip saying more than the short label (what a "Make commander"
+   * replaces, what a "Pair commander" pairs with). */
+  readonly title?: string
   /** Draw a divider above this item. */
   readonly separated?: boolean
 }
@@ -127,6 +130,7 @@ export function CardContextMenu({
           role="menuitem"
           className={item.separated ? 'separated' : undefined}
           disabled={item.disabled}
+          title={item.title}
           onClick={() => {
             item.onSelect()
             onClose()

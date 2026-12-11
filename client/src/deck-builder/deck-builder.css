@@ -1217,3 +1217,10 @@
   white-space: pre-line;
   color: var(--muted);
 }
+
+/* A card dragged from the pool (dragGhost.ts): drawn by the page, opaque,
+   above everything, and never in the way of the drop under it. */
+.card-hover-preview.db-drag-ghost {
+  z-index: 1000;
+  pointer-events: none;
+}
