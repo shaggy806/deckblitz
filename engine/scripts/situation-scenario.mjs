@@ -38,6 +38,8 @@ import {
   handsPlayedRevealed,
   playersControlledBy,
   isDeckableCard,
+  stateFromJson,
+  stateToJson,
   viewFor,
 } from "../dist/index.js";
 
@@ -287,13 +289,10 @@ export function describeBoard(game, extra) {
  * JSON alike: no functions, class instances, `Map`/`Set`, non-finite numbers
  * or cycles. The path of the first one that isn't, or null.
  *
- * `undefined` in an array (JSON makes it `null`) goes into `holes` instead:
- * a blank target slot is `undefined` by design (`ResolvedTargets`), and the
- * engine reads `!== undefined` — so a state restored from JSON (a capture, a
- * saved local game) reads a blank slot as chosen. That's BACKLOG's "Blank
- * target slots don't survive JSON" (docs/engine-gaps.md): reported, not
- * failed, until it's fixed — then make a hole a problem again. */
-function plainProblem(root, holes = []) {
+ * `undefined` in an array is no problem: a blank target slot is `undefined`
+ * by design (`ResolvedTargets`), and the state's JSON (`stateToJson`, which
+ * captures and saved positions are written with too) keeps it blank. */
+function plainProblem(root) {
   const ancestors = new Set();
   const visit = (v, at) => {
     if (v === null || typeof v === "string" || typeof v === "boolean") return null;
@@ -308,10 +307,7 @@ function plainProblem(root, holes = []) {
     try {
       if (isArray) {
         for (let i = 0; i < v.length; i++) {
-          if (v[i] === undefined) {
-            holes.push(`${at}[${i}]`.replace(/obj-\d+/g, "obj-N"));
-            continue;
-          }
+          if (v[i] === undefined) continue;
           const p = visit(v[i], `${at}[${i}]`);
           if (p !== null) return p;
         }
@@ -333,13 +329,14 @@ function plainProblem(root, holes = []) {
  * The state is plain and self-contained, and every seat's view hides what it
  * should. Throws with what failed.
  */
-export function checkInvariants(game, label, holes = []) {
+export function checkInvariants(game, label) {
   const s = game.state;
-  const problem = plainProblem(s, holes);
+  const problem = plainProblem(s);
   if (problem !== null) throw new Error(`invariant (${label}): state isn't plain data: ${problem}`);
   structuredClone(s);
-  // A JSON round trip restores a game that offers every seat the same actions.
-  const restored = Game.fromSnapshot(JSON.parse(JSON.stringify(s)), { registry });
+  // A JSON round trip restores a game that offers every seat the same actions:
+  // the state's own JSON, which keeps a blank target slot blank (2026-12-11).
+  const restored = Game.fromSnapshot(stateFromJson(stateToJson(s)), { registry });
   for (const p of s.turnOrder) {
     if (s.players[p].hasLost) continue;
     const before = JSON.stringify(game.legalActions(p));
@@ -434,7 +431,6 @@ export function runScenario(cardName, seed, { players: forcedPlayers = null, onB
   });
 
   let description = null;
-  const holes = [];
   try {
     // The moment: alice's first main phase, or (now and then) a step of bob's
     // turn where alice holds priority — for a card that acts at instant speed.
@@ -596,12 +592,12 @@ export function runScenario(cardName, seed, { players: forcedPlayers = null, onB
         return c.budget === 0 || (c.idle && c.idleAt === stepKey(s) && (c.acted > 0 || ownMain || p !== A));
       });
     });
-    if (!game.state.result.over) checkInvariants(game, "after the card acted", holes);
+    if (!game.state.result.over) checkInvariants(game, "after the card acted");
     // Free: the rest of this turn and two more, at random.
     const freeFrom = game.state.turn.number;
     const extra = 2;
     if (!game.state.result.over) runStage(game, scene, "free", (s) => s.turn.number > freeFrom + extra);
-    checkInvariants(game, "after the free turns", holes);
+    checkInvariants(game, "after the free turns");
   } catch (error) {
     if (error instanceof Error) {
       error.stage = scene.stage;
@@ -617,7 +613,7 @@ export function runScenario(cardName, seed, { players: forcedPlayers = null, onB
     }
     throw error;
   }
-  return { holes: [...new Set(holes)], startZone, ticks: scene.ticks, acted: controllers[A].acted, actions: scene.actions, description };
+  return { startZone, ticks: scene.ticks, acted: controllers[A].acted, actions: scene.actions, description };
 }
 
 function hashName(name) {

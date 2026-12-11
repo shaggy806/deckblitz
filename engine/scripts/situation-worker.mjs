@@ -27,7 +27,6 @@ parentPort.on("message", ({ card, seed, players, cacheCheck }) => {
       ticks: result.ticks,
       acted: result.acted,
       entered: result.startZone === "battlefield",
-      holes: result.holes,
     });
   } catch (error) {
     parentPort.postMessage({

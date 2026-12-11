@@ -23,7 +23,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { captureOptions, cloneGameState, describeMove, evaluateState } from "engine";
+import { captureOptions, cloneGameState, describeMove, evaluateState, jsonKeepingBlanks } from "engine";
 import type {
   Action,
   CaptureDiagnosis,
@@ -229,7 +229,8 @@ export class CaptureLog {
     mkdirSync(this.config.dir, { recursive: true });
     const stamp = capture.savedAt.replace(/[:.]/g, "-");
     const file = join(this.config.dir, `${stamp}-${this.roomId}-t${turn}-${entry.player}.json`);
-    writeFileSync(file, JSON.stringify(capture));
+    // A blank target slot written as one (`jsonKeepingBlanks`), not as null.
+    writeFileSync(file, jsonKeepingBlanks(capture));
     return file;
   }
 
@@ -262,7 +263,7 @@ export class CaptureLog {
     mkdirSync(dir, { recursive: true });
     if (image !== null && imageFile !== null) writeFileSync(join(dir, imageFile), image.bytes);
     const file = join(dir, `${base}.json`);
-    writeFileSync(file, JSON.stringify(report));
+    writeFileSync(file, jsonKeepingBlanks(report));
     return file;
   }
 

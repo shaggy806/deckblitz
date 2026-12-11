@@ -307,20 +307,6 @@ delete its detail there and move this line to `COMPLETED.md`.
   loaded it fine half a minute later. The next run passed them on the same server code
   (`19b7689e7`), so not that push's change; cause not found. If it recurs, look at what Vite was
   doing (the two jobs start together, so the same clock time is the same place in the run).
-- **Blank target slots don't survive JSON** (found 2026-10-31 by the situation fuzzer, ~1
-  scenario in 100): a blank target slot is `undefined` by design (`ResolvedTargets`, in
-  `GameObject.targets`, `SpellSnapshot.targets` — `lastOnStack` — and delayed and pending
-  triggers), and the engine tests for one with `=== undefined` in at least 16 places. JSON writes
-  `undefined` in an array as `null`, so a state restored from JSON — a bot capture, a saved local
-  game (`server/src/local-host.ts`) — reads a blank slot as chosen: `recheckTargets` (`game.ts`
-  ~25157) skips a slot only when `chosen[i] === undefined`, so a spell on the stack with a declined
-  "up to one" slot sends `null` to `isLegalTarget` as it resolves, and the `target-chosen`
-  condition (~25435) answers yes. Fix by making holes `null` throughout (and the reads `== null`),
-  or by reviving them in `Game.fromSnapshot`; then make a hole a failure again in
-  `engine/scripts/situation-scenario.mjs`'s `plainProblem`, which reports them apart for now.
-  (2026-11-18: `engine/src/state-wire.ts`'s `stateToJson` / `stateFromJson` keep a blank a blank,
-  for a state sent between devices; what still writes plain JSON, a bot capture among them, still
-  loses it. The fuzzer's `MTG_REPLICA=1` met it in four four-player games of 150.)
 - **A player's problem report can't carry a screenshot** (2026-12-09): the Game menu's "Report a
   problem…" sends words and the game's record (`server/src/problem-reports.ts`), which replays the
   game, but not a picture of what looked wrong, as the dev-only Capture panel's bug tab can. A

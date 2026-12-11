@@ -11,7 +11,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { scenarioFromCapture } from "../dist/index.js";
+import { parseKeepingBlanks, scenarioFromCapture } from "../dist/index.js";
 
 export const CAPTURE_DIR = fileURLToPath(new URL("../../captures/", import.meta.url));
 export const RESOLVED_DIR = fileURLToPath(new URL("../../captures/resolved/", import.meta.url));
@@ -22,7 +22,7 @@ export function readCaptures(dir) {
   return readdirSync(dir)
     .filter((file) => file.endsWith(".json"))
     .sort()
-    .map((file) => ({ file, path: dir + file, capture: JSON.parse(readFileSync(dir + file, "utf8")) }));
+    .map((file) => ({ file, path: dir + file, capture: parseKeepingBlanks(readFileSync(dir + file, "utf8")) }));
 }
 
 /** Open captures, as training scenarios. */

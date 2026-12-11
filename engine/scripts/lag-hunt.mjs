@@ -120,7 +120,7 @@ if (isMainThread && has("rebuild")) {
         if (asked === at && !stopped) {
           stopped = true;
           const snap = resolve(flag("snap", join(dirname(file), `${rec.seed}-ask${at}.json`)));
-          writeFileSync(snap, JSON.stringify({ ...game.snapshot(), eventLog: [] }));
+          writeFileSync(snap, engine.jsonKeepingBlanks({ ...game.snapshot(), eventLog: [] }));
           console.log(`ask ${at}: turn ${view.state.turn.number} ${view.state.turn.step}, ${seat} — saved ${snap}`);
           if (!has("play")) process.exit(0);
           const action = rec.actions[asked];

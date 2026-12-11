@@ -95,9 +95,6 @@ const jobs = [];
 for (let k = 0; k < scenarios; k++) for (const card of names) jobs.push({ card, seed: firstSeed + k, players, cacheCheck: cacheChecked(firstSeed + k) });
 
 const stats = new Map(names.map((n) => [n, { runs: 0, played: 0, ms: 0, ticks: 0, failures: [] }]));
-/** Blank target slots left `undefined` (the known gap — see `plainProblem`):
- * path → the cards and seeds that left one. */
-const holes = new Map();
 const boards = new Map();
 const replay = (card, seed) =>
   `node scripts/situation-fuzz.mjs --with ${JSON.stringify(card)} --seed ${seed} --scenarios 1${players !== null ? ` --players ${players}` : ""}${cacheChecked(seed) ? " --cache-check-every 1" : ""}`;
@@ -128,10 +125,6 @@ await new Promise((resolve) =>
       if (m.ok) {
         s.ticks += m.ticks;
         if (m.acted > 0 || m.entered) s.played += 1;
-        for (const at of m.holes ?? []) {
-          if (!holes.has(at)) holes.set(at, []);
-          holes.get(at).push(`${job.card} seed ${job.seed}`);
-        }
       } else {
         s.failures.push({ seed: job.seed, stage: m.stage, error: m.error, description: m.description, actions: m.actions });
       }
@@ -191,11 +184,6 @@ for (const [card, s] of stats) {
     if (stack.length > 0) console.log(stack.join("\n"));
     console.log(`  replay: ${replay(card, first.seed)}`);
   }
-}
-if (holes.size > 0) {
-  console.log("");
-  console.log(`known gap, not failed — a blank target slot left undefined, which JSON reads back as null (BACKLOG "Blank target slots don't survive JSON"):`);
-  for (const [at, where] of holes) console.log(`  ${at}: ${where.length} scenario${where.length === 1 ? "" : "s"} (${where.slice(0, 3).join(", ")}${where.length > 3 ? ", …" : ""})`);
 }
 if (failed > 0) {
   console.log("");

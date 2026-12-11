@@ -22,6 +22,7 @@ import {
   DEFAULT_WEIGHTS,
   EvalBotController,
   createDefaultRegistry,
+  jsonKeepingBlanks,
   runScenarios,
   scenarioFromCapture,
 } from "../dist/index.js";
@@ -55,7 +56,7 @@ function find(query, dir) {
   return hits[0];
 }
 
-const write = (path, capture) => writeFileSync(path, `${JSON.stringify(capture)}\n`);
+const write = (path, capture) => writeFileSync(path, `${jsonKeepingBlanks(capture)}\n`);
 
 if (command === "list") {
   const sections = [

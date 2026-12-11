@@ -5,7 +5,7 @@ import { AutomaticController } from "../controller.js";
 import { Game } from "../game.js";
 import { asPlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
-import { stateFromJson, stateToJson } from "../state-wire.js";
+import { jsonKeepingBlanks, parseKeepingBlanks, stateFromJson, stateToJson } from "../state-wire.js";
 
 const ALICE = asPlayerId("alice");
 const BOB = asPlayerId("bob");
@@ -35,6 +35,18 @@ describe("a state sent as text", () => {
     expect(0 in back.objects["obj-9"].nested[0]).toBe(true);
     // A null that was a null stays one.
     expect(back.note).toBeNull();
+  });
+
+  // 2026-12-11: what still wrote plain JSON (a bot capture, a bug report, a
+  // saved position) lost a blank slot the same way.
+  it("keeps a blank slot blank inside anything that holds a state, a capture's shape", () => {
+    const capture = { player: "alice", state: { objects: { "obj-9": { targets: [undefined, { kind: "player", id: "bob" }] } } } };
+    const back = parseKeepingBlanks(jsonKeepingBlanks(capture, 2)) as typeof capture;
+    expect(back.player).toBe("alice");
+    expect(back.state.objects["obj-9"].targets).toEqual([undefined, { kind: "player", id: "bob" }]);
+    expect(0 in back.state.objects["obj-9"].targets).toBe(true);
+    // Text plain JSON wrote reads as it did.
+    expect(parseKeepingBlanks(JSON.stringify(capture))).toEqual(JSON.parse(JSON.stringify(capture)));
   });
 
   it("carries a real game's state whole, and a game restored from it plays on the same", () => {

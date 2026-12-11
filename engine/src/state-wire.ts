@@ -31,9 +31,23 @@ function isBlank(value: unknown): boolean {
 
 /** `state` as JSON text that `stateFromJson` reads back exactly. */
 export function stateToJson(state: GameState): string {
-  return JSON.stringify(state, function (this: unknown, _key: string, value: unknown) {
-    return value === undefined && Array.isArray(this) ? { [BLANK_KEY]: true } : value;
-  });
+  return jsonKeepingBlanks(state);
+}
+
+/**
+ * Anything holding a state (a bot capture, a bug report, a saved position)
+ * as JSON text that `parseKeepingBlanks` reads back with its blanks blank
+ * (2026-12-11: captures were written with plain `JSON.stringify`). Text
+ * written by plain JSON reads back as plain JSON would.
+ */
+export function jsonKeepingBlanks(value: unknown, space?: number): string {
+  return JSON.stringify(
+    value,
+    function (this: unknown, _key: string, inner: unknown) {
+      return inner === undefined && Array.isArray(this) ? { [BLANK_KEY]: true } : inner;
+    },
+    space,
+  );
 }
 
 function revive(value: unknown): void {
@@ -49,7 +63,12 @@ function revive(value: unknown): void {
 
 /** The state `stateToJson` wrote. */
 export function stateFromJson(text: string): GameState {
-  const state = JSON.parse(text) as GameState;
-  revive(state);
-  return state;
+  return parseKeepingBlanks(text) as GameState;
+}
+
+/** What `jsonKeepingBlanks` wrote. */
+export function parseKeepingBlanks(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  revive(value);
+  return value;
 }

@@ -32,6 +32,8 @@ import {
   LIVE_BOT_BUDGET_MS,
   createDefaultRegistry,
   describeMove,
+  jsonKeepingBlanks,
+  parseKeepingBlanks,
 } from "../dist/index.js";
 import { ROOT } from "./baseline-build.mjs";
 import { tableFor } from "./bot-seating.mjs";
@@ -84,7 +86,7 @@ let game;
 if (from !== null) {
   // A bare snapshot, or a capture or bug report (`captures/`), which holds one
   // as its `state`.
-  const saved = JSON.parse(readFileSync(from, "utf8"));
+  const saved = parseKeepingBlanks(readFileSync(from, "utf8"));
   const snapshot = saved.state ?? saved;
   game = Game.fromSnapshot(snapshot, { registry, controllers: controllersFor(snapshot.turnOrder) });
   console.log(`bot:replay — ${bot}, from ${from} (turn ${game.state.turn.number}, ${game.state.turn.step})`);
@@ -127,7 +129,7 @@ game.advanceUntil((s) => {
     const dir = join(ROOT, ".scratch", "replays");
     mkdirSync(dir, { recursive: true });
     const file = join(dir, `seed-${seed}-t${s.turn.number}.json`);
-    writeFileSync(file, JSON.stringify({ ...game.snapshot(), eventLog: [] }));
+    writeFileSync(file, jsonKeepingBlanks({ ...game.snapshot(), eventLog: [] }));
     console.log(`snapshot at turn ${s.turn.number} (${s.turn.step}): ${file}`);
     saved = true;
   }

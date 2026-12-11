@@ -31,6 +31,7 @@ import {
   computeCharacteristics,
   createDefaultRegistry,
   describeMove,
+  jsonKeepingBlanks,
 } from "../dist/index.js";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
@@ -154,7 +155,7 @@ game.advanceUntil((s) => {
       const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", ".scratch", "replays");
       mkdirSync(dir, { recursive: true });
       const file = join(dir, `watch-seed-${seed}-t${s.turn.number}.json`);
-      writeFileSync(file, JSON.stringify({ ...game.snapshot(), eventLog: [] }));
+      writeFileSync(file, jsonKeepingBlanks({ ...game.snapshot(), eventLog: [] }));
       console.log(`snapshot at turn ${s.turn.number} (${s.turn.step}): ${file}`);
       snapshotSaved = true;
     }
