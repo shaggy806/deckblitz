@@ -288,6 +288,11 @@ describe("parseDecklistText — alternate names", () => {
     expect(parsed.entries.map((e) => e.name)).not.toContain("Princess Sarah");
   });
 
+  it("reads the Secret Lair crossovers' names (refreshed 2026-12-10)", () => {
+    const parsed = parseDecklistText(["1 Galactic Menagerie", "1 Crysknife", "1 He-Man's Battle Harness"].join("\n"));
+    expect(parsed.entries.map((e) => e.name)).toEqual(["Mutavault", "Blackblade Reforged", "Konda's Banner"]);
+  });
+
   it("leaves a name that isn't one alone", () => {
     expect(parseDecklistText("1 Sol Ring").entries).toEqual([{ name: "Sol Ring", count: 1 }]);
   });
