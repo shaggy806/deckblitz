@@ -5702,6 +5702,81 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "plays Necroblossom Snarl while the Forest it reveals is still in hand",
+    rule: "A land that enters untapped now and won't once the other lands in hand are down is the one to play first.",
+    position(registry) {
+      // The user's question (2026-12-11), probed on built boards: the land
+      // pick read this turn alone, so the Forest and the Snarl, each casting
+      // Llanowar Elves, were told apart by hand order. The Forest first, and
+      // the Snarl has nothing to reveal on turn two: it enters tapped, and
+      // Centaur Courser waits a turn (`untappedEntryLapses`).
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 1;
+      game.debugSpawn("Forest", A, "hand");
+      const snarl = game.debugSpawn("Necroblossom Snarl", A, "hand");
+      game.debugSpawn("Llanowar Elves", A, "hand");
+      game.debugSpawn("Centaur Courser", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "play-land" && action.card === snarl,
+          detail: `chose ${action.type === "play-land" ? cardOf(game, action.card) : describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "plays Blooming Marsh on turn one, ahead of three Forests",
+    rule: "A land that enters untapped now and won't once the other lands in hand are down is the one to play first.",
+    position(registry) {
+      // The same question's other board: a fast land enters tapped as the
+      // fourth land. Three Forests listed first went down first, the Marsh
+      // fourth and tapped, and Rumbling Baloth missed turn four.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 1;
+      for (let i = 0; i < 3; i += 1) game.debugSpawn("Forest", A, "hand");
+      const marsh = game.debugSpawn("Blooming Marsh", A, "hand");
+      game.debugSpawn("Grizzly Bears", A, "hand");
+      game.debugSpawn("Centaur Courser", A, "hand");
+      game.debugSpawn("Rumbling Baloth", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "play-land" && action.card === marsh,
+          detail: `chose ${action.type === "play-land" ? cardOf(game, action.card) : describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "plays a land that makes mana before Dark Depths",
+    rule: "A land that gives no mana waits while another land in hand does: played first, it is a land drop's mana lost on every turn after.",
+    position(registry) {
+      // A random-deck game (pod random:117-120, seed 1, turn 4): Dark Depths
+      // on turn one over Forest and Cavern of Souls, one mana on turn two,
+      // and Guardian Gladewalker a turn late. Nothing was castable either way,
+      // so the three lands tied on reach and v2's search scored them: a land
+      // is a land to the evaluation, mana or none (`landMakesMana`).
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 1;
+      game.debugSpawn("Cavern of Souls", A, "hand");
+      const depths = game.debugSpawn("Dark Depths", A, "hand");
+      game.debugSpawn("Forest", A, "hand");
+      game.debugSpawn("Guardian Gladewalker", A, "hand");
+      game.debugSpawn("Return to Nature", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "play-land" && action.card !== depths,
+          detail: `chose ${action.type === "play-land" ? cardOf(game, action.card) : describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "names a colour its deck plays for Valgavoth's Lair",
     rule: "A land that taps for one chosen colour names a colour the deck's own spells need, never one outside its colour identity.",
     position(registry) {

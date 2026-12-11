@@ -2863,7 +2863,14 @@ export class EvalBotController extends HeuristicBotController {
         return { land, reach: landReach };
       });
       const most = reach.reduce((a, b) => (compareReach(b.reach, a.reach) > 0 ? b : a)).reach;
-      const fits = reach.filter((r) => compareReach(r.reach, most) === 0).map((r) => r.land);
+      const reaching = reach.filter((r) => compareReach(r.reach, most) === 0).map((r) => r.land);
+      // Nor is a land that gives no mana searched against one that does
+      // (`landMakesMana`): a land is a land to the evaluation, so Dark
+      // Depths outscored a Forest on turn one, and the seat had one mana on
+      // turn two (a random-deck game, 2026-12-11). It waits for the turn it
+      // is the only land.
+      const giving = reaching.filter((l) => this.landMakesMana(nameOf(l)));
+      const fits = giving.length > 0 ? giving : reaching;
       const seen = new Set<string>();
       const order = [
         ...fits.filter((l) => sameLand(l, inherited)),

@@ -104,3 +104,75 @@ describe("the bot's land choice", () => {
     });
   }
 });
+
+// The land pick read this turn alone, so two lands that cast the same now
+// were told apart by the order they were listed in (the user's question,
+// 2026-12-11; `untappedEntryLapses`, `landMakesMana` in `controller.ts`).
+describe("lands level this turn are told apart by the turns after it", () => {
+  /** Alice's first main phase with exactly `hand`, listed in that order. */
+  const holding = (hand: readonly string[]): Game => {
+    const game = newGame();
+    game.advanceUntil((s) => s.turn.step === "precombat-main" && s.priority.holder === A);
+    game.state.zones.perPlayer[A].hand = [];
+    for (const name of hand) game.debugSpawn(name, A, "hand");
+    return game;
+  };
+  const played = (game: Game, bot: HeuristicBotController): string => {
+    const action = decide(game, bot);
+    return action.type === "play-land" ? nameOf(game, action.card) : action.type;
+  };
+
+  for (const [name, bot] of [
+    ["v1", (game: Game) => new HeuristicBotController(A, game.registry)],
+    ["v2", (game: Game) => new EvalBotController(A, game.registry)],
+  ] as const) {
+    for (const order of ["as listed", "reversed"] as const) {
+      const inOrder = (hand: readonly string[]): readonly string[] => (order === "reversed" ? [...hand].reverse() : hand);
+
+      it(`${name} plays a reveal land while the basic it reveals is in hand (${order})`, () => {
+        // The Forest first, and the Snarl has nothing to reveal next turn.
+        const game = holding(inOrder(["Forest", "Necroblossom Snarl", "Llanowar Elves", "Centaur Courser"]));
+        expect(played(game, bot(game))).toBe("Necroblossom Snarl");
+      });
+
+      it(`${name} plays a fast land ahead of the lands that would make it the fourth (${order})`, () => {
+        const game = holding(
+          inOrder(["Forest", "Forest", "Forest", "Blooming Marsh", "Grizzly Bears", "Centaur Courser", "Rumbling Baloth"]),
+        );
+        expect(played(game, bot(game))).toBe("Blooming Marsh");
+      });
+
+      it(`${name} leaves a fast land its turn when the lands in hand can't make it the fourth (${order})`, () => {
+        // Two other lands: the Marsh is the third at the latest, untapped
+        // either way, so nothing lapses and the pick is the colours' again.
+        const game = holding(inOrder(["Mountain", "Forest", "Blooming Marsh", "Shivan Dragon"]));
+        const bot1 = bot(game);
+        const view = game.controllerView(A);
+        const marsh = view.legalActions().find((a) => a.kind === "play-land" && a.cardName === "Blooming Marsh");
+        expect(marsh).toBeDefined();
+        const lands = view.legalActions().filter((a) => a.kind === "play-land");
+        // @ts-expect-error — a private read, asked directly: what's played here is the colour score's business.
+        expect(bot1.untappedEntryLapses(game.state, marsh, lands)).toBe(false);
+      });
+
+      it(`${name} plays a land that makes mana before Dark Depths (${order})`, () => {
+        const game = holding(
+          inOrder(["Cavern of Souls", "Dark Depths", "Forest", "Guardian Gladewalker", "Return to Nature"]),
+        );
+        expect(played(game, bot(game))).not.toBe("Dark Depths");
+      });
+    }
+  }
+
+  it("a check land and a slow land never read as lapsing", () => {
+    const game = holding(["Forest", "Plains", "Sunpetal Grove", "Deathcap Glade", "Swamp"]);
+    game.debugSpawn("Forest", A);
+    game.debugSpawn("Swamp", A);
+    const bot = new HeuristicBotController(A, game.registry);
+    const lands = game.controllerView(A).legalActions().filter((a) => a.kind === "play-land");
+    for (const land of lands) {
+      // @ts-expect-error — a private read, asked directly.
+      expect(bot.untappedEntryLapses(game.state, land, lands)).toBe(false);
+    }
+  });
+});

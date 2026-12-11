@@ -39,6 +39,8 @@ import {
   assignedCombatDamage,
   combatDamageOf,
   computeCharacteristics,
+  effectiveSubtypes,
+  invalidateComputedCache,
   lethalDamageLeft,
   lethalDamageOf,
   playerProtectedFrom,
@@ -2850,6 +2852,13 @@ export class HeuristicBotController extends AutomaticController {
    * count ties the mana isn't needed (the user, 2026-10-08). v2's search
    * can't see it — its rollouts never crack the fetch, so the lands tie and
    * this pick, scored first, stands.
+   *
+   * Between what a land casts and the colours come three reads of the turns
+   * after this one, each asked only of lands level so far: a land that
+   * gives mana before one that never will (`landMakesMana`), a land that
+   * enters tapped anyway on a turn it costs nothing (`entersTapped`), and a
+   * land that enters untapped now and wouldn't once the other lands in hand
+   * are down (`untappedEntryLapses`: a fast land, a reveal land).
    */
   private bestLand(view: ControllerView, lands: readonly PlayLandLegal[]): PlayLandLegal {
     if (lands.length === 1) return lands[0];
@@ -2886,7 +2895,9 @@ export class HeuristicBotController extends AutomaticController {
     let best = lands[0];
     let bestCastable: LandReach = { together: -1, castable: -1 };
     let bestFetch = false;
+    let bestMana = false;
     let bestTapped = false;
+    let bestLapses = false;
     let bestScore = -1;
     // Whether a land is a fetch we'd crack, once per name and zone, as
     // `castableAfterPlay` remembers its reach.
@@ -2905,7 +2916,9 @@ export class HeuristicBotController extends AutomaticController {
       const reach = this.castableAfter(view, land);
       const castable = compareReach(reach, bestCastable);
       const fetch = landfallOut && cracked(land);
+      const mana = this.landMakesMana(land.cardName);
       const tapped = this.entersTapped(state, land.card, land.cardName);
+      const lapses = !tapped && this.untappedEntryLapses(state, land, lands);
       let score = 0;
       for (const color of new Set(this.colorsProducedBy(land.cardName, identity))) {
         const wanted = want.get(color) ?? 0;
@@ -2914,15 +2927,24 @@ export class HeuristicBotController extends AutomaticController {
         // nothing — a second source still helps cast {G}{G}.
         score += have.has(color) ? wanted : wanted * 10 + 100;
       }
+      // Level on what's cast and on the fetch, in order: a land that gives
+      // mana before one that never will, a land that enters tapped anyway on
+      // a turn it costs nothing, a land whose untapped entry is about to
+      // lapse, and then the colours.
+      const level = castable === 0 && fetch === bestFetch;
       if (
         castable > 0 ||
         (castable === 0 && fetch && !bestFetch) ||
-        (castable === 0 && fetch === bestFetch && tapped && !bestTapped) ||
-        (castable === 0 && fetch === bestFetch && tapped === bestTapped && score > bestScore)
+        (level && mana && !bestMana) ||
+        (level && mana === bestMana && tapped && !bestTapped) ||
+        (level && mana === bestMana && tapped === bestTapped && lapses && !bestLapses) ||
+        (level && mana === bestMana && tapped === bestTapped && lapses === bestLapses && score > bestScore)
       ) {
         bestCastable = reach;
         bestFetch = fetch;
+        bestMana = mana;
         bestTapped = tapped;
+        bestLapses = lapses;
         bestScore = score;
         best = land;
       }
@@ -2964,6 +2986,119 @@ export class HeuristicBotController extends AutomaticController {
       if (r.tapped === true) return true;
       return r.tappedUnless !== undefined && !staticConditionMet(state, this.registry, object, r.tappedUnless);
     });
+  }
+
+  /**
+   * Whether land `land` enters untapped now and wouldn't once the other
+   * lands on offer are down: a fast land (Blooming Marsh, "unless you control
+   * two or fewer other lands") with enough lands in hand to pass its count,
+   * a reveal land (Necroblossom Snarl) whose only cards to reveal are those
+   * other lands. Such a land goes first among lands that cast the same this
+   * turn (`bestLand`): the pick read this turn alone, so a Forest listed
+   * ahead of the Snarl went down first, the Snarl entered tapped on turn
+   * two, and the three-drop waited a turn (the user's question, 2026-12-11).
+   *
+   * Read from the land's own "enters tapped unless" on a board with those
+   * lands on the battlefield and out of the hand: any condition a land drop
+   * can turn off, not these two cycles by name. A check land or a slow land
+   * never lapses this way (more lands only help it), and a shock land's
+   * payment is asked as it enters.
+   */
+  private untappedEntryLapses(state: GameState, land: PlayLandLegal, lands: readonly PlayLandLegal[]): boolean {
+    if (!this.registry.has(land.cardName) || state.objects[land.card] === undefined) return false;
+    const conditional = this.registry.get(land.cardName).static.some((ability) => {
+      const r = ability.replacement;
+      return (
+        r?.event === "enters-battlefield" &&
+        r.mayPayLife === undefined &&
+        (r.tappedUnless !== undefined || r.tappedUnlessRevealFromHand !== undefined)
+      );
+    });
+    if (!conditional) return false;
+    const me = this.playerId;
+    const others = [...new Set(lands.map((l) => l.card))].filter(
+      (id) => id !== land.card && state.objects[id] !== undefined,
+    );
+    if (others.length === 0) return false;
+    const entersTappedOn = (at: GameState): boolean => {
+      const object = at.objects[land.card];
+      return this.registry.get(land.cardName).static.some((ability) => {
+        const r = ability.replacement;
+        if (r?.event !== "enters-battlefield" || r.mayPayLife !== undefined) return false;
+        if (r.tappedUnless === undefined && r.tappedUnlessRevealFromHand === undefined) return false;
+        const failsCondition =
+          r.tappedUnless !== undefined && !staticConditionMet(at, this.registry, object, r.tappedUnless);
+        const reveal = r.tappedUnlessRevealFromHand;
+        const failsReveal =
+          reveal !== undefined &&
+          !at.zones.perPlayer[me].hand.some((id) => {
+            const card = at.objects[id];
+            if (id === land.card || card === undefined || !this.registry.has(printedCardName(card))) return false;
+            const its = effectiveSubtypes(at, this.registry, card);
+            return reveal.some((subtype) => hasSubtype(its, subtype));
+          });
+        // Either one spares it (Temple of the Dragon Queen), or each is needed.
+        return r.revealOrCondition === true ? failsCondition && failsReveal : failsCondition || failsReveal;
+      });
+    };
+    if (entersTappedOn(state)) return false;
+    // The same board with the other lands down: a copy of the state's spine
+    // alone, read and dropped. The lists kept per mutation epoch
+    // (`boardScan`) are the real board's, so the epoch moves before the read
+    // and after it.
+    const objects = { ...state.objects };
+    for (const id of others) objects[id] = { ...state.objects[id], zone: "battlefield", controller: me, tapped: false };
+    const mine = state.zones.perPlayer[me];
+    const later: GameState = {
+      ...state,
+      objects,
+      zones: {
+        ...state.zones,
+        shared: { ...state.zones.shared, battlefield: [...state.zones.shared.battlefield, ...others] },
+        perPlayer: {
+          ...state.zones.perPlayer,
+          [me]: { ...mine, hand: mine.hand.filter((id) => !others.includes(id)) },
+        },
+      },
+    };
+    invalidateComputedCache();
+    try {
+      return entersTappedOn(later);
+    } catch {
+      return false;
+    } finally {
+      invalidateComputedCache();
+    }
+  }
+
+  /**
+   * Whether land `cardName` gives mana some way once it is down: a mana
+   * ability of its own, a basic land type (rule 305.6), a land it fetches,
+   * or a type it gives itself (Urborg, Tomb of Yawgmoth). Dark Depths and
+   * Maze of Ith don't, and played ahead of a land that does they are that
+   * land drop's mana lost every turn after: a random-deck seat led with Dark
+   * Depths over Forest and Cavern of Souls and had one mana on turn two
+   * (pod `random:117`, 2026-12-11). Read from the definition, and true when
+   * in doubt, so only a land that plainly makes none waits.
+   */
+  protected landMakesMana(cardName: string): boolean {
+    if (!this.registry.has(cardName)) return true;
+    const def = this.registry.get(cardName);
+    if (!def.types.includes("land")) return true;
+    const basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    if (def.subtypes.some((subtype) => basic.includes(subtype))) return true;
+    if (def.activated.some((ability) => isManaAbility(ability))) return true;
+    // Anything else of its definition that could come to mana: an ability a
+    // chapter gives it (Urza's Saga), a land it fetches, a basic type named
+    // or chosen (Thran Portal), a land it copies (Vesuva).
+    const whole = JSON.stringify(def);
+    return (
+      whole.includes('"add-mana"') ||
+      whole.includes('"search-library"') ||
+      whole.includes("ChosenLandType") ||
+      whole.includes('"copyOnEnter":{') ||
+      basic.some((subtype) => whole.includes(`"${subtype}"`))
+    );
   }
 
   /** "As this enters, choose a colour" (Valgavoth's Lair, the Thriving lands)
