@@ -95,7 +95,6 @@ export default {
       // turns running; the next cast is 8 and she has six Plains. Once is
       // allowed here (the Pyromancer might have had something else to shoot).
       name: "not recast into the pinger that shot it",
-      known: "A commander recast into the pinger that shoots it each turn",
       why: "Thalia is a 2/1 and Bob's untapped Prodigal Pyromancer shoots her for free every turn: each recast is two more on a commander that never stays.",
       board: ["Plains", "Plains", "Plains", "Plains", "Plains", "Plains"],
       hand: [],

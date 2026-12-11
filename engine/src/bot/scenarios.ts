@@ -9455,6 +9455,95 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  {
+    name: "Ajani Vengeant's +1 with no opponent's permanent goes on Ajani, not her own land",
+    rule: "A tap or \"doesn't untap\" with only our own permanents to aim at goes on one that never taps.",
+    run(weights, registry, makeBot) {
+      // A probe (2026-12-11): the slot ranked our own permanents least worth
+      // first, a land at 0.5, so the +1 froze a Plains and the Hill Giant in
+      // hand missed the next turn (`tapSlotValue`).
+      const game = table(registry, [A, B], A);
+      lands(game, "Plains", A, 2);
+      lands(game, "Mountain", A, 2);
+      game.debugSpawn("Ajani Vengeant", A, "hand");
+      game.debugSpawn("Hill Giant", A, "hand");
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const plus = taken.find((a) => a.type === "activate-ability" && game.state.objects[a.source]?.cardName === "Ajani Vengeant" && a.abilityIndex === 0);
+      const target = plus?.type === "activate-ability" ? plus.targets?.[0] : undefined;
+      const object = target?.kind === "object" ? game.state.objects[target.object] : undefined;
+      const ownLand = object !== undefined && object.controller === A && object.cardName !== "Ajani Vengeant" && ["Plains", "Mountain"].includes(object.cardName);
+      return { passed: !ownLand, detail: taken.map(describeAction).join(" | ").slice(0, 300) };
+    },
+  },
+  {
+    name: "equips Kusari-Gama with three lands and nothing else to cast",
+    rule: "Equipment attached to nothing is equipped when the mana has no other use.",
+    run(weights, registry, makeBot) {
+      // A probe (2026-12-11): equipping scored the same as passing (the
+      // ability Kusari-Gama grants is worth nothing to the evaluation), and
+      // the tie kept passing four turns running (`isEquipDue`).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Mountain", A, 3);
+      onBoard(game, "Hill Giant", A);
+      const gama = onBoard(game, "Kusari-Gama", A);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const equipped = taken.some((a) => a.type === "activate-ability" && a.source === gama);
+      return { passed: equipped, detail: equipped ? "equipped" : `never equipped: ${taken.map(describeAction).join(" | ")}` };
+    },
+  },
+  {
+    name: "doesn't recast Thalia into the Prodigal Pyromancer that shot her",
+    rule: "A commander that died to a free ping, recast while the pinger stands, dies to it again on its owner's turn.",
+    run(weights, registry, makeBot) {
+      // A probe (2026-12-11): Bob shoots on his own turn, past the end of
+      // every rollout, so each recast scored five over passing and Thalia was
+      // cast for 2, 4 and 6 (`holdsCommanderFromPinger`).
+      const game = commanderTable(registry, "Thalia, Guardian of Thraben", "Plains", 6, 1);
+      lands(game, "Mountain", B, 3);
+      // Tapped: it shot Thalia on Bob's own turn, and untaps for his next.
+      onBoard(game, "Prodigal Pyromancer", B, true);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const cast = taken.some((a) => castName(game, a) === "Thalia, Guardian of Thraben");
+      return { passed: !cast, detail: taken.map(describeAction).join(" | ").slice(0, 300) || "passed the turn" };
+    },
+  },
+  asked({
+    name: "blocks a 5/3 with all three Guardian Lions, which kill it and live",
+    rule: "Blockers that together deal lethal damage and all survive block together, three if two aren't enough.",
+    position(registry) {
+      // A probe (2026-12-11): the climb starts from v1's one block, and no
+      // step added blockers to an attacker already blocked, nor tried three.
+      const game = table(registry, [A, B], B);
+      const lions = [0, 1, 2].map(() => onBoard(game, "Guardian Lions", A));
+      const juggernaut = onBoard(game, "Mishra's Juggernaut", B);
+      const failed = bobAttacks(game, [juggernaut]);
+      if (failed !== null) return failed;
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: lions.every((lion) => blocksOf(action)?.some((b) => b.blocker === lion && b.attacker === juggernaut) === true),
+          detail: describeAction(action).slice(0, 200),
+        }),
+      };
+    },
+  }),
+  {
+    name: "pings Seedborn Muse dead with Shivan Hellkite rather than a player on 40",
+    rule: "A repeatable ping is tried at the creature its pings together kill, not only where the first one lands.",
+    run(weights, registry, makeBot) {
+      // A probe (2026-12-11): the batch of repeated activations was built
+      // from the ability's first-ranked candidate, a player (one ping kills
+      // no 2/4), so five went at Bob and the Muse lived.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Mountain", A, 10);
+      onBoard(game, "Shivan Hellkite", A);
+      const muse = onBoard(game, "Seedborn Muse", B);
+      playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const dead = game.state.objects[muse]?.zone !== "battlefield";
+      return { passed: dead, detail: dead ? "the Muse died" : "the Muse lived" };
+    },
+  },
   asked({
     name: "casts Urza's Incubator first so Miirym fits in the same turn",
     rule: "A cost reducer that pays for itself this turn goes first: Incubator naming Dragon, then Miirym, is seven mana for both.",

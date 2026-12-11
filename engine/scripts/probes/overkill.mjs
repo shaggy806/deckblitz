@@ -70,7 +70,6 @@ export default {
     },
     {
       name: "four Shivan Hellkite pings kill the Seedborn Muse, the fifth goes elsewhere",
-      known: "Pings at a face on 40 over the creature four of them kill",
       why: "Ten Mountains are five pings and nothing else wants the mana: four kill the Muse (2/4), where five at a player on 40 kill nothing; a fifth at the Muse is two mana for nothing.",
       board: ["Shivan Hellkite", ...Array(10).fill("Mountain")],
       hand: [],

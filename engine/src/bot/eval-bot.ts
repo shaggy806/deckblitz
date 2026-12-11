@@ -54,6 +54,7 @@ import {
   modalPolarities,
   offerDamage,
   offerPolarities,
+  offerTapSlots,
   lifeGainWorth,
   pendingTargetPolarities,
   pendingTargetStopsLifeGain,
@@ -62,6 +63,7 @@ import {
   specSide,
   tapGrantAura,
   tapGrantValue,
+  tapSlotValue,
   targetValue,
 } from "../target-polarity.js";
 import { ActivationCap, isFreeCost } from "./activation-cap.js";
@@ -1347,10 +1349,16 @@ function aimTargets(state: GameState, cards: CardRegistry, me: PlayerId, legal: 
       ),
     };
   }
+  // A tap or a "doesn't untap" goes, failing an opponent's, on a permanent
+  // of ours that never taps (`tapSlotValue`).
+  const tapSlots = offerTapSlots(cards, legal);
+  const tapValue = tapSlotValue(value);
   return {
     ...legal,
     targetOptions: legal.targetOptions.map((options, i) =>
-      aim(options, polarities?.[i], legal.targetOptions.length, damages[i]),
+      tapSlots.has(i)
+        ? collapseTwins(state, rankTargets(state, cards, me, options, polarities?.[i] ?? "either", tapValue), legal.targetOptions.length)
+        : aim(options, polarities?.[i], legal.targetOptions.length, damages[i]),
     ),
   };
 }
@@ -3055,12 +3063,21 @@ export class EvalBotController extends HeuristicBotController {
     // the rollout was played. Jodah's bot activated Scion of the Ur-Dragon
     // 19 times at once, for 16 Dragons in its graveyard and one copy
     // (reported from a live game, 2026-11-14).
+    // A targeted ability gets a second batch from its first candidate aimed
+    // at a permanent, where its first is aimed at a player: one ping kills
+    // no 2/4, so the ranking put a player on 40 first, and five pings went
+    // at him with the four that kill Seedborn Muse never tried (a probe,
+    // 2026-12-11).
     const batched = new Set<string>();
+    const atObject = (a: Action): boolean =>
+      a.type === "activate-ability" && (a.targets ?? []).some((t) => t !== null && t !== undefined && t.kind === "object");
     for (const action of candidates) {
       if (action.type !== "activate-ability" || mustKill.has(action)) continue;
-      const key = `${action.source}:${action.abilityIndex}`;
+      const base = `${action.source}:${action.abilityIndex}`;
+      const key = batched.has(base) && atObject(action) && !batched.has(`${base}:object`) ? `${base}:object` : base;
       if (batched.has(key)) continue;
       batched.add(key);
+      if (atObject(action)) batched.add(`${base}:object`);
       if (this.replacesItself(view.state, action)) continue;
       // Not an activation the search just marked unsafe (`lastUnsafe`): what
       // one of them taps into the crackback, several tap further. A batch is
@@ -3369,6 +3386,10 @@ export class EvalBotController extends HeuristicBotController {
         // spell to counter (`holdsForASpell`): the body alone outscores the
         // card in hand, so the search would cast it and waste the counter.
         if (this.holdsForASpell(view.state, legal)) continue;
+        // Our commander, cast before, into an opponent's pinger that kills it
+        // (`holdsCommanderFromPinger`): the shot comes on their turn, past the
+        // rollouts' end.
+        if (this.holdsCommanderFromPinger(view.state, legal)) continue;
         // A board wipe that would take our own would-be attackers, before
         // combat (`holdsWipeForCombat`): cast after the attack instead. It
         // stays a candidate, so that if it's the best play the bot passes to
@@ -3426,6 +3447,9 @@ export class EvalBotController extends HeuristicBotController {
           // A draw aimed at a player is a cantrip aimed at us (Compulsive
           // Research's "target player draws three").
           if (due && cantrip === null && aimedOnlyAt(action, player)) cantrip = action;
+          // An equip of loose Equipment (`isEquipDue`), onto the creature
+          // ranked first, if the search would pass.
+          if (cantrip === null && this.isEquipDue(view.state, legal)) cantrip = action;
           // Beast Within and kin wait for the target's controller's turn
           // (`holdsCompensationFor`), when their token can't attack.
           if (this.holdsCompensationFor(view.state, action)) continue;
@@ -4937,6 +4961,54 @@ export class EvalBotController extends HeuristicBotController {
             const move = [one(able[i].blocker, attacker), one(able[j].blocker, attacker)];
             out.push({ next: [...current, ...move], estimate: estimate(move) });
             pairs += 1;
+          }
+        }
+        // And three where no two are enough: three Guardian Lions (1/6) let
+        // a 5/3 through with one block where all three kill it and live (a
+        // probe, 2026-12-11).
+        if (pairs > 0) continue;
+        let triples = 0;
+        for (let i = 0; i < able.length && triples < MAX_GANG_PAIRS; i += 1) {
+          for (let j = i + 1; j < able.length && triples < MAX_GANG_PAIRS; j += 1) {
+            for (let k = j + 1; k < able.length && triples < MAX_GANG_PAIRS; k += 1) {
+              const x = creatures.get(able[i].blocker);
+              const y = creatures.get(able[j].blocker);
+              const z = creatures.get(able[k].blocker);
+              if (x === undefined || y === undefined || z === undefined || x.damage + y.damage + z.damage < target.lethal) continue;
+              const move = [one(able[i].blocker, attacker), one(able[j].blocker, attacker), one(able[k].blocker, attacker)];
+              out.push({ next: [...current, ...move], estimate: estimate(move) });
+              triples += 1;
+            }
+          }
+        }
+      }
+      // A block that doesn't kill its attacker, topped up to one that does:
+      // one more blocker, or two. The climb starts from v1's blocks, and
+      // with one Guardian Lions already on the 5/3 no pair or triple was
+      // tried for it, an attacker already blocked (the probe above).
+      for (const attacker of blocked) {
+        if (single.has(attacker)) continue;
+        const target = creatures.get(attacker);
+        if (target === undefined) continue;
+        const on = current.filter((b) => b.attacker === attacker);
+        const dealt = on.reduce((sum, b) => sum + (creatures.get(b.blocker)?.damage ?? 0), 0);
+        if (dealt >= target.lethal) continue;
+        const able = free.filter((e) => e.canBlock.includes(attacker) && !on.some((b) => b.blocker === e.blocker));
+        let added = 0;
+        for (let i = 0; i < able.length && added < MAX_GANG_PAIRS; i += 1) {
+          const x = creatures.get(able[i].blocker)?.damage ?? 0;
+          if (dealt + x >= target.lethal) {
+            const move = [one(able[i].blocker, attacker)];
+            out.push({ next: [...current, ...move], estimate: estimate(move) });
+            added += 1;
+            continue;
+          }
+          for (let j = i + 1; j < able.length && added < MAX_GANG_PAIRS; j += 1) {
+            const y = creatures.get(able[j].blocker)?.damage ?? 0;
+            if (dealt + x + y < target.lethal) continue;
+            const move = [one(able[i].blocker, attacker), one(able[j].blocker, attacker)];
+            out.push({ next: [...current, ...move], estimate: estimate(move) });
+            added += 1;
           }
         }
       }

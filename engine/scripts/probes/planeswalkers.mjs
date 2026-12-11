@@ -82,7 +82,6 @@ export default {
       // Forest to aim at the same board passes (both turns' +1 go at it).
       // Tamiyo, the Moon Sage's +1 does the same to her own Island.
       name: "a plus with only her own permanents to aim at doesn't freeze her land",
-      known: "A planeswalker's plus aimed at its own land",
       why: "Ajani Vengeant's +1 on one of her four lands leaves three next turn, and the Hill Giant in hand costs four.",
       board: ["Plains", "Plains", "Mountain", "Mountain"],
       hand: ["Ajani Vengeant", "Hill Giant"],

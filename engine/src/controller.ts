@@ -17,7 +17,7 @@ import type {
   LegalAction,
   TapCostOffer,
 } from "./actions.js";
-import { abilityLifeCost, activatesFrom, isManaAbility } from "./abilities.js";
+import { abilityLifeCost, activatesFrom, costLosesSource, isEquipAbility, isManaAbility } from "./abilities.js";
 import type { ActivatedAbility } from "./abilities.js";
 import { convokeProofFor, defaultTapPicks, delvePicks, fillModes, fitModeSet, tapCountForModes, tapPicksPower, tapShareChoices } from "./actions.js";
 import { obeyingLure } from "./combat/blocking.js";
@@ -122,6 +122,7 @@ import {
   damageLands,
   damageOnStack,
   modalPolarities,
+  effectTargetDamage,
   offerCopySlots,
   offerDamage,
   offerPolarities,
@@ -3773,6 +3774,76 @@ export class HeuristicBotController extends AutomaticController {
    */
   protected isSuspendDue(legal: LegalAction): boolean {
     return legal.kind === "suspend";
+  }
+
+  /**
+   * Whether `legal` recasts our commander, cast before, into an opponent's
+   * damage ability that kills it for no card: an activated ability with one
+   * target, a fixed damage at least the commander's toughness, no sacrifice
+   * or exile of its source, and a mana cost its controller's lands cover
+   * (Prodigal Pyromancer, Cunning Sparkmage). v2's rollouts end as the next
+   * player's turn begins, and that player shoots on their own turn: Thalia,
+   * Guardian of Thraben was recast for 2, 4 and 6 into an untapped
+   * Pyromancer, each cast scoring five over passing (a probe, 2026-12-11).
+   * The first cast is free to try; one that hexproof, shroud or
+   * indestructible keeps alive is cast as usual.
+   */
+  protected holdsCommanderFromPinger(state: GameState, legal: LegalAction): boolean {
+    if (legal.kind !== "cast-spell") return false;
+    const me = this.playerId;
+    const card = state.objects[legal.card];
+    if (card === undefined || card.isCommander !== true || card.owner !== me || card.zone !== "command") return false;
+    if ((state.players[me]?.commanderCastCounts[card.cardName] ?? 0) < 1) return false;
+    if (!this.registry.has(card.cardName)) return false;
+    const def = this.registry.get(card.cardName);
+    if (!def.types.includes("creature") || typeof def.toughness !== "number") return false;
+    if (["hexproof", "shroud", "indestructible"].some((k) => (def.keywords as readonly string[]).includes(k))) return false;
+    const toughness = def.toughness;
+    const battlefield = state.zones.shared.battlefield;
+    const landsOf = (player: PlayerId): number =>
+      battlefield.filter((id) => state.objects[id]?.controller === player && this.registry.has(state.objects[id].cardName) && this.registry.get(state.objects[id].cardName).types.includes("land")).length;
+    for (const id of battlefield) {
+      const object = state.objects[id];
+      if (object === undefined || object.controller === me || state.players[object.controller]?.hasLost === true) continue;
+      const name = rulesTextName(object);
+      if (!hasDamageAbility(this.registry, name)) continue;
+      for (const ability of this.registry.get(name).activated) {
+        if (ability.targets.length !== 1 || isManaAbility(ability) || costLosesSource(ability.cost) || ability.cost.sacrifice !== undefined) continue;
+        const damage = effectTargetDamage(ability.effect);
+        if (damage === undefined || damage < toughness) continue;
+        const cost = ability.cost.mana === null ? 0 : manaValue(parseManaCost(ability.cost.mana));
+        if (cost <= landsOf(object.controller)) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * An equip of Equipment attached to nothing, in our own precombat main
+   * phase with the stack empty and no instant or flash card in hand to keep
+   * the mana for: played if the search would pass. What the Equipment gives
+   * is often an ability the evaluation can't price (Kusari-Gama's "{2}:
+   * +1/+0"), so equipping scored the same as passing to the hundredth and
+   * the tie kept passing, four turns running with the mana unspent (a probe,
+   * 2026-12-11). An attached one is the search's to move, or Lightning
+   * Greaves' {0} would go round for ever.
+   */
+  protected isEquipDue(state: GameState, legal: LegalAction): boolean {
+    if (legal.kind !== "activate-ability") return false;
+    const me = this.playerId;
+    if (activePlayerOf(state) !== me || state.turn.step !== "precombat-main" || state.zones.shared.stack.length > 0) return false;
+    const source = state.objects[legal.source];
+    if (source === undefined || source.attachedTo !== null || source.controller !== me) return false;
+    const name = rulesTextName(source);
+    if (!this.registry.has(name)) return false;
+    const ability = this.registry.get(name).activated[legal.abilityIndex];
+    if (ability === undefined || !isEquipAbility(ability)) return false;
+    return !(state.zones.perPlayer[me]?.hand ?? []).some((id) => {
+      const card = state.objects[id];
+      if (card === undefined || !this.registry.has(card.cardName)) return false;
+      const def = this.registry.get(card.cardName);
+      return def.types.includes("instant") || def.keywords.includes("flash");
+    });
   }
 
   /**

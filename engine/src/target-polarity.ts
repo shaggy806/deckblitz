@@ -2353,6 +2353,68 @@ export function offerDamage(
   return slotDamage(effect, { x: offer.xCost?.maxX });
 }
 
+/** The most damage `effect` deals to one of its targets, where it can be
+ * told from the definition alone (a fixed amount), or `undefined`. */
+export function effectTargetDamage(effect: EffectSpec | null | undefined): number | undefined {
+  const amounts = slotDamage(effect, {}).filter((d): d is number => d !== undefined);
+  return amounts.length === 0 ? undefined : Math.max(...amounts);
+}
+
+/**
+ * The target slots of an offered cast or activation that a `tap` effect is
+ * aimed at ("tap target permanent", "doesn't untap during its controller's
+ * next untap step"). Read as {@link offerDamage} reads the definition.
+ */
+export function offerTapSlots(registry: CardRegistry, offer: CastOffer | ActivateOffer): ReadonlySet<number> {
+  const slots = new Set<number>();
+  if (!registry.has(offer.cardName)) return slots;
+  const def = registry.get(offer.cardName);
+  let effect: EffectSpec | null | undefined;
+  if (offer.kind === "activate-ability") {
+    effect = def.activated[offer.abilityIndex]?.effect;
+  } else {
+    if (offer.castModal !== undefined) return slots;
+    const face = offer.face !== undefined ? def.faces?.[offer.face] : undefined;
+    effect = face !== undefined && face !== def.name ? (registry.has(face) ? registry.get(face).effect : null) : def.effect;
+  }
+  const walk = (node: unknown): void => {
+    if (node === null || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    const record = node as { readonly kind?: unknown; readonly target?: unknown };
+    if (record.kind === "tap" && typeof record.target === "number") slots.add(record.target);
+    for (const value of Object.values(node)) walk(value);
+  };
+  walk(effect);
+  return slots;
+}
+
+/**
+ * How a slot a `tap` effect is aimed at ({@link offerTapSlots}) prices a
+ * permanent: one that never taps — a planeswalker, or an artifact or
+ * enchantment with no {T} ability — loses nothing to being tapped or kept
+ * tapped, so it is the least worth of all. Ajani Vengeant's +1 with no
+ * opponent's permanent to aim at froze its own land, and the four-drop in
+ * hand missed a turn, where Ajani himself was a target (a probe,
+ * 2026-12-11).
+ */
+export function tapSlotValue(
+  value: (state: GameState, registry: CardRegistry, ref: TargetRef) => number = targetValue,
+): (state: GameState, registry: CardRegistry, ref: TargetRef) => number {
+  return (state, registry, ref) => {
+    if (ref.kind !== "object") return value(state, registry, ref);
+    const object = state.objects[ref.object];
+    if (object === undefined || object.zone !== "battlefield") return value(state, registry, ref);
+    const c = computeCharacteristics(state, registry, ref.object);
+    if (c.types.includes("creature") || c.types.includes("land")) return value(state, registry, ref);
+    const def = registry.has(rulesTextName(object)) ? registry.get(rulesTextName(object)) : undefined;
+    const taps = def?.activated?.some((a) => a.cost.tap === true) === true;
+    return taps ? value(state, registry, ref) : -1000;
+  };
+}
+
 /**
  * The target slots a cast's effect makes a token copy of (`create-token-copy`'s
  * `of`): a copy of a legend of ours meets the legend rule (rule 704.5j) and

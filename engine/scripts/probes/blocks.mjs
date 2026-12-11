@@ -112,7 +112,6 @@ export default {
       // time and tries pairs that are lethal together (MAX_GANG_PAIRS); a
       // kill that takes three blockers is never tried.
       name: "three blockers that together kill a trampler and all live",
-      known: "Three blockers that together kill an attacker",
       why: "Three Guardian Lions (1/6) together deal the three that kill Mishra's Juggernaut (5/3 trample, must attack), and its five can't kill one of them.",
       players: 2,
       board: [{ name: "Guardian Lions", sick: true }, { name: "Guardian Lions", sick: true }, { name: "Guardian Lions", sick: true }],

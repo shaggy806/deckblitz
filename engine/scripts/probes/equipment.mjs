@@ -102,7 +102,6 @@ export default {
       // nothing until the next, and it is never made: four turns of three
       // unspent mana and a Hill Giant attacking for three.
       name: "an equip that pays off next turn is made with mana nothing else wants",
-      known: "An equip with mana nothing else wants is never made",
       why: "Kusari-Gama's equip is all three lands this turn; from the next it is {2}: +1/+0 every turn, and a block against the Giant hurts their whole board.",
       board: ["Hill Giant", "Kusari-Gama", "Mountain", "Mountain", "Mountain"],
       hand: [],
