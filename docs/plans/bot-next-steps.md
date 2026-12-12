@@ -196,6 +196,14 @@ Neither is turned on: `"v2"` is the one the swing back changed, but twelve games
 with it (count budgets don't show what the live clock loses). What would: the same judge over
 more seeds (5-12), and if it holds, a clocked `bot:losses --budget live` bench of both.
 
+**Seeds 5-12 (24 games, the same evening): it didn't hold.** `"v2"`: 72 moves changed, **16 better,
+25 worse, 31 even**, own life ±0, opponents' −38, lines out of the game 2 under the new move alone
+and 1 under the old. Over all 36 games: 32 better, 45 worse, 55 even, lines out 5 against 4. So
+`"v2"` stays off. One way left untried (2026-12-11, `BACKLOG.md` "Bots"): spend v2's attack
+only in a decision that offers a move setting up an attack (an equip, an Aura or Equipment cast,
+a haste creature, a targeted instant or sorcery that reaches a creature), v1's everywhere else,
+the same attacker on every candidate of one decision so the pass isn't scored by a different one.
+
 **The swing back, tried as a longer horizon (2026-11-27).** `rolloutSwingBack`, as first built:
 on our own turn the priority rollouts (single moves, batches, land drops, untap plans) ran to
 our next turn (the `"round"` horizon), and so did the turn plan's passing out, the opponents
