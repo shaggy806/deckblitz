@@ -153,6 +153,9 @@ if (isMainThread) {
     gameCapMs: Number(flag("game-cap", "720")) * 1000,
     snaps: args.includes("--snaps"),
     passMemo: flag("pass-memo", null),
+    // --pool strong: four of the strong decks a game (the boards the clock
+    // cuts most), dealt as `bot:lag` deals them; the bench decks otherwise.
+    pool: flag("pool", "bench"),
     out: OUT,
   };
   rmSync(OUT, { recursive: true, force: true });
@@ -202,7 +205,22 @@ if (isMainThread) {
   // the engine under them, not the decks.
   const { tableFor } = await import("./bot-seating.mjs");
   const registry = createDefaultRegistry();
-  const { seats, decks } = tableFor(seed, 4);
+  const { seats, decks: benchDecks } = tableFor(seed, 4);
+  let decks = benchDecks;
+  if (workerData.pool === "strong") {
+    let a = (seed * 7919 + 17) >>> 0;
+    const rnd = () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    decks = engine.STRONG_DECKS.map((d) => ({ d, k: rnd() }))
+      .sort((x, y) => x.k - y.k)
+      .slice(0, 4)
+      .map((x) => x.d);
+  }
   const budgetMs = budget === "none" ? null : budget === "live" ? (engine.LIVE_BOT_BUDGET_MS ?? 1000) : Number(budget);
 
   const BUCKETS = [50, 80, 120, 160, 200, 250];

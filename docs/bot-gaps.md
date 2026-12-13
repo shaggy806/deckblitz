@@ -8,7 +8,6 @@ short line each; when one lands, delete it here and move its `BACKLOG.md` line t
 
 ## Speed and budgets
 
-- **Explore improving the bots' default answers when they run out of compute time** (2026-12-11, the user). Out of budget, v2 falls back to v1's answer unsearched (`tooSlow` and `"v1's answer"` in `eval-bot.ts`; the 2026-11-22 live game's "out of time, v2 played v1's cast unscored" in `COMPLETED.md`), so what that fallback picks is what a live room's bot plays on its slowest turns.
 - **The combo search's nodes cost ~24 ms on a wide board** (2026-11-29, `bot:lag`; 37 ms before two cuts, COMPLETED): on the clock the search stops at three budgets (`COMBO_CLOCK_BUDGETS`), and Heliod, Sun-Crowned and Walking Ballista on 64 permanents (150 nodes and 64 repeats, 3.5 s from 5.6) is a win the bot still misses. What's left a step: the state-based check folds every permanent's characteristics again after each priority pass (a third), an activation's legality, and the seven win checks that play the turn out; the first wants the engine to tell a pass that changes nothing from a mutation. `npm run bot:lag -w engine -- --pool strong --games 18` finds such boards and `--rebuild` saves them.
 - **A Krenko loop's turn still takes minutes at the live clock** (2026-11-29, `bot:lag --pool strong` seed 2, Krenko/Giada/Y'shtola/Liesa: turn 13 took 510 s and ~147,000 decisions, to 1.9 trillion Goblins): each stacked trigger instance resolves with a round of priority passes (rule 732.2a's `forAll` exists, no bot proposes it); a bot proposing the shortcut for a stack of identical triggers would make it one.
 - **The state-based check folds every permanent's full characteristics each time** (2026-11-29; re-measured 2026-12-01): `stateBasedGraveyardMoves` (704.5f-g) calls `computeCharacteristics` on every battlefield permanent in every check. The profile that blamed the ascend scan (`grantCitysBlessings`, "5 of 10 s") was charging it with filling the computed cache, because it was the first reader after each change. An exact ascend gate, built and dropped, cut `grantCitysBlessings` from ~8 s to 0.12 s in the `bot:lag --pool strong` seed 15, ask 1679 decision (401 objects, two count-budget decisions), and the total stayed at ~19.8 s: the same work moved to `startEngines`, then, with that gated too, to `stateBasedGraveyardMoves`. The idea: a cheaper first pass on card types (`effectiveTypes`), with the full fold only for the permanents that loop needs it for; mind everything else the loop reads beyond creature toughness.
@@ -30,6 +29,10 @@ short line each; when one lands, delete it here and move its `BACKLOG.md` line t
   `scoreAlone`); and v1's own land pick, up to 1.1 s with Ramunap Excavator offering 26 graveyard
   lands, each look ~90 ms (`lookAfterPlay`). Each overrun holds every other room on its shard as
   long (`docs/plans/room-shards.md`, "The one-second budget").
+  Seen 2026-12-13 (`bot:timings --pool strong`, 12 games): two decisions of 3.1 and 3.9 s whose
+  search took 0 and 0.8 s of it, so three seconds went outside the clock (a lone land drop on a
+  44-permanent board, seed 3 turn 21; a cast on a 53-permanent board, seed 5 turn 67). Clocked
+  games don't replay; `--slow 3000 --snaps` would save such a position for `bot:anatomy`.
 
 ## Combat
 

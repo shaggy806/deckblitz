@@ -54,7 +54,6 @@ Detail: `docs/bot-gaps.md`, under the same headings. `docs/plans/bot-effect-know
 the plan of record; its "Watching live games for" lists what waits on a live game.
 
 Speed and budgets
-- **Explore improving the bots' default answers when they run out of compute time**
 - **The combo search's nodes cost ~24 ms on a wide board**
 - **A Krenko loop's turn still takes minutes at the live clock**: a bot proposing the 732.2a shortcut.
 - **The state-based check folds every permanent's full characteristics each time**
