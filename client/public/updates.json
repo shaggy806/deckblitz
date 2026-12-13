@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-13",
+    "notes": [
+      "Bots keep the mana for a board wipe they are holding until after combat, instead of spending it on small abilities first.",
+      "Bots facing a lethal board keep the mana for an instant that saves them, rather than spending it on a blocker that only just keeps them alive."
+    ]
+  },
+  {
     "date": "2026-12-11",
     "notes": [
       "Bots sacrifice a creature to Phyrexian Tower for the mana to cast a big spell a turn early, and take an exploit like Sidisi's that tutors for a card.",

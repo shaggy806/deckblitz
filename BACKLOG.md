@@ -78,8 +78,6 @@ Holding and timing
 - **Standing answers a rollout doesn't use yet**
 - **Sunforger is equipped but its ability is hardly used, and then on the wrong instant**: needs a design for instant-speed toolbox abilities.
 - **The next steps, in order**: 3, the archetype passes; 5, playing to its outs (`docs/plans/bot-next-steps.md`).
-- **Dead on the board with a wipe in hand and the mana for it, a bot does something else**
-- **The out's mana goes on a play the simulation only just lives through**
 - **Untimely Malfunction spent on an opponent's Arcane Signet in round 5**
 - **Waiting for the later window, what isn't built**
 - **The hold-for-value floors are hand-set and not measured**

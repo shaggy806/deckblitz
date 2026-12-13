@@ -4492,6 +4492,67 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "keeps a held Deadly Tempest's mana from Theater of Horrors' pings as combat begins",
+    rule: "A wipe held for after combat keeps its mana through combat: an ability that spends it is dropped, each candidate read on the real board.",
+    run(weights, registry, makeBot) {
+      // `bot:losses`, 2026-11-16: Chaos Incarnate, on 22 in front of 27
+      // power, held Deadly Tempest and spent eight mana on two Theater of
+      // Horrors pings. The wipe scored best in the first main phase and was
+      // held for after combat; as combat began `spendsHeldMana` dropped the
+      // first ping it looked at and let the next two by. Each candidate's
+      // check simulates a copy of the state inside the listing's computed-
+      // cache region, and what the copy's last reads left there (its lands
+      // tapped for the ping) answered for the real board: the held wipe read
+      // as not castable anyway. Fixed 2026-12-13: a simulation leaves the
+      // cache empty (`rollout`, `heldOnOffer`).
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 37;
+      game.state.players[A].life = 12;
+      lands(game, "Swamp", A, 4);
+      lands(game, "Mountain", A, 4);
+      onBoard(game, "Theater of Horrors", A);
+      onBoard(game, "Grizzly Bears", A);
+      const tempest = game.debugSpawn("Deadly Tempest", A, "hand");
+      for (let i = 0; i < 2; i += 1) game.debugSpawn("Colossal Dreadmaw", A, "hand");
+      for (let i = 0; i < 5; i += 1) onBoard(game, "Craw Wurm", B);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const cast = game.state.objects[tempest]?.zone !== "hand";
+      return {
+        passed: cast,
+        detail: `Deadly Tempest ${cast ? "cast" : "still in hand"}; took ${taken
+          .filter((a) => a.type !== "pass-priority")
+          .map((a) => a.type)
+          .join(", ")}`,
+      };
+    },
+  },
+  {
+    name: "holds the mana for Aetherize over a fourth chump blocker",
+    rule: "Dead on the board with an out in hand, a play that lives through the swing back is still held to what the out, kept, would leave.",
+    run(weights, registry, makeBot) {
+      // The tooling precons, 2026-11-16: Keen Engineering, dead on board to
+      // Giada's Angels with Aetherize in hand, spent its mana on a play the
+      // swing back was lived through on blocks alone (3 life, three
+      // creatures lost, against 20 life and the Angels in their owner's
+      // hand). Here four Craw Wurms at 5 life: three Bears leave six
+      // through, and a Wind Drake makes a fourth chump blocker with
+      // Aetherize's mana. Fixed 2026-12-13: `tapsIntoCrackback`'s outs branch
+      // compares the two ends (`OUT_KEPT_MARGIN`).
+      const game = table(registry, [A, B], A);
+      game.state.turn.number = 21;
+      game.state.players[A].life = 5;
+      lands(game, "Island", A, 6);
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Grizzly Bears", A);
+      const aetherize = game.debugSpawn("Aetherize", A, "hand");
+      const drake = game.debugSpawn("Wind Drake", A, "hand");
+      for (let i = 0; i < 4; i += 1) onBoard(game, "Craw Wurm", B);
+      playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const state = game.state;
+      const held = state.objects[aetherize]?.zone === "hand" && state.objects[drake]?.zone === "hand";
+      return { passed: held, detail: held ? "both held" : `Wind Drake ${state.objects[drake]?.zone}, Aetherize ${state.objects[aetherize]?.zone}` };
+    },
+  },
+  {
     name: "does not station into a lethal crackback when the clock stops the check",
     rule: "A crackback check the deadline stopped in flight wasn't shown safe: the play is unsafe, not safe.",
     run(weights, registry) {

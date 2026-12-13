@@ -37,7 +37,7 @@ import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
 import { manaValue, parseManaCost, poolSize } from "../mana.js";
 import { delayedDeadlineToPay } from "./delayed-deadline.js";
-import { computeCharacteristics, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
+import { computeCharacteristics, invalidateComputedCache, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
 import { whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
@@ -588,7 +588,22 @@ interface TapGuard {
    * lethal cautiously, so every tap would. */
   readonly cautious: boolean;
   readonly outs?: true;
+  /** With `outs`: the opponents whose boards alone have us dead, who swing
+   * with everything in every swing back this decision plays, and what the
+   * board is worth to us after theirs when we pass and answer with the out
+   * (`evaluateState`). A play is held to that end (`OUT_KEPT_MARGIN`). */
+  readonly swingers?: readonly PlayerId[];
+  readonly passEnd?: number;
 }
+
+/** How far below the pass's swing back a play's may end, dead on the board
+ * with an out in hand, before it reads as having spent the out
+ * (`tapsIntoCrackback`): about a small creature. Living through the swing
+ * was the whole test, and at 10 life in front of four 6/4s Fall from Favor
+ * on one of them passed it on chump blocks, three creatures gone, where
+ * Aetherize held sent all four home (the tooling precons, 2026-11-16; the
+ * `outs` probe's board). */
+const OUT_KEPT_MARGIN = 2;
 type DeclareBlockersLegal = Extract<LegalAction, { kind: "declare-blockers" }>;
 
 /** An attack that would leave us dead to the crackback scores below every safe
@@ -1893,7 +1908,7 @@ export class EvalBotController extends HeuristicBotController {
   /** This decision's swing backs, by the board each started from
    * (`survivesSwing`): a decision asks the same board more than once.
    * Emptied as each decision's guard is read (`crackbackGuard`). */
-  private swings = new WeakMap<GameState, boolean | null>();
+  private swings = new WeakMap<GameState, GameState | null>();
   /** A play held for after combat this turn (`holdsWipeForCombat`, or a
    * planned line's move after combat): our combat steps keep its mana
    * (`spendsHeldMana`). */
@@ -6354,8 +6369,37 @@ export class EvalBotController extends HeuristicBotController {
     if (guard.outs === true) {
       // Dead on the board with an out in hand: unsafe is spending what the
       // out needs, read by playing the swing back from the board it leaves.
-      const alive = timed(budget, () => this.survivesSwing(resolved));
-      return alive === null ? budget.until !== Infinity && rolloutAborted() : !alive;
+      // And so is living through it at a cost the out, held, wouldn't have
+      // paid: the same opponents swing, and the board after is held to the
+      // pass's (`OUT_KEPT_MARGIN`).
+      const end = timed(budget, () => this.swingEnd(resolved, guard.swingers));
+      if (end === null) return budget.until !== Infinity && rolloutAborted();
+      if (end.players[this.playerId]?.hasLost === true) return true;
+      // Not the out itself, cast now: an instant from hand after which the
+      // board no longer has us dead. Sooner or later is the search's to
+      // weigh (Stroke of Midnight at an Alexios we hold for the turn, which
+      // the pass's swing back sends round the table first).
+      if (
+        action.type === "cast-spell" &&
+        this.isAnswerCard(state, action.card) &&
+        !this.crackbackLethal(resolved, false, undefined, undefined, false)
+      ) {
+        return false;
+      }
+      // Nor a play whose own swing back still answered from hand: the out
+      // wasn't spent, and what the play was for may lie past this swing (a
+      // Bolt at the face with a second in hand for the blocker, the
+      // `turn-plan` benchmark's two-turn kill).
+      if (this.answersHeld(end) < this.answersHeld(resolved)) return false;
+      // Only where some opponent alone has us dead to the last point of
+      // life: the guard's own reading keeps a margin, and at 3 life in front
+      // of a Grizzly Bears nobody is swinging for the kill (the `turn-plan`
+      // benchmark: a Bolt at the face now and one next turn wins).
+      return (
+        (guard.swingers ?? []).length > 0 &&
+        guard.passEnd !== undefined &&
+        evaluateState(end, this.cards, this.playerId, this.weights) < guard.passEnd - OUT_KEPT_MARGIN
+      );
     }
     return this.crackbackLethal(resolved, guard.grown, undefined, undefined, guard.cautious);
   }
@@ -6611,9 +6655,16 @@ export class EvalBotController extends HeuristicBotController {
       // lives through the swing back, that is the out, and what a candidate
       // spends is checked against it. Our own turn only: the swing back is
       // played from a turn of ours.
-      return ours && this.holdsAnAnswer(state) && this.survivesSwing(state) === true
-        ? { grown: false, cautious: false, outs: true }
-        : null;
+      if (!ours || !this.holdsAnAnswer(state)) return null;
+      const end = this.swingEnd(state);
+      if (end === null || end.players[this.playerId]?.hasLost === true) return null;
+      return {
+        grown: false,
+        cautious: false,
+        outs: true,
+        swingers: this.swingers(state),
+        passEnd: evaluateState(end, this.cards, this.playerId, this.weights),
+      };
     }
     const cautious = !this.crackbackLethal(state, false);
     const grown = !this.crackbackLethal(state, true, undefined, undefined, cautious);
@@ -6624,12 +6675,20 @@ export class EvalBotController extends HeuristicBotController {
   /** A card in our hand that can be cast in an opponent's turn: an instant,
    * or one with flash. The cheap test before a swing back is simulated. */
   private holdsAnAnswer(state: GameState): boolean {
-    return (state.zones.perPlayer[this.playerId]?.hand ?? []).some((id) => {
-      const name = state.objects[id]?.cardName;
-      if (name === undefined || !this.cards.has(name)) return false;
-      const def = this.cards.get(name);
-      return def.types.includes("instant") || def.keywords.includes("flash");
-    });
+    return (state.zones.perPlayer[this.playerId]?.hand ?? []).some((id) => this.isAnswerCard(state, id));
+  }
+
+  /** How many of {@link holdsAnAnswer}'s cards are in our hand on `state`. */
+  private answersHeld(state: GameState): number {
+    return (state.zones.perPlayer[this.playerId]?.hand ?? []).filter((id) => this.isAnswerCard(state, id)).length;
+  }
+
+  /** {@link holdsAnAnswer}'s test of one card: an instant, or one with flash. */
+  private isAnswerCard(state: GameState, id: ObjectId): boolean {
+    const name = state.objects[id]?.cardName;
+    if (name === undefined || !this.cards.has(name)) return false;
+    const def = this.cards.get(name);
+    return def.types.includes("instant") || def.keywords.includes("flash");
   }
 
   /**
@@ -6648,21 +6707,38 @@ export class EvalBotController extends HeuristicBotController {
    * Aetherize as the attackers are declared and lives.
    */
   private survivesSwing(state: GameState): boolean | null {
-    const known = this.swings.get(state);
-    if (known !== undefined) return known;
+    const after = this.swingEnd(state);
+    return after === null ? null : after.players[this.playerId]?.hasLost !== true;
+  }
+
+  /** The opponents whose creatures alone have us dead on `state`, whatever
+   * we block with: who {@link swingEnd} seats as attacking us with everything. */
+  private swingers(state: GameState): PlayerId[] {
     const me = this.playerId;
     const blockers = combatCreatures(state, this.cards, me, true);
+    return state.turnOrder.filter((player) => {
+      if (player === me || state.players[player]?.hasLost === true) return false;
+      const attackers = combatCreatures(state, this.cards, player, false).filter((c) => c.canAttack);
+      return isLethal(state, me, damageThrough(attackers, blockers));
+    });
+  }
+
+  /** {@link survivesSwing}'s simulation: the state as our next turn begins
+   * (or where we lost), once per state a decision. `swingers` are the
+   * opponents to seat as attacking with everything, where that isn't to be
+   * read from `state` itself: a play that makes one of them short of lethal
+   * is compared with the pass under the same attack. */
+  private swingEnd(state: GameState, swingers?: readonly PlayerId[]): GameState | null {
+    if (this.swings.has(state)) return this.swings.get(state) ?? null;
+    const me = this.playerId;
+    const swinging = swingers ?? this.swingers(state);
     const seatFor = (player: PlayerId): PlayerController => {
       if (player === me) return new AnsweringSeat(me, this.cards, this.weights);
-      const attackers = combatCreatures(state, this.cards, player, false).filter((c) => c.canAttack);
-      return isLethal(state, me, damageThrough(attackers, blockers))
-        ? new SwingAtController(player, this.cards, me)
-        : new CombatRolloutController(player, this.cards);
+      return swinging.includes(player) ? new SwingAtController(player, this.cards, me) : new CombatRolloutController(player, this.cards);
     };
     const after = simulateSwingBack(state, this.cards, me, seatFor);
-    const alive = after === null ? null : after.players[me]?.hasLost !== true;
-    this.swings.set(state, alive);
-    return alive;
+    this.swings.set(state, after);
+    return after;
   }
 }
 
@@ -6675,6 +6751,8 @@ export class EvalBotController extends HeuristicBotController {
  */
 function heldOnOffer(board: GameState, cards: CardRegistry, me: PlayerId, held: Action): boolean {
   if (held.type !== "cast-spell" && held.type !== "activate-ability") return false;
+  // Another board than the caller may hold a cache region over (`rollout`).
+  invalidateComputedCache();
   try {
     const game = Game.fromSnapshot(
       {
@@ -6694,6 +6772,8 @@ function heldOnOffer(board: GameState, cards: CardRegistry, me: PlayerId, held: 
     );
   } catch {
     return false;
+  } finally {
+    invalidateComputedCache();
   }
 }
 

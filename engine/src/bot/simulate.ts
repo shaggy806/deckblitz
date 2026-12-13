@@ -113,6 +113,14 @@ export function rollout<T>(run: () => T | null): T | null {
   } catch (error) {
     aborted = error === ABORTED;
     return null;
+  } finally {
+    // A simulation plays a copy of the state whose objects have the same ids,
+    // and a caller may be inside a computed-cache region over the real one
+    // (`listCandidates`): what the copy's last reads left there would answer
+    // for the real state. Its lands tapped for a ping, the held wipe then
+    // read as not castable anyway for the next candidate, and the ping spent
+    // its mana (`spendsHeldMana`; found by the `outs` probe, 2026-12-13).
+    invalidateComputedCache();
   }
 }
 
