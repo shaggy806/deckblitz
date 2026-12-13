@@ -28,6 +28,64 @@ lands, add its summary here, not to `BACKLOG.md`.
 Card-level detail behind `BACKLOG.md`'s card items, moved here from it on 2026-10-04. Delete a
 lead when its cards land or turn out blocked on something else (record that in the batch JSON).
 
+- **Which of the cards left as majors to build?** Each needs a major engine change, so each waits
+  on the user's word (the batch record named beside it says what the change is): Spellweaver
+  Volute (18930, an Aura on a graveyard card), Word of Command (19342, controlling a player for a
+  spell), Raging River (20295, labelled piles), Swirl the Mists (20599, text changes over every
+  spell and permanent), Rhystic Cave (20257, a payment window inside a mana ability; a working
+  build in commit 401281830) and Drought (28369, a sacrifice inside a mana payment, the same
+  window), Volrath's Shapeshifter (23484, a non-copiable whole-text change in layer 3), Yixlid
+  Jailer (26058, graveyard cards losing all abilities across every graveyard reader), Illusionary
+  Mask (25391, face-down casts and face-up replacements), Stone
+  Calendar (20630, declining its "up to {1} less" while casting), Cryptic Spires (10790, a
+  deck-construction choice of two colours), and B308's, B309's and B334's
+  (Command Performance).
+- **Every Commander-legal card is triaged, and the small keys are built** (B345, 2026-12-02:
+  `cards:needs -- --next 60` lists none untriaged, the laned small keys and the freed queue are
+  done; `docs/card-blockers.md`, batch 345). What's left of the card backlog is the majors in
+  "Questions for the user" and a few keys whose card changes what an offer says, so each wants
+  the user's word like a major: **Cunning Giant** (`static:unblocked-assign-damage-to-creature`,
+  the assign-combat-damage offer for an unblocked attacker), **Hollow Warrior**
+  (`cost:attack-tap-untapped-creature-not-declared`: a block cost paid in permanents, drawn in the
+  block panel), **Brutal Suppression** (`cost:ability-additional-sacrifice-cost`: the cast path's
+  beside-own sacrifice parts brought to `activateAbility`, ~33 `sacrificeParts` sites; Drought's
+  activated half too) and **Stand or Fall** (piles); Exchange of Words landed in B348. The next
+  best-ranked major: Cryptic Spires (10790) — `cards:needs -- --by-rank`. New cards now come only from new sets (`author-by-set`) and from
+  refetching the EDHREC ranks.
+- **The last three sticker cards** (B347, 2026-12-02: all 48 sheets play, five more sticker
+  cards landed): sticker kicker (Wicker Picker — a put-sticker decision inside casting, "just
+  before it's considered cast", per Wicker Picker) and granting other objects' sticker abilities
+  (Pin Collection, Clandestine Chameleon — a layer-6 grant; sticker abilities are modifiers read
+  straight from `object.modifiers`). `B347.json` has what each needs.
+  `docs/card-blockers.md`, batch 346.
+- **New sets, once their previews are out**: every released and previewed set is whole but one
+  card (the walk is in `COMPLETED.md`); Nauctis (NAU, out 2027-02-05) has no cards in the snapshot
+  yet. Refresh the snapshot (`npm run gen:oracle -w engine`), then `cards:sets -- --sets` lists
+  what it brings, for `author-by-set`. Waiting on rulings: Star Trek's **All Good Things...**
+  (whether "all cards exiled with this Saga share a card type" holds with one card or none; the
+  condition, `condition:exiled-with-source-share-card-type`, is small once it's out), and MDD's
+  Hela and Magik (`mechanic:vengeance`, `B269.json`). When Star Trek's rulings are published,
+  re-read the set's cards (`card:text -- --offline`): Võx, Child of the Collective was authored on
+  the text as written (a spell both an artifact creature and a Spacecraft has undaunted twice).
+- **Cards banned in Commander for power: 2 left, each blocked** (`B52.json`). Nadu and Trade
+  Secrets each wait on a feature of their own (`docs/card-blockers.md`); Channel, Erayo, Fastbond,
+  Flash and Sylvan Primordial are in the pool.
+- **Cards manifest and cloak may have unblocked** — recheck each: `docs/card-blockers.md`,
+  "Open leads".
+- **Features with a family of cards behind them**: the rest of "enters tapped and attacking"
+  (`docs/card-blockers.md`) and the limitation ledger (`neededCards-features.md`).
+- **More Oracle-parser templates.** The unread lines that recur most are the next templates
+  ("Choose one —" on an ability, "You may pay {…}", "Put the rest on the bottom … in a random
+  order", kicker's "if it was kicked"): `npm run card:scaffold -w engine -- --report --all` for
+  today's figures; keep `npm run card:parse-check -w engine` at zero disagreements. **After a
+  template lands, run `card:scaffold -- --auto-scan --all` and review what it finishes** — a
+  template matches sentences, not meaning, so each new card is read against its Oracle text.
+- **Wizards precons a card or more short of playing as printed** (111 of MTGJSON's 199 on
+  2026-11-16, 51 of them one card short; Loreseeker's Stone, in five, has landed since): `node
+  engine/scripts/gen-tooling-precons.mjs --short` for today's list. A deck joins the bot tools'
+  precons on the next run of the script once its last card lands; nothing ranks these cards ahead
+  of the EDHREC order. (The 555 playtest cards still blocked are planned for nobody: what they
+  need is in `docs/card-blockers.md`, "Playtest cards".)
 - **Freed by the 2026-11-01 evening families but still short of something** (from the agents' reports; give each a narrow key at the sweep): Hollow Warrior (a tap cost chosen during declare attackers); Word of Command (limited-duration control, rule 723.2); Cloak and Dagger Entwined, Hypnox, Wormfang Behemoth (exile-until shapes); Intellect Devourer (`zone:exiled-with-source-play`); Baba Lysaga ("up to three"), Plumb the Forbidden, Lich-Knights' Conquest, Radiant Lotus (target-player mana), Peregrin Took (additional Food), Resonance Technician (a stack target reading X), Cryptic Gateway, Invasion of New Phyrexia's emblem (only its effect tested); Nashi ("one of those cards"), Anrakyr (no `cast-now` by paying life), Holistic Wisdom's condition, Curie's copy, Soul Exchange (a "+2/+2" counter), Synthesis Pod's reveal-until, Fear of Abduction's return to hand; Fractal Tender, Beast, Erudite Aerialist ("a counter on this creature": `countersPut` names no object, because ids stopped tokens refolding); Open the Way, Kindred Summons, Thought Dissector, Indomitable Creativity (reveal-until, more than the count); Thought Prison, Mourner's Shield (imprint-same-name, keys of their own); Spellweaver Helix (likely still blocked); Goblin Kaboomist (its Land Mine token). Daretti, Kinetic Augur and Cathartic Pyre pick "up to N" at activation as modes, which `discard`'s `atMost` could replace. Kang (power-up abilities can't be activated); Ugin's Nexus, Stranglehold, Trouble in Pairs, Gerrard's Hourglass Pendant ("would begin an extra turn, skips instead"); Final Fortune and Last Chance (expressible now, no need key); Vine Gecko, Catalyst Stone, Mavinda (cost reductions left); Tegwyll's Scouring, Revel in Silence, Yuriko, Iona, Void Winnower (cast rules left). Fall of the Impostor, Curse of Thirst, Curse of Surveillance, Overencumbered (player scopes, partly); Strangling Grasp, Orcish Mine ("attached-controller" names nobody once the host has left, so bind the player with `for-each-player`); Thaumaton Torpedo, and first-equip-free and power-up {0} (must replace non-mana equip costs too); Tithe Taker (marked freed, not authored); Clockwork Steed, Swarm (`condition:attacked-or-blocked-this-combat`); Valor's Flagship (freed); Jacob Hauken (two other keys). Sightless Brawler (`static:cant-attack-alone`); Jinnie Fay and the rest of replace-with-copies ("you may instead" asked mid-creation); Inferno Trap and the player-target damage stats.
 - **"Blocks (it) this turn if able" is built** (batch 219, `effect:must-block-this-turn`: the `block-if-able` effect, `attacker: "source"` / a target slot, `thisCombat`): 34 triaged cards waited on it alone or with one more need — Avalanche Tusker, Culling Mark, Academic Dispute, Lurking Arynx, Turntimber Basilisk, Giant Ambush Beetle, Grappling Hook, Impetuous Devils, Monstrous Step, Feral Contest, Hunt Down, Provoke (the instant), Nacatl Hunt-Pride, Peema Aether-Seer, Shessra, Timely Interference, Matsu-Tribe Decoy, Rimehorn Aurochs, Torchling, Trumpeting Armodon and more (`npm run cards:needs -w engine -- --feature effect:must-block-this-turn`). Recheck each with `card:brief`: "each creature blocks this turn if able" (You've Been Caught Stealing) and "up to three target creatures … block this turn" are the plain form over several targets.
 - **`choose-permanents` lowers its `min` to what's there**: "tap three untapped creatures you control" would tap two if only two existed. Aziza guards it with a `controls … atLeast: 3` condition; any pool card using `choose-permanents` as a fixed-count cost ("if you do") may need the same guard — worth a sweep (found authoring batch 61).

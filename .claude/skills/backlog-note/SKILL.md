@@ -28,11 +28,19 @@ later. Skip it if finding them would take longer.
 
 ## 3. Write one entry
 
-Match the file's style: a bullet whose opening is **a bold statement of the
-problem**, then a sentence or two on what's wrong now and, if known, where the
-fix would go. Keep the user's words for what they want. Don't invent scope
-they didn't ask for. If they said it's for discussion ("I want to discuss this
-more"), say so in the entry.
+`BACKLOG.md` holds short lines only: a bullet that is **a bold statement of
+the problem** and at most a clause. The description goes in the section's
+detail file (named at the top of the section: `docs/bot-gaps.md`,
+`docs/client-gaps.md`, `docs/engine-gaps.md`, `docs/tooling-gaps.md`,
+`docs/card-blockers.md` "Open leads") as a bullet under the same bold title: a
+sentence or two on what's wrong now and, if known, where the fix would go.
+Keep the user's words for what they want. Don't invent scope they didn't ask
+for. If they said it's for discussion ("I want to discuss this more"), say so
+in the entry.
+
+Something that isn't work to build (a lead nobody has judged, a thing seen
+once, a measurement) gets no `BACKLOG.md` line: it goes in
+`docs/backlog-notes.md` alone.
 
 Edit with a byte-preserving method (the file may be CRLF). Change nothing else
 in the file.

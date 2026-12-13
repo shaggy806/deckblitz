@@ -165,3 +165,7 @@ The engine departs from the rules here, but no pool card reaches it yet.
   statics.
 - **A damage replacement's `may` on a modify or prevent** isn't asked (`gate()` doesn't carry
   `may` into modify steps), so a static "may" doubler would apply unasked; no card has one.
+
+## Planechase
+
+- **Planechase, steps 3-4** (rule 901; `docs/plans/planechase.md`; the engine core and 49 planes and phenomena landed 2026-12-02 and -04, enough for a four-player deck): the client and room option (the client to show a plane's counters, `PlayerView.planechase.faceUp[].counters`), the bots' rolls, then the other ~205 planes. **Before any player can turn it on**: Susan Foreman's and Ichor Elixir's planar replacements, which do nothing in a Planechase game today (each needs a player choice). Left by step 2's planes: Glen Elendra's end-of-combat exchange (its second target a creature of the player the first dealt combat damage to); also "until a player planeswalks" durations, "chaos ensues for" a revealed card and two face-up planes (901.11c), as the planes that need them are authored.

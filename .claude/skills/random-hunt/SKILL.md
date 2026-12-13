@@ -93,7 +93,8 @@ turns by two either side if the cause isn't on screen. Then answer, in order:
    see?** If not, it's noise: say so in one line and go back to step 1 with
    the time left.
 
-Check before calling it new: `BACKLOG.md` "Bots", `docs/bot-misplays.md`,
+Check before calling it new: `BACKLOG.md` "Bots" (detail in
+`docs/bot-gaps.md`), `docs/backlog-notes.md`, `docs/bot-misplays.md`,
 `COMPLETED.md`, `git log --grep`.
 
 ## 4. Record what's real

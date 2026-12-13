@@ -65,8 +65,9 @@ Then put it in one of these:
   the fix (break it once to see it go red) — then resolve the capture.
 - **Needs a feature or a design call** (a multi-step line the one-ply
   search can't see, a weight with trade-offs): don't build it unasked. Add
-  one `BACKLOG.md` line under "Bots" — the capture's id, what it shows, and
-  a fix outline (where in the code, what it would change, what it risks).
+  one short `BACKLOG.md` line under "Bots", and under the same title in
+  `docs/bot-gaps.md` the capture's id, what it shows, and a fix outline
+  (where in the code, what it would change, what it risks).
 - **The user's note is arguable**: say so with the reason and the rule
   (cite the Comprehensive Rules where it's a rules point), and ask.
 

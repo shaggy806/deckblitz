@@ -34,11 +34,16 @@ entry there (and the workspace `CLAUDE.md` if an invariant changed) in the same 
 These files are a map of *current architecture*, not a changelog. The others, and what each is
 for:
 
-- **`BACKLOG.md`** — **the plan of record for open work**: one line per thing still to do
-  (commander gap, card backlog, engine rules gaps, bots, client/UI, tooling), each pointing at
-  where its detail lives, and nothing finished. When an item lands, move its line to
-  `COMPLETED.md`; add one when you find something. Nothing else lists open work, so check it
-  before starting and update it in the same commit.
+- **`BACKLOG.md`** — **the plan of record for open work**: one short line per thing that is
+  going to be built (commander gap, card backlog, engine rules gaps, bots, client/UI, tooling):
+  a bold title and at most a clause, nothing finished, and no descriptions (compacted
+  2026-12-13, 82 KB to 10). Each section names its detail file, which holds the description
+  under the same bold title. When an item lands, move its line to `COMPLETED.md` and delete its
+  detail; add a line and its detail when you find something to build. Nothing else lists open
+  work, so check it before starting and update it in the same commit.
+- **`docs/backlog-notes.md`** — what isn't planned work: leads nobody has judged, things
+  measured or tried and left, faults seen once with no cause found. A finding like that goes
+  here, not into `BACKLOG.md`; read its section before working on the same area.
 - **`COMPLETED.md`** — the backlog's landed items, newest first, under the backlog's sections,
   each with its date and commit (since 2026-10-14; older work is in `git log` and `ROADMAP.md`).
   **Check it before building something**, with `top-commanders-gaps.json`'s `built` array and
@@ -95,9 +100,10 @@ for:
   so do card lists (which cards wait on a feature, which a built one may have unblocked): its
   "Open leads" section holds them, and `BACKLOG.md` points at it rather than listing cards.
 - **`docs/bot-misplays.md`** — bot misplays the user saw on the live site without a capture, each rebuilt as a training scenario by the `bot-misplay` skill, with why the bot chose it and the likely fix.
-- **`docs/engine-gaps.md`** and **`docs/client-gaps.md`** — the detail behind `BACKLOG.md`'s
-  "Engine rules gaps" and "Client / UI" items (rule numbers, code sites, blocked cards), under
-  the same bold titles; `BACKLOG.md` keeps one line each. Add an item in both; when one lands,
+- **`docs/engine-gaps.md`**, **`docs/client-gaps.md`**, **`docs/bot-gaps.md`** and
+  **`docs/tooling-gaps.md`** — the detail behind `BACKLOG.md`'s "Engine rules gaps", "Client /
+  UI", "Bots" and "Tooling / docs" and "Code health" items (rule numbers, code sites, blocked
+  cards, measurements), under the same bold titles; `BACKLOG.md` keeps one line each. Add an item in both; when one lands,
   delete its detail and move its `BACKLOG.md` line to `COMPLETED.md`.
 - **`engine/src/cards/AUTHORING.md`** — the hand-authoring guide for adding a card. Read before
   authoring.

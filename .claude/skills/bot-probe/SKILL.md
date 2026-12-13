@@ -76,15 +76,17 @@ some tie-break should have settled.
    engine or card fault (`bug-report`'s way of working), and matters more.
 3. **What chose it?** The `bot-misplay` skill's step 2: the question the
    engine asked, and the code that answered (`docs/plans/bot-effect-knowledge.md`
-   is the plan of record). Check `BACKLOG.md` "Bots", `docs/bot-misplays.md`,
+   is the plan of record). Check `BACKLOG.md` "Bots" (detail in `docs/bot-gaps.md`),
+   `docs/backlog-notes.md`, `docs/bot-misplays.md`,
    `COMPLETED.md` and `git log --grep` before calling it new.
 
 ## 5. Record
 
 - **A real misplay**: the `bot-misplay` skill's steps 3-5 (a gate scenario in
   `engine/src/bot/scenarios.ts` for the one decision, confirmed failing; an
-  entry in `docs/bot-misplays.md`; a `BACKLOG.md` line under "Bots" naming the
-  probe board). Give the board `known: "<the BACKLOG line's title>"`, so later
+  entry in `docs/bot-misplays.md`; a short `BACKLOG.md` line under "Bots", with its
+  description in `docs/bot-gaps.md` under the same title, naming the probe
+  board). Give the board `known: "<the BACKLOG line's title>"`, so later
   runs report it as known; take `known` off in the commit that fixes it.
 - **A board that passes stays.** It is the multi-turn check a one-decision
   scenario can't be, and costs half a second. Probes are not in `verify` or
@@ -112,7 +114,7 @@ Tried:
 - **A creature cast when nothing else wants the mana** (`tempo.mjs`,
   2026-12-11, from a random pod): cast on plain boards, and beside an instant
   or a counterspell it can't pay for. The pod's own passes were mana held for
-  a narrow counterspell (BACKLOG "Bots"), which a quiet table doesn't show.
+  a narrow counterspell (`docs/backlog-notes.md`, "Bots"), which a quiet table doesn't show.
 - **A free benefit taken** (`free-value.mjs`, 2026-12-11): a "you may draw",
   "up to two" targets, a cascade's free spell, a "you may search". Clean.
   Not yet asked: a free cast off suspend or discover, a "may" whose price is
