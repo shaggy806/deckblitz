@@ -122,7 +122,7 @@ async function playOne() {
       }
       if (action.type !== "cast-spell") return action;
       const offers = view.legalActions();
-      const chosen = offers.find((o) => o.kind === "cast-spell" && o.objectId === action.objectId)?.cardName ?? s.objects[action.objectId]?.cardName;
+      const chosen = s.objects[action.card]?.cardName;
       if (chosen === undefined) return action;
       const t = turn[seat];
       t.cast.push(chosen);
