@@ -99,6 +99,30 @@ describe("deck reading", () => {
     expect(withTokens.map((t) => t.subject).sort()).toEqual(["Dragon", "nontoken Dragon"]);
   });
 
+  it("reads what a payoff asks of the board: counted, all touched, used up, or its size", () => {
+    const r = readDeck(registry, [
+      "Grand Crescendo", "Mass Polymorph", "Overrun", "Craterhoof Behemoth", "Fling", "Viscera Seer", "Llanowar Elves", "Ulamog's Crusher",
+    ]);
+    // Counted (Craterhoof) and all touched (Overrun) are one theme: more bodies, more of it.
+    const bodies = theme(r.themes, "bodies", "creature");
+    expect(payoffs(bodies)).toEqual(expect.arrayContaining(["Craterhoof Behemoth", "Overrun"]));
+    expect(sizeOf(bodies, "Overrun")).toBe(1.5);
+    expect(bodies.enablers).toEqual([{ card: "Grand Crescendo", rate: "once", makes: "X 1/1 Citizen Token" }]);
+    // Used up whatever it is: Mass Polymorph's exile, a sacrifice outlet. The token maker feeds it.
+    const fodder = theme(r.themes, "fodder", "creature");
+    expect(payoffs(fodder)).toEqual(["Fling", "Mass Polymorph", "Viscera Seer"]);
+    expect(fodder.enablers[0]?.card).toBe("Grand Crescendo");
+    // Its size read: Fling wants the biggest.
+    const power = theme(r.themes, "power", "creature");
+    expect(payoffs(power)).toEqual(["Fling"]);
+    expect(power.detail).toMatch(/^biggest: Ulamog's Crusher 8, Craterhoof Behemoth 5/);
+    // What Mass Polymorph finds: the deck's creature cards, the Elves among them.
+    const library = theme(r.themes, "library", "creature card");
+    expect(payoffs(library)).toEqual(["Mass Polymorph"]);
+    expect(library.members).toBe(4);
+    expect(library.detail).toMatch(/^4 hits, average mana value 4\.5; best: Craterhoof Behemoth 8.*worst: Llanowar Elves 1/);
+  });
+
   it("names a filter by what a decklist can see", () => {
     expect(describeFilter({ type: "land", controlledBy: "you" })).toBe("land");
     expect(describeFilter({ token: false })).toBe("nontoken permanent");

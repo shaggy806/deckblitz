@@ -73,7 +73,8 @@ function printDeck(title, names, { cards, all }) {
   for (const t of shown) {
     console.log(`\n${t.channels.join("+")}: ${t.subject}   ${t.payoffs.length} payoff${t.payoffs.length === 1 ? "" : "s"}, ${t.enablers.length} enabler${t.enablers.length === 1 ? "" : "s"}${t.members ? `, ${t.members} member${t.members === 1 ? "" : "s"}` : ""}  (${pct(t.density)} of the deck${broad(t) ? ", broad" : ""})${t.worth ? `  worth ${t.worth} an event` : ""}`);
     console.log(`  payoffs:  ${cap(t.payoffs.map(sized), 12)}`);
-    if (t.enablers.length) console.log(`  enablers: ${cap(t.enablers.map((e) => (e.rate === "once" ? e.card : `${e.card} [${e.rate}]`)), 14)}`);
+    if (t.detail) console.log(`  deck:     ${t.detail}`);
+    if (t.enablers.length) console.log(`  enablers: ${cap(t.enablers.map((e) => (`${e.card}${e.makes ? ` (${e.makes})` : ""}${e.rate === "once" ? "" : ` [${e.rate}]`}`)), 14)}`);
   }
   const unfed = r.themes.filter((t) => !live(t));
   if (unfed.length && !all)

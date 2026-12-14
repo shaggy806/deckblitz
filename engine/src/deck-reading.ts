@@ -31,7 +31,10 @@ export type Channel =
   | "dies" // a permanent of ours dies or leaves the battlefield
   | "enters" // a permanent enters under our control (landfall is `enters: land`)
   | "cast" // we cast a spell
-  | "bodies" // we control permanents of a kind (anthems, "for each" counts)
+  | "bodies" // we control permanents of a kind: counted ("for each"), or all touched (an anthem, Overrun)
+  | "fodder" // permanents of ours are used up whatever they are (a sacrifice outlet, Mass Polymorph)
+  | "power" // the size of our creatures is read (greatest power, a station or a fling)
+  | "library" // cards are taken off our library until one fits (cascade, discover, a polymorph)
   | "token" // we create a token
   | "counters" // counters are put on our permanents
   | "draw"
@@ -94,6 +97,12 @@ export interface DeckObject {
   /** Printed keywords: "with flying" is asked of the card as written. */
   readonly keywords: readonly string[];
   readonly token: boolean;
+  /** A creature's printed power; absent where it isn't a number. */
+  readonly power?: number;
+  readonly toughness?: number;
+  readonly manaValue: number;
+  /** For a token, how many its maker makes at once ("x" for an X). */
+  readonly count?: number | "x";
   /** Has an ability that triggers as it enters. */
   readonly entersAbility: boolean;
 }
@@ -105,6 +114,8 @@ export interface CardReading {
   readonly objects: readonly DeckObject[];
   /** The card as a spell (absent for a land). */
   readonly spell?: DeckObject;
+  /** The card as a card, whatever it is: what a library holds. */
+  readonly face: DeckObject;
 }
 
 export interface Theme {
@@ -120,7 +131,10 @@ export interface Theme {
   /** What one event pays with every payoff in play: the sizes summed. */
   readonly worth: number;
   /** Cards that cause the event by what they do. */
-  readonly enablers: readonly { readonly card: string; readonly rate: Rate }[];
+  readonly enablers: readonly { readonly card: string; readonly rate: Rate; readonly makes?: string }[];
+  /** What the deck offers the theme, where a count doesn't say it: the
+   * creatures a power payoff would read, the cards a library hit would find. */
+  readonly detail?: string;
   /** Cards that are the event by being cast or entering (never listed whole). */
   readonly members: number;
   /** Enablers plus members, over the deck's size. */
@@ -377,7 +391,19 @@ function priceEffect(e: unknown, tokens: (name: string) => CardDefinition | unde
   return out;
 }
 
-function objectOf(card: string, def: CardDefinition, token: boolean): DeckObject {
+/** A mana cost's mana value: its generic number and one for each other symbol but X. */
+function manaValueOf(cost: unknown): number {
+  if (typeof cost !== "string") return 0;
+  let n = 0;
+  for (const sym of cost.match(/\{[^}]+\}/g) ?? []) {
+    const inner = sym.slice(1, -1);
+    if (/^\d+$/.test(inner)) n += Number(inner);
+    else if (inner !== "X") n += 1;
+  }
+  return n;
+}
+
+function objectOf(card: string, def: CardDefinition, token: boolean, count?: number | "x"): DeckObject {
   const triggered = (def as unknown as Rec).triggered;
   const entersAbility =
     Array.isArray(triggered) &&
@@ -390,6 +416,10 @@ function objectOf(card: string, def: CardDefinition, token: boolean): DeckObject
     supertypes: def.supertypes ?? [],
     keywords: strs((def as unknown as Rec).keywords),
     token,
+    ...(typeof def.power === "number" ? { power: def.power } : {}),
+    ...(typeof def.toughness === "number" ? { toughness: def.toughness } : {}),
+    manaValue: manaValueOf((def as unknown as Rec).manaCost),
+    ...(count !== undefined ? { count } : {}),
     entersAbility,
   };
 }
@@ -558,22 +588,61 @@ export function readCard(def: CardDefinition, tokens: (name: string) => CardDefi
     if (s.extraLandsPerTurn !== undefined) make("enters", { type: "land" }, "each-turn", "static");
   };
 
-  const readCost = (cost: Rec, ctx: Ctx) => {
+  const readCost = (cost: Rec, ctx: Ctx, text: string) => {
     const rate = ctx.rate;
     const sac = cost.sacrifice;
     if (sac === "self") make("sacrifice", selfFilter, "once", "cost", true);
     else if (sac === "creature-you-control") make("sacrifice", { type: "creature" }, rate, "cost");
     else if (isRec(sac)) make("sacrifice", isRec(sac.filter) ? sac.filter : sac.type !== undefined ? sac : {}, rate, "cost");
     else if (typeof sac === "string") make("sacrifice", {}, rate, "cost");
+    if (sac === "creature-you-control") want("fodder", { type: "creature" }, "cost", text, noted("sacrifices one"));
+    else if (isRec(sac)) want("fodder", isRec(sac.filter) ? sac.filter : sac.type !== undefined ? sac : {}, "cost", text, noted("sacrifices one"));
+    if (isRec(cost.tapOthers)) want("bodies", isRec(cost.tapOthers.filter) ? cost.tapOthers.filter : {}, "cost", text, noted("taps them"));
     if (cost.discard !== undefined) make("discard", {}, rate, "cost");
   };
 
-  const readEffect = (e: Rec, ctx: Ctx) => {
+  const readEffect = (e: Rec, ctx: Ctx, text: string) => {
     const rate = ctx.rate;
     const filter = isRec(e.filter) ? e.filter : {};
+    const ownBoard = filter.controlledBy === "you";
+    const num = (v: unknown) => (typeof v === "number" ? Math.abs(v) : v === undefined ? 0 : VARIABLE);
     switch (e.kind) {
       case "sacrifice":
         if (mine(e.who)) make("sacrifice", filter, rate, "effect");
+        if (e.who === "you" || e.who === undefined) want("fodder", filter, "count", text, noted("sacrifices one"));
+        break;
+      // Everything of ours at once: each body more is the effect again.
+      case "modify-pt-all":
+        if (ownBoard) want("bodies", filter, "count", text, noted("each", 0.25 * (num(e.power) + num(e.toughness))));
+        break;
+      case "add-counter-all":
+        if (ownBoard) want("bodies", filter, "count", text, noted("each", 0.5 * Math.max(1, num(e.amount))));
+        break;
+      case "grant-keyword-all":
+      case "regenerate-all":
+        if (ownBoard) want("bodies", filter, "count", text, noted("each", 0.25));
+        break;
+      case "untap-all":
+      case "grant-activated-all":
+      case "grant-triggered-all":
+        if (ownBoard) want("bodies", filter, "count", text, noted("each", 0.5));
+        break;
+      case "double-counters-all":
+      case "double-pt-all":
+        if (ownBoard) want("bodies", filter, "count", text, noted("each", 1));
+        break;
+      // Our own board exiled for what it becomes: any body will do.
+      case "exile-all":
+      case "return-to-hand-all":
+        if (ownBoard) want("fodder", filter, "count", text, noted("uses up all of them"));
+        break;
+      case "reveal-until":
+      case "reveal-until-count":
+        want("library", filter, "count", text, noted(e.put === "battlefield" || e.kind === "reveal-until-count" ? "onto the battlefield" : "a hit"));
+        break;
+      case "cascade":
+      case "discover":
+        want("library", { notTypes: ["land"] }, "count", text, noted("cast free"));
         break;
       case "sacrifice-source":
         make("sacrifice", selfFilter, "once", "effect", true);
@@ -588,7 +657,7 @@ export function readCard(def: CardDefinition, tokens: (name: string) => CardDefi
         const token = typeof e.token === "string" ? tokens(e.token) : undefined;
         make("token", {}, rate, "effect");
         if (token === undefined) break;
-        const o = objectOf(def.name, token, true);
+        const o = objectOf(def.name, token, true, typeof e.count === "number" ? e.count : e.count === undefined ? 1 : "x");
         if (!objects.some((x) => x.name === o.name)) {
           objects.push(o);
           // A Treasure, a Clue, a Food: the token is its own sacrifice.
@@ -663,6 +732,10 @@ export function readCard(def: CardDefinition, tokens: (name: string) => CardDefi
   const readAmount = (node: Rec, text: string) => {
     const c = node.countOf;
     const scales = noted("scales");
+    const reads = noted("reads power");
+    if ((node.aggregate === "max" || node.aggregate === "sum") && node.of === "power" && node.in === undefined && isRec(node.filter) && node.filter.controlledBy === "you")
+      want("power", { ...node.filter, type: "creature" }, "count", text, reads);
+    if (isRec(node.powerOf) && typeof node.powerOf.paid === "string") want("power", { type: "creature" }, "count", text, reads);
     if (isRec(c) && c.controlledBy === "you") want("bodies", c, "count", text, scales);
     const g = node.countInGraveyard;
     if (isRec(g) && g.ownedBy !== "opponent") want("graveyard", g, "count", text, scales);
@@ -690,9 +763,9 @@ export function readCard(def: CardDefinition, tokens: (name: string) => CardDefi
     }
     // An activated ability's cost is paid as often as the ability is used; a
     // spell's additional cost once.
-    if (key === "cost") readCost(node, here.rate === "static" ? { rate: "once" } : here);
-    if (key === "additionalCost" || key === "kicker" || key === "alternativeCost") readCost(node, { rate: "once" });
-    if (typeof node.kind === "string") readEffect(node, here);
+    if (key === "cost") readCost(node, here.rate === "static" ? { rate: "once" } : here, t);
+    if (key === "additionalCost" || key === "kicker" || key === "alternativeCost") readCost(node, { rate: "once" }, t);
+    if (typeof node.kind === "string") readEffect(node, here, t);
     readAmount(node, t);
     for (const [k, v] of Object.entries(node)) if (typeof v === "object" && v !== null) walk(v, k, here, t);
   };
@@ -705,6 +778,8 @@ export function readCard(def: CardDefinition, tokens: (name: string) => CardDefi
     make("graveyard", selfFilter, "once", "keyword", true);
   }
   if (strs(d.keywords).includes("lifelink")) make("lifegain", {}, "each-event", "keyword");
+  if (d.convoke !== undefined && d.convoke !== false) want("bodies", { type: "creature" }, "cost", "Convoke", noted("taps them"));
+  if (d.improvise !== undefined && d.improvise !== false) want("bodies", { type: "artifact" }, "cost", "Improvise", noted("taps them"));
 
   const reading: CardReading & { unread?: Map<string, number> } = {
     name: def.name,
@@ -712,6 +787,7 @@ export function readCard(def: CardDefinition, tokens: (name: string) => CardDefi
     makes: dedupe(makes, (m) => `${m.channel}|${m.self === true}|${JSON.stringify(m.filter)}|${m.rate}`),
     objects,
     ...(def.types.includes("land") ? {} : { spell: self }),
+    face: self,
   };
   UNREAD.set(reading, unread);
   return reading;
@@ -730,16 +806,54 @@ function dedupe<T>(items: readonly T[], key: (t: T) => string): T[] {
   });
 }
 
+/** "X 1/1 Citizen Token", "2 Treasure Token". */
+function describeToken(o: DeckObject): string {
+  const body = o.power !== undefined && o.toughness !== undefined ? `${o.power}/${o.toughness} ` : "";
+  return `${o.count ?? 1} ${body}${o.name}`.replace(/^x /, "X ");
+}
+
+/** What the deck holds for a power or a library theme, in a line. */
+function detailOf(
+  channels: ReadonlySet<Channel>,
+  wants: readonly Want[],
+  cards: readonly CardReading[],
+  count: (card: string) => number,
+): { detail?: string } {
+  const fitting = (pick: (c: CardReading) => DeckObject | undefined) =>
+    cards.flatMap((c) => {
+      const o = pick(c);
+      return o !== undefined && wants.some((w) => fits(w.filter, o)) ? [o] : [];
+    });
+  if (channels.has("power")) {
+    const big = fitting((c) => c.objects.find((o) => !o.token && o.power !== undefined))
+      .sort((a, b) => (b.power ?? 0) - (a.power ?? 0) || compareNames(a.name, b.name))
+      .slice(0, 5);
+    return big.length > 0 ? { detail: `biggest: ${big.map((o) => `${o.name} ${o.power}`).join(", ")}` } : {};
+  }
+  if (channels.has("library")) {
+    const hits = fitting((c) => c.face);
+    if (hits.length === 0) return {};
+    const n = hits.reduce((sum, o) => sum + count(o.card), 0);
+    const total = hits.reduce((sum, o) => sum + o.manaValue * count(o.card), 0);
+    const low = [...hits].sort((a, b) => a.manaValue - b.manaValue || compareNames(a.name, b.name)).slice(0, 4);
+    const high = [...hits].sort((a, b) => b.manaValue - a.manaValue || compareNames(a.name, b.name)).slice(0, 3);
+    return {
+      detail: `${n} hits, average mana value ${Math.round((total / n) * 10) / 10}; best: ${high.map((o) => `${o.name} ${o.manaValue}`).join(", ")}; worst: ${low.map((o) => `${o.name} ${o.manaValue}`).join(", ")}`,
+    };
+  }
+  return {};
+}
+
 const RATE_ORDER: readonly Rate[] = ["static", "repeatable", "each-event", "each-turn", "once"];
 
 /** Channels whose event is "one of these exists or is cast": the cards that
  * are one count as members. */
-const MEMBER_CHANNELS = new Set<Channel>(["enters", "cast", "bodies", "attack", "connect", "blink"]);
+const MEMBER_CHANNELS = new Set<Channel>(["enters", "cast", "bodies", "fodder", "power", "library", "attack", "connect", "blink"]);
 
 /** Channels whose event happens to an object, so the theme has a subject;
  * the rest (a card drawn, life gained) are one theme each. */
 const OBJECT_CHANNELS = new Set<Channel>([
-  "sacrifice", "dies", "enters", "cast", "bodies", "graveyard", "attack", "connect", "damage",
+  "sacrifice", "dies", "enters", "cast", "bodies", "fodder", "power", "library", "graveyard", "attack", "connect", "damage",
 ]);
 
 /** A permanent entering and permanents counted: one event when themes merge. */
@@ -747,7 +861,7 @@ const BOARD = new Set<Channel>(["enters", "bodies"]);
 
 /** The order a merged theme names its channels in. */
 const CHANNEL_ORDER: readonly Channel[] = [
-  "sacrifice", "dies", "enters", "bodies", "cast", "token", "counters", "draw", "discard", "cycle", "lifegain", "drain",
+  "sacrifice", "dies", "enters", "bodies", "fodder", "power", "library", "cast", "token", "counters", "draw", "discard", "cycle", "lifegain", "drain",
   "graveyard", "attack", "connect", "damage", "blink", "scry",
 ];
 
@@ -777,18 +891,19 @@ export function readDeck(registry: CardRegistry, names: readonly string[]): Deck
   // cards: "Dragon" and "Dragon creature" always, "Dragon" and "nontoken
   // Dragon" while nothing here makes a Dragon token. A permanent entering and
   // permanents counted (`BOARD`) are one event for this.
+  const allFaces = cards.map((c) => c.face);
   const allSpells = cards.flatMap((c) => (c.spell === undefined ? [] : [c.spell]));
   const watched = (w: Want, shape: Rec, subject: string): string => {
     if (w.self) return "self";
     if (!OBJECT_CHANNELS.has(w.channel)) return subject;
-    const pool = w.channel === "cast" ? allSpells : allObjects;
+    const pool = w.channel === "cast" ? allSpells : w.channel === "library" ? allFaces : allObjects;
     const fit = [...new Set(pool.filter((o) => fits(shape, o)).map((o) => `${o.card}/${o.name}`))].sort();
     return fit.length === 0 ? subject : fit.join("|");
   };
   const groups = new Map<string, { channels: Set<Channel>; subject: string; wants: { card: CardReading; want: Want }[] }>();
   for (const card of cards)
     for (const w of card.wants) {
-      const noun = w.channel === "cast" ? "spell" : "permanent";
+      const noun = w.channel === "cast" ? "spell" : w.channel === "library" ? "card" : "permanent";
       const { counter, ...shape } = w.filter;
       const subject = w.self
         ? "its own death"
@@ -819,6 +934,7 @@ export function readDeck(registry: CardRegistry, names: readonly string[]): Deck
     const channels = CHANNEL_ORDER.filter((c) => g.channels.has(c));
     const enablers = new Map<string, Rate>();
     const members = new Set<string>();
+    const makes = new Map<string, string>();
     const better = (card: string, rate: Rate) => {
       const had = enablers.get(card);
       if (had === undefined || RATE_ORDER.indexOf(rate) < RATE_ORDER.indexOf(had)) enablers.set(card, rate);
@@ -849,11 +965,17 @@ export function readDeck(registry: CardRegistry, names: readonly string[]): Deck
         if (!MEMBER_CHANNELS.has(w.channel) && w.channel !== "token") continue;
         if (w.channel === "cast") {
           if (card.spell !== undefined && fits(shape, card.spell) && card.name !== wanter.name) members.add(card.name);
+        } else if (w.channel === "library") {
+          if (fits(shape, card.face) && card.name !== wanter.name) members.add(card.name);
         } else if (w.channel === "blink") {
           if (card.objects.some((o) => !o.token && o.entersAbility)) members.add(card.name);
         } else if (w.channel !== "token") {
           const own = card.objects.filter((o) => fits(shape, o));
-          if (own.some((o) => o.token)) better(card.name, card.makes.find((m) => m.channel === "token")?.rate ?? "once");
+          const made = own.filter((o) => o.token);
+          if (made.length > 0) {
+            better(card.name, card.makes.find((m) => m.channel === "token")?.rate ?? "once");
+            makes.set(card.name, made.map(describeToken).join(", "));
+          }
           else if (own.length > 0 && card.name !== wanter.name) members.add(card.name);
         }
       }
@@ -875,8 +997,15 @@ export function readDeck(registry: CardRegistry, names: readonly string[]): Deck
         .sort((a, b) => b.size - a.size || compareNames(a.card, b.card)),
       worth: Math.round([...payoffs.values()].reduce((n, p) => n + p.size, 0) * 100) / 100,
       enablers: [...enablers]
-        .map(([card, rate]) => ({ card, rate }))
-        .sort((a, b) => RATE_ORDER.indexOf(a.rate) - RATE_ORDER.indexOf(b.rate) || compareNames(a.card, b.card)),
+        .map(([card, rate]) => ({ card, rate, ...(makes.has(card) ? { makes: makes.get(card)! } : {}) }))
+        // Where bodies are used up, the cards that make them come first.
+        .sort(
+          (a, b) =>
+            (g.channels.has("fodder") ? Number(b.makes !== undefined) - Number(a.makes !== undefined) : 0) ||
+            RATE_ORDER.indexOf(a.rate) - RATE_ORDER.indexOf(b.rate) ||
+            compareNames(a.card, b.card),
+        ),
+      ...detailOf(g.channels, g.wants.map((x) => x.want), cards, count),
       members: memberCount,
       density: (enablerCount + memberCount) / Math.max(1, names.length),
     });
