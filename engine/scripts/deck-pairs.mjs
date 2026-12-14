@@ -8,32 +8,38 @@
  *   npm run deck:pairs -w engine -- "World Shaper"                 the deck's top nominated pairs
  *   npm run deck:pairs -w engine -- "World Shaper" --card Harrow   every pair with one card
  *   npm run deck:pairs -w engine -- --pair "Grand Crescendo|Mass Polymorph" [--deck "Token Triumph"]
- *   npm run deck:pairs -w engine -- --file deck.txt --max 60 --seeds 3 --turns 2 --lands 10 --log
+ *   npm run deck:pairs -w engine -- --file deck.txt --max 60 --seeds 3 --turns 3 --lands 10 --board "Grizzly Bears" --log
  *
  * A pair's **synergy** is what the two do together beyond what each does
  * alone: V(both) - V(first) - V(second) + V(neither), V the evaluation
- * (`evaluateState`) after the bot (v2, count budgets) has played `--turns` of
- * its own turns from a board of `--lands` lands, the named cards in hand, and
- * opponents who only pass. Its library is the deck (so what a Mass Polymorph
- * or a cascade finds is the deck's own), under a few basic lands so its draws
- * are the same in every run; `--seeds` shuffles it that many ways and the
- * result is the mean. Above zero the cards are better together; below, worse.
+ * (`evaluateState`) of the bot's board (v2, count budgets). The pair comes a
+ * turn apart, as it would be drawn: one card in hand on the first turn, the
+ * other drawn on the second, and each alone arrives when it did in the pair.
+ * Both orders are played and the better is the pair's, so the report says
+ * which card wants to come first (Grand Crescendo, then Mass Polymorph). The
+ * board is scored as each of `--turns` turns ends, so a pair that pays over
+ * turns shows its curve: nothing after the first, most after the third.
  *
- * Both cards are paid for from the same lands, so two dear cards the turns
- * can't both afford read as worse together: raise `--lands` or `--turns`.
+ * The board starts with `--lands` lands, a land to play each turn and
+ * `--board` plain creatures (two Grizzly Bears: a body for a station to tap or
+ * an outlet to sacrifice; `--board none`), against opponents who only pass.
+ * The library is the deck (so what a Mass Polymorph or a cascade finds is the
+ * deck's own), under basic lands so the draws are the same in every run;
+ * `--seeds` shuffles it that many ways and the result is the mean.
  *
- * What it can't see: a pair that needs a third card or a board (the bare
- * board is the point, and the limit), anything past the turns played, and
- * whatever the bot misplays, which reads as no synergy. `--log` prints what it
- * did with both cards in hand. A run is a second or so; a deck's forty pairs
- * with three seeds a few minutes. Needs `engine/dist`.
+ * A board with an opponent dead counts as 300, the most any board does.
+ *
+ * What it can't see: a pair that needs a third card, anything past the turns
+ * played, and whatever the bot misplays, which reads as no synergy. `--log`
+ * prints what it did in the better order. A deck's forty pairs with two seeds
+ * take a few minutes. Needs `engine/dist`.
  */
 import { readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const valueOf = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
-const VALUED = ["--card", "--pair", "--deck", "--file", "--max", "--seeds", "--turns", "--lands"];
+const VALUED = ["--card", "--pair", "--deck", "--file", "--max", "--seeds", "--turns", "--lands", "--board"];
 const KNOWN = [...VALUED, "--log", "--json", "--help"];
 for (const a of args)
   if (a.startsWith("--") && !KNOWN.includes(a)) {
@@ -52,7 +58,10 @@ const registry = E.createDefaultRegistry();
 const decks = [...E.SAMPLE_DECKS, ...E.UPGRADED_DECKS, ...E.STRONG_DECKS];
 
 const SEEDS = Number(valueOf("--seeds", 2));
-const TURNS = Number(valueOf("--turns", 2));
+const TURNS = Number(valueOf("--turns", 3));
+/** The plain creatures the board starts with: something for a station to tap,
+ * an outlet to sacrifice or an Overrun to pump. `--board none` for none. */
+const BOARD = valueOf("--board", "Grizzly Bears,Grizzly Bears") === "none" ? [] : valueOf("--board", "Grizzly Bears,Grizzly Bears").split(",").map((x) => x.trim());
 const LANDS = Number(valueOf("--lands", 10));
 const MAX = Number(valueOf("--max", 40));
 
@@ -98,10 +107,9 @@ function landsFor(names) {
 
 const SEATS = ["alice", "bob", "carol", "dave"].map(E.asPlayerId);
 const ME = SEATS[0];
-class Stop extends Error {}
 
-/** One run: the cards in hand, the bot's turns played, the board scored. */
-function run(hand, lands, seed) {
+/** A controller that is the engine's automatic one until the bot is armed. */
+function seat() {
   const holder = { current: new E.AutomaticController(ME) };
   const proxy = new Proxy(
     {},
@@ -113,12 +121,22 @@ function run(hand, lands, seed) {
       has: (_, key) => key in holder.current,
     },
   );
+  return { proxy, arm: (c) => (holder.current = c) };
+}
+
+/**
+ * One run: `first` in hand on the first turn, `second` drawn on the next
+ * (either may be null: a land comes in its place), the bot's turns played, and
+ * the board scored as each of its turns ends.
+ */
+function run(first, second, lands, seed) {
+  const me = seat();
   const library = deckCards ?? Array(60).fill("Colossal Dreadmaw");
   const game = E.Game.create({
     seed,
     registry,
     rules: E.COMMANDER_RULES,
-    controllers: Object.fromEntries(SEATS.map((p) => [p, p === ME ? proxy : new E.AutomaticController(p)])),
+    controllers: Object.fromEntries(SEATS.map((p) => [p, p === ME ? me.proxy : new E.AutomaticController(p)])),
     decks: SEATS.map((player) => ({ player, cards: player === ME ? library.filter(known) : Array(60).fill("Forest") })),
   });
   game.advanceUntil(
@@ -131,66 +149,97 @@ function run(hand, lands, seed) {
   }
   state.zones.shared.battlefield = [];
   for (const land of lands) game.debugSpawn(land, ME, "battlefield", { summoningSick: false, tapped: false });
-  for (const name of hand) game.debugSpawn(name, ME, "hand");
-  // The same draws whatever is in hand: a basic land on top for each turn.
+  for (const name of BOARD) game.debugSpawn(name, ME, "battlefield", { summoningSick: false, tapped: false });
+  // A land to play each turn, the same in every run, and the turn-two draw:
+  // the second card, or one more land where there is none.
+  game.debugSpawn(first ?? lands[0], ME, "hand");
+  for (let i = 0; i < TURNS; i++) game.debugSpawn(lands[i % lands.length], ME, "hand");
   for (let i = 0; i < TURNS + 1; i++) game.debugSpawn(lands[0], ME, "library");
+  game.debugSpawn(second ?? lands[0], ME, "library");
 
   const moves = [];
-  let own = 0;
-  let lastOwnTurn = -1;
+  const values = [];
+  let own = 1;
   const bot = new E.EvalBotController(ME, registry, {});
   const act = bot.act.bind(bot);
   bot.act = (view) => {
-    const s = view.state;
-    if (s.turnOrder[s.turn.activePlayerIndex] === ME && s.turn.number !== lastOwnTurn) {
-      lastOwnTurn = s.turn.number;
-      own += 1;
-      if (own > TURNS) throw new Stop();
-    }
     const action = act(view);
-    if (action.type === "cast-spell" || action.type === "activate-ability") moves.push(describeAnswer(E, s, action, registry));
+    if (action.type === "cast-spell" || action.type === "activate-ability")
+      moves.push(`turn ${own}: ${describeAnswer(E, view.state, action, registry)}`);
     return action;
   };
-  holder.current = bot;
+  me.arm(bot);
+  const active = (s) => s.turnOrder[s.turn.activePlayerIndex];
   let error = null;
+  let kill = null;
   try {
-    game.advance();
+    for (; own <= TURNS && !game.state.result.over; own++) {
+      // Its turn, to the moment the next player's begins: scored there, before
+      // anything it draws next.
+      game.advanceUntil((s) => active(s) !== ME);
+      const value = E.evaluateState(game.state, registry, ME, E.DEFAULT_WEIGHTS);
+      // An opponent dead is worth more than any board: counted as the cap, and said.
+      if (value > CAP && kill === null) kill = own;
+      values.push(Math.max(-CAP, Math.min(CAP, value)));
+      if (own < TURNS) game.advanceUntil((s) => active(s) === ME);
+    }
   } catch (e) {
-    if (!(e instanceof Stop)) error = String(e?.message ?? e).split("\n")[0];
+    error = String(e?.message ?? e).split("\n")[0];
   }
-  return { value: E.evaluateState(game.state, registry, ME, E.DEFAULT_WEIGHTS), moves, error };
+  // A game that ended early (somebody died) keeps its last score.
+  while (values.length < TURNS) values.push(values.at(-1) ?? E.evaluateState(game.state, registry, ME, E.DEFAULT_WEIGHTS));
+  return { values, moves, error, kill };
 }
 
+/** The most one board is counted as: the evaluation of a dead opponent is in the hundreds of thousands. */
+const CAP = 300;
+
 const cache = new Map();
-function valueOfHand(hand, lands, seed) {
-  const key = `${seed}|${lands.join(",")}|${[...hand].sort().join("|")}`;
-  if (!cache.has(key)) cache.set(key, run(hand, lands, seed));
+function cached(first, second, lands, seed) {
+  const key = `${seed}|${lands.join(",")}|${first}|${second}`;
+  if (!cache.has(key)) cache.set(key, run(first, second, lands, seed));
   return cache.get(key);
 }
 
-/** A pair measured over the seeds. */
-function measure(a, b) {
-  const lands = landsFor([a, b]);
-  let both = 0, first = 0, second = 0, none = 0;
+/** One order of a pair, `first` a turn ahead of `second`: the synergy as each
+ * turn ends, both together less each alone arriving when it did. */
+function ordered(first, second, lands) {
+  const curve = Array(TURNS).fill(0);
+  const parts = { both: 0, first: 0, second: 0 };
   const errors = [];
   let moves = [];
+  let kill = null;
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const ab = valueOfHand([a, b], lands, seed);
-    const ra = valueOfHand([a], lands, seed);
-    const rb = valueOfHand([b], lands, seed);
-    const r0 = valueOfHand([], lands, seed);
-    both += ab.value; first += ra.value; second += rb.value; none += r0.value;
-    for (const r of [ab, ra, rb, r0]) if (r.error) errors.push(r.error);
+    const ab = cached(first, second, lands, seed);
+    const a = cached(first, null, lands, seed);
+    const b = cached(null, second, lands, seed);
+    const none = cached(null, null, lands, seed);
+    for (let t = 0; t < TURNS; t++) curve[t] += ab.values[t] - a.values[t] - b.values[t] + none.values[t];
+    const last = TURNS - 1;
+    parts.both += ab.values[last] - none.values[last];
+    parts.first += a.values[last] - none.values[last];
+    parts.second += b.values[last] - none.values[last];
+    for (const r of [ab, a, b, none]) if (r.error) errors.push(r.error);
     if (seed === 1) moves = ab.moves;
+    if (ab.kill !== null && a.kill === null && b.kill === null) kill = Math.min(kill ?? ab.kill, ab.kill);
   }
   const mean = (x) => Math.round((x / SEEDS) * 10) / 10;
   return {
-    a, b,
-    synergy: mean(both - first - second + none),
-    both: mean(both - none), first: mean(first - none), second: mean(second - none),
+    first, second,
+    curve: curve.map(mean),
+    synergy: mean(curve[TURNS - 1]),
+    both: mean(parts.both), firstAlone: mean(parts.first), secondAlone: mean(parts.second),
     moves,
+    ...(kill !== null ? { kill } : {}),
     ...(errors.length ? { error: errors[0] } : {}),
   };
+}
+
+/** A pair, each card a turn ahead of the other: the better order is the pair's. */
+function measure(a, b) {
+  const lands = landsFor([a, b]);
+  const orders = [ordered(a, b, lands), ordered(b, a, lands)].sort((x, y) => y.synergy - x.synergy);
+  return { a, b, synergy: orders[0].synergy, best: orders[0], other: orders[1] };
 }
 
 // The pairs: one named, or those the reading nominates.
@@ -240,14 +289,17 @@ for (const p of pairs) {
 if (!flag("--json")) process.stderr.write("\n");
 results.sort((x, y) => y.synergy - x.synergy);
 
-if (flag("--json")) console.log(JSON.stringify({ deck: title, seeds: SEEDS, turns: TURNS, lands: LANDS, pairs: results }, null, 2));
+if (flag("--json")) console.log(JSON.stringify({ deck: title, seeds: SEEDS, turns: TURNS, lands: LANDS, board: BOARD, pairs: results }, null, 2));
 else {
-  console.log(`== ${title} ==  ${results.length} pair${results.length === 1 ? "" : "s"}, ${SEEDS} seed${SEEDS === 1 ? "" : "s"}, ${TURNS} turns, ${LANDS} lands  (${Math.round((Date.now() - started) / 1000)} s)`);
-  console.log("synergy   both = first + second + synergy   (evaluation points over the bare board)\n");
   const sign = (x) => (x > 0 ? `+${x}` : `${x}`);
+  const curve = (o) => o.curve.map((v, t) => `t${t + 1} ${sign(v)}`).join(", ");
+  console.log(`== ${title} ==  ${results.length} pair${results.length === 1 ? "" : "s"}, ${SEEDS} seed${SEEDS === 1 ? "" : "s"}, ${TURNS} turns, ${LANDS} lands, board: ${BOARD.join(", ") || "none"}  (${Math.round((Date.now() - started) / 1000)} s)`);
+  console.log("synergy after the last turn, the first card a turn ahead of the second; then turn by turn, and the other order\n");
   for (const r of results) {
-    console.log(`${sign(r.synergy).padStart(7)}   ${r.a} + ${r.b}   [${r.why}]`);
-    console.log(`          both ${r.both}, ${r.a} alone ${r.first}, ${r.b} alone ${r.second}${r.error ? `   ERROR ${r.error}` : ""}`);
-    if (flag("--log")) for (const m of r.moves) console.log(`            ${m}`);
+    const o = r.best;
+    console.log(`${sign(r.synergy).padStart(7)}   ${o.first}, then ${o.second}   [${r.why}]`);
+    console.log(`          ${curve(o)}   (both ${o.both}; alone ${o.firstAlone} and ${o.secondAlone})${o.kill ? `   kills an opponent on turn ${o.kill}, which neither does alone` : ""}${o.error ? `   ERROR ${o.error}` : ""}`);
+    console.log(`          ${r.other.first} first: ${curve(r.other)}${r.other.error ? `   ERROR ${r.other.error}` : ""}`);
+    if (flag("--log")) for (const m of o.moves) console.log(`            ${m}`);
   }
 }
