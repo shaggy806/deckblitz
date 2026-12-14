@@ -227,6 +227,9 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   its library, and the synergy is the evaluation of both less each alone. The cards come a turn apart, in both orders, and
   the board is scored as each turn ends: the report gives the better order and the curve over the turns. Forty pairs in
   about two minutes on four cores (`--fast`, v1's attacks: a quarter less, eight of the top ten the same).
+- `deck:lens -- --from 201 --pods 4 [--max-turns 40] [--parallel 3] [--log [--all]] | --decks "random:7,…" [--seed 1]` (2026-12-14): how
+  often a v2 seat's cast turns on a payoff and its enabler, in random-deck games: where the payoff was at each enabler cast,
+  the order where both were castable, payoffs held three turns for their own enablers. A count to read, not a verdict.
 - `bot:engines -- --pool blitz|strong-only|strong --games 96 [--parallel 6]` / `-- --report FILE`: which permanents come
   before a turn that brings far more than its board showed, and what the bots' removal takes. Logs each turn's board as
   it began beside what the turn brought, and each removal aimed with what else was there; the report sorts the cards by
