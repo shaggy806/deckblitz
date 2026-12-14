@@ -60,6 +60,7 @@ import { commanderReadiness } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { StaticPlay } from "../play-permission.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
+import { playerCantWinGame } from "../prohibitions.js";
 import { POISON_LETHAL, printedCardName, rulesTextName, settledTally } from "../state.js";
 import { HARMFUL_COUNTERS, manaPerTurn } from "../target-polarity.js";
 import { playersAttackableNextTurn, readyToBlock } from "../combat/eligibility.js";
@@ -123,6 +124,7 @@ export const FEATURE_KEYS = [
   "valueEngines",
   "standingEffects",
   "libraryTop",
+  "winAhead",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -1196,6 +1198,64 @@ function valueRate(registry: CardRegistry, def: CardDefinition, opponents: numbe
   return Math.min(VALUE_RATE_CAP, resources + drainRate(registry, def, opponents) / LIFE_PER_CARD);
 }
 
+const winTriggerMemo = new WeakMap<CardDefinition, readonly TriggeredAbility[]>();
+
+/** A definition's triggers that say "at the beginning of your upkeep (or an
+ * end step), [if …,] you win the game": the effect is the win itself, for
+ * the controller. */
+function winTriggersOf(def: CardDefinition): readonly TriggeredAbility[] {
+  let found = winTriggerMemo.get(def);
+  if (found === undefined) {
+    found = def.triggered.filter((ability) => {
+      const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown };
+      if (trigger.on !== "step-begins" || (trigger.who !== "you" && trigger.who !== "any")) return false;
+      const effect = ability.effect as { readonly kind?: unknown; readonly who?: unknown } | null;
+      if (effect === null || effect.kind !== "win-game" || effect.who !== undefined) return false;
+      // From the battlefield, and with one `if` to read.
+      return (
+        ability.fromCommandZone !== true &&
+        ability.fromGraveyard !== true &&
+        ability.fromExile !== true &&
+        ability.whileSuspended !== true &&
+        ability.whileCondition === undefined
+      );
+    });
+    winTriggerMemo.set(def, found);
+  }
+  return found;
+}
+
+/**
+ * How near `source`'s controller is to winning by a standing trigger of
+ * `def` ("At the beginning of your upkeep, if you have 50 or more life, you
+ * win the game"), 0 to 1: 1 when its intervening `if` (rule 603.4) holds as
+ * the board stands, or it has none. A life total short of the one asked
+ * counts by how far past half way it is, squared (40 of 50 is 0.36, 45 of 50
+ * 0.64); any other condition not yet met is 0. A rollout ends before the
+ * upkeep the trigger waits for, so nothing else sees it: at 133 life Test of
+ * Endurance was worth an enchantment's body, and Oloro cast a board wipe and
+ * a Signet ahead of it for twelve turns (the EDHREC average-deck survey,
+ * 2026-12-14, `docs/plans/deck-knowledge-survey.md`).
+ */
+function winAheadOf(
+  state: GameState,
+  registry: CardRegistry,
+  source: GameObject,
+  def: CardDefinition,
+  life: number,
+): number {
+  let nearest = 0;
+  for (const ability of winTriggersOf(def)) {
+    const condition = ability.condition;
+    if (condition === undefined || staticConditionMet(state, registry, source, condition, { includeSelf: true })) return 1;
+    if (condition.kind !== "life-total" || typeof condition.atLeast !== "number" || condition.atMost !== undefined) continue;
+    if (condition.who !== undefined && condition.who !== "you") continue;
+    const past = Math.max(0, (2 * life) / condition.atLeast - 1);
+    nearest = Math.max(nearest, Math.min(1, past * past));
+  }
+  return nearest;
+}
+
 /**
  * What a creature **handed round the table** (`handedRound`: Slicer, Hired
  * Muscle; Alexios) keeps taking from its owner's opponents on their own
@@ -1952,6 +2012,8 @@ function playerFeaturesUncached(
   let drawEngines = 0;
   let tokenEngines = 0;
   let valueEngines = 0;
+  /** The nearest of our standing "you win the game" triggers (`winAheadOf`). */
+  let winAhead = 0;
   let standingEffects = 0;
   /** `standingWorth` of our permanents that double everyone's damage alike:
    * added to `standingEffects` by how far our damage outweighs what comes
@@ -2085,6 +2147,7 @@ function playerFeaturesUncached(
       drawEngines += drawRate(def, opponents) * n;
       tokenEngines += tokenRate(registry, def, opponents) * n;
       valueEngines += valueRate(registry, def, opponents) * n;
+      if (winTriggersOf(def).length > 0) winAhead = Math.max(winAhead, winAheadOf(state, registry, object, def, p.life));
       if (!isCreature && !object.isToken && !fleeting) {
         const worth = standingWorth(registry, def, opponents, carrier) * n;
         if (multipliesEveryonesDamage(def)) symmetricWorth += worth;
@@ -2338,6 +2401,10 @@ function playerFeaturesUncached(
     // The cards on top of our library against an average draw
     // (`libraryTopWorth`). Ours only, and only inside one of our decisions.
     libraryTop: isMe ? libraryTopWorth(state, registry, player, landCount, cap) : 0,
+    // A standing trigger that wins the game at an upkeep to come, by how near
+    // its `if` is; nothing for a player who can't win (Platinum Angel's
+    // opponents).
+    winAhead: winAhead > 0 && !playerCantWinGame(state, registry, player) ? winAhead : 0,
     // The nearest loss that isn't life: the worst commander's damage, or
     // poison on the same scale (10 counters lose as 21 damage does). Folded
     // into one term, so the fitted weight reads poison too without a refit.

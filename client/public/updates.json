@@ -2,6 +2,7 @@
   {
     "date": "2026-12-14",
     "notes": [
+      "Bots cast a card that wins the game at their next upkeep, like Test of Endurance at 50 life or Felidar Sovereign at 40, as soon as its condition is met, and aim their removal at an opponent's.",
       "Bots no longer aim their own damage at themselves when every other choice still leaves them facing a lethal attack."
     ]
   },

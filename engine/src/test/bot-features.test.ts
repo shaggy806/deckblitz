@@ -177,3 +177,44 @@ describe("counters nobody wants", () => {
     expect(value(game)).toBeGreaterThan(before);
   });
 });
+
+describe("a standing trigger that wins the game (`winAhead`)", () => {
+  const near = (game: Game, player = A): number => playerFeatures(game.state, game.registry, player, player === A, 8).winAhead;
+  const withCard = (name: string, life: number, player = A): Game => {
+    const game = newGame();
+    game.state.players[player].life = life;
+    game.debugSpawn(name, player, "battlefield", { summoningSick: false });
+    return game;
+  };
+
+  it("is 1 once the condition holds, and nothing without the card", () => {
+    expect(near(newGame())).toBe(0);
+    expect(near(withCard("Test of Endurance", 50))).toBe(1);
+    expect(near(withCard("Test of Endurance", 133))).toBe(1);
+    // Commander's starting life is Felidar Sovereign's own.
+    expect(near(withCard("Felidar Sovereign", 40))).toBe(1);
+  });
+
+  it("counts a life total short of the one asked by how far past half way it is", () => {
+    expect(near(withCard("Test of Endurance", 25))).toBe(0);
+    expect(near(withCard("Test of Endurance", 40))).toBeCloseTo(0.36);
+    expect(near(withCard("Test of Endurance", 45))).toBeCloseTo(0.64);
+  });
+
+  it("is 0 for a condition of another kind until it holds", () => {
+    const game = withCard("Revel in Riches", 40);
+    expect(near(game)).toBe(0);
+    for (let i = 0; i < 10; i += 1) game.debugSpawn("Treasure Token", A, "battlefield");
+    expect(near(game)).toBe(1);
+  });
+
+  it("is read for an opponent too, and is nothing to a player who can't win", () => {
+    const game = withCard("Test of Endurance", 60, B);
+    expect(near(game, B)).toBe(1);
+    const before = evaluateState(game.state, game.registry, A, DEFAULT_WEIGHTS);
+    // Platinum Angel: "You can't lose the game and your opponents can't win the game."
+    game.debugSpawn("Platinum Angel", A, "battlefield", { summoningSick: false });
+    expect(near(game, B)).toBe(0);
+    expect(evaluateState(game.state, game.registry, A, DEFAULT_WEIGHTS)).toBeGreaterThan(before + DEFAULT_WEIGHTS.winAhead / 2);
+  });
+});

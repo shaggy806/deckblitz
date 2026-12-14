@@ -214,6 +214,10 @@ export interface EvalWeights {
    * above an average draw, each counted by how soon it is drawn
    * (`libraryTopWorth` in `features.ts`). */
   readonly libraryTop: number;
+  /** A standing trigger of ours that wins the game at an upkeep to come
+   * (Test of Endurance, Felidar Sovereign), 0 to 1 by how near its `if` is
+   * to holding (`winAheadOf` in `features.ts`). */
+  readonly winAhead: number;
   /** How much the strongest opponent's score subtracts from yours. */
   readonly opponent: number;
   /** Added for each opponent eliminated, scaled by the round
@@ -519,6 +523,12 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // what it is delayed (`LIBRARY_TOP_SHARE`). At 0 Sylvan Library's free
   // look scored as declining it, and a scry's answers tied (2026-11-24).
   libraryTop: 2,
+  // Two kills' worth for a win that waits only on the next upkeep: it ends
+  // the game for every opponent, and they have a round to answer it. At 0
+  // Test of Endurance at 60 life was cast after a board wipe and a Signet
+  // (`scripts/probes/alt-wins.mjs`). An opponent's counts against them the
+  // same, so it is the permanent to answer.
+  winAhead: 40,
   opponent: 1,
   // Per opponent eliminated, at full strength from round 10 and a quarter of
   // it in round 1 (`eliminationShare`). Before it a kill scored nothing, or

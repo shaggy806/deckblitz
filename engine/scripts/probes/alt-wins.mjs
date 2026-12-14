@@ -22,7 +22,51 @@ export default {
       turns: 2,
       round: 8,
       expect: [{ cast: "Test of Endurance", on: 1 }],
-      known: "A win-the-game card whose condition is already met is held for other plays",
+    },
+    {
+      name: "Felidar Sovereign at 40 life before a board wipe",
+      why: "In Commander its 40 life is where everyone starts: it wins at the next upkeep unless answered.",
+      board: ["Plains", "Plains", "Plains", "Plains", "Plains", "Plains"],
+      hand: ["Felidar Sovereign", "Wrath of God", "Arcane Signet"],
+      opponents: { bob: { board: ["Grizzly Bears", "Hill Giant"] } },
+      turns: 2,
+      round: 8,
+      expect: [{ cast: "Felidar Sovereign", on: 1 }, { never: /Wrath of God/ }],
+    },
+    {
+      name: "Revel in Riches with ten Treasures before a bigger body",
+      why: "Ten Treasures are already there: Revel in Riches wins at the next upkeep.",
+      board: ["Swamp", "Swamp", "Swamp", "Swamp", "Swamp", ...Array(10).fill("Treasure Token")],
+      hand: ["Revel in Riches", "Gray Merchant of Asphodel"],
+      turns: 2,
+      round: 8,
+      expect: [{ before: ["Revel in Riches", "Gray Merchant of Asphodel"] }, { cast: "Revel in Riches", on: 1 }],
+    },
+    {
+      name: "Test of Endurance at 20 life waits for the body",
+      why: "The control: thirty life short, the enchantment does nothing yet and the Angel does.",
+      board: ["Plains", "Plains", "Plains", "Plains", "Plains"],
+      hand: ["Test of Endurance", "Serra Angel"],
+      life: 20,
+      turns: 1,
+      round: 6,
+      expect: [{ cast: "Serra Angel", on: 1 }],
+    },
+    {
+      name: "an opponent's Test of Endurance at 60 life is what Vindicate takes",
+      why: "Bob wins at his upkeep. His Shivan Dragon is the bigger permanent and the wrong answer.",
+      board: ["Plains", "Swamp", "Plains", "Swamp"],
+      hand: ["Vindicate"],
+      opponents: { bob: { board: ["Test of Endurance", "Shivan Dragon"], life: 60 } },
+      turns: 1,
+      round: 8,
+      expect: [
+        { cast: "Vindicate", on: 1 },
+        (run) => {
+          const there = run.state.zones.shared.battlefield.some((id) => run.state.objects[id]?.cardName === "Test of Endurance");
+          return { passed: !there, detail: "Test of Endurance is gone at the end" };
+        },
+      ],
     },
   ],
 };

@@ -11552,6 +11552,48 @@ const SCENARIOS: readonly BotScenario[] = [
         : { passed: false, detail: `Bob at ${game.state.players[B].life} after ${loops} copies` };
     },
   },
+  {
+    name: "casts Test of Endurance at 60 life, not the board wipe and the Signet",
+    rule: "A permanent whose upkeep trigger wins the game, its condition already met, is worth a win that waits a round (`winAhead`), not an enchantment's body.",
+    run(weights, registry, makeBot) {
+      // The EDHREC average-deck survey (2026-12-14, pod 7 seed 1): Oloro held
+      // Test of Endurance from 57 life on turn 21 to turn 33, and at 133 life
+      // cast Farewell with no creatures of its own. The cast scored about 7
+      // over passing; Wrath of God and Arcane Signet off the same six lands
+      // scored 4.7 more. A rollout ends before the upkeep the trigger waits
+      // for. The probe boards are `scripts/probes/alt-wins.mjs`.
+      const game = table(registry, [A, B], A);
+      game.state.players[A].life = 60;
+      lands(game, "Plains", A, 6);
+      onBoard(game, "Grizzly Bears", B);
+      onBoard(game, "Hill Giant", B);
+      for (const name of ["Test of Endurance", "Wrath of God", "Arcane Signet"]) game.debugSpawn(name, A, "hand");
+      const casts = precombatCasts(game, makeBot(A, registry, weights));
+      return {
+        passed: casts[0]?.includes("Test of Endurance") === true,
+        detail: `cast ${casts.join(", then ") || "nothing"}`,
+      };
+    },
+  },
+  {
+    name: "Vindicate takes an opponent's Test of Endurance at 60 life, not his Shivan Dragon",
+    rule: "An opponent's standing win condition that already holds is the permanent to answer, whatever else is bigger.",
+    run(weights, registry, makeBot) {
+      const game = table(registry, [A, B], A);
+      game.state.players[B].life = 60;
+      lands(game, "Plains", A, 2);
+      lands(game, "Swamp", A, 2);
+      const test = onBoard(game, "Test of Endurance", B);
+      onBoard(game, "Shivan Dragon", B);
+      game.debugSpawn("Vindicate", A, "hand");
+      const casts = precombatCasts(game, makeBot(A, registry, weights));
+      const there = game.state.zones.shared.battlefield.includes(test);
+      return {
+        passed: !there,
+        detail: `cast ${casts.join(", then ") || "nothing"}; Test of Endurance ${there ? "still there" : "gone"}`,
+      };
+    },
+  },
 ];
 
 /** The gate: every vector that ships passes all of these. */

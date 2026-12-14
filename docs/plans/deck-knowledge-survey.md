@@ -36,6 +36,12 @@ understand the deck (a payoff and what feeds it), or is it play any deck would s
 
 ### 1. A win condition the board already meets is priced as a win
 
+**Done 2026-12-14** (`COMPLETED.md`, "Bots"): the `winAhead` feature (`features.ts`), weight 40, on
+by default. The exception to "off until benched" is that no bench can judge it: the bench decks hold
+one of the nineteen cards, and its condition reads 0 until met, so every bench decision is the same.
+Six boards and two gate scenarios hold it, each failing at weight 0. Left: Approach of the Second
+Sun and Thassa's Oracle win as an effect resolves and have no board. What was planned:
+
 The largest single loss found: Oloro won three of its turns late.
 
 - **Board:** `npm run bot:probe -w engine -- alt-wins --log --scores`. The second board fails
@@ -142,5 +148,5 @@ npm run bot:losses -w engine -- --decks "$PODS" --seeds 1 --parallel 12 --game-m
   (`engine/CLAUDE.md` lists them).
 - Fixed: a seat aiming its own damage at itself when every answer left it dead to the swing back
   (`COMPLETED.md`, 2026-12-14; `test/bot-answer-kills-self.test.ts`).
-- Boards: `scripts/probes/payoffs.mjs` (five, all pass), `scripts/probes/alt-wins.mjs` (one passes,
-  one `known`).
+- Boards: `scripts/probes/payoffs.mjs` (five, all pass), `scripts/probes/alt-wins.mjs` (six, all
+  pass since step 1).

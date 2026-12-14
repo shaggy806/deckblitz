@@ -66,6 +66,7 @@ export const BASELINE_2026_09_17: Champion = {
     valueEngines: 0,
     standingEffects: 0,
     libraryTop: 0,
+    winAhead: 0,
     opponent: 1,
     eliminations: 0,
     otherOpponents: 0.25,
