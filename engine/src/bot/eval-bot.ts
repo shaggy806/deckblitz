@@ -123,6 +123,7 @@ import {
   simulateSwingBack,
   simulateWithoutOwnTriggers,
   withRolloutDeadline,
+  withoutLog,
 } from "./simulate.js";
 import type { Horizon, RolloutPolicy } from "./simulate.js";
 import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDig } from "./dig.js";
@@ -2260,7 +2261,7 @@ export class EvalBotController extends HeuristicBotController {
     const registry = this.cards;
     const player = view.player;
     const after = (action: Action | readonly Action[], keepEvents: boolean): Game => {
-      const copy = Game.fromSnapshot(keepEvents ? state : { ...state, eventLog: [] }, { registry });
+      const copy = Game.fromSnapshot(keepEvents ? state : withoutLog(state), { registry });
       for (const each of Array.isArray(action) ? action : [action]) copy.dispatch(each as Action);
       return copy;
     };
@@ -3986,6 +3987,15 @@ export class EvalBotController extends HeuristicBotController {
         this.lastDecision = audit("decision", null, "dig for the win");
         return { type: "choose-modes", player: this.playerId, modes: forTheWin.answer === "take" ? [0] : [] };
       }
+      // No win in it: the dig's own rule (`dig.ts`'s `takesOffered`, v1's
+      // answer), unsearched. It was the answer all along, by a tie: while
+      // simulations dropped the event log neither line did anything (the
+      // card taken "this way" wasn't found, and the dig turned down stopped),
+      // so v1's stood. With the lines played right (`withoutLog`) the search
+      // took a Lightning Bolt in hand over digging on to a Shivan Dragon: a
+      // card in hand now against one the rollout has yet to be offered.
+      this.lastDecision = audit("decision", null, "the dig's rule");
+      return inherited;
     }
     // "You may add mana", for nothing and with nothing on declining (Mana
     // Echoes): taken, unsearched. Unspent mana empties at the step's end and

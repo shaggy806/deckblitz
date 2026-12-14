@@ -47,6 +47,7 @@ import {
   simulateAction,
   simulateSettled,
   untilDeadline,
+  withoutLog,
 } from "./simulate.js";
 
 /** A step of a plan: a move, or passing on to our second main phase through
@@ -190,7 +191,7 @@ const CEILING = 2_000;
  * turn ends first. */
 function throughCombat(state: GameState, registry: CardRegistry, me: PlayerId): Game | null {
   return rollout(() => {
-    const sim = Game.fromSnapshot({ ...state, eventLog: [] }, { registry, controllers: combatSeats(state, registry, me) });
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: combatSeats(state, registry, me) });
     const turn = state.turn.number;
     sim.dispatch({ type: "pass-priority", player: me });
     let steps = 0;
@@ -217,7 +218,7 @@ function throughCombat(state: GameState, registry: CardRegistry, me: PlayerId): 
  * `EvalBotOptions.rolloutSwingBack`.) */
 export function passOut(state: GameState, registry: CardRegistry, me: PlayerId): GameState | null {
   return rollout(() => {
-    const sim = Game.fromSnapshot({ ...state, eventLog: [] }, { registry, controllers: combatSeats(state, registry, me) });
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: combatSeats(state, registry, me) });
     const turn = state.turn.number;
     sim.dispatch({ type: "pass-priority", player: me });
     let steps = 0;
@@ -239,7 +240,7 @@ function toOurNextTurn(state: GameState, registry: CardRegistry, me: PlayerId): 
       seats[player] =
         player === me ? new CombatRolloutController(player, registry) : new DefendingRolloutController(player, registry);
     }
-    const sim = Game.fromSnapshot({ ...state, eventLog: [] }, { registry, controllers: seats });
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: seats });
     let steps = 0;
     const ours = (s: GameState): boolean =>
       s.turnOrder[s.turn.activePlayerIndex] === me &&
@@ -609,7 +610,7 @@ function toOurMainPhase(
   me: PlayerId,
 ): { readonly main: Game } | { readonly ended: GameState } | null {
   return rollout(() => {
-    const sim = Game.fromSnapshot({ ...state, eventLog: [] }, { registry, controllers: combatSeats(state, registry, me) });
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: combatSeats(state, registry, me) });
     const turn = state.turn.number;
     let steps = 0;
     const ours = (s: GameState): boolean =>

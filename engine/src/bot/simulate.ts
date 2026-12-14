@@ -23,6 +23,7 @@
  *    anything. See `docs/plans/smarter-bots.md`.
  */
 
+import { eventsSince } from "../this-way.js";
 import { Game } from "../game.js";
 import type { Action } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
@@ -51,6 +52,22 @@ import { resolveToPriority } from "./untap-plans.js";
  *   whose payoff is next turn's (a tapped land, a second Bolt, a commander
  *   left in the graveyard for a reanimation spell).
  */
+/**
+ * `state` as a simulation starts from it: without its event log, which is
+ * roughly half the bytes of a mid-game state (the copy goes from ~0.46 ms to
+ * ~0.27) and which nothing a rollout scores reads. One thing in play does
+ * read it: a resolution under way finds what it has done "this way" there
+ * (`this-way.ts`, every event from `resolutionSince` on, or from
+ * `repeatSince` for a `repeat`'s earlier passes). So a state inside a
+ * resolution keeps that tail, a handful of events: with none of it, a "you
+ * may" asked mid-resolution was searched over lines played wrong (Tainted
+ * Pact turned down stopped digging; Spoils of the Vault lost no life).
+ */
+export function withoutLog(state: GameState): GameState {
+  const since = state.repeatSince ?? state.resolutionSince;
+  return { ...state, eventLog: since === undefined ? [] : [...eventsSince(state, since)] };
+}
+
 export type Horizon = "stack" | "turn" | "round" | "next-turn";
 
 /** Whether a horizon runs past the end of the current turn. */
@@ -256,7 +273,7 @@ export function simulateWithoutOwnTriggers(
   const before = new Set(state.zones.shared.stack);
   return rollout(() => {
     const sim = Game.fromSnapshot(
-      { ...state, eventLog: [] },
+      withoutLog(state),
       { registry, controllers: rolloutControllers(state, registry, action.player, policy, self) },
     );
     sim.dispatch(action);
@@ -315,7 +332,7 @@ export function simulateRepeated(
   // log — Tainted Pact turned down mid-dig stops, its exiled cards
   // forgotten. `keepEvents` is for the caller that starts there and needs
   // the rest of the resolution right (`dig-win.ts`).
-  const seed: GameState = keepEvents ? state : { ...state, eventLog: [] };
+  const seed: GameState = keepEvents ? state : withoutLog(state);
   const startingTurn = state.turn.number;
 
   return rollout(() => {
@@ -359,7 +376,7 @@ export function simulatePlan(
   const startingTurn = state.turn.number;
   return rollout(() => {
     const sim = Game.fromSnapshot(
-      { ...state, eventLog: [] },
+      withoutLog(state),
       { registry, controllers: rolloutControllers(state, registry, me, policy, self) },
     );
     for (const action of prefix) sim.dispatch(action);
@@ -391,7 +408,7 @@ export function simulateSettled(
   const { number, step } = state.turn;
   return rollout(() => {
     const sim = Game.fromSnapshot(
-      { ...state, eventLog: [] },
+      withoutLog(state),
       { registry, controllers: rolloutControllers(state, registry, me, "combat", self) },
     );
     sim.dispatch(action);
@@ -492,7 +509,7 @@ export function simulateCombat(
   seatFor?: (player: PlayerId) => PlayerController | undefined,
   throughLaterCombats = false,
 ): GameState | null {
-  const seed: GameState = { ...state, eventLog: [] };
+  const seed: GameState = withoutLog(state);
   const controllers: Record<PlayerId, PlayerController> = {};
   for (const player of state.turnOrder) {
     controllers[player] = seatFor?.(player) ?? new CombatRolloutController(player, registry);
@@ -542,7 +559,7 @@ export function simulateSwingBack(
   seatFor: (player: PlayerId) => PlayerController,
   through?: ReadonlySet<PlayerId>,
 ): GameState | null {
-  const seed: GameState = { ...state, eventLog: [] };
+  const seed: GameState = withoutLog(state);
   const controllers: Record<PlayerId, PlayerController> = {};
   for (const player of state.turnOrder) controllers[player] = seatFor(player);
   const startingTurn = state.turn.number;
@@ -616,7 +633,7 @@ export function simulateTurns(
   policy: RolloutPolicy = "playing",
   self?: PlayerController,
 ): GameState | null {
-  const seed: GameState = { ...state, eventLog: [] };
+  const seed: GameState = withoutLog(state);
   const until = state.turn.number + Math.max(1, depth.turns);
   return rollout(() => {
     const sim = Game.fromSnapshot(seed, {
