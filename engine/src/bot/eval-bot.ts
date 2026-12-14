@@ -1153,6 +1153,12 @@ function bestDecision(
     // past the attacker that kills us: a rollout that ends with our own turn
     // saw none of it. Where every answer leaves us dead it sorts nothing.
     const value = evaluateState(after, cards, me, weights);
+    // An answer that kills us outright is no better than one that leaves us
+    // dead to the swing back: without this it outranked them all, a lost
+    // game's evaluation sitting far above `OPEN_ANSWER` (a random-deck game,
+    // 2026-12-14: Kaervek the Merciless's seat at 8 life, dead to an Ulamog's
+    // attack whatever it aimed at, aimed Kaervek's 7 damage at itself).
+    if (after.players[me]?.hasLost === true) return OPEN_ANSWER + value;
     if (!openToCrackback(after, cards, me, weights)) return value;
     opened?.push(action);
     return OPEN_ANSWER + value;

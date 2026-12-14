@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-14",
+    "notes": [
+      "Bots no longer aim their own damage at themselves when every other choice still leaves them facing a lethal attack."
+    ]
+  },
+  {
     "date": "2026-12-13",
     "notes": [
       "Bots keep a creature home when it can block and kill an opposing creature that has to attack, instead of swinging past it.",
