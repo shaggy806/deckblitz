@@ -1,0 +1,146 @@
+# Bots on decks they have never seen: what the survey found, and what to build
+
+Status: **in progress** (written 2026-12-14 at the end of the cloud session that ran the survey;
+nothing below is built except where it says so). The user's goal: the bots understand a player's
+uploaded deck better, **and players notice no difference unless a change is proved to help**. Every
+bot change here is therefore an option that is off by default until its boards pass and a bench
+says it wins more. The detail of the measurements is in `docs/bot-gaps.md` ("The bots read their
+deck's payoffs and enablers", "A win-the-game card whose condition is already met is held for other
+plays") and the leads in `docs/backlog-notes.md` ("Random-deck survey").
+
+## What was asked and what came back
+
+The question: when a bot plays badly on a deck nobody tuned it for, is it because it doesn't
+understand the deck (a payoff and what feeds it), or is it play any deck would show?
+
+| | Random decks (`random:N`) | EDHREC average decks |
+|---|---|---|
+| Games through `deck:lens` | 29 | 8 |
+| Pods through the misplay screens | 11 (`bot:hunt`) | 8 (`bot:losses`, `bot:flags`) |
+| Generic misplays | 5 (one fixed) | 1 |
+| A card misvalued | 0 | 1 (Test of Endurance) |
+| Payoff and enabler in the wrong order, replayed | 0 | 2, a card each |
+
+- **Mostly generic.** Nothing the screens flagged was about the seat's own deck.
+- **Real-shaped decks raise the stakes.** At an enabler's cast its payoff was on the battlefield
+  or castable 51% of the time on the average decks against 36% on random ones, and same-turn wrong
+  orders came 1.3 a game against 0.4. Random decks understate it; use the average decks from here.
+- **The bot knows the order and loses it on a crowded board.** Both replayed wrong orders pass as
+  small boards (`scripts/probes/payoffs.mjs`). In the games, the casts came from 60-80 simulations
+  over many candidates and a turn-plan replay.
+- **Measured pair tables are not worth building** (`deck:pairs`: ~20 CPU-minutes a deck, 89% of
+  pairs unique to one deck). The paper reading (`deck:read`, 5 ms a deck) is the only part cheap
+  enough to use at play time.
+
+## The work, in order
+
+### 1. A win condition the board already meets is priced as a win
+
+The largest single loss found: Oloro won three of its turns late.
+
+- **Board:** `npm run bot:probe -w engine -- alt-wins --log --scores`. The second board fails
+  (marked `known`): at 60 life v2 casts Wrath of God and a Signet before Test of Endurance.
+- **Why:** the cast scores about 7 over passing, an enchantment's worth. `effect-worth.ts` prices a
+  `win-game` *effect* at 100 (`case "win-game"`), but a permanent whose trigger will win at the next
+  upkeep is never asked: the rollout ends before that upkeep.
+- **To find first:** where a permanent's standing triggers are priced for the turns ahead (the
+  2026-12-13 "deals damage every time a creature enters" work, `COMPLETED.md`, is the nearest
+  precedent), and whether an intervening `if` is evaluated against the current state there.
+- **Build:** a triggered ability whose effect is `win-game` for us and whose `if` holds now is worth
+  what a lethal attack is; one whose `if` is some way off is worth a share by distance (life 40 of
+  50). Other alt-wins to put on boards beside it: Felidar Sovereign, Approach of the Second Sun,
+  Thassa's Oracle with a small library, Revel in Riches.
+- **Done when:** the `known` board passes (drop the mark), the first still passes, a gate scenario
+  in `src/bot/scenarios.ts` holds it, and `bot:ab` on the bench decks is no worse.
+
+### 2. `payoffFirst` reads any payoff, through the deck reading
+
+This is where the deck reading earns its place, and it needs no deck: it is a fact about two cards.
+
+- **What exists:** the turn plan already moves a payoff to the front of its line when that scores
+  no worse (`EvalBotController.planLines`, "The payoff first, when that costs nothing";
+  `lastPayoffAhead`). Which card is "the payoff" comes from `payoffFirst` (`controller.ts`), and it
+  knows two kinds only: a cast trigger (`isCastPayoff`), and an enters trigger whose filter fits
+  *the other card being cast* (`entersPayoffFilters`).
+- **What it misses, both replayed:** a token payoff fed by a creature whose enters ability makes
+  the tokens (Caretaker's Talent behind Hare Apparent: the Hare is no token), and a death payoff
+  fed by an enters sacrifice (Morbid Opportunist behind Merciless Executioner).
+- **Build:** `readCard` (`src/deck-reading.ts`) already gives each card its `wants` (channel and
+  filter) and its `makes` (channel, objects, rate). A payoff for `payoffFirst` is then any castable
+  permanent with a want that another castable card's make fits (`fits`), where the make happens as
+  that card is cast or enters (`rate: "once"`). Cache the reading per card name. Keep the two
+  existing kinds as they are; the reading adds candidates, and the plan's "no worse" test still
+  decides.
+- **Behind an option:** `EvalBotOptions.payoffReading`, off by default.
+- **Boards first:** the two turns as scenarios. Capture them the way the Kaervek position was (a
+  controller wrapper that writes `game.snapshot()` at the decision: see the commit that fixed it,
+  `git log --grep "kills the seat itself"`): the average-deck pod 2 seed 1 turn 21 (Baylen) and pod 7
+  seed 1 turn 28 (Sephiroth), count budgets. The small boards in `payoffs.mjs` already pass and must
+  keep passing, with the control board ("nothing making tokens") the check against overshooting.
+- **Judge:** `bot:judge --kind priority --options '{"payoffReading":true}' --base self` on the
+  average-deck pods (what changed and whether it was for the better), then `deck:lens` again (the
+  wrong-order count should fall), then `bot:ab`.
+- **Done when:** both captured turns play payoff first, `bot:judge` nets positive, the bench is no
+  worse. Only then does the default change, with an update note.
+- **Also noticed on the Sephiroth turn:** it sacrificed its commander to its own Executioner with a
+  Reassembling Skeleton beside it. The small board sacrifices the Skeleton. Check it on the captured
+  position: it may be the same crowded-board loss or a commander-specific pricing.
+
+### 3. The generic leads
+
+`docs/backlog-notes.md`, "Random-deck survey" (b)-(e), and Bello's two blockers tapped for a draw
+spell facing thirty Rabbits (`docs/bot-gaps.md`). Each is one read with the `bot-misplay` skill: the
+replay line is recorded with it. In order of what they cost: Kilo's lands (a seat at 0 lands),
+Bilbo's attack with the blocker it needed, Bello's blockers, Nefarox's blocks, Clockspinning.
+
+### 4. A wider survey, on the desktop
+
+The cloud session had four cores and lost two runs to restarts. On the desktop:
+
+```bash
+npm run build -w engine
+npm run decks:average -w engine -- --from 20 --count 100      # ~2 minutes, one request a second
+PODS=$(npm run -s decks:average -w engine -- --pods 25 | paste -sd';')
+npm run deck:lens -w engine -- --decks "$PODS" --max-turns 48 --parallel 12 --log > .scratch/lens.log
+npm run bot:losses -w engine -- --decks "$PODS" --seeds 1 --parallel 12 --game-minutes 25
+```
+
+- The average decks are gitignored (`.scratch/edhrec-average/`): fetch them again there. The 32 of
+  this survey are commanders ranked 20-53; `--count 100` reaches about rank 125.
+- `bot:flags` takes one pod a `--decks` (it doesn't split on `;`): loop over the pods, or fix it
+  (below).
+- The idle screen has no command of its own: `node scripts/random-hunt.mjs --one --decks "<pod>"
+  --seed 1` prints its findings as an `@@hunt` line.
+- **Players' real decks beat both stand-ins.** `npm run games:pull` copies the live site's kept
+  games, each with its seats' deck lists; `bot:flags -- games/<day>/*.json.gz` screens them as
+  played, and a seat's deck as a `.json` file seats in any `--decks` tool. That is the survey to run
+  once before changing a default.
+- A game is about 3-15 minutes on count budgets and one in ten runs far longer; `--budget live`
+  finishes them at the cost of replaying move for move.
+
+### 5. Tool fixes worth an hour
+
+- `deck:lens`: drop pairings through a card's own death (`dies: its own death` themes), and don't
+  count the commander as castable-beside when its tax is what holds it; a per-game time limit, so
+  one game can't sink a run (Lens A lost a pod that ran past 90 minutes).
+- `bot:flags`: split `--decks` on `;` as `bot:losses` does.
+- The reader's blind spots met on real commanders: ninjutsu and the top of the library (nothing read
+  for Yuriko), win conditions (Test of Endurance isn't a payoff for lifegain), and almost nothing
+  for Kenrith. Fill these only as step 2 needs them.
+
+## What not to build
+
+- **Pair tables, or any per-deck precompute.** Measured and too dear for what it finds.
+- **Payoff values from the reading** ("size times how often the deck does it"). The boards show v2
+  already values these payoffs correctly when it looks; the loss is in which line gets tried.
+- **Anything on by default before its bench.** The Kaervek fix is the one exception already made:
+  a bug, with a test, not a judgement.
+
+## Already done in that session
+
+- The reader and its tools: `deck:read`, `deck:pairs`, `deck:lens`, `decks:average`
+  (`engine/CLAUDE.md` lists them).
+- Fixed: a seat aiming its own damage at itself when every answer left it dead to the swing back
+  (`COMPLETED.md`, 2026-12-14; `test/bot-answer-kills-self.test.ts`).
+- Boards: `scripts/probes/payoffs.mjs` (five, all pass), `scripts/probes/alt-wins.mjs` (one passes,
+  one `known`).
