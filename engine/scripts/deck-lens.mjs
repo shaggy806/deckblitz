@@ -3,7 +3,7 @@
 // through the deck reading (`src/deck-reading.ts`).
 //
 //   npm run deck:lens -w engine -- --from 201 --pods 4 [--max-turns 40] [--parallel 3] [--budget MS|live]
-//   npm run deck:lens -w engine -- --decks "random:7,random:8,random:9,random:10" [--seed 1] [--log]
+//   npm run deck:lens -w engine -- --decks "random:7,random:8,random:9,random:10[;…]" [--seed 1] [--log]
 //
 // A pod is four `random:N` decks (`themed-decks.mjs`), each seat v2 on count
 // budgets. For every seat the reading names the deck's themes, and for each
@@ -199,7 +199,7 @@ async function survey() {
   const pods = Number(flag("pods", "4"));
   const parallel = Number(flag("parallel", "3"));
   const one = flag("decks", null);
-  const jobs = one !== null ? [one] : Array.from({ length: pods }, (_, p) => [0, 1, 2, 3].map((k) => `random:${from + p * 4 + k}`).join(","));
+  const jobs = one !== null ? one.split(";") : Array.from({ length: pods }, (_, p) => [0, 1, 2, 3].map((k) => `random:${from + p * 4 + k}`).join(","));
   const pass = ["seed", "max-turns", "budget"].flatMap((n) => (flag(n, null) === null ? [] : [`--${n}`, flag(n, null)]));
   const results = [];
   let next = 0;

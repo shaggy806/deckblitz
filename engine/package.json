@@ -90,6 +90,7 @@
     "deck:read": "node scripts/deck-read.mjs",
     "deck:pairs": "node scripts/deck-pairs.mjs",
     "deck:lens": "node scripts/deck-lens.mjs",
+    "decks:average": "node scripts/edhrec-average.mjs",
     "bot:replay": "node scripts/bot-replay.mjs",
     "bot:watch": "node scripts/watch-game.mjs",
     "bot:anatomy": "node scripts/bot-anatomy.mjs",
