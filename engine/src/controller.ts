@@ -6338,6 +6338,46 @@ export class HeuristicBotController extends AutomaticController {
       const wanted = colors.findIndex((color) => (split[color] ?? 0) > 0);
       if (wanted >= 0) return [wanted];
     }
+    // "You may have this become a copy of it until end of turn" (Sarkhan,
+    // Soul Aflame): taken when this can still attack this turn and would be
+    // the bigger attacker for it. `effectWorth` has nothing for a
+    // `become-copy`, so the tie declined, and that was v2's answer too
+    // whenever its search ran out of time (a live game, 2026-11-19: Sarkhan
+    // stayed a 2/4 beside Terror of the Peaks). Not while a card in hand is
+    // one this permanent's own cost reduction applies to: a copy has lost it.
+    const offered = awaiting.modes.length === 1 && minModes === 0 ? awaiting.modes[0].effect : undefined;
+    if (
+      offered?.kind === "become-copy" &&
+      offered.target === "source" &&
+      offered.of === "trigger-object" &&
+      offered.until === "end-of-turn" &&
+      awaiting.triggerObject !== undefined
+    ) {
+      const self = state.objects[awaiting.source];
+      const other = state.objects[awaiting.triggerObject];
+      const step = state.turn.step;
+      const beforeAttacks = step === "upkeep" || step === "draw" || step === "precombat-main" || step === "begin-combat";
+      if (
+        self?.zone === "battlefield" &&
+        other?.zone === "battlefield" &&
+        self.controller === this.playerId &&
+        activePlayerOf(state) === this.playerId &&
+        beforeAttacks &&
+        !self.tapped &&
+        !self.summoningSick
+      ) {
+        const mine = computeCharacteristics(state, this.registry, awaiting.source);
+        const theirs = computeCharacteristics(state, this.registry, awaiting.triggerObject);
+        const name = rulesTextName(self);
+        const reductions = this.registry.has(name)
+          ? this.registry.get(name).static.flatMap((s) => (s.costModification?.applies !== undefined ? [s.costModification.applies] : []))
+          : [];
+        const discounts = (state.zones.perPlayer[this.playerId]?.hand ?? []).some((card) =>
+          reductions.some((filter) => matchesFilter(state, this.registry, card, filter, { you: this.playerId })),
+        );
+        if (theirs.types.includes("creature") && theirs.power > mine.power && !discounts) return [0];
+      }
+    }
     const context = {
       state,
       me: this.playerId,
