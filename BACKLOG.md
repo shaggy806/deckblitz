@@ -76,6 +76,7 @@ Holding and timing
 - **Standing answers a rollout doesn't use yet**
 - **Sunforger is equipped but its ability is hardly used, and then on the wrong instant**: needs a design for instant-speed toolbox abilities.
 - **The next steps, in order**: 3, the archetype passes; 5, playing to its outs (`docs/plans/bot-next-steps.md`).
+- **A win-the-game card whose condition is already met is held for other plays**: Test of Endurance at 60 life, behind a board wipe (`bot:probe alt-wins`).
 - **The bots read their deck's payoffs and enablers**: the reading is built (`deck:read`), no bot uses it yet; surveyed, its one use is payoff-first lines tried first in the turn plan.
 - **Untimely Malfunction spent on an opponent's Arcane Signet in round 5**
 - **Waiting for the later window, what isn't built**
