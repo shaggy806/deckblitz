@@ -922,14 +922,14 @@ interface EngineRate {
  */
 function engineRate(
   def: CardDefinition,
-  perFiring: (effect: unknown) => number,
+  perFiring: (effect: unknown, targets?: readonly unknown[]) => number,
   repeatable: (ability: CardDefinition["activated"][number]) => boolean,
 ): EngineRate {
   let fixed = 0;
   let perOpponent = 0;
   for (const t of def.triggered) {
     if (isOneShot(t.trigger)) continue;
-    const made = perFiring(t.effect);
+    const made = perFiring(t.effect, t.targets);
     if (made === 0) continue;
     const trigger = t.trigger as {
       readonly on: string;
@@ -958,7 +958,7 @@ function engineRate(
   }
   let activated = 0;
   for (const a of def.activated) {
-    if (repeatable(a)) activated = Math.max(activated, perFiring(a.effect));
+    if (repeatable(a)) activated = Math.max(activated, perFiring(a.effect, a.targets));
   }
   return { fixed: fixed + activated, perOpponent };
 }
@@ -1107,7 +1107,45 @@ function drainPerFiring(effect: unknown, each: boolean): number {
   });
 }
 
+/** The target slots a point of damage can go to a player's face through. */
+const REACHES_A_PLAYER: ReadonlySet<unknown> = new Set([
+  "any-target",
+  "player",
+  "opponent",
+  "creature-or-player",
+  "opponent-or-planeswalker",
+  "player-or-planeswalker",
+]);
+/** What a counted amount of aimed damage is taken to be a firing: "damage
+ * equal to that creature's power" (Terror of the Peaks), "X, where X is the
+ * number of Dragons you control" (Scourge of Valkas). About a creature's
+ * power; a guess, fitted to nothing but the scenario below. */
+const AIMED_COUNTED = 3;
+
+/**
+ * Damage one firing of a **trigger** aims at a target that may be a player
+ * (`REACHES_A_PLAYER`): a point of it is a point of an opponent's life at
+ * the least, and a creature killed when that is worth more. {@link
+ * drainPerFiring} leaves aimed damage out ("it may be a creature's"), so a
+ * permanent that pays for every creature entering after it was worth its
+ * body alone: Terror of the Peaks stayed in hand all game behind Dragonlord
+ * Atarka, a point and a half more for the bigger attacker (a live misplay,
+ * 2026-11-17, `docs/bot-misplays.md`; the training scenario "casts Terror
+ * of the Peaks beside Scourge of Valkas, not Atarka"). Triggers only: an
+ * activated ping costs its controller a tap or mana each time, and is priced
+ * where its use shows.
+ */
+function aimedPerFiring(effect: unknown, targets: readonly unknown[] | undefined): number {
+  if (targets === undefined) return 0;
+  return mostPerFiring(effect, (node) => {
+    if (node.kind !== "damage") return null;
+    if (typeof node.target !== "number" || !REACHES_A_PLAYER.has(targets[node.target])) return 0;
+    return typeof node.amount === "number" ? Math.max(0, node.amount) : AIMED_COUNTED;
+  });
+}
+
 interface ValueRates {
+  readonly aimed: EngineRate;
   readonly resources: EngineRate;
   readonly drainEach: EngineRate;
   readonly drainOne: EngineRate;
@@ -1124,6 +1162,7 @@ function valueRates(registry: CardRegistry, def: CardDefinition): ValueRates {
       resources: engineRate(def, (effect) => resourcesPerFiring(registry, effect), repeatable),
       drainEach: engineRate(def, (effect) => drainPerFiring(effect, true), repeatable),
       drainOne: engineRate(def, (effect) => drainPerFiring(effect, false), repeatable),
+      aimed: engineRate(def, aimedPerFiring, () => false),
     };
     valueMemo.set(def, rates);
   }
@@ -1136,7 +1175,9 @@ const perRound = (rate: EngineRate, opponents: number): number => rate.fixed + r
  * the table: see {@link valueRate}. */
 function drainRate(registry: CardRegistry, def: CardDefinition, opponents: number): number {
   const rates = valueRates(registry, def);
-  return perRound(rates.drainEach, opponents) * opponents + perRound(rates.drainOne, opponents);
+  return (
+    perRound(rates.drainEach, opponents) * opponents + perRound(rates.drainOne, opponents) + perRound(rates.aimed, opponents)
+  );
 }
 
 /**

@@ -9891,7 +9891,6 @@ const SCENARIOS: readonly BotScenario[] = [
   {
     name: "casts Terror of the Peaks beside Scourge of Valkas, not Atarka: the engine before the bigger body",
     rule: "A permanent that pays off every creature entering after it comes down ahead of a bigger body: its turns to come are worth more than the body.",
-    kind: "training",
     run(weights, registry, makeBot) {
       // Reported from a live game (2026-11-17, the same game and seat as the
       // Garruk's Uprising board above, two turns on): "why did it play
@@ -9908,9 +9907,15 @@ const SCENARIOS: readonly BotScenario[] = [
       // damage from the triggers against 9, the same lethal attack on dave
       // (22 in the air at 18; the double strike was overkill), and Atarka
       // next turn under both.
+      // Fixed 2026-12-13: `aimedPerFiring` (`features.ts`), a rate for damage a
+      // trigger aims at a target that may be a player, in `valueEngines`.
       const game = urenisSeventhTurn(registry, [], 0, []);
       const casts = precombatCasts(game, makeBot(A, registry, weights));
-      return { passed: casts.includes("Terror of the Peaks"), detail: `cast ${casts.join(", then ") || "nothing"}` };
+      // (`precombatCasts` names each cast with its owner: "alice's Terror…".)
+      return {
+        passed: casts.some((cast) => cast.includes("Terror of the Peaks")),
+        detail: `cast ${casts.join(", then ") || "nothing"}`,
+      };
     },
   },
   {
