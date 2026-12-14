@@ -55,6 +55,10 @@ function fromFile(path) {
 const pct = (x) => `${Math.round(x * 100)}%`;
 const cap = (list, n) => (list.length > n ? `${list.slice(0, n).join(", ")}, +${list.length - n}` : list.join(", "));
 
+/** "Hearthhull, the Worldseed 1.5", "Parallel Lives (x2)", "Some Card ?". */
+const sized = (p) => `${p.card}${p.unpriced ? " ?" : p.size ? ` ${p.size}` : ""}${p.note ? ` (${p.note})` : ""}`;
+const label = (t) => `${t.channels.join("+")}: ${t.subject}`;
+
 /** A theme worth a line: someone pays off for it and something in the deck does it. */
 const live = (t) => t.enablers.length + t.members > 0;
 
@@ -67,21 +71,21 @@ function printDeck(title, names, { cards, all }) {
   const ordered = [...r.themes.filter((t) => !broad(t)), ...r.themes.filter(broad)];
   const shown = all ? ordered : ordered.filter(live).slice(0, 14);
   for (const t of shown) {
-    console.log(`\n${t.channel}: ${t.subject}   ${t.payoffs.length} payoff${t.payoffs.length === 1 ? "" : "s"}, ${t.enablers.length} enabler${t.enablers.length === 1 ? "" : "s"}${t.members ? `, ${t.members} member${t.members === 1 ? "" : "s"}` : ""}  (${pct(t.density)} of the deck${broad(t) ? ", broad" : ""})`);
-    console.log(`  payoffs:  ${cap(t.payoffs, 12)}`);
+    console.log(`\n${t.channels.join("+")}: ${t.subject}   ${t.payoffs.length} payoff${t.payoffs.length === 1 ? "" : "s"}, ${t.enablers.length} enabler${t.enablers.length === 1 ? "" : "s"}${t.members ? `, ${t.members} member${t.members === 1 ? "" : "s"}` : ""}  (${pct(t.density)} of the deck${broad(t) ? ", broad" : ""})${t.worth ? `  worth ${t.worth} an event` : ""}`);
+    console.log(`  payoffs:  ${cap(t.payoffs.map(sized), 12)}`);
     if (t.enablers.length) console.log(`  enablers: ${cap(t.enablers.map((e) => (e.rate === "once" ? e.card : `${e.card} [${e.rate}]`)), 14)}`);
   }
   const unfed = r.themes.filter((t) => !live(t));
   if (unfed.length && !all)
-    console.log(`\nPayoffs with nothing in the deck feeding them: ${cap(unfed.map((t) => `${t.payoffs.join("/")} (${t.channel}: ${t.subject})`), 10)}`);
+    console.log(`\nPayoffs with nothing in the deck feeding them: ${cap(unfed.map((t) => `${t.payoffs.map((p) => p.card).join("/")} (${label(t)})`), 10)}`);
   if (!all && r.themes.filter(live).length > shown.length) console.log(`\n(${r.themes.filter(live).length - shown.length} smaller themes not shown: --all)`);
   if (r.unread.length) console.log(`\nTrigger events not read: ${r.unread.map(([e, n]) => `${e} ${n}`).join(", ")}`);
 
   if (cards) {
     console.log("\n-- cards --");
     for (const c of [...r.cards].sort((a, b) => a.name.localeCompare(b.name))) {
-      const pays = r.themes.filter((t) => t.payoffs.includes(c.name)).map((t) => `${t.channel}: ${t.subject} (${t.enablers.length}e${t.members ? `+${t.members}m` : ""})`);
-      const feeds = r.themes.filter((t) => t.enablers.some((e) => e.card === c.name)).map((t) => `${t.channel}: ${t.subject} (${t.payoffs.length}p)`);
+      const pays = r.themes.flatMap((t) => t.payoffs.filter((p) => p.card === c.name).map((p) => `${label(t)} ${sized(p).slice(c.name.length).trim()} (${t.enablers.length}e${t.members ? `+${t.members}m` : ""})`));
+      const feeds = r.themes.filter((t) => t.enablers.some((e) => e.card === c.name)).map((t) => `${label(t)} (${t.payoffs.length}p, ${t.worth})`);
       if (pays.length + feeds.length === 0) continue;
       console.log(c.name);
       if (pays.length) console.log(`    pays off for  ${pays.join("; ")}`);
