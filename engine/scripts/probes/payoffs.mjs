@@ -42,5 +42,22 @@ export default {
       round: 7,
       expect: [hasNoTalentHeld],
     },
+    {
+      name: "card draw for tokens before the creature that makes them (an EDHREC average deck's turn)",
+      why: "A second Hare Apparent makes a Rabbit as it enters, and Caretaker's Talent draws for it only if it is already there. Five lands pay for both either way: the Talent first is a card. Baylen's seat cast the Hare first (the average deck, pod 2 seed 1 turn 21).",
+      board: ["Plains", "Plains", "Plains", "Forest", "Forest", "Hare Apparent"],
+      hand: ["Hare Apparent", "Caretaker's Talent"],
+      round: 6,
+      expect: [{ before: ["Caretaker's Talent", "Hare Apparent"] }, { cast: "Hare Apparent", on: 1 }],
+    },
+    {
+      name: "card draw for deaths before the creature that makes everyone sacrifice",
+      why: "Merciless Executioner makes each player sacrifice a creature as it enters, and Morbid Opportunist draws for it only if it is already there. Six lands pay for both: the Opportunist first is a card. Sephiroth's seat cast the Executioner first (the average deck, pod 7 seed 1 turn 28).",
+      board: ["Swamp", "Swamp", "Swamp", "Swamp", "Swamp", "Swamp", "Reassembling Skeleton"],
+      hand: ["Merciless Executioner", "Morbid Opportunist"],
+      opponents: { bob: { board: ["Grizzly Bears"] }, carol: { board: ["Grizzly Bears"] }, dave: { board: ["Grizzly Bears"] } },
+      round: 7,
+      expect: [{ before: ["Morbid Opportunist", "Merciless Executioner"] }, { cast: "Merciless Executioner", on: 1 }],
+    },
   ],
 };

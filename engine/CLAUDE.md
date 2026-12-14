@@ -230,6 +230,9 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
 - `deck:lens -- --from 201 --pods 4 [--max-turns 40] [--parallel 3] [--log [--all]] | --decks "random:7,…" [--seed 1]` (2026-12-14): how
   often a v2 seat's cast turns on a payoff and its enabler, in random-deck games: where the payoff was at each enabler cast,
   the order where both were castable, payoffs held three turns for their own enablers. A count to read, not a verdict.
+- `decks:average -- [--from 20] [--count 40] | --pods 6` (2026-12-14): EDHREC's average deck for commanders the bots have no
+  knowledge of, as deck files for the `--decks` tools (`.scratch/edhrec-average/`, gitignored; needs json.edhrec.com allowed
+  and `NODE_USE_ENV_PROXY=1` in a cloud session). The nearest thing to players' own decks for a survey.
 - `bot:engines -- --pool blitz|strong-only|strong --games 96 [--parallel 6]` / `-- --report FILE`: which permanents come
   before a turn that brings far more than its board showed, and what the bots' removal takes. Logs each turn's board as
   it began beside what the turn brought, and each removal aimed with what else was there; the report sorts the cards by
