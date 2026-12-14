@@ -8,7 +8,7 @@
  *   npm run deck:pairs -w engine -- "World Shaper"                 the deck's top nominated pairs
  *   npm run deck:pairs -w engine -- "World Shaper" --card Harrow   every pair with one card
  *   npm run deck:pairs -w engine -- --pair "Grand Crescendo|Mass Polymorph" [--deck "Token Triumph"]
- *   npm run deck:pairs -w engine -- --file deck.txt --max 60 --seeds 3 --turns 3 --lands 10 --board "Grizzly Bears" --log
+ *   npm run deck:pairs -w engine -- --file deck.txt --max 60 --seeds 3 --turns 3 --lands 10 --board "Grizzly Bears" --parallel 4 --log
  *
  * A pair's **synergy** is what the two do together beyond what each does
  * alone: V(both) - V(first) - V(second) + V(neither), V the evaluation
@@ -31,16 +31,25 @@
  *
  * What it can't see: a pair that needs a third card, anything past the turns
  * played, and whatever the bot misplays, which reads as no synergy. `--log`
- * prints what it did in the better order. A deck's forty pairs with two seeds
- * take a few minutes. Needs `engine/dist`.
+ * prints what it did in the better order.
+ *
+ * The runs are played side by side in `--parallel` processes (four at most:
+ * each holds the card pool), a card alone is played once however many pairs
+ * it is in, and the time is the bot's own thinking, most of it on the third
+ * turn of a board that has grown: a deck's forty pairs take under three
+ * minutes on four cores. `--budget 400` puts each decision on a clock for a
+ * quarter less, at the cost of the same answer every run. Needs `engine/dist`.
  */
+import { fork } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const valueOf = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
-const VALUED = ["--card", "--pair", "--deck", "--file", "--max", "--seeds", "--turns", "--lands", "--board"];
-const KNOWN = [...VALUED, "--log", "--json", "--help"];
+const VALUED = ["--card", "--pair", "--deck", "--file", "--max", "--seeds", "--turns", "--lands", "--board", "--parallel", "--budget"];
+const KNOWN = [...VALUED, "--log", "--json", "--help", "--worker"];
 for (const a of args)
   if (a.startsWith("--") && !KNOWN.includes(a)) {
     console.error(`Unknown flag ${a}. Flags: ${KNOWN.join(" ")}`);
@@ -57,7 +66,10 @@ const { describeAnswer } = await import("./describe-answer.mjs");
 const registry = E.createDefaultRegistry();
 const decks = [...E.SAMPLE_DECKS, ...E.UPGRADED_DECKS, ...E.STRONG_DECKS];
 
-const SEEDS = Number(valueOf("--seeds", 2));
+const SEEDS = Number(valueOf("--seeds", 1));
+/** Processes playing the runs side by side: each holds the card pool (about
+ * 700 MB), so no more than four however many cores there are. */
+const PARALLEL = Math.max(1, Number(valueOf("--parallel", Math.min(4, availableParallelism()))));
 const TURNS = Number(valueOf("--turns", 3));
 /** The plain creatures the board starts with: something for a station to tap,
  * an outlet to sacrifice or an Overrun to pump. `--board none` for none. */
@@ -105,6 +117,10 @@ function landsFor(names) {
   return Array.from({ length: Math.max(LANDS, list.length * 2) }, (_, i) => BASICS[list[i % list.length]]);
 }
 
+/** `--budget MS`: a clock on each of the bot's decisions. Quicker, and no
+ * longer the same from run to run: at 400 ms nine of World Shaper's top ten
+ * pairs stay, at 150 six. */
+const BOT_OPTIONS = valueOf("--budget") ? { timeBudgetMs: Number(valueOf("--budget")) } : {};
 const SEATS = ["alice", "bob", "carol", "dave"].map(E.asPlayerId);
 const ME = SEATS[0];
 
@@ -160,7 +176,7 @@ function run(first, second, lands, seed) {
   const moves = [];
   const values = [];
   let own = 1;
-  const bot = new E.EvalBotController(ME, registry, {});
+  const bot = new E.EvalBotController(ME, registry, BOT_OPTIONS);
   const act = bot.act.bind(bot);
   bot.act = (view) => {
     const action = act(view);
@@ -177,12 +193,12 @@ function run(first, second, lands, seed) {
       // Its turn, to the moment the next player's begins: scored there, before
       // anything it draws next.
       game.advanceUntil((s) => active(s) !== ME);
-      const value = E.evaluateState(game.state, registry, ME, E.DEFAULT_WEIGHTS);
+          const value = E.evaluateState(game.state, registry, ME, E.DEFAULT_WEIGHTS);
       // An opponent dead is worth more than any board: counted as the cap, and said.
       if (value > CAP && kill === null) kill = own;
       values.push(Math.max(-CAP, Math.min(CAP, value)));
       if (own < TURNS) game.advanceUntil((s) => active(s) === ME);
-    }
+        }
   } catch (e) {
     error = String(e?.message ?? e).split("\n")[0];
   }
@@ -194,11 +210,71 @@ function run(first, second, lands, seed) {
 /** The most one board is counted as: the evaluation of a dead opponent is in the hundreds of thousands. */
 const CAP = 300;
 
+const deckLands = deckCards === null ? null : landsFor(deckCards.filter(known));
+
 const cache = new Map();
 function cached(first, second, lands, seed) {
   const key = `${seed}|${lands.join(",")}|${first}|${second}`;
   if (!cache.has(key)) cache.set(key, run(first, second, lands, seed));
   return cache.get(key);
+}
+
+/** The runs a pair needs: both orders, each card alone at each time, and nothing. */
+function runsOf(a, b) {
+  const lands = deckLands ?? landsFor([a, b]);
+  const jobs = [];
+  for (let seed = 1; seed <= SEEDS; seed++)
+    for (const [first, second] of [[a, b], [b, a], [a, null], [b, null], [null, a], [null, b], [null, null]])
+      jobs.push({ first, second, lands, seed });
+  return jobs;
+}
+
+/** Play every run not yet played, across `PARALLEL` copies of this script. */
+async function playAll(jobs) {
+  const queue = [];
+  const seen = new Set();
+  for (const j of jobs) {
+    const key = `${j.seed}|${j.lands.join(",")}|${j.first}|${j.second}`;
+    if (cache.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    queue.push({ key, ...j });
+  }
+  // The longest first, roughly: a pair's run outlasts a single card's.
+  queue.sort((x, y) => Number(y.first !== null && y.second !== null) - Number(x.first !== null && x.second !== null));
+  const workers = Math.min(PARALLEL, queue.length);
+  if (workers <= 1) return queue.length;
+  const self = fileURLToPath(import.meta.url);
+  const passed = args.filter((a, i) => a !== "--parallel" && args[i - 1] !== "--parallel");
+  await Promise.all(
+    Array.from({ length: workers }, () =>
+      new Promise((resolve, reject) => {
+        const child = fork(self, [...passed, "--worker"], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+        const next = () => {
+          const job = queue.shift();
+          if (job === undefined) {
+            child.disconnect();
+            resolve();
+          } else child.send(job);
+        };
+        child.on("message", (m) => {
+          if (m.ready !== true) {
+            cache.set(m.key, m.result);
+            if (!flag("--json")) process.stderr.write(".");
+          }
+          next();
+        });
+        child.on("error", reject);
+        child.on("exit", (code) => (code === 0 || code === null ? resolve() : reject(new Error(`a worker stopped with code ${code}`))));
+      }),
+    ),
+  );
+  return seen.size;
+}
+
+if (flag("--worker")) {
+  process.on("message", (job) => process.send({ key: job.key, result: run(job.first, job.second, job.lands, job.seed) }));
+  process.send({ ready: true });
+  await new Promise(() => {});
 }
 
 /** One order of a pair, `first` a turn ahead of `second`: the synergy as each
@@ -237,7 +313,9 @@ function ordered(first, second, lands) {
 
 /** A pair, each card a turn ahead of the other: the better order is the pair's. */
 function measure(a, b) {
-  const lands = landsFor([a, b]);
+  // One set of lands for the whole deck, so a card alone is played once
+  // however many pairs it is in.
+  const lands = deckLands ?? landsFor([a, b]);
   const orders = [ordered(a, b, lands), ordered(b, a, lands)].sort((x, y) => y.synergy - x.synergy);
   return { a, b, synergy: orders[0].synergy, best: orders[0], other: orders[1] };
 }
@@ -280,20 +358,16 @@ if (valueOf("--pair")) {
 }
 
 const started = Date.now();
-const results = [];
-for (const p of pairs) {
-  const r = { ...measure(p.a, p.b), why: p.why };
-  results.push(r);
-  if (!flag("--json")) process.stderr.write(".");
-}
+const played = await playAll(pairs.flatMap((p) => runsOf(p.a, p.b)));
 if (!flag("--json")) process.stderr.write("\n");
+const results = pairs.map((p) => ({ ...measure(p.a, p.b), why: p.why }));
 results.sort((x, y) => y.synergy - x.synergy);
 
 if (flag("--json")) console.log(JSON.stringify({ deck: title, seeds: SEEDS, turns: TURNS, lands: LANDS, board: BOARD, pairs: results }, null, 2));
 else {
   const sign = (x) => (x > 0 ? `+${x}` : `${x}`);
   const curve = (o) => o.curve.map((v, t) => `t${t + 1} ${sign(v)}`).join(", ");
-  console.log(`== ${title} ==  ${results.length} pair${results.length === 1 ? "" : "s"}, ${SEEDS} seed${SEEDS === 1 ? "" : "s"}, ${TURNS} turns, ${LANDS} lands, board: ${BOARD.join(", ") || "none"}  (${Math.round((Date.now() - started) / 1000)} s)`);
+  console.log(`== ${title} ==  ${results.length} pair${results.length === 1 ? "" : "s"}, ${SEEDS} seed${SEEDS === 1 ? "" : "s"}, ${TURNS} turns, ${LANDS} lands, board: ${BOARD.join(", ") || "none"}  (${played} runs, ${Math.round((Date.now() - started) / 1000)} s)`);
   console.log("synergy after the last turn, the first card a turn ahead of the second; then turn by turn, and the other order\n");
   for (const r of results) {
     const o = r.best;
