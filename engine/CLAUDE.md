@@ -222,11 +222,11 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
 - `deck:read -- "World Shaper" [--cards] [--all] [--json] | --bench | --list | --file deck.txt` (2026-12-14): a deck's payoffs and
   enablers, theme by theme (`src/deck-reading.ts`): the event and what it happens to, the cards that want it, the cards
   that do it and how often, and how much of the deck is either. A report to judge by eye; no bot reads it yet.
-- `deck:pairs -- "World Shaper" [--card Name] [--max 40] [--seeds 1] [--turns 3] [--lands 10] [--board "A,B"|none] [--parallel 4] [--budget MS] [--log] | --pair "A|B" [--deck D]`
+- `deck:pairs -- "World Shaper" [--card Name] [--max 40] [--seeds 1] [--turns 3] [--lands 10] [--board "A,B"|none] [--parallel 4] [--fast] [--budget MS] [--log] | --pair "A|B" [--deck D]`
   (2026-12-14): the pairs the deck reading nominates, measured: v2 plays each pair, and each card alone, with the deck as
   its library, and the synergy is the evaluation of both less each alone. The cards come a turn apart, in both orders, and
   the board is scored as each turn ends: the report gives the better order and the curve over the turns. Forty pairs in
-  under three minutes on four cores.
+  about two minutes on four cores (`--fast`, v1's attacks: a quarter less, eight of the top ten the same).
 - `bot:engines -- --pool blitz|strong-only|strong --games 96 [--parallel 6]` / `-- --report FILE`: which permanents come
   before a turn that brings far more than its board showed, and what the bots' removal takes. Logs each turn's board as
   it began beside what the turn brought, and each removal aimed with what else was there; the report sorts the cards by

@@ -24,7 +24,8 @@
  * `--board` plain creatures (two Grizzly Bears: a body for a station to tap or
  * an outlet to sacrifice; `--board none`), against opponents who only pass.
  * The library is the deck (so what a Mass Polymorph or a cascade finds is the
- * deck's own), under basic lands so the draws are the same in every run;
+ * deck's own), under twenty basic lands, so the draws are the same in every
+ * run and what a draw engine draws is a card and not the deck's best one;
  * `--seeds` shuffles it that many ways and the result is the mean.
  *
  * A board with an opponent dead counts as 300, the most any board does.
@@ -36,9 +37,10 @@
  * The runs are played side by side in `--parallel` processes (four at most:
  * each holds the card pool), a card alone is played once however many pairs
  * it is in, and the time is the bot's own thinking, most of it on the third
- * turn of a board that has grown: a deck's forty pairs take under three
- * minutes on four cores. `--budget 400` puts each decision on a clock for a
- * quarter less, at the cost of the same answer every run. Needs `engine/dist`.
+ * turn of a board that has grown: a deck's forty pairs take about two minutes
+ * on four cores. `--fast` takes the simple bot's attacks for a quarter less
+ * (eight of the top ten pairs the same); `--budget 400` puts each decision on
+ * a clock, at the cost of the same answer every run. Needs `engine/dist`.
  */
 import { fork } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -49,7 +51,7 @@ const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const valueOf = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const VALUED = ["--card", "--pair", "--deck", "--file", "--max", "--seeds", "--turns", "--lands", "--board", "--parallel", "--budget"];
-const KNOWN = [...VALUED, "--log", "--json", "--help", "--worker"];
+const KNOWN = [...VALUED, "--log", "--json", "--help", "--worker", "--fast"];
 for (const a of args)
   if (a.startsWith("--") && !KNOWN.includes(a)) {
     console.error(`Unknown flag ${a}. Flags: ${KNOWN.join(" ")}`);
@@ -120,7 +122,14 @@ function landsFor(names) {
 /** `--budget MS`: a clock on each of the bot's decisions. Quicker, and no
  * longer the same from run to run: at 400 ms nine of World Shaper's top ten
  * pairs stay, at 150 six. */
-const BOT_OPTIONS = valueOf("--budget") ? { timeBudgetMs: Number(valueOf("--budget")) } : {};
+/** No swing back in the bot's scores: the opponents here have nothing and only
+ * pass, so playing their turns out after every candidate move is work that
+ * changes no answer (forty pairs, every number the same, an eighth quicker). */
+const BOT_OPTIONS = { rolloutSwingBack: false, ...(valueOf("--budget") ? { timeBudgetMs: Number(valueOf("--budget")) } : {}) };
+/** The lands on top of the library: what a draw engine draws. Real cards
+ * there are played too, which is the deck's worth and not the pair's, and the
+ * slowest runs by far. */
+const TOP_LANDS = 20;
 const SEATS = ["alice", "bob", "carol", "dave"].map(E.asPlayerId);
 const ME = SEATS[0];
 
@@ -170,13 +179,20 @@ function run(first, second, lands, seed) {
   // the second card, or one more land where there is none.
   game.debugSpawn(first ?? lands[0], ME, "hand");
   for (let i = 0; i < TURNS; i++) game.debugSpawn(lands[i % lands.length], ME, "hand");
-  for (let i = 0; i < TURNS + 1; i++) game.debugSpawn(lands[0], ME, "library");
+  for (let i = 0; i < TOP_LANDS; i++) game.debugSpawn(lands[i % lands.length], ME, "library");
   game.debugSpawn(second ?? lands[0], ME, "library");
 
   const moves = [];
   const values = [];
   let own = 1;
   const bot = new E.EvalBotController(ME, registry, BOT_OPTIONS);
+  // `--fast`: the simple bot's attack in place of a searched one, a fifth of
+  // the time. Against empty boards it differs in whom it attacks and what it
+  // keeps home, which moves a pair with an attack trigger.
+  if (flag("--fast")) {
+    const v1 = new E.HeuristicBotController(ME, registry);
+    bot.declareAttackers = (view) => v1.declareAttackers(view);
+  }
   const act = bot.act.bind(bot);
   bot.act = (view) => {
     const action = act(view);
@@ -279,7 +295,9 @@ async function playAll(jobs) {
 }
 
 if (flag("--worker")) {
-  process.on("message", (job) => process.send({ key: job.key, result: run(job.first, job.second, job.lands, job.seed) }));
+  process.on("message", (job) => {
+    process.send({ key: job.key, result: run(job.first, job.second, job.lands, job.seed) });
+  });
   process.send({ ready: true });
   await new Promise(() => {});
 }
