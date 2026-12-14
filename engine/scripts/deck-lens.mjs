@@ -225,6 +225,12 @@ async function survey() {
       console.log(
         `${decks} (${Math.round((Date.now() - started) / 1000)} s, ${t.turns} seat-turns, ${t.casts} casts${t.error ? `, stopped: ${t.error}` : ""}): narrow ${n.enablerCasts} enabler casts, ${n.live} live, order ${n.right}/${n.wrongBoth}/${n.wrongHeld}; broad ${b.enablerCasts}, ${b.live} live, order ${b.right}/${b.wrongBoth}/${b.wrongHeld}`,
       );
+      if (args.includes("--log")) {
+        for (const d of t.orderDecisions) {
+          if (!args.includes("--all") && d.verdict === "right") continue;
+          console.log(`  [${d.broad ? "broad" : "narrow"}; ${d.verdict}] ${d.deck} t${d.turn} ${d.step}: cast ${d.chose}; ${d.first} goes first (${d.enabler} feeds ${d.payoff}, ${d.rate}; ${d.theme})`);
+        }
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(parallel, jobs.length) }, worker));
@@ -239,8 +245,5 @@ async function survey() {
     console.log(`    order, both castable: ${sum("right")} right, ${sum("wrongBoth")} wrong with both cast that turn, ${sum("wrongHeld")} wrong with the other held`);
     console.log(`    payoffs held three turns for their own enablers: ${sum("held")}`);
   }
-  if (args.includes("--log")) {
-    const all = results.flatMap((t) => t.orderDecisions).filter((d) => args.includes("--all") || d.verdict !== "right");
-    for (const d of all) console.log(`  [${d.broad ? "broad" : "narrow"}; ${d.verdict}] ${d.deck} t${d.turn} ${d.step}: cast ${d.chose}; ${d.first} goes first (${d.enabler} feeds ${d.payoff}, ${d.rate}; ${d.theme})`);
-  }
+
 }
