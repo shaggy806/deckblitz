@@ -219,6 +219,9 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   settles against not doing it (passing, or declining a "you may cast"), changed nothing but the card and the mana;
   `--worse N` also those scoring N below not doing it (noisy: the score sees no further than the stack). Each flag
   prints the `game:replay` or `bot:watch` line for its turn; `--self-test` rebuilds the Swat board and must flag it.
+- `deck:read -- "World Shaper" [--cards] [--all] [--json] | --bench | --list | --file deck.txt` (2026-12-14): a deck's payoffs and
+  enablers, theme by theme (`src/deck-reading.ts`): the event and what it happens to, the cards that want it, the cards
+  that do it and how often, and how much of the deck is either. A report to judge by eye; no bot reads it yet.
 - `bot:engines -- --pool blitz|strong-only|strong --games 96 [--parallel 6]` / `-- --report FILE`: which permanents come
   before a turn that brings far more than its board showed, and what the bots' removal takes. Logs each turn's board as
   it began beside what the turn brought, and each removal aimed with what else was there; the report sorts the cards by

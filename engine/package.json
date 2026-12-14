@@ -87,6 +87,7 @@
     "bot:losses": "node scripts/bot-losses.mjs",
     "bot:flags": "node scripts/decision-flags.mjs",
     "bot:engines": "node scripts/bot-engines.mjs",
+    "deck:read": "node scripts/deck-read.mjs",
     "bot:replay": "node scripts/bot-replay.mjs",
     "bot:watch": "node scripts/watch-game.mjs",
     "bot:anatomy": "node scripts/bot-anatomy.mjs",
