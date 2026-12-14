@@ -211,6 +211,13 @@ function run(first, second, lands, seed) {
 const CAP = 300;
 
 const deckLands = deckCards === null ? null : landsFor(deckCards.filter(known));
+/** One set of lands for the whole deck, so a card alone is played once however
+ * many pairs it is in; a named pair outside the deck's colours brings its own. */
+function landsOf(a, b) {
+  if (deckLands === null) return landsFor([a, b]);
+  const inDeck = [a, b].every((n) => [...E.colorIdentityOf(registry.get(n))].every((c) => deckLands.includes(BASICS[c])));
+  return inDeck ? deckLands : landsFor([...deckCards.filter(known), a, b]);
+}
 
 const cache = new Map();
 function cached(first, second, lands, seed) {
@@ -221,7 +228,7 @@ function cached(first, second, lands, seed) {
 
 /** The runs a pair needs: both orders, each card alone at each time, and nothing. */
 function runsOf(a, b) {
-  const lands = deckLands ?? landsFor([a, b]);
+  const lands = landsOf(a, b);
   const jobs = [];
   for (let seed = 1; seed <= SEEDS; seed++)
     for (const [first, second] of [[a, b], [b, a], [a, null], [b, null], [null, a], [null, b], [null, null]])
@@ -313,9 +320,7 @@ function ordered(first, second, lands) {
 
 /** A pair, each card a turn ahead of the other: the better order is the pair's. */
 function measure(a, b) {
-  // One set of lands for the whole deck, so a card alone is played once
-  // however many pairs it is in.
-  const lands = deckLands ?? landsFor([a, b]);
+  const lands = landsOf(a, b);
   const orders = [ordered(a, b, lands), ordered(b, a, lands)].sort((x, y) => y.synergy - x.synergy);
   return { a, b, synergy: orders[0].synergy, best: orders[0], other: orders[1] };
 }
