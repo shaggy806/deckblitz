@@ -2,6 +2,7 @@
   {
     "date": "2026-12-13",
     "notes": [
+      "Bots keep a creature home when it can block and kill an opposing creature that has to attack, instead of swinging past it.",
       "Bots short on thinking time still have Sarkhan, Soul Aflame become the Dragon that just entered when he can attack as it.",
       "Bots value a permanent that deals damage every time a creature enters, like Terror of the Peaks, for the turns ahead, and cast it before a merely bigger creature.",
       "Bots keep the mana for a board wipe they are holding until after combat, instead of spending it on small abilities first.",

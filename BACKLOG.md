@@ -64,7 +64,6 @@ Speed and budgets
 
 Combat
 - **Our own attack in our turn's rollouts by v2 only where a move sets one up**: a `"v2-for-setups"` mode.
-- **An untapped attacker trades into a lone must-attack creature it could kill on the block**: build the probe board.
 - **Mana spent on its own turn with a block tax coming**
 - **What lost the kept live games**: a blocker kept for a countable attack; a counterspell held up.
 - **What step 1 left**: the attack climb scored against real blocks; a gate scenario for the attack check.

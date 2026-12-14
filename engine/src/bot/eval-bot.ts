@@ -38,7 +38,7 @@ import type { CardFilter } from "../filter.js";
 import { manaValue, parseManaCost, poolSize } from "../mana.js";
 import { delayedDeadlineToPay } from "./delayed-deadline.js";
 import { computeCharacteristics, invalidateComputedCache, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
-import { whyCannotAttack } from "../combat/eligibility.js";
+import { mustAttack, whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
 import { knownEnds, observe, seatMemory } from "./seat-memory.js";
@@ -4599,6 +4599,42 @@ export class EvalBotController extends HeuristicBotController {
       return alpha.declaration;
     }
 
+    // **What we keep home kills what must attack.** A creature of theirs that
+    // "attacks each combat if able" (or is goaded) comes at someone next turn
+    // whatever stands there: an untapped creature of ours that blocks it,
+    // kills it and lives is that creature's worth, for nothing. An attack is
+    // scored at the end of its combat, where the creature tapped for it shows
+    // only as damage dealt, so a Rumbling Baloth swung past a lone Bloodrock
+    // Cyclops every turn, four damage for three, where one turn at home
+    // killed it (a probe, 2026-12-11, `scripts/probes/attacks.mjs`). Counted
+    // on the board each declaration leaves: the creature's value by the
+    // chance it is sent at us (one opponent of its controller in however
+    // many), each blocker once. Not one only we goaded, which goes elsewhere.
+    const ambush = (after: GameState): number => {
+      const home = combatCreatures(after, this.cards, me, true).filter((c) => c.canBlock);
+      if (home.length === 0) return 0;
+      const used = new Set<ObjectId>();
+      let total = 0;
+      for (const p of others) {
+        if (after.players[p]?.hasLost === true) continue;
+        const defenders = after.turnOrder.filter((q) => q !== p && after.players[q]?.hasLost !== true).length;
+        if (defenders === 0) continue;
+        for (const a of combatCreatures(after, this.cards, p, false)) {
+          if (!a.canAttack || a.keywords.has("indestructible") || a.keywords.has("deathtouch")) continue;
+          if (!mustAttack(after, this.cards, a.id)) continue;
+          const goaders = goadersOf(after, this.cards, a.id);
+          if (defenders > 1 && goaders.length > 0 && goaders.every((g) => g === me)) continue;
+          const blocker = home.find(
+            (b) => !used.has(b.id) && canBlock(b, a) && a.damage < b.lethal && (b.damage >= a.lethal || b.keywords.has("deathtouch")),
+          );
+          if (blocker === undefined) continue;
+          used.add(blocker.id);
+          total += creatureValue(a, w) / defenders;
+        }
+      }
+      return total;
+    };
+
     // A creature that must attack is in every declaration the engine takes,
     // so a candidate is scored with it (at its first defender, where `ask`
     // puts it) unless the candidate already sends it somewhere.
@@ -4615,7 +4651,8 @@ export class EvalBotController extends HeuristicBotController {
       );
       if (after === null) return null;
       const players = new Set(attackers.map((d) => defendingPlayer(d.defender)));
-      const value = evaluateState(after, this.cards, me, w) + SPREAD_BONUS * Math.max(0, players.size - 1);
+      const value =
+        evaluateState(after, this.cards, me, w) + SPREAD_BONUS * Math.max(0, players.size - 1) + (after.result.over ? 0 : ambush(after));
       if (after.result.over) return value;
       if (deadAnyway) return loses(after) ? UNSAFE + value : value;
       return lessBystanders(after, this.crackbackLethal(after, grown, undefined, undefined, cautious) ? UNSAFE + value : value);

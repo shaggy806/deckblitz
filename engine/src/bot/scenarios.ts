@@ -1493,6 +1493,24 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "keeps Rumbling Baloth home to kill the Bloodrock Cyclops that must attack",
+    rule: "A creature of theirs that attacks each combat if able walks into what we keep home: a blocker that kills it and lives is worth more than one swing.",
+    run(weights, registry, makeBot) {
+      // A probe (2026-12-11, `scripts/probes/attacks.mjs`): the Baloth swung
+      // past the Cyclops every turn, four damage for three. An attack was
+      // scored at the end of its own combat, where staying home showed as
+      // nothing (`ambush` in `attackersSearched`).
+      const game = table(registry, [A, B], A);
+      lands(game, "Forest", A, 4);
+      lands(game, "Mountain", B, 3);
+      onBoard(game, "Rumbling Baloth", A);
+      onBoard(game, "Bloodrock Cyclops", B);
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === A);
+      const attackers = makeBot(A, registry, weights).declareAttackers(viewOf(game, A));
+      return { passed: attackers.length === 0, detail: `sent ${attackers.length} attacker(s)` };
+    },
+  },
+  {
     name: "dead on paper and alive in the swing played out, keeps home the blocker that makes it so",
     rule: "The block arithmetic knows only creatures and can write off a board the bot lives through; where the swing back played out says it lives with everything home, an attack that breaks that is not a race worth running.",
     run(weights, registry, makeBot) {
