@@ -87,8 +87,12 @@ changes the plan below:
   Hare Apparents: Doubling Season first, +295 points played on, and Anointed Procession first, +396
   with an opponent out a turn sooner. Net +690, own life -4, opponents' -20. One game's two
   decisions carry all of it: a direction, not a measurement.
-- **Left:** more seeds through the judge, `deck:lens` again, then `bot:ab`; the default changes only
-  after those. No behavioural gate holds it: the small boards (a doubler before the token maker
+- **Seeds 2-4 of the same pods** (24 games, 2 h 34 min, one game alone 9222 s): three decisions
+  differ, all even, net 0. Over the 32 games that is nine changed decisions, two better, seven
+  even, none worse: safe, and about one decision in three or four games.
+- **Left off by default.** A change that rare is below what `bot:ab` can see, so no bench is
+  planned for it alone; it is worth another judge run when the reader names more pairs (step 5's
+  blind spots), and `deck:lens` again then. No behavioural gate holds it: the small boards (a doubler before the token maker
   included) pass with the option off, as the survey found for the others, so the test of it is a
   crowded board, and the unit tests hold the reading alone (`test/bot-payoff-reading.test.ts`).
 - **The commander sacrifice** is real and is its own item (`docs/bot-gaps.md`, "A commander
