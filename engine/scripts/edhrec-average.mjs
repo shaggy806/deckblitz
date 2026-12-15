@@ -16,6 +16,7 @@
 // It reads `dist/`: build first.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createDefaultRegistry } from "../dist/index.js";
 
 const args = process.argv.slice(2);
@@ -29,7 +30,7 @@ mkdirSync(dir, { recursive: true });
 const files = () => readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
 
 if (args.includes("--pods")) {
-  const all = files().map((f) => new URL(f, dir).pathname);
+  const all = files().map((f) => fileURLToPath(new URL(f, dir)).replaceAll("\\", "/"));
   const pods = Number(flag("pods", "6"));
   for (let p = 0; p < pods && (p + 1) * 4 <= all.length; p += 1) console.log(all.slice(p * 4, p * 4 + 4).join(","));
   process.exit(0);
@@ -83,4 +84,4 @@ for (const { rank, name } of ranked) {
   kept += 1;
   console.log(`${rank} ${name}: kept`);
 }
-console.log(`${files().length} decks in ${dir.pathname}`);
+console.log(`${files().length} decks in ${fileURLToPath(dir)}`);
