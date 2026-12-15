@@ -22,7 +22,7 @@
 //     what this build's bots then do is checked as far as it goes. Needs
 //     `server/dist` built too.
 //
-//   node scripts/decision-flags.mjs --decks "A,B,C,D" --seeds 1-4 [--parallel 4] [--budget live] [--max-turns 60]
+//   node scripts/decision-flags.mjs --decks "A,B,C,D[;E,F,G,H]" --seeds 1-4 [--parallel 4] [--budget live] [--max-turns 60]
 //     fresh games, every seat v2 (`tool-decks.mjs` names: strong decks,
 //     starters, tooling precons, or a deck file), count budgets unless
 //     `--budget` is given, so a seed replays (`bot:watch --count`).
@@ -431,28 +431,36 @@ function selfTest() {
 if (has("self-test")) selfTest();
 
 if (flag("decks") !== null) {
-  const deckNames = flag("decks").split(",");
+  // Several tables, `;` between them, as `bot:losses` takes them: a game for
+  // each table and seed.
+  const pods = flag("decks").split(";").map((pod) => pod.trim()).filter((pod) => pod !== "");
   const seeds = seedList(flag("seed") ?? flag("seeds") ?? "1");
   const parallel = Number(flag("parallel") ?? 4);
-  if (seeds.length === 1 || has("child")) {
+  if ((pods.length === 1 && seeds.length === 1) || has("child")) {
+    const pod = pods[0];
+    const deckNames = pod.split(",");
+    // Named by its table where there are several.
+    const table = has("child") && flag("table") !== null ? `table ${flag("table")}, ` : "";
     for (const seed of seeds) {
       const { flags, decisions, turns, cast } = freshGame(deckNames, seed, budget, maxTurns);
-      const watch = `npm run bot:watch -w engine -- --decks "${flag("decks")}" --seed ${seed} ${budget === null ? "--count" : `--budget ${budget}`}`;
-      console.log(`seed ${seed}: ${decisions} decisions, ${flags.followed ?? 0} casts and activations followed (${cast} spells cast in the game), ${turns} turns, ${flags.length} flagged`);
+      const watch = `npm run bot:watch -w engine -- --decks "${pod}" --seed ${seed} ${budget === null ? "--count" : `--budget ${budget}`}`;
+      console.log(`${table}seed ${seed}: ${decisions} decisions, ${flags.followed ?? 0} casts and activations followed (${cast} spells cast in the game), ${turns} turns, ${flags.length} flagged`);
       if (!quiet) for (const f of flags) console.log(`  ${f.line}\n    read: ${watch} --turns ${f.turn}-${f.turn}`);
     }
   } else {
-    // A process a seed, `parallel` at once.
-    const queue = [...seeds];
-    const rest = args.filter((a, i) => !["--seed", "--seeds", "--parallel"].includes(a) && !["--seed", "--seeds", "--parallel"].includes(args[i - 1]));
+    // A process a game, `parallel` at once.
+    const queue = pods.flatMap((pod, at) => seeds.map((seed) => ({ pod, seed, table: at + 1 })));
+    const own = ["--seed", "--seeds", "--parallel", "--decks"];
+    const rest = args.filter((a, i) => !own.includes(a) && !own.includes(args[i - 1]));
     let running = 0;
     await new Promise((done) => {
       const next = () => {
         if (queue.length === 0 && running === 0) return done();
         while (running < parallel && queue.length > 0) {
-          const seed = queue.shift();
+          const { pod, seed, table } = queue.shift();
           running += 1;
-          const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...rest, "--seed", String(seed), "--child"], {
+          const named = pods.length > 1 ? ["--table", String(table)] : [];
+          const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...rest, "--decks", pod, "--seed", String(seed), ...named, "--child"], {
             stdio: ["ignore", "pipe", "inherit"],
           });
           let out = "";

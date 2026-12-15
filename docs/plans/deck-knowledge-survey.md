@@ -113,8 +113,7 @@ npm run bot:losses -w engine -- --decks "$PODS" --seeds 1 --parallel 12 --game-m
 
 - The average decks are gitignored (`.scratch/edhrec-average/`): fetch them again there. The 32 of
   this survey are commanders ranked 20-53; `--count 100` reaches about rank 125.
-- `bot:flags` takes one pod a `--decks` (it doesn't split on `;`): loop over the pods, or fix it
-  (below).
+- `bot:flags` takes the pods in one `--decks`, `;` between them, as `bot:losses` does (2026-12-14).
 - The idle screen has no command of its own: `node scripts/random-hunt.mjs --one --decks "<pod>"
   --seed 1` prints its findings as an `@@hunt` line.
 - **Players' real decks beat both stand-ins.** `npm run games:pull` copies the live site's kept
@@ -129,7 +128,9 @@ npm run bot:losses -w engine -- --decks "$PODS" --seeds 1 --parallel 12 --game-m
 - `deck:lens`: drop pairings through a card's own death (`dies: its own death` themes), and don't
   count the commander as castable-beside when its tax is what holds it; a per-game time limit, so
   one game can't sink a run (Lens A lost a pod that ran past 90 minutes).
-- `bot:flags`: split `--decks` on `;` as `bot:losses` does.
+- `bot:flags`: split `--decks` on `;` as `bot:losses` does. **Done 2026-12-14**, with `--options JSON`
+  on `bot:probe` and `bot:watch` (an option or weights for the seats, so a board or a game is played
+  with an option that is off by default, or as it was before a weight).
 - The reader's blind spots met on real commanders: ninjutsu and the top of the library (nothing read
   for Yuriko), win conditions (Test of Endurance isn't a payoff for lifegain), and almost nothing
   for Kenrith. Fill these only as step 2 needs them.

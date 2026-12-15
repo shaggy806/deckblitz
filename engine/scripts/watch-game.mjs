@@ -54,6 +54,12 @@ const [fromTurn, toTurn] = (() => {
   if (!Number.isInteger(from) || (to !== undefined && !Number.isInteger(to))) throw new Error(`--turns: "${text}" is not a turn or a range`);
   return [from, to ?? from];
 })();
+// `--options '{"payoffReading":true}'`: `EvalBotController` options for every
+// seat (`weights` among them: `{"weights":{"winAhead":0}}` over the defaults).
+const botOptions = (() => {
+  const given = JSON.parse(flag("options", "{}"));
+  return given.weights === undefined ? given : { ...given, weights: { ...E.DEFAULT_WEIGHTS, ...given.weights } };
+})();
 const snapshotAt = flag("snapshot-at", null) === null ? null : Number(flag("snapshot-at", null));
 let snapshotSaved = false;
 /** Whether the turn being played is one to print. */
@@ -68,7 +74,7 @@ const viaCounts = {};
 const controllers = {};
 let game;
 for (const seat of seats) {
-  const bot = counted ? new EvalBotController(seat, registry) : new EvalBotController(seat, registry, { timeBudgetMs: budget });
+  const bot = new EvalBotController(seat, registry, { ...botOptions, ...(counted ? {} : { timeBudgetMs: budget }) });
   const act = bot.act.bind(bot);
   bot.act = (view) => {
     const started = Date.now();

@@ -9,6 +9,7 @@
 //   npm run bot:probe -w engine -- lands --log     # every board's moves, not only the failures'
 //   npm run bot:probe -w engine -- "pod's own" --log --scores   # and what each of her decisions compared
 //   npm run bot:probe -w engine -- --list          # the concepts and their boards, unplayed
+//   npm run bot:probe -w engine -- payoffs --options '{"payoffReading":true}'   # with a bot option on
 //
 // A probe file is `engine/scripts/probes/<name>.mjs`, default-exporting
 // `{ concept, from?, boards }`: the concept in a sentence, where it came from
@@ -69,6 +70,11 @@ import { describeAnswer } from "./describe-answer.mjs";
 
 const args = process.argv.slice(2);
 const has = (name) => args.includes(`--${name}`);
+// `--options '{"payoffReading":true}'`: `EvalBotController` options for
+// every seat, to play the boards with an option that is off by default.
+const optionsAt = args.indexOf("--options");
+const botOptions = optionsAt < 0 ? {} : JSON.parse(args[optionsAt + 1]);
+if (optionsAt >= 0) args.splice(optionsAt, 2);
 const filters = args.filter((a) => !a.startsWith("--")).map((a) => a.toLowerCase());
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = join(HERE, "probes");
@@ -150,7 +156,7 @@ function play(board, registry, hand) {
         text: describeAnswer(E, asked, action, registry),
         score: after === null ? null : E.evaluateState(after, registry, ME, E.DEFAULT_WEIGHTS),
       });
-    const bot = new E.EvalBotController(player, registry, player === ME && has("scores") ? { trace } : {});
+    const bot = new E.EvalBotController(player, registry, player === ME && has("scores") ? { ...botOptions, trace } : botOptions);
     if (player === ME) {
       const act = bot.act.bind(bot);
       bot.act = (view) => {

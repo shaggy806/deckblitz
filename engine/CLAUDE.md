@@ -213,7 +213,7 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   its turns, and a game past its minutes is stopped and named. `--budget live` puts each decision on the rooms' clock
   (1000 ms), for a bench of decks whose boards outgrow count budgets: the games finish, and a seed no longer replays
   move for move (The First Sliver's 24 games: 18-44 minutes each and five unfinished on counts, about a minute on the clock).
-- `bot:flags -- games/<day>/*.json.gz` or `-- --decks "A,B,C,D" --seeds 1-4 [--parallel 4] [--budget live]` (2026-11-26):
+- `bot:flags -- games/<day>/*.json.gz` or `-- --decks "A,B,C,D[;…]" --seeds 1-4 [--parallel 4] [--budget live]` (2026-11-26):
   the bots' casts and activations that did them no good, in kept games replayed or fresh v2 games. A spell that fizzled
   in the game (a discovered Deflecting Swat aimed at the discover itself), and one that, played out until the stack
   settles against not doing it (passing, or declining a "you may cast"), changed nothing but the card and the mana;
@@ -238,7 +238,7 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   it began beside what the turn brought, and each removal aimed with what else was there; the report sorts the cards by
   salt score, EDHREC rank, the bots' `engineScore` and what the definition says the card does, and says which sorting
   tells apart the cards worth answering (2026-11-15: not salt; the commander, then token makers).
-- `bot:watch -- --decks "The Ur-Dragon,Lathril,Ureni,Giada" [--seed 1] [--budget 1000] [--count] [--turns 31-34]`: one
+- `bot:watch -- --decks "The Ur-Dragon,Lathril,Ureni,Giada" [--seed 1] [--budget 1000] [--count] [--turns 31-34] [--options JSON]`: one
   whole game of v2 seats at the live clock, written out to read: each turn's board and hands, and every decision with
   how it was reached. For looking over the bots' play by eye; deck names match the strong decks first, then the starter
   decks, then the **tooling precons** (`scripts/tool-decks.mjs`, for all four `--decks` tools: 68 more Wizards precons
@@ -256,7 +256,7 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   four fresh random decks, each through three screens on count budgets (a seat sitting on castable cards or its commander,
   `bot:losses`, `bot:flags`; a throw or a hang), until one flags something or the time is up. Findings, each with the
   `bot:watch` line for its turns, go to `.scratch/random-hunt/<run>/findings.md`; the next hunt carries on from its seed.
-- `bot:probe [-- <file or board name>] [--log] [--scores] [--list] [--strict]` (2026-12-11; the `bot-probe` skill): concept probes, small
+- `bot:probe [-- <file or board name>] [--log] [--scores] [--list] [--strict] [--options JSON]` (2026-12-11; the `bot-probe` skill): concept probes, small
   built boards that each ask one thing a decent player knows (a fast land goes down while it enters untapped, the cost
   reducer is cast first, a kill is taken), played by v2 for a turn or a few and checked against the expected play, in both
   hand orders (a board passing one way only is order-dependent: a tie left to listing order). `--scores` prints what each
