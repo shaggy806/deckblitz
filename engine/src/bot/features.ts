@@ -126,6 +126,7 @@ export const FEATURE_KEYS = [
   "libraryTop",
   "winAhead",
   "spareLands",
+  "lifeBrink",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -142,6 +143,7 @@ const SUBTRACTED: ReadonlySet<string> = new Set([
   "threat",
   "smallTokens",
   "lifeSurplus",
+  "lifeBrink",
 ]);
 
 /**
@@ -163,6 +165,10 @@ const SUBTRACTED: ReadonlySet<string> = new Set([
  * plausibly lethal.
  */
 const LIFE_DANGER_AT = 15;
+
+/** Where anything on the table that pings is the game: the last points, which
+ * `lifeBrink` prices again on top of `lifeDanger`. */
+const LIFE_BRINK_AT = 6;
 
 /**
  * The other end of `life`'s curve: past this, a point of life buys less. At a
@@ -2383,6 +2389,7 @@ function playerFeaturesUncached(
   return {
     life: p.life,
     lifeDanger: Math.max(0, LIFE_DANGER_AT - p.life),
+    lifeBrink: Math.max(0, LIFE_BRINK_AT - p.life),
     // Our own only: our spare life is a resource to spend, but an opponent's
     // is still the clock — discounting theirs too made chip damage at 40
     // worth less, and `bot:diff` showed v2 holding back a dozen attacks.

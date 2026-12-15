@@ -222,6 +222,9 @@ export interface EvalWeights {
    * (`spareLands` in `features.ts`). 0 or below: `hand` counts each as a
    * card, and only one is played a turn. */
   readonly spareLands: number;
+  /** Subtracted: each point of life below 6 (`LIFE_BRINK_AT` in
+   * `features.ts`), on top of `lifeDanger`: the points a ping takes. */
+  readonly lifeBrink: number;
   /** How much the strongest opponent's score subtracts from yours. */
   readonly opponent: number;
   /** Added for each opponent eliminated, scaled by the round
@@ -539,6 +542,12 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // decisions differ, one better, three worse, net +61 on one decision's
   // +122. Not a case for turning it on.
   spareLands: 0,
+  // Off. Below 15 a point of life is 1.5 and a card about 2, so K'rrik's seat
+  // paid Vilis from 26 life to 2 for cards and died to the next ping
+  // (`docs/bot-misplays.md`, 2026-12-14). Judged at 2 on nine pods' own
+  // turns: two decisions differ, both worse (a seat at 5 life kept Infernal
+  // Grasp's 2 life and died to its target).
+  lifeBrink: 0,
   opponent: 1,
   // Per opponent eliminated, at full strength from round 10 and a quarter of
   // it in round 1 (`eliminationShare`). Before it a kill scored nothing, or

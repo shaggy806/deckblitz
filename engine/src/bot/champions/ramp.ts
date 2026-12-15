@@ -71,6 +71,7 @@ export const RAMP: Champion = {
     libraryTop: 0,
     winAhead: 0,
     spareLands: 0,
+    lifeBrink: 0,
     opponent: 1,
     eliminations: 0,
     otherOpponents: 0.25,

@@ -80,6 +80,7 @@ Holding and timing
 - **A commander sacrificed to its own edict with a Reassembling Skeleton beside it**: Sephiroth to its own Merciless Executioner; the Skeleton instead ends the turn 15 points better (`docs/bot-gaps.md`).
 - **A land returned to hand is priced as a card**: Soratami Mirror-Mage's cost paid down to no lands; `spareLands` built, judged mixed, off; a bounce scored as a removal is the other half (`docs/bot-gaps.md`).
 - **An attack that taps the blocker the next two swings need**: `dangerHold` built and off, judged on thirty games (`docs/bot-gaps.md`).
+- **Life paid for cards down to the last points**: `lifeBrink` built and off (`docs/bot-gaps.md`).
 - **Read as dead anyway, blockers tapped for mana**: Bello's two of five; the tap guard's "no race for nothing" (`docs/bot-gaps.md`).
 - **Untimely Malfunction spent on an opponent's Arcane Signet in round 5**
 - **Waiting for the later window, what isn't built**

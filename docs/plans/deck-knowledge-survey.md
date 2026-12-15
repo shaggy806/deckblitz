@@ -188,6 +188,24 @@ npm run bot:losses -w engine -- --decks "$PODS" --seeds 1 --parallel 12 --game-m
 - A game is about 3-15 minutes on count budgets and one in ten runs far longer; `--budget live`
   finishes them at the cost of replaying move for move.
 
+**Run 2026-12-14, the average decks' half.** 100 decks, 25 pods, `bot:losses` at seed 1 (36
+minutes at ten at a time; 23 games finished, two stopped at 25 minutes): 65 seats out, 9 flagged.
+On Windows run the script itself (`node scripts/bot-losses.mjs` from `engine/`): 25 pods of file
+paths are too long a command line for `npm run`. Four were replayed:
+
+- **K'rrik: real, new.** Paid Vilis, Broker of Blood from 26 life to 2 for 24 cards in an
+  opponent's draw step and died to the next ping (`docs/bot-misplays.md`). A price on the last
+  points of life (`lifeBrink`) fixes its probe board and judged worse on nine pods' own turns: a
+  seat at 5 life kept the 2 life its removal cost and died to the target. **Left at 0.**
+- **Eriette: the dead-anyway attack again** (25 life, a 2/2 sent into 52 power of Gods): a third
+  seat in the band Bilbo's and Bello's are in.
+- **Isshin** was milled out by Hope Estheim and **Ghyrson Starn**'s unplayed Scouring Sands would
+  have killed two tokens: neither is a misplay.
+- Unread: the five others flagged (four "own turn" deaths at 1-3 life, two "tapped away" three
+  turns before the death), `deck:lens` and `bot:flags` over the 25 pods, and the 50 kept games
+  pulled this day (`games/2026-12-11` to `-15`), which are the survey to run before any default
+  changes.
+
 ### 5. Tool fixes worth an hour
 
 - `deck:lens` (all three done 2026-12-14): drop pairings through a card's own death (`dies: its own death` themes), and don't

@@ -243,3 +243,19 @@ describe("lands in hand behind the first (`spareLands`)", () => {
     expect(DEFAULT_WEIGHTS.spareLands).toBe(0);
   });
 });
+
+describe("the last points of life (`lifeBrink`)", () => {
+  it("counts each point below 6, for every player, and is off by default", () => {
+    const game = newGame();
+    const brink = (player = A): number => playerFeatures(game.state, game.registry, player, player === A, 8).lifeBrink;
+    expect(brink()).toBe(0);
+    game.state.players[A]!.life = 6;
+    expect(brink()).toBe(0);
+    game.state.players[A]!.life = 2;
+    expect(brink()).toBe(4);
+    expect(brink(B)).toBe(0);
+    game.state.players[B]!.life = 1;
+    expect(brink(B)).toBe(5);
+    expect(DEFAULT_WEIGHTS.lifeBrink).toBe(0);
+  });
+});

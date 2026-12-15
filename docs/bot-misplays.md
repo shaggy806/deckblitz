@@ -4,6 +4,29 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-14 — Paid 24 life for cards down to 2, and died to the next ping
+
+Status: **open**; a fix is built and off (the weight `lifeBrink`), judged below. From the wider
+average-deck survey (the K'rrik / Kuja / Kynaios and Tiro / Leonardo pod of `decks:average --pods
+25`, seed 1, count budgets; `bot:watch … --count --turns 20-23` reads it).
+
+- **Position:** K'rrik's seat at 26 life with K'rrik, Vilis, Broker of Blood and Opposition Agent,
+  seven cards in hand, in Kuja's draw step. Each Vilis activation ({B}, pay 2 life, the {B} two
+  more life through K'rrik) is four life for four cards.
+- **Chose:** six activations at its own Opposition Agent: 26 life to 2, 30 cards in hand.
+- **Then:** Kuja's Wizard tokens pinged every opponent for the next noncreature spell, and it was
+  out at the end of the following turn with those 30 cards.
+- **Right:** stop with life to spare; the hand was already past seven and discards down.
+- **Why:** below 15 a point of life is 1.5 (`life` + `lifeDanger`) and a card in hand about 2, at
+  any total: the trade reads the same at 6 life as at 14. Nothing prices the last points, where any
+  source of damage on the table is the game, and cards past the hand size are counted though they
+  are discarded.
+- **Likely fix:** `lifeBrink`, each point below 6 priced again. At 2 the probe board
+  (`scripts/probes/life-payments.mjs`) stops at 6 life instead of 2. Judged at 2 on nine pods' own
+  turns: two decisions differ, both worse. In one, Hearthhull's seat at 5 life kept the 2 life
+  Infernal Grasp costs and died to the Goldspan Dragon it would have killed. Left at 0: the last
+  points are worth spending on what is about to kill us, and a flat price can't tell.
+
 ## 2026-12-14 — Read as dead anyway, tapped two of its five blockers for mana
 
 Status: **open**, no fix built. From the EDHREC average-deck survey (pod 2, Baylen / Bello / Caesar /
