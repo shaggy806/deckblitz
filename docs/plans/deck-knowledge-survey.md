@@ -136,6 +136,34 @@ spell facing thirty Rabbits (`docs/bot-gaps.md`). Each is one read with the `bot
 replay line is recorded with it. In order of what they cost: Kilo's lands (a seat at 0 lands),
 Bilbo's attack with the blocker it needed, Bello's blockers, Nefarox's blocks, Clockspinning.
 
+**Read 2026-12-14.** Three are real and two are not; each real one is in `docs/bot-misplays.md`
+with its replay line and has a `known` probe board or a BACKLOG "Bots" line.
+
+- **Kilo's lands: real.** Soratami Mirror-Mage returned three lands to bounce one creature for a
+  turn, twice (4 lands to 1, then 3 to 0). The evaluation prices three lands in hand as three
+  cards. A weight for lands in hand behind the first (`spareLands`) stops it on the real board at
+  -2, and was judged there on eight pods' own turns: seven decisions differ, one better (+122),
+  three worse, three even, net +61 on that one decision. **Left at 0.** The lead is bounce priced
+  as tempo, not the lands.
+- **Bilbo's attack: real.** At 15 life in front of 30 power it attacked for 1 with its only
+  flying blocker, and died two turns later to exactly lethal. An option that charges an attack
+  for the damage it lets through while the seat is in danger (`dangerHold`) holds the blocker on
+  that board. Judged on ten pods, three seeds (30 games, 478 attack decisions): three differ.
+  Bilbo's is better (the old answer is out of the game), one is worse by 2.9, and one is worse
+  outright: Maralen at 6 life held its commander home and died, where the attack removed the seat
+  that killed it. One for, one against, at the size of a game each. **Left off.**
+- **Bello's blockers: real, no fix.** Every crackback reading says the seat is dead whatever it
+  holds, so the tap guard lets it tap two of five blockers for mana; it then lived three more
+  turns and died to an attack it blocked three creatures of. "Dead anyway" is read from a
+  crackback that assumes every opponent swings everything at us.
+- **Clockspinning: not a misplay.** It was the turn's second spell with Saruman the White out
+  (amass).
+- **Nefarox's blocks: gone.** The seed no longer plays that way; its seat wins the game.
+
+What the three real ones share: the bot was right by its own numbers, and the numbers were short
+in a way a single weight or guard does not fix without costing as much elsewhere. Neither option
+is worth a bench.
+
 ### 4. A wider survey, on the desktop
 
 The cloud session had four cores and lost two runs to restarts. On the desktop:
@@ -162,9 +190,10 @@ npm run bot:losses -w engine -- --decks "$PODS" --seeds 1 --parallel 12 --game-m
 
 ### 5. Tool fixes worth an hour
 
-- `deck:lens`: drop pairings through a card's own death (`dies: its own death` themes), and don't
+- `deck:lens` (all three done 2026-12-14): drop pairings through a card's own death (`dies: its own death` themes), and don't
   count the commander as castable-beside when its tax is what holds it; a per-game time limit, so
-  one game can't sink a run (Lens A lost a pod that ran past 90 minutes).
+  one game can't sink a run (Lens A lost a pod that ran past 90 minutes). **Done 2026-12-14**
+  (`--game-minutes`, 30 by default: the game is stopped and its turns so far counted).
 - `bot:flags`: split `--decks` on `;` as `bot:losses` does. **Done 2026-12-14**, with `--options JSON`
   on `bot:probe` and `bot:watch` (an option or weights for the seats, so a board or a game is played
   with an option that is off by default, or as it was before a weight).

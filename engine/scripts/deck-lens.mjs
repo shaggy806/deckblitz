@@ -2,7 +2,7 @@
 // it gets that wrong: bot games on decks nobody tuned the bots for, read
 // through the deck reading (`src/deck-reading.ts`).
 //
-//   npm run deck:lens -w engine -- --from 201 --pods 4 [--max-turns 40] [--parallel 3] [--budget MS|live]
+//   npm run deck:lens -w engine -- --from 201 --pods 4 [--max-turns 40] [--parallel 3] [--budget MS|live] [--game-minutes 30]
 //   npm run deck:lens -w engine -- --decks "random:7,random:8,random:9,random:10[;…]" [--seed 1] [--log]
 //
 // A pod is four `random:N` decks (`themed-decks.mjs`), each seat v2 on count
@@ -47,6 +47,9 @@ async function playOne() {
   const decks = flag("decks", "").split(",").map(findDeck);
   const seed = Number(flag("seed", "1"));
   const maxTurns = Number(flag("max-turns", "40"));
+  // One game can run past an hour on count budgets; it is stopped and its turns so far counted.
+  const gameMinutes = Number(flag("game-minutes", "30"));
+  const deadline = Date.now() + gameMinutes * 60_000;
   const budgetText = flag("budget", null);
   const budgetMs = budgetText === null ? null : budgetText === "live" ? LIVE_BOT_BUDGET_MS : Number(budgetText);
   const seats = ["alice", "bob", "carol", "dave"].slice(0, decks.length).map(asPlayerId);
@@ -68,6 +71,9 @@ async function playOne() {
     let themes = 0;
     for (const t of reading.themes) {
       if (t.payoffs.length === 0 || t.enablers.length === 0) continue;
+      // A card that wants its own death is fed by a sacrifice outlet only once it
+      // is out: no order of casting the two is the wrong one.
+      if (t.subject === "its own death") continue;
       const broad = t.members >= reading.size / 2;
       if (!broad) themes += 1;
       for (const e of t.enablers) {
@@ -127,8 +133,11 @@ async function playOne() {
       const t = turn[seat];
       t.cast.push(chosen);
       tally.casts += 1;
-      const castable = new Set(offers.filter((o) => o.kind === "cast-spell").map((o) => o.cardName));
       const hand = new Set(s.zones.perPlayer[seat].hand.map((id) => s.objects[id]?.cardName));
+      // A commander under tax isn't a card held beside the one cast: what it
+      // costs now is the reason it waits.
+      const taxed = (name) => decks[i].commanders.includes(name) && !hand.has(name) && (s.players[seat]?.commanderCastCounts?.[name] ?? 0) > 0;
+      const castable = new Set(offers.filter((o) => o.kind === "cast-spell" && !taxed(o.cardName)).map((o) => o.cardName));
       const board = new Set(s.zones.shared.battlefield.filter((id) => s.objects[id]?.controller === seat).map((id) => s.objects[id].cardName));
       const where = { deck: decks[i].name, turn: s.turn.number, step: s.turn.step };
       // The chosen card as an enabler: where its payoffs are.
@@ -184,8 +193,10 @@ async function playOne() {
       rules: COMMANDER_RULES,
       decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
     });
-    game.advanceUntil((s) => s.result.over || s.turn.number > maxTurns);
+    let late = false;
+    game.advanceUntil((s) => s.result.over || s.turn.number > maxTurns || (late = Date.now() > deadline));
     for (const seat of seats) closeTurn(seat);
+    if (late) error = `stopped at ${gameMinutes} minutes, turn ${game.state.turn.number}`;
   } catch (e) {
     error = String(e?.stack ?? e).split("\n").slice(0, 3).join(" | ");
   }
@@ -200,7 +211,7 @@ async function survey() {
   const parallel = Number(flag("parallel", "3"));
   const one = flag("decks", null);
   const jobs = one !== null ? one.split(";") : Array.from({ length: pods }, (_, p) => [0, 1, 2, 3].map((k) => `random:${from + p * 4 + k}`).join(","));
-  const pass = ["seed", "max-turns", "budget"].flatMap((n) => (flag(n, null) === null ? [] : [`--${n}`, flag(n, null)]));
+  const pass = ["seed", "max-turns", "budget", "game-minutes"].flatMap((n) => (flag(n, null) === null ? [] : [`--${n}`, flag(n, null)]));
   const results = [];
   let next = 0;
   const worker = async () => {
