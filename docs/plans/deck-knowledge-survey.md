@@ -206,6 +206,20 @@ paths are too long a command line for `npm run`. Four were replayed:
   pulled this day (`games/2026-12-11` to `-15`), which are the survey to run before any default
   changes.
 
+**Run 2026-12-15, the decks people played.** `bot:flags` over 126 of December's kept games: 97,959
+bot decisions, 4 flagged, every one a spell an opponent's response fizzled. `bot:losses` on ten pods
+of 39 played decks, seeds 1-2 (17 games finished): 51 seats out, 5 flagged, all replayed:
+
+- **Captain N'ghathrod: real**, the dead-anyway tap again (`docs/bot-misplays.md` 2026-12-15).
+  `nearlyDead` fixes the board and changed three own-turn decisions in 17 games, all even: **off**.
+- **Inniaz** let Illusions of Grandeur's upkeep go, lost 20 life and died by one; **Hearthhull**
+  attacked into the Tifa that then killed it. Neither is changed by the option.
+- **Ryan Sinclair** and **Sonic**: not followed further.
+- The reader finds no theme for the commander in 11 of the 39.
+
+Not run: `deck:lens` and `bot:flags` over either set of pods. What held the survey up was games that
+take an hour or more; that work is `docs/bot-gaps.md`, "Speed and budgets".
+
 ### 5. Tool fixes worth an hour
 
 - `deck:lens` (all three done 2026-12-14): drop pairings through a card's own death (`dies: its own death` themes), and don't

@@ -3230,6 +3230,26 @@ export function matchesFilter(
     if (!filter.amongObjects.some((one) => one.object === id && one.stint === stint)) return false;
   }
 
+  // What the object itself answers, before anything that folds a layer: every
+  // clause narrows, so a "no" here is the answer whatever the types are.
+  // Sludge Monster's "non-Horror creatures with slime counters" is asked of
+  // every permanent on each ability-loss scan, and read all their types and
+  // subtypes first to say no to nearly all of them: a quarter of a turn on
+  // one board (2026-12-15). The clauses are still read in full below.
+  if (filter.counters !== undefined && typeof filter.counters.compare.n === "number") {
+    const on = live !== undefined ? live.counters : lki!.counters;
+    const held =
+      filter.counters.kind === undefined
+        ? Object.values(on).reduce((n, v) => n + (v ?? 0), 0)
+        : (on[filter.counters.kind] ?? 0);
+    if (!compareNum(held, filter.counters.compare)) return false;
+  }
+  if (filter.controlledBy === "you" || filter.controlledBy === "opponent") {
+    const by = ctx.enteringUnder ?? (live !== undefined ? live.controller : lki!.controller);
+    if ((by === ctx.you) !== (filter.controlledBy === "you")) return false;
+  }
+  if (filter.tapped !== undefined && (live !== undefined ? live.tapped : lki!.tapped) !== filter.tapped) return false;
+
   // Types, subtypes and colours are self-contained (layers 4 / 3 / 5 come only
   // from the object's own modifiers), so they're answered without the layer
   // fold. Only `keyword` / `power` / `toughness` need external statics — and

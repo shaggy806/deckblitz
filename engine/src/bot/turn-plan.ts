@@ -650,6 +650,8 @@ export function restOfTurnValue(
   hooks: TurnPlanHooks,
   limits: TurnPlanLimits,
   unknown: ReadonlySet<ObjectId>,
+  /** Share one answer's plan with the others (`PlanShare`). */
+  share?: PlanShare,
 ): number | null {
   if (state.result.over) return hooks.value(state);
   const reached = toOurMainPhase(state, registry, me);
@@ -663,7 +665,65 @@ export function restOfTurnValue(
   const passed = passOut(main.state, registry, me);
   if (passed === null && rolloutAborted()) return null;
   const idle = passed === null ? hooks.value(main.state) : hooks.value(passed);
+  const known = share?.plan;
+  // A plan carried from an earlier question, asked again of this one's first
+  // answer: where it can't be played any more, a full plan is made below.
+  const carried = share?.carried === true;
+  if (share !== undefined) share.carried = false;
+  if (known !== undefined) {
+    const replay = (): PlannedLine | null => replayLine(main.state, registry, me, known.steps, hooks);
+    const same = known.steps.length === 0 ? null : limits.clock === undefined ? replay() : limits.clock.timed(replay);
+    const opened = firsts.filter((a) => !known.firsts.has(JSON.stringify(a)));
+    // The plan made for the first answer can't be played from this one: what
+    // this answer takes away, so its own moves get the short look instead.
+    const lost = known.steps.length > 0 && same === null;
+    const looked =
+      (opened.length === 0 && !lost) || (carried && lost)
+        ? undefined
+        : planTurn(
+            main.state,
+            registry,
+            me,
+            lost ? [...opened, ...firsts.filter((a) => !opened.includes(a))] : opened,
+            hooks,
+            { ...limits, simulations: Math.min(limits.simulations, SHARED_PLAN_LOOK) },
+            unknown,
+          )[0];
+    if (limits.clock?.out() === true && rolloutAborted()) return null;
+    const value = Math.max(idle, same?.value ?? -Infinity, looked?.value ?? -Infinity);
+    if (!carried) return value;
+    if (!lost) {
+      const better = looked !== undefined && looked.value > (same?.value ?? idle) ? looked.steps : known.steps;
+      share!.plan = { steps: better, firsts: new Set(firsts.map((a) => JSON.stringify(a))) };
+      return value;
+    }
+  }
   const best = planTurn(main.state, registry, me, firsts, hooks, limits, unknown)[0];
   if (limits.clock?.out() === true && rolloutAborted()) return null;
+  if (share !== undefined) {
+    share.plan = {
+      steps: best !== undefined && best.value > idle ? best.steps : [],
+      firsts: new Set(firsts.map((a) => JSON.stringify(a))),
+    };
+  }
   return Math.max(idle, best?.value ?? -Infinity);
 }
+
+/**
+ * One question's plan, shared between its answers (`EvalBotOptions.sharedPlan`):
+ * the turn is planned in full after the first answer asked about, and every
+ * other answer is priced by that plan played from the board it leaves, with a
+ * short look (`SHARED_PLAN_LOOK`) at the moves only it makes possible. Answers
+ * to one question differ in little else: Lotus Cobra's five colours, planned
+ * in full each, were 245 simulations a land (2026-12-15). Carried to the
+ * turn's next question (`carried`), the first answer there is priced by it
+ * too, with the same short look at what has become possible since, and the
+ * turn is planned in full again only once it can't be played.
+ */
+export interface PlanShare {
+  carried?: boolean;
+  plan?: { readonly steps: readonly PlanStep[]; readonly firsts: ReadonlySet<string> };
+}
+
+/** Simulations an answer's own moves get where the plan is shared. */
+const SHARED_PLAN_LOOK = 12;

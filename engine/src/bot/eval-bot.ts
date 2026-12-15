@@ -158,7 +158,7 @@ import {
   unknownCards,
   withOurAttackSeat,
 } from "./turn-plan.js";
-import type { PlanStep, PlannedLine, ScoredFirst, TurnPlanHooks, TurnPlanLimits } from "./turn-plan.js";
+import type { PlanShare, PlanStep, PlannedLine, ScoredFirst, TurnPlanHooks, TurnPlanLimits } from "./turn-plan.js";
 
 export interface EvalBotOptions {
   readonly weights?: EvalWeights;
@@ -286,6 +286,27 @@ export interface EvalBotOptions {
    * (`docs/plans/deck-knowledge-survey.md`, step 3).
    */
   readonly dangerHold?: boolean;
+  /**
+   * Answers to a small question asked in our own turn (`smallQuestion`: a
+   * colour of mana, a free draw) share one plan of the rest of it
+   * (`PlanShare`, `turn-plan.ts`) instead of each making its own.
+   */
+  readonly sharedPlan?: boolean;
+  /**
+   * Dead on paper is not dead. Where one round of swings reads lethal
+   * whatever stays home, the tap guard stands down and the attack search
+   * races: holding back "buys nothing". The reading is every opponent's
+   * whole board added up, though, and what comes is often one of them: 14
+   * read where 10 came at 6 life, after two blockers were tapped to mill a
+   * few cards, and the seat died by one (`docs/bot-misplays.md`,
+   * 2026-12-15). With this on, a cast or activation after which more gets
+   * through is refused there too: if the reading is right that costs next
+   * to nothing. An attack is another matter, since racing is what is left
+   * to a seat that is dead, so only where the reading is lethal by no more
+   * than `NEARLY_DEAD` does it pay for what it lets through. **Off by
+   * default** until judged.
+   */
+  readonly nearlyDead?: boolean;
   /**
    * Wall-clock ceiling on one decision, in milliseconds. **Off by default**,
    * and that default is deliberate.
@@ -601,6 +622,10 @@ const DEFAULT_MAX_SIMULATIONS = 200;
  * `bot:timings`), so a measurement "at the live budget" can't drift from it. */
 export const LIVE_BOT_BUDGET_MS = 1000;
 
+/** How far past our life the swing back may read and still be doubted by an
+ * attack (`nearlyDead`): a quarter of our life, and at least this many. */
+const NEARLY_DEAD = { share: 0.25, points: 3 } as const;
+
 type DeclareAttackersLegal = Extract<LegalAction, { kind: "declare-attackers" }>;
 
 /** What a priority decision on our own turn must not spend
@@ -613,6 +638,9 @@ interface TapGuard {
    * lethal cautiously, so every tap would. */
   readonly cautious: boolean;
   readonly outs?: true;
+  /** Under `nearlyDead`, dead on the board: the damage that gets through as
+   * it stands, which no play may add to. */
+  readonly through?: number;
   /** With `outs`: the opponents whose boards alone have us dead, who swing
    * with everything in every swing back this decision plays, and what the
    * board is worth to us after theirs when we pass and answer with the out
@@ -868,6 +896,27 @@ function freeManaOffered(state: GameState, me: PlayerId): boolean {
     effect.painToController === undefined &&
     effect.also === undefined &&
     effect.first === undefined
+  );
+}
+
+/**
+ * Whether `me` is asked something small: which mana to add, or whether to
+ * draw, at no cost. Its answers leave the same turn to plan but for a colour
+ * or a card, so they may share one plan (`EvalBotOptions.sharedPlan`). A
+ * choice that changes the turn may not: sharing one over Caesar's "sacrifice
+ * another creature?" and his modes cost 67 and 21 points (bot:judge, 18
+ * games, 2026-12-15).
+ */
+function smallQuestion(state: GameState, me: PlayerId): boolean {
+  const asked = state.awaiting;
+  if (asked?.kind !== "choose-modes" || asked.player !== me || (asked.modesController ?? asked.player) !== me) return false;
+  if (asked.maxModes !== 1 || asked.guess !== undefined) return false;
+  if (asked.cost !== undefined || asked.costLife !== undefined || asked.costEnergy !== undefined) return false;
+  if (asked.onDecline !== undefined) return false;
+  return asked.modes.every(({ effect, cost }) =>
+    cost === undefined && effect.kind === "add-mana"
+      ? effect.painToController === undefined && effect.also === undefined && effect.first === undefined
+      : cost === undefined && effect.kind === "draw",
   );
 }
 
@@ -1957,6 +2006,8 @@ export class EvalBotController extends HeuristicBotController {
   private readonly rolloutSwingBack: boolean;
   private readonly payoffReading: boolean;
   private readonly dangerHold: boolean;
+  private readonly sharedPlan: boolean;
+  private readonly nearlyDead: boolean;
   /** Under `rolloutSwingBack`, the turn this priority search is made in when
    * it is our own: a rollout that ends as the next turn begins has its swing
    * back added (`swingBack`). `null` for every other decision. */
@@ -2172,6 +2223,8 @@ export class EvalBotController extends HeuristicBotController {
     this.rolloutSwingBack = options.rolloutSwingBack ?? true;
     this.payoffReading = options.payoffReading ?? false;
     this.dangerHold = options.dangerHold ?? false;
+    this.sharedPlan = options.sharedPlan ?? false;
+    this.nearlyDead = options.nearlyDead ?? false;
     this.timeBudgetMs = options.timeBudgetMs ?? Infinity;
     this.now = options.now ?? Date.now;
     this.trace = options.trace;
@@ -3175,7 +3228,7 @@ export class EvalBotController extends HeuristicBotController {
         // on, only while a tap could matter (`tapGuard`), and not when
         // passing ends the turn just as open (`passEndsOpen`: Lathliss's
         // pump before combat was dropped for the attack the rollout made).
-        if (this.tapGuard !== null && !this.passEndsOpen && this.crackbackLethal(result.state, this.tapGuard.grown, undefined, undefined, this.tapGuard.cautious)) {
+        if (this.tapGuard !== null && !this.passEndsOpen && this.leavesOpen(result.state, this.tapGuard)) {
           continue;
         }
         const swing = this.swingBack(result.state, budget);
@@ -4219,6 +4272,17 @@ export class EvalBotController extends HeuristicBotController {
     });
   }
 
+  /** The plan our answers share this turn (`PlanShare`), carried from the
+   * turn's last question. */
+  private turnShare: { readonly turn: number; readonly share: PlanShare } | null = null;
+
+  private planShareFor(turn: number): PlanShare {
+    if (this.turnShare?.turn !== turn) this.turnShare = { turn, share: {} };
+    const { share } = this.turnShare;
+    share.carried = share.plan !== undefined;
+    return share;
+  }
+
   private byTheTurnItLeaves(
     view: ControllerView,
   ): ((action: Action, budget: SearchBudget) => number | null | undefined) | undefined {
@@ -4237,6 +4301,7 @@ export class EvalBotController extends HeuristicBotController {
     // The hooks read the last priority decision's pass for an interaction's
     // score; these lines are valued plainly.
     this.passOutcome = null;
+    const share = this.sharedPlan && smallQuestion(state, me) ? this.planShareFor(state.turn.number) : undefined;
     return (action, budget) => {
       // Our seat answers what the answer goes on to ask (a search's lands,
       // a target) as v1, not as the passive stand-in, which takes nothing
@@ -4250,7 +4315,7 @@ export class EvalBotController extends HeuristicBotController {
         ...this.planLimits(),
         clock: { out: () => outOfTime(budget), timed: <T>(simulate: () => T): T => timed(budget, simulate) },
       };
-      const value = restOfTurnValue(resolved, this.cards, me, hooks, limits, unknown);
+      const value = restOfTurnValue(resolved, this.cards, me, hooks, limits, unknown, share);
       return value === null ? (rolloutAborted() ? null : undefined) : value;
     };
   }
@@ -4684,6 +4749,15 @@ export class EvalBotController extends HeuristicBotController {
     };
     const inDanger = this.dangerHold && !deadAnyway && (!cautious || !grown);
     let heldThrough: number | undefined;
+    // `nearlyDead`: dead by a few points with everything home, what an attack
+    // adds to that is what it costs.
+    const nearlyThrough = deadAnyway ? this.nearlyDeadBy(held) : null;
+    const addsToDeath = (after: GameState): number => {
+      if (nearlyThrough === null || others.some((p) => after.players[p]?.hasLost === true)) return 0;
+      const more = this.plainThrough(after) - nearlyThrough;
+      const life = after.players[me]?.life ?? 0;
+      return more <= 0 ? 0 : lifeCost(life, Math.min(more, Math.max(0, life)), w);
+    };
     const letThrough = (after: GameState): number => {
       if (!inDanger || others.some((p) => after.players[p]?.hasLost === true)) return 0;
       heldThrough ??= cautiousThrough(held);
@@ -4711,7 +4785,7 @@ export class EvalBotController extends HeuristicBotController {
       const value =
         evaluateState(after, this.cards, me, w) + SPREAD_BONUS * Math.max(0, players.size - 1) + (after.result.over ? 0 : ambush(after));
       if (after.result.over) return value;
-      if (deadAnyway) return loses(after) ? UNSAFE + value : value;
+      if (deadAnyway) return (loses(after) ? UNSAFE + value : value) - addsToDeath(after);
       return (
         lessBystanders(after, this.crackbackLethal(after, grown, undefined, undefined, cautious) ? UNSAFE + value : value) - letThrough(after)
       );
@@ -5887,7 +5961,7 @@ export class EvalBotController extends HeuristicBotController {
     );
     if (action.type === "pass-priority") {
       this.passOutcome = outcome;
-      this.passEndsOpen = this.tapGuard !== null && this.crackbackLethal(after, this.tapGuard.grown, undefined, undefined, this.tapGuard.cautious);
+      this.passEndsOpen = this.tapGuard !== null && this.leavesOpen(after, this.tapGuard);
     }
     this.trace?.(action, after, outcome.hit === undefined ? undefined : outcome);
     // The opponents' turns from the board this leaves, under
@@ -6413,7 +6487,8 @@ export class EvalBotController extends HeuristicBotController {
       if (step === "combat" || state === undefined) return true;
       // With an out in hand the board reads lethal at every step, so each is
       // asked outright whether it keeps the out.
-      if (guard.outs === true) return !this.tapsIntoCrackback(state, step, budget);
+      // Nearly dead it does too: each step may add nothing to what gets through.
+      if (guard.outs === true || guard.through !== undefined) return !this.tapsIntoCrackback(state, step, budget);
       return this.crackbackLethal(state, guard.grown, undefined, undefined, guard.cautious) || !this.tapsIntoCrackback(state, step, budget);
     });
   }
@@ -6577,12 +6652,13 @@ export class EvalBotController extends HeuristicBotController {
       // of a Grizzly Bears nobody is swinging for the kill (the `turn-plan`
       // benchmark: a Bolt at the face now and one next turn wins).
       return (
-        (guard.swingers ?? []).length > 0 &&
-        guard.passEnd !== undefined &&
-        evaluateState(end, this.cards, this.playerId, this.weights) < guard.passEnd - OUT_KEPT_MARGIN
+        ((guard.swingers ?? []).length > 0 &&
+          guard.passEnd !== undefined &&
+          evaluateState(end, this.cards, this.playerId, this.weights) < guard.passEnd - OUT_KEPT_MARGIN) ||
+        (guard.through !== undefined && this.leavesOpen(resolved, guard))
       );
     }
-    return this.crackbackLethal(resolved, guard.grown, undefined, undefined, guard.cautious);
+    return this.leavesOpen(resolved, guard);
   }
 
   /**
@@ -6836,10 +6912,13 @@ export class EvalBotController extends HeuristicBotController {
       // lives through the swing back, that is the out, and what a candidate
       // spends is checked against it. Our own turn only: the swing back is
       // played from a turn of ours.
-      if (!ours || !this.holdsAnAnswer(state)) return null;
+      if (!ours || !this.holdsAnAnswer(state)) return this.nearlyDeadGuard(state);
       const end = this.swingEnd(state);
-      if (end === null || end.players[this.playerId]?.hasLost === true) return null;
+      if (end === null || end.players[this.playerId]?.hasLost === true) return this.nearlyDeadGuard(state);
       return {
+        // An instant in hand is counted an out whatever it does: the blockers
+        // are kept too, under `nearlyDead`.
+        ...this.nearlyDeadGuard(state),
         grown: false,
         cautious: false,
         outs: true,
@@ -6851,6 +6930,34 @@ export class EvalBotController extends HeuristicBotController {
     const grown = !this.crackbackLethal(state, true, undefined, undefined, cautious);
     if (!this.crackbackLethal(state, grown, "all", undefined, cautious)) return null;
     return { grown, cautious };
+  }
+
+  /** The guard of a board that reads dead whatever stays home. */
+  private nearlyDeadGuard(state: GameState): TapGuard | null {
+    return this.nearlyDead ? { grown: false, cautious: false, through: this.plainThrough(state) } : null;
+  }
+
+  /** The damage the plain crackback lets through on a board it has us dead
+   * on, when that is within `NEARLY_DEAD` of our life; else `null`. */
+  private nearlyDeadBy(state: GameState): number | null {
+    if (!this.nearlyDead) return null;
+    const life = state.players[this.playerId]?.life ?? 0;
+    const through = this.plainThrough(state);
+    return through - life <= Math.max(NEARLY_DEAD.points, life * NEARLY_DEAD.share) ? through : null;
+  }
+
+  /** The plain crackback's damage, less the life our blocks gain. */
+  private plainThrough(state: GameState): number {
+    const w = this.weights;
+    const through = crackback(state, this.cards, this.playerId, w.crackbackParanoia, undefined, { weight: w.crackbackKillShot, margin: w.crackbackMargin }, false);
+    return through.damage - (through.gained ?? 0);
+  }
+
+  /** Whether `state`, left by a play or a batch of them, is open to the
+   * crackback as the guard reads it. */
+  private leavesOpen(state: GameState, guard: TapGuard): boolean {
+    if (guard.through !== undefined) return this.plainThrough(state) > guard.through + 0.5;
+    return this.crackbackLethal(state, guard.grown, undefined, undefined, guard.cautious);
   }
 
   /** A card in our hand that can be cast in an opponent's turn: an instant,

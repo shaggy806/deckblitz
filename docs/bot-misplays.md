@@ -4,6 +4,19 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-15 — Captain N'ghathrod taps two blockers to mill a few cards, and dies by one
+
+Status: **open**; a fix is built and off (`EvalBotOptions.nearlyDead`). From ten pods of decks people
+played on the site (`bot:losses`, seed 2, turn 43).
+
+- **Position:** 6 life, three opponents' boards that together are lethal whatever stays home.
+- **Chose:** tapped Phenax, God of Deception and Sludge Monster for small mills.
+- **Right:** keep both up: no one board alone was lethal through them, and it died by one point.
+- **Why:** as Bello below (2026-12-14): read as dead anyway, the tap guard protects nothing.
+- **Likely fix:** `nearlyDead` charges what a tap or an attack lets through there too. Both boards
+  play right with it, and so does `scripts/probes/taps.mjs`. Judged on own-turn moves over 17 games it
+  changed three decisions, all even, so it stays off; the attacks' half was never judged.
+
 ## 2026-12-14 — Paid 24 life for cards down to 2, and died to the next ping
 
 Status: **open**; a fix is built and off (the weight `lifeBrink`), judged below. From the wider
@@ -29,7 +42,7 @@ average-deck survey (the K'rrik / Kuja / Kynaios and Tiro / Leonardo pod of `dec
 
 ## 2026-12-14 — Read as dead anyway, tapped two of its five blockers for mana
 
-Status: **open**, no fix built. From the EDHREC average-deck survey (pod 2, Baylen / Bello / Caesar /
+Status: **open**; a fix is built and off (`nearlyDead`, 2026-12-15). From the EDHREC average-deck survey (pod 2, Baylen / Bello / Caesar /
 Chatterfang average decks from `decks:average`, seed 1, count budgets; `bot:watch … --count --turns
 26-29` reads it).
 

@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { POOL_CARDS, TOKEN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { PlayerId } from "../primitives.js";
 
@@ -118,5 +119,20 @@ describe("ascend on a sorcery", () => {
     cast(game, secrets);
     expect(blessed(game)).toBe(false);
     expect(hand(game).length).toBe(before - 1 + 2);
+  });
+});
+
+// The state-based check asks for ascend and start your engines! only of a
+// permanent whose own text or modifiers have it (`Game.ownKeyword`): a static
+// that granted either would go unseen.
+describe.each(["ascend", "start-your-engines"])("%s in the pool", (keyword) => {
+  it("is only ever a card's own printed keyword", () => {
+    const elsewhere = [...POOL_CARDS, ...TOKEN_CARDS]
+      .filter((def) => {
+        const { keywords: _own, text: _text, ...rest } = def;
+        return JSON.stringify(rest).includes(`"${keyword}"`);
+      })
+      .map((def) => def.name);
+    expect(elsewhere).toEqual([]);
   });
 });

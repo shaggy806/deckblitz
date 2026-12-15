@@ -56,7 +56,7 @@ the plan of record; its "Watching live games for" lists what waits on a live gam
 Speed and budgets
 - **The combo search's nodes cost ~24 ms on a wide board**
 - **A Krenko loop's turn still takes minutes at the live clock**: a bot proposing the 732.2a shortcut.
-- **The state-based check folds every permanent's full characteristics each time**
+- **Answers to one question share one plan of the turn**: `sharedPlan` built and off; a work ceiling per decision is next.
 - **One v2 simulation can take 3-9 s on a huge board, past any decision budget**
 - **Play with the bots' simulation budget**: count-only budgets against the clock.
 - **Deeper lookahead**: make a horizon cheap enough to bench.
@@ -80,8 +80,8 @@ Holding and timing
 - **A commander sacrificed to its own edict with a Reassembling Skeleton beside it**: Sephiroth to its own Merciless Executioner; the Skeleton instead ends the turn 15 points better (`docs/bot-gaps.md`).
 - **A land returned to hand is priced as a card**: Soratami Mirror-Mage's cost paid down to no lands; `spareLands` built, judged mixed, off; a bounce scored as a removal is the other half (`docs/bot-gaps.md`).
 - **An attack that taps the blocker the next two swings need**: `dangerHold` built and off, judged on thirty games (`docs/bot-gaps.md`).
+- **Read as dead anyway, blockers tapped for mana**: `nearlyDead` built and off, judged even (`docs/bot-gaps.md`).
 - **Life paid for cards down to the last points**: `lifeBrink` built and off (`docs/bot-gaps.md`).
-- **Read as dead anyway, blockers tapped for mana**: Bello's two of five; the tap guard's "no race for nothing" (`docs/bot-gaps.md`).
 - **Untimely Malfunction spent on an opponent's Arcane Signet in round 5**
 - **Waiting for the later window, what isn't built**
 - **The hold-for-value floors are hand-set and not measured**

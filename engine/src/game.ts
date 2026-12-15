@@ -77726,6 +77726,9 @@ controlledBy,
 
     for (const id of battlefield) {
       const object = this.state.objects[id];
+      // Types alone first (layer 4): nothing below is asked of a land or an
+      // artifact, and the rest of the fold is dear on a wide board.
+      if (!effectiveTypes(this.state, this.registry, object).includes("creature")) continue;
       const computed = computeCharacteristics(this.state, this.registry, id);
       // Printed creatures and man-lands currently animated to creatures
       // (layer 4) both face the lethal-toughness / lethal-damage SBAs; once
@@ -77810,7 +77813,7 @@ controlledBy,
     // A planeswalker with 0 loyalty is put into its owner's graveyard
     // (rule 704.5i) — unless a static says it isn't (Sanctum Lurker).
     for (const id of battlefield) {
-      if (!computeCharacteristics(this.state, this.registry, id).types.includes("planeswalker")) {
+      if (!effectiveTypes(this.state, this.registry, this.state.objects[id]).includes("planeswalker")) {
         continue;
       }
       if ((this.state.objects[id].counters.loyalty ?? 0) > 0) continue;
@@ -77825,8 +77828,7 @@ controlledBy,
     // player who could protect it.
     for (const id of battlefield) {
       const object = this.state.objects[id];
-      const types = computeCharacteristics(this.state, this.registry, id).types;
-      if (!types.includes("battle")) continue;
+      if (!effectiveTypes(this.state, this.registry, object).includes("battle")) continue;
       const siege = effectiveSubtypes(this.state, this.registry, object).includes("Siege");
       if ((object.counters.defense ?? 0) <= 0) {
         const waiting =
@@ -84168,10 +84170,12 @@ controlledBy,
    * (`emit`), so a token that's the tenth permanent gives the blessing before
    * the rest of its resolution asks for it (Ocelot Pride's ruling), and in
    * each state-based check, before the game looks for what triggered
-   * (702.131d), for anything else. `onEvent` skips any player without a
-   * permanent whose own text has ascend, keeping the per-event check cheap
-   * (no card grants ascend; the state-based check reads every permanent's
-   * keywords). Whether anyone got it.
+   * (702.131d), for anything else. A player without a permanent whose own
+   * text or modifiers have ascend is skipped, which keeps both checks cheap:
+   * no card's static grants it (`test/ascend.test.ts` holds the pool to
+   * that), and reading every permanent's keywords in each state-based check
+   * was a third of a bot's turn on a wide board (2026-12-15). Whether anyone
+   * got it.
    */
   private grantCitysBlessings(onEvent = false): boolean {
     let granted = false;
@@ -84180,15 +84184,27 @@ controlledBy,
       if (playerState === undefined || playerState.citysBlessing === true || playerState.hasLost) continue;
       const controlled = this.state.zones.shared.battlefield.filter((id) => this.state.objects[id].controller === player);
       if (permanentCount(this.state, controlled) < 10) continue;
-      const printed = (id: ObjectId): boolean =>
-        (this.registry.get(rulesTextName(this.state.objects[id])).keywords ?? []).includes("ascend");
-      if (onEvent && !controlled.some(printed)) continue;
+      const mayHave = controlled.filter((id) => this.ownKeyword(this.state.objects[id], "ascend"));
+      if (mayHave.length === 0) continue;
       // Read as things stand after the event that ran this check.
       if (onEvent) invalidateComputedCache();
-      if (!controlled.some((id) => computeCharacteristics(this.state, this.registry, id).keywords.has("ascend"))) continue;
+      if (!mayHave.some((id) => computeCharacteristics(this.state, this.registry, id).keywords.has("ascend"))) continue;
       if (this.ascend(player)) granted = true;
     }
     return granted;
+  }
+
+  /**
+   * Whether `object`'s own text or modifiers have `keyword`, lost since or
+   * not: the cheap question before the layer fold, for a keyword no static
+   * grants (ascend and start your engines!; `test/ascend.test.ts` holds the
+   * pool to it). The state-based check asks it of every permanent.
+   */
+  private ownKeyword(object: GameObject, keyword: Keyword): boolean {
+    return (
+      this.registry.get(rulesTextName(object)).keywords.includes(keyword) ||
+      object.modifiers.some((m) => m.keywords.includes(keyword))
+    );
   }
 
   /**
@@ -84222,6 +84238,7 @@ controlledBy,
       const engines = this.state.zones.shared.battlefield.some(
         (id) =>
           this.state.objects[id]?.controller === player &&
+          this.ownKeyword(this.state.objects[id], "start-your-engines") &&
           objHasKeyword(this.state, this.registry, id, "start-your-engines"),
       );
       if (!engines) continue;

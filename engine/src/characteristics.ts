@@ -621,6 +621,55 @@ export function devotionOf(
   player: PlayerId,
   colors: readonly Color[],
 ): number {
+  // Kept per mutation, guards or not: a devotion reads no computed value.
+  return perMutation(state, registry, countDevotion, `${player}|${colors.join("")}`, () =>
+    countDevotion(state, registry, player, colors),
+  );
+}
+
+/** Numbers kept until the next mutation ({@link mutationEpoch}), region or
+ * not, as {@link boardScan} keeps its lists: by what is counted (a static's
+ * ability, a function) and for whom. */
+let perMutationMemo: {
+  readonly state: GameState;
+  readonly registry: CardRegistry;
+  readonly epoch: number;
+  readonly values: Map<unknown, Map<string, { readonly value: number; hits: number }>>;
+} | null = null;
+let perMutationHits = 0;
+
+/**
+ * `count()`, kept per mutation under `what` and `whom`. For counts a board
+ * asks for over and over between two changes: ten Gods each ask their
+ * controller's devotion whenever anything reads a type, and Jodah, the
+ * Unifier's "for each legendary creature you control" is asked by every
+ * creature it reaches. The two together made one simulated turn take four
+ * seconds (2026-12-15). `count` must not be a re-entrancy guard's conservative
+ * answer: a caller whose reads a guard can change checks `guardActive`.
+ */
+function perMutation(state: GameState, registry: CardRegistry, what: unknown, whom: string, count: () => number): number {
+  let memo = perMutationMemo;
+  if (memo === null || memo.state !== state || memo.registry !== registry || memo.epoch !== mutationEpoch) {
+    memo = perMutationMemo = { state, registry, epoch: mutationEpoch, values: new Map() };
+  }
+  let byWhom = memo.values.get(what);
+  if (byWhom === undefined) memo.values.set(what, (byWhom = new Map()));
+  const hit = byWhom.get(whom);
+  if (hit !== undefined) {
+    perMutationHits += 1;
+    if (cacheCheck && (hit.hits === 0 || perMutationHits % BOARD_SCAN_CHECK_EVERY === 0) && count() !== hit.value) {
+      throw new Error("computed-cache divergence (a count kept per mutation): a mutation is missing an invalidateComputedCache() call");
+    }
+    hit.hits += 1;
+    return hit.value;
+  }
+  const value = count();
+  byWhom.set(whom, { value, hits: 0 });
+  return value;
+}
+
+/** The board scan behind {@link devotionOf}. */
+function countDevotion(state: GameState, registry: CardRegistry, player: PlayerId, colors: readonly Color[]): number {
   let total = 0;
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
@@ -6961,7 +7010,13 @@ function collectStaticEffects(
             !(per.excludeSelf === true && id === countedFrom.id) &&
             matchesFilter(state, registry, id, f, { you: side, source: countedFrom.id }),
         );
-      const battlefieldMatching = (f: CardFilter): number => {
+      // The same for everything the static reaches unless the filter or its
+      // "other" is the affected permanent's own: then counted once a mutation.
+      const battlefieldMatching = (f: CardFilter): number =>
+        f === per.filter && countedFrom === source && !guardActive()
+          ? perMutation(state, registry, ability, `${source.id}|${side}`, () => countMatching(f))
+          : countMatching(f);
+      const countMatching = (f: CardFilter): number => {
         if (countInProgress.has(source.id)) return 0;
         countInProgress.add(source.id);
         try {
