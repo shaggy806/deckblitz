@@ -63,5 +63,16 @@ export default {
       turns: 1,
       expect: [{ cast: "Llanowar Elves", on: 1 }],
     },
+    {
+      name: "three lands are not returned to hand to bounce one attacker for a turn",
+      why: "Soratami Mirror-Mage's cost left Kilo's seat on no lands with eight cards in hand (random pod 501-504, turns 30-36). The 3/3 is back next turn; the lands take three.",
+      board: ["Island", "Island", "Island", "Island", "Island", "Island", "Soratami Mirror-Mage"],
+      hand: ["Island", "Island"],
+      opponents: { bob: { board: ["Centaur Courser", "Forest", "Forest", "Forest"] } },
+      turns: 2,
+      round: 8,
+      expect: [{ never: /Soratami Mirror-Mage: \{3\}/ }],
+      known: "A land returned to hand is priced as a card",
+    },
   ],
 };

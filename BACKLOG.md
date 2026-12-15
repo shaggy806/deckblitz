@@ -78,6 +78,9 @@ Holding and timing
 - **The next steps, in order**: 3, the archetype passes; 5, playing to its outs (`docs/plans/bot-next-steps.md`).
 - **The bots read their deck's payoffs and enablers**: the turn plan reads it behind `payoffReading`, off by default; judged +690 points over six decisions on eight pods, the bench is left (`docs/plans/deck-knowledge-survey.md`, step 2).
 - **A commander sacrificed to its own edict with a Reassembling Skeleton beside it**: Sephiroth to its own Merciless Executioner; the Skeleton instead ends the turn 15 points better (`docs/bot-gaps.md`).
+- **A land returned to hand is priced as a card**: Soratami Mirror-Mage's cost paid down to no lands; `spareLands` built, judged mixed, off; a bounce scored as a removal is the other half (`docs/bot-gaps.md`).
+- **An attack that taps the blocker the next two swings need**: `dangerHold` built and off, judged on thirty games (`docs/bot-gaps.md`).
+- **Read as dead anyway, blockers tapped for mana**: Bello's two of five; the tap guard's "no race for nothing" (`docs/bot-gaps.md`).
 - **Untimely Malfunction spent on an opponent's Arcane Signet in round 5**
 - **Waiting for the later window, what isn't built**
 - **The hold-for-value floors are hand-set and not measured**

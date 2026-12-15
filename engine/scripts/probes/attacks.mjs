@@ -25,5 +25,21 @@ export default {
       round: 6,
       expect: [homeFirst("Rumbling Baloth"), gone("Bloodrock Cyclops"), { controls: "Rumbling Baloth" }],
     },
+    {
+      name: "the only flying blocker stays home at 15 life in front of two boards",
+      why: "Bilbo's seat attacked for 1 with Hushbringer, and it was tapped for both opponents' swings: the Dragon unblocked, then the 7/7 for exactly lethal (random pod 501-504, turn 51). On the real board `dangerHold` keeps it home; this smaller one reads as safe by every crackback, so the option leaves it.",
+      board: ["Plains", "Plains", "Plains", "Plains", "Glider Kids", "Hushbringer"],
+      hand: [],
+      life: 15,
+      opponents: {
+        bob: { board: ["Mountain", "Mountain", "Mountain", "Mountain", "Realmwalker", "Chomping Changeling", "Goldspan Dragon", "Hill Giant"], life: 19 },
+        carol: { board: ["Island", "Island", "Island", "Craw Wurm"], life: 24 },
+      },
+      players: 3,
+      turns: 1,
+      round: 13,
+      expect: [{ never: /Attack: .*Hushbringer/ }],
+      known: "An attack that taps the blocker the next two swings need",
+    },
   ],
 };

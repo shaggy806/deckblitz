@@ -4,6 +4,87 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-14 — Read as dead anyway, tapped two of its five blockers for mana
+
+Status: **open**, no fix built. From the EDHREC average-deck survey (pod 2, Baylen / Bello / Caesar /
+Chatterfang average decks from `decks:average`, seed 1, count budgets; `bot:watch … --count --turns
+26-29` reads it).
+
+- **Position:** Bello's seat at 27 life with five creatures (Goblin Anarchomancer, Bello, Eidolon of
+  Blossoms, Birds of Paradise, Sanctum Weaver cast this turn under Lightning Greaves), in front of
+  Baylen's thirty-odd Rabbits and Hares.
+- **Chose:** after combat, tapped the Birds and the Weaver for mana for Big Score and Hedron Archive.
+- **Then:** Baylen's seat attacked it three turns on with everything (the other two seats did not
+  attack it in between, and its creatures stayed tapped: the attack came before its untap). Three
+  blocks, and it was out; `bot:losses` reads it alive with the two home.
+- **Right:** cast what the lands and the artifacts pay for and keep the two creatures up.
+- **Why:** at every move of the turn the crackback reads the seat as dead to Baylen's board whatever
+  stays home, at no margin too (25 to 29 through at 27 life, the estimate's paranoia over the
+  count). Dead anyway, the tap guard (`crackbackGuard`) has nothing to protect and a creature's mana
+  is free. The reading was a point or two out, and where it is that close two chump blocks are the
+  difference.
+- **Likely fix:** the tap guard's sibling of "no race for nothing" (`racesForNothing`,
+  `attackersSearched`): dead to one opponent's whole swing, a tap that lets more of it through is
+  free only if the estimate is right, so charge it where the margin is a blocker or two. Not built:
+  one loss in the survey's eight pods, and the same band `dangerHold` works in for attacks, so its
+  judge comes first.
+
+## 2026-12-14 — At 15 life in front of 30 power, attacked for 1 with its only flying blocker
+
+Status: **open**; a fix is built and off (`EvalBotOptions.dangerHold`), judged below. From the
+random-deck survey (pod `random:501,random:502,random:503,random:504` seed 1, count budgets;
+`bot:watch … --count --turns 51-53` reads it; the turn-51 board is a `--snapshot-at 51` away).
+
+- **Position:** three players left. Bilbo's seat at 15 life with Glider Kids 2/3 and Hushbringer
+  (1/2, flying, lifelink), casting Losheel and its commander this turn. Kibo's seat: Realmwalker 7/8,
+  Chomping Changeling 6/7, Goldspan Dragon 4/4 flying, Hoard Hauler, two more. Kilo's: Toothy 7/7.
+- **Chose:** attacked Kibo's seat with Hushbringer: 1 damage, 1 life.
+- **Then:** Kibo's seat attacked with four: three blocked (every blocker died), the Dragon and 3
+  more through, 14 to 7. Kilo's Toothy attacked for exactly 7. Hushbringer was tapped for both, the
+  seat's untap step never having come between.
+- **Right:** keep it home: it blocks the Dragon (14 to 11) and then chumps Toothy.
+- **Why:** with everything home the plain crackback (`crackbackLethal`) reads the board as safe and
+  the cautious and scaled ones as lethal, so `attackersSearched` sorts attacks by the plain one
+  alone (the cautious one would call every attack lethal). By it the Hushbringer attack is safe, and
+  it scores a point of damage and a point of life over staying home. Nothing prices the blocker
+  between "safe" and "dead": two opponents' swings in a row, the first killing the blockers the
+  second needed, is what the cautious reading sees and the plain one doesn't.
+- **Likely fix:** `dangerHold`: in that band (holding back lethal by the cautious or scaled reading,
+  not by the plain one), an attack's score loses the price (`lifeCost`) of what the cautious
+  crackback lets through beyond what it does with everything home. On the turn-51 board the seat
+  then attacks with nothing. Over 30 judged games three attacks differ: this one better, one 2.9
+  points worse, and one where holding back lost the game (Maralen at 6 life; the attack it gave up
+  removed the seat that killed it). Left off.
+
+## 2026-12-14 — Returned its last lands to hand to bounce one creature for a turn
+
+Status: **open**; half the cause is built and off (`spareLands`, weight 0). From the random-deck
+survey (`bot:hunt`, pod `random:501,random:502,random:503,random:504` seed 1, count budgets;
+`bot:watch … --count --turns 30-36` reads it). Probe board "three lands are not returned to hand to
+bounce one attacker for a turn" (`scripts/probes/lands.mjs`, marked known).
+
+- **Position:** Kilo's seat at 40 life with four lands, Thran Dynamo, Arcane Signet and Soratami
+  Mirror-Mage ("{3}, Return three lands you control to their owner's hand: Return target creature to
+  its owner's hand"), its commander uncast in the command zone.
+- **Chose:** on turn 30, as Kibo, Uktabi Prince (a 3/3) attacked it, paid the cost to bounce it:
+  four lands to one. On turn 36, back on three lands, paid it again in Gandalf the White's upkeep to
+  bounce that commander: no lands and eight cards in hand, seven of them lands.
+- **Then:** both creatures were recast the next turn. The seat cast nothing more for seventeen turns.
+- **Right:** pass. A 3/3's attack at 40 life, or a commander for one turn, is not worth three turns
+  of land drops.
+- **Why:** two things, measured on the turn-36 board (pass -107.5, activate -99.9). The evaluation
+  prices the three lands at `lands` 4.5 each on the battlefield and `hand` 2 each back in hand, so
+  -7.5 for the lot, though one land is played a turn and the hand already held four. And the bounce
+  is scored as a removal: the playout ends with the turn, so the creature's 13 points (and the 4
+  commander damage it would have dealt) are gone and its recast is never seen.
+- **Likely fix:** `spareLands` (`features.ts`) counts our lands in hand behind the first while the
+  board wants lands; at -2 a spare land in hand is worth nothing and the turn-36 activation goes
+  (-13.5 for the lands). Judged at -2 on the survey's eight pods (`bot:judge --kind priority
+  --weights`): seven decisions differ, one better (+122), three worse (-61 together), three even,
+  so it stays at 0. The probe board still fails at -2, on the second half: a bounced permanent
+  its controller can recast next turn should be worth about its mana, not the permanent. That needs
+  the search to price a `return-to-hand` aimed at an opponent as tempo, which nothing does yet.
+
 ## 2026-12-11 — On 4 life, raced for 19 short because the blocker in hand wasn't counted
 
 Status: **fixed** 2026-12-11 (`blockersInHand`, `combat-math.ts`: during our own combat the swing back counts the creature cards in hand our untapped mana can cast; the scenario gates; found by a random-deck hunt: `bot:hunt`, pod `random:81,random:82,random:83,random:84`

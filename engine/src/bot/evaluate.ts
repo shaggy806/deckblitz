@@ -218,6 +218,10 @@ export interface EvalWeights {
    * (Test of Endurance, Felidar Sovereign), 0 to 1 by how near its `if` is
    * to holding (`winAheadOf` in `features.ts`). */
   readonly winAhead: number;
+  /** Per land in our hand behind the first, while the board wants lands
+   * (`spareLands` in `features.ts`). 0 or below: `hand` counts each as a
+   * card, and only one is played a turn. */
+  readonly spareLands: number;
   /** How much the strongest opponent's score subtracts from yours. */
   readonly opponent: number;
   /** Added for each opponent eliminated, scaled by the round
@@ -529,6 +533,12 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // (`scripts/probes/alt-wins.mjs`). An opponent's counts against them the
   // same, so it is the permanent to answer.
   winAhead: 40,
+  // Off. `hand` prices three lands returned to hand as three cards, so Kilo's
+  // seat paid Soratami Mirror-Mage's cost down to no lands
+  // (`docs/bot-misplays.md`). Judged at -2 on eight pods (2026-12-14): seven
+  // decisions differ, one better, three worse, net +61 on one decision's
+  // +122. Not a case for turning it on.
+  spareLands: 0,
   opponent: 1,
   // Per opponent eliminated, at full strength from round 10 and a quarter of
   // it in round 1 (`eliminationShare`). Before it a kill scored nothing, or

@@ -125,6 +125,7 @@ export const FEATURE_KEYS = [
   "standingEffects",
   "libraryTop",
   "winAhead",
+  "spareLands",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -2324,6 +2325,7 @@ function playerFeaturesUncached(
       ? 1
       : Math.max(0, (EARLY_REMOVAL_END - round) / (EARLY_REMOVAL_END - EARLY_REMOVAL_ROUNDS));
   let earlyRemoval = 0;
+  let landsInHand = 0;
   if (isMe) {
     const answerCosts: number[] = [];
     for (const id of zones.hand) {
@@ -2331,6 +2333,7 @@ function playerFeaturesUncached(
       if (object === undefined || !registry.has(object.cardName)) continue;
       const def = registry.get(object.cardName);
       if (!def.types.includes("land")) handManaValue += manaValueOf(registry, def.name);
+      else landsInHand += 1;
       if (isAnswer(def)) answerCosts.push(manaValueOf(registry, def.name));
       if (early > 0 && isRemoval(def)) earlyRemoval += early;
     }
@@ -2405,6 +2408,9 @@ function playerFeaturesUncached(
     // its `if` is; nothing for a player who can't win (Platinum Angel's
     // opponents).
     winAhead: winAhead > 0 && !playerCantWinGame(state, registry, player) ? winAhead : 0,
+    // Our lands in hand behind the first, while the board still wants lands:
+    // one is played a turn, so the rest are turns away from being lands.
+    spareLands: landCount < cap ? Math.max(0, landsInHand - 1) : 0,
     // The nearest loss that isn't life: the worst commander's damage, or
     // poison on the same scale (10 counters lose as 21 damage does). Folded
     // into one term, so the fitted weight reads poison too without a refit.

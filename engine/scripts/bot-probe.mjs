@@ -74,6 +74,7 @@ const has = (name) => args.includes(`--${name}`);
 // every seat, to play the boards with an option that is off by default.
 const optionsAt = args.indexOf("--options");
 const botOptions = optionsAt < 0 ? {} : JSON.parse(args[optionsAt + 1]);
+if (botOptions.weights !== undefined) botOptions.weights = { ...E.DEFAULT_WEIGHTS, ...botOptions.weights };
 if (optionsAt >= 0) args.splice(optionsAt, 2);
 const filters = args.filter((a) => !a.startsWith("--")).map((a) => a.toLowerCase());
 const HERE = dirname(fileURLToPath(import.meta.url));

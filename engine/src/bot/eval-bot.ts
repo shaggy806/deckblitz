@@ -274,6 +274,19 @@ export interface EvalBotOptions {
    */
   readonly payoffReading?: boolean;
   /**
+   * An attack pays for the blockers it taps while the swing back already
+   * threatens. Where holding everything home reads lethal by the cautious or
+   * the scaled crackback but not by the plain one, the plain check is what
+   * sorts attacks (`attackersSearched`), and it called a 1-power attack by
+   * the only flyer safe at 15 life in front of 30 power: the flyer was tapped
+   * through two opponents' swings, 7 and 7 (`docs/bot-misplays.md`,
+   * 2026-12-14). With this on, such an attack's score loses the price
+   * (`lifeCost`) of the damage the cautious crackback lets through beyond
+   * what it does with everything home. **Off by default** until judged
+   * (`docs/plans/deck-knowledge-survey.md`, step 3).
+   */
+  readonly dangerHold?: boolean;
+  /**
    * Wall-clock ceiling on one decision, in milliseconds. **Off by default**,
    * and that default is deliberate.
    *
@@ -1943,6 +1956,7 @@ export class EvalBotController extends HeuristicBotController {
   private readonly lightAttacks: boolean;
   private readonly rolloutSwingBack: boolean;
   private readonly payoffReading: boolean;
+  private readonly dangerHold: boolean;
   /** Under `rolloutSwingBack`, the turn this priority search is made in when
    * it is our own: a rollout that ends as the next turn begins has its swing
    * back added (`swingBack`). `null` for every other decision. */
@@ -2157,6 +2171,7 @@ export class EvalBotController extends HeuristicBotController {
     this.lightAttacks = options.lightAttacks ?? false;
     this.rolloutSwingBack = options.rolloutSwingBack ?? true;
     this.payoffReading = options.payoffReading ?? false;
+    this.dangerHold = options.dangerHold ?? false;
     this.timeBudgetMs = options.timeBudgetMs ?? Infinity;
     this.now = options.now ?? Date.now;
     this.trace = options.trace;
@@ -4658,6 +4673,25 @@ export class EvalBotController extends HeuristicBotController {
       return total;
     };
 
+    // `dangerHold`: what the cautious crackback gets through on the board an
+    // attack leaves beyond what it does with everything home, priced as life
+    // lost. Only where holding back is already read as lethal by a reading
+    // the plain check can't sort by, and not for an attack that takes a
+    // player out (another table).
+    const cautiousThrough = (board: GameState): number => {
+      const through = crackback(board, this.cards, me, w.crackbackParanoia, undefined, { weight: w.crackbackKillShot, margin: w.crackbackMargin }, true);
+      return through.damage - (through.gained ?? 0);
+    };
+    const inDanger = this.dangerHold && !deadAnyway && (!cautious || !grown);
+    let heldThrough: number | undefined;
+    const letThrough = (after: GameState): number => {
+      if (!inDanger || others.some((p) => after.players[p]?.hasLost === true)) return 0;
+      heldThrough ??= cautiousThrough(held);
+      const more = cautiousThrough(after) - heldThrough;
+      const life = after.players[me]?.life ?? 0;
+      return more <= 0 ? 0 : lifeCost(life, Math.min(more, Math.max(0, life)), w);
+    };
+
     // A creature that must attack is in every declaration the engine takes,
     // so a candidate is scored with it (at its first defender, where `ask`
     // puts it) unless the candidate already sends it somewhere.
@@ -4678,7 +4712,9 @@ export class EvalBotController extends HeuristicBotController {
         evaluateState(after, this.cards, me, w) + SPREAD_BONUS * Math.max(0, players.size - 1) + (after.result.over ? 0 : ambush(after));
       if (after.result.over) return value;
       if (deadAnyway) return loses(after) ? UNSAFE + value : value;
-      return lessBystanders(after, this.crackbackLethal(after, grown, undefined, undefined, cautious) ? UNSAFE + value : value);
+      return (
+        lessBystanders(after, this.crackbackLethal(after, grown, undefined, undefined, cautious) ? UNSAFE + value : value) - letThrough(after)
+      );
     };
 
     // What the players left out of the combat gain on us for each creature it

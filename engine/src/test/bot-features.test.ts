@@ -218,3 +218,28 @@ describe("a standing trigger that wins the game (`winAhead`)", () => {
     expect(evaluateState(game.state, game.registry, A, DEFAULT_WEIGHTS)).toBeGreaterThan(before + DEFAULT_WEIGHTS.winAhead / 2);
   });
 });
+
+describe("lands in hand behind the first (`spareLands`)", () => {
+  const spare = (game: Game, player = A): number => playerFeatures(game.state, game.registry, player, player === A, 8).spareLands;
+  const withHand = (lands: number, onBoard: number): Game => {
+    const game = newGame();
+    for (const id of [...game.state.zones.perPlayer[A].hand]) game.debugMove(id, "library");
+    for (let i = 0; i < lands; i++) game.debugSpawn("Island", A, "hand");
+    for (let i = 0; i < onBoard; i++) game.debugSpawn("Island", A, "battlefield");
+    return game;
+  };
+
+  it("counts every land in hand but the first, while the board wants lands", () => {
+    expect(spare(withHand(0, 3))).toBe(0);
+    expect(spare(withHand(1, 3))).toBe(0);
+    expect(spare(withHand(4, 3))).toBe(3);
+    // At the cap a land in hand is already a surplus card (`handQuality`).
+    expect(spare(withHand(4, 8))).toBe(0);
+  });
+
+  it("is ours only, and off by default", () => {
+    const game = withHand(4, 3);
+    expect(playerFeatures(game.state, game.registry, A, false, 8).spareLands).toBe(0);
+    expect(DEFAULT_WEIGHTS.spareLands).toBe(0);
+  });
+});
