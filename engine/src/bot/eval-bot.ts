@@ -45,6 +45,7 @@ import { knownEnds, observe, seatMemory } from "./seat-memory.js";
 import { COMMANDER_DAMAGE_LETHAL, hiddenCardsInSight } from "../view.js";
 import { phaseOfStep } from "../turn.js";
 import { polarityBias } from "../deck-bias.js";
+import { readingPays } from "./payoff-reading.js";
 import { newColorsFirst } from "../land-colors.js";
 import { onlyUntilEndOfTurn } from "../effect-worth.js";
 import { goadersOf } from "../goad.js";
@@ -262,6 +263,16 @@ export interface EvalBotOptions {
    * it opens us to.
    */
   readonly rolloutSwingBack?: boolean;
+  /**
+   * The turn plan also moves ahead a payoff the deck reading names
+   * (`readingPays`, `payoff-reading.ts`): a permanent its line casts after a
+   * card that, cast or entering, causes what the permanent triggers on (the
+   * token a creature's enters ability makes, the creature an enters ability
+   * has sacrificed). The moved line replaces the plan's only when it scores
+   * no worse (`planLines`). **Off by default** until judged
+   * (`docs/plans/deck-knowledge-survey.md`, step 2).
+   */
+  readonly payoffReading?: boolean;
   /**
    * Wall-clock ceiling on one decision, in milliseconds. **Off by default**,
    * and that default is deliberate.
@@ -687,6 +698,10 @@ const MAX_SACRIFICE_CHOICES = 5;
  * (`lineSafe`) before the one-move answer stands: each check is a simulation
  * a step, paid only where a tap could be lethal. */
 const PLAN_SAFE_LINES = 6;
+
+/** Under `payoffReading`, how many payoffs outside the planned line are each
+ * tried ahead of the card that feeds them: a replayed line or two apiece. */
+const PAYOFF_READING_TRIES = 3;
 
 /** What a creature is worth to the evaluation, roughly: its creature, power
  * and toughness terms. Only used to rank moves, never to choose one. The
@@ -1927,6 +1942,7 @@ export class EvalBotController extends HeuristicBotController {
   private attackMemo = new Map<string, readonly AttackerDeclaration[]>();
   private readonly lightAttacks: boolean;
   private readonly rolloutSwingBack: boolean;
+  private readonly payoffReading: boolean;
   /** Under `rolloutSwingBack`, the turn this priority search is made in when
    * it is our own: a rollout that ends as the next turn begins has its swing
    * back added (`swingBack`). `null` for every other decision. */
@@ -2140,6 +2156,7 @@ export class EvalBotController extends HeuristicBotController {
     this.rolloutAttacks = options.rolloutAttacks ?? "v1";
     this.lightAttacks = options.lightAttacks ?? false;
     this.rolloutSwingBack = options.rolloutSwingBack ?? true;
+    this.payoffReading = options.payoffReading ?? false;
     this.timeBudgetMs = options.timeBudgetMs ?? Infinity;
     this.now = options.now ?? Date.now;
     this.trace = options.trace;
@@ -6251,6 +6268,81 @@ export class EvalBotController extends HeuristicBotController {
         this.trace?.(payoff, moved.end);
         this.lastPayoffAhead = { action: payoff, over, same };
         chosen = moved;
+      }
+    }
+    // **And any payoff the deck reading names** (`payoffReading`,
+    // `readingPays`): a permanent the line casts after a card that, cast or
+    // entering, causes what it triggers on, is moved to just ahead of that
+    // card and the line played again, kept on the same "no worse". The
+    // Rabbit a Hare Apparent makes under Caretaker's Talent and the creature
+    // Merciless Executioner has sacrificed under Morbid Opportunist are
+    // neither a spell cast nor the card entering, so `payoffFirst` names
+    // neither (the EDHREC average-deck survey, 2026-12-14). Asked of the
+    // line's own casts, not of the hand: a hand holds payoffs the line
+    // never casts.
+    if (this.payoffReading) {
+      const castOf = (step: PlanStep | undefined): string | undefined =>
+        step !== undefined && step !== "combat" && step.type === "cast-spell" && step.face === undefined
+          ? state.objects[step.card]?.cardName
+          : undefined;
+      let movedAhead = false;
+      for (let at = 1; at < chosen.steps.length && !outOfTime(budget); at += 1) {
+        const step = chosen.steps[at];
+        const name = castOf(step);
+        if (step === undefined || step === "combat" || name === undefined) continue;
+        const behind = chosen.steps.findIndex((earlier, i) => {
+          const fed = i < at ? castOf(earlier) : undefined;
+          return fed !== undefined && readingPays(this.cards, name, fed);
+        });
+        if (behind < 0) continue;
+        const steps = [...chosen.steps.slice(0, behind), step, ...chosen.steps.slice(behind, at), ...chosen.steps.slice(at + 1)];
+        const moved = timed(budget, () => replayLine(state, this.cards, me, steps, hooks));
+        const over = chosen.steps[behind];
+        if (moved === null || over === undefined || over === "combat") continue;
+        const same = sameKnownEnd(moved.end, chosen.end, me);
+        if ((same || moved.value >= chosen.value - TIE) && this.lineSafe(moved, budget)) {
+          this.trace?.(step, moved.end);
+          this.lastPayoffAhead = { action: step, over, same };
+          chosen = moved;
+          movedAhead = true;
+          break;
+        }
+      }
+      // A payoff the line never casts, castable now, for a card the line
+      // does cast: the line with the payoff put in just ahead of that card
+      // (and, where the mana no longer reaches the rest, the line cut off
+      // after that card). Another line, not another order of this one, so it
+      // must score better, not merely no worse. Sephiroth's plan was
+      // Merciless Executioner, then The Meathook Massacre, with Morbid
+      // Opportunist in hand: the planner's beam starts from the best few
+      // first moves, and the Opportunist alone is a 1/3.
+      if (!movedAhead) {
+        const inLine = new Set(chosen.steps.flatMap((s) => (s !== "combat" && s.type === "cast-spell" ? [s.card] : [])));
+        let tried = 0;
+        let better: { readonly line: PlannedLine; readonly offer: Action; readonly over: Action } | null = null;
+        for (const offer of candidates) {
+          if (tried >= PAYOFF_READING_TRIES || outOfTime(budget)) break;
+          const name = castOf(offer);
+          if (offer.type !== "cast-spell" || name === undefined || inLine.has(offer.card)) continue;
+          const behind = chosen.steps.findIndex((earlier) => {
+            const fed = castOf(earlier);
+            return fed !== undefined && readingPays(this.cards, name, fed);
+          });
+          const over = chosen.steps[behind];
+          if (over === undefined || over === "combat") continue;
+          tried += 1;
+          const head = [...chosen.steps.slice(0, behind), offer, over];
+          const line =
+            timed(budget, () => replayLine(state, this.cards, me, [...head, ...chosen.steps.slice(behind + 1)], hooks)) ??
+            (behind + 1 < chosen.steps.length ? timed(budget, () => replayLine(state, this.cards, me, head, hooks)) : null);
+          if (line === null || !(line.value > (better?.line.value ?? chosen.value) + TIE)) continue;
+          if (this.lineSafe(line, budget)) better = { line, offer, over };
+        }
+        if (better !== null) {
+          this.trace?.(better.offer, better.line.end);
+          this.lastPayoffAhead = { action: better.offer, over: better.over, same: false };
+          chosen = better.line;
+        }
       }
     }
     const [first, ...rest] = chosen.steps;

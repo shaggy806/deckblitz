@@ -63,6 +63,39 @@ The largest single loss found: Oloro won three of its turns late.
 
 This is where the deck reading earns its place, and it needs no deck: it is a fact about two cards.
 
+**Built 2026-12-14, off by default; the bench is what's left.** What the desktop found, which
+changes the plan below:
+
+- **Neither captured turn was an order lost to a tie.** Both replayed from a snapshot of the turn
+  (`bot:watch --snapshot-at`, pod 7 with `--options '{"weights":{"winAhead":0}}'` so Oloro plays as
+  it did). Baylen, turn 21: Caretaker's Talent was not castable when the second Hare Apparent was
+  cast (the Hare was the only legal cast; the Rabbits it made paid for the Talent through Baylen),
+  and at the turn's first decision the choice was the Talent and a Hare, a card, against a Hare and
+  Second Harvest, which the plan scored 3.8 higher. Sephiroth, turn 28: the plan was Merciless
+  Executioner then The Meathook Massacre, and Morbid Opportunist then the Executioner replays 10.6
+  below it. So "both captured turns play payoff first" is not a test of this, and is dropped.
+- **`payoffFirst` is left as it was.** It returns one payoff, the first in hand order, and under
+  the reading that was a payoff the line never casts (The Meathook Massacre, Pawn of Ulamog), which
+  moves nothing. The reading is asked of the plan's own line instead (`planLines`,
+  `bot/payoff-reading.ts`'s `readingPays`): a permanent the line casts after a card that feeds it
+  is moved just ahead of that card and kept when the line scores no worse; and a castable payoff
+  the line never casts is put in ahead of the card that feeds it (up to three tried), kept only
+  when that line scores better.
+- **Judged on the survey's eight pods, seed 1** (`bot:judge --kind priority --options
+  '{"payoffReading":true}' --base self`, 28 minutes): six decisions differ, none worse. Four are
+  even (the same cards the other way round). Two are Baylen's turn 25, a token doubler ahead of the
+  Hare Apparents: Doubling Season first, +295 points played on, and Anointed Procession first, +396
+  with an opponent out a turn sooner. Net +690, own life -4, opponents' -20. One game's two
+  decisions carry all of it: a direction, not a measurement.
+- **Left:** more seeds through the judge, `deck:lens` again, then `bot:ab`; the default changes only
+  after those. No behavioural gate holds it: the small boards (a doubler before the token maker
+  included) pass with the option off, as the survey found for the others, so the test of it is a
+  crowded board, and the unit tests hold the reading alone (`test/bot-payoff-reading.test.ts`).
+- **The commander sacrifice** is real and is its own item (`docs/bot-gaps.md`, "A commander
+  sacrificed to its own edict with a Reassembling Skeleton beside it").
+
+What was planned:
+
 - **What exists:** the turn plan already moves a payoff to the front of its line when that scores
   no worse (`EvalBotController.planLines`, "The payoff first, when that costs nothing";
   `lastPayoffAhead`). Which card is "the payoff" comes from `payoffFirst` (`controller.ts`), and it
