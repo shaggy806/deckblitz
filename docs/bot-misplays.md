@@ -4,6 +4,91 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-15 — The user's Liliana game: five misplays
+
+Status: **open**, none fixed. Kept game 352VY-1 (`games/2026-12-15/352VY-1-2243830032.json.gz`,
+39 turns). The user led Liliana the Repentant and played to turn 17; a bot played the seat from
+there and won. The user reported "several big misplays" and no more, so these are what reading every
+bot's turns turned up, each put back to the build of 2026-12-16, which still makes all five.
+`npm run game:replay -- <file> --log` has the whole game.
+
+**1. Tapped every creature to station a land that stayed short (turn 25, the user's seat)**
+
+- **Position:** 26 life; Jhoira 4/5, Nighthowler 4/4, Liliana 2/2 and Millikin; Susur Secundi, Void
+  Altar with no counters, which needs twelve; three opponents with creatures.
+- **Chose:** Jhoira, Nighthowler and Liliana tapped for ten counters, then Millikin for mana with
+  nothing to spend it on.
+- **Then:** nothing could block, and it was on 14 life by its next turn. The twelfth counter came on
+  turn 33 and the ability was never used.
+- **Right:** keep the big two home, or attack Muldrotha, who was tapped out.
+- **Why:** each charge counter is worth half a point (`counters`) however far off the threshold is,
+  and a tapped blocker costs half a point (`untappedCreatures`) whatever it would have stopped. The
+  guard that looks at the swing back (`tapsIntoCrackback`) speaks up only when the swing is lethal.
+- **Likely fix:** count a station card's counters by what the next threshold turns on and how close
+  this turn can bring it. Must keep "stations with a creature it can spare from the crackback" and
+  "stations a Spacecraft up to its last threshold", which both reach a threshold.
+- **Scenario:** "does not tap every creature to station toward a band still out of reach".
+
+**2. Blocked with a creature that was already nearly dead (turn 30, the user's seat)**
+
+- **Position:** Narset's third combat of the turn, Combat Celebrant (4/1) attacking. Vein Ripper 6/5
+  had taken 4 blocking in the first; Darksteel Angel (indestructible) stood untapped beside it.
+- **Chose:** blocked with Vein Ripper, which died. The Angel would have killed the Celebrant and
+  lived: -81.3 by the bot's own score, against -95.4.
+- **Why:** two faults. v1's blocks read lethal damage off toughness and not what is left of it
+  (`lethalDamageOf` where `lethalDamageLeft` exists; `combatCreatures` in `bot/combat-math.ts` does
+  the same), so the Ripper read as living. v2 starts from v1's blocks and adds a blocker or takes one
+  off; it never trades one for another, and taking the Ripper off scored worse (-97.1) than leaving it.
+- **Likely fix:** both. Damage marked counts in this turn's combat only, since it wears off at
+  cleanup: a reading of the next turn's swing must not subtract it. The block climb gets a move that
+  swaps the blocker on an attacker.
+- **Scenario:** "blocks with the creature that lives, not the one already damaged".
+
+**3. Cast Mausoleum Secrets with nothing to find (turn 21, the user's seat)**
+
+- **Position:** five untapped lands, Victimize and Mausoleum Secrets in hand, Nighthowler and Millikin
+  in the graveyard, Liliana out (each other creature entering mills two).
+- **Chose:** Victimize on both, sacrificing a 4/3 token, then Secrets with no creature card left in
+  the graveyard. It found nothing.
+- **Right:** hold both. Victimize is the deck's best reanimation spell and the deck is full of
+  six-drops still to be milled.
+- **Why:** the turn was planned over one deal of the library, where the mills turned up three
+  creatures and Secrets found Stitch Together. That find paid for Victimize too: with Secrets out of
+  its hand, v2 passes there. Then the real mills turned up no creature, and `continueTurnPlan` still
+  played the step: it checks the board, hand, life and mana (`boardKey`) and not the graveyard. Asked
+  afresh at that window, v2 passes.
+- **Likely fix:** two parts. The plan's record of the board it expects takes in our own graveyard, so
+  a mill that comes out differently is searched again, as a draw already is (`combo-lines.ts` reads
+  `boardKey` too and loops through a graveyard, so it keeps the key it has): that saves Secrets. And
+  a line whose later step counts what a mill turned up is scored over several deals (`redeals`, which
+  covers only a move that is itself a reveal): that saves Victimize.
+- **Scenario:** "does not play a plan's tutor once the mill it counted on has missed".
+
+**4. Cast Aetherize with nothing attacking (turn 34, Narset)**
+
+- **Chose:** Aetherize in its own second main phase, after its combat. It returned nothing.
+- **Why:** its board outlasted the clock, so it played the rule-based bot's cast, and v1 casts what
+  it can: `doesNothingNow` knows only spells whose X counts attackers. Given time, v2 passes. v1 casts
+  Fog, Holy Day, Settle the Wreckage, Aetherspouts, Comeuppance, Deflecting Palm, Arachnogenesis,
+  Inkshield and more the same way on an empty combat.
+- **Likely fix:** `doesNothingNow` reads an effect that only touches attacking creatures or only
+  prevents combat damage, with nothing attacking. Rare: 6 of the last 80 kept games have any cast
+  made that way.
+- **Scenario:** "does not cast Aetherize with nothing attacking when the clock runs out".
+
+**5. Hid a land under Mosswort Bridge (turns 7 and 35, Animar)**
+
+- **Chose:** Command Tower, over Gadrak, the Crown-Scourge, Kodama's Reach and Farseek. The free
+  card on turn 35 was a land drop.
+- **Why:** a card exiled face down is nothing to the evaluation, so the four picks score the same,
+  and the tie goes to v1, which picks as if the card were going to hand.
+- **Likely fix:** v1 picks the dearest nonland card it could cast for a hideaway exile.
+- **Scenario:** "hides a spell under Mosswort Bridge, not a land".
+
+Seen and not recorded as wrong: Dread Return's three creatures for Darksteel Angel (which kept the
+seat alive at -5 life, and it won); Narset's commander sent into two untapped fliers on turn 30 (today's bot sends
+it elsewhere); Narset exerting Combat Celebrant on turn 26 for a combat it then attacked with nobody in.
+
 ## 2026-12-15 — Captain N'ghathrod taps two blockers to mill a few cards, and dies by one
 
 Status: **open**; a fix is built and off (`EvalBotOptions.nearlyDead`). From ten pods of decks people

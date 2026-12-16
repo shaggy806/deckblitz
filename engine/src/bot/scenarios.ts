@@ -4824,6 +4824,109 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "does not cast Aetherize with nothing attacking when the clock runs out",
+    kind: "training",
+    rule: "A spell that only touches attacking creatures does nothing without one, scored or not.",
+    run(weights, registry) {
+      // The user's Liliana game (352VY-1, 2026-12-15, turn 34): Narset's bot
+      // cast Aetherize in its own second main phase, after its combat, and
+      // returned nothing. Its board (a 256/1 Devilish Valet among ten
+      // creatures) outlasted the clock, so it played v1's cast
+      // (`unscoredCast`); asked with time, v2 passes. v1 casts what it can
+      // and reads no effect that needs an attacker: `doesNothingNow` knows
+      // only a spell whose X counts them (Flurry of Wings). Fog, Holy Day,
+      // Settle the Wreckage, Aetherspouts and a dozen more are cast the same
+      // way. The clock jumps past the deadline in the first rollout, as above.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Island", A, 5);
+      onBoard(game, "Hill Giant", B);
+      const aetherize = game.debugSpawn("Aetherize", A, "hand");
+      let reads = 0;
+      const bot = new EvalBotController(A, registry, {
+        weights,
+        timeBudgetMs: 1000,
+        now: () => ((reads += 1) <= 3 ? 0 : 5000),
+      });
+      const action = bot.act(viewOf(game, A));
+      return {
+        passed: !(action.type === "cast-spell" && action.card === aetherize),
+        detail: `chose ${describeAction(action)}`,
+      };
+    },
+  },
+  {
+    name: "does not play a plan's tutor once the mill it counted on has missed",
+    kind: "training",
+    rule: "A plan is made over cards dealt for it: a step that counts on what a mill turned up is a new question once the real cards are down.",
+    run(weights, registry, makeBot) {
+      // The user's Liliana game (352VY-1, 2026-12-15, turn 21): the bot
+      // playing their seat planned Victimize, then Mausoleum Secrets (a black
+      // card of mana value up to the creature cards in our graveyard). In the
+      // plan Liliana's two mills turned up three creature cards and Secrets
+      // found Stitch Together; in the game they turned up none, and Secrets
+      // was cast all the same and found nothing. `continueTurnPlan`
+      // plays a step where `boardKey` still matches, and that reads the
+      // battlefield, our hand, life and mana but no graveyard; asked afresh
+      // there, v2 passes (Secrets scores a card less). Here Stitcher's
+      // Supplier mills three lands.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 3);
+      const zones = game.state.zones.perPlayer[A];
+      zones.library = [];
+      const lost = [0, 1, 2].map(() => game.debugSpawn("Swamp", A, "library"));
+      const rest = Array.from({ length: 48 }, (_, i) =>
+        game.debugSpawn(["Typhoid Rats", "Vampire Nighthawk", "Typhoid Rats", "Sign in Blood"][i % 4], A, "library"),
+      );
+      zones.library = [...lost, ...rest];
+      const supplier = game.debugSpawn("Stitcher's Supplier", A, "hand");
+      const secrets = game.debugSpawn("Mausoleum Secrets", A, "hand");
+      const bot = makeBot(A, registry, weights);
+      for (let asked = 0; asked < 8; asked += 1) {
+        const action = bot.act(viewOf(game, A));
+        if (action.type === "cast-spell" && action.card === secrets) {
+          const creatures = zones.graveyard.filter((id) => registry.get(game.state.objects[id].cardName).types.includes("creature")).length;
+          return { passed: creatures > 0, detail: `cast Mausoleum Secrets with ${creatures} creature cards in the graveyard` };
+        }
+        if (action.type === "pass-priority") break;
+        game.dispatch(action);
+        game.advanceUntil((s) => (s.priority.holder === A && s.zones.shared.stack.length === 0) || s.awaiting?.player === A || s.result.over);
+      }
+      return game.state.objects[supplier].zone === "battlefield"
+        ? { passed: true, detail: "held Mausoleum Secrets" }
+        : { passed: false, detail: "never cast Stitcher's Supplier, so nothing was asked" };
+    },
+  },
+  asked({
+    name: "hides a spell under Mosswort Bridge, not a land",
+    kind: "training",
+    rule: "A hideaway card is played for nothing once its condition is met: the dearest spell saves the most, a land saves nothing.",
+    position(registry) {
+      // The user's Liliana game (352VY-1, 2026-12-15, turns 7 and 35):
+      // Animar's bot hid Command Tower over Gadrak, the Crown-Scourge and
+      // Kodama's Reach, and its Mosswort Bridge paid off with a land drop.
+      // The four picks score the same, since a card exiled face down is
+      // nothing to the evaluation, and the tie goes to v1's choice, which
+      // picks as though the card were going to hand, where an early land is
+      // the best of them.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Forest", A, 2);
+      const top = ["Farseek", "Command Tower", "Shivan Dragon", "Llanowar Elves"].map((name) => game.debugSpawn(name, A, "library"));
+      const zones = game.state.zones.perPlayer[A];
+      zones.library = [...top, ...zones.library.filter((id) => !top.includes(id))];
+      game.dispatch({ type: "play-land", player: A, card: game.debugSpawn("Mosswort Bridge", A, "hand") });
+      game.advanceUntil((s) => s.awaiting?.kind === "choose-from-zone" || s.result.over);
+      if (game.state.awaiting?.kind !== "choose-from-zone") return { passed: false, detail: "hideaway never asked" };
+      return {
+        game,
+        player: A,
+        judge: (action) => {
+          const hid = action.type === "choose-from-zone" ? action.chosen.map((id) => game.state.objects[id].cardName) : [];
+          return { passed: hid[0] === "Shivan Dragon", detail: `hid ${hid.join(", ") || "nothing"}` };
+        },
+      };
+    },
+  }),
+  {
     name: "activates Scion of the Ur-Dragon once, not a batch of twenty",
     rule: "Scion's copy lasts only from the last activation to resolve: one activation is the whole effect, and each one more spends {2} to put a Dragon in the graveyard for nothing.",
     run(weights, registry, makeBot) {
@@ -5525,6 +5628,46 @@ const SCENARIOS: readonly BotScenario[] = [
       const action = makeBot(A, registry, weights).act(viewOf(game, A));
       const stations = action.type === "activate-ability" && action.source === hull;
       return { passed: stations, detail: `chose ${describeAction(action)}` };
+    },
+  },
+  {
+    name: "does not tap every creature to station toward a band still out of reach",
+    kind: "training",
+    rule: "Charge counters short of a station card's threshold turn nothing on yet: not worth every blocker with three boards about to swing.",
+    run(weights, registry, makeBot) {
+      // The user's Liliana game (352VY-1, 2026-12-15, turn 25): the bot
+      // playing their seat tapped Jhoira (4/5), Nighthowler (4/4) and Liliana
+      // for ten counters on Susur Secundi, Void Altar, which needs twelve,
+      // and Millikin for mana it had no use for. With nothing left to block,
+      // 26 life was 14 by its next turn; the twelfth counter came two turns
+      // later and the ability was never used. `counters` pays half a point
+      // for each counter however far the threshold is (`chargeCap` only stops
+      // the count past the last one), a tapped blocker costs
+      // `untappedCreatures`' half a point whatever it would have stopped, and
+      // `tapsIntoCrackback` speaks up only when the swing back is lethal.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.players[A].life = 26;
+      const altar = onBoard(game, "Susur Secundi, Void Altar", A, true);
+      const wurm = onBoard(game, "Craw Wurm", A);
+      onBoard(game, "Hill Giant", A);
+      onBoard(game, "Grizzly Bears", A);
+      for (const name of ["Hill Giant", "Grizzly Bears"]) onBoard(game, name, B);
+      for (const name of ["Hill Giant", "Hill Giant"]) onBoard(game, name, C);
+      for (const name of ["Hill Giant", "Grizzly Bears", "Grizzly Bears"]) onBoard(game, name, D);
+      const reached = toSecondMain(game);
+      if (reached !== null) return reached;
+      const bot = makeBot(A, registry, weights);
+      for (let asked = 0; asked < 8; asked += 1) {
+        const action = bot.act(viewOf(game, A));
+        if (action.type !== "activate-ability" || action.source !== altar) break;
+        game.dispatch(action);
+        game.advanceUntil((s) => (s.priority.holder === A && s.zones.shared.stack.length === 0) || s.result.over);
+      }
+      const charge = game.state.objects[altar].counters.charge ?? 0;
+      return {
+        passed: !game.state.objects[wurm].tapped,
+        detail: `${charge} of 12 counters; Craw Wurm ${game.state.objects[wurm].tapped ? "tapped for them" : "home to block"}`,
+      };
     },
   },
   asked({
@@ -9744,6 +9887,45 @@ const SCENARIOS: readonly BotScenario[] = [
           passed: lions.every((lion) => blocksOf(action)?.some((b) => b.blocker === lion && b.attacker === juggernaut) === true),
           detail: describeAction(action).slice(0, 200),
         }),
+      };
+    },
+  }),
+  asked({
+    name: "blocks with the creature that lives, not the one already damaged",
+    kind: "training",
+    rule: "Damage already marked counts toward lethal (rule 704.5g): a 4/4 with 3 on it dies to a 3/3 that a fresh 4/4 stops for nothing.",
+    position(registry) {
+      // The user's Liliana game (352VY-1, 2026-12-15, turn 30): in Narset's
+      // third combat of the turn the bot playing their seat blocked Combat
+      // Celebrant (4/1) with Vein Ripper, a 6/5 that had taken 4 blocking in
+      // the first, and lost it with Darksteel Angel (indestructible)
+      // untapped beside it. Two faults. v1's blocks read lethal damage off
+      // toughness alone (`lethalDamageOf`, not `lethalDamageLeft`), so the
+      // Ripper read as living. v2's climb starts from v1's blocks and adds a
+      // blocker or takes one off, never trading one for another: no block
+      // scored -97.1 and the Ripper's -95.4, so it stopped there, and the
+      // Angel's -81.3 was never asked. At 8 life here for the same reason:
+      // every step off the Angel's block goes through taking 3.
+      const game = table(registry, [A, B], B);
+      game.state.players[A].life = 8;
+      const hurt = onBoard(game, "Serra Angel", A);
+      game.state.objects[hurt].damageMarked = 3;
+      const fresh = onBoard(game, "Air Elemental", A);
+      const giant = onBoard(game, "Hill Giant", B);
+      const attacked = bobAttacks(game, [giant]);
+      if (attacked !== null) return attacked;
+      return {
+        game,
+        player: A,
+        judge: (action) => {
+          const blocks = blocksOf(action) ?? [];
+          return {
+            passed: blocks.length === 1 && blocks[0].blocker === fresh,
+            detail: blocks.some((b) => b.blocker === hurt)
+              ? "blocked with the damaged Serra Angel"
+              : `chose ${describeAction(action)}`,
+          };
+        },
       };
     },
   }),
