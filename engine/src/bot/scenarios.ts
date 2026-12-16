@@ -7331,6 +7331,33 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "sacrifices as many Squirrels as the kill takes",
+    rule: "An X paid in creatures is what kills the target, and no more.",
+    position(registry) {
+      // Found in the top commanders' average decks (2026-12-16): offered at
+      // its largest X alone, Chatterfang's "Sacrifice X Squirrels: target
+      // creature gets +X/-X" gave up every Squirrel and Chatterfang himself
+      // for a creature three would have killed (`relevant-x.ts`).
+      const game = table(registry, [A, B], A);
+      onBoard(game, "Swamp", A);
+      const chatterfang = onBoard(game, "Chatterfang, Squirrel General", A);
+      for (let i = 0; i < 4; i += 1) game.state.objects[onBoard(game, "Squirrel Token", A)].isToken = true;
+      const whisperer = onBoard(game, "Beast Whisperer", B);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed:
+            action.type === "activate-ability" &&
+            action.source === chatterfang &&
+            action.xValue === 3 &&
+            (action.targets ?? []).some((t) => t?.kind === "object" && t.object === whisperer),
+          detail: `chose ${describeAction(action)}${action.type === "activate-ability" ? ` at X=${action.xValue}` : ""}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "suspends Ancestral Vision",
     rule: "A suspend for one mana is three cards later; the evaluation can't see them, the rule can.",
     position(registry) {

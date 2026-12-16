@@ -159,6 +159,7 @@ import {
 import { SPELLBOOK_COMBOS } from "./combos.generated.js";
 import type { ComboStep, ComboTable, SpellbookCombo } from "./combo-lines.js";
 import { withEnoughX } from "./enough-x.js";
+import { relevantXsOn } from "./relevant-x.js";
 import { isNameableAs } from "../card-names.js";
 import {
   boardKey,
@@ -2108,7 +2109,7 @@ class EvalStandIn extends StandInController {
       if (legal.kind !== "cast-spell" && legal.kind !== "activate-ability") continue;
       if (legal.kind === "activate-ability" && legal.manaAbility === true) continue;
       const aimed = withComputedCache(() => aimOffer(state, this.cards, this.forPlayer, legal));
-      for (const action of candidateActions(aimed, them).slice(0, STAND_IN_FILLINGS)) {
+      for (const action of candidateActions(aimed, them, relevantXsOn(state, this.cards, them)).slice(0, STAND_IN_FILLINGS)) {
         const after = simulateAction(state, this.cards, action, "stack", "passive");
         if (after === null) continue;
         const score = evaluateState(after, this.cards, this.forPlayer, this.weights);
@@ -3834,7 +3835,7 @@ export class EvalBotController extends HeuristicBotController {
             ourTop !== undefined && this.memory.placed[player]?.has(ourTop) === true ? ourTop : undefined,
           );
         // A divided amount's candidates each carry their shares (`withDivisions`).
-        const aimed = withDivisions(view.state, this.cards, legal, candidateActions(aimOffer(view.state, this.cards, player, legal), player));
+        const aimed = withDivisions(view.state, this.cards, legal, candidateActions(aimOffer(view.state, this.cards, player, legal), player, relevantXsOn(view.state, this.cards, player)));
         for (const action of this.withTapChoices(view.state, legal, this.withSacrificeChoices(view.state, legal, aimed))) {
           // A draw aimed at a player is a cantrip aimed at us (Compulsive
           // Research's "target player draws three").
@@ -4429,7 +4430,7 @@ export class EvalBotController extends HeuristicBotController {
     }
     const polarities = offerPolarities(this.cards, offer, polarityBias(state, this.playerId));
     const aimed = withComputedCache(() => aimOffer(state, this.cards, this.playerId, fresh));
-    const [following] = candidateActions(aimed, this.playerId);
+    const [following] = candidateActions(aimed, this.playerId, relevantXsOn(state, this.cards, this.playerId));
     if (following === undefined || following.type !== "activate-ability") return null;
     const wrongSide = (following.targets ?? []).some((target, i) => {
       const polarity = polarities?.[i];

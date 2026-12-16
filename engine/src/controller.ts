@@ -52,6 +52,7 @@ import { defaultRegistry } from "./cards/default-registry.js";
 import { isNameableAs } from "./card-names.js";
 import { namedDigIn, nameToDigFor, offeredByDig, takesOffered } from "./bot/dig.js";
 import { enoughX, manaPayableNow, xIsAPayment } from "./bot/enough-x.js";
+import { massWorthAt, relevantXs } from "./bot/relevant-x.js";
 import { journalTotal } from "./journal.js";
 import { maxHandSize } from "./max-hand-size.js";
 import { handCardQuality } from "./bot/hand-worth.js";
@@ -4139,32 +4140,36 @@ export class HeuristicBotController extends AutomaticController {
   private toActivateAbility(state: GameState, legal: ActivateAbilityLegal): Action {
     const player = this.playerId;
     const sac = legal.sacrifice;
+    const targets = withMustTarget(
+      legal,
+      this.aimedTargets(
+        state,
+        legal.targetOptions,
+        legal.targetSpecs,
+        offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
+        offerDamage(this.registry, legal),
+      ),
+      legal.targetOptions,
+      legal.targetSpecs,
+      stateTargetFacts(state, this.registry),
+    );
     return {
       type: "activate-ability",
       player,
       source: legal.source,
       abilityIndex: legal.abilityIndex,
-      targets: withMustTarget(
-        legal,
-        this.aimedTargets(
-          state,
-          legal.targetOptions,
-          legal.targetSpecs,
-          offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
-          offerDamage(this.registry, legal),
-        ),
-        legal.targetOptions,
-        legal.targetSpecs,
-        stateTargetFacts(state, this.registry),
-      ),
+      targets,
       ...(sac !== undefined && sac.choices.length > 0
         ? { sacrifice: this.cheapestFodder(state, sac.choices, legal.source) }
         : {}),
-      // A "−X" loyalty ability: one counter kept, so the planeswalker stays.
+      // X by what it does to this target and what it is paid in, where that can
+      // be read (`bot/relevant-x.ts`). Else a "−X" loyalty ability keeps one
+      // counter, so the planeswalker stays, and anything else takes the most.
       ...(legal.xCost !== undefined
         ? {
             xValue:
-              legal.loyalty === "-x" ? Math.max(legal.xCost.minX ?? 0, legal.xCost.maxX - 1) : legal.xCost.maxX,
+              relevantXs(state, this.registry, player, legal, targets)?.[0] ??
+              (legal.loyalty === "-x" ? Math.max(legal.xCost.minX ?? 0, legal.xCost.maxX - 1) : legal.xCost.maxX),
           }
         : {}),
       ...(legal.modes !== undefined ? { modes: legal.modes } : {}),
@@ -5694,6 +5699,9 @@ export class HeuristicBotController extends AutomaticController {
     // of three, eleven mana (the card census, 2026-12-16).
     const pips = def.manaCost?.split("{X}").length ?? 1;
     if (x * Math.max(1, pips - 1) >= (spell ? X_FLOOR : 1)) return false;
+    // A board wipe's X is as big as what it is cast at: Toxic Deluge for two
+    // life takes three Grizzly Bears as surely as for three.
+    if (massWorthAt(state, this.registry, me, offer, action.targets ?? [], x) >= REMOVAL_FLOOR) return false;
     const kills = (action.targets ?? []).some(
       (target) =>
         target !== null &&

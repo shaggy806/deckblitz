@@ -28,6 +28,14 @@ export { targetCombos };
 type CastSpellLegal = Extract<LegalAction, { kind: "cast-spell" }>;
 type ActivateAbilityLegal = Extract<LegalAction, { kind: "activate-ability" }>;
 
+/** The X's worth trying for an offer at these targets, or `undefined` to
+ * leave it to what is written here (`relevant-x.ts` reads them off a board,
+ * which this file never sees). */
+export type XsFor = (
+  legal: CastSpellLegal | ActivateAbilityLegal,
+  targets: readonly (TargetRef | null)[],
+) => readonly number[] | undefined;
+
 /** Per-action ceiling on target fillings. */
 export const MAX_TARGET_COMBOS = 8;
 
@@ -142,7 +150,7 @@ function xValueOf(
   return { ...(xValue !== undefined ? { xValue } : {}), ...(delve !== undefined ? { delve } : {}) };
 }
 
-function castCandidates(legal: CastSpellLegal, player: PlayerId): Action[] {
+function castCandidates(legal: CastSpellLegal, player: PlayerId, xsFor?: XsFor): Action[] {
   // An assist variant (rule 702.132a) waits on another player's help, which
   // an opponent rarely gives: the bot casts what it pays for itself, as v1
   // does (`wouldCast`). Asked to help, it searches the amounts.
@@ -250,7 +258,8 @@ function castCandidates(legal: CastSpellLegal, player: PlayerId): Action[] {
     if (seen.has(key)) continue;
     seen.add(key);
     const withX = { ...common, ...xValueOf(legal, targets), targets };
-    out.push(...(legal.xCost?.paidInLife === true ? lifeXLadder(legal, targets).map((xValue) => ({ ...withX, xValue })) : [withX]));
+    const xs = xsFor?.(legal, targets) ?? (legal.xCost?.paidInLife === true ? lifeXLadder(legal, targets) : undefined);
+    out.push(...(xs === undefined ? [withX] : xs.map((xValue) => ({ ...withX, xValue }))));
   }
   return out;
 }
@@ -306,7 +315,7 @@ function mustTargetFit(
   return withRequiredTarget(specs, options, chosen, legal.mustTargetOneOf) ?? [...chosen];
 }
 
-function abilityCandidates(legal: ActivateAbilityLegal, player: PlayerId): Action[] {
+function abilityCandidates(legal: ActivateAbilityLegal, player: PlayerId, xsFor?: XsFor): Action[] {
   const sacrifice = legal.sacrifice;
   const common = {
     type: "activate-ability" as const,
@@ -337,6 +346,13 @@ function abilityCandidates(legal: ActivateAbilityLegal, player: PlayerId): Actio
       seen.add(key);
       return true;
     });
+  // The X's worth a rollout at each choice of targets (`relevant-x.ts`),
+  // where the effect's use of X can be read: none of them, for a target no X
+  // does anything to.
+  const read = legal.xCost === undefined || xsFor === undefined ? [] : combos.map((targets) => xsFor(legal, targets));
+  if (read.some((xs) => xs !== undefined)) {
+    return combos.flatMap((targets, i) => (read[i] ?? [common.xValue ?? 0]).map((xValue) => ({ ...common, xValue, targets })));
+  }
   // A "−X" loyalty ability (rule 107.3a): X at its maximum spends every
   // counter and the planeswalker with them (704.5i), so each X from 1 up is
   // a candidate of its own — few, a planeswalker's loyalty being small — and
@@ -364,6 +380,8 @@ function abilityCandidates(legal: ActivateAbilityLegal, player: PlayerId): Actio
 export function candidateActions(
   legal: LegalAction,
   player: PlayerId,
+  /** The X's to try, read off the board by a caller that has one. */
+  xsFor?: XsFor,
 ): Action[] {
   switch (legal.kind) {
     case "play-land":
@@ -377,9 +395,9 @@ export function candidateActions(
         },
       ];
     case "cast-spell":
-      return castCandidates(legal, player);
+      return castCandidates(legal, player, xsFor);
     case "activate-ability":
-      return abilityCandidates(legal, player);
+      return abilityCandidates(legal, player, xsFor);
     case "suspend":
       // Suspend X: the most X there is, as a morph's below. A counter more is a
       // turn later, but on all five cards a trigger more as well.

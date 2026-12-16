@@ -2,6 +2,7 @@
   {
     "date": "2026-12-16",
     "notes": [
+      "Bots sacrifice creatures, remove counters and pay life only as far as the play needs, and size a board wipe like Earthquake to spare their own side.",
       "Bots play an infinite combo until every opponent is out, not just the first, and find far more of the combos in your deck.",
       "Bots holding both halves of a combo wait a turn to cast them together instead of spending one for what it does alone.",
       "Bots no longer cast Pact of Negation or another Pact they couldn't pay for on their next turn.",
