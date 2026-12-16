@@ -30,7 +30,7 @@ import type { CardRegistry } from "../cards.js";
 import { invalidateComputedCache, keepComputedValues } from "../characteristics.js";
 import { HeuristicBotController } from "../controller.js";
 import type { ControllerView, PlayerController } from "../controller.js";
-import type { PlayerId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { resolveToPriority } from "./untap-plans.js";
 
@@ -479,9 +479,36 @@ export class CombatRolloutController extends HeuristicBotController {
 
   act(view: ControllerView): Action {
     if (view.state.awaiting !== null) return super.act(view);
-    // One thing isn't passed over: an ability on the table that kills what
-    // the active player has just put down (`standingKill`).
-    return this.standingKill(view) ?? { type: "pass-priority", player: this.playerId };
+    // Two things aren't passed over: an ability on the table that kills what
+    // the active player has just put down (`standingKill`), and cards only
+    // playable this turn.
+    return this.standingKill(view) ?? this.playsWhatEnds(view) ?? { type: "pass-priority", player: this.playerId };
+  }
+
+  /**
+   * A card exiled with leave to play it **this turn** (Jeska's Will, the card
+   * a connecting Laelia turns up), played as v1 would with the mana that is
+   * left, in the seat's own main phase; `null` with none. Everything else in
+   * a rollout keeps: a card in hand is still there at the end of the turn and
+   * the evaluation counts it. These are gone, so a rollout that passed on them
+   * priced the spell that exiled them as a card for nothing, and v2 never
+   * cast one (the census of 2026-12-16). Which cards they are is the deal's
+   * guess, as a draw's are (`EvalBotController.typicalDeal` weighs several).
+   */
+  private playsWhatEnds(view: ControllerView): Action | null {
+    const state = view.state;
+    const me = this.playerId;
+    if (state.zones.shared.stack.length > 0 || state.turnOrder[state.turn.activePlayerIndex] !== me) return null;
+    if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return null;
+    const ending = (id: ObjectId): boolean => {
+      const permission = state.objects[id]?.playPermission;
+      return permission?.player === me && permission.expiry === "end-of-turn";
+    };
+    if (!state.zones.shared.exile.some(ending)) return null;
+    const offers = view.legalActions().filter((o) => (o.kind === "play-land" || o.kind === "cast-spell") && ending(o.card));
+    if (offers.length === 0) return null;
+    const played = this.propose({ ...view, legalActions: () => offers });
+    return (played.type === "play-land" || played.type === "cast-spell") && ending(played.card) ? played : null;
   }
 }
 

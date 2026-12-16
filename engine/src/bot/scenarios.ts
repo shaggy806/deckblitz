@@ -2207,6 +2207,84 @@ const SCENARIOS: readonly BotScenario[] = [
       },
     }),
   ),
+  // Plays whose worth the evaluation had no way to see, each never made on any
+  // board of the card census (2026-12-16, `docs/plans/bot-card-census.md`).
+  ...(
+    [
+      ["takes an extra turn", "Time Warp", "Island", 6, "Another turn is a card, the mana again and an attack."],
+      ["exiles cards to play them by next turn", "Reckless Impulse", "Mountain", 5, "Cards in exile we may still play are cards."],
+      ["exiles cards to play them this turn", "Jeska's Will", "Mountain", 8, "Cards exiled for this turn are worth what the mana left can play."],
+      ["casts a draw spell whose rider has nothing to do", "Growth Spiral", "Tropical Island", 5, "A draw spell isn't held for the part of it that isn't there."],
+      ["casts a small reanimation spell at the best it can reach", "Unearth", "Swamp", 4, "A spell that reaches only small creatures isn't held for a big one."],
+      ["casts a spell of several X for an X its mana makes worth it", "Crackle with Power", "Mountain", 8, "The floor on X is on the mana spent on it, not its number."],
+    ] as const
+  ).map(([name, card, land, count, rule]) =>
+    asked({
+      name,
+      rule,
+      position(registry) {
+        const game = table(registry, [A, B, C, D], A);
+        lands(game, land, A, count);
+        holding(game, [B, C, D], 3);
+        onBoard(game, "Grizzly Bears", A);
+        onBoard(game, "Craw Wurm", B);
+        onBoard(game, "Serra Angel", C);
+        game.debugSpawn("Elvish Visionary", A, "graveyard");
+        // Her library: something her lands cast, whatever the deal turns up.
+        for (let i = 0; i < 12; i += 1) game.debugSpawn(land === "Mountain" ? "Hill Giant" : "Grizzly Bears", A, "library");
+        const held = game.debugSpawn(card, A, "hand");
+        return {
+          game,
+          player: A,
+          judge: (action) => ({
+            passed: action.type === "cast-spell" && action.card === held,
+            detail: `with only ${card} in hand and ${count} lands, chose ${describeAction(action)}`,
+          }),
+        };
+      },
+    }),
+  ),
+  {
+    name: "finds the wipe with a tutor when three boards outclass its own",
+    rule: "A tutor finds what the board asks for, not the biggest creature in the library.",
+    run(weights, registry, makeBot) {
+      // `rankFinds` (`find-card.ts`): before it, a search's answers were the
+      // dozen dearest cards, each priced as a card in hand, a body by its
+      // size, and the Wurm was found whatever the table looked like.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Plains", A, 4);
+      lands(game, "Swamp", A, 4);
+      game.state.players[A].life = 16;
+      for (const opponent of [B, C, D]) for (const name of ["Serra Angel", "Craw Wurm"]) onBoard(game, name, opponent);
+      const wrath = game.debugSpawn("Wrath of God", A, "library");
+      for (const name of ["Craw Wurm", "Shivan Dragon", "Grizzly Bears", "Divination"]) game.debugSpawn(name, A, "library");
+      const tutor = game.debugSpawn("Demonic Tutor", A, "hand");
+      game.dispatch({ type: "cast-spell", player: A, card: tutor, targets: [] });
+      game.advanceUntil((s) => s.awaiting?.kind === "choose-from-zone" || s.result.over);
+      if (game.state.awaiting?.kind !== "choose-from-zone") return { passed: false, detail: "the search never asked" };
+      const action = makeBot(A, registry, weights).act(viewOf(game, A));
+      const found = action.type === "choose-from-zone" ? action.chosen : [];
+      return {
+        passed: found.length === 1 && found[0] === wrath,
+        detail: `found ${found.map((id) => game.state.objects[id]?.cardName).join(", ") || "nothing"}`,
+      };
+    },
+  },
+  {
+    name: "buys a Class its next level with mana it has no other use for",
+    rule: "A level is another ability on the permanent, and mana spent on nothing is worth nothing.",
+    run(weights, registry, makeBot) {
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Island", A, 6);
+      const held = onBoard(game, "Wizard Class", A);
+      game.state.objects[held].classLevel = 2;
+      const action = makeBot(A, registry, weights).act(viewOf(game, A));
+      return {
+        passed: action.type === "activate-ability" && action.source === held,
+        detail: `with six Islands and a level two Wizard Class, chose ${describeAction(action)}`,
+      };
+    },
+  },
   // The other way round: with an attacker bearing down, the blocker first.
   asked({
     name: "casts the blocker before a tax engine when an attack is coming",

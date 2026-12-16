@@ -219,6 +219,83 @@ describe("a standing trigger that wins the game (`winAhead`)", () => {
   });
 });
 
+describe("another turn (`extraTurns`)", () => {
+  const turns = (game: Game, player = A): number => playerFeatures(game.state, game.registry, player, player === A, 8).extraTurns;
+
+  it("is worth a card, the mana again and an attack, for whoever it is coming to", () => {
+    const game = newGame();
+    game.state.zones.shared.battlefield = [];
+    expect(turns(game)).toBe(0);
+    game.state.extraTurns = [A];
+    const bare = turns(game);
+    expect(bare).toBeGreaterThan(0);
+    for (let i = 0; i < 6; i += 1) game.debugSpawn("Island", A, "battlefield");
+    const withLands = turns(game);
+    expect(withLands).toBeGreaterThan(bare);
+    game.debugSpawn("Craw Wurm", A, "battlefield", { summoningSick: false });
+    expect(turns(game)).toBeGreaterThan(withLands);
+    expect(turns(game, B)).toBe(0);
+    game.state.extraTurns = [B, B];
+    expect(turns(game)).toBe(0);
+    expect(turns(game, B)).toBeGreaterThan(0);
+  });
+
+  it("counts the one that has just begun, and not the turn after it has", () => {
+    const game = newGame();
+    const active = game.state.turnOrder[game.state.turn.activePlayerIndex];
+    game.state.turn.isExtra = true;
+    game.state.turn.step = "untap";
+    expect(turns(game, active)).toBeGreaterThan(0);
+    game.state.turn.step = "precombat-main";
+    expect(turns(game, active)).toBe(0);
+  });
+
+  it("is a cost to a player who must skip one", () => {
+    const game = newGame();
+    game.state.players[A].turnsToSkip = 1;
+    expect(turns(game)).toBeLessThan(0);
+  });
+});
+
+describe("cards as good as in hand (`cardsInReach`)", () => {
+  const reach = (game: Game, player = A): number => playerFeatures(game.state, game.registry, player, player === A, 8).cardsInReach;
+  const exiled = (game: Game, name: string): ReturnType<Game["debugSpawn"]> => game.debugSpawn(name, A, "exile");
+
+  it("counts a card exiled for us to play, less for one that ends with the turn", () => {
+    const game = newGame();
+    const id = exiled(game, "Sol Ring");
+    expect(reach(game)).toBe(0);
+    game.state.objects[id].playPermission = { player: A, expiry: "permanent", play: true };
+    const kept = reach(game);
+    expect(kept).toBeGreaterThan(0.8);
+    expect(reach(game, B)).toBe(0);
+    game.state.objects[id].playPermission = { player: A, expiry: { untilPoint: { point: "turn-ends", player: A } }, play: true };
+    const limited = reach(game);
+    expect(limited).toBeLessThan(kept);
+    game.state.objects[id].playPermission = { player: A, expiry: "end-of-turn", play: true };
+    expect(reach(game)).toBeLessThan(limited);
+  });
+
+  it("counts five to play by next turn as less than five cards", () => {
+    const game = newGame();
+    for (let i = 0; i < 5; i += 1) {
+      const id = exiled(game, "Sol Ring");
+      game.state.objects[id].playPermission = { player: A, expiry: { untilPoint: { point: "turn-ends", player: A } }, play: true };
+    }
+    expect(reach(game)).toBeGreaterThan(2);
+    expect(reach(game)).toBeLessThan(3);
+  });
+
+  it("counts a foretold card, a plotted one and a creature on its adventure, to their owner", () => {
+    for (const mark of [{ foretold: true }, { plottedOnTurn: 1 }, { onAdventure: true }]) {
+      const game = newGame();
+      Object.assign(game.state.objects[exiled(game, "Sol Ring")], mark);
+      expect(reach(game)).toBeGreaterThan(0.9);
+      expect(reach(game, B)).toBe(0);
+    }
+  });
+});
+
 describe("lands in hand behind the first (`spareLands`)", () => {
   const spare = (game: Game, player = A): number => playerFeatures(game.state, game.registry, player, player === A, 8).spareLands;
   const withHand = (lands: number, onBoard: number): Game => {

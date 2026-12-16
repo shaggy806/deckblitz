@@ -225,6 +225,16 @@ export interface EvalWeights {
   /** Subtracted: each point of life below 6 (`LIFE_BRINK_AT` in
    * `features.ts`), on top of `lifeDanger`: the points a ping takes. */
   readonly lifeBrink: number;
+  /** The turns a player takes beyond one a round (`turnsAhead` in
+   * `features.ts`), each in points already: a card, the mana untapped once
+   * more and another attack. Less those they must skip. */
+  readonly extraTurns: number;
+  /** Cards outside the hand that are as good as in it, or nearly, as shares
+   * of one (`exiledReach` and `drawsOnTheWay` in `features.ts`): those in
+   * exile a player may still cast (an impulse draw's, a foretold or plotted
+   * card, the creature whose adventure has been cast) and those a delayed
+   * trigger will draw. */
+  readonly cardsInReach: number;
   /** How much the strongest opponent's score subtracts from yours. */
   readonly opponent: number;
   /** Added for each opponent eliminated, scaled by the round
@@ -548,6 +558,13 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // turns: two decisions differ, both worse (a seat at 5 life kept Infernal
   // Grasp's 2 life and died to its target).
   lifeBrink: 0,
+  // The feature is already in points: on eight lands with ten power out it
+  // comes to 7.7, against the two or three a five-mana sorcery is in hand, so
+  // Time Warp is cast on most boards and best on a big one. At 0 no extra
+  // turn was ever taken (the card census, 2026-12-16).
+  extraTurns: 1,
+  // `hand`'s own weight, the feature being in cards.
+  cardsInReach: 2,
   opponent: 1,
   // Per opponent eliminated, at full strength from round 10 and a quarter of
   // it in round 1 (`eliminationShare`). Before it a kill scored nothing, or

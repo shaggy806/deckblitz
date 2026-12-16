@@ -47,6 +47,8 @@ export function cardFlowGain(effect: EffectSpec | null | undefined, registry: Ca
         if (n === null) return false;
         if (e.zone === "library" && e.destination === "hand") gained += n;
         else if (e.zone === "hand" && e.destination === "library-top") gained -= n;
+        // "You may put a land card from your hand onto the battlefield".
+        else if (e.zone === "hand" && e.destination === "battlefield" && e.filter?.type === "land") return true;
         else if (!(e.zone === "library" && e.destination === "library-top")) return false;
         // A second pick back into the library (Expressive Iteration's "one on
         // the bottom") moves no card into or out of a hand.
@@ -75,6 +77,43 @@ export function cardFlowGain(effect: EffectSpec | null | undefined, registry: Ca
       }
       case "sequence":
         return e.effects.every(walk);
+      // Cards exiled to be played are most of a card each, less when it's
+      // this turn or never (`effect-worth.ts`' shares): Reckless Impulse.
+      case "impulse-exile": {
+        if (e.whose !== undefined) return false;
+        const n = count(e.amount);
+        if (n === null) return false;
+        gained += n * (e.duration === "end-of-turn" ? 0.5 : 0.75);
+        return true;
+      }
+      // A draw set for a step to come (Portent's "at the beginning of the
+      // next turn's upkeep").
+      case "delayed-trigger":
+        return typeof e.at === "object" && "step" in e.at && walk(e.effect);
+      // Either way it goes, the fewer cards (Visions of Beyond).
+      case "conditional": {
+        const before = gained;
+        if (!walk(e.then)) return false;
+        const met = gained;
+        gained = before;
+        if (!walk(e.else)) return false;
+        gained = Math.min(gained, met);
+        return true;
+      }
+      // What comes with the cards and shows in a rollout by itself: life paid
+      // or gained, mana, an untapped land. Left out, a spell that also drew
+      // was priced in hand as if all of it were cards, and held for the part
+      // that wasn't there: Growth Spiral with no land to put down was never
+      // cast (the census of 2026-12-16).
+      case "lose-life":
+      case "gain-life":
+        return e.who === undefined || e.who === "you";
+      case "add-mana":
+        return e.target === undefined;
+      case "untap":
+        return true;
+      case "choose-permanents":
+        return e.then !== undefined && walk(e.then);
       case "may":
         return walk(e.effect);
       case "shuffle-library":

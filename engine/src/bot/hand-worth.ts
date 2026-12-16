@@ -28,7 +28,7 @@
  *   reads the real library, and priced at an average card each, a cantrip
  *   was held whenever the top card was a poor one: Preordain on turn two
  *   with a six-drop on top.
- * - **A tutor** is {@link CONVERT} of the best card in the library its
+ * - **A tutor** is {@link TUTOR_CONVERT} of the best card in the library its
  *   filter allows: it finds that card, so casting it is a gain exactly when
  *   there is something better than itself to find.
  * - **A dig** (`dig.ts`: Demonic Consultation, Tainted Pact) is a tutor that
@@ -100,6 +100,12 @@ export const QUALITY_MIN = 0.5;
 export const QUALITY_MAX = 1.5;
 /** What a spell in hand is worth, of what casting it makes. */
 const CONVERT = 0.85;
+/** The same for a tutor. What it finds is worth more than a card in hand is
+ * priced at, being the one the board asks for, and nothing else says so: at
+ * `CONVERT` the best find was 0.45 points over holding the tutor, less than
+ * any price on one, and Grim Tutor's 3 life or Gamble's discard was never paid
+ * (the card census, 2026-12-16). */
+const TUTOR_CONVERT = 0.65;
 /** Each card a card-flow spell leaves us up: under the least a card can be
  * ({@link QUALITY_MIN}), so drawing even that is a gain and not a tie, which
  * goes to passing. Deep Analysis was held on a surplus land and an Opt. */
@@ -191,7 +197,7 @@ function tutorQuality(reader: Reader, search: SearchToHand): number {
   found.sort((a, b) => b - a);
   let total = 0;
   for (const quality of found.slice(0, take)) total += quality;
-  return CONVERT * total;
+  return TUTOR_CONVERT * total;
 }
 
 /** A dig's quality (`dig.ts`): `CONVERT` of the card it names, or of what it

@@ -91,12 +91,23 @@ describe("a card's quality in hand", () => {
   it("prices a tutor by the best card its filter finds", () => {
     const game = emptyHanded();
     game.debugSpawn("Forest", A, "hand");
-    // Forests only: an average card to find, and the tutor 0.85 of it.
-    expect(quality(game, "Demonic Tutor", 6)).toBeCloseTo(0.85);
+    // Forests only: an average card to find, and the tutor 0.65 of it.
+    expect(quality(game, "Demonic Tutor", 6)).toBeCloseTo(0.65);
     game.debugSpawn("Craw Wurm", A, "library");
-    expect(quality(game, "Demonic Tutor", 6)).toBeCloseTo(0.85 * 1.5);
+    expect(quality(game, "Demonic Tutor", 6)).toBeCloseTo(0.65 * 1.5);
     // The Wurm is no land: Dig Up, uncleaved, still finds a Forest.
-    expect(quality(game, "Dig Up", 6)).toBeCloseTo(0.85);
+    expect(quality(game, "Dig Up", 6)).toBeCloseTo(0.65);
+  });
+
+  it("prices a draw spell by its cards, whatever else it does", () => {
+    const game = emptyHanded();
+    // A card up each, the rest seen when it's played out: a land put down, life paid.
+    expect(quality(game, "Growth Spiral", 6)).toBeCloseTo(0.4);
+    expect(quality(game, "Night's Whisper", 6)).toBeCloseTo(0.8);
+    // Two exiled to play by next turn, three quarters of a card each.
+    expect(quality(game, "Reckless Impulse", 6)).toBeCloseTo(0.6);
+    // The fewer cards of its two draws.
+    expect(quality(game, "Visions of Beyond", 6)).toBeCloseTo(0.4);
   });
 });
 

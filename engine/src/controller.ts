@@ -3270,6 +3270,16 @@ export class HeuristicBotController extends AutomaticController {
         }
       }
     }
+    // "Sacrifice any number of other permanents, then draw that many"
+    // (God-Eternal Bontu): what is worth less than the card it turns into,
+    // and the cheapest where some number must go. The default takes as many as
+    // it may, so a rollout gave up the whole board and v2 never cast her.
+    if (cap === undefined && awaiting?.kind === "choose-permanents" && awaiting.then.kind === "sacrifice-target" && min < max) {
+      const ours = eligible.filter((id) => view.state.objects[id]?.controller === this.playerId);
+      const cheapest = this.cheapestPermanents(view.state, ours, Math.min(max, ours.length));
+      const spare = cheapest.filter((id) => this.isFodder(view.state, id));
+      return spare.length >= min ? spare.slice(0, max) : cheapest.slice(0, min);
+    }
     // "Attach any number of Auras and Equipment you control to …" (Ardenn):
     // only the ones not already at work against an opponent — a Pacifism
     // on their creature or a Curse on them stays where it is.
@@ -5294,7 +5304,10 @@ export class HeuristicBotController extends AutomaticController {
       total += this.manaValueOf(object.cardName);
       count += 1;
     }
-    return { slot, least: Math.max(TAKE_FLOOR, count === 0 ? 0 : (TAKE_SHARE * total) / count) };
+    const least = Math.max(TAKE_FLOOR, count === 0 ? 0 : (TAKE_SHARE * total) / count);
+    const spec = offer.targetSpecs[slot];
+    const reach = typeof spec === "object" && spec.kind === "card-in-graveyard" ? mostManaValue(spec.filter) : Infinity;
+    return { slot, least: Math.min(least, TAKE_REACH_SHARE * reach) };
   }
 
   /** Whether `offer` is a reanimation spell with nothing in any graveyard
@@ -5544,6 +5557,9 @@ export class HeuristicBotController extends AutomaticController {
     if (offer.kind !== "cast-spell" || offer.face !== undefined || !this.registry.has(offer.cardName)) return false;
     const def = this.registry.get(offer.cardName);
     if (def.copyOnEnter === null || !def.types.includes("creature")) return false;
+    // What it may copy turns on the mana spent on it (Mockingbird): read
+    // before the cast, that is nothing, and it was held for good.
+    if (JSON.stringify(def.copyOnEnter.filter).includes("manaSpentOf")) return false;
     const me = this.playerId;
     if ((state.players[me]?.life ?? 0) <= TAKE_ANYTHING_AT) return false;
     if (this.discardedIfHeld(state, offer.card)) return false;
@@ -5590,7 +5606,11 @@ export class HeuristicBotController extends AutomaticController {
     if (xIsAPayment(def.effect)) return false;
     const spell = def.types.includes("instant") || def.types.includes("sorcery");
     const x = action.xValue;
-    if (x >= (spell ? X_FLOOR : 1)) return false;
+    // The floor is on the mana that goes into X: {X}{X}{X}{R}{R} for an X of
+    // one is 5 damage for five mana, and Crackle with Power waited for an X
+    // of three, eleven mana (the card census, 2026-12-16).
+    const pips = def.manaCost?.split("{X}").length ?? 1;
+    if (x * Math.max(1, pips - 1) >= (spell ? X_FLOOR : 1)) return false;
     const kills = (action.targets ?? []).some(
       (target) =>
         target !== null &&
@@ -7916,6 +7936,18 @@ type Sweep = Extract<
 const TAKE_FLOOR = 4;
 /** And the share of the battlefield's average creature it has to match. */
 const TAKE_SHARE = 0.75;
+/** A spell that reaches only small cards (Unearth's "mana value 3 or less")
+ * isn't held for one it can't take: this share of the most it can is enough.
+ * Held for a four-drop, it was never cast (the card census, 2026-12-16). */
+const TAKE_REACH_SHARE = 0.6;
+
+/** The most mana value a card `filter` takes can have, `Infinity` with no
+ * bound read here. */
+function mostManaValue(filter: CardFilter | undefined): number {
+  const bound = filter?.manaValue;
+  if (bound === undefined || typeof bound !== "object" || !("op" in bound) || typeof bound.n !== "number") return Infinity;
+  return bound.op === "lte" || bound.op === "eq" ? bound.n : bound.op === "lt" ? bound.n - 1 : Infinity;
+}
 /** The least mana value a spell has for a card in hand to be spent on mana
  * for it (`handManaLine`): the Spirit Guide's own. */
 const HAND_MANA_FLOOR = 3;

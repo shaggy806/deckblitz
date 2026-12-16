@@ -129,6 +129,7 @@ import {
 import type { Horizon, RolloutPolicy } from "./simulate.js";
 import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDig } from "./dig.js";
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
+import { rankFinds } from "./find-card.js";
 import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
 import type { EffectSpec } from "../effects.js";
 import {
@@ -488,15 +489,16 @@ const BATCH_STEP_COST = 0.1;
  * over (`typicalDeal`): the median of five. */
 const OWN_LIBRARY_DEALS = 5;
 
-/** Whether `effect` reveals cards from the top of its controller's own
- * library until one is found, anywhere in its tree: a `reveal-until` of our
- * library, or discover (rule 701.57a). */
+/** Whether what `effect` does turns on the order of its controller's own
+ * library, anywhere in its tree: a `reveal-until` of it, discover (rule
+ * 701.57a), or cards exiled from the top to be played (Jeska's Will). */
 function revealsOwnLibrary(effect: unknown): boolean {
   if (effect === null || typeof effect !== "object") return false;
   if (Array.isArray(effect)) return effect.some(revealsOwnLibrary);
   const kind = (effect as { readonly kind?: unknown }).kind;
   if (kind === "discover") return true;
-  if (kind === "reveal-until" && (effect as { readonly whose?: unknown }).whose === undefined) return true;
+  const own = (effect as { readonly whose?: unknown }).whose === undefined;
+  if (own && (kind === "reveal-until" || kind === "impulse-exile")) return true;
   return Object.values(effect).some((value) => value !== null && typeof value === "object" && revealsOwnLibrary(value));
 }
 
@@ -2081,6 +2083,8 @@ export class EvalBotController extends HeuristicBotController {
    * (`swingBoardKey`): what the opponents' turns changed in the evaluation,
    * `-SWING_DEAD` where we didn't live through them. */
   private readonly swingBacks = new Map<string, number>();
+  /** What this decision's pass had added for its swing back. */
+  private passSwing = 0;
   /** The opponents who attack us in this decision's swing backs
    * (`swingBack`, `aimedAtUs`). */
   private swingAimed: ReadonlySet<PlayerId> = new Set();
@@ -2908,6 +2912,7 @@ export class EvalBotController extends HeuristicBotController {
     this.lastUnsafe = [];
     this.lastEnds = new Map();
     this.passOutcome = null;
+    this.passSwing = 0;
     this.passEndsOpen = false;
     this.passAloneOutcome = null;
     this.lastRefusedTies = [];
@@ -4290,6 +4295,8 @@ export class EvalBotController extends HeuristicBotController {
       this.lastDecision ??= audit("decision", null, "v1's answer");
       return inherited;
     }
+    const found = this.cardToFind(view);
+    if (found !== null) return found;
     // The same question from the same card again this turn (`repeats`).
     const asking = this.repeats && byTurn === undefined ? this.askedBefore(view.state) : null;
     if (asking !== null && asking.skip > 0) {
@@ -4357,6 +4364,57 @@ export class EvalBotController extends HeuristicBotController {
     this.lastDecision ??= audit("decision", budget);
     this.noteCost(view.state, budget);
     return answer;
+  }
+
+  /**
+   * A search of our library that puts cards into our hand or on top of the
+   * library, answered by playing out each card it offers (`rankFinds`).
+   * `null` for any other decision, one where the cards are all lands (which
+   * land is `land-colors.ts`'s), or a look the engine wouldn't play out: the
+   * decision's own search answers those.
+   */
+  private cardToFind(view: ControllerView): Action | null {
+    const state = view.state;
+    const asked = state.awaiting;
+    const me = this.playerId;
+    if (asked?.kind !== "choose-from-zone" || asked.player !== me || this.horizon !== "turn") return null;
+    if (asked.destination !== "hand" && asked.destination !== "library-top") return null;
+    if (asked.forPlayer !== undefined || asked.searchExileChoice !== undefined || asked.together !== undefined) return null;
+    if (asked.max < 1 || asked.eligible.length < 2) return null;
+    const object = (id: ObjectId) => state.objects[id];
+    if (!asked.eligible.every((id) => object(id)?.zone === "library" && object(id)?.owner === me)) return null;
+    const isLand = (id: ObjectId): boolean => {
+      const name = object(id)?.cardName;
+      return name !== undefined && this.cards.has(name) && this.cards.get(name).types.includes("land");
+    };
+    if (asked.eligible.every(isLand)) return null;
+    const budget = this.budget(this.maxSimulations, 1);
+    // The rest of the resolution, with nothing found: the board the card
+    // would be played on.
+    const first = asked.eligible[0]!;
+    const resolved = timed(budget, () =>
+      simulateAction(state, this.cards, { type: "choose-from-zone", player: me, chosen: [first] }, "stack", "combat"),
+    );
+    if (resolved === null) return null;
+    const zones = resolved.zones.perPlayer[me];
+    const without: GameState = {
+      ...resolved,
+      zones: {
+        ...resolved.zones,
+        perPlayer: { ...resolved.zones.perPlayer, [me]: { ...zones, hand: zones.hand.filter((id) => id !== first) } },
+      },
+    };
+    const ranked = rankFinds(without, this.cards, me, asked.eligible, {
+      value: (after) => evaluateState(after, this.cards, me, this.weights),
+      aim: (board, offer) => aimOffer(board, this.cards, me, offer),
+      dead: (board) => this.crackbackLethal(board, false, undefined, undefined, false),
+      spent: () => outOfTime(budget),
+      timed: (simulate) => timed(budget, simulate),
+    });
+    this.lastDecision = audit("decision", budget, "card to find");
+    if (ranked === null || ranked.length === 0 || ranked[0]!.worth <= 0) return null;
+    const chosen = ranked.slice(0, asked.max).map((r) => r.id);
+    return { type: "choose-from-zone", player: me, chosen };
   }
 
   /**
@@ -4624,7 +4682,10 @@ export class EvalBotController extends HeuristicBotController {
   private swingBack(end: GameState | null, budget?: SearchBudget): number | null {
     const me = this.playerId;
     if (this.swingTurn === null || end === null || end.result.over) return 0;
-    if (end.turn.number !== this.swingTurn + 1 || end.turnOrder[end.turn.activePlayerIndex] === me) return 0;
+    if (end.turn.number !== this.swingTurn + 1) return 0;
+    // An extra turn of ours begins here: the opponents' turns come after it,
+    // and are taken to do what they do to the board a pass leaves.
+    if (end.turnOrder[end.turn.activePlayerIndex] === me) return end.turn.isExtra ? this.passSwing : 0;
     if (end.players[me]?.hasLost === true) return 0;
     const key = swingBoardKey(end, this.cards);
     const known = this.swingBacks.get(key);
@@ -6166,6 +6227,7 @@ export class EvalBotController extends HeuristicBotController {
       this.swingTurn = null;
       swing = 0;
     }
+    if (action.type === "pass-priority") this.passSwing = swing;
     const value = scoreOutcome(outcome, this.weights) + swing;
     // The plan's own rollout of this move — it resolved, then our seat
     // passing through v1's combat to the end of the turn — and so its

@@ -127,6 +127,8 @@ export const FEATURE_KEYS = [
   "winAhead",
   "spareLands",
   "lifeBrink",
+  "extraTurns",
+  "cardsInReach",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -498,6 +500,82 @@ function castableFromGraveyard(registry: CardRegistry, object: GameObject): bool
     def.mayPlaySelf?.from.includes("graveyard") === true ||
     (def.activated ?? []).some((a) => activatesFrom(a, "graveyard"))
   );
+}
+
+/** What a card in exile its player may still cast is worth beside a card in
+ * hand ({@link exiledReach}): one on an adventure, whose other half has been
+ * used; a foretold one, its {2} paid already; a plotted one, cast for free. */
+const ON_ADVENTURE = 0.95;
+const FORETOLD = 1.1;
+const PLOTTED = 1.2;
+/** The same for one under a permission to play it: with no end in sight, and
+ * until a turn to come, when only so many of them can be paid for
+ * ({@link LIMITED_SHARES}). Under one that ends this turn it is half a card:
+ * where that counts is a rollout that plays it (`CombatRolloutController`). */
+const PERMITTED = 0.9;
+const LIMITED_SHARES = [0.85, 0.85, 0.5, 0.35, 0.2] as const;
+const THIS_TURN = 0.5;
+
+/**
+ * How much of a card in hand a card in exile still is to `player`, or
+ * `"limited"` for one they may play only until a turn to come: an adventure
+ * card whose adventure has been cast (rule 715.3d), a foretold or plotted one
+ * (702.143, 702.170), and any a permission on the card lets them play
+ * (Reckless Impulse's two, the card Gonti took). Nothing read exile, so each
+ * of those was a card spent for nothing: in a census of the 8,000 most-played
+ * cards (2026-12-16) v2 never cast one whose text is "exile the top cards of
+ * your library, you may play them", from Jeska's Will down.
+ */
+function exiledReach(player: PlayerId, object: GameObject): number | "limited" {
+  const permission = object.playPermission;
+  if (permission?.player === player) {
+    if (permission.expiry === "end-of-turn") return THIS_TURN;
+    return typeof permission.expiry === "object" && ("untilPoint" in permission.expiry || "untilTurnOf" in permission.expiry)
+      ? "limited"
+      : PERMITTED;
+  }
+  if (object.owner !== player) return 0;
+  if (object.plottedOnTurn !== undefined) return PLOTTED;
+  if (object.foretold === true) return FORETOLD;
+  return object.onAdventure === true ? ON_ADVENTURE : 0;
+}
+
+/** A card a delayed trigger will draw (Mishra's Bauble's "at the beginning of
+ * the next turn's upkeep"), beside one in hand. */
+const DELAYED_DRAW = 0.9;
+
+/** The cards delayed triggers of `player`'s will draw as a step begins: a
+ * rollout ends with the turn, before any of them has. */
+function drawsOnTheWay(state: GameState, player: PlayerId): number {
+  let cards = 0;
+  for (const trigger of state.delayedTriggers) {
+    if (trigger.controller === player && "step" in trigger.at) cards += drawsPerFiring(trigger.effect);
+  }
+  return cards * DELAYED_DRAW;
+}
+
+/** A card drawn, in the points the evaluation gives it (`hand`). */
+const TURN_DRAW = 2;
+/** Each mana that untaps for another turn, up to {@link TURN_MANA_CAP} of
+ * them: less than the half point a mana buys in mana value, since there isn't
+ * always something to spend it on. */
+const TURN_MANA = 0.4;
+const TURN_MANA_CAP = 10;
+/** Each point of damage our creatures could deal in another attack: the half
+ * a point a life is worth, halved for what is blocked or stays home. */
+const TURN_POWER = 0.25;
+/** A planeswalker used once more. */
+const TURN_LOYALTY = 1.5;
+
+/** The turns `player` takes beyond one a round: extra turns still to come
+ * (rule 500.7) and one beginning now, less those they must skip (614.10). A
+ * rollout ends as the next turn begins, so the one a spell just gave has left
+ * the queue and is under way. */
+function turnsAhead(state: GameState, player: PlayerId): number {
+  const queued = state.extraTurns.filter((p) => p === player).length;
+  const begun =
+    state.turn.isExtra && state.turn.step === "untap" && state.turnOrder[state.turn.activePlayerIndex] === player ? 1 : 0;
+  return queued + begun - (state.players[player]?.turnsToSkip ?? 0);
 }
 
 /** A permanent's static "you may play … from your graveyard"
@@ -889,7 +967,8 @@ const DRAW_RATE_CAP = 3;
 
 /** Cards one firing of `effect` draws its controller: the largest fixed
  * `draw` in it (1 for a counted one), halved under an `unless` an opponent
- * can pay to stop it (Rhystic Study, Esper Sentinel). 0 if it draws none. */
+ * can pay to stop it (Rhystic Study, Esper Sentinel), or a share of the cards
+ * it exiles for them to play. 0 if it draws none. */
 function drawsPerFiring(effect: unknown, unless = false): number {
   if (effect === null || typeof effect !== "object") return 0;
   if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => drawsPerFiring(e, unless)));
@@ -898,10 +977,18 @@ function drawsPerFiring(effect: unknown, unless = false): number {
     readonly target?: unknown;
     readonly who?: unknown;
     readonly amount?: unknown;
+    readonly whose?: unknown;
+    readonly duration?: unknown;
   };
   if (node.kind === "draw" && node.target === undefined && (node.who === undefined || node.who === "you")) {
     const cards = typeof node.amount === "number" ? Math.max(1, node.amount) : 1;
     return unless ? cards / 2 : cards;
+  }
+  // "Exile the top card of your library, you may play it" (Prosper, Outpost
+  // Siege): most of a draw, less when it's this turn or never.
+  if (node.kind === "impulse-exile" && node.whose === undefined) {
+    const cards = Math.min(3, typeof node.amount === "number" ? Math.max(1, node.amount) : 1);
+    return cards * (node.duration === "end-of-turn" ? 0.5 : 0.75) * (unless ? 0.5 : 1);
   }
   const inner = unless || node.kind === "unless";
   return Math.max(
@@ -1289,6 +1376,10 @@ function roamRate(damage: number, doubleStrike: boolean, opponents: number): num
  * `otherPermanents`' 2, both with `permanentManaValue`. Half a point over,
  * so that on a quiet board the permanent that keeps working goes first. */
 const STANDING_BASE = 1.5;
+/** What each level a Class has gained adds to its floor: the ability under the
+ * new level bar, which nothing else here reads. At nothing, a level was mana
+ * for nothing and none was ever bought (the ability census, 2026-12-16). */
+const CLASS_LEVEL = 2.5;
 /** What the engine terms already score a permanent, in points a unit of each
  * rate: the shipped weights of `drawEngines`, `valueEngines`, `tokenEngines`
  * and `nonlandMana`. Constants, not the live weights: a feature is a count,
@@ -2012,6 +2103,7 @@ function playerFeaturesUncached(
     AFTER_COMBAT.has(shieldClock.turn.step);
   let permanentManaValue = 0;
   let loyalty = 0;
+  let planeswalkers = 0;
   let counters = 0;
   let nonlandMana = 0;
   /** Of `nonlandMana`, the part of tapped permanents' mana that doesn't count
@@ -2157,7 +2249,7 @@ function playerFeaturesUncached(
       valueEngines += valueRate(registry, def, opponents) * n;
       if (winTriggersOf(def).length > 0) winAhead = Math.max(winAhead, winAheadOf(state, registry, object, def, p.life));
       if (!isCreature && !object.isToken && !fleeting) {
-        const worth = standingWorth(registry, def, opponents, carrier) * n;
+        const worth = (standingWorth(registry, def, opponents, carrier) + CLASS_LEVEL * ((object.classLevel ?? 1) - 1)) * n;
         if (multipliesEveryonesDamage(def)) symmetricWorth += worth;
         else standingEffects += worth;
       }
@@ -2165,7 +2257,10 @@ function playerFeaturesUncached(
     trackRecord += trackRecordOf(state, registry, id, opponents);
     if (object.isCommander && object.owner === player) commanderOnBoard += 1;
     if (!object.tapped && !lost && hasTapManaAbility(registry, object)) untappedMana += n;
-    if (c.types.includes("planeswalker")) loyalty += (object.counters.loyalty ?? 0) * n;
+    if (c.types.includes("planeswalker")) {
+      loyalty += (object.counters.loyalty ?? 0) * n;
+      planeswalkers += n;
+    }
     for (const [kind, amount] of Object.entries(object.counters)) {
       // A P/T counter of any size (Wall of Roots' -0/-1) is in the P/T already.
       if (UNSCORED_COUNTERS.has(kind) || PT_COUNTER.test(kind)) continue;
@@ -2371,12 +2466,26 @@ function playerFeaturesUncached(
   if (plain.length > 0) graveyardCastable += reachedFromGraveyard(state, registry, player, graveyardPlays, plain);
   // And a card of ours waiting under a permanent that returns it.
   let exiled = 0;
+  // Cards in exile the player may still cast (`exiledReach`), each at what it
+  // would be worth in hand, those with an end in sight the best first, and
+  // cards on their way to the hand.
+  let cardsInReach = drawsOnTheWay(state, player);
+  const limited: number[] = [];
   for (const id of state.zones.shared.exile) {
     const object = state.objects[id];
     if (object === undefined) continue;
     if (waitsToReturn(state, registry, player, object)) graveyardCastable += 1;
+    else {
+      const reach = exiledReach(player, object);
+      if (reach !== 0) {
+        const quality = isMe ? handCardQuality(state, registry, player, id, landCount, Math.max(0, landCap)) : 1;
+        if (reach === "limited") limited.push(quality);
+        else cardsInReach += reach * quality;
+      }
+    }
     if (isMe && object.owner === player) exiled += 1;
   }
+  limited.sort((a, b) => b - a).forEach((quality, i) => (cardsInReach += quality * (LIMITED_SHARES[i] ?? 0.1)));
 
   const cap = Math.max(0, landCap);
   let extraTokens = 0;
@@ -2525,5 +2634,15 @@ function playerFeaturesUncached(
       (nonlandMana - (isMe ? 0 : stuckMana) + Math.max(0, landCount - landDropsHad(state, player))) *
       earlyManaShare(state),
     smallTokens,
+    cardsInReach,
+    // Another turn is a card, the mana again and an attack, worth what the
+    // board makes of them. At nothing, v2 never cast an extra-turn spell: not
+    // Time Warp, Expropriate or Nexus of Fate (the census of 2026-12-16).
+    extraTurns:
+      turnsAhead(state, player) *
+      (TURN_DRAW +
+        TURN_MANA * Math.min(TURN_MANA_CAP, landCount + nonlandMana) +
+        TURN_POWER * Math.max(0, power - idlePower) +
+        TURN_LOYALTY * planeswalkers),
   };
 }
