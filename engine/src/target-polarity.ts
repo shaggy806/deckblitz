@@ -131,7 +131,7 @@ function sweptWithTarget(filter: CardFilter, v: Visit): void {
 
 /** Counters that are bad to have. Everything else a targeted `add-counter`
  * puts in the pool is `+1/+1`, loyalty, a keyword counter or a resource. */
-export const HARMFUL_COUNTERS: ReadonlySet<string> = new Set(["-1/-1", "blight", "flood", "stun"]);
+export const HARMFUL_COUNTERS: ReadonlySet<string> = new Set(["-1/-1", "blight", "flood", "stun", "slumber", "ice"]);
 
 /** The sign of an amount: a live count is never negative unless it is scaled
  * by a negative `times`, or is a `product` with a negative factor — "-X/-X"

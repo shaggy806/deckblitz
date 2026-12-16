@@ -68,7 +68,7 @@ const LIFE_DANGER_AT = 15;
 /** Mana spent on a choice, per point of mana value. */
 const MANA_POINT = 0.5;
 /** Counters that are bad to have (`target-polarity.ts`' list). */
-const HARMFUL_COUNTERS: ReadonlySet<string> = new Set(["-1/-1", "blight", "flood", "stun"]);
+const HARMFUL_COUNTERS: ReadonlySet<string> = new Set(["-1/-1", "blight", "flood", "stun", "slumber", "ice"]);
 
 export interface WorthContext {
   readonly state: GameState;
@@ -670,6 +670,12 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     case "add-counter":
       if (typeof effect.target === "number") return 0;
       return onObjectRef(effect.target, HARMFUL_COUNTERS.has(effect.counter) ? -1 : 1, ctx);
+    // A counter that holds its permanent back, taken off: Arixmethes wakes as a
+    // 12/12 when the last of its slumber counters is gone. At nothing, a bot
+    // left all five on in 22 chances of 22 (a survey, 2026-12-16).
+    case "remove-counter":
+      if (typeof effect.target === "number" || effect.counter === undefined || !HARMFUL_COUNTERS.has(effect.counter)) return 0;
+      return onObjectRef(effect.target, 1, ctx);
     // "Put a +1/+1 counter on each Plant creature you control" (Avenger of
     // Zendikar): a counter's worth on each permanent it reaches, ours for us
     // and an opponent's against. It read 0, so v1 declined the "may", and v2

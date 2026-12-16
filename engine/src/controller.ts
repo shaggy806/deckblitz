@@ -2772,6 +2772,23 @@ export function compensatesTarget(registry: CardRegistry, name: string): boolean
   );
 }
 
+/** What a yes does for the player an `each-player-may` of `def`'s asks with
+ * `text`, or `null` where the question isn't one. */
+function offeredToEach(def: CardDefinition | undefined, text: string): EffectSpec | null {
+  if (def === undefined) return null;
+  const find = (value: unknown): EffectSpec | null => {
+    if (value === null || typeof value !== "object") return null;
+    const node = value as { readonly kind?: unknown; readonly prompt?: unknown; readonly effect?: EffectSpec };
+    if (node.kind === "each-player-may" && node.prompt === text && node.effect !== undefined && !("costLife" in value)) return node.effect;
+    for (const item of Object.values(value)) {
+      const found = find(item);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return find([def.effect, def.triggered.map((t) => t.effect), def.activated.map((a) => a.effect)]);
+}
+
 export class HeuristicBotController extends AutomaticController {
   private readonly registry: CardRegistry;
   /** `source:abilityIndex` -> activations so far, for `activationTurn`. */
@@ -2800,6 +2817,13 @@ export class HeuristicBotController extends AutomaticController {
   constructor(playerId: PlayerId, registry: CardRegistry = defaultRegistry()) {
     super(playerId);
     this.registry = registry;
+  }
+
+  /** The definition of the card behind a question's `source`: the permanent
+   * itself, or the one whose ability on the stack is asking. */
+  private sourceDefinition(state: GameState, source: ObjectId | undefined): CardDefinition | undefined {
+    const name = source === undefined ? undefined : state.objects[source]?.cardName;
+    return name !== undefined && this.registry.has(name) ? this.registry.get(name) : undefined;
   }
 
   protected manaValueOf(cardName: string): number {
@@ -6418,6 +6442,17 @@ export class HeuristicBotController extends AutomaticController {
         return [i];
       }
       return [];
+    }
+    // "Its controller may draw a card" (Edric, Spymaster of Trest): the engine
+    // asks each player with a mode that does nothing yet, and what a yes does
+    // is on the card. Read as nothing it was turned down, every free card
+    // Edric's attackers were offered (a bot survey, 2026-12-16).
+    const free = awaiting.cost === undefined && awaiting.modes[0]?.cost === undefined;
+    const yes = awaiting.modes.length === 1 && free ? offeredToEach(this.sourceDefinition(state, awaiting.source), awaiting.modes[0].text) : null;
+    if (yes !== null) {
+      const me = view.player;
+      const worth = effectWorth(yes, { state, me, controller: me, targets: [], cards: this.registry });
+      return worth > 0 ? [0] : [];
     }
     // A guess about a card we can't see (Gollum, Scheming Guide; Master of
     // Predicaments): by what we could know — how much of its owner's hand
