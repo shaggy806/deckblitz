@@ -38,6 +38,7 @@ import {
 import * as E from "../dist/index.js";
 import { budgetWords, clockOf } from "./bot-clock.mjs";
 import { describeAnswer } from "./describe-answer.mjs";
+import { comboTable } from "./combo-table.mjs";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
 
@@ -78,7 +79,7 @@ const viaCounts = {};
 const controllers = {};
 let game;
 for (const seat of seats) {
-  const bot = new EvalBotController(seat, registry, { ...botOptions, ...(counted ? {} : clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget)) });
+  const bot = new EvalBotController(seat, registry, { comboTable, ...botOptions, ...(counted ? {} : clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget)) });
   const act = bot.act.bind(bot);
   bot.act = (view) => {
     const started = Date.now();

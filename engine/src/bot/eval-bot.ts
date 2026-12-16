@@ -137,6 +137,7 @@ import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDi
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
 import { rankFinds } from "./find-card.js";
 import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
+import { makesManaByCounters } from "./live-mana.js";
 import type { EffectSpec } from "../effects.js";
 import {
   COMBO_SEARCH_LIMITS,
@@ -923,7 +924,7 @@ function paysForItself(def: CardDefinition): boolean {
   if (!def.types.includes("artifact") || def.types.includes("creature") || def.manaCost === null) return false;
   if (def.static.some((s) => s.replacement?.event === "enters-battlefield" && s.replacement.tapped === true)) return false;
   const made = manaPerTurn(def);
-  return made > 0 && made >= manaValue(parseManaCost(def.manaCost));
+  return made > 0 && made >= manaValue(parseManaCost(def.manaCost)) && !makesManaByCounters(def);
 }
 
 /** Whether `effect` searches our library for a card and puts it in our hand,

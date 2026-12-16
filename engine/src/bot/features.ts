@@ -69,6 +69,7 @@ import { handCardQuality, handQuality as handQualityOf } from "./hand-worth.js";
 import type { CombatCreature } from "./combat-math.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
+import { liveMana, makesManaByCounters } from "./live-mana.js";
 import { owedNextUpkeep } from "./upkeep-bill.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
 import type { GameObject, GameState } from "../state.js";
@@ -748,7 +749,8 @@ const count = (c: Characteristics, keywords: readonly Keyword[]): number =>
  * game, 2026-11-23: `docs/bot-misplays.md`).
  */
 function manaPerTurnOf(state: GameState, registry: CardRegistry, id: ObjectId, def: CardDefinition): number {
-  const made = manaPerTurn(def);
+  // One that counts something is read off the board (`live-mana.ts`).
+  const made = liveMana(state, registry, id, def) ?? manaPerTurn(def);
   if (made <= 0 || !manaOnlyFromLinkedCards(def)) return made;
   return hasColouredLinkedCard(state, registry, id) ? made : 0;
 }
@@ -2273,9 +2275,22 @@ function playerFeaturesUncached(
     // at all: nothing on the board, so nothing to count. Counted, it scored
     // 3.5 against the card's 2 in hand and was cast blank (a kept live game,
     // XJUJR-1 turn 13, 2026-11-28). One that copied reads as the copy.
-    const blank = !isCreature && !isLand && blankCopier(registry, rulesTextName(object));
-    if (isLand) landCount += n;
-    else if (blank) {
+    // Nor one that makes mana for each counter on it, and has none: an
+    // Everflowing Chalice cast for nothing.
+    const texted = registry.has(rulesTextName(object)) ? registry.get(rulesTextName(object)) : undefined;
+    const blank =
+      !isCreature &&
+      !isLand &&
+      (blankCopier(registry, rulesTextName(object)) ||
+        (texted !== undefined &&
+          makesManaByCounters(texted) &&
+          Object.values(object.counters).every((held) => (held ?? 0) === 0)));
+    if (isLand) {
+      landCount += n;
+      // A land that taps for more than one (Ancient Tomb, Gaea's Cradle among
+      // creatures) is a land and the rest of it a mana rock.
+      if (texted !== undefined) nonlandMana += Math.max(0, manaPerTurnOf(state, registry, id, texted) - 1) * n;
+    } else if (blank) {
       // counts as nothing
     } else if (!fleeting) permanentManaValue += manaValueOf(registry, printedCardName(object)) * n;
     if (!isLand && !isCreature) {
