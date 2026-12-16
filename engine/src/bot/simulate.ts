@@ -649,6 +649,12 @@ export class PlayingRolloutController extends HeuristicBotController {
   protected override readonly looksPastChoices: boolean = false;
 }
 
+/** {@link PlayingRolloutController} with more mana than it could spend: an
+ * ability it would use is used until the mana runs out. */
+export class SpendingRolloutController extends PlayingRolloutController {
+  protected override readonly activationsATurn: number = 30;
+}
+
 /**
  * {@link PlayingRolloutController} without the thinking that the rest of our
  * turn, played out to price a move, doesn't turn on (`EvalBotOptions.lightActing`):

@@ -72,6 +72,7 @@ export const DEFENSIVE: Champion = {
     lifeBrink: 0,
     extraTurns: 0,
     cardsInReach: 0,
+    owedMana: 0,
     opponent: 1,
     eliminations: 0,
     otherOpponents: 0.5,

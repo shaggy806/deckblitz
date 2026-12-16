@@ -51,7 +51,7 @@ import {
 } from "../characteristics.js";
 import type { Characteristics } from "../characteristics.js";
 import type { CardRegistry } from "../cards.js";
-import type { CardDefinition, Keyword } from "../cards/define.js";
+import type { CardDefinition, Keyword, StaticCondition } from "../cards/define.js";
 import { entersToCounter } from "../effect-worth.js";
 import type { EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
@@ -69,6 +69,7 @@ import { handCardQuality, handQuality as handQualityOf } from "./hand-worth.js";
 import type { CombatCreature } from "./combat-math.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
+import { owedNextUpkeep } from "./upkeep-bill.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
 import type { GameObject, GameState } from "../state.js";
 
@@ -129,6 +130,7 @@ export const FEATURE_KEYS = [
   "lifeBrink",
   "extraTurns",
   "cardsInReach",
+  "owedMana",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -138,6 +140,7 @@ export type PlayerFeatures = Readonly<Record<FeatureKey, number>>;
  * positive weight. */
 const SUBTRACTED: ReadonlySet<string> = new Set([
   "commanderDamage",
+  "owedMana",
   "commanderTax",
   "lifeDanger",
   "libraryDanger",
@@ -1343,9 +1346,10 @@ function winTriggersOf(def: CardDefinition): readonly TriggeredAbility[] {
  * How near `source`'s controller is to winning by a standing trigger of
  * `def` ("At the beginning of your upkeep, if you have 50 or more life, you
  * win the game"), 0 to 1: 1 when its intervening `if` (rule 603.4) holds as
- * the board stands, or it has none. A life total short of the one asked
- * counts by how far past half way it is, squared (40 of 50 is 0.36, 45 of 50
- * 0.64); any other condition not yet met is 0. A rollout ends before the
+ * the board stands, or it has none. A count short of the one asked — life,
+ * Treasures, counters ({@link shareMet}) — is worth how far past half way it
+ * is, squared (40 life of 50 is 0.36, 45 of 50 0.64); any other condition not
+ * yet met is 0. A rollout ends before the
  * upkeep the trigger waits for, so nothing else sees it: at 133 life Test of
  * Endurance was worth an enchantment's body, and Oloro cast a board wipe and
  * a Signet ahead of it for twelve turns (the EDHREC average-deck survey,
@@ -1362,12 +1366,49 @@ function winAheadOf(
   for (const ability of winTriggersOf(def)) {
     const condition = ability.condition;
     if (condition === undefined || staticConditionMet(state, registry, source, condition, { includeSelf: true })) return 1;
-    if (condition.kind !== "life-total" || typeof condition.atLeast !== "number" || condition.atMost !== undefined) continue;
-    if (condition.who !== undefined && condition.who !== "you") continue;
-    const past = Math.max(0, (2 * life) / condition.atLeast - 1);
+    const past = Math.max(0, 2 * shareMet(state, registry, source, condition, life) - 1);
     nearest = Math.max(nearest, Math.min(1, past * past));
   }
   return nearest;
+}
+
+/** How much of what `condition` counts `source`'s controller has, of the
+ * count it asks for: a life total, permanents of a kind (Revel in Riches' ten
+ * Treasures, Epic Struggle's twenty creatures), counters on the permanent
+ * (Simic Ascendancy), cards in their graveyard (Mortal Combat). 0 for any
+ * other. */
+function shareMet(state: GameState, registry: CardRegistry, source: GameObject, condition: StaticCondition, life: number): number {
+  const you = source.controller;
+  switch (condition.kind) {
+    case "life-total":
+      if (typeof condition.atLeast !== "number" || condition.atMost !== undefined) return 0;
+      return condition.who === undefined || condition.who === "you" ? life / condition.atLeast : 0;
+    case "controls": {
+      const matching = state.zones.shared.battlefield.filter(
+        (id) =>
+          state.objects[id]?.controller === you &&
+          !(condition.excludeSelf === true && id === source.id) &&
+          matchesFilter(state, registry, id, condition.filter, { you }),
+      );
+      const count =
+        condition.distinctNames === true
+          ? new Set(matching.map((id) => state.objects[id]!.cardName)).size
+          : matching.reduce((n, id) => n + (state.objects[id]!.stackCount ?? 1), 0);
+      return count / condition.atLeast;
+    }
+    case "self-counters":
+      return "compare" in condition && condition.compare.op === "gte" && typeof condition.compare.n === "number" && condition.counter !== undefined
+        ? (source.counters[condition.counter] ?? 0) / condition.compare.n
+        : 0;
+    case "cards-in-graveyard": {
+      const { atLeast, filter } = condition;
+      if (typeof atLeast !== "number") return 0;
+      const cards = state.zones.perPlayer[you]?.graveyard ?? [];
+      return (filter === undefined ? cards : cards.filter((id) => matchesFilter(state, registry, id, filter, { you }))).length / atLeast;
+    }
+    default:
+      return 0;
+  }
 }
 
 /**
@@ -2657,6 +2698,8 @@ function playerFeaturesUncached(
       earlyManaShare(state),
     smallTokens,
     cardsInReach,
+    // The bill a Pact leaves for the next upkeep.
+    owedMana: state.delayedTriggers.length === 0 ? 0 : owedNextUpkeep(state, player),
     // Another turn is a card, the mana again and an attack, worth what the
     // board makes of them. At nothing, v2 never cast an extra-turn spell: not
     // Time Warp, Expropriate or Nexus of Fate (the census of 2026-12-16).

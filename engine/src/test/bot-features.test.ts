@@ -201,11 +201,26 @@ describe("a standing trigger that wins the game (`winAhead`)", () => {
     expect(near(withCard("Test of Endurance", 45))).toBeCloseTo(0.64);
   });
 
+  it("counts permanents, counters and a graveyard the same way", () => {
+    const riches = withCard("Revel in Riches", 40);
+    expect(near(riches)).toBe(0);
+    for (let i = 0; i < 8; i += 1) riches.debugSpawn("Treasure Token", A, "battlefield");
+    expect(near(riches)).toBeCloseTo(0.36);
+    for (let i = 0; i < 2; i += 1) riches.debugSpawn("Treasure Token", A, "battlefield");
+    expect(near(riches)).toBe(1);
+
+    const ascendancy = withCard("Simic Ascendancy", 40);
+    const on = ascendancy.state.zones.shared.battlefield.find((id) => ascendancy.state.objects[id]?.cardName === "Simic Ascendancy")!;
+    ascendancy.state.objects[on]!.counters = { growth: 18 };
+    expect(near(ascendancy)).toBeCloseTo(0.64);
+
+    const combat = withCard("Mortal Combat", 40);
+    for (let i = 0; i < 16; i += 1) combat.debugSpawn("Grizzly Bears", A, "graveyard");
+    expect(near(combat)).toBeCloseTo(0.36);
+  });
+
   it("is 0 for a condition of another kind until it holds", () => {
-    const game = withCard("Revel in Riches", 40);
-    expect(near(game)).toBe(0);
-    for (let i = 0; i < 10; i += 1) game.debugSpawn("Treasure Token", A, "battlefield");
-    expect(near(game)).toBe(1);
+    expect(near(withCard("Barren Glory", 40))).toBe(0);
   });
 
   it("is read for an opponent too, and is nothing to a player who can't win", () => {

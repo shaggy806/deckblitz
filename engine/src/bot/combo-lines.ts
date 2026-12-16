@@ -11,14 +11,20 @@
  * combo Commander Spellbook lists (`combos.generated.ts`) has every piece
  * where it can be used, this searches for the line directly:
  *
- * 1. **Find the cycle.** A depth-first search over our moves that use a
+ * 1. **Find the cycle.** A search over our moves that use a
  *    piece — casts, activations (mana abilities too, each sacrifice a piece
- *    or a token could pay), letting the top of the stack resolve, and the
- *    targets a piece asks for — on a copy of the game where the opponents
- *    pass. A cycle is a return to a position whose pieces stand as they
- *    stood (zone, tapped, the stack's names) with something gained: an
- *    opponent's life or library lower, more of our permanents, mana or
- *    counters, more life.
+ *    or a token could pay), letting the top of the stack resolve, the
+ *    targets a piece asks for and the modes it offers — on a copy of the game
+ *    where the opponents pass. A cycle is a return to a position whose pieces
+ *    stand as they stood (zone, tapped, the stack's names) with something
+ *    gained: an opponent's life or library lower, more of our permanents,
+ *    mana or counters, more life. **The position nearest to one already
+ *    passed through goes on first** (`promise`), each combo that is ready
+ *    taking its turn ({@link SLICE}), and a position reached once is not gone
+ *    on from again. Depth first, a Sephiroth deck's search sacrificed Blood
+ *    Artist before anything else and spent all its moves on what was left
+ *    without it: of the 78 combos in the EDHREC average decks that win, set
+ *    up at a table of four, half weren't found (2026-12-16).
  * 2. **Repeat it** on the copy, each step matched by what it does (which
  *    card, which ability, at what by name), until the game ends or it stops
  *    gaining — the "repeat N times" of a shortcut (rule 732.2a), played out
@@ -39,6 +45,7 @@
 
 import type { Action, LegalAction } from "../actions.js";
 import type { TargetRef } from "../target.js";
+import { isManaAbility } from "../abilities.js";
 import type { CardRegistry } from "../cards.js";
 import { HeuristicBotController } from "../controller.js";
 import { Game } from "../game.js";
@@ -47,9 +54,12 @@ import type { GameState } from "../state.js";
 import { permanentCount } from "../state.js";
 import { poolSize } from "../mana.js";
 import { candidateActions } from "./candidates.js";
+import type { ComboPiece } from "./combo-worth.js";
 import { SPELLBOOK_COMBOS } from "./combos.generated.js";
+import { offerPolarities, pendingTargetPolarities } from "../target-polarity.js";
+import type { Polarity } from "../target-polarity.js";
 import { rollout } from "./simulate.js";
-import { boardKey, passOut } from "./turn-plan.js";
+import { boardKey, passOut, spendOut } from "./turn-plan.js";
 
 /** One combo as `combos.generated.ts` holds it (Commander Spellbook's). */
 export interface SpellbookCombo {
@@ -239,6 +249,22 @@ function pieceZones(piece: SpellbookCombo["cards"][number]): string[] {
   return zones;
 }
 
+const piecesByCombo = new WeakMap<SpellbookCombo, readonly ComboPiece[]>();
+
+/** `combo`'s pieces as the evaluation counts them (`combo-worth.ts`): where
+ * Spellbook says each starts from. */
+export function comboPieces(combo: SpellbookCombo): readonly ComboPiece[] {
+  let pieces = piecesByCombo.get(combo);
+  if (pieces === undefined) {
+    pieces = combo.cards.map((card) => ({
+      names: [card.name, ...card.name.split(" // ")],
+      zones: new Set([...card.zones].flatMap((z) => ZONE_OF[z] ?? [])),
+    }));
+    piecesByCombo.set(combo, pieces);
+  }
+  return pieces;
+}
+
 /** Whether `usable` holds enough of `piece` where it may be used. */
 function pieceReady(
   usable: readonly { readonly name: string; readonly zone: string }[],
@@ -381,18 +407,26 @@ export interface ComboSearchLimits {
   readonly trace?: (line: readonly string[], move: string, outcome: string) => void;
   /**
    * A loop that wins nothing this turn — infinite Goblins with no haste and
-   * nothing to throw them with — is still worth playing when the board it
-   * leaves is far ahead of not playing it: `value` scores a state where our
-   * turn has been played out (the caller's evaluation), and a line whose
-   * best repeat count scores `margin` above passing is kept, a win always
-   * preferred. Absent, only a win is kept.
+   * nothing to throw them with, infinite mana — is still worth playing when
+   * the board it leaves is far ahead of not playing it: `value` scores a
+   * state where our turn has been played out (the caller's evaluation), and a
+   * line whose best repeat count scores `margin` above passing is kept, a win
+   * always preferred. Scored once no combo wins, on `valueNodes` moves of
+   * its own. Absent, only a win is kept.
    */
   readonly value?: (state: GameState) => number;
   readonly margin?: number;
+  readonly valueNodes?: number;
 }
 
 /** The most times a loop that doesn't win is repeated for its board. */
-const MAX_VALUE_REPEATS = 32;
+const MAX_VALUE_REPEATS = 64;
+
+/** The most loops that win nothing scored for the board they leave. */
+const LOOPS_VALUED = 3;
+
+/** The moves each ready combo is searched for before the next has its turn. */
+const SLICE = 60;
 
 /** The most permanents of ours a loop is repeated up to. Krenko with Ashnod's
  * Altar doubles the Goblins each time round — 32 times is four billion, and
@@ -401,8 +435,15 @@ const MAX_LOOP_PERMANENTS = 200;
 
 export const COMBO_SEARCH_LIMITS: ComboSearchLimits = { nodes: 600, depth: 12, repeats: 256 };
 
-/** The most variants of one move's targets or sacrifice tried. */
-const MAX_VARIANTS = 6;
+/** The most variants of one move's targets and sacrifice tried, the most ways
+ * to aim it for each thing it could sacrifice, and the most looked through for
+ * the one that repeats a step. */
+const MAX_VARIANTS = 8;
+const MAX_FILLINGS = 4;
+const ALL_VARIANTS = 64;
+
+/** The most answers to a choice of modes tried beside v1's. */
+const MAX_MODES = 3;
 
 /** The most of our own spells and abilities a line piles on the stack
  * before letting them resolve. */
@@ -412,15 +453,83 @@ interface Node {
   readonly game: Game;
   readonly steps: readonly ComboStep[];
   readonly marks: readonly Mark[];
+  /** What its moves cost, together (`Move.cost`). */
+  readonly cost: number;
+  /** Its place in the queue, the least first: {@link promise}. */
+  readonly rank: number;
 }
+
+/**
+ * A move of ours, and what it adds to its line's cost. Letting the stack
+ * resolve is free, and so is the answer a question is likeliest to want: a
+ * loop goes round one activation at a time. One put on top of our own
+ * activation, aimed the wrong way (damage at ourselves) or sacrificing a
+ * piece costs more: some combos need it (Dualcaster Mage in answer to
+ * Twinflame), and most of what there is to try isn't it.
+ */
+interface Move {
+  readonly action: Action;
+  readonly cost: number;
+}
+const ONTO_THE_STACK = 2;
+const WRONG_WAY = 2;
+const GIVES_A_PIECE = 1;
 
 /** A position on a line: its pieces' standing, and what we've gained. */
 interface Mark {
   readonly signature: string;
+  /** The signature's cards, sorted: what {@link apart} counts. */
+  readonly standing: readonly string[];
+  /** What the signature leaves out of two positions that go on differently:
+   * what the stack is aimed at, and which mana is floating. */
+  readonly open: string;
   readonly gains: readonly number[];
   /** Steps taken to reach it. */
   readonly at: number;
 }
+
+/** One combo being searched for: the positions still to go on from, and every
+ * position reached with the fewest steps it took. */
+interface Hunt {
+  readonly combo: SpellbookCombo;
+  readonly pieces: ReadonlySet<string>;
+  readonly open: Node[];
+  readonly reached: Map<string, number>;
+}
+
+/** A loop that closed and won nothing, as it stood the first time round. */
+interface Closed {
+  readonly hunt: Hunt;
+  readonly state: GameState;
+  readonly steps: readonly ComboStep[];
+  readonly from: number;
+}
+
+/** How many cards two standings, each sorted, differ by: one that changed
+ * zone is in each of them. */
+function apart(a: readonly string[], b: readonly string[]): number {
+  let i = 0;
+  let j = 0;
+  let only = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i += 1;
+      j += 1;
+    } else {
+      only += 1;
+      if (a[i]! < b[j]!) i += 1;
+      else j += 1;
+    }
+  }
+  return only + (a.length - i) + (b.length - j);
+}
+
+/** How far down the queue a position goes: what its line has cost, and how far
+ * it is from the nearest position the line has been through, which is what is
+ * left to do before a cycle could close. A piece given up for good never
+ * comes nearer, so those lines wait. */
+const promise = (cost: number, here: Mark, before: readonly Mark[]): number =>
+  cost + Math.min(...before.map((m) => apart(m.standing, here.standing)));
 
 /**
  * Searches for a line that wins with one of `combos` from `state`, our
@@ -461,94 +570,126 @@ export function searchCombos(
 ): ComboSearch {
   const drawing: Action[] = [];
   const spend: Spend = { left: limits.nodes, ...(limits.expired !== undefined ? { expired: limits.expired } : {}) };
-  let bestValue: {
-    combo: SpellbookCombo;
-    steps: readonly ComboStep[];
-    repeats: number;
-    value: number;
-    cycle: NonNullable<ComboLine["cycle"]>;
-  } | null = null;
+  const outAtStart = outOf(state);
+  const closed: Closed[] = [];
   let cycles = 0;
-  const outAtStart = state.turnOrder.filter((p) => state.players[p]?.hasLost === true).length;
-  for (const combo of combos) {
-    if (exhausted(spend)) break;
+
+  const hunts = combos.map((combo): Hunt => {
     const pieces = new Set(combo.cards.flatMap((c) => [c.name, ...c.name.split(" // ")]));
-    const root = Game.fromSnapshot(state, { registry });
-    const first: Node = { game: root, steps: [], marks: [mark(root.state, me, pieces, 0)] };
-    const stack: Node[] = [first];
-    while (stack.length > 0 && !exhausted(spend)) {
-      const node = stack.pop()!;
-      if (node.steps.length >= limits.depth) continue;
-      const children: Node[] = [];
-      for (const move of movesOf(node.game, registry, me, pieces)) {
-        if (exhausted(spend)) break;
-        spend.left -= 1;
-        const next = played(node.game, registry, me, move);
-        limits.trace?.(
-          node.steps.map((s) => s.what),
-          describe(node.game.state, move, me),
-          next === null ? "refused" : next.state.result.over ? "over" : mark(next.state, me, pieces, 0).signature + " " + gainsOf(next.state, me).join(","),
-        );
-        if (next === null) continue;
-        const steps = [...node.steps, { action: move, key: comboKey(node.game.state, me), what: describe(node.game.state, move, me) }];
-        if (next.state.result.over) {
-          if (next.state.result.winner === me) return { line: { combo, steps, repeats: 0, wins: true }, drawing, cycles };
-          if (next.state.result.winner === null && steps[0] !== undefined && steps[0].action.type !== "pass-priority") {
-            drawing.push(steps[0].action);
-          }
-          continue;
+    const game = Game.fromSnapshot(state, { registry });
+    const here = mark(game.state, registry, me, pieces, 0);
+    return { combo, pieces, open: [{ game, steps: [], marks: [here], cost: 0, rank: 0 }], reached: new Map([[positionOf(here), 0]]) };
+  });
+
+  /** Every move from `node`, each a position to go on from; the line where
+   * one of them wins. */
+  const goOn = (hunt: Hunt, node: Node): ComboLine | null => {
+    const { combo, pieces } = hunt;
+    const tried = new Set<string>();
+    const children: Node[] = [];
+    for (const { action: move, cost } of movesOf(node.game, registry, me, pieces)) {
+      // Two moves that do the same thing to the same names are one: which of
+      // three opponents a ping starts with is no different loop.
+      const what = describe(node.game.state, move, me);
+      if (tried.has(what)) continue;
+      tried.add(what);
+      if (exhausted(spend)) break;
+      spend.left -= 1;
+      const next = played(node.game, registry, me, move);
+      limits.trace?.(
+        node.steps.map((s) => s.what),
+        what,
+        next === null ? "refused" : next.state.result.over ? "over" : mark(next.state, registry, me, pieces, 0).signature + " " + gainsOf(next.state, registry, me).join(","),
+      );
+      if (next === null) continue;
+      const steps = [...node.steps, { action: move, key: comboKey(node.game.state, me), what }];
+      if (next.state.result.over) {
+        if (next.state.result.winner === me) return { combo, steps, repeats: 0, wins: true };
+        if (next.state.result.winner === null && steps[0] !== undefined && steps[0].action.type !== "pass-priority") {
+          drawing.push(steps[0].action);
         }
-        const here = mark(next.state, me, pieces, steps.length);
-        const loop = node.marks.find((m) => m.signature === here.signature && gained(m.gains, here.gains));
-        if (loop !== undefined) {
-          cycles += 1;
-          const repeated = repeatedToWin(next, registry, me, pieces, steps, loop.at, limits.repeats, outAtStart, spend, limits.trace, limits.value);
-          const line = repeated.win;
-          limits.trace?.([], "CYCLE", line === null ? `no win${repeated.best !== null ? `, best ${repeated.best.value.toFixed(1)} at ${repeated.best.repeats}` : ""}` : `wins after ${line.repeats} repeats`);
-          if (line !== null) {
-            const cycle = { start: loop.at, length: steps.length - loop.at, times: line.repeats };
-            return { line: { combo, steps: line.steps, repeats: line.repeats, wins: true, cycle }, drawing, cycles };
-          }
-          if (repeated.best !== null && (bestValue === null || repeated.best.value > bestValue.value)) {
-            bestValue = { combo, ...repeated.best, cycle: { start: loop.at, length: steps.length - loop.at, times: repeated.best.repeats } };
-          }
-          const first = steps[0]?.action;
-          if (first !== undefined && first.type !== "pass-priority" && steps.slice(loop.at).every((s) => s.action.type === "pass-priority")) {
-            drawing.push(first);
-          }
-          continue;
-        }
-        if (node.marks.some((m) => m.signature === here.signature)) continue;
-        children.push({ game: next, steps, marks: [...node.marks, here] });
+        continue;
       }
-      // Depth first, the first move tried first.
-      for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
+      const here = mark(next.state, registry, me, pieces, steps.length);
+      const loop = node.marks.find((m) => m.signature === here.signature && gained(m.gains, here.gains));
+      if (loop !== undefined) {
+        cycles += 1;
+        // The repeats are played on `next` itself: what it was is kept, for
+        // the board the loop leaves if nothing wins.
+        const first = next.state;
+        const line = repeatedToWin(Game.fromSnapshot(first, { registry }), registry, me, pieces, steps, loop.at, limits.repeats, outAtStart, spend, limits.trace).win;
+        limits.trace?.([], "CYCLE", line === null ? "no win" : `wins after ${line.repeats} repeats`);
+        if (line !== null) {
+          const cycle = { start: loop.at, length: steps.length - loop.at, times: line.repeats };
+          return { combo, steps: line.steps, repeats: line.repeats, wins: true, cycle };
+        }
+        closed.push({ hunt, state: first, steps, from: loop.at });
+        const begins = steps[0]?.action;
+        if (begins !== undefined && begins.type !== "pass-priority" && steps.slice(loop.at).every((s) => s.action.type === "pass-priority")) {
+          drawing.push(begins);
+        }
+        continue;
+      }
+      if (node.marks.some((m) => m.signature === here.signature) || steps.length >= limits.depth) continue;
+      const position = positionOf(here);
+      const reached = hunt.reached.get(position);
+      if (reached !== undefined && reached <= steps.length) continue;
+      hunt.reached.set(position, steps.length);
+      const total = node.cost + cost;
+      children.push({ game: next, steps, marks: [...node.marks, here], cost: total, rank: promise(total, here, node.marks) });
+    }
+    // Of two as promising the later goes on first, so a line is followed
+    // before the next is begun: the likeliest move last.
+    hunt.open.push(...children.reverse());
+    return null;
+  };
+
+  while (!exhausted(spend) && hunts.some((hunt) => hunt.open.length > 0)) {
+    for (const hunt of hunts) {
+      const stop = spend.left - SLICE;
+      while (hunt.open.length > 0 && spend.left > stop && !exhausted(spend)) {
+        const at = hunt.open.reduce((best, node, i) => (node.rank <= hunt.open[best]!.rank ? i : best), 0);
+        const line = goOn(hunt, hunt.open.splice(at, 1)[0]!);
+        if (line !== null) return { line, drawing, cycles };
+      }
     }
   }
+
   // No win: the best board a loop leaves, if it's far enough ahead of
   // passing (our turn played out from here, as the line's was).
-  if (bestValue !== null && limits.value !== undefined) {
-    const passed = passOut(state, registry, me);
-    if (passed !== null && bestValue.value >= limits.value(passed) + (limits.margin ?? 0)) {
-      return {
-        line: { combo: bestValue.combo, steps: bestValue.steps, repeats: bestValue.repeats, wins: false, cycle: bestValue.cycle },
-        drawing,
-        cycles,
-      };
-    }
+  if (limits.value === undefined || closed.length === 0) return { line: null, drawing, cycles };
+  const value = limits.value;
+  const scoring: Spend = { left: limits.valueNodes ?? limits.nodes, ...(limits.expired !== undefined ? { expired: limits.expired } : {}) };
+  let best: { readonly line: ComboLine; readonly value: number } | null = null;
+  for (const { hunt, state: first, steps, from } of closed.slice(0, LOOPS_VALUED)) {
+    if (exhausted(scoring)) break;
+    const left = repeatedToWin(Game.fromSnapshot(first, { registry }), registry, me, hunt.pieces, steps, from, MAX_VALUE_REPEATS, outAtStart, scoring, limits.trace, value).best;
+    limits.trace?.([], "CYCLE", left === null ? "leaves nothing" : `leaves ${left.value.toFixed(1)} at ${left.repeats}`);
+    if (left === null || (best !== null && left.value <= best.value)) continue;
+    const cycle = { start: from, length: steps.length - from, times: left.repeats };
+    best = { line: { combo: hunt.combo, steps: left.steps, repeats: left.repeats, wins: false, cycle }, value: left.value };
   }
-  return { line: null, drawing, cycles };
+  if (best === null) return { line: null, drawing, cycles };
+  const ends = [passOut(state, registry, me), spendOut(state, registry, me)].filter((end): end is GameState => end !== null);
+  const without = Math.max(...ends.map(value));
+  return { line: ends.length > 0 && best.value >= without + (limits.margin ?? 0) ? best.line : null, drawing, cycles };
 }
 
 /** Whether `end` — a line's state with our turn played on from it (our
  * attack as v1's) — is won for `me`: the game over with us its winner, or
  * more opponents out than when the line began. */
-function wins(end: GameState | null, me: PlayerId, outAtStart: number): boolean {
+function wins(end: GameState | null, me: PlayerId, outAtStart: number): end is GameState {
   if (end === null) return false;
   if (end.result.over) return end.result.winner === me;
-  const out = end.turnOrder.filter((p) => end.players[p]?.hasLost === true).length;
-  return out > outAtStart && end.players[me]?.hasLost !== true;
+  return outOf(end) > outAtStart && end.players[me]?.hasLost !== true;
 }
+
+/** How many players are out of `state`'s game. */
+const outOf = (state: GameState): number => state.turnOrder.filter((p) => state.players[p]?.hasLost === true).length;
+
+/** How many more doublings a loop that has put a player out is given to put
+ * out another: the next may have more life, or blockers. */
+const DOUBLINGS_FOR_MORE = 2;
 
 /** What a repeat may spend: simulated moves, counted down, and the clock
  * when there is one (`ComboSearchLimits.expired`). */
@@ -564,6 +705,9 @@ const exhausted = (spend: Spend): boolean => spend.left <= 0 || spend.expired?.(
  * turn played out, combat and all. */
 const WIN_CHECK_COST = 8;
 
+/** The floating mana of a loop that is worth playing a turn out with. */
+const MANA_TO_SPEND = 12;
+
 /**
  * The cycle `steps[from..]` repeated on `game` until it wins: checked after
  * 1, 2, 4, 8… goes round (and once the game is over), each check winding the
@@ -571,6 +715,13 @@ const WIN_CHECK_COST = 8;
  * found in with nothing of the loop left asking. `null` when no count up to
  * `max` wins, a step finds nothing that does what it did, or `spend` runs
  * out.
+ *
+ * **It goes on past the first opponent out, until the table is**: a count that
+ * puts one out is kept, and the loop doubled on for as long as that puts out
+ * more ({@link DOUBLINGS_FOR_MORE}). It stopped at the first, and the bot asks
+ * for a line once a turn: Deadpool's Dualcaster Mage made sixteen hasty copies
+ * of itself, killed one player of three, and lost the game it had won (an
+ * EDHREC average deck, 2026-12-16).
  */
 function repeatedToWin(
   game: Game,
@@ -593,10 +744,15 @@ function repeatedToWin(
   let before = cycle.map((s) => s.action);
   let checkAt = 1;
   let best: Repeated["best"] = null;
-  const none = (): Repeated => ({ win: null, best });
+  /** The count that has put the most opponents out, and the checks since. */
+  let won: (NonNullable<Repeated["win"]> & { readonly out: number }) | null = null;
+  let since = 0;
+  const none = (): Repeated => ({ win: won, best });
   for (let repeats = 1; repeats <= max; repeats += 1) {
     // Enough of it: checked once more, and no further.
-    const capped = gainsOf(current.state, me)[2] > MAX_LOOP_PERMANENTS;
+    const capped =
+      permanentCount(current.state, current.state.zones.shared.battlefield.filter((id) => current.state.objects[id]?.controller === me)) >
+      MAX_LOOP_PERMANENTS;
     if (capped) checkAt = repeats;
     if (repeats === checkAt || current.state.result.over) {
       checkAt *= 2;
@@ -604,16 +760,28 @@ function repeatedToWin(
       if (down !== null) {
         spend.left -= WIN_CHECK_COST;
         const end = down.game.state.result.over ? down.game.state : passOut(down.game.state, registry, me);
-        if (wins(end, me, outAtStart)) return { win: { steps: [...all, ...down.steps], repeats }, best };
+        if (wins(end, me, outAtStart)) {
+          const win = { steps: [...all, ...down.steps], repeats, out: outOf(end) };
+          if (end.result.over) return { win, best };
+          if (won === null || win.out > won.out) {
+            won = win;
+            since = 0;
+          }
+        }
+        if (won !== null && (since += 1) > DOUBLINGS_FOR_MORE) return none();
         if (value !== undefined && end !== null && !end.result.over && repeats <= MAX_VALUE_REPEATS) {
-          const scored = value(end);
+          // What the loop made may be mana, gone with the phase: spent, where
+          // it has made enough to be worth asking.
+          const mana = poolSize(down.game.state.players[me]?.manaPool ?? []) >= MANA_TO_SPEND;
+          const spent = mana ? spendOut(down.game.state, registry, me) : null;
+          const scored = Math.max(value(end), spent === null ? -Infinity : value(spent));
           // Stop once another doubling adds little.
           const flat = best !== null && scored <= best.value + Math.abs(best.value) * 0.02;
           if (best === null || scored > best.value) best = { steps: [...all, ...down.steps], repeats, value: scored };
-          if (flat) return none();
+          if (flat && !(mana && repeats < MAX_VALUE_REPEATS)) return none();
         }
       }
-      trace?.([], "CHECK", `${repeats}: ${down === null ? "no wind-down" : "not won"}, ${spend.left} left, gains ${gainsOf(current.state, me).join(",")}`);
+      trace?.([], "CHECK", `${repeats}: ${down === null ? "no wind-down" : "not won"}, ${spend.left} left, gains ${gainsOf(current.state, registry, me).join(",")}`);
       if (current.state.result.over || exhausted(spend) || capped) return none();
     }
     let sim = current;
@@ -679,14 +847,17 @@ function woundDown(
     if (state.result.over || (state.zones.shared.stack.length === 0 && state.awaiting === null)) return { game: sim, steps };
     let move: Action | null = null;
     if (state.awaiting !== null) {
-      const answers = movesOf(sim, registry, me, pieces, true);
+      const answers = movesOf(sim, registry, me, pieces, true).map((m) => m.action);
       const namesPiece = (a: Action): boolean =>
         idsOf(a).some((id) => {
           const name = state.objects[id]?.cardName;
           return name !== undefined && pieces.has(name);
         });
+      const goesRound = (a: Action): boolean => cycle.has(describe(state, a, me));
       move =
-        answers.find((a) => !namesPiece(a)) ?? answers.find((a) => !cycle.has(describe(state, a, me))) ?? answers[0] ?? null;
+        state.awaiting.kind === "choose-modes"
+          ? (answers.find((a) => !goesRound(a)) ?? answers[0] ?? null)
+          : (answers.find((a) => !namesPiece(a)) ?? answers.find((a) => !goesRound(a)) ?? answers[0] ?? null);
     } else if (state.priority.holder === me) {
       move = { type: "pass-priority", player: me };
     }
@@ -715,7 +886,7 @@ function matching(
 ): Action | null {
   let best: Action | null = null;
   let bestScore = -1;
-  for (const move of movesOf(game, registry, me, pieces, true)) {
+  for (const { action: move } of movesOf(game, registry, me, pieces, true)) {
     if (describe(game.state, move, me) !== want) continue;
     const score = sharedIds(move, last);
     if (score > bestScore) {
@@ -761,11 +932,13 @@ function describe(state: GameState, action: Action, me: PlayerId): string {
     abilityIndex?: number;
     sacrifice?: ObjectId;
     targets?: readonly (TargetRef | null)[];
+    modes?: readonly number[];
+    manaColors?: readonly string[];
   };
   const targets = (a.targets ?? []).map((t) =>
     t === null ? "-" : t.kind === "object" ? nameOf(state, t.object) : t.player === me ? "p:me" : "p:them",
   );
-  return [a.type, nameOf(state, a.card), nameOf(state, a.source), a.abilityIndex ?? "", nameOf(state, a.sacrifice), targets.join("+")].join("|");
+  return [a.type, nameOf(state, a.card), nameOf(state, a.source), a.abilityIndex ?? "", nameOf(state, a.sacrifice), targets.join("+"), ...(a.modes !== undefined ? [a.modes.join("+")] : []), ...(a.manaColors !== undefined ? [a.manaColors.join("")] : [])].join("|");
 }
 
 /** `action` played on a copy of `game` (`inPlace`: on `game` itself, for a
@@ -791,7 +964,7 @@ function played(game: Game, registry: CardRegistry, me: PlayerId, action: Action
  * priority, the casts and activations of a piece (a sacrifice of one, a
  * target that is one) and, with something on the stack, letting it resolve.
  * `all`: every answer to a decision, for matching a step by what it did. */
-function movesOf(game: Game, registry: CardRegistry, me: PlayerId, pieces: ReadonlySet<string>, all = false): Action[] {
+function movesOf(game: Game, registry: CardRegistry, me: PlayerId, pieces: ReadonlySet<string>, all = false): Move[] {
   const state = game.state;
   const isPiece = (id: ObjectId | undefined): boolean => {
     const object = id === undefined ? undefined : state.objects[id];
@@ -802,44 +975,77 @@ function movesOf(game: Game, registry: CardRegistry, me: PlayerId, pieces: Reado
     if (awaiting.player !== me) return [];
     if (awaiting.kind === "choose-targets") {
       const options = (awaiting as { options: readonly (readonly TargetRef[])[] }).options;
-      return targetFillings(state, options, me, all ? 64 : MAX_VARIANTS, isPiece).map(
-        (targets) => ({ type: "choose-targets", player: me, targets }) as Action,
-      );
+      return targetFillings(state, options, pendingTargetPolarities(state, registry), me, all, isPiece).map(({ targets, wrong }, i) => ({
+        action: { type: "choose-targets", player: me, targets } as Action,
+        cost: (i === 0 ? 0 : 1) + WRONG_WAY * wrong,
+      }));
     }
-    // Any other question: answered as v1 answers it, polarity and all.
-    const v1 = new HeuristicBotController(me, registry);
-    return [v1.act(game.controllerView(me))];
+    // Any other question: answered as v1 answers it, polarity and all. A mode
+    // or a "you may" is asked the other ways too, v1's first: it turns down
+    // the {4} Nim Deathmantle brings a creature back for.
+    const usual = new HeuristicBotController(me, registry).act(game.controllerView(me));
+    if (awaiting.kind !== "choose-modes" || usual.type !== "choose-modes") return [{ action: usual, cost: 0 }];
+    const picks: number[][] = awaiting.minModes === 0 || awaiting.orNone === true ? [[]] : [];
+    if (awaiting.minModes <= 1) awaiting.modes.forEach((_, i) => picks.push([i]));
+    const others = picks.filter((modes) => modes.join() !== usual.modes.join()).slice(0, MAX_MODES);
+    return [usual, ...others.map((modes): Action => ({ type: "choose-modes", player: me, modes }))].map((action, i) => ({ action, cost: i === 0 ? 0 : 1 }));
   }
   if (state.priority.holder !== me) return [];
   // Letting the top resolve comes first: a loop goes round one resolution
   // at a time, and a pile of our own activations on the stack is a line
   // that waits. With `MAX_OWN_ON_STACK` of ours up, it's the only move.
-  const out: Action[] = [];
+  const out: Move[] = [];
   const stacked = state.zones.shared.stack.length;
-  if (stacked > 0) out.push({ type: "pass-priority", player: me });
+  if (stacked > 0) out.push({ action: { type: "pass-priority", player: me }, cost: 0 });
   const ours = state.zones.shared.stack.filter((id) => state.objects[id]?.controller === me).length;
   if (ours >= MAX_OWN_ON_STACK && !all) return out;
+  const wanted = all ? null : colorsWanted(registry, pieces);
   for (const legal of game.legalActions(me)) {
     if (legal.kind !== "cast-spell" && legal.kind !== "activate-ability") continue;
+    // "One mana of any color" is offered a colour at a time: those something
+    // of the combo's is paid with, or the first.
+    const makes = legal.kind === "activate-ability" ? legal.manaColors : undefined;
+    if (wanted !== null && makes !== undefined && !makes.every((c) => (wanted.size === 0 ? c === "W" || c === "C" : wanted.has(c) || c === "C"))) continue;
     const base = candidateActions(legal, me)[0];
     if (base === undefined) continue;
-    for (const move of variants(state, legal, base, me, isPiece, all ? 64 : MAX_VARIANTS)) {
-      if (idsOf(move).some(isPiece)) out.push(move);
+    for (const { action, cost } of variants(state, registry, legal, base, me, isPiece, all)) {
+      if (idsOf(action).some(isPiece)) out.push({ action, cost: 1 + cost + (ours > 0 ? ONTO_THE_STACK : 0) });
     }
   }
   return out;
 }
 
+const colorsByPieces = new WeakMap<ReadonlySet<string>, ReadonlySet<string>>();
+
+/** The colours in anything a combo's pieces cost or ask to be paid: their
+ * mana costs, their abilities', a "you may pay {B}". */
+function colorsWanted(registry: CardRegistry, pieces: ReadonlySet<string>): ReadonlySet<string> {
+  let found = colorsByPieces.get(pieces);
+  if (found === undefined) {
+    const colors = new Set<string>();
+    for (const name of pieces) {
+      if (!registry.has(name)) continue;
+      const { manaCost, activated, triggered, additionalCost } = registry.get(name);
+      const text = JSON.stringify([manaCost, activated, triggered, additionalCost]);
+      for (const [, symbol] of text.matchAll(/\{([^{}]+)\}/g)) for (const c of symbol!) if ("WUBRG".includes(c)) colors.add(c);
+    }
+    found = colors;
+    colorsByPieces.set(pieces, found);
+  }
+  return found;
+}
+
 /** `base` with each distinct sacrifice and target filling `legal` offers, by
- * name: a piece first, then the newest of each name. */
+ * name: the likeliest first, and how much less likely each other is. */
 function variants(
   state: GameState,
-  legal: LegalAction,
+  registry: CardRegistry,
+  legal: Extract<LegalAction, { kind: "cast-spell" | "activate-ability" }>,
   base: Action,
   me: PlayerId,
   isPiece: (id: ObjectId | undefined) => boolean,
-  cap: number,
-): Action[] {
+  all: boolean,
+): Move[] {
   const l = legal as {
     sacrifice?: { readonly choices: readonly ObjectId[] };
     targetOptions?: readonly (readonly TargetRef[])[];
@@ -848,17 +1054,20 @@ function variants(
     l.sacrifice !== undefined && l.sacrifice.choices.length > 0 ? distinctByName(state, l.sacrifice.choices, isPiece, "fodder") : [undefined];
   const fillings =
     l.targetOptions !== undefined && l.targetOptions.length > 0
-      ? targetFillings(state, l.targetOptions, me, cap, isPiece)
+      ? targetFillings(state, l.targetOptions, offerPolarities(registry, legal), me, all, isPiece)
       : [undefined];
-  const out: Action[] = [];
+  const out: Move[] = [];
   for (const sacrifice of sacrifices) {
-    for (const targets of fillings) {
-      if (out.length >= cap) return out;
+    for (const filling of all ? fillings : fillings.slice(0, MAX_FILLINGS)) {
+      if (out.length >= (all ? ALL_VARIANTS : MAX_VARIANTS)) return out;
       out.push({
-        ...base,
-        ...(sacrifice !== undefined ? { sacrifice } : {}),
-        ...(targets !== undefined ? { targets } : {}),
-      } as Action);
+        action: {
+          ...base,
+          ...(sacrifice !== undefined ? { sacrifice } : {}),
+          ...(filling !== undefined ? { targets: filling.targets } : {}),
+        } as Action,
+        cost: (sacrifice !== undefined && isPiece(sacrifice) ? GIVES_A_PIECE : 0) + WRONG_WAY * (filling?.wrong ?? 0),
+      });
     }
   }
   return out;
@@ -885,35 +1094,58 @@ function distinctByName(
 
 const idNumber = (id: ObjectId): number => Number(/(\d+)$/.exec(id)?.[1] ?? 0);
 
+/** A way to fill a spell's or ability's target slots, and how many of them it
+ * aims the wrong way. */
+interface Filling {
+  readonly targets: (TargetRef | null)[];
+  readonly wrong: number;
+}
+
 /** The fillings of each target slot by distinct name (the newest object of
- * each, pieces first; each player), up to `cap` combinations. */
+ * each; each player, the opponents as one unless `all`), the likeliest first
+ * by what the slot does to its target (`polarities`). */
 function targetFillings(
   state: GameState,
   options: readonly (readonly TargetRef[])[],
+  polarities: readonly Polarity[] | null,
   me: PlayerId,
-  cap: number,
+  all: boolean,
   isPiece: (id: ObjectId | undefined) => boolean,
-): (TargetRef | null)[][] {
-  // A piece first (what Kiki-Jiki copies, what a copy of Twinflame
-  // retargets to), then an opponent (where a loop's damage goes), then
-  // anything else, and our own seat last.
-  const perSlot = options.map((slot) => {
+): Filling[] {
+  const life = (t: { readonly player: PlayerId }): number => state.players[t.player]?.life ?? 0;
+  const perSlot = options.map((slot, i) => {
+    const leans = polarities?.[i] ?? "either";
     const objects = slot.filter((t): t is Extract<TargetRef, { kind: "object" }> => t.kind === "object");
     const kept = distinctByName(state, objects.map((t) => t.object), isPiece, "pieces");
     const asRef = (object: ObjectId): TargetRef => ({ kind: "object", object });
     const players = slot.filter((t): t is Extract<TargetRef, { kind: "player" }> => t.kind === "player");
-    return [
-      ...kept.filter(isPiece).map(asRef),
-      ...players.filter((t) => t.player !== me),
-      ...kept.filter((id) => !isPiece(id)).map(asRef),
+    // The one nearest to out stands for them all: a loop's damage goes to
+    // them first, and to the next once they are.
+    const opponents = players.filter((t) => t.player !== me).sort((a, b) => life(a) - life(b));
+    const isOurs = (ref: TargetRef): boolean => (ref.kind === "player" ? ref.player === me : state.objects[ref.object]?.controller === me);
+    const ours = [...kept.filter(isPiece), ...kept.filter((id) => !isPiece(id))].map(asRef);
+    // A piece first (what Kiki-Jiki copies, what a copy of Twinflame
+    // retargets to), then an opponent (where a loop's damage goes), then
+    // anything else, and our own seat last.
+    const inOrder: TargetRef[] = [
+      ...ours.filter((ref) => ref.kind === "object" && isPiece(ref.object)),
+      ...(all ? opponents : opponents.slice(0, 1)),
+      ...ours.filter((ref) => ref.kind === "object" && !isPiece(ref.object)),
       ...players.filter((t) => t.player === me),
     ];
+    const wrong = (ref: TargetRef): number => ((leans === "harm" && isOurs(ref)) || (leans === "help" && !isOurs(ref)) ? 1 : 0);
+    return inOrder.map((ref) => ({ ref, wrong: wrong(ref) })).sort((a, b) => a.wrong - b.wrong);
   });
-  let out: (TargetRef | null)[][] = [[]];
+  const cap = all ? ALL_VARIANTS : MAX_VARIANTS;
+  let out: Filling[] = [{ targets: [], wrong: 0 }];
   for (const slot of perSlot) {
-    const choices: (TargetRef | null)[] = slot.length > 0 ? slot : [null];
-    const next: (TargetRef | null)[][] = [];
-    for (const partial of out) for (const choice of choices) if (next.length < cap) next.push([...partial, choice]);
+    const choices = slot.length > 0 ? slot : [{ ref: null, wrong: 0 }];
+    const next: Filling[] = [];
+    for (const partial of out) {
+      for (const choice of choices) {
+        if (next.length < cap) next.push({ targets: [...partial.targets, choice.ref], wrong: partial.wrong + choice.wrong });
+      }
+    }
     out = next;
   }
   return out;
@@ -922,7 +1154,7 @@ function targetFillings(
 /** A position's mark: the pieces' standing (non-token pieces by zone and
  * tapped, our other non-token permanents by name, the stack and the question
  * waiting by name) and the gains. */
-function mark(state: GameState, me: PlayerId, pieces: ReadonlySet<string>, at: number): Mark {
+function mark(state: GameState, registry: CardRegistry, me: PlayerId, pieces: ReadonlySet<string>, at: number): Mark {
   const standing: string[] = [];
   for (const card of ourUsable(state, me)) {
     if (!pieces.has(card.name)) continue;
@@ -941,32 +1173,69 @@ function mark(state: GameState, me: PlayerId, pieces: ReadonlySet<string>, at: n
   standing.sort();
   const stack = state.zones.shared.stack.map((id) => state.objects[id]?.cardName ?? "?").join(",");
   const awaiting = state.awaiting === null ? "" : state.awaiting.kind;
-  return { signature: `${standing.join(";")}|${stack}|${awaiting}`, gains: gainsOf(state, me, pieces), at };
+  return {
+    signature: `${standing.join(";")}|${stack}|${awaiting}`,
+    standing,
+    open: `${state.zones.shared.stack.map((id) => aimOf(state, id)).join()}/${(state.players[me]?.manaPool ?? []).map((unit) => `${unit.type}${unit.count ?? 1}`).sort().join("")}`,
+    gains: gainsOf(state, registry, me, pieces),
+    at,
+  };
+}
+
+/** A position as the search remembers having been there: its standing with
+ * what had been gained by then. */
+const positionOf = (here: Mark): string => `${here.signature}|${here.gains.join()}|${here.open}`;
+
+/** What a spell or ability on the stack is aimed at, by name. */
+function aimOf(state: GameState, id: ObjectId): string {
+  const targets = state.objects[id]?.targets ?? [];
+  return targets
+    .map((t) => (t === undefined ? "-" : t.kind === "object" ? nameOf(state, t.object) : t.player))
+    .join("+");
 }
 
 /** What a loop may gain, each higher when better: the opponents' life and
  * library (negated), our permanents, floating mana, counters, life — and
- * last our untapped permanents that are neither pieces nor tokens, which a
- * loop may not spend (a cycle that taps a land for its mana runs out). */
-function gainsOf(state: GameState, me: PlayerId, pieces?: ReadonlySet<string>): number[] {
+ * last what a loop may not spend, our untapped permanents that aren't pieces
+ * (a cycle that taps a land for its mana runs out). An untapped token that
+ * makes mana (a Treasure) is there with them, not among the permanents: the
+ * payer taps a Swamp before it spends the Treasure the loop just made, and
+ * that cycle goes round as well as the one that spends the Treasure
+ * (Gravecrawler, Warren Soultrader and Blood Artist: no loop was seen while
+ * there was a land untapped). */
+function gainsOf(state: GameState, registry: CardRegistry, me: PlayerId, pieces?: ReadonlySet<string>): number[] {
   const opponents = state.turnOrder.filter((p) => p !== me && state.players[p]?.hasLost !== true);
   const life = opponents.reduce((n, p) => n + (state.players[p]?.life ?? 0), 0);
   const library = opponents.reduce((n, p) => n + (state.zones.perPlayer[p]?.library.length ?? 0), 0);
   const ours = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === me);
   let counters = 0;
   for (const id of ours) for (const n of Object.values(state.objects[id]?.counters ?? {})) counters += n ?? 0;
+  const paying = new Set(
+    ours.filter((id) => {
+      const object = state.objects[id];
+      return (
+        object?.isToken === true && !object.tapped && registry.has(object.cardName) && registry.get(object.cardName).activated.some(isManaAbility)
+      );
+    }),
+  );
   const reserve = ours.filter((id) => {
     const object = state.objects[id];
     return object !== undefined && !object.tapped && !object.isToken && pieces?.has(object.cardName) !== true;
   }).length;
-  return [-life, -library, permanentCount(state, ours), poolSize(state.players[me]?.manaPool ?? []), counters, state.players[me]?.life ?? 0, reserve];
+  const mana = permanentCount(state, [...paying]);
+  const others = permanentCount(state, ours.filter((id) => !paying.has(id)));
+  return [-life, -library, others, poolSize(state.players[me]?.manaPool ?? []), counters, state.players[me]?.life ?? 0, reserve + mana, mana];
 }
 
 /** Whether `now` gained on `then`: better in something and worse in
  * nothing — the opponents no better off, none of our reserve spent, nothing
  * of ours given up for something else (Ashnod's Altar turning the Goblins
- * into mana with nothing making more runs out). */
+ * into mana with nothing making more runs out). Untapping what was tapped is
+ * no gain by itself; a token more that makes mana is. */
 function gained(then: readonly number[], now: readonly number[]): boolean {
-  if (now.some((n, i) => n < then[i])) return false;
-  return now.slice(0, 6).some((n, i) => n > then[i]);
+  const RESERVE = 6;
+  const TOKENS = 7;
+  if (now.slice(0, RESERVE + 1).some((n, i) => n < then[i]!)) return false;
+  if (now.slice(0, RESERVE).some((n, i) => n > then[i]!)) return true;
+  return now[RESERVE]! > then[RESERVE]! && now[TOKENS]! > then[TOKENS]!;
 }

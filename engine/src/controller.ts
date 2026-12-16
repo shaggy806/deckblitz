@@ -62,6 +62,7 @@ import { combatCreatures, crackback, damageThrough, isLethal } from "./bot/comba
 import { damageProof } from "./bot/damage-proof.js";
 import { DEFAULT_WEIGHTS } from "./bot/evaluate.js";
 import { lethalDamageTo } from "./bot/divisions.js";
+import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { allColors, castGain, colorToName, landsToFind, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
 import { COLORS, manaValue, parseManaCost, unitCount } from "./mana.js";
@@ -2793,6 +2794,8 @@ export class HeuristicBotController extends AutomaticController {
    * with it before v1 takes the trade (`blockWorth`). The combat
    * simulation's stand-in takes even trades (`CombatRolloutController`). */
   protected readonly tradeMargin: number = 2;
+  /** The most times it uses one ability a turn. */
+  protected readonly activationsATurn: number = MAX_ACTIVATIONS_PER_TURN;
 
   constructor(playerId: PlayerId, registry: CardRegistry = defaultRegistry()) {
     super(playerId);
@@ -4194,7 +4197,7 @@ export class HeuristicBotController extends AutomaticController {
       const damage = offerDamage(this.registry, offer)[0];
       const polarity = offerPolarities(this.registry, offer, polarityBias(state, me))?.[0];
       if (damage === undefined || polarity !== "harm") continue;
-      if ((this.activations.get(`${offer.source}:${offer.abilityIndex}`) ?? 0) >= MAX_ACTIVATIONS_PER_TURN) continue;
+      if ((this.activations.get(`${offer.source}:${offer.abilityIndex}`) ?? 0) >= this.activationsATurn) continue;
       for (const ref of offer.targetOptions[0]) {
         if (ref.kind !== "object" || !fresh.has(ref.object)) continue;
         const object = state.objects[ref.object];
@@ -6903,6 +6906,7 @@ export class HeuristicBotController extends AutomaticController {
       // opponents the help rarely comes, and a refusal leaves nothing done.
       o.assist === undefined &&
       !this.taxWouldKill(state, o) &&
+      !this.leavesUsABill(state, o) &&
       !this.aimsOnlyAtWrongSide(state, o) &&
       !this.harmsOnlyUs(state, o) &&
       !this.holdsOwnPhaseOut(state, o) &&
@@ -6923,6 +6927,15 @@ export class HeuristicBotController extends AutomaticController {
       // A token-compensating removal instant waits for an opponent's turn
       // (`holdsCompensationFor`, which v2 checks against the target).
       !(compensatesTarget(this.registry, o.cardName) && activePlayerOf(state) === this.playerId)
+    );
+  }
+
+  /** Whether casting `legal` (Pact of Negation) leaves a bill for our next
+   * upkeep that our permanents couldn't pay, losing us the game there. */
+  private leavesUsABill(state: GameState, legal: CastSpellLegal): boolean {
+    return (
+      this.registry.has(legal.cardName) &&
+      leavesUnpayableBill(state, this.registry, this.playerId, this.registry.get(legal.cardName))
     );
   }
 
@@ -7054,7 +7067,7 @@ export class HeuristicBotController extends AutomaticController {
         this.isPointlessReattach(view.state, o) ||
         this.holdsManaLandFetch(view.state, o) ||
         this.holdsCreatureFetch(view.state, o) ||
-        (this.activations.get(`${o.source}:${o.abilityIndex}`) ?? 0) >= MAX_ACTIVATIONS_PER_TURN ||
+        (this.activations.get(`${o.source}:${o.abilityIndex}`) ?? 0) >= this.activationsATurn ||
         this.aimsOnlyAtWrongSide(view.state, o) ||
         this.wastedNow(view.state, o) ||
         this.holdsManaForMain(view.state, o) ||

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { COMBO_SEARCH_LIMITS, deckCombos, findComboLine, readyCombos } from "../bot/combo-lines.js";
 import type { ComboTable } from "../bot/combo-lines.js";
+import { comboWorth, withOwnCombos } from "../bot/combo-worth.js";
 import { EvalBotController } from "../bot/eval-bot.js";
 import { SPELLBOOK_COMBOS } from "../bot/combos.generated.js";
 import { createDefaultRegistry } from "../cards.js";
@@ -55,6 +56,88 @@ describe("combo lines", () => {
     const casts = line!.steps.filter((s) => s.action.type === "cast-spell").map((s) => s.what.split("|")[1]);
     expect(casts.slice(0, 2)).toEqual(["Twinflame", "Dualcaster Mage"]);
     expect(line!.repeats).toBeGreaterThanOrEqual(8);
+  });
+
+  it("goes on past the first opponent out until the table is", () => {
+    // Four players at 40: thirty-two copies kill one of them, and the line
+    // stopped there, with the other two left to beat and both cards spent.
+    const seats = [A, B, asPlayerId("carol"), asPlayerId("dave")];
+    const game = Game.create({ seed: 3, registry, decks: seats.map((player) => ({ player, cards: Array<string>(40).fill("Wastes") })) });
+    game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
+    for (const player of seats) {
+      game.state.zones.perPlayer[player].hand = [];
+      game.state.players[player].life = 40;
+    }
+    for (let i = 0; i < 6; i += 1) on(game, "Mountain");
+    on(game, "Raging Goblin");
+    on(game, "Dualcaster Mage", "hand");
+    on(game, "Twinflame", "hand");
+    const line = findComboLine(game.state, registry, A, readyCombos(game.state, A));
+    expect(line?.repeats).toBe(64);
+  });
+
+  /** The moves a search of `names`' combo simulates, and whether it wins: all
+   * of them on the battlefield with six untapped lands and a creature. */
+  function hunt(names: readonly string[]): { readonly won: boolean; readonly moves: number } {
+    const game = table();
+    for (let i = 0; i < 6; i += 1) on(game, "Swamp");
+    on(game, "Grizzly Bears");
+    for (const name of names) on(game, name);
+    const combo = { id: "", cards: names.map((name) => ({ name, zones: "B" })), produces: [], popularity: 1, decisive: true };
+    let moves = 0;
+    const line = findComboLine(game.state, registry, A, [combo], { ...COMBO_SEARCH_LIMITS, trace: () => (moves += 1) });
+    return { won: line?.wins === true, moves };
+  }
+
+  it("closes a loop its own Treasures pay for with lands still untapped", () => {
+    // The payer taps a Swamp before it spends the Treasure the loop just
+    // made, which read as a land spent and no loop. And depth first the search
+    // gave its 600 moves to lines that had sacrificed Blood Artist.
+    const { won, moves } = hunt(["Warren Soultrader", "Gravecrawler", "Blood Artist"]);
+    expect(won).toBe(true);
+    expect(moves).toBeLessThan(150);
+  });
+
+  it("makes the colour the loop is paid with", () => {
+    // "One mana of any color" was only ever white: Forsaken Miner asks {B}.
+    expect(hunt(["Phyrexian Altar", "Forsaken Miner", "Blood Artist"]).won).toBe(true);
+  });
+
+  it("keeps a combo's spells together a land short of casting both", () => {
+    // One of them was cast for what it does alone the turn before the two
+    // would have won.
+    const whole: ComboTable = { names: ["Twinflame", "Dualcaster Mage"], combos: [[1, 1, 0, "H", 1, "H"]] };
+    const casts = (options: ConstructorParameters<typeof EvalBotController>[2]): string => {
+      const game = table();
+      for (let i = 0; i < 4; i += 1) on(game, "Mountain");
+      on(game, "Shivan Dragon");
+      on(game, "Twinflame", "hand");
+      on(game, "Dualcaster Mage", "hand");
+      const action = new EvalBotController(A, registry, options).act(game.controllerView(A));
+      return action.type === "cast-spell" ? game.state.objects[action.card]!.cardName : action.type;
+    };
+    expect(["Twinflame", "Dualcaster Mage"]).toContain(casts({ comboLines: false }));
+    expect(["Twinflame", "Dualcaster Mage"]).not.toContain(casts({ comboTable: () => whole }));
+  });
+
+  it("counts a combo in place by its share, and a piece gone as none of it", () => {
+    const game = table();
+    const bond = on(game, "Sanguine Bond");
+    const blood = on(game, "Exquisite Blood", "hand");
+    const pieces = [["Sanguine Bond", "Exquisite Blood"].map((name) => ({ names: [name], zones: new Set(["battlefield"]) }))];
+    const worth = (): number => withOwnCombos(A, pieces, () => comboWorth(game.state, registry, A));
+    for (let i = 0; i < 5; i += 1) on(game, "Swamp");
+    const half = worth();
+    expect(half).toBeGreaterThan(0);
+    game.state.zones.perPlayer[A].hand = [];
+    game.state.objects[blood]!.zone = "battlefield";
+    game.state.zones.shared.battlefield.push(blood);
+    expect(worth()).toBeCloseTo(4 * half);
+    game.state.zones.shared.battlefield = game.state.zones.shared.battlefield.filter((id) => id !== bond);
+    expect(worth()).toBe(0);
+    // Nobody else's to count, and nothing outside a decision.
+    expect(comboWorth(game.state, registry, A)).toBe(0);
+    expect(withOwnCombos(B, pieces, () => comboWorth(game.state, registry, A))).toBe(0);
   });
 
   it("plays the line it found on the real game to the win", () => {

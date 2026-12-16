@@ -36,8 +36,10 @@ import type { CardRegistry } from "../cards.js";
 import { deckBias, ownCardWorth } from "../deck-bias.js";
 import type { PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
+import { comboWorth } from "./combo-worth.js";
 import { FEATURE_KEYS, featureSign, playerFeatures, roundOf } from "./features.js";
 import type { PlayerFeatures } from "./features.js";
+import { losesByNextUpkeep } from "./next-upkeep.js";
 
 /**
  * Per-feature multipliers. Tuned offline against a gauntlet of opponents
@@ -235,6 +237,9 @@ export interface EvalWeights {
    * card, the creature whose adventure has been cast) and those a delayed
    * trigger will draw. */
   readonly cardsInReach: number;
+  /** Subtracted: each mana already owed at the player's next upkeep to stay
+   * in the game (a Pact's bill, `upkeep-bill.ts`). */
+  readonly owedMana: number;
   /** How much the strongest opponent's score subtracts from yours. */
   readonly opponent: number;
   /** Added for each opponent eliminated, scaled by the round
@@ -566,6 +571,10 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   extraTurns: 1.5,
   // `hand`'s own weight, the feature being in cards.
   cardsInReach: 2,
+  // A turn's mana is most of what a turn is worth: at a fifth more than the
+  // `extraTurns` feature gives each mana, Pact of Negation costs three points
+  // once five lands are out, and stops what is worth more than that.
+  owedMana: 0.6,
   opponent: 1,
   // Per opponent eliminated, at full strength from round 10 and a quarter of
   // it in round 1 (`eliminationShare`). Before it a kill scored nothing, or
@@ -711,18 +720,20 @@ export function outcomeOf(
   const round = roundOf(state);
   const own = state.players[me];
   const mine =
-    own === undefined || own.hasLost ? null : playerFeatures(state, registry, me, true, landCap);
+    own === undefined || own.hasLost || losesByNextUpkeep(state, registry, me)
+      ? null
+      : playerFeatures(state, registry, me, true, landCap);
   const players = state.turnOrder.filter((player) => player !== me && !state.players[player].hasLost);
   const theirs = players.map((player) => playerFeatures(state, registry, player, false, landCap));
   const bias = deckBias(state, me);
   const base = { mine, theirs, eliminated, round, players, ...(fallen > 0 ? { fallen } : {}) };
-  if (bias === null) return base;
-  const ownWeights = bias.ownWeights;
-  const ownCards = mine === null ? 0 : ownCardWorth(state, me);
+  const ownCards = mine === null ? 0 : (bias === null ? 0 : ownCardWorth(state, me)) + comboWorth(state, registry, me);
+  if (bias === null && ownCards === 0) return base;
+  const ownWeights = bias?.ownWeights;
   return {
     ...base,
     ...(ownWeights === undefined ? {} : { ownWeights }),
-    ...(bias.theirWeights === undefined ? {} : { theirWeights: bias.theirWeights }),
+    ...(bias?.theirWeights === undefined ? {} : { theirWeights: bias.theirWeights }),
     ...(ownCards === 0 ? {} : { ownCards }),
   };
 }

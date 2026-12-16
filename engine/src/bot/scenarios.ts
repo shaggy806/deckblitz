@@ -1829,7 +1829,9 @@ const SCENARIOS: readonly BotScenario[] = [
           game,
           player: A,
           judge: (action) => {
-            const fired = action.type === "activate-ability" && action.source === reservoir;
+            // Or the mark its loop begins with: with the Conqueror giving back
+            // each 50, the combo line goes round until the table is out.
+            const fired = (action.type === "activate-ability" && action.source === reservoir) || action.type === "mark-loop";
             return { passed: pinger ? !fired : fired, detail: `chose ${describeAction(action)}` };
           },
         };

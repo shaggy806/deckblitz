@@ -46,6 +46,8 @@ import { knownEnds, observe, seatMemory } from "./seat-memory.js";
 import { COMMANDER_DAMAGE_LETHAL, hiddenCardsInSight } from "../view.js";
 import { phaseOfStep } from "../turn.js";
 import { polarityBias, withOwnPlan } from "../deck-bias.js";
+import { withOwnCombos } from "./combo-worth.js";
+import type { ComboPiece } from "./combo-worth.js";
 import type { DeckBias } from "../deck-bias.js";
 import { readDeckPlan } from "./deck-plan.js";
 import { readingPays } from "./payoff-reading.js";
@@ -140,8 +142,10 @@ import {
   COMBO_SEARCH_LIMITS,
   assembledThreats,
   comboKey,
+  comboPieces,
   combosAmong,
   deckCombos,
+  isDecisive,
   oneShort,
   ownedCardNames,
   piecesInReach,
@@ -609,14 +613,17 @@ const goesByName = (cardName: string, name: string): boolean => cardName === nam
 const COMBO_VALUE_NODES = 300;
 
 /** How many of a clocked decision's budgets (`timeBudgetMs`, counted from
- * the ask) the combo searches may spend, the win's and the value's together,
- * once a turn for each set of ready combos: past one, the window's own search
+ * the ask) the combo searches may spend a turn, the win's and the value's and
+ * every board's together: past one, the window's own search
  * plays its baselines. More than one budget because a win can need it —
  * Heliod and Walking Ballista on a board of 64 permanents took 150 nodes,
  * 5.6 s — and not more because a search that finds nothing ran to 13.5 s
  * (bot:lag, 2026-11-29; the user chose 3 s). Off the clock only the nodes
  * count. */
 const COMBO_CLOCK_BUDGETS = 3;
+
+/** The most times a turn a combo line is searched for, each on another board. */
+const COMBO_ASKS = 3;
 
 /** The least a decision may take once its turn's allowance is all but gone
  * (`EvalBotOptions.turnBudgetMs`): v1's answer and passing, weighed, on any
@@ -2215,12 +2222,18 @@ export class EvalBotController extends HeuristicBotController {
     readonly turn: number;
     readonly steps: readonly ComboStep[];
     next: number;
+    /** The players out of the game as it began. */
+    readonly out: number;
     /** The line's cycle, to take as a shortcut (`ComboLine.cycle`): `marked`
      * once its start is marked, `proposed` once the repeats are proposed. */
     readonly cycle?: { readonly start: number; readonly length: number; readonly times: number; marked: boolean; proposed: boolean };
   } | null = null;
-  /** The turn and the combos ready when a line was last searched for. */
-  private comboAsked: string | null = null;
+  /** The line last played to its end: its turn, and the players out before
+   * it. */
+  private comboPlayed: { readonly turn: number; readonly out: number } | null = null;
+  /** The boards a line was searched for on this turn, with the combos that
+   * were ready there, and the time those searches took. */
+  private comboAsked: { turn: number; boards: string[]; ms: number } = { turn: -1, boards: [], ms: 0 };
   /** The moves that search found only draw the game this turn (a loop no
    * one can stop, which never wins: `ComboSearch.drawing`), by what they
    * play: left out of the candidates. */
@@ -2378,7 +2391,9 @@ export class EvalBotController extends HeuristicBotController {
     this.swingTurn = null;
     this.swingBacks.clear();
     const action = withOwnPlan(view.state, this.playerId, this.planOfDeck(view.state), () =>
-      withOurAttackSeat(seat, () => withLibraryTop(this.libraryTopAt(view), () => this.answer(view))),
+      withOwnCombos(this.playerId, this.combosReady(view.state), () =>
+        withOurAttackSeat(seat, () => withLibraryTop(this.libraryTopAt(view), () => this.answer(view))),
+      ),
     );
     // The answer was reached on cards dealt for the seat (`fairView`), and
     // is played at the real table: tried there first on a copy, so nothing
@@ -2432,7 +2447,9 @@ export class EvalBotController extends HeuristicBotController {
     // Not a step that pays life into an opponent's ping in answer
     // (`paysLifeIntoPing`): Aetherflux Reservoir with Bloodthirsty Conqueror
     // is a combo, and its first 50 life is gone before anything comes back.
-    if (fromCombo !== null && !this.paysLifeIntoPing(view.state, fromCombo)) {
+    // A loop's mark is judged by the step it is put down for.
+    const step = fromCombo?.type === "mark-loop" ? (this.comboLine?.steps[this.comboLine.next]?.action ?? fromCombo) : fromCombo;
+    if (fromCombo !== null && step !== null && !this.paysLifeIntoPing(view.state, step)) {
       this.lastDecision = audit(view.state.awaiting === null ? "priority" : "decision", null, "combo line");
       return this.acted(view, fromCombo);
     }
@@ -2573,8 +2590,9 @@ export class EvalBotController extends HeuristicBotController {
    * while each step's board is the one it was found on (`comboKey`) — an
    * opponent's answer that changes it ends the line, and the search takes
    * over — or a new line, searched for at our main phase's priority with
-   * nothing on the stack once a combo Spellbook lists is assembled, at most
-   * once a turn for each set of combos ready.
+   * nothing on the stack once a combo Spellbook lists is assembled, once a
+   * turn for each set of combos ready and again, up to {@link COMBO_ASKS}
+   * times, as our permanents change.
    */
   private comboStep(view: ControllerView): Action | null {
     if (!this.comboLines) return null;
@@ -2587,7 +2605,10 @@ export class EvalBotController extends HeuristicBotController {
       const step = line.steps[line.next];
       if (line.turn === state.turn.number && step !== undefined && step.key === comboKey(state, me)) {
         line.next += 1;
-        if (line.next >= line.steps.length) this.comboLine = null;
+        if (line.next >= line.steps.length) {
+          this.comboLine = null;
+          this.comboPlayed = { turn: state.turn.number, out: line.out };
+        }
         return step.action;
       }
       this.comboLine = null;
@@ -2595,38 +2616,53 @@ export class EvalBotController extends HeuristicBotController {
     if (state.awaiting !== null || state.zones.shared.stack.length > 0 || state.priority.holder !== me) return null;
     if (state.turnOrder[state.turn.activePlayerIndex] !== me) return null;
     if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return null;
+    // A line played to its end that put an opponent out with others left: the
+    // same loop is there to put out the next, so it is looked for again. Not
+    // one whose copies have yet to attack.
+    const out = state.turnOrder.filter((p) => state.players[p]?.hasLost === true).length;
+    if (this.comboPlayed !== null) {
+      if (this.comboPlayed.turn === state.turn.number && out > this.comboPlayed.out) this.comboAsked = { turn: -1, boards: [], ms: 0 };
+      this.comboPlayed = null;
+    }
     const ready = readyCombos(state, me, this.combosOfDeck(state));
     if (ready.length === 0) return null;
-    const asked = `${state.turn.number}|${ready.map((c) => c.cards.map((card) => card.name).join("+")).join(",")}`;
-    if (this.comboAsked === asked) return null;
-    this.comboAsked = asked;
+    // Once a turn for the combos ready, and again as the board they would be
+    // played on changes: Molten Duplication had nothing to copy until the
+    // turn's first creature was down.
+    const asked = [
+      state.turn.number,
+      ...ready.map((c) => c.cards.map((card) => card.name).join("+")),
+      state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === me && !state.objects[id]?.isToken).length,
+    ].join();
+    if (this.comboAsked.turn !== state.turn.number) this.comboAsked = { turn: state.turn.number, boards: [], ms: 0 };
+    const asks = this.comboAsked;
+    const left = this.allowed * COMBO_CLOCK_BUDGETS - asks.ms;
+    if (asks.boards.includes(asked) || asks.boards.length >= COMBO_ASKS || (this.timeBudgetMs !== Infinity && left <= 0)) return null;
+    asks.boards.push(asked);
     // A win first, with the whole budget. Failing that, if some loop closed,
     // one played for the board it leaves when that's well ahead of passing
-    // (infinite Goblins without haste), on a smaller budget of its own:
-    // scored in one pass, those loops' repeats spent the budget before the
-    // search reached a combo that wins.
-    // On the clock, both searches stop at `COMBO_CLOCK_BUDGETS` of it (bot:lag,
-    // 2026-11-29: 600 nodes on a wide board ran 2.7-13.5 s of a 1 s decision).
-    const until =
-      this.timeBudgetMs === Infinity ? Infinity : (this.askedAt ?? this.now()) + this.allowed * COMBO_CLOCK_BUDGETS;
+    // (infinite Goblins without haste, infinite mana), on a smaller budget of
+    // its own.
+    // On the clock, both stop at `COMBO_CLOCK_BUDGETS` of it (bot:lag,
+    // 2026-11-29: 600 nodes on a wide board ran 2.7-13.5 s of a 1 s decision),
+    // what the turn's earlier asks took counted.
+    const began = this.now();
+    const until = this.timeBudgetMs === Infinity ? Infinity : (this.askedAt ?? began) + left;
     const clock = until === Infinity ? {} : { expired: () => this.now() >= until };
-    const won = searchCombos(state, this.cards, me, ready, { ...COMBO_SEARCH_LIMITS, ...clock });
-    const searched =
-      won.line !== null || won.cycles === 0
-        ? won
-        : searchCombos(state, this.cards, me, ready, {
-            ...COMBO_SEARCH_LIMITS,
-            ...clock,
-            nodes: COMBO_VALUE_NODES,
-            value: (end) => evaluateState(end, this.cards, me, this.weights),
-            margin: COMBO_VALUE_MARGIN,
-          });
+    const searched = searchCombos(state, this.cards, me, ready, {
+      ...COMBO_SEARCH_LIMITS,
+      ...clock,
+      value: (end) => evaluateState(end, this.cards, me, this.weights),
+      margin: COMBO_VALUE_MARGIN,
+      valueNodes: COMBO_VALUE_NODES,
+    });
+    asks.ms += this.now() - began;
     this.comboDraws =
       searched.drawing.length > 0 ? { turn: state.turn.number, keys: new Set(searched.drawing.map(drawKey)) } : null;
     const found = searched.line;
     if (found === null || found.steps.length === 0) return null;
     const cycle = found.cycle !== undefined && found.cycle.times >= SHORTCUT_AT ? { ...found.cycle, marked: false, proposed: false } : undefined;
-    this.comboLine = { turn: state.turn.number, steps: found.steps, next: 0, ...(cycle !== undefined ? { cycle } : {}) };
+    this.comboLine = { turn: state.turn.number, steps: found.steps, next: 0, out, ...(cycle !== undefined ? { cycle } : {}) };
     return this.comboStep(view);
   }
 
@@ -2783,6 +2819,13 @@ export class EvalBotController extends HeuristicBotController {
     );
     this.threatsRead = { key, pieces };
     return pieces;
+  }
+
+  /** The pieces of each decisive combo we have every piece of, for the
+   * evaluation to count (`combo-worth.ts`). */
+  private combosReady(state: GameState): readonly (readonly ComboPiece[])[] {
+    if (!this.comboLines) return [];
+    return readyCombos(state, this.playerId, this.combosOfDeck(state)).filter(isDecisive).map(comboPieces);
   }
 
   /** The combos this seat's deck holds: out of the room's whole table once

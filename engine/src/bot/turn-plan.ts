@@ -45,6 +45,7 @@ import { knownEnds } from "./seat-memory.js";
 import {
   CombatRolloutController,
   DefendingRolloutController,
+  SpendingRolloutController,
   rollout,
   rolloutAborted,
   simulateAction,
@@ -245,6 +246,20 @@ export function passOut(state: GameState, registry: CardRegistry, me: PlayerId):
     const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: combatSeats(state, registry, me) });
     const turn = state.turn.number;
     sim.dispatch({ type: "pass-priority", player: me });
+    let steps = 0;
+    sim.advanceUntil(untilDeadline((s) => (steps += 1) > CEILING || s.turn.number !== turn));
+    return sim.state;
+  });
+}
+
+/** {@link passOut}, our seat spending what it has instead of passing: v1's
+ * casts and activations, an ability as often as there is mana for it, and
+ * then its attack. What infinite mana is worth to us. */
+export function spendOut(state: GameState, registry: CardRegistry, me: PlayerId): GameState | null {
+  return rollout(() => {
+    const seats = { ...combatSeats(state, registry, me), [me]: new SpendingRolloutController(me, registry) };
+    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: seats });
+    const turn = state.turn.number;
     let steps = 0;
     sim.advanceUntil(untilDeadline((s) => (steps += 1) > CEILING || s.turn.number !== turn));
     return sim.state;
