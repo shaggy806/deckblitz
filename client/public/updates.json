@@ -8,6 +8,7 @@
       "Bots take extra turns with cards like Time Warp, play the cards that Jeska's Will or Light Up the Stage exile for them, and level up their Classes.",
       "Bots searching their library take the card the board calls for, like the board wipe that saves them, or a land when they have none to play.",
       "Bots use a fetch land for the land that casts something this turn, and keep Everflowing Chalice until they can kick it.",
+      "Bots cast Entomb or Buried Alive to set up the reanimation spell in their hand, and draw their cards before spending the rest of a turn's mana.",
       "Bots with a deck built to mill the table, or to fill their own graveyard, play to that plan whoever their commander is."
     ]
   },

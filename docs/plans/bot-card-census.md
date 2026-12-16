@@ -67,6 +67,10 @@ that plays the deck reads it.
   line scores no worse.
 - **A mana rock and a tutor never began a turn's plan**, being small on their own: `planTurn` keeps
   up to two such first moves beside its beam, and may play the card a line's own search finds.
+- **A free "may" was always declined in a rollout** where the engine asks a player other than by a
+  plain mode (`each-player-may`, 401 cards): v1 was shown an empty effect. All six cards Edric offered
+  in a fifty-game survey were turned down, and Arixmethes was never woken. `offeredToEach` reads the
+  offer off the card.
 - Most of what was read in fifteen hundred lines of these games was sound play. The decks are at the
   bottom mainly because the hundred average decks are lists, not tuned ones, and a deck that gains
   life every turn (Oloro, 74%) wins at a table of bots that attack.
