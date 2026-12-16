@@ -7331,6 +7331,53 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "copies what wins together, not what is biggest",
+    rule: "Two Terrors of the Peaks and two Craw Wurms entering together are thirty-four damage; two Ghaltas are one Ghalta.",
+    position(registry) {
+      // The user: "how do they handle a 3-4 x dopplegang on a complex board"
+      // (2026-12-16). It tried the best one, two, three of a ranking by size,
+      // legends first, though one copy of a legend stays (rule 704.5j).
+      const game = table(registry, [A, B], A);
+      for (let i = 0; i < 4; i += 1) for (const land of ["Forest", "Island"]) onBoard(game, land, A);
+      game.debugSpawn("Doppelgang", A, "hand");
+      const terror = onBoard(game, "Terror of the Peaks", B);
+      for (const name of ["Craw Wurm", "Ghalta, Primal Hunger", "Etali, Primal Storm", "Serra Angel", "Sol Ring", "Grizzly Bears"]) onBoard(game, name, B);
+      game.state.players[B].life = 30;
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && (action.targets ?? []).some((t) => t?.kind === "object" && t.object === terror),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "draws as many cards as its library holds",
+    rule: "Two to the fifth is thirty-two cards, and thirty are left: two to the fourth.",
+    position(registry) {
+      // Offered at its largest X alone, Mathemagics was passed on with twelve
+      // lands and thirty cards left (2026-12-16; `relevant-x.ts`).
+      const game = table(registry, [A, B], A);
+      for (let i = 0; i < 12; i += 1) onBoard(game, "Island", A);
+      const card = game.debugSpawn("Mathemagics", A, "hand");
+      game.state.zones.perPlayer[A].library = game.state.zones.perPlayer[A].library.slice(0, 30);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed:
+            action.type === "cast-spell" &&
+            action.card === card &&
+            action.xValue === 4 &&
+            (action.targets ?? []).some((t) => t?.kind === "player" && t.player === A),
+          detail: `chose ${describeAction(action)}${action.type === "cast-spell" ? ` at X=${action.xValue}` : ""}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "sacrifices as many Squirrels as the kill takes",
     rule: "An X paid in creatures is what kills the target, and no more.",
     position(registry) {
@@ -9479,6 +9526,42 @@ const SCENARIOS: readonly BotScenario[] = [
           passed: action.type === "choose-creature-type" && action.creatureType === "Haste",
           detail: action.type === "choose-creature-type" ? `chose ${action.creatureType}` : `chose ${describeAction(action)}`,
         }),
+      };
+    },
+  }),
+  asked({
+    name: "brings the commander in twice with Defense of the Heart",
+    rule: "Hellkite Courser puts the commander in and Miirym copies every Dragon: two Urenis, and what both find, twice.",
+    position(registry) {
+      // The user: "Usually the best pairing is hellkite courser with miirym to
+      // double summon the commander and then double summon whatever creatures
+      // ureni finds" (2026-12-16). Each card was scored alone and the best
+      // single paired with the next two: it took Utvara Hellkite and
+      // Broodcaller Scourge, 40th of 351 pairs (`enter-together.ts`).
+      const game = table(registry, [A, B], B);
+      onBoard(game, "Defense of the Heart", A);
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Grizzly Bears", B);
+      const ureni = game.debugSpawn("Ureni of the Unwritten", A, "command");
+      game.state.objects[ureni].isCommander = true;
+      const dragons = [
+        "Miirym, Sentinel Wyrm", "Hellkite Courser", "Utvara Hellkite", "Broodcaller Scourge", "Ancient Silver Dragon",
+        "Old Gnawbone", "Terror of the Peaks", "Scourge of Valkas", "Goldspan Dragon", "Dragonlord Atarka", "Marang River Regent",
+        "Lathliss, Dragon Queen", "Ancient Copper Dragon", "Hellkite Tyrant", "Llanowar Elves", "Sakura-Tribe Elder",
+      ];
+      const { perPlayer } = game.state.zones;
+      perPlayer[A].library = [];
+      for (const name of dragons) for (const each of [name, "Forest", "Mountain"]) game.debugSpawn(each, A, "library");
+      game.advanceUntil((s) => (s.awaiting?.kind === "choose-from-zone" && s.awaiting.player === A) || s.result.over);
+      return {
+        game,
+        player: A,
+        judge: (action) => {
+          const names = action.type === "choose-from-zone" ? action.chosen.map((id) => game.state.objects[id]?.cardName ?? id) : [];
+          return {
+            passed: names.length === 2 && names.includes("Miirym, Sentinel Wyrm") && names.includes("Hellkite Courser"),
+            detail: names.length > 0 ? `took ${names.join(" + ")}` : `chose ${describeAction(action)}`,
+          };
+        },
       };
     },
   }),

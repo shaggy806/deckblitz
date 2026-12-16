@@ -178,6 +178,51 @@ describe("X on every creature", () => {
   });
 });
 
+describe("X cards drawn", () => {
+  /** Alice with mana for X = 5 (2⁵ = 32 cards) and libraries of these sizes. */
+  function mathemagics(mine: number, theirs: number, islands = 12): { game: Game; offer: Cast } {
+    const { game } = table();
+    lands(game, "Island", islands);
+    const card = toHand(game, "Mathemagics");
+    const { perPlayer } = game.state.zones;
+    perPlayer[A].hand = [card];
+    for (let i = 0; i < 80; i += 1) for (const p of [A, B]) game.debugSpawn("Wastes", p, "library");
+    perPlayer[A].library = perPlayer[A].library.slice(0, mine);
+    perPlayer[B].library = perPlayer[B].library.slice(0, theirs);
+    const offer = game.legalActions(A).find((l): l is Cast => l.kind === "cast-spell" && l.card === card);
+    if (offer === undefined) throw new Error("Mathemagics isn't castable");
+    return { game, offer };
+  }
+  const player = (p: typeof A) => [{ kind: "player" as const, player: p }];
+
+  it("are just enough to empty an opponent's library", () => {
+    const { game, offer } = mathemagics(60, 14);
+    expect(offer.xCost?.maxX).toBe(5);
+    // Fourteen cards: 2³ is 8, 2⁴ is 16.
+    expect(relevantXs(game.state, game.registry, A, offer, player(B))).toEqual([4]);
+    const action = new EvalBotController(A, game.registry).act(game.controllerView(A));
+    game.dispatch(action);
+    game.dispatch({ type: "pass-priority", player: A });
+    game.dispatch({ type: "pass-priority", player: B });
+    expect(game.state.players[B].hasLost).toBe(true);
+  });
+
+  it("leave our own library a card to draw", () => {
+    const { game, offer } = mathemagics(30, 60);
+    // Thirty-two would lose us the game; that X is still played out, as a
+    // Laboratory Maniac would win by it.
+    expect(relevantXs(game.state, game.registry, A, offer, player(A))).toEqual([4, 5]);
+    const action = new EvalBotController(A, game.registry).act(game.controllerView(A));
+    expect(action.type === "cast-spell" ? [action.xValue, action.targets] : action.type).toEqual([4, player(A)]);
+  });
+
+  it("are the offer's own X where no library runs out", () => {
+    const { game, offer } = mathemagics(60, 60);
+    expect(relevantXs(game.state, game.registry, A, offer, player(A))).toBeUndefined();
+    expect(relevantXs(game.state, game.registry, A, offer, player(B))).toBeUndefined();
+  });
+});
+
 describe("what this has nothing to say about", () => {
   it("leaves X paid in mana at one target as it was", () => {
     const { game } = table();

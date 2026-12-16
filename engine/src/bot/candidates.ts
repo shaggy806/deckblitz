@@ -150,12 +150,9 @@ function xValueOf(
   return { ...(xValue !== undefined ? { xValue } : {}), ...(delve !== undefined ? { delve } : {}) };
 }
 
-function castCandidates(legal: CastSpellLegal, player: PlayerId, xsFor?: XsFor): Action[] {
-  // An assist variant (rule 702.132a) waits on another player's help, which
-  // an opponent rarely gives: the bot casts what it pays for itself, as v1
-  // does (`wouldCast`). Asked to help, it searches the amounts.
-  if (legal.assist !== undefined) return [];
-  const common = {
+/** What every cast of an offer says, whatever it is aimed at. */
+function castCommon(legal: CastSpellLegal, player: PlayerId) {
+  return {
     type: "cast-spell" as const,
     player,
     card: legal.card,
@@ -164,6 +161,26 @@ function castCandidates(legal: CastSpellLegal, player: PlayerId, xsFor?: XsFor):
     ...(legal.face !== undefined ? { face: legal.face } : {}),
     ...castExtras(legal),
   };
+}
+
+/**
+ * `legal` cast at exactly these targets, with the X and the payments that go
+ * with them; `null` where they can't be afforded together or aren't a choice
+ * it allows. For a search that chooses the targets itself (`enter-together.ts`).
+ */
+export function castAt(legal: CastSpellLegal, player: PlayerId, targets: readonly (TargetRef | null)[]): Action | null {
+  if (legal.castModal !== undefined || legal.assist !== undefined) return null;
+  const fitted = fitTargets(legal, targets, legal.targetOptions, legal.targetSpecs);
+  if (fitted === null || JSON.stringify(fitted) !== JSON.stringify(targets)) return null;
+  return { ...castCommon(legal, player), ...xValueOf(legal, fitted), targets: fitted };
+}
+
+function castCandidates(legal: CastSpellLegal, player: PlayerId, xsFor?: XsFor): Action[] {
+  // An assist variant (rule 702.132a) waits on another player's help, which
+  // an opponent rarely gives: the bot casts what it pays for itself, as v1
+  // does (`wouldCast`). Asked to help, it searches the amounts.
+  if (legal.assist !== undefined) return [];
+  const common = castCommon(legal, player);
 
   // A targeted modal spell picks its modes at cast time. Every subset of modes
   // *and* every targeting of each is far too wide, so each choice of modes

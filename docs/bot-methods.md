@@ -42,6 +42,13 @@ things measured and left are in `docs/backlog-notes.md`.
 - **An amount offered at its largest only** is right for mana, which empties, and wrong for anything
   that is spent: creatures, counters, loyalty, life. The amounts worth a rollout are those where
   something changes (`bot/relevant-x.ts`); between two of them the best is at an end.
+- **Several targets chosen as the best one, two, three of a ranking** are right where each is worth the
+  same whatever the others are (removal), and wrong where they work together or undo each other: copies
+  of two cards that pay each other, two copies of a legend, the two creatures of Defense of the Heart.
+  Such a set needs a search of its own (`bot/enter-together.ts`), and an order to look in, as a dozen sets
+  is all a second holds.
+- **One playout of something random is one draw of the luck.** Where a choice ends in a shuffle and a dig,
+  average the leading ones over a few shuffles, the same ones for each.
 - **A climb finds only what one of its steps reaches without getting worse on the way.** Blocks could be
   added and taken off, not swapped, and the better blocker lay past no block at all. And a step tries
   its few likeliest changes: anything that moves the ranking can push the right one out of them.
@@ -57,6 +64,9 @@ things measured and left are in `docs/backlog-notes.md`.
 
 ## Judging a change
 
+- **To tune an order of search, score everything once and try the orders offline.** Every set on 49 boards
+  took ten minutes; after that each order took milliseconds, and the weights could be read on boards
+  they weren't tuned on. The first weights, guessed, had hidden that the table was worth having.
 - **A play that reads like a blunder may rest on something face up elsewhere.** Play both moves on over
   a couple of dozen shuffles before calling it one: Chatterfang given up to his own ability looked like
   the worst play of twelve games, and a suspended removal spell was about to take him anyway (2026-12-16).

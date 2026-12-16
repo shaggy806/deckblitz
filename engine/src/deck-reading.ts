@@ -12,8 +12,10 @@
  * (**enablers**) and the cards that merely are it (**members**: every creature
  * is a creature spell).
  *
- * It is a report, not a bot: nothing reads it yet (`npm run deck:read -w
- * engine`, `scripts/deck-read.mjs`). The reading is static and takes only the
+ * It is a report (`npm run deck:read -w engine`, `scripts/deck-read.mjs`), and
+ * two of the bots' searches look by it: a card's row for what pays it as
+ * others enter (`bot/entrance-table.ts`), and which of two cards is the
+ * other's payoff (`bot/payoff-reading.ts`, off by default). The reading is static and takes only the
  * registry and a list of names, so it comes out the same on every machine.
  *
  * What it does not read is counted rather than hidden: trigger events with no

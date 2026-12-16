@@ -2,6 +2,10 @@
   {
     "date": "2026-12-16",
     "notes": [
+      "Bots pick the two creatures Defense of the Heart puts in for what they do together, like Hellkite Courser and Miirym to bring Ureni in twice.",
+      "Bots copying permanents with Doppelgang, Rite of Replication and the like choose what works together, and often win with it on the spot.",
+      "Tokens that copy several permanents at once (Doppelgang, Twinflame, Clone Legion) all enter together, so each sees the others.",
+      "Bots draw as much as their library safely holds with Mathemagics, where they used to keep it in hand.",
       "Bots sacrifice creatures, remove counters and pay life only as far as the play needs, and size a board wipe like Earthquake to spare their own side.",
       "Bots play an infinite combo until every opponent is out, not just the first, and find far more of the combos in your deck.",
       "Bots holding both halves of a combo wait a turn to cast them together instead of spending one for what it does alone.",

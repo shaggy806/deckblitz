@@ -4,6 +4,23 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-16 — Defense of the Heart finds the best card and the next, not the best pair
+
+Status: **fixed** 2026-12-16 (`bot/enter-together.ts`, with the synergy table in `bot/entrance-table.ts`; the
+scenario "brings the commander in twice with Defense of the Heart" is gated). Found by playing the site
+owner's Ureni deck to fifteen upkeeps and scoring every pair of creatures in its library.
+
+- **Chose:** in the first, Utvara Hellkite + Broodcaller Scourge, 40th of 351 pairs; on none of the fifteen
+  the best pair. **Right:** usually Hellkite Courser + Miirym (the user: "to double summon the commander and
+  then double summon whatever creatures ureni finds"): the best of all pairs on ten of the fifteen over
+  sixteen shuffles, by about twice the next.
+- **Why:** fourteen playouts in all. Each single card was scored, not every one of them, and the best paired
+  with the next two. Miirym alone is worth little, so she was never the next. And one shuffle was played a
+  pair, where what two Urenis find in eight cards each is worth more than the difference between most pairs.
+- **Fix:** twelve measured alone, pairs built from that and from what a card's row says of another (Miirym is
+  worth a second one of whatever enters), swapped while there is time, the leading ones averaged over five
+  shuffles. Now the best pair on thirteen, inside the same second.
+
 ## 2026-12-15 — The user's Liliana game: five misplays
 
 Status: **fixed**, all five, 2026-12-16. Kept game 352VY-1 (`games/2026-12-15/352VY-1-2243830032.json.gz`,

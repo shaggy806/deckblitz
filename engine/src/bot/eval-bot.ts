@@ -32,9 +32,9 @@ import { defaultRegistry } from "../cards/default-registry.js";
 import { HeuristicBotController, StandInController, compareReach, isCastPayoff, isLandfallPermanent, payoffFirst } from"../controller.js";
 import type { ControllerView, LandReach, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { activePlayerOf, rulesTextName } from "../state.js";
+import { activePlayerOf, printedCardName, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
-import { matchesFilter } from "../filter.js";
+import { matchesFilter, supertypesOf } from "../filter.js";
 import type { CardFilter } from "../filter.js";
 import { manaValue, parseManaCost, poolSize } from "../mana.js";
 import { delayedDeadlineToPay } from "./delayed-deadline.js";
@@ -74,7 +74,9 @@ import {
   targetValue,
 } from "../target-polarity.js";
 import { ActivationCap, isFreeCost } from "./activation-cap.js";
-import { candidateActions } from "./candidates.js";
+import { candidateActions, castAt } from "./candidates.js";
+import { copiesATarget, copiesOfEach, copiesUnlegend } from "./copy-targets.js";
+import { chooseTogether } from "./enter-together.js";
 import { aimPremium } from "./aim.js";
 import { withDivisions } from "./divisions.js";
 import { findUntapPlans } from "./untap-plans.js";
@@ -159,6 +161,7 @@ import {
 import { SPELLBOOK_COMBOS } from "./combos.generated.js";
 import type { ComboStep, ComboTable, SpellbookCombo } from "./combo-lines.js";
 import { withEnoughX } from "./enough-x.js";
+import { NOT_PAID, bodyWorth, entranceRow, paidFor } from "./entrance-table.js";
 import { relevantXsOn } from "./relevant-x.js";
 import { isNameableAs } from "../card-names.js";
 import {
@@ -1259,6 +1262,31 @@ function riotWordOf(state: GameState, action: Action): string | undefined {
  * ({@link growGain}). */
 const GAIN_STEPS = 3;
 
+/** The most permanents put in together that are chosen as a set
+ * (`setsToEnter`), and the playouts such a choice is given: each card alone,
+ * then the sets. Past four, what the sets differ by is little, and the best
+ * single cards are grown as any free "up to N" is. */
+const SET_MOST = 4;
+const SET_PLAYOUTS = 80;
+
+/**
+ * The cards of a free "up to N onto the battlefield" worth choosing as a set
+ * (Defense of the Heart), one of each name: `null` where the old way does, for
+ * a choice of lands, of few cards or of many at once.
+ */
+function setsToEnter(view: ControllerView, cards: CardRegistry, legal: LegalAction | undefined, me: PlayerId): readonly ObjectId[] | null {
+  if (!freeGain(legal, me) || legal.destination !== "battlefield" || legal.max > SET_MOST) return null;
+  const named = new Map<string, ObjectId>();
+  let spells = 0;
+  for (const id of legal.eligible) {
+    const name = view.state.objects[id]?.cardName;
+    if (name === undefined || named.has(name) || entranceRow(cards, name) === undefined) continue;
+    named.set(name, id);
+    if (!cards.get(name).types.includes("land")) spells += 1;
+  }
+  return spells >= 3 && named.size > legal.max ? [...named.values()] : null;
+}
+
 /**
  * Whether a pending choice of cards only gains us something, so that taking
  * more of them is the usual answer: up to two or more of our own cards onto
@@ -1341,12 +1369,15 @@ function bestDecision(
   const candidates = divided === null ? null : withComputedCache(() => keepingAnswers(view.state, cards, weights, me, divided));
   if (candidates === null || candidates.length === 0) return inherited;
 
-  const score = (action: Action): number | null => {
+  const score = (action: Action, shuffle = 0): number | null => {
     budget.left -= 1;
     const other = scoreBy?.(action);
     if (other !== undefined) return other;
+    // Another shuffle of what is shuffled after this, for a choice judged over
+    // several (`chooseTogether`).
+    const state = shuffle === 0 ? view.state : { ...view.state, rngState: (view.state.rngState + shuffle * 0x9e3779b9) >>> 0 };
     const after = timed(budget, () =>
-      simulateAction(view.state, cards, action, horizon, rollout, selfFor?.(action)),
+      simulateAction(state, cards, action, horizon, rollout, selfFor?.(action)),
     );
     trace?.(action, after);
     if (after === null) return null;
@@ -1393,6 +1424,53 @@ function bestDecision(
   const scoredValues = new Map<string, number>();
   /** The best answer wins the game this turn: it stands, as it was played out. */
   const won = (): boolean => wonThisTurn(bestScore, view.state.turn.number);
+  // Permanents put in together are chosen for what they do together.
+  const sets = setsToEnter(view, cards, legal, me);
+  if (sets !== null && !won()) {
+    const chosenOf = (members: readonly TargetRef[]): Action => ({
+      type: "choose-from-zone",
+      player: me,
+      chosen: members.flatMap((m) => (m.kind === "object" ? [m.object] : [])),
+    });
+    const row = (ref: TargetRef) => {
+      const name = ref.kind === "object" ? view.state.objects[ref.object]?.cardName : undefined;
+      return name === undefined ? undefined : entranceRow(cards, name);
+    };
+    const play = (members: readonly TargetRef[]): number | null => (spent(budget) ? null : score(chosenOf(members)));
+    const nothing = play([]);
+    const options = sets.map((object): TargetRef => ({ kind: "object", object }));
+    const mine = inherited.type === "choose-from-zone" ? inherited.chosen.map((object): TargetRef => ({ kind: "object", object })) : [];
+    let wonIt = false;
+    const found = chooseTogether(
+      {
+        options,
+        most: Math.min(legal !== undefined && "max" in legal ? (legal.max as number) : 1, options.length),
+        copies: () => 1,
+        onlyOne: () => false,
+        likely: (ref) => {
+          const read = row(ref);
+          return read === undefined ? 0 : bodyWorth(read);
+        },
+        alone: (ref) => {
+          const value = play([ref]);
+          return value === null || nothing === null ? null : value - nothing;
+        },
+        paid: (there, entering) => {
+          const [a, b] = [row(there), row(entering)];
+          return a === undefined || b === undefined ? NOT_PAID : paidFor(a, b, false);
+        },
+        play: (members) => {
+          const value = play(members);
+          if (value !== null && wonThisTurn(value, view.state.turn.number)) wonIt = true;
+          return value;
+        },
+        done: () => wonIt || budget.left <= 0 || spent(budget),
+        again: (members, shuffle) => (spent(budget) ? null : score(chosenOf(members), shuffle)),
+      },
+      { members: mine, score: bestScore },
+    );
+    return found.members.length > 0 ? chosenOf(found.members) : inherited;
+  }
   let runnerUp = -Infinity;
   let whole = inheritedScore !== null;
   for (const candidate of candidates) {
@@ -2340,6 +2418,12 @@ export class EvalBotController extends HeuristicBotController {
   /** The candidates the last priority search ranked unsafe for the
    * crackback (`tapsIntoCrackback`), for the replay. */
   lastUnsafe: Action[] = [];
+
+  /** The moves this decision played out and didn't live through: never the
+   * answer of a search that ran out of time (`unscoredCast`). Doppelgang was
+   * cast for four Consecrated Sphinxes a moment after they had drawn the bot
+   * to death under a Sheoldred (2026-12-16). */
+  private lastFatal = new Set<Action>();
   /** v1's answer to the last decision searched, where another had to beat it
    * by a margin (`KEPT_PER_MANA`), and that margin — for the replay. */
   lastKept: { readonly action: Action; readonly by: number } | null = null;
@@ -2960,6 +3044,7 @@ export class EvalBotController extends HeuristicBotController {
       const answer = early.cantrip ?? ({ type: "pass-priority", player: this.playerId } as const);
       if (this.passMemoMode === "on") {
         this.lastUnsafe = [];
+        this.lastFatal = new Set();
         this.lastRefusedTies = [];
         this.lastHeldForTriggers = [];
         this.lastPayoffAhead = null;
@@ -3048,6 +3133,7 @@ export class EvalBotController extends HeuristicBotController {
     this.tapGuard = null;
     this.deadAsItStands = null;
     this.lastUnsafe = [];
+    this.lastFatal = new Set();
     this.lastEnds = new Map();
     this.passOutcome = null;
     this.passSwing = 0;
@@ -3417,6 +3503,15 @@ export class EvalBotController extends HeuristicBotController {
       bestScore = score;
       best = action;
     }
+    // A copy spell's targets, chosen on what copies of them do (`copyTargets`)
+    // rather than on what they would be worth to destroy.
+    const copied = won() ? null : this.copyTargets(view, candidates, scored, passScore, budget, (score) => wonThisTurn(score, view.state.turn.number));
+    if (copied !== null && copied.score > bestScore) {
+      best = copied.action;
+      bestScore = copied.score;
+      candidates.push(best);
+      scored.set(best, bestScore);
+    }
     if (budget.until !== Infinity && passScore !== -Infinity) {
       for (const [action, score] of scored) margins.set(JSON.stringify(action), score - passScore);
     }
@@ -3684,7 +3779,9 @@ export class EvalBotController extends HeuristicBotController {
       a.card === inherited.card &&
       a.face === inherited.face &&
       JSON.stringify(a.via) === JSON.stringify(inherited.via);
-    const offered = candidates.filter((a) => sameOffer(a) && !mustKill.has(a) && !heldForCombat.has(a));
+    const offered = candidates.filter(
+      (a) => sameOffer(a) && !mustKill.has(a) && !heldForCombat.has(a) && !this.lastFatal.has(a),
+    );
     const cast = offered.find((a) => sameAction(a, inherited)) ?? offered[0] ?? null;
     if (cast === null || cast.type !== "cast-spell") return cast;
     const legal = view.legalActions().find(
@@ -3702,6 +3799,126 @@ export class EvalBotController extends HeuristicBotController {
     // misplay this check was written for was made here, out of time.
     if (this.countersNothing(view.state, legal, cast)) return null;
     return cast;
+  }
+
+  /** `actions`, the fillings listed for an offer: for a spell that copies each
+   * of a group of targets, the fullest alone, as `copyTargets` chooses them. */
+  private oneStartForCopies(legal: LegalAction, actions: readonly Action[]): readonly Action[] {
+    if (legal.kind !== "cast-spell" || actions.length < 2 || legal.targetSpecs.length !== 1) return actions;
+    const [spec] = legal.targetSpecs;
+    if (typeof spec !== "object" || spec.kind !== "any-number" || !this.cards.has(legal.cardName)) return actions;
+    if (!copiesATarget(this.cards.get(legal.cardName))) return actions;
+    const size = (a: Action): number => (a.type === "cast-spell" ? (a.targets?.length ?? 0) : 0);
+    return [actions.reduce((most, a) => (size(a) > size(most) ? a : most))];
+  }
+
+  /** Whether the copy search reads the synergy table (`entrance-table.ts`):
+   * turned off only to measure what it is worth. */
+  private readonly copyTable: boolean = true;
+
+  /**
+   * The best-scored cast that copies what it targets, at the targets a search
+   * of their own finds (`chooseTogether`): each permanent's copy played out
+   * alone, then the sets they make. `null` with no such cast worth more than
+   * passing, or one whose targets are more than the one slot copied.
+   */
+  private copyTargets(
+    view: ControllerView,
+    candidates: readonly Action[],
+    scored: ReadonlyMap<Action, number>,
+    passScore: number,
+    budget: SearchBudget,
+    wins: (score: number) => boolean,
+  ): { readonly action: Action; readonly score: number } | null {
+    const me = this.playerId;
+    const state = view.state;
+    // The best-scored such cast, or none where the targets the ranking gave it
+    // are no better than passing or not lived through (four Consecrated
+    // Sphinxes drawing into a Sheoldred): it is those targets that are wrong.
+    let start: {
+      readonly legal: Extract<LegalAction, { kind: "cast-spell" }>;
+      readonly members: readonly TargetRef[];
+      readonly score: number;
+      readonly fatal?: readonly TargetRef[];
+    } | null = null;
+    for (const action of candidates) {
+      if (action.type !== "cast-spell") continue;
+      const name = state.objects[action.card]?.cardName;
+      if (name === undefined || !this.cards.has(name) || !copiesATarget(this.cards.get(name))) continue;
+      const played = scored.get(action);
+      const score = played !== undefined && played > passScore ? played : undefined;
+      if (start !== null && (score ?? passScore) <= start.score) continue;
+      const same = JSON.stringify(action);
+      const legal = view
+        .legalActions()
+        .find(
+          (l): l is Extract<LegalAction, { kind: "cast-spell" }> =>
+            l.kind === "cast-spell" && l.card === action.card && JSON.stringify(castAt(l, me, action.targets ?? [])) === same,
+        );
+      if (legal === undefined || legal.targetSpecs.length !== 1) continue;
+      const named = (action.targets ?? []).filter((t): t is TargetRef => t !== null);
+      const fatal = this.lastFatal.has(action) ? { fatal: named } : {};
+      start = { legal, members: score === undefined ? [] : named, score: score ?? passScore, ...fatal };
+    }
+    if (start === null) return null;
+    const { legal } = start;
+    const spec = legal.targetSpecs[0];
+    const group = typeof spec === "object" && spec.kind === "any-number";
+    const aimed = withComputedCache(() => aimOffer(state, this.cards, me, legal));
+    const options = aimed.kind === "cast-spell" ? (aimed.targetOptions[0] ?? []) : [];
+    if (options.length < 2) return null;
+    let most = 1;
+    while (group && most < options.length && castAt(legal, me, options.slice(0, most + 1)) !== null) most += 1;
+    const effect = this.cards.get(legal.cardName).effect;
+    const row = (ref: TargetRef) => {
+      const object = ref.kind === "object" ? state.objects[ref.object] : undefined;
+      return object === undefined ? undefined : entranceRow(this.cards, printedCardName(object));
+    };
+    let wonIt = false;
+    // The board with the spell spent on nothing: what one copy is measured over.
+    let nothing: number | undefined;
+    const found = chooseTogether(
+      {
+        options,
+        most,
+        copies: (n) => copiesOfEach(effect, n),
+        onlyOne: (ref) => {
+          const object = ref.kind === "object" ? state.objects[ref.object] : undefined;
+          return object !== undefined && supertypesOf(this.cards, object).includes("legendary") && !copiesUnlegend(effect);
+        },
+        // Its worth as a target, less what a commander's is raised by: a copy
+        // isn't one. And its entering, where that does something.
+        likely: (ref) => {
+          const commander = ref.kind === "object" && state.objects[ref.object]?.isCommander === true;
+          return rankValue(state, this.cards, ref) - (commander ? 5 : 0) + (row(ref)?.objects[0]?.entersAbility === true ? 3 : 0);
+        },
+        alone: (ref) => {
+          const cast = castAt(legal, me, [ref]);
+          if (cast === null || spent(budget)) return null;
+          budget.left -= 1;
+          nothing ??= evaluateState(state, this.cards, me, this.weights) - this.weights.hand;
+          const after = timed(budget, () => simulateAction(state, this.cards, cast, "stack", "passive"));
+          return after === null || after.players[me]?.hasLost === true ? null : evaluateState(after, this.cards, me, this.weights) - nothing;
+        },
+        paid: (there, entering) => {
+          const [a, b] = [row(there), row(entering)];
+          return a === undefined || b === undefined || !this.copyTable ? NOT_PAID : paidFor(a, b, true);
+        },
+        play: (members) => {
+          const cast = castAt(legal, me, members);
+          if (cast === null || spent(budget)) return null;
+          budget.left -= 1;
+          const score = this.score(view, cast, budget);
+          if (score !== null && wins(score)) wonIt = true;
+          return score;
+        },
+        done: () => wonIt || spent(budget),
+        ...(start.fatal !== undefined ? { fatal: start.fatal } : {}),
+      },
+      { members: start.members, score: start.score },
+    );
+    const action = castAt(legal, me, found.members);
+    return action === null || found.score <= start.score ? null : { action, score: found.score };
   }
 
   /**
@@ -3835,7 +4052,8 @@ export class EvalBotController extends HeuristicBotController {
             ourTop !== undefined && this.memory.placed[player]?.has(ourTop) === true ? ourTop : undefined,
           );
         // A divided amount's candidates each carry their shares (`withDivisions`).
-        const aimed = withDivisions(view.state, this.cards, legal, candidateActions(aimOffer(view.state, this.cards, player, legal), player, relevantXsOn(view.state, this.cards, player)));
+        const listed = candidateActions(aimOffer(view.state, this.cards, player, legal), player, relevantXsOn(view.state, this.cards, player));
+        const aimed = withDivisions(view.state, this.cards, legal, this.oneStartForCopies(legal, listed));
         for (const action of this.withTapChoices(view.state, legal, this.withSacrificeChoices(view.state, legal, aimed))) {
           // A draw aimed at a player is a cantrip aimed at us (Compulsive
           // Research's "target player draws three").
@@ -4566,7 +4784,12 @@ export class EvalBotController extends HeuristicBotController {
     // One baseline: v1's answer, which every other is compared with.
     // A free "up to N" card choice gets `GAIN_STEPS` more, to try the best
     // single card with others (`bestDecision`).
-    const gainSteps = freeGain(view.legalActions().find((l) => l.kind !== "pass-priority"), this.playerId) ? GAIN_STEPS : 0;
+    const choice = view.legalActions().find((l) => l.kind !== "pass-priority");
+    const gainSteps = !freeGain(choice, this.playerId)
+      ? 0
+      : setsToEnter(view, this.cards, choice, this.playerId) !== null
+        ? SET_PLAYOUTS
+        : GAIN_STEPS;
     const budget = this.budget(Math.min(DECISION_ROLLOUTS + gainSteps, this.maxSimulations + gainSteps), 1);
     // A free "you may cast" is judged by what the spell does as the stack
     // resolves, not through the other players' turns: the cast costs nothing
@@ -6513,6 +6736,7 @@ export class EvalBotController extends HeuristicBotController {
     // game, 2026-11-14: Necropotence at 3). The attack is a prediction; the
     // life paid isn't.
     if (action.type !== "pass-priority" && after.players[this.playerId]?.hasLost === true) {
+      this.lastFatal.add(action);
       this.trace?.(action, after);
       return null;
     }

@@ -81,6 +81,10 @@ interface Reading {
   /** Whether each X brings something of its own (a card, a token, a point of
    * damage at a player). */
   grows: boolean;
+  /** The X's that empty an opponent's library and draw once more. */
+  readonly decks: Set<number>;
+  /** The most X that leaves us a library to draw from, and alive. */
+  ceiling: number;
   /** Whether something in the effect has nothing to do with X. */
   fixed: boolean;
   /** Whether X is used in a way this can't read. */
@@ -92,7 +96,11 @@ function amountAt(amount: unknown, x: number): number | undefined {
   if (typeof amount === "number") return amount;
   if (amount === "x") return x;
   if (amount === null || typeof amount !== "object") return undefined;
-  const made = amount as { readonly product?: unknown; readonly sum?: unknown };
+  const made = amount as { readonly product?: unknown; readonly sum?: unknown; readonly powerOfTwo?: unknown };
+  if (made.powerOfTwo !== undefined) {
+    const n = amountAt(made.powerOfTwo, x);
+    return n === undefined ? undefined : 2 ** n;
+  }
   const parts = Array.isArray(made.product) ? made.product : Array.isArray(made.sum) ? made.sum : undefined;
   if (parts === undefined) return undefined;
   let total = made.product !== undefined ? 1 : 0;
@@ -169,15 +177,33 @@ function fightDamage(ask: Asked, id: ObjectId): number {
   return damage;
 }
 
-/** Damage and life lost, for the players among `players` who aren't us: each
- * point counts, and the last of one's life most of all. */
+/** Damage and life lost: each point of it counts at an opponent, and the last
+ * of one's life most of all; at us, as much as we live through. */
 function atPlayers(ask: Asked, reading: Reading, players: readonly PlayerId[], amount: unknown): void {
   for (const player of players) {
     const life = ask.state.players[player]?.life ?? 0;
-    if (player === ask.me || ask.state.players[player]?.hasLost === true) continue;
-    reading.grows = true;
+    if (ask.state.players[player]?.hasLost === true) continue;
     const kills = leastX(ask.low, ask.high, (x) => (amountAt(amount, x) ?? 0) >= life);
+    if (player === ask.me) {
+      if (kills !== undefined) reading.ceiling = Math.min(reading.ceiling, kills - 1);
+      continue;
+    }
+    reading.grows = true;
     if (kills !== undefined) reading.marks.add(kills);
+  }
+}
+
+/** Cards drawn: each counts, until one more than the library holds, which
+ * loses the game (rule 704.5b). Mathemagics' 2ˣ is sixty-four at X = 6. */
+function drawnBy(ask: Asked, reading: Reading, players: readonly PlayerId[], amount: unknown): void {
+  reading.grows = true;
+  for (const player of players) {
+    if (ask.state.players[player]?.hasLost === true) continue;
+    const library = ask.state.zones.perPlayer[player]?.library.length ?? 0;
+    const decked = leastX(ask.low, ask.high, (x) => (amountAt(amount, x) ?? 0) > library);
+    if (decked === undefined) continue;
+    if (player === ask.me) reading.ceiling = Math.min(reading.ceiling, decked - 1);
+    else reading.decks.add(decked);
   }
 }
 
@@ -232,7 +258,6 @@ function manaValueUpToX(filter: CardFilter): CardFilter | undefined {
 
 /** Effects whose X is simply how much of them there is. */
 const GROWING: ReadonlySet<string> = new Set([
-  "draw",
   "gain-life",
   "create-token",
   "create-token-copy",
@@ -309,9 +334,11 @@ function read(ask: Asked, effect: unknown, reading: Reading): void {
       if (kills !== undefined) reading.marks.add(kills);
       return;
     }
-    case "lose-life": {
+    case "lose-life":
+    case "draw": {
       const players = target?.kind === "player" ? [target.player] : node.target === undefined ? playersOf(ask, node.who) : undefined;
       if (players === undefined) reading.unread = true;
+      else if (kind === "draw") drawnBy(ask, reading, players, node.amount);
       else atPlayers(ask, reading, players, node.amount);
       return;
     }
@@ -486,6 +513,11 @@ export function relevantXsOn(state: GameState, registry: CardRegistry, me: Playe
   };
 }
 
+/** The least X an offer allows: 0 where it names none. */
+function low(legal: XOffer): number {
+  return Math.max(legal.xCost?.minX ?? 0, 0);
+}
+
 /** An offer's X read off this board: `undefined` where X is fixed by the offer,
  * or is in a cost worked out for its largest (delve, convoke) or only making
  * it cheaper. */
@@ -508,7 +540,16 @@ function readingOf(
   }
   const source = legal.kind === "cast-spell" ? legal.card : legal.source;
   const ask: Asked = { state, registry, me, source, targets, low: Math.max(1, low), high: xCost.maxX };
-  const reading: Reading = { marks: new Set(), costs: new Set(), mass: new Map(), grows: false, fixed: false, unread: false };
+  const reading: Reading = {
+    marks: new Set(),
+    costs: new Set(),
+    mass: new Map(),
+    decks: new Set(),
+    ceiling: Infinity,
+    grows: false,
+    fixed: false,
+    unread: false,
+  };
   read(ask, effectOf(ask, legal), reading);
   return { ask, reading };
 }
@@ -579,16 +620,26 @@ export function relevantXs(
   const { high } = ask;
   if (reading.unread || (reading.marks.size === 0 && reading.mass.size === 0 && !reading.grows && reading.fixed)) return undefined;
 
+  // No X that takes our last card or our last life: the most that doesn't.
+  const most = Math.min(high, reading.ceiling);
   const masses = massXs(ask, reading, later ? 1 : MASS_STEPS);
   const payment = paymentSteps(ask, legal);
   if (payment === undefined) {
-    // Paid in mana, or in life. A mass effect's steps alone are news: more X
-    // kills our own too. One target is left at the offer's own X, as what
-    // mana is left over is mostly worth nothing.
-    if (reading.mass.size === 0) return undefined;
+    // Paid in mana, or in life. One target is left at the offer's own X, as
+    // what mana is left over is mostly worth nothing, but for cards drawn:
+    // just enough to empty an opponent's library, and all of ours but what
+    // would lose us the game. All of ours and more is still tried: with a
+    // Laboratory Maniac out it wins.
+    if (reading.mass.size === 0) {
+      if (reading.decks.size === 0 && most >= high) return undefined;
+      const xs = [...reading.decks].filter((x) => x <= most).sort((a, b) => a - b);
+      return [...new Set([...xs, ...(most < high ? [most, high] : [])])].filter((x) => x >= low(legal));
+    }
+    // A mass effect's steps are news: more X kills our own too.
     const inLife = legal.kind === "cast-spell" && legal.xCost?.paidInLife === true;
     if (masses.length === 0 && !reading.grows) return inLife ? [] : undefined;
-    return [...new Set([...masses, ...reading.marks, ...(reading.grows && !inLife ? [high] : [])])];
+    const xs = [...masses, ...reading.marks, ...(reading.grows && !inLife ? [most] : [])];
+    return [...new Set(xs)].filter((x) => x >= ask.low && x <= most);
   }
 
   const xs = new Set<number>([...[...reading.marks].sort((a, b) => a - b), ...masses]);
@@ -604,5 +655,6 @@ export function relevantXs(
     xs.add(payment.last);
     xs.add(high);
   }
-  return [...xs].filter((x) => x >= ask.low && x <= high);
+  if (most < high) xs.add(most);
+  return [...xs].filter((x) => x >= ask.low && x <= most);
 }
