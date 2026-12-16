@@ -62,6 +62,7 @@ import { thisWayEntries, votesThisWay } from "./this-way.js";
 import { isStickered, type StickerKind } from "./stickers.js";
 import { isObjectSetRef, staticSetMembers, type ObjectSetRef } from "./object-sets.js";
 import type { ObjectRef, PlayerRef } from "./refs.js";
+import { ANY_CHANGE, CHANGE, noteRead, readsByField, workingOut } from "./change-kinds.js";
 
 /** The steps of the combat phase (rule 506.1), when there are defending
  * players (506.2). */
@@ -3089,6 +3090,127 @@ function askerFaceInStint(registry: CardRegistry, source: GameObject, stint: num
   return at < 0 ? 0 : at;
 }
 
+/** A comparison reads nothing but the two numbers, unless one is an amount
+ * only the asker can work out. */
+const comparisonReads = (clause: unknown): number => {
+  const { n } = ((clause as { readonly compare?: NumCompare }).compare ?? clause) as { readonly n?: unknown };
+  if (n === null || typeof n !== "object") return 0;
+  return "own" in n || "ownCounters" in n || "sourcePt" in n ? 0 : ANY_CHANGE;
+};
+const FIGHTING = CHANGE.combat | CHANGE.step;
+
+/**
+ * What each clause reads of the state that changes without changing what a
+ * permanent is (`change-kinds.ts`), for a value kept across such a change. A
+ * clause left out reads everything: list one here once it's known to read only
+ * what an object is, where it is and what's attached to it. What the filters
+ * inside a clause read is noted as they're asked.
+ */
+const CLAUSE_READS: { readonly [K in keyof CardFilter]?: number | ((clause: unknown) => number) } = {
+  type: 0,
+  types: 0,
+  notTypes: 0,
+  typesAnyOf: 0,
+  subtype: 0,
+  subtypes: 0,
+  notSubtypes: 0,
+  supertype: 0,
+  notSupertype: 0,
+  ofChosenType: 0,
+  ofChosenCardType: 0,
+  ofChosenLandType: 0,
+  name: 0,
+  notName: 0,
+  hasName: 0,
+  chosenName: 0,
+  sameNameAsSource: 0,
+  colors: 0,
+  notColors: 0,
+  colorless: 0,
+  multicolored: 0,
+  ofChosenColor: 0,
+  colorCount: comparisonReads,
+  manaValue: comparisonReads,
+  manaValueParity: 0,
+  manaSpent: 0,
+  xInManaCost: 0,
+  power: comparisonReads,
+  toughness: comparisonReads,
+  totalPowerToughness: comparisonReads,
+  basePower: comparisonReads,
+  baseToughness: comparisonReads,
+  powerParity: 0,
+  counters: comparisonReads,
+  keyword: 0,
+  notKeyword: 0,
+  hasToxic: 0,
+  protectionFromColor: 0,
+  hasAbilities: 0,
+  hasManaAbility: 0,
+  hasAdventure: 0,
+  controlledBy: 0,
+  ownedBy: 0,
+  controllerIn: 0,
+  ownerIn: 0,
+  controllerChoseOnEnter: 0,
+  controllerControls: 0,
+  controllerControlsCount: 0,
+  token: 0,
+  isCommander: 0,
+  isSource: 0,
+  isSpell: 0,
+  isCopy: 0,
+  inZone: 0,
+  faceDown: 0,
+  transformed: 0,
+  doubleFaced: 0,
+  monstrous: 0,
+  renowned: 0,
+  harnessed: 0,
+  suspected: 0,
+  stickered: 0,
+  hasSticker: 0,
+  ringBearer: 0,
+  paired: 0,
+  pairedWithSource: 0,
+  chosenBySource: 0,
+  hostOfSource: 0,
+  attachedTo: 0,
+  attachments: 0,
+  equipped: 0,
+  equipmentAttached: 0,
+  enchanted: 0,
+  enchantedBy: 0,
+  modified: 0,
+  cast: 0,
+  castVia: 0,
+  // The turn changing is no small change: it's announced as one.
+  enteredThisTurn: 0,
+  anyOf: 0,
+  not: 0,
+  tapped: CHANGE.tap,
+  attacking: FIGHTING,
+  attackingAlone: FIGHTING,
+  attackingPlayer: FIGHTING,
+  attackingBattle: FIGHTING,
+  attackingYou: FIGHTING,
+  attackingOpponent: FIGHTING,
+  attackingChosenPlayer: FIGHTING,
+  attackingEnchantedPlayer: FIGHTING,
+  blocking: FIGHTING,
+  blockingAlone: FIGHTING,
+  blocked: FIGHTING,
+  unblocked: FIGHTING,
+  blockingRelation: FIGHTING,
+  blockerCount: FIGHTING,
+  attackedThisTurn: FIGHTING | CHANGE.history,
+  attackedBattleThisTurn: FIGHTING | CHANGE.history,
+  attackedDuringControllersLastTurn: FIGHTING | CHANGE.history,
+  journaled: CHANGE.history,
+  controllerThisTurn: CHANGE.history | CHANGE.step,
+};
+const filterReads = readsByField(CLAUSE_READS);
+
 /** Does object `id` satisfy every clause of `filter`?
  *
  * With a snapshot in play (`FilterContext.lastKnown` / `.snapshot`) every
@@ -3121,6 +3243,7 @@ export function matchesFilter(
   filter: CardFilter,
   ctx: FilterContext,
 ): boolean {
+  if (workingOut()) noteRead(filterReads(filter));
   const object: GameObject | undefined = state.objects[id];
   const lki: LastKnownInfo | undefined =
     ctx.snapshot ??

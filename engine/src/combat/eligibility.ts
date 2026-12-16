@@ -285,7 +285,7 @@ export function landwalkStopsBlocksBy(
  * of the board: its characteristics reads share one cache — see
  * `withComputedCache`). */
 export function legalDefenders(...args: Parameters<typeof legalDefendersUncached>): (PlayerId | ObjectId)[] {
-  return withComputedCache(() => legalDefendersUncached(...args));
+  return withComputedCache(() => legalDefendersUncached(...args), args[0]);
 }
 
 /** Everything the active player's attackers may be declared against: each
@@ -382,7 +382,7 @@ export interface AttackAsOf {
  * of the board: its characteristics reads share one cache — see
  * `withComputedCache`). */
 export function whyCannotAttack(...args: Parameters<typeof whyCannotAttackUncached>): string | null {
-  return withComputedCache(() => whyCannotAttackUncached(...args));
+  return withComputedCache(() => whyCannotAttackUncached(...args), args[0]);
 }
 
 function whyCannotAttackUncached(
@@ -531,7 +531,7 @@ function attackRefused(
  * of the board: its characteristics reads share one cache — see
  * `withComputedCache`). */
 export function whyCannotBlock(...args: Parameters<typeof whyCannotBlockUncached>): string | null {
-  return withComputedCache(() => whyCannotBlockUncached(...args));
+  return withComputedCache(() => whyCannotBlockUncached(...args), args[0]);
 }
 
 function whyCannotBlockUncached(
@@ -1160,7 +1160,7 @@ export function playersAttackableNextTurn(
  * of the board: its characteristics reads share one cache — see
  * `withComputedCache`). */
 export function mustAttack(...args: Parameters<typeof mustAttackUncached>): boolean {
-  return withComputedCache(() => mustAttackUncached(...args));
+  return withComputedCache(() => mustAttackUncached(...args), args[0]);
 }
 
 /**

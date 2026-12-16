@@ -113,7 +113,7 @@ export function combatCreatures(
 ): CombatCreature[] {
   // A pure read of one state, called outside any other cache region by the
   // combat search: without one, every characteristics fold here was fresh.
-  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn));
+  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn), state);
 }
 
 /**

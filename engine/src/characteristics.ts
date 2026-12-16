@@ -86,6 +86,7 @@ import {
   textChangesOf,
 } from "./state.js";
 import { changeSubtypes } from "./text-change.js";
+import { ANY_CHANGE, CHANGE, forgetReads, kindsRead, noteRead, readsByField, startWorkingOut, workedOut } from "./change-kinds.js";
 import type {
   EmblemState,
   GameObject,
@@ -130,6 +131,7 @@ import {
 import type { TargetRef } from "./target.js";
 import { PHASE_OF_STEP, isMainPhase } from "./turn.js";
 import type { Step } from "./turn.js";
+import { WORK, noteWork } from "./work-meter.js";
 
 /** The steps of a combat phase (rule 506.1). */
 const COMBAT_STEPS: ReadonlySet<Step> = new Set<Step>([
@@ -298,6 +300,20 @@ function othersInOwnStack(
  * deep-compare that throws on divergence — the fuzzer runs with it to verify
  * the invalidation contract empirically (`MTG_CACHE_CHECK=1`).
  */
+/*
+ * **Kept across regions** ({@link keepComputedValues}, what a bot's look-ahead
+ * turns on): the cache outlives its region, for as long as it's the same game
+ * and nothing it was worked out from has changed. Most of what a game
+ * announces — a tap, damage, life, the next step, an attacker — changes what
+ * no permanent *is*, unless a card says so, and dropping everything at each
+ * made a simulated turn on a wide board work out every creature ten or twenty
+ * times over with the same answer (2026-12-15). So each kind of such a change
+ * has a word (`change-kinds.ts`): what reads one while a kept value is worked
+ * out says so (`noteRead`), and a change announced by its kind
+ * ({@link noteChange}) drops the cache only if something kept read that kind.
+ * Any other change drops it all, as ever. The contract is stricter here: a
+ * write has to be announced before the next read even between regions.
+ */
 interface ComputedCache {
   chars: Map<ObjectId, Characteristics>;
   layer4: Map<ObjectId, LayerFour>;
@@ -330,17 +346,75 @@ export function setComputedCacheCheck(on: boolean): void {
   cacheCheck = on;
 }
 
-/** Run `fn` with a computed-value cache active (see {@link ComputedCache} for
- * the soundness contract). Nested calls share the outermost region's cache. */
-export function withComputedCache<T>(fn: () => T): T {
-  if (activeCache !== null) return fn();
+function clearPooledCache(): void {
   pooledCache.chars.clear();
   pooledCache.layer4.clear();
   pooledCache.staticSources = null;
   pooledCache.typeSources = null;
   pooledCache.abilityGrantSources = null;
   pooledCache.misc.clear();
-  activeCache = pooledCache;
+}
+
+/** Whether the cache outlives its region ({@link keepComputedValues}). */
+let keeping = false;
+/** How many {@link suspendComputedCache}s are running: nothing is kept in one,
+ * nor served from what was. */
+let suspended = 0;
+/** The game the kept cache is of, and the mutation epoch it holds at: at any
+ * other it's stale, and dropped as it's next asked. */
+let keptFor: GameState | null = null;
+let keptAt = -1;
+
+/**
+ * Turn keeping computed values across cache regions on or off, and say what it
+ * was (see {@link ComputedCache}, "Kept across regions"). On while a bot looks
+ * ahead at copies of the game (`bot/simulate.ts`'s `rollout`); a real game
+ * keeps to its regions.
+ */
+export function keepComputedValues(on: boolean): boolean {
+  const was = keeping;
+  if (was !== on) {
+    keeping = on;
+    keptFor = null;
+    forgetReads();
+    mutationEpoch += 1;
+  }
+  return was;
+}
+
+/** Whether computed values are being kept across regions, so that every
+ * change is announced by its kind ({@link noteChange}). */
+export function computedValuesKept(): boolean {
+  return keeping;
+}
+
+/** The cache `state` is read through now: the open region's, or the kept one,
+ * emptied first if it's stale or another game's; `null` for none. */
+function cacheFor(state: GameState): ComputedCache | null {
+  if (activeCache !== null) return activeCache;
+  if (!keeping || suspended > 0) return null;
+  if (keptFor !== state || keptAt !== mutationEpoch) {
+    clearPooledCache();
+    keptFor = state;
+    keptAt = mutationEpoch;
+  }
+  return pooledCache;
+}
+
+/** Run `fn` with a computed-value cache active (see {@link ComputedCache} for
+ * the soundness contract). Nested calls share the outermost region's cache.
+ * Given the `state` it reads, the region starts from what was kept of that
+ * game, where values are kept across regions. */
+export function withComputedCache<T>(fn: () => T, state?: GameState): T {
+  if (activeCache !== null) return fn();
+  if (keeping && suspended === 0 && state !== undefined) {
+    activeCache = cacheFor(state);
+    pooledCache.misc.clear();
+  } else {
+    clearPooledCache();
+    keptFor = null;
+    activeCache = pooledCache;
+  }
   try {
     return fn();
   } finally {
@@ -352,13 +426,37 @@ export function withComputedCache<T>(fn: () => T): T {
  * can run inside a cache region; a no-op when none is active. */
 export function invalidateComputedCache(): void {
   mutationEpoch += 1;
+  forgetReads();
   if (activeCache === null) return;
-  activeCache.chars.clear();
-  activeCache.layer4.clear();
-  activeCache.staticSources = null;
-  activeCache.typeSources = null;
-  activeCache.abilityGrantSources = null;
-  activeCache.misc.clear();
+  clearPooledCache();
+  keptAt = mutationEpoch;
+}
+
+/**
+ * Announce a change of `kinds` (`change-kinds.ts`), and of nothing else: what
+ * was worked out from none of them stays, and the epoch with it. Only where
+ * values are kept across regions; anywhere else it's
+ * {@link invalidateComputedCache}.
+ */
+export function noteChange(kinds: number): void {
+  if (!keeping || (kindsRead() & kinds) !== 0) {
+    invalidateComputedCache();
+    return;
+  }
+  // What callers memoize under a key of their own says nothing of its reads.
+  if (activeCache !== null) pooledCache.misc.clear();
+}
+
+/** Work out a value that is kept, noting the kinds of change it reads
+ * (`change-kinds.ts`) where values are kept across regions. */
+export function keepsReads<T>(compute: () => T): T {
+  if (!keeping) return compute();
+  startWorkingOut();
+  try {
+    return compute();
+  } finally {
+    workedOut();
+  }
 }
 
 /**
@@ -372,7 +470,25 @@ export function invalidateComputedCache(): void {
  * `invalidateComputedCache`.
  */
 export function noteStateMutation(): void {
+  // Kept values are tied to the epoch, an open region's with them.
+  if (keeping && activeCache !== null) {
+    invalidateComputedCache();
+    return;
+  }
   mutationEpoch += 1;
+  forgetReads();
+}
+
+/** Where the mutation epoch stands: `Game` reads whether anything has changed
+ * since its state-based actions were last checked (`settledAt`). */
+export function currentMutationEpoch(): number {
+  return mutationEpoch;
+}
+
+/** Whether cached answers are being checked against fresh ones
+ * ({@link setComputedCacheCheck}). */
+export function computedCacheChecked(): boolean {
+  return cacheCheck;
 }
 
 /**
@@ -386,9 +502,11 @@ export function noteStateMutation(): void {
 export function suspendComputedCache<T>(fn: () => T): T {
   const saved = activeCache;
   activeCache = null;
+  suspended += 1;
   try {
     return fn();
   } finally {
+    suspended -= 1;
     activeCache = saved;
     invalidateComputedCache();
   }
@@ -400,7 +518,8 @@ export function suspendComputedCache<T>(fn: () => T): T {
 export function computedCacheMemo<T>(key: string, compute: () => T): T {
   if (activeCache === null || guardActive()) return compute();
   if (activeCache.misc.has(key)) return activeCache.misc.get(key) as T;
-  const value = compute();
+  // A kept value may be worked out from this one, so its reads are noted too.
+  const value = keepsReads(compute);
   activeCache.misc.set(key, value);
   return value;
 }
@@ -663,7 +782,7 @@ function perMutation(state: GameState, registry: CardRegistry, what: unknown, wh
     hit.hits += 1;
     return hit.value;
   }
-  const value = count();
+  const value = keepsReads(count);
   byWhom.set(whom, { value, hits: 0 });
   return value;
 }
@@ -806,6 +925,81 @@ function allShareAColor(
   return shared !== undefined;
 }
 
+/**
+ * What each condition reads of the state that changes without changing what a
+ * permanent is (`change-kinds.ts`), for a value kept across such a change. A
+ * condition left out reads everything: list one here once it's known to read
+ * only what the zones hold and what their cards are. What its filters and the
+ * conditions inside it read is noted as they're asked.
+ */
+const CONDITION_READS: { readonly [K in StaticCondition["kind"]]?: number } = {
+  "most-common-color": 0,
+  "all-share-a-color": 0,
+  // The turn changing hands is no small change: it's announced as one.
+  "your-turn": 0,
+  "your-main-phase": CHANGE.step,
+  "turns-taken": 0,
+  "extra-turn": 0,
+  "enduring-story": 0,
+  "citys-blessing": 0,
+  "committed-crime-this-turn": CHANGE.history,
+  "cast-this-turn": CHANGE.history,
+  monarch: 0,
+  "planar-controller": 0,
+  "starting-deck-size": 0,
+  initiative: 0,
+  "completed-dungeon": 0,
+  impending: 0,
+  devotion: 0,
+  speed: 0,
+  "player-counters": CHANGE.combat,
+  "life-total": CHANGE.life,
+  "cards-in-exile": 0,
+  "hand-size": 0,
+  "library-size": 0,
+  "library-top": 0,
+  threshold: 0,
+  "day-night": 0,
+  coven: 0,
+  "cards-in-graveyard": 0,
+  delirium: 0,
+  "full-party": 0,
+  "players-lost": 0,
+  metalcraft: 0,
+  controls: 0,
+  // "An attacked player", "defending player".
+  "of-player": CHANGE.combat,
+  "player-compare": CHANGE.life | CHANGE.combat,
+  aggregate: 0,
+  "source-greatest": 0,
+  "controls-greatest": 0,
+  "opponent-controls": 0,
+  "opponent-controls-more": 0,
+  "opponents-control-total": 0,
+  "opponent-count": 0,
+  source: 0,
+  "source-zone": 0,
+  "chosen-on-enter": 0,
+  "self-devoured": 0,
+  "self-kicked": 0,
+  "exiled-with-source": 0,
+  not: 0,
+  all: 0,
+  any: 0,
+  "creature-died-this-turn": CHANGE.history,
+  "created-token-this-turn": CHANGE.history,
+  "opponent-lost-life-this-turn": CHANGE.history,
+  "turn-history": CHANGE.history,
+  "turn-stat": CHANGE.history | CHANGE.step,
+  "counters-put-this-turn": CHANGE.history,
+  "unspent-mana": CHANGE.mana,
+  "ring-tempted": 0,
+  "class-level": 0,
+  solved: 0,
+  "self-hasnt-dealt-damage": CHANGE.damage,
+  "self-counters": 0,
+};
+
 function evalStaticCondition(
   state: GameState,
   registry: CardRegistry,
@@ -813,6 +1007,7 @@ function evalStaticCondition(
   condition: StaticCondition,
   opts: ConditionOptions,
 ): boolean {
+  noteRead(CONDITION_READS[condition.kind] ?? ANY_CHANGE);
   const you = opts.asPlayer ?? source.controller;
   const skipsSelf = (id: ObjectId): boolean =>
     opts.includeSelf !== true && id === source.id;
@@ -3384,6 +3579,13 @@ export function hasLostAbilities(state: GameState, registry: CardRegistry, objec
  * with no timestamp counts as the latest) and a static's (see
  * {@link staticAbilityLosses}). */
 export function abilitiesLostAt(state: GameState, registry: CardRegistry, object: GameObject): number | null {
+  // Nearly always: no effect on it, and nothing on the board that takes any.
+  if (
+    object.modifiers.length === 0 &&
+    (object.zone !== "battlefield" || (!anyLoseAllSource(state, registry) && !anyLandTypeSetter(state, registry)))
+  ) {
+    return null;
+  }
   const layerSix = layerSixLossAt(state, registry, object);
   if (layerSix !== null) return layerSix;
   // Rule 305.7: a land whose land types an effect set to basic ones has lost
@@ -3474,7 +3676,7 @@ function anyLandTypeSetter(state: GameState, registry: CardRegistry): boolean {
     return memo.any;
   }
   let any = false;
-  for (const id of state.zones.shared.battlefield) {
+  for (const id of staticBearers(state, registry)) {
     if (staticsOf(registry, rulesTextName(state.objects[id])).layer4.some(setsBasicLandType)) {
       any = true;
       break;
@@ -3605,7 +3807,7 @@ function staticAbilityLosses(state: GameState, registry: CardRegistry): StaticLo
     memo.hits += 1;
     return memo.value;
   }
-  const value = fresh();
+  const value = keepsReads(fresh);
   staticLossesMemo = { state, registry, epoch: mutationEpoch, value, hits: 0 };
   return value;
 }
@@ -3664,7 +3866,7 @@ function anyStaticGrantSource(state: GameState, registry: CardRegistry): boolean
   if (memo !== null && memo.state === state && memo.registry === registry && memo.epoch === mutationEpoch) {
     return memo.any;
   }
-  const any = state.zones.shared.battlefield.some((id) => {
+  const any = staticBearers(state, registry).some((id) => {
     const object = state.objects[id];
     return object !== undefined && (staticsInfo(registry, rulesTextName(object))?.grantsStatic.length ?? 0) > 0;
   });
@@ -3680,13 +3882,13 @@ function anyLoseAllSource(state: GameState, registry: CardRegistry): boolean {
     }
     return memo.any;
   }
-  const any = scanForLoseAllSource(state, registry);
+  const any = keepsReads(() => scanForLoseAllSource(state, registry));
   loseAllSourceMemo = { state, registry, epoch: mutationEpoch, any };
   return any;
 }
 
 function scanForLoseAllSource(state: GameState, registry: CardRegistry): boolean {
-  for (const id of state.zones.shared.battlefield) {
+  for (const id of staticBearers(state, registry)) {
     if (staticsOf(registry, rulesTextName(state.objects[id])).loseAll.length > 0) return true;
   }
   // A timed static carrying one on (`lingersAfterLeaving` — Titania's Song).
@@ -4089,22 +4291,20 @@ function grantedStaticsTimed(
  * {@link grantedStaticsTimed} matches each object against. Usually none. A
  * permanent that has lost its abilities grants nothing (bar a static with a
  * layer-4 part — rule 613.6), and neither does one whose controller has left
- * the game. Memoized in the active cache region, and per mutation outside
- * one (`boardScan`): asked once for each object, the scan of the whole
- * battlefield made a wide board's reads quadratic — 2.5 s of v1's land pick
- * on 108 permanents beside one Dancer's Chakrams (bot:lag, 2026-11-30).
+ * the game. Memoized per mutation (`boardScan`): asked once for each object,
+ * the scan of the whole battlefield made a wide board's reads quadratic —
+ * 2.5 s of v1's land pick on 108 permanents beside one Dancer's Chakrams
+ * (bot:lag, 2026-11-30).
  */
 function staticGrantSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   if (!anyStaticGrantSource(state, registry)) return NO_STATICS;
-  return computedCacheMemo("staticGrantSources", () =>
-    boardScan("staticGrant", state, registry, scanStaticGrantSources),
-  );
+  return boardScan("staticGrant", state, registry, scanStaticGrantSources);
 }
 
 /** The battlefield scan behind {@link staticGrantSources}. */
 function scanStaticGrantSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   let out: ContributingStatic[] | null = null;
-  for (const sourceId of state.zones.shared.battlefield) {
+  for (const sourceId of staticBearers(state, registry)) {
     const source = state.objects[sourceId];
     if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
     const grants = staticsOf(registry, rulesTextName(source)).grantsStatic;
@@ -4415,14 +4615,15 @@ export function layerFour(
       ? typeGrantSources(state, registry)
       : NO_STATICS;
   if (sources.length === 0) return ownLayerFour(registry, object);
-  if (activeCache !== null && !guardActive()) {
-    const hit = activeCache.layer4.get(object.id);
+  const cache = guardActive() ? null : cacheFor(state);
+  if (cache !== null) {
+    const hit = cache.layer4.get(object.id);
     if (hit !== undefined) {
       if (cacheCheck) assertSameLayerFour(hit, foldLayerFour(state, registry, object, sources), object.id);
       return hit;
     }
-    const value = foldLayerFour(state, registry, object, sources);
-    activeCache.layer4.set(object.id, value);
+    const value = keepsReads(() => foldLayerFour(state, registry, object, sources));
+    cache.layer4.set(object.id, value);
     return value;
   }
   return foldLayerFour(state, registry, object, sources);
@@ -4432,20 +4633,19 @@ export function layerFour(
  * battlefield order — usually none. As {@link typeGrantSources} has it, one
  * that has lost its abilities still applies here, layer 6 coming after layer 4. */
 function outsideTypeSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
-  const memo = activeCache?.misc.get(OUTSIDE_TYPE_SOURCES);
-  if (memo !== undefined) return memo as readonly ContributingStatic[];
+  return boardScan("outside", state, registry, scanOutsideTypeSources);
+}
+
+function scanOutsideTypeSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   let out: ContributingStatic[] | null = null;
-  for (const sourceId of state.zones.shared.battlefield) {
+  for (const sourceId of staticBearers(state, registry)) {
     const source = state.objects[sourceId];
     const statics = staticsOf(registry, rulesTextName(source)).outside;
     if (statics.length === 0 || state.players[source.controller]?.hasLost === true) continue;
     for (const ability of statics) (out ??= []).push({ source, ability });
   }
-  const result = out ?? NO_STATICS;
-  activeCache?.misc.set(OUTSIDE_TYPE_SOURCES, result);
-  return result;
+  return out ?? NO_STATICS;
 }
-const OUTSIDE_TYPE_SOURCES = "outside-type-sources";
 
 /** Whether card or spell `id`, off the battlefield, has `keyword` from an
  * `outsideBattlefield` static ("creature cards you own that aren't on the
@@ -4579,6 +4779,21 @@ function subtypesFitting(subtypes: readonly string[], types: readonly CardType[]
  * whatever their timestamps (rule 613.8a). So after the first pass every scope
  * sees the supertypes the pass before ended with, rather than those so far.
  */
+
+/** The statics as steps in timestamp order (rule 613.7), kept for the last
+ * list asked of: every permanent on the board is folded over the same one. */
+function grantSteps(sources: readonly ContributingStatic[]): readonly LayerFourStep[] {
+  if (grantStepsMemo?.sources === sources && !cacheCheck) return grantStepsMemo.steps;
+  const steps: LayerFourStep[] = sources.map((grant) => ({ key: grant.timestamp ?? grant.source.timestamp, grant }));
+  steps.sort((a, b) => a.key - b.key);
+  if (cacheCheck && grantStepsMemo?.sources === sources && steps.some((s, i) => s.key !== grantStepsMemo?.steps[i]?.key)) {
+    throw new Error("computed-cache divergence (layer 4 order): a static's timestamp changed under its board scan");
+  }
+  grantStepsMemo = { sources, steps };
+  return steps;
+}
+let grantStepsMemo: { readonly sources: readonly ContributingStatic[]; readonly steps: readonly LayerFourStep[] } | null = null;
+
 interface LayerFourSeen {
   readonly types: readonly CardType[];
   readonly subtypes: readonly string[];
@@ -4591,13 +4806,19 @@ function foldLayerFour(
   object: GameObject,
   sources: readonly ContributingStatic[],
 ): LayerFour {
-  const steps: LayerFourStep[] = [];
-  for (const grant of sources) steps.push({ key: grant.timestamp ?? grant.source.timestamp, grant });
-  for (const modifier of typeModifiers(object)) steps.push({ key: modifierKey(modifier), modifier });
-  steps.sort((a, b) => a.key - b.key);
+  const own = typeModifiers(object);
+  const steps = own.length === 0 ? grantSteps(sources) : [...grantSteps(sources)];
+  if (own.length > 0) {
+    for (const modifier of own) (steps as LayerFourStep[]).push({ key: modifierKey(modifier), modifier });
+    (steps as LayerFourStep[]).sort((a, b) => a.key - b.key);
+  }
   layer4InProgress.add(object.id);
   try {
-    let { four: result, seen } = foldLayerFourOnce(state, registry, object, steps, null);
+    let { four: result, seen, untouched } = foldLayerFourOnce(state, registry, object, steps, null);
+    // No static reached it and no effect of its own changed it: another pass
+    // would ask every static the same of the same types. So it is for most
+    // of a board, which used to be folded twice over (2026-12-15).
+    if (untouched) return result;
     for (let pass = 0; pass < sources.length; pass += 1) {
       // Every type any pass has had at any point, not just where it ended: a
       // dependent setter's own change can hide what it depended on (Glaciers
@@ -4628,7 +4849,7 @@ function foldLayerFourOnce(
   /** Every type and subtype earlier passes had at any point, and the
    * supertypes the last pass ended with. */
   previous: LayerFourSeen | null,
-): { four: LayerFour; seen: LayerFourSeen } {
+): { four: LayerFour; seen: LayerFourSeen; /** Nothing so much as reached it. */ untouched: boolean } {
   let types: readonly CardType[] = printedDefinition(registry, object).types;
   let subtypes = printedSubtypes(registry, object);
   let seenTypes = types;
@@ -4643,7 +4864,9 @@ function foldLayerFourOnce(
   // after every step, in timestamp order among themselves, matched then
   // against the types as they are by that point.
   const deferred: ContributingStatic[] = [];
+  let untouched = true;
   const apply = (grant: ContributingStatic): void => {
+    untouched = false;
     const { source, ability } = grant;
     if (
       ability.condition !== undefined &&
@@ -4729,6 +4952,7 @@ function foldLayerFourOnce(
     previous !== null ? previous.supertypes : supertypes;
   for (const step of steps) {
     if ("modifier" in step) {
+      untouched = false;
       ({ types, subtypes } = applyModifierTypes(step.modifier, types, subtypes));
       if (step.modifier.copiable !== true) supertypes = patchedSupertypes(step.modifier, supertypes);
       see();
@@ -4781,6 +5005,7 @@ function foldLayerFourOnce(
       applied,
     },
     seen: { types: seenTypes, subtypes: seenSubtypes, supertypes },
+    untouched,
   };
 }
 
@@ -4837,15 +5062,16 @@ function typeGrantSources(
   state: GameState,
   registry: CardRegistry,
 ): readonly ContributingStatic[] {
-  if (activeCache !== null && activeCache.typeSources !== null) return activeCache.typeSources;
+  const cache = cacheFor(state);
+  if (cache !== null && cache.typeSources !== null) return cache.typeSources;
   const result = boardScan("type", state, registry, scanTypeGrantSources);
-  if (activeCache !== null) activeCache.typeSources = result;
+  if (cache !== null) cache.typeSources = result;
   return result;
 }
 
 function scanTypeGrantSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   let out: ContributingStatic[] | null = null;
-  for (const sourceId of state.zones.shared.battlefield) {
+  for (const sourceId of staticBearers(state, registry)) {
     const source = state.objects[sourceId];
     const layer4 = staticsOf(registry, rulesTextName(source)).layer4;
     if (layer4.length === 0) continue;
@@ -4869,7 +5095,7 @@ function scanTypeGrantSources(state: GameState, registry: CardRegistry): readonl
 /** The three whole-board lists of statics, which every characteristics read
  * asks for: {@link typeGrantSources}, {@link contributingStaticSources} and
  * {@link abilityGrantSources}. */
-type BoardScanKind = "type" | "contributing" | "abilityGrant" | "colorSet" | "staticGrant";
+type BoardScanKind = "type" | "contributing" | "abilityGrant" | "colorSet" | "staticGrant" | "outside" | "ptRestriction";
 
 /** The last answer of each board scan, and what it was for; `hits` is how
  * often it has been served. */
@@ -4882,7 +5108,7 @@ const boardScanMemos: Record<
     readonly value: readonly ContributingStatic[];
     hits: number;
   } | null
-> = { type: null, contributing: null, abilityGrant: null, colorSet: null, staticGrant: null };
+> = { type: null, contributing: null, abilityGrant: null, colorSet: null, staticGrant: null, outside: null, ptRestriction: null };
 let boardScanHits = 0;
 /** Under the cache check, a hit in this many is recomputed beside each
  * epoch's first (as `STATIC_LOSSES_CHECK_EVERY`, and for its reason). */
@@ -4919,7 +5145,7 @@ function boardScan(
     memo.hits += 1;
     return memo.value;
   }
-  const value = scan(state, registry);
+  const value = keepsReads(() => scan(state, registry));
   boardScanMemos[kind] = { state, registry, epoch: mutationEpoch, value, hits: 0 };
   return value;
 }
@@ -5181,17 +5407,16 @@ export function effectiveColors(
 }
 
 /** Every battlefield static with a `setColors`, in battlefield order —
- * usually none. Memoized in the active cache region, and per mutation
- * outside one (`boardScan`): every colour read of every permanent walked the
- * whole battlefield again, 8% of a bot's combat simulations on a board of a
- * hundred attackers (2026-11-29). */
+ * usually none. Memoized per mutation (`boardScan`): every colour read of
+ * every permanent walked the whole battlefield again, 8% of a bot's combat
+ * simulations on a board of a hundred attackers (2026-11-29). */
 function colorSetSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
-  return computedCacheMemo("color-set-sources", () => boardScan("colorSet", state, registry, scanColorSetSources));
+  return boardScan("colorSet", state, registry, scanColorSetSources);
 }
 
 function scanColorSetSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   let out: ContributingStatic[] | null = null;
-  for (const sourceId of state.zones.shared.battlefield) {
+  for (const sourceId of staticBearers(state, registry)) {
     const source = state.objects[sourceId];
     const layer5 = staticsOf(registry, rulesTextName(source)).layer5;
     if (layer5.length === 0) continue;
@@ -5220,10 +5445,10 @@ function doorTimed(registry: CardRegistry, source: GameObject, ability: StaticAb
  * (Tangleweave Armor's ruling — the command zone, a hand, the battlefield):
  * as it is now, a copy effect's included, and on the stack with its {X}
  * (rule 202.3e); `{X}` is 0 everywhere else. 0 for a player with none. The
- * `grantPtPerCount.commanderManaValue` count. Memoized per cache region.
+ * `grantPtPerCount.commanderManaValue` count. Memoized per mutation.
  */
 export function greatestCommanderManaValue(state: GameState, registry: CardRegistry, player: PlayerId): number {
-  return computedCacheMemo(`commander-mana-value:${player}`, () => {
+  return perMutation(state, registry, greatestCommanderManaValue, player, () => {
     let best = 0;
     for (const object of Object.values(state.objects)) {
       if (object.isCommander !== true || object.owner !== player || object.kind !== "card") continue;
@@ -5386,6 +5611,79 @@ function chosenNumberOf(object: GameObject): number {
   return Number.isInteger(n) ? n : 0;
 }
 
+/** What a `CountSpec` reads of what changes by itself, by its fields, as
+ * {@link CONDITION_READS} has it for conditions: one left out reads
+ * everything. The counts inside a `sum` note their own. */
+const countReads = readsByField({
+  countOf: 0,
+  countInGraveyard: 0,
+  playerCounters: 0,
+  countersOnThis: 0,
+  countersOnMaker: 0,
+  cardTypesInGraveyard: 0,
+  greatestManaValueOf: 0,
+  aggregate: 0,
+  of: 0,
+  filter: 0,
+  plus: 0,
+  in: 0,
+  excludeSelf: 0,
+  // A player aggregate may be of life totals.
+  amongPlayers: CHANGE.life,
+  who: 0,
+  half: 0,
+  from: 0,
+  sum: 0,
+  difference: 0,
+  devotionTo: 0,
+  colorsAmong: 0,
+  basicLandTypes: 0,
+  partySize: 0,
+  turnStat: CHANGE.history | CHANGE.step,
+});
+
+/** The same for a `grantPtPerCount`. */
+const perCountReads = readsByField({
+  pt: 0,
+  filter: 0,
+  excludeSelf: 0,
+  relativeToAffected: 0,
+  fromAffectedController: 0,
+  sharesCreatureTypeWithAffected: 0,
+  countersOnSource: 0,
+  countersOnAffected: 0,
+  anyCountersOnSource: 0,
+  anyCountersOnAffected: 0,
+  countersAmong: 0,
+  stickersOnSource: 0,
+  inGraveyard: 0,
+  exiled: 0,
+  cardsInHand: 0,
+  aggregate: 0,
+  basicLandTypes: 0,
+  colorsAmong: 0,
+  playerCounters: 0,
+  playerCountersOf: 0,
+  opponents: 0,
+  players: 0,
+  commanderCasts: 0,
+  commanderManaValue: 0,
+  partySize: 0,
+  speed: 0,
+  step: 0,
+  max: 0,
+  round: 0,
+  leavesToughness: 0,
+  forChosenPlayer: 0,
+  forDefendingPlayer: CHANGE.combat,
+  lifeTotal: CHANGE.life,
+  unspentMana: CHANGE.mana,
+  turnHistory: CHANGE.history,
+  turnStat: CHANGE.history | CHANGE.step,
+  // "For each time it has attacked this turn" among them.
+  ofAffected: CHANGE.combat | CHANGE.history,
+});
+
 function countSide(
   state: GameState,
   object: GameObject,
@@ -5397,6 +5695,7 @@ function countSide(
   // it attacks (rules 506.2, 310.9d); nobody while it isn't attacking. The
   // caller passes the affected creature for `"affected"` (Snowblind).
   if (forDefendingPlayer !== undefined) {
+    noteRead(CHANGE.combat);
     const at = object.zone === "battlefield" ? object.attacking : null;
     if (at === null) return undefined;
     const attacked = state.objects[at as ObjectId];
@@ -5633,6 +5932,7 @@ export function countValue(
    * (`"exiled-with-source"`, `"attached-to-source"`). */
   source?: ObjectId,
 ): number {
+  noteRead(typeof spec === "object" ? countReads(spec) : spec === "your-life-total" ? CHANGE.life : 0);
   // A player who has left the game took their graveyard with them (800.4a).
   const allGraveyards = (): ObjectId[] =>
     state.turnOrder.flatMap((p) =>
@@ -5747,7 +6047,7 @@ function scanHoneCounters(state: GameState, registry: CardRegistry): ReadonlyMap
 function honeBonus(state: GameState, registry: CardRegistry, id: ObjectId): number {
   if (guardActive()) return scanHoneCounters(state, registry)?.get(id) ?? 0;
   if (honeMemo === null || honeMemo.state !== state || honeMemo.registry !== registry || honeMemo.epoch !== mutationEpoch) {
-    honeMemo = { state, registry, epoch: mutationEpoch, value: scanHoneCounters(state, registry) };
+    honeMemo = { state, registry, epoch: mutationEpoch, value: keepsReads(() => scanHoneCounters(state, registry)) };
   }
   return honeMemo.value?.get(id) ?? 0;
 }
@@ -5922,11 +6222,12 @@ export function staticAffects(
       you: source.controller,
       // What `ofChosenType` ("of the chosen type") reads the choice off.
       source: source.id,
-      ...(view.inFold === true
-        ? { layered: { types: view.types, subtypes: view.subtypes, supertypes: view.supertypes, keywords: view.keywords, toxic: view.toxic, hasProtection: view.hasProtection } }
-        : {}),
-      ...(view.amount !== undefined ? { amount: view.amount } : {}),
-      ...(view.enteringUnder !== undefined ? { enteringUnder: view.enteringUnder } : {}),
+      layered:
+        view.inFold === true
+          ? { types: view.types, subtypes: view.subtypes, supertypes: view.supertypes, keywords: view.keywords, toxic: view.toxic, hasProtection: view.hasProtection }
+          : undefined,
+      amount: view.amount,
+      enteringUnder: view.enteringUnder,
     });
   }
   if (affects.scope === "lands-you-control") {
@@ -6028,17 +6329,18 @@ function abilityGrantSources(
   state: GameState,
   registry: CardRegistry,
 ): readonly ContributingStatic[] {
-  if (activeCache !== null && activeCache.abilityGrantSources !== null) {
-    return activeCache.abilityGrantSources;
+  const cache = cacheFor(state);
+  if (cache !== null && cache.abilityGrantSources !== null) {
+    return cache.abilityGrantSources;
   }
   const result = boardScan("abilityGrant", state, registry, scanAbilityGrantSources);
-  if (activeCache !== null) activeCache.abilityGrantSources = result;
+  if (cache !== null) cache.abilityGrantSources = result;
   return result;
 }
 
 function scanAbilityGrantSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   let out: ContributingStatic[] | null = null;
-  for (const sourceId of state.zones.shared.battlefield) {
+  for (const sourceId of staticBearers(state, registry)) {
     const source = state.objects[sourceId];
     if (source === undefined) continue;
     if (state.players[source.controller]?.hasLost === true) continue;
@@ -6717,6 +7019,10 @@ interface StaticsInfo {
   readonly grantsStatic: readonly StaticAbility[];
   /** What {@link ptScopedRestrictionSources} takes. */
   readonly ptRestrictions: readonly StaticAbility[];
+  /** Whether a battlefield scan takes any of them ({@link staticBearers}). */
+  readonly borne: boolean;
+  /** Every field its statics have, each once ({@link staticsBearing}). */
+  readonly fields: readonly string[];
 }
 
 const staticsInfoByRegistry = new WeakMap<CardRegistry, Map<string, StaticsInfo>>();
@@ -6733,7 +7039,7 @@ function staticsInfo(registry: CardRegistry, name: string): StaticsInfo | null {
   if (known !== undefined) return known;
   if (!registry.has(name)) return null;
   const statics = registry.get(name).static;
-  const info: StaticsInfo = {
+  const info: Omit<StaticsInfo, "borne" | "fields"> = {
     contributing: statics.filter((a) => a.fromGraveyard !== true && a.onStack !== true && contributesToCharacteristics(a)),
     fromGraveyard: statics.filter((a) => a.fromGraveyard === true && contributesToCharacteristics(a)),
     layer4: statics.filter(hasLayerFourPart),
@@ -6750,8 +7056,129 @@ function staticsInfo(registry: CardRegistry, name: string): StaticsInfo | null {
     grantsStatic: statics.filter((a) => a.grantsStatic !== undefined),
     ptRestrictions: statics.filter((a) => a.fromGraveyard !== true && isPtScopedRestriction(a)),
   };
-  byName.set(name, info);
-  return info;
+  const taken = [
+    info.contributing,
+    info.layer4,
+    info.outside,
+    info.layer5,
+    info.grants,
+    info.loseAll,
+    info.grantsStatic,
+    info.ptRestrictions,
+  ];
+  const fields = new Set<string>();
+  for (const ability of statics) {
+    for (const [field, value] of Object.entries(ability)) if (value !== undefined) fields.add(field);
+  }
+  const whole: StaticsInfo = { ...info, borne: taken.some((list) => list.length > 0), fields: [...fields] };
+  byName.set(name, whole);
+  return whole;
+}
+
+/** The last {@link staticBearers} answer, and what it was for. */
+let bearersMemo: {
+  readonly state: GameState;
+  readonly registry: CardRegistry;
+  readonly epoch: number;
+  readonly ids: readonly ObjectId[];
+} | null = null;
+
+/**
+ * The permanents whose statics the battlefield scans below have any use for,
+ * in battlefield order: those with one such static in their text or given by
+ * an effect, and every permanent while a static gives others statics
+ * (`grantsStatic`). Each of the eight scans walked the whole battlefield after
+ * every change, on boards where a handful of permanents have any; this is
+ * found once per mutation, as they are.
+ */
+function staticBearers(state: GameState, registry: CardRegistry): readonly ObjectId[] {
+  const memo = bearersMemo;
+  if (memo !== null && memo.state === state && memo.registry === registry && memo.epoch === mutationEpoch) {
+    if (cacheCheck && findStaticBearers(state, registry).join() !== memo.ids.join()) {
+      throw new Error("computed-cache divergence (static bearers): a mutation is missing an invalidateComputedCache() call");
+    }
+    return memo.ids;
+  }
+  const ids = findStaticBearers(state, registry);
+  bearersMemo = { state, registry, epoch: mutationEpoch, ids };
+  return ids;
+}
+
+/** The last {@link staticsBearing} answer, and what it was for. */
+let bearingMemo: {
+  readonly state: GameState;
+  readonly registry: CardRegistry;
+  readonly epoch: number;
+  /** Field → the permanents whose own text has a static with it. */
+  readonly byField: ReadonlyMap<string, readonly ObjectId[]>;
+  /** Whether any permanent may have a static from elsewhere than its text. */
+  readonly granted: boolean;
+  hits: number;
+} | null = null;
+const NO_IDS: readonly ObjectId[] = [];
+
+/**
+ * The permanents whose own text has a static with `field` set, in battlefield
+ * order — with `granted`, every permanent while any may have been given a
+ * static (an effect's, or a `grantsStatic`'s), as `Game.staticsOfSource` reads
+ * them. What a scan for one kind of static walks: nearly every one finds
+ * nothing, and a list of legal actions makes dozens of them for each card in
+ * hand, so a wide board was walked thousands of times to list one player's
+ * options (2026-12-15). Found for every field at once, per mutation. It says
+ * only where to look: whether the static is active, or lost, is still the
+ * scan's to ask.
+ */
+export function staticsBearing(
+  state: GameState,
+  registry: CardRegistry,
+  field: keyof StaticAbility,
+  granted = false,
+): readonly ObjectId[] {
+  let memo = bearingMemo;
+  if (memo === null || memo.state !== state || memo.registry !== registry || memo.epoch !== mutationEpoch) {
+    memo = bearingMemo = { state, registry, epoch: mutationEpoch, hits: 0, ...findStaticsBearing(state, registry) };
+  } else if (cacheCheck && (memo.hits += 1) % BOARD_SCAN_CHECK_EVERY === 1) {
+    const fresh = findStaticsBearing(state, registry);
+    if (fresh.granted !== memo.granted || (fresh.byField.get(field) ?? NO_IDS).join() !== (memo.byField.get(field) ?? NO_IDS).join()) {
+      throw new Error(`computed-cache divergence (statics with ${field}): a mutation is missing an invalidateComputedCache() call`);
+    }
+  }
+  if (granted && memo.granted) return state.zones.shared.battlefield;
+  return memo.byField.get(field) ?? NO_IDS;
+}
+
+/** The walk behind {@link staticsBearing}. */
+function findStaticsBearing(
+  state: GameState,
+  registry: CardRegistry,
+): { readonly byField: ReadonlyMap<string, readonly ObjectId[]>; readonly granted: boolean } {
+  const byField = new Map<string, ObjectId[]>();
+  let granted = false;
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined) continue;
+    if (!granted && object.modifiers.some((m) => m.grantsStatic !== undefined)) granted = true;
+    for (const field of staticsInfo(registry, rulesTextName(object))?.fields ?? []) {
+      const ids = byField.get(field);
+      if (ids === undefined) byField.set(field, [id]);
+      else ids.push(id);
+    }
+  }
+  return { byField, granted: granted || byField.has("grantsStatic") };
+}
+
+/** The walk behind {@link staticBearers}. */
+function findStaticBearers(state: GameState, registry: CardRegistry): readonly ObjectId[] {
+  const ids: ObjectId[] = [];
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined) continue;
+    const info = staticsInfo(registry, rulesTextName(object));
+    if (info !== null && info.grantsStatic.length > 0) return [...state.zones.shared.battlefield];
+    // A card the registry doesn't know is for the scan to refuse.
+    if (info === null || info.borne || object.modifiers.some((m) => m.grantsStatic !== undefined)) ids.push(id);
+  }
+  return ids;
 }
 
 /** {@link staticsInfo} for a card that must be known — throwing as
@@ -6842,19 +7269,20 @@ function contributingStaticSources(
   state: GameState,
   registry: CardRegistry,
 ): readonly ContributingStatic[] {
-  if (activeCache !== null && activeCache.staticSources !== null) {
-    return activeCache.staticSources;
+  const cache = cacheFor(state);
+  if (cache !== null && cache.staticSources !== null) {
+    return cache.staticSources;
   }
   const out = boardScan("contributing", state, registry, scanContributingStaticSources);
   // Not while a granted static's lookup is in progress: what it found may
   // be the guard's conservative answer.
-  if (activeCache !== null && staticGrantsInProgress.size === 0) activeCache.staticSources = out;
+  if (cache !== null && staticGrantsInProgress.size === 0) cache.staticSources = out;
   return out;
 }
 
 function scanContributingStaticSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   const out: ContributingStatic[] = [];
-  for (const sourceId of state.zones.shared.battlefield) {
+  for (const sourceId of staticBearers(state, registry)) {
     const source = state.objects[sourceId];
     // Only P/T-bonus / keyword-grant / restriction statics contribute here,
     // and none that works from a graveyard ("as long as this card is in your
@@ -6992,6 +7420,7 @@ function collectStaticEffects(
     };
     if (ability.grantPtPerCount !== undefined) {
       const per = ability.grantPtPerCount;
+      noteRead(perCountReads(per));
       // Whose "it" and "other" the filter means: this permanent's, or each
       // affected one's (`relativeToAffected`).
       const countedFrom = per.relativeToAffected === true ? target : source;
@@ -7343,14 +7772,15 @@ export function computeCharacteristics(
   // Cache only outside condition evaluation — a value computed while any
   // static condition is in progress may be the re-entrancy guard's
   // conservative answer, not the true one (see `conditionInProgress`).
-  if (activeCache !== null && !guardActive()) {
-    const hit = activeCache.chars.get(id);
+  const cache = guardActive() ? null : cacheFor(state);
+  if (cache !== null) {
+    const hit = cache.chars.get(id);
     if (hit !== undefined) {
       if (cacheCheck) assertSameCharacteristics(hit, computeCharacteristicsUncached(state, registry, id), id);
       return hit;
     }
-    const value = computeCharacteristicsUncached(state, registry, id);
-    activeCache.chars.set(id, value);
+    const value = keepsReads(() => computeCharacteristicsUncached(state, registry, id));
+    cache.chars.set(id, value);
     return value;
   }
   return computeCharacteristicsUncached(state, registry, id);
@@ -7415,6 +7845,7 @@ function computeCharacteristicsUncached(
   registry: CardRegistry,
   id: ObjectId,
 ): Characteristics {
+  noteWork(WORK.stats);
   const object = state.objects[id];
   const def = printedDefinition(registry, object);
   // Its abilities are its text's: another card's, after an exchange of text
@@ -8285,11 +8716,12 @@ export function restrictionsOf(
 /** The battlefield's {@link isPtScopedRestriction} statics, whose controllers
  * are still in the game and whose sources still have them. */
 function ptScopedRestrictionSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
-  const key = "ptScopedRestrictionSources";
-  const known = activeCache?.misc.get(key) as readonly ContributingStatic[] | undefined;
-  if (known !== undefined) return known;
+  return boardScan("ptRestriction", state, registry, scanPtScopedRestrictionSources);
+}
+
+function scanPtScopedRestrictionSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   let out: ContributingStatic[] | null = null;
-  for (const sourceId of state.zones.shared.battlefield) {
+  for (const sourceId of staticBearers(state, registry)) {
     const source = state.objects[sourceId];
     if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
     const statics = staticsOf(registry, rulesTextName(source)).ptRestrictions;
@@ -8303,9 +8735,7 @@ function ptScopedRestrictionSources(state: GameState, registry: CardRegistry): r
       if (isPtScopedRestriction(ability)) (out ??= []).push({ source, ability });
     }
   }
-  const result = out ?? NO_STATICS;
-  activeCache?.misc.set(key, result);
-  return result;
+  return out ?? NO_STATICS;
 }
 
 /** Whether `id` may attack as though it didn't have defender (rule 702.3b):

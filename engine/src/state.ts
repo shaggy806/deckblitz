@@ -48,6 +48,7 @@ import type { RollInProgress, RollRecord, RollRerollOption, RollShiftOption } fr
 import type { ReplacementSpec } from "./replacements.js";
 import type { CardPlayPermission, CastNowTerms, EffectPlay, PlayedUnder, PlayTerms, SelfPlay } from "./play-permission.js";
 import type { Journal } from "./journal.js";
+import { copyOfState, copyPlain, gameStateOf, playerStateOf } from "./state-shape.js";
 import type { ObjectSets, SetMember } from "./object-sets.js";
 export type { JournalOrigin, JournalWhat } from "./journal.js";
 import type { GameEvent, GameEventInput, Vote } from "./events.js";
@@ -8538,7 +8539,7 @@ export function createGameState(
   turnOrder: readonly PlayerId[],
   startingPlayer: PlayerId,
 ): GameState {
-  return {
+  return gameStateOf({
     seed,
     rngState,
     rules,
@@ -8587,11 +8588,11 @@ export function createGameState(
     eventLog: [],
     eventSeq: 0,
     nextObjectSeq: 0,
-  };
+  });
 }
 
 export function createPlayerState(id: PlayerId, rules: GameRules): PlayerState {
-  return {
+  return playerStateOf({
     id,
     life: rules.startingLife,
     manaPool: [],
@@ -8606,7 +8607,7 @@ export function createPlayerState(id: PlayerId, rules: GameRules): PlayerState {
     energy: 0,
     counters: {},
     printings: {},
-  };
+  });
 }
 
 /**
@@ -8622,59 +8623,24 @@ export function createPlayerState(id: PlayerId, rules: GameRules): PlayerState {
  * are shared, not copied: they're history, only ever replaced whole (a new
  * departure, a new stint on the stack), never written into, so a copy that
  * points at the same one can't see it change. On a turn-54 four-player board
- * they were 18% of everything copied (2026-10-14).
+ * they were 18% of everything copied (2026-10-14). The journal's entries are
+ * shared for the same reason: up to half of a late game (2026-12-15). Each
+ * record comes out in its fixed form (`state-shape.ts`).
  * `setFreezeSharedSnapshots(true)` freezes each one it shares, so that a
  * write into one throws — the fuzzer's check that the rule holds, for which
  * its worker copies the state as it plays (`MTG_FREEZE_SNAPSHOTS=1`; random
  * players make no copy of their own, so nothing was frozen before it did).
  */
 export function cloneGameState(state: GameState): GameState {
-  return clonePlainTree(state) as GameState;
+  return copyOfState(state);
 }
 
-let freezeShared = false;
-
-/** Freeze every snapshot {@link cloneGameState} shares, so a write into one
- * throws (fuzzing only: `MTG_FREEZE_SNAPSHOTS=1`). */
-export function setFreezeSharedSnapshots(on: boolean): void {
-  freezeShared = on;
-}
-
-function deepFreeze(value: unknown): void {
-  if (value === null || typeof value !== "object" || Object.isFrozen(value)) return;
-  Object.freeze(value);
-  for (const key in value) deepFreeze((value as Record<string, unknown>)[key]);
-}
+export { setFreezeSharedSnapshots } from "./state-shape.js";
 
 /** Deep-copy one piece of a `GameState` — an object of it, say — under the
  * same guarantees as {@link cloneGameState}. */
 export function clonePlain<T>(value: T): T {
-  return clonePlainTree(value) as T;
-}
-
-function clonePlainTree(value: unknown): unknown {
-  if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) {
-    const out = new Array(value.length);
-    for (let i = 0; i < value.length; i += 1) out[i] = clonePlainTree(value[i]);
-    return out;
-  }
-  const out: Record<string, unknown> = {};
-  for (const key in value) {
-    const field = (value as Record<string, unknown>)[key];
-    if (
-      field !== null &&
-      typeof field === "object" &&
-      (key === "lastKnown" || key === "earlierLastKnown" || key === "lastOnStack" || key === "turnStarts")
-    ) {
-      // A snapshot: shared — see `cloneGameState`.
-      if (freezeShared) deepFreeze(field);
-      out[key] = field;
-    } else {
-      out[key] = clonePlainTree(field);
-    }
-  }
-  return out;
+  return copyPlain(value) as T;
 }
 
 // --- selectors -------------------------------------------------------------
@@ -8829,6 +8795,7 @@ export const mergedTextName = (object: GameObject): string | undefined => {
  * text says — goes through this; its name, mana cost, colors, types and P/T
  * still come from `printedCardName`. */
 export const rulesTextName = (object: GameObject): string => {
+  if (object.modifiers.length === 0) return object.textFrom ?? mergedTextName(object) ?? printedCardName(object);
   const box = latestTextBox(object);
   const base = box?.textBox ?? object.textFrom ?? mergedTextName(object) ?? printedCardName(object);
   const changes = textChangesOf(object, box?.timestamp);

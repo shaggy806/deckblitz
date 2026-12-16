@@ -52,6 +52,7 @@ export type { DamageAssignmentOffer } from "./combat/damage.js";
 export * from "./auto-settle.js";
 export * from "./state-wire.js";
 export * from "./state-digest.js";
+export { workClock } from "./work-meter.js";
 export * from "./take-back.js";
 export * from "./trigger-order.js";
 export * from "./pay-preview.js";

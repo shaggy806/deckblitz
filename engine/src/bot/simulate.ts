@@ -27,7 +27,7 @@ import { eventsSince } from "../this-way.js";
 import { Game } from "../game.js";
 import type { Action } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
-import { invalidateComputedCache } from "../characteristics.js";
+import { invalidateComputedCache, keepComputedValues } from "../characteristics.js";
 import { HeuristicBotController } from "../controller.js";
 import type { ControllerView, PlayerController } from "../controller.js";
 import type { PlayerId } from "../primitives.js";
@@ -123,6 +123,7 @@ export function untilDeadline(test: (s: GameState) => boolean): (s: GameState) =
 /** One simulation: `null` when the engine refused something in it, or when
  * the deadline stopped it (`rolloutAborted`). */
 export function rollout<T>(run: () => T | null): T | null {
+  const kept = keepComputedValues(true);
   try {
     const result = run();
     aborted = false;
@@ -138,6 +139,7 @@ export function rollout<T>(run: () => T | null): T | null {
     // read as not castable anyway for the next candidate, and the ping spent
     // its mana (`spendsHeldMana`; found by the `outs` probe, 2026-12-13).
     invalidateComputedCache();
+    keepComputedValues(kept);
   }
 }
 
@@ -210,8 +212,9 @@ function horizonTest(
  *   later spells too, so it can tie with casting one now — the search breaks
  *   such ties toward acting (`EvalBotController`), or the bot would put its
  *   plays off.
+ * - `"acting-lightly"` — `"acting"` with our seat a {@link LightActingController}.
  */
-export type RolloutPolicy = "passive" | "combat" | "defensive" | "playing" | "acting";
+export type RolloutPolicy = "passive" | "combat" | "defensive" | "playing" | "acting" | "acting-lightly";
 
 /**
  * How far past the candidate action a `simulateTurns` rollout runs, counted in
@@ -310,7 +313,8 @@ export const MAX_BATCH = 20;
  * dispatched again for as long as there is one: by default the same action
  * while the engine still offers it (`canRepeat`), or whatever `next` says —
  * the same ability re-aimed, when the target the last one took is gone.
- * `times` is how many went on the stack.
+ * `times` is how many went on the stack; `null`, with nothing played out,
+ * when that's fewer than `least`.
  */
 export function simulateRepeated(
   state: GameState,
@@ -323,6 +327,7 @@ export function simulateRepeated(
   next: (game: Game, previous: Action) => Action | null = (game, previous) =>
     canRepeat(game, previous) ? previous : null,
   keepEvents = false,
+  least = 1,
 ): { readonly state: GameState; readonly times: number } | null {
   // The event log is roughly half the bytes of a mid-game state and nothing
   // downstream of here reads it — dropping it before the clone takes the copy
@@ -350,6 +355,7 @@ export function simulateRepeated(
       previous = following;
       times += 1;
     }
+    if (times < least) return null;
     sim.advanceUntil(horizonTest(horizon, state, action.player, startingTurn));
     return { state: sim.state, times };
   });
@@ -617,6 +623,36 @@ export class PlayingRolloutController extends HeuristicBotController {
 }
 
 /**
+ * {@link PlayingRolloutController} without the thinking that the rest of our
+ * turn, played out to price a move, doesn't turn on (`EvalBotOptions.lightActing`):
+ *
+ * - **Nothing is cast over a stack but in answer to an opponent's spell.** It
+ *   waits for the stack to resolve and is cast then. v1 reads every action
+ *   there is each time a trigger is about to resolve, and passes nine times
+ *   in ten: on a board of landfall payoffs that was 39 s of a turn's 160
+ *   (2026-12-15).
+ * - **A land is picked without a look at what it casts** (`looksPastLands`):
+ *   by the mana, the tapped entry and the colours the hand wants. The look is
+ *   several copies of the game for every land on offer, 240 ms a pick there,
+ *   41 s of the 160; the land we really play is the search's, not this one.
+ */
+export class LightActingController extends PlayingRolloutController {
+  protected override readonly looksPastLands: boolean = false;
+
+  act(view: ControllerView): Action {
+    const { state } = view;
+    if (state.awaiting === null) {
+      const top = state.zones.shared.stack.at(-1);
+      const object = top === undefined ? undefined : state.objects[top];
+      if (object !== undefined && (object.kind !== "card" || object.controller === this.playerId)) {
+        return { type: "pass-priority", player: this.playerId };
+      }
+    }
+    return super.act(view);
+  }
+}
+
+/**
  * Play `action` against a copy of `state` and run `depth.turns` player turns of
  * `policy` past it, returning the resulting state — the rollout `bot:audit`
  * prices a card with (and the one the retired v3 planned over).
@@ -667,6 +703,8 @@ function rolloutControllers(
     controllers[player] =
       policy === "playing" || (policy === "acting" && player === me)
         ? new PlayingRolloutController(player, registry)
+        : policy === "acting-lightly" && player === me
+        ? new LightActingController(player, registry)
         : policy === "defensive" && player === me
           ? new DefendingRolloutController(player, registry)
           : new CombatRolloutController(player, registry);

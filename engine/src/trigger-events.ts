@@ -15,7 +15,7 @@
  * read it.
  */
 
-import type { TriggerSpec } from "./abilities.js";
+import type { TriggeredAbility, TriggerSpec } from "./abilities.js";
 import type { GameEvent } from "./events.js";
 import type { JournalEntry, JournalKind } from "./journal.js";
 import { rollOfEvent } from "./random-results.js";
@@ -518,6 +518,140 @@ export function triggerEventObject(event: GameEvent): ObjectId | undefined {
     if (object !== undefined) return object;
   }
   return undefined;
+}
+
+/**
+ * The events each kind of trigger can fire on: every arm of
+ * `Game.triggerKindMatches` tests the event's type before anything else, and
+ * these are the types it lets through (an `event` trigger's are its row's).
+ *
+ * `Game.detectTriggers` passes over a permanent none of whose abilities can
+ * hear an event, so a type missing here is an ability that never fires. An
+ * arm that comes to read another event adds it: `test/trigger-scan.test.ts`
+ * holds this table to the arms, and `MTG_CACHE_CHECK=1` on the fuzzer scans
+ * everything and throws at a trigger this would have passed over.
+ */
+export const TRIGGER_KIND_EVENTS = {
+  "enters-battlefield": ["permanent-entered-battlefield"],
+  dies: ["permanents-died", "permanent-left-battlefield"],
+  expend: ["mana-expended"],
+  "gains-life": ["life-changed"],
+  "loses-life": ["life-changed"],
+  "counters-put": ["player-counters-changed", "energy-changed", "counter-added"],
+  "counters-removed": ["time-counter-removed", "counter-removed"],
+  "class-level-gained": ["class-level-gained"],
+  "door-unlocked": ["door-unlocked"],
+  "turned-face-up": ["permanent-turned-face-up"],
+  "ring-tempts": ["ring-tempted"],
+  draws: ["card-drawn"],
+  "plays-land": ["land-played"],
+  "plays-card": ["land-played", "spell-cast"],
+  "becomes-attached": ["permanent-attached"],
+  "becomes-unattached": ["permanent-unattached", "permanent-left-battlefield"],
+  "loses-control": ["control-changed", "permanent-left-battlefield"],
+  "gains-control": ["control-changed"],
+  "control-taken": ["control-changed"],
+  "leaves-battlefield": [
+    "permanent-left-game",
+    "permanents-left-game",
+    "permanents-left",
+    "permanent-left-battlefield",
+  ],
+  "becomes-target": ["object-targeted", "player-targeted"],
+  attacks: ["attacker-declared"],
+  "day-night-changes": ["day-night-changed"],
+  trains: ["counter-added"],
+  evolves: ["counter-added"],
+  exploits: ["permanent-sacrificed"],
+  "attacks-player": ["player-attacked", "player-attacked-unblocked"],
+  "planeswalker-attacked": ["planeswalker-attacked"],
+  "attacks-batch": ["attackers-declared"],
+  "attacks-alone": ["attacked-alone"],
+  sacrifice: ["permanent-sacrificed"],
+  destroyed: ["permanent-destroyed"],
+  "tapped-for-mana": ["permanent-tapped-for-mana"],
+  "chapter-resolves": ["chapter-resolved"],
+  exerted: ["permanent-exerted"],
+  "crews-or-saddles": ["creature-tapped-for"],
+  "counters-spell": ["spell-countered"],
+  "spell-countered": ["spell-countered"],
+  "becomes-saddled": ["became-saddled"],
+  mutates: ["permanent-mutated"],
+  transforms: ["permanent-transformed", "permanent-entered-battlefield"],
+  "deals-combat-damage-to-player": ["damage-dealt"],
+  "dealt-damage": ["damage-dealt"],
+  "deals-damage": ["damage-dealt"],
+  "deals-damage-batch": ["damage-dealt"],
+  blocks: ["blocker-declared"],
+  "become-blocked-batch": ["attackers-blocked"],
+  "blocked-by": ["blocker-declared"],
+  "becomes-blocked": ["attacker-blocked"],
+  // No event's: looked for where a state is checked (`checkStateTriggers`).
+  state: [],
+  "attacks-unblocked": ["attacker-unblocked"],
+  "put-into-graveyard": ["cards-put-into-graveyard"],
+  scries: ["scried"],
+  "faces-dilemma": ["modes-chosen"],
+  mills: ["cards-milled"],
+  clashes: ["clashed"],
+  "put-into-exile": ["cards-put-into-exile"],
+  "leaves-graveyard": ["cards-left-graveyard"],
+  discards: ["cards-discarded"],
+  "attack-with": ["attackers-declared"],
+  "becomes-tapped": ["permanent-tapped"],
+  "activates-ability": ["ability-activated"],
+  "step-begins": ["step-began"],
+  "cast-spell": ["spell-copied", "spell-cast"],
+  "this-cast": ["spell-cast"],
+  "this-cycled": ["card-cycled"],
+  "this-discarded": ["cards-discarded"],
+  cycles: ["card-cycled"],
+  "this-plotted": ["card-plotted"],
+  "haunted-dies": ["permanent-left-battlefield"],
+  // No event's: queued by the resolving spell itself.
+  "this-resolved-into-graveyard": [],
+  explores: ["explored"],
+} as const satisfies Readonly<Record<Exclude<TriggerSpec["on"], "event">, readonly GameEvent["type"][]>>;
+
+/** The events `spec` can fire on. */
+export function triggerEventTypes(spec: TriggerSpec): readonly GameEvent["type"][] {
+  return spec.on === "event" ? rowEventTypes(TRIGGER_EVENTS[spec.event]) : TRIGGER_KIND_EVENTS[spec.on];
+}
+
+const heardBy = new WeakMap<readonly TriggeredAbility[], ReadonlySet<GameEvent["type"]>>();
+
+/** Every event some ability of `abilities` can fire on, worked out once a
+ * list: a definition's, or one an effect granted, neither ever changed. */
+export function eventsHeard(abilities: readonly TriggeredAbility[]): ReadonlySet<GameEvent["type"]> {
+  let types = heardBy.get(abilities);
+  if (types === undefined) {
+    types = new Set(abilities.flatMap((ability) => triggerEventTypes(ability.trigger)));
+    heardBy.set(abilities, types);
+  }
+  return types;
+}
+
+const heardByZone = {
+  graveyard: new WeakMap<readonly TriggeredAbility[], ReadonlySet<GameEvent["type"]>>(),
+  exile: new WeakMap<readonly TriggeredAbility[], ReadonlySet<GameEvent["type"]>>(),
+};
+
+/** {@link eventsHeard} for the abilities of `abilities` that work in a
+ * graveyard (`TriggeredAbility.fromGraveyard`) or in exile (`fromExile`). */
+export function eventsHeardFrom(
+  zone: "graveyard" | "exile",
+  abilities: readonly TriggeredAbility[],
+): ReadonlySet<GameEvent["type"]> {
+  let types = heardByZone[zone].get(abilities);
+  if (types === undefined) {
+    types = new Set(
+      abilities
+        .filter((ability) => (zone === "graveyard" ? ability.fromGraveyard : ability.fromExile) === true)
+        .flatMap((ability) => triggerEventTypes(ability.trigger)),
+    );
+    heardByZone[zone].set(abilities, types);
+  }
+  return types;
 }
 
 /**

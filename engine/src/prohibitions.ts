@@ -17,6 +17,7 @@ import {
   hasLostAbilities,
   playerIgnoresStatic,
   staticConditionMet,
+  staticsBearing,
   turnStatOf,
 } from "./characteristics.js";
 import { defendingPlayerOf } from "./combat/eligibility.js";
@@ -344,13 +345,15 @@ export interface LiveProhibition<A extends ProhibitionAct = ProhibitionAct> {
   readonly prohibition: ProhibitionOf<A>;
 }
 
-/** Every static on the battlefield (granted ones too) and the emblems. */
+/** Every static with `field` set on the battlefield (granted ones too) and the
+ * emblems' — and others of the same permanents', which `visit` passes over. */
 function eachStatic(
   state: GameState,
   registry: CardRegistry,
+  field: keyof StaticAbility,
   visit: (source: GameObject, ability: StaticAbility) => void,
 ): void {
-  for (const id of state.zones.shared.battlefield) {
+  for (const id of staticsBearing(state, registry, field, true)) {
     const source = state.objects[id];
     if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
     if (!hasLostAbilities(state, registry, source)) {
@@ -366,7 +369,7 @@ function eachStatic(
 function prohibitionTable(state: GameState, registry: CardRegistry): readonly LiveProhibition[] {
   return computedCacheMemo("prohibitions", () => {
     const out: LiveProhibition[] = [];
-    eachStatic(state, registry, (source, ability) => {
+    eachStatic(state, registry, "prohibits", (source, ability) => {
       for (const prohibition of ability.prohibits ?? []) out.push({ source, ability, prohibition });
     });
     return out;
@@ -559,7 +562,7 @@ export function isColorlessDamageSource(
 ): boolean {
   const rules = computedCacheMemo("colorless-damage-sources", () => {
     const out: { readonly source: GameObject; readonly ability: StaticAbility; readonly filter: CardFilter }[] = [];
-    eachStatic(state, registry, (from, ability) => {
+    eachStatic(state, registry, "colorlessDamageSources", (from, ability) => {
       if (ability.colorlessDamageSources !== undefined) out.push({ source: from, ability, filter: ability.colorlessDamageSources });
     });
     return out;
@@ -719,7 +722,7 @@ export function targetsIgnoreHexproof(
 ): boolean {
   const statics = computedCacheMemo("targets-ignoring-hexproof", () => {
     const out: { readonly source: GameObject; readonly ability: StaticAbility }[] = [];
-    eachStatic(state, registry, (source, ability) => {
+    eachStatic(state, registry, "targetsIgnoringHexproof", (source, ability) => {
       if (ability.targetsIgnoringHexproof !== undefined) out.push({ source, ability });
     });
     return out;

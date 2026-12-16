@@ -228,7 +228,13 @@ import {
   staticIgnoreCost,
   playerHasProtectionFromEverything,
   invalidateComputedCache,
+  noteChange,
   noteStateMutation,
+  computedValuesKept,
+  currentMutationEpoch,
+  keepsReads,
+  staticsBearing,
+  computedCacheChecked,
   staticConditionMet,
   spellGrantReaches,
   castGrantReaches,
@@ -249,6 +255,8 @@ import {
   blockLimitOf,
 } from "./characteristics.js";
 import type { Characteristics } from "./characteristics.js";
+import { ANY_CHANGE, CHANGE, EVENT_CHANGES, UNSETTLING } from "./change-kinds.js";
+import { gameObjectOf, unset } from "./state-shape.js";
 import {
   causeProhibited,
   costExempt,
@@ -415,6 +423,7 @@ import type {
   ZoneChoiceSplitCase,
   TokenThenCounters,
 } from "./effects.js";
+import { WORK, noteWork } from "./work-meter.js";
 import { EVERY_CARD_TYPE, largestDistinct, largestOneEach, oneOfEachSlots, type ZoneChoiceTogether } from "./zone-choice-together.js";
 import {
   aggregateMatches,
@@ -496,7 +505,7 @@ import type { Expiry, PermanentDuration, PermissionDuration, UntilPoint, WhileSo
 import { endsThisTurn, untilPointOf } from "./duration.js";
 import type { JournalEntry, SeatAsTurnBegan, TurnBegan } from "./journal.js";
 import { maxHandSize, staticSourceIds } from "./max-hand-size.js";
-import { TRIGGER_EVENTS, timingCountable, triggerEventBatch, triggerEventObject, triggerEventPlayer, triggerEventRecipient, triggerEventRow, triggerEventSubjects } from "./trigger-events.js";
+import { TRIGGER_EVENTS, eventsHeard, eventsHeardFrom, timingCountable, triggerEventBatch, triggerEventObject, triggerEventPlayer, triggerEventRecipient, triggerEventRow, triggerEventSubjects } from "./trigger-events.js";
 import {
   abilityCountThisTurn,
   appendJournal,
@@ -1968,6 +1977,11 @@ const EXALTED_COUNTER_TRIGGER: TriggeredAbility = {
   text: "Exalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)",
 };
 
+/** Whether a static gives others triggered abilities: what
+ * `Game.triggeredGrantSources` looks for, on every event. */
+const grantsTriggers = (ability: StaticAbility): boolean =>
+  ability.grantsTriggered !== undefined || ability.grantsActivatedOf?.withTriggered === true;
+
 const EMPTY_ID_SET: ReadonlySet<ObjectId> = new Set();
 
 /** What a cipher spell may be encoded on (rule 702.99a): "a creature you
@@ -3282,6 +3296,32 @@ export class Game {
    * triggers (rule 603.8 — Veiled Crocodile's "when a player has no cards in
    * hand", mid-resolution too). Not game state: the next event clears it. */
   private handChangedSinceStateCheck = false;
+  /**
+   * The mutation epoch at which state-based actions were last checked and
+   * found nothing to do, or -1: while the epoch stands there, checking them
+   * again would find nothing again ({@link isSettled}). What it's for is
+   * priority going round the table: a pass that only hands it to the next
+   * player changes nothing they read, so it leaves the epoch where it is, and
+   * the check each player would otherwise get (rule 704.3) is made once a
+   * step rather than once a pass. At four players with every simulated step
+   * passed through, those checks were a quarter of all a bot's time
+   * (2026-12-15). Not game state, and it counts only inside one
+   * {@link runUntil} (`running`): between runs a caller may have changed the
+   * state by hand, so each run and each action dispatched from outside one
+   * starts without it. `MTG_CACHE_CHECK=1` makes each skipped check after all
+   * and throws if it changed anything ({@link assertSettled}).
+   *
+   * In a bot's look-ahead, where every change is announced by its kind
+   * (`keepComputedValues`), the epoch stands through a tap, a step or a point
+   * of damage too, unless the last check read one of those. So there it lasts
+   * from run to run, and {@link sinceSettled} says what has happened since.
+   */
+  private settledAt = -1;
+  /** The kinds of change (`change-kinds.ts`) announced since
+   * {@link settledAt}. */
+  private sinceSettled = 0;
+  /** Whether {@link runUntil} is under way: see {@link settledAt}. */
+  private running = false;
   /** A permanent on its way to exile that comes back at the next end step, for
    * the span of its `moveObject` — see `returnAtNextEndStep`. */
   private readonly exiledToReturn = new Map<ObjectId, { readonly source: ObjectId; readonly controller: PlayerId }>();
@@ -3470,8 +3510,6 @@ export class Game {
    * cards are asked about — the trigger scan asks of every graveyard card on
    * every event. Not game state: it only caches the registry. */
   private readonly graveyardTriggerNames = new Map<string, boolean>();
-  /** The same for a triggered ability that works in exile (`fromExile`). */
-  private readonly exileTriggerNames = new Map<string, boolean>();
   /** The `greatestAmongItsController` clauses each printed card's look-back
    * triggers ask of a permanent that leaves (`greatestClausesMet`), by name,
    * filled in as cards are asked about. Not game state: it only caches the
@@ -3835,6 +3873,7 @@ export class Game {
   // --- driving the game ------------------------------------------------
 
   dispatch(action: Action): readonly GameEvent[] {
+    if (!this.running && !computedValuesKept()) this.settledAt = -1;
     const from = this.state.eventLog.length;
     // A marked loop's player's own action is one of its steps, taken as the
     // state stood before it (`GameState.loopMark`); another player's, but for
@@ -3848,11 +3887,11 @@ export class Game {
     this.dispatchOne(action);
     this.askStandIn();
     if (mark !== undefined && this.state.loopMark === mark && !this.shortcutRunning) {
-      if (this.state.turn.number !== mark.turn || this.state.turn.step !== mark.step) delete this.state.loopMark;
+      if (this.state.turn.number !== mark.turn || this.state.turn.step !== mark.step) unset(this.state, "loopMark");
       else if (step !== null) {
         mark.steps.push(step);
-        if (mark.steps.length > MAX_LOOP_STEPS) delete this.state.loopMark;
-      } else if (action.type !== "pass-priority" && !LOOP_CONTROL.has(action.type)) delete this.state.loopMark;
+        if (mark.steps.length > MAX_LOOP_STEPS) unset(this.state, "loopMark");
+      } else if (action.type !== "pass-priority" && !LOOP_CONTROL.has(action.type)) unset(this.state, "loopMark");
     }
     // A trigger's "you may" a player already answered "the same for all"
     // answers itself — see `GameState.standingModeAnswers`.
@@ -3863,11 +3902,21 @@ export class Game {
   }
 
   private dispatchOne(given: Action): void {
+    // Only a pass can leave state-based actions with nothing new to find.
+    if (given.type !== "pass-priority") this.settledAt = -1;
+    const before = currentMutationEpoch();
     try {
       this.applyAction(given);
     } finally {
-      // Whatever the action changed: see `noteStateMutation`.
-      noteStateMutation();
+      // Whatever the action changed: see `noteStateMutation`. A pass that only
+      // handed priority on changed nothing, and one that ended with the checks
+      // made (a step begun, a spell resolved) leaves them made. Where changes
+      // are announced by kind, whatever came of a pass has announced itself.
+      if (given.type !== "pass-priority" || !computedValuesKept()) {
+        const settled = this.isSettled();
+        if (!settled || currentMutationEpoch() !== before) noteStateMutation();
+        if (settled) this.settledAt = currentMutationEpoch();
+      }
       // A card played from the top, or covered, ends what lasted while it
       // was there (`PlayerEffect.whileOnTop`).
       this.endLibraryTopEffects();
@@ -3964,7 +4013,7 @@ export class Game {
         this.mandatoryResolutions = 0;
         this.resolutionTrail = [];
         this.loopBreakDemanded = false;
-        delete this.state.loopBreak;
+        unset(this.state, "loopBreak");
       }
     }
     if (decision !== undefined) {
@@ -4161,7 +4210,7 @@ export class Game {
       (answer) => unchanged(answer) && answer.objects.some((id) => stack.includes(id)),
     );
     if (kept.length > 0) this.state.standingModeAnswers = kept;
-    else delete this.state.standingModeAnswers;
+    else unset(this.state, "standingModeAnswers");
     if (match === undefined || awaiting === null) return null;
     if (this.whyCannotChooseModes(match.player, match.modes, match.xValue) !== null) return null;
     return {
@@ -4293,7 +4342,7 @@ export class Game {
    * old one is exactly what was there.
    */
   restoreTurnStarts(before: GameState["takeBacks"]): void {
-    if (before === undefined) delete this.state.takeBacks;
+    if (before === undefined) unset(this.state, "takeBacks");
     else this.state.takeBacks = before;
   }
 
@@ -4804,7 +4853,7 @@ export class Game {
     // rechecks conditions). One cache region covers the whole call; the only
     // mutation reachable from inside (`withFace`'s temporary face flip)
     // invalidates as it flips.
-    return withComputedCache(() => this.withMustTargets(player, this.legalActionsUncached(player)));
+    return withComputedCache(() => this.withMustTargets(player, this.legalActionsUncached(player)), this.state);
   }
 
   /**
@@ -5708,9 +5757,17 @@ export class Game {
   /**
    * The activated abilities `player` may activate right now, as
    * `legalActions` offers them (appended to `out`, in its order) — of every
-   * permanent and card they could activate from, or of `onlySource` alone.
+   * permanent and card they could activate from, of `only.source` alone, or
+   * only those with a target, mana abilities aside.
    */
-  private pushActivations(player: PlayerId, out: LegalAction[], onlySource?: ObjectId): void {
+  private pushActivations(
+    player: PlayerId,
+    out: LegalAction[],
+    only: { readonly source?: ObjectId; readonly targeted?: true } = {},
+  ): void {
+    const onlySource = only.source;
+    const leftOut = (ability: ActivatedAbility): boolean =>
+      only.targeted === true && (ability.targets.length === 0 || isManaAbility(ability));
     const pushActivateAbility = (
       source: ObjectId,
       cardName: string,
@@ -5724,6 +5781,7 @@ export class Game {
       /** The player this variant's "a player of your choice adds" names. */
       manaFor?: PlayerId,
     ): void => {
+      if (leftOut(ability)) return;
       // "A player of your choice adds {C}" (Victory Chimes): a variant per
       // player still in the game, the activator first (rule 605.3b — named
       // as the mana ability is activated).
@@ -6169,6 +6227,7 @@ export class Game {
       // another player's permanent.
       if (!own && !this.othersMayActivate(object, player)) continue;
       this.effectiveActivated(source, abilityGrantors).forEach((ability, index) => {
+        if (leftOut(ability)) return;
         // Another player's permanent: only what says any player may activate
         // it (rule 602.2). Its controller's own: not what only opponents may.
         if (!this.mayActivateAs(ability, object, player)) return;
@@ -6294,9 +6353,21 @@ export class Game {
       if (this.state.result.over || this.state.awaiting !== null) return [];
       if (this.state.priority.holder !== player) return [];
       const out: LegalAction[] = [];
-      this.pushActivations(player, out, source);
+      this.pushActivations(player, out, { source });
       return out;
-    });
+    }, this.state);
+  }
+
+  /** `legalActions`, narrowed to the activated abilities with a target, mana
+   * abilities aside (`ControllerView.targetedActivations`). */
+  targetedActivations(player: PlayerId): LegalAction[] {
+    return withComputedCache(() => {
+      if (this.state.result.over || this.state.awaiting !== null) return [];
+      if (this.state.priority.holder !== player) return [];
+      const out: LegalAction[] = [];
+      this.pushActivations(player, out, { targeted: true });
+      return this.withMustTargets(player, out);
+    }, this.state);
   }
 
   /**
@@ -6402,6 +6473,7 @@ export class Game {
       state: this.state,
       player,
       legalActions: () => (legal ??= this.legalActions(player)),
+      targetedActivations: () => this.targetedActivations(player),
       targetFacts: stateTargetFacts(this.state, this.registry),
       legalActionsAfter: (action) => {
         // A throwaway copy, so the real game is never touched. A refusal
@@ -8383,7 +8455,7 @@ export class Game {
     let convoke = def.convoke;
     let improvise = def.improvise;
     if (!convoke || !improvise) {
-      for (const id of this.state.zones.shared.battlefield) {
+      for (const id of this.bearing("grantsToSpells")) {
         const source = this.state.objects[id];
         if (source === undefined) continue;
         for (const ability of this.ownStatics(source)) {
@@ -8596,7 +8668,7 @@ export class Game {
       for (const t of trigger.targets) if (t?.kind === "object") named.add(t.object);
     }
     const kept = [...named].filter((id) => ceased[id] !== undefined);
-    if (kept.length === 0) delete this.state.ceasedTokens;
+    if (kept.length === 0) unset(this.state, "ceasedTokens");
     else this.state.ceasedTokens = Object.fromEntries(kept.map((id) => [id, ceased[id]]));
   }
 
@@ -8673,7 +8745,7 @@ export class Game {
     // Going through an effect to see what it would ask changes nothing.
     if (stack === undefined || this.dryRunningEvents || (stack.stackCount ?? 1) <= 1) return id;
     const remaining = (stack.stackCount ?? 1) - 1;
-    if (remaining <= 1) delete stack.stackCount;
+    if (remaining <= 1) unset(stack, "stackCount");
     else stack.stackCount = remaining;
     const newId = this.mintObjectId();
     this.state.objects[newId] = {
@@ -8683,7 +8755,7 @@ export class Game {
       modifiers: stack.modifiers.map((m) => ({ ...m })),
       blockedBy: [...stack.blockedBy],
     };
-    delete this.state.objects[newId].stackCount;
+    unset(this.state.objects[newId], "stackCount");
     if (stack.controlEffects !== undefined) {
       this.state.objects[newId].controlEffects = stack.controlEffects.map((e) => ({ ...e }));
     }
@@ -8854,7 +8926,7 @@ export class Game {
     this.state.objects[newId].stackCount = n;
     const left = count - n;
     if (left <= 1) {
-      delete stack.stackCount;
+      unset(stack, "stackCount");
       stack.splitFromStack = true;
     } else stack.stackCount = left;
     invalidateComputedCache();
@@ -8995,8 +9067,8 @@ export class Game {
     }
     // A stack again, so no longer a token split off one.
     if ((survivor.stackCount ?? 1) > 1) {
-      delete survivor.splitFromStack;
-      delete survivor.splitFrom;
+      unset(survivor, "splitFromStack");
+      unset(survivor, "splitFrom");
     }
     // For a client: what an earlier event named by these ids is now `into`.
     if (others.length > 0) this.emit({ type: "tokens-folded", into, folded: [...others] });
@@ -9151,18 +9223,70 @@ export class Game {
   }
 
   private runUntil(done: () => boolean): void {
-    let guard = 0;
-    while (!done()) {
-      guard += 1;
-      if (guard > ADVANCE_BUDGET) {
-        throw new Error("Game.advance exceeded its budget; likely an engine bug");
+    if (!computedValuesKept()) this.settledAt = -1;
+    this.running = true;
+    try {
+      let guard = 0;
+      while (!done()) {
+        guard += 1;
+        if (guard > ADVANCE_BUDGET) {
+          throw new Error("Game.advance exceeded its budget; likely an engine bug");
+        }
+        this.tick();
       }
-      this.tick();
+    } finally {
+      this.running = false;
     }
   }
 
+  /** Whether nothing has changed since state-based actions were last checked
+   * and found nothing to do. See {@link settledAt}. */
+  private isSettled(): boolean {
+    if (this.settledAt !== currentMutationEpoch()) return false;
+    const since = this.sinceSettled & UNSETTLING;
+    if (since === 0) return true;
+    if ((since & ~(CHANGE.damage | CHANGE.life)) !== 0 || this.lifeOrDamageDue()) return false;
+    this.sinceSettled = 0;
+    return true;
+  }
+
+  /** Whether the next check of state-based actions has a player out of life
+   * or a creature dealt enough damage to look at (rules 704.5a, 704.5g,
+   * 704.5h, 903.10a): all that damage and life can bring about by themselves. */
+  private lifeOrDamageDue(): boolean {
+    for (const player of this.state.turnOrder) {
+      const seat = this.state.players[player];
+      if (seat.hasLost) continue;
+      if (seat.life <= 0) return true;
+      for (const commander in seat.commanderDamageTaken) {
+        if (seat.commanderDamageTaken[commander as ObjectId] >= COMMANDER_DAMAGE_THRESHOLD) return true;
+      }
+    }
+    return this.state.zones.shared.battlefield.some((id) => {
+      const object = this.state.objects[id];
+      if (object.markedByDeathtouch) return true;
+      return object.damageMarked > 0 && object.damageMarked >= lethalDamageOf(computeCharacteristics(this.state, this.registry, id));
+    });
+  }
+
+  /** `MTG_CACHE_CHECK=1`: make a check of state-based actions that was about
+   * to be skipped, which has to leave the game as it was. */
+  private assertSettled(): void {
+    const digest = (): string => JSON.stringify({ ...this.state, eventLog: this.state.eventLog.length });
+    const before = digest();
+    this.sweepStateBasedActions();
+    const after = digest();
+    if (before === after) return;
+    let at = 0;
+    while (before[at] === after[at]) at += 1;
+    throw new Error(
+      `state-based actions changed the game where they were taken as settled: …${before.slice(Math.max(0, at - 120), at + 80)}… became …${after.slice(Math.max(0, at - 120), at + 80)}…`,
+    );
+  }
+
   private tick(): void {
-    this.runStateBasedActions();
+    if (!this.isSettled()) this.sweepStateBasedActions();
+    else if (computedCacheChecked()) this.assertSettled();
     if (this.state.result.over) return;
 
     // The sweep above can raise a decision mid-tick — a commander that died
@@ -9185,7 +9309,11 @@ export class Game {
       // Whoever makes this player's decisions now answers, as them (rule 723.5).
       const answering = answeringPlayer(this.state, holder);
       const controller = this.controllers[answering];
+      const settled = this.isSettled();
       const action = answering === holder ? controller.act(view) : standInFor(controller, holder).act(view);
+      // Being asked changes nothing here, but a look ahead at copies of the
+      // game moves the epoch, which is every game's.
+      if (settled) this.settledAt = currentMutationEpoch();
       if (actionPlayer(action) !== holder) {
         throw new Error(
           `controller for ${holder} returned an action for ${actionPlayer(action)}`,
@@ -10249,7 +10377,7 @@ export class Game {
       for (const id of battlefield) {
         const object = this.state.objects[id];
         if (object?.sector === undefined) continue;
-        delete object.sector;
+        unset(object, "sector");
         cleared = true;
       }
       if (cleared) invalidateComputedCache();
@@ -10404,7 +10532,7 @@ export class Game {
     if (awaiting.targetChooserFor === true) {
       // The opponent who chooses a parked trigger's targets: place it again.
       const trigger = this.state.pendingChooserTrigger;
-      delete this.state.pendingChooserTrigger;
+      unset(this.state, "pendingChooserTrigger");
       if (trigger !== undefined && this.placeTriggerOnStack({ ...trigger, targetChooser: creatureType as PlayerId }) === "paused") {
         return;
       }
@@ -11212,7 +11340,7 @@ export class Game {
     if (awaiting.announcing === true) {
       const trigger = this.state.pendingModalTrigger;
       this.state.awaiting = null;
-      delete this.state.pendingModalTrigger;
+      unset(this.state, "pendingModalTrigger");
       // Offered out of fewer than all of them (a mode with no legal target):
       // which of the ability's own modes these are.
       const from = awaiting.announcedFrom;
@@ -11671,7 +11799,7 @@ export class Game {
    * targets. */
   private promptNextCopyTargets(): void {
     const next = this.state.copyTargetsQueue?.shift();
-    if (this.state.copyTargetsQueue?.length === 0) delete this.state.copyTargetsQueue;
+    if (this.state.copyTargetsQueue?.length === 0) unset(this.state, "copyTargetsQueue");
     const copy = next === undefined ? undefined : this.state.objects[next];
     if (copy === undefined || copy.zone !== "stack" || next === undefined) return;
     if (this.askCopyTargets(next)) return;
@@ -11797,7 +11925,7 @@ export class Game {
     const def = this.registry.get(name); // validates the name up front
     // `seq`: a number `Game.setup` picked from the deck's range itself.
     const id = opts.seq === undefined ? this.mintObjectId() : asObjectId(`obj-${opts.seq}`);
-    this.state.objects[id] = {
+    this.state.objects[id] = gameObjectOf({
       id,
       cardName: name,
       ...(def.faces !== null ? { faces: def.faces, face: 0 } : {}),
@@ -11832,7 +11960,7 @@ export class Game {
       ...(def.attractionLights !== undefined && def.attractionLights.length > 0
         ? { lights: def.attractionLights[0].lights }
         : {}),
-    };
+    });
     return id;
   }
 
@@ -11929,7 +12057,7 @@ export class Game {
     }
     // The library is only a staging point here, not where the card came
     // from: a card spawned into a graveyard wasn't milled.
-    if (object !== undefined) object.putIntoGraveyardOn = undefined;
+    if (object !== undefined) unset(object, "putIntoGraveyardOn");
     if (object !== undefined && object.zone === "battlefield") {
       if (opts.tapped) object.tapped = true;
       if (opts.summoningSick === false) object.summoningSick = false;
@@ -11989,7 +12117,7 @@ export class Game {
     // what it puts onto the battlefield is its source's doing.
     this.state.resolutionSince = this.state.eventSeq;
     this.state.resolvingController = player;
-    delete this.state.namedOffSlot;
+    unset(this.state, "namedOffSlot");
     const debugSource = opts.source === undefined ? undefined : this.state.objects[opts.source];
     if (debugSource !== undefined) {
       this.state.resolvingSource = { source: debugSource.id, stint: debugSource.zoneChangeCount ?? 0 };
@@ -12252,15 +12380,15 @@ export class Game {
     // Fog's "prevent all combat damage this turn" shield and any one-shot
     // prevention shields lapse; a fresh turn owes no extra combats yet.
     this.state.hexproofPlayers = [];
-    delete this.state.hexproofFromPlayers;
-    delete this.state.spellGrantsThisTurn;
+    unset(this.state, "hexproofFromPlayers");
+    unset(this.state, "spellGrantsThisTurn");
     // A reveal is public knowledge for as long as anyone could have acted on
     // it; past the turn it stops being rendered rather than lingering as a
     // permanent window into a hand.
     this.state.revealedThisTurn = [];
     this.forgetCeasedTokens();
-    delete this.state.damageUnpreventableThisTurn;
-    delete this.state.powerUpsBarredThisTurn;
+    unset(this.state, "damageUnpreventableThisTurn");
+    unset(this.state, "powerUpsBarredThisTurn");
     // "When that creature dies this turn" watches no longer, nor does "when
     // you next cast a spell this turn", nor "until end of turn, whenever …".
     // "Until your next turn, whenever …" waits for whose turn this is (below).
@@ -12284,13 +12412,13 @@ export class Game {
     for (const id of [...this.state.zones.shared.battlefield, ...phasedOutIds(this.state)]) {
       const object = this.state.objects[id];
       if (object.attackedThisTurn === true) object.attackedThisTurn = false;
-      delete object.attacksThisTurn;
+      unset(object, "attacksThisTurn");
       if (object.attackedOnTurns !== undefined) {
         object.attackedOnTurns = object.attackedOnTurns.filter((turn) => turn >= oldestLastTurn);
-        if (object.attackedOnTurns.length === 0) delete object.attackedOnTurns;
+        if (object.attackedOnTurns.length === 0) unset(object, "attackedOnTurns");
       }
-      delete object.attackedPlayersThisTurn;
-      delete object.attackedBattleThisTurn;
+      unset(object, "attackedPlayersThisTurn");
+      unset(object, "attackedBattleThisTurn");
       if (object.dealtDamage?.thisTurn !== undefined) object.dealtDamage = { combat: object.dealtDamage.combat };
     }
     this.state.extraCombats = 0;
@@ -12301,29 +12429,29 @@ export class Game {
       mostByOnePlayer: Math.max(0, ...Object.values(this.state.players).map((p) => p.spellsCastThisTurn)),
     };
     this.state.spellsCastThisTurn = 0;
-    delete this.state.combatBlockLimits;
-    delete this.state.turnDefenderAttacks;
-    delete this.state.turnUnblockedAssignments;
-    delete this.state.phasesAfterThisCombat;
-    delete this.state.combatsAfterFirstCombat;
-    delete this.state.turn.addedUpkeep;
-    delete this.state.turn.addedBeginning;
-    delete this.state.turn.addedMain;
-    delete this.state.turn.endsAfterAddedCombat;
-    delete this.state.turn.skipsThisTurn;
-    delete this.state.turn.skipsEachThisTurn;
-    delete this.state.turn.noCombat;
-    delete this.state.extraMainPhases;
-    delete this.state.turn.combatPhases;
-    delete this.state.turn.mainPhases;
-    delete this.state.turn.endSteps;
-    delete this.state.turn.extraEndSteps;
-    delete this.state.turn.upkeepSteps;
-    delete this.state.turn.extraUpkeepSteps;
-    delete this.state.turn.addedCombat;
-    delete this.state.extraCombatMarks;
-    delete this.state.combatChoices;
-    delete this.state.attackChoiceRefused;
+    unset(this.state, "combatBlockLimits");
+    unset(this.state, "turnDefenderAttacks");
+    unset(this.state, "turnUnblockedAssignments");
+    unset(this.state, "phasesAfterThisCombat");
+    unset(this.state, "combatsAfterFirstCombat");
+    unset(this.state.turn, "addedUpkeep");
+    unset(this.state.turn, "addedBeginning");
+    unset(this.state.turn, "addedMain");
+    unset(this.state.turn, "endsAfterAddedCombat");
+    unset(this.state.turn, "skipsThisTurn");
+    unset(this.state.turn, "skipsEachThisTurn");
+    unset(this.state.turn, "noCombat");
+    unset(this.state, "extraMainPhases");
+    unset(this.state.turn, "combatPhases");
+    unset(this.state.turn, "mainPhases");
+    unset(this.state.turn, "endSteps");
+    unset(this.state.turn, "extraEndSteps");
+    unset(this.state.turn, "upkeepSteps");
+    unset(this.state.turn, "extraUpkeepSteps");
+    unset(this.state.turn, "addedCombat");
+    unset(this.state, "extraCombatMarks");
+    unset(this.state, "combatChoices");
+    unset(this.state, "attackChoiceRefused");
     this.endTurnsPlayerControl();
     // Where the normal rotation is: the seat of the last turn that wasn't an
     // extra one. An extra turn is added directly after a turn (rule 500.7),
@@ -12350,13 +12478,13 @@ export class Game {
       const skipsUntap = skipping?.includes(at) === true;
       if (skipping !== undefined && skipsUntap) {
         const left = skipping.filter((i) => i !== at);
-        if (left.length === 0) delete this.state.extraTurnsSkippingUntap;
+        if (left.length === 0) unset(this.state, "extraTurnsSkippingUntap");
         else this.state.extraTurnsSkippingUntap = left;
       }
       const riders = this.state.extraTurnRiders?.filter((r) => r.at === at) ?? [];
       if (riders.length > 0) {
         const left = this.state.extraTurnRiders?.filter((r) => r.at !== at) ?? [];
-        if (left.length === 0) delete this.state.extraTurnRiders;
+        if (left.length === 0) unset(this.state, "extraTurnRiders");
         else this.state.extraTurnRiders = left;
       }
       // A skip takes an extra turn as readily as any other (rule 614.10), and
@@ -12378,7 +12506,7 @@ export class Game {
       turn.isExtra = true;
     } else {
       turn.isExtra = false;
-      delete turn.rotationIndex;
+      unset(turn, "rotationIndex");
       if (turn.number > 1) {
         // Skip anyone who has left the game (rule 800.4). Without this an
         // eliminated player kept taking turns: untapping, drawing and holding
@@ -12406,7 +12534,7 @@ export class Game {
         turn.activePlayerIndex = index;
       }
     }
-    delete this.state.turnBeginAnswers;
+    unset(this.state, "turnBeginAnswers");
     // The round (`TurnState.round`): a turn in the normal rotation that
     // reaches or passes the starting player's seat again begins the next one.
     // Seats are compared by their distance after the starting seat, so a seat
@@ -12434,19 +12562,23 @@ export class Game {
     for (const player of this.state.turnOrder) {
       this.state.players[player].extraLandsThisTurn = 0;
       this.state.players[player].spellsCastThisTurn = 0;
-      delete this.state.players[player].combatDamageCreatureTypesThisTurn;
+      unset(this.state.players[player], "combatDamageCreatureTypesThisTurn");
       this.state.players[player].drewInDrawStepThisTurn = false;
-      delete this.state.players[player].wouldDrawThisTurn;
+      unset(this.state.players[player], "wouldDrawThisTurn");
       this.state.players[player].spellsCastThisTurnAs = [];
       this.state.players[player].usedGraveyardThisTurn = false;
     }
     // The journal notes whose turn this is, how the table stands as it begins
     // (before its untap step: "as the turn began"), and lets go of what no
     // window can name any more (`journal.ts`).
+    // Nothing worked out before it holds: "during your turn" and "this turn"
+    // are another turn's now. Nor after it, the journal's windows having moved.
+    invalidateComputedCache();
     beginJournalTurn(this.state, this.state.turn.number, this.activePlayer, this.tableAsTurnBegins());
+    invalidateComputedCache();
     if (this.state.turn.isExtra) appendJournal(this.state, { kind: "extra-turn-began", player: this.activePlayer });
     // Nothing waits on a departed ability across turns: the stack is empty.
-    delete this.state.departedAbilities;
+    unset(this.state, "departedAbilities");
     // "Until your next turn" effects end as that turn begins (the active
     // player is the new one by now).
     beginningFor.push(this.activePlayer);
@@ -12463,7 +12595,7 @@ export class Game {
     // "All combat phases of their next turn": this is that turn.
     const nowActive = this.state.players[this.activePlayer];
     if (nowActive?.noCombatNextTurn === true) {
-      delete nowActive.noCombatNextTurn;
+      unset(nowActive, "noCombatNextTurn");
       this.state.turn.noCombat = true;
     }
     // "Until your next turn" player effects and timed statics end; "during
@@ -12513,7 +12645,7 @@ export class Game {
       const goaded = object?.goadedBy;
       if (goaded !== undefined && goaded.some((p) => beginningFor.includes(p))) {
         const left = goaded.filter((p) => !beginningFor.includes(p));
-        if (left.length === 0) delete object.goadedBy;
+        if (left.length === 0) unset(object, "goadedBy");
         else object.goadedBy = left;
       }
     }
@@ -12576,7 +12708,7 @@ export class Game {
     // "If you do, untap this artifact": before anything else happens in the
     // next turn to actually occur (rule 614.10b, Time Vault's ruling).
     const untapping = this.state.untapAsNextTurnBegins ?? [];
-    delete this.state.untapAsNextTurnBegins;
+    unset(this.state, "untapAsNextTurnBegins");
     for (const { object, stint } of untapping) {
       const permanent = this.state.objects[object];
       if (permanent?.zone === "battlefield" && (permanent.zoneChangeCount ?? 0) === stint) this.untapUnlessStunned(object);
@@ -12615,9 +12747,10 @@ export class Game {
         continue;
       }
       (this.state.playerEffects ??= []).push({ ...e.effect, expires: "end-of-turn" });
+      invalidateComputedCache();
     }
     if (left.length > 0) this.state.laterPlayerEffects = left;
-    else delete this.state.laterPlayerEffects;
+    else unset(this.state, "laterPlayerEffects");
   }
 
   /**
@@ -12668,7 +12801,7 @@ export class Game {
       const after = next(permission.expiry);
       if (after === undefined) return;
       changed = true;
-      if (after === "ends") delete card.playPermission;
+      if (after === "ends") unset(card, "playPermission");
       else card.playPermission = { ...permission, expiry: after };
     };
     for (const id of this.state.zones.shared.exile) onCard(id);
@@ -12719,7 +12852,7 @@ export class Game {
           return [next === "ends-this-turn" ? { ...rest, untilEndOfTurn: true } : { ...rest, untilPoint: next }];
         });
         if (left.length > 0) object.controlEffects = left;
-        else delete object.controlEffects;
+        else unset(object, "controlEffects");
         object.controlEndsAtCleanup = left.some((e) => e.untilEndOfTurn);
       }
     }
@@ -12729,6 +12862,7 @@ export class Game {
 
   private enterStep(step: Step, optionalSkipAsked = false): void {
     this.state.turn.step = step;
+    this.announceChange(CHANGE.step);
     // "You may skip that step instead" (Fasting — `maySkipStep`, rules
     // 614.1b, 614.10): asked before the step begins, and before any other
     // skip of it is applied (616.1e: taking it leaves a "next" skip waiting,
@@ -12751,6 +12885,7 @@ export class Game {
     if (step === "begin-combat" && !this.activeHasLeft() && this.skipsStepNow("combat")) {
       this.emit({ type: "step-skipped", player: this.activePlayer, step: "combat" });
       this.state.turn.step = "end-combat";
+      this.announceChange(CHANGE.step);
       this.endStep();
       return;
     }
@@ -12770,7 +12905,7 @@ export class Game {
       // Ship) are owed after this one, ahead of anything else (rule 500.8).
       const owedAfterFirst = this.state.combatsAfterFirstCombat;
       if (owedAfterFirst !== undefined) {
-        delete this.state.combatsAfterFirstCombat;
+        unset(this.state, "combatsAfterFirstCombat");
         this.state.phasesAfterThisCombat = [...owedAfterFirst, ...(this.state.phasesAfterThisCombat ?? [])];
       }
       // "Your last combat" (Territorial Hellkite): the one before this.
@@ -12783,6 +12918,8 @@ export class Game {
     if (isMainPhase(step)) this.state.turn.mainPhases = (this.state.turn.mainPhases ?? 0) + 1;
     if (step === "end") this.state.turn.endSteps = (this.state.turn.endSteps ?? 0) + 1;
     if (step === "upkeep") this.state.turn.upkeepSteps = (this.state.turn.upkeepSteps ?? 0) + 1;
+    // Which of them this is, for what's read before `step-began` says so.
+    this.announceChange(CHANGE.step);
     // Mana empties as each step and phase ends (rule 500.5), except units
     // whose source said otherwise — Savage Ventmaw's "you don't lose this
     // mana as steps and phases end". That permission is for the turn only, so
@@ -13049,11 +13186,13 @@ export class Game {
     // Nothing is waiting on anyone, so whatever resolved last is no longer
     // the reason for anything — see `GameState.decisionSource`.
     this.state.decisionSource = null;
-    delete this.state.replacementAnswers;
+    unset(this.state, "replacementAnswers");
     // Tokens split off a stack that are the same again go back into one.
+    const permanents = this.state.zones.shared.battlefield.length;
     this.refoldSplitTokens();
+    if (this.state.zones.shared.battlefield.length !== permanents) this.settledAt = -1;
     const holder = this.state.costPriorityTo ?? player;
-    delete this.state.costPriorityTo;
+    unset(this.state, "costPriorityTo");
     this.grantPriority(holder);
   }
 
@@ -13099,7 +13238,7 @@ export class Game {
    * (`enterStep`).
    */
   private finishEndingTurnOrCombat(what: "turn" | "combat"): void {
-    delete this.state.endingPhase;
+    unset(this.state, "endingPhase");
     this.state.priority.active = false;
     this.state.priority.holder = null;
     this.state.priority.passed = [];
@@ -13107,21 +13246,22 @@ export class Game {
     this.emit({ type: "phase-ended-by-effect", what });
     if (what === "combat") {
       this.state.turn.step = "end-combat";
+      this.announceChange(CHANGE.step);
       this.endStep();
       return;
     }
     this.removeAllFromCombat();
     this.state.extraCombats = 0;
-    delete this.state.extraCombatMarks;
-    delete this.state.extraMainPhases;
-    delete this.state.phasesAfterThisCombat;
-    delete this.state.combatsAfterFirstCombat;
-    delete this.state.turn.addedUpkeep;
-    delete this.state.turn.addedBeginning;
-    delete this.state.turn.addedMain;
-    delete this.state.turn.endsAfterAddedCombat;
-    delete this.state.turn.cleanupHadPriority;
-    delete this.state.turn.extraEndSteps;
+    unset(this.state, "extraCombatMarks");
+    unset(this.state, "extraMainPhases");
+    unset(this.state, "phasesAfterThisCombat");
+    unset(this.state, "combatsAfterFirstCombat");
+    unset(this.state.turn, "addedUpkeep");
+    unset(this.state.turn, "addedBeginning");
+    unset(this.state.turn, "addedMain");
+    unset(this.state.turn, "endsAfterAddedCombat");
+    unset(this.state.turn, "cleanupHadPriority");
+    unset(this.state.turn, "extraEndSteps");
     this.enterStep("cleanup");
   }
 
@@ -13158,7 +13298,7 @@ export class Game {
     if (this.state.turn.step === "upkeep" && (this.state.turn.extraUpkeepSteps ?? 0) > 0) {
       const owed = (this.state.turn.extraUpkeepSteps ?? 0) - 1;
       if (owed > 0) this.state.turn.extraUpkeepSteps = owed;
-      else delete this.state.turn.extraUpkeepSteps;
+      else unset(this.state.turn, "extraUpkeepSteps");
       this.enterStep("upkeep");
       return;
     }
@@ -13169,13 +13309,13 @@ export class Game {
     // it's over; or an additional upkeep step, which is a beginning phase of
     // its own with its untap and draw steps skipped (rules 500.10, 500.11).
     const addedUpkeepEnding = this.state.turn.step === "upkeep" && this.state.turn.addedUpkeep === true;
-    if (addedUpkeepEnding) delete this.state.turn.addedUpkeep;
+    if (addedUpkeepEnding) unset(this.state.turn, "addedUpkeep");
     const addedMainEnding = this.state.turn.step === "postcombat-main" && this.state.turn.addedMain === true;
-    if (addedMainEnding) delete this.state.turn.addedMain;
+    if (addedMainEnding) unset(this.state.turn, "addedMain");
     // An additional beginning phase is over with its draw step: what it came
     // after decides what follows (below).
     const beginningEnded = this.state.turn.step === "draw" ? this.state.turn.addedBeginning : undefined;
-    if (beginningEnded !== undefined) delete this.state.turn.addedBeginning;
+    if (beginningEnded !== undefined) unset(this.state.turn, "addedBeginning");
     const after = this.state.phasesAfterThisCombat;
     // An additional beginning phase owed next, from wherever it was made.
     if (
@@ -13187,7 +13327,7 @@ export class Game {
     ) {
       const [next, ...rest] = after;
       if (rest.length > 0) this.state.phasesAfterThisCombat = rest;
-      else delete this.state.phasesAfterThisCombat;
+      else unset(this.state, "phasesAfterThisCombat");
       this.state.turn.addedBeginning = next.after;
       this.enterStep("untap");
       return;
@@ -13201,14 +13341,14 @@ export class Game {
       if (next.kind === "beginning") return; // Taken above.
       if (next.kind === "main") {
         if (rest.length > 0) this.state.phasesAfterThisCombat = rest;
-        else delete this.state.phasesAfterThisCombat;
+        else unset(this.state, "phasesAfterThisCombat");
         this.state.turn.addedMain = true;
         this.enterStep("postcombat-main");
         return;
       }
       if (next.kind === "upkeep") {
         if (rest.length > 0) this.state.phasesAfterThisCombat = rest;
-        else delete this.state.phasesAfterThisCombat;
+        else unset(this.state, "phasesAfterThisCombat");
         this.state.turn.addedUpkeep = true;
         this.enterStep("upkeep");
         return;
@@ -13236,7 +13376,7 @@ export class Game {
       if ((!next.withMain || rest.length > 0) && !addedMainEnding) this.state.turn.endsAfterAddedCombat = true;
       if (next.withMain && rest.length === 0) {
         // The main phase the turn reaches next anyway.
-        delete this.state.phasesAfterThisCombat;
+        unset(this.state, "phasesAfterThisCombat");
         this.beginQueuedCombat(next);
         return;
       }
@@ -13244,7 +13384,7 @@ export class Game {
       return;
     }
     if (this.state.turn.step === "end-combat" && this.state.turn.endsAfterAddedCombat === true) {
-      delete this.state.turn.endsAfterAddedCombat;
+      unset(this.state.turn, "endsAfterAddedCombat");
       if (this.state.extraCombats === 0 && (this.state.extraMainPhases ?? 0) === 0) {
         this.enterStep("end");
         return;
@@ -13294,14 +13434,14 @@ export class Game {
     if (this.state.turn.step === "end" && (this.state.turn.extraEndSteps ?? 0) > 0) {
       const owed = (this.state.turn.extraEndSteps ?? 0) - 1;
       if (owed > 0) this.state.turn.extraEndSteps = owed;
-      else delete this.state.turn.extraEndSteps;
+      else unset(this.state.turn, "extraEndSteps");
       this.enterStep("end");
       return;
     }
     // A player got priority in this cleanup step: another one begins (rule
     // 514.3a).
     if (this.state.turn.step === "cleanup" && this.state.turn.cleanupHadPriority === true) {
-      delete this.state.turn.cleanupHadPriority;
+      unset(this.state.turn, "cleanupHadPriority");
       this.enterStep("cleanup");
       return;
     }
@@ -13384,7 +13524,7 @@ export class Game {
       const object = this.state.objects[id];
       if (object?.sacrificeAtEndStep !== true) continue;
       if (!this.canBeSacrificed(id)) {
-        delete object.sacrificeAtEndStep;
+        unset(object, "sacrificeAtEndStep");
         continue;
       }
       const player = object.controller;
@@ -13416,7 +13556,7 @@ export class Game {
     if (skipping && activeState !== undefined) {
       if (!staticSkip) {
         const left = (activeState.untapStepsToSkip ?? 0) - 1;
-        if (left === 0) delete activeState.untapStepsToSkip;
+        if (left === 0) unset(activeState, "untapStepsToSkip");
         else activeState.untapStepsToSkip = left;
       }
       this.emit({ type: "untap-step-skipped", player: active });
@@ -13447,7 +13587,7 @@ export class Game {
         object.summoningSick = false;
         object.combatDamagedPlayersThisTurn = [];
         object.attackedThisTurn = false;
-        delete object.attacksThisTurn;
+        unset(object, "attacksThisTurn");
       }
       if (object.zone !== "battlefield") continue;
       // Exerted (rule 701.43a): not during its exerter's next untap step —
@@ -13600,7 +13740,7 @@ export class Game {
     // it's still the same object (400.7).
     const activeReturns = this.state.players[active];
     const returns = progress !== undefined ? [] : (activeReturns?.untapReturns ?? []);
-    if (activeReturns !== undefined && progress === undefined) delete activeReturns.untapReturns;
+    if (activeReturns !== undefined && progress === undefined) unset(activeReturns, "untapReturns");
     for (const { object, stint } of returns) {
       const permanent = this.state.objects[object];
       if (permanent?.zone !== "battlefield" || (permanent.zoneChangeCount ?? 0) !== stint) continue;
@@ -13653,12 +13793,12 @@ export class Game {
     // during its controller's next untap step" — a phased-out one's too.
     for (const id of [...this.state.zones.shared.battlefield, ...phasedOutIds(this.state)]) {
       const object = this.state.objects[id];
-      if (object?.exertedBy === active) delete object.exertedBy;
+      if (object?.exertedBy === active) unset(object, "exertedBy");
       if (object !== undefined) this.serveUntapStepOf(object, active);
     }
     const activeState = this.state.players[active];
-    if (activeState?.untapSkips !== undefined) delete activeState.untapSkips;
-    if (activeState?.untapSkipsAnyController !== undefined) delete activeState.untapSkipsAnyController;
+    if (activeState?.untapSkips !== undefined) unset(activeState, "untapSkips");
+    if (activeState?.untapSkipsAnyController !== undefined) unset(activeState, "untapSkipsAnyController");
   }
 
   /**
@@ -13685,15 +13825,15 @@ export class Game {
     if (object.controller === active && object.skipsNextUntap === true) {
       const further = object.skipsFurtherUntaps ?? 0;
       if (further > 1) object.skipsFurtherUntaps = further - 1;
-      else delete object.skipsFurtherUntaps;
-      if (further === 0) delete object.skipsNextUntap;
+      else unset(object, "skipsFurtherUntaps");
+      if (further === 0) unset(object, "skipsNextUntap");
     }
     if (object.skipsUntapOf !== undefined) {
       const left = object.skipsUntapOf.flatMap((hold) =>
         hold.player !== active ? [hold] : hold.steps > 1 ? [{ player: hold.player, steps: hold.steps - 1 }] : [],
       );
       if (left.length > 0) object.skipsUntapOf = left;
-      else delete object.skipsUntapOf;
+      else unset(object, "skipsUntapOf");
     }
   }
 
@@ -13875,7 +14015,7 @@ export class Game {
       if (object.controlEffects?.some((e) => over(e.whileSource))) {
         const left = object.controlEffects.filter((e) => !over(e.whileSource));
         if (left.length > 0) object.controlEffects = left;
-        else delete object.controlEffects;
+        else unset(object, "controlEffects");
         controlEnded = true;
       }
     }
@@ -14056,7 +14196,7 @@ export class Game {
     const at = thisTurn?.indexOf(step) ?? -1;
     if (thisTurn !== undefined && at >= 0) {
       const left = thisTurn.filter((_, i) => i !== at);
-      if (left.length === 0) delete this.state.turn.skipsThisTurn;
+      if (left.length === 0) unset(this.state.turn, "skipsThisTurn");
       else this.state.turn.skipsThisTurn = left;
       return true;
     }
@@ -14065,7 +14205,7 @@ export class Game {
     if (player === undefined || owed === 0) return false;
     const rest = { ...player.stepsToSkip, [step]: owed - 1 };
     if (rest[step] === 0) delete rest[step];
-    if (rest.upkeep === undefined && rest.draw === undefined && rest.combat === undefined) delete player.stepsToSkip;
+    if (rest.upkeep === undefined && rest.draw === undefined && rest.combat === undefined) unset(player, "stepsToSkip");
     else player.stepsToSkip = rest;
     return true;
   }
@@ -15536,7 +15676,7 @@ export class Game {
       if (object.controlEffects?.some((e) => e.untilEndOfCombat === true) !== true) continue;
       const left = object.controlEffects.filter((e) => e.untilEndOfCombat !== true);
       if (left.length > 0) object.controlEffects = left;
-      else delete object.controlEffects;
+      else unset(object, "controlEffects");
       object.controlEndsAtCleanup = left.some((e) => e.untilEndOfTurn);
       controlEnded = true;
     }
@@ -15565,9 +15705,9 @@ export class Game {
     // "You gain hexproof until end of turn" ends here too (rule 514.2), not
     // as the next turn begins: a trigger in this cleanup step can target.
     this.state.hexproofPlayers = [];
-    delete this.state.hexproofFromPlayers;
-    delete this.state.unseenFinds;
-    delete this.state.spellGrantsThisTurn;
+    unset(this.state, "hexproofFromPlayers");
+    unset(this.state, "unseenFinds");
+    unset(this.state, "spellGrantsThisTurn");
     // "Until end of turn" control effects (Act of Treason) end — control
     // falls to whichever control effect is now the latest (rule 613.7), else
     // the owner, and the creature is summoning-sick for them again.
@@ -15581,7 +15721,7 @@ export class Game {
       object.controlEndsAtCleanup = false;
       const lasting = (object.controlEffects ?? []).filter((e) => !e.untilEndOfTurn);
       if (lasting.length > 0) object.controlEffects = lasting;
-      else delete object.controlEffects;
+      else unset(object, "controlEffects");
       controlEffectEnded = true;
     }
     if (controlEffectEnded) {
@@ -15597,7 +15737,7 @@ export class Game {
         this.emit({ type: "flashback-grant-expired", object: object.id });
       }
       // So do the other keywords a one-shot effect gave a graveyard card.
-      if (object.grantedGraveyardKeywords !== undefined) delete object.grantedGraveyardKeywords;
+      if (object.grantedGraveyardKeywords !== undefined) unset(object, "grantedGraveyardKeywords");
     }
 
     const expired: ObjectId[] = [];
@@ -15625,11 +15765,11 @@ export class Game {
       // Regeneration shields last only this turn (rule 514.2), as does being
       // saddled (702.171b) and what a creature saddled this turn (702.171c)
       // or crewed (702.122b).
-      delete object.regenerationShields;
-      delete object.regenerationRiders;
-      delete object.saddled;
-      delete object.saddledThisTurn;
-      delete object.crewedThisTurn;
+      unset(object, "regenerationShields");
+      unset(object, "regenerationRiders");
+      unset(object, "saddled");
+      unset(object, "saddledThisTurn");
+      unset(object, "crewedThisTurn");
       // "Damage isn't removed from this creature during cleanup steps"
       // (Ancient Adamantoise) — not while it's phased out, when its
       // abilities don't exist (rule 702.26b; the ruling).
@@ -15639,7 +15779,7 @@ export class Game {
       }
       if (object.damageMarked !== 0 || object.markedByDeathtouch) {
         object.damageMarked = 0;
-        delete object.damageMarkedBy;
+        unset(object, "damageMarkedBy");
         object.markedByDeathtouch = false;
         cleared.push(id);
       }
@@ -16147,7 +16287,7 @@ export class Game {
         return;
       }
     }
-    delete this.state.attackChoiceRefused;
+    unset(this.state, "attackChoiceRefused");
     // What attacking costs (Ghostly Prison), locked in before anything
     // taps (rule 508.1h) and paid once the attackers have tapped (508.1f,
     // 508.1j) — so an attacker can't tap for its own tax.
@@ -16181,6 +16321,9 @@ export class Game {
         object.attacking = defender;
         object.blockedBy = [];
         object.blocked = false;
+        // Before anything below reads the board: a value kept from before it
+        // attacked is stale ("attacking creatures you control get +1/+0").
+        this.announceChange(CHANGE.combat);
         // Boast (702.142a) asks whether this creature attacked this turn —
         // recorded here, and reset as each turn begins.
         object.attackedThisTurn = true;
@@ -16217,8 +16360,10 @@ export class Game {
         }
         // "During any turn you attacked with a commander" (Neriv).
         if (object.isCommander) this.state.players[player].attackedWithCommanderOnTurn = this.state.turn.number;
+        this.announceChange(CHANGE.history);
         const tapsIt = taps(id);
         if (tapsIt) object.tapped = true;
+        this.announceChange(CHANGE.tap);
         declaredNow.push({ id, defender, taps: tapsIt, ...(required.has(attacker) ? { required: true as const } : {}) });
       }
     }
@@ -16226,6 +16371,7 @@ export class Game {
     for (const members of bands.values()) {
       if (members.length < 2) continue;
       for (const id of members) this.state.objects[id].band = members[0];
+      this.announceChange(CHANGE.combat);
     }
     // Pack tactics' "you attacked with creatures with total power 6 or
     // greater this combat" reads each attacker's journal entry, its power as
@@ -16359,7 +16505,7 @@ export class Game {
   private payAttackCosts(): void {
     const pending = this.state.pendingAttackCost;
     if (pending === undefined) return;
-    delete this.state.pendingAttackCost;
+    unset(this.state, "pendingAttackCost");
     this.state.decisionSource = null;
     const { player, sacrificed, returned, declared } = pending;
     this.withLeaveBatch(() => {
@@ -16387,7 +16533,7 @@ export class Game {
       this.state.pendingEnlist = { player, queue: enlisting, declared: declaredNow, cost };
       this.state.awaiting = null;
       if (this.promptNextEnlist()) return;
-      delete this.state.pendingEnlist;
+      unset(this.state, "pendingEnlist");
     }
     this.payAttackTaxesThenAnnounce(player, declaredNow, cost);
   }
@@ -16398,7 +16544,7 @@ export class Game {
     const state = this.state.players[player];
     const owed = state.turnsToSkip ?? 0;
     if (owed <= 0) return false;
-    if (owed === 1) delete state.turnsToSkip;
+    if (owed === 1) unset(state, "turnsToSkip");
     else state.turnsToSkip = owed - 1;
     this.emit({ type: "turn-skipped", player });
     return true;
@@ -16530,7 +16676,7 @@ export class Game {
     }
     if (this.promptNextEnlist()) return;
     const pending = this.state.pendingEnlist;
-    delete this.state.pendingEnlist;
+    unset(this.state, "pendingEnlist");
     if (pending === undefined) return;
     if (pending.cost !== undefined) this.payAttackTaxesThenAnnounce(player, pending.declared, pending.cost);
     else this.announceAttackers(pending.declared);
@@ -16539,8 +16685,16 @@ export class Game {
   /** Note `entry` in the journal. Statics read it (Kid Loki's "creature
    * you've put a +1/+1 counter on this turn"), so computed values go stale. */
   private journal(entry: Omit<JournalEntry, "turn">): void {
-    invalidateComputedCache();
+    this.announceChange(CHANGE.history);
     appendJournal(this.state, entry);
+  }
+
+  /** {@link takeLastKnown} as an event is recorded, with nothing computed
+   * before it answering: where changes are announced by kind (`change-kinds.ts`)
+   * that event's own has seen to it, and what still stands may be read. */
+  private lastKnownNow(id: ObjectId): LastKnownInfo {
+    if (computedValuesKept()) return withComputedCache(() => this.takeLastKnown(id), this.state);
+    return suspendComputedCache(() => this.takeLastKnown(id));
   }
 
   /** The static abilities on the table replacing `event` for `player`. */
@@ -16798,7 +16952,7 @@ export class Game {
     const held = this.state.pendingRollShifts;
     if (this.state.awaiting !== null || held === undefined || held.length === 0) return false;
     const roll = held.shift() as RollInProgress;
-    if (held.length === 0) delete this.state.pendingRollShifts;
+    if (held.length === 0) unset(this.state, "pendingRollShifts");
     if (!this.askRollShift(roll)) this.carryOnFromRoll(roll, this.finishRoll(roll));
     return true;
   }
@@ -17260,7 +17414,7 @@ export class Game {
   private promptNextExert(): void {
     const [id, ...rest] = this.state.pendingExerts ?? [];
     if (rest.length > 0) this.state.pendingExerts = rest;
-    else delete this.state.pendingExerts;
+    else unset(this.state, "pendingExerts");
     if (id === undefined || !this.mayExertAsItAttacks(id)) return;
     const object = this.state.objects[id];
     const name = this.registry.get(printedCardName(object)).name;
@@ -17332,6 +17486,7 @@ export class Game {
         else blocker.blocking = attackerId;
         attacker.blockedBy.push(bId);
         attacker.blocked = true;
+        this.announceChange(CHANGE.combat);
         blockedNow.push({ blocker: bId, attacker: attackerId, ...(again ? { alsoBlocked: true as const } : {}) });
         // Rule 702.22h: blocking one creature in a band blocks the whole
         // band — each other member becomes blocked by this blocker too.
@@ -17341,6 +17496,7 @@ export class Game {
           mate.blockedBy.push(bId);
           mate.blocked = true;
           blocker.blockingAlso = [...(blocker.blockingAlso ?? []), mateId];
+          this.announceChange(CHANGE.combat);
           blockedNow.push({ blocker: bId, attacker: mateId, alsoBlocked: true });
         }
       }
@@ -18243,13 +18399,15 @@ export class Game {
     for (const id of this.state.zones.shared.battlefield) {
       const object = this.state.objects[id];
       object.attacking = null;
-      delete object.attackingNothing;
+      unset(object, "attackingNothing");
       object.blocking = null;
       object.blockedBy = [];
       object.blocked = false;
-      delete object.blockingAlso;
-      delete object.band;
+      unset(object, "blockingAlso");
+      unset(object, "band");
     }
+    // "As long as defending player controls an artifact": there's none now.
+    this.announceChange(CHANGE.combat);
   }
 
   // --- player actions ----------------------------------------------
@@ -18426,7 +18584,7 @@ export class Game {
       return fn();
     } finally {
       const now = this.state.objects[cardId];
-      if (now !== undefined && now.zone === zone) delete now.faceDown;
+      if (now !== undefined && now.zone === zone) unset(now, "faceDown");
       invalidateComputedCache();
     }
   }
@@ -18456,7 +18614,7 @@ export class Game {
     try {
       return fn();
     } finally {
-      card.bestowed = undefined;
+      unset(card, "bestowed");
       invalidateComputedCache();
     }
   }
@@ -18588,7 +18746,7 @@ export class Game {
     const def = this.registry.get(card.cardName);
     if (def.mayhem !== null) return def.mayhem.cost ?? def.manaCost;
     if (card.zone !== "graveyard") return null;
-    for (const { ability } of this.activeStaticsOf(card.owner, (a) => a.grantsToGraveyard?.mayhem !== undefined)) {
+    for (const { ability } of this.activeStaticsOf(card.owner, "grantsToGraveyard", (a) => a.grantsToGraveyard?.mayhem !== undefined)) {
       const grant = ability.grantsToGraveyard!;
       if (!matchesFilter(this.state, this.registry, cardId, grant.filter, { you: card.owner })) continue;
       const cost = grant.mayhem!.cost;
@@ -18623,7 +18781,7 @@ export class Game {
   private handKeywordValues(card: GameObject, keyword: KeywordValueName): readonly KeywordValue[] {
     if (card.zone !== "hand") return [];
     const out: KeywordValue[] = [];
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("grantsToHand")) {
       const source = this.state.objects[id];
       if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
       if (this.state.players[source.controller]?.hasLost !== false) continue;
@@ -18672,7 +18830,7 @@ export class Game {
         if (cost !== null && !out.includes(cost)) out.push(cost);
       }
     };
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("grantsToSpells")) {
       const source = this.state.objects[id];
       if (source === undefined) continue;
       for (const ability of this.ownStatics(source)) {
@@ -18693,7 +18851,7 @@ export class Game {
     if (card === undefined || !this.registry.has(card.cardName)) return 0;
     const own = this.registry.get(card.cardName).dredge;
     if (own > 0 || card.zone !== "graveyard") return own;
-    for (const { ability } of this.activeStaticsOf(card.owner, (a) => a.grantsToGraveyard?.dredge !== undefined)) {
+    for (const { ability } of this.activeStaticsOf(card.owner, "grantsToGraveyard", (a) => a.grantsToGraveyard?.dredge !== undefined)) {
       const grant = ability.grantsToGraveyard!;
       if (matchesFilter(this.state, this.registry, cardId, grant.filter, { you: card.owner })) return grant.dredge!;
     }
@@ -21530,7 +21688,7 @@ export class Game {
     const object = this.state.objects[cardId];
     if (object === undefined) return;
     object.suspended = false;
-    object.timeCast = undefined;
+    unset(object, "timeCast");
     this.emit({ type: "spell-fizzled", object: cardId, reason });
   }
 
@@ -21588,7 +21746,7 @@ export class Game {
   /** The `foretelling` statics of `player`'s permanents in force — nearly
    * always none. */
   private foretellingStatics(player: PlayerId): readonly NonNullable<StaticAbility["foretelling"]>[] {
-    return this.activeStaticsOf(player, (a) => a.foretelling !== undefined).flatMap(({ ability }) =>
+    return this.activeStaticsOf(player, "foretelling", (a) => a.foretelling !== undefined).flatMap(({ ability }) =>
       ability.foretelling === undefined ? [] : [ability.foretelling],
     );
   }
@@ -21714,7 +21872,7 @@ export class Game {
     }
     if (!this.plotsFromLibraryTop(player, cardId)) return out;
     if (def.plot !== null) add(def.plot.cost);
-    for (const { ability } of this.activeStaticsOf(player, (a) => a.grantsToLibraryTop !== undefined)) {
+    for (const { ability } of this.activeStaticsOf(player, "grantsToLibraryTop", (a) => a.grantsToLibraryTop !== undefined)) {
       const grant = ability.grantsToLibraryTop!;
       if (!matchesFilter(this.state, this.registry, cardId, grant.filter, { you: player })) continue;
       for (const value of grant.keywordValues) {
@@ -21728,7 +21886,7 @@ export class Game {
    * `plotsFromLibraryTop` static of theirs lets them plot it from there. */
   private plotsFromLibraryTop(player: PlayerId, cardId: ObjectId): boolean {
     if (this.state.zones.perPlayer[player]?.library[0] !== cardId) return false;
-    return this.activeStaticsOf(player, (a) => a.plotsFromLibraryTop !== undefined).some(({ ability }) =>
+    return this.activeStaticsOf(player, "plotsFromLibraryTop", (a) => a.plotsFromLibraryTop !== undefined).some(({ ability }) =>
       matchesFilter(this.state, this.registry, cardId, ability.plotsFromLibraryTop!.filter, { you: player }),
     );
   }
@@ -21752,7 +21910,7 @@ export class Game {
    * control, taken off generic mana only (rule 118.7a). */
   private plotCostNow(player: PlayerId, printed: string): string {
     let less = 0;
-    for (const { ability } of this.activeStaticsOf(player, (a) => a.plotCostReduction !== undefined)) {
+    for (const { ability } of this.activeStaticsOf(player, "plotCostReduction", (a) => a.plotCostReduction !== undefined)) {
       less += ability.plotCostReduction!;
     }
     return less > 0 ? withGenericReducedBy(printed, less) : printed;
@@ -22465,7 +22623,7 @@ export class Game {
     costString: string | null,
   ): boolean {
     if (def.costPerExtraTarget !== null || def.additionalCost?.payLifePerTarget !== undefined) return true;
-    const anyPerTarget = [...this.staticSourceIds(), ...this.state.zones.shared.command].some(
+    const anyPerTarget = [...this.sourcesBearing("costModification"), ...this.state.zones.shared.command].some(
       (id) => {
         const source = this.state.objects[id];
         return (
@@ -22820,7 +22978,7 @@ export class Game {
     // Ur-Dragon), and contributes only the abilities marked for it. An
     // emblem's works from there as it says (rule 113.6p).
     const sources = [
-      ...this.staticSourceIds(),
+      ...this.sourcesBearing("costModification"),
       ...this.state.zones.shared.command,
     ];
     for (const id of sources) {
@@ -24174,7 +24332,7 @@ export class Game {
    * grant reaches it (`castGrantReaches`: the caster's own spells, matching
    * its filter, while the permanent is on the battlefield). */
   private anyAmountOfManaGrant(player: PlayerId, cardId: ObjectId): string | undefined {
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("grantsToSpells")) {
       const source = this.state.objects[id];
       if (source === undefined) continue;
       for (const ability of this.ownStatics(source)) {
@@ -24330,6 +24488,7 @@ export class Game {
      * from them (rule 601.2f), as the cast itself will be. */
     targets?: readonly (TargetRef | null | undefined)[],
   ): string | null {
+    noteWork(WORK.castCheck);
     // Offering (rule 702.48): the permanent named, asked again with its mana
     // cost off the total. Which one is chosen as the spell is cast (702.48b).
     if (kicked && this.state.objects[cardId] !== undefined && this.offeringProbe?.card !== cardId) {
@@ -28117,7 +28276,7 @@ export class Game {
     // Who helped pay (Yume, Chronicler of Valor's "if another player spent
     // mana to cast it").
     if (assist !== undefined && assistSpent.length > 0) object.assistedBy = assist.player;
-    else delete object.assistedBy;
+    else unset(object, "assistedBy");
     // Each Phyrexian pip paid with life cost 2 (rule 107.4f) — compleated
     // (702.150a) reads how many. Life paid rather than mana (K'rrik) pays no
     // Phyrexian symbol.
@@ -28679,7 +28838,7 @@ export class Game {
   private promptNextGift(): void {
     const [ask, ...queue] = this.state.pendingGifts ?? [];
     if (queue.length > 0) this.state.pendingGifts = queue;
-    else delete this.state.pendingGifts;
+    else unset(this.state, "pendingGifts");
     if (ask === undefined) return;
     const spell = this.state.objects[ask.spell];
     if (spell === undefined || spell.zone !== "stack") return;
@@ -28765,7 +28924,7 @@ export class Game {
   private promptNextCasualty(): void {
     const [ask, ...queue] = this.state.pendingCasualty ?? [];
     if (queue.length > 0) this.state.pendingCasualty = queue;
-    else delete this.state.pendingCasualty;
+    else unset(this.state, "pendingCasualty");
     if (ask === undefined) return;
     const spell = this.state.objects[ask.spell];
     if (spell === undefined || spell.zone !== "stack" || this.state.players[ask.player]?.hasLost !== false) return;
@@ -28970,7 +29129,7 @@ export class Game {
   private promptNextConspire(): void {
     const [ask, ...queue] = this.state.pendingConspire ?? [];
     if (queue.length > 0) this.state.pendingConspire = queue;
-    else delete this.state.pendingConspire;
+    else unset(this.state, "pendingConspire");
     if (ask === undefined) return;
     const spell = this.state.objects[ask.spell];
     if (spell === undefined || spell.zone !== "stack" || this.state.players[ask.player]?.hasLost !== false) return;
@@ -29510,13 +29669,15 @@ export class Game {
    */
   private triggeredGrantSources(): TriggeredGrantSource[] {
     const out: TriggeredGrantSource[] = [];
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.sourcesOfEither("grantsTriggered", "grantsActivatedOf")) {
       const source = this.state.objects[id];
       if (source === undefined) continue;
       // A source that lost its abilities grants nothing, but for a static
       // with a layer-4 part (rule 613.6 — see `activatedGrantSources`).
-      const lost = hasLostAbilities(this.state, this.registry,source);
-      this.ownStatics(source).forEach((ability, staticIndex) => {
+      // Asked only of one that would: this runs on every event.
+      const own = this.ownStatics(source);
+      const lost = own.some(grantsTriggers) && hasLostAbilities(this.state, this.registry, source);
+      own.forEach((ability, staticIndex) => {
         if (lost && !hasLayerFourPart(ability)) return;
         // One that works only from a graveyard does nothing here (rule 113.6b).
         if (ability.fromGraveyard === true) return;
@@ -29544,7 +29705,7 @@ export class Game {
           if (abilities.length > 0) out.push({ source, ability, staticIndex, abilities, refs });
         }
       });
-      for (const ability of grantedStatics(this.state, this.registry, source)) {
+      for (const ability of grantedStatics(this.state, this.registry, source, grantsTriggers)) {
         if (ability.grantsTriggered !== undefined) {
           out.push({ source, ability, staticIndex: -1, abilities: ability.grantsTriggered, granted: true });
         }
@@ -29572,20 +29733,36 @@ export class Game {
     return has;
   }
 
-  /** Whether `id` is a face-up card with a triggered ability that works in
-   * exile (`TriggeredAbility.fromExile`): printed, or gained there (Cosima,
-   * God of the Voyage — `grantTriggered`). */
-  private hasExileTrigger(id: ObjectId): boolean {
+  /** Whether `id` is a card in a graveyard with a triggered ability that
+   * works there and could trigger on an event of this `type` (see
+   * {@link mayHear}). */
+  private hearsFromGraveyard(id: ObjectId, type: GameEvent["type"]): boolean {
     const object = this.state.objects[id];
-    if (object === undefined || object.kind !== "card" || object.faceDown !== undefined) return false;
-    if (object.modifiers.some((m) => m.grantsTriggered?.some((ability) => ability.fromExile === true) === true)) return true;
-    const name = printedCardName(object);
-    let has = this.exileTriggerNames.get(name);
-    if (has === undefined) {
-      has = this.registry.get(name).triggered.some((ability) => ability.fromExile === true);
-      this.exileTriggerNames.set(name, has);
-    }
-    return has;
+    if (object === undefined || object.kind !== "card") return false;
+    const printed = this.registry.get(printedCardName(object)).triggered;
+    if (printed.length === 0) return false;
+    const heard = eventsHeardFrom("graveyard", printed);
+    if (heard.has(type)) return true;
+    // With one that works there, whatever an effect gave it is looked at too.
+    return (
+      object.modifiers.length > 0 &&
+      (heard.size > 0 || this.hasGraveyardTrigger(id)) &&
+      object.modifiers.some((m) => m.grantsTriggered !== undefined && eventsHeard(m.grantsTriggered).has(type))
+    );
+  }
+
+  /** Whether `id` is a face-up card in exile with a triggered ability that
+   * works there (`TriggeredAbility.fromExile`) — printed, or gained there
+   * (Cosima, God of the Voyage — `grantTriggered`) — and could trigger on an
+   * event of this `type`. */
+  private hearsFromExile(id: ObjectId, type: GameEvent["type"]): boolean {
+    const object = this.state.objects[id];
+    if (object === undefined || object.kind !== "card") return false;
+    const printed = this.registry.get(printedCardName(object)).triggered;
+    if (printed.length === 0 && object.modifiers.length === 0) return false;
+    if (object.faceDown !== undefined) return false;
+    if (eventsHeardFrom("exile", printed).has(type)) return true;
+    return object.modifiers.some((m) => m.grantsTriggered !== undefined && eventsHeardFrom("exile", m.grantsTriggered).has(type));
   }
 
   /** Whether `id` is a card with a triggered ability that works while it's
@@ -29808,7 +29985,7 @@ export class Game {
   private computeActivatedGrantSources(): GrantSource[] {
     const out: GrantSource[] = [];
     const copies: CopyGrant[] = [];
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.sourcesOfEither("grantsActivated", "grantsActivatedOf")) {
       const source = this.state.objects[id];
       if (source === undefined) continue;
       // A source that lost its abilities grants nothing — but a static with
@@ -30154,7 +30331,7 @@ export class Game {
     if (!abilities.some((a) => isEquipAbility(a) || a.powerUp === true || a.crew === true)) return granted;
     const out = [...granted];
     const seen = new Set<string>();
-    for (const { source, ability: grantor } of this.activeStaticsOf(target.controller, (a) => a.alternativeAbilityCost !== undefined)) {
+    for (const { source, ability: grantor } of this.activeStaticsOf(target.controller, "alternativeAbilityCost", (a) => a.alternativeAbilityCost !== undefined)) {
       const grant = grantor.alternativeAbilityCost!;
       if (grant.kind === "cycling") continue;
       if (grant.kind === "crew") {
@@ -30299,7 +30476,7 @@ export class Game {
     if (cyclings.length > 0) {
       const cycled = journalTotal(this.state, "cycled", card.owner, "count");
       const seen = new Set<string>();
-      for (const { ability } of this.activeStaticsOf(card.owner, (a) => a.alternativeAbilityCost?.kind === "cycling")) {
+      for (const { ability } of this.activeStaticsOf(card.owner, "alternativeAbilityCost", (a) => a.alternativeAbilityCost?.kind === "cycling")) {
         const grant = ability.alternativeAbilityCost!;
         if (grant.kind !== "cycling") continue;
         if (grant.firstEachTurn === true && cycled > 0) continue;
@@ -30343,6 +30520,7 @@ export class Game {
     };
     for (const { source, ability } of this.activeStaticsOf(
       card.owner,
+      "grantsToGraveyard",
       (a) => a.grantsToGraveyard?.keywords !== undefined,
     )) {
       reach(ability, source.id);
@@ -30435,7 +30613,7 @@ export class Game {
    * controls lets them cast `cardId`, in their graveyard, with sneak. */
   private sneaksFromGraveyard(player: PlayerId, cardId: ObjectId): boolean {
     if (!this.state.zones.perPlayer[player].graveyard.includes(cardId)) return false;
-    return this.activeStaticsOf(player, (a) => a.castWithSneakFromGraveyard !== undefined).some(({ ability }) =>
+    return this.activeStaticsOf(player, "castWithSneakFromGraveyard", (a) => a.castWithSneakFromGraveyard !== undefined).some(({ ability }) =>
       matchesFilter(this.state, this.registry, cardId, ability.castWithSneakFromGraveyard!.filter, { you: player }),
     );
   }
@@ -31087,13 +31265,13 @@ export class Game {
    * begun to activate any exhaust ability this turn (rule 702.177b). */
   private mayReactivateExhaust(player: PlayerId, ability: ActivatedAbility): boolean {
     if (ability.exhaust !== true || this.activePlayer !== player) return false;
-    if (this.activeStaticsOf(player, (a) => a.exhaustReactivation === true).length === 0) return false;
+    if (this.activeStaticsOf(player, "exhaustReactivation", (a) => a.exhaustReactivation === true).length === 0) return false;
     return this.activationsThisTurn(player, "exhaust") === 0;
   }
 
   private extraPowerUps(ability: ActivatedAbility, source: GameObject): number {
     if (ability.powerUp !== true) return 0;
-    return this.activeStaticsOf(source.controller, (a) => a.additionalPowerUps !== undefined).reduce(
+    return this.activeStaticsOf(source.controller, "additionalPowerUps", (a) => a.additionalPowerUps !== undefined).reduce(
       (n, { ability: grantor }) => n + (grantor.additionalPowerUps ?? 0),
       0,
     );
@@ -31388,7 +31566,7 @@ export class Game {
       const timing = this.whyNotSorcerySpeed(player, `activate ${def.name}'s ability`);
       if (
         timing !== null &&
-        !(isEquipAbility(ability) && this.activeStaticsOf(player, (a) => a.equipAtInstantSpeed === true).length > 0)
+        !(isEquipAbility(ability) && this.activeStaticsOf(player, "equipAtInstantSpeed", (a) => a.equipAtInstantSpeed === true).length > 0)
       ) {
         return timing;
       }
@@ -34063,7 +34241,7 @@ export class Game {
     multiplier?: number,
   ): ObjectId {
     const abilityId = this.mintObjectId();
-    this.state.objects[abilityId] = {
+    this.state.objects[abilityId] = gameObjectOf({
       id: abilityId,
       cardName,
       owner: controller,
@@ -34106,7 +34284,7 @@ export class Game {
       controlEndsAtCleanup: false,
       copyOf: null,
       stackedAtSeq: this.state.eventSeq,
-    };
+    });
     this.state.zones.shared.stack.push(abilityId);
     return abilityId;
   }
@@ -34202,11 +34380,12 @@ export class Game {
     // prohibition on the battlefield, 127,000 statics read for a board of
     // 356 permanents.
     return computedCacheMemo(`manaSources:${player}`, () =>
-      withComputedCache(() => this.manaSourcesUncached(player)),
+      withComputedCache(() => this.manaSourcesUncached(player), this.state),
     );
   }
 
   private manaSourcesUncached(player: PlayerId, spokenFor?: ReadonlySet<ObjectId>): ManaSource[] {
+    noteWork(WORK.manaSources);
     const out: ManaSource[] = [];
     // The mana abilities that tap other permanents, planned once every other
     // source is known (`tapCostManaSources`).
@@ -34955,7 +35134,7 @@ export class Game {
    * creatures had haste" (Thousand-Year Elixir): a static of `object`'s
    * controller's that reaches it (rule 302.6). */
   private activatesAsThoughHaste(object: GameObject): boolean {
-    return this.state.zones.shared.battlefield.some((id) => {
+    return this.bearing("activateAsThoughHaste").some((id) => {
       const source = this.state.objects[id];
       if (source === undefined || source.controller !== object.controller) return false;
       if (hasLostAbilities(this.state, this.registry, source)) return false;
@@ -35126,7 +35305,7 @@ export class Game {
       withheld !== undefined &&
       withheld.size > 0 &&
       shared.some((s) => s.options.some((o) => o.tapsOthers?.some((id) => withheld.has(id)) === true))
-        ? withComputedCache(() => this.manaSourcesUncached(player, withheld))
+        ? withComputedCache(() => this.manaSourcesUncached(player, withheld), this.state)
         : shared;
     // Nearly every payment: nothing limits where its mana comes from or what
     // type it is, and no source carries extra units. The list then is the one
@@ -36930,7 +37109,7 @@ export class Game {
   private takeShortcut(): void {
     const proposal = this.state.loopProposal;
     if (proposal === undefined) return;
-    delete this.state.loopProposal;
+    unset(this.state, "loopProposal");
     const player = proposal.proposer;
     this.grantPriority(player);
     this.shortcutRunning = true;
@@ -37038,6 +37217,11 @@ export class Game {
       return;
     }
 
+    // The stack's top resolves or the step ends: things change from here.
+    if (!computedValuesKept()) {
+      this.settledAt = -1;
+      invalidateComputedCache();
+    }
     priority.passed = [];
     if (this.state.zones.shared.stack.length > 0) {
       this.resolveTopOfStack();
@@ -37106,7 +37290,7 @@ export class Game {
     // what an ability puts onto the battlefield, its source's doing
     // (`EntryRecord.by`).
     this.state.resolutionSince = this.state.eventSeq;
-    delete this.state.namedOffSlot;
+    unset(this.state, "namedOffSlot");
     const top = this.state.objects[this.state.zones.shared.stack[this.state.zones.shared.stack.length - 1]];
     if (top?.kind === "ability" && top.sourceObjectId !== undefined && top.sourceObjectId !== null) {
       // Which ability of it, for a linked "put onto the battlefield with"
@@ -37123,20 +37307,20 @@ export class Game {
         ...(was !== undefined ? { was } : {}),
       };
     } else {
-      delete this.state.resolvingSource;
+      unset(this.state, "resolvingSource");
     }
     if (top !== undefined && top.kind !== "ability") this.state.resolvingSpell = top.id;
-    else delete this.state.resolvingSpell;
+    else unset(this.state, "resolvingSpell");
     // What it targets, for "a spell or ability that targets that creature
     // would cause … damage" (Silhouette).
     const aimedAt = (top?.targets ?? []).filter((t): t is TargetRef => t !== undefined);
     if (aimedAt.length > 0) this.state.resolvingTargets = aimedAt.map((t) => ({ ...t }));
-    else delete this.state.resolvingTargets;
+    else unset(this.state, "resolvingTargets");
     if (top !== undefined) this.state.resolvingController = top.controller;
     if (top?.kind === "ability" && (top.abilityKind === "triggered" || top.abilityKind === "chapter")) {
       this.state.resolvingTriggered = true;
     } else {
-      delete this.state.resolvingTriggered;
+      unset(this.state, "resolvingTriggered");
     }
     this.resolveTopObject();
     this.holdResolutionOpen(parked);
@@ -37216,14 +37400,14 @@ export class Game {
    * `GameState.resolutionSince`. */
   private endResolutionIfDone(): void {
     if (this.state.suspendedResolutions.length === 0) {
-      delete this.state.resolutionSince;
-      delete this.state.repeatSince;
-      delete this.state.repeatPass;
-      delete this.state.resolvingSource;
-      delete this.state.resolvingSpell;
-      delete this.state.resolvingTargets;
-      delete this.state.resolvingController;
-      delete this.state.resolvingTriggered;
+      unset(this.state, "resolutionSince");
+      unset(this.state, "repeatSince");
+      unset(this.state, "repeatPass");
+      unset(this.state, "resolvingSource");
+      unset(this.state, "resolvingSpell");
+      unset(this.state, "resolvingTargets");
+      unset(this.state, "resolvingController");
+      unset(this.state, "resolvingTriggered");
       // A `restart-game` effect's restart (rule 727), once what's left of
       // the resolution has happened in the old game.
       if (this.state.restartPending !== undefined && !this.state.result.over) this.restartGame();
@@ -37692,7 +37876,7 @@ export class Game {
     const entered: ObjectId[] = [];
     this.withEnterBatch(() => {
       for (const id of returning) {
-        this.state.objects[id].exiledBy = undefined;
+        unset(this.state.objects[id], "exiledBy");
         if (this.moveObject(id, "battlefield")) {
           entered.push(id);
           this.emit({ type: "permanent-entered-battlefield", object: id });
@@ -37923,7 +38107,7 @@ export class Game {
     );
     if (legality.fizzles) {
       this.forgetSpellTargets(object);
-      object.overloaded = undefined;
+      unset(object, "overloaded");
       object.targets = [];
       return false;
     }
@@ -37965,8 +38149,8 @@ export class Game {
     );
     if (!legality.fizzles) return;
     this.forgetSpellTargets(object);
-    object.bestowed = undefined;
-    object.overloaded = undefined;
+    unset(object, "bestowed");
+    unset(object, "overloaded");
     object.targets = [];
     invalidateComputedCache();
   }
@@ -38341,7 +38525,7 @@ export class Game {
         object.bottomIfWouldGoToGraveyard === true ||
         this.graveyardIsReplacedWithExile(id, false);
       if (!competing) {
-        object.intoHandAsItResolves = undefined;
+        unset(object, "intoHandAsItResolves");
         this.moveObject(id, "hand");
         object.targets = null;
         return;
@@ -38402,7 +38586,7 @@ export class Game {
         return;
       }
       if (!competing) {
-        object.exileAsItResolves = undefined;
+        unset(object, "exileAsItResolves");
         this.exileAsItResolved(id, mark);
         return;
       }
@@ -38729,7 +38913,7 @@ export class Game {
         this.moveObject(id, "library", { libraryPlacement: "bottom" });
         this.placeInLibrary(id, "bottom");
       } else {
-        object.bottomIfWouldGoToGraveyard = undefined;
+        unset(object, "bottomIfWouldGoToGraveyard");
         this.moveObject(id, "graveyard");
       }
       object.targets = null;
@@ -38738,7 +38922,7 @@ export class Game {
     // The same choice over Soulfire Grand Master's replacement: `feather` is
     // "this one first".
     if (intoHand) {
-      object.intoHandAsItResolves = undefined;
+      unset(object, "intoHandAsItResolves");
       if (!feather) {
         this.leaveStackAfterResolving(id);
         return;
@@ -38748,7 +38932,7 @@ export class Game {
       return;
     }
     const mark = object.exileAsItResolves;
-    object.exileAsItResolves = undefined;
+    unset(object, "exileAsItResolves");
     if (feather && mark !== undefined) this.exileAsItResolved(id, mark);
     else this.leaveStackAfterResolving(id);
   }
@@ -39275,12 +39459,10 @@ export class Game {
       },
     );
     const targetedBy = object.targetedBy;
-    const context = {
-      ...base,
-      ...(targetedBy !== undefined
-        ? { ward: (cost: WardCost | null) => this.beginWard(source, object.controller, targetedBy, cost) }
-        : {}),
-    };
+    const context =
+      targetedBy === undefined
+        ? base
+        : { ...base, ward: (cost: WardCost | null) => this.beginWard(source, object.controller, targetedBy, cost) };
     const outerSourceStint = this.resolvingSourceStint;
     this.resolvingSourceStint = object.sourceStackedStint ?? null;
     const outerTrigger = this.resolvingTrigger;
@@ -39585,7 +39767,7 @@ export class Game {
     const object = this.state.objects[id];
     if (object !== undefined && (object.stackCount ?? 1) > 1) {
       const remaining = (object.stackCount ?? 1) - 1;
-      if (remaining <= 1) delete object.stackCount;
+      if (remaining <= 1) unset(object, "stackCount");
       else object.stackCount = remaining;
       invalidateComputedCache();
       return;
@@ -40183,14 +40365,69 @@ export class Game {
     // which nothing cached reads) — worth a region of its own because it runs
     // on *every* emitted event, right after `emit` invalidated whatever a
     // surrounding region held.
-    withComputedCache(() => this.detectTriggersUncached(event));
+    withComputedCache(() => this.detectTriggersUncached(event), this.state);
+  }
+
+  /**
+   * Whether `id` — on the battlefield, or in the command zone — has an ability
+   * that could trigger on an event of this `type`, before anything about the
+   * event or the ability is looked into: its text's, one an effect or a static
+   * gave it (`granted`: some static on the battlefield gives an ability that
+   * hears it, whoever it reaches), or one of the keywords' and counters'
+   * {@link effectiveTriggeredEntries} lists. Most permanents hear next to
+   * nothing, and this is asked of all of them on every event.
+   */
+  private mayHear(id: ObjectId, type: GameEvent["type"], granted: boolean): boolean {
+    const object = this.state.objects[id];
+    if (object === undefined) return false;
+    const here = object.zone === "battlefield";
+    if (granted && here) return true;
+    const text = this.registry.get(rulesTextName(object));
+    if (text.triggered.length > 0 && eventsHeard(text.triggered).has(type)) return true;
+    for (const modifier of object.modifiers) {
+      if (modifier.grantsTriggered !== undefined && eventsHeard(modifier.grantsTriggered).has(type)) return true;
+    }
+    // A leaves-the-battlefield ability it had just before the event.
+    if (this.grantLookBack !== null && this.grantLookBack.entries.has(id)) return true;
+    if (!here) return false;
+    switch (type) {
+      // A card encoded on it (`cipherTrigger`).
+      case "damage-dealt":
+        return object.encodedCards !== undefined;
+      // `DECAYED_TRIGGER`: where the keyword may come from, as
+      // `effectiveTriggeredEntries` reads it.
+      case "attacker-declared":
+        return (
+          object.modifiers.length > 0 ||
+          (object.counters.decayed ?? 0) > 0 ||
+          text.keywords.includes("decayed") ||
+          this.registry.get(printedCardName(object)).keywords.includes("decayed")
+        );
+      // `EXALTED_COUNTER_TRIGGER`.
+      case "attacked-alone":
+        return (object.counters.exalted ?? 0) > 0;
+      default:
+        return false;
+    }
   }
 
   private detectTriggersUncached(event: GameEvent): void {
+    noteWork(WORK.event);
     // Computed once per event rather than per candidate — `effectiveTriggered`
     // would otherwise rescan the battlefield for every permanent on it.
     const triggerGrantors = this.triggeredGrantSources();
-    const candidates = new Set<ObjectId>(this.state.zones.shared.battlefield);
+    const granted = triggerGrantors.some(({ abilities }) => eventsHeard(abilities).has(event.type));
+    // `MTG_CACHE_CHECK=1`: everything is scanned all the same, and one passed
+    // over here that fires after all is an error (below).
+    const unheard = computedCacheChecked() ? new Set<ObjectId>() : null;
+    const candidates = new Set<ObjectId>();
+    for (const id of this.state.zones.shared.battlefield) {
+      if (this.mayHear(id, event.type, granted)) candidates.add(id);
+      else if (unheard !== null) {
+        unheard.add(id);
+        candidates.add(id);
+      }
+    }
     // An emblem's triggered abilities work from the command zone (rule
     // 114.4): its object is scanned with the battlefield, every ability of it.
     for (const emblem of this.state.emblems) if (emblem.object !== undefined) candidates.add(emblem.object);
@@ -40307,7 +40544,11 @@ export class Game {
     const graveyardOnly = new Set<ObjectId>();
     for (const player of this.state.turnOrder) {
       for (const id of this.state.zones.perPlayer[player]?.graveyard ?? []) {
-        if (id === subject || lookBack.has(id) || discardedOnly.has(id) || !this.hasGraveyardTrigger(id)) continue;
+        if (!this.hearsFromGraveyard(id, event.type)) {
+          if (unheard === null || !this.hasGraveyardTrigger(id)) continue;
+          unheard.add(id);
+        }
+        if (id === subject || lookBack.has(id) || discardedOnly.has(id)) continue;
         candidates.add(id);
         graveyardOnly.add(id);
       }
@@ -40316,7 +40557,7 @@ export class Game {
     // Keen-Eyed Protector), the same way.
     const exileOnly = new Set<ObjectId>();
     for (const id of this.state.zones.shared.exile) {
-      if (id === subject || lookBack.has(id) || !this.hasExileTrigger(id)) continue;
+      if (!this.hearsFromExile(id, event.type) || id === subject || lookBack.has(id)) continue;
       candidates.add(id);
       exileOnly.add(id);
     }
@@ -40527,6 +40768,11 @@ export class Game {
           // Nowhere to Run: this permanent's ward abilities don't trigger.
           !(ability.effect?.kind === "ward" && this.wardTriggersSuppressed(id))
         ) {
+          if (unheard?.has(id) === true && id !== subject) {
+            throw new Error(
+              `${nameOf(live)}'s ability (${ability.trigger.on}) fired on ${event.type}, which \`mayHear\` says it can't hear`,
+            );
+          }
           // "… deals 3 damage to that player" — the player whose spell or
           // ability did the targeting. (A combat damage trigger's "that
           // player" is the `"trigger-player"` scope instead: its target slots
@@ -46685,7 +46931,7 @@ export class Game {
           if (land === undefined || land.controller !== player || done.includes(id)) continue;
           if (!computeCharacteristics(this.state, this.registry, id).types.includes("land")) continue;
           const out: LegalAction[] = [];
-          this.pushActivations(player, out, id);
+          this.pushActivations(player, out, { source: id });
           for (const legal of out) {
             if (legal.kind !== "activate-ability" || legal.manaAbility !== true || legal.source !== id) continue;
             if (legal.manaFor !== undefined && legal.manaFor !== player) continue;
@@ -48302,7 +48548,7 @@ export class Game {
         if (returning.some((id) => this.askEnterChoice(id, enterer(id)))) return true;
         this.withEnterBatch(() => {
           for (const id of returning) {
-            this.state.objects[id].exiledBy = undefined;
+            unset(this.state.objects[id], "exiledBy");
             const under = enterer(id);
             if (
               this.moveObject(id, "battlefield", {
@@ -48490,7 +48736,7 @@ export class Game {
         ];
         if (waiting.some((id) => this.askEnterChoice(id, this.state.objects[id].owner))) return true;
         const links = new Map(waiting.map((id) => [id, this.state.objects[id].flickerLink!]));
-        for (const id of waiting) this.state.objects[id].flickerLink = undefined;
+        for (const id of waiting) unset(this.state.objects[id], "flickerLink");
         this.completeFlickerReturn(waiting);
         // Gilraen's "you may return that card": back for good, and the
         // delayed return, its link cleared, finds nothing.
@@ -49012,7 +49258,7 @@ controlledBy,
         for (const id of this.state.zones.shared.exile) {
           const card = this.state.objects[id];
           const linked = [card?.exiledWith, card?.exiledUntil].some((l) => l?.source === source && l.zoneChangeCount === stint);
-          if (linked && card.exiledFaceDown !== undefined) card.exiledFaceDown = undefined;
+          if (linked && card.exiledFaceDown !== undefined) unset(card, "exiledFaceDown");
         }
       },
       countMatching: (filter, except, you) => {
@@ -49194,7 +49440,7 @@ controlledBy,
       doubleCountersAll: (filter, counterKind) =>
         this.doubleCountersAll(controller, filter, counterKind),
       connived: (object, player, nonland) => this.emit({ type: "connived", object, player, nonland }),
-      conniveDrawsFirst: (player) => this.activeStaticsOf(player, (a) => a.conniveDrawsFirst === true).length,
+      conniveDrawsFirst: (player) => this.activeStaticsOf(player, "conniveDrawsFirst", (a) => a.conniveDrawsFirst === true).length,
       earthbent: () => this.emit({ type: "bent", player: controller, how: "earth" }),
       addCounter: (target, counter, amount, by, keywordAct, upToTotal) => {
         // A counter on a player — "give that … player another counter of
@@ -49362,7 +49608,7 @@ controlledBy,
       },
       takePiles: () => {
         const piles = this.state.pilesAnswer?.piles;
-        delete this.state.pilesAnswer;
+        unset(this.state, "pilesAnswer");
         return piles;
       },
       askChoosePile: (asked, separator, piles, faceDown, lookers, fates) => {
@@ -49390,7 +49636,7 @@ controlledBy,
       },
       takeChosenPile: () => {
         const chosen = this.state.pilesAnswer?.chosen;
-        delete this.state.pilesAnswer;
+        unset(this.state, "pilesAnswer");
         return chosen;
       },
       exileIntoPiles: (piles, lookers) =>
@@ -49419,7 +49665,7 @@ controlledBy,
       turnExiledCardsFaceUp: (cards) => {
         for (const id of cards) {
           const card = this.state.objects[id];
-          if (card?.zone === "exile" && card.exiledFaceDown !== undefined) card.exiledFaceDown = undefined;
+          if (card?.zone === "exile" && card.exiledFaceDown !== undefined) unset(card, "exiledFaceDown");
         }
         invalidateComputedCache();
       },
@@ -49968,7 +50214,7 @@ controlledBy,
       zoneChangeCountOf: (object) => this.state.objects[object]?.zoneChangeCount,
       takeKept: () => {
         const kept = this.state.keptByChoice ?? [];
-        delete this.state.keptByChoice;
+        unset(this.state, "keptByChoice");
         return kept;
       },
       sacrificeAllExcept: (players, filter, kept) => {
@@ -50059,7 +50305,7 @@ controlledBy,
       // permanent is this controller's, as is a permanent with the static.
       echoCostMayBeZero: () =>
         this.state.objects[source]?.controller === controller &&
-        this.activeStaticsOf(controller, (a) => a.echoCostMayBeZero === true).length > 0,
+        this.activeStaticsOf(controller, "echoCostMayBeZero", (a) => a.echoCostMayBeZero === true).length > 0,
       // "Until end of turn, you may pay {1} any time you could cast an
       // instant" (Guardian Angel): a special action of the controller's for
       // the rest of the turn (rule 116.2c).
@@ -50309,7 +50555,7 @@ controlledBy,
       },
       shuffleSearchers: () => {
         const owed = this.state.searchShufflesOwed ?? [];
-        delete this.state.searchShufflesOwed;
+        unset(this.state, "searchShufflesOwed");
         for (const player of this.apnapOrder()) {
           if (owed.includes(player) && this.state.players[player]?.hasLost === false) this.shuffleLibraryOf(player);
         }
@@ -50334,13 +50580,13 @@ controlledBy,
       thisWaySince: () => since,
       scopeRepeat: (at) => {
         const was = this.state.repeatSince;
-        if (at === undefined) delete this.state.repeatSince;
+        if (at === undefined) unset(this.state, "repeatSince");
         else this.state.repeatSince = at;
         return was;
       },
       scopeRepeatPass: (pass) => {
         const was = this.state.repeatPass;
-        if (pass === undefined) delete this.state.repeatPass;
+        if (pass === undefined) unset(this.state, "repeatPass");
         else this.state.repeatPass = pass;
         return was;
       },
@@ -50449,7 +50695,7 @@ controlledBy,
         const object = this.state.objects[target.object];
         if (object?.adaptAsThoughNoCountersTurn === undefined) return false;
         const now = object.adaptAsThoughNoCountersTurn === this.state.turn.number;
-        object.adaptAsThoughNoCountersTurn = undefined;
+        unset(object, "adaptAsThoughNoCountersTurn");
         return now;
       },
       exileIfDiesThisTurn: (target) => {
@@ -51124,7 +51370,7 @@ controlledBy,
       storm: (sourceId) => this.stormCopy(sourceId),
       cascade: (player, sourceId) => this.cascade(player, sourceId),
       asYouCascade: (player) =>
-        this.activeStaticsOf(player, (a) => a.asYouCascade !== undefined).flatMap(({ ability }) =>
+        this.activeStaticsOf(player, "asYouCascade", (a) => a.asYouCascade !== undefined).flatMap(({ ability }) =>
           ability.asYouCascade === undefined ? [] : [ability.asYouCascade],
         ),
       finishCascade: (finish) => this.finishCascade(finish),
@@ -51514,7 +51760,7 @@ controlledBy,
         if (held === undefined) return;
         const { [source]: _done, ...rest } = this.state.voting ?? {};
         if (Object.keys(rest).length > 0) this.state.voting = rest;
-        else delete this.state.voting;
+        else unset(this.state, "voting");
         this.emit({
           type: "votes-finished",
           source,
@@ -51947,7 +52193,7 @@ controlledBy,
         // event, and from here its owner is who may look at it, whoever's
         // effect this was.
         const since = this.state.eventSeq;
-        object.exiledFaceDown = undefined;
+        unset(object, "exiledFaceDown");
         object.foretold = true;
         object.foretoldOnTurn = this.state.turn.number;
         if (costReducedBy !== undefined) object.foretoldReducedBy = costReducedBy;
@@ -52360,6 +52606,7 @@ controlledBy,
               const object = this.state.objects[id];
               if (object !== undefined && object.controller !== p) object.tapped = true;
             }
+            this.announceChange(CHANGE.tap);
           }
         };
         // "Each opponent creates a Treasure token": each of them, APNAP.
@@ -52570,7 +52817,7 @@ controlledBy,
             (ends) => typeof ends === "object" && "whileSource" in ends && ends.whileSource.id === source && ends.whileSource.zoneChangeCount === stint,
           );
         }
-        delete object.staticCopyOn;
+        unset(object, "staticCopyOn");
         invalidateComputedCache();
       },
       becomeMonarch: (who, via) => {
@@ -52620,7 +52867,7 @@ controlledBy,
         // One Ring-bearer at a time: the new one ends the old (rule 701.54a).
         for (const other of this.state.zones.shared.battlefield) {
           const o = this.state.objects[other];
-          if (o.ringBearer === controller && other !== id) delete o.ringBearer;
+          if (o.ringBearer === controller && other !== id) unset(o, "ringBearer");
         }
         chosen.ringBearer = controller;
         this.state.players[controller].ringChosen = id;
@@ -52651,7 +52898,7 @@ controlledBy,
         const count = (player.ringTemptations ?? 0) + 1;
         player.ringTemptations = count;
         const chosen = player.ringChosen ?? null;
-        delete player.ringChosen;
+        unset(player, "ringChosen");
         const at = this.state.emblems.findIndex((e) => e.ring === true && e.owner === controller);
         if (at >= 0) this.state.emblems[at] = { ...this.state.emblems[at], text: ringEmblemText(count) };
         this.emit({ type: "ring-tempted", player: controller, chosen, count });
@@ -52730,7 +52977,7 @@ controlledBy,
         const object = this.state.objects[target.object];
         if (object === undefined || object.zone !== "battlefield" || object.damageMarked === 0) return;
         object.damageMarked = 0;
-        delete object.damageMarkedBy;
+        unset(object, "damageMarkedBy");
         invalidateComputedCache();
       },
       tokenEventReplaced: (spec, count, opts) => this.tokenEventReplaced(spec, count, controller, source, targets, x, opts, refs),
@@ -54299,7 +54546,7 @@ controlledBy,
     if (all?.some((c) => c.during === "search" && c.controlled === player) !== true) return;
     const rest = all.filter((c) => c.during !== "search" || c.controlled !== player);
     if (rest.length > 0) this.state.playerControl = rest;
-    else delete this.state.playerControl;
+    else unset(this.state, "playerControl");
   }
 
   /** A linked search's `exileLink`: `source` in `stint`, or in the stint
@@ -55662,7 +55909,7 @@ controlledBy,
     for (const id of this.state.zones.shared.exile) {
       const expiry = this.state.objects[id]?.playPermission?.expiry;
       if (typeof expiry === "object" && "untilNextExile" in expiry && expiry.untilNextExile.source === source && expiry.untilNextExile.stint === stint) {
-        delete this.state.objects[id].playPermission;
+        unset(this.state.objects[id], "playPermission");
       }
     }
   }
@@ -55681,7 +55928,7 @@ controlledBy,
         (source.zoneChangeCount ?? 0) !== expiry.whileSource.zoneChangeCount ||
         source.controller !== expiry.whileSource.controller
       ) {
-        delete this.state.objects[id].playPermission;
+        unset(this.state.objects[id], "playPermission");
       }
     }
   }
@@ -56512,7 +56759,7 @@ controlledBy,
       if (group !== undefined) named.add(group);
     }
     const kept = groups.filter((g) => named.has(g.id));
-    if (kept.length === 0) delete this.state.permissionGroups;
+    if (kept.length === 0) unset(this.state, "permissionGroups");
     else this.state.permissionGroups = kept;
   }
 
@@ -56958,7 +57205,7 @@ controlledBy,
         queue.push({ spell, player, priorityTo, exileFromGraveyard: also.exileFromGraveyard });
       }
       if (also.do !== undefined) queue.push({ spell, player, priorityTo, do: also.do });
-      if (queue.length === 0) delete this.state.pendingAlsoCosts;
+      if (queue.length === 0) unset(this.state, "pendingAlsoCosts");
       if (also.opponentGainsLife !== undefined) {
         const candidates = this.giftCandidates(player).filter((p) => !this.playerCantGainLife(p));
         (this.state.pendingGifts ??= []).push({ spell, player, candidates, priorityTo, gainLife: also.opponentGainsLife });
@@ -56971,7 +57218,7 @@ controlledBy,
   private payNextAlsoCost(): void {
     const [ask, ...queue] = this.state.pendingAlsoCosts ?? [];
     if (queue.length > 0) this.state.pendingAlsoCosts = queue;
-    else delete this.state.pendingAlsoCosts;
+    else unset(this.state, "pendingAlsoCosts");
     if (ask === undefined) return;
     const { spell, player, priorityTo, discard, returnToHand, exileFromGraveyard, do: act } = ask;
     if (act !== undefined) {
@@ -57516,7 +57763,7 @@ controlledBy,
    * control (Teval, Arbiter of Virtue). */
   private hasDelve(player: PlayerId, def: CardDefinition): boolean {
     if (def.delve) return true;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("spellsHaveDelve")) {
       const source = this.state.objects[id];
       if (source.controller !== player || hasLostAbilities(this.state, this.registry,source)) continue;
       for (const ability of this.ownStatics(source)) {
@@ -58394,7 +58641,7 @@ controlledBy,
     // What minting it applied is applied again as it enters, answers and all.
     token.counters = {};
     token.tapped = false;
-    delete token.tributeUnpaid;
+    unset(token, "tributeUnpaid");
     return id;
   }
 
@@ -58673,8 +58920,8 @@ controlledBy,
         const on = source?.staticCopyOn;
         if (on?.id === object.id && on.stint === (object.zoneChangeCount ?? 0)) source.staticCopyOn = { ...on, superseded: true };
       }
-      delete object.temporaryCopies;
-      delete object.copyBase;
+      unset(object, "temporaryCopies");
+      unset(object, "copyBase");
     } else {
       object.copyBase ??= {
         copyOf: object.copyOf,
@@ -58709,8 +58956,8 @@ controlledBy,
     this.applyCopiableValues(object, now);
     if (left.length > 0) object.temporaryCopies = left;
     else {
-      delete object.temporaryCopies;
-      delete object.copyBase;
+      unset(object, "temporaryCopies");
+      unset(object, "copyBase");
     }
     return true;
   }
@@ -58923,7 +59170,7 @@ controlledBy,
     withCounters?: { readonly kind: string; readonly amount: number },
   ): ObjectId {
     const id = this.mintObjectId();
-    this.state.objects[id] = {
+    this.state.objects[id] = gameObjectOf({
       id,
       cardName,
       owner: controller,
@@ -58968,7 +59215,7 @@ controlledBy,
       ...(copyOf === null && tokenFaces(this.registry, cardName) !== null
         ? { faces: tokenFaces(this.registry, cardName) as readonly string[], face: 0 }
         : {}),
-    };
+    });
     // "If a creature would enter the battlefield under an opponent's control
     // this turn, it enters under your control instead" (Gather Specimens):
     // first of the replacements on how it enters (its ruling). The player who
@@ -58997,8 +59244,8 @@ controlledBy,
           ...token.modifiers.filter((m) => m.copiable !== true),
           ...last.values.modifiers.map((m) => ({ ...m, timestamp: -2, untilEndOfTurn: false })),
         ];
-        delete token.faces;
-        delete token.face;
+        unset(token, "faces");
+        unset(token, "face");
         becameCopyOf = last.values.copyOf;
         this.noteEnterShieldsSpent(copiers.flatMap((c) => (c.shield !== undefined ? [c.shield] : [])));
       }
@@ -59223,7 +59470,7 @@ controlledBy,
       event.instruction ??= { spell: unaimed, originalId, controller, ...(change !== undefined ? { change } : {}) };
       if (!newTargets) event.fixed.push(id);
     }
-    this.state.objects[id] = {
+    this.state.objects[id] = gameObjectOf({
       id,
       cardName: spell.cardName,
       owner: controller,
@@ -59292,7 +59539,7 @@ controlledBy,
       xValue: spell.xValue,
       controlEndsAtCleanup: false,
       copyOf: null,
-    };
+    });
     this.state.zones.shared.stack.push(id);
     // What it gains, once it is there: "if the copy is a permanent spell"
     // (rule 110.4b) reads the copy, its exceptions included.
@@ -59392,7 +59639,7 @@ controlledBy,
    */
   private promptNextSpellCopyPlacement(): void {
     const next = this.state.spellCopyPlacements?.shift();
-    if (this.state.spellCopyPlacements?.length === 0) delete this.state.spellCopyPlacements;
+    if (this.state.spellCopyPlacements?.length === 0) unset(this.state, "spellCopyPlacements");
     if (next === undefined) return;
     const copy = this.state.objects[next.copy];
     if (copy?.zone !== "stack") return;
@@ -60130,7 +60377,7 @@ controlledBy,
         slotFor.delete(chosenFor);
       }
     }
-    delete spell.seatTargetWaiting;
+    unset(spell, "seatTargetWaiting");
     const [vacant] = slotFor.values();
     if (homeless.length === 1 && vacant !== undefined) {
       moved.set(homeless[0], vacant);
@@ -60306,7 +60553,7 @@ controlledBy,
       if (zones !== undefined) zones[slot] = this.zonesOfTargets([next])[0] ?? null;
       if (stints !== undefined) stints[slot] = this.stintsOfTargets([next])[0] ?? null;
       // A new target is chosen for the player whose slot it's in.
-      if (object.seatTargetWaiting?.slot === slot) delete object.seatTargetWaiting;
+      if (object.seatTargetWaiting?.slot === slot) unset(object, "seatTargetWaiting");
     });
     if (changed.length === 0) return;
     object.targets = targets;
@@ -60369,7 +60616,7 @@ controlledBy,
       // An "as you cascade" effect still applies to what was exiled (Averna's
       // ruling: "if you don't reveal any nonland cards with lesser mana
       // value, you can still put a land card onto the battlefield").
-      if (this.activeStaticsOf(controller, (a) => a.asYouCascade !== undefined).length > 0) {
+      if (this.activeStaticsOf(controller, "asYouCascade", (a) => a.asYouCascade !== undefined).length > 0) {
         return { hit: null, name: "", exiled: exiledHere, threshold };
       }
       this.finishCascade({ hit: sourceId, exiled: exiledHere, cast: false });
@@ -60811,7 +61058,7 @@ controlledBy,
     const reconfigured = this.attachmentKind(source) === "equipment" && this.hasReconfigure(source);
     const previous = sourceObject.attachedTo;
     sourceObject.attachedTo = targetId;
-    delete sourceObject.attachedToPlayer;
+    unset(sourceObject, "attachedToPlayer");
     // Moved off what it was on: it became unattached from that (Grafted
     // Exoskeleton re-equipped).
     if (previous !== null && previous !== targetId) {
@@ -60826,8 +61073,8 @@ controlledBy,
       sourceObject.reconfiguredOnto = targetId;
       sourceObject.reconfiguredAt = this.state.timestampSeq;
     } else {
-      delete sourceObject.reconfiguredOnto;
-      delete sourceObject.reconfiguredAt;
+      unset(sourceObject, "reconfiguredOnto");
+      unset(sourceObject, "reconfiguredAt");
     }
     invalidateComputedCache();
     this.emit({ type: "permanent-attached", source, target: targetId });
@@ -61391,7 +61638,7 @@ controlledBy,
         )
       );
     };
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("castAsThoughFlash")) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry, source)) continue;
       if (this.ownStatics(source).some((ability) => grants(source, ability))) return true;
@@ -61701,7 +61948,7 @@ controlledBy,
     }
     const waiting = all.filter((control) => control.began === undefined);
     if (waiting.length > 0) this.state.playerControl = waiting;
-    else delete this.state.playerControl;
+    else unset(this.state, "playerControl");
   }
 
   /** The active player's next turn or combat phase, as it begins: what was
@@ -61795,8 +62042,8 @@ controlledBy,
   private ungoad(controller: PlayerId, filter: CardFilter, source: ObjectId): void {
     for (const id of this.battlefieldMatching(controller, filter, undefined, source)) {
       const object = this.state.objects[id];
-      delete object.goadedBy;
-      delete object.goadedForGameBy;
+      unset(object, "goadedBy");
+      unset(object, "goadedForGameBy");
       if (object.modifiers.some((m) => m.goadedBy !== undefined)) {
         object.modifiers = object.modifiers.flatMap((m) => {
           if (m.goadedBy === undefined) return [m];
@@ -61879,7 +62126,7 @@ controlledBy,
   private unsuspect(id: ObjectId): void {
     const object = this.state.objects[id];
     if (object?.suspectedAt === undefined) return;
-    delete object.suspectedAt;
+    unset(object, "suspectedAt");
     invalidateComputedCache();
   }
 
@@ -62397,7 +62644,7 @@ controlledBy,
     object.face = doorsFace(object.doors);
     const other = door === "left" ? "right" : "left";
     const kept = object.doorUnlockedAt?.[other];
-    if (kept === undefined) delete object.doorUnlockedAt;
+    if (kept === undefined) unset(object, "doorUnlockedAt");
     else object.doorUnlockedAt = { [other]: kept };
     invalidateComputedCache();
   }
@@ -62451,7 +62698,7 @@ controlledBy,
     object.face = (object.face ?? 0) === 0 ? 1 : 0;
     object.timestamp = this.freshTimestamp();
     if (chosenPlayer !== undefined && this.registry.get(rulesTextName(object)).choosePlayerOnTransform !== undefined) {
-      if (chosenPlayer === null) delete object.chosenPlayer;
+      if (chosenPlayer === null) unset(object, "chosenPlayer");
       else object.chosenPlayer = chosenPlayer;
     }
     invalidateComputedCache();
@@ -62506,7 +62753,7 @@ controlledBy,
    * what it's a copy of, else its own card: their alternative half while it
    * is flipped and that card is a flip card (rules 707.3, 710.1b). */
   private refreshFlippedName(object: GameObject): void {
-    delete object.flippedName;
+    unset(object, "flippedName");
     if (object.flipped !== true) return;
     const top = object.merged?.components[0];
     const base = top !== undefined && !("self" in top) ? top.cardName : (object.copyOf ?? object.cardName);
@@ -62634,7 +62881,7 @@ controlledBy,
     const [next, ...rest] = this.state.pendingDayNightTransforms ?? [];
     if (next === undefined) return false;
     if (rest.length > 0) this.state.pendingDayNightTransforms = rest;
-    else delete this.state.pendingDayNightTransforms;
+    else unset(this.state, "pendingDayNightTransforms");
     const object = this.state.objects[next.object];
     if (object?.zone !== "battlefield" || (object.zoneChangeCount ?? 0) !== next.stint) return true;
     const face = object.face ?? 0;
@@ -64468,7 +64715,7 @@ controlledBy,
       if (object?.zone !== "battlefield" || object.attacking === null || object.attacking === player) continue;
       if (!this.legalDefenders(object.controller).includes(player)) continue;
       object.attacking = player;
-      delete object.attackingNothing;
+      unset(object, "attackingNothing");
       invalidateComputedCache();
       this.emit({ type: "attack-reselected", object: id, defender: player });
     }
@@ -64517,7 +64764,7 @@ controlledBy,
         // Rule 508.7a: still in combat, never declared again. Staying is no event.
         if (object.attacking === target) continue;
         object.attacking = target;
-        delete object.attackingNothing;
+        unset(object, "attackingNothing");
         invalidateComputedCache();
         this.emit({ type: "attack-reselected", object: id, defender: target });
         continue;
@@ -65195,7 +65442,7 @@ controlledBy,
     const object = this.state.objects[id];
     if (object.damageMarked !== 0 || object.markedByDeathtouch) {
       object.damageMarked = 0;
-      delete object.damageMarkedBy;
+      unset(object, "damageMarkedBy");
       object.markedByDeathtouch = false;
       this.emit({ type: "damage-cleared", objects: [id] });
     }
@@ -65413,9 +65660,9 @@ controlledBy,
       const index = chosenRider ?? 0;
       const rider = riders[index];
       const rest = riders.filter((_, i) => i !== index);
-      if (rest.length === 0) delete object.regenerationRiders;
+      if (rest.length === 0) unset(object, "regenerationRiders");
       else object.regenerationRiders = rest;
-      if (shields <= 1) delete object.regenerationShields;
+      if (shields <= 1) unset(object, "regenerationShields");
       else object.regenerationShields = shields - 1;
       this.regenerateUsingUp(id);
       // As part of the same replacement (701.19a): "you gain control of that
@@ -65451,7 +65698,7 @@ controlledBy,
     // applied, and stay until cleanup.
     if (this.cantBeRegeneratedNow(object)) return false;
     if (!byStatic) {
-      if (shields === 1) delete object.regenerationShields;
+      if (shields === 1) unset(object, "regenerationShields");
       else object.regenerationShields = shields - 1;
     }
     this.regenerateUsingUp(id);
@@ -65464,7 +65711,7 @@ controlledBy,
     const object = this.state.objects[id];
     if (object.damageMarked !== 0 || object.markedByDeathtouch) {
       object.damageMarked = 0;
-      delete object.damageMarkedBy;
+      unset(object, "damageMarkedBy");
       object.markedByDeathtouch = false;
       this.emit({ type: "damage-cleared", objects: [id] });
     }
@@ -65500,7 +65747,7 @@ controlledBy,
   private takeQueuedCombat(next: Extract<AddedPhase, { kind: "combat" }>, rest: readonly AddedPhase[]): void {
     const queue: AddedPhase[] = next.withMain && rest.length > 0 ? [{ kind: "main" }, ...rest] : [...rest];
     if (queue.length > 0) this.state.phasesAfterThisCombat = queue;
-    else delete this.state.phasesAfterThisCombat;
+    else unset(this.state, "phasesAfterThisCombat");
     if (next.withMain && rest.length === 0) this.state.extraMainPhases = (this.state.extraMainPhases ?? 0) + 1;
     this.beginQueuedCombat(next);
   }
@@ -65737,13 +65984,13 @@ controlledBy,
     const object = this.state.objects[id];
     if (object.attacking === null && object.blocking === null) return;
     object.attacking = null;
-    delete object.attackingNothing;
+    unset(object, "attackingNothing");
     object.blocking = null;
     object.blocked = false;
     object.blockedBy = [];
     // And from its band (rule 702.22f).
-    delete object.blockingAlso;
-    delete object.band;
+    unset(object, "blockingAlso");
+    unset(object, "band");
     for (const other of this.state.zones.shared.battlefield) {
       const o = this.state.objects[other];
       if (o.blockedBy.includes(id)) {
@@ -65751,6 +65998,7 @@ controlledBy,
         o.lostBlockerIn = { turn: this.state.turn.number, combat: this.state.turn.combatPhases ?? 0 };
       }
     }
+    this.announceChange(CHANGE.combat);
   }
 
   // --- phasing (rule 702.26) -----------------------------------------
@@ -65790,7 +66038,7 @@ controlledBy,
     }
     const order = [...all];
     // Each as it last existed, read before any of them goes.
-    const snapshots = withComputedCache(() => new Map(order.map((id) => [id, this.takeLastKnown(id)] as const)));
+    const snapshots = withComputedCache(() => new Map(order.map((id) => [id, this.takeLastKnown(id)] as const)), this.state);
     for (const id of order) {
       const object = this.state.objects[id];
       this.removeFromCombat(id);
@@ -65850,9 +66098,9 @@ controlledBy,
       const object = this.state.objects[id];
       const status = object.phasedOut as PhasedOutStatus;
       statuses.set(id, status);
-      delete object.phasedOut;
+      unset(object, "phasedOut");
       if (status.priorLastKnown !== undefined) object.lastKnown = status.priorLastKnown;
-      else delete object.lastKnown;
+      else unset(object, "lastKnown");
       this.state.phasedOut = (this.state.phasedOut ?? []).filter((other) => other !== id);
       object.zone = "battlefield";
       this.state.zones.shared.battlefield.push(id);
@@ -65861,7 +66109,7 @@ controlledBy,
       // watches a permanent become tapped sees it (the ruling).
       if (tapped.includes(id)) object.tapped = true;
     }
-    if (this.state.phasedOut?.length === 0) delete this.state.phasedOut;
+    if (this.state.phasedOut?.length === 0) unset(this.state, "phasedOut");
     for (const id of order) {
       const host = statuses.get(id)?.host;
       if (host === undefined) continue;
@@ -66206,7 +66454,7 @@ controlledBy,
     this.withLeaveBatch(() => {
       this.snapshotLeaving(this.state.pendingDestruction);
       const noRegen = new Set(this.state.pendingDestructionNoRegen ?? []);
-      delete this.state.pendingDestructionNoRegen;
+      unset(this.state, "pendingDestructionNoRegen");
       // Which of them are indestructible is fixed before any leaves: they're
       // destroyed at once (rule 701.8 with 608.2), so a Knight that Knight
       // Exemplar makes indestructible survives the Wrath that kills Exemplar.
@@ -66713,7 +66961,7 @@ controlledBy,
   private finishCostSacrifice(): void {
     const pending = this.state.pendingCostSacrifice;
     if (pending === undefined) return;
-    delete this.state.pendingCostSacrifice;
+    unset(this.state, "pendingCostSacrifice");
     // Read before it might be among those sacrificed, like the ability's
     // other last-known information (rule 608.2h).
     const manaAbility = pending.manaAbility;
@@ -67537,7 +67785,7 @@ controlledBy,
     const payment = this.payMana(player, parseManaCost(cost));
     if (payment === null) throw new Error(`${player} cannot pay ${cost}`);
     this.executePayment(player, payment);
-    delete object.licid;
+    unset(object, "licid");
     const from = object.attachedTo;
     object.attachedTo = null;
     invalidateComputedCache();
@@ -67733,7 +67981,7 @@ controlledBy,
     if (next === undefined) return false;
     const done = (): true => {
       if (rest.length > 0) this.state.pendingAsTurnedFaceUp = rest;
-      else delete this.state.pendingAsTurnedFaceUp;
+      else unset(this.state, "pendingAsTurnedFaceUp");
       return true;
     };
     const object = this.state.objects[next.object];
@@ -67772,7 +68020,7 @@ controlledBy,
     if (next === undefined) return false;
     const done = (): true => {
       if (rest.length > 0) this.state.pendingAsBecomesAttached = rest;
-      else delete this.state.pendingAsBecomesAttached;
+      else unset(this.state, "pendingAsBecomesAttached");
       return true;
     };
     const object = this.state.objects[next.object];
@@ -67800,7 +68048,7 @@ controlledBy,
   private finishTurningFaceUp(): boolean {
     const pending = this.state.pendingTurnFaceUp;
     if (pending === undefined) return false;
-    delete this.state.pendingTurnFaceUp;
+    unset(this.state, "pendingTurnFaceUp");
     const object = this.state.objects[pending.object];
     if (
       object !== undefined &&
@@ -67885,7 +68133,7 @@ controlledBy,
       }
       return;
     }
-    delete object.faceDown;
+    unset(object, "faceDown");
     object.turnedFaceUpOnTurn = this.state.turn.number;
     // A new timestamp each time it turns face up (rule 613.7f): its own
     // static abilities apply after what entered while it was face down.
@@ -68320,7 +68568,7 @@ controlledBy,
       for (const id of this.state.zones.shared.exile) {
         const object = this.state.objects[id];
         if (object?.flickerLink !== undefined && (object.flickerLink === link || auraReturns.some((r) => r.from === object.flickerLink))) {
-          object.flickerLink = undefined;
+          unset(object, "flickerLink");
         }
       }
       return null;
@@ -68454,7 +68702,7 @@ controlledBy,
     ) {
       return true;
     }
-    for (const id of linked) this.state.objects[id].flickerLink = undefined;
+    for (const id of linked) unset(this.state.objects[id], "flickerLink");
     this.completeFlickerReturn(returning, counters, returnUnder, transformed, tapped, false, attacking, noted);
     // "If you do" (`arms`): a host that came back now arms its Auras' return;
     // one that didn't leaves them in exile, their link spent.
@@ -68674,7 +68922,7 @@ controlledBy,
       const token = this.state.objects[id];
       if (token === undefined) continue;
       token.exileAtEndStep = false;
-      delete token.sacrificeAtEndStep;
+      unset(token, "sacrificeAtEndStep");
     }
     this.createDelayedTrigger(
       source,
@@ -69573,7 +69821,7 @@ controlledBy,
             : source.zone === "battlefield" || source.zone === "stack"
               ? undefined
               : source.lastKnown;
-        const was = departed ?? (source !== undefined ? suspendComputedCache(() => this.takeLastKnown(source.id)) : undefined);
+        const was = departed ?? (source !== undefined ? this.lastKnownNow(source.id) : undefined);
         const dealer = departed?.controller ?? source?.controller;
         const hit = event.target.kind === "object" ? this.state.objects[event.target.object] : undefined;
         // A source with nothing left to say who controlled it still dealt the
@@ -69586,7 +69834,7 @@ controlledBy,
         // (Thirsting Axe, `"dealt-combat-damage-to-creature"`).
         const hitWas =
           hit !== undefined && ((event.excess ?? 0) > 0 || event.combat)
-            ? suspendComputedCache(() => this.takeLastKnown(hit.id))
+            ? this.lastKnownNow(hit.id)
             : undefined;
         add({
           kind: "damage",
@@ -69861,6 +70109,7 @@ controlledBy,
     if (object.zone !== "graveyard" && !(object.zone === "stack" && object.castFrom === "graveyard")) return out;
     for (const { source, ability } of this.activeStaticsOf(
       object.owner,
+      "grantsToGraveyard",
       (a) => a.grantsToGraveyard?.flashback !== undefined,
     )) {
       const grant = ability.grantsToGraveyard!;
@@ -69926,6 +70175,7 @@ controlledBy,
     }
     for (const { source, ability } of this.activeStaticsOf(
       card.owner,
+      "grantsToGraveyard",
       (a) => a.grantsToGraveyard?.escape !== undefined,
     )) {
       const grant = ability.grantsToGraveyard!;
@@ -70006,7 +70256,7 @@ controlledBy,
         you: player,
       });
     };
-    for (const { source, ability } of this.activeStaticsOf(player, (a) => a.replacement?.event === "would-learn" && a.fromGraveyard !== true)) {
+    for (const { source, ability } of this.activeStaticsOf(player, "replacement", (a) => a.replacement?.event === "would-learn" && a.fromGraveyard !== true)) {
       add(source, ability);
     }
     if (this.state.players[player]?.hasLost !== false) return out;
@@ -70020,13 +70270,16 @@ controlledBy,
     return out;
   }
 
+  /** The active statics of `controller`'s permanents and emblems that `pick`
+   * takes: those with `field` set, the one `pick` asks about. */
   private activeStaticsOf(
     controller: PlayerId,
+    field: keyof StaticAbility,
     pick: (ability: StaticAbility) => boolean,
   ): { readonly source: GameObject; readonly ability: StaticAbility }[] {
     const out: { source: GameObject; ability: StaticAbility }[] = [];
     if (this.state.players[controller]?.hasLost !== false) return out;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing(field)) {
       const source = this.state.objects[id];
       if (source === undefined || source.controller !== controller || hasLostAbilities(this.state, this.registry,source)) continue;
       for (const ability of this.ownStatics(source)) {
@@ -70075,6 +70328,34 @@ controlledBy,
   private ownStatics(object: GameObject): readonly StaticAbility[] {
     // Less any an effect took by its text (`loseStatics` — Glittering Lynx).
     return this.textInGame(object) ? ownStaticsKept(object, this.registry.get(rulesTextName(object)).static) : NO_STATICS;
+  }
+
+  /** The permanents whose own text has a static with `field` set, in
+   * battlefield order (`staticsBearing`): what a scan for one kind of static
+   * walks in place of the battlefield, reading each through
+   * {@link ownStatics} as before. */
+  private bearing(field: keyof StaticAbility): readonly ObjectId[] {
+    return staticsBearing(this.state, this.registry, field);
+  }
+
+  /** The permanents with a static that has either field, each once, in
+   * battlefield order: every one while any may have been given a static. */
+  private sourcesOfEither(field: keyof StaticAbility, other: keyof StaticAbility): readonly ObjectId[] {
+    const some = staticsBearing(this.state, this.registry, field, true);
+    const others = staticsBearing(this.state, this.registry, other, true);
+    if (others.length === 0 || some === others) return some;
+    if (some.length === 0) return others;
+    return this.state.zones.shared.battlefield.filter((id) => some.includes(id) || others.includes(id));
+  }
+
+  /** {@link staticSourceIds} less the permanents with no static that has
+   * `field`, for a scan through {@link staticsOfSource}: every permanent
+   * while any may have been given one. */
+  private sourcesBearing(field: keyof StaticAbility): readonly ObjectId[] {
+    const ids = staticsBearing(this.state, this.registry, field, true);
+    const sources = this.staticSourceIds();
+    const battlefield = this.state.zones.shared.battlefield;
+    return sources === battlefield ? ids : [...ids, ...sources.slice(battlefield.length)];
   }
 
   /** The static abilities an object of {@link staticSourceIds} has: a
@@ -70186,7 +70467,7 @@ controlledBy,
     if (this.state.players[player] === undefined) return null;
     const cost = def.blitz?.cost ?? this.spellKeywordCosts(player, cardId, def, "blitz")[0] ?? null;
     if (cost === null) return null;
-    const discounts = this.activeStaticsOf(player, (a) => a.blitzCostReductionPerCommanderCast === true).length;
+    const discounts = this.activeStaticsOf(player, "blitzCostReductionPerCommanderCast", (a) => a.blitzCostReductionPerCommanderCast === true).length;
     if (discounts === 0) return cost;
     const casts = Object.values(this.state.players[player].commanderCastCounts).reduce((n, c) => n + c, 0);
     return reduceGenericInCost(cost, casts * discounts);
@@ -70497,8 +70778,8 @@ controlledBy,
   private alternativeCostGrantsReaching(
     caster: PlayerId,
   ): readonly { readonly source: GameObject; readonly ability: StaticAbility }[] {
-    const out = this.activeStaticsOf(caster, (a) => a.alternativeCostForSpells !== undefined);
-    for (const id of this.state.zones.shared.battlefield) {
+    const out = this.activeStaticsOf(caster, "alternativeCostForSpells", (a) => a.alternativeCostForSpells !== undefined);
+    for (const id of this.bearing("alternativeCostForSpells")) {
       const source = this.state.objects[id];
       if (source === undefined || source.controller === caster) continue;
       for (const ability of this.ownStatics(source)) {
@@ -70595,15 +70876,22 @@ controlledBy,
 
   private recomputeControlNow(): boolean {
     // Cheap early-out for the overwhelmingly common no-control-effects board.
-    const anyControlEffect = this.state.zones.shared.battlefield.some((id) => {
-      const o = this.state.objects[id];
-      return (
-        o.controller !== o.owner ||
-        o.controlEffects !== undefined ||
-        this.registry.get(rulesTextName(o)).controlEnchanted !== false
-      );
-    });
-    if (!anyControlEffect) return false;
+    // An Aura attached to nothing gives nothing away.
+    const controlAuras = (): ObjectId[] =>
+      this.state.zones.shared.battlefield.filter((id) => {
+        const o = this.state.objects[id];
+        return o.attachedTo !== null && this.registry.get(rulesTextName(o)).controlEnchanted !== false;
+      });
+    let auras = controlAuras();
+    if (
+      auras.length === 0 &&
+      !this.state.zones.shared.battlefield.some((id) => {
+        const o = this.state.objects[id];
+        return o.controller !== o.owner || o.controlEffects !== undefined;
+      })
+    ) {
+      return false;
+    }
 
     let changed = false;
     const left = (player: PlayerId): boolean => this.state.players[player]?.hasLost === true;
@@ -70630,7 +70918,7 @@ controlledBy,
           controller = effect.controller;
         }
       }
-      for (const auraId of this.state.zones.shared.battlefield) {
+      for (const auraId of auras) {
         const aura = this.state.objects[auraId];
         if (aura.attachedTo !== id) continue;
         const grantee = this.auraControlGrantee(aura);
@@ -70666,6 +70954,7 @@ controlledBy,
           previousController,
           untilEndOfTurn: false,
         });
+        auras = controlAuras();
         changed = true;
       }
     }
@@ -72354,7 +72643,7 @@ controlledBy,
   private releaseHeldChoices(): void {
     const held = this.state.heldChoices;
     if (held === undefined) return;
-    delete this.state.heldChoices;
+    unset(this.state, "heldChoices");
     // Decoy Gambit: "After all choices are made, you draw the appropriate
     // number of cards. After you've drawn, the appropriate creatures are all
     // simultaneously returned" (the ruling) — the draws first. A draw a
@@ -74111,6 +74400,7 @@ controlledBy,
     if (c.types.includes("creature") && source !== object.id && live?.zone === "battlefield") {
       live.dealtDamageToCreatureOnTurn = turn;
     }
+    this.announceChange(CHANGE.damage);
     return excessAmount;
   }
 
@@ -74139,6 +74429,9 @@ controlledBy,
             }
           : now,
     };
+    // The next of the same batch may be read before any of it is announced
+    // ("has hexproof as long as it hasn't dealt combat damage yet").
+    this.announceChange(CHANGE.damage);
   }
 
   /** A permanent dealing damage to an opponent of its controller adds to
@@ -74359,7 +74652,7 @@ controlledBy,
     try {
       return run();
     } finally {
-      if (outer === undefined) delete this.state.resolutionSince;
+      if (outer === undefined) unset(this.state, "resolutionSince");
       else this.state.resolutionSince = outer;
     }
   }
@@ -74735,6 +75028,7 @@ controlledBy,
         const after = have - removed;
         if (after > 0) object.counters.defense = after;
         else delete object.counters.defense;
+        invalidateComputedCache();
         this.emit({ type: "counter-removed", object: target.object, counter: "defense", amount: removed, after });
       }
       if (!recipientTypes.includes("planeswalker") && !recipientTypes.includes("creature")) {
@@ -74746,6 +75040,7 @@ controlledBy,
       const had = object.counters.loyalty ?? 0;
       const removing = this.loyaltyRemovedByDamage(target.object, had, amount);
       object.counters.loyalty = had - removing;
+      invalidateComputedCache();
       this.emit({ type: "damage-dealt", source, target, amount, combat, ...by, ...many, ...excessField, before: had });
       this.emit({
         type: "loyalty-changed",
@@ -74764,6 +75059,7 @@ controlledBy,
       loyaltyBefore = { before: had };
       const removing = this.loyaltyRemovedByDamage(target.object, had, amount);
       object.counters.loyalty = had - removing;
+      invalidateComputedCache();
       this.emit({
         type: "loyalty-changed",
         object: target.object,
@@ -74781,6 +75077,7 @@ controlledBy,
       this.sourceHasDamageKeyword(source, "wither", sourceLastKnown);
     if (!asCounters) {
       object.damageMarked += amount;
+      this.announceChange(CHANGE.damage);
       // Whose it is, source by source (Ogre Enforcer). A counted stack's
       // tokens are one record: each dealt the share `runDamageSteps` gives
       // every one of them (`total / sources`, unrounded). Damage an effect
@@ -76180,7 +76477,7 @@ controlledBy,
     const ps = this.state.players[player];
     const current = ps.dungeon;
     if (current === undefined) return;
-    delete ps.dungeon;
+    unset(ps, "dungeon");
     (ps.completedDungeons ??= []).push(current.name);
     this.emit({ type: "dungeon-completed", player, dungeon: current.name });
   }
@@ -76371,11 +76668,18 @@ controlledBy,
   // --- state-based actions -----------------------------------
 
   private runStateBasedActions(): void {
+    if (!computedValuesKept() || !this.isSettled()) this.sweepStateBasedActions();
+    else if (computedCacheChecked()) this.assertSettled();
+  }
+
+  private sweepStateBasedActions(): void {
+    this.settledAt = -1;
     // Each sweep reads every battlefield permanent's characteristics several
     // times; cache them for the sweep. Mutations along the way keep it
     // honest: `moveObject` suspends the cache, `emit` and `recomputeControl`
     // invalidate, and the direct field writes below invalidate by hand.
-    withComputedCache(() => this.runStateBasedActionsUncached());
+    // What it reads is noted, so that a change of that kind has it made again.
+    withComputedCache(() => keepsReads(() => this.runStateBasedActionsUncached()), this.state);
   }
 
   /** Rule 506.4: every attacker or blocker that isn't a creature any more
@@ -76425,8 +76729,8 @@ controlledBy,
       ) {
         continue;
       }
-      delete object.pairedWith;
-      if (partner !== undefined) delete partner.pairedWith;
+      unset(object, "pairedWith");
+      if (partner !== undefined) unset(partner, "pairedWith");
       unpaired = true;
     }
     if (unpaired) invalidateComputedCache();
@@ -76464,14 +76768,14 @@ controlledBy,
       const object = this.state.objects[id];
       const all = allNames?.get(id);
       if (JSON.stringify(object.allNames?.filter) !== JSON.stringify(all)) {
-        if (all === undefined) delete object.allNames;
+        if (all === undefined) unset(object, "allNames");
         else object.allNames = { filter: all };
         invalidateComputedCache();
       }
       const next = names?.get(id);
       if (object.staticName === undefined && next === undefined) continue;
       if (object.staticName?.name === next?.name && object.staticName?.timestamp === next?.timestamp) continue;
-      if (next === undefined) delete object.staticName;
+      if (next === undefined) unset(object, "staticName");
       else object.staticName = next;
       invalidateComputedCache();
     }
@@ -76743,12 +77047,12 @@ controlledBy,
         } finally {
           this.lostInThisCheck = null;
         }
-        delete this.state.legendRuleKeeps;
-        delete this.state.heldCheck;
+        unset(this.state, "legendRuleKeeps");
+        unset(this.state, "heldCheck");
         if (this.state.awaiting !== null) return;
       }
-      delete this.state.legendRuleKeeps;
-      delete this.state.heldCheck;
+      unset(this.state, "legendRuleKeeps");
+      unset(this.state, "heldCheck");
       // Space sculptor's sectors (704.5u), asked of what stays: a creature
       // dying in this check needs none.
       if (this.checkSectors()) return;
@@ -76789,7 +77093,7 @@ controlledBy,
           const host = object.attachedTo;
           const def = bestowedDefinition(this.registry.get(printedCardName(object)));
           if (host !== null && this.canEnchant(id, host, object.controller, def)) continue;
-          object.bestowed = undefined;
+          unset(object, "bestowed");
           object.attachedTo = null;
           invalidateComputedCache();
           if (host !== null) this.emit({ type: "permanent-unattached", object: id, from: host });
@@ -76800,7 +77104,7 @@ controlledBy,
         // into a creature (Curse of Leeches' ruling) — becomes unattached
         // and stays (704.5p). An Aura's is 704.5m's, below.
         if (object.attachedToPlayer !== undefined && this.inGame(object) && this.attachmentKind(id) !== "aura") {
-          delete object.attachedToPlayer;
+          unset(object, "attachedToPlayer");
           invalidateComputedCache();
           changed = true;
         }
@@ -76852,11 +77156,17 @@ controlledBy,
 
     if (this.state.result.over) return;
     if (this.endIfOnePlayerLeft()) return;
+    const done = currentMutationEpoch();
     // State triggers (rule 603.8) are no state-based action, but are looked
     // for at every point one is.
     this.checkStateTriggers();
     // The 903.9a choices this check found, now that the rest of it is done.
     this.raiseNextCommanderChoice();
+    // Its last round changed nothing, so another check would find nothing.
+    if (this.state.awaiting === null && currentMutationEpoch() === done) {
+      this.settledAt = done;
+      this.sinceSettled = 0;
+    }
   }
 
   /**
@@ -77074,7 +77384,7 @@ controlledBy,
   private restartGame(): void {
     const pending = this.state.restartPending;
     if (pending === undefined) return;
-    delete this.state.restartPending;
+    unset(this.state, "restartPending");
     const players = this.playersInGame();
     const inGame = new Set(players);
     if (!inGame.has(pending.by)) return;
@@ -77287,7 +77597,7 @@ controlledBy,
         return true;
       }
     }
-    delete this.state.restartHeld;
+    unset(this.state, "restartHeld");
     this.withEnterBatch(() => {
       for (const id of entering) {
         const under = player !== this.state.objects[id].owner ? player : undefined;
@@ -77490,7 +77800,7 @@ controlledBy,
       if (object.putOnStackBy !== undefined) {
         const kept = (object.controlEffects ?? []).filter((e) => e.controller !== player);
         if (kept.length > 0) object.controlEffects = kept;
-        else delete object.controlEffects;
+        else unset(object, "controlEffects");
         const latest = kept.filter((e) => !this.state.players[e.controller].hasLost).at(-1);
         object.controller = latest?.controller ?? object.putOnStackBy;
       }
@@ -78396,7 +78706,7 @@ controlledBy,
     ) {
       queue.unshift({ player: first.player, count: first.count - 1, ...(first.replacing !== undefined ? { replacing: first.replacing } : {}) });
     }
-    if (queue.length === 0) delete this.state.pendingDraws;
+    if (queue.length === 0) unset(this.state, "pendingDraws");
     else this.state.pendingDraws = queue;
     if (gone) return;
     const parkedBefore = this.state.suspendedResolutions.length;
@@ -78941,7 +79251,7 @@ controlledBy,
     // Drawn, not "put into your hand" by an instruction that says so — the
     // `"put-into-hand"` this-way kind leaves draws to `"drawn"`.
     const drawn = this.state.objects[id];
-    if (drawn !== undefined) delete drawn.handArrivalSeq;
+    if (drawn !== undefined) unset(drawn, "handArrivalSeq");
     if (drawn !== undefined) drawn.drawnOnTurn = this.state.turn.number;
     // Counted on the *raw* draw, so every draw path counts it once and
     // nothing that merely puts a card in hand (a tutor) does.
@@ -80924,7 +81234,7 @@ controlledBy,
       const queue = state.pendingOptionalGraveyardMoves;
       if (state.awaiting !== null || queue === undefined) return;
       if (queue.length === 0) {
-        delete state.pendingOptionalGraveyardMoves;
+        unset(state, "pendingOptionalGraveyardMoves");
         return;
       }
       const group = queue[0].group;
@@ -81120,7 +81430,7 @@ controlledBy,
     const moves = all.filter((move) => move.group === group);
     const rest = all.filter((move) => move.group !== group);
     if (rest.length > 0) state.pendingOptionalGraveyardMoves = rest;
-    else delete state.pendingOptionalGraveyardMoves;
+    else unset(state, "pendingOptionalGraveyardMoves");
     if (moves.length === 0) return;
     const sample = moves[0];
     // Into a library from the last to the first, each on top (or the first
@@ -81521,7 +81831,7 @@ controlledBy,
         }
         batch.snapshots.set(id, this.takeLastKnown(id));
       }
-    });
+    }, this.state);
   }
 
   /**
@@ -81967,7 +82277,7 @@ controlledBy,
       object.zone !== "battlefield" &&
       this.enterProhibited(id, () => this.enteringUnder(id, enter.under ?? object.controller, enter), enter)
     ) {
-      object.enterChoice = undefined;
+      unset(object, "enterChoice");
       if (object.zone === "stack") this.moveObjectUncached(id, "graveyard", {});
       else if (object.isToken === true && object.zone === "outside") (this.state.tokensLeftBattlefield ??= []).push(id);
       return false;
@@ -82006,7 +82316,7 @@ controlledBy,
     // `askEnterChoice`), unless it was on the stack: that one is put into
     // its owner's graveyard instead.
     if (to === "battlefield" && object.enterChoice?.enchant === null) {
-      object.enterChoice = undefined;
+      unset(object, "enterChoice");
       if (object.zone === "stack") this.moveObjectUncached(id, "graveyard", {});
       return false;
     }
@@ -82014,7 +82324,7 @@ controlledBy,
     // never enters. Already there (a reanimation), it just stays.
     if (to === "battlefield" && object.enterChoice?.insteadDone === false) {
       const instead = object.enterChoice.insteadExile === true ? "exile" : "graveyard";
-      object.enterChoice = undefined;
+      unset(object, "enterChoice");
       if (object.zone !== instead) this.moveObjectUncached(id, instead, {});
       return false;
     }
@@ -82028,7 +82338,7 @@ controlledBy,
         ? this.enterExilers(id, this.enteringUnder(id, enter.under ?? object.controller, enter), enter)[0]
         : undefined;
     if (enterInstead !== undefined) {
-      object.enterChoice = undefined;
+      unset(object, "enterChoice");
       if (enterInstead.to === "library") {
         const into = object.zone !== "library";
         if (into) this.moveObjectUncached(id, "library", { libraryPlacement: "shuffle" });
@@ -82500,7 +82810,7 @@ controlledBy,
     // The mana spent to cast a spell stays with the permanent it becomes (an
     // "if N mana was spent to cast it" enters trigger reads it there) and
     // ends with any other move.
-    if (!resolving) object.manaSpent = undefined;
+    if (!resolving) unset(object, "manaSpent");
 
     // Rule 400.7: wherever it goes, it arrives as a new object, so a move
     // into a graveyard records this turn and where it came from ("put there
@@ -82625,76 +82935,76 @@ controlledBy,
     this.removeFromCombat(id);
     object.attacking = null;
     // What it did there was that object's (rule 400.7).
-    delete object.tally;
+    unset(object, "tally");
     // The cards it left the battlefield with were that move's (set below).
-    delete object.leftWith;
+    unset(object, "leftWith");
     // A permission to play it from exile was about that stint (rule 400.7):
     // exiled again later, it's a new object with none. Every grant sets it
     // after the move that exiles the card.
-    delete object.playPermission;
-    delete object.playUses;
-    delete object.altCostGrantOnTurn;
-    delete object.attackedThisTurn;
-    delete object.attacksThisTurn;
-    delete object.attackedPlayersThisTurn;
-    delete object.attackedOnTurns;
-    delete object.attackedBattleThisTurn;
-    delete object.lastAttack;
-    delete object.lostBlockerIn;
-    delete object.damageThisTurn;
-    delete object.dealtDamageToCreatureOnTurn;
-    delete object.dealtDamage;
+    unset(object, "playPermission");
+    unset(object, "playUses");
+    unset(object, "altCostGrantOnTurn");
+    unset(object, "attackedThisTurn");
+    unset(object, "attacksThisTurn");
+    unset(object, "attackedPlayersThisTurn");
+    unset(object, "attackedOnTurns");
+    unset(object, "attackedBattleThisTurn");
+    unset(object, "lastAttack");
+    unset(object, "lostBlockerIn");
+    unset(object, "damageThisTurn");
+    unset(object, "dealtDamageToCreatureOnTurn");
+    unset(object, "dealtDamage");
     // Goaded and suspected are designations of the permanent that left
     // (rules 400.7, 701.15b, 701.60a).
-    delete object.goadedBy;
-    delete object.goadedForGameBy;
-    delete object.suspectedAt;
+    unset(object, "goadedBy");
+    unset(object, "goadedForGameBy");
+    unset(object, "suspectedAt");
     // So is a sector (702.158b).
-    delete object.sector;
-    delete object.ringBearer;
+    unset(object, "sector");
+    unset(object, "ringBearer");
     // Monstrous lasts until the permanent leaves the battlefield (701.37b);
     // being exerted, until it's a new object.
-    delete object.monstrous;
+    unset(object, "monstrous");
     // So does harnessed (701.64b).
-    delete object.harnessed;
+    unset(object, "harnessed");
     // So does renowned (702.112b).
-    delete object.renowned;
+    unset(object, "renowned");
     // So does saddled (702.171b); what it saddled was the old object's (400.7).
-    delete object.saddled;
-    delete object.saddledThisTurn;
-    delete object.crewedThisTurn;
+    unset(object, "saddled");
+    unset(object, "saddledThisTurn");
+    unset(object, "crewedThisTurn");
     // And what it enlisted (702.154c).
-    delete object.enlistedIn;
+    unset(object, "enlistedIn");
     // And the die results stored on it (Centaur of Attention).
-    delete object.storedResults;
+    unset(object, "storedResults");
     // And the mana values noted for it (Bell Borca, Spectral Sergeant).
-    delete object.notedManaValue;
+    unset(object, "notedManaValue");
     // Its stickers go with it to another public zone, an exception to rule
     // 400.7, each with a new timestamp in the order they had (rules 123.5,
     // 613.7k); to a hand or library they're lost (123.5).
     if (object.stickers !== undefined) {
-      if (to === "hand" || to === "library") delete object.stickers;
+      if (to === "hand" || to === "library") unset(object, "stickers");
       else object.stickers = object.stickers.map((s) => ({ ...s, timestamp: this.freshTimestamp() }));
     }
     // And solved (719.3b).
-    delete object.solved;
-    delete object.exertedBy;
-    delete object.exertedOnTurn;
-    delete object.skipsNextUntap;
-    delete object.skipsFurtherUntaps;
-    delete object.skipsUntapOf;
+    unset(object, "solved");
+    unset(object, "exertedBy");
+    unset(object, "exertedOnTurn");
+    unset(object, "skipsNextUntap");
+    unset(object, "skipsFurtherUntaps");
+    unset(object, "skipsUntapOf");
     object.blocking = null;
-    delete object.blockingAlso;
-    delete object.band;
+    unset(object, "blockingAlso");
+    unset(object, "band");
     object.blockedBy = [];
     object.blocked = false;
     object.markedByDeathtouch = false;
-    delete object.regenerationShields;
-    delete object.regenerationRiders;
-    delete object.cantBeRegeneratedTurn;
+    unset(object, "regenerationShields");
+    unset(object, "regenerationRiders");
+    unset(object, "cantBeRegeneratedTurn");
     if (!keepCounters) {
       object.counters = {};
-      delete object.counterTimestamps;
+      unset(object, "counterTimestamps");
     }
     if (exileCounters !== undefined && to === "exile" && exileCounters.amount > 0) {
       object.counters[exileCounters.kind] = (object.counters[exileCounters.kind] ?? 0) + exileCounters.amount;
@@ -82707,40 +83017,40 @@ controlledBy,
       if (modifier !== null) object.modifiers.push(modifier);
     }
     object.attachedTo = null;
-    delete object.attachedToPlayer;
+    unset(object, "attachedToPlayer");
     // Leaving the battlefield unpairs it (rule 702.95e); its partner's half
     // goes at the next state-based check (`unpairBrokenPairs`).
-    delete object.pairedWith;
+    unset(object, "pairedWith");
     // A permanent that leaves the battlefield reverts to its owner's control
     // (rule 110.2 / 400.3) — so a stolen creature that dies or is bounced goes
     // to its owner, not the thief.
     object.controlEndsAtCleanup = false;
-    delete object.controlEffects;
-    delete object.enteredUnderInstead;
+    unset(object, "controlEffects");
+    unset(object, "enteredUnderInstead");
     object.controller = object.owner;
     // A copy effect ends when the object changes zones (rule 707.2) — a Clone
     // that dies and returns is a Clone again.
     // A copy effect a permanent spell got on the stack goes on applying to the
     // permanent (rule 400.7a — `copyKeptAsItResolves`).
     if (!enteringToken && !(resolving && object.copyKeptAsItResolves === true)) object.copyOf = null;
-    delete object.copyKeptAsItResolves;
-    delete object.temporaryCopies;
-    delete object.copyBase;
+    unset(object, "copyKeptAsItResolves");
+    unset(object, "temporaryCopies");
+    unset(object, "copyBase");
     // So does an exchange of text boxes (rule 612.5): a new object has its
     // own text again (400.7).
-    delete object.textFrom;
+    unset(object, "textFrom");
     // A merged permanent comes apart as it leaves the battlefield (rule
     // 730.3): this object goes on as its own card or token, and every other
     // card it was goes to the same zone as a card of its own.
     const merged = object.merged;
-    delete object.merged;
+    unset(object, "merged");
     const leftWith: ObjectId[] = [];
     if (merged !== undefined) leftWith.push(...this.scatterMergedComponents(id, merged, to));
     // So does a melded permanent (rule 712.21): one permanent leaves, and
     // both its cards go to the new zone, front faces up — the other as a
     // card of its own.
     const melded = object.melded;
-    delete object.melded;
+    unset(object, "melded");
     if (melded !== undefined) leftWith.push(...this.scatterMeldedCards(melded, to));
     // What "that card" finds too (730.3c, the meld ruling).
     if (leftWith.length > 0) object.leftWith = leftWith;
@@ -82756,25 +83066,25 @@ controlledBy,
       to === "battlefield" &&
       this.registry.get(printedCardName(object)).additionalCost?.chooseCreatureType === true;
     if (!castTypeKept) object.chosenCreatureType = null;
-    delete object.chosenOnEnter;
-    delete object.chosenOnEnterAlso;
-    delete object.chosenOnEnterBy;
-    delete object.chosenNames;
-    delete object.chosenPlayer;
-    delete object.otherChosenPlayer;
-    delete object.secretChoice;
-    delete object.chosenPermanent;
-    delete object.chosenCopy;
-    delete object.staticCopyOn;
+    unset(object, "chosenOnEnter");
+    unset(object, "chosenOnEnterAlso");
+    unset(object, "chosenOnEnterBy");
+    unset(object, "chosenNames");
+    unset(object, "chosenPlayer");
+    unset(object, "otherChosenPlayer");
+    unset(object, "secretChoice");
+    unset(object, "chosenPermanent");
+    unset(object, "chosenCopy");
+    unset(object, "staticCopyOn");
     // A battle's protector was this stint's (rule 400.7).
-    delete object.protector;
+    unset(object, "protector");
     // The "as this enters" choices made before this move (rule 614.12 —
     // `askEnterChoice`) take effect as it enters: it *is* the copy, or has
     // its creature type or word, before any replacement or trigger looks at
     // it. Spent either way — a card that went somewhere else instead chooses
     // again next time.
     const enterChoice = object.enterChoice;
-    object.enterChoice = undefined;
+    unset(object, "enterChoice");
     if (to === "battlefield" && enterChoice !== undefined) {
       if (typeof enterChoice.copyBy === "object") this.noteEnterShieldsSpent(enterChoice.copyBy.shields);
       if (enterChoice.copyOf !== undefined && enterChoice.copyOf !== null) {
@@ -82844,7 +83154,7 @@ controlledBy,
         const mine = rulesTextName(object);
         const theirs = rulesTextName(other);
         const setText = (o: GameObject, name: string): void => {
-          if (name === printedCardName(o)) delete o.textFrom;
+          if (name === printedCardName(o)) unset(o, "textFrom");
           else o.textFrom = name;
         };
         setText(object, theirs);
@@ -82929,72 +83239,72 @@ controlledBy,
     // Alt-cast zone markers (ROADMAP Phase 6) end on any zone change: a
     // Snapcaster grant, a suspend / foretell exile state.
     object.grantedFlashback = null;
-    delete object.grantedGraveyardKeywords;
-    delete object.foretoldReducedBy;
+    unset(object, "grantedGraveyardKeywords");
+    unset(object, "foretoldReducedBy");
     object.suspended = false;
-    object.timeCast = undefined;
-    object.staticName = undefined;
-    delete object.allNames;
+    unset(object, "timeCast");
+    unset(object, "staticName");
+    unset(object, "allNames");
     if (!enteringToken) object.exileAtEndStep = false;
     object.foretold = false;
     object.foretoldOnTurn = null;
     // A plotted card stops being one as it leaves exile (rule 702.170).
-    delete object.plottedOnTurn;
+    unset(object, "plottedOnTurn");
     // Airbend's permission lasts "for as long as it remains exiled" (701.65a).
-    delete object.airbended;
+    unset(object, "airbended");
     // A warped card is one while it stays in exile (702.185b).
-    delete object.warped;
-    object.exiledFaceDown = undefined;
+    unset(object, "warped");
+    unset(object, "exiledFaceDown");
     // A new object isn't face down (400.7) — `moveObject` revealed it as it
     // left the battlefield (708.9); one entering face down is turned so below.
-    delete object.faceDown;
+    unset(object, "faceDown");
     // A spell cast face down (morph, disguise) is a face-down spell from the
     // moment it's on the stack (rule 708.4), before anything sees it arrive.
     if (to === "stack" && enter.faceDown !== undefined) object.faceDown = { kind: enter.faceDown };
     // Nor has a Room's unlocked designations (rule 709.5c): set below as it
     // enters the battlefield. Nor a Class level (716.2b).
-    delete object.doors;
-    delete object.doorUnlockedAt;
-    delete object.classLevel;
-    object.exiledWith = undefined;
+    unset(object, "doors");
+    unset(object, "doorUnlockedAt");
+    unset(object, "classLevel");
+    unset(object, "exiledWith");
     // What was encoded on it stays exiled, encoded on nothing (rule 702.99c).
-    delete object.encodedCards;
+    unset(object, "encodedCards");
     // Modes chosen for a targeted modal spell (Phase 11 EG-2) and a kicker
     // paid as it was cast (P8) both end with the stack.
-    object.chosenModes = undefined;
-    object.otherChooser = undefined;
-    object.division = undefined;
-    object.kicked = undefined;
-    object.kickedByControl = undefined;
-    object.timesKicked = undefined;
-    object.timesKickedSecond = undefined;
-    object.kickedWith = undefined;
-    object.costOptionPaid = undefined;
-    object.asCastFacts = undefined;
-    object.turnedFaceUpOnTurn = undefined;
-    object.spliced = undefined;
-    object.offspringGrantPaid = undefined;
-    object.madnessCostGiven = undefined;
-    object.giftTo = undefined;
-    object.evokePaid = undefined;
-    object.flashSacrificeOwed = undefined;
-    object.spectaclePaid = undefined;
-    object.surgePaid = undefined;
-    object.prowlPaid = undefined;
-    delete object.alternativeCostPaid;
+    unset(object, "chosenModes");
+    unset(object, "otherChooser");
+    unset(object, "division");
+    unset(object, "kicked");
+    unset(object, "kickedByControl");
+    unset(object, "timesKicked");
+    unset(object, "timesKickedSecond");
+    unset(object, "kickedWith");
+    unset(object, "costOptionPaid");
+    unset(object, "asCastFacts");
+    unset(object, "turnedFaceUpOnTurn");
+    unset(object, "spliced");
+    unset(object, "offspringGrantPaid");
+    unset(object, "madnessCostGiven");
+    unset(object, "giftTo");
+    unset(object, "evokePaid");
+    unset(object, "flashSacrificeOwed");
+    unset(object, "spectaclePaid");
+    unset(object, "surgePaid");
+    unset(object, "prowlPaid");
+    unset(object, "alternativeCostPaid");
     // A permanent spell's "if its madness cost was paid" is asked as it enters.
     if (enteringAlternativeCost !== undefined) object.alternativeCostPaid = enteringAlternativeCost;
     // "That spell can't be countered" was about this casting, so it ends when
     // the spell leaves the stack (Cavern of Souls). So does what the casting
     // sacrificed ("the sacrificed creature" — see `LastKnownRefs`).
-    object.uncounterable = undefined;
-    object.lastKnownRefs = undefined;
+    unset(object, "uncounterable");
+    unset(object, "lastKnownRefs");
     object.enteredKicked = enteringKicked;
     object.enteredSpectacle = enteringSpectacle;
     object.enteredSurge = enteringSurge;
     if (enteringProwl) object.enteredProwl = true;
-    else delete object.enteredProwl;
-    delete object.tributeUnpaid;
+    else unset(object, "enteredProwl");
+    unset(object, "tributeUnpaid");
     object.enteredTimesKicked = enteringTimesKicked;
     object.enteredDevoured = to === "battlefield" ? enterChoice?.devouredWhat : undefined;
     // What it exiled as it entered is exiled with it, for this stint (rule 607.2a).
@@ -83008,78 +83318,78 @@ controlledBy,
     object.enteredKickedWith = enteringKickedWith;
     object.enteredConvokedBy = enteringConvokedBy;
     if (enteringPaid !== undefined) object.enteredPaid = enteringPaid;
-    else delete object.enteredPaid;
+    else unset(object, "enteredPaid");
     object.enteredPhyrexianPaidWithLife = enteringPhyrexianLife;
-    delete object.phyrexianPaidWithLife;
+    unset(object, "phyrexianPaidWithLife");
     object.enteredGiftTo = enteringGiftTo;
     object.entry = entry;
-    object.castFrom = undefined;
+    unset(object, "castFrom");
     if (previousZone === "stack" && to === "battlefield" && !resolving) {
       // Not the spell resolved: its X is 0 here (rule 107.3i), and how it was
       // cast is nobody's to ask.
       object.xValue = null;
       object.castVia = null;
-      object.webSlingingManaValue = undefined;
+      unset(object, "webSlingingManaValue");
     }
-    delete object.putOnStackBy;
-    delete object.seatTargetWaiting;
-    delete object.convokedBy;
+    unset(object, "putOnStackBy");
+    unset(object, "seatTargetWaiting");
+    unset(object, "convokedBy");
     // The O-Ring link (rule 610.3) dies with any move: a card that leaves
     // exile some other way is no longer the one the Banishing Light took, so
     // nothing comes back when the Light does. `exileByEffect` sets this
     // *after* its own move, so an exile doesn't clear its own mark.
-    object.exiledBy = undefined;
-    object.exiledUntil = undefined;
-    delete object.exiledUntilMonarch;
+    unset(object, "exiledBy");
+    unset(object, "exiledUntil");
+    unset(object, "exiledUntilMonarch");
     // And who exiled it ("cards you exiled" — Haldan): that was this stint.
-    object.exiledByPlayer = undefined;
+    unset(object, "exiledByPlayer");
     // And the creature it haunted (rule 702.55b).
-    delete object.haunting;
+    unset(object, "haunting");
     // Likewise a delayed flicker return's link (Norin the Wary, rule 610.3).
-    object.flickerLink = undefined;
-    object.entersWithCounters = undefined;
+    unset(object, "flickerLink");
+    unset(object, "entersWithCounters");
     // Its exhaust abilities: the permanent that comes back is a new object
     // that has used none (rule 400.7). Its once-a-turn ones are the journal's,
     // keyed by stint.
-    object.chosenExiledCard = undefined;
-    object.exhaustedAbilities = undefined;
-    object.overloaded = undefined;
+    unset(object, "chosenExiledCard");
+    unset(object, "exhaustedAbilities");
+    unset(object, "overloaded");
     // A bestowed Aura spell becomes a bestowed Aura (rule 702.103b); any
     // other move ends it.
-    if (!resolving) object.bestowed = undefined;
+    if (!resolving) unset(object, "bestowed");
     // A Licid's Aura effect was this permanent's (rule 400.7), and so was
     // an enchant ability an effect gave it (`swap-enchant`).
-    delete object.licid;
-    delete object.enchantSwap;
+    unset(object, "licid");
+    unset(object, "enchantSwap");
     // Graveyard permissions: a card's own "you may cast it this turn" belongs
     // to that object in that graveyard, and a grantor's spent allowances to
     // that object on the battlefield — a card that comes back is a new object
     // (rule 400.7), with no permission and a fresh set of allowances (the
     // Karador and Muldrotha rulings).
-    object.playPermission = undefined;
-    object.escapeExiled = undefined;
-    object.playUses = undefined;
-    object.exileIfWouldGoToGraveyard = undefined;
-    object.bottomIfWouldGoToGraveyard = undefined;
-    object.entersTappedAsCast = undefined;
-    object.exileAsItResolves = undefined;
-    object.intoHandAsItResolves = undefined;
-    object.returnToHandAsItResolves = undefined;
+    unset(object, "playPermission");
+    unset(object, "escapeExiled");
+    unset(object, "playUses");
+    unset(object, "exileIfWouldGoToGraveyard");
+    unset(object, "bottomIfWouldGoToGraveyard");
+    unset(object, "entersTappedAsCast");
+    unset(object, "exileAsItResolves");
+    unset(object, "intoHandAsItResolves");
+    unset(object, "returnToHandAsItResolves");
     // Its "exile it if it would leave" replacement was about the permanent
     // that just left (rule 400.7), and so was a name noted on it.
-    object.exileIfItWouldLeave = undefined;
-    object.notedName = undefined;
-    object.exileIfDiesTurn = undefined;
-    object.adaptAsThoughNoCountersTurn = undefined;
+    unset(object, "exileIfItWouldLeave");
+    unset(object, "notedName");
+    unset(object, "exileIfDiesTurn");
+    unset(object, "adaptAsThoughNoCountersTurn");
     // So was having transformed (rule 701.27f) — and entering transformed
     // isn't transforming.
-    object.transformedAtSeq = undefined;
+    unset(object, "transformedAtSeq");
     // Its arrival in a hand was the card that just left it (set below).
-    object.handArrivalSeq = undefined;
-    object.drawnOnTurn = undefined;
+    unset(object, "handArrivalSeq");
+    unset(object, "drawnOnTurn");
     // A flipped permanent that leaves keeps no memory of it (rule 710.4).
-    object.flipped = undefined;
-    object.flippedName = undefined;
+    unset(object, "flipped");
+    unset(object, "flippedName");
     // The adventure "may cast the creature from exile" permission (rule 715.3)
     // ends when the card changes zones. `resolveTopOfStack` re-sets it *after*
     // the move to exile that creates the state.
@@ -83087,8 +83397,8 @@ controlledBy,
     // The prepared designation was the permanent's, and a prepare spell's
     // copy is cast from exile only while its link holds (rule 722.3c): a
     // zone change ends both (400.7). `castSpell` reads the link first.
-    object.prepared = undefined;
-    object.preparedFor = undefined;
+    unset(object, "prepared");
+    unset(object, "preparedFor");
     // "Discarded this turn" was about the card in the graveyard it went to —
     // or, a madness card, in the exile it was discarded into (702.35a): one
     // whose owner declines to cast it goes on to the graveyard still a card
@@ -83096,10 +83406,10 @@ controlledBy,
     // leaves a card discarded this turn in exile.
     const madnessDeclined =
       previousZone === "exile" && to === "graveyard" && object.discardedOnTurn === this.state.turn.number;
-    if (!madnessDeclined) object.discardedOnTurn = undefined;
+    if (!madnessDeclined) unset(object, "discardedOnTurn");
     // A milled card that changes zones again is a new object (400.7).
-    object.milledOnTurn = undefined;
-    object.sneakAttacking = undefined;
+    unset(object, "milledOnTurn");
+    unset(object, "sneakAttacking");
     // A multi-face card reverts to its front face while not on the battlefield
     // or stack (rule 712); casting/playing it sets the face again.
     if (object.faces !== undefined && to !== "battlefield" && to !== "stack") {
@@ -83248,6 +83558,7 @@ controlledBy,
       for (const c of entering.counters) {
         object.counters[c.kind] = (object.counters[c.kind] ?? 0) + c.amount;
       }
+      invalidateComputedCache();
       if (entering.riotHaste) this.gainRiotHaste(id);
       // "If you do, it gains haste until end of turn" (The Fourteenth Doctor):
       // copying's additional effect (rule 707.9e), only if it copied.
@@ -83282,6 +83593,7 @@ controlledBy,
       // this land — the offer waits its turn in `pendingPayLifeForUntapped`.
       if (entering.mayPayLife > 0) {
         object.tapped = true;
+        this.announceChange(CHANGE.tap);
         if (this.canPayLife(enteringController, entering.mayPayLife, "not-a-cost")) {
           const offer = { player: enteringController, source: id, life: entering.mayPayLife };
           if (this.state.awaiting === null) {
@@ -83311,7 +83623,7 @@ controlledBy,
           object.attachedToPlayer !== undefined &&
           !this.registry.get(printedCardName(object)).subtypes.includes("Aura")
         ) {
-          delete object.attachedToPlayer;
+          unset(object, "attachedToPlayer");
         }
       }
       // "If it's neither day nor night, it becomes day as this creature
@@ -83382,7 +83694,7 @@ controlledBy,
     } else {
       object.tapped = false;
       object.damageMarked = 0;
-      delete object.damageMarkedBy;
+      unset(object, "damageMarkedBy");
       object.enteredBattlefieldOnTurn = null;
       object.summoningSick = false;
       // A card entering a graveyard gets a timestamp there (rule 613.7d): a
@@ -83396,7 +83708,7 @@ controlledBy,
       object.xValue = null;
       object.castVia = null;
       // So does what its web-slinging cost returned (rule 702.188a).
-      object.webSlingingManaValue = undefined;
+      unset(object, "webSlingingManaValue");
       // "Has haste until it leaves the battlefield" (a suspend cast) ends here.
       object.hastyUntilItLeaves = false;
     }
@@ -84277,7 +84589,7 @@ controlledBy,
   private unprepare(id: ObjectId): void {
     const object = this.state.objects[id];
     if (object?.prepared === undefined) return;
-    object.prepared = undefined;
+    unset(object, "prepared");
     invalidateComputedCache();
     this.emit({ type: "became-unprepared", object: id });
   }
@@ -84354,7 +84666,7 @@ controlledBy,
     this.state.whileSourceIds = tracked.filter(
       (id) => !ending.has(id) || this.state.objects[id]?.zone === "battlefield",
     );
-    if (this.state.whileSourceIds.length === 0) delete this.state.whileSourceIds;
+    if (this.state.whileSourceIds.length === 0) unset(this.state, "whileSourceIds");
     this.endPlayerWhileSource(over);
     this.endPhaseInHolds(over);
     const expired: ObjectId[] = [];
@@ -84372,7 +84684,7 @@ controlledBy,
       if (object.controlEffects?.some((e) => over(e.whileSource))) {
         const left = object.controlEffects.filter((e) => !over(e.whileSource));
         if (left.length > 0) object.controlEffects = left;
-        else delete object.controlEffects;
+        else unset(object, "controlEffects");
         controlEnded = true;
       }
     }
@@ -84425,12 +84737,12 @@ controlledBy,
       if (left.length === effects.length) return true;
       ended = true;
       if (left.length > 0) object.controlEffects = left;
-      else delete object.controlEffects;
+      else unset(object, "controlEffects");
       object.controlEndsAtCleanup = left.some((e) => e.untilEndOfTurn);
       return left.some(conditional);
     });
     if (kept.length > 0) this.state.whileItControlIds = kept;
-    else delete this.state.whileItControlIds;
+    else unset(this.state, "whileItControlIds");
     if (!ended) return;
     invalidateComputedCache();
     this.recomputeControl();
@@ -84445,6 +84757,14 @@ controlledBy,
     object.modifiers = object.modifiers.filter(
       (m) => m.whileCounter === undefined || (object.counters[m.whileCounter] ?? 0) > 0,
     );
+  }
+
+  /** What's been worked out about the board no longer answers, or only
+   * what read these kinds of change (`change-kinds.ts`). */
+  private announceChange(kinds: number): void {
+    this.sinceSettled |= kinds;
+    if (kinds === ANY_CHANGE) invalidateComputedCache();
+    else noteChange(kinds);
   }
 
   private emit(event: GameEventInput): void {
@@ -84499,10 +84819,21 @@ controlledBy,
     ) {
       this.state.eventLog.push(full);
     }
+    // Priority changing hands with nothing done since state-based actions were
+    // checked announces no change at all (`settledAt`): nothing is recorded or
+    // dropped, and nothing triggers on it (below).
+    if ((full.type === "priority-passed" || full.type === "priority-received") && this.isSettled()) {
+      // That check looked for state triggers too.
+      this.handChangedSinceStateCheck = false;
+      return;
+    }
     // The journal keeps each object as it is now, and what announced this has
     // just changed it ("Non-Horror creatures with slime counters" lose all
     // abilities with the counter): nothing computed before it may answer.
-    invalidateComputedCache();
+    // Most events change only what no permanent *is* (`EVENT_CHANGES`), and a
+    // bot's look-ahead keeps what read nothing of it.
+    const kinds = EVENT_CHANGES[full.type] ?? ANY_CHANGE;
+    this.announceChange(kinds);
     this.recordJournal(full);
     // A token comes into being on the battlefield, and a copy of a spell on
     // the stack, rather than moving there, so no zone change opened a public
@@ -84560,12 +84891,12 @@ controlledBy,
       // A Ring-bearer stops being one once another player gains control of it
       // (rule 701.54a) — for good, even if control comes back.
       const moved = this.state.objects[full.object];
-      if (moved?.ringBearer !== undefined && moved.ringBearer !== full.controller) delete moved.ringBearer;
+      if (moved?.ringBearer !== undefined && moved.ringBearer !== full.controller) unset(moved, "ringBearer");
     }
     // Every consequential state change announces itself here, so this is the
     // broad safety net for the computed-value cache: whatever just changed,
     // `detectTriggers` and everything after it read fresh values.
-    invalidateComputedCache();
+    this.announceChange(kinds);
     // Nothing triggers on priority changing hands: no `TriggerSpec` kind and
     // no `TRIGGER_EVENTS` row reads either event, and no watcher does (every
     // branch of `triggerKindMatches` tests the event's type first; checked

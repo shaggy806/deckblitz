@@ -89,7 +89,7 @@ import {
 } from "./combat-math.js";
 import type { CombatCreature } from "./combat-math.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
-import { DEFAULT_WEIGHTS, aimedOutcome, evaluateState, normalizeWeights, outcomeOf, scoreOutcome } from "./evaluate.js";
+import { DEFAULT_WEIGHTS, aimedOutcome, evaluateState, normalizeWeights, outcomeOf, scoreOutcome, wonThisTurn } from "./evaluate.js";
 import type { EvalOutcome } from "./evaluate.js";
 import { aimedAt, aimedByLine } from "./interaction.js";
 import type { Aimed } from "./interaction.js";
@@ -287,11 +287,27 @@ export interface EvalBotOptions {
    */
   readonly dangerHold?: boolean;
   /**
-   * Answers to a small question asked in our own turn (`smallQuestion`: a
-   * colour of mana, a free draw) share one plan of the rest of it
-   * (`PlanShare`, `turn-plan.ts`) instead of each making its own.
+   * Answers to a question priced by the turn it leaves (`byTheTurnItLeaves`)
+   * share one plan of it (`PlanShare`, `turn-plan.ts`) instead of each making
+   * its own; `"small"`, only for a small one (`smallQuestion`: a colour of
+   * mana, a free draw). **Off by default**, as `repeats` and `lightActing` are:
+   * a seat with the three on won 52 games of 236 where even is 59, against
+   * seats without them on the same clock (2026-12-15).
    */
-  readonly sharedPlan?: boolean;
+  readonly sharedPlan?: boolean | "small";
+  /**
+   * A choice of modes one card asks again and again in a turn (Ob Nixilis,
+   * the Fallen for each land) gets v1's answer unsearched once two searches
+   * running have come to it by a clear lead, with a search again after four,
+   * then eight, then sixteen of them (`askedBefore`).
+   */
+  readonly repeats?: boolean;
+  /**
+   * With a cast payoff about, rollouts play the rest of our turn as v1
+   * (`"acting"`): with this on, as a v1 that doesn't stop to think over our own
+   * triggers or look ahead at each land (`LightActingController`).
+   */
+  readonly lightActing?: boolean;
   /**
    * Dead on paper is not dead. Where one round of swings reads lethal
    * whatever stays home, the tap guard stands down and the attack search
@@ -333,11 +349,24 @@ export interface EvalBotOptions {
    */
   readonly timeBudgetMs?: number;
   /**
+   * Under a clock (`timeBudgetMs`), what this seat's decisions may take
+   * between them in one turn: its own, and each opponent's. A decision gets a
+   * third of what's left, never more than `timeBudgetMs`, nor less than
+   * `LEAST_ALLOWED_MS` — so the first few of a turn are searched as ever, and
+   * a turn of two hundred decisions ends all the same. One with no end doesn't,
+   * so a seat that has taken its own turn's allowance `TURN_IS_UP` times over
+   * starts nothing more and goes on to attack (`turnIsUp`). Unlimited when
+   * omitted.
+   */
+  readonly turnBudgetMs?: { readonly own: number; readonly others: number };
+  /**
    * The clock `timeBudgetMs` is read on, in milliseconds; `Date.now` when
-   * omitted. For tests and scenarios: one that jumps during the first
-   * simulation is a board whose single rollout outlasts the budget, through
-   * the same path a live room's slow board takes (`maxSimulations: 1` stops
-   * on the count instead, a different branch).
+   * omitted. `workClock` (`work-meter.ts`) counts the engine's work instead,
+   * so that a game on a clock replays move for move. For tests and scenarios:
+   * one that jumps during the first simulation is a board whose single
+   * rollout outlasts the budget, through the same path a live room's slow
+   * board takes (`maxSimulations: 1` stops on the count instead, a different
+   * branch).
    */
   readonly now?: () => number;
   /**
@@ -583,6 +612,15 @@ const COMBO_VALUE_NODES = 300;
  * count. */
 const COMBO_CLOCK_BUDGETS = 3;
 
+/** The least a decision may take once its turn's allowance is all but gone
+ * (`EvalBotOptions.turnBudgetMs`): v1's answer and passing, weighed, on any
+ * board but the widest. */
+const LEAST_ALLOWED_MS = 50;
+
+/** How many times over a seat may take its own turn's allowance before it
+ * starts nothing more in it (`EvalBotController.turnIsUp`). */
+const TURN_IS_UP = 2;
+
 /** What a move plays, for `comboDraws`: the card cast or the ability. */
 const drawKey = (action: Action): string =>
   action.type === "cast-spell"
@@ -813,6 +851,20 @@ function hillClimb<T>(
  * 4.9s on a four-player board at 16 and 4.
  */
 const DECISION_ROLLOUTS = 12;
+/** `EvalBotOptions.repeats`: searches running that came to v1's answer before
+ * it's taken unsearched, how far it has to lead (or every answer tie), and how
+ * many times it's first taken before the next search. Over 16 games' logs,
+ * 1,200 of 1,800 such questions went unsearched for 16 points given up in
+ * all; with no second look, 39 answers were worse (2026-12-15). */
+const REPEATS_AGREED = 2;
+const REPEAT_LEAD = 1;
+const REPEATS_SKIPPED = 4;
+/** One repeated question's searches this turn (`askedBefore`). */
+interface AskedBefore {
+  agreed: number;
+  skip: number;
+  next: number;
+}
 const NESTED_DECISION_ROLLOUTS = 2;
 
 /**
@@ -1184,6 +1236,9 @@ function bestDecision(
   /** The answers to play out for a decision whose module lists none (a
    * "you may cast": `HeuristicBotController.castNowAnswers`). */
   answers?: () => readonly Action[],
+  /** Given how far v1's answer came out over the next best (under 0 when
+   * another did better), where every answer was scored. */
+  ledBy?: (lead: number) => void,
 ): Action {
   const me = view.player;
   if (inherited.player !== me || budget.left <= 1 || spent(budget)) return inherited;
@@ -1264,8 +1319,12 @@ function bestDecision(
   const singles: { id: ObjectId; value: number }[] = [];
   /** Every answer's score, by its JSON. */
   const scoredValues = new Map<string, number>();
+  /** The best answer wins the game this turn: it stands, as it was played out. */
+  const won = (): boolean => wonThisTurn(bestScore, view.state.turn.number);
+  let runnerUp = -Infinity;
+  let whole = inheritedScore !== null;
   for (const candidate of candidates) {
-    if (spent(budget) || budget.left <= reserve) break;
+    if (won() || spent(budget) || budget.left <= reserve) break;
     const key = JSON.stringify(candidate);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1275,11 +1334,15 @@ function bestDecision(
     if (value !== null && candidate.type === "choose-from-zone" && candidate.chosen.length === 1) {
       singles.push({ id: candidate.chosen[0]!, value });
     }
+    if (value === null) whole = false;
+    else runnerUp = Math.max(runnerUp, value);
     if (value !== null && value > bestScore) {
       best = candidate;
       bestScore = value;
     }
   }
+  if (whole && inheritedScore !== null) ledBy?.(inheritedScore + keptBy + aim(inherited) - runnerUp);
+  if (won()) return best;
   if (gain && singles.length > 1) {
     // Greedy: the best single, then that with each of the next best two
     // singles, the better pair, and so on up to `max`. Kept only where it
@@ -2006,7 +2069,9 @@ export class EvalBotController extends HeuristicBotController {
   private readonly rolloutSwingBack: boolean;
   private readonly payoffReading: boolean;
   private readonly dangerHold: boolean;
-  private readonly sharedPlan: boolean;
+  private readonly sharedPlan: boolean | "small";
+  private readonly repeats: boolean;
+  private readonly lightActing: boolean;
   private readonly nearlyDead: boolean;
   /** Under `rolloutSwingBack`, the turn this priority search is made in when
    * it is our own: a rollout that ends as the next turn begins has its swing
@@ -2020,6 +2085,14 @@ export class EvalBotController extends HeuristicBotController {
    * (`swingBack`, `aimedAtUs`). */
   private swingAimed: ReadonlySet<PlayerId> = new Set();
   private readonly timeBudgetMs: number;
+  private readonly turnBudgetMs: { readonly own: number; readonly others: number };
+  /** What this turn's decisions have taken so far (`turnBudgetMs`). */
+  private taken: { readonly turn: number; ms: number } = { turn: -1, ms: 0 };
+  /** What the decision under way may take (`onClock`). */
+  private allowed = Infinity;
+  /** Under a clock, how far over passing each move scored when last searched
+   * this turn, by its JSON: the order the next search tries them in. */
+  private margins: { readonly turn: number; readonly by: Map<string, number> } = { turn: -1, by: new Map() };
   private readonly now: () => number;
   /** When the decision under way was asked, under a clock (`onClock`). */
   private askedAt: number | null = null;
@@ -2224,8 +2297,12 @@ export class EvalBotController extends HeuristicBotController {
     this.payoffReading = options.payoffReading ?? false;
     this.dangerHold = options.dangerHold ?? false;
     this.sharedPlan = options.sharedPlan ?? false;
+    this.repeats = options.repeats ?? false;
+    this.lightActing = options.lightActing ?? false;
     this.nearlyDead = options.nearlyDead ?? false;
     this.timeBudgetMs = options.timeBudgetMs ?? Infinity;
+    this.allowed = this.timeBudgetMs;
+    this.turnBudgetMs = options.turnBudgetMs ?? { own: Infinity, others: Infinity };
     this.now = options.now ?? Date.now;
     this.trace = options.trace;
     this.passMemoMode = options.passMemo ?? "on";
@@ -2316,9 +2393,13 @@ export class EvalBotController extends HeuristicBotController {
       this.lastDecision = audit(view.state.awaiting === null ? "priority" : "decision", null, "combo line");
       return this.acted(view, fromCombo);
     }
+    if (this.turnIsUp(view.state)) {
+      this.lastDecision = audit("priority", null, "turn is up");
+      return { type: "pass-priority", player: this.playerId };
+    }
     const action = this.keepPieces(
       view,
-      this.onClock(() => this.deferToPlan(view, withTrackRecordEvidence(view.state, () => this.actSearched(view)))),
+      this.onClock(view.state, () => this.deferToPlan(view, withTrackRecordEvidence(view.state, () => this.actSearched(view)))),
     );
     if (action.type !== "activate-ability") return action;
     // The search leaves out what the cap has reached; v1's pick and a turn
@@ -2407,15 +2488,41 @@ export class EvalBotController extends HeuristicBotController {
    * (2026-10-18). Counted from the ask, that search is out of time already
    * and plays v1's land.
    */
-  private onClock<T>(decide: () => T): T {
+  private onClock<T>(state: GameState, decide: () => T): T {
     if (this.timeBudgetMs === Infinity || this.askedAt !== null) return decide();
-    this.askedAt = this.now();
+    const turn = state.turn.number;
+    if (this.taken.turn !== turn) this.taken = { turn, ms: 0 };
+    const { own, others } = this.turnBudgetMs;
+    const left = (activePlayerOf(state) === this.playerId ? own : others) - this.taken.ms;
+    this.allowed = Math.min(this.timeBudgetMs, Math.max(LEAST_ALLOWED_MS, left / 3));
+    const askedAt = this.now();
+    this.askedAt = askedAt;
     try {
       // The same deadline inside every rollout the decision runs.
-      return withRolloutDeadline(this.askedAt + this.timeBudgetMs, this.now, decide);
+      return withRolloutDeadline(askedAt + this.allowed, this.now, decide);
     } finally {
       this.askedAt = null;
+      this.taken.ms += this.now() - askedAt;
     }
+  }
+
+  /**
+   * Whether this turn of ours has gone on long enough (`turnBudgetMs`): its
+   * allowance taken `TURN_IS_UP` times over, as only a loop does. Ashling's
+   * seat evoked Greenwarden of Murasa, took the card back with its token's
+   * trigger and cast it again, 432 times by the end of twenty minutes
+   * (2026-12-15): each was worth a little more than stopping, and none was
+   * given the time to see that the attack had long since won. Passing is the
+   * way to that attack. An opponent's spell or ability on top of the stack is
+   * still answered, and a combo line already found is played out before this
+   * is asked.
+   */
+  private turnIsUp(state: GameState): boolean {
+    if (this.turnBudgetMs.own === Infinity || state.awaiting !== null) return false;
+    if (this.taken.turn !== state.turn.number || this.taken.ms < this.turnBudgetMs.own * TURN_IS_UP) return false;
+    if (activePlayerOf(state) !== this.playerId) return false;
+    const top = state.zones.shared.stack.at(-1);
+    return top === undefined || state.objects[top]?.controller === this.playerId;
   }
 
   /**
@@ -2458,7 +2565,7 @@ export class EvalBotController extends HeuristicBotController {
     // On the clock, both searches stop at `COMBO_CLOCK_BUDGETS` of it (bot:lag,
     // 2026-11-29: 600 nodes on a wide board ran 2.7-13.5 s of a 1 s decision).
     const until =
-      this.timeBudgetMs === Infinity ? Infinity : (this.askedAt ?? this.now()) + this.timeBudgetMs * COMBO_CLOCK_BUDGETS;
+      this.timeBudgetMs === Infinity ? Infinity : (this.askedAt ?? this.now()) + this.allowed * COMBO_CLOCK_BUDGETS;
     const clock = until === Infinity ? {} : { expired: () => this.now() >= until };
     const won = searchCombos(state, this.cards, me, ready, { ...COMBO_SEARCH_LIMITS, ...clock });
     const searched =
@@ -2815,7 +2922,11 @@ export class EvalBotController extends HeuristicBotController {
     // bot's own, so with a payoff out a candidate was compared with a pass
     // rolled out differently (a diagnosis, 2026-10-07).
     this.decisionRollout =
-      this.rollout !== "acting" && castPayoff(view, this.cards, this.playerId) ? "acting" : this.rollout;
+      this.rollout !== "acting" && castPayoff(view, this.cards, this.playerId)
+        ? this.lightActing
+          ? "acting-lightly"
+          : "acting"
+        : this.rollout;
 
     const listed = early ?? this.listCandidates(view);
     const { candidates, mustKill, heldForCombat } = listed;
@@ -3068,6 +3179,15 @@ export class EvalBotController extends HeuristicBotController {
     // overloaded spell comes before every single-target filling (Vandalblast
     // went at one artifact, its overload never scored: kept game XTP2N-7
     // t23); it still follows v1's pick, moved up next.
+    // Before any of these, by how each did over passing when last scored this
+    // turn, a move not seen before level with passing: the windows of a turn
+    // ask about much the same moves.
+    if (this.margins.turn !== view.state.turn.number) this.margins = { turn: view.state.turn.number, by: new Map() };
+    const margins = this.margins.by;
+    if (budget.until !== Infinity && margins.size > 0) {
+      const last = new Map(candidates.map((a) => [a, margins.get(JSON.stringify(a)) ?? 0]));
+      candidates.sort((a, b) => (last.get(b) ?? 0) - (last.get(a) ?? 0));
+    }
     const overloaded = candidates.filter((a) => a.type === "cast-spell" && a.overload === true);
     if (overloaded.length > 0) {
       const rest = candidates.filter((a) => !overloaded.includes(a));
@@ -3114,13 +3234,20 @@ export class EvalBotController extends HeuristicBotController {
     // A deep horizon's rollouts play our seat through the opponents' turns
     // (`DeepRolloutController`), so an instant passed on now is cast there
     // and ties with casting it now: the same tie, the same break.
-    const tiesAct = this.decisionRollout === "acting" || isDeepHorizon(this.horizon);
+    const tiesAct =
+      this.decisionRollout === "acting" || this.decisionRollout === "acting-lightly" || isDeepHorizon(this.horizon);
     this.lastTiesAct = tiesAct;
     let passAlone: number | null | undefined;
+    // **A win this turn ends the search** (`wonThisTurn`): the first move
+    // found that wins, or passing where our own seat does nothing more in the
+    // rollouts. Where it plays on (`tiesAct`), passing wins by what it does
+    // later, so the search still looks for the first of those moves.
+    const won = (): boolean =>
+      wonThisTurn(bestScore, view.state.turn.number) && (best.type !== "pass-priority" || !tiesAct);
     // Each move's own score, for the turn plan's first moves (`planLines`).
     const scored = new Map<Action, number>();
     for (const action of candidates) {
-      if (spent(budget)) break;
+      if (won() || spent(budget)) break;
       budget.left -= 1;
       const victim = mustKill.get(action);
       const score = this.score(view, action, budget, victim);
@@ -3146,7 +3273,10 @@ export class EvalBotController extends HeuristicBotController {
       bestScore = score;
       best = action;
     }
-    if (scored.size === 0 && outOfTime(budget)) return unsearched();
+    if (budget.until !== Infinity && passScore !== -Infinity) {
+      for (const [action, score] of scored) margins.set(JSON.stringify(action), score - passScore);
+    }
+    if (scored.size === 0 && !won() && outOfTime(budget)) return unsearched();
 
     // **Batches.** An ability that can be activated again at once — a pump,
     // firebreathing, "{R}: Dragons you control get +1/+0" — is also tried as
@@ -3195,7 +3325,7 @@ export class EvalBotController extends HeuristicBotController {
       if (this.lastUnsafe.includes(action)) continue;
       const targeted = (action.targets ?? []).some((t) => t !== null);
       for (const spread of targeted ? [false, true] : [false]) {
-        if (spent(budget)) break;
+        if (won() || spent(budget)) break;
         budget.left -= 1;
         const result = timed(budget, () =>
           simulateRepeated(
@@ -3217,9 +3347,12 @@ export class EvalBotController extends HeuristicBotController {
                 previous,
                 spread,
               ),
+            false,
+            // One activation alone was scored above: not played out again.
+            2,
           ),
         );
-        if (result === null || result.times < 2) continue;
+        if (result === null) continue;
         // Not one we don't live through, even where passing reads as lost
         // too: among lines all scored as lost, the order means nothing.
         if (result.state.players[this.playerId]?.hasLost === true) continue;
@@ -3249,8 +3382,8 @@ export class EvalBotController extends HeuristicBotController {
     // reads as loyalty spent for nothing. Scored whole, after every single
     // move and batch, so under a clock they're the first thing dropped.
     let plan: { readonly untap: Action; readonly cast: ObjectId } | null = null;
-    for (const p of findUntapPlans(view.state, this.cards, player, view.legalActions())) {
-      if (spent(budget)) break;
+    for (const p of won() ? [] : findUntapPlans(view.state, this.cards, player, view.legalActions())) {
+      if (won() || spent(budget)) break;
       budget.left -= 1;
       const after = timed(budget, () =>
         simulatePlan(
@@ -3435,7 +3568,7 @@ export class EvalBotController extends HeuristicBotController {
    */
   private noteCost(state: GameState, budget: SearchBudget): void {
     if (budget.until === Infinity) return;
-    if (budget.stalled || budget.longest > this.timeBudgetMs) this.tooSlow = state.turn.number;
+    if (budget.stalled || budget.longest > this.allowed) this.tooSlow = state.turn.number;
   }
 
   /**
@@ -3518,6 +3651,9 @@ export class EvalBotController extends HeuristicBotController {
         // doesn't see.
         if (this.cyclesNeededLand(view.state, legal)) continue;
         if (this.holdsTopTutor(view.state, legal)) continue;
+        // A sorcery-speed spell lent flash, with the stack still to resolve in
+        // our own main phase (`waitsForTheStack`).
+        if (this.waitsForTheStack(view.state, legal)) continue;
         // Mass land destruction with nothing out to win the game it leaves
         // (`holdsLandWipe`): three opponents' lands for ours scores well, and
         // who is ahead once nobody can cast anything no rollout shows.
@@ -4055,7 +4191,7 @@ export class EvalBotController extends HeuristicBotController {
   private budget(left: number = this.maxSimulations, baselines = 2): SearchBudget {
     return newBudget(
       left,
-      this.timeBudgetMs === Infinity ? Infinity : (this.askedAt ?? this.now()) + this.timeBudgetMs,
+      this.timeBudgetMs === Infinity ? Infinity : (this.askedAt ?? this.now()) + this.allowed,
       baselines,
       this.now,
     );
@@ -4154,6 +4290,13 @@ export class EvalBotController extends HeuristicBotController {
       this.lastDecision ??= audit("decision", null, "v1's answer");
       return inherited;
     }
+    // The same question from the same card again this turn (`repeats`).
+    const asking = this.repeats && byTurn === undefined ? this.askedBefore(view.state) : null;
+    if (asking !== null && asking.skip > 0) {
+      asking.skip -= 1;
+      this.lastDecision = audit("decision", null, "asked again");
+      return inherited;
+    }
     // One baseline: v1's answer, which every other is compared with.
     // A free "up to N" card choice gets `GAIN_STEPS` more, to try the best
     // single card with others (`bestDecision`).
@@ -4170,6 +4313,7 @@ export class EvalBotController extends HeuristicBotController {
     // our own board.
     const asked = view.state.awaiting;
     const horizon: Horizon = asked?.kind === "cast-now" && asked.ask.free ? "stack" : this.horizon;
+    let lead = -1;
     const search = (): Action =>
       bestDecision(
         view,
@@ -4187,11 +4331,26 @@ export class EvalBotController extends HeuristicBotController {
         byTurn === undefined ? undefined : (action) => byTurn(action, budget),
         this.lastOpenAnswers,
         () => this.castNowCandidates(view),
+        (by) => {
+          lead = by;
+        },
       );
     // Which card to discard: every answer keeps as many, so the hand is read
     // for which are worth keeping (`withHandReadForKeeps`) — an engine above
     // a fifth land, where the evaluation at large has them the other way.
     const answer = view.state.awaiting?.kind === "discard" ? withHandReadForKeeps(search) : search();
+    if (asking !== null) {
+      if (lead >= REPEAT_LEAD || Math.abs(lead) <= TIE) {
+        asking.agreed += 1;
+        if (asking.agreed >= REPEATS_AGREED) {
+          asking.skip = asking.next;
+          asking.next *= 2;
+        }
+      } else {
+        asking.agreed = 0;
+        asking.next = REPEATS_SKIPPED;
+      }
+    }
     // A combat declaration reaches here too, already searched — and recorded —
     // by its own method on the way through `super.act`; `bestDecision` has no
     // candidates for it, so that record is the one worth keeping.
@@ -4272,6 +4431,34 @@ export class EvalBotController extends HeuristicBotController {
     });
   }
 
+  /** The choices of modes asked this turn, by the card and what it offers
+   * (`askedBefore`). */
+  private asked: { readonly turn: number; readonly by: Map<string, AskedBefore> } = { turn: -1, by: new Map() };
+
+  /**
+   * How this turn's searches of the choice being asked have come out: the
+   * same card's, offering the same. `null` for a question that isn't a
+   * choice of modes, or where the answer costs something: what's left to pay
+   * with shrinks each time, and the fifth payment isn't the first.
+   */
+  private askedBefore(state: GameState): AskedBefore | null {
+    const asked = state.awaiting;
+    if (asked?.kind !== "choose-modes" || asked.guess !== undefined) return null;
+    if (asked.cost !== undefined || asked.costLife !== undefined || asked.costEnergy !== undefined) return null;
+    if (asked.modes.some((mode) => mode.cost !== undefined)) return null;
+    const object = state.objects[asked.source];
+    const host = object?.sourceObjectId != null ? (state.objects[object.sourceObjectId] ?? object) : object;
+    if (host === undefined) return null;
+    if (this.asked.turn !== state.turn.number) this.asked = { turn: state.turn.number, by: new Map() };
+    const key = `${host.cardName}:${asked.maxModes}:${asked.modes.map((mode) => mode.effect.kind).join()}`;
+    let known = this.asked.by.get(key);
+    if (known === undefined) {
+      known = { agreed: 0, skip: 0, next: REPEATS_SKIPPED };
+      this.asked.by.set(key, known);
+    }
+    return known;
+  }
+
   /** The plan our answers share this turn (`PlanShare`), carried from the
    * turn's last question. */
   private turnShare: { readonly turn: number; readonly share: PlanShare } | null = null;
@@ -4279,6 +4466,8 @@ export class EvalBotController extends HeuristicBotController {
   private planShareFor(turn: number): PlanShare {
     if (this.turnShare?.turn !== turn) this.turnShare = { turn, share: {} };
     const { share } = this.turnShare;
+    share.plan = share.next;
+    share.next = undefined;
     share.carried = share.plan !== undefined;
     return share;
   }
@@ -4301,7 +4490,10 @@ export class EvalBotController extends HeuristicBotController {
     // The hooks read the last priority decision's pass for an interaction's
     // score; these lines are valued plainly.
     this.passOutcome = null;
-    const share = this.sharedPlan && smallQuestion(state, me) ? this.planShareFor(state.turn.number) : undefined;
+    const share =
+      this.sharedPlan === true || (this.sharedPlan === "small" && smallQuestion(state, me))
+        ? this.planShareFor(state.turn.number)
+        : undefined;
     return (action, budget) => {
       // Our seat answers what the answer goes on to ask (a search's lands,
       // a target) as v1, not as the passive stand-in, which takes nothing
@@ -4525,7 +4717,7 @@ export class EvalBotController extends HeuristicBotController {
   // --- combat -------------------------------------------------------------
 
   declareAttackers(view: ControllerView): readonly AttackerDeclaration[] {
-    return this.onClock(() => withTrackRecordEvidence(view.state, () => this.declareAttackersSearched(view)));
+    return this.onClock(view.state, () => withTrackRecordEvidence(view.state, () => this.declareAttackersSearched(view)));
   }
 
   /**
@@ -5050,7 +5242,7 @@ export class EvalBotController extends HeuristicBotController {
   }
 
   declareBlockers(view: ControllerView): readonly BlockerDeclaration[] {
-    return this.onClock(() => withTrackRecordEvidence(view.state, () => this.declareBlockersSearched(view)));
+    return this.onClock(view.state, () => withTrackRecordEvidence(view.state, () => this.declareBlockersSearched(view)));
   }
 
   private declareBlockersSearched(view: ControllerView): readonly BlockerDeclaration[] {
@@ -6231,6 +6423,11 @@ export class EvalBotController extends HeuristicBotController {
         !this.lastUnsafe.includes(a),
     );
     if (firsts.length === 0) return null;
+    // A move that wins this turn needs no plan. Where the rollouts play our
+    // turn on, it wins by what v1 does after it, and a line that wins by its
+    // own moves is still worth finding: those can be followed.
+    const wins = wonThisTurn(bestScore, state.turn.number);
+    if (wins && this.plansAsScored()) return null;
     const hooks = this.planHooks(budget);
     // Under a clock, the plan has what the one-move search left of it, on
     // the search's own predictive stop: past the deadline it scores nothing,
@@ -6324,7 +6521,10 @@ export class EvalBotController extends HeuristicBotController {
       // plan, a land with its crack) has no such line and keeps its score,
       // as does one no line may begin with (a wipe held for combat).
       let bar = bestScore;
-      if (!asScored && scored.get(best) === bestScore) {
+      if (wins) {
+        // Only another win replaces one.
+        bar = bestScore - 0.5;
+      } else if (!asScored && scored.get(best) === bestScore) {
         bar = alone?.value ?? bestScore;
       } else if (!asScored && best.type === "pass-priority") {
         if (outOfTime(budget)) return null;

@@ -659,7 +659,7 @@ function playerStat(state: GameState, registry: CardRegistry, player: PlayerId, 
  * of the board: its characteristics reads share one cache — see
  * `withComputedCache`). */
 export function isLegalTarget(...args: Parameters<typeof isLegalTargetUncached>): boolean {
-  return withComputedCache(() => isLegalTargetUncached(...args));
+  return withComputedCache(() => isLegalTargetUncached(...args), args[0]);
 }
 
 /**
@@ -1310,7 +1310,7 @@ function isLegalTargetUncached(
  * cache region (a pure read of the board: its characteristics reads share one
  * cache — see `withComputedCache`). */
 export function legalTargets(...args: Parameters<typeof legalTargetsUncached>): TargetRef[] {
-  return withComputedCache(() => legalTargetsUncached(...args));
+  return withComputedCache(() => legalTargetsUncached(...args), args[0]);
 }
 
 /** {@link legalTargets}, outside a region of its own. */

@@ -58,7 +58,7 @@ function blockersOffer(
   ctx: DecisionReadCtx,
   player: PlayerId,
 ): Extract<LegalAction, { kind: "declare-blockers" }> {
-  return withComputedCache(() => blockersOfferUncached(ctx, player));
+  return withComputedCache(() => blockersOfferUncached(ctx, player), ctx.state);
 }
 
 function blockersOfferUncached(

@@ -1874,6 +1874,7 @@ export function playerFeatures(
   // the scan (a no-op when a caller already holds a region open).
   return withComputedCache(() =>
     playerFeaturesUncached(state, registry, player, isMe, landCap),
+    state,
   );
 }
 

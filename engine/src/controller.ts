@@ -154,6 +154,11 @@ export interface ControllerView {
   readonly player: PlayerId;
   /** Everything this player may legally do right now. */
   legalActions(): readonly LegalAction[];
+  /** Those of them that activate an ability with a target, mana abilities
+   * aside, in the same order — without working out the casts, which are most
+   * of a list's cost (`standingKill`, asked at every window of a simulated
+   * combat). Optional, as `legalActionsAfter`: `legalActions` has them all. */
+  targetedActivations?(): readonly LegalAction[];
   /** Who controls a target and its power, for a relation among targets
    * ("controlled by different players", "total power 10 or less") — see
    * {@link TargetFacts}. Optional: a view built outside a `Game` may not
@@ -2778,7 +2783,12 @@ export class HeuristicBotController extends AutomaticController {
    * its `GameState` in place; within one `act` the real game stands still
    * (every look and search runs on copies), and the `state` check keeps a
    * look at a copy from answering for the real board. */
-  private reachMemo: { readonly state: GameState; readonly byCard: Map<string, LandReach> } | null = null;
+  private reachMemo: {
+    readonly state: GameState;
+    readonly byCard: Map<string, LandReach>;
+    /** The board with a land just played (`afterPlaying`), by the play. */
+    readonly landed: Map<string, ControllerView | null>;
+  } | null = null;
   /** How much more an attacker must be worth than the blocker that trades
    * with it before v1 takes the trade (`blockWorth`). The combat
    * simulation's stand-in takes even trades (`CombatRolloutController`). */
@@ -2960,7 +2970,13 @@ export class HeuristicBotController extends AutomaticController {
    */
   protected crackedOnPlay(view: ControllerView, land: PlayLandLegal): boolean {
     if (view.viewAfter === undefined) return false;
-    const landed = view.viewAfter(this.toPlayLand(land));
+    // No copy of the game for a land with no such ability printed on it. (One
+    // that enters as a copy is asked: it may be a copy of one.)
+    if (this.registry.has(land.cardName)) {
+      const def = this.registry.get(land.cardName);
+      if (def.copyOnEnter === null && !(def.activated ?? []).some((a) => a.cost.sacrifice === "self")) return false;
+    }
+    const landed = this.afterPlaying(view, this.toPlayLand(land));
     if (landed === null) return false;
     const crack = landed
       .legalActions()
@@ -3308,14 +3324,20 @@ export class HeuristicBotController extends AutomaticController {
    * which leaves the choice to the pip count.
    */
   private castableAfter(view: ControllerView, land: PlayLandLegal): LandReach {
+    if (!this.looksPastLands) return NO_REACH;
     return this.castableAfterPlay(view, this.toPlayLand(land));
   }
+
+  /** Whether `bestLand` looks at what each land casts. Off in a rollout's
+   * stand-in that plays our turn on (`LightActingController`): each look is
+   * a few copies of the game. */
+  protected readonly looksPastLands: boolean = true;
 
   /** {@link castableAfter} for a `play-land` action already built — what v2's
    * land search asks of each land it might play. */
   protected castableAfterPlay(view: ControllerView, play: Action): LandReach {
     if (play.type !== "play-land") return this.lookAfterPlay(view, play);
-    if (this.reachMemo?.state !== view.state) this.reachMemo = { state: view.state, byCard: new Map() };
+    const memo = this.reachMemoOf(view);
     // By name, owner and zone, not by card: two Forests in the same zone
     // reach the same spells, and Ramunap Excavator offered 26 lands from a
     // graveyard holding six Forests and four Swamps, each look ~75ms on a
@@ -3328,11 +3350,31 @@ export class HeuristicBotController extends AutomaticController {
       object === undefined
         ? `${play.card}:${play.face ?? ""}`
         : `${object.cardName}:${object.owner}:${object.zone}:${play.face ?? ""}`;
-    const known = this.reachMemo.byCard.get(key);
+    const known = memo.byCard.get(key);
     if (known !== undefined) return known;
     const reach = this.lookAfterPlay(view, play);
-    this.reachMemo.byCard.set(key, reach);
+    memo.byCard.set(key, reach);
     return reach;
+  }
+
+  private reachMemoOf(view: ControllerView): NonNullable<HeuristicBotController["reachMemo"]> {
+    if (this.reachMemo?.state !== view.state) this.reachMemo = { state: view.state, byCard: new Map(), landed: new Map() };
+    return this.reachMemo as NonNullable<HeuristicBotController["reachMemo"]>;
+  }
+
+  /** A copy of the game with the land `play` plays just played, kept for the
+   * next question about the same play on the same board: what it casts
+   * (`lookAfterPlay`) and whether it would be cracked (`crackedOnPlay`) both
+   * start there. Nothing steps it forward (`carryOn` copies it again). */
+  private afterPlaying(view: ControllerView, play: Action): ControllerView | null {
+    if (play.type !== "play-land") return view.viewAfter?.(play) ?? null;
+    const { landed } = this.reachMemoOf(view);
+    const key = JSON.stringify(play);
+    const known = landed.get(key);
+    if (known !== undefined) return known;
+    const at = view.viewAfter?.(play) ?? null;
+    landed.set(key, at);
+    return at;
   }
 
   /** {@link castableAfterPlay} itself, unremembered. */
@@ -3342,7 +3384,7 @@ export class HeuristicBotController extends AutomaticController {
     // replaying every step from the real game each time, which was most of
     // a land decision's cost (~4.5 copies and their replays a look,
     // 2026-10-13).
-    let at = view.viewAfter?.(play) ?? null;
+    let at = this.afterPlaying(view, play);
     // A land that asks "choose a colour" as it enters (Valgavoth's Lair)
     // stops there, with nothing castable yet: answer it as we would, and look
     // past it. Read before, it cast nothing and lost to any untapped land.
@@ -4136,7 +4178,7 @@ export class HeuristicBotController extends AutomaticController {
     }
     if (!armed || fresh.size === 0) return null;
     let best: { readonly offer: ActivateAbilityLegal; readonly target: TargetRef; readonly value: number } | null = null;
-    for (const offer of view.legalActions()) {
+    for (const offer of view.targetedActivations?.() ?? view.legalActions()) {
       if (offer.kind !== "activate-ability" || offer.manaAbility === true || offer.targetOptions.length !== 1) continue;
       if (offer.xCost !== undefined || offer.modes !== undefined) continue;
       const damage = offerDamage(this.registry, offer)[0];
@@ -5577,6 +5619,23 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
+   * Whether `offer` casts a spell at a moment only something lending it flash
+   * allows (Borne Upon a Wind, Leyline of Anticipation) that the same main
+   * phase will offer again: ours, with something on the stack. Nothing is
+   * gained over waiting for it to resolve, and what it does is known by then.
+   * With such a card out, the search priced the whole hand each time one of
+   * our own triggers was about to resolve: 132 s of one game (2026-12-15).
+   */
+  protected waitsForTheStack(state: GameState, offer: LegalAction): boolean {
+    if (offer.kind !== "cast-spell" || state.zones.shared.stack.length === 0) return false;
+    if (activePlayerOf(state) !== this.playerId) return false;
+    if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return false;
+    if (!this.registry.has(offer.cardName)) return false;
+    const def = this.registry.get(offer.cardName);
+    return !def.types.includes("instant") && !def.keywords.includes("flash");
+  }
+
+  /**
    * Whether `offer` casts a tutor to the top of our library at the moment
    * to cast it: the instant `holdsTopTutor` has held, at the end of the turn
    * before ours; a sorcery in our own main phase on an empty stack. Only
@@ -6812,6 +6871,7 @@ export class HeuristicBotController extends AutomaticController {
       !this.holdsCloneForMore(state, o) &&
       !this.holdsXForMore(state, o) &&
       !this.holdsTopTutor(state, o) &&
+      !this.waitsForTheStack(state, o) &&
       !this.holdsLandWipe(state, o) &&
       !this.wastedNow(state, o) &&
       !this.doesNothingNow(state, o) &&
@@ -7219,7 +7279,7 @@ export class HeuristicBotController extends AutomaticController {
    * creature's characteristics many times over (who'd die attacking, who'd
    * block what) and changes nothing, so the reads share one cache. */
   declareAttackers(view: ControllerView): readonly AttackerDeclaration[] {
-    return withComputedCache(() => this.attackersFor(view));
+    return withComputedCache(() => this.attackersFor(view), view.state);
   }
 
   private attackersFor(view: ControllerView): readonly AttackerDeclaration[] {
@@ -7469,7 +7529,7 @@ export class HeuristicBotController extends AutomaticController {
 
   /** v1's blocks, inside a cache region as its attack is. */
   declareBlockers(view: ControllerView): readonly BlockerDeclaration[] {
-    return withComputedCache(() => this.blockersFor(view));
+    return withComputedCache(() => this.blockersFor(view), view.state);
   }
 
   private blockersFor(view: ControllerView): readonly BlockerDeclaration[] {

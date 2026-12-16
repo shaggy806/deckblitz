@@ -20,6 +20,7 @@
 import type { GameEvent } from "./events.js";
 import type { PlayerId } from "./primitives.js";
 import type { GameState, TakeBacks, TurnStart } from "./state.js";
+import { unset } from "./state-shape.js";
 import { activePlayerOf, cloneGameState } from "./state.js";
 
 /** How many take-backs `player` has left: a number, `"unlimited"`, or 0 where
@@ -108,14 +109,14 @@ export function takeBackState(state: GameState, player: PlayerId, turn: number):
   // (one switched on during the turn was switched off again by taking the
   // turn back, with the client still showing it on).
   if (state.ordersOwnTriggers !== undefined) next.ordersOwnTriggers = [...state.ordersOwnTriggers];
-  else delete next.ordersOwnTriggers;
+  else unset(next, "ordersOwnTriggers");
   if (state.ordersTriggersWhenItMatters !== undefined) next.ordersTriggersWhenItMatters = [...state.ordersTriggersWhenItMatters];
-  else delete next.ordersTriggersWhenItMatters;
+  else unset(next, "ordersTriggersWhenItMatters");
   // So are a player's preferences for their permanents (the right-click
   // menu): an object's stint is the same in the turn's start as now, or it's
   // a new object there and the preference doesn't reach it.
   if (state.permanentPreferences !== undefined) next.permanentPreferences = [...state.permanentPreferences];
-  else delete next.permanentPreferences;
+  else unset(next, "permanentPreferences");
   next.takeBacks = {
     limit: rule.limit,
     used: { ...rule.used, [player]: (rule.used[player] ?? 0) + 1 },

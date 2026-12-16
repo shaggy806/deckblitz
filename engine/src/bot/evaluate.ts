@@ -607,6 +607,15 @@ export function normalizeWeights(weights: EvalWeights): EvalWeights {
  * beats a merely good one. */
 const WIN = 1e6;
 
+/** Whether `score` is a game won on turn `turn`, the turn being searched:
+ * nothing a search has left to score comes to more (`outcomeOf`), and the
+ * first answer found keeps its ties, so the search is over. It used to go
+ * on: 80 other plays at half a second each, on a board where the first had
+ * won (2026-12-15, a sixth of all the bots' searching over 16 long games). */
+export function wonThisTurn(score: number, turn: number): boolean {
+  return score >= WIN - turn;
+}
+
 /** A drawn game (rule 104.4a) is better than losing and worse than winning —
  * and an even position scores zero, since the score is relative. */
 const DRAW = 0;

@@ -17,8 +17,16 @@ export const MERGED_PREFIX = "\u0001merged\u0001";
 /** What separates the component names in a merged key. */
 export const MERGED_SEPARATOR = "\u0001";
 
+/** How many names `CardRegistry` keeps at hand: more than a game has, so
+ * only something that walks the pool ever empties them. */
+const ASKED_NAMES = 4096;
+
 export class CardRegistry {
   private readonly byName = new Map<string, CardDefinition>();
+  /** The names asked for lately: a game reads the same couple of hundred
+   * over and over, and finding one among the pool's thirty thousand costs
+   * several times what it does here. */
+  private readonly asked = new Map<string, CardDefinition>();
   /** Combined definitions already built, by key. */
   private readonly merged = new Map<string, CardDefinition>();
   /** Text-changed definitions already built, by key. */
@@ -33,17 +41,26 @@ export class CardRegistry {
   }
 
   has(name: string): boolean {
+    if (this.asked.has(name)) return true;
     if (name.startsWith(TEXT_CHANGED_PREFIX)) return this.has(parseTextChangedKey(name).base);
     if (name.startsWith(MERGED_PREFIX)) return this.mergedParts(name).every((part) => this.byName.has(part));
     return this.byName.has(name);
   }
 
   get(name: string): CardDefinition {
+    // A registered name first: nearly every lookup, and no key made up of
+    // other names (below) is ever registered as one.
+    const recent = this.asked.get(name);
+    if (recent !== undefined) return recent;
+    const def = this.byName.get(name);
+    if (def !== undefined) {
+      if (this.asked.size >= ASKED_NAMES) this.asked.clear();
+      this.asked.set(name, def);
+      return def;
+    }
     if (name.startsWith(TEXT_CHANGED_PREFIX)) return this.textChangedDefinition(name);
     if (name.startsWith(MERGED_PREFIX)) return this.mergedDefinition(name);
-    const def = this.byName.get(name);
-    if (def === undefined) throw new Error(`unknown card: ${name}`);
-    return def;
+    throw new Error(`unknown card: ${name}`);
   }
 
   /** Every definition registered, in registration order. */

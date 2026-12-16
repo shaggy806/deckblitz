@@ -67,6 +67,8 @@ export interface PlannedLine {
   /** Where passing out the turn after it ended — the start of the next
    * player's turn — for a look at our next turn. */
   readonly end: GameState;
+  /** The board its last step left, before the turn was passed out. */
+  readonly last?: GameState;
 }
 
 export interface TurnPlanHooks {
@@ -319,20 +321,26 @@ export function planTurn(
 ): PlannedLine[] {
   let left = limits.simulations;
   const clock = limits.clock;
-  const out = (): boolean => left <= 0 || (clock?.out() ?? false);
+  /** A line that wins the game: no other comes to more, so it ends the plan. */
+  let won = false;
+  const out = (): boolean => won || left <= 0 || (clock?.out() ?? false);
   // One simulation, counted against the plan's own ceiling and the clock's.
   const spend = <T>(simulate: () => T): T => {
     left -= 1;
     return clock === undefined ? simulate() : clock.timed(simulate);
   };
   const lines: PlannedLine[] = [];
+  const keepLine = (line: PlannedLine): void => {
+    lines.push(line);
+    if (line.end.result.over && line.end.result.winner === me) won = true;
+  };
   const done = (): PlannedLine[] => lines.sort((a, b) => b.value - a.value);
   const scoreLine = (node: Node): PlannedLine | null => {
     if (out()) return null;
     const end = spend(() => passOut(node.game.state, registry, me));
     if (end === null) return null;
-    const line = { steps: node.steps, boards: node.boards, before: node.before, value: hooks.value(end, node), end };
-    lines.push(line);
+    const line = { steps: node.steps, boards: node.boards, before: node.before, value: hooks.value(end, node), end, last: node.game.state };
+    keepLine(line);
     return line;
   };
   const usable = (action: Action): boolean => {
@@ -382,7 +390,7 @@ export function planTurn(
     }
     if (ended?.result.over === true) {
       const line = after(node, move, board, node.game);
-      lines.push({ steps: line.steps, boards: line.boards, before: line.before, value: hooks.value(ended, line), end: ended });
+      keepLine({ steps: line.steps, boards: line.boards, before: line.before, value: hooks.value(ended, line), end: ended });
       return null;
     }
     return settled === null ? null : after(node, move, board, settled);
@@ -658,72 +666,176 @@ export function restOfTurnValue(
   if (reached === null) return null;
   if ("ended" in reached) return hooks.value(reached.ended);
   const main = reached.main;
-  const firsts = hooks.moves(main.controllerView(me)).filter((a) => {
-    const id = usedCard(a);
-    return id === undefined || !unknown.has(id);
-  });
-  const passed = passOut(main.state, registry, me);
-  if (passed === null && rolloutAborted()) return null;
-  const idle = passed === null ? hooks.value(main.state) : hooks.value(passed);
+  const listed = new Map<GameState, readonly Action[]>();
+  const movesOn = (board: GameState, game?: Game): readonly Action[] => {
+    let moves = listed.get(board);
+    if (moves === undefined) {
+      moves = hooks.moves((game ?? Game.fromSnapshot(board, { registry })).controllerView(me)).filter((a) => {
+        const id = usedCard(a);
+        return id === undefined || !unknown.has(id);
+      });
+      listed.set(board, moves);
+    }
+    return moves;
+  };
+  const firsts = movesOn(main.state, main);
   const known = share?.plan;
-  // A plan carried from an earlier question, asked again of this one's first
-  // answer: where it can't be played any more, a full plan is made below.
   const carried = share?.carried === true;
   if (share !== undefined) share.carried = false;
-  if (known !== undefined) {
-    const replay = (): PlannedLine | null => replayLine(main.state, registry, me, known.steps, hooks);
-    const same = known.steps.length === 0 ? null : limits.clock === undefined ? replay() : limits.clock.timed(replay);
-    const opened = firsts.filter((a) => !known.firsts.has(JSON.stringify(a)));
-    // The plan made for the first answer can't be played from this one: what
-    // this answer takes away, so its own moves get the short look instead.
-    const lost = known.steps.length > 0 && same === null;
-    const looked =
-      (opened.length === 0 && !lost) || (carried && lost)
-        ? undefined
-        : planTurn(
-            main.state,
-            registry,
-            me,
-            lost ? [...opened, ...firsts.filter((a) => !opened.includes(a))] : opened,
-            hooks,
-            { ...limits, simulations: Math.min(limits.simulations, SHARED_PLAN_LOOK) },
-            unknown,
-          )[0];
+  const timed = <T>(simulate: () => T): T => (limits.clock === undefined ? simulate() : limits.clock.timed(simulate));
+  const replayed = known === undefined ? undefined : replayWhatPlays(main.state, registry, me, known.steps, hooks, timed);
+  // The turn passed with nothing more done. Not asked where the shared plan
+  // comes to about what it did, well over passing: passing hasn't passed it.
+  let idle = -Infinity;
+  if (
+    known === undefined ||
+    replayed === undefined ||
+    known.margin < SHARED_PLAN_MARGIN ||
+    replayed.line.value < known.value - SHARED_PLAN_MARGIN / 2
+  ) {
+    const passed = passOut(main.state, registry, me);
+    if (passed === null && rolloutAborted()) return null;
+    idle = passed === null ? hooks.value(main.state) : hooks.value(passed);
+    // Won with nothing more done: there is no better turn to plan.
+    if (passed?.result.over === true && passed.result.winner === me) return idle;
+  }
+  const keysOf = (moves: readonly Action[]): Set<string> => new Set(moves.map((a) => JSON.stringify(a)));
+  const keep = (steps: readonly PlanStep[], value: number, last: GameState | undefined): void => {
+    if (share === undefined || (share.next !== undefined && share.next.value >= value)) return;
+    const ends = last === undefined ? [] : movesOn(last);
+    const margin = idle === -Infinity ? (known?.margin ?? 0) : value - idle;
+    share.next = { steps, value, margin, firsts: keysOf(firsts), lasts: keysOf(ends) };
+    share.plan ??= share.next;
+  };
+  if (known !== undefined && replayed !== undefined) {
     if (limits.clock?.out() === true && rolloutAborted()) return null;
-    const value = Math.max(idle, same?.value ?? -Infinity, looked?.value ?? -Infinity);
-    if (!carried) return value;
-    if (!lost) {
-      const better = looked !== undefined && looked.value > (same?.value ?? idle) ? looked.steps : known.steps;
-      share!.plan = { steps: better, firsts: new Set(firsts.map((a) => JSON.stringify(a))) };
+    const undone = replayed.line.steps.length * 2 < known.steps.length;
+    // Carried from an earlier question, a plan mostly played or mostly
+    // undone since is made again in full, below.
+    if (!(carried && undone)) {
+      let value = Math.max(idle, replayed.line.value);
+      let steps: readonly PlanStep[] = idle > replayed.line.value ? [] : replayed.line.steps;
+      let last = idle > replayed.line.value ? main.state : replayed.last;
+      const look = { ...limits, simulations: Math.min(limits.simulations, SHARED_PLAN_LOOK) };
+      // What only this answer makes possible: to begin with, and once the
+      // line has been played — the mana left over, the card in hand.
+      // An answer that undoes most of the line has all its moves looked at.
+      const opened = firsts.filter((a) => !known.firsts.has(JSON.stringify(a)));
+      const own = undone ? [...opened, ...firsts.filter((a) => !opened.includes(a))] : opened;
+      const first = own.length === 0 ? undefined : planTurn(main.state, registry, me, own, hooks, look, unknown)[0];
+      if (first !== undefined && first.value > value) {
+        value = first.value;
+        steps = first.steps;
+        last = first.last;
+      }
+      const ended = replayed.last;
+      if (ended !== undefined && replayed.line.steps.length > 0) {
+        const more = movesOn(ended).filter((a) => !known.lasts.has(JSON.stringify(a)));
+        const { steps: played, before } = replayed.line;
+        const after: TurnPlanHooks = {
+          ...hooks,
+          value: (s, line) =>
+            hooks.value(s, line === undefined ? { steps: played, before } : { steps: [...played, ...line.steps], before: [...before, ...line.before] }),
+        };
+        const longer = more.length === 0 ? undefined : planTurn(ended, registry, me, more, after, look, unknown)[0];
+        if (longer !== undefined && longer.value > value) {
+          value = longer.value;
+          steps = [...played, ...longer.steps];
+          last = longer.last;
+        }
+      }
+      if (limits.clock?.out() === true && rolloutAborted()) return null;
+      keep(steps, value, last);
       return value;
     }
+    share!.plan = undefined;
   }
   const best = planTurn(main.state, registry, me, firsts, hooks, limits, unknown)[0];
   if (limits.clock?.out() === true && rolloutAborted()) return null;
-  if (share !== undefined) {
-    share.plan = {
-      steps: best !== undefined && best.value > idle ? best.steps : [],
-      firsts: new Set(firsts.map((a) => JSON.stringify(a))),
-    };
-  }
+  if (best !== undefined && best.value > idle) keep(best.steps, best.value, best.last);
+  else keep([], idle, main.state);
   return Math.max(idle, best?.value ?? -Infinity);
+}
+
+/**
+ * `steps` played in order from `state`, each that can't be played there left
+ * out, and the turn passed out and scored: a plan made on a board a little
+ * different, as it comes out on this one. With the board it left before the
+ * turn was passed out; none when a step ended the game.
+ */
+function replayWhatPlays(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  steps: readonly PlanStep[],
+  hooks: TurnPlanHooks,
+  timed: <T>(simulate: () => T) => T,
+): { readonly line: { readonly steps: readonly PlanStep[]; readonly before: readonly GameState[]; readonly value: number }; readonly last?: GameState } {
+  let at = state;
+  const played: PlanStep[] = [];
+  const before: GameState[] = [];
+  for (const step of steps) {
+    const next = timed(() => (step === "combat" ? throughCombat(at, registry, me) : simulateSettled(at, registry, me, step)));
+    if (next !== null) {
+      played.push(step);
+      before.push(at);
+      at = next.state;
+      continue;
+    }
+    // Our turn ends in combat, or the game does: passing out plays it.
+    if (step === "combat") break;
+    const ended = timed(() => simulateAction(at, registry, step, "stack", "combat"));
+    if (ended?.result.over === true) {
+      const line = { steps: [...played, step], before: [...before, at] };
+      return { line: { ...line, value: hooks.value(ended, line) } };
+    }
+  }
+  const end = timed(() => passOut(at, registry, me));
+  const line = { steps: played, before };
+  return { line: { ...line, value: end === null ? -Infinity : hooks.value(end, line) }, last: at };
+}
+
+/** A plan one answer was priced by, and the next can be. */
+interface SharedPlan {
+  readonly steps: readonly PlanStep[];
+  readonly value: number;
+  /** What it came to over passing the turn. */
+  readonly margin: number;
+  /** The moves there were on the board it began on and the one it ended on,
+   * by their JSON: an answer's own are those it adds to either. */
+  readonly firsts: ReadonlySet<string>;
+  readonly lasts: ReadonlySet<string>;
 }
 
 /**
  * One question's plan, shared between its answers (`EvalBotOptions.sharedPlan`):
  * the turn is planned in full after the first answer asked about, and every
- * other answer is priced by that plan played from the board it leaves, with a
- * short look (`SHARED_PLAN_LOOK`) at the moves only it makes possible. Answers
- * to one question differ in little else: Lotus Cobra's five colours, planned
- * in full each, were 245 simulations a land (2026-12-15). Carried to the
- * turn's next question (`carried`), the first answer there is priced by it
- * too, with the same short look at what has become possible since, and the
- * turn is planned in full again only once it can't be played.
+ * other is priced by that plan as it comes out on the board it leaves (a step
+ * it can't play left out), with a short look (`SHARED_PLAN_LOOK`) at the
+ * moves only it makes possible, before the plan's moves and after them.
+ * Answers to one question differ in little else: Lotus Cobra's five colours,
+ * planned in full each, were 245 simulations a land (2026-12-15). The best
+ * line found goes on to the turn's next question (`carried`), and the turn is
+ * planned in full again only once most of it can't be played.
+ *
+ * **It isn't only cheaper.** Planned apart, two answers get two searches, and
+ * the one that happens on a good line looks like the better answer: over 407
+ * questions in 16 games, judged by the best line any search found for each
+ * answer, the separate plans gave up 157 points and one carried plan 73, at a
+ * quarter of the simulations (2026-12-15). Aesi's free card was turned down
+ * seven times for a line that was there to play either way.
  */
 export interface PlanShare {
   carried?: boolean;
-  plan?: { readonly steps: readonly PlanStep[]; readonly firsts: ReadonlySet<string> };
+  /** What this question's answers are priced by. */
+  plan?: SharedPlan;
+  /** The best line any of them came to, for the turn's next question. */
+  next?: SharedPlan;
 }
+
+/** How far over passing the turn a shared plan has to be for an answer not to
+ * be asked what passing comes to. */
+const SHARED_PLAN_MARGIN = 2;
 
 /** Simulations an answer's own moves get where the plan is shared. */
 const SHARED_PLAN_LOOK = 12;
