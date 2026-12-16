@@ -440,6 +440,20 @@ function protectionWorth(
   return sideOf(state, { kind: "object", object: protectedId }, ctx.me) === "own" ? worth : -worth;
 }
 
+/** Whether `effect` has its controller sacrifice or discard what they don't have. */
+function givesUpNothing(effect: EffectSpec, ctx: WorthContext): boolean {
+  const { state, cards, controller } = ctx;
+  if (effect.kind === "discard") return effect.target === "you" && state.zones.perPlayer[controller].hand.length === 0;
+  if (effect.kind !== "sacrifice" || effect.who !== "you" || cards === undefined) return false;
+  const filter = effect.filter;
+  return (
+    filter !== undefined &&
+    !state.zones.shared.battlefield.some(
+      (id) => state.objects[id]?.controller === controller && matchesFilter(state, cards, id, filter, { you: controller, source: ctx.source }),
+    )
+  );
+}
+
 /** The untargeted parts: see the module comment for which kinds are read. */
 function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
   const you = [ctx.controller];
@@ -451,8 +465,19 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
       if (typeof choice !== "object" || !("about" in choice) || choice.about === undefined) return 0;
       return (choice.option === 0) === (choice.about === ctx.controller) ? 1 : -1;
     }
-    case "sequence":
-      return effect.effects.reduce((sum, e) => sum + untargetedWorth(e, ctx), 0);
+    case "sequence": {
+      // "Sacrifice an artifact. If you do, draw two cards" (Vision of Love)
+      // with no artifact does neither.
+      let gaveNothing = false;
+      return effect.effects.reduce((sum, e) => {
+        if (givesUpNothing(e, ctx)) {
+          gaveNothing = true;
+          return sum;
+        }
+        if (gaveNothing && e.kind === "conditional" && e.condition.kind === "this-way") return sum;
+        return sum + untargetedWorth(e, ctx);
+      }, 0);
+    }
     // A resolved replacement: what it will do instead, if it says.
     case "replacement-effect": {
       const replaced = insteadEffect("instead" in effect.replacement ? effect.replacement.instead : undefined);
@@ -469,6 +494,21 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
       return untargetedWorth(effect.effect, ctx);
     case "conditional":
       return untargetedWorth(effect.then, ctx);
+    // A mode chosen as it resolves ("sacrifice an artifact or discard a card",
+    // Vision of Love): the best of them.
+    case "modal":
+      return effect.modes.length === 0 ? 0 : Math.max(...effect.modes.map((mode) => untargetedWorth(mode.effect, ctx)));
+    // Join forces (Minds Aglow): our own, cast to be paid into, is worth paying
+    // into; nobody else's is, nor is it with our payment turned down
+    // (`progress.paying`, whose payment this is the answer to). Not at what it
+    // does: everyone draws, and that reads as nothing gained.
+    case "players-pay-any-amount":
+      return effect.resource === "mana" &&
+        effect.then !== undefined &&
+        effect.progress?.paying === ctx.me &&
+        ctx.controller === ctx.me
+        ? CARD
+        : 0;
     case "may":
       return (
         untargetedWorth(effect.effect, ctx) +

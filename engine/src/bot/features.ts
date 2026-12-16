@@ -37,6 +37,7 @@
  * feature is good for you.
  */
 
+import { CASH_IN_SHARE, cashesIn } from "./cash-in.js";
 import { activatesFrom, costLosesSource, isManaAbility } from "../abilities.js";
 import { journalTotal } from "../journal.js";
 import type { TriggeredAbility } from "../abilities.js";
@@ -340,6 +341,16 @@ export const TOKEN_CAP = 4;
  * same as one (reported from a live game, 2026-11-14).
  */
 export const EXTRA_TOKEN_CAP = 8;
+
+/**
+ * How many lands past `landCap` count in full, and what each one after counts
+ * for. At a flat 2.5 points the nineteenth land was worth more than a card in
+ * hand, so God-Eternal Bontu turned none of nineteen into one (103 points
+ * played on, 2026-12-16). Not so little that the land drop isn't made: a spare
+ * land in hand is about a point (`hand-worth.ts`' `SURPLUS_LAND`).
+ */
+export const EXTRA_LAND_CAP = 4;
+export const SPARE_LAND = 0.5;
 
 export const featureSign = (key: FeatureKey): number => (SUBTRACTED.has(key) ? -1 : 1);
 
@@ -2319,7 +2330,7 @@ function playerFeaturesUncached(
         const pile = tokenPiles.get(name) ?? { count: 0, resource: isResourceToken(registry, name) };
         tokenPiles.set(name, { ...pile, count: pile.count + n });
       } else if (!fleeting && !blank) {
-        otherPermanents += n;
+        otherPermanents += registry.has(printedCardName(object)) && cashesIn(registry.get(printedCardName(object))) ? n * CASH_IN_SHARE : n;
       }
     }
     const name = rulesTextName(object);
@@ -2656,7 +2667,7 @@ function playerFeaturesUncached(
     combatKeywords,
     untappedCreatures,
     lands: Math.min(landCount, cap),
-    extraLands: Math.max(0, landCount - cap),
+    extraLands: Math.min(EXTRA_LAND_CAP, Math.max(0, landCount - cap)) + SPARE_LAND * Math.max(0, landCount - cap - EXTRA_LAND_CAP),
     untappedMana,
     otherPermanents,
     guards,

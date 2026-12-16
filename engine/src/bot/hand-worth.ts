@@ -98,6 +98,7 @@ import type { GameState } from "../state.js";
 import type { TargetSpec } from "../target.js";
 import { digOf, nameToDigFor, untilTakenQuality } from "./dig.js";
 import type { Dig } from "./dig.js";
+import { CASH_IN_SHARE, cashesIn } from "./cash-in.js";
 
 /** The least and most a card's quality can be: half a card, a card and a half. */
 export const QUALITY_MIN = 0.5;
@@ -370,7 +371,8 @@ function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
   } else if (spell) {
     quality = spellQuality(reader, def, tutors) + kept;
   } else {
-    quality = 1 + kept;
+    // In hand for what it turns into (`cash-in.ts`), as card flow is.
+    quality = (cashesIn(def) ? CASH_IN_SHARE : 1) + kept;
   }
   const short = Math.max(0, cheapestManaValue(reader.registry, def) - (reader.lands + 1));
   // Read for what to keep, a colour not made yet is this turn's trouble, not

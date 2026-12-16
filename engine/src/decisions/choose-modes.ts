@@ -13,10 +13,18 @@
  */
 
 import type { Action, LegalAction } from "../actions.js";
+import type { ControllerView } from "../controller.js";
 import { parseManaCost } from "../mana.js";
 import { defineDecision } from "./define.js";
 import { noDuplicates, withinRange } from "./shared/picks.js";
 import { subsetsBetween } from "./shared/subsets.js";
+
+/** The largest `{X}` the pending choice's mana cost could be paid with, as the
+ * offer has it; nothing for a choice with no such cost. */
+function mostManaX(view: ControllerView): { readonly xValue?: number } {
+  const offer = view.legalActions().find((l) => l.kind === "choose-modes");
+  return offer?.kind === "choose-modes" && offer.xCost !== undefined ? { xValue: offer.xCost.maxX } : {};
+}
 
 export const chooseModes = defineDecision({
   kind: "choose-modes",
@@ -167,6 +175,9 @@ export const chooseModes = defineDecision({
       // And pays a repeatable cost once, which the question's being asked
       // says it can.
       ...(awaiting.costTimes === true && modes.length > 0 ? { xValue: 1 } : {}),
+      // And an {X} of mana with all that's left to pay it. Paid with none it
+      // was a yes that did nothing (Minds Aglow's "any amount of mana").
+      ...(awaiting.energyX === undefined && awaiting.costTimes !== true && modes.length > 0 ? mostManaX(view) : {}),
     };
   },
 

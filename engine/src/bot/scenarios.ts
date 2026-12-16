@@ -7379,14 +7379,13 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "casts Famished Worldsire to eat its spare lands",
-    kind: "training",
     rule: "Five lands are a 15/15 that looks at fifteen cards and puts in every land among them.",
     position(registry) {
       // Found in the top commanders' average decks (2026-12-16): Hearthhull's
       // bot held it from turn 29 to its death on turn 40 with sixteen to
       // twenty-two lands. The default devour answer (`devourPicks`) eats
       // tokens, never a card, so in every look ahead it enters as a 0/0 and
-      // dies, and the cast never scores.
+      // dies, and the cast never scored. Spare lands are given up too now.
       const game = table(registry, [A, B], A);
       for (let i = 0; i < 16; i += 1) onBoard(game, "Forest", A);
       onBoard(game, "Grizzly Bears", B);

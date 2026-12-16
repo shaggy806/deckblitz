@@ -2,6 +2,9 @@
   {
     "date": "2026-12-16",
     "notes": [
+      "Bots cast Teferi's Protection and Clever Concealment to save their board from a wipe, whoever cast it.",
+      "Bots now play cards they used to hold forever, like Scapeshift, Famished Worldsire, Distant Melody and Mishra's Bauble.",
+      "Spells that count the colors spent on them, like Painful Truths and Bring to Light, are paid with as many colors as your lands allow.",
       "Bots pick the two creatures Defense of the Heart puts in for what they do together, like Hellkite Courser and Miirym to bring Ureni in twice.",
       "Bots copying permanents with Doppelgang, Rite of Replication and the like choose what works together, and often win with it on the spot.",
       "Tokens that copy several permanents at once (Doppelgang, Twinflame, Clone Legion) all enter together, so each sees the others.",

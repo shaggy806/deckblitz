@@ -594,12 +594,14 @@ import {
   optionKeepingExtras,
   manaCombinations,
   multipliedManaOption,
+  planColorfulPayment,
   planPayment,
   withLifeForPips,
   standaloneManaChoices,
   standaloneManaSplit,
   widerSpendAs,
 } from "./mana-payment.js";
+import { countsColorsSpent } from "./colors-spent.js";
 import type {
   ManaExtraUnit,
   ManaOption,
@@ -35247,7 +35249,8 @@ export class Game {
     if (exclude !== undefined && !(arrange?.withheld?.has(exclude) ?? false)) {
       arrange = { ...arrange, withheld: new Set([...(arrange?.withheld ?? []), exclude]) };
     }
-    const plan = planPayment(this.manaPlanningView(player, purpose, arrange), cost, purpose, avoid, exclude);
+    const planned = this.readsColorsSpent(purpose) ? planColorfulPayment : planPayment;
+    const plan = planned(this.manaPlanningView(player, purpose, arrange), cost, purpose, avoid, exclude);
     if (plan === null && avoid !== undefined) {
       // `avoid` is only an order too, and the greedy planner can fail with
       // it: Dread Statuary's {4} with its own {C} left for last, beside a
@@ -36759,6 +36762,13 @@ export class Game {
     // An empty list would match nothing, which is right: no commander, no
     // shared type. A sentinel isn't needed — `subtypes: []` fails every card.
     return [...types];
+  }
+
+  /** Whether `purpose` is a spell that counts the colours spent on it
+   * (converge, sunburst), so its payment spends as many as it can. */
+  private readsColorsSpent(purpose: ManaPurpose): boolean {
+    const object = purpose?.kind === "cast" ? this.state.objects[purpose.card] : undefined;
+    return object !== undefined && countsColorsSpent(this.registry.get(printedCardName(object)));
   }
 
   /** "Spend only mana produced by [these] to cast this spell": what `card`'s

@@ -42,6 +42,7 @@ import { computeCharacteristics, invalidateComputedCache, lethalDamageLeft, play
 import { mustAttack, whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
+import { withCountsBetween } from "./how-many.js";
 import { knownEnds, observe, seatMemory } from "./seat-memory.js";
 import { COMMANDER_DAMAGE_LETHAL, hiddenCardsInSight } from "../view.js";
 import { phaseOfStep } from "../turn.js";
@@ -1364,7 +1365,11 @@ function bestDecision(
   const divided =
     listed === null || legal === undefined
       ? (answers?.() ?? listed)
-      : withComputedCache(() => withDivisions(view.state, cards, legal, listed));
+      : withComputedCache(() =>
+          withCountsBetween(view.state, cards, me, withDivisions(view.state, cards, legal, listed), (ids) =>
+            [...byManaValue(view.state, cards, ids, me)].reverse(),
+          ),
+        );
   // A discard keeps the answers to what ends us (`keepingAnswers`).
   const candidates = divided === null ? null : withComputedCache(() => keepingAnswers(view.state, cards, weights, me, divided));
   if (candidates === null || candidates.length === 0) return inherited;

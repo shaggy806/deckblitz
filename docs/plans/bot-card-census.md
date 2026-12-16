@@ -183,9 +183,22 @@ checks, each cheaper to trust than the one before:
    weren't cast: Distant Melody, the most held of all (24 times over five seats), and Grab the Prize (a near
    tie, -0.4).
 
-The causes, with their cards, are in `docs/bot-gaps.md`, "Evaluation and choices", from "A phased-out
-permanent counts as lost" on. Five of them are the look-ahead's stand-in answering a question badly, so the
-search only ever sees the card do nothing. **Held by judgement, not by fault**: one-for-one discard at four
+| Refused | Why | Now |
+|---|---|---|
+| Teferi's Protection, Clever Concealment, unless the wipe came from the player right before us | A rollout ends before our untap, and what is phased out was lost | `withPhasedBackIn` (`evaluate.ts`): it counts as on the battlefield |
+| Scapeshift, Famished Worldsire, Reprocess | The stand-in gives up no land, and the search compared none and all | `spareLands` (`controller.ts`), `how-many.ts` for the counts between, and a land past the eleventh at half (`SPARE_LAND`) |
+| Distant Melody, Kindred Summons; Crippling Fear naming Bear | The type named was the commonest in the library and on every board | Our own board's, for a spell, and the search weighs the suggestions |
+| Painful Truths, Bring to Light | Paid with whatever colours came first | `planColorfulPayment` (`mana-payment.ts`), for players' auto-pay too |
+| Vision of Love, Highway Robbery | A choice inside a "may" read as nothing, and the first mode was taken with nothing to give | `modal` and `givesUpNothing` (`effect-worth.ts`) |
+| Dina's Guidance | Every card offered was picked, and picking meant the graveyard | The hand |
+| Mishra's Bauble | In play it was worth what it was in hand | `cash-in.ts` |
+| Minds Aglow, Collective Voyage | The stand-in paid nothing | It pays; at four players the search still holds them, three opponents' cards being worth more than ours |
+
+Benched against the build before (`bot:field --rotate`, 54 full tables): 27.8% ± 2.5, even 25.
+
+Left, in `docs/bot-gaps.md`: a gift to an opponent (Akroan Horse), untap spells as mana (Early Harvest), and
+a draw that isn't played. Most of these were the look-ahead's stand-in answering a question badly, so the
+search only ever saw the card do nothing. **Held by judgement, not by fault**: one-for-one discard at four
 players (Thoughtseize, Duress: our card against one of three opponents'), mill without a plan for it,
 symmetrical draw, extra turns that lose the game.
 

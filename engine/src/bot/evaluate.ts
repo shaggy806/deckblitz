@@ -34,8 +34,10 @@
 
 import type { CardRegistry } from "../cards.js";
 import { deckBias, ownCardWorth } from "../deck-bias.js";
-import type { PlayerId } from "../primitives.js";
-import type { GameState } from "../state.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import { phasedOutIds } from "../state.js";
+import type { GameObject, GameState } from "../state.js";
+import { suspendComputedCache } from "../characteristics.js";
 import { comboWorth } from "./combo-worth.js";
 import { FEATURE_KEYS, featureSign, playerFeatures, roundOf } from "./features.js";
 import type { PlayerFeatures } from "./features.js";
@@ -697,12 +699,47 @@ export interface EvalOutcome {
   readonly hit?: readonly (PlayerFeatures | null)[];
 }
 
+/**
+ * `state` with what is phased out only for now back on the battlefield, or
+ * `null` when nothing is: a permanent phases in as its controller untaps (rule
+ * 502.1), and a rollout ends before that, in some other player's turn. Read as
+ * the rules have it there (702.26d, it doesn't exist), Teferi's Protection lost
+ * us the board a wipe was about to, and our lands with it, and was never cast
+ * unless the wipe came from the player right before us (the card census,
+ * 2026-12-16); and phasing an opponent's creature out was as good as killing
+ * it. Not one that stays out while something else lasts (Oubliette, The
+ * Phasing of Zhalfir): that one is gone.
+ */
+function withPhasedBackIn(state: GameState): GameState | null {
+  const out = phasedOutIds(state);
+  if (out.length === 0) return null;
+  const stays = (id: ObjectId | undefined): boolean => {
+    const status = id === undefined ? undefined : state.objects[id]?.phasedOut;
+    return status !== undefined && (status.until !== undefined || status.held !== undefined || stays(status.with));
+  };
+  const back = out.filter((id) => state.objects[id] !== undefined && !stays(id));
+  if (back.length === 0) return null;
+  const objects: Record<ObjectId, GameObject> = { ...state.objects };
+  for (const id of back) objects[id] = { ...objects[id], zone: "battlefield", phasedOut: undefined };
+  const { shared } = state.zones;
+  const staying = new Set(back);
+  return {
+    ...state,
+    objects,
+    phasedOut: out.filter((id) => !staying.has(id)),
+    zones: { ...state.zones, shared: { ...shared, battlefield: [...shared.battlefield, ...back] } },
+  };
+}
+
 export function outcomeOf(
   state: GameState,
   registry: CardRegistry,
   me: PlayerId,
   landCap: number,
 ): EvalOutcome {
+  const whole = state.result.over ? null : withPhasedBackIn(state);
+  // Another board than the one the cache region around this may be over.
+  if (whole !== null) return suspendComputedCache(() => outcomeOf(whole, registry, me, landCap));
   if (state.result.over) {
     // A win is worth a hair more the sooner it comes, and a loss a hair less
     // the later: a rollout past this turn (a deep `Horizon`) otherwise scores

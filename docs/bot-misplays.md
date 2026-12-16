@@ -6,12 +6,14 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-16 — The top commanders' average decks: seven misplays
 
-Status: **open**, all seven (`docs/bot-gaps.md`, "What the top decks' average lists showed" and "How many
-to sacrifice is asked as none or all"). Twelve games of EDHREC average decks read turn by turn, and each of the
+Status: **open**, but for Famished Worldsire (fixed 2026-12-16, gated: the stand-in's devour takes spare
+lands); Bontu's counts between none and all are now compared, and none still leads by a hair
+(`docs/bot-gaps.md`, "What the top decks' average lists showed" and "A draw made this turn isn't played
+this turn"). Twelve games of EDHREC average decks read turn by turn, and each of the
 thirty-one suspects played on from the spot both ways, over eight or fourteen shuffles, by v2 in every
 seat. The figure is how much better the other choice did, in evaluation points, with its standard error.
-Two are scenarios; five are kept as exact positions in `captures/` (this PC only), and all still go
-wrong on today's build.
+Two are scenarios; five are kept as exact positions in `captures/` (this PC only), and the other six still
+go wrong.
 
 | The bot | Better | By | Why |
 |---|---|---|---|

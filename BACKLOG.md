@@ -89,15 +89,8 @@ Holding and timing
 Evaluation and choices
 - **Looting is worth a tie**
 - **What the top decks' average lists showed**: five misplays, positions kept.
-- **A phased-out permanent counts as lost**: Teferi's Protection held through a board wipe.
-- **How many to sacrifice is asked as none or all**: Scapeshift, God-Eternal Bontu, Famished Worldsire.
-- **The creature type named isn't the one the card counts**: Distant Melody, Crippling Fear.
-- **Join forces is paid nothing**
-- **A "you may discard, if you do draw" is declined**
-- **"Hand or graveyard" is answered graveyard**
-- **A trade of like for like is a tie, and passing wins it**: Mishra's Bauble.
+- **A draw made this turn isn't played this turn**: God-Eternal Bontu gives up no land.
 - **A gift to an opponent is priced as theirs**: Akroan Horse.
-- **Converge is paid with whatever colours come first**
 - **An untap spell isn't read as mana**
 - **Ad Nauseam is never cast**
 - **The Slicer bot's habits, from a friend's notes, what the fixes leave**: five habits.
@@ -122,6 +115,7 @@ Evaluation and choices
 
 Hidden information
 - **v2 reads other players' secret votes of other kinds**
+- **Most uncertain outcomes are judged on one guess**: Ureni, Famished Worldsire, cascade, dice.
 - **What the bots still know that a player doesn't**
 
 Combos

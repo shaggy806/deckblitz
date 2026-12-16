@@ -63,7 +63,8 @@ export function suggestedCreatureTypes(
   }
   for (const id of state.zones.shared.battlefield) {
     const c = computeCharacteristics(state, registry, id);
-    if (c.types.includes("creature")) tally(c.subtypes);
+    // A token stack is every token in it.
+    if (c.types.includes("creature")) for (let i = 0; i < (state.objects[id].stackCount ?? 1); i += 1) tally(c.subtypes);
   }
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || compareNames(a[0], b[0]))
@@ -162,7 +163,7 @@ export const chooseCreatureType = defineDecision({
       catalog: awaiting.catalog,
       ...(awaiting.prompt !== undefined ? { prompt: awaiting.prompt } : {}),
       ...(awaiting.looked !== undefined ? { looked: [...awaiting.looked] } : {}),
-      ...(awaiting.then !== undefined && !awaiting.catalog ? { resolving: true as const } : {}),
+      ...(awaiting.then !== undefined ? (awaiting.catalog ? { resolvingType: true as const } : { resolving: true as const }) : {}),
       ...(awaiting.riot === true
         ? { entersWith: "riot" as const }
         : awaiting.unleash === true
@@ -252,7 +253,14 @@ export const chooseCreatureType = defineDecision({
   // eighty rollouts for one answer, which the suggestions already give — the
   // type of the planeswalkers in play. Nor an entering menu past
   // `SEARCHED_ENTER_WORDS`.
+  //
+  // A creature type named as an effect resolves is weighed among the
+  // suggestions: what it does with the type, it does at once. Crippling Fear
+  // was cast naming Bear and took our own six Goblins (2026-12-16).
   candidates: (legal, player): Action[] => {
+    if (legal.kind === "choose-creature-type" && legal.resolvingType === true) {
+      return legal.suggested.map((creatureType) => ({ type: "choose-creature-type", player, creatureType }));
+    }
     if (legal.kind !== "choose-creature-type" || (legal.resolving !== true && legal.entersWith === undefined)) return [];
     if (legal.options.length > SUGGESTED_CREATURE_TYPES && legal.options.every(isPlaneswalkerType)) return [];
     if (legal.entersWith === "word" && legal.options.length > SEARCHED_ENTER_WORDS) return [];

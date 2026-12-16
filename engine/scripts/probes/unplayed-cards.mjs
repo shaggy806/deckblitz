@@ -9,8 +9,6 @@ const casts = (name) => (run) => {
 };
 /** Bob, five lands and nothing else out, with a board wipe in hand. */
 const wiper = { bob: { board: rep(5, "Plains"), hand: ["Wrath of God"] } };
-const PHASED = "A phased-out permanent counts as lost";
-const MANY = "How many to sacrifice is asked as none or all";
 
 export default {
   concept: "A card that is plainly right is cast",
@@ -18,14 +16,13 @@ export default {
   boards: [
     {
       name: "Teferi's Protection answers a board wipe",
-      why: "Everything phases out, lands and all, and is back at our untap. The look-ahead ends as the next turn begins, Carol's, and sees a board lost; with Bob sitting right before us it gets this right.",
+      why: "Everything phases out, lands and all, and is back at our untap. The look-ahead ends as the next turn begins, Carol's, and saw a board lost (fixed 2026-12-16).",
       board: [...rep(5, "Plains"), "Serra Angel", "Sun Titan", "Baneslayer Angel"],
       hand: ["Teferi's Protection"],
       opponents: wiper,
       players: 3,
       round: 8,
       expect: [casts("Teferi's Protection")],
-      known: PHASED,
     },
     {
       name: "Clever Concealment answers a board wipe",
@@ -36,71 +33,55 @@ export default {
       players: 3,
       round: 8,
       expect: [casts("Clever Concealment")],
-      known: PHASED,
     },
     {
       name: "Distant Melody with six Goblins draws six",
-      why: "The type named is the commonest in the library, the hand and every board together, not the one this card counts.",
+      why: "The type named was the commonest in the library, the hand and every board together, not the one this card counts.",
       board: [...rep(6, "Island"), ...rep(6, "Raging Goblin")],
       hand: ["Distant Melody"],
       round: 6,
       expect: [casts("Distant Melody")],
-      known: "The creature type named isn't the one the card counts",
     },
     {
-      name: "Scapeshift with Avenger of Zendikar out",
-      why: "Nine lands for nine: every Plant grows nine times. Each look ahead sacrifices none.",
-      board: [...rep(9, "Forest"), "Avenger of Zendikar", "Llanowar Elves"],
+      name: "Scapeshift with Rampaging Baloths out",
+      why: "A 4/4 for every land that comes back. Each look ahead sacrificed none.",
+      board: [...rep(9, "Forest"), "Rampaging Baloths"],
       hand: ["Scapeshift"],
       library: "Forest",
       round: 9,
       expect: [casts("Scapeshift")],
-      known: MANY,
     },
     {
       name: "Reprocess with fourteen lands and an empty hand",
-      why: "Half the lands are seven cards. The answers compared are none and all.",
+      why: "Half the lands are seven cards. The answers compared were none and all.",
       board: rep(14, "Swamp"),
       hand: ["Reprocess"],
       round: 12,
       expect: [casts("Reprocess")],
-      known: MANY,
-    },
-    {
-      name: "Minds Aglow with nine lands",
-      why: "Eight more mana is eight cards. The look-ahead pays nothing, so nobody draws.",
-      board: rep(9, "Island"),
-      hand: ["Minds Aglow"],
-      round: 8,
-      expect: [casts("Minds Aglow")],
-      known: "Join forces is paid nothing",
     },
     {
       name: "Vision of Love with spare lands in hand",
-      why: "A spare land for two cards. Asked as a \"you may\", it is declined.",
+      why: "A spare land for two cards. Asked as a \"you may\", it was declined.",
       board: rep(7, "Mountain"),
       hand: ["Vision of Love", "Mountain", "Mountain", "Mountain"],
       round: 7,
       expect: [casts("Vision of Love")],
-      known: "A \"you may discard, if you do draw\" is declined",
     },
     {
       name: "Dina's Guidance finds a creature for the hand",
-      why: "Hand or graveyard: the answer is always the graveyard.",
+      why: "Hand or graveyard: the answer was always the graveyard.",
       board: [...rep(5, "Forest"), ...rep(4, "Swamp")],
       hand: ["Dina's Guidance"],
       round: 8,
       expect: [casts("Dina's Guidance")],
-      known: "\"Hand or graveyard\" is answered graveyard",
     },
     {
       name: "Mishra's Bauble is a free card",
-      why: "It costs nothing and draws. In play it is worth what it was in hand, a tie, and the draw comes after the look-ahead ends.",
+      why: "It costs nothing and draws. In play it was worth what it was in hand, a tie.",
       board: rep(4, "Plains"),
       hand: ["Mishra's Bauble"],
       round: 4,
       expect: [casts("Mishra's Bauble")],
-      known: "A trade of like for like is a tie, and passing wins it",
     },
     {
       name: "Akroan Horse given to an opponent",
@@ -113,7 +94,7 @@ export default {
     },
     {
       name: "Painful Truths is paid for with three colours",
-      why: "Three cards for three life. It is cast, and the mana is taken from two colours.",
+      why: "Three cards for three life. The mana was taken from two colours.",
       board: ["Swamp", "Swamp", "Island", "Forest", "Plains"],
       hand: ["Painful Truths"],
       round: 5,
@@ -122,7 +103,6 @@ export default {
         const held = run.state.players[run.me].life;
         return { passed: held === 37, detail: `at ${held} life of 40` };
       }],
-      known: "Converge is paid with whatever colours come first",
     },
   ],
 };

@@ -2249,6 +2249,36 @@ function planManaPaymentOrdered(
 }
 
 /**
+ * {@link planPayment} for a spell that reads the colours spent on it (converge,
+ * sunburst): its generic mana asked for in a colour not spent yet, one colour
+ * after another, for as long as that can be paid with no more life. `null` if
+ * the plain cost can't be paid. Painful Truths took {2}{B} from two colours
+ * with four on the board (2026-12-16).
+ */
+export function planColorfulPayment(
+  view: ManaPlanningView,
+  cost: ManaCost,
+  purpose: ManaPurpose,
+  avoid?: ObjectId,
+  exclude?: ObjectId,
+): ManaPayment | null {
+  const lifeOf = (p: ManaPayment): number => p.life + p.steps.reduce((n, s) => n + s.pain + s.lifeCost, 0);
+  let best = planPayment(view, cost, purpose, avoid, exclude);
+  if (best === null) return null;
+  let asked = cost;
+  for (const color of COLORS) {
+    if (asked.generic === 0) break;
+    if (asked.colored[color] > 0) continue;
+    const wider = { ...asked, generic: asked.generic - 1, colored: { ...asked.colored, [color]: 1 } };
+    const plan = planPayment(view, wider, purpose, avoid, exclude);
+    if (plan === null || lifeOf(plan) > lifeOf(best)) continue;
+    best = plan;
+    asked = wider;
+  }
+  return best;
+}
+
+/**
  * The full worked-out payment for `cost` — hybrid pips resolved, sources
  * chosen, life counted — or `null` if it can't be paid. Every caster,
  * activator and ward check reaches this through `Game.payMana`; feed the

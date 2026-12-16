@@ -1171,6 +1171,53 @@ function ownPermanentsFirst(
   return out;
 }
 
+/** The lands a turn is played on, which "sacrifice any number" doesn't take
+ * without being asked (`spareLands`). */
+const LANDS_KEPT = 7;
+/** The most of the rest v1 gives to a sacrifice that takes other permanents too. */
+const SPARE_LANDS_GIVEN = 4;
+
+const isLandObject = (state: GameState, registry: CardRegistry, id: ObjectId): boolean => {
+  const object = state.objects[id];
+  return object !== undefined && registry.has(printedCardName(object)) && registry.get(printedCardName(object)).types.includes("land");
+};
+
+/**
+ * The lands among `eligible`, ours, past the first {@link LANDS_KEPT}: the
+ * tapped ones first, then the kind we have most of, so the colours stay. What
+ * v1 gives to "sacrifice any number of permanents" (God-Eternal Bontu,
+ * Scapeshift) and to "devour land": with only tokens and small creatures given
+ * up, a rollout saw Scapeshift do nothing and Famished Worldsire die as a 0/0,
+ * and neither was ever cast (2026-12-16). A searching bot weighs how many.
+ */
+export function spareLands(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  eligible: readonly ObjectId[],
+): readonly ObjectId[] {
+  const ours = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === me && isLandObject(state, registry, id));
+  const offered = new Set(eligible);
+  let left = Math.min(ours.length - LANDS_KEPT, ours.filter((id) => offered.has(id)).length);
+  if (left <= 0) return [];
+  const held = new Map<string, ObjectId[]>();
+  for (const id of ours) {
+    const name = printedCardName(state.objects[id]);
+    held.set(name, [...(held.get(name) ?? []), id]);
+  }
+  // Of each kind the tapped ones last, so they are popped first.
+  for (const ids of held.values()) ids.sort((a, b) => Number(state.objects[a].tapped) - Number(state.objects[b].tapped));
+  const given: ObjectId[] = [];
+  for (; left > 0; left -= 1) {
+    const kinds = [...held.values()].filter((ids) => ids.some((id) => offered.has(id)));
+    if (kinds.length === 0) break;
+    const most = kinds.reduce((best, ids) => (ids.length > best.length ? ids : best));
+    const at = most.findLastIndex((id) => offered.has(id));
+    given.push(...most.splice(at, 1));
+  }
+  return given;
+}
+
 /**
  * The default devour answer (rule 702.82a): the tokens it may eat — a Food,
  * a Saproling — each token of a stack, never a card. A searching bot can
@@ -3216,6 +3263,32 @@ export class HeuristicBotController extends AutomaticController {
       }
       if (best !== undefined) return best;
     }
+    // Named as a spell or ability of ours resolves (Distant Melody, Kindred
+    // Summons, Crippling Fear): what it counts or spares is on the
+    // battlefield, so the type most of our own creatures there are. The
+    // suggestions count the library and everyone's board with them, and Distant
+    // Melody named a library's Bears beside six Goblins and drew nothing (the
+    // card census, 2026-12-16). Not one that looks in a graveyard (Patriarch's
+    // Bidding), nor with no creature of ours out.
+    if (
+      awaiting?.kind === "choose-creature-type" &&
+      awaiting.catalog &&
+      awaiting.then !== undefined &&
+      !JSON.stringify(awaiting.then).includes("graveyard")
+    ) {
+      const offered = new Set(options);
+      const count = new Map<string, number>();
+      for (const id of view.state.zones.shared.battlefield) {
+        const object = view.state.objects[id];
+        if (object?.controller !== this.playerId) continue;
+        const c = computeCharacteristics(view.state, this.registry, id);
+        if (!c.types.includes("creature")) continue;
+        for (const type of c.subtypes) if (offered.has(type)) count.set(type, (count.get(type) ?? 0) + (object.stackCount ?? 1));
+      }
+      const place = new Map(suggested.map((type, i) => [type, i]));
+      const ours = [...count].sort((a, b) => b[1] - a[1] || (place.get(a[0]) ?? suggested.length) - (place.get(b[0]) ?? suggested.length));
+      if (ours.length > 0) return ours[0][0];
+    }
     return super.chooseCreatureType(view, source, options, suggested);
   }
 
@@ -3292,8 +3365,19 @@ export class HeuristicBotController extends AutomaticController {
     if (cap === undefined && awaiting?.kind === "choose-permanents" && awaiting.then.kind === "sacrifice-target" && min < max) {
       const ours = eligible.filter((id) => view.state.objects[id]?.controller === this.playerId);
       const cheapest = this.cheapestPermanents(view.state, ours, Math.min(max, ours.length));
-      const spare = cheapest.filter((id) => this.isFodder(view.state, id));
+      // Where lands are all it takes (Scapeshift), every spare one; beside
+      // other permanents, a few: past a hand's worth, what they draw is
+      // discarded.
+      const extra = spareLands(view.state, this.registry, this.playerId, ours);
+      const landsOnly = ours.every((id) => isLandObject(view.state, this.registry, id));
+      const lands = new Set(landsOnly ? extra : extra.slice(0, SPARE_LANDS_GIVEN));
+      const spare = cheapest.filter((id) => lands.has(id) || this.isFodder(view.state, id));
       return spare.length >= min ? spare.slice(0, max) : cheapest.slice(0, min);
+    }
+    // Devour land (Famished Worldsire, a 0/0 without it): the spare ones too.
+    if (cap === undefined && awaiting?.kind === "choose-permanents" && awaiting.devour === true && awaiting.notDevour !== true) {
+      const lands = spareLands(view.state, this.registry, this.playerId, eligible);
+      if (lands.length > 0) return [...new Set([...super.choosePermanents(view, eligible, min, max, cap), ...lands])].slice(0, max);
     }
     // "Attach any number of Auras and Equipment you control to …" (Ardenn):
     // only the ones not already at work against an opponent — a Pacifism
@@ -6335,6 +6419,16 @@ export class HeuristicBotController extends AutomaticController {
     if (
       awaiting?.kind === "choose-from-zone" &&
       ((awaiting.openingHand !== undefined && awaiting.destination === "exile") || awaiting.givesUp === true)
+    ) {
+      return this.leastUsefulTo(view.state, this.playerId, eligible, min);
+    }
+    // Cards found that go to our graveyard if picked and to our hand if not
+    // (Dina's Guidance): the hand. Every card offered was picked, whichever
+    // place picking meant.
+    if (
+      awaiting?.kind === "choose-from-zone" &&
+      awaiting.destination === "graveyard" &&
+      awaiting.searchRest?.destination === "hand"
     ) {
       return this.leastUsefulTo(view.state, this.playerId, eligible, min);
     }
