@@ -100,6 +100,8 @@ for:
   so do card lists (which cards wait on a feature, which a built one may have unblocked): its
   "Open leads" section holds them, and `BACKLOG.md` points at it rather than listing cards.
 - **`docs/bot-misplays.md`** — bot misplays the user saw on the live site without a capture, each rebuilt as a training scenario by the `bot-misplay` skill, with why the bot chose it and the likely fix.
+- **`docs/bot-methods.md`** — how to find, judge and ship a bot change, the causes that recur, and what was tried and dropped. Read it before bot work.
+- **`docs/testing-notes.md`** — checking the client live: `run-check`, what breaks a Playwright run, and driving the low-end laptop.
 - **`docs/engine-gaps.md`**, **`docs/client-gaps.md`**, **`docs/bot-gaps.md`** and
   **`docs/tooling-gaps.md`** — the detail behind `BACKLOG.md`'s "Engine rules gaps", "Client /
   UI", "Bots" and "Tooling / docs" and "Code health" items (rule numbers, code sites, blocked

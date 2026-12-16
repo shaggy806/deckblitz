@@ -10,8 +10,8 @@ cards that don't need it, and the lead builds the feature while they work
 
 ## Sizing
 
-By the `feedback_agents_only_over_15_cards` memory: ≤15 authorable cards the
-lead does alone; 16–75 one agent; past that, split into groups of **60–75 cards**
+The floor is the user's (2026-10-17), counting cards that **look authorable**, not the raw
+list: ≤15 authorable cards the lead does alone; 16–75 one agent; past that, split into groups of **60–75 cards**
 (the user's call, 2026-11-05, on the measures below), so a batch of 150 is two or
 three agents. Dealing the cards in rank order across the groups gives each the
 same mix. Smaller groups finish sooner but cost more per card, so more of them only
@@ -251,7 +251,7 @@ notification.
      `BACKLOG.md` and go on. Never replay it at a longer `--timeout` to find
      out — B174 waited ten minutes that way to learn what the first line
      says.
-5. **Remove the worktrees** the `feedback_worktree_agents` memory's way:
+5. **Remove the worktrees** (the traps are under "Worktree traps" below):
    unlink each `node_modules` junction (Windows) or symlink (Linux: `rm` the
    link, no trailing slash, after checking `-L`) by absolute path first, and
    check none is left before `git worktree remove --force` — a worktree an
@@ -270,10 +270,69 @@ commit". MH2's six took ~8–10 minutes each that way.
 
 ## Measuring the cost
 
-Tokens per card are the batch's cost: measure them as the
-`feedback_agent_token_counting` memory says (usage once per message id), per
-card handled (authored + blocked) as well as per authored card, since a
-batch's tail blocks more. B111 0.78M per card handled, B112 0.41M (the
+Tokens per card are the batch's cost. An agent's transcript
+(`~/.claude/projects/<project>/<session>/subagents/agent-<id>.jsonl`; the task's
+`.output` file is empty) splits one API turn over several rows that **repeat the
+same `usage`**: count it once per `message.id`, or the total comes out about
+double. Measure per card handled (authored + blocked) as well as per authored
+card, since a batch's tail blocks more. B111 0.78M per card handled, B112 0.41M (the
 brief's "batch your tool calls"), B113 0.35M (the `card-author` agent: 19K
 fixed context a turn against 57K). The levers: fewer turns, a smaller fixed
-context, smaller groups.
+context, and groups no larger than *Sizing* says. The user wants token use reported when
+agents finish (2026-11-25). Manual-check agents cost ~150K tokens a test that
+day; halving the group didn't cut it.
+
+## Worktree traps
+
+Moved here from session notes, 2026-12-15. Each one cost time at least once.
+
+- **`git worktree remove --force` follows a junction** into the main checkout's
+  `node_modules` (2026-10-17: it deleted 11 entries and half of the TypeScript
+  package). Unlink by absolute path with `[IO.Directory]::Delete(path, $false)`,
+  since the PowerShell tool's folder may not be the root, and sweep for strays
+  first: `Get-ChildItem -Recurse -Attributes ReparsePoint`. If it happens, `npm
+  install` at the root (npm 11), delete and reinstall the half-deleted packages
+  (npm doesn't notice them), and check with `npm run build`.
+- **Removing worktrees late fills the disk**: 34 of them at ~2.3 GB each failed a
+  verify on `ENOSPC` (B344). Remove them as each verify passes.
+- **A junctioned `node_modules` resolves workspace packages to the main
+  checkout.** For client or server work in a worktree, link its own `engine`,
+  `protocol` and `server` too.
+- **`game.ts` merges only with `engine/src/game.ts merge=text`** in
+  `.git/info/attributes` (local to each clone). Afterwards its CR count equals its
+  line count and it holds one NUL byte.
+- **An interrupt by the user silently stops every running agent**, with no
+  notification (2026-10-21). After one, run `git worktree list`: an agent worktree
+  that isn't `locked` and has no commit is a dead agent. Restart it in place, as
+  above.
+- **Name a cloud branch in full** when merging it (`refs/remotes/origin/claude/x`):
+  `origin/claude/x` once answered "Already up to date" when it wasn't.
+- **A union merge drops closers** between two `manualChecks.ts` presets or two
+  `oracle-parse.test.ts` describes. Run both `tsc` checks after every pick.
+- `git commit` after `cherry-pick -n` commits everything staged.
+- Tell agents to keep their own helper scripts inside their worktree: one ran
+  another's script of the same name from the shared scratchpad.
+- Workflow agents read the user's latest message as their request: after "stop it
+  now", new reviewers refused to start. Launch follow-ups after a neutral message.
+
+## What earlier runs showed
+
+- **Need keys and recorded gaps overstate what's missing.** Of 37 keys tried on
+  real cards expecting no engine change, 33 ran as they were (2026-11-02, hand-picked,
+  so not a rate to quote), and about a fifth of ~90 logged engine gaps were already fixed
+  (2026-11-09). Write the card, or the failing test, before building. A general
+  read or combinator (`for-each-permanent`, `as-player`) beats an option per effect.
+- **Agents' work breaks where it meets.** Each runs its own tests, so verify after
+  every two or three agents' picks, never mid-pick.
+- **Read which test files ran, not only "All green"**: a verify beside five agents
+  dropped 1-7 files to worker crashes (B344). Run the missing ones alone.
+- **Pool audits that fail after picks**: `refs.test` (banned ref words),
+  `play-permission.test` (its term list), `object-sets.test`, `target-polarity`
+  and `text-change` each hold a list that new vocabulary must join.
+- **After the scaffolder gains templates**, run `npm run card:scaffold -w engine --
+  --auto-scan --all` and review every card it finishes: templates match sentences,
+  not meaning. Fix a finding in the parser, re-run, and diff against the reviewed files.
+- **Say in the brief that a new player action or decision is reported, not built.**
+  One agent built a special action with its own button unasked (B344).
+- Opus agents cost about as much of the weekly window as Fable ones (~0.4% against
+  ~0.33% an agent, B343 and B344; not controlled).

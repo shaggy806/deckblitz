@@ -45,7 +45,7 @@ B274 found about a third of its flagged cards needed no engine code.
 3. **Check for regressions, then deploy.** The themes migrated core types many times over, and
    the checks catch hangs but don't measure speed or strength. Run one `bot:ab` against a commit
    from 2026-11-04, compare turn times on a big board, and play a few real games. This is the
-   occasional bench `feedback_bench_sparingly` allows. The commit now live wasn't confirmed when
+   occasional bench `docs/bot-methods.md` allows. The commit now live wasn't confirmed when
    this was written.
    **Run 2026-11-09:** `bot:ab` can't compare across these migrations: it plays every game on the working engine, so the old bot reads and simulates a state of the new shape. Instead each build played v2 against v1 in its own engine, 40 games, 18 workers: today 67.6% [51.5, 80.4], 2026-11-04 (`a6a3485d6`) 66.7% [50.3, 79.8]; median game 111 s against 110 s, mean decision 219 ms against 197 ms. Level at this size (it would miss a drop under about 15 points). The games that timed out at 300 s (3 today, 4 then) hit the old build too.
 4. **Cut down the manual checks.** `docs/manual-checks.md` holds 1,817 tests, more than will ever

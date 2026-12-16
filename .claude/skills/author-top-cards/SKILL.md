@@ -119,7 +119,7 @@ check while they run). Each feature, following `engine/CLAUDE.md`'s rules
 accuracy with rule numbers, from `docs/rules/`):
 
 - **General, not per-card**: a general read or combinator over a one-card
-  option (the `project_need_keys_overcount` memory) — the next card that
+  option ("What earlier runs showed" in `agent-batches.md`) — the next card that
   needs it should find it already there. Check `card:vocab` and `card:find`
   first: about one "missing" feature in five turns out to exist.
 - Its own test file, the AUTHORING.md vocabulary entry, and the key in

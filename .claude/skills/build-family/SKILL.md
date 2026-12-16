@@ -71,9 +71,9 @@ agents at once, while your own context stays small. See *Overnight* at the end;
   decides). A draft left by the last run may be named there.
 - `engine/CLAUDE.md` and `ROADMAP.md`'s *Architecture constraints*, if
   they're not already in context. You're changing the engine.
-- The **Need-Key Hints** artifact's notes (the `reference_need_key_hints`
-  memory): the user's leads on existing machinery per unit. A lead to verify,
-  not a verdict.
+- The **Need-Key Hints** artifact's notes (find it by title with
+  `list_artifacts`; its `hints` collection, made 2026-10-28): the user's leads
+  on existing machinery per unit. A lead to verify, not a verdict.
 
 ## 1. Pick the cards and their keys
 

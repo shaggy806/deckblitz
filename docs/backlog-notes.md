@@ -39,6 +39,7 @@ and move its text to that section's detail file; when one is settled or stale, d
 
 ## Tooling / code health
 
+- **Engine speed: what was tried and dropped, and the levers left** (2026-09-19 to 2026-09-27; the figures are from then). The goal is the bots' training and decision time, not lag a player sees. **Don't retry without something new:** skipping state-based sweeps by a list of event types that can't matter (priority passes emit events, and no event type can be proved harmless to every check); caching condition answers per region (a region lasts one event: 116 hits in 58,000); deferring conditional trigger grants (under 2%); casting's second mana scan (0.3%). **Left:** copy-on-write state, so a search stops cloning the whole game per candidate; an index from event kind to the battlefield abilities that listen for it, kept in `moveObject`. Time on a quiet machine: a bench in the background makes the numbers useless.
 - **The landing page wouldn't load for two and a half minutes in one E2E run** (2026-11-18, run
   44398983548 on `9f7ef7798`): `rematch.spec.ts`'s first two tests timed out on `page.goto('/')`,
   retries too, in both modes' part 3 over the same 21:25:40-21:28:10 UTC, and the third test

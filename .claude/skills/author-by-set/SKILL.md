@@ -73,8 +73,8 @@ stands (its latest triage record, read through the need vocabulary):
   the only thing.
 - **`<need key> (+ …)`, with the record's why** — blocked. The why is a lead
   from whoever triaged it, often an agent that read one line of the engine:
-  about a tenth of recorded needs turn out to exist already (the
-  `project_need_keys_overcount` memory). Check before building.
+  about a tenth of recorded needs turn out to exist already ("What earlier
+  runs showed" in `.claude/authoring/agent-batches.md`). Check before building.
 - **`not in the snapshot`** — step 0's refresh brings it.
 
 Then `npm run card:brief -w engine -- "A" "B" …` over the whole list (write it

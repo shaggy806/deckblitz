@@ -1,0 +1,95 @@
+# Bot methods: how to find, judge and ship a bot change
+
+How the bot work is done, and the traps in it. Written 2026-12-15 from session notes, so a figure
+here is as old as its date. The design is in `docs/plans/bot-effect-knowledge.md` and
+`bot-next-steps.md`; the tools are in `engine/CLAUDE.md`; open work is in `BACKLOG.md` "Bots";
+things measured and left are in `docs/backlog-notes.md`.
+
+## Finding a misplay
+
+- **Screen first, then read.** `bot:losses` flags the eliminations worth reading and prints a
+  `bot:watch` line for each; `--snapshot-at N` on that line saves the board. A flag is a reason to
+  read, not a verdict: about one flagged loss in five was a misplay (2026-11-15), and its label can
+  be wrong about the cause (a "wipe unplayed" the deck couldn't pay for).
+- **New decks find more than new seeds.** The 69 tooling precons (`engine/data/tooling-precons.json`)
+  flagged 17% of losses against 10% on the usual pods. Nothing under `src/` may read them, and
+  players never see them (the user's condition, 2026-11-16).
+- **Rebuild the board before believing it.** Three logged "misplays" were judgment calls on their
+  real boards. Print the forced attackers and the per-opponent numbers first.
+- **Ask the engine what was legal.** A candidate missing from the list is the finding as often as a
+  bad score: a lethal spell "left in hand" was a cast never offered.
+- **Read one real turn end to end before blaming the design.** The third bot's poor showing was a bug
+  that cast one spell a turn.
+- **After a fix, replay the same seed.** A simplified scenario tests the cause that was guessed; the
+  replay tests the game. A watched loss had four causes, and the scenario went green after the first.
+
+## Causes that keep coming back
+
+- **Mana spent before the main phase looks free**: a rollout passes our own seat for the rest of the
+  turn. The fixes are v1 look-aheads that v2 keeps. Letting the rollout play our turn on as v1 was
+  built three ways and dropped (`docs/plans/bot-effect-knowledge.md`, "What a declined payment costs").
+- **A board too wide to search** plays v1's casts unscored, so v1's own floor matters.
+- **A card in hand is an average card to the evaluation**, so any use beats holding it. The holds are
+  hand-set floors in `controller.ts`; run the gate before trusting a new one.
+- **A guard on single moves must also be asked of batches and planned lines.**
+- **Cautious arithmetic is right for calling a board safe, and wrong for calling it lost.**
+
+## Judging a change
+
+- **The usual bar** (the user, 2026-10-05): the gate passes, `bot:diff` reads sane, ship it. A
+  win-rate bench is occasional, over several changes, and bisected if it ever swings: 400 games
+  resolve only about 4 points.
+- **Lead with the net** (points gained less lost, and life), then the counts (the user, 2026-11-15).
+- **`bot:judge` for rare decisions.** The sample decks almost never raise a payment, so `bot:diff`
+  says nothing there: use the strong decks. It is noisy for big gaps; trust it where the two turns
+  cast the same spells. Judge even a small rule on the pod it came from.
+- **A rule that forbids attacks is judged by playing on.** Counting the deaths behind the attacks it
+  would have stopped overstates it, since that can't see what staying home costs.
+- **`--budget work`** for new benches and surveys: games finish and a seed replays. `count` only to
+  match older figures. Never compare policies on the wall clock.
+- **Bench a deck in more than one seat**: one won 18 of 24 seated first and 12 of 24 seated last.
+- **Progress over time**: a head-to-head plays on today's engine, so it can't reach back past the last
+  change to the shape of the game's state. 2026-11-16: 50 wins of 158 (31.8%, even 25%) against
+  the bot of 2026-11-09.
+
+## Evaluation weights
+
+- Set by scenarios and sweeps, not by `bot:fit`. The regression wanted `power` at 2.03; 200 games a
+  value peaked at 0.5. Fit results are hypotheses.
+- `bot:fit-scenarios` lists the single weights that flip a wrong scenario and what each breaks. Joint
+  fitting overfits a small set of scenarios.
+- Add a new feature at weight zero, so frozen bots and earlier results keep their meaning.
+- Build a scenario so only the evaluation can see the issue, and check that its setup reaches the question.
+- The weights' history is in `evaluate.ts`'s comments and `COMPLETED.md`.
+
+## Tried, and not to be proposed again without new evidence
+
+| Idea | What happened | Record |
+|---|---|---|
+| Aim removal by salt score or EDHREC rank | Neither sorts the cards that precede big turns | `bot-next-steps.md` step 7 |
+| Aim removal at commanders | 2 better, 4 worse of 12: they come back | same |
+| A wider swing-back margin from hand, lands or haste | The first two predict nothing; haste judged 2 better, 5 worse | `bot-next-steps.md`, `crackbackHaste` |
+| A flat reserve for cheap removal | Still fired at a wall, and held from the table's only creature | here |
+| A goldfish playout for mulligans | No better early game; kept one-landers | here |
+| A mulligan rule fitted to the user's ratings | Agreed more (78% to 84%), but played fewer cards for no faster start | here |
+
+The mulligan work (2026-11-28) has its patches in `.scratch/mulligan-experiments` on the main PC. Judge
+a mulligan by the seat's position after its 4th and 6th turns, both arms from the same deal; whole games
+are too noisy. The ratings are one average player's view: good for finding clear misfits, not a target.
+
+## Reading kept games in bulk
+
+For a batch of live games (35 were read on 2026-11-22):
+
+- A record replays exactly only on its own build. Make a worktree per build, with a `node_modules` of
+  junctions to the main checkout's entries except `engine`, `protocol`, `server` and `client`, which
+  must point at the worktree's own. Builds with the same `engine/src` can share one. When only bot
+  commits lie between, `game:replay <file> --log` on today's build gives the right log.
+- Give each reader 3-4 condensed logs from one table. Check every headline claim on the engine.
+- The probes in `.scratch/probe/kept/` (main PC only) ask today's bot at any kept game's turn:
+  `ask.mjs`, `force.mjs`, `simc.mjs`, `mkcap.mjs`, and `ann.mjs` to search the logs.
+
+## Running them
+
+- One heavy bot job at a time, and nothing rebuilt under it: every game process loads `engine/dist`.
+- Captures: read the "live:" line in `bot:captures` before reasoning about one that won't reproduce.
