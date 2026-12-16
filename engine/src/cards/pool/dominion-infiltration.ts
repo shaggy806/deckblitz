@@ -14,6 +14,7 @@ export default defineCard({
   targets: [{ kind: "any-number", of: "creature-an-opponent-controls", min: "x", max: "x" }],
   effect: {
     kind: "for-each-target",
+    simultaneous: true,
     from: 0,
     effect: {
       kind: "create-token-copy",

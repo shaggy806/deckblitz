@@ -55,6 +55,7 @@ export default defineCard({
           remember: { aura: { set: { thisWay: "sacrificed" } } },
           effect: {
             kind: "for-each-permanent",
+            simultaneous: true,
             filter: { type: "creature", controlledBy: "you", attacking: true },
             exceptSource: true,
             effect: { kind: "create-token-copy", of: { remembered: "aura" }, count: 1, who: "you", attachedTo: 0 },

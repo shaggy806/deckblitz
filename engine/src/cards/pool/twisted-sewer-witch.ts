@@ -29,6 +29,7 @@ export default defineCard({
           {
             // Each Rat in turn bound to slot 0, a Role made attached to it.
             kind: "for-each-permanent",
+            simultaneous: true,
             filter: { subtype: "Rat", controlledBy: "you" },
             effect: { kind: "create-token", token: "Wicked Role Token", count: 1, attachedTo: 0 },
           },

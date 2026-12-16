@@ -9,6 +9,7 @@ export default defineCard({
   targets: ["player"],
   effect: {
     kind: "for-each-permanent",
+    simultaneous: true,
     filter: { type: "creature", controlledBy: "you" },
     controlledByTarget: 0,
     as: 1,

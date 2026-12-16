@@ -20,6 +20,7 @@ export default defineCard({
     targets: ["opponent"],
     effect: {
       kind: "for-each-permanent",
+      simultaneous: true,
       filter: { type: "creature", controlledBy: "you" },
       controlledByTarget: 0,
       as: 1,

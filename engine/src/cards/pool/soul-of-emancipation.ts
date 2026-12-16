@@ -37,6 +37,7 @@ export default defineCard({
           { kind: "for-each-target", from: 0, effect: { kind: "destroy", target: 0 }, simultaneous: true },
           {
             kind: "for-each-target",
+            simultaneous: true,
             from: 0,
             effect: { kind: "create-token", token: "3/3 White Angel Token", count: 1, who: "target-controller" },
           },

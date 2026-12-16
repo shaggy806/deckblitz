@@ -19,6 +19,7 @@ export default defineCard({
   targets: [{ kind: "any-number", of: "creature", max: "x" }],
   effect: {
     kind: "for-each-target",
+    simultaneous: true,
     from: 0,
     effect: { kind: "create-token", token: "Smoke Blessing Token", count: 1, attachedTo: 0 },
   },

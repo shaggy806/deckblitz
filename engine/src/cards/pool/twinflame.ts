@@ -17,5 +17,6 @@ export default defineCard({
     kind: "for-each-target",
     from: 0,
     effect: { kind: "create-token-copy", of: 0, count: 1, who: "you", gainsHaste: true, exileAtEndStep: true },
+    simultaneous: true,
   },
 });

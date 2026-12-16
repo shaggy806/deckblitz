@@ -13,6 +13,7 @@ export default defineCard({
   targets: [],
   effect: {
     kind: "for-each-permanent",
+    simultaneous: true,
     filter: { type: "creature", controlledBy: "opponent" },
     effect: { kind: "create-token", token: "Cursed Role Token", count: 1, attachedTo: 0 },
   },

@@ -37,6 +37,7 @@ export default defineCard({
             condition: { kind: "monarch", who: "you" },
             then: {
               kind: "for-each-permanent",
+              simultaneous: true,
               filter: { type: "creature", token: true, controlledBy: "you" },
               as: 0,
               effect: { kind: "create-token-copy", of: 0, count: 1, who: "you" },
