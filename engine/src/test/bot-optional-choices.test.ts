@@ -80,13 +80,14 @@ describe("a v1 bot's \"you may\"", () => {
     // its next draw (2026-11-23).
     const game = newGame();
     lands(game, A, "Swamp", 2);
-    const bears = game.debugSpawn("Grizzly Bears", A, "library");
+    // A card its Swamps cast: one they can't is worth less than a land.
+    const offered = game.debugSpawn("Walking Corpse", A, "library");
     const pact = game.debugSpawn("Tainted Pact", A, "hand");
     const hand = game.state.zones.perPlayer[A].hand.length;
     const library = game.state.zones.perPlayer[A].library.length;
     game.dispatch({ type: "cast-spell", player: A, card: pact, targets: [] });
     game.advanceUntil(quiet);
-    expect(game.state.zones.perPlayer[A].hand).toContain(bears);
+    expect(game.state.zones.perPlayer[A].hand).toContain(offered);
     expect(game.state.zones.perPlayer[A].hand.length).toBe(hand);
     expect(game.state.zones.perPlayer[A].library.length).toBe(library - 1);
   });

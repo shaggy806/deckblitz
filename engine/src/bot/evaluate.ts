@@ -559,10 +559,11 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // Grasp's 2 life and died to its target).
   lifeBrink: 0,
   // The feature is already in points: on eight lands with ten power out it
-  // comes to 7.7, against the two or three a five-mana sorcery is in hand, so
-  // Time Warp is cast on most boards and best on a big one. At 0 no extra
-  // turn was ever taken (the card census, 2026-12-16).
-  extraTurns: 1,
+  // comes to 7.7, half of what one measured: an extra turn was worth 12 points
+  // of win chance where a land was worth 5 (381 positions played out both
+  // ways, 2026-12-16, `docs/plans/bot-card-census.md`). At 0 none was ever
+  // taken.
+  extraTurns: 1.5,
   // `hand`'s own weight, the feature being in cards.
   cardsInReach: 2,
   opponent: 1,

@@ -36,6 +36,7 @@ import type { Action, LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
 import { invalidateComputedCache } from "../characteristics.js";
 import { Game } from "../game.js";
+import { landsToFind } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
@@ -56,6 +57,12 @@ const WAITS = 0.75;
 const GIVEN_X = 2;
 /** The most lands short a card is counted: past it, it loses no more. */
 const SHORT_MOST = 5;
+/** What a land is worth beyond the land it is to a seat with none to play and
+ * this many or fewer out: a mana every turn from now on, where the evaluation
+ * counts a land once. A land measured as worth half again a 3/3 in win chance
+ * (`docs/plans/bot-card-census.md`, "What things are worth"). */
+const SHORT_OF_LAND = 5;
+const SHORT_LAND_WORTH = 5;
 /** Over any board's worth: a card that keeps us alive where the rest don't. */
 const SAVES_US = 1e4;
 
@@ -115,6 +122,13 @@ function onOurTurn(
   return copy;
 }
 
+/** `state` with `land`, a card of our hand, played: the drop our next turn
+ * makes whatever we find. Itself where the engine wouldn't play it. */
+function withLandPlayed(state: GameState, registry: CardRegistry, me: PlayerId, land: ObjectId): GameState {
+  const turn = onOurTurn(state, registry, me, [], "next");
+  return simulateAction(turn, registry, { type: "play-land", player: me, card: land }, "stack", "combat") ?? state;
+}
+
 /** The casts and land drops `state` offers for each of `cards`, as actions. */
 function waysToPlay(
   state: GameState,
@@ -166,18 +180,29 @@ export function rankFinds(
     })
     .sort((a, b) => cost(b) - cost(a));
   const all = new Set(each);
+  const isLand = (id: ObjectId): boolean => {
+    const name = state.objects[id]?.cardName;
+    return name !== undefined && registry.has(name) && registry.get(name).types.includes("land");
+  };
   const ourMain =
     state.turnOrder[state.turn.activePlayerIndex] === me &&
     (state.turn.step === "precombat-main" || state.turn.step === "postcombat-main");
   try {
-    const base = hooks.value(onOurTurn(state, registry, me, [], "next"));
+    // A land in hand is our next drop whatever we find: what else we find is
+    // cast with it, and another land waits a turn behind it. Unplayed, the
+    // board read as having its land drop to fill, and a Demonic Tutor with a
+    // Forest in hand found a second one over Hill Giant.
+    const landsHeld = state.zones.perPlayer[me].hand.filter(isLand);
+    const land = landsHeld.length === 0 ? undefined : landsToFind(state, registry, me, landsHeld)[0];
+    const ahead = land === undefined ? state : withLandPlayed(state, registry, me, land);
+    const base = hooks.value(onOurTurn(ahead, registry, me, [], "next"));
     const now = ourMain ? waysToPlay(onOurTurn(state, registry, me, each, "now"), registry, me, all, hooks) : new Map<ObjectId, Action[]>();
-    const next = waysToPlay(onOurTurn(state, registry, me, each, "next"), registry, me, all, hooks);
+    const next = waysToPlay(onOurTurn(ahead, registry, me, each, "next"), registry, me, all, hooks);
     const rest = new Set(each.filter((id) => !now.has(id) && !next.has(id)));
     const later =
-      rest.size === 0 ? new Map<ObjectId, Action[]>() : waysToPlay(onOurTurn(state, registry, me, [...rest], "later"), registry, me, rest, hooks, GIVEN_X);
-    const sources = state.zones.shared.battlefield.filter((id) => {
-      const object = state.objects[id];
+      rest.size === 0 ? new Map<ObjectId, Action[]>() : waysToPlay(onOurTurn(ahead, registry, me, [...rest], "later"), registry, me, rest, hooks, GIVEN_X);
+    const sources = ahead.zones.shared.battlefield.filter((id) => {
+      const object = ahead.objects[id];
       return object?.controller === me && registry.has(object.cardName) && registry.get(object.cardName).activated.some(isManaAbility);
     }).length;
 
@@ -192,11 +217,14 @@ export function rankFinds(
       if (end?.result.over === true && end.result.winner === me) return [{ id, worth: Infinity }];
     }
 
+    const landsOut = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === me && isLand(id)).length;
+    const short = landsOut <= SHORT_OF_LAND && land === undefined;
     const dead = ourMain && hooks.dead(state);
     const ranked: { id: ObjectId; worth: number }[] = [];
     let tried = 0;
     for (const id of each) {
-      const soon = now.has(id);
+      const secondLand = land !== undefined && isLand(id);
+      const soon = now.has(id) && !secondLand;
       const ways = now.get(id) ?? next.get(id) ?? later.get(id);
       if (ways === undefined || tried >= CARDS_TRIED || hooks.spent()) {
         // Nothing to do with it, or no time to see: less than anything that
@@ -205,15 +233,16 @@ export function rankFinds(
         continue;
       }
       tried += 1;
-      const short = soon || next.has(id) ? 0 : Math.min(SHORT_MOST, Math.max(1, cost(id) - sources));
-      const held = onOurTurn(state, registry, me, [id], short > 0 ? "later" : "next");
+      const lacking = secondLand ? 1 : soon || next.has(id) ? 0 : Math.min(SHORT_MOST, Math.max(1, cost(id) - sources));
+      const held = onOurTurn(ahead, registry, me, [id], lacking > 0 ? "later" : "next");
       let best = -Infinity;
       for (const way of ways) {
         if (hooks.spent()) break;
         const after = hooks.timed(() => simulateAction(held, registry, way, "stack", "combat"));
         if (after !== null && after.players[me]?.hasLost !== true) best = Math.max(best, hooks.value(after) - base);
       }
-      let worth = best <= 0 ? best : best * (soon ? 1 : WAITS ** (1 + short));
+      if (short && isLand(id)) best += SHORT_LAND_WORTH;
+      let worth = best <= 0 ? best : best * (soon ? 1 : WAITS ** (1 + lacking));
       if (dead && soon && !hooks.spent()) {
         const here = onOurTurn(state, registry, me, [id], "now");
         const after = hooks.timed(() => simulateAction(here, registry, ways[0]!, "stack", "combat"));

@@ -25,9 +25,12 @@
  * one it was planned on, rather than searched again.
  *
  * It never plans with a card that was in our library
- * when it began: the rollout knows what a draw finds, and we don't. The one
- * exception is the top card where the seat can see it (`unknownCards`): a
- * card shown there and playable from there is known, as a card in hand is.
+ * when it began: the rollout knows what a draw finds, and we don't. Two
+ * exceptions: the top card where the seat can see it (`unknownCards`), known
+ * as a card in hand is where it is playable from there, and a card one of the
+ * line's own moves searched the library for (`FindingSeat`): what is in its
+ * deck a player knows, and which of it a tutor finds is theirs to say. So a
+ * line can be Demonic Tutor, the land it finds, and the spell that land casts.
  */
 
 import type { Action } from "../actions.js";
@@ -176,6 +179,25 @@ export function withOurAttackSeat<T>(seat: (() => PlayerController) | null, body
   }
 }
 
+/** Our seat as a planned move resolves: v1's answers, with the cards it found
+ * by searching our whole library written down. A look at the top few isn't
+ * one: which cards those are is the deal's. */
+class FindingSeat extends CombatRolloutController {
+  readonly found: ObjectId[] = [];
+
+  override act(view: ControllerView): Action {
+    const action = super.act(view);
+    const asked = view.state.awaiting;
+    if (action.type === "choose-from-zone" && asked?.kind === "choose-from-zone" && asked.player === this.playerId) {
+      const library = view.state.zones.perPlayer[this.playerId]?.library ?? [];
+      if (library.length > 0 && asked.ids.length >= library.length) {
+        for (const id of action.chosen) if (view.state.objects[id]?.zone === "library") this.found.push(id);
+      }
+    }
+    return action;
+  }
+}
+
 /** Every seat passing at priority and fighting combat as v1 — but for our
  * own, where `withOurAttackSeat` names one. */
 function combatSeats(state: GameState, registry: CardRegistry, me?: PlayerId): Record<PlayerId, PlayerController> {
@@ -263,7 +285,11 @@ interface Node {
   readonly boards: readonly string[];
   readonly before: readonly GameState[];
   readonly combatDone: boolean;
+  /** Library cards the line's own searches found (`FindingSeat`). */
+  readonly found: ReadonlySet<ObjectId>;
 }
+
+const NOTHING: ReadonlySet<ObjectId> = new Set();
 
 /** A first move the caller has already rolled out to the end of the turn
  * with our seat passing: where it ended, and that state's value. */
@@ -318,6 +344,10 @@ export function planTurn(
    * out, and without this no line began with it.
    */
   lead?: Action,
+  /** First moves kept the same way for what they pay for or find, which
+   * passing out after them never shows: a rock that makes more mana than it
+   * costs, a tutor. */
+  enabling: readonly Action[] = [],
 ): PlannedLine[] {
   let left = limits.simulations;
   const clock = limits.clock;
@@ -343,19 +373,27 @@ export function planTurn(
     keepLine(line);
     return line;
   };
-  const usable = (action: Action): boolean => {
+  const usable = (action: Action, found: ReadonlySet<ObjectId> = NOTHING): boolean => {
     const id = usedCard(action);
-    return id === undefined || !unknown.has(id);
+    return id === undefined || !unknown.has(id) || found.has(id);
   };
   const movesOf = (node: Node): readonly Action[] =>
-    (node.moves ??= hooks.moves(node.game.controllerView(me)).filter(usable));
+    (node.moves ??= hooks.moves(node.game.controllerView(me)).filter((move) => usable(move, node.found)));
   /** `node` with `step` after it, on the board `game`. */
-  const after = (node: Node, step: PlanStep, board: string, game: Game, combatDone = node.combatDone): Node => ({
+  const after = (
+    node: Node,
+    step: PlanStep,
+    board: string,
+    game: Game,
+    combatDone = node.combatDone,
+    found: readonly ObjectId[] = [],
+  ): Node => ({
     game,
     steps: [...node.steps, step],
     boards: [...node.boards, board],
     before: [...node.before, node.game.state],
     combatDone,
+    found: found.length === 0 ? node.found : new Set([...node.found, ...found]),
   });
   /**
    * `move` resolved on `node`'s board: the line so far, or `null` when it
@@ -365,12 +403,15 @@ export function planTurn(
    * a `null` is asked once more how the move resolves.
    */
   const settle = (node: Node, move: Action, board: string): Node | null => {
+    let seat = new FindingSeat(me, registry);
     const resolve = (from: GameState) =>
       spend(() => {
-        const s = simulateSettled(from, registry, me, move);
+        seat = new FindingSeat(me, registry);
+        const s = simulateSettled(from, registry, me, move, seat);
         return [s, s === null ? simulateAction(from, registry, move, "stack", "combat") : s.state] as const;
       });
     let [settled, ended] = resolve(node.game.state);
+    const found = seat.found;
     // A reveal from our own library: resolved on each deal, and the one
     // whose line passed out comes to the median goes on.
     const deals = settled === null || ended?.result.over === true ? null : (hooks.redeals?.(node.game.state, move) ?? null);
@@ -393,7 +434,7 @@ export function planTurn(
       keepLine({ steps: line.steps, boards: line.boards, before: line.before, value: hooks.value(ended, line), end: ended });
       return null;
     }
-    return settled === null ? null : after(node, move, board, settled);
+    return settled === null ? null : after(node, move, board, settled, node.combatDone, found);
   };
   /**
    * Through combat, when something is still to do in the second main phase
@@ -428,12 +469,14 @@ export function planTurn(
     boards: [],
     before: [],
     combatDone: state.turn.step !== "precombat-main",
+    found: NOTHING,
   };
   const rootBoard = boardKey(state, me);
 
   // The first moves. One the caller scored is a line already; the rest are
   // lines once resolved and passed out.
-  const starts = firsts.filter(usable);
+  const starts = firsts.filter((move) => usable(move));
+  const ahead = starts.filter((move) => enabling.includes(move));
   const given = (move: Action): ScoredFirst | undefined => scored?.get(move);
   const allGiven = starts.every((move) => given(move) !== undefined);
   for (const move of starts) {
@@ -442,9 +485,10 @@ export function planTurn(
       lines.push({ steps: [move], boards: [rootBoard], before: [state], value: first.value, end: first.end });
     }
   }
-  const ordered = allGiven
+  const byValue = allGiven
     ? [...starts].sort((a, b) => (given(b)?.value ?? 0) - (given(a)?.value ?? 0))
     : starts;
+  const ordered = [...ahead, ...byValue.filter((move) => !ahead.includes(move))];
   const pending: Node[] = [];
   let open = 0;
   for (const move of ordered) {
@@ -454,7 +498,7 @@ export function planTurn(
     const child = settle(root, move, rootBoard);
     if (child === null) continue;
     pending.push(child);
-    if (allGiven && goesOn(child)) open += 1;
+    if (allGiven && !ahead.includes(move) && goesOn(child)) open += 1;
   }
   const fought = combat(root, rootBoard);
   if (fought !== null) pending.push(fought);
@@ -470,6 +514,12 @@ export function planTurn(
   const led = lead === undefined ? undefined : children.find((c) => c.node.steps[0] === lead)?.node;
   if (limits.depth > 1 && led !== undefined && !frontier.includes(led) && goesOn(led)) {
     frontier = [led, ...frontier.slice(0, Math.max(0, limits.beam - 1))];
+  }
+  if (limits.depth > 1) {
+    for (const move of ahead) {
+      const node = children.find((c) => c.node.steps[0] === move)?.node;
+      if (node !== undefined && !frontier.includes(node) && goesOn(node)) frontier.push(node);
+    }
   }
 
   for (let depth = 1; depth < limits.depth && frontier.length > 0 && !out(); depth += 1) {

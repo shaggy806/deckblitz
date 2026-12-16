@@ -999,6 +999,26 @@ function drawsPerFiring(effect: unknown, unless = false): number {
   );
 }
 
+/** Whether an activated ability is there to be used again: not one that costs
+ * its permanent, nor one whose effect gives it away, sacrifices it or puts it
+ * somewhere else (Humble Defector's "target opponent gains control of it",
+ * which read as two cards a turn and was what Demonic Tutor found). */
+function usedAgain(ability: CardDefinition["activated"][number]): boolean {
+  if (costLosesSource(ability.cost)) return false;
+  let kept = true;
+  const walk = (value: unknown): void => {
+    if (value === null || typeof value !== "object") return;
+    const node = value as { readonly kind?: unknown; readonly target?: unknown; readonly who?: unknown };
+    if (node.kind === "sacrifice-source" || (node.target === "source" && LEAVES_US.has(node.kind))) {
+      if (node.kind !== "gain-control" || (node.who !== undefined && node.who !== "you")) kept = false;
+    }
+    for (const item of Object.values(value)) walk(item);
+  };
+  walk(ability.effect);
+  return kept;
+}
+const LEAVES_US: ReadonlySet<unknown> = new Set(["gain-control", "return-to-hand", "put-on-library", "exile", "sacrifice-target"]);
+
 /** An engine's output a round of the table, as `fixed + perOpponent` × the
  * opponents still in: see {@link engineRate}. */
 interface EngineRate {
@@ -1081,7 +1101,7 @@ function drawRate(def: CardDefinition, opponents: number): number {
     rate = engineRate(
       def,
       (effect) => drawsPerFiring(effect),
-      (a) => !costLosesSource(a.cost) && !isManaAbility(a),
+      (a) => usedAgain(a) && !isManaAbility(a),
     );
     drawMemo.set(def, rate);
   }
@@ -1135,7 +1155,7 @@ export function tokenRate(registry: CardRegistry, def: CardDefinition, opponents
     rate = engineRate(
       def,
       (effect) => tokensPerFiring(registry, effect),
-      (a) => !costLosesSource(a.cost) && !isManaAbility(a) && a.loyaltyCost !== "-x" && (a.loyaltyCost ?? 0) >= 0,
+      (a) => usedAgain(a) && !isManaAbility(a) && a.loyaltyCost !== "-x" && (a.loyaltyCost ?? 0) >= 0,
     );
     tokenMemo.set(def, rate);
   }
@@ -1253,7 +1273,7 @@ function valueRates(registry: CardRegistry, def: CardDefinition): ValueRates {
   let rates = valueMemo.get(def);
   if (rates === undefined) {
     const repeatable = (a: CardDefinition["activated"][number]): boolean =>
-      !costLosesSource(a.cost) && !isManaAbility(a) && a.loyaltyCost !== "-x" && (a.loyaltyCost ?? 0) >= 0;
+      usedAgain(a) && !isManaAbility(a) && a.loyaltyCost !== "-x" && (a.loyaltyCost ?? 0) >= 0;
     rates = {
       resources: engineRate(def, (effect) => resourcesPerFiring(registry, effect), repeatable),
       drainEach: engineRate(def, (effect) => drainPerFiring(effect, true), repeatable),
@@ -2503,7 +2523,9 @@ function playerFeaturesUncached(
     // Our own only: our spare life is a resource to spend, but an opponent's
     // is still the clock — discounting theirs too made chip damage at 40
     // worth less, and `bot:diff` showed v2 holding back a dozen attacks.
-    lifeSurplus: isMe ? Math.max(0, p.life - LIFE_SURPLUS_ABOVE) : 0,
+    // Past what they started with it is: the 6 life Swords to Plowshares gives
+    // the player on 40 whose Craw Wurm it exiles was most of what it took.
+    lifeSurplus: Math.max(0, p.life - (isMe ? LIFE_SURPLUS_ABOVE : Math.max(LIFE_SURPLUS_ABOVE, state.rules.startingLife))),
     trackRecord,
     // How far our own hand is from a hand of average cards (`hand-worth.ts`):
     // a tutor with something to find, a land past the ones we want, a spell

@@ -23,8 +23,9 @@ const B = asPlayerId("bob");
 const quiet = (s: GameState): boolean =>
   s.zones.shared.stack.length === 0 && s.awaiting === null && s.pendingTriggers.length === 0;
 
-/** Alice at her first main phase on six Swamps, her library `library` from
- * the bottom up (the last name is the top card) and her hand empty. */
+/** Alice at her first main phase on four Swamps and two Mountains, her
+ * library `library` from the bottom up (the last name is the top card) and
+ * her hand empty. */
 function newGame(library: readonly string[], alice: PlayerController = new HeuristicBotController(A)): Game {
   const game = Game.create({
     seed: 1,
@@ -41,7 +42,7 @@ function newGame(library: readonly string[], alice: PlayerController = new Heuri
   game.state.zones.perPlayer[A].hand = [];
   game.state.zones.perPlayer[A].library = [];
   for (const name of library) game.debugSpawn(name, A, "library");
-  for (let i = 0; i < 6; i += 1) game.debugSpawn("Swamp", A, "battlefield");
+  for (let i = 0; i < 6; i += 1) game.debugSpawn(i < 4 ? "Swamp" : "Mountain", A, "battlefield");
   return game;
 }
 

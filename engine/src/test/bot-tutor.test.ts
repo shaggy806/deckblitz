@@ -7,6 +7,8 @@
 import { describe, expect, it } from "vitest";
 
 import { EvalBotController } from "../bot/eval-bot.js";
+import { DEFAULT_WEIGHTS, evaluateState } from "../bot/evaluate.js";
+import { rankFinds } from "../bot/find-card.js";
 import { createDefaultRegistry } from "../cards.js";
 import { HeuristicBotController } from "../controller.js";
 import { Game } from "../game.js";
@@ -82,7 +84,7 @@ describe("the card a tutor finds", () => {
   });
 
   it("is the spell within reach, not the dearest", () => {
-    expect(found(3, ["Forest"], ["Craw Wurm", "Hill Giant"])).toBe("Hill Giant");
+    expect(found(3, ["Forest"], ["Craw Wurm", "Bog Wraith"])).toBe("Bog Wraith");
   });
 });
 
@@ -101,5 +103,35 @@ describe("v1's pick from a library search", () => {
     const bears = game.debugSpawn("Grizzly Bears", A, "library");
     const pick = new HeuristicBotController(A, registry).chooseFromZone(game.controllerView(A), [wurm, bears], 1, 1);
     expect(pick).toEqual([bears]);
+  });
+});
+
+describe("what v2 plays out to find a card", () => {
+  /** The names of `library`'s cards with three Swamps out and `hand` in hand,
+   * best find first (`bot/find-card.ts`). */
+  function ranked(hand: readonly string[], library: readonly string[]): string[] {
+    const game = boardWithLands(0);
+    for (let i = 0; i < 3; i += 1) game.debugSpawn("Swamp", A, "battlefield");
+    game.state.zones.perPlayer[A].hand = [];
+    for (const name of hand) game.debugSpawn(name, A, "hand");
+    const cards = library.map((name) => game.debugSpawn(name, A, "library"));
+    const finds = rankFinds(game.state, registry, A, cards, {
+      value: (state) => evaluateState(state, registry, A, DEFAULT_WEIGHTS),
+      aim: (_state, offer) => offer,
+      dead: () => false,
+      spent: () => false,
+      timed: (simulate) => simulate(),
+    });
+    return (finds ?? []).map((find) => game.state.objects[find.id]!.cardName);
+  }
+
+  it("puts a second land behind the spells the first will cast", () => {
+    // The board read as having its land drop to fill, so a Swamp was found
+    // with one in hand.
+    expect(ranked(["Swamp"], ["Swamp", "Bog Wraith"])[0]).toBe("Bog Wraith");
+  });
+
+  it("finds the land a hand without one is short of", () => {
+    expect(ranked(["Bog Wraith"], ["Swamp", "Walking Corpse"])[0]).toBe("Swamp");
   });
 });

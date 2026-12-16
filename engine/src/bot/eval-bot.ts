@@ -26,6 +26,7 @@
 
 import type { Action, AttackerDeclaration, BlockerDeclaration, ChosenTargets, LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
+import type { CardDefinition } from "../cards/define.js";
 import { withRequiredAttackers } from "../combat/attacking.js";
 import { defaultRegistry } from "../cards/default-registry.js";
 import { HeuristicBotController, StandInController, compareReach, isCastPayoff, isLandfallPermanent, payoffFirst } from"../controller.js";
@@ -59,6 +60,7 @@ import {
   offerPolarities,
   offerTapSlots,
   lifeGainWorth,
+  manaPerTurn,
   pendingTargetPolarities,
   pendingTargetStopsLifeGain,
   rankTargets,
@@ -754,12 +756,12 @@ const REAL_BLOCK_SLACK = 1;
  * estimate likes least. Each is a block search per defender. */
 const REAL_BLOCK_VARIANTS = 4;
 
-/** What an attack scores for each opponent past the first it sends attackers
- * at (the user, 2026-10-07: "Bot should attempt to spread out attackers").
+/** What an attack scores, in points of life, for each opponent past the first
+ * it sends attackers at (the user, 2026-10-07: "Bot should attempt to spread out attackers").
  * Small: it decides a near tie — two open opponents, or commander damage
  * tipping it by a fraction (capture HB5MR t20) — and loses to a real
  * difference, damage that puts a player in danger or a blow at the leader. */
-const SPREAD_BONUS = 0.5;
+const SPREAD_BONUS = 1;
 
 /** The share of each of our creatures an attack loses that the players left
  * out of the combat gain on us, at a table of `players` still in the game:
@@ -903,6 +905,27 @@ const DEFAULT_PLAN_SIMULATIONS = 48;
  * under Bolting his Grizzly Bears (they still threaten us at 3), and the
  * second Bolt next turn made it the win. */
 const PLAN_REFINE_LINES = 3;
+
+/** The most casts a plan starts a line with for what they enable
+ * (`EvalBotController.enablers`). */
+const MOST_ENABLERS = 2;
+
+/** Whether `def` is an artifact that gives back its cost in mana the turn it
+ * is cast: untapped as it enters, and no creature, which would wait a turn. */
+function paysForItself(def: CardDefinition): boolean {
+  if (!def.types.includes("artifact") || def.types.includes("creature") || def.manaCost === null) return false;
+  if (def.static.some((s) => s.replacement?.event === "enters-battlefield" && s.replacement.tapped === true)) return false;
+  const made = manaPerTurn(def);
+  return made > 0 && made >= manaValue(parseManaCost(def.manaCost));
+}
+
+/** Whether `effect` searches our library for a card and puts it in our hand,
+ * alone or among its steps. */
+function findsToHand(effect: EffectSpec | null | undefined): boolean {
+  if (effect === null || effect === undefined) return false;
+  if (effect.kind === "sequence") return effect.effects.some(findsToHand);
+  return effect.kind === "search-library" && effect.destination === "hand" && effect.who === undefined && effect.whose === undefined;
+}
 
 /** Whether a plan step is `action`. */
 function sameStep(step: PlanStep | undefined, action: Action): boolean {
@@ -5070,7 +5093,9 @@ export class EvalBotController extends HeuristicBotController {
       if (after === null) return null;
       const players = new Set(attackers.map((d) => defendingPlayer(d.defender)));
       const value =
-        evaluateState(after, this.cards, me, w) + SPREAD_BONUS * Math.max(0, players.size - 1) + (after.result.over ? 0 : ambush(after));
+        evaluateState(after, this.cards, me, w) +
+        SPREAD_BONUS * w.life * Math.max(0, players.size - 1) +
+        (after.result.over ? 0 : ambush(after));
       if (after.result.over) return value;
       if (deadAnyway) return (loses(after) ? UNSAFE + value : value) - addsToDeath(after);
       return (
@@ -6545,6 +6570,7 @@ export class EvalBotController extends HeuristicBotController {
       this.planMode === "turn",
       asScored ? this.lastEnds : undefined,
       asScored || best.type === "pass-priority" ? undefined : best,
+      this.enablers(state, firsts),
     );
     // Each line traced as an answer for its first move, so
     // `scenario-fit.ts`' replay weighs what the plan weighed.
@@ -6765,6 +6791,32 @@ export class EvalBotController extends HeuristicBotController {
     const then = rest.find((step): step is Action => step !== "combat");
     if (then !== undefined) this.lastFollowUp = { action, score: chosen.value, then };
     return { action, score: Math.max(chosen.value, bestScore) };
+  }
+
+  /**
+   * Of `firsts`, the casts whose worth is in what comes after them, which the
+   * plan starts a line with whatever they score alone (at most
+   * `MOST_ENABLERS`): an artifact that makes at least the mana it cost this
+   * turn (Sol Ring, Mana Vault), and a search of our library for a card to
+   * hold, with mana left to use it. Each is a small thing on the board or a
+   * card for a card, so neither was among the best few first moves, and the
+   * turn it would have made was never tried: Mana Vault stayed in hand on a
+   * turn five mana was spent, and Demonic Tutor for five turns on four lands
+   * (a watched game, 2026-12-16).
+   */
+  private enablers(state: GameState, firsts: readonly Action[]): Action[] {
+    const seen = new Set<string>();
+    return firsts
+      .filter((action) => {
+        if (action.type !== "cast-spell") return false;
+        const name = state.objects[action.card]?.cardName;
+        if (name === undefined || seen.has(name) || !this.cards.has(name)) return false;
+        const def = this.cards.get(name);
+        const enables = paysForItself(def) || findsToHand(def.effect);
+        if (enables) seen.add(name);
+        return enables;
+      })
+      .slice(0, MOST_ENABLERS);
   }
 
   /**
