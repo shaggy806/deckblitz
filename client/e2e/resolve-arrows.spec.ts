@@ -275,7 +275,12 @@ for (const size of SIZES) {
       // Pass through until bob casts into it.
       await page.getByRole('button', { name: 'Auto-pass' }).click()
       await expect(page.locator(`.stack-entry[data-stack-id="${murder}"]`)).toBeVisible({ timeout: 40_000 })
-      await passAndSee(page, murder, [angel], `4p-${size.width}-bot-murder`)
+      // Nothing to click: auto-pass lets a spell at someone else's creature go
+      // by. A click here waited for the button, which the Bolt is the first
+      // to give back, and passed on the Bolt instead: the check below then
+      // had to see it before it left, and on a quick enough server didn't
+      // (2026-12-16, both tries of a run on main).
+      await passAndSee(page, murder, [angel], `4p-${size.width}-bot-murder`, async () => {})
       await expect(page.locator(`.stack-entry[data-stack-id="${bolt}"]`)).toBeVisible({ timeout: 40_000 })
       await passAndSee(page, bolt, [{ player: 'alice' }], `4p-${size.width}-bot-bolt-you`)
     })
