@@ -6,10 +6,11 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-15 — The user's Liliana game: five misplays
 
-Status: **open**, none fixed. Kept game 352VY-1 (`games/2026-12-15/352VY-1-2243830032.json.gz`,
+Status: **3 fixed** 2026-12-16, the other four open. Kept game 352VY-1 (`games/2026-12-15/352VY-1-2243830032.json.gz`,
 39 turns). The user led Liliana the Repentant and played to turn 17; a bot played the seat from
 there and won. The user reported "several big misplays" and no more, so these are what reading every
-bot's turns turned up, each put back to the build of 2026-12-16, which still makes all five.
+bot's turns turned up, each put back to the build of 2026-12-16, which still made all five. The one
+they had in mind is 3.
 `npm run game:replay -- <file> --log` has the whole game.
 
 **1. Tapped every creature to station a land that stayed short (turn 25, the user's seat)**
@@ -44,25 +45,30 @@ bot's turns turned up, each put back to the build of 2026-12-16, which still mak
   swaps the blocker on an attacker.
 - **Scenario:** "blocks with the creature that lives, not the one already damaged".
 
-**3. Cast Mausoleum Secrets with nothing to find (turn 21, the user's seat)**
+**3. Cast Mausoleum Secrets with nothing to find (turn 21, the user's seat): fixed 2026-12-16**
 
 - **Position:** five untapped lands, Victimize and Mausoleum Secrets in hand, Nighthowler and Millikin
   in the graveyard, Liliana out (each other creature entering mills two).
 - **Chose:** Victimize on both, sacrificing a 4/3 token, then Secrets with no creature card left in
   the graveyard. It found nothing.
-- **Right:** hold both. Victimize is the deck's best reanimation spell and the deck is full of
-  six-drops still to be milled.
-- **Why:** the turn was planned over one deal of the library, where the mills turned up three
-  creatures and Secrets found Stitch Together. That find paid for Victimize too: with Secrets out of
-  its hand, v2 passes there. Then the real mills turned up no creature, and `continueTurnPlan` still
-  played the step: it checks the board, hand, life and mana (`boardKey`) and not the graveyard. Asked
-  afresh at that window, v2 passes.
-- **Likely fix:** two parts. The plan's record of the board it expects takes in our own graveyard, so
-  a mill that comes out differently is searched again, as a draw already is (`combo-lines.ts` reads
-  `boardKey` too and loops through a graveyard, so it keeps the key it has): that saves Secrets. And
-  a line whose later step counts what a mill turned up is scored over several deals (`redeals`, which
-  covers only a move that is itself a reveal): that saves Victimize.
-- **Scenario:** "does not play a plan's tutor once the mill it counted on has missed".
+- **Right:** Secrets first, with the two creature cards still there to count, or held: it's an instant,
+  and the graveyard fills.
+- **Why:** the turn was planned over cards dealt for the plan, where Liliana's mills turned up three
+  creature cards and Secrets found Stitch Together. The real ones turned up none, and
+  `continueTurnPlan` still played the step: it checked the board, our hand, life and mana (`boardKey`)
+  and not our graveyard. Asked afresh at that window, v2 passes. The one lucky deal wasn't to blame,
+  as this entry first had it: planned on twelve deals, v2 casts both cards on every one, Secrets first
+  where the mill misses.
+- **Fix:** our graveyard is in `boardKey`, so a mill that comes out otherwise is searched again, as a
+  draw already was. And a search with nothing in our library it could find is left alone by what acts
+  without playing the move out (`bot/empty-search.ts`): v1, v2 when its clock runs out, and the
+  shortcut that cracks a fetch land.
+- **Siblings:** nine cards that count the graveyard, each behind Stitcher's Supplier on eight deals with a
+  mill that misses: cast into an empty graveyard 29 times in 72 before (Necrotic Wound, Boneyard Wurm,
+  Secrets, Traverse the Ulvenwald), 8 after, all Traverse, which finds a land all the same. Twenty-two
+  tutors and fetches with nothing to find: v1 made 17 of them, and v2 cracked Evolving Wilds and
+  Windswept Heath; none now, but for v2 climbing Yisan's verse counters.
+- **Scenario:** "does not play a plan's tutor once the mill it counted on has missed", gated.
 
 **4. Cast Aetherize with nothing attacking (turn 34, Narset)**
 

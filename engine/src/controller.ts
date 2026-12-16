@@ -60,6 +60,7 @@ import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import { combatCreatures, crackback, damageThrough, isLethal } from "./bot/combat-math.js";
 import { damageProof } from "./bot/damage-proof.js";
+import { findsNothing } from "./bot/empty-search.js";
 import { DEFAULT_WEIGHTS } from "./bot/evaluate.js";
 import { lethalDamageTo } from "./bot/divisions.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
@@ -3775,6 +3776,7 @@ export class HeuristicBotController extends AutomaticController {
     const payLife = abilityLifeCost(state, this.playerId, ability.cost) ?? 0;
     if (payLife > 0 && (state.players[this.playerId]?.life ?? 0) <= payLife + FETCH_LIFE_FLOOR) return false;
     if (abilities.some((a) => JSON.stringify(a.effect ?? null).includes('"add-mana"'))) return false;
+    if (findsNothing(state, this.registry, this.playerId, ability.effect)) return false;
     const effect = JSON.stringify(ability.effect ?? null);
     return effect.includes('"search-library"') && effect.includes('"destination":"battlefield"');
   }
@@ -3936,6 +3938,7 @@ export class HeuristicBotController extends AutomaticController {
    */
   protected isCreatureFetchDue(state: GameState, source: ObjectId, abilityIndex: number): boolean {
     if (!this.isCreatureFetch(state, source, abilityIndex) || !this.isEndOfTurnBeforeOurs(state)) return false;
+    if (this.abilityFindsNothing(state, source, abilityIndex)) return false;
     const lands = state.zones.shared.battlefield.filter((id) => {
       const o = state.objects[id];
       return o?.controller === this.playerId && computeCharacteristics(state, this.registry, id).types.includes("land");
@@ -4099,7 +4102,19 @@ export class HeuristicBotController extends AutomaticController {
 
   /** A mana land's fetch at its moment — see `isManaLandFetch`. */
   protected isManaLandFetchDue(state: GameState, source: ObjectId, abilityIndex: number): boolean {
-    return this.isManaLandFetch(state, source, abilityIndex) && this.isEndOfTurnBeforeOurs(state);
+    return (
+      this.isManaLandFetch(state, source, abilityIndex) &&
+      this.isEndOfTurnBeforeOurs(state) &&
+      !this.abilityFindsNothing(state, source, abilityIndex)
+    );
+  }
+
+  /** Whether `source`'s ability `abilityIndex` only searches our library, and
+   * nothing it could find is left there (`findsNothing`). */
+  private abilityFindsNothing(state: GameState, source: ObjectId, abilityIndex: number): boolean {
+    const name = state.objects[source]?.cardName;
+    if (name === undefined || !this.registry.has(name)) return false;
+    return findsNothing(state, this.registry, this.playerId, this.registry.get(name).activated?.[abilityIndex]?.effect);
   }
 
   /** A mana land's fetch at any other moment: held — see `isManaLandFetch`. */
@@ -4437,8 +4452,10 @@ export class HeuristicBotController extends AutomaticController {
    * graveyard), or a spell that chooses a player who did something this turn
    * when no player has (Backdraft's "a player who cast one or more sorcery
    * spells this turn"), or a tutor whose own random discard can only take the
-   * card it found (Gamble with an empty hand). Found by `bot:flags` in the kept games
-   * (2026-11-26): both were cast by v1, and the card was gone for nothing.
+   * card it found (Gamble with an empty hand), or one with no card in our
+   * library it could find (`findsNothing`). The first of them were found by
+   * `bot:flags` in the kept games (2026-11-26): v1 cast them, and the card was
+   * gone for nothing.
    */
   protected doesNothingNow(state: GameState, offer: LegalAction): boolean {
     if (offer.kind !== "cast-spell" || offer.castModal !== undefined || offer.face !== undefined) return false;
@@ -4475,6 +4492,9 @@ export class HeuristicBotController extends AutomaticController {
     if (countsOnlyAttackers(effect) && !state.zones.shared.battlefield.some((id) => isAttacking(state.objects[id]))) {
       return true;
     }
+    // A tutor for what isn't in our library: Mausoleum Secrets with no
+    // creature card in our graveyard, Rampant Growth with no basic land left.
+    if (findsNothing(state, this.registry, me, effect)) return true;
     // A tutor to hand followed by a random discard, with no other card in
     // hand: the discard can only take the card just found (Gamble, cast with
     // an empty hand in a live game, 2026-11-26).
@@ -7149,6 +7169,7 @@ export class HeuristicBotController extends AutomaticController {
         (this.activations.get(`${o.source}:${o.abilityIndex}`) ?? 0) >= this.activationsATurn ||
         this.aimsOnlyAtWrongSide(view.state, o) ||
         this.wastedNow(view.state, o) ||
+        findsNothing(view.state, this.registry, player, this.offerEffect(o)) ||
         this.holdsManaForMain(view.state, o) ||
         this.activationTapsIntoCrackback(view.state, o) ||
         this.inertAtZeroX(o) ||

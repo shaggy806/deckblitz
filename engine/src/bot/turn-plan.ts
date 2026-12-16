@@ -120,11 +120,19 @@ export interface PlanClock {
 
 /** The board a step is played on, as much of it as decides what the step
  * does: whose permanents and cards are where, life totals, our floating
- * mana. A replay that finds another board plans again. `withHand` false leaves
- * our hand out, for a line that goes on whatever it draws. */
-export function boardKey(state: GameState, me: PlayerId, withHand = true): string {
+ * mana. A replay that finds another board plans again. `withCards` false
+ * leaves our hand and graveyard out, for a line that goes on whatever it
+ * draws or mills.
+ *
+ * Our graveyard, for what a line's own mill turns up: a plan is made over
+ * cards dealt for it, and in one the mills put three creature cards there and
+ * Mausoleum Secrets found a card; at the table they put none, and the step was
+ * played all the same and found nothing (the user's Liliana game, 352VY-1
+ * turn 21, 2026-12-15). */
+export function boardKey(state: GameState, me: PlayerId, withCards = true): string {
   const battlefield = [...state.zones.shared.battlefield].sort().join(",");
-  const hand = withHand ? [...(state.zones.perPlayer[me]?.hand ?? [])].sort().join(",") : "";
+  const mine = state.zones.perPlayer[me];
+  const hand = withCards ? `${[...(mine?.hand ?? [])].sort().join(",")}/${[...(mine?.graveyard ?? [])].sort().join(",")}` : "";
   const life = state.turnOrder.map((p) => state.players[p]?.life ?? 0).join(",");
   const pool = poolSize(state.players[me]?.manaPool ?? []);
   return `${state.turn.number}|${state.turn.step}|${battlefield}|${hand}|${life}|${pool}`;

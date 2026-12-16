@@ -128,7 +128,7 @@ Decks
 - **Jeskai Striker (Upgraded) is kept from the bots** until those habits are fixed.
 
 Training scenarios
-- **The other three misplays of the user's Liliana game**: a plan's step after a mill that missed, Aetherize with no attacker, a land under Mosswort Bridge.
+- **The last two misplays of the user's Liliana game**: Aetherize with no attacker, a land under Mosswort Bridge.
 - **More training scenarios.**
 
 ## Client / UI

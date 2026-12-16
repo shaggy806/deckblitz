@@ -265,6 +265,8 @@ describe("convoke paying for X — Chord of Calling", () => {
       const game = mkGame();
       forests(game, 3);
       for (let i = 0; i < 3; i += 1) spawn(game, "Serra Angel");
+      // A creature card to find: v1 holds a search with none (`findsNothing`).
+      game.debugSpawn("Grizzly Bears", A, "library");
       return { game, chord: game.debugSpawn("Chord of Calling", A, "hand") };
     }
     const chordOnly = (game: Game, chord: ObjectId): ControllerView => ({

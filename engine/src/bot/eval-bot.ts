@@ -526,8 +526,9 @@ function makesACopy(effect: unknown): boolean {
  * A plan is made in rollouts, and a rollout's choices aren't the real game's:
  * Goblin Engineer's search put one artifact in the graveyard there and
  * another here, and the plan's step, replayed, aimed at the card still in the
- * library — which the engine refused, ending the game (2026-11-09). The
- * graveyard isn't in `boardKey`, so the board check doesn't catch it.
+ * library — which the engine refused, ending the game (2026-11-09). Ours is
+ * in `boardKey` since, but nobody else's is, so the board check doesn't catch
+ * a target there.
  */
 function targetsStillOffered(step: Action, offer: LegalAction): boolean {
   const chosen = "targets" in step && Array.isArray(step.targets) ? (step.targets as ChosenTargets) : [];

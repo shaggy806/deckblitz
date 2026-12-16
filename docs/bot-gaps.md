@@ -131,7 +131,7 @@ short line each; when one lands, delete it here and move its `BACKLOG.md` line t
 
 ## Training scenarios
 
-- **The other three misplays of the user's Liliana game** (2026-12-16; `docs/bot-misplays.md`, 2026-12-15, 3 to 5, each with its cause, its likely fix and a training scenario): a turn plan made on one lucky mill, and its tutor played after the real mill missed; v1 out of time casting Aetherize, and Fog and its like, with nothing attacking; hideaway exiling a land because the pick is read as a card to hand.
+- **The last two misplays of the user's Liliana game** (2026-12-16; `docs/bot-misplays.md`, 2026-12-15, 4 and 5, each with its cause, its likely fix and a training scenario): v1 out of time casting Aetherize, and Fog and its like, with nothing attacking; hideaway exiling a land because the pick is read as a card to hand.
 - **More training scenarios.** 291 scenarios gate (2026-11-17: the hand-built ones in
   `bot/scenarios.ts` and the resolved captures; ten opening hands among them since that day,
   `openingHand`). Not pinned: a one-lander with Sol Ring and Llanowar Elves, which the policy

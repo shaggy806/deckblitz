@@ -55,4 +55,30 @@ describe("the next step of a turn plan, replayed", () => {
     expect(bot.lastDecision?.via).not.toBe("turn plan replay");
     expect(() => game.dispatch(action)).not.toThrow();
   });
+
+  /** The user's Liliana game (352VY-1 turn 21, 2026-12-15): the plan's mill
+   * turned up three creature cards and Mausoleum Secrets found a card; the
+   * real one turned up none, and the plan's Secrets was played and found
+   * nothing. */
+  it("is dropped when a mill before it turned up other cards than the plan's", () => {
+    const { game } = position();
+    const zones = game.state.zones.perPlayer[A];
+    zones.graveyard = [];
+    lands(game, "Swamp", 2);
+    for (let i = 0; i < 4; i += 1) toLibrary(game, "Typhoid Rats");
+    const secrets = toHand(game, "Mausoleum Secrets");
+    const step: Action = { type: "cast-spell", player: A, card: secrets, targets: [] };
+    const milled = toLibrary(game, "Vampire Nighthawk");
+    // The board the plan foresaw: the Nighthawk milled on the way to this step.
+    zones.library = zones.library.filter((id) => id !== milled);
+    zones.graveyard = [milled];
+    const bot = planning(game, step);
+    expect(bot.act(game.controllerView(A))).toEqual(step);
+    // The same plan where the mill put it nowhere near.
+    const missed = planning(game, step);
+    zones.graveyard = [];
+    zones.library = [milled, ...zones.library];
+    expect(missed.act(game.controllerView(A))).not.toEqual(step);
+    expect(missed.lastDecision?.via).not.toBe("turn plan replay");
+  });
 });

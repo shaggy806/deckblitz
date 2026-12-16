@@ -4856,7 +4856,6 @@ const SCENARIOS: readonly BotScenario[] = [
   },
   {
     name: "does not play a plan's tutor once the mill it counted on has missed",
-    kind: "training",
     rule: "A plan is made over cards dealt for it: a step that counts on what a mill turned up is a new question once the real cards are down.",
     run(weights, registry, makeBot) {
       // The user's Liliana game (352VY-1, 2026-12-15, turn 21): the bot
@@ -4864,11 +4863,12 @@ const SCENARIOS: readonly BotScenario[] = [
       // card of mana value up to the creature cards in our graveyard). In the
       // plan Liliana's two mills turned up three creature cards and Secrets
       // found Stitch Together; in the game they turned up none, and Secrets
-      // was cast all the same and found nothing. `continueTurnPlan`
-      // plays a step where `boardKey` still matches, and that reads the
-      // battlefield, our hand, life and mana but no graveyard; asked afresh
-      // there, v2 passes (Secrets scores a card less). Here Stitcher's
-      // Supplier mills three lands.
+      // was cast all the same and found nothing: `continueTurnPlan` plays a
+      // step where `boardKey` still matches, which read the battlefield, our
+      // hand, life and mana but no graveyard. It reads ours now, so a mill
+      // that comes out otherwise is a new question, and asked there v2 passes
+      // (Secrets scores a card less). Here Stitcher's Supplier mills three
+      // lands.
       const game = table(registry, [A, B, C, D], A);
       lands(game, "Swamp", A, 3);
       const zones = game.state.zones.perPlayer[A];
