@@ -4,6 +4,38 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-16 — The top commanders' average decks: seven misplays
+
+Status: **open**, all seven (`docs/bot-gaps.md`, "What the top decks' average lists showed" and "How many
+to sacrifice is asked as none or all"). Twelve games of EDHREC average decks read turn by turn, and each of the
+thirty-one suspects played on from the spot both ways, over eight or fourteen shuffles, by v2 in every
+seat. The figure is how much better the other choice did, in evaluation points, with its standard error.
+Two are scenarios; five are kept as exact positions in `captures/` (this PC only), and all still go
+wrong on today's build.
+
+| The bot | Better | By | Why |
+|---|---|---|---|
+| Hearthhull cast God-Eternal Bontu with 19 lands and sacrificed nothing | Five tapped lands, five cards (two life a land from its commander) | 103 ± 32 | "Any number" is asked as three answers: the default's, none, and all |
+| Cloud discarded Clifftop Retreat, its only red source, with three red cards in hand | Fighter Class | 25 ± 11 | A land kept is worth the same whatever colours it makes (`qualityOf`, `hand-worth.ts`) |
+| Kaalia's bot killed a 1/5 Ms. Bumbleflower on four lands | Casting Kaalia, with Sephara in hand | 24 ± 9 | What her attack brings lies past the rollout's end |
+| Fire Lord Azula stayed home with Mothman's side empty | Attacking | 20 ± 10 | Damage to a player who isn't the strongest scores 0, a tie, and a tie stays home |
+| Vivi aimed Pongify at its own Storm-Kiln Artist | Keeping it | 10 ± 5 | `removesTooLittle` held back every opponent's creature and doesn't read our own, the one target left |
+| Sauron cast Dark Ritual in its upkeep with nothing to spend it on | Keeping it | 5 ± 3 | The rollout passes our whole turn, so it discards to hand size, and burning the ritual seems to save a better card |
+| Hearthhull held Famished Worldsire from turn 29 to its death on 40, with 16 to 22 lands | Casting it, the scenario "casts Famished Worldsire to eat its spare lands" | 75 ± 46 for twelve lands, 38 ± 35 for eight, judged at turn 37 with the seat dying in nearly every line | `devourPicks` eats tokens, never a land, so each look ahead sees a 0/0 that dies |
+
+**Looked wrong and weren't**: Isshin's Generous Gift on Hare Apparent, Ashling's Farseek before its commander,
+and Kenrith's 10/10 attacking into eight blockers (staying home was 48 ± 24 *worse*); and Cloud's Ultimate
+Magic: Holy in its upkeep, read from the code (it saved 10 damage; the seat died in every line either way).
+**Leaning wrong, too few shuffles to say**: Ashling evoking Shriekmaw before casting its commander (12 ± 7) and
+four of Kefka's (Saw in Half on Nekusar, Shanid reanimated over Sheoldred, Vampiric Tutor discarded, Feed the
+Swarm on Fevered Visions). **No difference found**: Chaos Warp on a Talisman, Force of Negation on Relic of
+Sauron, An Offer You Can't Refuse on Propaganda, Ghostly Pilferer's discard. Several more died in every line,
+so playing on said nothing.
+
+- **Likely fixes**: Bontu and Worldsire are one, the counts in between (`bot-gaps.md`, "How many to
+  sacrifice is asked as none or all"). The discard wants the colours the hand needs. The attack wants a
+  tie broken by damage when nothing can swing back. Pongify wants `removesTooLittle` to read our own.
+
 ## 2026-12-16 — Defense of the Heart finds the best card and the next, not the best pair
 
 Status: **fixed** 2026-12-16 (`bot/enter-together.ts`, with the synergy table in `bot/entrance-table.ts`; the
