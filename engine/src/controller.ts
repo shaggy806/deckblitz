@@ -4810,8 +4810,15 @@ export class HeuristicBotController extends AutomaticController {
     // make a Fountainport Fish with {3} of her own turn's mana nearly every
     // turn (a live game, 2026-11-23); held there, she made it in her main
     // phase over bob's Spectrum Sentinel trigger from her land drop.
+    // A Vehicle of theirs being crewed asks for none either: Urza, Lord High
+    // Artificer's {5} was spent over one in his own upkeep (a watched game,
+    // 2026-12-16). Any other activated ability may be one to answer.
+    const crewing = (object: GameObject): boolean => {
+      if (object.abilityKind !== "activated" || object.abilityIndex === null || !this.registry.has(object.cardName)) return false;
+      return this.registry.get(object.cardName).activated[object.abilityIndex]?.text.startsWith("Crew ") === true;
+    };
     const untargetedTrigger = (object: GameObject): boolean =>
-      object.abilityKind === "triggered" && (object.targets ?? []).every((t) => t === undefined);
+      (object.abilityKind === "triggered" && (object.targets ?? []).every((t) => t === undefined)) || crewing(object);
     const window =
       stack.length === 0
         ? beginning
