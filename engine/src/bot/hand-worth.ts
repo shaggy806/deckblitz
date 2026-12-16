@@ -114,6 +114,12 @@ const TUTOR_CONVERT = 0.65;
  * ({@link QUALITY_MIN}), so drawing even that is a gain and not a tie, which
  * goes to passing. Deep Analysis was held on a surplus land and an Opt. */
 const FLOW_CARD = 0.4;
+/** A spell that discards all it draws (Faithless Looting), as card flow: what
+ * it is worth is which cards it leaves, so between a surplus land and an
+ * average card. As an average card it stayed in hand beside two spare lands
+ * (the card census, 2026-12-16); as a card of flow it was cast with nothing
+ * to throw away (the gate's "holds Faithless Looting ..."). */
+const LOOTS = 1.5;
 /** What `effect-worth.ts` calls one card. */
 const CARD = 2;
 /** The first land in hand while the board wants lands: the next land drop. */
@@ -279,8 +285,8 @@ function flowOf(registry: CardRegistry, def: CardDefinition): number | null {
   if (thrown === 0 && def.targets.length === 0 && (tutorOf(def.effect) !== null || digOf(def.effect) !== null)) {
     return null;
   }
-  const flow = cardFlowGain(def.effect, registry);
-  return flow === null ? null : Math.max(1, flow - thrown);
+  const flow = cardFlowGain(def.effect, registry, 0, 0);
+  return flow === null ? null : flow === 0 ? LOOTS : Math.max(1, flow - thrown);
 }
 
 function spellQuality(reader: Reader, def: CardDefinition, tutors: boolean): number {

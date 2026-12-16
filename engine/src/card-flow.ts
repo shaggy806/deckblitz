@@ -16,8 +16,10 @@ import type { EffectSpec } from "./effects.js";
  * Iteration (one into hand) qualify; Faithless Looting (2 - 2) doesn't — a
  * card down outside a graveyard deck. A draw aimed at a player counts only
  * when the bot aims it at itself (`aimedOnlyAt` in `bot/eval-bot.ts`).
+ * `least` is the fewest it may leave us up and still be read: 0 takes in a
+ * looting spell.
  */
-export function cardFlowGain(effect: EffectSpec | null | undefined, registry: CardRegistry, given = 0): number | null {
+export function cardFlowGain(effect: EffectSpec | null | undefined, registry: CardRegistry, given = 0, least = 1): number | null {
   let gained = -given;
   const count = (a: unknown): number | null => (typeof a === "number" ? a : null);
   const walk = (e: EffectSpec | null | undefined): boolean => {
@@ -129,7 +131,7 @@ export function cardFlowGain(effect: EffectSpec | null | undefined, registry: Ca
         return false;
     }
   };
-  return walk(effect) && gained >= 1 ? gained : null;
+  return walk(effect) && gained >= least ? gained : null;
 }
 
 /** Whether `effect` is card flow: see {@link cardFlowGain}. */

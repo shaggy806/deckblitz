@@ -172,9 +172,10 @@ what a player sees a bot do with the cards above.
   what the loop made (`spendOut`), but v1 plays it on, and few of them are begun.
 - **The combo census's misses**: Nim Deathmantle with Ashnod's Altar (two sacrifices held on the
   stack), Tifa Lockhart's land drop before Scale Up, Sensei's Divining Top loops.
-- **Looting is a tie.** Faithless Looting with two spare lands in hand came to 0.06 of a point under
-  passing on one census board, and four of the five seats that could cast it in a fifty-game survey
-  never did. The evaluation sees a card spent and nothing for the choice of the best of four.
+- **Looting is worth little more than a tie.** Faithless Looting is cast with spare lands to throw away
+  since the last change of the night (`LOOTS`, `hand-worth.ts`: between a surplus land and an average
+  card), and held with an empty hand as the gate asks. Careful Study and Frantic Search still stay in
+  hand there: nothing reads what the choice of the best of four is worth.
 - **Ad Nauseam is never cast**: v1 answers "repeat this process?" no in every rollout.
 - **A batch of one ability outbids a cheap spell**: five +1/+1 counters from Kenrith were one
   candidate worth more than Reckless Impulse, which stayed in hand for three turns.
