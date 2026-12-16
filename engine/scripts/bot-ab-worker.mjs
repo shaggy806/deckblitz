@@ -5,6 +5,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 
 import { importBuild } from "./baseline-build.mjs";
+import { clockOf } from "./bot-clock.mjs";
 import { tableFor } from "./bot-seating.mjs";
 import { watchGame } from "./watch.mjs";
 
@@ -18,8 +19,7 @@ const regB = B.createDefaultRegistry();
 /** Thrown by a seat asked to act once the measured seat has lost. */
 const MEASURED_SEAT_OUT = new Error("the measured seat is out");
 
-const optionsOf = (lib) =>
-  budget == null ? {} : { timeBudgetMs: budget === "live" ? lib.LIVE_BOT_BUDGET_MS : Number(budget) };
+const optionsOf = (lib) => clockOf(lib, budget);
 const make = (lib, registry, seat) =>
   bot === "v1"
     ? new lib.HeuristicBotController(seat, registry)

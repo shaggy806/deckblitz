@@ -35,7 +35,7 @@ cd "$(git rev-parse --show-toplevel)" && npm run -s bot:hunt -w engine -- --minu
 - Count budgets by default, so **every finding replays move for move**. A game
   still reaching new turns at `--game-minutes` (12) is stopped and noted
   `slow` (not a finding: a big board on count budgets); to read that pod,
-  rerun it with `--from N --budget live`: it finishes, and no longer replays.
+  rerun it with `--from N --game-minutes 40` (rare since the surveys play on the work clock).
   A `hang` is a game that sat on one turn for `--stall-minutes` (8).
 - `RANDOM_DECK_SPICE=0.3` plays nearer precon card quality; the default 0.5
   reaches the long tail, which is where unseen cards are.
@@ -74,7 +74,7 @@ boards, which has found more a minute than any hunt.
 
 ## 3. Read it
 
-Run the finding's `read:` line (`bot:watch … --count --turns a-b`); widen the
+Run the finding's `read:` line (`bot:watch … --budget work --turns a-b`); widen the
 turns by two either side if the cause isn't on screen. Then answer, in order:
 
 1. **Is what the game did legal and right?** Read the cards involved

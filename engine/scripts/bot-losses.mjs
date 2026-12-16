@@ -1,5 +1,5 @@
-// A screen for losses worth reading: every seat v2 (count budgets, so a seed
-// replays), and for each seat eliminated, what it did on its own last turn
+// A screen for losses worth reading: every seat v2 (on the work clock, so a
+// seed replays), and for each seat eliminated, what it did on its own last turn
 // and in the windows after it that the loss may turn on. A loss is flagged
 // when one of these holds:
 //
@@ -31,16 +31,15 @@
 // Flags: --decks "A,B,C,D[;…]" (by substring, strong decks first), --seed N or
 // --seeds "1-8", --parallel N (default 6, a process a game), --max-turns N
 // (default 100), --game-minutes N (default 15: a game past it is stopped and
-// named), --budget MS|live (each decision on a wall clock, `live` the rooms'
-// own 1000 ms), --all (unflagged losses too), --quiet (totals only). It plays
+// named), --budget work|live|count|MS (`bot-clock.mjs`; default `work`), --all (unflagged losses too), --quiet (totals only). It plays
 // `dist/`: build first.
 //
-// `--budget` is for a bench of decks whose boards outgrow count budgets: The
-// First Sliver's games ran 18 to 44 minutes each on them, and 5 of 24 were
-// still going at 45 (2026-11-24). On a clock a decision ends when its time
-// does, as it does on the site, so a game finishes; the price is that a seed
-// no longer replays move for move, and a flagged loss's `bot:watch` line
-// plays the same clock, not the same game.
+// The work clock (2026-12-15) ends a decision, and a turn, once the engine has
+// done so much work over it: a wild game finishes in a minute or two, and the
+// seed replays move for move, so a flagged loss's `bot:watch` line plays the
+// same game. `count` is how it was before: on it The First Sliver's games ran
+// 18 to 44 minutes each, 5 of 24 still going at 45 (2026-11-24). `live`, the
+// rooms' own second a decision, doesn't replay.
 
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -50,6 +49,7 @@ import {
   EvalBotController,
   Game,
   LIVE_BOT_BUDGET_MS,
+  workClock,
   asPlayerId,
   combatCreatures,
   createDefaultRegistry,
@@ -57,6 +57,7 @@ import {
   describeMove,
   isLethal,
 } from "../dist/index.js";
+import { budgetWords, clockOf, surveyBudget } from "./bot-clock.mjs";
 import { forwardHeartbeats, heartbeat } from "./hunt-heartbeat.mjs";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
@@ -67,14 +68,9 @@ const flag = (name, fallback) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
 const maxTurns = Number(flag("max-turns", "100"));
-/** Each decision's wall-clock budget in ms, or `null` for count budgets. */
-const budgetMs = (() => {
-  const text = flag("budget", null);
-  if (text === null) return null;
-  const ms = text === "live" ? LIVE_BOT_BUDGET_MS : Number(text);
-  if (!Number.isFinite(ms) || ms <= 0) throw new Error(`--budget: "${text}" is not a number of milliseconds or "live"`);
-  return ms;
-})();
+/** What a decision may take (`bot-clock.mjs`), or `null` for count budgets. */
+const budget = surveyBudget(flag("budget", null));
+const clock = clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget);
 const quiet = args.includes("--quiet");
 const all = args.includes("--all");
 const seedsOf = (text) =>
@@ -129,7 +125,8 @@ if (jobs.length > 1) {
         [
           fileURLToPath(import.meta.url),
           ...["--decks", job.decks, "--seed", String(job.seed), "--max-turns", String(maxTurns), "--tally"],
-          ...(budgetMs === null ? [] : ["--budget", String(budgetMs)]),
+          "--budget",
+          budget ?? "count",
           ...(quiet ? ["--quiet"] : []),
           ...(all ? ["--all"] : []),
         ],
@@ -155,7 +152,7 @@ if (jobs.length > 1) {
         console.log(lines.filter((l) => !l.startsWith(TALLY_MARK)).join("\n").trimEnd());
         if (overTime) {
           stopped += 1;
-          console.log(`bot:losses — seed ${job.seed}: ${job.decks}\n  (stopped: over ${gameMinutes} minutes; --game-minutes N gives it longer${budgetMs === null ? ", --budget live puts each decision on the rooms' clock" : ""})`);
+          console.log(`bot:losses — seed ${job.seed}: ${job.decks}\n  (stopped: over ${gameMinutes} minutes; --game-minutes N gives it longer${budget === null ? ", --budget work stops a decision by the work it takes" : ""})`);
         } else if (code !== 0 || tallyLine === undefined) {
           failed += 1;
           console.log(`  (this game failed: exit ${code})`);
@@ -296,7 +293,7 @@ function noteAttacking(s) {
 const COMBAT_STEPS = new Set(["declare-blockers", "combat-damage", "end-combat"]);
 const controllers = {};
 for (const seat of seats) {
-  const bot = new EvalBotController(seat, registry, budgetMs === null ? {} : { timeBudgetMs: budgetMs });
+  const bot = new EvalBotController(seat, registry, clock);
   const act = bot.act.bind(bot);
   bot.act = (view) => {
     const s = view.state;
@@ -459,7 +456,7 @@ game = Game.create({
   decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
 });
 const deckArg = deckSets[0];
-console.log(`bot:losses — seed ${seed}: ${seats.map((s) => label[s]).join(", ")}${budgetMs === null ? "" : ` (${budgetMs} ms a decision)`}`);
+console.log(`bot:losses — seed ${seed}: ${seats.map((s) => label[s]).join(", ")}${budget === null ? "" : ` (${budgetWords(budget)})`}`);
 
 function report(seat, s, turn, active, reason, lifeNow) {
   tally.losses += 1;
@@ -551,7 +548,7 @@ function report(seat, s, turn, active, reason, lifeNow) {
           (record.later.length > 0 ? `\n      after it: ${record.later.join("; ")}` : "")
         : "") +
       `\n      hand as it died: ${seen.hand.join(", ") || "nothing"}` +
-      (flags.length > 0 ? `\n      read: npm run bot:watch -w engine -- --decks "${deckArg}" --seed ${seed} ${budgetMs === null ? "--count" : `--budget ${budgetMs}`} --turns ${from}-${turn}` : ""),
+      (flags.length > 0 ? `\n      read: npm run bot:watch -w engine -- --decks "${deckArg}" --seed ${seed} ${budget === null ? "--count" : `--budget ${budget}`} --turns ${from}-${turn}` : ""),
   );
 }
 

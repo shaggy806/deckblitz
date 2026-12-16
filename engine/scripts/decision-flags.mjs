@@ -22,10 +22,10 @@
 //     what this build's bots then do is checked as far as it goes. Needs
 //     `server/dist` built too.
 //
-//   node scripts/decision-flags.mjs --decks "A,B,C,D[;E,F,G,H]" --seeds 1-4 [--parallel 4] [--budget live] [--max-turns 60]
+//   node scripts/decision-flags.mjs --decks "A,B,C,D[;E,F,G,H]" --seeds 1-4 [--parallel 4] [--budget work|live|count|MS] [--max-turns 60]
 //     fresh games, every seat v2 (`tool-decks.mjs` names: strong decks,
-//     starters, tooling precons, or a deck file), count budgets unless
-//     `--budget` is given, so a seed replays (`bot:watch --count`).
+//     starters, tooling precons, or a deck file), on the work clock
+//     unless `--budget` says otherwise, so a seed replays.
 //
 // Blind spot: the caster's own lands and mana rocks being tapped or untapped
 // aren't compared (paying for the spell taps them), so a spell that only
@@ -60,8 +60,11 @@ import {
   createDefaultRegistry,
   evaluateState,
   simulateAction,
+  LIVE_BOT_BUDGET_MS,
+  workClock,
 } from "../dist/index.js";
 import { computeCharacteristics } from "../dist/characteristics.js";
+import { clockOf, surveyBudget } from "./bot-clock.mjs";
 import { heartbeat } from "./hunt-heartbeat.mjs";
 import { findDeck } from "./tool-decks.mjs";
 
@@ -339,7 +342,7 @@ async function keptGames(files) {
 }
 
 /** Fresh games, one seed: every seat v2, each decision followed. */
-function freshGame(deckNames, seed, budget, maxTurns) {
+function freshGame(deckNames, seed, clock, maxTurns) {
   const decks = deckNames.map(findDeck);
   const seats = ["alice", "bob", "carol", "dave"].slice(0, decks.length).map(asPlayerId);
   const label = Object.fromEntries(seats.map((s, i) => [s, decks[i].name]));
@@ -349,7 +352,7 @@ function freshGame(deckNames, seed, budget, maxTurns) {
   let decisions = 0;
   const controllers = {};
   for (const seat of seats) {
-    const bot = new EvalBotController(seat, registry, budget === null ? {} : { timeBudgetMs: budget });
+    const bot = new EvalBotController(seat, registry, clock);
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       if (game !== null) watcher.afterSettle(game);
@@ -384,8 +387,8 @@ function seedList(spec) {
   return b === undefined ? [a] : Array.from({ length: b - a + 1 }, (_, i) => a + i);
 }
 
-const budgetArg = flag("budget");
-const budget = budgetArg === null ? null : budgetArg === "live" ? 1000 : Number(budgetArg);
+const budget = surveyBudget(flag("budget"));
+const clock = clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget);
 const maxTurns = Number(flag("max-turns") ?? 60);
 
 /**
@@ -442,7 +445,7 @@ if (flag("decks") !== null) {
     // Named by its table where there are several.
     const table = has("child") && flag("table") !== null ? `table ${flag("table")}, ` : "";
     for (const seed of seeds) {
-      const { flags, decisions, turns, cast } = freshGame(deckNames, seed, budget, maxTurns);
+      const { flags, decisions, turns, cast } = freshGame(deckNames, seed, clock, maxTurns);
       const watch = `npm run bot:watch -w engine -- --decks "${pod}" --seed ${seed} ${budget === null ? "--count" : `--budget ${budget}`}`;
       console.log(`${table}seed ${seed}: ${decisions} decisions, ${flags.followed ?? 0} casts and activations followed (${cast} spells cast in the game), ${turns} turns, ${flags.length} flagged`);
       if (!quiet) for (const f of flags) console.log(`  ${f.line}\n    read: ${watch} --turns ${f.turn}-${f.turn}`);

@@ -185,8 +185,9 @@ npm run bot:losses -w engine -- --decks "$PODS" --seeds 1 --parallel 12 --game-m
   games, each with its seats' deck lists; `bot:flags -- games/<day>/*.json.gz` screens them as
   played, and a seat's deck as a `.json` file seats in any `--decks` tool. That is the survey to run
   once before changing a default.
-- A game is about 3-15 minutes on count budgets and one in ten runs far longer; `--budget live`
-  finishes them at the cost of replaying move for move.
+- A game is about 3-15 minutes on count budgets and one in ten runs far longer. Since 2026-12-15
+  the surveys play on the work clock (`--budget work`, `engine/scripts/bot-clock.mjs`), where a game
+  takes a minute or two and still replays move for move; `--budget count` is the old way.
 
 **Run 2026-12-14, the average decks' half.** 100 decks, 25 pods, `bot:losses` at seed 1 (36
 minutes at ten at a time; 23 games finished, two stopped at 25 minutes): 65 seats out, 9 flagged.

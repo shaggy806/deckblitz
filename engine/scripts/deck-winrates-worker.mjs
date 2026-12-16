@@ -15,13 +15,16 @@ import {
   SAMPLE_DECKS,
   asPlayerId,
   createDefaultRegistry,
+  LIVE_BOT_BUDGET_MS,
+  workClock,
 } from "../dist/index.js";
+import { clockOf } from "./bot-clock.mjs";
 import { DECK_POOL } from "./deck-pool.mjs";
 
 const registry = createDefaultRegistry();
 const SEATS = ["alice", "bob", "carol", "dave"].map(asPlayerId);
-const { bot, budgetMs = 0 } = workerData;
-const v2Options = budgetMs > 0 ? { timeBudgetMs: budgetMs } : {};
+const { bot, budget = null } = workerData;
+const v2Options = clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget);
 
 /**
  * Watches a seat's decisions for the card-usage report: which spells it could

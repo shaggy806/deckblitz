@@ -65,7 +65,13 @@ Read a file's entry before changing that file; you don't need the rest.
   `invalidateComputedCache`, and through `noteStateMutation` after every effect instruction and
   dispatched action, so a write `Game` makes anywhere else (and any a test makes by hand) must
   call one of them before the next read. `emit` skips the trigger scan for the two priority
-  events: nothing may trigger on them (`trigger-scan.test.ts`).
+  events: nothing may trigger on them (`trigger-scan.test.ts`). A bot's look-ahead also keeps
+  computed values across changes that leave what permanents are alone: `change-kinds.ts` lists what
+  each condition, filter clause and count reads, and one it doesn't list reads everything, so a new
+  one is safe unlisted.
+- **Clear a field of an object, player, turn or the state with `unset`, never `delete`**, and ask
+  for it with `=== undefined`, never `in` (`state-shape.ts`: every record keeps one fixed form,
+  which is what makes copies quick to read).
 - **`defineCard`'s object literal stays under 128 entries.** At 128 every definition silently gets
   a hidden class of its own: the pool imports 4x slower and play 40% slower. A new field most
   cards don't set goes in `rareCardFields` (`test/card-definition-shape.test.ts`).
@@ -204,16 +210,16 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   creatures whatever it blocks with, followed to its next turn and filed (died, not attacked, that board cut down,
   attacked and lived), with what it cast that turn and the wipes it and the others held. Says how often each out comes,
   and finds the turns worth rebuilding.
-- `bot:losses -- --seeds 1-4 --decks "A,B,C,D[;…]" [--parallel 6] [--game-minutes 15] [--budget MS|live] [--all]`: the screen for losses
+- `bot:losses -- --seeds 1-4 --decks "A,B,C,D[;…]" [--parallel 6] [--game-minutes 15] [--budget work|live|count|MS] [--all]`: the screen for losses
   worth reading. For each seat eliminated: the attack that killed it against the block arithmetic (combat dealt more
   than the arithmetic allowed as it blocked; alive had the creatures its own costs tapped stayed untapped; alive had its
   attackers stayed home, with the killer's board already there to see when it attacked), an answer it was offered a
   cast of and held, a wipe it could have cast on its own turn, and life it spent against what it died by. A flag is a
   reason to read, not a verdict (about one loss in ten is flagged); each flagged loss prints the `bot:watch` line for
-  its turns, and a game past its minutes is stopped and named. `--budget live` puts each decision on the rooms' clock
-  (1000 ms), for a bench of decks whose boards outgrow count budgets: the games finish, and a seed no longer replays
-  move for move (The First Sliver's 24 games: 18-44 minutes each and five unfinished on counts, about a minute on the clock).
-- `bot:flags -- games/<day>/*.json.gz` or `-- --decks "A,B,C,D[;…]" --seeds 1-4 [--parallel 4] [--budget live]` (2026-11-26):
+  its turns, and a game past its minutes is stopped and named. It plays on the work clock (`--budget work`, below), so
+  wild boards finish and a seed still replays (The First Sliver's 24 games: 18-44 minutes each and five unfinished on
+  counts).
+- `bot:flags -- games/<day>/*.json.gz` or `-- --decks "A,B,C,D[;…]" --seeds 1-4 [--parallel 4] [--budget work|live|count|MS]` (2026-11-26):
   the bots' casts and activations that did them no good, in kept games replayed or fresh v2 games. A spell that fizzled
   in the game (a discovered Deflecting Swat aimed at the discover itself), and one that, played out until the stack
   settles against not doing it (passing, or declining a "you may cast"), changed nothing but the card and the mana;
@@ -238,22 +244,23 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   it began beside what the turn brought, and each removal aimed with what else was there; the report sorts the cards by
   salt score, EDHREC rank, the bots' `engineScore` and what the definition says the card does, and says which sorting
   tells apart the cards worth answering (2026-11-15: not salt; the commander, then token makers).
-- `bot:watch -- --decks "The Ur-Dragon,Lathril,Ureni,Giada" [--seed 1] [--budget 1000] [--count] [--turns 31-34] [--options JSON]`: one
+- `bot:watch -- --decks "The Ur-Dragon,Lathril,Ureni,Giada" [--seed 1] [--budget 1000|work] [--count] [--turns 31-34] [--options JSON]`: one
   whole game of v2 seats at the live clock, written out to read: each turn's board and hands, and every decision with
   how it was reached. For looking over the bots' play by eye; deck names match the strong decks first, then the starter
   decks, then the **tooling precons** (`scripts/tool-decks.mjs`, for all four `--decks` tools: 68 more Wizards precons
   the pool plays as printed, `data/tooling-precons.json`, read by scripts alone so no player is ever offered one;
   `node scripts/gen-tooling-precons.mjs` rewrites the file as the pool grows), or a deck file ending `.json`
   (`{ name, cards, commanders }`, a seat's deck as a kept game's record holds it). `--count` plays count budgets (the game
-  `bot:losses`, `bot:outs` and `bot:judge` play for that seed), and `--turns` prints those turns alone.
+  `bot:outs` and `bot:judge` play for that seed), `--budget work` the one `bot:losses`, `bot:flags` and `bot:hunt` play, and
+  `--turns` prints those turns alone.
 - `decks:random [-- --seeds 1-12 | --show 7 [--commander Name] | --report | --check | --pods 3 | --write DIR] [--spice 0..1]` (2026-12-09):
   random Commander decks with a plan (`scripts/themed-decks.mjs`): a random commander, the themes its text names, a real
   deck's skeleton and cards that share the themes, from the whole pool. Every `--decks` tool seats one as **`random:7`**
   (or `random:7:Lathril`), and `bot:decks --pool random` deals tables of them: for watching the bots on cards the kept
-  decks never show them (`bot:losses --decks "$(npm run -s decks:random -w engine -- --pods 6)" --budget live`).
+  decks never show them (`bot:losses --decks "$(npm run -s decks:random -w engine -- --pods 6)"`).
   `RANDOM_DECK_SPICE` (default 0.5; 0.3 is about a precon's card quality) moves a whole bench. Tool-only.
-- `bot:hunt [-- --minutes 30] [--findings 1] [--from N] [--budget live]` (2026-12-09; the `random-hunt` skill): pod after pod of
-  four fresh random decks, each through three screens on count budgets (a seat sitting on castable cards or its commander,
+- `bot:hunt [-- --minutes 30] [--findings 1] [--from N] [--budget work|live|count]` (2026-12-09; the `random-hunt` skill): pod after pod of
+  four fresh random decks, each through three screens on the work clock (a seat sitting on castable cards or its commander,
   `bot:losses`, `bot:flags`; a throw or a hang), until one flags something or the time is up. Findings, each with the
   `bot:watch` line for its turns, go to `.scratch/random-hunt/<run>/findings.md`; the next hunt carries on from its seed.
 - `bot:probe [-- <file or board name>] [--log] [--scores] [--list] [--strict] [--options JSON]` (2026-12-11; the `bot-probe` skill): concept probes, small
@@ -268,6 +275,17 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   kind, a pass where the second plays something first (a seat sitting on a castable creature one turn short of the idle
   screen), and "one play over another" only counted. Same evaluation, so what both value wrongly isn't flagged, and the
   second is sometimes the wrong one: a place to read, not a verdict. About four times a plain game's time.
+- `bot:speed -- --decks "A,B,C,D[;…]" --seeds 1-4 [--budget work:1000] [--out a.json] [--against b.json]` (2026-12-15): how long
+  whole bot games take and which decisions the time goes to; `--against` says whether each game was the same move for move,
+  the check that a speedup changed no choice. Six at a time at most, and nothing else heavy running.
+- `bot:versus -- --decks "A,B,C,D[;…]" --seeds 1-4 --new '{"…":true}' [--new-budget work:1000]` (2026-12-15): whether a bot
+  setting costs games: one seat plays it against three without, every deck taking the seat once a seed; even is 25%. It prints a
+  localhost address (`http://localhost:4021/`) where the run can be watched as it goes: give the user the address when one starts.
+- **`--budget work`** (2026-12-15, `scripts/bot-clock.mjs`): a clock that counts the engine's work instead of time
+  (`work-meter.ts`), 1 s a decision, 8 s a seat's own turn, 2.5 s another's, so a whole game ends in a minute or two and
+  still replays however busy the machine. The default of `bot:losses`, `bot:flags`, `bot:hunt` and `deck:lens` (`--budget count`
+  is the search's own counts, as `bot:judge`, `bot:outs` and `bot:bench` play); `bot:watch`, `bot:replay`, `bot:decks`,
+  `bot:ab`, `bot:speed`, `bot:versus` and `bot:scenarios` take it.
 - `bot:bench:last`: whether this engine code already has a bench figure on this machine, so a "before" needn't be
   played again (`data/bench-log.jsonl`, keyed by a hash of the non-card source; a plain `bot:bench` appends to it, and
   the file is committed with the work it measured).

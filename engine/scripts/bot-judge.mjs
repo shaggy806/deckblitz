@@ -61,7 +61,9 @@
 // `.scratch/baseline/<sha>/`), --decks "A,B[,C,D][;…]" (strong decks first,
 // then the upgraded and starter ones, by substring), --seed N (default 1) or
 // --seeds, --parallel N, --max-turns N (default 60), --all (print the
-// decisions the builds agree on too), --no-judge (list the disagreements,
+// decisions the builds agree on too), --asked (after each game, how often each
+// question came and the time each build took over it; the answer and payment
+// kinds), --no-judge (list the disagreements,
 // play nothing out), --weights JSON (evaluation weights for the new side alone,
 // merged onto the defaults: a weight judged without a build of its own),
 // --options JSON (`EvalBotController` options for the new side alone, such as
@@ -199,7 +201,7 @@ if (jobs.length > 1) {
   // Built here once, so the games don't each start the same build.
   const baseline = baselineOf();
   const parallel = Math.max(1, Number(flag("parallel", "6")));
-  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(judging ? [] : ["--no-judge"]), ...(toEnd ? ["--to-end"] : []), "--rounds", String(rounds), ...(weightsFlag === null ? [] : ["--weights", weightsFlag]), ...(optionsFlag === null ? [] : ["--options", optionsFlag])];
+  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(args.includes("--asked") ? ["--asked"] : []), ...(judging ? [] : ["--no-judge"]), ...(toEnd ? ["--to-end"] : []), "--rounds", String(rounds), ...(weightsFlag === null ? [] : ["--weights", weightsFlag]), ...(optionsFlag === null ? [] : ["--options", optionsFlag])];
   console.log(`bot:judge — ${kind}, working build vs ${base} (${baseline.sha}): ${jobs.length} games, ${parallel} at a time`);
   const total = newTally();
   const started = Date.now();
@@ -335,6 +337,11 @@ function playedOn(seat, first, round, wholeGame = false) {
     note: `lives ${livesOf(e)}${did.length > 0 ? `; cast ${did.join(", ")}` : ""}`,
   };
 }
+
+/** `--asked`: how often each question came, by its kind and card, and the
+ * time each build took over it: whether a change met the decisions it is
+ * about, and what it saved. */
+const askedOf = {};
 
 /** Print one decision: both answers, and the verdict where they differ. */
 function report(seat, state, what, mine, theirs, say, first, round, context) {
@@ -581,14 +588,21 @@ for (const seat of seats) {
             : own &&
             (a.kind === "pay-life-for-untapped" || a.kind === "reveal-for-untapped" || (a.kind === "choose-modes" && a.cost !== undefined)));
       if (!asked) return act(view);
+      const t0 = performance.now();
       const theirs = oldBot().act(view);
+      const t1 = performance.now();
       const mine = act(view);
+      const t2 = performance.now();
       const source = a.source !== undefined ? s.objects[a.source]?.cardName : undefined;
       const say =
         kind === "discards"
           ? (x) => (x.type === "discard" ? x.cards.map((id) => s.objects[id]?.cardName).sort().join(" + ") || "nothing" : x.type)
           : (x) => `${describeMove(s, x, registry)}${x.type === "pay-life-for-untapped" ? (x.pay ? " (pay)" : " (don't)") : x.type === "reveal-for-untapped" ? (x.reveal == null ? " (don't)" : " (reveal)") : ""}`;
       const what = `${a.kind}${source !== undefined ? ` (${source})` : ""}${a.cost !== undefined ? ` ${a.cost}` : ""}`;
+      const tallied = (askedOf[what] ??= { n: 0, oldMs: 0, newMs: 0 });
+      tallied.n += 1;
+      tallied.oldMs += t1 - t0;
+      tallied.newMs += t2 - t1;
       report(seat, s, what, mine, theirs, say, (x) => x, kind === "payments" ? false : rounds, `${landsOf(s, seat)} lands; hand: ${handOf(s, seat)}`);
       return mine;
     };
@@ -610,4 +624,10 @@ game.advanceUntil((s) => s.result.over || s.turn.number > maxTurns);
 const result = game.state.result;
 const how = !result.over ? "stopped at the turn cap" : result.winner != null ? `${label[result.winner] ?? result.winner} won` : (result.reason ?? "a draw");
 console.log(`ended turn ${game.state.turn.number}, ${how} (lives ${livesOf(game.state)}), in ${Math.round((Date.now() - started) / 1000)} s; ${summary(tally)}`);
+if (args.includes("--asked")) {
+  const rows = Object.entries(askedOf).sort(([, a], [, b]) => b.oldMs - a.oldMs);
+  for (const [what, { n, oldMs, newMs }] of rows) {
+    console.log(`  asked ${n} × ${what}: old ${(oldMs / 1000).toFixed(1)} s, new ${(newMs / 1000).toFixed(1)} s`);
+  }
+}
 if (args.includes("--tally")) console.log(`${TALLY_MARK}${JSON.stringify(tally)}`);

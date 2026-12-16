@@ -6,11 +6,14 @@
 //   npm run bot:scenarios -w engine -- --champion aggressive
 //   npm run bot:scenarios -w engine -- --weights '{"life":4}'
 //   npm run bot:scenarios -w engine -- --budget 1000    # on the live rooms' clock
+//   npm run bot:scenarios -w engine -- --options '{"sharedPlan":true}'
 //
 // `--budget MS` gives the bot a wall-clock budget (`timeBudgetMs`), as a live
 // room does: the gate should pass the same there, the scenarios' boards being
 // small enough that the clock never bites. Not the default: a clocked search
-// isn't reproducible.
+// isn't reproducible (`--budget work:1000`, the engine's own work, is:
+// `bot-clock.mjs`). `--options JSON` gates `EvalBotController` options before
+// they become defaults.
 //
 // This is the gate a candidate vector has to pass before it ships, and the one
 // measurement that can't be gamed by exploiting whatever the benchmark
@@ -28,6 +31,8 @@ import {
   createDefaultRegistry,
   runScenarios,
 } from "../dist/index.js";
+import * as E from "../dist/index.js";
+import { clockOf } from "./bot-clock.mjs";
 import { loadCaptureScenarios, loadResolvedCaptureScenarios } from "./captures.mjs";
 import { progress } from "./progress.mjs";
 
@@ -51,8 +56,9 @@ const label = champion ?? weightsFile ?? "current defaults";
 // positions would gate any other search — a new one earns the same
 // correctness bar as the one it replaces.
 const budget = flag("budget", null);
-const clock = budget === null ? {} : { timeBudgetMs: Number(budget) };
-const makeBot = (player, registry, w) => new EvalBotController(player, registry, { weights: w, ...clock });
+const clock = budget === null ? {} : clockOf(E, budget);
+const options = JSON.parse(flag("options", "{}"));
+const makeBot = (player, registry, w) => new EvalBotController(player, registry, { weights: w, ...clock, ...options });
 console.log(`scenarios: ${label}${budget === null ? "" : `, at ${budget} ms a decision`}`);
 
 const registry = createDefaultRegistry();

@@ -8,7 +8,7 @@
 // --games N (default 400; rounded up to a multiple of --players),
 // --players 2-4 (default 4), --workers N (default cores - 2),
 // --timeout SECONDS per game (default 1500), --out FILE (an NDJSON of every
-// game; rerun the same command to resume it), --budget MS|live (v2's
+// game; rerun the same command to resume it), --budget MS|live|work (v2's
 // wall-clock budget per decision on every seat, `live` the rooms' own: games
 // then depend on the machine's load, so keep --workers at 8 or fewer).
 //
@@ -19,6 +19,7 @@ import { existsSync, readFileSync, appendFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import { join, dirname } from "node:path";
 
+import { budgetWords } from "./bot-clock.mjs";
 import { ROOT, baselineDist, workingDist } from "./baseline-build.mjs";
 import { TWO_BUILD_LIMITS } from "./worker-limits.mjs";
 import { startWatch } from "./watch.mjs";
@@ -45,7 +46,7 @@ const budget = flag("budget", null);
 const baseline = baselineDist(base);
 const out = flag(
   "out",
-  join(ROOT, ".scratch", `ab-${bot}-${baseline.sha}-${players}p${budget === null ? "" : `-budget-${budget}`}.ndjson`),
+  join(ROOT, ".scratch", `ab-${bot}-${baseline.sha}-${players}p${budget === null ? "" : `-budget-${budget.replace(/\W+/g, "-")}`}.ndjson`),
 );
 mkdirSync(dirname(out), { recursive: true });
 const working = workingDist();
@@ -84,7 +85,7 @@ console.log(
   `bot:ab — ${bot}, working build vs ${base} (${baseline.sha}), ${players}p, ${games} games` +
     (done.size > 0 ? `, ${done.size} already in ${out}` : "") +
     `; ${workers} workers` +
-    (budget === null ? "" : `; budget ${budget}${budget === "live" ? "" : " ms"} a decision`),
+    (budget === null ? "" : `; ${budgetWords(budget)}`),
 );
 
 function summary() {

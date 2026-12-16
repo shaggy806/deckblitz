@@ -33,6 +33,7 @@ const withoutArg = process.argv.indexOf("--without");
 if (withoutArg >= 0) process.env.DECK_POOL_WITHOUT = process.argv[withoutArg + 1];
 const { SAMPLE_DECKS } = await import("../dist/index.js");
 const { DECK_POOL } = await import("./deck-pool.mjs");
+import { budgetWords } from "./bot-clock.mjs";
 import { runPool } from "./worker-pool.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -49,7 +50,7 @@ const workers = Number(flag("workers", String(Math.max(1, os.cpus().length - 4))
 // (`BOT_DECISION_BUDGET_MS`, 1000). Off by default, since a clock makes a
 // seed's game unrepeatable; on, a decision on a huge board can't run for
 // minutes (strong-deck pilot, 2026-11-09: 40-80 simulations of 3-9 s each).
-const budgetMs = Number(flag("budget", "0"));
+const budget = flag("budget", null);
 const timeoutMs = Number(flag("timeout", "900")) * 1000;
 const out = flag("out", join(ROOT, ".scratch", `deck-winrates-${bot}-${players}p${process.env.DECK_POOL ? `-${process.env.DECK_POOL}` : ""}.ndjson`));
 mkdirSync(dirname(out), { recursive: true });
@@ -101,7 +102,7 @@ if (existsSync(out)) {
 const queue = jobs.filter((j) => !done.has(j.seed));
 console.log(
   `deck win rates — ${bot} in every seat, ${players}p, ${n} decks, ${jobs.length} games` +
-    (budgetMs > 0 ? `, ${budgetMs} ms a decision` : "") +
+    (budget === null ? "" : `, ${budgetWords(budget)}`) +
     (done.size > 0 ? ` (${done.size} already in ${out})` : "") +
     `; ${workers} workers`,
 );
@@ -201,7 +202,7 @@ if (queue.length === 0) summary();
 else
   runPool({
     url: new URL("./deck-winrates-worker.mjs", import.meta.url),
-    workerData: { bot, budgetMs },
+    workerData: { bot, budget },
     jobs: queue,
     workers,
     timeoutMs,

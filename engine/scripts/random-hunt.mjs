@@ -5,12 +5,12 @@
 //   npm run bot:hunt -w engine                      # 30 minutes, stop at the first pod with a finding
 //   npm run bot:hunt -w engine -- --minutes 60 --findings 3
 //   npm run bot:hunt -w engine -- --from 101        # the pod of seeds 101-104 first (else where the last hunt stopped)
-//   npm run bot:hunt -w engine -- --budget live     # each decision on the rooms' clock (a game no longer replays)
+//   npm run bot:hunt -w engine -- --budget live     # each decision on the rooms' clock (a game no longer replays); `count`, no clock
 //
 // A pod is `random:N` to `random:N+3`, game seed 1. Its three screens run
-// side by side, each its own process playing the same game (count budgets:
+// side by side, each its own process playing the same game (the work clock:
 // same decks, same seed, same moves, so a finding is read again with
-// `bot:watch --count --turns`):
+// `bot:watch --budget work --turns`):
 //
 // - **idle** (this file, `--one`): a seat that, three of its own turns
 //   running, was offered a cast of the same sorcery-speed card in its main
@@ -31,10 +31,11 @@
 // Flags: --minutes N (default 30: no pod starts past it), --findings N
 // (default 1: stop after the pod that brings the total to N), --from N,
 // --game-minutes N (default 12), --stall-minutes N (default 8), --max-turns N (default 80), --budget
-// MS|live (default count budgets), --screens idle,losses,flags. It plays
+// MS|live|work|count (default work: the engine's own work counted, so a game ends in a minute or two and replays), --screens idle,losses,flags. It plays
 // `dist/`: build first. `RANDOM_DECK_SPICE` moves the decks (`themed-decks.mjs`).
 
 import { spawn, spawnSync } from "node:child_process";
+import { clockOf, surveyBudget } from "./bot-clock.mjs";
 import { HEARTBEAT_MARK, heartbeat } from "./hunt-heartbeat.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -58,13 +59,12 @@ else await hunt();
 
 /** The idle screen: one game, its findings as a `@@hunt` line. */
 async function playOne() {
-  const { COMMANDER_RULES, EvalBotController, Game, LIVE_BOT_BUDGET_MS, asPlayerId, createDefaultRegistry, describeMove } = await import("../dist/index.js");
+  const { COMMANDER_RULES, EvalBotController, Game, LIVE_BOT_BUDGET_MS, asPlayerId, createDefaultRegistry, describeMove, workClock } = await import("../dist/index.js");
   const { findDeck } = await import("./tool-decks.mjs");
   const decks = flag("decks", "").split(",").map(findDeck);
   const seed = Number(flag("seed", "1"));
   const maxTurns = Number(flag("max-turns", "80"));
-  const budgetText = flag("budget", null);
-  const budgetMs = budgetText === null ? null : budgetText === "live" ? LIVE_BOT_BUDGET_MS : Number(budgetText);
+  const clock = clockOf({ LIVE_BOT_BUDGET_MS, workClock }, surveyBudget(flag("budget", null)));
   const seats = ["alice", "bob", "carol", "dave"].slice(0, decks.length).map(asPlayerId);
   const label = Object.fromEntries(seats.map((s, i) => [s, decks[i].name]));
   const commanders = Object.fromEntries(seats.map((s, i) => [s, new Set(decks[i].commanders)]));
@@ -83,7 +83,7 @@ async function playOne() {
   const flagged = Object.fromEntries(seats.map((s) => [s, new Set()]));
   const controllers = {};
   for (const seat of seats) {
-    const bot = budgetMs === null ? new EvalBotController(seat, registry) : new EvalBotController(seat, registry, { timeBudgetMs: budgetMs });
+    const bot = new EvalBotController(seat, registry, clock);
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const s = view.state;
@@ -185,7 +185,7 @@ async function hunt() {
   const gameMinutes = Number(flag("game-minutes", "12"));
   const stallMinutes = Number(flag("stall-minutes", "8"));
   const maxTurns = flag("max-turns", "80");
-  const budget = flag("budget", null);
+  const budget = surveyBudget(flag("budget", null));
   const screens = flag("screens", "idle,losses,flags").split(",");
   const base = join(ROOT, ".scratch", "random-hunt");
   const stateFile = join(base, "state.json");
@@ -196,8 +196,8 @@ async function hunt() {
   mkdirSync(dir, { recursive: true });
   const { themedDeck } = await import("./themed-decks.mjs");
 
-  const budgetArgs = budget === null ? [] : ["--budget", budget];
-  const watchBudget = budget === null ? "--count" : `--budget ${budget === "live" ? 1000 : budget}`;
+  const budgetArgs = ["--budget", budget ?? "count"];
+  const watchBudget = budget === null ? "--count" : `--budget ${budget}`;
   const COMMANDS = {
     idle: (decks) => ["random-hunt.mjs", "--one", "--decks", decks, "--seed", "1", "--max-turns", maxTurns, ...budgetArgs],
     losses: (decks) => ["bot-losses.mjs", "--decks", decks, "--seeds", "1", "--max-turns", maxTurns, "--parallel", "1", "--game-minutes", String(gameMinutes + 5), ...budgetArgs],
@@ -251,7 +251,7 @@ async function hunt() {
         const mins = ((Date.now() - began) / 60_000).toFixed(1);
         if (stopped === "stall") found.push({ kind: "hang", text: `the ${screen} screen's game sat on turn ${turn} for ${stallMinutes} minutes (stopped at ${mins})` });
         else if (stopped === "slow") {
-          done([{ kind: "slow", note: true, screen, file, text: `the ${screen} screen's game was still moving at turn ${turn} after ${mins} minutes (stopped; --game-minutes N gives it longer, --budget live finishes it)` }]);
+          done([{ kind: "slow", note: true, screen, file, text: `the ${screen} screen's game was still moving at turn ${turn} after ${mins} minutes (stopped; --game-minutes N gives it longer, --budget work finishes it)` }]);
           return;
         } else if (code !== 0) found.push({ kind: "error", text: `the ${screen} screen exited ${code}: ${lines.filter((l) => l.trim().length > 0).slice(-4).join(" | ").slice(0, 600)}` });
         if (screen === "idle") {

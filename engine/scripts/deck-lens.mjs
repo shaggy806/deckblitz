@@ -2,7 +2,7 @@
 // it gets that wrong: bot games on decks nobody tuned the bots for, read
 // through the deck reading (`src/deck-reading.ts`).
 //
-//   npm run deck:lens -w engine -- --from 201 --pods 4 [--max-turns 40] [--parallel 3] [--budget MS|live] [--game-minutes 30]
+//   npm run deck:lens -w engine -- --from 201 --pods 4 [--max-turns 40] [--parallel 3] [--budget work|live|count|MS] [--game-minutes 30]
 //   npm run deck:lens -w engine -- --decks "random:7,random:8,random:9,random:10[;…]" [--seed 1] [--log]
 //
 // A pod is four `random:N` decks (`themed-decks.mjs`), each seat v2 on count
@@ -29,6 +29,7 @@
 
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { clockOf, surveyBudget } from "./bot-clock.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -41,7 +42,7 @@ if (args.includes("--one")) await playOne();
 else await survey();
 
 async function playOne() {
-  const { COMMANDER_RULES, EvalBotController, Game, LIVE_BOT_BUDGET_MS, asPlayerId, createDefaultRegistry } = await import("../dist/index.js");
+  const { COMMANDER_RULES, EvalBotController, Game, LIVE_BOT_BUDGET_MS, asPlayerId, createDefaultRegistry, workClock } = await import("../dist/index.js");
   const { readDeck } = await import("../dist/deck-reading.js");
   const { findDeck } = await import("./tool-decks.mjs");
   const decks = flag("decks", "").split(",").map(findDeck);
@@ -50,8 +51,7 @@ async function playOne() {
   // One game can run past an hour on count budgets; it is stopped and its turns so far counted.
   const gameMinutes = Number(flag("game-minutes", "30"));
   const deadline = Date.now() + gameMinutes * 60_000;
-  const budgetText = flag("budget", null);
-  const budgetMs = budgetText === null ? null : budgetText === "live" ? LIVE_BOT_BUDGET_MS : Number(budgetText);
+  const clock = clockOf({ LIVE_BOT_BUDGET_MS, workClock }, surveyBudget(flag("budget", null)));
   const seats = ["alice", "bob", "carol", "dave"].slice(0, decks.length).map(asPlayerId);
   const registry = createDefaultRegistry();
   const isPermanent = (name) => {
@@ -115,7 +115,7 @@ async function playOne() {
     }
   };
   for (const [i, seat] of seats.entries()) {
-    const bot = budgetMs === null ? new EvalBotController(seat, registry) : new EvalBotController(seat, registry, { timeBudgetMs: budgetMs });
+    const bot = new EvalBotController(seat, registry, clock);
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const s = view.state;

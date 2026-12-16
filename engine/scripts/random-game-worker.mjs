@@ -9,7 +9,14 @@
 
 import { parentPort } from "node:worker_threads";
 
-import { Game, RandomController, createRng, setComputedCacheCheck, setFreezeSharedSnapshots } from "../dist/index.js";
+import {
+  Game,
+  RandomController,
+  createRng,
+  keepComputedValues,
+  setComputedCacheCheck,
+  setFreezeSharedSnapshots,
+} from "../dist/index.js";
 
 import { playWithReplicas } from "./replica-check.mjs";
 
@@ -17,6 +24,11 @@ import { playWithReplicas } from "./replica-check.mjs";
 // deep-compare that throws on divergence — the empirical verification that
 // every mutation inside a cache region invalidates (see characteristics.ts).
 if (process.env.MTG_CACHE_CHECK) setComputedCacheCheck(true);
+// MTG_KEEP_VALUES=1 keeps computed values from one change of the game to the
+// next, as a bot's look-ahead does (`keepComputedValues`): with the check
+// above, that everything the engine writes is announced by the right kinds
+// (`change-kinds.ts`).
+if (process.env.MTG_KEEP_VALUES) keepComputedValues(true);
 // MTG_FREEZE_SNAPSHOTS=1 freezes the snapshots a copy of the state shares
 // (`cloneGameState`), so a write into one throws. The freeze happens only as
 // something copies the state, and random players never do — so with the

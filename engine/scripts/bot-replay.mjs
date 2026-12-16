@@ -30,12 +30,14 @@ import {
   Game,
   HeuristicBotController,
   LIVE_BOT_BUDGET_MS,
+  workClock,
   createDefaultRegistry,
   describeMove,
   jsonKeepingBlanks,
   parseKeepingBlanks,
 } from "../dist/index.js";
 import { ROOT } from "./baseline-build.mjs";
+import { clockOf } from "./bot-clock.mjs";
 import { tableFor } from "./bot-seating.mjs";
 import { progress } from "./progress.mjs";
 
@@ -53,7 +55,7 @@ const until = flag("until", null) === null ? Infinity : Number(flag("until", nul
 const slowMs = Number(flag("slow", "2000"));
 // "live" is the rooms' own budget; a number is milliseconds; absent, count budgets.
 const budgetFlag = flag("budget", null);
-const budgetMs = budgetFlag === null ? null : budgetFlag === "live" ? LIVE_BOT_BUDGET_MS : Number(budgetFlag);
+const clock = clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budgetFlag);
 const quietBefore = Number(flag("quiet-before", "0"));
 
 const registry = createDefaultRegistry();
@@ -61,7 +63,7 @@ const controllersFor = (seats) => {
   const controllers = {};
   for (const seat of seats) {
     const c =
-      bot === "v1" ? new HeuristicBotController(seat, registry) : new EvalBotController(seat, registry, budgetMs === null ? {} : { timeBudgetMs: budgetMs });
+      bot === "v1" ? new HeuristicBotController(seat, registry) : new EvalBotController(seat, registry, clock);
     const act = c.act.bind(c);
     c.act = (view) => {
       const t0 = performance.now();

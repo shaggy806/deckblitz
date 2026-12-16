@@ -4,7 +4,7 @@
 // For looking over the bots' play by eye: `bot:replay` shows where the time
 // goes, this shows what was played.
 //
-//   npm run bot:watch -w engine -- --decks "The Ur-Dragon,Lathril,Ureni,Giada" [--seed 1] [--budget 1000] [--max-turns 120]
+//   npm run bot:watch -w engine -- --decks "The Ur-Dragon,Lathril,Ureni,Giada" [--seed 1] [--budget 1000|live|work] [--max-turns 120]
 //
 // `--decks` matches each name against the strong decks first, then the
 // upgraded and starter decks, then the tooling precons (`tool-decks.mjs`: a
@@ -12,9 +12,10 @@
 // (it plays `dist/`); it prints to stdout, a few hundred lines a game.
 //
 // `--count` plays on count budgets instead of the clock, so the seed is the
-// game `bot:losses`, `bot:outs` and `bot:judge` played; `--turns 31-34`
-// prints those turns alone (the game before them is played unprinted). The
-// two together are what `bot:losses` prints for a loss worth reading.
+// game `bot:outs` and `bot:judge` played; `--budget work` is the game
+// `bot:losses`, `bot:flags` and `bot:hunt` played (`bot-clock.mjs`). `--turns
+// 31-34` prints those turns alone (the game before them is played unprinted):
+// what `bot:losses` prints for a loss worth reading.
 // `--snapshot-at 50` saves the game as that turn begins
 // (`.scratch/replays/watch-seed-N-t50.json`), the exact board to rebuild a
 // suspected misplay on: `Game.fromSnapshot`, as `bot:replay --from` does.
@@ -31,8 +32,11 @@ import {
   computeCharacteristics,
   createDefaultRegistry,
   jsonKeepingBlanks,
+  LIVE_BOT_BUDGET_MS,
+  workClock,
 } from "../dist/index.js";
 import * as E from "../dist/index.js";
+import { budgetWords, clockOf } from "./bot-clock.mjs";
 import { describeAnswer } from "./describe-answer.mjs";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
@@ -43,7 +47,7 @@ const flag = (name, fallback) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
 const seed = Number(flag("seed", "1"));
-const budget = Number(flag("budget", "1000"));
+const budget = flag("budget", "1000");
 const maxTurns = Number(flag("max-turns", "120"));
 const wanted = flag("decks", "The Ur-Dragon,Lathril,Ureni,Giada").split(",").map((s) => s.trim());
 const counted = args.includes("--count");
@@ -74,7 +78,7 @@ const viaCounts = {};
 const controllers = {};
 let game;
 for (const seat of seats) {
-  const bot = new EvalBotController(seat, registry, { ...botOptions, ...(counted ? {} : { timeBudgetMs: budget }) });
+  const bot = new EvalBotController(seat, registry, { ...botOptions, ...(counted ? {} : clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget)) });
   const act = bot.act.bind(bot);
   bot.act = (view) => {
     const started = Date.now();
@@ -134,7 +138,7 @@ function summary(state) {
   return lines.join("\n");
 }
 
-console.log(`watch-game: seed ${seed}, ${counted ? "count budgets" : `${budget} ms a decision`}${toTurn === Infinity ? "" : `, turns ${fromTurn}-${toTurn}`} —${seats.map((s) => `${s} = ${decks[seats.indexOf(s)].name}`).join("; ")}`);
+console.log(`watch-game: seed ${seed}, ${budgetWords(counted ? null : budget)}${toTurn === Infinity ? "" : `, turns ${fromTurn}-${toTurn}`} —${seats.map((s) => `${s} = ${decks[seats.indexOf(s)].name}`).join("; ")}`);
 game = Game.create({
   seed,
   registry,

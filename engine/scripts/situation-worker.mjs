@@ -5,13 +5,16 @@
 
 import { parentPort } from "node:worker_threads";
 
-import { setComputedCacheCheck } from "../dist/index.js";
+import { keepComputedValues, setComputedCacheCheck } from "../dist/index.js";
 import { runScenario } from "./situation-scenario.mjs";
 
 parentPort.on("message", ({ card, seed, players, cacheCheck }) => {
   // The computed-value cache checked on every hit (MTG_CACHE_CHECK=1 on the
-  // full fuzzer) — in the scenarios the parent picks: it costs ~5x.
+  // full fuzzer) — in the scenarios the parent picks: it costs ~5x. Values are
+  // kept between changes there too (MTG_KEEP_VALUES=1), as a bot's look-ahead
+  // keeps them, so a card whose change is announced as less than it is shows.
   setComputedCacheCheck(cacheCheck === true);
+  keepComputedValues(cacheCheck === true);
   const startedAt = Date.now();
   try {
     const result = runScenario(card, seed, {
