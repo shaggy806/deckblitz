@@ -94,6 +94,7 @@ import {
   opponentsOutlived,
 } from "./combat-math.js";
 import type { CombatCreature } from "./combat-math.js";
+import { exilesForLater } from "./exiled-for-later.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
 import { DEFAULT_WEIGHTS, aimedOutcome, evaluateState, normalizeWeights, outcomeOf, scoreOutcome, wonThisTurn } from "./evaluate.js";
 import type { EvalOutcome } from "./evaluate.js";
@@ -113,6 +114,7 @@ import {
   withTrackRecordEvidence,
   worthKeeping,
   readAsOf,
+  thresholdsOf,
 } from "./features.js";
 import type { LibraryTop } from "./features.js";
 import { mostWorthKeepingFirst } from "./hand-worth.js";
@@ -495,6 +497,26 @@ const outOfTime = (budget: SearchBudget): boolean => {
  * activation loses to it. */
 const BATCH_STEP_COST = 0.1;
 
+/** A creature a cost could tap, as `withTapChoices` chooses between them. */
+interface TapChoice {
+  readonly id: ObjectId;
+  readonly power: number;
+  readonly size: number;
+  /** It can't attack any more this turn. */
+  readonly spent: boolean;
+}
+
+/** The share of the swing back a creature tapped for a cost is charged for
+ * (`blocksGivenUp`): opponents have each other to attack as well. With every
+ * creature tapped, 12 of the 26 damage on the table came at the user's seat
+ * in the round that followed (kept game 352VY-1, 2026-12-15). */
+const SWUNG_AT_US = 0.5;
+
+/** The most boards a decision plays the attacks out on for that, at 20 to 40
+ * ms each, and what a tap past them is taken to cost (`openedUp`). */
+const OPENED_MOST = 12;
+const UNSHOWN = 1e3;
+
 /** How many deals of our own library a move that reveals from it is weighed
  * over (`typicalDeal`): the median of five. */
 const OWN_LIBRARY_DEALS = 5;
@@ -748,6 +770,10 @@ function aimedOnlyAt(action: Action, player: PlayerId): boolean {
  * by cheap arithmetic first and only the most promising are simulated.
  */
 const MOVES_PER_ROUND = 8;
+/** Of those, the most kept for a first block on an attacker with none
+ * (`declareBlockers`), and what puts them ahead of the rest. */
+const FRESH_BLOCKS = 4;
+const TRIED_FIRST = 1e3;
 
 /** Simulations each defender's own block search gets where a wide attack is
  * checked against it (`declareAttackersSearched`): enough for its climb from
@@ -1765,6 +1791,7 @@ function combatBoardKey(state: GameState, cards: CardRegistry): string {
           state.objects[c.id]?.stackCount ?? 1,
           c.power,
           c.toughness,
+          state.objects[c.id]?.damageMarked ?? 0,
           c.damage,
           [...c.keywords].sort().join(" "),
           c.canAttack,
@@ -1851,6 +1878,20 @@ class AimedSwingController extends CombatRolloutController {
     };
     return super.declareAttackers(narrowed);
   }
+}
+
+/** `state` with `ids` tapped, for what a board would be with them spent: one
+ * of a stack's tokens leaves the rest of the stack home. */
+function withTapped(state: GameState, cards: CardRegistry, ids: readonly ObjectId[]): GameState {
+  const copy = Game.fromSnapshot(withoutLog(state), { registry: cards }).state;
+  for (const id of ids) {
+    const object = copy.objects[id];
+    if (object === undefined) continue;
+    if ((object.stackCount ?? 1) > 1) object.stackCount = (object.stackCount ?? 1) - 1;
+    else object.tapped = true;
+  }
+  invalidateComputedCache();
+  return copy;
 }
 
 /** What a line we don't live through the swing back of loses
@@ -2126,6 +2167,9 @@ export class EvalBotController extends HeuristicBotController {
    * (`swingBoardKey`): what the opponents' turns changed in the evaluation,
    * `-SWING_DEAD` where we didn't live through them. */
   private readonly swingBacks = new Map<string, number>();
+  /** What `openedUp` has played this decision: each board's attacks by the
+   * opponents `swingBack` leaves out. */
+  private readonly openedBacks = new Map<string, number>();
   /** What this decision's pass had added for its swing back. */
   private passSwing = 0;
   /** The opponents who attack us in this decision's swing backs
@@ -3046,6 +3090,7 @@ export class EvalBotController extends HeuristicBotController {
     // and only for one with something to choose: it is asked in every
     // player's turn, and most windows there have nothing.
     this.tapGuard = this.crackbackGuard(view.state);
+    this.openedBacks.clear();
     // Under `rolloutSwingBack`, on our own turn, every move of this search
     // is scored with the swing back at the board it leaves (`swingBack`).
     this.swingTurn =
@@ -3421,6 +3466,9 @@ export class EvalBotController extends HeuristicBotController {
       // been refused (a watched game, 2026-11-15) — as the planner's lines
       // once were.
       if (this.lastUnsafe.includes(action)) continue;
+      // Nor one that taps creatures for its cost: what their blocks were
+      // worth is charged to each activation as it is made (`blocksGivenUp`).
+      if (this.tapsOthers(view.state, action).length > 0) continue;
       const targeted = (action.targets ?? []).some((t) => t !== null);
       for (const spread of targeted ? [false, true] : [false]) {
         if (won() || spent(budget)) break;
@@ -3770,6 +3818,9 @@ export class EvalBotController extends HeuristicBotController {
         // So does a creature's (Sakura-Tribe Elder), outside a combat or a
         // spell to answer (`holdsCreatureFetch`): sooner only gives up blocks.
         if (this.holdsCreatureFetch(view.state, legal)) continue;
+        // A station no tap this turn can finish waits for our attack
+        // (`holdsStationForCombat`).
+        if (this.holdsStationForCombat(view.state, legal)) continue;
         // And a tutor to the top of the library at the one window it is
         // held for (`isTopTutorDue`): cast, it scores as a card lost, the
         // card it found lying where the evaluation doesn't look.
@@ -3784,7 +3835,7 @@ export class EvalBotController extends HeuristicBotController {
           );
         // A divided amount's candidates each carry their shares (`withDivisions`).
         const aimed = withDivisions(view.state, this.cards, legal, candidateActions(aimOffer(view.state, this.cards, player, legal), player));
-        for (const action of this.withSacrificeChoices(view.state, legal, aimed)) {
+        for (const action of this.withTapChoices(view.state, legal, this.withSacrificeChoices(view.state, legal, aimed))) {
           // A draw aimed at a player is a cantrip aimed at us (Compulsive
           // Research's "target player draws three").
           if (due && cantrip === null && aimedOnlyAt(action, player)) cantrip = action;
@@ -3931,6 +3982,112 @@ export class EvalBotController extends HeuristicBotController {
       if (value > topValue) [top, topValue] = [action, value];
     }
     return top;
+  }
+
+  /**
+   * `actions` with the creature a cost taps named, where there is a choice of
+   * it ("Tap another untapped creature you control"). Left out, the engine
+   * takes the ones that came this turn and then the oldest, whatever they can
+   * do: nothing said which blocker a station ability was paid with, and
+   * nothing could be charged for it (`blocksGivenUp`).
+   *
+   * One answer, not one a creature: tried for each kind, a Spacecraft's
+   * stations took the search's simulations from the turn's other plays
+   * (`bot:judge --kind priority`, 2026-12-16). A station is paid as
+   * {@link stationPick} says; any other cost with the creature least worth
+   * having untapped: one that can't attack any more this turn, then the least
+   * valuable. A crew's creatures, a spell's, and a cost of any number or of a
+   * shared type keep the engine's pick.
+   */
+  private withTapChoices(state: GameState, legal: LegalAction, actions: readonly Action[]): Action[] {
+    if (legal.kind !== "activate-ability") return [...actions];
+    const offer = legal.tapCost;
+    if (
+      offer === undefined ||
+      offer.totalPower !== undefined ||
+      offer.anyNumber === true ||
+      offer.creatureTypes !== undefined ||
+      offer.copies !== undefined ||
+      offer.count < 1 ||
+      offer.choices.length <= offer.count
+    ) {
+      return [...actions];
+    }
+    const choices = this.tapChoices(state, offer.choices);
+    const name = state.objects[legal.source]?.cardName;
+    const station =
+      name !== undefined && this.cards.has(name) && this.cards.get(name).activated?.[legal.abilityIndex]?.station === true;
+    const picked = station
+      ? [this.stationPick(state, legal.source, choices)]
+      : [...choices].sort((a, b) => Number(b.spent) - Number(a.spent) || a.size - b.size).slice(0, offer.count);
+    const tap = picked.flatMap((choice) => (choice === undefined ? [] : [choice.id]));
+    if (tap.length !== offer.count) return [...actions];
+    return actions.map((action) => (action.type === "activate-ability" ? { ...action, tap } : action));
+  }
+
+  /** Each creature a cost could tap, as choosing between them reads it;
+   * `spent` is one that can't attack this turn any more. */
+  private tapChoices(state: GameState, ids: readonly ObjectId[]): TapChoice[] {
+    const attacked = state.turnOrder[state.turn.activePlayerIndex] !== this.playerId || state.turn.step === "postcombat-main";
+    return withComputedCache(() =>
+      ids.map((id) => {
+        const c = computeCharacteristics(state, this.cards, id);
+        const spent =
+          attacked ||
+          state.objects[id]?.summoningSick === true ||
+          c.restrictions.has("cant-attack") ||
+          (c.keywords.has("defender") && !c.canAttackAsThoughNoDefender);
+        return { id, power: Math.max(0, c.power), size: c.power + c.toughness, spent };
+      }),
+    );
+  }
+
+  /**
+   * The creature to station `source` with: the one that turns its next station
+   * symbol on by itself, wasting the least; else the most power of those that
+   * aren't the best blocker, which stays home to the last (the one opponents
+   * don't attack into: `blocksGivenUp`).
+   */
+  private stationPick(state: GameState, source: ObjectId, choices: readonly TapChoice[]): TapChoice | undefined {
+    const able = choices.filter((choice) => choice.power > 0);
+    const short = this.chargeShort(state, source);
+    const lights = able.filter((choice) => choice.power >= short).sort((a, b) => a.power - b.power || Number(b.spent) - Number(a.spent));
+    if (lights[0] !== undefined) return lights[0];
+    const best = [...able].sort((a, b) => b.size - a.size)[0];
+    return able
+      .filter((choice) => choice !== best || able.length === 1)
+      .sort((a, b) => Number(b.spent) - Number(a.spent) || b.power - a.power)[0];
+  }
+
+  /** How many charge counters `source`, a station card, is short of its next
+   * station symbol; `Infinity` with every one on. */
+  private chargeShort(state: GameState, source: ObjectId): number {
+    const object = state.objects[source];
+    if (object === undefined || !this.cards.has(object.cardName)) return Infinity;
+    const charge = object.counters.charge ?? 0;
+    const next = thresholdsOf(this.cards.get(object.cardName)).find((n) => n > charge);
+    return next === undefined ? Infinity : next - charge;
+  }
+
+  /**
+   * Whether stationing with a creature that could still attack waits for the
+   * second main phase: before our attack, with the next station symbol out of
+   * reach of every creature we could tap this turn. The counters are as good
+   * after combat, where the creatures that stayed home can make them; tapped
+   * first, four 4/4s that had nobody to stop them made counters
+   * (`bot:judge --kind priority`, 2026-12-16).
+   */
+  private holdsStationForCombat(state: GameState, legal: LegalAction): boolean {
+    if (legal.kind !== "activate-ability" || legal.tapCost === undefined) return false;
+    if (state.turn.step !== "precombat-main" || state.turnOrder[state.turn.activePlayerIndex] !== this.playerId) return false;
+    const name = state.objects[legal.source]?.cardName;
+    if (name === undefined || !this.cards.has(name) || this.cards.get(name).activated?.[legal.abilityIndex]?.station !== true) return false;
+    const choices = this.tapChoices(state, legal.tapCost.choices);
+    const picked = choices.length === 1 ? choices[0] : this.stationPick(state, legal.source, choices);
+    if (picked === undefined || picked.spent) return false;
+    const copies = legal.tapCost.copies;
+    const reach = choices.reduce((sum, choice) => sum + choice.power * (copies?.[choice.id] ?? 1), 0);
+    return reach < this.chargeShort(state, legal.source);
   }
 
   private withSacrificeChoices(state: GameState, legal: LegalAction, actions: readonly Action[]): Action[] {
@@ -4341,6 +4498,14 @@ export class EvalBotController extends HeuristicBotController {
     if (this.exploitsForATutor(view.state)) {
       this.lastDecision = audit("decision", null, "exploit for a tutor");
       return { type: "choose-modes", player: this.playerId, modes: [0] };
+    }
+    // A card exiled for its source to use later (hideaway, Isochron Scepter)
+    // is v1's call too (`exiled-for-later.ts`): nothing here counts what it
+    // will be, so every pick scores the same, and from our hand it is a card
+    // lost: the Scepter was cast and nothing put under it.
+    if (exilesForLater(view.state, this.cards) !== null) {
+      this.lastDecision = audit("decision", null, "v1's answer");
+      return inherited;
     }
     // A shock land's 2 life is v1's call (`payLifeForUntapped`): it pays only
     // for a spell the untapped land casts this turn, and the rollouts pass our
@@ -5179,7 +5344,7 @@ export class EvalBotController extends HeuristicBotController {
     const lessBystanders = (after: GameState, value: number): number =>
       share === 0 ? value : value - share * Math.max(0, worthBefore - creaturesWorth(after));
 
-    const mine = new Map(combatCreatures(state, this.cards, me, false).map((c) => [c.id, c]));
+    const mine = new Map(combatCreatures(state, this.cards, me, false, false, true).map((c) => [c.id, c]));
     const blockersOf = new Map<PlayerId, CombatCreature[]>();
     const defendingPlayer = (defender: PlayerId | ObjectId): PlayerId =>
       state.players[defender as PlayerId] !== undefined
@@ -5188,7 +5353,7 @@ export class EvalBotController extends HeuristicBotController {
     const blockersFor = (player: PlayerId): CombatCreature[] => {
       let list = blockersOf.get(player);
       if (list === undefined) {
-        list = combatCreatures(state, this.cards, player, true);
+        list = combatCreatures(state, this.cards, player, true, false, true);
         blockersOf.set(player, list);
       }
       return list;
@@ -5446,10 +5611,12 @@ export class EvalBotController extends HeuristicBotController {
 
     const creatures = new Map<ObjectId, CombatCreature>();
     for (const player of state.turnOrder) {
-      for (const c of combatCreatures(state, this.cards, player, false)) creatures.set(c.id, c);
+      for (const c of combatCreatures(state, this.cards, player, false, false, true)) creatures.set(c.id, c);
     }
+    // No damage destroys an indestructible creature (rule 702.12b).
+    const lasts = (c: CombatCreature): boolean => c.keywords.has("indestructible");
     const kills = (x: CombatCreature, y: CombatCreature): boolean =>
-      x.damage >= y.lethal || x.keywords.has("deathtouch");
+      !lasts(y) && (x.damage >= y.lethal || x.keywords.has("deathtouch"));
 
     // Everything attacking us or our planeswalkers, as if unblocked — what a
     // block's stopped damage comes off the end of.
@@ -5480,7 +5647,7 @@ export class EvalBotController extends HeuristicBotController {
       const power = blockers.reduce((sum, b) => sum + (b?.damage ?? 0), 0);
       let value =
         lifeCost(life, incoming, w) - lifeCost(life, Math.max(0, incoming - stopped), w);
-      if (power >= attacker.lethal || blockers.some((b) => b?.keywords.has("deathtouch"))) {
+      if (!lasts(attacker) && (power >= attacker.lethal || blockers.some((b) => b?.keywords.has("deathtouch")))) {
         value += creatureValue(attacker, w);
       }
       // The attacker's damage kills what it can of the blockers, the most
@@ -5489,7 +5656,7 @@ export class EvalBotController extends HeuristicBotController {
       let left = damage;
       const deathtouch = attacker.keywords.has("deathtouch");
       const byValue = blockers
-        .filter((b): b is CombatCreature => b !== undefined)
+        .filter((b): b is CombatCreature => b !== undefined && !lasts(b))
         .sort((x, y) => creatureValue(y, w) - creatureValue(x, w));
       for (const b of byValue) {
         const needs = deathtouch ? 1 : b.lethal;
@@ -5521,14 +5688,26 @@ export class EvalBotController extends HeuristicBotController {
       // second (Challenger Troll).
       const single = new Set(legal.singleBlockerAttackers ?? []);
       const blockedNow = new Set(current.map((b) => b.attacker));
+      const fresh = new Map<ObjectId, { next: BlockerDeclaration[]; estimate: number }>();
       for (const entry of free) {
         for (const attacker of entry.canBlock) {
           if (legal.menaceAttackers.includes(attacker)) continue;
           if (single.has(attacker) && blockedNow.has(attacker)) continue;
           // One token of a stack per move (see v1's `declareBlockers`).
           const move = [one(entry.blocker, attacker)];
-          out.push({ next: [...current, ...move], estimate: estimate(move) });
+          const found = { next: [...current, ...move], estimate: estimate(move) };
+          out.push(found);
+          if (!blockedNow.has(attacker) && found.estimate > (fresh.get(attacker)?.estimate ?? -Infinity)) fresh.set(attacker, found);
         }
+      }
+      // The best block on each attacker nobody blocks yet is tried whatever
+      // ranks above it: what it is worth is mostly the damage it stops, which
+      // the arithmetic prices as the last of what comes in and the simulation
+      // by what is left to live on. Ranked by the arithmetic alone, eleven
+      // ways of piling more blockers onto a 6/5 were tried and a 6/6 flier
+      // went unblocked, 14 life to 8 (`bot:judge --kind blocks`, 2026-12-16).
+      for (const found of [...fresh.values()].sort((a, b) => b.estimate - a.estimate).slice(0, FRESH_BLOCKS)) {
+        found.estimate += TRIED_FIRST;
       }
       for (const attacker of legal.menaceAttackers) {
         // A pair is too few for "except by three or more" (Pathrazer).
@@ -5622,6 +5801,30 @@ export class EvalBotController extends HeuristicBotController {
           next: current.filter((b) => b.attacker !== attacker),
           estimate: -estimate(move),
         });
+      }
+      // **One blocker traded for another, or sent to another attacker.** A
+      // step of its own, since through no block at all it goes by way of the
+      // damage taken: v1 put a Vein Ripper about to die on a Combat Celebrant,
+      // no block scored worse than losing it, and the Darksteel Angel beside
+      // it, 14 points better, was never asked (the user's Liliana game,
+      // 352VY-1 turn 30, 2026-12-15). Only of a block that names one creature;
+      // a stack's tokens are alike.
+      for (const was of current) {
+        if ((tokensOf.get(was.blocker) ?? 1) > 1) continue;
+        const beside = current.filter((b) => b !== was && b.attacker === was.attacker);
+        const now = estimate([was, ...beside]);
+        const others = current.filter((b) => b !== was);
+        for (const entry of free) {
+          if (entry.blocker === was.blocker || !entry.canBlock.includes(was.attacker)) continue;
+          const instead = one(entry.blocker, was.attacker);
+          out.push({ next: [...others, instead], estimate: estimate([instead, ...beside]) - now });
+        }
+        if (legal.menaceAttackers.includes(was.attacker)) continue;
+        for (const attacker of legal.eligible.find((e) => e.blocker === was.blocker)?.canBlock ?? []) {
+          if (attacker === was.attacker || blockedNow.has(attacker) || legal.menaceAttackers.includes(attacker)) continue;
+          const moved = one(was.blocker, attacker);
+          out.push({ next: [...others, moved], estimate: estimate([moved]) + (beside.length > 0 ? estimate(beside) : 0) - now });
+        }
       }
       return out;
     };
@@ -5746,7 +5949,7 @@ export class EvalBotController extends HeuristicBotController {
     // object once per token): deduped by id, a stack of ten 1/1s was one
     // 1/1, and the Mardu autopsy saw ten tokens sent at a player on 40 while
     // the one on 8 had nothing to block with.
-    const mine = combatCreatures(state, this.cards, me, false)
+    const mine = combatCreatures(state, this.cards, me, false, false, true)
       .filter((c) => c.damage > 0 && legal.eligible.includes(c.id))
       .map((c) => ({ ...c }));
     const stackSize = (id: ObjectId): number => state.objects[id]?.stackCount ?? 1;
@@ -5766,7 +5969,7 @@ export class EvalBotController extends HeuristicBotController {
     };
     const living = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost);
     const blockersOf = new Map(
-      living.map((p) => [p, combatCreatures(state, this.cards, p, true)] as const),
+      living.map((p) => [p, combatCreatures(state, this.cards, p, true, false, true)] as const),
     );
     const canAttack = (c: CombatCreature, defender: PlayerId): boolean =>
       (legal.defendersFor[c.id] ?? []).includes(defender);
@@ -6341,7 +6544,8 @@ export class EvalBotController extends HeuristicBotController {
       swing = 0;
     }
     if (action.type === "pass-priority") this.passSwing = swing;
-    const value = scoreOutcome(outcome, this.weights) + swing;
+    const value =
+      scoreOutcome(outcome, this.weights) + swing - this.blocksGivenUp(view.state, this.tapsOthers(view.state, action), budget);
     // The plan's own rollout of this move — it resolved, then our seat
     // passing through v1's combat to the end of the turn — and so its
     // one-step line (`lastEnds`). Not a kill that had to land, which no plan
@@ -6510,7 +6714,7 @@ export class EvalBotController extends HeuristicBotController {
                 ),
                 this.weights,
               ),
-        ),
+        ) - (line === undefined ? 0 : this.lineGivesUp(line.steps, line.before, budget)),
       // A reveal from our own library, as the one-move search weighs it
       // (`typicalDeal`): the turn's deal and four more. Cast Jace, then his
       // −3, was a line on the turn's deal alone, and the plan played the +1.
@@ -7096,6 +7300,148 @@ export class EvalBotController extends HeuristicBotController {
       );
     }
     return this.leavesOpen(resolved, guard);
+  }
+
+  /**
+   * The creatures of ours `action` taps for its cost beside its own source:
+   * the one a station ability taps (rule 702.184a), "tap an untapped creature
+   * you control", "tap three untapped Zombies you control". Not a crew's or a
+   * saddle's (`totalPower`), which are tapped for an attack.
+   */
+  private tapsOthers(state: GameState, action: Action): readonly ObjectId[] {
+    if (action.type !== "activate-ability") return [];
+    const name = state.objects[action.source]?.cardName;
+    if (name === undefined || !this.cards.has(name)) return [];
+    const cost = this.cards.get(name).activated?.[action.abilityIndex]?.cost.tapOthers;
+    if (cost === undefined || cost.totalPower !== undefined) return [];
+    const ready = (id: ObjectId): boolean => {
+      const object = state.objects[id];
+      return (
+        object !== undefined &&
+        object.controller === this.playerId &&
+        !object.tapped &&
+        id !== action.source &&
+        computeCharacteristics(state, this.cards, id).types.includes("creature")
+      );
+    };
+    // Left out of the action where there was no choice to make: then it is
+    // every creature that could pay.
+    if (action.tap !== undefined) return action.tap.filter(ready);
+    const all = state.zones.shared.battlefield.filter(ready);
+    return all.length === cost.count ? all : [];
+  }
+
+  /**
+   * What is given up with `tapped`, the creatures a cost taps
+   * ({@link tapsOthers}): what their blocks, and the attacks that stay home
+   * from them, would have kept off us before we untap. A share of it
+   * ({@link SWUNG_AT_US}), since opponents have each other to attack.
+   *
+   * `tapsIntoCrackback` refuses a tap that leaves us dead and says nothing of
+   * any other, and the evaluation's half a point for an untapped creature is
+   * the same whatever it would have stopped. So the bot playing the user's
+   * seat tapped a 4/5, a 4/4 and a 2/2 to station Susur Secundi two counters
+   * short of its threshold, and took 12 with nothing left to block (kept game
+   * 352VY-1 turn 25, 2026-12-15). Charged by the creature: on that board the
+   * 4/4 and the 2/2 cost nothing while the 4/5 is home, and the three
+   * together 18 life.
+   *
+   * The block arithmetic (`crackback`) is only for when the attacks can't be
+   * played out ({@link openedUp}): there a 0/1 that can chump stops as much
+   * as a 4/5 nobody attacks into, and the big ones read as free to tap.
+   */
+  private blocksGivenUp(state: GameState, tapped: readonly ObjectId[], budget?: SearchBudget): number {
+    if (tapped.length === 0) return 0;
+    const played = this.openedUp(state, tapped, budget);
+    if (played !== null) return SWUNG_AT_US * Math.max(0, played);
+    const w = this.weights;
+    const through = (lost?: ReadonlySet<ObjectId>): number => {
+      const swing = crackback(state, this.cards, this.playerId, w.crackbackParanoia, lost, undefined, false);
+      return swing.damage - (swing.gained ?? 0);
+    };
+    const more = through(new Set(tapped)) - through();
+    const life = state.players[this.playerId]?.life ?? 0;
+    return more <= 0 ? 0 : lifeCost(life, Math.min(life, more * SWUNG_AT_US), w);
+  }
+
+  /**
+   * {@link blocksGivenUp} for a planned line: every creature its steps tap
+   * for a cost, charged together on the board the first of them is made from.
+   * Together is what they come to one at a time, the second on the board the
+   * first has left, and one board's attacks serve every line from it: charged
+   * step by step, a turn with a Planet to station took five times as long.
+   */
+  private lineGivesUp(steps: readonly PlanStep[], before: readonly GameState[], budget?: SearchBudget): number {
+    let from: GameState | undefined;
+    const tapped: ObjectId[] = [];
+    steps.forEach((step, i) => {
+      const board = before[i];
+      if (step === "combat" || board === undefined) return;
+      const paid = this.tapsOthers(board, step);
+      if (paid.length === 0) return;
+      from ??= board;
+      tapped.push(...paid);
+    });
+    return from === undefined ? 0 : this.blocksGivenUp(from, tapped, budget);
+  }
+
+  /**
+   * How much worse the opponents' turns leave us with `tapped` tapped than
+   * with them home, from `state` on our own turn: no attack of ours, then each
+   * opponent attacking us with what it safely can (`AimedSwingController`),
+   * as `swingBack` plays the ones aimed at us. Those are left to it: it has
+   * counted them, on the board the move leaves. `null` where it isn't played:
+   * another player's turn, no time for it, or dead whoever is home.
+   *
+   * Each board once a decision, and {@link OPENED_MOST} of them: past that a
+   * line wasn't shown to be safe, and isn't (`UNSHOWN`). The lines short of
+   * it were, and the turn is searched again after each step.
+   */
+  private openedUp(state: GameState, tapped: readonly ObjectId[], budget?: SearchBudget): number | null {
+    const me = this.playerId;
+    if (state.turnOrder[state.turn.activePlayerIndex] !== me || state.result.over) return null;
+    if (budget !== undefined && outOfTime(budget)) return null;
+    const counted = this.swingTurn === null ? null : this.swingAimed;
+    const coming = new Set(
+      state.turnOrder.filter(
+        (p) =>
+          p !== me &&
+          state.players[p]?.hasLost === false &&
+          counted?.has(p) !== true &&
+          combatCreatures(state, this.cards, p, false, true).some((c) => c.canAttack),
+      ),
+    );
+    if (coming.size === 0) return 0;
+    const play = <T>(simulate: () => T): T => (budget === undefined ? simulate() : timedOn(budget, simulate));
+    const change = (gone: readonly ObjectId[]): number | null => {
+      const board = gone.length === 0 ? state : withTapped(state, this.cards, gone);
+      const key = `${[...coming].join(",")}|${swingBoardKey(board, this.cards)}`;
+      const known = this.openedBacks.get(key);
+      if (known !== undefined) return known;
+      if (this.openedBacks.size >= OPENED_MOST) return -UNSHOWN;
+      const after = play(() =>
+        simulateSwingBack(
+          board,
+          this.cards,
+          me,
+          (player) =>
+            coming.has(player) ? new AimedSwingController(player, this.cards, me) : new DefendingRolloutController(player, this.cards),
+          coming,
+        ),
+      );
+      if (after === null) return null;
+      const lost = after.players[me]?.hasLost === true || (after.result.over && after.result.winner !== me);
+      const worse = lost
+        ? -SWING_DEAD
+        : readAsOf(board, () => evaluateState(after, this.cards, me, this.weights)) -
+          evaluateState(board, this.cards, me, this.weights);
+      this.openedBacks.set(key, worse);
+      return worse;
+    };
+    const home = change([]);
+    if (home === null || home <= -UNSHOWN) return home === null || home <= -SWING_DEAD ? null : UNSHOWN;
+    const open = change(tapped);
+    return open === null ? null : home - open;
   }
 
   /**

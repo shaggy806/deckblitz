@@ -34,7 +34,16 @@ things measured and left are in `docs/backlog-notes.md`.
 - **Mana spent before the main phase looks free**: a rollout passes our own seat for the rest of the
   turn. The fixes are v1 look-aheads that v2 keeps. Letting the rollout play our turn on as v1 was
   built three ways and dropped (`docs/plans/bot-effect-knowledge.md`, "What a declined payment costs").
-- **A board too wide to search** plays v1's casts unscored, so v1's own floor matters.
+- **A board too wide to search** plays v1's casts unscored, so v1's own floor matters. Ask v1, and v2
+  with an expired clock, the same question as v2: a whole family can be wrong in both and right in v2
+  (every fog, every tutor with nothing to find, 2026-12-16).
+- **A choice nobody names is the engine's default**: which creature a cost taps was never the bot's, so
+  nothing could price it. Check that the action the bot returns says every choice the offer leaves.
+- **A climb finds only what one of its steps reaches without getting worse on the way.** Blocks could be
+  added and taken off, not swapped, and the better blocker lay past no block at all. And a step tries
+  its few likeliest changes: anything that moves the ranking can push the right one out of them.
+- **A plan is replayed on a key of the board it expects**: what the key leaves out is never looked at
+  again (our graveyard, until a tutor found nothing).
 - **The bill, or the reward, lies past the end of the rollout**, which stops as the next turn begins:
   an extra turn, a Pact's upkeep, a win at the next upkeep. Nothing the search plays out shows it, so
   it takes a feature (`extraTurns`, `winAhead`) or an upkeep played out (`next-upkeep.ts`).

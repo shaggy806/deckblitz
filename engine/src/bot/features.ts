@@ -401,33 +401,53 @@ const UNSCORED_COUNTERS: ReadonlySet<string> = new Set([
 /** A +X/+Y or -X/-Y counter (rule 122.1a), which the P/T already counts. */
 const PT_COUNTER = /^[+-]\d+\/[+-]\d+$/;
 
-const stationCaps = new WeakMap<CardDefinition, number>();
+const stationThresholds = new WeakMap<CardDefinition, readonly number[]>();
+
+/** The charge counters at which a station card's station symbols turn on
+ * (rules 702.184b, 721.2), least first; empty for a card that isn't one. */
+export function thresholdsOf(def: CardDefinition): readonly number[] {
+  let known = stationThresholds.get(def);
+  if (known === undefined) {
+    known = def.activated.some((ability) => ability.station === true)
+      ? [
+          ...new Set(
+            def.static.flatMap((s) => {
+              const condition = s.condition;
+              if (condition?.kind !== "source") return [];
+              const counters = condition.filter.counters;
+              const n = counters?.kind === "charge" && counters.compare.op === "gte" ? counters.compare.n : null;
+              return typeof n === "number" ? [n] : [];
+            }),
+          ),
+        ].sort((a, b) => a - b)
+      : [];
+    stationThresholds.set(def, known);
+  }
+  return known;
+}
+
+/** What a station symbol turned on is worth beyond the counters that lit it,
+ * in counters: the abilities it has from then on, which nothing else here
+ * reads as off until it. Reaching Hearthhull's 2+ is worth a lone blocker's
+ * turn at 30 life (the gate's "stations with a creature it can spare from the
+ * crackback"), where two counters by themselves are not. */
+const LIT = 3;
 
 /**
- * The most charge counters worth counting on a station card (rule
- * 702.184b): its highest station symbol's threshold (721.2), past which more
- * counters give it nothing — so stationing it further only taps a creature,
- * a blocker or an attacker lost (a live misplay, 2026-10-07: Hearthhull at 10
- * counters stationed with a Craw Wurm, read as +3). Infinite for a card that
- * isn't one, or that reads its charge counters itself (The Eternity
- * Elevator's X mana).
+ * What `amount` charge counters on `def` count for. On a station card, up to
+ * its highest station symbol's threshold, past which more counters give it
+ * nothing — so stationing it further only taps a creature, a blocker or an
+ * attacker lost (a live misplay, 2026-10-07: Hearthhull at 10 counters
+ * stationed with a Craw Wurm, read as +3) — and {@link LIT} more for each
+ * symbol on. All of them on any other card, and on one that reads its charge
+ * counters itself (The Eternity Elevator's X mana).
  */
-function chargeCap(def: CardDefinition): number {
-  const known = stationCaps.get(def);
-  if (known !== undefined) return known;
-  let cap = Infinity;
-  if (def.activated.some((ability) => ability.station === true) && !readsChargeCounters(def)) {
-    const thresholds = def.static.flatMap((s) => {
-      const condition = s.condition;
-      if (condition?.kind !== "source") return [];
-      const counters = condition.filter.counters;
-      const n = counters?.kind === "charge" && counters.compare.op === "gte" ? counters.compare.n : null;
-      return typeof n === "number" ? [n] : [];
-    });
-    if (thresholds.length > 0) cap = Math.max(...thresholds);
-  }
-  stationCaps.set(def, cap);
-  return cap;
+function chargeWorth(def: CardDefinition, amount: number): number {
+  const thresholds = thresholdsOf(def);
+  const last = thresholds[thresholds.length - 1];
+  if (last === undefined) return amount;
+  const lit = LIT * thresholds.filter((n) => amount >= n).length;
+  return (readsChargeCounters(def) ? amount : Math.min(amount, last)) + lit;
 }
 
 /** Whether something on `def` counts its own charge counters (a
@@ -2340,8 +2360,7 @@ function playerFeaturesUncached(
     for (const [kind, amount] of Object.entries(object.counters)) {
       // A P/T counter of any size (Wall of Roots' -0/-1) is in the P/T already.
       if (UNSCORED_COUNTERS.has(kind) || PT_COUNTER.test(kind)) continue;
-      const counted =
-        kind === "charge" && registry.has(name) ? Math.min(amount, chargeCap(registry.get(name))) : amount;
+      const counted = kind === "charge" && registry.has(name) ? chargeWorth(registry.get(name), amount) : amount;
       counters += counted * n;
     }
   }

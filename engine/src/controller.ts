@@ -42,7 +42,6 @@ import {
   effectiveSubtypes,
   invalidateComputedCache,
   lethalDamageLeft,
-  lethalDamageOf,
   playerProtectedFrom,
   spellCantBeCountered,
   staticConditionMet,
@@ -61,6 +60,7 @@ import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan
 import { combatCreatures, crackback, damageThrough, isLethal } from "./bot/combat-math.js";
 import { damageProof } from "./bot/damage-proof.js";
 import { findsNothing } from "./bot/empty-search.js";
+import { exilesForLater, worthLater } from "./bot/exiled-for-later.js";
 import { DEFAULT_WEIGHTS } from "./bot/evaluate.js";
 import { lethalDamageTo } from "./bot/divisions.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
@@ -75,6 +75,8 @@ import {
   entersLibraryLoss,
   forcedLibraryLoss,
   guardCanMatter,
+  combatCanMatter,
+  combatOnly,
   onlyGuardsPlayerThisTurn,
   onlyUntilEndOfTurn,
   returnsWholeGraveyard,
@@ -591,22 +593,6 @@ const passFor = (player: PlayerId): Action => ({
   type: "pass-priority",
   player,
 });
-
-/** Whether `object` is an attacking creature (its `attacking` names whom). */
-const isAttacking = (object: GameObject | undefined): boolean =>
-  object?.attacking !== null && object?.attacking !== undefined;
-
-/** Whether `effect`'s whole amount is a count of attacking creatures —
- * "create X tokens, where X is the number of attacking creatures" (Flurry
- * of Wings): 0, and the spell nothing, outside a combat with attackers. */
-function countsOnlyAttackers(effect: EffectSpec | null | undefined): boolean {
-  if (effect === null || effect === undefined) return false;
-  const fields = effect as unknown as Record<string, unknown>;
-  const amount = fields.count ?? fields.amount;
-  if (amount === null || typeof amount !== "object" || !("countOf" in amount)) return false;
-  const filter = (amount as { readonly countOf: unknown }).countOf;
-  return filter !== null && typeof filter === "object" && (filter as { readonly attacking?: unknown }).attacking === true;
-}
 
 const discardFromFront = (
   hand: readonly GameObject[],
@@ -4364,6 +4350,11 @@ export class HeuristicBotController extends AutomaticController {
     // A guard on our own life for the turn (Angel's Grace) waits for
     // something it would stop: an opponent's spell, an opponent's attack.
     if (onlyGuardsPlayerThisTurn(effect)) return !guardCanMatter(state, this.playerId);
+    // And one of no use outside a combat, for a combat: Flurry of Wings' X is
+    // the attacking creatures (kept game RRFT7-3 turn 31, 2026-12-06), and
+    // Aetherize returned none (`combatOnly`).
+    const waits = combatOnly(effect);
+    if (waits !== null && !combatCanMatter(state, this.playerId, waits)) return true;
     if (effect === undefined || !onlyUntilEndOfTurn(effect)) return false;
     if (!temporaryEffectCanMatter(state, this.playerId)) return true;
     // Nothing to answer on the stack but our own abilities that target
@@ -4446,6 +4437,51 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
+   * Whether `offer` is kept for an attack on us: a fog (`combatOnly`) until
+   * one worth it is coming, its damage not yet dealt, or a sweep of the
+   * attackers until there are some of an opponent's coming at us. `wastedNow`
+   * leaves out the moments with no attacker at all; with one, v1 fogged an
+   * attack on another player, our own, a single 3/3 at 40 life, and one whose
+   * damage was already dealt, and rallied the creatures attacking us. v2
+   * weighs all that when it has the time.
+   */
+  private waitsForAttackOnUs(state: GameState, offer: LegalAction): boolean {
+    const effect = this.chosenModesEffect(offer, this.offerEffect(offer));
+    const waits = combatOnly(effect);
+    if (waits === null) return false;
+    const toAttackers = waits === "attackers" ? doneToAttackers(effect) : null;
+    // Counted, not touched (Flurry of Wings): whoever attacks.
+    if (waits === "attackers" && toAttackers === null) return false;
+    // For the attackers (Rally the Forces): an attack of ours.
+    if (toAttackers === "for") return !this.attacking(state, (controller) => controller === this.playerId);
+    const coming = this.attackComing(state);
+    return coming === 0 || (waits !== "attackers" && coming * WORTH_A_FOG < (state.players[this.playerId]?.life ?? 0));
+  }
+
+  /** Whether a creature controlled by one `whose` takes is attacking, its
+   * damage still to come. */
+  private attacking(state: GameState, whose: (controller: PlayerId) => boolean): boolean {
+    if (!BEFORE_DAMAGE.has(state.turn.step)) return false;
+    return state.zones.shared.battlefield.some((id) => {
+      const object = state.objects[id];
+      return object !== undefined && (object.attacking ?? null) !== null && whose(object.controller);
+    });
+  }
+
+  /** The damage creatures attacking us or a planeswalker of ours are about to
+   * deal, unblocked; 0 outside a combat, and once it has been dealt. */
+  private attackComing(state: GameState): number {
+    if (!BEFORE_DAMAGE.has(state.turn.step)) return 0;
+    return state.zones.shared.battlefield.reduce((sum, id) => {
+      const object = state.objects[id];
+      const at = object?.attacking ?? null;
+      if (object === undefined || at === null || object.controller === this.playerId) return sum;
+      if (at !== this.playerId && state.objects[at as ObjectId]?.controller !== this.playerId) return sum;
+      return sum + assignedCombatDamage(state, this.registry, id) * (object.stackCount ?? 1);
+    }, 0);
+  }
+
+  /**
    * Whether casting `offer` now would do nothing at all, read off its
    * definition: a permanent that enters only by discarding a card of a kind
    * we hold none of (Mox Diamond's land: without one it goes straight to the
@@ -4485,13 +4521,6 @@ export class HeuristicBotController extends AutomaticController {
     }
     const effect = def.effect;
     const card = state.objects[offer.card];
-    // A spell whose whole effect is X of something, X the attacking
-    // creatures, cast with none attacking: X is 0 (Flurry of Wings in a
-    // precombat main phase, cast by v1 when v2's clock ran out, kept game
-    // RRFT7-3 turn 31, 2026-12-06).
-    if (countsOnlyAttackers(effect) && !state.zones.shared.battlefield.some((id) => isAttacking(state.objects[id]))) {
-      return true;
-    }
     // A tutor for what isn't in our library: Mausoleum Secrets with no
     // creature card in our graveyard, Rampant Growth with no basic land left.
     if (findsNothing(state, this.registry, me, effect)) return true;
@@ -6302,6 +6331,19 @@ export class HeuristicBotController extends AutomaticController {
       return this.leastUsefulTo(view.state, this.playerId, eligible, min);
     }
     const take = Math.max(min, Math.min(max, eligible.length));
+    // Exiled for its source to use later (hideaway, Isochron Scepter): what
+    // that use gets out of it, not what our hand would (`exiled-for-later.ts`).
+    // Copies of it (Soul Foundry) are paid for, as a card in hand is.
+    const later = exilesForLater(view.state, this.registry);
+    if (later !== null && later !== "copy") {
+      const worth = new Map(eligible.map((id) => [id, worthLater(view.state, this.registry, id, later)]));
+      // Of equals the one our hand would want most, but for a discount least:
+      // it is given up for its type alone.
+      const wanted = this.wantedInHand(view.state);
+      const sign = later === "discount" ? -1 : 1;
+      const ranked = [...eligible].sort((a, b) => (worth.get(b) ?? 0) - (worth.get(a) ?? 0) || sign * (wanted(b) - wanted(a)));
+      return ranked.filter((id, i) => i < min || (worth.get(id) ?? 0) > 0).slice(0, take);
+    }
     // Searched out of our library into our graveyard (Entomb, Buried Alive):
     // what a spell that brings a creature back would want there, the biggest
     // body first. As cards for a hand are ranked, Entomb found a Swamp.
@@ -7018,6 +7060,7 @@ export class HeuristicBotController extends AutomaticController {
       !this.waitsForTheStack(state, o) &&
       !this.holdsLandWipe(state, o) &&
       !this.wastedNow(state, o) &&
+      !this.waitsForAttackOnUs(state, o) &&
       !this.doesNothingNow(state, o) &&
       !this.runsLibraryOut(state, o) &&
       !this.holdsForASpell(state, o) &&
@@ -7169,6 +7212,7 @@ export class HeuristicBotController extends AutomaticController {
         (this.activations.get(`${o.source}:${o.abilityIndex}`) ?? 0) >= this.activationsATurn ||
         this.aimsOnlyAtWrongSide(view.state, o) ||
         this.wastedNow(view.state, o) ||
+        this.waitsForAttackOnUs(view.state, o) ||
         findsNothing(view.state, this.registry, player, this.offerEffect(o)) ||
         this.holdsManaForMain(view.state, o) ||
         this.activationTapsIntoCrackback(view.state, o) ||
@@ -7653,8 +7697,9 @@ export class HeuristicBotController extends AutomaticController {
     }
     const deals = (id: ObjectId) => combatDamageOf(computeCharacteristics(state, this.registry, id));
     const deathtouch = (id: ObjectId) => computeCharacteristics(state, this.registry, id).keywords.has("deathtouch");
-    // What kills it: its toughness, or its power under Zilortha.
-    const lethal = lethalDamageOf(me);
+    // What kills it: its toughness, or its power under Zilortha, less the
+    // damage already on it this turn.
+    const lethal = Math.max(1, lethalDamageLeft(me, state.objects[attacker]?.damageMarked ?? 0));
     if (blockers.some((id) => deals(id) >= lethal || deathtouch(id))) return true;
     // Blockers no damage reaches (`damageProof`) block it together for
     // nothing: when what they deal kills it, it dies to them however many it
@@ -7719,8 +7764,13 @@ export class HeuristicBotController extends AutomaticController {
       }
       return known;
     };
+    // Less what is marked on it already (rule 120.6): a 6/5 that took 4 in an
+    // earlier combat of the turn read as living through another 4 (the user's
+    // Liliana game, 352VY-1 turn 30, 2026-12-15).
     const lethal = (id: ObjectId) =>
-      damageProofHere(id) ? Infinity : lethalDamageOf(computeCharacteristics(state, this.registry, id));
+      damageProofHere(id)
+        ? Infinity
+        : lethalDamageLeft(computeCharacteristics(state, this.registry, id), state.objects[id]?.damageMarked ?? 0);
 
     // The blockers on offer, one unit a creature. A compacted token stack is
     // one entry standing for `copies` creatures (rule 509.1a: each token
@@ -8052,7 +8102,11 @@ function gangLoss(
 ): number {
   // A blocker no damage reaches (`damageProof`) is lost to nothing.
   const needs = (b: ObjectId) =>
-    damageProof(state, registry, b) ? Infinity : deathtouch ? 1 : lethalDamageOf(computeCharacteristics(state, registry, b));
+    damageProof(state, registry, b)
+      ? Infinity
+      : deathtouch
+        ? 1
+        : lethalDamageLeft(computeCharacteristics(state, registry, b), state.objects[b]?.damageMarked ?? 0);
   const worth = (b: ObjectId) => blockWorth(state, registry, b);
   return needs(x) + needs(y) <= damage
     ? worth(x) + worth(y)
@@ -8246,6 +8300,40 @@ function harmsCreatures(effect: unknown): boolean {
   if (typeof kind === "string" && HARMS_CREATURES.has(kind)) return true;
   return Object.values(effect).some(harmsCreatures);
 }
+/** The share of our life an attack has to threaten for v1 to spend a fog on
+ * it: one part in this many. */
+const WORTH_A_FOG = 3;
+
+/** The steps of a combat whose damage is still to come. */
+const BEFORE_DAMAGE: ReadonlySet<string> = new Set(["declare-attackers", "declare-blockers"]);
+
+/** Whether what `effect` does to attacking creatures is done `"to"` them
+ * (Aetherize, Lethargy Trap's -3/-0) or `"for"` them (Rally the Forces), or
+ * `null` where it only counts them (Flurry of Wings). */
+function doneToAttackers(effect: EffectSpec | null | undefined): "to" | "for" | null {
+  if (effect === null || effect === undefined) return null;
+  switch (effect.kind) {
+    case "sequence": {
+      const parts = effect.effects.map(doneToAttackers);
+      return parts.includes("to") ? "to" : parts.includes("for") ? "for" : null;
+    }
+    case "exile-all":
+    case "destroy-all":
+    case "return-to-hand-all":
+    case "tap-all":
+    case "damage-all":
+    case "put-on-libraries":
+      return "to";
+    case "modify-pt-all":
+      return [effect.power, effect.toughness].some((n) => typeof n === "number" && n < 0) ? "to" : "for";
+    case "grant-keyword-all":
+    case "add-counter-all":
+      return "for";
+    default:
+      return null;
+  }
+}
+
 /** The round by which a mana creature is one source among many and no
  * longer worth removal for being one: the evaluation's `EARLY_MANA_END`
  * (`bot/features.ts`), repeated here because this module imports nothing

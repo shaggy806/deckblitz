@@ -53,7 +53,7 @@ describe("casts that would do nothing", () => {
       nothing(g: Game): boolean {
         const offer = g.legalActions(A).find((l) => l.kind === "cast-spell" && l.card === card);
         if (offer === undefined) throw new Error("Flurry of Wings isn't offered");
-        return this.doesNothingNow(g.state, offer);
+        return this.wastedNow(g.state, offer);
       }
     }
     expect(new Probe(A, game.registry).nothing(game)).toBe(false);

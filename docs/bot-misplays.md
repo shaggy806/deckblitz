@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-15 — The user's Liliana game: five misplays
 
-Status: **3 fixed** 2026-12-16, the other four open. Kept game 352VY-1 (`games/2026-12-15/352VY-1-2243830032.json.gz`,
+Status: **fixed**, all five, 2026-12-16. Kept game 352VY-1 (`games/2026-12-15/352VY-1-2243830032.json.gz`,
 39 turns). The user led Liliana the Repentant and played to turn 17; a bot played the seat from
 there and won. The user reported "several big misplays" and no more, so these are what reading every
 bot's turns turned up, each put back to the build of 2026-12-16, which still made all five. The one
@@ -21,14 +21,30 @@ they had in mind is 3.
   nothing to spend it on.
 - **Then:** nothing could block, and it was on 14 life by its next turn. The twelfth counter came on
   turn 33 and the ability was never used.
-- **Right:** keep the big two home, or attack Muldrotha, who was tapped out.
-- **Why:** each charge counter is worth half a point (`counters`) however far off the threshold is,
-  and a tapped blocker costs half a point (`untappedCreatures`) whatever it would have stopped. The
-  guard that looks at the swing back (`tapsIntoCrackback`) speaks up only when the swing is lethal.
-- **Likely fix:** count a station card's counters by what the next threshold turns on and how close
-  this turn can bring it. Must keep "stations with a creature it can spare from the crackback" and
-  "stations a Spacecraft up to its last threshold", which both reach a threshold.
-- **Scenario:** "does not tap every creature to station toward a band still out of reach".
+- **Why:** three things. A tapped blocker cost half a point (`untappedCreatures`) whatever it would
+  have stopped, and the guard that looks at the swing back (`tapsIntoCrackback`) speaks up only when
+  the swing is lethal. Nothing said which creature was tapped: both bots left it to the engine, which
+  takes the newest and then the oldest. And a threshold reached was worth no more than the counters.
+- **Fix:** `blocksGivenUp` charges a tap for the attacks it lets in, played out (`openedUp`): each
+  opponent attacks with what it safely can, with the creature home and without, and half the
+  difference is the price. On that board Nighthowler and Liliana cost nothing while Jhoira is home,
+  and the three together 22 points. The bot names the creature it taps (`withTapChoices`): to
+  station, the one that lights the next symbol by itself, else the most power that isn't the best
+  blocker (`stationPick`). With the next symbol out of reach this turn, a creature that can attack
+  does that first (`holdsStationForCombat`): the counters are as good after combat. And each station
+  symbol lit counts for three counters more (`LIT`, `features.ts`).
+- **Now:** Nighthowler and Liliana attack two open boards and Jhoira stays home. Played on with v2 in
+  every seat, the round ends on 22 life instead of 14. Cryptbreaker's draw waits for the end of the
+  turn before ours.
+- **Cost:** only where such a cost is on offer: 12 boards a decision at most, half a second more on a
+  wide one. Every step of every planned line charged by itself took five times as long.
+- **Also dropped:** each kind of creature tried as a move of its own. It took the search's simulations
+  from the turn's other plays, and tapped four 4/4s before combat that had nobody to stop them
+  (`bot:judge --kind priority`, six games: 4 better, 10 worse).
+- **Tried first, and dropped:** the price by the block arithmetic (`crackback`). There a 0/1 that can
+  chump stops as much as a 4/5 nobody attacks into, so the big creatures read as free to tap. It is
+  kept for another player's turn and for when there is no time to play the attacks out.
+- **Scenario:** "does not tap every creature to station toward a band still out of reach", gated.
 
 **2. Blocked with a creature that was already nearly dead (turn 30, the user's seat)**
 
@@ -36,14 +52,20 @@ they had in mind is 3.
   had taken 4 blocking in the first; Darksteel Angel (indestructible) stood untapped beside it.
 - **Chose:** blocked with Vein Ripper, which died. The Angel would have killed the Celebrant and
   lived: -81.3 by the bot's own score, against -95.4.
-- **Why:** two faults. v1's blocks read lethal damage off toughness and not what is left of it
-  (`lethalDamageOf` where `lethalDamageLeft` exists; `combatCreatures` in `bot/combat-math.ts` does
-  the same), so the Ripper read as living. v2 starts from v1's blocks and adds a blocker or takes one
-  off; it never trades one for another, and taking the Ripper off scored worse (-97.1) than leaving it.
-- **Likely fix:** both. Damage marked counts in this turn's combat only, since it wears off at
-  cleanup: a reading of the next turn's swing must not subtract it. The block climb gets a move that
-  swaps the blocker on an attacker.
-- **Scenario:** "blocks with the creature that lives, not the one already damaged".
+- **Why:** two faults. v1's blocks read lethal damage off toughness and not what was left of it, so
+  the Ripper read as living. v2 started from v1's blocks and added a blocker or took one off; it never
+  traded one for another, and taking the Ripper off scored worse (-97.1) than leaving it.
+- **Fix:** the bots' combat reads what is left of a creature this turn (`combatCreatures`' `thisTurn`;
+  v1's `lethalDamageLeft`), and a later turn's swing still reads it whole. The block climb swaps a
+  blocker for another and moves one to another attacker.
+- **Wider than it looked:** the swap was missing with nothing damaged too. With an Air Elemental and a
+  deathtouch 1/1 in front of a 6/4, v2 traded the Elemental at 8 life and at 20.
+- **Judged** (`bot:judge --kind blocks`, 18 games): 9 of 118 block decisions differ, 4 better, 1 worse
+  by 1.1, 4 even; +29 points and 19 life. A first version lost 40 points on one turn: a step of the
+  climb simulates its eight likeliest changes, and with an indestructible attacker read rightly the
+  block on it ranked ninth. The best block on each attacker with none is now always among them.
+- **Scenarios:** "blocks with the creature that lives, not the one already damaged" and "trades a
+  deathtouch 1/1 for a 6/4, not the 4/4 beside it", gated.
 
 **3. Cast Mausoleum Secrets with nothing to find (turn 21, the user's seat): fixed 2026-12-16**
 
@@ -73,23 +95,29 @@ they had in mind is 3.
 **4. Cast Aetherize with nothing attacking (turn 34, Narset)**
 
 - **Chose:** Aetherize in its own second main phase, after its combat. It returned nothing.
-- **Why:** its board outlasted the clock, so it played the rule-based bot's cast, and v1 casts what
-  it can: `doesNothingNow` knows only spells whose X counts attackers. Given time, v2 passes. v1 casts
-  Fog, Holy Day, Settle the Wreckage, Aetherspouts, Comeuppance, Deflecting Palm, Arachnogenesis,
-  Inkshield and more the same way on an empty combat.
-- **Likely fix:** `doesNothingNow` reads an effect that only touches attacking creatures or only
-  prevents combat damage, with nothing attacking. Rare: 6 of the last 80 kept games have any cast
-  made that way.
-- **Scenario:** "does not cast Aetherize with nothing attacking when the clock runs out".
+- **Why:** its board outlasted the clock, so it played the rule-based bot's cast, and v1 cast what it
+  could. Given time, v2 passes. v1 did the same with Fog, Holy Day, Settle the Wreckage, Comeuppance,
+  Spore Frog and more: in its own main phases, in an opponent's upkeep, for an attack on someone else,
+  for a 3/3 at 40 life, and after the damage was dealt. Rare on the site: 6 of the last 80 kept games
+  have any cast made that way.
+- **Fix:** `combatOnly` (`effect-worth.ts`) reads off a definition whether an effect does nothing
+  without a combat and what it waits for there, and both bots leave such a one alone until a creature
+  attacks (`wastedNow`). v1 keeps a fog for an attack on us worth a third of our life, and a rally for
+  our own (`waitsForAttackOnUs`).
+- **Scenario:** "does not cast Aetherize with nothing attacking when the clock runs out", gated.
 
 **5. Hid a land under Mosswort Bridge (turns 7 and 35, Animar)**
 
 - **Chose:** Command Tower, over Gadrak, the Crown-Scourge, Kodama's Reach and Farseek. The free
   card on turn 35 was a land drop.
-- **Why:** a card exiled face down is nothing to the evaluation, so the four picks score the same,
-  and the tie goes to v1, which picks as if the card were going to hand.
-- **Likely fix:** v1 picks the dearest nonland card it could cast for a hideaway exile.
-- **Scenario:** "hides a spell under Mosswort Bridge, not a land".
+- **Why:** a card exiled face down is nothing to the evaluation, so the four picks scored the same,
+  and the tie went to v1, which picked as if the card were going to hand: with lands still wanted, the
+  land. With two lands out it hid a land under all eleven hideaway cards tried.
+- **Fix:** the pick goes by what the source will do with the card (`bot/exiled-for-later.ts`), and v2
+  takes it unsearched. The same for imprints: v2 cast Isochron Scepter, Summoner's Egg and Semblance
+  Anvil and put nothing under them, seeing only a card lost from hand.
+- **Scenarios:** "hides a spell under Mosswort Bridge, not a land" and "puts a spell under Isochron
+  Scepter", gated.
 
 Seen and not recorded as wrong: Dread Return's three creatures for Darksteel Angel (which kept the
 seat alive at -5 life, and it won); Narset's commander sent into two untapped fliers on turn 30 (today's bot sends

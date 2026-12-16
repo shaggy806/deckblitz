@@ -4825,18 +4825,18 @@ const SCENARIOS: readonly BotScenario[] = [
   },
   {
     name: "does not cast Aetherize with nothing attacking when the clock runs out",
-    kind: "training",
     rule: "A spell that only touches attacking creatures does nothing without one, scored or not.",
     run(weights, registry) {
       // The user's Liliana game (352VY-1, 2026-12-15, turn 34): Narset's bot
       // cast Aetherize in its own second main phase, after its combat, and
       // returned nothing. Its board (a 256/1 Devilish Valet among ten
       // creatures) outlasted the clock, so it played v1's cast
-      // (`unscoredCast`); asked with time, v2 passes. v1 casts what it can
-      // and reads no effect that needs an attacker: `doesNothingNow` knows
-      // only a spell whose X counts them (Flurry of Wings). Fog, Holy Day,
-      // Settle the Wreckage, Aetherspouts and a dozen more are cast the same
-      // way. The clock jumps past the deadline in the first rollout, as above.
+      // (`unscoredCast`); asked with time, v2 passes. v1 casts what it can,
+      // and read no effect that needs an attacker but a spell whose X counts
+      // them (Flurry of Wings): Fog, Holy Day, Settle the Wreckage and a dozen
+      // more went the same way. `combatOnly` says which effects wait for a
+      // combat, and v1 keeps a fog for an attack worth one. The clock jumps
+      // past the deadline in the first rollout, as above.
       const game = table(registry, [A, B, C, D], A);
       lands(game, "Island", A, 5);
       onBoard(game, "Hill Giant", B);
@@ -4897,17 +4897,45 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   asked({
+    name: "puts a spell under Isochron Scepter",
+    rule: "The Scepter casts a copy of what is under it every turn, and does nothing with nothing there: the instant goes under it.",
+    position(registry) {
+      // The next scenario's sibling, for a card out of our own hand: v2 saw a
+      // card lost and nothing back, and left every imprint but Chrome Mox's
+      // empty (found 2026-12-16).
+      const game = table(registry, [A, B, C, D], A);
+      for (const name of ["Plains", "Island", "Mountain"]) lands(game, name, A, 2);
+      const helix = game.debugSpawn("Lightning Helix", A, "hand");
+      game.debugSpawn("Opt", A, "hand");
+      game.debugSpawn("Hill Giant", A, "hand");
+      game.debugSpawn("Isochron Scepter", A, "battlefield", { announceEntry: true });
+      game.advanceUntil((s) => s.awaiting?.kind === "choose-from-zone" || s.result.over);
+      if (game.state.awaiting?.kind !== "choose-from-zone") return { passed: false, detail: "the Scepter never asked" };
+      return {
+        game,
+        player: A,
+        judge: (action) => {
+          const under = action.type === "choose-from-zone" ? action.chosen : [];
+          return {
+            passed: under.length === 1 && under[0] === helix,
+            detail: `imprinted ${under.map((id) => game.state.objects[id].cardName).join(", ") || "nothing"}`,
+          };
+        },
+      };
+    },
+  }),
+  asked({
     name: "hides a spell under Mosswort Bridge, not a land",
-    kind: "training",
     rule: "A hideaway card is played for nothing once its condition is met: the dearest spell saves the most, a land saves nothing.",
     position(registry) {
       // The user's Liliana game (352VY-1, 2026-12-15, turns 7 and 35):
       // Animar's bot hid Command Tower over Gadrak, the Crown-Scourge and
       // Kodama's Reach, and its Mosswort Bridge paid off with a land drop.
       // The four picks score the same, since a card exiled face down is
-      // nothing to the evaluation, and the tie goes to v1's choice, which
-      // picks as though the card were going to hand, where an early land is
-      // the best of them.
+      // nothing to the evaluation, and the tie went to v1's choice, which
+      // picked as though the card were going to hand, where an early land is
+      // the best of them. It picks by what the source will do with the card
+      // now (`exiled-for-later.ts`).
       const game = table(registry, [A, B, C, D], A);
       lands(game, "Forest", A, 2);
       const top = ["Farseek", "Command Tower", "Shivan Dragon", "Llanowar Elves"].map((name) => game.debugSpawn(name, A, "library"));
@@ -5632,8 +5660,7 @@ const SCENARIOS: readonly BotScenario[] = [
   },
   {
     name: "does not tap every creature to station toward a band still out of reach",
-    kind: "training",
-    rule: "Charge counters short of a station card's threshold turn nothing on yet: not worth every blocker with three boards about to swing.",
+    rule: "Charge counters short of a station card's threshold turn nothing on yet: not worth the last blocker with three boards about to swing.",
     run(weights, registry, makeBot) {
       // The user's Liliana game (352VY-1, 2026-12-15, turn 25): the bot
       // playing their seat tapped Jhoira (4/5), Nighthowler (4/4) and Liliana
@@ -5641,16 +5668,15 @@ const SCENARIOS: readonly BotScenario[] = [
       // and Millikin for mana it had no use for. With nothing left to block,
       // 26 life was 14 by its next turn; the twelfth counter came two turns
       // later and the ability was never used. `counters` pays half a point
-      // for each counter however far the threshold is (`chargeCap` only stops
-      // the count past the last one), a tapped blocker costs
+      // for each counter however far the threshold is, a tapped blocker cost
       // `untappedCreatures`' half a point whatever it would have stopped, and
-      // `tapsIntoCrackback` speaks up only when the swing back is lethal.
+      // `tapsIntoCrackback` speaks up only when the swing back is lethal; nor
+      // did anything say which creature was tapped. `blocksGivenUp` charges
+      // for the attacks each one lets in, and `withTapChoices` tries each.
       const game = table(registry, [A, B, C, D], A);
       game.state.players[A].life = 26;
       const altar = onBoard(game, "Susur Secundi, Void Altar", A, true);
-      const wurm = onBoard(game, "Craw Wurm", A);
-      onBoard(game, "Hill Giant", A);
-      onBoard(game, "Grizzly Bears", A);
+      const team = ["Craw Wurm", "Hill Giant", "Grizzly Bears"].map((name) => onBoard(game, name, A));
       for (const name of ["Hill Giant", "Grizzly Bears"]) onBoard(game, name, B);
       for (const name of ["Hill Giant", "Hill Giant"]) onBoard(game, name, C);
       for (const name of ["Hill Giant", "Grizzly Bears", "Grizzly Bears"]) onBoard(game, name, D);
@@ -5663,10 +5689,13 @@ const SCENARIOS: readonly BotScenario[] = [
         game.dispatch(action);
         game.advanceUntil((s) => (s.priority.holder === A && s.zones.shared.stack.length === 0) || s.result.over);
       }
+      // Played on with v2 in every seat (2026-12-16), the Wurm and the Bears
+      // tapped behind the Giant cost no life, and all three cost 5.
       const charge = game.state.objects[altar].counters.charge ?? 0;
+      const home = team.filter((id) => !game.state.objects[id].tapped);
       return {
-        passed: !game.state.objects[wurm].tapped,
-        detail: `${charge} of 12 counters; Craw Wurm ${game.state.objects[wurm].tapped ? "tapped for them" : "home to block"}`,
+        passed: home.length > 0,
+        detail: `${charge} of 12 counters; home to block: ${home.map((id) => game.state.objects[id].cardName).join(", ") || "nobody"}`,
       };
     },
   },
@@ -9891,8 +9920,36 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "trades a deathtouch 1/1 for a 6/4, not the 4/4 beside it",
+    rule: "Either blocker kills it and dies: give up the one worth less.",
+    position(registry) {
+      // The swap of the next scenario with nothing damaged: v1's blocks take
+      // the first creature listed that trades, the Air Elemental, and with
+      // no block costing 6 life the climb never got from it to the Rats, at
+      // 8 life or at 20 (found trying the Liliana game's block on other
+      // creatures, 2026-12-16).
+      const game = table(registry, [A, B], B);
+      game.state.players[A].life = 20;
+      onBoard(game, "Air Elemental", A);
+      const rats = onBoard(game, "Typhoid Rats", A);
+      const wurm = onBoard(game, "Craw Wurm", B);
+      const attacked = bobAttacks(game, [wurm]);
+      if (attacked !== null) return attacked;
+      return {
+        game,
+        player: A,
+        judge: (action) => {
+          const blocks = blocksOf(action) ?? [];
+          return {
+            passed: blocks.length === 1 && blocks[0].blocker === rats,
+            detail: `blocked with ${blocks.map((b) => game.state.objects[b.blocker].cardName).join(" and ") || "nothing"}`,
+          };
+        },
+      };
+    },
+  }),
+  asked({
     name: "blocks with the creature that lives, not the one already damaged",
-    kind: "training",
     rule: "Damage already marked counts toward lethal (rule 704.5g): a 4/4 with 3 on it dies to a 3/3 that a fresh 4/4 stops for nothing.",
     position(registry) {
       // The user's Liliana game (352VY-1, 2026-12-15, turn 30): in Narset's
@@ -9900,12 +9957,12 @@ const SCENARIOS: readonly BotScenario[] = [
       // Celebrant (4/1) with Vein Ripper, a 6/5 that had taken 4 blocking in
       // the first, and lost it with Darksteel Angel (indestructible)
       // untapped beside it. Two faults. v1's blocks read lethal damage off
-      // toughness alone (`lethalDamageOf`, not `lethalDamageLeft`), so the
-      // Ripper read as living. v2's climb starts from v1's blocks and adds a
-      // blocker or takes one off, never trading one for another: no block
-      // scored -97.1 and the Ripper's -95.4, so it stopped there, and the
-      // Angel's -81.3 was never asked. At 8 life here for the same reason:
-      // every step off the Angel's block goes through taking 3.
+      // toughness alone, so the Ripper read as living; they read what is left
+      // of it now. And v2's climb started from v1's blocks and added a blocker
+      // or took one off, never trading one for another: no block scored -97.1
+      // and the Ripper's -95.4, so it stopped there, and the Angel's -81.3 was
+      // never asked. At 8 life here for the same reason: every step off the
+      // Serra Angel's block goes through taking 3.
       const game = table(registry, [A, B], B);
       game.state.players[A].life = 8;
       const hurt = onBoard(game, "Serra Angel", A);

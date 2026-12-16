@@ -26,6 +26,7 @@ import {
   computeCharacteristics,
   countValue,
   hasLostAbilities,
+  lethalDamageLeft,
   lethalDamageOf,
   staticConditionMet,
   unblockedAssignmentOf,
@@ -58,9 +59,10 @@ export interface CombatCreature {
    * for valuing the creature. */
   readonly damage: number;
   /** The damage that kills it (`lethalDamageOf`): its toughness, or its
-   * power — at least 1 — under Zilortha, Strength Incarnate. What every
-   * question here about what dies or what a blocker holds back reads;
-   * `toughness` stays the real toughness, for valuing the creature. */
+   * power — at least 1 — under Zilortha, Strength Incarnate — less what is
+   * marked on it, for a combat this turn (`combatCreatures`' `thisTurn`).
+   * What every question here about what dies or what a blocker holds back
+   * reads; `toughness` stays the real toughness, for valuing the creature. */
   readonly lethal: number;
   readonly keywords: ReadonlySet<Keyword>;
   readonly colors: ReadonlySet<Color>;
@@ -103,6 +105,11 @@ const MAX_COPIES = 30;
  * blocker needs; an attacker on a future turn will have untapped anyway.
  * `onOwnTurn` adds what is a creature only during its controller's turn
  * ({@link creatureOnItsTurn}): the attackers a turn of `player`'s will have.
+ * `thisTurn` is for a combat of the turn it is now: the damage marked on a
+ * creature stays until cleanup (rule 120.6), so less kills it. Left out, it is
+ * a later turn's, and the creature has healed. Vein Ripper, a 6/5 that had
+ * taken 4 in the turn's first combat, read as living through 4 more and
+ * blocked in its third (the user's Liliana game, 352VY-1 turn 30, 2026-12-15).
  */
 export function combatCreatures(
   state: GameState,
@@ -110,10 +117,11 @@ export function combatCreatures(
   player: PlayerId,
   untappedOnly: boolean,
   onOwnTurn = false,
+  thisTurn = false,
 ): CombatCreature[] {
   // A pure read of one state, called outside any other cache region by the
   // combat search: without one, every characteristics fold here was fresh.
-  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn), state);
+  return withComputedCache(() => combatCreaturesUncached(state, registry, player, untappedOnly, onOwnTurn, thisTurn), state);
 }
 
 /**
@@ -142,6 +150,7 @@ function combatCreaturesUncached(
   player: PlayerId,
   untappedOnly: boolean,
   onOwnTurn: boolean,
+  thisTurn: boolean,
 ): CombatCreature[] {
   const out: CombatCreature[] = [];
   const controllerLands = landTypesControlledBy(state, registry, player);
@@ -159,7 +168,7 @@ function combatCreaturesUncached(
       power: c.power,
       toughness: c.toughness,
       damage: combatDamageOf(c),
-      lethal: lethalDamageOf(c),
+      lethal: thisTurn ? lethalDamageLeft(c, object.damageMarked) : lethalDamageOf(c),
       keywords: c.keywords,
       colors: c.colors,
       types: c.types,

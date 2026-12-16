@@ -62,8 +62,6 @@ Speed and budgets
 - **A decision overruns its second, what's left**
 
 Combat
-- **A block is never traded for a better blocker, and damage already marked isn't read**
-- **Stationing toward a threshold out of reach taps every blocker**
 - **Our own attack in our turn's rollouts by v2 only where a move sets one up**: a `"v2-for-setups"` mode.
 - **Mana spent on its own turn with a block tax coming**
 - **What lost the kept live games**: a blocker kept for a countable attack; a counterspell held up.
@@ -128,7 +126,6 @@ Decks
 - **Jeskai Striker (Upgraded) is kept from the bots** until those habits are fixed.
 
 Training scenarios
-- **The last two misplays of the user's Liliana game**: Aetherize with no attacker, a land under Mosswort Bridge.
 - **More training scenarios.**
 
 ## Client / UI

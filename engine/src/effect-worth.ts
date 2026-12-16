@@ -924,6 +924,101 @@ export function guardCanMatter(state: GameState, me: PlayerId): boolean {
   return COMBAT_STEPS.has(state.turn.step) && activePlayerOf(state) !== me;
 }
 
+/** What an effect of no use outside a combat waits for (`combatOnly`):
+ * creatures attacking, the combat damage they are about to deal, or any
+ * damage about to be dealt to its controller. */
+export type CombatOnly = "attackers" | "combat-damage" | "damage";
+
+/** Whether `amount` counts attacking creatures ("X is the number of creatures
+ * attacking you"): 0 while none attacks. */
+export function countsAttackers(amount: unknown): boolean {
+  if (amount === null || typeof amount !== "object") return false;
+  if ("attackingPlayer" in amount) return true;
+  return "countOf" in amount && onlyCombatants(amount.countOf);
+}
+
+/** Whether `filter` takes only creatures that are attacking or blocking. */
+const onlyCombatants = (filter: unknown): boolean => {
+  if (filter === null || typeof filter !== "object") return false;
+  const { attacking, blocking } = filter as { readonly attacking?: unknown; readonly blocking?: unknown };
+  return attacking === true || blocking === true;
+};
+
+/**
+ * Whether `effect` does nothing without a combat, and what it waits for there.
+ *
+ * - `"attackers"`: all it does is done to creatures attacking or blocking, or
+ *   counts them (Aetherize, Aetherspouts, Settle the Wreckage, Flurry of
+ *   Wings, Rally the Forces).
+ * - `"combat-damage"`: some of it prevents combat damage, and no part of it
+ *   does anything without one (Fog, Tangle, Arachnogenesis, Spore Frog).
+ * - `"damage"`: it prevents damage to its controller, combat or not
+ *   (Comeuppance, Deflecting Palm).
+ *
+ * `null` for anything else, one instruction of its own being enough (Druid's
+ * Deliverance populates, Riot Control gains life). An instruction that only
+ * goes on from what the others did ("that many basic land cards") doesn't
+ * count either way. v1 casts what it can, so out of time Narset's bot cast
+ * Aetherize after its own combat with nothing attacking (the user's Liliana
+ * game, 352VY-1 turn 34, 2026-12-15).
+ */
+export function combatOnly(effect: EffectSpec | null | undefined): CombatOnly | null {
+  const read = (e: EffectSpec): CombatOnly | "follows" | null => {
+    switch (e.kind) {
+      case "sequence": {
+        const parts = e.effects.map(read);
+        if (parts.some((part) => part === null)) return null;
+        return (["damage", "combat-damage", "attackers"] as const).find((waits) => parts.includes(waits)) ?? "follows";
+      }
+      case "prevent-all-combat-damage":
+        return "combat-damage";
+      case "damage-rule":
+        if (e.to?.players !== "you" || (e.duration ?? "end-of-turn") !== "end-of-turn") return null;
+        return e.combat === true ? "combat-damage" : e.combat === undefined ? "damage" : null;
+      case "prevent-damage-from-chosen-source":
+        return e.to === "you" || e.to === "your-side" ? "damage" : null;
+      case "prevent-damage-to-you":
+        return "damage";
+      case "exile-all":
+      case "destroy-all":
+      case "return-to-hand-all":
+      case "tap-all":
+      case "damage-all":
+      case "modify-pt-all":
+      case "grant-keyword-all":
+      case "add-counter-all":
+        if (onlyCombatants(e.filter)) return "attackers";
+        break;
+      case "put-on-libraries":
+        if (typeof e.what === "object" && "all" in e.what && onlyCombatants(e.what.all)) return "attackers";
+        break;
+      default:
+        break;
+    }
+    const fields = e as unknown as { readonly count?: unknown; readonly amount?: unknown };
+    if (countsAttackers(fields.count ?? fields.amount)) return "attackers";
+    return JSON.stringify(e).includes('"thisWay"') ? "follows" : null;
+  };
+  if (effect === null || effect === undefined) return null;
+  let known = combatOnlyMemo.get(effect);
+  if (known === undefined) {
+    const waits = read(effect);
+    known = waits === "follows" ? null : waits;
+    combatOnlyMemo.set(effect, known);
+  }
+  return known;
+}
+
+const combatOnlyMemo = new WeakMap<EffectSpec, CombatOnly | null>();
+
+/** Whether what a {@link combatOnly} effect waits for is there: a creature
+ * attacking, or for damage of any kind also something of an opponent's on the
+ * stack. A fog works cast ahead of the attack, and no better. */
+export function combatCanMatter(state: GameState, me: PlayerId, waits: CombatOnly): boolean {
+  const attacked = state.zones.shared.battlefield.some((id) => (state.objects[id]?.attacking ?? null) !== null);
+  return attacked || (waits === "damage" && guardCanMatter(state, me));
+}
+
 /** Combat, any player's: where an until-end-of-turn pump changes damage or
  * a block. */
 const COMBAT_STEPS: ReadonlySet<string> = new Set([
