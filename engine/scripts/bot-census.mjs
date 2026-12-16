@@ -10,8 +10,8 @@
 //   npm run bot:census -w engine -- --report FILE [--kind REGEX] [--not REGEX] [--from N] [--count N]
 //   npm run bot:census -w engine -- --cards "Time Warp|Jeska's Will" --log    # the moves, with the scores behind them
 //
-// Three boards, tried in turn until the card is used: level, behind and ahead
-// (BOARDS), three turns of ours on each, the others played by v1. A card it
+// Four boards, tried in turn until the card is used: level, behind, ahead and
+// rich (BOARDS; `--board rich` plays that one alone), three turns of ours on each, the others played by v1. A card it
 // never uses isn't always wrong: read the gap to passing beside it (`e:-1.2`,
 // a board's first letter; `x` not castable there, `unlisted` never among the
 // moves searched) and the card's text. Rows go to `.scratch/bot-census/` as
@@ -82,7 +82,36 @@ const BOARDS = {
     hand: ["Ulamog's Crusher"],
     theirs: [["Hill Giant", "Sol Ring"], ["Grizzly Bears", "Wall of Wood"], ["Llanowar Elves"]],
   },
+  // Rich: something for nearly every card to work on, which the other three
+  // lack, so a card left in hand here is one the bot won't play rather than
+  // one with nothing to do. Our commander out; tokens, counters, an Equipment,
+  // an Aura and four tribes; a graveyard of every type; a hand of cards too
+  // dear for the turn (what a ritual is for) and lands to spare; their boards
+  // with nonbasic lands, artifacts, enchantments and gold cards.
+  rich: {
+    life: [24, 27, 22, 18],
+    mine: [
+      "Miirym, Sentinel Wyrm", "Goblin Chieftain", "Zombie Master", "Champion of the Parish", "Solemn Simulacrum", "Thran Dynamo", "Bonesplitter", "Propaganda",
+      "Snow-Covered Forest", "Reliquary Tower",
+    ],
+    tokens: ["Treasure Token", "Treasure Token", "Human Citizen Token", "Human Citizen Token"],
+    counters: { "Champion of the Parish": 2 },
+    commander: "Miirym, Sentinel Wyrm",
+    hand: ["land", "land", "land", "Wurmcoil Engine", "Ulamog's Crusher", "Meteor Golem"],
+    coloredHand: { W: "Sun Titan", U: "Mulldrifter", B: "Grave Titan", R: "Inferno Titan", G: "Avenger of Zendikar" },
+    graveyard: [
+      "Wurmcoil Engine", "Grave Titan", "Gravecrawler", "Diregraf Captain", "Shivan Dragon", "Mind Stone", "Sol Ring", "Phyrexian Arena", "Rancor", "Cultivate", "Lightning Bolt",
+      "Divination", "Evolving Wilds", "Command Tower", "Forest",
+    ],
+    theirs: [
+      ["Baleful Strix", "Serra Angel", "Phyrexian Arena", "Command Tower", "Breeding Pool"],
+      ["Craw Wurm", "Sol Ring", "Arcane Signet", "Rhystic Study", "Overgrown Tomb", "Command Tower"],
+      ["Niv-Mizzet, Parun", "Bonesplitter", "Grizzly Bears", "Steam Vents", "Command Tower"],
+    ],
+  },
 };
+/** The boards played: all of them, or `--board rich,even`. */
+const PLAYED = flag("board", null)?.split(",") ?? Object.keys(BOARDS);
 
 const pipsOf = (cost) => {
   const pips = {};
@@ -141,6 +170,7 @@ function play(name, boardName, mode) {
     controllers: Object.fromEntries(SEATS.map((p) => [p, seats[p].proxy])),
     decks: SEATS.map((player, i) => ({
       player,
+      ...(player === ME && board.commander !== undefined ? { commanders: [board.commander] } : {}),
       cards: player === ME ? mine : Array.from({ length: 60 }, (_, k) => (k % 2 === 0 ? ["", "Forest", "Swamp", "Mountain"][i] : ["", "Centaur Courser", "Gravedigger", "Hill Giant"][i])),
     })),
   });
@@ -154,7 +184,19 @@ function play(name, boardName, mode) {
   state.turn.number += 7 * 4;
   const put = (card, player, zone, options = {}) => game.debugSpawn(card, player, zone, options);
   for (const land of lands) put(land, ME, "battlefield", { summoningSick: false });
-  for (const card of board.mine) put(card, ME, "battlefield", { summoningSick: false });
+  for (const card of board.mine) {
+    const id = put(card, ME, "battlefield", { summoningSick: false });
+    if (board.counters?.[card] !== undefined) state.objects[id].counters = { ...state.objects[id].counters, "+1/+1": board.counters[card] };
+    if (card === board.commander) {
+      state.objects[id].isCommander = true;
+      state.zones.perPlayer[ME].command = [];
+    }
+  }
+  for (const card of board.tokens ?? []) state.objects[put(card, ME, "battlefield", { summoningSick: false })].isToken = true;
+  for (const card of board.graveyard ?? []) put(card, ME, "graveyard");
+  // One dear card of the tested card's colour, for a ritual or a discard.
+  const dear = Object.entries(board.coloredHand ?? {}).find(([c]) => (def.manaCost ?? "").includes(c) || (def.colorIdentity ?? []).includes(c));
+  if (dear !== undefined && dear[1] !== name) put(dear[1], ME, "hand");
   for (const card of ["Serra Angel", "Divination", basics[0], "Grizzly Bears"]) put(card, ME, "graveyard");
   SEATS.slice(1).forEach((player, i) => {
     const land = ["Forest", "Swamp", "Mountain"][i];
@@ -259,7 +301,7 @@ function play(name, boardName, mode) {
 function census(name, mode) {
   const def = registry.get(name);
   const row = { name, mode, mv: E.manaValue(E.parseManaCost(def.manaCost ?? "")), types: def.types, boards: {} };
-  for (const board of Object.keys(BOARDS)) {
+  for (const board of PLAYED) {
     const r = play(name, board, mode);
     row.boards[board] = r;
     if (LOG) {

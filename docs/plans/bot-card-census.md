@@ -166,6 +166,29 @@ way.
 up in a few games each, and the same deck wins all four games of most tables whoever plays it. What has changed is
 what a player sees a bot do with the cards above.
 
+## A second look at what is never cast (2026-12-16)
+
+221 of the 8,000 were left, and the question was which the bots refuse and which had nothing to do. Four
+checks, each cheaper to trust than the one before:
+
+1. **A fourth board, `rich`** (`--board rich`): a graveyard of every type, tokens, tribes, an Equipment, the
+   commander out, spells too dear for the turn. 74 of the 256 not cast (the 221 and 35 that were never
+   castable) are cast there.
+2. **The pool past rank 8,000**: the next 6,307 cards on all four boards, 127 castable and never cast, 2%,
+   nearly all narrow. Stopped there of 23,660.
+3. **A board made for the card**: rituals, Entomb, suspend and copy-the-next-spell cards are all cast once
+   there is something to use them for. What still isn't is `scripts/probes/unplayed-cards.mjs`.
+4. **92 whole games of average decks** (`bot:field`): 375 cards castable at some point and never cast, nearly
+   all seen once or twice beside something better. Of the fifteen leaders tried on a board of their own, two
+   weren't cast: Distant Melody, the most held of all (24 times over five seats), and Grab the Prize (a near
+   tie, -0.4).
+
+The causes, with their cards, are in `docs/bot-gaps.md`, "Evaluation and choices", from "A phased-out
+permanent counts as lost" on. Five of them are the look-ahead's stand-in answering a question badly, so the
+search only ever sees the card do nothing. **Held by judgement, not by fault**: one-for-one discard at four
+players (Thoughtseize, Duress: our card against one of three opponents'), mill without a plan for it,
+symmetrical draw, extra turns that lose the game.
+
 ## Leads, not built
 
 - **Combos that need an outlet** (infinite mana, 43 decks): the search scores the turn played on with

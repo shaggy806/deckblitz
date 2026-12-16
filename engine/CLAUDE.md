@@ -285,8 +285,9 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   tables of decks nobody tuned the bots for, the EDHREC average ones by default: win share by deck, why seats lost, what went
   unused; `--rotate` is an A/B with every seat of a table tested in turn. **Read it by full table, never by game**: the same deck
   wins all four games of most tables, and a run called at twenty tables has been six points out; 50 tell four points apart.
-- `bot:census [-- --top 8000] [--mode abilities] [--report FILE] [--cards "A|B" --log]` (2026-12-16): every card in a bot's hand,
-  or every activated ability, on three fair boards: what it never uses, whatever deck it is in.
+- `bot:census [-- --top 8000] [--mode abilities] [--report FILE] [--cards "A|B" --log] [--board rich]` (2026-12-16): every card in a bot's hand,
+  or every activated ability, on four boards (the last, `rich`, with something for nearly every card to work on): what it
+  never uses, whatever deck it is in. Not used there is a lead: give it a board of its own (`bot:probe`) before calling it refused.
 - `bot:combos [-- --only "Niv-Mizzet" --log] [--rest]` (2026-12-16): every Spellbook combo in a folder of decks set up at a table
   of four, and which of them the bot wins with. `bot:price`: what a card, a land, life or a turn is worth in win chance.
 - **`--budget work`** (2026-12-15, `scripts/bot-clock.mjs`): a clock that counts the engine's work instead of time
