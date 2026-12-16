@@ -72,6 +72,7 @@ Combat
 - **Bots never band, and price a band's blocker as blocking one creature**
 
 Holding and timing
+- **A batch of one ability outbids a cheap spell**
 - **Standing answers a rollout doesn't use yet**
 - **Sunforger is equipped but its ability is hardly used, and then on the wrong instant**: needs a design for instant-speed toolbox abilities.
 - **The next steps, in order**: 3, the archetype passes; 5, playing to its outs (`docs/plans/bot-next-steps.md`).
@@ -86,6 +87,7 @@ Holding and timing
 - **The hold-for-value floors are hand-set and not measured**
 
 Evaluation and choices
+- **Ad Nauseam is never cast**
 - **The Slicer bot's habits, from a friend's notes, what the fixes leave**: five habits.
 - **By-hand mana where the payer already casts something, and inside a plan**
 - **A deck's removal aimed first at what stops its attacks**
@@ -112,6 +114,8 @@ Hidden information
 
 Combos
 - **Combo lines past the third step** (`docs/plans/combo-lines.md`, "What's next")
+- **Combos that need an outlet**: infinite mana with something to spend it on (`docs/plans/bot-card-census.md`)
+- **The combo census's misses** (`bot:combos`)
 
 Decks
 - **A plan for the strong decks with no guide**

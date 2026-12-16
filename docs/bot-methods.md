@@ -20,6 +20,12 @@ things measured and left are in `docs/backlog-notes.md`.
   bad score: a lethal spell "left in hand" was a cast never offered.
 - **Read one real turn end to end before blaming the design.** The third bot's poor showing was a bug
   that cast one spell a turn.
+- **Ask what a bot never does.** `bot:census` puts every card in its hand, and every ability on its
+  board, on three fair boards. A card it never uses is dead in every deck that runs it, and no game
+  will flag it: no extra turn had ever been taken (2026-12-16).
+- **Watch the decks it wins least with.** `bot:field` ranks a folder of decks. Commanders that win
+  real games stood at the bottom (Kinnan, Sisay, Deadpool), and one watched game of each showed a
+  Pact it couldn't pay for, a won loop stopped after one kill and a mana rock cast for nothing.
 - **After a fix, replay the same seed.** A simplified scenario tests the cause that was guessed; the
   replay tests the game. A watched loss had four causes, and the scenario went green after the first.
 
@@ -29,6 +35,9 @@ things measured and left are in `docs/backlog-notes.md`.
   turn. The fixes are v1 look-aheads that v2 keeps. Letting the rollout play our turn on as v1 was
   built three ways and dropped (`docs/plans/bot-effect-knowledge.md`, "What a declined payment costs").
 - **A board too wide to search** plays v1's casts unscored, so v1's own floor matters.
+- **The bill, or the reward, lies past the end of the rollout**, which stops as the next turn begins:
+  an extra turn, a Pact's upkeep, a win at the next upkeep. Nothing the search plays out shows it, so
+  it takes a feature (`extraTurns`, `winAhead`) or an upkeep played out (`next-upkeep.ts`).
 - **A card in hand is an average card to the evaluation**, so any use beats holding it. The holds are
   hand-set floors in `controller.ts`; run the gate before trusting a new one.
 - **A guard on single moves must also be asked of batches and planned lines.**
@@ -47,6 +56,10 @@ things measured and left are in `docs/backlog-notes.md`.
   would have stopped overstates it, since that can't see what staying home costs.
 - **`--budget work`** for new benches and surveys: games finish and a seed replays. `count` only to
   match older figures. Never compare policies on the wall clock.
+- **Read a four-player bench by table, not by game** (`bot:field --rotate`, 2026-12-16): the same deck
+  wins all four games of most tables, whoever plays it, so four games are one result. By table, 50
+  give about ±4 points and twenty have been six points out. `bot:ab`'s games are the same kind.
+  Two builds benched on the same tables can be compared table by table, which is closer still.
 - **Bench a deck in more than one seat**: one won 18 of 24 seated first and 12 of 24 seated last.
 - **Progress over time**: a head-to-head plays on today's engine, so it can't reach back past the last
   change to the shape of the game's state. 2026-11-16: 50 wins of 158 (31.8%, even 25%) against
@@ -72,6 +85,10 @@ things measured and left are in `docs/backlog-notes.md`.
 | A flat reserve for cheap removal | Still fired at a wall, and held from the table's only creature | here |
 | A goldfish playout for mulligans | No better early game; kept one-landers | here |
 | A mulligan rule fitted to the user's ratings | Agreed more (78% to 84%), but played fewer cards for no faster start | here |
+
+| Weights moved toward what things measured as worth (life up, engines, creatures and removal down) | 27.1% ± 4.3, then 23.4% ± 5.8, even 25; broke 6-11 gate positions | `plans/bot-card-census.md`, "What things are worth" |
+| Opponents' life past 40 counted as little as ours past 30 | Two benches leant the wrong way with it in; taken out | here |
+| Eternal Witness's and Regrowth's card played out as a tutor's is | The search already took the wipe, the land, the removal | here |
 
 The mulligan work (2026-11-28) has its patches in `.scratch/mulligan-experiments` on the main PC. Judge
 a mulligan by the seat's position after its 4th and 6th turns, both arms from the same deal; whole games

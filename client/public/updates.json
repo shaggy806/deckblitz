@@ -1,5 +1,17 @@
 [
   {
+    "date": "2026-12-16",
+    "notes": [
+      "Bots play an infinite combo until every opponent is out, not just the first, and find far more of the combos in your deck.",
+      "Bots holding both halves of a combo wait a turn to cast them together instead of spending one for what it does alone.",
+      "Bots no longer cast Pact of Negation or another Pact they couldn't pay for on their next turn.",
+      "Bots take extra turns with cards like Time Warp, play the cards that Jeska's Will or Light Up the Stage exile for them, and level up their Classes.",
+      "Bots searching their library take the card the board calls for, like the board wipe that saves them, or a land when they have none to play.",
+      "Bots use a fetch land for the land that casts something this turn, and keep Everflowing Chalice until they can kick it.",
+      "Bots with a deck built to mill the table, or to fill their own graveyard, play to that plan whoever their commander is."
+    ]
+  },
+  {
     "date": "2026-12-15",
     "notes": [
       "Big boards run faster, most of all ones with several Gods, Jodah, the Unifier or Sludge Monster in play.",

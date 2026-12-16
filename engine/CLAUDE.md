@@ -281,6 +281,14 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
 - `bot:versus -- --decks "A,B,C,D[;…]" --seeds 1-4 --new '{"…":true}' [--new-budget work:1000]` (2026-12-15): whether a bot
   setting costs games: one seat plays it against three without, every deck taking the seat once a seed; even is 25%. It prints a
   localhost address (`http://localhost:4021/`) where the run can be watched as it goes: give the user the address when one starts.
+- `bot:field [-- --rounds 4] [--rotate --old DIST | --new-options JSON] [--dir DIR] [--only A,B] [--parallel 14]` (2026-12-16):
+  tables of decks nobody tuned the bots for, the EDHREC average ones by default: win share by deck, why seats lost, what went
+  unused; `--rotate` is an A/B with every seat of a table tested in turn. **Read it by full table, never by game**: the same deck
+  wins all four games of most tables, and a run called at twenty tables has been six points out; 50 tell four points apart.
+- `bot:census [-- --top 8000] [--mode abilities] [--report FILE] [--cards "A|B" --log]` (2026-12-16): every card in a bot's hand,
+  or every activated ability, on three fair boards: what it never uses, whatever deck it is in.
+- `bot:combos [-- --only "Niv-Mizzet" --log] [--rest]` (2026-12-16): every Spellbook combo in a folder of decks set up at a table
+  of four, and which of them the bot wins with. `bot:price`: what a card, a land, life or a turn is worth in win chance.
 - **`--budget work`** (2026-12-15, `scripts/bot-clock.mjs`): a clock that counts the engine's work instead of time
   (`work-meter.ts`), 1 s a decision, 8 s a seat's own turn, 2.5 s another's, so a whole game ends in a minute or two and
   still replays however busy the machine. The default of `bot:losses`, `bot:flags`, `bot:hunt` and `deck:lens` (`--budget count`

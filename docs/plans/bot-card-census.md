@@ -1,0 +1,172 @@
+# What the bots never use: the card census, what things are worth, and the decks they lose with
+
+Status: **in progress** (2026-12-16). The work of one night, all of it on by default and held by
+tests or gate scenarios; what it found and left is in "Leads, not built". The tools are
+`bot:census`, `bot:combos`, `bot:field` and `bot:price` (`engine/CLAUDE.md`).
+
+## The question
+
+A player brings any deck, and a bot has to play it. `deck-knowledge-survey.md` asked whether a bot
+understands a strange deck's plan and found that most of what it gets wrong is play any deck would
+show. This asks the question a card at a time, where it can be counted: **is there anything a bot
+never does, whatever the board?** A card it can't see the use of is dead in every deck that runs it.
+
+Three ways of looking, each of which found what the others couldn't:
+
+1. **The card census.** Every card of the 8,000 most played put in a bot's hand on three fair
+   boards with the mana for it, and every activated ability of the 6,000 most played put on its
+   battlefield.
+2. **The combo census.** Every Commander Spellbook combo in a hundred average decks, assembled at a
+   table of four.
+3. **The decks it wins least with.** A hundred EDHREC average decks ranked by win share over the
+   night's tables, and the bottom of the list watched. Commanders that win real games stood there:
+   Kinnan, Sisay, Animar, Kenrith.
+
+## What the card census found
+
+About 4% of the cards could be cast and never were; 546 of the 1,921 abilities offered were never
+used, most of them rightly. What was wrong, and is built:
+
+| Never done | Why | Now |
+|---|---|---|
+| An extra turn taken (Time Warp, Expropriate) | A rollout ends as the next turn begins, so the turn was worth nothing | `extraTurns` (`features.ts`): a card, the mana again and an attack, off the board it is taken on |
+| An impulse draw (Jeska's Will, Light Up the Stage) | Cards exiled with leave to play them counted for nothing | `cardsInReach`: each as a share of a card by how long it lasts, and a rollout plays the ones that end this turn |
+| A Class levelled | Nothing read the level | `CLASS_LEVEL` a level |
+| A tutor that costs something (Grim Tutor, Gamble) | It was priced within half a point of what it finds | `TUTOR_CONVERT` |
+| Reanimation at a small graveyard, X spells with little mana, Mockingbird | Hold-for-value floors out of reach of the card | Floors capped by what the card can do |
+| Mill | No plan to mill was ever read | `deck-plan.ts`, below |
+| Entomb and Buried Alive | A Reanimate in hand was a card like any other whatever lay in the graveyards | `returnQuality` (`hand-worth.ts`): worth the best creature it could bring back |
+
+**A tutor found the dearest creature**, whatever the board asked. `find-card.ts` plays each card a
+search offers on the board our next turn finds, and takes the one whose board scores best: the wipe
+at a table of Dragons, the fog that lives through the swing, a card that wins this turn. A land
+found waits behind one in hand; with none to play it comes first.
+
+**A fetch found the land with the most colours**, tapped or not, with Farseek in hand and no green.
+`landsToFind` asks which land casts something this turn first.
+
+**`deck-plan.ts` reads a plan off the decklist** where the list shows one: a deck that mills the
+table (opponents' libraries are worth taking) or fills its own graveyard (its own are). Twelve of
+210 decks show one, Sultai Arisen among them, whose plan had been written by hand. Only the seat
+that plays the deck reads it.
+
+## What losing decks showed
+
+- **Pact of Negation lost its own caster the game.** Its bill, {3}{U}{U} at the next upkeep, lies
+  past everything a rollout looks at, so it read as a free counterspell: a Kinnan deck on one land
+  countered a two-drop's removal with it on turn four and was out on turn five. `next-upkeep.ts`
+  plays our next upkeep out with the engine wherever something could lose us the game there (a
+  Pact, Demonic Pact, Archfiend of the Dross, Glorious End), and a seat that would lose counts as
+  out. The card is the 373rd most played.
+- **An infinite loop stopped at the first opponent out.** Below, "Combos".
+- **Everflowing Chalice was cast for nothing on turn one**, a mana rock with no counters that made
+  no mana all game. `live-mana.ts` reads mana that counts something off the board: a Chalice its
+  counters, Priest of Titania the Elves, Gaea's Cradle our creatures.
+- **The turn's draw went last.** A plan can't know what it draws, so Divination before or after Air
+  Elemental scored the same and the bigger play went first. The draw is moved to the front when the
+  line scores no worse.
+- **A mana rock and a tutor never began a turn's plan**, being small on their own: `planTurn` keeps
+  up to two such first moves beside its beam, and may play the card a line's own search finds.
+- Most of what was read in fifteen hundred lines of these games was sound play. The decks are at the
+  bottom mainly because the hundred average decks are lists, not tuned ones, and a deck that gains
+  life every turn (Oloro, 74%) wins at a table of bots that attack.
+
+## Combos
+
+Of a hundred average decks, 32 hold a combo that wins by itself and 43 one that needs an outlet. A
+live room gives its bots the whole Spellbook table; the benches didn't, so the decks there had never
+been seen with theirs (`scripts/combo-table.mjs`, used by the new tools and `bot:watch`).
+
+Each of the 103 that win, on the same board at a table of four (`bot:combos`), before the night and
+after:
+
+| | Before | After |
+|---|---|---|
+| Won on the turn it was assembled | 29 | 37 |
+| Won within the next round | 11 | 14 |
+| Not won in five turns | 63 | 52 |
+| A line found by the search | 21 | 34 |
+
+Fourteen were gained and three lost. Of the 52, a couple of dozen can't win alone at a table of four:
+they kill one player (Beacon of Immortality, Tifa Lockhart, Peer into the Abyss).
+
+What was wrong in `combo-lines.ts`, each fixed:
+
+- **It stopped at one.** A loop was repeated until an opponent was out, and the bot looks for a line
+  once a turn: Dualcaster Mage made sixteen hasty copies of itself and killed one player of three.
+  It now doubles on for as long as that puts out more.
+- **Depth first.** The first move tried for Warren Soultrader, Gravecrawler and Blood Artist
+  sacrificed Blood Artist, and all 600 moves went on what was left. The search now goes on from the
+  position nearest to one its line has been through, at the least cost: letting the stack resolve is
+  free, an activation on top of our own is dear, and so is damage aimed at ourselves. It remembers
+  positions, and the combos ready take turns. That loop takes 27 moves.
+- **A land tapped read as no loop.** The payer taps a Swamp before it spends the Treasure the loop
+  has just made. A token that makes mana counts with the untapped lands.
+- **"One mana of any color" was white.** The colours are those the pieces are paid with.
+- **A "may" was answered one way.** The search tries the others after v1's.
+- **A loop that draws was dropped at its first draw**, the real card not being the one the copy dealt.
+  Our hand is no longer part of the board a step is checked against.
+- **The spells were cast apart.** With Twinflame and Dualcaster Mage in hand and one land to go, the
+  bot cast the Mage for its body. `combo-worth.ts` gives a combo with every piece ready twelve
+  points by the share that is in place, squared, to the seat that owns it alone.
+
+## What things are worth
+
+`bot:price`: 384 positions from rounds 3, 5 and 7 of average-deck games, one seat given one thing,
+both versions played out by the same light bots from the same two shuffles. Win chance gained, ± its
+95% error, beside the points the evaluation gave the same thing:
+
+| Given | Win chance | Points | Per point |
+|---|---|---|---|
+| 30 life | +18.9 ± 4.1 | 10.3 | 1.84 |
+| Each opponent loses 10 life | +12.1 ± 4.2 | 8.2 | 1.47 |
+| Three lands | +14.2 ± 4.8 | 20.5 | 0.70 |
+| Three cards | +4.5 ± 4.4 | 6.8 | 0.66 |
+| A trailing opponent's three best creatures die | +2.7 ± 2.8 | 4.5 | 0.61 |
+| Three 3/3s | +10.3 ± 4.1 | 23.9 | 0.43 |
+| Each opponent's best creature dies | +6.7 ± 4.2 | 17.8 | 0.38 |
+| The leader's three best creatures die | +6.3 ± 4.1 | 18.6 | 0.34 |
+| Two Phyrexian Arenas | +2.2 ± 4.4 | 15.9 | 0.14 |
+| Two extra turns | +23.2 ± 5.5 | 0 then | |
+
+So life, either side's, is scored low beside everything else, and a permanent that draws a card a
+turn is scored several times what it brings in games that last eight rounds. **The weights were not
+moved for it.** Two vectors leaning the way the table says were benched: one read 27.1% ± 4.3 over
+45 tables (even 25), the other 23.4% ± 5.8 over 32, and each broke six to eleven gate positions, the
+user's calls about early removal and small tokens among them. The light bots that played the
+positions out attack more than they build, which flatters life. Only `extraTurns` (1.5) took its
+number from here.
+
+## What the benches say
+
+One seat on the new build against three on the night's first, average decks at four, read by full
+table (`bot:field --rotate`):
+
+| Build | Tables | Win share (even 25) |
+|---|---|---|
+| The card census's fixes alone | 50 | 25.5% ± 2.6 |
+| With the tutors, fetches, plans and the planner's changes | 60 | 23.9% ± 4.1 |
+| With the Pacts and the combos | 60, others | 23.6% ± 3.8 |
+| With live mana, drawing first, and opponents' life counted in full again | the second row's 60 | 26.0% ± 4.4 |
+
+The fourth row against the second, table by table: +2.2 ± 3.1, eight better, five worse, 47 the same.
+Between them the discount on an opponent's life past 40 came out: it had gone in that night to keep
+Swords to Plowshares from paying for its own life gain, and both benches with it in leant the wrong
+way.
+
+**No change the benches can see in how often the bots win**, and none was likely: what was fixed comes
+up in a few games each, and the same deck wins all four games of most tables whoever plays it. What has changed is
+what a player sees a bot do with the cards above.
+
+## Leads, not built
+
+- **Combos that need an outlet** (infinite mana, 43 decks): the search scores the turn played on with
+  what the loop made (`spendOut`), but v1 plays it on, and few of them are begun.
+- **The combo census's misses**: Nim Deathmantle with Ashnod's Altar (two sacrifices held on the
+  stack), Tifa Lockhart's land drop before Scale Up, Sensei's Divining Top loops.
+- **Ad Nauseam is never cast**: v1 answers "repeat this process?" no in every rollout.
+- **A batch of one ability outbids a cheap spell**: five +1/+1 counters from Kenrith were one
+  candidate worth more than Reckless Impulse, which stayed in hand for three turns.
+- **Opponents' boards against their life**: `theirBoard` and `theirLife` weigh the two apart from our
+  own (1 and 1 today), to test what the table above says about removal. At 0.7 and 1.3 the gate
+  loses six positions, the early-removal calls among them.
