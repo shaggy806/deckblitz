@@ -101,6 +101,7 @@ import { aimedAt, aimedByLine } from "./interaction.js";
 import type { Aimed } from "./interaction.js";
 import {
   answersAPermanent,
+  drawsPerFiring,
   engineScore,
   isAnswer,
   isRemoval,
@@ -6821,6 +6822,25 @@ export class EvalBotController extends HeuristicBotController {
         }
       }
     }
+    // **The draw first, when that costs nothing.** What a draw turns up is a
+    // land still to play or a better use for the mana, and the line that
+    // draws before the rest of it can use it; but a plan never knows what it
+    // draws, so the two orders score the same and the bigger play went first.
+    // Not ahead of combat, nor of a payoff just put in front.
+    const drawAt = chosen.steps.findIndex((step) => step === "combat" || this.drawsCards(state, step));
+    const draw = chosen.steps[drawAt];
+    if (drawAt > 0 && draw !== undefined && draw !== "combat" && this.lastPayoffAhead === null && !outOfTime(budget)) {
+      const steps = [draw, ...chosen.steps.slice(0, drawAt), ...chosen.steps.slice(drawAt + 1)];
+      const moved = timed(budget, () => replayLine(state, this.cards, me, steps, hooks));
+      if (
+        moved !== null &&
+        (sameKnownEnd(moved.end, chosen.end, me) || moved.value >= chosen.value - TIE) &&
+        this.lineSafe(moved, budget)
+      ) {
+        this.trace?.(draw, moved.end);
+        chosen = moved;
+      }
+    }
     const [first, ...rest] = chosen.steps;
     if (first === undefined) return null;
     if (sameStep(first, best) && rest.length === 0) return null;
@@ -6835,6 +6855,22 @@ export class EvalBotController extends HeuristicBotController {
     const then = rest.find((step): step is Action => step !== "combat");
     if (then !== undefined) this.lastFollowUp = { action, score: chosen.value, then };
     return { action, score: Math.max(chosen.value, bestScore) };
+  }
+
+  /** Whether `step` draws us cards as it resolves or enters: a Divination, a
+   * Mulldrifter, a Mind Stone cracked. */
+  private drawsCards(state: GameState, step: Action): boolean {
+    const id = step.type === "cast-spell" ? step.card : step.type === "activate-ability" ? step.source : undefined;
+    const name = id === undefined ? undefined : state.objects[id]?.cardName;
+    if (name === undefined || !this.cards.has(name)) return false;
+    const def = this.cards.get(name);
+    if (step.type === "activate-ability") return drawsPerFiring(def.activated[step.abilityIndex]?.effect) > 0;
+    if (def.types.includes("instant") || def.types.includes("sorcery")) return drawsPerFiring(def.effect) > 0;
+    return def.triggered.some((ability) => {
+      const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown };
+      const once = trigger.on === "this-cast" || (trigger.on === "enters-battlefield" && trigger.who === "self");
+      return once && drawsPerFiring(ability.effect) > 0;
+    });
   }
 
   /**

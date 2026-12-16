@@ -974,7 +974,7 @@ const DRAW_RATE_CAP = 3;
  * `draw` in it (1 for a counted one), halved under an `unless` an opponent
  * can pay to stop it (Rhystic Study, Esper Sentinel), or a share of the cards
  * it exiles for them to play. 0 if it draws none. */
-function drawsPerFiring(effect: unknown, unless = false): number {
+export function drawsPerFiring(effect: unknown, unless = false): number {
   if (effect === null || typeof effect !== "object") return 0;
   if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => drawsPerFiring(e, unless)));
   const node = effect as {
@@ -2579,9 +2579,7 @@ function playerFeaturesUncached(
     // Our own only: our spare life is a resource to spend, but an opponent's
     // is still the clock — discounting theirs too made chip damage at 40
     // worth less, and `bot:diff` showed v2 holding back a dozen attacks.
-    // Past what they started with it is: the 6 life Swords to Plowshares gives
-    // the player on 40 whose Craw Wurm it exiles was most of what it took.
-    lifeSurplus: Math.max(0, p.life - (isMe ? LIFE_SURPLUS_ABOVE : Math.max(LIFE_SURPLUS_ABOVE, state.rules.startingLife))),
+    lifeSurplus: isMe ? Math.max(0, p.life - LIFE_SURPLUS_ABOVE) : 0,
     trackRecord,
     // How far our own hand is from a hand of average cards (`hand-worth.ts`):
     // a tutor with something to find, a land past the ones we want, a spell
