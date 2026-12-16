@@ -33,6 +33,8 @@
  *   opponent's graveyard is priced as ours is — and a bias mustn't make the
  *   bot think an opponent's graveyard matters to *them* the way Teval's does
  *   to Teval. Opponents are still scored on the shared weights.
+ * - **`theirWeights`**: the same for its opponents' features, as this deck
+ *   scores them: a library it means to empty is a life total.
  * - **`cardWorth`**: what a named card of the deck is worth to it by the
  *   zone it is in, in evaluation points beside what the shared evaluation
  *   already counts (`ownCardWorth`, added to the bot's own score in
@@ -44,6 +46,10 @@
  * - **`mulligan`**: the opening hands the deck keeps, where the shared
  *   policy (`bot/mulligan.ts`) reads them wrong: `minLands` is a hand's
  *   least lands, and a hand with that many is kept whatever its spells cost.
+ *
+ * A deck with no entry gets what its own cards show, where they show a plan
+ * (`bot/deck-plan.ts`), and only the seat playing it reads that: a decklist is
+ * its owner's to know (`withOwnPlan`).
  *
  * Each entry says why. Add one when a deck's bot is seen playing against its
  * own plan; pin it with a gate scenario that fails without the entry
@@ -64,6 +70,10 @@ export interface DeckBias {
   /** Weights for this player's own features. Keys left out keep the
    * shared weight; opponents are always scored on the shared ones. */
   readonly ownWeights?: Readonly<Partial<EvalWeights>>;
+  /** Weights for its opponents' features, as it scores them: what their
+   * libraries are to a deck that mills them away. Keys left out keep the
+   * shared weight. */
+  readonly theirWeights?: Readonly<Partial<EvalWeights>>;
   /** What named cards of the deck are worth to it, by zone: points added to
    * its own score for each (`ownCardWorth`). */
   readonly cardWorth?: Readonly<Record<string, CardWorth>>;
@@ -171,6 +181,53 @@ const merged = new Map<string, DeckBias | null>();
  * deck it leads.
  */
 export function deckBias(state: GameState, player: PlayerId): DeckBias | null {
+  if (own?.player === player) return own.bias;
+  return namedBias(state, player);
+}
+
+/** The bias the seat now deciding plays its own deck by. */
+let own: { readonly player: PlayerId; readonly bias: DeckBias | null } | null = null;
+
+/**
+ * Run `decide` with `player` playing its deck by `plan`, read off its own
+ * cards, beside its commanders' entries, whose keys win. One seat decides at
+ * a time, and a decision inside its rollouts is still that seat's: the
+ * outermost plan stands.
+ */
+export function withOwnPlan<T>(state: GameState, player: PlayerId, plan: DeckBias | null, decide: () => T): T {
+  if (own !== null) return decide();
+  const named = namedBias(state, player);
+  own = { player, bias: plan === null ? named : named === null ? plan : together(plan, named) };
+  try {
+    return decide();
+  } finally {
+    own = null;
+  }
+}
+
+const joined = new WeakMap<DeckBias, WeakMap<DeckBias, DeckBias>>();
+
+/** `named` over `plan`, one object per pair: the polarity memos are keyed by
+ * it. */
+function together(plan: DeckBias, named: DeckBias): DeckBias {
+  let byNamed = joined.get(plan);
+  if (byNamed === undefined) joined.set(plan, (byNamed = new WeakMap()));
+  let both = byNamed.get(named);
+  if (both === undefined) {
+    both = {
+      ...plan,
+      ...named,
+      polarity: { ...plan.polarity, ...named.polarity },
+      ownWeights: { ...plan.ownWeights, ...named.ownWeights },
+      theirWeights: { ...plan.theirWeights, ...named.theirWeights },
+    };
+    byNamed.set(named, both);
+  }
+  return both;
+}
+
+/** The entry of `player`'s commanders alone: what anyone may know of it. */
+function namedBias(state: GameState, player: PlayerId): DeckBias | null {
   // Asked at every targeting question and every evaluation, so the scan is
   // done once per objects table — once per game, and once per clone a
   // search makes. Commanders are fixed from the game's setup on, so a table

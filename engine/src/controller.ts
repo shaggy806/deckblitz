@@ -62,7 +62,7 @@ import { combatCreatures, crackback, damageThrough, isLethal } from "./bot/comba
 import { damageProof } from "./bot/damage-proof.js";
 import { DEFAULT_WEIGHTS } from "./bot/evaluate.js";
 import { lethalDamageTo } from "./bot/divisions.js";
-import { allColors, colorToName, newColorsFirst } from "./land-colors.js";
+import { allColors, castGain, colorToName, landsToFind, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
 import { COLORS, manaValue, parseManaCost, unitCount } from "./mana.js";
 import type { EffectSpec } from "./effects.js";
@@ -6253,7 +6253,20 @@ export class HeuristicBotController extends AutomaticController {
       const name = view.state.objects[id]?.cardName;
       return name !== undefined && this.registry.has(name) && this.registry.get(name).types.includes("land");
     });
-    if (allLands) return newColorsFirst(view.state, this.registry, this.playerId, eligible).slice(0, take);
+    if (allLands) {
+      // Onto the battlefield untapped in our own main phase, one that casts a
+      // spell this turn before one that only makes more colours.
+      const castsNow =
+        awaiting?.kind === "choose-from-zone" &&
+        awaiting.destination === "battlefield" &&
+        awaiting.enterTapped !== true &&
+        take === 1 &&
+        activePlayerOf(view.state) === this.playerId &&
+        (view.state.turn.step === "precombat-main" || view.state.turn.step === "postcombat-main");
+      return castsNow
+        ? landsToFind(view.state, this.registry, this.playerId, eligible).slice(0, take)
+        : newColorsFirst(view.state, this.registry, this.playerId, eligible).slice(0, take);
+    }
     // Anything else, the cards we'd most want in hand, read as a hand is read
     // mid-game (`mostUsefulTo`): the dear spells the board can nearly cast.
     // It used to be library order, so Demonic Tutor found whatever card was
@@ -6835,7 +6848,7 @@ export class HeuristicBotController extends AutomaticController {
    * own casts come out even; `paidForByHand` then says so, for a search that
    * can't see such a spell either (`EvalBotController.decide`).
    */
-  payLifeForUntapped(view: ControllerView, _source: ObjectId, life: number): boolean {
+  payLifeForUntapped(view: ControllerView, source: ObjectId, life: number): boolean {
     this.paidForByHand = null;
     const have = view.state.players[this.playerId]?.life ?? 0;
     if (have - life <= SHOCK_LIFE_FLOOR) return false;
@@ -6850,6 +6863,14 @@ export class HeuristicBotController extends AutomaticController {
     const paid = castable(true);
     const unpaid = castable(false);
     if (paid !== unpaid) return paid > unpaid;
+    // A land a fetch finds enters while the fetch is still resolving, with
+    // nobody to cast anything yet, so both answers read as casting nothing:
+    // what its colours would pay for, then (`castGain`), in our main phase.
+    const ours = view.state.turnOrder[view.state.turn.activePlayerIndex] === this.playerId;
+    const main = view.state.turn.step === "precombat-main" || view.state.turn.step === "postcombat-main";
+    if (paid === 0 && view.state.zones.shared.stack.length > 0 && ours && main) {
+      return castGain(view.state, this.registry, this.playerId, source) >= 1;
+    }
     const byHand = (pay: boolean): number => {
       const at = view.viewAfter?.(answer(pay)) ?? null;
       return at === null ? 0 : this.byHandCasts(view.state, at, at.legalActions()).length;

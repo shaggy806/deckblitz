@@ -44,9 +44,11 @@ import { withHiddenCards } from "./determinize.js";
 import { knownEnds, observe, seatMemory } from "./seat-memory.js";
 import { COMMANDER_DAMAGE_LETHAL, hiddenCardsInSight } from "../view.js";
 import { phaseOfStep } from "../turn.js";
-import { polarityBias } from "../deck-bias.js";
+import { polarityBias, withOwnPlan } from "../deck-bias.js";
+import type { DeckBias } from "../deck-bias.js";
+import { readDeckPlan } from "./deck-plan.js";
 import { readingPays } from "./payoff-reading.js";
-import { newColorsFirst } from "../land-colors.js";
+import { landsThatCast, newColorsFirst } from "../land-colors.js";
 import { onlyUntilEndOfTurn } from "../effect-worth.js";
 import { goadersOf } from "../goad.js";
 import { lentOut } from "../handed-round.js";
@@ -2352,7 +2354,9 @@ export class EvalBotController extends HeuristicBotController {
     // says when one is wanted.
     this.swingTurn = null;
     this.swingBacks.clear();
-    const action = withOurAttackSeat(seat, () => withLibraryTop(this.libraryTopAt(view), () => this.answer(view)));
+    const action = withOwnPlan(view.state, this.playerId, this.planOfDeck(view.state), () =>
+      withOurAttackSeat(seat, () => withLibraryTop(this.libraryTopAt(view), () => this.answer(view))),
+    );
     // The answer was reached on cards dealt for the seat (`fairView`), and
     // is played at the real table: tried there first on a copy, so nothing
     // the two disagree on is ever thrown mid-game. Refused, the plan goes
@@ -2364,6 +2368,18 @@ export class EvalBotController extends HeuristicBotController {
     const instead = super.act(view);
     if (real.legalActionsAfter(instead) !== null || real.state.awaiting !== null) return instead;
     return { type: "pass-priority", player: this.playerId };
+  }
+
+  /** What this seat's own deck is trying to do (`readDeckPlan`), read once a
+   * game: the cards a player owns don't change. */
+  private deckPlan: DeckBias | null | undefined = undefined;
+
+  private planOfDeck(state: GameState): DeckBias | null {
+    if (this.deckPlan === undefined) {
+      const commanders = Object.values(state.objects).flatMap((o) => (o.isCommander && o.owner === this.playerId ? [o.cardName] : []));
+      this.deckPlan = readDeckPlan(this.cards, ownedCardNames(state, this.playerId), commanders);
+    }
+    return this.deckPlan;
   }
 
   /**
@@ -4295,7 +4311,7 @@ export class EvalBotController extends HeuristicBotController {
       this.lastDecision ??= audit("decision", null, "v1's answer");
       return inherited;
     }
-    const found = this.cardToFind(view);
+    const found = this.cardToFind(view) ?? this.landToFind(view, inherited);
     if (found !== null) return found;
     // The same question from the same card again this turn (`repeats`).
     const asking = this.repeats && byTurn === undefined ? this.askedBefore(view.state) : null;
@@ -4364,6 +4380,24 @@ export class EvalBotController extends HeuristicBotController {
     this.lastDecision ??= audit("decision", budget);
     this.noteCost(view.state, budget);
     return answer;
+  }
+
+  /**
+   * A land put onto our battlefield in our own main phase that casts a spell
+   * this turn (`landsThatCast`): v1's pick, which is the best of those, stands
+   * unsearched. The rollouts pass our seat, so to them the spell is never cast
+   * and the land with the most colours, tapped, always comes out ahead.
+   */
+  private landToFind(view: ControllerView, inherited: Action): Action | null {
+    const state = view.state;
+    const asked = state.awaiting;
+    const me = this.playerId;
+    if (asked?.kind !== "choose-from-zone" || asked.player !== me || inherited.type !== "choose-from-zone") return null;
+    if (asked.destination !== "battlefield" || asked.enterTapped === true || asked.max !== 1 || inherited.chosen.length !== 1) return null;
+    if (activePlayerOf(state) !== me || (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main")) return null;
+    if (landsThatCast(state, this.cards, me, asked.eligible)?.has(inherited.chosen[0]!) !== true) return null;
+    this.lastDecision = audit("decision", null, "land that casts");
+    return inherited;
   }
 
   /**

@@ -27,6 +27,9 @@ function emptyHanded(): Game {
   });
   game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
   game.state.zones.perPlayer[A].hand = [];
+  // Every colour twice, so that a quality here is the card's own and not its
+  // colours' (the last block reads those).
+  for (let i = 0; i < 2; i += 1) game.debugSpawn("City of Brass", A, "battlefield");
   return game;
 }
 
@@ -221,5 +224,20 @@ describe("the handQuality feature", () => {
     const divination = evaluateState(game.state, registry, B, DEFAULT_WEIGHTS);
     expect(opt).toBeLessThan(before);
     expect(divination).toBe(opt);
+  });
+});
+
+describe("a colour nothing of ours makes", () => {
+  it("costs a card in hand some of its worth, until a source or a land in hand makes it", () => {
+    const game = emptyHanded();
+    game.state.zones.shared.battlefield = [];
+    for (let i = 0; i < 4; i += 1) game.debugSpawn("Forest", A, "battlefield");
+    const off = quality(game, "Serra Angel", 4);
+    game.debugSpawn("Plains", A, "battlefield");
+    const one = quality(game, "Serra Angel", 5);
+    expect(one).toBeGreaterThan(off);
+    // The second {W} from a land still in hand, which a fetch counts as too.
+    game.debugSpawn("Windswept Heath", A, "hand");
+    expect(quality(game, "Serra Angel", 5)).toBeGreaterThan(one);
   });
 });

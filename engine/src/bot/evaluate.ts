@@ -663,6 +663,9 @@ export interface EvalOutcome {
   /** Weights `me`'s deck scores its own features with instead of the shared
    * ones (`deck-bias.ts`): Teval's graveyard is worth more to Teval. */
   readonly ownWeights?: Readonly<Partial<EvalWeights>>;
+  /** Weights `me`'s deck scores its opponents' features with instead of the
+   * shared ones: their libraries, to a deck that mills them away. */
+  readonly theirWeights?: Readonly<Partial<EvalWeights>>;
   /** Points added to `mine` whatever the weights: what `me`'s deck's own
    * named cards are worth to it where they lie (`deck-bias.ts`'s
    * `cardWorth`). Absent for a deck with none. */
@@ -718,6 +721,7 @@ export function outcomeOf(
   return {
     ...base,
     ...(ownWeights === undefined ? {} : { ownWeights }),
+    ...(bias.theirWeights === undefined ? {} : { theirWeights: bias.theirWeights }),
     ...(ownCards === 0 ? {} : { ownCards }),
   };
 }
@@ -819,14 +823,15 @@ export function scoreOutcome(outcome: EvalOutcome, weights: EvalWeights): number
     outcome.mine === null
       ? DEAD
       : scoreFeatures(outcome.mine, ownWeightsOf(weights, outcome.ownWeights)) + (outcome.ownCards ?? 0);
-  const theirs = outcome.theirs.map((f) => scoreFeatures(f, weights));
+  const against = ownWeightsOf(weights, outcome.theirWeights);
+  const theirs = outcome.theirs.map((f) => scoreFeatures(f, against));
   let taken = 0;
   if (outcome.hit !== undefined) {
     let at = -1;
     let stood = 0;
     outcome.hit.forEach((before, i) => {
       if (before === null || theirs[i] === undefined) return;
-      const was = scoreFeatures(before, weights);
+      const was = scoreFeatures(before, against);
       if (was - theirs[i] > taken) {
         taken = was - theirs[i];
         at = i;

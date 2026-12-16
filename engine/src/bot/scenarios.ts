@@ -2270,6 +2270,66 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   },
+  asked({
+    name: "plays the fetch that finds green for the ramp spell in hand, not a Swamp",
+    rule: "A fetch is the land it can find: where one of those casts a spell this turn, that is the land to find.",
+    position(registry) {
+      // An average Jodah deck on turn two (2026-12-16): the look cracked the
+      // fetch for the land with the most new colours, a tapped Triome, read
+      // it as casting nothing, and played the Swamp.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 5;
+      onBoard(game, "Plains", A);
+      for (const name of ["Ketria Triome", "Breeding Pool", "Watery Grave"]) game.debugSpawn(name, A, "library");
+      game.debugSpawn("Swamp", A, "hand");
+      const fetch = game.debugSpawn("Misty Rainforest", A, "hand");
+      game.debugSpawn("Farseek", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "play-land" && action.card === fetch,
+          detail: `with a Plains out and Farseek in hand, chose ${action.type === "play-land" ? cardOf(game, action.card) : describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...(
+    [
+      ["mills the table when that is what its deck does", true],
+      ["keeps a mill spell for nothing in a deck that does something else", false],
+    ] as const
+  ).map(([name, milling]) =>
+    asked({
+      name,
+      rule: "An opponent's library is a life total to a deck that empties it, and nothing to any other.",
+      position(registry) {
+        // `deck-plan.ts` reads the plan off the seat's own list.
+        const mill = ["Traumatize", "Fractured Sanity", "Glimpse the Unthinkable", "Hedron Crab", "Archive Trap", "Brain Freeze", "Ruin Crab"];
+        const game = Game.create({
+          seed: 3,
+          registry,
+          decks: [
+            { player: A, cards: [...(milling ? mill : []), ...Array<string>(50).fill("Island")] },
+            ...[B, C, D].map((player) => ({ player, cards: Array<string>(80).fill("Forest") })),
+          ],
+        });
+        game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
+        midGame(game);
+        for (const player of [A, B, C, D]) game.state.zones.perPlayer[player].hand = [];
+        lands(game, "Island", A, 4);
+        const spell = game.debugSpawn("Maddening Cacophony", A, "hand");
+        return {
+          game,
+          player: A,
+          judge: (action) => ({
+            passed: (action.type === "cast-spell" && action.card === spell) === milling,
+            detail: `with Maddening Cacophony and four Islands, chose ${describeAction(action)}`,
+          }),
+        };
+      },
+    }),
+  ),
   {
     name: "buys a Class its next level with mana it has no other use for",
     rule: "A level is another ability on the permanent, and mana spent on nothing is worth nothing.",

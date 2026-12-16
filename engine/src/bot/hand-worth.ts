@@ -41,7 +41,8 @@
  *   read; pricing removal in hand is the interaction sub-step's.
  *
  * Then **reach**: a nonland card costing more than one past the lands in play
- * loses {@link OUT_OF_REACH} for each further mana, down to half — the read
+ * loses {@link OUT_OF_REACH} for each further mana, and {@link OFF_COLOR} for
+ * each coloured symbol what we control can't pay, down to half — the read
  * `chooseBottomOfHand` makes mid-game (`mulligan.ts`). Lands only, tapped or
  * not, so nothing the turn spends changes it; and by a card's cheapest face
  * or half, so Expansion // Explosion costs two. A cost the card reduces
@@ -89,7 +90,9 @@ import type { CardDefinition } from "../cards/define.js";
 import { effectWorth } from "../effect-worth.js";
 import type { EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
+import { manaSourcesToCome, pipsShort } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
+import type { Color } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { digOf, nameToDigFor, untilTakenQuality } from "./dig.js";
@@ -124,6 +127,13 @@ const EARLY_LANDS = 4;
 const SURPLUS_LAND = 0.5;
 /** Lost per mana a card costs past one more than the lands in play. */
 const OUT_OF_REACH = 0.15;
+/** Lost per coloured symbol no source of ours pays, counting the lands in
+ * hand, which are sources soon. Nothing else in the
+ * evaluation reads a colour but the commander's (`commanderReady`), so a land
+ * that made the hand castable and a third Forest were the same land: a
+ * five-colour deck's lands were picked by arithmetic outside the search, and
+ * its ramp by what it cost. */
+const OFF_COLOR = 0.12;
 /** The most reach takes off. */
 const REACH_FLOOR = 0.5;
 /** A body's board terms (`evaluate.ts`' defaults), and the share of them a
@@ -168,6 +178,9 @@ interface Reader {
   /** Lands in the hand ahead of the card being read: for a card that isn't
    * in the hand (a tutor's find), all of the hand's. */
   readonly landsAhead: number;
+  /** What we control that makes mana and the lands in hand, by the colours
+   * each makes. */
+  readonly sources: readonly ReadonlySet<Color>[];
   /** Given when the hand is read for what to keep (the module comment): what
    * a card is kept for, in points beside an average card (`features.ts`'s
    * `worthKeeping`, handed in: that module reads this one). Left out, the
@@ -262,6 +275,21 @@ function cheapestManaValue(registry: CardRegistry, def: CardDefinition): number 
   return least;
 }
 
+/** The coloured symbols of `def`'s cost our sources can't pay, by its easiest
+ * face. */
+function offColor(reader: Reader, def: CardDefinition): number {
+  const short = pipsShort(def.manaCost, reader.sources);
+  if (short === 0 || def.faces === null || def.faces.length < 2) return short;
+  return Math.min(
+    short,
+    ...def.faces.flatMap((name) => {
+      if (name === def.name || !reader.registry.has(name)) return [];
+      const face = reader.registry.get(name);
+      return face.types.includes("land") ? [] : [pipsShort(face.manaCost, reader.sources)];
+    }),
+  );
+}
+
 function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
   const object = reader.state.objects[id];
   if (object === undefined || !reader.registry.has(object.cardName)) return 1;
@@ -290,7 +318,10 @@ function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
     quality = 1 + kept;
   }
   const short = Math.max(0, cheapestManaValue(reader.registry, def) - (reader.lands + 1));
-  const reach = Math.max(REACH_FLOOR, 1 - OUT_OF_REACH * short);
+  // Read for what to keep, a colour not made yet is this turn's trouble, not
+  // the card's.
+  const off = reader.keeps !== undefined ? 0 : offColor(reader, def);
+  const reach = Math.max(REACH_FLOOR, 1 - OUT_OF_REACH * short - OFF_COLOR * off);
   // Read for what to keep, reach comes off the capped quality: the best card
   // in the hand is still worth less while it can't be cast.
   if (reader.keeps !== undefined) return Math.max(QUALITY_MIN, Math.min(QUALITY_MAX, quality) * reach);
@@ -309,7 +340,8 @@ export function handCardQuality(
   landsWanted: number,
 ): number {
   const landsAhead = state.zones.perPlayer[player].hand.filter((card) => isLand(state, registry, card)).length;
-  return qualityOf({ state, registry, player, lands, landsWanted, landsAhead }, id, true);
+  const sources = manaSourcesToCome(state, registry, player);
+  return qualityOf({ state, registry, player, lands, landsWanted, landsAhead, sources }, id, true);
 }
 
 /** The `handQuality` feature: how far `player`'s hand is above or below a
@@ -343,6 +375,7 @@ function handQualities(
     player,
     lands,
     landsWanted,
+    sources: manaSourcesToCome(state, registry, player),
     ...(keeps !== undefined ? { keeps } : {}),
   };
   const landsInHand = hand.filter((id) => isLand(state, registry, id)).length;

@@ -25,7 +25,7 @@ import type { EffectSpec } from "./effects.js";
 import { COLORS, manaValue, parseManaCost } from "./mana.js";
 import type { Color } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
-import type { GameState } from "./state.js";
+import type { GameObject, GameState } from "./state.js";
 
 const isColor = (m: string): m is Color => (COLORS as readonly string[]).includes(m);
 
@@ -40,6 +40,10 @@ function addManaColors(
   if (effect === null || effect === undefined) return [];
   if (effect.kind === "sequence") return effect.effects.flatMap((e) => addManaColors(e, identity, chosen));
   if (effect.kind !== "add-mana") return [];
+  // Mana for some spells only (Great Hall of the Citadel's, for legendary
+  // ones) makes no colour the hand can count on: counted, it left nothing
+  // "missing" and the fetch that cast Farseek looked like any other land.
+  if (effect.spendOnly !== undefined) return [];
   const mana = effect.mana;
   if (typeof mana === "string") {
     if (mana === "chosen" && chosen !== null) return [chosen];
@@ -276,6 +280,152 @@ export function newColorsFirst(
   return out;
 }
 
+/** The permanents `me` could tap for mana, each as the colours it makes (an
+ * empty set for one that makes only colourless), one mana a source as `lands`
+ * counts them; `untappedOnly`, those that could this turn. */
+export function manaSourceColors(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  untappedOnly = false,
+): Set<Color>[] {
+  const identity = state.players[me]?.commanderIdentity ?? [];
+  const sources: Set<Color>[] = [];
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object?.controller !== me || !registry.has(object.cardName) || (untappedOnly && object.tapped)) continue;
+    const colors = colorsOf(state, registry, id, identity);
+    if (colors.size > 0 || registry.get(object.cardName).types.includes("land")) sources.push(colors);
+  }
+  return sources;
+}
+
+const pipsOf = (cost: string | null | undefined): Color[] => {
+  const parsed = parseManaCost(cost ?? null);
+  return COLORS.flatMap((c) => Array<Color>(parsed.colored[c]).fill(c));
+};
+
+const cardColors = new WeakMap<CardDefinition, ReadonlySet<Color>>();
+
+/** {@link manaSourceColors} with the lands in hand to come, each as the
+ * colours it would make: what `me` will be paying with in a turn or two. */
+export function manaSourcesToCome(state: GameState, registry: CardRegistry, me: PlayerId): ReadonlySet<Color>[] {
+  const sources: ReadonlySet<Color>[] = manaSourceColors(state, registry, me);
+  for (const id of state.zones.perPlayer[me]?.hand ?? []) {
+    const name = state.objects[id]?.cardName;
+    if (name === undefined || !registry.has(name)) continue;
+    const def = registry.get(name);
+    if (!def.types.includes("land")) continue;
+    let colors = cardColors.get(def);
+    if (colors === undefined) cardColors.set(def, (colors = cardManaColors(def)));
+    sources.push(colors);
+  }
+  return sources;
+}
+
+/** How many of a cost's coloured symbols `sources` can't pay, each source
+ * paying one. */
+export function pipsShort(cost: string | null | undefined, sources: readonly ReadonlySet<Color>[]): number {
+  const pips = pipsOf(cost);
+  return pips.length === 0 ? 0 : pips.length - payablePips(pips, sources);
+}
+
+/** What a spell that can wait for another player's turn counts for beside one
+ * we would cast now: the counterspell the mana would be held up for. */
+const CAN_WAIT = 0.4;
+
+/** The most mana value of spells in hand (and commanders waiting) that
+ * `sources` pay for this turn: the best one, or the best two together; an
+ * instant or a card with flash at {@link CAN_WAIT} of it. */
+function castThisTurn(state: GameState, registry: CardRegistry, me: PlayerId, sources: readonly ReadonlySet<Color>[]): number {
+  const spells: { readonly cost: number; readonly value: number; readonly pips: readonly Color[] }[] = [];
+  const waiting = state.zones.shared.command.filter((id) => state.objects[id]?.owner === me && state.objects[id]?.isCommander === true);
+  for (const id of [...(state.zones.perPlayer[me]?.hand ?? []), ...waiting]) {
+    const name = state.objects[id]?.cardName;
+    if (name === undefined || !registry.has(name)) continue;
+    const def = registry.get(name);
+    if (def.types.includes("land") || def.manaCost === null) continue;
+    const tax = waiting.includes(id) ? 2 * (state.players[me]?.commanderCastCounts[name] ?? 0) : 0;
+    const cost = manaValue(parseManaCost(def.manaCost)) + tax;
+    const pips = pipsOf(def.manaCost);
+    const waits = def.types.includes("instant") || def.keywords.includes("flash");
+    if (cost > 0 && cost <= sources.length && payablePips(pips, sources) === pips.length) {
+      spells.push({ cost, value: cost * (waits ? CAN_WAIT : 1), pips });
+    }
+  }
+  let most = 0;
+  spells.forEach((a, i) => {
+    most = Math.max(most, a.value);
+    for (const b of spells.slice(i + 1)) {
+      if (a.value + b.value <= most || a.cost + b.cost > sources.length) continue;
+      const pips = [...a.pips, ...b.pips];
+      if (payablePips(pips, sources) === pips.length) most = a.value + b.value;
+    }
+  });
+  return most;
+}
+
+/**
+ * `ids`, lands a search may put onto our battlefield in our own turn, best
+ * first: those that let us cast more this turn than the lands we have, and
+ * otherwise {@link newColorsFirst}. A land that enters tapped casts nothing
+ * this turn, and one that may enter untapped for life counts as untapped (the
+ * life is asked about when it enters).
+ *
+ * A fetch took the land with the most new colours whatever was in hand: on
+ * turn two, Farseek in hand and no green, it would have found a tapped
+ * Triome, so a Misty Rainforest read as casting nothing and a Swamp was
+ * played over it (an EDHREC average Jodah deck, 2026-12-16).
+ */
+export function landsToFind(state: GameState, registry: CardRegistry, me: PlayerId, ids: readonly ObjectId[]): ObjectId[] {
+  const ranked = newColorsFirst(state, registry, me, ids);
+  const casts = landsThatCast(state, registry, me, ids);
+  return casts === null ? ranked : [...ranked.filter((id) => casts.has(id)), ...ranked.filter((id) => !casts.has(id))];
+}
+
+/** Of `ids`, the lands that let us cast the most this turn, where that is
+ * more than without one; `null` where none does. */
+export function landsThatCast(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  ids: readonly ObjectId[],
+): ReadonlySet<ObjectId> | null {
+  const identity = state.players[me]?.commanderIdentity ?? [];
+  const sources = manaSourceColors(state, registry, me, true);
+  let most = castThisTurn(state, registry, me, sources);
+  let casts: Set<ObjectId> | null = null;
+  for (const id of ids) {
+    const object = state.objects[id];
+    if (object === undefined || !registry.has(object.cardName) || staysTappedAsItEnters(state, registry, object)) continue;
+    const value = castThisTurn(state, registry, me, [...sources, colorsOf(state, registry, id, identity)]);
+    if (value > most) {
+      most = value;
+      casts = new Set([id]);
+    } else if (value === most && casts !== null) casts.add(id);
+  }
+  return casts;
+}
+
+/** How much more mana value we cast this turn with `land` on our battlefield
+ * untapped than without it. */
+export function castGain(state: GameState, registry: CardRegistry, me: PlayerId, land: ObjectId): number {
+  const sources = manaSourceColors(state, registry, me, true);
+  const colors = colorsOf(state, registry, land, state.players[me]?.commanderIdentity ?? []);
+  return castThisTurn(state, registry, me, [...sources, colors]) - castThisTurn(state, registry, me, sources);
+}
+
+/** Whether a land enters tapped, always or as the board stands (a Moor with
+ * its condition unmet), with no way to pay or reveal past it. */
+function staysTappedAsItEnters(state: GameState, registry: CardRegistry, object: GameObject): boolean {
+  return registry.get(object.cardName).static.some((ability) => {
+    const r = ability.replacement;
+    if (r?.event !== "enters-battlefield" || r.tappedUnlessRevealFromHand !== undefined || r.mayPayLife !== undefined) return false;
+    if (r.tapped === true) return true;
+    return r.tappedUnless !== undefined && !staticConditionMet(state, registry, object, r.tappedUnless);
+  });
+}
+
 /** The colours a land card in hand could make next turn if it were the land
  * drop: its own mana abilities and basic land types, or — a land that
  * fetches untapped (Windswept Heath, Prismatic Vista) — those of the lands in
@@ -292,13 +442,7 @@ function nextDropColors(
   const object = state.objects[id];
   if (object === undefined || !registry.has(object.cardName)) return null;
   const def = registry.get(object.cardName);
-  const tapped = def.static.some((ability) => {
-    const r = ability.replacement;
-    if (r?.event !== "enters-battlefield" || r.tappedUnlessRevealFromHand !== undefined || r.mayPayLife !== undefined) return false;
-    if (r.tapped === true) return true;
-    return r.tappedUnless !== undefined && !staticConditionMet(state, registry, object, r.tappedUnless);
-  });
-  if (tapped) return null;
+  if (staysTappedAsItEnters(state, registry, object)) return null;
   const own = colorsOf(state, registry, id, identity);
   if (own.size > 0) return own;
   const found = new Set<Color>();
@@ -418,13 +562,7 @@ export function commanderReadiness(state: GameState, registry: CardRegistry, me:
     }
     if (sources === null) {
       const identity = state.players[me]?.commanderIdentity ?? [];
-      sources = [];
-      for (const id of state.zones.shared.battlefield) {
-        const object = state.objects[id];
-        if (object?.controller !== me || !registry.has(object.cardName)) continue;
-        const colors = colorsOf(state, registry, id, identity);
-        if (colors.size > 0 || registry.get(object.cardName).types.includes("land")) sources.push(colors);
-      }
+      sources = manaSourceColors(state, registry, me);
       drops = [null];
       for (const id of state.zones.perPlayer[me]?.hand ?? []) {
         const card = state.objects[id]?.cardName;
