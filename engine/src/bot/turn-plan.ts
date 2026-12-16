@@ -120,10 +120,11 @@ export interface PlanClock {
 
 /** The board a step is played on, as much of it as decides what the step
  * does: whose permanents and cards are where, life totals, our floating
- * mana. A replay that finds another board plans again. */
-export function boardKey(state: GameState, me: PlayerId): string {
+ * mana. A replay that finds another board plans again. `withHand` false leaves
+ * our hand out, for a line that goes on whatever it draws. */
+export function boardKey(state: GameState, me: PlayerId, withHand = true): string {
   const battlefield = [...state.zones.shared.battlefield].sort().join(",");
-  const hand = [...(state.zones.perPlayer[me]?.hand ?? [])].sort().join(",");
+  const hand = withHand ? [...(state.zones.perPlayer[me]?.hand ?? [])].sort().join(",") : "";
   const life = state.turnOrder.map((p) => state.players[p]?.life ?? 0).join(",");
   const pool = poolSize(state.players[me]?.manaPool ?? []);
   return `${state.turn.number}|${state.turn.step}|${battlefield}|${hand}|${life}|${pool}`;

@@ -607,6 +607,14 @@ const SHORTCUT_AT = 3;
  * window (`answerAssembled`). */
 const MAX_THREAT_TRIES = 8;
 
+/** Whether the card a combo line's step casts is where the line had it: a
+ * line goes on over a hand that drew other cards, but not with one of those. */
+function stillHeld(state: GameState, me: PlayerId, action: Action): boolean {
+  if (action.type !== "cast-spell") return true;
+  const zone = state.objects[action.card]?.zone;
+  return zone !== undefined && zone !== "library" && (zone !== "hand" || state.zones.perPlayer[me].hand.includes(action.card));
+}
+
 /** Whether a card goes by `name`, a double-faced card by either face. */
 const goesByName = (cardName: string, name: string): boolean => cardName === name || name.split(" // ").includes(cardName);
 
@@ -2605,7 +2613,7 @@ export class EvalBotController extends HeuristicBotController {
       const shortcut = this.comboShortcut(view, line);
       if (shortcut !== null) return shortcut;
       const step = line.steps[line.next];
-      if (line.turn === state.turn.number && step !== undefined && step.key === comboKey(state, me)) {
+      if (line.turn === state.turn.number && step !== undefined && step.key === comboKey(state, me) && stillHeld(state, me, step.action)) {
         line.next += 1;
         if (line.next >= line.steps.length) {
           this.comboLine = null;

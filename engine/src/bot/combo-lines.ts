@@ -377,13 +377,16 @@ export interface ComboLine {
 /**
  * The board a step of a line is played on: `boardKey`'s, with the stack, the
  * decision waiting and the size of every token stack — what a loop changes
- * that `boardKey` doesn't see.
+ * that `boardKey` doesn't see — and without our hand: a loop that draws
+ * (Yawgmoth, Thran Physician) draws other cards at the real table than on the
+ * copy, whose library is dealt, and goes round all the same. With the hand in
+ * it the line was dropped at its first draw.
  */
 export function comboKey(state: GameState, me: PlayerId): string {
   const stack = state.zones.shared.stack.join(",");
   const awaiting = state.awaiting === null ? "" : `${state.awaiting.kind}:${state.awaiting.player}`;
   const tokens = permanentCount(state, state.zones.shared.battlefield);
-  return `${boardKey(state, me)}|${stack}|${awaiting}|${tokens}|${state.priority.holder ?? ""}`;
+  return `${boardKey(state, me, false)}|${stack}|${awaiting}|${tokens}|${state.priority.holder ?? ""}`;
 }
 
 export interface ComboSearchLimits {
