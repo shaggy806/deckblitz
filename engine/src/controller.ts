@@ -6447,11 +6447,25 @@ export class HeuristicBotController extends AutomaticController {
     // asks each player with a mode that does nothing yet, and what a yes does
     // is on the card. Read as nothing it was turned down, every free card
     // Edric's attackers were offered (a bot survey, 2026-12-16).
-    const free = awaiting.cost === undefined && awaiting.modes[0]?.cost === undefined;
-    const yes = awaiting.modes.length === 1 && free ? offeredToEach(this.sourceDefinition(state, awaiting.source), awaiting.modes[0].text) : null;
+    const blank = awaiting.modes[0];
+    const asksNothing =
+      awaiting.modes.length === 1 &&
+      blank?.effect.kind === "sequence" &&
+      blank.effect.effects.length === 0 &&
+      awaiting.cost === undefined &&
+      blank.cost === undefined;
+    const yes = asksNothing ? offeredToEach(this.sourceDefinition(state, awaiting.source), awaiting.modes[0].text) : null;
     if (yes !== null) {
       const me = view.player;
-      const worth = effectWorth(yes, { state, me, controller: me, targets: [], cards: this.registry });
+      const worth = effectWorth(yes, {
+        state,
+        me,
+        controller: me,
+        targets: awaiting.targets,
+        source: awaiting.source,
+        cards: this.registry,
+        ...(awaiting.triggerObject !== undefined ? { triggerObject: awaiting.triggerObject } : {}),
+      });
       return worth > 0 ? [0] : [];
     }
     // A guess about a card we can't see (Gollum, Scheming Guide; Master of
