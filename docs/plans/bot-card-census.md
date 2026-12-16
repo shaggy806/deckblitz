@@ -24,8 +24,10 @@ Three ways of looking, each of which found what the others couldn't:
 
 ## What the card census found
 
-About 4% of the cards could be cast and never were; 546 of the 1,921 abilities offered were never
-used, most of them rightly. What was wrong, and is built:
+Of 8,000 cards 262 could be cast and never were, and 546 of the 1,921 abilities offered were never
+used, most of them rightly. At the end of the night it was 221 cards: 47 now cast, six that no longer
+were (Summoner's Pact, whose bill is now counted, and looting among them, below). What was wrong, and
+is built:
 
 | Never done | Why | Now |
 |---|---|---|
@@ -152,8 +154,10 @@ table (`bot:field --rotate`):
 | With the tutors, fetches, plans and the planner's changes | 60 | 23.9% ± 4.1 |
 | With the Pacts and the combos | 60, others | 23.6% ± 3.8 |
 | With live mana, drawing first, and opponents' life counted in full again | the second row's 60 | 26.0% ± 4.4 |
+| The night's last build | the third row's 60 | 24.2% ± 3.7 |
 
-The fourth row against the second, table by table: +2.2 ± 3.1, eight better, five worse, 47 the same.
+The fourth row against the second, table by table: +2.2 ± 3.1, eight better, five worse, 47 the same;
+the last against the third, +0.5 ± 2.6, six better, six worse.
 Between them the discount on an opponent's life past 40 came out: it had gone in that night to keep
 Swords to Plowshares from paying for its own life gain, and both benches with it in leant the wrong
 way.
@@ -168,6 +172,9 @@ what a player sees a bot do with the cards above.
   what the loop made (`spendOut`), but v1 plays it on, and few of them are begun.
 - **The combo census's misses**: Nim Deathmantle with Ashnod's Altar (two sacrifices held on the
   stack), Tifa Lockhart's land drop before Scale Up, Sensei's Divining Top loops.
+- **Looting is a tie.** Faithless Looting with two spare lands in hand came to 0.06 of a point under
+  passing on one census board, and four of the five seats that could cast it in a fifty-game survey
+  never did. The evaluation sees a card spent and nothing for the choice of the best of four.
 - **Ad Nauseam is never cast**: v1 answers "repeat this process?" no in every rollout.
 - **A batch of one ability outbids a cheap spell**: five +1/+1 counters from Kenrith were one
   candidate worth more than Reckless Impulse, which stayed in hand for three turns.

@@ -87,6 +87,7 @@ Holding and timing
 - **The hold-for-value floors are hand-set and not measured**
 
 Evaluation and choices
+- **Looting is worth a tie**
 - **Ad Nauseam is never cast**
 - **The Slicer bot's habits, from a friend's notes, what the fixes leave**: five habits.
 - **By-hand mana where the payer already casts something, and inside a plan**
