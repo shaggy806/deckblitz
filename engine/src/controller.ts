@@ -6251,6 +6251,29 @@ export class HeuristicBotController extends AutomaticController {
       return this.leastUsefulTo(view.state, this.playerId, eligible, min);
     }
     const take = Math.max(min, Math.min(max, eligible.length));
+    // Searched out of our library into our graveyard (Entomb, Buried Alive):
+    // what a spell that brings a creature back would want there, the biggest
+    // body first. As cards for a hand are ranked, Entomb found a Swamp.
+    if (awaiting?.kind === "choose-from-zone" && awaiting.destination === "graveyard") {
+      const library = view.state.zones.perPlayer[this.playerId]?.library ?? [];
+      const ours = new Set(library);
+      if (awaiting.ids.length >= library.length && eligible.every((id) => ours.has(id))) {
+        const body = (id: ObjectId): number => {
+          const name = view.state.objects[id]?.cardName;
+          const def = name !== undefined && this.registry.has(name) ? this.registry.get(name) : undefined;
+          if (def === undefined || !def.types.includes("creature")) return 0;
+          // Not one that doesn't stay: "put into a graveyard from anywhere,
+          // shuffle it into its owner's library" (Worldspine Wurm, the
+          // Eldrazi titans, Darksteel Colossus).
+          const leaves =
+            def.triggered.some((t) => t.trigger.on === "put-into-graveyard" && (t.trigger as { readonly who?: unknown }).who === "self") ||
+            def.static.some((s) => JSON.stringify(s.replacement ?? null).includes("graveyard") && s.affects.scope === "self");
+          if (leaves) return 0;
+          return 1 + (def.power ?? 0) + (def.toughness ?? 0) + manaValue(parseManaCost(def.manaCost));
+        };
+        return [...eligible].sort((a, b) => body(b) - body(a)).slice(0, take);
+      }
+    }
     // A land search takes a colour we can't make yet first (`land-colors.ts`).
     const allLands = eligible.every((id) => {
       const name = view.state.objects[id]?.cardName;

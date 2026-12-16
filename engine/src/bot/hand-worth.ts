@@ -95,6 +95,7 @@ import { manaValue, parseManaCost } from "../mana.js";
 import type { Color } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
+import type { TargetSpec } from "../target.js";
 import { digOf, nameToDigFor, untilTakenQuality } from "./dig.js";
 import type { Dig } from "./dig.js";
 
@@ -141,6 +142,48 @@ const REACH_FLOOR = 0.5;
 const BODY = 2.5;
 const STAT = 0.5;
 const BODY_SHARE = 0.2;
+
+/** A spell that puts a creature card from a graveyard onto the battlefield is
+ * worth the best creature it could bring back now, at this share of its body's
+ * terms and up to {@link RETURNS_MOST} cards, and the least a card can be with
+ * none. A card like any other whatever lay in the graveyards, Reanimate gave
+ * Entomb nothing to find a creature for: neither it nor Buried Alive was ever
+ * cast (the card census, 2026-12-16), and no discard was better than another. */
+const RETURNS_SHARE = 0.3;
+const RETURNS_MOST = 3;
+
+type GraveyardTarget = Extract<TargetSpec, { readonly kind: "card-in-graveyard" }>;
+
+const returnsByDef = new WeakMap<CardDefinition, { readonly from: GraveyardTarget | null }>();
+
+/** The creature card in a graveyard that `def`, a spell, puts onto the
+ * battlefield (Reanimate, Animate Dead as it enters), as its target says. */
+function returnsFrom(def: CardDefinition): GraveyardTarget | null {
+  let known = returnsByDef.get(def);
+  if (known === undefined) {
+    const spec = def.types.includes("creature") || def.types.includes("land") ? undefined : def.targets.find((t): t is GraveyardTarget => typeof t === "object" && "kind" in t && t.kind === "card-in-graveyard");
+    const brings = spec !== undefined && JSON.stringify([def.effect, def.triggered.map((t) => t.effect)]).includes('"put-onto-battlefield"');
+    known = { from: brings && spec.filter?.type === "creature" ? spec : null };
+    returnsByDef.set(def, known);
+  }
+  return known.from;
+}
+
+/** The quality of a spell that returns a creature card by `from`. */
+function returnQuality(reader: Reader, from: GraveyardTarget): number {
+  const { state, registry, player } = reader;
+  let best = 0;
+  for (const owner of from.whose === "you" ? [player] : state.turnOrder) {
+    for (const id of state.zones.perPlayer[owner]?.graveyard ?? []) {
+      const name = state.objects[id]?.cardName;
+      if (name === undefined || !registry.has(name)) continue;
+      const def = registry.get(name);
+      if (!def.types.includes("creature") || (from.filter !== undefined && !matchesFilter(state, registry, id, from.filter, { you: player }))) continue;
+      best = Math.max(best, RETURNS_SHARE * (BODY + STAT * ((def.power ?? 0) + (def.toughness ?? 0))));
+    }
+  }
+  return best;
+}
 
 type SearchToHand = Extract<EffectSpec, { readonly kind: "search-library" }>;
 
@@ -298,6 +341,12 @@ function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
     if (reader.lands >= reader.landsWanted) return SURPLUS_LAND;
     if (reader.landsAhead > 0) return 1;
     return reader.keeps !== undefined && reader.lands < EARLY_LANDS ? EARLY_LAND : NEXT_LAND;
+  }
+  const returns = returnsFrom(def);
+  if (returns !== null) {
+    const cost = Math.max(0, cheapestManaValue(reader.registry, def) - (reader.lands + 1));
+    const near = Math.max(REACH_FLOOR, 1 - OUT_OF_REACH * cost - (reader.keeps !== undefined ? 0 : OFF_COLOR * offColor(reader, def)));
+    return Math.min(RETURNS_MOST, Math.max(QUALITY_MIN, returnQuality(reader, returns) * near));
   }
   let quality = 1;
   const spell = def.types.includes("instant") || def.types.includes("sorcery");
