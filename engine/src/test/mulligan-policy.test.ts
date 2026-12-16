@@ -249,3 +249,35 @@ describe("a deck's own rule for its hands (`deck-bias.ts`)", () => {
     expect(names(flooded, chooseBottomOfHand(flooded, registry, 1, 0, FOUR))).toEqual(["Plateau"]);
   });
 });
+
+describe("what isn't a land, or isn't ramp, in an opening hand", () => {
+  // Read off a hundred average decks' kept hands, 2026-12-16: one seat in fifty
+  // kept one land, and half of those had two or fewer on turn four.
+  const rest = ["Craw Wurm", "Colossal Dreadmaw", "Scute Swarm"];
+
+  it("throws back a hand whose only land returns itself", () => {
+    // It was kept, on Crop Rotation and the Signet, and had no land for six turns.
+    const bounced = hand("Selesnya Sanctuary", "Arcane Signet", "Crop Rotation", "Omnath, Locus of Creation", ...rest);
+    expect(keeps(bounced, 0, COMMANDER)).toBe(false);
+    expect(keeps(bounced, 1, COMMANDER)).toBe(false);
+    // Beside another land it is worth two.
+    const beside = (land: string) => scoreOpeningHand(hand("Forest", "Forest", land, "Llanowar Elves", ...rest), registry);
+    expect(beside("Selesnya Sanctuary")).toBe(beside("Forest"));
+  });
+
+  it("doesn't count a spell that sacrifices the land it fetches as ramp", () => {
+    const withSpell = (spell: string) => scoreOpeningHand(hand("Forest", "Forest", spell, ...rest, "Craw Wurm"), registry);
+    expect(withSpell("Llanowar Elves")).toBeGreaterThan(withSpell("Crop Rotation"));
+  });
+
+  it("doesn't count ramp its lands can't cast", () => {
+    const withLand = (land: string) => scoreOpeningHand(hand(land, land, "Fyndhorn Elves", ...rest, "Craw Wurm"), registry);
+    expect(withLand("Forest")).toBeGreaterThan(withLand("Island"));
+  });
+
+  it("throws back one land and two mana creatures for a free look, and keeps it with Sol Ring", () => {
+    const one = (ramp: string) => hand("Forest", "Llanowar Elves", ramp, ...rest, "Craw Wurm");
+    expect(keeps(one("Elvish Mystic"), 0, COMMANDER)).toBe(false);
+    expect(scoreOpeningHand(one("Sol Ring"), registry)).toBeGreaterThan(scoreOpeningHand(one("Elvish Mystic"), registry));
+  });
+});

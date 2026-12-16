@@ -58,6 +58,7 @@ import type { CardFilter } from "../filter.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { ObjectId } from "../primitives.js";
 import type { GameObject } from "../state.js";
+import { manaPerTurn } from "../target-polarity.js";
 
 /** Hand score by the number of mana sources in it, clamped at both ends. Peaks
  * at 3-4: that's the band a Commander deck's opener wants, and both screw and
@@ -79,6 +80,12 @@ const MAX_RAMP_MANA_VALUE = 3;
  * four mana rocks is still a one-land hand — nothing after the second rock can
  * be deployed on time. */
 const MAX_RAMP_SOURCES = 2;
+
+/** The same on one land, where the ramp is all that stands between the hand and
+ * nothing: one source, or two with a rock that makes two (Sol Ring). Half the
+ * one-land hands kept on two mana creatures had two lands or fewer on turn
+ * four (a hundred average decks' openers, 2026-12-16). */
+const ONE_LAND_RAMP = 1;
 
 /** The most sources ramp brings a hand up to for {@link SOURCE_SCORE}: the
  * top of its peak. Past it a rock is a play, not a source of flood. */
@@ -152,6 +159,9 @@ function effectRamps(effect: EffectSpec | null): boolean {
  * board. Lands aren't ramp; they're counted as themselves. */
 function isRamp(def: CardDefinition): boolean {
   if (def.types.includes("land")) return false;
+  // Crop Rotation's land is another land sacrificed: no more mana than before.
+  const sacrificed = def.additionalCost?.sacrifice;
+  if (sacrificed !== undefined && isLandFilter(sacrificed)) return false;
   // One that works from another zone is no rock: a Spirit Guide exiles itself
   // for one mana, once.
   if (def.activated.some((a) => a.zone === undefined && isManaAbility(a))) return true;
@@ -161,10 +171,26 @@ function isRamp(def: CardDefinition): boolean {
 
 const manaValueOf = (def: CardDefinition): number => manaValue(parseManaCost(def.manaCost));
 
+/** A land that returns a land we control to our hand as it enters (Selesnya
+ * Sanctuary): worth two beside another, and alone it returns itself, every
+ * turn. A seat kept one as its only land and had none for six turns (an
+ * average Wandering Minstrel deck, 2026-12-16). */
+function bouncesALand(def: CardDefinition): boolean {
+  return (
+    def.types.includes("land") &&
+    def.triggered.some((t) => t.trigger.on === "enters-battlefield" && JSON.stringify(t.effect ?? null).includes("return-to-hand")) &&
+    /return a land you control to its owner's hand/i.test(def.text ?? "")
+  );
+}
+
 /** One card in an opening hand, reduced to what the policy needs from it. */
 interface HandCard {
   readonly id: ObjectId;
   readonly isLand: boolean;
+  /** Needs another land to be one ({@link bouncesALand}). */
+  readonly bounces: boolean;
+  /** Makes two mana or more a turn. */
+  readonly makesTwo: boolean;
   readonly isRamp: boolean;
   readonly manaValue: number;
   /** The colours its mana cost asks for. */
@@ -183,12 +209,14 @@ function readHand(
     // reachable from scripts and tests: treat it as an uncastable nonland
     // rather than throwing in the middle of a mulligan.
     if (def === null) {
-      return { id: object.id, isLand: false, isRamp: false, manaValue: 99, needs: [], makes: new Set() };
+      return { id: object.id, isLand: false, bounces: false, makesTwo: false, isRamp: false, manaValue: 99, needs: [], makes: new Set() };
     }
     const faces = facesOf(registry, def);
     return {
       id: object.id,
       isLand: faces.some((face) => face.types.includes("land")),
+      bounces: bouncesALand(def),
+      makesTwo: manaPerTurn(def) >= 2,
       isRamp: faces.some(isRamp),
       // The front face is what a nonland is cast as; a land face has no cost.
       manaValue: manaValueOf(def),
@@ -202,7 +230,7 @@ function readHand(
  * {@link MAX_RAMP_SOURCES}: what the hand's spells are castable by. */
 function handSources(cards: readonly HandCard[]): number {
   const { lands, ramp } = sourcesOf(cards);
-  return lands + Math.min(ramp, MAX_RAMP_SOURCES);
+  return lands + ramp;
 }
 
 /** The sources a hand is scored by for screw and flood
@@ -213,21 +241,26 @@ function handSources(cards: readonly HandCard[]): number {
  * hand and was mulliganed (a kept game, YHMMB, 2026-11-28). */
 function scoredSources(cards: readonly HandCard[]): number {
   const { lands, ramp } = sourcesOf(cards);
-  return lands + Math.min(ramp, MAX_RAMP_SOURCES, Math.max(0, RAMP_FILLS_TO - lands));
+  return lands + Math.min(ramp, Math.max(0, RAMP_FILLS_TO - lands));
 }
 
-/** A hand's lands, and its ramp those lands could deploy. */
+/** A hand's lands, and the sources its ramp those lands could deploy comes to. */
 function sourcesOf(cards: readonly HandCard[]): { readonly lands: number; readonly ramp: number } {
-  const lands = cards.filter((card) => card.isLand).length;
+  const all = cards.filter((card) => card.isLand);
+  const lands = all.every((card) => card.bounces) ? 0 : all.length;
+  const colors = new Set<Color>(all.flatMap((card) => [...card.makes]));
   const ramp = cards.filter(
     (card) =>
       !card.isLand &&
       card.isRamp &&
       card.manaValue <= MAX_RAMP_MANA_VALUE &&
-      // Uncastable ramp is not a source. With no lands at all, nothing is.
-      card.manaValue <= lands,
-  ).length;
-  return { lands, ramp };
+      // Uncastable ramp is not a source: with no lands at all nothing is, and
+      // with an Island Fyndhorn Elves isn't.
+      card.manaValue <= lands &&
+      card.needs.every((c) => colors.has(c)),
+  );
+  const most = lands === 1 && !ramp.some((card) => card.makesTwo) ? ONE_LAND_RAMP : MAX_RAMP_SOURCES;
+  return { lands, ramp: Math.min(ramp.length, most) };
 }
 
 /** What an opening hand is worth. Public for the tests and for `bot:*`

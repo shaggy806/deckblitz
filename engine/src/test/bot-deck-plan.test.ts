@@ -24,8 +24,8 @@ const MILL = [
   "Brain Freeze",
   "Ruin Crab",
 ];
-const planOf = (deck: { readonly cards: readonly string[]; readonly commanders: readonly string[] }) =>
-  readDeckPlan(registry, new Set([...deck.cards, ...deck.commanders]), deck.commanders);
+const planOf = ({ cards, commanders = [] }: { readonly cards: readonly string[]; readonly commanders?: readonly string[] }) =>
+  readDeckPlan(registry, new Set([...cards, ...commanders]), commanders);
 
 describe("a deck's plan, read off its cards", () => {
   it("is milling the table for a deck of mill spells, and nothing for a few", () => {
@@ -39,7 +39,7 @@ describe("a deck's plan, read off its cards", () => {
   });
 
   it("finds by itself the plan written by hand for Teval's deck", () => {
-    const sultai = SAMPLE_DECKS.find((deck) => deck.commanders.includes("Teval, the Balanced Scale"))!;
+    const sultai = SAMPLE_DECKS.find((deck) => deck.commanders?.includes("Teval, the Balanced Scale") === true)!;
     const plan = planOf(sultai);
     const written = COMMANDER_BIASES["Teval, the Balanced Scale"]!;
     expect(plan?.polarity).toEqual(written.polarity);
