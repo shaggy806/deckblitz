@@ -37,6 +37,21 @@ const cardPoint = (page: Page, index: number) =>
     return { x: r.left + r.width / 2, y: (r.top + bottom) / 2 }
   }, index)
 
+/** Until a hand card has stopped moving: the tray slides as it's raised, and a
+ * point read on the way is another card's, or none's, by the time of the tap
+ * (a slow runner, 2026-12-17). */
+async function handSettled(page: Page, index: number): Promise<void> {
+  let last = await cardPoint(page, index)
+  await expect
+    .poll(async () => {
+      const now = await cardPoint(page, index)
+      const still = Math.abs(now.x - last.x) < 0.5 && Math.abs(now.y - last.y) < 0.5
+      last = now
+      return still
+    }, { intervals: [150] })
+    .toBe(true)
+}
+
 test.describe('a tablet', () => {
   test('the hand opens by its button, and a card is played by a second tap', async ({ browser, baseURL, request }) => {
     const { defaultBrowserType: _, ...tablet } = devices['iPad Mini landscape']
@@ -58,6 +73,7 @@ test.describe('a tablet', () => {
     await expect.poll(() => raised(page)).toBe(true)
 
     // The first tap on a card picks it, grown, and plays nothing.
+    await handSettled(page, 2)
     const card = await cardPoint(page, 2)
     await page.touchscreen.tap(card.x, card.y)
     await expect(page.locator('.hand-cards .hand-card.touch-picked')).toHaveCount(1)
