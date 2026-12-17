@@ -493,7 +493,7 @@ export class CombatRolloutController extends HeuristicBotController {
    * the evaluation counts it. These are gone, so a rollout that passed on them
    * priced the spell that exiled them as a card for nothing, and v2 never
    * cast one (the census of 2026-12-16). Which cards they are is the deal's
-   * guess, as a draw's are (`EvalBotController.typicalDeal` weighs several).
+   * guess, as a draw's are (`EvalBotController.overDeals` weighs several).
    */
   private playsWhatEnds(view: ControllerView): Action | null {
     const state = view.state;

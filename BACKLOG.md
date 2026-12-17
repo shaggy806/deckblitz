@@ -115,7 +115,7 @@ Evaluation and choices
 
 Hidden information
 - **v2 reads other players' secret votes of other kinds**
-- **Most uncertain outcomes are judged on one guess**: Ureni, Famished Worldsire, cascade, dice.
+- **What the averaging of uncertain moves leaves**: looks into hand, other permanents' triggers.
 - **What the bots still know that a player doesn't**
 
 Combos

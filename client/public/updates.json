@@ -2,6 +2,7 @@
   {
     "date": "2026-12-16",
     "notes": [
+      "Bots judge cards with uncertain results, like Ureni, cascade and dice rolls, by how they turn out on average instead of by one guess.",
       "Bots cast Teferi's Protection and Clever Concealment to save their board from a wipe, whoever cast it.",
       "Bots now play cards they used to hold forever, like Scapeshift, Famished Worldsire, Distant Melody and Mishra's Bauble.",
       "Spells that count the colors spent on them, like Painful Truths and Bring to Light, are paid with as many colors as your lands allow.",

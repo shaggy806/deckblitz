@@ -196,7 +196,7 @@ export interface HiddenCardsOptions {
   readonly hands?: "hidden" | "real";
   /** Another deal of `me`'s own library alone, keyed by this as well as the
    * turn: every other zone left as `state` has it. For a move whose outcome
-   * is the order of that library (`revealsOwnLibrary` in `eval-bot.ts`),
+   * is the order of that library (`uncertain.ts`),
    * weighed over several deals rather than the turn's one. */
   readonly ownLibraryDeal?: number;
 }

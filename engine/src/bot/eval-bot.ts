@@ -43,6 +43,7 @@ import { mustAttack, whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
 import { withCountsBetween } from "./how-many.js";
+import { DEALS, DEALS_MOST, leftToChance, meanOf } from "./uncertain.js";
 import { knownEnds, observe, seatMemory } from "./seat-memory.js";
 import { COMMANDER_DAMAGE_LETHAL, hiddenCardsInSight } from "../view.js";
 import { phaseOfStep } from "../turn.js";
@@ -521,23 +522,6 @@ const SWUNG_AT_US = 0.5;
  * ms each, and what a tap past them is taken to cost (`openedUp`). */
 const OPENED_MOST = 12;
 const UNSHOWN = 1e3;
-
-/** How many deals of our own library a move that reveals from it is weighed
- * over (`typicalDeal`): the median of five. */
-const OWN_LIBRARY_DEALS = 5;
-
-/** Whether what `effect` does turns on the order of its controller's own
- * library, anywhere in its tree: a `reveal-until` of it, discover (rule
- * 701.57a), or cards exiled from the top to be played (Jeska's Will). */
-function revealsOwnLibrary(effect: unknown): boolean {
-  if (effect === null || typeof effect !== "object") return false;
-  if (Array.isArray(effect)) return effect.some(revealsOwnLibrary);
-  const kind = (effect as { readonly kind?: unknown }).kind;
-  if (kind === "discover") return true;
-  const own = (effect as { readonly whose?: unknown }).whose === undefined;
-  if (own && (kind === "reveal-until" || kind === "impulse-exile")) return true;
-  return Object.values(effect).some((value) => value !== null && typeof value === "object" && revealsOwnLibrary(value));
-}
 
 /** Whether `effect` makes something a copy of something else, anywhere in
  * its tree ("becomes a copy of that card until end of turn"). */
@@ -3485,7 +3469,7 @@ export class EvalBotController extends HeuristicBotController {
       if (won() || spent(budget)) break;
       budget.left -= 1;
       const victim = mustKill.get(action);
-      const score = this.score(view, action, budget, victim);
+      const score = this.score(view, action, budget, victim, bestScore);
       if (score === null) continue;
       // A counterspell that only beats passing for what casting it triggers
       // (`castForItsTriggers`): held, as the trigger is there for a later cast.
@@ -5330,6 +5314,45 @@ export class EvalBotController extends HeuristicBotController {
     return [];
   }
 
+  /**
+   * What each attacker whose own attack trigger is left to chance (Ureni of
+   * the Unwritten's look at eight cards) is short of the mean by on this turn's
+   * deal: it alone attacking, over {@link DEALS} deals of our library. Every
+   * candidate it is in is scored with that added, so the attacks are still
+   * compared on one deal, at one simulation each. Asked of few creatures, and
+   * of none while the clock is short.
+   */
+  private attackLuck(state: GameState, legal: DeclareAttackersLegal, budget: SearchBudget): ReadonlyMap<ObjectId, number> {
+    const luck = new Map<ObjectId, number>();
+    if (this.lightAttacks || this.libraryOrder === "real") return luck;
+    const me = this.playerId;
+    for (const id of legal.eligible) {
+      const object = state.objects[id];
+      const name = object === undefined ? undefined : rulesTextName(object);
+      if (name === undefined || !this.cards.has(name)) continue;
+      const chance = (this.cards.get(name).triggered ?? []).some(
+        (t) => t.trigger.on === "attacks" && t.trigger.who === "self" && leftToChance(t.effect),
+      );
+      if (!chance) continue;
+      const defender = legal.defenders[0]!;
+      const action: Action = {
+        type: "declare-attackers",
+        player: me,
+        attackers: withRequiredAttackers([{ attacker: id, defender }], legal),
+      };
+      const values: number[] = [];
+      for (let deal = 0; deal < DEALS && !outOfTime(budget); deal += 1) {
+        const dealt = deal === 0 ? state : withHiddenCards(state, this.cards, me, { memory: this.memory, ownLibraryDeal: deal });
+        const after = timed(budget, () => simulateCombat(dealt, this.cards, action));
+        // Refused, or the game decided by it: the search's to weigh, not this.
+        if (after === null || after.result.over || after.players[me]?.hasLost === true) break;
+        values.push(evaluateState(after, this.cards, me, this.weights));
+      }
+      if (values.length > 1) luck.set(id, meanOf(values).mean - values[0]!);
+    }
+    return luck;
+  }
+
   private attackersSearched(view: ControllerView): readonly AttackerDeclaration[] {
     const offered = view
       .legalActions()
@@ -5524,6 +5547,8 @@ export class EvalBotController extends HeuristicBotController {
       return more <= 0 ? 0 : lifeCost(life, Math.min(more, Math.max(0, life)), w);
     };
 
+    const luck = this.attackLuck(state, legal, budget);
+
     // A creature that must attack is in every declaration the engine takes,
     // so a candidate is scored with it (at its first defender, where `ask`
     // puts it) unless the candidate already sends it somewhere.
@@ -5543,7 +5568,7 @@ export class EvalBotController extends HeuristicBotController {
       const value =
         evaluateState(after, this.cards, me, w) +
         SPREAD_BONUS * w.life * Math.max(0, players.size - 1) +
-        (after.result.over ? 0 : ambush(after));
+        (after.result.over ? 0 : ambush(after) + attackers.reduce((sum, d) => sum + (luck.get(d.attacker) ?? 0), 0));
       if (after.result.over) return value;
       if (deadAnyway) return (loses(after) ? UNSAFE + value : value) - addsToDeath(after);
       return (
@@ -6723,12 +6748,17 @@ export class EvalBotController extends HeuristicBotController {
     budget: SearchBudget,
     /** Kept only if this player has lost by the end of the rollout. */
     mustKill?: PlayerId,
+    /** The best score so far: an uncertain move near it is looked at longer. */
+    rival?: number,
   ): number | null {
     const rollout = (state: GameState): GameState | null =>
       timed(budget, () =>
         simulateAction(state, this.cards, action, this.horizon, this.decisionRollout, this.selfInPriorityRollouts(state)),
       );
-    const after = this.revealsOwnLibrary(view.state, action) ? this.typicalDeal(view, action, budget, rollout) : rollout(view.state);
+    const weighed = this.leftToChance(view.state, action) ? this.overDeals(view, action, budget, rollout, rival) : null;
+    const after = weighed === null ? rollout(view.state) : weighed.after;
+    // What the deal `after` came from is short of the mean by.
+    const luck = weighed?.luck ?? 0;
     this.lastAfter = after;
     if (after === null) {
       this.trace?.(action, after);
@@ -6775,7 +6805,7 @@ export class EvalBotController extends HeuristicBotController {
     }
     if (action.type === "pass-priority") this.passSwing = swing;
     const value =
-      scoreOutcome(outcome, this.weights) + swing - this.blocksGivenUp(view.state, this.tapsOthers(view.state, action), budget);
+      scoreOutcome(outcome, this.weights) + luck + swing - this.blocksGivenUp(view.state, this.tapsOthers(view.state, action), budget);
     // The plan's own rollout of this move — it resolved, then our seat
     // passing through v1's combat to the end of the turn — and so its
     // one-step line (`lastEnds`). Not a kill that had to land, which no plan
@@ -6801,44 +6831,60 @@ export class EvalBotController extends HeuristicBotController {
   }
 
   /**
-   * Whether `action` reveals cards from the top of our own library until one
-   * is found (`reveal-until`, discover), in its effect or, for a spell, in a
-   * trigger of the card's (an enters trigger): what it brings is whichever
-   * card of the library's order comes first, and that order is the one thing
-   * here the seat can't know. Not under `libraryOrder: "real"`, which reads it.
+   * Whether what `action` does is left to chance (`uncertain.ts`): in its
+   * effect or, for a spell, in what it triggers as it's cast or enters; as it
+   * attacks too for a creature with haste. The order of our own library is the
+   * one thing here the seat can't know. Not under `libraryOrder: "real"`.
    */
-  private revealsOwnLibrary(state: GameState, action: Action): boolean {
+  private leftToChance(state: GameState, action: Action): boolean {
     if (this.libraryOrder === "real") return false;
     if (action.type !== "activate-ability" && action.type !== "cast-spell") return false;
     const name = state.objects[action.type === "cast-spell" ? action.card : action.source]?.cardName;
     if (name === undefined || !this.cards.has(name)) return false;
     const def = this.cards.get(name);
-    if (action.type === "activate-ability") return revealsOwnLibrary(def.activated?.[action.abilityIndex]?.effect);
-    return revealsOwnLibrary(def.effect) || revealsOwnLibrary(def.castModal) || revealsOwnLibrary(def.triggered);
+    if (action.type === "activate-ability") return leftToChance(def.activated?.[action.abilityIndex]?.effect);
+    const now = (on: string): boolean =>
+      on === "enters-battlefield" || on === "this-cast" || on === "cast" || (on === "attacks" && def.keywords.includes("haste"));
+    return (
+      leftToChance(def.effect) ||
+      leftToChance(def.castModal) ||
+      (def.triggered ?? []).some((t) => now(t.trigger.on) && leftToChance(t.effect))
+    );
   }
 
   /**
-   * The rollout of `action` over {@link OWN_LIBRARY_DEALS} deals of our own
-   * library (`withHiddenCards`' `ownLibraryDeal`: the turn's own deal first,
-   * every other zone as it is), and the one that ends at the median score:
-   * the reveal as it typically comes out, rather than as the turn's one deal
-   * has it. Reported from a live game (2026-11-25): Jace, Multiverse
-   * Architect's −3 at a token, from a library of big creatures, read as a
-   * disaster whenever the deal put Dack Fayden, Helping Hand first — his
-   * enters trigger gives three creatures away — and in three deals of ten on
-   * one board it scored 15 under passing, so the bot passed its turn.
-   * `null` as the first deal's rollout is (the clock).
+   * The rollout of `action` over {@link DEALS} deals of our own library
+   * (`withHiddenCards`' `ownLibraryDeal`: the turn's own deal first, every
+   * other zone as it is; dice and coins fall differently in each), and as many
+   * as {@link DEALS_MOST} while the mean stands within two errors of `rival`:
+   * the end nearest the mean, and what it is short of it by (`luck`). Once the
+   * median of five (a live game, 2026-11-25: Jace, Multiverse Architect's −3
+   * read as a disaster whenever the turn's deal put Dack Fayden, Helping Hand
+   * first), which is as deaf to how good a hit is. `after` is `null` as the
+   * first deal's rollout is (the clock).
    */
-  private typicalDeal(
+  private overDeals(
     view: ControllerView,
     action: Action,
     budget: SearchBudget,
     rollout: (state: GameState) => GameState | null,
-  ): GameState | null {
+    rival?: number,
+  ): { readonly after: GameState | null; readonly luck: number } {
     const me = this.playerId;
     const aimed = aimedAt(view.state, this.cards, me, action);
-    const ends: { readonly after: GameState; readonly value: number }[] = [];
-    for (let deal = 0; deal < OWN_LIBRARY_DEALS; deal += 1) {
+    const ends: GameState[] = [];
+    const values: number[] = [];
+    const read = () => meanOf(values, (i) => ends[i]!.result.over);
+    // A dig for a named card (Demonic Consultation) is cast on odds of its own
+    // (`dig.ts`), its miss among them: as it usually comes out.
+    const card = action.type === "cast-spell" ? view.state.objects[action.card]?.cardName : undefined;
+    const dig = card !== undefined && this.cards.has(card) && digOf(this.cards.get(card).effect) !== null;
+    for (let deal = 0; deal < DEALS_MOST; deal += 1) {
+      if (deal >= DEALS) {
+        if (rival === undefined || dig) break;
+        const so = read();
+        if (Math.abs(so.mean + this.passSwing - rival) > 2 * so.error) break;
+      }
       if (deal > 0) {
         if (spent(budget)) break;
         budget.left -= 1;
@@ -6847,15 +6893,19 @@ export class EvalBotController extends HeuristicBotController {
         deal === 0 ? view.state : withHiddenCards(view.state, this.cards, me, { memory: this.memory, ownLibraryDeal: deal });
       const after = rollout(state);
       if (after === null) {
-        if (deal === 0) return null;
+        if (deal === 0) return { after: null, luck: 0 };
         break;
       }
-      const lost = after.players[me]?.hasLost === true;
-      ends.push({ after, value: lost ? -Infinity : scoreOutcome(this.outcomeAimed(after, aimed, this.passOutcome), this.weights) });
+      ends.push(after);
+      values.push(
+        after.players[me]?.hasLost === true
+          ? -Infinity
+          : scoreOutcome(this.outcomeAimed(after, aimed, this.passOutcome), this.weights),
+      );
     }
-    ends.sort((a, b) => a.value - b.value);
-    // The lower of two middles, when the clock cut the deals to an even count.
-    return ends[Math.floor((ends.length - 1) / 2)]?.after ?? null;
+    const { nearest, middle, luck } = read();
+    if (dig) return { after: ends[middle]!, luck: 0 };
+    return { after: ends[nearest]!, luck };
   }
 
   /** Whether `after`, the board a candidate's turn ends on, is the way out
@@ -6945,12 +6995,12 @@ export class EvalBotController extends HeuristicBotController {
                 this.weights,
               ),
         ) - (line === undefined ? 0 : this.lineGivesUp(line.steps, line.before, budget)),
-      // A reveal from our own library, as the one-move search weighs it
-      // (`typicalDeal`): the turn's deal and four more. Cast Jace, then his
+      // A move left to chance, as the one-move search weighs it
+      // (`overDeals`): the turn's deal and four more. Cast Jace, then his
       // −3, was a line on the turn's deal alone, and the plan played the +1.
       redeals: (state, move) =>
-        this.revealsOwnLibrary(state, move)
-          ? Array.from({ length: OWN_LIBRARY_DEALS - 1 }, (_, i) =>
+        this.leftToChance(state, move)
+          ? Array.from({ length: DEALS - 1 }, (_, i) =>
               withHiddenCards(state, this.cards, this.playerId, { memory: this.memory, ownLibraryDeal: i + 1 }),
             )
           : null,

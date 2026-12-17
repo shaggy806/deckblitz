@@ -33,6 +33,7 @@
  * line can be Demonic Tutor, the land it finds, and the spell that land casts.
  */
 
+import { meanOf } from "./uncertain.js";
 import type { Action } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
 import type { ControllerView, PlayerController } from "../controller.js";
@@ -89,8 +90,8 @@ export interface TurnPlanHooks {
   mayAttack(state: GameState): boolean;
   /** For a move whose outcome is the order of our own library (a reveal
    * from it), `state` dealt again that many more ways: the move is resolved
-   * on each and the line goes on from the median one
-   * (`EvalBotController.typicalDeal`'s reading, here). `null` for any other
+   * on each and the line goes on from the one nearest the mean
+   * (`EvalBotController.overDeals`' reading, here). `null` for any other
    * move. */
   redeals?(state: GameState, move: Action): readonly GameState[] | null;
 }
@@ -311,6 +312,8 @@ interface Node {
   readonly combatDone: boolean;
   /** Library cards the line's own searches found (`FindingSeat`). */
   readonly found: ReadonlySet<ObjectId>;
+  /** What the deals its moves came out on are short of the mean by. */
+  readonly luck: number;
 }
 
 const NOTHING: ReadonlySet<ObjectId> = new Set();
@@ -393,7 +396,7 @@ export function planTurn(
     if (out()) return null;
     const end = spend(() => passOut(node.game.state, registry, me));
     if (end === null) return null;
-    const line = { steps: node.steps, boards: node.boards, before: node.before, value: hooks.value(end, node), end, last: node.game.state };
+    const line = { steps: node.steps, boards: node.boards, before: node.before, value: hooks.value(end, node) + node.luck, end, last: node.game.state };
     keepLine(line);
     return line;
   };
@@ -411,7 +414,9 @@ export function planTurn(
     game: Game,
     combatDone = node.combatDone,
     found: readonly ObjectId[] = [],
+    luck = 0,
   ): Node => ({
+    luck: node.luck + luck,
     game,
     steps: [...node.steps, step],
     boards: [...node.boards, board],
@@ -436,8 +441,9 @@ export function planTurn(
       });
     let [settled, ended] = resolve(node.game.state);
     const found = seat.found;
-    // A reveal from our own library: resolved on each deal, and the one
-    // whose line passed out comes to the median goes on.
+    let luck = 0;
+    // Left to chance: resolved on each deal, and the one whose line passed out
+    // comes nearest the mean goes on, with what it is short of it by.
     const deals = settled === null || ended?.result.over === true ? null : (hooks.redeals?.(node.game.state, move) ?? null);
     if (settled !== null && deals !== null && deals.length > 0) {
       const tried: { readonly game: Game; readonly value: number }[] = [];
@@ -446,11 +452,11 @@ export function planTurn(
         const end = spend(() => passOut(game.state, registry, me));
         if (end !== null) tried.push({ game, value: hooks.value(end) });
       }
-      tried.sort((a, b) => a.value - b.value);
-      const typical = tried[Math.floor((tried.length - 1) / 2)];
-      if (typical !== undefined) {
-        settled = typical.game;
-        ended = typical.game.state;
+      if (tried.length > 0) {
+        const read = meanOf(tried.map((t) => t.value));
+        luck = read.luck;
+        settled = tried[read.nearest]!.game;
+        ended = settled.state;
       }
     }
     if (ended?.result.over === true) {
@@ -458,7 +464,7 @@ export function planTurn(
       keepLine({ steps: line.steps, boards: line.boards, before: line.before, value: hooks.value(ended, line), end: ended });
       return null;
     }
-    return settled === null ? null : after(node, move, board, settled, node.combatDone, found);
+    return settled === null ? null : after(node, move, board, settled, node.combatDone, found, luck);
   };
   /**
    * Through combat, when something is still to do in the second main phase
@@ -494,6 +500,7 @@ export function planTurn(
     before: [],
     combatDone: state.turn.step !== "precombat-main",
     found: NOTHING,
+    luck: 0,
   };
   const rootBoard = boardKey(state, me);
 

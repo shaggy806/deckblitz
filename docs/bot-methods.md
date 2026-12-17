@@ -135,3 +135,7 @@ For a batch of live games (35 were read on 2026-11-22):
 
 - One heavy bot job at a time, and nothing rebuilt under it: every game process loads `engine/dist`.
 - Captures: read the "live:" line in `bot:captures` before reasoning about one that won't reproduce.
+
+**`bot:field --rotate`'s seconds a seat don't compare two builds** (2026-12-16): the tested side, one seat
+against three, reads a third slower whatever it changed (41 against 30 s, then 28 against 21, where
+`bot:speed` on each build alone had them even). Time a change with `bot:speed --dist`.
