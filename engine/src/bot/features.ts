@@ -37,6 +37,7 @@
  * feature is good for you.
  */
 
+import { broughtByAttack } from "./brings-in.js";
 import { CASH_IN_SHARE, cashesIn } from "./cash-in.js";
 import { activatesFrom, costLosesSource, isManaAbility } from "../abilities.js";
 import { journalTotal } from "../journal.js";
@@ -2203,6 +2204,7 @@ function playerFeaturesUncached(
   /** Of `nonlandMana`, the part of tapped permanents' mana that doesn't count
    * while they don't untap by themselves (`stuckManaShare`). */
   let stuckMana = 0;
+  let broughtIn = 0;
   let drawEngines = 0;
   let tokenEngines = 0;
   let valueEngines = 0;
@@ -2354,6 +2356,8 @@ function playerFeaturesUncached(
       drawEngines += drawRate(def, opponents) * n;
       tokenEngines += tokenRate(registry, def, opponents) * n;
       valueEngines += valueRate(registry, def, opponents) * n;
+      // In cards, as `cardsInReach` is weighed (2 points each).
+      if (isMe && isCreature) broughtIn = Math.max(broughtIn, broughtByAttack(state, registry, player, def, { body: 2.5, stat: 0.5, mana: 0.5 }) / 2);
       if (winTriggersOf(def).length > 0) winAhead = Math.max(winAhead, winAheadOf(state, registry, object, def, p.life));
       if (!isCreature && !object.isToken && !fleeting) {
         const worth = (standingWorth(registry, def, opponents, carrier) + CLASS_LEVEL * ((object.classLevel ?? 1) - 1)) * n;
@@ -2575,7 +2579,7 @@ function playerFeaturesUncached(
   // Cards in exile the player may still cast (`exiledReach`), each at what it
   // would be worth in hand, those with an end in sight the best first, and
   // cards on their way to the hand.
-  let cardsInReach = drawsOnTheWay(state, player);
+  let cardsInReach = drawsOnTheWay(state, player) + broughtIn;
   const limited: number[] = [];
   for (const id of state.zones.shared.exile) {
     const object = state.objects[id];

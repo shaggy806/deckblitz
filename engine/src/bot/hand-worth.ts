@@ -340,14 +340,45 @@ function offColor(reader: Reader, def: CardDefinition): number {
   );
 }
 
+/** What each card in hand that only this land's colours pay for adds to a land
+ * read for what to keep, and how many of them count. */
+const UNLOCKS = 0.25;
+const UNLOCKS_MOST = 3;
+
+/**
+ * How many other cards of the hand the land `id` makes castable: ones whose
+ * coloured symbols our sources pay with it and not without. Cloud's bot threw
+ * its only red source away with three red cards in hand (2026-12-16): a land
+ * was a land whatever it made.
+ */
+function unlocks(reader: Reader, id: ObjectId): number {
+  const { state, registry, player } = reader;
+  const hand = state.zones.perPlayer[player].hand;
+  if (!hand.includes(id)) return 0;
+  const without = manaSourcesToCome(
+    { ...state, zones: { ...state.zones, perPlayer: { ...state.zones.perPlayer, [player]: { ...state.zones.perPlayer[player], hand: hand.filter((card) => card !== id) } } } },
+    registry,
+    player,
+  );
+  let count = 0;
+  for (const card of hand) {
+    const name = state.objects[card]?.cardName;
+    if (card === id || name === undefined || !registry.has(name)) continue;
+    const def = registry.get(name);
+    if (!def.types.includes("land") && offColor({ ...reader, sources: without }, def) > offColor(reader, def)) count += 1;
+  }
+  return Math.min(UNLOCKS_MOST, count);
+}
+
 function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
   const object = reader.state.objects[id];
   if (object === undefined || !reader.registry.has(object.cardName)) return 1;
   const def = reader.registry.get(object.cardName);
   if (def.types.includes("land")) {
-    if (reader.lands >= reader.landsWanted) return SURPLUS_LAND;
-    if (reader.landsAhead > 0) return 1;
-    return reader.keeps !== undefined && reader.lands < EARLY_LANDS ? EARLY_LAND : NEXT_LAND;
+    const keys = reader.keeps === undefined ? 0 : UNLOCKS * unlocks(reader, id);
+    if (reader.lands >= reader.landsWanted) return SURPLUS_LAND + keys;
+    if (reader.landsAhead > 0) return 1 + keys;
+    return (reader.keeps !== undefined && reader.lands < EARLY_LANDS ? EARLY_LAND : NEXT_LAND) + keys;
   }
   const returns = returnsFrom(def);
   if (returns !== null) {
@@ -376,7 +407,7 @@ function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
   }
   const short = Math.max(0, cheapestManaValue(reader.registry, def) - (reader.lands + 1));
   // Read for what to keep, a colour not made yet is this turn's trouble, not
-  // the card's.
+  // the card's (and the land's that makes it: `unlocks`).
   const off = reader.keeps !== undefined ? 0 : offColor(reader, def);
   const reach = Math.max(REACH_FLOOR, 1 - OUT_OF_REACH * short - OFF_COLOR * off);
   // Read for what to keep, reach comes off the capped quality: the best card

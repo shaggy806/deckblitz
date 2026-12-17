@@ -2,6 +2,8 @@
   {
     "date": "2026-12-16",
     "notes": [
+      "Bots attack a player with no creatures more often, and cast Kaalia when there's an Angel, Demon or Dragon in hand to bring in.",
+      "Bots keep the land that makes a color their hand needs when they discard, and no longer aim removal at their own creatures just for the cast.",
       "Bots judge cards with uncertain results, like Ureni, cascade and dice rolls, by how they turn out on average instead of by one guess.",
       "Bots cast Teferi's Protection and Clever Concealment to save their board from a wipe, whoever cast it.",
       "Bots now play cards they used to hold forever, like Scapeshift, Famished Worldsire, Distant Melody and Mishra's Bauble.",

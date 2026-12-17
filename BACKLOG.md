@@ -88,8 +88,6 @@ Holding and timing
 
 Evaluation and choices
 - **Looting is worth a tie**
-- **What the top decks' average lists showed**: five misplays, positions kept.
-- **A draw made this turn isn't played this turn**: God-Eternal Bontu gives up no land.
 - **A gift to an opponent is priced as theirs**: Akroan Horse.
 - **An untap spell isn't read as mana**
 - **Ad Nauseam is never cast**

@@ -15,7 +15,7 @@ import type { GameState } from "../state.js";
 const SHARES = [0.25, 0.5, 0.75];
 
 /** Whether the pending choice gives up any number of our own permanents. */
-function asksHowMany(state: GameState): boolean {
+export function asksHowMany(state: GameState): boolean {
   const awaiting = state.awaiting;
   return (
     awaiting?.kind === "choose-permanents" &&

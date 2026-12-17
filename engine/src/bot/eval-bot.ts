@@ -42,7 +42,7 @@ import { computeCharacteristics, invalidateComputedCache, lethalDamageLeft, play
 import { mustAttack, whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
-import { withCountsBetween } from "./how-many.js";
+import { asksHowMany, withCountsBetween } from "./how-many.js";
 import { DEALS, DEALS_MOST, leftToChance, meanOf } from "./uncertain.js";
 import { knownEnds, observe, seatMemory } from "./seat-memory.js";
 import { COMMANDER_DAMAGE_LETHAL, hiddenCardsInSight } from "../view.js";
@@ -73,8 +73,7 @@ import {
   tapGrantAura,
   tapGrantValue,
   tapSlotValue,
-  targetValue,
-} from "../target-polarity.js";
+  targetValue, slotStrengths } from "../target-polarity.js";
 import { ActivationCap, isFreeCost } from "./activation-cap.js";
 import { candidateActions, castAt } from "./candidates.js";
 import { copiesATarget, copiesOfEach, copiesUnlegend } from "./copy-targets.js";
@@ -795,6 +794,10 @@ const REAL_BLOCK_VARIANTS = 4;
  * tipping it by a fraction (capture HB5MR t20) — and loses to a real
  * difference, damage that puts a player in danger or a blow at the leader. */
 const SPREAD_BONUS = 1;
+
+/** What each life an attack takes is worth beside what the evaluation has for
+ * it, with no swing back to fear (`declareAttackers`). */
+const CHIP_DAMAGE = 0.15;
 
 /** The share of each of our creatures an attack loses that the players left
  * out of the combat gain on us, at a table of `players` still in the game:
@@ -4066,6 +4069,8 @@ export class EvalBotController extends HeuristicBotController {
             cleared = this.clearsTheWayToKill(view.state, action);
             if (cleared === null) continue;
           }
+          // A ritual before our main phase with nothing to spend it on.
+          if (this.wastesRitual(view.state, action)) continue;
           // An X spell at too small an X (`xTooSmall`).
           if (this.xTooSmall(view.state, legal, action)) continue;
           // A counter at a spell that can't be countered (`countersNothing`).
@@ -4806,7 +4811,7 @@ export class EvalBotController extends HeuristicBotController {
         (action) => this.selfInRollouts(riotWordOf(view.state, action)),
         this.trace,
         keptBy,
-        byTurn === undefined ? undefined : (action) => byTurn(action, budget),
+        byTurn !== undefined ? (action) => byTurn(action, budget) : this.byHalfSpent(view),
         this.lastOpenAnswers,
         () => this.castNowCandidates(view),
         (by) => {
@@ -5017,6 +5022,36 @@ export class EvalBotController extends HeuristicBotController {
     share.next = undefined;
     share.carried = share.plan !== undefined;
     return share;
+  }
+
+  /**
+   * How an answer to "how many?" is scored in our own main phase
+   * (`how-many.ts`): halfway between the board as the answer leaves it and the
+   * end of a turn in which we do nothing more. The cards God-Eternal Bontu
+   * draws for lands given up are not planned with, being guesses
+   * (`unknownCards`), so over a hand of seven they were all discarded and none
+   * were drawn; a player lands and casts some of them (2026-12-16). `undefined`
+   * for any other question.
+   */
+  private byHalfSpent(view: ControllerView): ((action: Action) => number | null | undefined) | undefined {
+    const state = view.state;
+    const me = this.playerId;
+    if (!asksHowMany(state) || state.turnOrder[state.turn.activePlayerIndex] !== me) return undefined;
+    if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return undefined;
+    return (action) => {
+      const ends = (["stack", this.horizon] as const).map((horizon) =>
+        simulateAction(state, this.cards, action, horizon, this.rollout, this.selfInRollouts()),
+      );
+      let sum = 0;
+      for (const end of ends) {
+        if (end === null) return null;
+        // Lost, or left dead to the swing back: the search's own reading.
+        if (end.players[me]?.hasLost === true || openToCrackback(end, this.cards, me, this.weights)) return undefined;
+        sum += evaluateState(end, this.cards, me, this.weights);
+        this.trace?.(action, end);
+      }
+      return sum / ends.length;
+    };
   }
 
   private byTheTurnItLeaves(
@@ -5353,7 +5388,40 @@ export class EvalBotController extends HeuristicBotController {
     return luck;
   }
 
+  /** Whether this search counts {@link CHIP_DAMAGE}. */
+  private chipping = false;
+
+  /**
+   * The attack searched for, and where that is nobody, with an opponent open
+   * (no creature of theirs to block), searched once more with the damage worth
+   * something in itself ({@link CHIP_DAMAGE}). Only then: counted in every
+   * search it spent the climb's budget before attackers were spread out.
+   */
   private attackersSearched(view: ControllerView): readonly AttackerDeclaration[] {
+    const found = this.attackClimbed(view);
+    if (found.length > 0 || this.lightAttacks) return found;
+    const state = view.state;
+    const open = withComputedCache(() =>
+      state.turnOrder.some(
+        (p) =>
+          p !== this.playerId &&
+          !state.players[p].hasLost &&
+          !state.zones.shared.battlefield.some((id) => {
+            const object = state.objects[id];
+            return object?.controller === p && !object.tapped && computeCharacteristics(state, this.cards, id).types.includes("creature");
+          }),
+      ),
+    );
+    if (!open) return found;
+    this.chipping = true;
+    try {
+      return this.attackClimbed(view);
+    } finally {
+      this.chipping = false;
+    }
+  }
+
+  private attackClimbed(view: ControllerView): readonly AttackerDeclaration[] {
     const offered = view
       .legalActions()
       .find((o): o is DeclareAttackersLegal => o.kind === "declare-attackers");
@@ -5548,6 +5616,14 @@ export class EvalBotController extends HeuristicBotController {
     };
 
     const luck = this.attackLuck(state, legal, budget);
+    // Damage that costs nothing, while no swing back threatens us: the
+    // evaluation averages every opponent but the strongest, so four damage to
+    // one of them came to less than the half point an untapped creature is
+    // worth, and Fire Lord Azula stayed home beside a player with no creatures
+    // (20 points played on, 2026-12-16).
+    const chips = (after: GameState): number =>
+      CHIP_DAMAGE *
+      others.reduce((sum, p) => sum + Math.max(0, (state.players[p]?.life ?? 0) - Math.max(0, after.players[p]?.life ?? 0)), 0);
 
     // A creature that must attack is in every declaration the engine takes,
     // so a candidate is scored with it (at its first defender, where `ask`
@@ -5565,11 +5641,12 @@ export class EvalBotController extends HeuristicBotController {
       );
       if (after === null) return null;
       const players = new Set(attackers.map((d) => defendingPlayer(d.defender)));
-      const value =
+      let value =
         evaluateState(after, this.cards, me, w) +
         SPREAD_BONUS * w.life * Math.max(0, players.size - 1) +
         (after.result.over ? 0 : ambush(after) + attackers.reduce((sum, d) => sum + (luck.get(d.attacker) ?? 0), 0));
       if (after.result.over) return value;
+      if (this.chipping && !deadAnyway && !inDanger) value += chips(after);
       if (deadAnyway) return (loses(after) ? UNSAFE + value : value) - addsToDeath(after);
       return (
         lessBystanders(after, this.crackbackLethal(after, grown, undefined, undefined, cautious) ? UNSAFE + value : value) - letThrough(after)
@@ -6700,6 +6777,52 @@ export class EvalBotController extends HeuristicBotController {
   private lastAfter: GameState | null = null;
 
   /**
+   * Whether `action` casts a spell that only makes mana (Dark Ritual) in our
+   * upkeep or draw step, where it is gone before anything but an instant can be
+   * cast with it, and makes nothing castable that wasn't. The rollout passes
+   * our whole turn, so it has a card over seven to discard at the end, and the
+   * ritual gone now looked like a better card saved (Sauron's bot, 2026-12-16).
+   */
+  private wastesRitual(state: GameState, action: Action): boolean {
+    if (action.type !== "cast-spell") return false;
+    const me = this.playerId;
+    if (state.turnOrder[state.turn.activePlayerIndex] !== me) return false;
+    if (state.turn.step !== "upkeep" && state.turn.step !== "draw") return false;
+    const name = state.objects[action.card]?.cardName;
+    if (name === undefined || !this.cards.has(name)) return false;
+    const def = this.cards.get(name);
+    if (def.effect?.kind !== "add-mana" || (def.triggered ?? []).length > 0) return false;
+    const after = simulateSettled(state, this.cards, me, action);
+    if (after === null) return true;
+    const key = (l: LegalAction): string | null =>
+      l.kind === "cast-spell" ? `c${l.card}` : l.kind === "activate-ability" ? `a${l.source}:${l.abilityIndex}` : null;
+    const before = new Set(Game.fromSnapshot(state, { registry: this.cards }).controllerView(me).legalActions().map(key));
+    return !after.controllerView(me).legalActions().some((l) => key(l) !== null && !before.has(key(l)));
+  }
+
+  /** Whether `action` casts removal at a permanent of our own: Vivi's bot
+   * cast Pongify on its own Storm-Kiln Artist for what casting it triggered,
+   * every opponent's creature being held as too small for it
+   * (`removesTooLittle`; 2026-12-16). Read as `castForItsTriggers` reads a
+   * counterspell: worth it only for what it does. */
+  private removesOurOwn(state: GameState, action: Action): boolean {
+    if (action.type !== "cast-spell") return false;
+    const name = state.objects[action.card]?.cardName;
+    if (name === undefined || !this.cards.has(name)) return false;
+    const def = this.cards.get(name);
+    if (!def.types.includes("instant") && !def.types.includes("sorcery")) return false;
+    const slots = slotStrengths(def.effect, def.targets?.length ?? 0, undefined, def.targets);
+    return (action.targets ?? []).some(
+      (t, i) =>
+        t !== null &&
+        t?.kind === "object" &&
+        state.objects[t.object]?.zone === "battlefield" &&
+        state.objects[t.object]?.controller === this.playerId &&
+        slots[i]?.polarity === "harm" && slots[i]?.weight === 2,
+    );
+  }
+
+  /**
    * Whether `action`, a counterspell just scored, beats passing only for
    * what casting it triggers for us: with those triggers taken off the stack
    * (`simulateWithoutOwnTriggers`) the same cast scores no better than the
@@ -6719,7 +6842,7 @@ export class EvalBotController extends HeuristicBotController {
     if (action.type !== "cast-spell" || passScore === -Infinity) return false;
     const state = view.state;
     const card = state.objects[action.card];
-    if (card === undefined || !this.cards.has(card.cardName) || !isAnswer(this.cards.get(card.cardName))) return false;
+    if (card === undefined || !this.cards.has(card.cardName) || (!isAnswer(this.cards.get(card.cardName)) && !this.removesOurOwn(state, action))) return false;
     const me = this.playerId;
     const payoff = state.zones.shared.battlefield.some((id) => {
       const object = state.objects[id];

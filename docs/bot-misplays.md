@@ -6,14 +6,11 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-16 — The top commanders' average decks: seven misplays
 
-Status: **open**, but for Famished Worldsire (fixed 2026-12-16, gated: the stand-in's devour takes spare
-lands); Bontu's counts between none and all are now compared, and none still leads by a hair
-(`docs/bot-gaps.md`, "What the top decks' average lists showed" and "A draw made this turn isn't played
-this turn"). Twelve games of EDHREC average decks read turn by turn, and each of the
+Status: **fixed**, all seven, 2026-12-16 (what each fix is stands under the table). Twelve games of EDHREC average decks read turn by turn, and each of the
 thirty-one suspects played on from the spot both ways, over eight or fourteen shuffles, by v2 in every
 seat. The figure is how much better the other choice did, in evaluation points, with its standard error.
-Two are scenarios; five are kept as exact positions in `captures/` (this PC only), and the other six still
-go wrong.
+Two are scenarios; five are kept as exact positions in `captures/` (this PC only), and each now
+comes out right.
 
 | The bot | Better | By | Why |
 |---|---|---|---|
@@ -34,9 +31,17 @@ Swarm on Fevered Visions). **No difference found**: Chaos Warp on a Talisman, Fo
 Sauron, An Offer You Can't Refuse on Propaganda, Ghostly Pilferer's discard. Several more died in every line,
 so playing on said nothing.
 
-- **Likely fixes**: Bontu and Worldsire are one, the counts in between (`bot-gaps.md`, "How many to
-  sacrifice is asked as none or all"). The discard wants the colours the hand needs. The attack wants a
-  tie broken by damage when nothing can swing back. Pongify wants `removesTooLittle` to read our own.
+- **Fixes**: Worldsire, the stand-in's devour takes spare lands. Bontu, "how many?" is compared between
+  none and all (`how-many.ts`) and scored halfway between the board as it leaves it and a turn passed out
+  (`byHalfSpent`): the cards drawn are guesses no plan may use, and over a hand of seven they counted as
+  discarded. Cloud, a land read for what to keep counts the cards only its colours pay for (`unlocks`,
+  `hand-worth.ts`); it now throws Bonders' Enclave, better on 8 of 14 shuffles and worse on 2 (9 ± 10).
+  Judged again the Fighter Class discard was worth 12 ± 10, not 25. Kaalia, half of the best creature her
+  next attack would bring (`brings-in.ts`). Azula, an attack found to be nobody is searched once more where
+  an opponent is open, with each life taken worth a little (`CHIP_DAMAGE`). Vivi, removal on our own
+  permanent that beats passing only for what casting it triggers is held (`removesOurOwn`). Sauron, a
+  ritual in the upkeep that makes nothing castable isn't a move (`wastesRitual`).
+- `bot-average-deck-misplays.test.ts`.
 
 ## 2026-12-16 — Defense of the Heart finds the best card and the next, not the best pair
 
