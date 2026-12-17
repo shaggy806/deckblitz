@@ -2807,6 +2807,19 @@ export function compensatesTarget(registry: CardRegistry, name: string): boolean
   );
 }
 
+const copiesMemo = new WeakMap<CardDefinition, boolean>();
+
+/** Whether `def` destroys its target and leaves the one who controlled it
+ * copies (Saw in Half): nothing to do to an opponent's creature. */
+export function leavesCopies(def: CardDefinition): boolean {
+  let known = copiesMemo.get(def);
+  if (known === undefined) {
+    known = /"kind":"create-token-copy","of":0[^}]*"who":"its-controller"/.test(JSON.stringify(def.effect ?? null));
+    copiesMemo.set(def, known);
+  }
+  return known;
+}
+
 /** What a yes does for the player an `each-player-may` of `def`'s asks with
  * `text`, or `null` where the question isn't one. */
 function offeredToEach(def: CardDefinition | undefined, text: string): EffectSpec | null {
@@ -5639,6 +5652,16 @@ export class HeuristicBotController extends AutomaticController {
       def.types.includes("instant") &&
       state.turnOrder.some((p) => p !== me && !state.players[p].hasLost && state.zones.perPlayer[p].hand.length > 0);
     const earlyRounds = Math.ceil(state.turn.number / Math.max(1, state.turnOrder.length)) < EARLY_MANA_ROUNDS;
+    // Its controller keeps two of it: Kefka's bot cast Saw in Half at Nekusar,
+    // the Mindrazer, who went on as a 1/2 (2026-12-16).
+    if (
+      leavesCopies(def) &&
+      (action.targets ?? []).some(
+        (t) => t?.kind === "object" && state.objects[t.object]?.controller !== me && state.objects[t.object]?.attacking === null,
+      )
+    ) {
+      return true;
+    }
     const tooLittle = (target: TargetRef | null | undefined): boolean => {
       if (target === null || target === undefined || target.kind !== "object") return false;
       const object = state.objects[target.object];

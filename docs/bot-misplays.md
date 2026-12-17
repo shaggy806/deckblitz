@@ -25,9 +25,16 @@ comes out right.
 **Looked wrong and weren't**: Isshin's Generous Gift on Hare Apparent, Ashling's Farseek before its commander,
 and Kenrith's 10/10 attacking into eight blockers (staying home was 48 ± 24 *worse*); and Cloud's Ultimate
 Magic: Holy in its upkeep, read from the code (it saved 10 damage; the seat died in every line either way).
-**Leaning wrong, too few shuffles to say**: Ashling evoking Shriekmaw before casting its commander (12 ± 7) and
-four of Kefka's (Saw in Half on Nekusar, Shanid reanimated over Sheoldred, Vampiric Tutor discarded, Feed the
-Swarm on Fevered Visions). **No difference found**: Chaos Warp on a Talisman, Force of Negation on Relic of
+**Settled later** (2026-12-16, thirty shuffles each way on that day's build; `bot-average-deck-suspects.test.ts`):
+Shanid reanimated over Sheoldred was wrong (64 ± 19), and so was Saw in Half on an opponent's Nekusar (47 ± 17,
+never worse), and very likely Feed the Swarm on Fevered Visions beside its own Sheoldred (21 ± 10): all three
+fixed. "Whenever an opponent draws, they lose 2" had read as nothing (`punishRate`, `features.ts`) and "whenever
+you play a legendary card, draw" as a card every round; a copy left behind had none of the record of what it
+copies (`replacedBy`), and such removal is now held from opponents (`leavesCopies`); and an engine everyone draws
+from is worth something to whoever punishes drawing (`drawsPunished`). Vampiric Tutor discarded beside two mana
+rocks and nine lands couldn't be told either way (23 ± 34); it now throws a rock, which is a surplus land by
+then. Ashling evoking Shriekmaw before her commander is close to even (6 ± 4) and left.
+**No difference found**: Chaos Warp on a Talisman, Force of Negation on Relic of
 Sauron, An Offer You Can't Refuse on Propaganda, Ghostly Pilferer's discard. Several more died in every line,
 so playing on said nothing.
 

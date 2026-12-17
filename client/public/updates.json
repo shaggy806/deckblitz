@@ -2,6 +2,9 @@
   {
     "date": "2026-12-16",
     "notes": [
+      "Bots no longer freeze a game by copying the same card forever, as they could with Esper Terra.",
+      "Bots see the worth of Sheoldred, the Apocalypse and other cards that punish each opponent's draw, and leave an opponent's Howling Mine alone when it helps them.",
+      "Bots discard spare mana rocks before their good cards once they have plenty of lands.",
       "Bots use spare mana to look at their next cards with Crystal Ball, Castle Vantress or Sensei's Divining Top.",
       "Bots with plenty of lands trade Mind Stone, Commander's Sphere and the like for a card.",
       "Bots take more trades offered by a card that says what happens when you do, like sacrificing a creature to destroy another, and attack with Lair of the Hydra.",

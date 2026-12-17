@@ -210,6 +210,18 @@ function tutorOf(effect: EffectSpec | null | undefined): SearchToHand | null {
   return null;
 }
 
+/** A noncreature permanent whose every ability makes mana, but for one that
+ * cashes it in (Thought Vessel's hand size aside). */
+function onlyMakesMana(def: CardDefinition): boolean {
+  const activated = def.activated ?? [];
+  return (
+    def.types.includes("artifact") &&
+    (def.triggered ?? []).length === 0 &&
+    activated.length > 0 &&
+    activated.every((a) => a.effect?.kind === "add-mana")
+  );
+}
+
 function hasAbilities(def: CardDefinition): boolean {
   return (
     def.keywords.length > 0 ||
@@ -404,6 +416,10 @@ function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
   } else {
     // In hand for what it turns into (`cash-in.ts`), as card flow is.
     quality = (cashesIn(def) ? CASH_IN_SHARE : 1) + kept;
+    // A mana rock once the board has the mana it wants is a surplus land:
+    // Kefka's bot threw Vampiric Tutor away beside Thought Vessel and a Talisman
+    // with nine lands out (the top decks' average lists, 2026-12-16).
+    if (reader.lands >= reader.landsWanted && onlyMakesMana(def)) return SURPLUS_LAND;
   }
   const short = Math.max(0, cheapestManaValue(reader.registry, def) - (reader.lands + 1));
   // Read for what to keep, a colour not made yet is this turn's trouble, not

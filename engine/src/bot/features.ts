@@ -1063,6 +1063,87 @@ interface EngineRate {
   readonly perOpponent: number;
 }
 
+/** How often our own spells and lands are legendary, of those we play: what a
+ * trigger on one alone fires beside one on any. Shanid, Sleepers' Scourge drew
+ * a card a round by this reading, and was reanimated over Sheoldred, the
+ * Apocalypse (the top decks' average lists, 2026-12-16). */
+const LEGENDARY_SHARE = 0.3;
+
+function firingShare(trigger: unknown): number {
+  const { filter } = trigger as { readonly filter?: { readonly supertype?: unknown } };
+  return filter?.supertype === "legendary" ? LEGENDARY_SHARE : 1;
+}
+
+/** What each opponent does about once a round, whatever they hold. */
+const EVERY_ROUND: ReadonlySet<unknown> = new Set(["draws", "cast-spell", "step-begins", "activates-ability"]);
+const THEM: ReadonlySet<unknown> = new Set(["trigger-controller", "trigger-player", "that-player"]);
+
+/** Life a permanent takes each round from an opponent for what that opponent
+ * does: Sheoldred, the Apocalypse's "whenever an opponent draws a card, they
+ * lose 2 life". Nobody is named as "each opponent" or a target there, so it was
+ * read as nothing, and she as a 4/5. Only what opponents alone set off. */
+function punishRate(def: CardDefinition): number {
+  let each = 0;
+  for (const t of def.triggered) {
+    const trigger = t.trigger as { readonly on: string; readonly who?: unknown; readonly nthEachTurn?: unknown; readonly attackingYou?: unknown };
+    if (trigger.who !== "opponent" || trigger.attackingYou === true || isOneShot(t.trigger)) continue;
+    const taken = mostPerFiring(t.effect, (node) => {
+      if (node.kind !== "lose-life" && node.kind !== "damage") return null;
+      if (!THEM.has(node.who) && !THEM.has(node.target)) return 0;
+      return typeof node.amount === "number" ? Math.max(0, node.amount) : 1;
+    });
+    const often = EVERY_ROUND.has(trigger.on) && t.condition === undefined ? 1 : 0.5;
+    each += taken * often * (typeof trigger.nthEachTurn === "number" && trigger.nthEachTurn > 1 ? 0.5 : 1);
+  }
+  return each;
+}
+
+/** Life a permanent of `def` takes for each card an opponent draws. */
+function drawPunished(def: CardDefinition): number {
+  let each = 0;
+  for (const t of def.triggered) {
+    if (t.trigger.on !== "draws" || (t.trigger as { readonly who?: unknown }).who !== "opponent") continue;
+    each += mostPerFiring(t.effect, (node) => {
+      if (node.kind !== "lose-life" && node.kind !== "damage") return null;
+      if (!THEM.has(node.who) && !THEM.has(node.target)) return 0;
+      return typeof node.amount === "number" ? Math.max(0, node.amount) : 1;
+    });
+  }
+  return each;
+}
+
+const DRAWER: ReadonlySet<unknown> = new Set(["active-player", "that-player", "trigger-player", "each-player"]);
+
+/** Whether `def` has every player draw a card more each turn of theirs
+ * (Howling Mine, Fevered Visions). */
+function everyoneDraws(def: CardDefinition): boolean {
+  return def.triggered.some((t) => {
+    const trigger = t.trigger as { readonly on: string; readonly who?: unknown };
+    return (
+      trigger.on === "step-begins" &&
+      trigger.who === "any" &&
+      mostPerFiring(t.effect, (node) => (node.kind === "draw" ? (DRAWER.has(node.who) ? 1 : 0) : null)) > 0
+    );
+  });
+}
+
+/**
+ * What the cards everyone draws are worth to a player who punishes drawing, in
+ * cards: with Sheoldred, the Apocalypse out, an opponent's Fevered Visions
+ * takes two life from each of them a round, and Kefka's bot destroyed it (21
+ * points played on, 2026-12-16). Whoever controls it.
+ */
+function drawsPunished(state: GameState, registry: CardRegistry, each: number, opponents: number): number {
+  if (each === 0) return 0;
+  let extra = 0;
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    const name = object === undefined ? undefined : rulesTextName(object);
+    if (name !== undefined && registry.has(name) && everyoneDraws(registry.get(name))) extra += 1;
+  }
+  return Math.min(VALUE_RATE_CAP, (extra * each * opponents) / LIFE_PER_CARD);
+}
+
 /**
  * What a permanent keeps making each round of the table, one firing making
  * what `perFiring` says. A trigger on what an opponent does fires once per
@@ -1082,7 +1163,7 @@ function engineRate(
   let perOpponent = 0;
   for (const t of def.triggered) {
     if (isOneShot(t.trigger)) continue;
-    const made = perFiring(t.effect, t.targets);
+    const made = perFiring(t.effect, t.targets) * firingShare(t.trigger);
     if (made === 0) continue;
     const trigger = t.trigger as {
       readonly on: string;
@@ -1298,6 +1379,7 @@ function aimedPerFiring(effect: unknown, targets: readonly unknown[] | undefined
 }
 
 interface ValueRates {
+  readonly punish: number;
   readonly aimed: EngineRate;
   readonly resources: EngineRate;
   readonly drainEach: EngineRate;
@@ -1312,6 +1394,7 @@ function valueRates(registry: CardRegistry, def: CardDefinition): ValueRates {
     const repeatable = (a: CardDefinition["activated"][number]): boolean =>
       usedAgain(a) && !isManaAbility(a) && a.loyaltyCost !== "-x" && (a.loyaltyCost ?? 0) >= 0;
     rates = {
+      punish: punishRate(def),
       resources: engineRate(def, (effect) => resourcesPerFiring(registry, effect), repeatable),
       drainEach: engineRate(def, (effect) => drainPerFiring(effect, true), repeatable),
       drainOne: engineRate(def, (effect) => drainPerFiring(effect, false), repeatable),
@@ -1329,7 +1412,9 @@ const perRound = (rate: EngineRate, opponents: number): number => rate.fixed + r
 function drainRate(registry: CardRegistry, def: CardDefinition, opponents: number): number {
   const rates = valueRates(registry, def);
   return (
-    perRound(rates.drainEach, opponents) * opponents + perRound(rates.drainOne, opponents) + perRound(rates.aimed, opponents)
+    (perRound(rates.drainEach, opponents) + rates.punish) * opponents +
+    perRound(rates.drainOne, opponents) +
+    perRound(rates.aimed, opponents)
   );
 }
 
@@ -2005,6 +2090,26 @@ export function withTrackRecordEvidence<T>(root: GameState, decide: () => T): T 
 }
 
 /**
+ * The permanent of the real board that `id`, new in this line, stands in for:
+ * one of the same card under the same controller that has left since. Saw in
+ * Half on an opponent's Nekusar, the Mindrazer left its controller a smaller
+ * copy with every ability it had, and its record was counted as gone with it
+ * (47 points played on, the top decks' average lists, 2026-12-16).
+ */
+function replacedBy(state: GameState, real: GameState, id: ObjectId): GameObject | undefined {
+  const made = state.objects[id];
+  // A token only, for a card: a stack's tokens sent to attack are new objects too.
+  if (made?.isToken !== true) return undefined;
+  const name = rulesTextName(made);
+  for (const was of real.zones.shared.battlefield) {
+    const object = real.objects[was];
+    if (object?.controller !== made.controller || object.isToken || rulesTextName(object) !== name) continue;
+    if (state.objects[was]?.zone !== "battlefield") return object;
+  }
+  return undefined;
+}
+
+/**
  * What a permanent has shown it does, a round, past what its printed
  * abilities already say: the cards its controller drew off it beyond
  * {@link drawRate}, and the life it took from opponents (damage, or a drain
@@ -2027,7 +2132,7 @@ export function trackRecordOf(
   // twice (in the life it costs, and again here). Nothing for one that
   // arrived this turn, or one not there in the real game.
   const real = evidence ?? state;
-  const object = real.objects[id];
+  const object = real.objects[id] ?? (evidence === null ? undefined : replacedBy(state, evidence, id));
   if (object === undefined || object.tally === undefined || object.zone !== "battlefield") return 0;
   const now = real.turn.number;
   const turns = now - (object.enteredBattlefieldOnTurn ?? now);
@@ -2240,6 +2345,7 @@ function playerFeaturesUncached(
    * while they don't untap by themselves (`stuckManaShare`). */
   let stuckMana = 0;
   let broughtIn = 0;
+  let drawPunishing = 0;
   const spentRocks: { readonly count: number; readonly manaValue: number }[] = [];
   let drawEngines = 0;
   let tokenEngines = 0;
@@ -2394,6 +2500,7 @@ function playerFeaturesUncached(
       drawEngines += drawRate(def, opponents) * n;
       tokenEngines += tokenRate(registry, def, opponents) * n;
       valueEngines += valueRate(registry, def, opponents) * n;
+      drawPunishing += drawPunished(def) * n;
       // In cards, as `cardsInReach` is weighed (2 points each).
       if (isMe && isCreature) broughtIn = Math.max(broughtIn, broughtByAttack(state, registry, player, def, { body: 2.5, stat: 0.5, mana: 0.5 }) / 2);
       if (winTriggersOf(def).length > 0) winAhead = Math.max(winAhead, winAheadOf(state, registry, object, def, p.life));
@@ -2617,6 +2724,7 @@ function playerFeaturesUncached(
   // Cards in exile the player may still cast (`exiledReach`), each at what it
   // would be worth in hand, those with an end in sight the best first, and
   // cards on their way to the hand.
+  valueEngines += drawsPunished(state, registry, drawPunishing, opponents);
   // A rock that is a card in waiting, past the lands a turn spends.
   if (landCount >= ROCK_SPENT_AT) {
     for (const { count, manaValue } of spentRocks) {

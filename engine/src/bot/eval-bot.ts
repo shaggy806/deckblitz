@@ -795,6 +795,10 @@ const REAL_BLOCK_VARIANTS = 4;
  * difference, damage that puts a player in danger or a blow at the leader. */
 const SPREAD_BONUS = 1;
 
+/** The most a card's trigger is aimed at its own kind in a turn
+ * (`notItselfForever`). */
+const SELF_AIMED_MOST = 8;
+
 /** What each life an attack takes is worth beside what the evaluation has for
  * it, with no swing back to fear (`declareAttackers`). */
 const CHIP_DAMAGE = 0.15;
@@ -2568,6 +2572,42 @@ export class EvalBotController extends HeuristicBotController {
     return libraryTopOf(view.state, this.cards, me, library.slice(0, top));
   }
 
+  /** How often this turn a trigger of one card was aimed at another of the
+   * same card, by name (`notItselfForever`). */
+  private selfAimed: { turn: number; readonly by: Map<string, number> } = { turn: -1, by: new Map() };
+
+  /**
+   * `action`, unless it aims a card's trigger at its own kind once more than
+   * {@link SELF_AIMED_MOST} times this turn: then at the best of anything else
+   * it may. Esper Terra, copied without being legendary, makes a copy of target
+   * enchantment as she enters, and the best enchantment was Esper Terra: each
+   * copy asked again, 1,800 times, until the game was called a draw (a bench
+   * game, 2026-12-16). A player takes a few and stops. With nothing else to
+   * aim at the loop is the rules' to end (104.4b).
+   */
+  private notItselfForever(view: ControllerView, action: Extract<Action, { type: "choose-targets" }>): Action {
+    const state = view.state;
+    const legal = view.legalActions().find((l) => l.kind === "choose-targets");
+    if (legal?.kind !== "choose-targets") return action;
+    const own = (ref: TargetRef | null | undefined): boolean => {
+      const object = ref?.kind === "object" ? state.objects[ref.object] : undefined;
+      return object !== undefined && object.zone === "battlefield" && rulesTextName(object) === legal.cardName;
+    };
+    if (!action.targets.some(own)) return action;
+    if (this.selfAimed.turn !== state.turn.number) this.selfAimed = { turn: state.turn.number, by: new Map() };
+    const times = (this.selfAimed.by.get(legal.cardName) ?? 0) + 1;
+    this.selfAimed.by.set(legal.cardName, times);
+    if (times <= SELF_AIMED_MOST) return action;
+    const taken = new Set(action.targets.flatMap((t) => (t?.kind === "object" ? [t.object] : [])));
+    const targets = action.targets.map((ref, slot) => {
+      if (!own(ref)) return ref;
+      const others = (legal.options[slot] ?? []).flatMap((t) => (t.kind === "object" && !own(t) && !taken.has(t.object) ? [t.object] : []));
+      const best = byManaValue(state, this.cards, others, this.playerId)[0];
+      return best === undefined ? ref : ({ kind: "object", object: best } as const);
+    });
+    return { ...action, targets };
+  }
+
   /** `act`'s answer, on the view the seat may plan on. */
   private answer(view: ControllerView): Action {
     // A combo line goes first, and off the decision's clock: its search is
@@ -2593,6 +2633,7 @@ export class EvalBotController extends HeuristicBotController {
       view,
       this.onClock(view.state, () => this.deferToPlan(view, withTrackRecordEvidence(view.state, () => this.actSearched(view)))),
     );
+    if (action.type === "choose-targets") return this.notItselfForever(view, action);
     if (action.type !== "activate-ability") return action;
     // The search leaves out what the cap has reached; v1's pick and a turn
     // plan's step come by other roads.
