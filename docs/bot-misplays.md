@@ -19,6 +19,9 @@ answer played on over 24 reshuffled deals; "better" is the gain in the chance of
 | Oloro cast Sheoldred | Drogskol Reaver | 18% ± 7 | Not looked into |
 | Hakbal cast Wave Goodbye | A Merfolk lord | 9% ± 3 | Close in the score too (−19.7 to −20.0) |
 
+After the fixes, two short runs on 32 other average decks (60 decisions, 5 deals, 16 to confirm, six turns on):
+five doubtful, none confirmed. They are too small to say the rate fell: the first run had 8 in 240.
+
 ## 2026-12-16 — The top commanders' average decks: seven misplays
 
 Status: **fixed**, all seven, 2026-12-16 (what each fix is stands under the table). Twelve games of EDHREC average decks read turn by turn, and each of the

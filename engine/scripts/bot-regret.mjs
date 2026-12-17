@@ -120,7 +120,10 @@ async function worker() {
             return keep(ways.map((w) => ({ ...w, text: words(s, w.action) })).filter((w) => !seen.has(w.text) && seen.add(w.text)));
           });
         } else if (s.awaiting === null && s.zones.shared.stack.length === 0 && /main/.test(s.turn.step)) {
-          const ranked = scored.filter(([a, v]) => v !== null && a.type !== "pass-priority").sort((x, y) => y[1] - x[1]);
+          // Not a play off the top of the library: the reshuffle takes the card away.
+          const offTop = (a) => s.objects[sourceOf(a)]?.zone === "library";
+          if (offTop(answer)) return answer;
+          const ranked = scored.filter(([a, v]) => v !== null && a.type !== "pass-priority" && !offTop(a)).sort((x, y) => y[1] - x[1]);
           if (ranked.length === 0) return answer;
           sample("move", () => {
             const ways = [{ action: answer, text: words(s, answer) }];
