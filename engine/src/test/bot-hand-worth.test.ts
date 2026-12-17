@@ -114,6 +114,22 @@ describe("a card's quality in hand", () => {
   });
 });
 
+describe("what to throw away", () => {
+  it("is not the second and third land with one in play", () => {
+    const game = emptyHanded();
+    const ids = ["Forest", "Forest", "Forest", "Sundial of the Infinite", "Arcane Signet"].map((name) => game.debugSpawn(name, A, "hand"));
+    const kept = mostWorthKeepingFirst(game.state, registry, A, ids, 1, 7, (def) => worthKeeping(registry, def, 1));
+    expect(kept.slice(0, 2).map((id) => game.state.objects[id]!.cardName)).toEqual(["Forest", "Forest"]);
+  });
+
+  it("reads a spell that makes itself cheaper at what it costs now", () => {
+    const game = emptyHanded();
+    const before = quality(game, "Blasphemous Act", 4);
+    for (let i = 0; i < 8; i += 1) game.debugSpawn("Grizzly Bears", B, "battlefield");
+    expect(quality(game, "Blasphemous Act", 4)).toBeGreaterThan(before);
+  });
+});
+
 describe("the handQuality feature", () => {
   it("is zero for a hand of average cards, and the sum of each card's distance from one", () => {
     const game = emptyHanded();

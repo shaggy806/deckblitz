@@ -4102,6 +4102,7 @@ export class EvalBotController extends HeuristicBotController {
         const due =
           this.isSacrificeForCardsDue(view.state, legal) ||
           this.isSuspendDue(legal) ||
+          this.isFreeLootDue(view.state, legal) ||
           this.isTopTutorDue(
             view.state,
             legal,
@@ -7793,7 +7794,14 @@ export class EvalBotController extends HeuristicBotController {
         (guard.through !== undefined && this.leavesOpen(resolved, guard))
       );
     }
-    return this.leavesOpen(resolved, guard);
+    if (!this.leavesOpen(resolved, guard)) return false;
+    // Open as it resolves, but what the turn's end brings back or makes is
+    // home before anyone swings: Norin the Wary is exiled by every spell cast
+    // and returns at the end step, and read while he was away no spell was
+    // safe. A bot asked at that table passed with six lands and twelve cards,
+    // and discarded four (a live game, B793A-1 turn 25, 2026-12-17).
+    const ended = timed(budget, () => simulateAction(state, this.cards, action, "turn", "passive"));
+    return ended === null || ended.result.over || this.leavesOpen(ended, guard);
   }
 
   /**

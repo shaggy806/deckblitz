@@ -46,6 +46,7 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameObject, GameState } from "../state.js";
 import { POISON_LETHAL, rulesTextName } from "../state.js";
 import { handedRound } from "../handed-round.js";
+import { playerCantLoseGame, playerCantLoseLife } from "../prohibitions.js";
 import { LANDWALK } from "../subtypes.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
@@ -998,6 +999,7 @@ function crackbackByOpponent(
   const attackersOf = home.attackersOf;
   let blockers = home.blockers;
   const opponents = opponentsToAct(state, me);
+  const harmless = damageCantKill(state, registry, me);
 
   let damage = 0;
   let gained = 0;
@@ -1028,7 +1030,7 @@ function crackbackByOpponent(
   for (const [i, opponent] of opponents.entries()) {
     if (!fogged.has(opponent) && !(i > 0 && shared === 0 && killWeight === 0)) {
       const dying = cautious ? new Set<number>() : undefined;
-      const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers, dying));
+      const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers, dying), harmless);
       // A later swing is a kill shot at the life the earlier ones leave, as
       // they are counted: three swings in a row that kill only together
       // still end with the last one lethal (a random-deck hunt, 2026-12-09:
@@ -1273,9 +1275,34 @@ export function activatedReach(state: GameState, registry: CardRegistry, opponen
 }
 
 /** `through` with `opponent`'s {@link activatedReach} added to its damage. */
-function withActivatedReach(state: GameState, registry: CardRegistry, opponent: PlayerId, through: DamageThrough): DamageThrough {
+function withActivatedReach(
+  state: GameState,
+  registry: CardRegistry,
+  opponent: PlayerId,
+  through: DamageThrough,
+  harmless: "life" | "all" | null = null,
+): DamageThrough {
+  // Life to spare, so no reserve asked of it (`isLethal`'s margin) is missing.
+  if (harmless === "all") return { damage: 0, commanderDamage: new Map(), gained: UNTOUCHED };
+  if (harmless === "life") return { ...through, damage: 0, gained: UNTOUCHED };
   const reach = activatedReach(state, registry, opponent, through.damage > 0);
   return reach === 0 ? through : { ...through, damage: through.damage + reach };
+}
+
+/** The life a swing that can't kill is read as giving back. */
+const UNTOUCHED = 1000;
+
+/**
+ * What damage can't do to `player`, by what is on the battlefield: cost life
+ * (Platinum Emperion's "your life total can't change"; poison and a
+ * commander's 21 still count) or kill at all (Platinum Angel's "you can't
+ * lose the game"). Unread, a player on 3 life with nine mana and Platinum
+ * Emperion in hand saw nothing in it, and a bot asked at their table died
+ * with it there (a live game, NHUCG-1 turn 31, 2026-12-14).
+ */
+function damageCantKill(state: GameState, registry: CardRegistry, player: PlayerId): "life" | "all" | null {
+  if (playerCantLoseGame(state, registry, player)) return "all";
+  return playerCantLoseLife(state, registry, player) ? "life" : null;
 }
 
 /** What `opponent`'s swing alone gets through the blockers `me` has home:
@@ -1288,7 +1315,7 @@ export function swingFrom(
   lost?: ReadonlySet<ObjectId> | "all",
 ): DamageThrough {
   const { blockers, attackersOf } = swingBack(state, registry, me, lost);
-  return withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers));
+  return withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), damageCantKill(state, registry, me));
 }
 
 /**
@@ -1310,8 +1337,9 @@ export function opponentsLethalAlone(
   margin = 0,
 ): PlayerId[] {
   const { blockers, attackersOf } = swingBack(state, registry, me, lost);
+  const harmless = damageCantKill(state, registry, me);
   return opponentsToAct(state, me).filter((opponent) =>
-    isLethal(state, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers)), margin),
+    isLethal(state, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), harmless), margin),
   );
 }
 

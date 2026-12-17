@@ -76,7 +76,6 @@ Holding and timing
 - **Standing answers a rollout doesn't use yet**
 - **Sunforger is equipped but its ability is hardly used, and then on the wrong instant**: needs a design for instant-speed toolbox abilities.
 - **The next steps, in order**: 3, the archetype passes; 5, playing to its outs (`docs/plans/bot-next-steps.md`).
-- **The bots read their deck's payoffs and enablers**: the turn plan reads it behind `payoffReading`, off by default; judged +690 points over six decisions on eight pods, the bench is left (`docs/plans/deck-knowledge-survey.md`, step 2).
 - **A commander sacrificed to its own edict with a Reassembling Skeleton beside it**: Sephiroth to its own Merciless Executioner; the Skeleton instead ends the turn 15 points better (`docs/bot-gaps.md`).
 - **A land returned to hand is priced as a card**: Soratami Mirror-Mage's cost paid down to no lands; `spareLands` built, judged mixed, off; a bounce scored as a removal is the other half (`docs/bot-gaps.md`).
 - **An attack that taps the blocker the next two swings need**: `dangerHold` built and off, judged on thirty games (`docs/bot-gaps.md`).
@@ -88,6 +87,7 @@ Holding and timing
 
 Evaluation and choices
 - **Looting is worth a tie**
+- **A burn spell that clears the way for a lethal attack**
 - **A gift to an opponent is priced as theirs**: Akroan Horse.
 - **Abilities that are a step toward something**: Dark Depths on idle mana, Sterling Grove, Arcane Lighthouse before a removal spell.
 - **Cards that repeat a process for a price, what is left**

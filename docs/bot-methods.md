@@ -30,6 +30,10 @@ things measured and left are in `docs/backlog-notes.md`.
   others on over the same reshuffled deals. The decision it names is often not the wrong one: "attack with
   nothing" beat an attack by 75% because of a reanimation two steps later. Play both lines out and read them
   (2026-12-17).
+- **Set the bot beside a person, turn by turn, and have agents judge blind.** `npm run games:turns` plays today's bot
+  through every turn a person took in a kept game; agents read the two turns without knowing whose is whose. It sees
+  what the bots misvalue, which their own playouts can't, for no playouts at all. Its strong calls are leads: about one
+  in ten was a fault (2026-12-17). Play out only what stands up to reading.
 - **After a fix, replay the same seed.** A simplified scenario tests the cause that was guessed; the
   replay tests the game. A watched loss had four causes, and the scenario went green after the first.
 
@@ -113,6 +117,7 @@ things measured and left are in `docs/backlog-notes.md`.
 | Aim removal by salt score or EDHREC rank | Neither sorts the cards that precede big turns | `bot-next-steps.md` step 7 |
 | Aim removal at commanders | 2 better, 4 worse of 12: they come back | same |
 | Attacks refused as too dangerous, allowed or priced (2026-12-17) | 135 games, the 84 attacks refused as dangerous played on over 16 deals each. Dead on the board as it stands: attacking is 7.4% ± 2.6 of win chance worse (22). Dead only by the cautious count or with growth: +3.3 ± 2.1 in the games it was found in, −2.6 ± 2.9 in fresh ones, −0.2 ± 1.9 together, and worst in a duel. A single refusal that loses the game (Caesar's, Syr Konrad's) is real and is not the rule | `growthPrice`, `openPrice`, both off; `bot:regret --against` |
+| The deck reading's payoffs moved ahead in the turn plan (`payoffReading`) | 25.0% over 54 full tables, every one with the same winner either way (2026-12-17) | `plans/deck-knowledge-survey.md` |
 | A wider swing-back margin from hand, lands or haste | The first two predict nothing; haste judged 2 better, 5 worse | `bot-next-steps.md`, `crackbackHaste` |
 | A flat reserve for cheap removal | Still fired at a wall, and held from the table's only creature | here |
 | A goldfish playout for mulligans | No better early game; kept one-landers | here |

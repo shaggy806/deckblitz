@@ -62,7 +62,7 @@ import { commanderReadiness } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { StaticPlay } from "../play-permission.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { playerCantWinGame } from "../prohibitions.js";
+import { playerCantWinGame, playerLifeCantChange } from "../prohibitions.js";
 import { POISON_LETHAL, printedCardName, rulesTextName, settledTally } from "../state.js";
 import { HARMFUL_COUNTERS, manaPerTurn } from "../target-polarity.js";
 import { playersAttackableNextTurn, readyToBlock } from "../combat/eligibility.js";
@@ -395,6 +395,12 @@ const COMBAT_KEYWORDS: readonly Keyword[] = [
   "hexproof",
   "shroud",
 ];
+
+/** What hexproof or shroud adds for each mana of the creature it guards, up
+ * to six, and for a commander, in keywords (`combatKeywords`). Small: which
+ * creature wears the Boots, not whether to pay for it. */
+const GUARDED = 0.1;
+const GUARDED_COMMANDER = 0.5;
 
 /** Counter kinds another feature already accounts for, or that measure
  * progress rather than value — or that are no good to whoever has them
@@ -2470,6 +2476,12 @@ function playerFeaturesUncached(
       // does something besides.
       if (object.isToken && damage <= 1 && c.toughness <= 1) smallTokens += n;
       combatKeywords += count(c, COMBAT_KEYWORDS) * n;
+      // Protection is worth more on a better creature, most on a commander:
+      // flat, Lightning Greaves stayed on a Goblin Engineer beside Feldon of
+      // the Third Path, for nothing to move (a live game, 2026-12-14).
+      if (c.keywords.has("hexproof") || c.keywords.has("shroud")) {
+        combatKeywords += (GUARDED * Math.min(6, manaValueOf(registry, printedCardName(object))) + (object.isCommander ? GUARDED_COMMANDER : 0)) * n;
+      }
       if (readyToBlock(state, registry, object) && !c.restrictions.has("cant-block")) {
         untappedCreatures += deterring === null ? n : Math.min(n, deterring.get(id) ?? 0);
       }
@@ -2815,10 +2827,12 @@ function playerFeaturesUncached(
     extraTokens += Math.min(Math.max(0, count - TOKEN_CAP), EXTRA_TOKEN_CAP);
   }
 
+  // A life total that can't change isn't running out (Platinum Emperion).
+  const life = p.life < LIFE_DANGER_AT && playerLifeCantChange(state, registry, player) ? LIFE_DANGER_AT : p.life;
   return {
-    life: p.life,
-    lifeDanger: Math.max(0, LIFE_DANGER_AT - p.life),
-    lifeBrink: Math.max(0, LIFE_BRINK_AT - p.life),
+    life,
+    lifeDanger: Math.max(0, LIFE_DANGER_AT - life),
+    lifeBrink: Math.max(0, LIFE_BRINK_AT - life),
     // Our own only: our spare life is a resource to spend, but an opponent's
     // is still the clock — discounting theirs too made chip damage at 40
     // worth less, and `bot:diff` showed v2 holding back a dozen attacks.

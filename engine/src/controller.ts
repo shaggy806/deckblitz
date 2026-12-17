@@ -7,7 +7,7 @@
  * per-decision methods below, so subclasses only override what they care about.
  */
 
-import { isCardFlow } from "./card-flow.js";
+import { cardFlowGain, isCardFlow } from "./card-flow.js";
 import type {
   Action,
   AttackerDeclaration,
@@ -3955,6 +3955,35 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
+   * A permanent's free loot ("{T}: Draw a card, then discard a card",
+   * Matzalantli, the Great Door) once the permanent has nothing better to do
+   * this turn, when the search would pass: the card drawn may be the one
+   * thrown, so it never costs anything, and one card for another reads as a
+   * tie. In our second main phase, or the end step before our turn, where
+   * one that costs mana too (Desolate Lighthouse) waits for mana that would
+   * go unused. Not a creature, which may still block, with a library that
+   * can spare the card, and a card in hand or the draw is thrown away. A
+   * person used it every turn where the bot asked at their table passed (a
+   * live game, SMZK7-1, 2026-12-15).
+   */
+  protected isFreeLootDue(state: GameState, legal: LegalAction): boolean {
+    if (legal.kind !== "activate-ability" || state.zones.shared.stack.length > 0) return false;
+    const me = this.playerId;
+    const before = this.isEndOfTurnBeforeOurs(state);
+    if (!before && (activePlayerOf(state) !== me || state.turn.step !== "postcombat-main")) return false;
+    const source = state.objects[legal.source];
+    if (source === undefined || source.controller !== me || !this.registry.has(rulesTextName(source))) return false;
+    const zones = state.zones.perPlayer[me];
+    if (zones === undefined || zones.hand.length === 0 || zones.library.length <= LIBRARY_KEPT_DIGGING) return false;
+    const ability = this.registry.get(rulesTextName(source)).activated[legal.abilityIndex];
+    if (ability === undefined || (ability.targets?.length ?? 0) > 0 || ability.cost.tap !== true) return false;
+    const paid = Object.entries(ability.cost).filter(([, value]) => value !== undefined && value !== null && value !== false);
+    if (paid.some(([key]) => key !== "tap" && !(key === "mana" && before))) return false;
+    if (computeCharacteristics(state, this.registry, legal.source).types.includes("creature")) return false;
+    return cardFlowGain(ability.effect, this.registry, 0, 0) === 0;
+  }
+
+  /**
    * A suspend when the search would pass (`isSacrificeForCardsDue`'s fallback): every
    * suspend card in the pool is pure upside to suspend — Ancestral Vision's
    * three cards (it can only be suspended), Rift Bolt's 3 damage, Search for
@@ -5743,10 +5772,18 @@ export class HeuristicBotController extends AutomaticController {
     if (target === null || target === undefined || target.kind !== "object") return false;
     const object = state.objects[target.object];
     if (object === undefined || object.zone !== "battlefield" || object.controller === this.playerId) return false;
-    if (object.isToken || object.isCommander === true || object.attacking !== null) return false;
+    if (object.isToken || object.attacking !== null) return false;
+    // A cheap commander is cast again for as little, where Rift is kept.
+    if (object.isCommander === true && def.overload === null) return false;
     if (Object.values(object.counters).some((amount) => (amount ?? 0) > 0)) return false;
     if (state.zones.shared.battlefield.some((id) => state.objects[id]?.attachedTo === object.id)) return false;
-    return this.manaValueOf(printedCardName(object)) <= this.manaValueOf(offer.cardName);
+    // One that can be overloaded later is worth the whole table's board then,
+    // so a small permanent isn't worth it now: Cyclonic Rift went at a 2/2
+    // for three on five lands, twice in one game (a person's turns played by
+    // the bot, URAJ2-2, 2026-12-17).
+    const body = computeCharacteristics(state, this.registry, object.id).types.includes("creature");
+    const least = Math.max(body && def.overload !== null ? OVERLOAD_WAITS_FOR : 0, this.manaValueOf(offer.cardName));
+    return this.manaValueOf(printedCardName(object)) <= least;
   }
 
   /**
@@ -8483,6 +8520,10 @@ function harmsCreatures(effect: unknown): boolean {
   if (typeof kind === "string" && HARMS_CREATURES.has(kind)) return true;
   return Object.values(effect).some(harmsCreatures);
 }
+/** The mana value a creature must pass for a bounce that could be overloaded
+ * to be spent on it alone (`bouncesTooLittle`). */
+const OVERLOAD_WAITS_FOR = 4;
+
 /** Life kept while digging for cards at their mana value in life each, the
  * cards the library keeps, and a hand that has enough ({@link
  * HeuristicBotController}'s `paysForAnother`). */

@@ -4,6 +4,30 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-17 — People's turns in the kept games, played by today's bot
+
+Status: **seven causes fixed**; the rest read and left. The user: "read the recent live games", then "run against
+all games on the machine" and "deploy opus or sonnet agents to compare moves". Of 1,086 turns people played in 299
+kept games the bot plays 675 differently; nine agents judged each pair blind (`npm run games:turns`). **The bot's turn
+was better 280 times, the person's 192, even 203**; blunders (3 of 3) were 6 the bot's and 19 the person's.
+
+| The bot | Better | Why | Fix |
+|---|---|---|---|
+| Cast nothing with six lands and twelve cards, and discarded four (B793A-1 turn 25) | Its mana rocks | Norin the Wary is exiled by any spell until the end step; read while he was away, every cast left it dead to the swing back | The check is asked again of the board as the turn ends (`tapsIntoCrackback`) |
+| On 3 life with nine mana, cast Neheb (NHUCG-1 turn 31) | Platinum Emperion | "Your life total can't change" wasn't in the swing back | `damageCantKill`, `combat-math.ts` |
+| Looted away two of three Mountains on turn one (AES6Q-1) | Keeping them | Only the next land was worth more than an average card | `LATER_LAND`, `hand-worth.ts` |
+| Discarded Blasphemous Act with eight creatures out (NT8LV-1 turn 23) | Casting it for {R} | Read at nine mana, out of reach; still discarded on that board, behind an engine | `costNow`, `hand-worth.ts` |
+| Cyclonic Rift at a 2/2, twice (URAJ2-2) | Keeping it for the overload | The bounce rule compared mana values alone | `bouncesTooLittle` |
+| Left Lightning Greaves on a Goblin Engineer (NT8LV-1 turn 15) | Feldon, the commander | Shroud was worth the same on anything | `GUARDED`, `features.ts` |
+| Left Matzalantli's free loot unused (SMZK7-1) | Using it | One card for another is a tie, and a tie passes | `isFreeLootDue`, `controller.ts` |
+
+Open: a win missed (NHUCG-1 turn 37): Soul Immolation for eleven clears the last opponent's blockers and the attack is
+exactly lethal; the bot cast Pathrazer of Ulamog. A wipe that opens the way for this turn's attack isn't found.
+
+Calls against the bot that were not faults, read on their boards: Sin held with nine lands up (it enters tapped, and the
+swing comes first), Brash Taunter kept home (it is the blocker that keeps the bot alive), Invigorate on a Tifa that
+couldn't attack (it saved her from a removal spell, which the turn lists don't show).
+
 ## 2026-12-17 — Decisions `bot:regret` takes back
 
 Status: **two causes fixed**, the rest read and left. Twelve games of average decks, 240 decisions, each

@@ -35,6 +35,23 @@ describe("a look at the next cards", () => {
   });
 });
 
+describe("a free draw and discard", () => {
+  /** What v2 does in its `step` with a card in hand and `name` out. */
+  const uses = (name: string, step: "precombat-main" | "postcombat-main"): string | null => {
+    const { game } = table({ life: 40, deck: "Craw Wurm", step });
+    spawn(game, name, A);
+    game.debugSpawn("Craw Wurm", A, "hand");
+    const action = new EvalBotController(A, registry, {}).act(game.controllerView(A));
+    return action.type === "activate-ability" ? (game.state.objects[action.source]?.cardName ?? null) : null;
+  };
+  it("is taken once the turn has nothing else for it", () => {
+    expect(uses("Matzalantli, the Great Door", "postcombat-main")).toBe("Matzalantli, the Great Door");
+  });
+  it("is not a creature's that could block", () => {
+    expect(uses("Merfolk Looter", "postcombat-main")).toBeNull();
+  });
+});
+
 describe("a mana rock that can be a card", () => {
   it("is cashed in past the lands a turn spends, and kept before", () => {
     const cashed = (count: number): string | null => {

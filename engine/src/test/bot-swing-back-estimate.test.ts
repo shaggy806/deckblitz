@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { crackback } from "../bot/combat-math.js";
-import { asPlayerId } from "../primitives.js";
+import { crackback, isLethal } from "../bot/combat-math.js";
+import { DEFAULT_WEIGHTS, evaluateState } from "../bot/evaluate.js";
+import { invalidateComputedCache } from "../characteristics.js";
+import { asPlayerId, type ObjectId } from "../primitives.js";
 import { A, B, enter, table } from "./harness.js";
 import type { Game } from "../game.js";
 
@@ -61,5 +63,34 @@ describe("the swing back's damage", () => {
     expect(swing(game)).toBe(6);
     enter(game, "Spore Frog", A);
     expect(swing(game)).toBe(2);
+  });
+
+  it("kills no one whose life can't change or who can't lose, at any life", () => {
+    const lethal = (guard: string | null): boolean => {
+      const { game } = table();
+      for (let i = 0; i < 4; i += 1) enter(game, "Serra Angel", B);
+      if (guard !== null) enter(game, guard, A);
+      game.state.players[A]!.life = 1;
+      return isLethal(game.state, A, crackback(game.state, game.registry, A, 1), -2);
+    };
+    expect(lethal("Grizzly Bears")).toBe(true);
+    expect(lethal("Platinum Emperion")).toBe(false);
+    expect(lethal("Platinum Angel")).toBe(false);
+  });
+});
+
+describe("protection on a creature", () => {
+  it("is worth more on the commander than on a smaller creature", () => {
+    const { game } = table();
+    const commander = enter(game, "Serra Angel", A);
+    game.state.objects[commander]!.isCommander = true;
+    const bears = enter(game, "Grizzly Bears", A);
+    const worn = (id: ObjectId): number => {
+      for (const each of [commander, bears]) game.state.objects[each]!.modifiers = [];
+      game.state.objects[id]!.modifiers.push({ power: 0, toughness: 0, keywords: ["shroud"], untilEndOfTurn: false });
+      invalidateComputedCache();
+      return evaluateState(game.state, game.registry, A, DEFAULT_WEIGHTS);
+    };
+    expect(worn(commander)).toBeGreaterThan(worn(bears));
   });
 });

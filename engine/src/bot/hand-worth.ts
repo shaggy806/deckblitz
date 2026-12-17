@@ -89,7 +89,9 @@ import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
 import { effectWorth } from "../effect-worth.js";
 import type { EffectSpec } from "../effects.js";
+import { countValue, staticConditionMet } from "../characteristics.js";
 import { matchesFilter } from "../filter.js";
+import type { CardFilter } from "../filter.js";
 import { manaSourcesToCome, pipsShort } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { Color } from "../mana.js";
@@ -131,6 +133,12 @@ const NEXT_LAND = 1.25;
  * 1.25, a hand on three lands would have thrown its fourth away. */
 const EARLY_LAND = 1.75;
 const EARLY_LANDS = 4;
+/** The lands a hand must not fall short of, and what one behind the next land
+ * drop is worth less than it. With the second land in hand an average card, Faithless Looting on turn one threw away two of three
+ * Mountains beside Sundial of the Infinite (a person's turn played by the
+ * bot, AES6Q-1, 2026-12-17). */
+const THIRD_LAND = 3;
+const LATER_LAND = 0.2;
 /** A land in hand once the board has the lands it wants. */
 const SURPLUS_LAND = 0.5;
 /** Lost per mana a card costs past one more than the lands in play. */
@@ -337,6 +345,34 @@ function cheapestManaValue(registry: CardRegistry, def: CardDefinition): number 
   return least;
 }
 
+/** What the card `id` costs us at its cheapest on this board: its mana value
+ * less what it takes off itself ("{1} less for each creature on the
+ * battlefield"). Read at nine mana, Blasphemous Act was out of reach on five
+ * lands with eight creatures out, where it costs {R}, and was the card
+ * discarded (a person's turn played by the bot, NT8LV-1, 2026-12-17). */
+function costNow(reader: Reader, def: CardDefinition, id: ObjectId): number {
+  const whole = cheapestManaValue(reader.registry, def);
+  const own = def.selfCostReduction;
+  const source = reader.state.objects[id];
+  if (own === null || own === undefined || source === undefined) return whole;
+  const parsed = parseManaCost(def.manaCost);
+  let off = 0;
+  for (const each of Array.isArray(own) ? own : [own]) {
+    const by = each.reduceGeneric;
+    if (by === undefined || !readsTheBoard(by)) continue;
+    if (each.condition !== undefined && !staticConditionMet(reader.state, reader.registry, source, each.condition)) continue;
+    off += typeof by === "number" ? by : countValue(by, reader.state, reader.registry, reader.player, id);
+  }
+  return Math.max(0, whole - Math.min(Math.max(0, off), parsed.generic));
+}
+
+/** A reduction this can count from the board: a number, or how many of
+ * something there are. One read off the spell's targets or its own choices
+ * isn't known while it is in hand. */
+function readsTheBoard(amount: unknown): amount is number | { readonly countOf: CardFilter } {
+  return typeof amount === "number" || (typeof amount === "object" && amount !== null && "countOf" in amount);
+}
+
 /** The coloured symbols of `def`'s cost our sources can't pay, by its easiest
  * face. */
 function offColor(reader: Reader, def: CardDefinition): number {
@@ -389,6 +425,12 @@ function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
   if (def.types.includes("land")) {
     const keys = reader.keeps === undefined ? 0 : UNLOCKS * unlocks(reader, id);
     if (reader.lands >= reader.landsWanted) return SURPLUS_LAND + keys;
+    // Read for what to keep, every land up to the early few is a land drop to
+    // come: the third nearly as needed as the next, the fourth less.
+    const at = reader.lands + reader.landsAhead;
+    if (reader.keeps !== undefined && reader.landsAhead > 0 && at < EARLY_LANDS) {
+      return (at < THIRD_LAND ? EARLY_LAND - LATER_LAND : NEXT_LAND) + keys;
+    }
     if (reader.landsAhead > 0) return 1 + keys;
     return (reader.keeps !== undefined && reader.lands < EARLY_LANDS ? EARLY_LAND : NEXT_LAND) + keys;
   }
@@ -421,7 +463,7 @@ function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
     // with nine lands out (the top decks' average lists, 2026-12-16).
     if (reader.lands >= reader.landsWanted && onlyMakesMana(def)) return SURPLUS_LAND;
   }
-  const short = Math.max(0, cheapestManaValue(reader.registry, def) - (reader.lands + 1));
+  const short = Math.max(0, costNow(reader, def, id) - (reader.lands + 1));
   // Read for what to keep, a colour not made yet is this turn's trouble, not
   // the card's (and the land's that makes it: `unlocks`).
   const off = reader.keeps !== undefined ? 0 : offColor(reader, def);

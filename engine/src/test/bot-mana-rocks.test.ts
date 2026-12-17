@@ -93,6 +93,11 @@ describe("a bounce at a permanent that costs no more than the spell", () => {
     expect(rift("Rhystic Study")).toBe(false);
   });
 
+  it("keeps Cyclonic Rift for its overload from a small creature", () => {
+    expect(rift("Centaur Courser")).toBe(true);
+    expect(rift("Craw Wurm")).toBe(false);
+  });
+
   it("never holds an overloaded cast", () => {
     expect(rift("Mana Vault", { overload: true } as Partial<Action>)).toBe(false);
   });
