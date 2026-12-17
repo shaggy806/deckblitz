@@ -38,7 +38,7 @@
  */
 
 import { broughtByAttack } from "./brings-in.js";
-import { CASH_IN_SHARE, cashesIn } from "./cash-in.js";
+import { CASH_IN_SHARE, cashesIn, cashesInRock } from "./cash-in.js";
 import { activatesFrom, costLosesSource, isManaAbility } from "../abilities.js";
 import { journalTotal } from "../journal.js";
 import type { TriggeredAbility } from "../abilities.js";
@@ -1826,6 +1826,41 @@ export function withLibraryTop<T>(context: LibraryTop | null, decide: () => T): 
  * under it later and less surely. */
 const LIBRARY_TOP_SHARE = [0.75, 0.5, 0.25] as const;
 
+/** From how many lands on a mana rock that can be cashed in for a card counts
+ * at {@link ROCK_SPENT} of itself: Mind Stone sat beside thirteen lands and an
+ * empty hand (the ability census, 2026-12-16). */
+const ROCK_SPENT_AT = 11;
+const ROCK_SPENT = 0.3;
+
+/**
+ * What each card looked at on top of our own library is worth, in cards, up to
+ * {@link LOOKS_MOST} of them: the next draws chosen a little. Which cards they
+ * are is a guess no line may count on, so Crystal Ball, Castle Vantress and
+ * Sensei's Divining Top came to exactly nothing, and a tie is passed (the
+ * ability census, 2026-12-16). Under any play that does something.
+ */
+const LOOKED_AT = 0.12;
+const LOOKS_MOST = 3;
+
+/** The cards `player` has looked at in this line that the seat didn't know as
+ * the decision began: a look at what it knows already is worth nothing. */
+function looksWorth(state: GameState, player: PlayerId): number {
+  const context = libraryTop;
+  if (context === null || context.player !== player) return 0;
+  let looked = 0;
+  for (const event of state.eventLog) {
+    if (event.seq <= context.since) continue;
+    if (event.type === "scried" && event.player === player) looked = Math.max(looked, event.looked);
+    // Put back in any order (Sensei's Divining Top); one card is a tutor's find.
+    else if (event.type === "cards-chosen-from-zone" && event.player === player && event.to === "library-top" && event.objects.length > 1) {
+      looked = Math.max(looked, event.objects.length);
+    }
+    // One drawn since is in the hand, and counted there (Read the Bones).
+    else if (event.type === "card-drawn" && event.player === player) looked = Math.max(0, looked - 1);
+  }
+  return LOOKED_AT * Math.max(0, Math.min(LOOKS_MOST, looked) - context.known.size);
+}
+
 /**
  * How far a known top card's quality must be from the average draw before
  * it counts, and is counted only past: closer than this, `hand-worth.ts`
@@ -2205,6 +2240,7 @@ function playerFeaturesUncached(
    * while they don't untap by themselves (`stuckManaShare`). */
   let stuckMana = 0;
   let broughtIn = 0;
+  const spentRocks: { readonly count: number; readonly manaValue: number }[] = [];
   let drawEngines = 0;
   let tokenEngines = 0;
   let valueEngines = 0;
@@ -2332,7 +2368,9 @@ function playerFeaturesUncached(
         const pile = tokenPiles.get(name) ?? { count: 0, resource: isResourceToken(registry, name) };
         tokenPiles.set(name, { ...pile, count: pile.count + n });
       } else if (!fleeting && !blank) {
-        otherPermanents += registry.has(printedCardName(object)) && cashesIn(registry.get(printedCardName(object))) ? n * CASH_IN_SHARE : n;
+        const held = registry.has(printedCardName(object)) ? registry.get(printedCardName(object)) : undefined;
+        if (held !== undefined && cashesInRock(held)) spentRocks.push({ count: n, manaValue: manaValueOf(registry, held.name) });
+        otherPermanents += held !== undefined && cashesIn(held) ? n * CASH_IN_SHARE : n;
       }
     }
     const name = rulesTextName(object);
@@ -2579,6 +2617,14 @@ function playerFeaturesUncached(
   // Cards in exile the player may still cast (`exiledReach`), each at what it
   // would be worth in hand, those with an end in sight the best first, and
   // cards on their way to the hand.
+  // A rock that is a card in waiting, past the lands a turn spends.
+  if (landCount >= ROCK_SPENT_AT) {
+    for (const { count, manaValue } of spentRocks) {
+      otherPermanents -= (1 - ROCK_SPENT) * count;
+      permanentManaValue -= (1 - ROCK_SPENT) * manaValue * count;
+      nonlandMana -= (1 - ROCK_SPENT) * count;
+    }
+  }
   let cardsInReach = drawsOnTheWay(state, player) + broughtIn;
   const limited: number[] = [];
   for (const id of state.zones.shared.exile) {
@@ -2630,7 +2676,7 @@ function playerFeaturesUncached(
       : 0,
     // The cards on top of our library against an average draw
     // (`libraryTopWorth`). Ours only, and only inside one of our decisions.
-    libraryTop: isMe ? libraryTopWorth(state, registry, player, landCount, cap) : 0,
+    libraryTop: isMe ? libraryTopWorth(state, registry, player, landCount, cap) + looksWorth(state, player) : 0,
     // A standing trigger that wins the game at an upkeep to come, by how near
     // its `if` is; nothing for a player who can't win (Platinum Angel's
     // opponents).

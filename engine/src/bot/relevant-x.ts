@@ -518,6 +518,17 @@ function low(legal: XOffer): number {
   return Math.max(legal.xCost?.minX ?? 0, 0);
 }
 
+/** Whether `legal` is an untapped land's own "{X}…: this becomes an X/X
+ * creature", which its own mana could help to pay for. */
+function animatesItsLand(ask: Asked, legal: XOffer): boolean {
+  if (legal.kind !== "activate-ability") return false;
+  const object = ask.state.objects[legal.source];
+  if (object === undefined || object.tapped || object.zone !== "battlefield" || !ask.registry.has(object.cardName)) return false;
+  const def = ask.registry.get(object.cardName);
+  const effect = def.activated[legal.abilityIndex]?.effect;
+  return def.types.includes("land") && effect?.kind === "become" && effect.target === "source";
+}
+
 /** An offer's X read off this board: `undefined` where X is fixed by the offer,
  * or is in a cost worked out for its largest (delve, convoke) or only making
  * it cheaper. */
@@ -618,6 +629,9 @@ export function relevantXs(
   if (asked === undefined) return undefined;
   const { ask, reading } = asked;
   const { high } = ask;
+  // A land that makes itself a creature (Lair of the Hydra): the largest X taps
+  // the land too, and it can't attack. The one it needn't pay for comes first.
+  if (ask.low < high && animatesItsLand(ask, legal)) return [high - 1, high];
   if (reading.unread || (reading.marks.size === 0 && reading.mass.size === 0 && !reading.grows && reading.fixed)) return undefined;
 
   // No X that takes our last card or our last life: the most that doesn't.

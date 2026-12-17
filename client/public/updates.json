@@ -2,6 +2,9 @@
   {
     "date": "2026-12-16",
     "notes": [
+      "Bots use spare mana to look at their next cards with Crystal Ball, Castle Vantress or Sensei's Divining Top.",
+      "Bots with plenty of lands trade Mind Stone, Commander's Sphere and the like for a card.",
+      "Bots take more trades offered by a card that says what happens when you do, like sacrificing a creature to destroy another, and attack with Lair of the Hydra.",
       "Bots attack a player with no creatures more often, and cast Kaalia when there's an Angel, Demon or Dragon in hand to bring in.",
       "Bots keep the land that makes a color their hand needs when they discard, and no longer aim removal at their own creatures just for the cast.",
       "Bots judge cards with uncertain results, like Ureni, cascade and dice rolls, by how they turn out on average instead of by one guess.",

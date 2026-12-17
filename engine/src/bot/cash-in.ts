@@ -38,11 +38,38 @@ export function cashesIn(def: CardDefinition): boolean {
       !def.subtypes.includes("Aura") &&
       !def.subtypes.includes("Vehicle") &&
       (def.static ?? []).length === 0 &&
-      (def.triggered ?? []).length === 0 &&
+      // What it does as it enters is done (Soul-Guide Lantern).
+      (def.triggered ?? []).every((t) => t.trigger.on === "enters-battlefield" && t.trigger.who === "self") &&
       activated.length > 0 &&
       activated.every((a) => a.cost.sacrifice === "self") &&
       activated.some((a) => bringsACard(a.effect));
     memo.set(def, known);
+  }
+  return known;
+}
+
+const rockMemo = new WeakMap<CardDefinition, boolean>();
+
+/**
+ * Whether `def` is a mana rock that can be cashed in for a card (Mind Stone,
+ * Commander's Sphere, Hedron Archive): an artifact whose other abilities only
+ * make mana. Once there are more lands than a turn spends (`ROCK_SPENT_AT`, `features.ts`)
+ * the rock is the card it can still become.
+ */
+export function cashesInRock(def: CardDefinition): boolean {
+  let known = rockMemo.get(def);
+  if (known === undefined) {
+    const activated = def.activated ?? [];
+    known =
+      def.types.includes("artifact") &&
+      !def.types.includes("creature") &&
+      !def.types.includes("land") &&
+      (def.static ?? []).length === 0 &&
+      (def.triggered ?? []).length === 0 &&
+      activated.some((a) => a.effect?.kind === "add-mana") &&
+      activated.some((a) => a.cost.sacrifice === "self" && bringsACard(a.effect)) &&
+      activated.every((a) => a.effect?.kind === "add-mana" || a.cost.sacrifice === "self");
+    rockMemo.set(def, known);
   }
   return known;
 }

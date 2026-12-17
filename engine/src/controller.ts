@@ -2824,6 +2824,31 @@ function offeredToEach(def: CardDefinition | undefined, text: string): EffectSpe
   return find([def.effect, def.triggered.map((t) => t.effect), def.activated.map((a) => a.effect)]);
 }
 
+/** What follows for us from doing what an `each-player-may` of `def`'s offers as
+ * `text` ("you may sacrifice a creature. When you do, …"), or `null`: the mode
+ * asked about is the price alone. */
+function ifWeDo(def: CardDefinition | undefined, text: string): EffectSpec | null {
+  if (def === undefined) return null;
+  const find = (value: unknown): EffectSpec | null => {
+    if (value === null || typeof value !== "object") return null;
+    const node = value as {
+      readonly kind?: unknown;
+      readonly who?: unknown;
+      readonly options?: readonly { readonly text?: string }[];
+      readonly ifDid?: EffectSpec;
+    };
+    if (node.kind === "each-player-may" && node.who === "you" && node.ifDid !== undefined && node.options?.some((o) => o.text === text) === true) {
+      return node.ifDid;
+    }
+    for (const item of Object.values(value)) {
+      const found = find(item);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return find([def.effect, def.triggered.map((t) => t.effect), def.activated.map((a) => a.effect)]);
+}
+
 export class HeuristicBotController extends AutomaticController {
   private readonly registry: CardRegistry;
   /** `source:abilityIndex` -> activations so far, for `activationTurn`. */
@@ -6740,6 +6765,10 @@ export class HeuristicBotController extends AutomaticController {
             ...context,
             controller: awaiting.modesController ?? awaiting.player,
           }) +
+          // What paying it brings, where the card keeps that apart (Grist's −2).
+          (minModes === 0
+            ? effectWorth(ifWeDo(this.sourceDefinition(state, awaiting.source), mode.text), { ...context, controller: this.playerId })
+            : 0) +
           // A mode's own mana (an `unless`'s "{B} or {3}"), paid only if it's chosen.
           (mode.cost !== undefined ? costWorth(state, this.playerId, { mana: mode.cost }) : 0),
       }))

@@ -209,6 +209,9 @@ function play(name, boardName, mode) {
   SEATS.forEach((player, i) => (state.players[player].life = board.life[i]));
   put(name, ME, mode === "cast" ? "hand" : "battlefield", mode === "cast" ? {} : { summoningSick: false });
 
+  // What enters tapped (Treetop Village, Temple of the False God's kin) has had its turn.
+  for (const id of state.zones.shared.battlefield) state.objects[id].tapped = false;
+
   const turns = 3;
   let own = 0;
   let lastOwnTurn = -1;

@@ -202,6 +202,26 @@ search only ever saw the card do nothing. **Held by judgement, not by fault**: o
 players (Thoughtseize, Duress: our card against one of three opponents'), mill without a plan for it,
 symmetrical draw, extra turns that lose the game.
 
+## The abilities never used (2026-12-16)
+
+546 of 1,921 were never used on the first night. The 504 cards they are on were surveyed again on all four
+boards, 379 of them before it was stopped: of
+416 abilities unused then, 160 are used now, by the fixes of the day between and the fourth board. Then 106 abilities were each given a board where using
+them is plainly right, two turns at four players (the census's own boards now untap what enters tapped):
+most were used, some for the fixes of the day before. What wasn't, and is fixed:
+
+| Never used | Why | Now |
+|---|---|---|
+| Crystal Ball, Castle Vantress, Sensei's Divining Top, any look at the next cards | Which cards they are is a guess no line may count on, so a look came to exactly 0, and a tie is passed | `looksWorth` (`features.ts`): 0.12 of a card each, up to three, less what is known or drawn since |
+| Mind Stone, Commander's Sphere, Hedron Archive beside thirteen lands | A mana source is worth the same however many there are | From the eleventh land on such a rock counts at 0.3 (`cashesInRock`) |
+| Lair of the Hydra | Only its largest X was offered, which taps the land itself | One less is offered first (`relevant-x.ts`) |
+| "You may … When you do, …" (288 cards; Grist's −2) | What follows read as nothing, so a look-ahead turned it down | `reflexive-trigger` in `effect-worth.ts`, `ifWeDo` in `controller.ts` |
+
+**Not refusals, read one by one**: most of what is left beats passing and loses to another ability of the
+same planeswalker, or has nothing to do on the boards (an untapper with nothing to untap, hexproof taken
+from nobody). Left: long projects on idle mana (Dark Depths), a tutor to the top of the library that costs
+a permanent (Sterling Grove), and one ability setting up another (Arcane Lighthouse, then Murder).
+
 ## Leads, not built
 
 - **Combos that need an outlet** (infinite mana, 43 decks): the search scores the turn played on with

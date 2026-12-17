@@ -498,6 +498,25 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     // Vision of Love): the best of them.
     case "modal":
       return effect.modes.length === 0 ? 0 : Math.max(...effect.modes.map((mode) => untargetedWorth(mode.effect, ctx)));
+    // "When you do, destroy target creature" (Terra, Herald of Hope; Grist's
+    // −2): its targets are chosen as it triggers, by its controller, so each
+    // slot at the best it could be given, where there is anything to give it.
+    // It read as nothing, so every "you may … when you do" was turned down in
+    // a look-ahead (288 cards; the ability census, 2026-12-16).
+    case "reflexive-trigger": {
+      if (ctx.controller !== ctx.me) return 0;
+      const creature = (mine: boolean): boolean =>
+        ctx.state.zones.shared.battlefield.some((id) => {
+          const object = ctx.state.objects[id];
+          if (object === undefined || (object.controller === ctx.me) !== mine) return false;
+          return ctx.cards === undefined || computeCharacteristics(ctx.state, ctx.cards, id).types.includes("creature");
+        });
+      const slots = slotStrengths(effect.effect, effect.targets.length, polarityBias(ctx.state, ctx.me), effect.targets);
+      return slots.reduce((sum, slot) => {
+        if (slot === null || slot.polarity === "either") return sum;
+        return creature(slot.polarity === "help") ? sum + SLOT_WORTH[slot.weight] : sum;
+      }, untargetedWorth(effect.effect, ctx));
+    }
     // Join forces (Minds Aglow): our own, cast to be paid into, is worth paying
     // into; nobody else's is, nor is it with our payment turned down
     // (`progress.paying`, whose payment this is the answer to). Not at what it
