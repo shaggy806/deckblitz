@@ -25,6 +25,7 @@
 //     opponents: { bob: { board: ["Craw Wurm"], hand: ["Lightning Bolt"], life: 12 } },
 //     life: 40,                    // Alice's (Commander's 40 by default)
 //     commander: "Krenko, Mob Boss", // hers, in the command zone
+//     commanderCasts: 1,           // cast that often already
 //     draws: ["Island"],           // her next draws, in order; then `library` (default Colossal Dreadmaw)
 //     turns: 2,                    // of her own turns to play (default 1), each with the others' turns after it
 //     round: 3,                    // the round the board stands in (default 1: bots read the round)
@@ -140,6 +141,8 @@ function play(board, registry, hand) {
     if (spec.life !== undefined) state.players[player].life = spec.life;
   };
   put(ME, { board: board.board, hand, graveyard: board.graveyard, life: board.life });
+  // `commanderCasts`: how often she has cast it already (its tax, and the rules that read it).
+  if (board.commander !== undefined && board.commanderCasts !== undefined) state.players[ME].commanderCastCounts[board.commander] = board.commanderCasts;
   for (const [name, spec] of Object.entries(board.opponents ?? {})) put(E.asPlayerId(name), spec);
   for (const name of [...(board.draws ?? [])].reverse()) game.debugSpawn(name, ME, "library");
 

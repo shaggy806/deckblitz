@@ -2445,6 +2445,11 @@ function hasDamageAbility(registry: CardRegistry, name: string): boolean {
   return found;
 }
 
+/** Whether `effect` deals damage as it resolves, itself or as a step of it. */
+function dealsNow(effect: EffectSpec): boolean {
+  return effect.kind === "damage" || (effect.kind === "sequence" && effect.effects.some(dealsNow));
+}
+
 /** What an activated ability's damage is worth when it kills an opponent's
  * permanent (`activationWorth`): a card, on `effect-worth.ts`'s scale. */
 const KILL_WORTH = 2;
@@ -4069,6 +4074,15 @@ export class HeuristicBotController extends AutomaticController {
       if (!hasDamageAbility(this.registry, name)) continue;
       for (const ability of this.registry.get(name).activated) {
         if (ability.targets.length !== 1 || isManaAbility(ability) || costLosesSource(ability.cost) || ability.cost.sacrifice !== undefined) continue;
+        // For no card and no life: mana and a tap alone. Aetherflux
+        // Reservoir's 50 life, from players on 22 and 31, and Seismic
+        // Assault's land a shot kept commanders in the command zone to the
+        // end of the game: eighteen times in 61 random-deck games
+        // (2026-12-17). Nor damage that waits on something else happening
+        // (Words of War's next draw).
+        const paid = Object.entries(ability.cost).filter(([, value]) => value !== undefined && value !== null && value !== false);
+        if (ability.loyaltyCost !== undefined || paid.some(([key]) => key !== "mana" && key !== "tap")) continue;
+        if (ability.effect === null || !dealsNow(ability.effect)) continue;
         const damage = effectTargetDamage(ability.effect);
         if (damage === undefined || damage < toughness) continue;
         const cost = ability.cost.mana === null ? 0 : manaValue(parseManaCost(ability.cost.mana));

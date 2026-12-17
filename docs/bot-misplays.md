@@ -4,6 +4,23 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-17 — Plays a rule threw out
+
+Status: **one rule wrong, fixed**; the rest hold. The user: "Start with the vetoed plays". Five of the two days' faults
+had been a good play scored and then refused, so every refusal was logged over 61 random-deck games: the twenty-odd
+rules that drop or hold a play fired 15,441 times in 102,122 windows. 1,368 of the plays dropped were worth four points
+or more over passing by a plain rollout; 378 were made later, and 159 never were before the seat's next turn, under
+three a game.
+
+| Rule | Fired | Costly, never made | Verdict |
+|---|---|---|---|
+| Mana kept for the main phase (`holdsManaForMain`) | 6,076 | 93 | Right: the main phase spent it, three lands idle after in 2 of 51 |
+| Wasted now (`wastedNow`) | 4,693 | 19 | Right: pumps and crews in the upkeep |
+| A commander kept from a pinger (`holdsCommanderFromPinger`) | 152 | 18 | **Wrong**: it never read what the shot costs. Aetherflux Reservoir's 50 life, from players on 22 and 31, and Seismic Assault's land kept Toralf, Mirri, Brawn and Edric in the command zone for good. Now mana and a tap alone, and damage dealt as it resolves |
+| Leaves us dead (`tapsIntoCrackback`) | 904 | 8 | Read: sacrifices of the blocker, right |
+| A wipe held for combat | 36 | 3 | Held, then the mana went elsewhere after combat. Three in 61 games: left |
+| The rest | 3,580 | 18 | X of nothing, removal at a small target, a pump of an opponent's creature: right |
+
 ## 2026-12-17 — Passes made on a tie
 
 Status: **four kinds fixed**. The user: "check how often the bot passes because of a tie in random games and check if the

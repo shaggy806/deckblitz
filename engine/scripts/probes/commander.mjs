@@ -109,5 +109,16 @@ export default {
         },
       ],
     },
+    {
+      name: "recast beside a damage ability its owner can't afford",
+      why: "Bob's Aetherflux Reservoir deals 50 for 50 life and he has 30: no threat to Thalia, cast before and waiting in the command zone.",
+      board: ["Plains", "Plains", "Plains", "Plains", "Plains", "Plains"],
+      hand: [],
+      commander: "Thalia, Guardian of Thraben",
+      commanderCasts: 1,
+      opponents: { bob: { life: 30, board: ["Aetherflux Reservoir", "Mountain", "Mountain", "Mountain"] } },
+      round: 8,
+      expect: [{ cast: "Thalia, Guardian of Thraben" }],
+    },
   ],
 };
