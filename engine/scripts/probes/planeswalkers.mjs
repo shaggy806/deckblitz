@@ -30,12 +30,12 @@ export default {
   boards: [
     {
       name: "a walker cast before the creature beside it, and used both turns",
-      why: "Garruk Wildspeaker first is a Beast this turn and another the next, with the Baloth cast then; the Baloth first is a Beast fewer.",
+      why: "Garruk Wildspeaker first is a Beast this turn and another the next, with the Baloth cast then; the Baloth first is a Beast fewer. Untapping two lands for the Dreadmaw drawn is as good.",
       board: ["Forest", "Forest", "Forest", "Forest"],
       hand: ["Garruk Wildspeaker", "Rumbling Baloth"],
       turns: 2,
       round: 5,
-      expect: [used("Garruk Wildspeaker", 1), used("Garruk Wildspeaker", 2), { controls: "Rumbling Baloth" }],
+      expect: [used("Garruk Wildspeaker", 1), used("Garruk Wildspeaker", 2), { controls: /^(Rumbling Baloth|Colossal Dreadmaw)$/ }],
     },
     {
       name: "the minus that kills a player",

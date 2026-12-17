@@ -196,7 +196,7 @@ checks, each cheaper to trust than the one before:
 
 Benched against the build before (`bot:field --rotate`, 54 full tables): 27.8% ± 2.5, even 25.
 
-Left, in `docs/bot-gaps.md`: a gift to an opponent (Akroan Horse), untap spells as mana (Early Harvest), and
+Left, in `docs/bot-gaps.md`: a gift to an opponent (Akroan Horse), untap spells as mana (Early Harvest; built 2026-12-17), and
 a draw that isn't played. Most of these were the look-ahead's stand-in answering a question badly, so the
 search only ever saw the card do nothing. **Held by judgement, not by fault**: one-for-one discard at four
 players (Thoughtseize, Duress: our card against one of three opponents'), mill without a plan for it,

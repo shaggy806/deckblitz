@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { withHiddenCards } from "../bot/determinize.js";
+import { determinize, withHiddenCards } from "../bot/determinize.js";
 import { EvalBotController } from "../bot/eval-bot.js";
 import type { EvalBotOptions } from "../bot/eval-bot.js";
 import { knownEnds, observe, publiclyKnown, seatMemory } from "../bot/seat-memory.js";
 import { unknownCards } from "../bot/turn-plan.js";
 import { Game } from "../game.js";
-import type { ObjectId, PlayerId } from "../primitives.js";
+import { createRng, type ObjectId, type PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { A, B, C, destroy, lands, ref, registryOf, settle, spawn, table, toHand, toLibrary } from "./harness.js";
 
@@ -471,5 +471,16 @@ describe("the bot's own search", () => {
     }
     expect(ends.length).toBeGreaterThan(0);
     for (const end of ends) expect(sorted(handOf(end, B))).toEqual(sorted(held));
+  });
+});
+
+describe("another player's cards dealt again", () => {
+  it("are each where they say they are", () => {
+    const { game } = table();
+    for (const name of ["Shivan Dragon", "Opt", "Murder", "Grizzly Bears"]) toHand(game, name, B);
+    const dealt = determinize(game.state, A, createRng(3));
+    expect(sorted(handOf(dealt, B))).not.toEqual(sorted(handOf(game.state, B)));
+    for (const id of handOf(dealt, B)) expect(dealt.objects[id]!.zone).toBe("hand");
+    for (const id of libraryOf(dealt, B)) expect(dealt.objects[id]!.zone).toBe("library");
   });
 });

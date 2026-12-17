@@ -305,6 +305,15 @@ export interface EvalBotOptions {
    */
   readonly dangerHold?: boolean;
   /**
+   * The points an attack pays when the board it leaves is dead to the swing
+   * back only as scaled up for what opponents may add (`crackbackGrowth`),
+   * not as it stands: the whole of it where that board is dead with nothing
+   * added, none where it takes all the growth. `null` refuses such an attack
+   * outright, whatever it wins. `bot:regret` (2026-12-17) has Muldrotha at 21
+   * life holding a 7/6 flier home from a player it would have left on 1.
+   */
+  readonly growthPrice?: number | null;
+  /**
    * Answers to a question priced by the turn it leaves (`byTheTurnItLeaves`)
    * share one plan of it (`PlanShare`, `turn-plan.ts`) instead of each making
    * its own; `"small"`, only for a small one (`smallQuestion`: a colour of
@@ -2230,6 +2239,7 @@ export class EvalBotController extends HeuristicBotController {
   private readonly rolloutSwingBack: boolean;
   private readonly payoffReading: boolean;
   private readonly dangerHold: boolean;
+  private readonly growthPrice: number | null;
   private readonly sharedPlan: boolean | "small";
   private readonly repeats: boolean;
   private readonly lightActing: boolean;
@@ -2326,10 +2336,11 @@ export class EvalBotController extends HeuristicBotController {
      * the batch resolves, the last time we passed. */
     readonly stack: number;
   } | null = null;
-  /** An untap plan under way (`untap-plans.ts`): its mana tap was played,
-   * and `continuePlan` plays the untap, passes while it resolves, then casts
+  /** An untap plan under way (`untap-plans.ts`): its first mana tap was played,
+   * and `continuePlan` plays the other `taps`, the untap, passes while it resolves, then casts
    * `cast` — or drops the plan the moment anything else happens. */
   private plan: {
+    readonly taps: Action[];
     readonly untap: Action;
     readonly cast: ObjectId;
     readonly turn: number;
@@ -2381,9 +2392,10 @@ export class EvalBotController extends HeuristicBotController {
   /**
    * The rest of the line the last plan chose (`planLines`), replayed window
    * by window (`continueTurnPlan`) while each step's board is the one it was
-   * planned on.
+   * planned on. `covered`: the line ends closed to the crackback, so a step
+   * that leaves us open with more to come is played all the same.
    */
-  private turnPlan: { readonly turn: number; steps: PlanStep[]; boards: string[] } | null = null;
+  private turnPlan: { readonly turn: number; steps: PlanStep[]; boards: string[]; readonly covered: boolean } | null = null;
   /** How often each ability has been activated this turn (`activation-cap.ts`). */
   readonly activationCap = new ActivationCap();
   /** The turn on which one rollout didn't fit the clock (`noteCost`), or -1. */
@@ -2474,6 +2486,7 @@ export class EvalBotController extends HeuristicBotController {
     this.rolloutSwingBack = options.rolloutSwingBack ?? true;
     this.payoffReading = options.payoffReading ?? false;
     this.dangerHold = options.dangerHold ?? false;
+    this.growthPrice = options.growthPrice ?? null;
     this.sharedPlan = options.sharedPlan ?? false;
     this.repeats = options.repeats ?? false;
     this.lightActing = options.lightActing ?? false;
@@ -3656,7 +3669,7 @@ export class EvalBotController extends HeuristicBotController {
     // pays for — a line one action deep never sees, since the untap alone
     // reads as loyalty spent for nothing. Scored whole, after every single
     // move and batch, so under a clock they're the first thing dropped.
-    let plan: { readonly untap: Action; readonly cast: ObjectId } | null = null;
+    let plan: { readonly taps: Action[]; readonly untap: Action; readonly cast: ObjectId } | null = null;
     for (const p of won() ? [] : findUntapPlans(view.state, this.cards, player, view.legalActions())) {
       if (won() || spent(budget)) break;
       budget.left -= 1;
@@ -3665,7 +3678,7 @@ export class EvalBotController extends HeuristicBotController {
           view.state,
           this.cards,
           player,
-          [p.tap, p.untap],
+          [...p.taps, p.untap],
           (game) => {
             const offer = game.legalActions(player).find((l) => l.kind === "cast-spell" && l.card === p.cast.card);
             return offer === undefined
@@ -3683,9 +3696,9 @@ export class EvalBotController extends HeuristicBotController {
       const score = evaluateState(after, this.cards, player, this.weights) + swing;
       if (score <= bestScore) continue;
       bestScore = score;
-      best = p.tap;
+      best = p.taps[0];
       batch = null;
-      plan = { untap: p.untap, cast: p.cast.card };
+      plan = { taps: p.taps.slice(1), untap: p.untap, cast: p.cast.card };
     }
     // **The turn plan**: a move is also worth what it lets us do next this
     // turn (`planLines`) — the cost reducer before what it reduces, the
@@ -4158,12 +4171,16 @@ export class EvalBotController extends HeuristicBotController {
       return null;
     }
     if (plan.stage === "untap") {
-      const untap = plan.untap;
-      const offered =
-        untap.type === "activate-ability" &&
-        view
-          .legalActions()
-          .some((l) => l.kind === "activate-ability" && l.source === untap.source && l.abilityIndex === untap.abilityIndex);
+      const next = plan.taps.shift();
+      const untap = next ?? plan.untap;
+      const offered = view
+        .legalActions()
+        .some((l) =>
+          untap.type === "activate-ability"
+            ? l.kind === "activate-ability" && l.source === untap.source && l.abilityIndex === untap.abilityIndex
+            : untap.type === "cast-spell" && l.kind === "cast-spell" && l.card === untap.card,
+        );
+      if (offered && next !== undefined) return next;
       if (!offered) {
         this.plan = null;
         return null;
@@ -5689,9 +5706,9 @@ export class EvalBotController extends HeuristicBotController {
       if (after.result.over) return value;
       if (this.chipping && !deadAnyway && !inDanger) value += chips(after);
       if (deadAnyway) return (loses(after) ? UNSAFE + value : value) - addsToDeath(after);
-      return (
-        lessBystanders(after, this.crackbackLethal(after, grown, undefined, undefined, cautious) ? UNSAFE + value : value) - letThrough(after)
-      );
+      const open = this.crackbackLethal(after, grown, undefined, undefined, cautious);
+      const price = open && grown ? this.growthRisk(after, cautious) : null;
+      return lessBystanders(after, !open ? value : price === null ? UNSAFE + value : value - price) - letThrough(after);
     };
 
     // What the players left out of the combat gain on us for each creature it
@@ -7501,7 +7518,8 @@ export class EvalBotController extends HeuristicBotController {
     const [first, ...rest] = chosen.steps;
     if (first === undefined) return null;
     if (sameStep(first, best) && rest.length === 0) return null;
-    this.turnPlan = { turn: state.turn.number, steps: rest, boards: chosen.boards.slice(1) };
+    const covered = rest.length > 1 && this.tapGuard !== null && this.endsCovered(chosen, this.tapGuard);
+    this.turnPlan = { turn: state.turn.number, steps: rest, boards: chosen.boards.slice(1), covered };
     // A line that passes to combat to make a move after it holds that move's
     // mana through combat, as a wipe held for combat does (`heldPlay`).
     const after = rest[0];
@@ -7574,8 +7592,19 @@ export class EvalBotController extends HeuristicBotController {
       // asked outright whether it keeps the out.
       // Nearly dead it does too: each step may add nothing to what gets through.
       if (guard.outs === true || guard.through !== undefined) return !this.tapsIntoCrackback(state, step, budget);
-      return this.crackbackLethal(state, guard.grown, undefined, undefined, guard.cautious) || !this.tapsIntoCrackback(state, step, budget);
+      if (this.crackbackLethal(state, guard.grown, undefined, undefined, guard.cautious) || !this.tapsIntoCrackback(state, step, budget)) return true;
+      // Nobody attacks in between: what a later step puts right was never
+      // open (three creatures sacrificed for the one whose ability makes
+      // six).
+      return i < line.steps.length - 1 && this.endsCovered(line, guard);
     });
+  }
+
+  /** Whether the board `line` ends on is closed to the crackback, read for a
+   * plain guard alone (not one that plays to an out, or a board dead whatever
+   * stays home). */
+  private endsCovered(line: PlannedLine, guard: TapGuard): boolean {
+    return guard.outs !== true && guard.through === undefined && !line.end.result.over && !this.leavesOpen(line.end, guard);
   }
 
   /**
@@ -7637,7 +7666,9 @@ export class EvalBotController extends HeuristicBotController {
     // fresh decision would read it. Unsafe now, the plan is dropped and the
     // window searched.
     this.tapGuard = this.crackbackGuard(state);
-    if (this.tapGuard !== null && this.tapsIntoCrackback(state, step, this.budget())) {
+    const plain = this.tapGuard !== null && this.tapGuard.outs !== true && this.tapGuard.through === undefined;
+    const settledLater = plan.covered && plain && plan.steps.length > 0;
+    if (this.tapGuard !== null && !settledLater && this.tapsIntoCrackback(state, step, this.budget())) {
       this.turnPlan = null;
       return null;
     }
@@ -8185,6 +8216,21 @@ export class EvalBotController extends HeuristicBotController {
   private leavesOpen(state: GameState, guard: TapGuard): boolean {
     if (guard.through !== undefined) return this.plainThrough(state) > guard.through + 0.5;
     return this.crackbackLethal(state, guard.grown, undefined, undefined, guard.cautious);
+  }
+
+  /** What `growthPrice` charges for `state`, dead to the swing back once it
+   * is scaled up for growth: by how little of the growth it takes. `null`
+   * where the price is off or the board is dead as it stands. */
+  private growthRisk(state: GameState, cautious: boolean): number | null {
+    if (this.growthPrice === null || this.weights.crackbackGrowth <= 0) return null;
+    if (this.crackbackLethal(state, false, undefined, undefined, cautious)) return null;
+    const w = this.weights;
+    const swing = crackback(state, this.cards, this.playerId, w.crackbackParanoia, undefined, { weight: w.crackbackKillShot, margin: w.crackbackMargin }, cautious);
+    const through = swing.damage - (swing.gained ?? 0);
+    const life = (state.players[this.playerId]?.life ?? 0) - w.crackbackMargin;
+    // A death by poison or one commander's damage isn't on this scale: whole.
+    const needed = through <= 0 ? 0 : life / through - 1;
+    return this.growthPrice * Math.max(0, Math.min(1, 1 - needed / w.crackbackGrowth));
   }
 
   /** A card in our hand that can be cast in an opponent's turn: an instant,

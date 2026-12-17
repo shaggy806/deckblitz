@@ -107,7 +107,8 @@
     "bot:census": "node scripts/bot-census.mjs",
     "bot:combos": "node scripts/bot-combos.mjs",
     "bot:field": "node scripts/bot-field.mjs",
-    "bot:price": "node scripts/bot-price.mjs"
+    "bot:price": "node scripts/bot-price.mjs",
+    "bot:regret": "node scripts/bot-regret.mjs"
   },
   "keywords": [],
   "author": "",

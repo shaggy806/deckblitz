@@ -26,6 +26,10 @@ things measured and left are in `docs/backlog-notes.md`.
 - **Watch the decks it wins least with.** `bot:field` ranks a folder of decks. Commanders that win
   real games stood at the bottom (Kinnan, Sisay, Deadpool), and one watched game of each showed a
   Pact it couldn't pay for, a won loop stopped after one kill and a mana rock cast for nothing.
+- **Let v2 say which of its own decisions it would take back.** `bot:regret` plays the bot's answer and the
+  others on over the same reshuffled deals. The decision it names is often not the wrong one: "attack with
+  nothing" beat an attack by 75% because of a reanimation two steps later. Play both lines out and read them
+  (2026-12-17).
 - **After a fix, replay the same seed.** A simplified scenario tests the cause that was guessed; the
   replay tests the game. A watched loss had four causes, and the scenario went green after the first.
 
@@ -60,6 +64,8 @@ things measured and left are in `docs/backlog-notes.md`.
 - **A card in hand is an average card to the evaluation**, so any use beats holding it. The holds are
   hand-set floors in `controller.ts`; run the gate before trusting a new one.
 - **A guard on single moves must also be asked of batches and planned lines.**
+- **A safety check that refuses a line refuses it however good it is**, so an error in its arithmetic costs
+  whole games and shows nowhere: the score was right and never used. Print the check, not only the scores.
 - **Cautious arithmetic is right for calling a board safe, and wrong for calling it lost.**
 
 ## Judging a change

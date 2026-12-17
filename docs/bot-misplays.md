@@ -4,6 +4,21 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-17 — Decisions `bot:regret` takes back
+
+Status: **two causes fixed**, the rest read and left. Twelve games of average decks, 240 decisions, each
+answer played on over 24 reshuffled deals; "better" is the gain in the chance of winning.
+
+| The bot | Better | By | Why |
+|---|---|---|---|
+| The Necrobloom returned Braids with Dread Return (turn 40) | Aftermath Analyst, and fifteen lands back under landfall | 75% ± 7 | The turn plan had found it, and the safety check refused it. **Fixed**: a trampler is held by every spare blocker, what ends with our turn isn't in the swing after it, and a line is safe if the board it ends on is |
+| Muldrotha, on 7 facing Emrakul, cast Sol Ring and Swiftfoot Boots | Spore Frog, from the graveyard | 40% ± 9 | A fog on a permanent wasn't in the swing back. **Fixed** for those that cost no mana (`freeFogs`) |
+| Hakbal stayed home with five Merfolk | Attacking Terra | 17% ± 6 | Attacks on today's build |
+| Caesar stayed home on 12 life | A 2/3 sent anywhere, for Caesar's and Adeline's triggers | 70% ± 9 | The attack leaves it dead if every opponent swings at it: refused outright. Open |
+| Muldrotha kept Syr Konrad home | Attacking | 33% ± 9 | Dead only as scaled up for growth: refused outright. Judged as a price, `growthPrice` |
+| Oloro cast Sheoldred | Drogskol Reaver | 18% ± 7 | Not looked into |
+| Hakbal cast Wave Goodbye | A Merfolk lord | 9% ± 3 | Close in the score too (−19.7 to −20.0) |
+
 ## 2026-12-16 — The top commanders' average decks: seven misplays
 
 Status: **fixed**, all seven, 2026-12-16 (what each fix is stands under the table). Twelve games of EDHREC average decks read turn by turn, and each of the

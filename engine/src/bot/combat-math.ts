@@ -26,9 +26,11 @@ import {
   computeCharacteristics,
   countValue,
   hasLostAbilities,
+  invalidateComputedCache,
   lethalDamageLeft,
   lethalDamageOf,
   staticConditionMet,
+  suspendComputedCache,
   unblockedAssignmentOf,
   withComputedCache,
 } from "../characteristics.js";
@@ -300,6 +302,11 @@ function lifelinkGain(blocker: CombatCreature, attacker: CombatCreature): number
   return diesFirst ? 0 : blocker.damage;
 }
 
+/** The trample damage `blocker` keeps off its controller: what is lethal to
+ * it (rule 702.19b), 1 from a source with deathtouch (702.2c). */
+const holdsBack = (blocker: CombatCreature, attacker: CombatCreature): number =>
+  attacker.keywords.has("deathtouch") ? Math.min(1, Math.max(0, blocker.lethal)) : Math.max(0, blocker.lethal);
+
 /** How many attackers each blocker could block (`legal`: the blockers each
  * attacker may be blocked by), as a lookup: counted once, not in every
  * comparison of the sort that reads it — a rescan of every attacker's list
@@ -319,8 +326,9 @@ function usefulnessOf(blockers: number, legal: readonly (readonly number[])[]): 
  * takes the blocker useful against the fewest other attackers — so a reach
  * creature is saved for a flyer when a ground blocker would do. A trampler
  * takes the one with the most toughness instead, since only what's lethal to
- * it holds it back (`lethal`: toughness, or power under Zilortha). Menace
- * needs two. Close to exact at the board sizes that come up.
+ * it holds it back (`lethal`: toughness, or power under Zilortha), and the
+ * blockers left over at the end join against the tramplers still getting
+ * through. Menace needs two. Close to exact at the board sizes that come up.
  *
  * Blockers with lifelink gain their controller life as they deal damage
  * (`gained`), and one left over joins a block already made for that alone.
@@ -355,6 +363,9 @@ export function damageThrough(
   let firstStrikeThrough = false;
   const blocked: number[] = [];
   const commanderDamage = new Map<ObjectId, number>();
+  // What each attacker still gets through, and for a blocked trampler the
+  // damage it has left for a blocker that joins.
+  const past = new Map<number, number>();
   for (const index of order) {
     const attacker = attackers[index];
     const full = unblockedDamage(attacker);
@@ -373,8 +384,9 @@ export function damageThrough(
     if (available.length >= needed && attacker.assignsPastBlockers !== true) {
       const chosen = available.slice(0, needed);
       // Blocking only stops a trampler's damage up to what's lethal to the
-      // blockers (702.19b): their toughness, or their power under Zilortha.
-      const absorbed = chosen.reduce((sum, b) => sum + Math.max(0, blockers[b].lethal), 0);
+      // blockers (702.19b): their toughness, or their power under Zilortha,
+      // and 1 each from a source with deathtouch (702.2c).
+      const absorbed = chosen.reduce((sum, b) => sum + holdsBack(blockers[b], attacker), 0);
       const excess = trample ? Math.max(0, full - absorbed) : 0;
       // Worth spending the blockers only if they actually stop something.
       if (full - excess > 0) {
@@ -391,6 +403,32 @@ export function damageThrough(
         through = excess;
       }
     }
+    past.set(index, through);
+  }
+  // **Blockers left over join against a trampler still getting through**, the
+  // sturdiest first: each takes its own toughness off what does. One blocker
+  // each, a 14/7 trampler read as 10 damage past a board with ten more to
+  // put in front of it, and the line that had made them was refused as
+  // leaving us dead (`bot:regret`, The Necrobloom's turn 40, 2026-12-17).
+  for (const index of order) {
+    let left = past.get(index) ?? 0;
+    const attacker = attackers[index];
+    if (left <= 0 || free.size === 0 || !attacker.keywords.has("trample") || !blocked.includes(index)) continue;
+    const joining = legal[index]
+      .filter((b) => free.has(b) && blockers[b].lethal > 0)
+      .sort((x, y) => blockers[y].lethal - blockers[x].lethal);
+    for (const b of joining) {
+      if (left <= 0) break;
+      const held = holdsBack(blockers[b], attacker);
+      free.delete(b);
+      gained += lifelinkGain(blockers[b], attacker);
+      if (dying !== undefined && left >= held && !blockers[b].keywords.has("indestructible")) dying.add(b);
+      left -= held;
+    }
+    past.set(index, Math.max(0, left));
+  }
+  for (const [index, through] of past) {
+    const attacker = attackers[index];
     damage += lifeLost(attacker, through);
     if (through > 0 && strikesFirst(attacker)) firstStrikeThrough = true;
     // Counted as combat damage dealt, infect or not (rule 903.10a).
@@ -897,6 +935,26 @@ export function crackback(
   return through;
 }
 
+/**
+ * `state` as it stands once `me`'s own turn is over: without the changes
+ * "until end of turn" on its permanents, which the swing back never sees (a
+ * creature pumped, a land animated, "can't block this turn"). The state
+ * itself when there are none, or it isn't `me`'s turn. The safety check of a
+ * planned line read an opponent's creature pumped six times this turn as a
+ * 14/7 with deathtouch in the swing after it (2026-12-17).
+ */
+function pastOurTurn(state: GameState, me: PlayerId): GameState {
+  if (state.turnOrder[state.turn.activePlayerIndex] !== me) return state;
+  const changed = state.zones.shared.battlefield.filter((id) => state.objects[id]?.modifiers.some((m) => m.untilEndOfTurn) === true);
+  if (changed.length === 0) return state;
+  const objects = { ...state.objects };
+  for (const id of changed) {
+    const object = objects[id];
+    if (object !== undefined) objects[id] = { ...object, modifiers: object.modifiers.filter((m) => !m.untilEndOfTurn) };
+  }
+  return { ...state, objects };
+}
+
 /** The opponents whose attack is still to come before `me` untaps again, in
  * the order they act: every living one from a turn of our own; in another
  * player's turn, that player while its attack is still to be declared
@@ -927,6 +985,15 @@ function crackbackByOpponent(
   cautious: boolean,
   each: (opponent: PlayerId, sofar: DamageThrough) => boolean,
 ): void {
+  // What ends with our turn is over before anyone swings.
+  const later = pastOurTurn(state, me);
+  if (later !== state) {
+    suspendComputedCache(() => {
+      invalidateComputedCache();
+      crackbackByOpponent(later, registry, me, paranoia, lost, killShot, cautious, each);
+    });
+    return;
+  }
   const home = swingBack(state, registry, me, lost);
   const attackersOf = home.attackersOf;
   let blockers = home.blockers;
@@ -946,8 +1013,20 @@ function crackbackByOpponent(
     ...(gained > 0 ? { gained } : {}),
     ...(poison > 0 ? { poison } : {}),
   });
+  // A combat we can fog for nothing (Spore Frog) isn't counted: the worst.
+  const fogs = freeFogs(state, registry, me);
+  const fogged = new Set(
+    fogs === 0
+      ? []
+      : opponents
+          .map((opponent) => ({ opponent, hit: damageThrough(attackersOf(opponent), blockers).damage }))
+          .filter(({ hit }) => hit > 0)
+          .sort((a, b) => b.hit - a.hit)
+          .slice(0, fogs)
+          .map(({ opponent }) => opponent),
+  );
   for (const [i, opponent] of opponents.entries()) {
-    if (!(i > 0 && shared === 0 && killWeight === 0)) {
+    if (!fogged.has(opponent) && !(i > 0 && shared === 0 && killWeight === 0)) {
       const dying = cautious ? new Set<number>() : undefined;
       const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers, dying));
       // A later swing is a kill shot at the life the earlier ones leave, as
@@ -974,6 +1053,52 @@ function crackbackByOpponent(
     }
     if (!each(opponent, sofar())) return;
   }
+}
+
+/** Whether an activated ability prevents all combat damage for nothing but
+ * its own permanent or counters on it (Spore Frog, Kami of False Hope, Spore
+ * Flower): how many counters a use takes, 0 for the permanent itself, `null`
+ * for any other ability. */
+function freeFogOf(ability: {
+  readonly cost?: object;
+  readonly targets?: readonly unknown[];
+  readonly effect?: unknown;
+}): { readonly counter?: string; readonly count: number } | null {
+  const effect = ability.effect as { readonly kind?: string } | null | undefined;
+  if (effect?.kind !== "prevent-all-combat-damage" || Object.keys(effect).length > 1 || (ability.targets?.length ?? 0) > 0) return null;
+  const cost = (ability.cost ?? {}) as Record<string, unknown>;
+  const paid = Object.entries(cost).filter(([, value]) => value !== undefined && value !== null && value !== false);
+  if (paid.length !== 1) return null;
+  const [[key, value]] = paid as [[string, unknown]];
+  if (key === "sacrifice" && value === "self") return { count: 0 };
+  const counters = value as { readonly kind?: unknown; readonly count?: unknown };
+  if (key === "removeCounter" && typeof counters.kind === "string" && typeof counters.count === "number" && counters.count > 0) {
+    return { counter: counters.kind, count: counters.count };
+  }
+  return null;
+}
+
+/** How many combats `player` can have deal no damage for nothing, off the
+ * permanents it has ({@link freeFogOf}). At 7 life in front of Emrakul, with
+ * Spore Frog castable from its graveyard, a seat cast Swiftfoot Boots: the
+ * Frog read as no more than a 1/1 (`bot:regret`, 2026-12-17). */
+function freeFogs(state: GameState, registry: CardRegistry, player: PlayerId): number {
+  let fogs = 0;
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== player) continue;
+    const name = rulesTextName(object);
+    if (!registry.has(name)) continue;
+    const each = registry
+      .get(name)
+      .activated.map(freeFogOf)
+      .reduce((most, fog) => {
+        if (fog === null) return most;
+        return Math.max(most, fog.counter === undefined ? 1 : Math.floor((object.counters[fog.counter] ?? 0) / fog.count));
+      }, 0);
+    if (each > 0 && !hasLostAbilities(state, registry, object)) fogs += each * (object.stackCount ?? 1);
+  }
+  return fogs;
 }
 
 /** Two swings' damage through, added in full. */

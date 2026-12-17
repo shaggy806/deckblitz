@@ -90,7 +90,6 @@ Evaluation and choices
 - **Looting is worth a tie**
 - **A gift to an opponent is priced as theirs**: Akroan Horse.
 - **Abilities that are a step toward something**: Dark Depths on idle mana, Sterling Grove, Arcane Lighthouse before a removal spell.
-- **An untap spell isn't read as mana**
 - **Ad Nauseam is never cast**
 - **The Slicer bot's habits, from a friend's notes, what the fixes leave**: five habits.
 - **By-hand mana where the payer already casts something, and inside a plan**

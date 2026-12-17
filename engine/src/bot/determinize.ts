@@ -89,6 +89,10 @@ export function determinize(state: GameState, me: PlayerId, rng: Rng): GameState
     const pool = shuffle([...zones.hand, ...zones.library], rng);
     zones.hand = pool.slice(0, zones.hand.length);
     zones.library = pool.slice(zones.hand.length);
+    // Each card says which of the two it's in: left as it was, one dealt into
+    // a library still read as in hand, and a cascade never got past it.
+    for (const id of zones.hand) next.objects[id].zone = "hand";
+    for (const id of zones.library) next.objects[id].zone = "library";
   }
   return next;
 }
