@@ -2248,6 +2248,9 @@ export class EvalBotController extends HeuristicBotController {
   private readonly payoffReading: boolean;
   private readonly dangerHold: boolean;
   private readonly growthPrice: number | null;
+  /** The moves the last priority search scored whose rollout put out a player
+   * the pass's didn't. */
+  private readonly killsNow = new Set<Action>();
   private readonly openPrice: number | null;
   private readonly sharedPlan: boolean | "small";
   private readonly repeats: boolean;
@@ -3191,6 +3194,7 @@ export class EvalBotController extends HeuristicBotController {
     this.lastUnsafe = [];
     this.lastFatal = new Set();
     this.lastEnds = new Map();
+    this.killsNow.clear();
     this.passOutcome = null;
     this.passSwing = 0;
     this.passEndsOpen = false;
@@ -3754,6 +3758,9 @@ export class EvalBotController extends HeuristicBotController {
     // mana) is the turn planner's: its lines pass to combat and play after
     // (the rule that held it here, `holdsTapForCombat`, was retired
     // 2026-11-10, the bot audit's Q1).
+    // Nor one that clears the way for an attack that kills a player no pass
+    // does (`killsNow`), whatever attacker of ours it takes with it.
+    for (const action of this.killsNow) heldForCombat.delete(action);
     this.lastHeldForCombat = [...heldForCombat];
     if (heldForCombat.has(best)) this.heldPlay = { turn: view.state.turn.number, action: best };
     if (heldForCombat.has(best)) {
@@ -4157,7 +4164,10 @@ export class EvalBotController extends HeuristicBotController {
           // Not a wipe that ends the game as it resolves (`winsAsItResolves`):
           // held, it tied with passing to combat and casting it after, and
           // the combat between spent its mana.
-          if (heldWipe && !this.winsAsItResolves(view.state, action)) heldForCombat.add(action);
+          const holds =
+            heldWipe &&
+            (action.type !== "cast-spell" || action.xValue === undefined || this.holdsWipeForCombat(view.state, legal, action.xValue));
+          if (holds && !this.winsAsItResolves(view.state, action)) heldForCombat.add(action);
           candidates.push(action);
         }
       }
@@ -6993,6 +7003,7 @@ export class EvalBotController extends HeuristicBotController {
       this.passOutcome = outcome;
       this.passEndsOpen = this.tapGuard !== null && this.leavesOpen(after, this.tapGuard);
     }
+    if (action.type !== "pass-priority" && (outcome.eliminated ?? 0) > (this.passOutcome?.eliminated ?? Infinity)) this.killsNow.add(action);
     this.trace?.(action, after, outcome.hit === undefined ? undefined : outcome);
     // The opponents' turns from the board this leaves, under
     // `rolloutSwingBack` (`swingBack`); stopped by the clock, it's unscored.
@@ -7538,6 +7549,14 @@ export class EvalBotController extends HeuristicBotController {
     const [first, ...rest] = chosen.steps;
     if (first === undefined) return null;
     if (sameStep(first, best) && rest.length === 0) return null;
+    // Attacking first and finishing them after counts on blocks v1 makes for
+    // them. A play whose own turn ends with a player dead, the blockers gone
+    // before combat, isn't given up for a plan that kills no more: Earthquake
+    // for two before two Craw Wurms at 14 life was put off until after an
+    // attack the bot then didn't make, three Bears being home to block it (a
+    // probe, 2026-12-17).
+    const dead = (board: GameState): number => board.turnOrder.filter((p) => p !== me && board.players[p]?.hasLost === true).length;
+    if (first === "combat" && this.killsNow.has(best) && dead(chosen.end) <= (this.passOutcome?.eliminated ?? 0) + 1) return null;
     const covered = rest.length > 1 && this.tapGuard !== null && this.endsCovered(chosen, this.tapGuard);
     this.turnPlan = { turn: state.turn.number, steps: rest, boards: chosen.boards.slice(1), covered };
     // A line that passes to combat to make a move after it holds that move's

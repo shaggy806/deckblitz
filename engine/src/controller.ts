@@ -3412,6 +3412,21 @@ export class HeuristicBotController extends AutomaticController {
       const spare = cheapest.filter((id) => lands.has(id) || this.isFodder(view.state, id));
       return spare.length >= min ? spare.slice(0, max) : cheapest.slice(0, min);
     }
+    // Blight N, -1/-1 counters on a creature of ours (rule 701.68a): where
+    // they cost least. The default takes the first listed, so in every
+    // look-ahead Soul Immolation for eleven killed our own Platinum Emperion
+    // at 3 life, and the wipe that won the game read as losing it (a person's
+    // turn played by the bot, NHUCG-1 turn 37, 2026-12-17).
+    if (cap === undefined && awaiting?.kind === "choose-permanents" && awaiting.blight !== undefined && eligible.length > 0) {
+      const amount = awaiting.blight;
+      const loss = (id: ObjectId): number => {
+        const object = view.state.objects[id];
+        const worth = targetValue(view.state, this.registry, { kind: "object", object: id }) - (object?.isToken === true ? 1 : 0);
+        const left = lethalDamageLeft(computeCharacteristics(view.state, this.registry, id), object?.damageMarked ?? 0) - amount;
+        return left > 0 ? Math.min(worth, BLIGHTED * amount) : worth;
+      };
+      return [eligible.reduce((least, id) => (loss(id) < loss(least) ? id : least))];
+    }
     // Devour land (Famished Worldsire, a 0/0 without it): the spare ones too.
     if (cap === undefined && awaiting?.kind === "choose-permanents" && awaiting.devour === true && awaiting.notDevour !== true) {
       const lands = spareLands(view.state, this.registry, this.playerId, eligible);
@@ -4809,16 +4824,20 @@ export class HeuristicBotController extends AutomaticController {
    * the wipe does the same afterwards. A one-sided wipe ("creatures you
    * don't control"), or one our attackers survive, is left alone: clearing
    * blockers first is the point of it. The search can't see this — its
-   * rollouts never cast the held wipe later in the turn.
+   * rollouts never cast the held wipe later in the turn. `x` is the X the
+   * cast names: Earthquake for two clears the Bears and not our Craw Wurms.
    */
-  protected holdsWipeForCombat(state: GameState, offer: LegalAction): boolean {
+  protected holdsWipeForCombat(state: GameState, offer: LegalAction, x?: number): boolean {
     if (offer.kind !== "cast-spell") return false;
     if (state.zones.shared.stack.length > 0) return false;
     if (state.turn.step !== "precombat-main" || activePlayerOf(state) !== this.playerId) return false;
     const me = this.playerId;
     const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost);
-    return this.sweepTakesOurs(state, this.offerEffect(offer), (id) =>
-      opponents.some((p) => whyCannotAttack(state, this.registry, me, id, p) === null),
+    return this.sweepTakesOurs(
+      state,
+      this.offerEffect(offer),
+      (id) => opponents.some((p) => whyCannotAttack(state, this.registry, me, id, p) === null),
+      x,
     );
   }
 
@@ -4931,6 +4950,8 @@ export class HeuristicBotController extends AutomaticController {
     state: GameState,
     effect: EffectSpec | null | undefined,
     counts: (id: ObjectId) => boolean,
+    /** The X it is cast for, when that is known. */
+    x?: number,
   ): boolean {
     const sweeps = sweepsOf(effect);
     if (sweeps.length === 0) return false;
@@ -4962,6 +4983,9 @@ export class HeuristicBotController extends AutomaticController {
       const c = computeCharacteristics(state, this.registry, id);
       return sweeps.some((sweep) => {
         if (dealtByTarget(sweep) && id === dealer) return false;
+        // "Each creature that player controls" (Flame Wave): aimed at an
+        // opponent, none of ours. Held for after combat it was a kill missed.
+        if ("controlledByTarget" in sweep && sweep.controlledByTarget !== undefined) return false;
         if (!matchesFilter(state, this.registry, id, sweep.filter, { you: me })) return false;
         if (sweep.kind === "destroy-all") return !c.keywords.has("indestructible");
         if (sweep.kind === "damage-all") {
@@ -4969,6 +4993,8 @@ export class HeuristicBotController extends AutomaticController {
           const amount =
             typeof sweep.amount === "number"
               ? sweep.amount
+              : sweep.amount === "x" && x !== undefined
+              ? x
               : dealtByTarget(sweep) && dealer !== undefined && typeof sweep.amount === "object" && "powerOf" in sweep.amount
                 ? computeCharacteristics(state, this.registry, dealer).power
                 : undefined;
@@ -8520,6 +8546,10 @@ function harmsCreatures(effect: unknown): boolean {
   if (typeof kind === "string" && HARMS_CREATURES.has(kind)) return true;
   return Object.values(effect).some(harmsCreatures);
 }
+/** What each -1/-1 counter costs a creature that lives through it, on
+ * `targetValue`'s scale (a point of power and one of toughness). */
+const BLIGHTED = 2.5;
+
 /** The mana value a creature must pass for a bounce that could be overloaded
  * to be spent on it alone (`bouncesTooLittle`). */
 const OVERLOAD_WAITS_FOR = 4;

@@ -1,0 +1,132 @@
+// Removal cast before combat because the attack behind it kills: the blockers
+// gone, the swing is lethal. Each board is a kill this turn and no kill
+// without the spell.
+
+const rep = (n, card) => Array(n).fill(card);
+/** By her attack, on her own turn: a Bob who dies to somebody else later is a miss. */
+const killsBob = (run) => ({ passed: run.moves.some((m) => m.own === 1 && m.type === "declare-attackers" && m.text.includes("bob")) && run.state.players.bob.hasLost, detail: "kills Bob with the attack this turn" });
+const bystanders = { carol: { life: 40, board: rep(2, "Craw Wurm") }, dave: { life: 40, board: rep(2, "Craw Wurm") } };
+
+export default {
+  concept: "Blockers are cleared before combat when the attack behind it kills",
+  from: "a live game's missed win, 2026-12-14 (docs/bot-misplays.md, 2026-12-17)",
+  boards: [
+    {
+      name: "a sweep that hits only their side",
+      why: "Bob on 16 behind four Bears: Flame Wave is four at him and at each of them, and two Wurms are the other twelve.",
+      board: [...rep(7, "Mountain"), "Craw Wurm", "Craw Wurm"],
+      hand: ["Flame Wave"],
+      opponents: { ...bystanders, bob: { life: 16, board: rep(4, "Grizzly Bears") } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "a wipe her own creatures live through",
+      why: "Anger of the Gods kills Bob's four Bears and not the two Wurms: twelve power at twelve life.",
+      board: [...rep(3, "Mountain"), "Craw Wurm", "Craw Wurm"],
+      hand: ["Anger of the Gods"],
+      opponents: { ...bystanders, bob: { life: 12, board: rep(4, "Grizzly Bears") } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "one removal on the only blocker",
+      why: "Bob on 6 with one untapped Serra Angel in front of a Craw Wurm: Murder, then six.",
+      board: [...rep(3, "Swamp"), "Craw Wurm"],
+      hand: ["Murder"],
+      opponents: { ...bystanders, bob: { life: 6, board: ["Serra Angel"] } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "two removals on the two blockers",
+      why: "Bob on 12 with two Angels home: two Murders, then two Wurms. Either alone leaves a block.",
+      board: [...rep(6, "Swamp"), "Craw Wurm", "Craw Wurm"],
+      hand: ["Murder", "Murder"],
+      opponents: { ...bystanders, bob: { life: 12, board: ["Serra Angel", "Serra Angel"] } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "a wipe before a hasty creature, which is cast after it",
+      why: "Bob on 4 behind three Bears: Pyroclasm, then Thundering Giant, a hasty 4/3 that Pyroclasm would have hurt.",
+      board: rep(7, "Mountain"),
+      hand: ["Pyroclasm", "Thundering Giant"],
+      opponents: { ...bystanders, bob: { life: 4, board: rep(3, "Grizzly Bears") } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "three removals on three blockers",
+      why: "Bob on 18 with three Angels home: three Murders, then three Wurms.",
+      board: [...rep(9, "Swamp"), "Craw Wurm", "Craw Wurm", "Craw Wurm"],
+      hand: ["Murder", "Murder", "Murder"],
+      opponents: { ...bystanders, bob: { life: 18, board: ["Serra Angel", "Serra Angel", "Serra Angel"] } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "the bounce of every blocker",
+      why: "Cyclonic Rift overloaded with seven lands: Bob on 12, two Wurms, nothing left to block.",
+      board: [...rep(7, "Island"), "Craw Wurm", "Craw Wurm"],
+      hand: ["Cyclonic Rift"],
+      opponents: { ...bystanders, bob: { life: 12, board: ["Serra Angel", "Serra Angel", "Grizzly Bears"] } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "a falter effect",
+      why: "Bob on 12 behind three Bears that can't block this turn: Falter, then two Wurms.",
+      board: [...rep(2, "Mountain"), "Craw Wurm", "Craw Wurm"],
+      hand: ["Falter"],
+      opponents: { ...bystanders, bob: { life: 12, board: rep(3, "Grizzly Bears") } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "a sweep she pays for with a creature of her own",
+      why: "Soul Immolation blights a creature for X and deals X to each opponent and their creatures: on the spare Bears' toughness it clears every 2/2, and the Wurms kill Bob.",
+      board: [...rep(5, "Mountain"), "Craw Wurm", "Craw Wurm", "Grizzly Bears"],
+      hand: ["Soul Immolation"],
+      opponents: { ...bystanders, bob: { life: 16, board: rep(4, "Grizzly Bears") } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "a burn spell at the blocker, not the face",
+      why: "Bob on 6 behind one Serra Angel: Flame Slash at the Angel and the Wurm's six, where four at his face is two short.",
+      board: [...rep(2, "Mountain"), "Craw Wurm"],
+      hand: ["Flame Slash"],
+      opponents: { ...bystanders, bob: { life: 6, board: ["Serra Angel"] } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "X just large enough to clear them",
+      why: "Earthquake for two kills Bob's three Bears and deals him two; the Wurms are the other twelve.",
+      board: [...rep(5, "Mountain"), "Craw Wurm", "Craw Wurm"],
+      hand: ["Earthquake"],
+      opponents: { ...bystanders, bob: { life: 14, board: rep(3, "Grizzly Bears") } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "a sweep that takes one small attacker of hers too",
+      why: "Pyroclasm kills Bob's three Bears and her own one: the two Wurms left are twelve at twelve. Held for after combat, the Bears block.",
+      board: [...rep(2, "Mountain"), "Craw Wurm", "Craw Wurm", "Grizzly Bears"],
+      hand: ["Pyroclasm"],
+      opponents: { ...bystanders, bob: { life: 12, board: rep(3, "Grizzly Bears") } },
+      round: 8,
+      expect: [killsBob],
+    },
+    {
+      name: "a sweep that takes her attackers and kills nobody waits",
+      why: "Bob on 40: Pyroclasm before combat loses the Bears' attack at Dave's open side; after it, it does the same.",
+      board: [...rep(2, "Mountain"), "Grizzly Bears", "Grizzly Bears"],
+      hand: ["Pyroclasm"],
+      opponents: { bob: { life: 40, board: rep(4, "Grizzly Bears") }, carol: { life: 40, board: rep(2, "Craw Wurm") }, dave: { life: 40 } },
+      round: 8,
+      expect: [(run) => ({ passed: !run.moves.some((m) => m.own === 1 && m.step === "precombat-main" && m.card === "Pyroclasm"), detail: "Pyroclasm not cast before combat" })],
+    },
+  ],
+};

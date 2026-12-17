@@ -21,8 +21,17 @@ was better 280 times, the person's 192, even 203**; blunders (3 of 3) were 6 the
 | Left Lightning Greaves on a Goblin Engineer (NT8LV-1 turn 15) | Feldon, the commander | Shroud was worth the same on anything | `GUARDED`, `features.ts` |
 | Left Matzalantli's free loot unused (SMZK7-1) | Using it | One card for another is a tie, and a tie passes | `isFreeLootDue`, `controller.ts` |
 
-Open: a win missed (NHUCG-1 turn 37): Soul Immolation for eleven clears the last opponent's blockers and the attack is
-exactly lethal; the bot cast Pathrazer of Ulamog. A wipe that opens the way for this turn's attack isn't found.
+**A win missed (NHUCG-1 turn 37), and the play it stood for** (the user: "Look into the burning away blockers for a lethal
+attack line, as that is common strategy"). The bot cast Pathrazer of Ulamog where Soul Immolation for eleven cleared
+every blocker. Thirteen boards of that play (`bot:probe -- clear-the-way`): plain removal, sweeps, a mass bounce and
+Falter were found already, and five faults stood in the way of the rest, all **fixed**. (1) Blight's creature was the
+first listed, in this game its own Platinum Emperion at 3 life. (2) A sweep of one player's creatures (Flame Wave) was
+held for after combat as though it took ours. (3) So was an X sweep whatever the X. (4) And one that takes a small
+attacker of ours but whose attack kills. (5) A kill scored less than crippling someone else, since the credit for what
+an aimed spell takes was dropped when its player died (`aimedOutcome`'s `killed`). A kill with the blockers gone also
+beats a plan to attack first and finish after. Of the 675 turns four change, all better, 123 points; the bot wins the game
+on 42 of them, people on 28, and it misses two of theirs. This one is still missed: it takes Cursed Mirror as a second
+It That Betrays after the wipe, three casts in.
 
 Calls against the bot that were not faults, read on their boards: Sin held with nine lands up (it enters tapped, and the
 swing comes first), Brash Taunter kept home (it is the blocker that keeps the bot alive), Invigorate on a Tifa that

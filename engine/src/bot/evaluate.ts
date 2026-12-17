@@ -697,6 +697,9 @@ export interface EvalOutcome {
    * `theirs`, that opponent's features had we passed instead, for those the
    * action was aimed at (`null` for the rest). See {@link scoreOutcome}. */
   readonly hit?: readonly (PlayerFeatures | null)[];
+  /** Beside `hit`: the players it was aimed at whom it put out of the game,
+   * as they would have stood had we passed. */
+  readonly killed?: readonly PlayerFeatures[];
 }
 
 /**
@@ -799,7 +802,14 @@ export function aimedOutcome(
     any = true;
     return features;
   });
-  return any ? { ...after, hit } : after;
+  // Whom it put out of the game, as they would have stood.
+  const killed = before.flatMap((player, i) => {
+    if (players.includes(player) || (aimed !== "all" && !aimed.includes(player))) return [];
+    const features = passed.theirs[i];
+    return features === undefined ? [] : [features];
+  });
+  if (!any && killed.length === 0) return after;
+  return { ...after, ...(any ? { hit } : {}), ...(killed.length > 0 ? { killed } : {}) };
 }
 
 const withOwn = new WeakMap<EvalWeights, WeakMap<object, EvalWeights>>();
@@ -895,7 +905,13 @@ export function scoreOutcome(outcome: EvalOutcome, weights: EvalWeights): number
       ? weights.eliminations * eliminationShare(outcome.round ?? ELIMINATION_FULL_ROUND) * outcome.eliminated
       : 0;
   if (theirs.length === 0) return mine + kills;
-  const hit = weights.opponent * taken;
+  // One it put out of the game lost all they had, `eliminations` beside it.
+  // With the bonus alone, Flame Wave went at a player's two Craw Wurms and
+  // not at the player it and the attack behind it killed (a probe,
+  // 2026-12-17). A kill the attack makes without it is in the pass too, and
+  // earns the action nothing.
+  const finished = (outcome.killed ?? []).reduce((most, before) => Math.max(most, scoreFeatures(before, against)), 0);
+  const hit = weights.opponent * Math.max(taken, finished);
 
   const [strongest, ...rest] = theirs;
   // An opponent put out this turn (or the last, a rollout run on into the
