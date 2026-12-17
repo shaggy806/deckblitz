@@ -12,6 +12,9 @@
 // chance of winning (a game won three turns sooner gains little). What does better by 1.5 standard errors is played again on `--confirm` fresh deals, since the best of several noisy
 // answers always looks good; only those figures are reported. The verdict is v2's own play and evaluation: where
 // both value something wrongly it says nothing, and a small gap is often the order of two plays.
+// `--against JSON` keeps only the attacks a bot with those `EvalBotController` options would make otherwise, all of
+// them, and plays its answer beside the usual one: a setting judged by win chance over many deals. With it every
+// decision is confirmed, and the totals are printed.
 // Positions are kept in `--out` (.scratch/regret), for `--only` to judge again on another build.
 import { fork } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
@@ -27,6 +30,7 @@ const OUT = path.resolve(flag("out", fileURLToPath(new URL("../../.scratch/regre
 const EACH = Number(flag("each", "20")), DEALS = Number(flag("deals", "8")), CONFIRM = Number(flag("confirm", "24"));
 const TURNS = Number(flag("turns", "8")), BUDGET = flag("budget", "work:400");
 const KINDS = flag("kinds", "move,attack").split(",");
+const AGAINST = flag("against", null);
 /** A score as a chance of winning, fitted to 24 games of average decks (2026-12-17: 3,106 positions). */
 const chanceOf = (score) => 1 / (1 + Math.exp(0.5 - score / 60));
 
@@ -91,6 +95,9 @@ async function worker() {
     const controllers = Object.fromEntries(seats.map((seat) => {
       const bot = new E.EvalBotController(seat, registry, clockOf(E, "work"));
       const act = bot.act.bind(bot), score = bot.score.bind(bot);
+      const asked = (options) => new E.EvalBotController(seat, registry, { ...clockOf(E, "work"), ...options });
+      // Both asked only at attacks: one that saw the whole turn attacks otherwise now and then for that alone.
+      const usual = AGAINST === null ? null : asked({}), other = AGAINST === null ? null : asked(JSON.parse(AGAINST));
       let scored = [];
       bot.score = (...a) => {
         const value = score(...a);
@@ -110,6 +117,13 @@ async function worker() {
         if (answer.type === "declare-attackers") {
           const offer = view.legalActions().find((l) => l.kind === "declare-attackers");
           if (offer === undefined || offer.eligible.length === 0) return answer;
+          if (other !== null) {
+            const first = words(s, usual.act(view)), then = other.act(view);
+            if (then.type === "declare-attackers" && first === words(s, answer) && words(s, then) !== first) {
+              kept.attack.push(keep([answer, then].map((action) => ({ action, text: words(s, action) }))));
+            }
+            return answer;
+          }
           sample("attack", () => {
             const ways = [{ action: answer }, { action: { type: "declare-attackers", player: seat, attackers: E.withRequiredAttackers([], offer) } }];
             for (const p of s.turnOrder) {
@@ -231,7 +245,8 @@ async function lead() {
   let failed = 0;
   const judge = async (wanted, deals) => {
     const jobs = wanted.flatMap(({ file, ways }) => deals.flatMap((deal) => ways.map((way) => ({ kind: "follow", file, way, deal }))));
-    await run(jobs, (job, a) => { if (a.error) { failed += 1; if (failed <= 3) console.log(`   ${path.basename(job.file)} #${job.way}: ${a.error}`); } else values.set(`${job.file}|${job.way}|${job.deal}`, a); });
+    let told = 0;
+    await run(jobs, (job, a) => { told += 1; if (told % 200 === 0) console.log(`   ${told} of ${jobs.length} played, ${since()}`); if (a.error) { failed += 1; if (failed <= 3) console.log(`   ${path.basename(job.file)} #${job.way}: ${a.error}`); } else values.set(`${job.file}|${job.way}|${job.deal}`, a); });
   };
   /** The mean gain of an answer over the bot's, on the deals both were played. */
   const gain = (file, way, deals) => {
@@ -245,8 +260,8 @@ async function lead() {
     return { mean, error, points, n: diffs.length, better: diffs.filter((x) => x > 1).length, worse: diffs.filter((x) => x < -1).length };
   };
   const first = Array.from({ length: DEALS }, (_, d) => d), again = Array.from({ length: CONFIRM }, (_, d) => 1000 + d);
-  await judge(files.map((f) => ({ file: f.file, ways: Array.from({ length: f.ways }, (_, i) => i) })), first);
-  const suspects = files.flatMap(({ file, ways }) => {
+  if (AGAINST === null) await judge(files.map((f) => ({ file: f.file, ways: Array.from({ length: f.ways }, (_, i) => i) })), first);
+  const suspects = AGAINST !== null ? files.map(({ file }) => ({ file, ways: [0, 1] })) : files.flatMap(({ file, ways }) => {
     const good = Array.from({ length: ways - 1 }, (_, i) => i + 1).filter((way) => {
       const g = gain(file, way, first);
       return g.mean > 2 && g.mean > 1.5 * g.error;
@@ -263,6 +278,10 @@ async function lead() {
     const line = `${sure ? "**" : "  "} ${r.mean >= 0 ? "+" : ""}${r.mean.toFixed(1)}% ± ${r.error.toFixed(1)}, ${r.points.toFixed(0)} points (${r.better} better, ${r.worse} worse of ${r.n}) ${path.basename(r.file)} t${kept.turn} ${kept.step}, ${kept.deck}: ${kept.answers[0].text.slice(0, 170)}  ->  ${kept.answers[r.way].text.slice(0, 170)}`;
     console.log(line);
     appendFileSync(path.join(OUT, "judged.jsonl"), `${JSON.stringify({ ...r, file: path.basename(r.file), sure, deck: kept.deck, turn: kept.turn, did: kept.answers[0].text, better_: kept.answers[r.way].text })}\n`);
+  }
+  if (AGAINST !== null && rows.length > 0) {
+    const sum = rows.reduce((n, r) => n + r.mean, 0);
+    console.log(`${rows.length} decisions, ${rows.filter((r) => r.mean > 0).length} better, ${rows.filter((r) => r.mean < 0).length} worse: ${(sum / rows.length).toFixed(1)}% each`);
   }
   console.log(`done, ${since()}`);
   for (const child of children) child.kill();

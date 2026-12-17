@@ -14,10 +14,15 @@ answer played on over 24 reshuffled deals; "better" is the gain in the chance of
 | The Necrobloom returned Braids with Dread Return (turn 40) | Aftermath Analyst, and fifteen lands back under landfall | 75% ± 7 | The turn plan had found it, and the safety check refused it. **Fixed**: a trampler is held by every spare blocker, what ends with our turn isn't in the swing after it, and a line is safe if the board it ends on is |
 | Muldrotha, on 7 facing Emrakul, cast Sol Ring and Swiftfoot Boots | Spore Frog, from the graveyard | 40% ± 9 | A fog on a permanent wasn't in the swing back. **Fixed** for those that cost no mana (`freeFogs`) |
 | Hakbal stayed home with five Merfolk | Attacking Terra | 17% ± 6 | Attacks on today's build |
-| Caesar stayed home on 12 life | A 2/3 sent anywhere, for Caesar's and Adeline's triggers | 70% ± 9 | The attack leaves it dead if every opponent swings at it: refused outright. Open |
-| Muldrotha kept Syr Konrad home | Attacking | 33% ± 9 | Dead only as scaled up for growth: refused outright. Judged as a price, `growthPrice` |
+| Caesar stayed home on 12 life | A 2/3 sent anywhere, for Caesar's and Adeline's triggers | 70% ± 9 | The attack leaves it dead if every opponent swings at it: refused outright. Right on average, so left (below) |
+| Muldrotha kept Syr Konrad home | Attacking | 33% ± 9 | Dead only as scaled up for growth: refused outright. Left (below) |
 | Oloro cast Sheoldred | Drogskol Reaver | 18% ± 7 | Not looked into |
 | Hakbal cast Wave Goodbye | A Merfolk lord | 9% ± 3 | Close in the score too (−19.7 to −20.0) |
+
+**The refused attacks, judged as a kind** (2026-12-17; the user: "Look at the cautious attacks"): the 84 dangerous attacks
+a bot without the rule would have made, in 135 games, each played out both ways over 16 deals. The refusals are
+right where the board as it stands is deadly and cost nothing where only growth would make it so, so the rule stays
+(`docs/bot-methods.md`, "Tried"). Caesar's and Syr Konrad's were the unlucky side of it, not a fault.
 
 After the fixes, two short runs on 32 other average decks (60 decisions, 5 deals, 16 to confirm, six turns on):
 five doubtful, none confirmed. They are too small to say the rate fell: the first run had 8 in 240.

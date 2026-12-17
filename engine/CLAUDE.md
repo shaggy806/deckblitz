@@ -290,10 +290,12 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   never uses, whatever deck it is in. Not used there is a lead: give it a board of its own (`bot:probe`) before calling it refused.
 - `bot:combos [-- --only "Niv-Mizzet" --log] [--rest]` (2026-12-16): every Spellbook combo in a folder of decks set up at a table
   of four, and which of them the bot wins with. `bot:price`: what a card, a land, life or a turn is worth in win chance.
-- `bot:regret -- --decks "A,B,C,D[;…]" [--seeds 1-2] [--each 20] [--deals 8] [--confirm 24] [--kinds move,attack] [--dist DIR] [--only FILE]` (2026-12-17):
+- `bot:regret -- --decks "A,B,C,D[;…]" [--seeds 1-2] [--each 20] [--deals 8] [--confirm 24] [--kinds move,attack] [--against JSON] [--dist DIR] [--only FILE]` (2026-12-17):
   decisions sampled from whole games, the bot's answer and the next-best ones each played on over the same reshuffled deals,
   and those another answer beats, by how much win chance. No rule about what a misplay looks like, so it finds kinds no screen
   knows; slow (240 decisions took four hours on this PC). It keeps each position (`.scratch/regret`) to ask again on another build.
+  `--against '{"growthPrice":3}'` keeps only the attacks a bot with those options makes otherwise, and totals them: an option
+  judged by win chance over many deals. Confirm what one run suggests on fresh seeds: the first split found here didn't hold.
 - **`--budget work`** (2026-12-15, `scripts/bot-clock.mjs`): a clock that counts the engine's work instead of time
   (`work-meter.ts`), 1 s a decision, 8 s a seat's own turn, 2.5 s another's, so a whole game ends in a minute or two and
   still replays however busy the machine. The default of `bot:losses`, `bot:flags`, `bot:hunt` and `deck:lens` (`--budget count`

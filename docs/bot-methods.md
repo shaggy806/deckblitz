@@ -112,6 +112,7 @@ things measured and left are in `docs/backlog-notes.md`.
 |---|---|---|
 | Aim removal by salt score or EDHREC rank | Neither sorts the cards that precede big turns | `bot-next-steps.md` step 7 |
 | Aim removal at commanders | 2 better, 4 worse of 12: they come back | same |
+| Attacks refused as too dangerous, allowed or priced (2026-12-17) | 135 games, the 84 attacks refused as dangerous played on over 16 deals each. Dead on the board as it stands: attacking is 7.4% ± 2.6 of win chance worse (22). Dead only by the cautious count or with growth: +3.3 ± 2.1 in the games it was found in, −2.6 ± 2.9 in fresh ones, −0.2 ± 1.9 together, and worst in a duel. A single refusal that loses the game (Caesar's, Syr Konrad's) is real and is not the rule | `growthPrice`, `openPrice`, both off; `bot:regret --against` |
 | A wider swing-back margin from hand, lands or haste | The first two predict nothing; haste judged 2 better, 5 worse | `bot-next-steps.md`, `crackbackHaste` |
 | A flat reserve for cheap removal | Still fired at a wall, and held from the table's only creature | here |
 | A goldfish playout for mulligans | No better early game; kept one-landers | here |
