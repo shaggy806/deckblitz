@@ -111,10 +111,10 @@ async function worker() {
           const offer = view.legalActions().find((l) => l.kind === "declare-attackers");
           if (offer === undefined || offer.eligible.length === 0) return answer;
           sample("attack", () => {
-            const ways = [{ action: answer }, { action: { type: "declare-attackers", player: seat, attackers: [] } }];
+            const ways = [{ action: answer }, { action: { type: "declare-attackers", player: seat, attackers: E.withRequiredAttackers([], offer) } }];
             for (const p of s.turnOrder) {
               const attackers = offer.eligible.filter((id) => (offer.defendersFor?.[id] ?? offer.defenders).includes(p)).map((attacker) => ({ attacker, defender: p }));
-              if (attackers.length > 0) ways.push({ action: { type: "declare-attackers", player: seat, attackers } });
+              if (attackers.length > 0) ways.push({ action: { type: "declare-attackers", player: seat, attackers: E.withRequiredAttackers(attackers, offer) } });
             }
             const seen = new Set();
             return keep(ways.map((w) => ({ ...w, text: words(s, w.action) })).filter((w) => !seen.has(w.text) && seen.add(w.text)));

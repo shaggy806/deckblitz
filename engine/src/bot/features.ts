@@ -1635,6 +1635,59 @@ function standingWorth(registry: CardRegistry, def: CardDefinition, opponents: n
   return Math.max(0, manaValue(parseManaCost(def.manaCost)) + STANDING_BASE - priced);
 }
 
+/** What a permanent makes once its last counter is gone, for a permanent
+ * whose own ability takes them off: {@link longProjectOf}. */
+interface LongProject {
+  readonly counter: string;
+  /** The counters it enters with. */
+  readonly of: number;
+  /** The creature it makes at the end, in points (`DEFAULT_WEIGHTS`' 2.5 a
+   * creature and half a point each of power and toughness). */
+  readonly worth: number;
+}
+
+const projectByDef = new WeakMap<CardDefinition, LongProject | null>();
+
+/** Dark Depths: "{3}: Remove an ice counter", "When this has no ice counters
+ * on it, sacrifice it. If you do, create" a 20/20. */
+function longProjectOf(registry: CardRegistry, def: CardDefinition): LongProject | null {
+  const known = projectByDef.get(def);
+  if (known !== undefined) return known;
+  let found: LongProject | null = null;
+  for (const ability of def.triggered) {
+    const trigger = ability.trigger as {
+      readonly on?: unknown;
+      readonly state?: { readonly kind?: unknown; readonly counter?: unknown; readonly compare?: { readonly op?: unknown; readonly n?: unknown } };
+    };
+    const when = trigger.on === "state" && trigger.state?.kind === "self-counters" ? trigger.state : undefined;
+    if (when === undefined || when.compare?.op !== "eq" || when.compare.n !== 0 || typeof when.counter !== "string") continue;
+    const counter = when.counter;
+    const takesOff = def.activated.some((a) => a.effect?.kind === "remove-counter" && a.effect.target === "source" && a.effect.counter === counter);
+    const enters = def.static
+      .map((s) => s.replacement as { readonly event?: unknown; readonly counters?: { readonly kind?: unknown; readonly amount?: unknown } } | undefined)
+      .find((r) => r?.event === "enters-battlefield" && r.counters?.kind === counter)?.counters?.amount;
+    const effect = ability.effect as { readonly kind?: unknown; readonly then?: { readonly kind?: unknown; readonly token?: unknown } } | null;
+    const token = effect?.kind === "sacrifice-source" && effect.then?.kind === "create-token" ? effect.then.token : undefined;
+    if (!takesOff || typeof enters !== "number" || enters <= 0 || typeof token !== "string" || !registry.has(token)) continue;
+    const body = registry.get(token);
+    if (typeof body.power !== "number" || typeof body.toughness !== "number") continue;
+    found = { counter, of: enters, worth: 2.5 + (body.power + body.toughness) / 2 };
+  }
+  projectByDef.set(def, found);
+  return found;
+}
+
+/** How much of its {@link longProjectOf} a permanent has behind it, in
+ * points: each counter off is its share of the creature at the end. Without
+ * it a counter off was a tie with passing, and idle mana stayed idle (the
+ * ability census, 2026-12-16). */
+function projectProgress(registry: CardRegistry, def: CardDefinition, object: GameObject): number {
+  const project = longProjectOf(registry, def);
+  if (project === null) return 0;
+  const left = Math.min(project.of, object.counters[project.counter] ?? 0);
+  return project.worth * (1 - left / project.of);
+}
+
 /** One "deals double that damage instead" a card's static makes: how many
  * times over, from whose sources and to whose side. */
 interface DamageMultiplier {
@@ -2481,6 +2534,8 @@ function playerFeaturesUncached(
     }
     const name = rulesTextName(object);
     if (registry.has(name)) graveyardPlaysInForce(state, registry, object, registry.get(name), graveyardPlays);
+    // Lands too: Dark Depths.
+    if (registry.has(name)) standingEffects += projectProgress(registry, registry.get(name), object) * n;
     // Maze of Ith and its kind, there for the next attack on us.
     if (registry.has(name) && answersAttackers(registry.get(name))) {
       const tapped = readAs?.objects[id]?.tapped ?? object.tapped;

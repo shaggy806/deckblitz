@@ -80,6 +80,7 @@ Holding and timing
 - **A commander sacrificed to its own edict with a Reassembling Skeleton beside it**: Sephiroth to its own Merciless Executioner; the Skeleton instead ends the turn 15 points better (`docs/bot-gaps.md`).
 - **A land returned to hand is priced as a card**: Soratami Mirror-Mage's cost paid down to no lands; `spareLands` built, judged mixed, off; a bounce scored as a removal is the other half (`docs/bot-gaps.md`).
 - **An attack that taps the blocker the next two swings need**: `dangerHold` built and off, judged on thirty games (`docs/bot-gaps.md`).
+- **An attack refused because opponents may grow**
 - **Read as dead anyway, blockers tapped for mana**: `nearlyDead` built and off, judged even (`docs/bot-gaps.md`).
 - **Life paid for cards down to the last points**: `lifeBrink` built and off (`docs/bot-gaps.md`).
 - **Untimely Malfunction spent on an opponent's Arcane Signet in round 5**
@@ -90,7 +91,7 @@ Evaluation and choices
 - **Looting is worth a tie**
 - **A gift to an opponent is priced as theirs**: Akroan Horse.
 - **Abilities that are a step toward something**: Dark Depths on idle mana, Sterling Grove, Arcane Lighthouse before a removal spell.
-- **Ad Nauseam is never cast**
+- **Cards that repeat a process for a price, what is left**
 - **The Slicer bot's habits, from a friend's notes, what the fixes leave**: five habits.
 - **By-hand mana where the payer already casts something, and inside a plan**
 - **A deck's removal aimed first at what stops its attacks**

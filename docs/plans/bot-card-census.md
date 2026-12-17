@@ -219,7 +219,7 @@ most were used, some for the fixes of the day before. What wasn't, and is fixed:
 
 **Not refusals, read one by one**: most of what is left beats passing and loses to another ability of the
 same planeswalker, or has nothing to do on the boards (an untapper with nothing to untap, hexproof taken
-from nobody). Left: long projects on idle mana (Dark Depths), a tutor to the top of the library that costs
+from nobody). Left: long projects on idle mana (Dark Depths; built 2026-12-17), a tutor to the top of the library that costs
 a permanent (Sterling Grove), and one ability setting up another (Arcane Lighthouse, then Murder).
 
 ## Leads, not built

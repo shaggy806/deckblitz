@@ -25,6 +25,22 @@ export default {
       expect: [casts("Teferi's Protection")],
     },
     {
+      name: "idle mana takes ice off Dark Depths",
+      why: "Six Swamps and nothing to cast: two counters a turn, and five turns to a 20/20.",
+      board: [...rep(6, "Swamp"), "Dark Depths"],
+      hand: [],
+      round: 8,
+      expect: [{ activate: "Dark Depths" }],
+    },
+    {
+      name: "but not before the creature the mana casts",
+      why: "Five Swamps cast Sengir Vampire or take one counter off: the Vampire.",
+      board: [...rep(5, "Swamp"), "Dark Depths"],
+      hand: ["Sengir Vampire"],
+      round: 8,
+      expect: [casts("Sengir Vampire")],
+    },
+    {
       name: "Clever Concealment answers a board wipe",
       why: "The same for nonland permanents only.",
       board: [...rep(5, "Plains"), "Serra Angel", "Sun Titan", "Baneslayer Angel"],

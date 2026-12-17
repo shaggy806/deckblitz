@@ -44,6 +44,7 @@ import type { EffectSpec } from "../effects.js";
 import type { CardRegistry } from "../cards.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
+import { manaValue, parseManaCost } from "../mana.js";
 import { thisWayEntries } from "../this-way.js";
 
 /** The most a dig may risk of losing the game outright. A commander deck's
@@ -312,6 +313,56 @@ export function offeredByDig(
   const offered = exiled.at(-1);
   if (offered === undefined || state.objects[offered]?.owner !== player) return null;
   return { source: awaiting.source, offered, exiled };
+}
+
+/** The most the cards a spell exiles one at a time may come to, all told, for
+ * it to cast them (Dance with Calamity's 13); `null` for any other spell. */
+function pressedLimit(def: CardDefinition): number | null {
+  const steps = def.effect?.kind === "sequence" ? def.effect.effects : [];
+  for (const step of steps) {
+    if (step.kind !== "conditional") continue;
+    const condition = step.condition as {
+      readonly kind?: unknown; readonly op?: unknown; readonly right?: unknown;
+      readonly left?: { readonly aggregate?: unknown; readonly of?: unknown; readonly in?: { readonly thisWay?: unknown } };
+    };
+    if (
+      condition.kind === "amounts" && condition.op === "lte" && typeof condition.right === "number" &&
+      condition.left?.aggregate === "sum" && condition.left.of === "mana-value" && condition.left.in?.thisWay === "exiled"
+    ) {
+      return condition.right;
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether to exile one more card, asked by a spell that casts them free only
+ * while their mana values come to its limit or less (Dance with Calamity):
+ * `null` when that isn't the question. Yes while the next card brings more
+ * than it risks, over every card our library holds: its mana value if it
+ * fits, all that is exiled already if it doesn't. Read from which cards the
+ * library holds, never from their order.
+ */
+export function pressesOn(state: GameState, registry: CardRegistry, player: PlayerId): boolean | null {
+  const awaiting = state.awaiting;
+  if (awaiting?.kind !== "choose-modes" || awaiting.player !== player || awaiting.modes.length !== 1) return null;
+  const offer = awaiting.modes[0]?.effect;
+  if (offer?.kind !== "repeat" || offer.effect.kind !== "exile-from-library") return null;
+  const name = state.objects[awaiting.source]?.cardName;
+  const limit = name !== undefined && registry.has(name) ? pressedLimit(registry.get(name)) : null;
+  if (limit === null) return null;
+  const valueOf = (id: ObjectId): number => {
+    const card = state.objects[id]?.cardName;
+    const cost = card !== undefined && registry.has(card) ? registry.get(card).manaCost : null;
+    return cost === null || cost === undefined ? 0 : manaValue(parseManaCost(cost));
+  };
+  const exiled = offer.progress === undefined ? [] : thisWayEntries(state, "exiled", offer.progress.outer);
+  const total = exiled.reduce((sum, entry) => sum + valueOf(entry.object), 0);
+  const gain = (state.zones.perPlayer[player]?.library ?? []).reduce((sum, id) => {
+    const value = valueOf(id);
+    return sum + (total + value <= limit ? value : -total);
+  }, 0);
+  return gain > 0;
 }
 
 /**

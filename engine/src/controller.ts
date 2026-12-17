@@ -50,7 +50,7 @@ import {
 import { CardRegistry } from "./cards/card-registry.js";
 import { defaultRegistry } from "./cards/default-registry.js";
 import { isNameableAs } from "./card-names.js";
-import { namedDigIn, nameToDigFor, offeredByDig, takesOffered } from "./bot/dig.js";
+import { namedDigIn, nameToDigFor, offeredByDig, pressesOn, takesOffered } from "./bot/dig.js";
 import { enoughX, manaPayableNow, xIsAPayment } from "./bot/enough-x.js";
 import { massWorthAt, relevantXs } from "./bot/relevant-x.js";
 import { journalTotal } from "./journal.js";
@@ -6563,6 +6563,24 @@ export class HeuristicBotController extends AutomaticController {
     return this.mostUsefulTo(view.state, this.playerId, eligible, take);
   }
 
+  /** Whether to turn up one more card for its mana value in life: while the
+   * dearest card our library holds would leave us {@link LIFE_KEPT_DIGGING},
+   * the library keeps enough to draw from, and the hand isn't already more
+   * than we could use. Read from which cards the library holds, which is our
+   * own list, never from what lies on top. */
+  private paysForAnother(state: GameState): boolean {
+    const me = state.players[this.playerId];
+    const zones = state.zones.perPlayer[this.playerId];
+    if (me === undefined || zones === undefined) return false;
+    if (zones.library.length <= LIBRARY_KEPT_DIGGING || zones.hand.length >= HAND_ENOUGH_DIGGING) return false;
+    const dearest = zones.library.reduce((most, id) => {
+      const name = state.objects[id]?.cardName;
+      const cost = name !== undefined && this.registry.has(name) ? this.registry.get(name).manaCost : null;
+      return cost === null || cost === undefined ? most : Math.max(most, manaValue(parseManaCost(cost)));
+    }, 0);
+    return me.life - dearest >= LIFE_KEPT_DIGGING;
+  }
+
   /** Whether the decision pending comes from a source whose cards exiled
    * with it lend it only their colour (`manaOnlyFromLinkedCards`: Chrome
    * Mox). */
@@ -6696,6 +6714,9 @@ export class HeuristicBotController extends AutomaticController {
     if (dug !== null) {
       return takesOffered(state, this.playerId, dug.offered, dug.exiled, this.wantedInHand(state)) ? [0] : [];
     }
+    // One more card exiled toward a limit (Dance with Calamity).
+    const presses = pressesOn(state, this.registry, this.playerId);
+    if (presses !== null) return presses ? [0] : [];
     // "You may prevent X of that damage" (Battletide Alchemist): for damage
     // to us, prevent; to anyone else, let it through.
     if (awaiting.mayPreventFor !== undefined) {
@@ -6732,6 +6753,14 @@ export class HeuristicBotController extends AutomaticController {
     // stayed a 2/4 beside Terror of the Peaks). Not while a card in hand is
     // one this permanent's own cost reduction applies to: a copy has lost it.
     const offered = awaiting.modes.length === 1 && minModes === 0 ? awaiting.modes[0].effect : undefined;
+    // "You may repeat this process any number of times", a card for its mana
+    // value in life each time (Ad Nauseam): see `paysForAnother`. A repeat
+    // read as nothing was turned down, so in every look-ahead five mana
+    // bought one card, and the spell was never cast (the card census,
+    // 2026-12-16).
+    if (asksToBuyAnother(awaiting)) {
+      return this.paysForAnother(state) ? [0] : [];
+    }
     if (
       offered?.kind === "become-copy" &&
       offered.target === "source" &&
@@ -8454,6 +8483,41 @@ function harmsCreatures(effect: unknown): boolean {
   if (typeof kind === "string" && HARMS_CREATURES.has(kind)) return true;
   return Object.values(effect).some(harmsCreatures);
 }
+/** Life kept while digging for cards at their mana value in life each, the
+ * cards the library keeps, and a hand that has enough ({@link
+ * HeuristicBotController}'s `paysForAnother`). */
+const LIFE_KEPT_DIGGING = 10;
+const LIBRARY_KEPT_DIGGING = 15;
+const HAND_ENOUGH_DIGGING = 12;
+
+/** Whether a pending question is "repeat this process?" where the process is
+ * {@link buysTopCardWithLife}'s. */
+export function asksToBuyAnother(awaiting: Extract<GameState["awaiting"], { readonly kind: "choose-modes" }>): boolean {
+  const effect = awaiting.modes.length === 1 && awaiting.minModes === 0 ? awaiting.modes[0]?.effect : undefined;
+  return effect?.kind === "repeat" && awaiting.modesController === undefined && buysTopCardWithLife(effect.effect);
+}
+
+/** Whether `effect` puts the top card of our library into our hand for life
+ * equal to its mana value (Ad Nauseam's process). */
+function buysTopCardWithLife(effect: EffectSpec): boolean {
+  if (effect.kind !== "look-and-choose") return false;
+  const look = effect as {
+    readonly zone?: unknown; readonly count?: unknown; readonly destination?: unknown;
+    readonly then?: { readonly kind?: unknown; readonly who?: unknown; readonly amount?: unknown };
+  };
+  const amount = look.then?.amount;
+  return (
+    look.zone === "library" &&
+    look.count === 1 &&
+    look.destination === "hand" &&
+    look.then?.kind === "lose-life" &&
+    look.then.who === "you" &&
+    typeof amount === "object" &&
+    amount !== null &&
+    "manaValueOf" in amount
+  );
+}
+
 /** The share of our life an attack has to threaten for v1 to spend a fog on
  * it: one part in this many. */
 const WORTH_A_FOG = 3;

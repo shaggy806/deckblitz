@@ -29,7 +29,7 @@ import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
 import { withRequiredAttackers } from "../combat/attacking.js";
 import { defaultRegistry } from "../cards/default-registry.js";
-import { HeuristicBotController, StandInController, compareReach, isCastPayoff, isLandfallPermanent, payoffFirst } from"../controller.js";
+import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, payoffFirst } from"../controller.js";
 import type { ControllerView, LandReach, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { activePlayerOf, printedCardName, rulesTextName } from "../state.js";
@@ -139,7 +139,7 @@ import {
   withoutLog,
 } from "./simulate.js";
 import type { Horizon, RolloutPolicy } from "./simulate.js";
-import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDig } from "./dig.js";
+import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDig, pressesOn } from "./dig.js";
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
 import { rankFinds } from "./find-card.js";
 import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
@@ -4730,6 +4730,15 @@ export class EvalBotController extends HeuristicBotController {
   private decide(view: ControllerView, inherited: Action): Action {
     // Tainted Pact's offer where a card wins the turn (`dig-win.ts`): the
     // card taken, or every other turned down until it comes.
+    // Another card for its mana value in life (Ad Nauseam): where to stop is
+    // v1's rule (`paysForAnother`). Searched, each card read as worth its
+    // life up to a hand of thirty, most of them discarded a turn later. So is
+    // one more exiled toward Dance with Calamity's thirteen (`pressesOn`).
+    const repeat = view.state.awaiting;
+    if (repeat?.kind === "choose-modes" && (asksToBuyAnother(repeat) || pressesOn(view.state, this.cards, this.playerId) !== null)) {
+      this.lastDecision = audit("decision", null, "cards for life");
+      return inherited;
+    }
     const dug = offeredByDig(view.state, this.cards, this.playerId);
     if (dug !== null) {
       const dig = `${view.state.turn.number}:${dug.source}`;

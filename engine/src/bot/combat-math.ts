@@ -1078,6 +1078,9 @@ function freeFogOf(ability: {
   return null;
 }
 
+/** {@link freeFogOf} of each ability of a definition, read once. */
+const fogsByDef = new WeakMap<object, readonly { readonly counter?: string; readonly count: number }[]>();
+
 /** How many combats `player` can have deal no damage for nothing, off the
  * permanents it has ({@link freeFogOf}). At 7 life in front of Emrakul, with
  * Spore Frog castable from its graveyard, a seat cast Swiftfoot Boots: the
@@ -1089,13 +1092,17 @@ function freeFogs(state: GameState, registry: CardRegistry, player: PlayerId): n
     if (object === undefined || object.controller !== player) continue;
     const name = rulesTextName(object);
     if (!registry.has(name)) continue;
-    const each = registry
-      .get(name)
-      .activated.map(freeFogOf)
-      .reduce((most, fog) => {
-        if (fog === null) return most;
-        return Math.max(most, fog.counter === undefined ? 1 : Math.floor((object.counters[fog.counter] ?? 0) / fog.count));
-      }, 0);
+    const def = registry.get(name);
+    let its = fogsByDef.get(def);
+    if (its === undefined) {
+      its = def.activated.map(freeFogOf).filter((fog) => fog !== null);
+      fogsByDef.set(def, its);
+    }
+    if (its.length === 0) continue;
+    const each = its.reduce(
+      (most, fog) => Math.max(most, fog.counter === undefined ? 1 : Math.floor((object.counters[fog.counter] ?? 0) / fog.count)),
+      0,
+    );
     if (each > 0 && !hasLostAbilities(state, registry, object)) fogs += each * (object.stackCount ?? 1);
   }
   return fogs;
