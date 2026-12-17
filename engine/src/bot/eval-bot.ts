@@ -831,6 +831,9 @@ export function bystanderShare(players: number): number {
 /** Two scores this close are a tie: the same end state reached by a
  * different order of floating-point sums. */
 export const TIE = 1e-9;
+/** How much better the board our turn leaves must be to choose between moves
+ * the opponents' turns make alike: a point of loyalty. */
+const BETTER_BEFORE = 0.5;
 
 /** The most sacrifices tried for one offer whose effect reads the sacrifice
  * (`withSacrificeChoices`): each is a simulation. */
@@ -2251,6 +2254,10 @@ export class EvalBotController extends HeuristicBotController {
   /** The moves the last priority search scored whose rollout put out a player
    * the pass's didn't. */
   private readonly killsNow = new Set<Action>();
+  /** The last move scored, less what the opponents' turns did to it
+   * (`swingBack`), and the same for the pass. */
+  private beforeSwing = 0;
+  private passBefore = Infinity;
   private readonly openPrice: number | null;
   private readonly sharedPlan: boolean | "small";
   private readonly repeats: boolean;
@@ -3195,6 +3202,7 @@ export class EvalBotController extends HeuristicBotController {
     this.lastFatal = new Set();
     this.lastEnds = new Map();
     this.killsNow.clear();
+    this.passBefore = Infinity;
     this.passOutcome = null;
     this.passSwing = 0;
     this.passEndsOpen = false;
@@ -3536,6 +3544,8 @@ export class EvalBotController extends HeuristicBotController {
       wonThisTurn(bestScore, view.state.turn.number) && (best.type !== "pass-priority" || !tiesAct);
     // Each move's own score, for the turn plan's first moves (`planLines`).
     const scored = new Map<Action, number>();
+    // What the best move's board was worth before the swing back.
+    let bestBefore = this.passBefore;
     for (const action of candidates) {
       if (won() || spent(budget)) break;
       budget.left -= 1;
@@ -3549,6 +3559,26 @@ export class EvalBotController extends HeuristicBotController {
         continue;
       }
       scored.set(action, score);
+      // **The same after the opponents' turns, better before them.** Where
+      // the swing back ends every line alike, a planeswalker killed at ten
+      // loyalty as at four, the board our own turn leaves tells them apart:
+      // Gideon's +1 tied with passing and was never made (tied passes in
+      // random-deck games, 2026-12-17). Only a play that costs no card, and only
+      // after combat, where passing is the last word of the turn.
+      if (
+        action.type === "activate-ability" &&
+        view.state.turn.step === "postcombat-main" &&
+        (best.type === "pass-priority" || best.type === "activate-ability") &&
+        Math.abs(score - bestScore) <= TIE &&
+        this.beforeSwing > bestBefore + BETTER_BEFORE &&
+        !this.lastUnsafe.includes(action) &&
+        !heldForCombat.has(action)
+      ) {
+        bestScore = score;
+        best = action;
+        bestBefore = this.beforeSwing;
+        continue;
+      }
       const tiesPass = best.type === "pass-priority" && Math.abs(score - bestScore) <= TIE;
       if (tiesPass) {
         if (!tiesAct) continue;
@@ -3562,6 +3592,7 @@ export class EvalBotController extends HeuristicBotController {
       } else if (!(score > bestScore)) continue;
       bestScore = score;
       best = action;
+      bestBefore = this.beforeSwing;
     }
     // A copy spell's targets, chosen on what copies of them do (`copyTargets`)
     // rather than on what they would be worth to destroy.
@@ -4110,6 +4141,7 @@ export class EvalBotController extends HeuristicBotController {
           this.isSacrificeForCardsDue(view.state, legal) ||
           this.isSuspendDue(legal) ||
           this.isFreeLootDue(view.state, legal) ||
+          this.isFreeEquipmentDue(view.state, legal) ||
           this.isTopTutorDue(
             view.state,
             legal,
@@ -4121,6 +4153,8 @@ export class EvalBotController extends HeuristicBotController {
         for (const action of this.withTapChoices(view.state, legal, this.withSacrificeChoices(view.state, legal, aimed))) {
           // A draw aimed at a player is a cantrip aimed at us (Compulsive
           // Research's "target player draws three").
+          // Onto the creature it is already on (rule 701.3b: nothing happens).
+          if (this.equipsWhereItIs(view.state, action)) continue;
           if (due && cantrip === null && aimedOnlyAt(action, player)) cantrip = action;
           // An equip of loose Equipment (`isEquipDue`), onto the creature
           // ranked first, if the search would pass.
@@ -7016,6 +7050,8 @@ export class EvalBotController extends HeuristicBotController {
       swing = 0;
     }
     if (action.type === "pass-priority") this.passSwing = swing;
+    this.beforeSwing = scoreOutcome(outcome, this.weights) + luck;
+    if (action.type === "pass-priority") this.passBefore = this.beforeSwing;
     const value =
       scoreOutcome(outcome, this.weights) + luck + swing - this.blocksGivenUp(view.state, this.tapsOthers(view.state, action), budget);
     // The plan's own rollout of this move — it resolved, then our seat

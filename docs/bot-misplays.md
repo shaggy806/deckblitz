@@ -4,6 +4,24 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-17 — Passes made on a tie
+
+Status: **four kinds fixed**. The user: "check how often the bot passes because of a tie in random games and check if the
+pass is actually correct". Over 64 random-deck games 3,923 of 14,837 passes at a searched window (26%) had another play
+at exactly the same score. Most were made later that turn; 521 never were, about eight a game over four seats. One case
+of each kind with a late chance, 168, went to four agents: **133 passes right, 22 wrong, 13 either way**. The right ones
+are equips of the creature already wearing it, effects that end before they matter, and untaps of what is untapped.
+
+| Wrongly passed up | Why it tied | Fix |
+|---|---|---|
+| A planeswalker's plus (Gideon from 4 to 10, Wrenn, Jace) | It is killed in the swing back either way, so both lines end alike | After combat, a tie goes to the better board before the swing back (`BETTER_BEFORE`) |
+| Rona's "{T}: Draw a card, then discard a card" | The free loot was kept from creatures at any time | A creature's is used at the end step before it untaps (`isFreeLootDue`) |
+| Paradise Mantle, for nothing | A permanent counts what a card in hand does | `isFreeEquipmentDue` |
+| (Equips where it already is: the largest group, searched for nothing) | Rule 701.3b | No longer a candidate (`equipsWhereItIs`) |
+
+Left: a look at the top card for idle mana (Bucolic Ranch), Orb of Dragonkind, The Mind Stone's harness, one case each.
+One "wrong" was the bot's: Prava's Soldier would have died to Night of Souls' Betrayal.
+
 ## 2026-12-17 — People's turns in the kept games, played by today's bot
 
 Status: **seven causes fixed**; the rest read and left. The user: "read the recent live games", then "run against

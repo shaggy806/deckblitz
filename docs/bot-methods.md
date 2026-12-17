@@ -68,6 +68,8 @@ things measured and left are in `docs/backlog-notes.md`.
 - **A card in hand is an average card to the evaluation**, so any use beats holding it. The holds are
   hand-set floors in `controller.ts`; run the gate before trusting a new one.
 - **A guard on single moves must also be asked of batches and planned lines.**
+- **A tie with passing is a pass**, and a quarter of them are ties. Two lines that end alike after the opponents'
+  turns may not be alike before them (a planeswalker that dies at four loyalty or ten).
 - **A safety check that refuses a line refuses it however good it is**, so an error in its arithmetic costs
   whole games and shows nowhere: the score was right and never used. Print the check, not only the scores.
 - **Cautious arithmetic is right for calling a board safe, and wrong for calling it lost.**

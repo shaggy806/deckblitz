@@ -3976,7 +3976,7 @@ export class HeuristicBotController extends AutomaticController {
    * thrown, so it never costs anything, and one card for another reads as a
    * tie. In our second main phase, or the end step before our turn, where
    * one that costs mana too (Desolate Lighthouse) waits for mana that would
-   * go unused. Not a creature, which may still block, with a library that
+   * go unused. Not a creature while it may still block, with a library that
    * can spare the card, and a card in hand or the draw is thrown away. A
    * person used it every turn where the bot asked at their table passed (a
    * live game, SMZK7-1, 2026-12-15).
@@ -3994,8 +3994,34 @@ export class HeuristicBotController extends AutomaticController {
     if (ability === undefined || (ability.targets?.length ?? 0) > 0 || ability.cost.tap !== true) return false;
     const paid = Object.entries(ability.cost).filter(([, value]) => value !== undefined && value !== null && value !== false);
     if (paid.some(([key]) => key !== "tap" && !(key === "mana" && before))) return false;
-    if (computeCharacteristics(state, this.registry, legal.source).types.includes("creature")) return false;
+    // A creature's, once there is nothing left to block before it untaps.
+    if (!before && computeCharacteristics(state, this.registry, legal.source).types.includes("creature")) return false;
     return cardFlowGain(ability.effect, this.registry, 0, 0) === 0;
+  }
+
+  /**
+   * An Equipment that costs nothing (Paradise Mantle, Bone Saw), in our own
+   * second main phase, when the search would pass: a permanent on the board
+   * counts what a card in hand does, so the cast was a tie and it stayed in
+   * hand for good. Only a plain one: no X, no cost beside the mana.
+   */
+  protected isFreeEquipmentDue(state: GameState, legal: LegalAction): boolean {
+    if (legal.kind !== "cast-spell" || legal.face !== undefined || legal.via !== undefined) return false;
+    if (state.zones.shared.stack.length > 0 || activePlayerOf(state) !== this.playerId || state.turn.step !== "postcombat-main") return false;
+    if (!this.registry.has(legal.cardName)) return false;
+    const def = this.registry.get(legal.cardName);
+    return def.subtypes.includes("Equipment") && def.manaCost === "{0}" && def.additionalCost === null;
+  }
+
+  /** Whether `action` equips an Equipment to the creature it is on. */
+  protected equipsWhereItIs(state: GameState, action: Action): boolean {
+    if (action.type !== "activate-ability") return false;
+    const source = state.objects[action.source];
+    const target = action.targets?.[0];
+    if (source === undefined || source.attachedTo === null || target?.kind !== "object" || target.object !== source.attachedTo) return false;
+    const name = rulesTextName(source);
+    const ability = this.registry.has(name) ? this.registry.get(name).activated[action.abilityIndex] : undefined;
+    return ability !== undefined && isEquipAbility(ability);
   }
 
   /**
