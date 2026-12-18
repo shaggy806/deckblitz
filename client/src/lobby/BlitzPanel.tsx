@@ -32,12 +32,22 @@ type Phase =
 /** What `NetworkGame.blitz` is told about the import, beside the deck. */
 type BlitzReport = Parameters<NetworkGame['blitz']>[1]
 
-/** What each bracket's button says under its name: where its decks come from. */
+/** What each bracket's button says under its number: the bracket's name
+ * since the 2026-12-14 update (the user, 2026-12-18). Where the decks come
+ * from, which this said until then, is the button's hover text. */
 const BRACKET_SUBTITLE: Readonly<Record<BotDeckPool, string>> = {
-  casual: 'Themed decks',
+  casual: 'Exhibition',
+  precon: 'Battlecruiser',
+  upgraded: 'Clash',
+  strong: 'High-Power and up',
+}
+
+/** Where each bracket's decks come from: the button's hover text. */
+const BRACKET_SOURCE: Readonly<Record<BotDeckPool, string>> = {
+  casual: 'Averages of themed decks',
   precon: 'Precons as printed',
   upgraded: 'Upgraded precons',
-  strong: 'Averages of real decks',
+  strong: "Averages of real decks, and players' own",
 }
 
 /**
@@ -161,7 +171,8 @@ export function BlitzPanel({ game }: { readonly game: NetworkGame }) {
               key={p.pool}
               type="button"
               className="landing-cta landing-blitz-bracket"
-              aria-label={`Blitz against ${p.label}: ${BRACKET_SUBTITLE[p.pool].toLowerCase()}`}
+              aria-label={`Blitz against ${p.label}: ${BRACKET_SUBTITLE[p.pool]}`}
+              title={BRACKET_SOURCE[p.pool]}
               onClick={() => fromClipboard(p.pool)}
               disabled={busy || phase.kind === 'choosing' || phase.kind === 'colour'}
             >

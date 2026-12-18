@@ -73,7 +73,7 @@ describe('blitzUrl', () => {
 
 describe('bracket names', () => {
   it('calls the pools Brackets 1 to 4, and still says where each deals from', () => {
-    expect(BOT_DECK_POOLS.map((p) => poolLabel(p.pool))).toEqual(['Bracket 1', 'Bracket 2', 'Bracket 3', 'Bracket 4'])
+    expect(BOT_DECK_POOLS.map((p) => poolLabel(p.pool))).toEqual(['Bracket 1', 'Bracket 2', 'Bracket 3', 'Bracket 4+'])
     expect(BOT_DECK_POOLS.map((p) => p.hint)).toEqual([
       expect.stringMatching(/average of themed decks/),
       expect.stringMatching(/a random precon/),

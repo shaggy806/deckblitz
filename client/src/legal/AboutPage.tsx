@@ -92,10 +92,11 @@ export function AboutPage() {
       </section>
 
       <section>
-        <h2>Bracket 4 decks</h2>
+        <h2>Bracket 4+ decks</h2>
         <p>
-          You or a bot can play a &ldquo;Bracket 4&rdquo; deck. Most are average decks, no one player&apos;s list: for each of
-          these commanders, EDHREC&apos;s average of the Bracket 4 decks it lists for that commander, taken on{' '}
+          You or a bot can play a &ldquo;Bracket 4+&rdquo; deck. Most are average decks, no one player&apos;s list: for each of
+          these commanders, EDHREC&apos;s average of the decks it listed as Bracket 4 (&ldquo;optimized&rdquo;) for that commander, before the December
+          2026 bracket update capped Bracket 4 at six Game Changers, which some of these are over, taken on{' '}
           {STRONG_DECKS.find((deck) => deck.average !== undefined)?.average?.taken}. Each page shows the average as it is
           now:
         </p>

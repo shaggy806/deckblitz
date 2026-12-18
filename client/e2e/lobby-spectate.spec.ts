@@ -182,7 +182,7 @@ test("the host picks each bot's deck by its strength: a precon, an upgraded prec
   // gave: "<commander> by <creator>" on the wire, where the seat shows its
   // creator's own title (2026-11-15).
   await grid.getByRole('button', { name: /Add player/ }).first().click()
-  await host.getByRole('button', { name: 'Add bracket 4 bot' }).first().click()
+  await host.getByRole('button', { name: 'Add bracket 4+ bot' }).first().click()
   const strong = host.locator(STRONG_SEAT_DECK)
   await expect(strong).toHaveCount(1)
   await expect(strong).not.toContainText(' by ')
@@ -227,7 +227,7 @@ test('the host fills the table with bots of one strength in one click: a bot for
   expect(new Set(decks).size).toBe(2)
   await expect(guest.locator('.seat-panel-tag', { hasText: 'Bot' })).toHaveCount(2)
   // Nothing left to fill: the buttons stay where they were, off.
-  await expect(fill(host).getByRole('button', { name: 'Fill with bracket 4 bots' })).toBeDisabled()
+  await expect(fill(host).getByRole('button', { name: 'Fill with bracket 4+ bots' })).toBeDisabled()
   expect(sent).toEqual(['fill-bots'])
   await shots(host, 'lobby-filled-with-bots')
 
@@ -235,7 +235,7 @@ test('the host fills the table with bots of one strength in one click: a bot for
   // a strong deck this time, beside the upgraded one still there.
   await host.getByRole('button', { name: 'Remove seat 4' }).click()
   await expect(grid.locator('.seat-panel')).toHaveCount(3)
-  await fill(host).getByRole('button', { name: 'Fill with bracket 4 bots' }).click()
+  await fill(host).getByRole('button', { name: 'Fill with bracket 4+ bots' }).click()
   await expect(grid.locator('.seat-panel')).toHaveCount(4)
   await expect(grid.locator(STRONG_SEAT_DECK)).toHaveCount(1)
   await expect(grid.locator('.seat-deck-name', { hasText: '(Upgraded)' })).toHaveCount(1)

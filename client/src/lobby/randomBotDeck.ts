@@ -18,7 +18,11 @@ export const isBotDeckPool = (value: unknown): value is BotDeckPool =>
  * the one that fills the whole table at that strength (`fillHint`). Players
  * see them as the Commander brackets they play at (the user, 2026-11-24): 1
  * for a themed deck, 2 for a precon as printed, 3 for an upgraded one, 4 for
- * a strong deck.
+ * a strong deck. The last is "4+" since the 2026-12-14 bracket update
+ * capped Bracket 4 at six Game Changers, which six of its averages are over
+ * (the user, 2026-12-18: the button says what power a deck is tested
+ * against, and a bot on a Bracket 5 list plays about as a person does on a
+ * Bracket 4 one).
  * The hints still say where the decks come from, which the number doesn't.
  * Where the buttons sit in a row under one "Bracket" (a seat's Add bot,
  * Fill with bots), each shows its `bracket` alone: "Bracket 2" three times
@@ -53,11 +57,11 @@ export const BOT_DECK_POOLS: readonly {
   },
   {
     pool: 'strong',
-    label: 'Bracket 4',
-    bracket: '4',
-    hint: "Add a Bracket 4 bot (an EDHREC average or a player's deck)",
+    label: 'Bracket 4+',
+    bracket: '4+',
+    hint: "Add a Bracket 4+ bot (an EDHREC average or a player's deck)",
     fillHint:
-      "Fill empty seats with Bracket 4 bots (EDHREC averages or players' decks)",
+      "Fill empty seats with Bracket 4+ bots (EDHREC averages or players' decks)",
   },
 ]
 
