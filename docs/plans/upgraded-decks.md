@@ -31,7 +31,8 @@ its colours:
   Wilds, Path of Ancestry), most colourless utility lands, and some basics. A three-colour deck
   keeps 8-10 basics for Cultivate, Farseek and its fetches; a two-colour starter deck keeps most of
   its own.
-- the mono-coloured decks change two or three lands (Gaea's Cradle and Castle Garenbrig; Maelstrom
+- the mono-coloured decks change two or three lands (Nykthos, Shrine to Nyx and Castle Garenbrig, Nykthos in Gaea's Cradle's place since 2026-12-18, when the
+  bracket update barred fast-mana Game Changers from Bracket 3; Maelstrom
   of the Spirit Dragon, Castle Embereth and Arena of Glory).
 
 The engine's payment tracks which sources cost life, so pain lands and Mana Confluence are tapped

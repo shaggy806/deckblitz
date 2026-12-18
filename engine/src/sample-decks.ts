@@ -2113,7 +2113,9 @@ export const UPGRADED_DECKS: readonly SampleDeck[] = [
       ["Pugnacious Hammerskull", "Rampaging Baloths"],
     ],
     lands: [
-      ["Tranquil Thicket", "Gaea's Cradle"],
+      // Gaea's Cradle until 2026-12-18: the 2026-12-14 bracket update allows
+      // Bracket 3 no fast-mana Game Changer (the user's call).
+      ["Tranquil Thicket", "Nykthos, Shrine to Nyx"],
       ["Witch's Clinic", "Castle Garenbrig"],
     ],
   }),
