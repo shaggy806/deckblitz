@@ -21,7 +21,7 @@ export interface DeckCredit {
 export interface DeckAverage {
   readonly source: "EDHREC";
   readonly url: string;
-  /** How many Bracket 4 decks were averaged. */
+  /** How many decks of its bracket were averaged. */
   readonly decks: number;
   /** When the list was taken: the page shows the average as it is now. */
   readonly taken: string;

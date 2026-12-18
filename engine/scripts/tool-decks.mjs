@@ -15,13 +15,13 @@
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
-import { STARTER_DECKS, STRONG_DECKS } from "../dist/index.js";
+import { CASUAL_DECKS, STARTER_DECKS, STRONG_DECKS } from "../dist/index.js";
 import { randomDeckNamed } from "./themed-decks.mjs";
 
 /** `{ name, code, released, commanders, cards }` each: the 99 as printed. */
 export const TOOLING_PRECONS = JSON.parse(readFileSync(new URL("../data/tooling-precons.json", import.meta.url), "utf8"));
 
-export const TOOL_DECKS = [...STRONG_DECKS, ...STARTER_DECKS, ...TOOLING_PRECONS];
+export const TOOL_DECKS = [...STRONG_DECKS, ...STARTER_DECKS, ...TOOLING_PRECONS, ...CASUAL_DECKS];
 
 /**
  * The deck a name asks for: one named exactly that (any case), else the first

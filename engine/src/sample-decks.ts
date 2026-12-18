@@ -46,6 +46,7 @@
  */
 
 import { PRECON_PRINTINGS } from "./starter-printings.js";
+import { CASUAL_DECK_DATA } from "./casual-decks.js";
 import { STRONG_DECK_DATA } from "./strong-decks.js";
 import type { DeckAverage, DeckCredit } from "./strong-decks.js";
 
@@ -79,7 +80,7 @@ export interface SampleDeck {
   readonly swaps?: readonly (readonly [cut: string, add: string])[];
   /** For a real player's deck (`STRONG_DECKS`): who built it, and where. */
   readonly credit?: DeckCredit;
-  /** For an average deck (`STRONG_DECKS`): whose average, and of how many
+  /** For an average deck (`STRONG_DECKS`, `CASUAL_DECKS`): whose average, and of how many
    * decks. No one player's list, so it has no `credit`. */
   readonly average?: DeckAverage;
   /** `false`: never dealt to a bot (`botPool`), because the bots pilot it too
@@ -2284,6 +2285,24 @@ export const STRONG_DECKS: readonly SampleDeck[] = [
   })),
   ...houseStrongDecks(),
 ];
+
+/**
+ * The Bracket 1 decks (2026-12-18, the user: "getting the bots some bracket
+ * 1 decks to play"): average decks like the strong pool's, but EDHREC's
+ * average of the decks their builders call Bracket 1 for each commander
+ * ("Esika (Bracket 1 Average)"), from their own snapshot
+ * (`scripts/gen-strong-decks.mjs --pool casual`,
+ * `data/edhrec-bracket1-decks.json`). A Bracket 1 deck is built round a
+ * theme before winning, and its average keeps the theme: Gods for Esika,
+ * the show's cast for Avatar Aang. A fourth pool a host can deal a bot from
+ * (the lobby's "Bracket 1" button) and a blitz can be played against. Out
+ * of `STARTER_DECKS` like the strong decks, and named by `name` the same
+ * way.
+ */
+export const CASUAL_DECKS: readonly SampleDeck[] = CASUAL_DECK_DATA.map((deck) => ({
+  ...precon({ ...deck, substitutions: [] }),
+  average: deck.average,
+}));
 
 /**
  * The strong decks one player built, each here on its builder's word.

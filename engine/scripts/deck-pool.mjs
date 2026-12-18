@@ -6,11 +6,12 @@
 // every upgrade, those kept from the bots too; with `--pool strong`
 // the real players' decks (`STRONG_DECKS`) against those upgrades; or with
 // `--pool strong-only` the strong decks among themselves; or with `--pool
-// tooling` the tooling precons (`tool-decks.mjs`: the other Wizards precons
+// casual` the Bracket 1 averages beside the precons (`casual-only`: alone);
+// with `--pool tooling` the tooling precons (`tool-decks.mjs`: the other Wizards precons
 // the pool plays as printed, kept from players), to see which of their cards
 // the bots leave uncast; or with `--pool random` random decks with a plan
 // (`themed-decks.mjs`).
-import { SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS, botPool } from "../dist/index.js";
+import { CASUAL_DECKS, SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS, botPool } from "../dist/index.js";
 import { themedDecks } from "./themed-decks.mjs";
 import { TOOLING_PRECONS, findDeck } from "./tool-decks.mjs";
 
@@ -28,6 +29,10 @@ const POOLS = {
   // The strong decks among themselves: whether one holds its own in the pool
   // a host deals "Strong" bots from.
   "strong-only": () => [...STRONG_DECKS],
+  // The Bracket 1 averages among the precons a Bracket 2 bot is dealt: where
+  // each sits beside the bracket above it. `casual-only`: among themselves.
+  casual: () => [...botPool(SAMPLE_DECKS), ...CASUAL_DECKS],
+  "casual-only": () => [...CASUAL_DECKS],
   tooling: () => [...TOOLING_PRECONS],
   // Random decks with a plan (`themed-decks.mjs`), seeds 1 on: 24 of them,
   // or `RANDOM_DECKS=N`, from seed `RANDOM_DECKS_FROM`. Cards and boards the

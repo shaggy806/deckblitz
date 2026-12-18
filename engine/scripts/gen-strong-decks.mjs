@@ -18,31 +18,84 @@
 // committing it (`bot:losses --budget live`, a deck against three Bracket 3
 // decks): an average is only as good as the bots play it, and Atraxa's won 4
 // of 24 where the others won 6 to 13 (2026-11-25), so it isn't here.
+//
+// `--pool casual` (`npm run decks:casual -w engine`, 2026-12-18) does the same
+// for the Bracket 1 pool: `src/casual-decks.ts` from
+// `data/edhrec-bracket1-decks.json`, EDHREC's "exhibition" averages.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createDefaultRegistry } from "../dist/index.js";
 
-/** Each deck's short name (the name a seat and a log show is "<short>
- * (Average)") and its commander's EDHREC slug. */
-const DECKS = [
-  ["Krenko", "krenko-mob-boss"],
-  ["Edgar Markov", "edgar-markov"],
-  ["The Ur-Dragon", "the-ur-dragon"],
-  ["Y'shtola", "yshtola-nights-blessed"],
-  ["Lathril", "lathril-blade-of-the-elves"],
-  ["Giada", "giada-font-of-hope"],
-  ["Pantlaza", "pantlaza-sun-favored"],
-  ["Grand Arbiter Augustin", "grand-arbiter-augustin-iv"],
-  ["Etali", "etali-primal-conqueror"],
-  ["Zur", "zur-the-enchanter"],
-  ["Liesa", "liesa-shroud-of-dusk"],
-];
-/** EDHREC's name for Bracket 4 in its addresses. */
-const BRACKET = "optimized";
+/** The two pools of average decks. Each deck is its short name (the name a
+ * seat and a log show is "<short> <suffix>") and its commander's EDHREC slug.
+ * `bracket` is EDHREC's name for the bracket in its addresses, which kept
+ * the names of before the 2026-12-14 bracket update (checked 2026-12-18). */
+const POOLS = {
+  strong: {
+    number: "4",
+    bracket: "optimized",
+    suffix: "(Average)",
+    snapshot: "data/edhrec-average-decks.json",
+    out: "src/strong-decks.ts",
+    decks: [
+      ["Krenko", "krenko-mob-boss"],
+      ["Edgar Markov", "edgar-markov"],
+      ["The Ur-Dragon", "the-ur-dragon"],
+      ["Y'shtola", "yshtola-nights-blessed"],
+      ["Lathril", "lathril-blade-of-the-elves"],
+      ["Giada", "giada-font-of-hope"],
+      ["Pantlaza", "pantlaza-sun-favored"],
+      ["Grand Arbiter Augustin", "grand-arbiter-augustin-iv"],
+      ["Etali", "etali-primal-conqueror"],
+      ["Zur", "zur-the-enchanter"],
+      ["Liesa", "liesa-shroud-of-dusk"],
+    ],
+  },
+  // Bracket 1 (2026-12-18): the commanders with the most decks their
+  // builders call Bracket 1 on EDHREC, among the top 260 commanders. A
+  // Bracket 1 deck is built round a theme, so its average is one too: Gods
+  // for Esika, Hare Apparent for Arabella. Benched among the precons before
+  // joining (`deck-winrates.mjs --pool casual`, 8 games a deck): the 24 tried
+  // held 61% of the seats and won 47% of the games. Left out: Child of Alara
+  // and Sisay, whose averages hold a Game Changer (Farewell; Teferi, Time
+  // Raveler), which Bracket 1 allows none of; and Avatar Aang, Flubs,
+  // Tovolar, Zedruu and Urtet, which won none of their 8.
+  casual: {
+    number: "1",
+    bracket: "exhibition",
+    suffix: "(Bracket 1 Average)",
+    snapshot: "data/edhrec-bracket1-decks.json",
+    out: "src/casual-decks.ts",
+    decks: [
+      ["Esika", "esika-god-of-the-tree"],
+      ["Jodah", "jodah-the-unifier"],
+      ["Marina Vendrell", "marina-vendrell"],
+      ["Kynaios and Tiro", "kynaios-and-tiro-of-meletis"],
+      ["Aragorn", "aragorn-the-uniter"],
+      ["Cosmic Spider-Man", "cosmic-spider-man"],
+      ["Infinite Guideline Station", "infinite-guideline-station"],
+      ["Omnath", "omnath-locus-of-all"],
+      ["Mr. House", "mr-house-president-and-ceo"],
+      ["Fynn", "fynn-the-fangbearer"],
+      ["Tom Bombadil", "tom-bombadil"],
+      ["Terra", "terra-magical-adept"],
+      ["Kibo", "kibo-uktabi-prince"],
+      ["Arabella", "arabella-abandoned-doll"],
+      ["Kotis", "kotis-the-fangkeeper"],
+      ["Rin and Seri", "rin-and-seri-inseparable"],
+      ["Ms. Bumbleflower", "ms-bumbleflower"],
+    ],
+  },
+};
+const poolArg = process.argv.indexOf("--pool");
+const poolName = poolArg >= 0 ? process.argv[poolArg + 1] : "strong";
+const POOL = POOLS[poolName];
+if (POOL === undefined) throw new Error(`--pool ${poolName}: strong or casual`);
+const { number: NUMBER, bracket: BRACKET, decks: DECKS } = POOL;
 const EDHREC_INTERVAL_MS = 1000;
 
 const root = new URL("../", import.meta.url);
-const snapshotUrl = new URL("data/edhrec-average-decks.json", root);
+const snapshotUrl = new URL(POOL.snapshot, root);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function fetchSnapshot() {
@@ -55,10 +108,10 @@ async function fetchSnapshot() {
     if (page.deck.commander.length !== 1) throw new Error(`${short}: ${page.deck.commander.length} commanders`);
     decks.push({
       slug,
-      name: `${short} (Average)`,
+      name: `${short} ${POOL.suffix}`,
       commander: page.deck.commander[0],
-      // How many Bracket 4 decks EDHREC averaged.
-      counted: page.bracket_counts["4"],
+      // How many decks of the bracket EDHREC averaged.
+      counted: page.bracket_counts[NUMBER],
       cards: Object.values(page.deck.cards).flat(),
     });
     await delay(EDHREC_INTERVAL_MS);
@@ -93,7 +146,7 @@ const body = snapshot.decks
       decks: d.counted,
       taken: snapshot.taken,
     };
-    const description = `EDHREC's average of the ${d.counted.toLocaleString("en-US")} Bracket 4 decks it lists for ${d.commander}: no one player's list.`;
+    const description = `EDHREC's average of the ${d.counted.toLocaleString("en-US")} Bracket ${NUMBER} decks it lists for ${d.commander}: no one player's list.`;
     return `  {
     name: ${JSON.stringify(d.name)},
     commander: ${JSON.stringify(d.commander)},
@@ -106,12 +159,11 @@ ${d.cards.map(([name, count]) => `      [${JSON.stringify(name)}, ${count}],`).j
   })
   .join("\n");
 
-writeFileSync(
-  new URL("src/strong-decks.ts", root),
-  `// GENERATED by scripts/gen-strong-decks.mjs from data/edhrec-average-decks.json — don't edit.
+const HEADER = `// GENERATED by scripts/gen-strong-decks.mjs from ${POOL.snapshot} — don't edit.
 // See docs/plans/strong-bot-decks.md.
 
-/** For a deck one player built (\`houseStrongDecks\`): who, and where. Only
+`;
+const TYPES = `/** For a deck one player built (\`houseStrongDecks\`): who, and where. Only
  * ever a deck its builder gave their word for. */
 export interface DeckCredit {
   /** The creator's username where the deck is shared. */
@@ -131,7 +183,7 @@ export interface DeckCredit {
 export interface DeckAverage {
   readonly source: "EDHREC";
   readonly url: string;
-  /** How many Bracket 4 decks were averaged. */
+  /** How many decks of its bracket were averaged. */
   readonly decks: number;
   /** When the list was taken: the page shows the average as it is now. */
   readonly taken: string;
@@ -145,9 +197,18 @@ export interface StrongDeckData {
   readonly printed: readonly (readonly [string, number])[];
 }
 
-export const STRONG_DECK_DATA: readonly StrongDeckData[] = [
+`;
+const data = (name) => `export const ${name}: readonly StrongDeckData[] = [
 ${body}
 ];
-`,
+`;
+writeFileSync(
+  new URL(POOL.out, root),
+  poolName === "strong"
+    ? HEADER + TYPES + data("STRONG_DECK_DATA")
+    : `${HEADER}import type { StrongDeckData } from "./strong-decks.js";
+
+/** The Bracket 1 pool's average decks (\`CASUAL_DECKS\`). */
+${data("CASUAL_DECK_DATA")}`,
 );
-console.log(`strong-decks.ts: ${snapshot.decks.length} average decks, taken ${snapshot.taken}`);
+console.log(`${POOL.out}: ${snapshot.decks.length} average decks, taken ${snapshot.taken}`);

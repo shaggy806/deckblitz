@@ -448,3 +448,36 @@ each seat against a different trio, 24 games a deck, an even share 25%. The run 
 All four fall inside the first seven's range (6 to 13), and none is as low as Atraxa's 4, so all
 four are in. Etali is at an even share and Augustin plays the longest games, near the 37 turns of
 the Atraxa list that was left out.
+
+## Bracket 1: a pool of themed averages (2026-12-18)
+
+The user: "getting the bots some bracket 1 decks to play, this will also require adding another
+blitz button". The same source and the same rule as the Bracket 4 averages (no one player's list):
+EDHREC's average of the decks their builders tagged Bracket 1 ("exhibition" in its addresses), from
+`gen-strong-decks.mjs --pool casual` into `data/edhrec-bracket1-decks.json` and `src/casual-decks.ts`
+(`CASUAL_DECKS`, named "<short> (Bracket 1 Average)").
+
+**Which commanders.** The exhibition page of each of the top 260 commanders was read, and the 24
+single commanders with the most Bracket 1 decks (100 to 369 each) and a whole 99 were tried. Every
+card of all 24 was already in the pool. A Bracket 1 average keeps its theme, since most Bracket 1
+decks of one commander share it: Gods for Esika, Hare Apparent for Arabella, legends for Jodah.
+
+**Bench** (`deck-winrates.mjs --pool casual --rounds 2 --budget work`, v2 in every seat, the 24
+among the 15 precons, 76 games, 8 a deck): the Bracket 1 decks held 61% of the seats and won 36 of
+76 games (47%), so as a group they sit below the precons, as Bracket 1 should below Bracket 2. Eight
+games a deck tells no two decks apart (a 95% interval of 14 to 69% at 3 wins); seven won 3 of 8,
+level with the middle precons.
+
+**Left out, 7 of 24.** Child of Alara and Sisay: their averages hold a Game Changer (Farewell;
+Teferi, Time Raveler), and Bracket 1 allows none. Avatar Aang, Flubs, Tovolar, Zedruu and Urtet won
+none of their 8: on so few games that is no proof the bots can't pilot them, only not worth an
+opponent's seat until someone reads why (`docs/backlog-notes.md`).
+
+**In, 17:** Esika, Jodah, Marina Vendrell, Kynaios and Tiro, Aragorn, Cosmic Spider-Man, Infinite
+Guideline Station, Omnath (Locus of All), Mr. House, Fynn, Tom Bombadil, Terra, Kibo, Arabella,
+Kotis, Rin and Seri, Ms. Bumbleflower.
+
+The client offers them wherever it offers the other pools (`BotDeckPool` `casual`, "Bracket 1"):
+the landing page's blitz row (four buttons; two rows of two on a phone), a seat's "+ Bot" row,
+"Fill with bots", the deck picker's first tab (which still opens on the precons) and the deck
+builder's starter list; the About page credits each to its EDHREC page.

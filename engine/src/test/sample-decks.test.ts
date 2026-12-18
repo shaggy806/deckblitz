@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createDefaultRegistry } from "../cards.js";
 import { validateCommanderDeck } from "../deck-validation.js";
-import { SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS } from "../sample-decks.js";
+import { CASUAL_DECKS, SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS } from "../sample-decks.js";
 
 const reg = createDefaultRegistry();
 
@@ -82,6 +82,32 @@ describe("UPGRADED_DECKS", () => {
         expect(deck.cards.filter(isLand)).toHaveLength(base.cards.filter(isLand).length);
         expect(deck.commanders).toEqual(base.commanders);
       });
+    });
+  }
+});
+
+describe("CASUAL_DECKS", () => {
+  it("has a name of its own for every deck", () => {
+    const names = [...SAMPLE_DECKS, ...UPGRADED_DECKS, ...STRONG_DECKS, ...CASUAL_DECKS].map((d) => d.name);
+    expect(new Set(names).size).toBe(names.length);
+    // A tool's `--decks "A,B;C,D"` splits on these.
+    expect(names.filter((name) => /[,;]/.test(name))).toEqual([]);
+  });
+
+  it("is enough decks for a table of four with none twice", () => {
+    expect(CASUAL_DECKS.length).toBeGreaterThanOrEqual(4);
+  });
+
+  for (const deck of CASUAL_DECKS) {
+    it(`${deck.name} is a legal 100-card deck of implemented cards, an EDHREC Bracket 1 average`, () => {
+      expect(deck.commanders).toHaveLength(1);
+      expect([...deck.commanders!, ...deck.cards].filter((n) => !reg.has(n))).toEqual([]);
+      const result = validateCommanderDeck({ commanders: deck.commanders!, cards: deck.cards, size: 100 }, reg);
+      expect(result.violations).toEqual([]);
+      expect(deck.name).toMatch(/ \(Bracket 1 Average\)$/);
+      expect(deck.credit).toBeUndefined();
+      expect(deck.average?.url).toMatch(/^https:\/\/edhrec\.com\/average-decks\/[a-z-]+\/exhibition$/);
+      expect(deck.average?.decks).toBeGreaterThan(0);
     });
   }
 });
