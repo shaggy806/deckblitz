@@ -327,3 +327,25 @@ test("a bracket's blitz button deals the bots that bracket's decks", async ({ pa
   expect(bots).toHaveLength(3)
   for (const name of bots) expect(name).toMatch(/ by | \(Average\)$/)
 })
+
+// Bracket 1 (2026-12-18): EDHREC's averages of themed decks, three different
+// ones.
+test("the Bracket 1 blitz button deals the bots Bracket 1 decks", async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await stubImport(page)
+  const bots: string[] = []
+  page.on('websocket', (ws) => {
+    if (ws.url().includes('?token=')) return // Vite's hot reload
+    ws.on('framesent', (frame) => {
+      const message = JSON.parse(String(frame.payload)) as { type?: string; deck?: { name?: string } }
+      if (message.type === 'add-bot') bots.push(message.deck?.name ?? '')
+    })
+  })
+  await page.goto('/?local=0')
+  await page.evaluate((text) => navigator.clipboard.writeText(text), LIST)
+  await page.getByRole('button', { name: 'Blitz against Bracket 1' }).click()
+  await expect(page.getByRole('button', { name: 'History' })).toBeVisible({ timeout: 20_000 })
+  expect(bots).toHaveLength(3)
+  expect(new Set(bots).size).toBe(3)
+  for (const name of bots) expect(name).toMatch(/ \(Bracket 1 Average\)$/)
+})

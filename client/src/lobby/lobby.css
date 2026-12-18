@@ -360,10 +360,12 @@ button.seat-add-panel:hover {
    row under a small caption that sits in the row's own height. */
 .seat-panel-add-bots {
   display: grid;
-  /* The label, then the three brackets' buttons, a digit each and as wide as
+  /* The label, then the four brackets' buttons, a digit each and as wide as
      each other. (Words, "Upgraded" and then "Bracket 2", clipped at four
      seats on a 1366px screen.) */
-  grid-template-columns: auto repeat(3, minmax(2.2em, max-content));
+  /* Four since Bracket 1 joined (2026-12-18): 2em each, and the label gives
+     way first, so the fourth never wraps under the others at 1366px. */
+  grid-template-columns: minmax(0, auto) repeat(4, minmax(2em, max-content));
   justify-content: space-between;
   align-items: center;
   /* Tight on purpose, and not growing with the screen: at 1440p the text
@@ -374,13 +376,15 @@ button.seat-add-panel:hover {
   font-size: var(--text-sm);
   color: var(--muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* The size of the page's other small buttons, not a size below them: these
    three are how most tables get their opponents (the site check, 2026-11-11,
    found them the smallest controls on the screen). */
 .seat-panel-add-bot {
   font-size: var(--text-sm);
-  min-width: 2.2em;
+  min-width: 2em;
   padding: 4px clamp(3px, 0.35vw, 6px);
   white-space: nowrap;
   overflow: hidden;

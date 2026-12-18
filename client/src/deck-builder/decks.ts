@@ -14,7 +14,7 @@
  * it into "my decks" first.
  */
 
-import { STARTER_DECKS, STRONG_DECKS, commandersOf, nameForFlavorName } from 'engine/client'
+import { CASUAL_DECKS, STARTER_DECKS, STRONG_DECKS, commandersOf, nameForFlavorName } from 'engine/client'
 import type { CommanderColors } from 'engine/client'
 import type { SeatCommander, WireDeck } from 'protocol'
 
@@ -95,7 +95,10 @@ export function playableSideboard(deck: {
  * players' decks after them: one more average moves every index past it,
  * and a saved reference would then name another deck. A reference to a deck
  * no longer there (the eight Archidekt decks, gone 2026-11-25) names
- * nothing, and the player has no active deck until they pick one.
+ * nothing, and the player has no active deck until they pick one. A
+ * Bracket 1 average (`CASUAL_DECKS`, 2026-12-18) is named the same way, as
+ * a `strong` reference: the kind says how the deck is found, by its name
+ * among the generated decks, and no two of those share one.
  */
 export type BuiltInRef =
   | { readonly kind: 'starter'; readonly index: number }
@@ -114,8 +117,12 @@ export function sameRef(a: ActiveRef | null, b: ActiveRef | null): boolean {
 /** The built-in deck `ref` names, or `null` when it names none (a strong
  * deck since renamed or removed). */
 export function builtInDeck(ref: BuiltInRef): (typeof STARTER_DECKS)[number] | null {
-  return (ref.kind === 'starter' ? STARTER_DECKS[ref.index] : STRONG_DECKS.find((d) => d.name === ref.name)) ?? null
+  return (ref.kind === 'starter' ? STARTER_DECKS[ref.index] : NAMED_DECKS.find((d) => d.name === ref.name)) ?? null
 }
+
+/** The built-in decks a reference names by name: the strong decks and the
+ * Bracket 1 averages. */
+const NAMED_DECKS = [...STRONG_DECKS, ...CASUAL_DECKS]
 
 const DECKS_KEY = 'mtg-engine:decks'
 const ACTIVE_KEY = 'mtg-engine:active-deck'
@@ -387,14 +394,16 @@ export interface PickableDeck extends DeckContents {
   readonly averageOf?: string
 }
 
-/** How strong a built-in deck is: a precon as printed, its upgrade, or a
- * strong deck (an average of real Bracket 4 decks, or a player's own). */
-export type DeckStrength = 'precon' | 'upgraded' | 'strong'
+/** How strong a built-in deck is: a themed deck (an average of real Bracket
+ * 1 decks), a precon as printed, its upgrade, or a strong deck (an average
+ * of real Bracket 4 decks, or a player's own). */
+export type DeckStrength = 'casual' | 'precon' | 'upgraded' | 'strong'
 
 /** Every deck the seat-picker's popup can offer: this browser's saved decks,
  * then the starter decks — in that order, since a saved deck is more likely
  * to be what someone actually wants to bring than a generic starter — then
- * the strong decks (`listStrongDecks`). */
+ * the strong decks (`listStrongDecks`) and the Bracket 1 averages
+ * (`listCasualDecks`). */
 export function listPickableDecks(): readonly PickableDeck[] {
   return [
     ...readDecks().map((d) => ({
@@ -418,7 +427,23 @@ export function listPickableDecks(): readonly PickableDeck[] {
       strength: (d.upgradeOf !== undefined ? 'upgraded' : 'precon') as DeckStrength,
     })),
     ...listStrongDecks(),
+    ...listCasualDecks(),
   ]
+}
+
+/** The Bracket 1 averages (`engine`'s `CASUAL_DECKS`), as the picker and the
+ * deck builder offer them: for a bot's seat or anyone's own. */
+export function listCasualDecks(): readonly PickableDeck[] {
+  return CASUAL_DECKS.map((d, i) => ({
+    key: `casual:${i}`,
+    ref: { kind: 'strong', name: d.name } as ActiveRef,
+    name: d.name,
+    commanders: commandersOf(d),
+    cards: d.cards,
+    printings: d.printings,
+    strength: 'casual' as DeckStrength,
+    ...(d.average !== undefined ? { averageOf: d.average.source } : {}),
+  }))
 }
 
 /** The strong decks (`engine`'s `STRONG_DECKS`), as the picker and the deck

@@ -44,6 +44,7 @@ import type {
 import { prefetchArt } from '../ui/art.ts'
 import { recordFrame } from '../replay/recorder.ts'
 import { randomBotDecks } from '../lobby/randomBotDeck.ts'
+import { isBotDeckPool } from '../lobby/randomBotDeck.ts'
 import type { BotDeckPool } from '../lobby/randomBotDeck.ts'
 import { BLITZ_PARAM, BLITZ_POOL_PARAM, DEFAULT_BLITZ_POOL, blitzReady, blitzWireDeck } from '../lobby/blitzDeck.ts'
 import { isRematch } from './rematch.ts'
@@ -283,7 +284,7 @@ function takeBlitzFromUrl(): { readonly deck: WireDeck; readonly against: BotDec
   if (found === undefined) return null
   return {
     deck: blitzWireDeck(found),
-    against: pool === 'precon' || pool === 'upgraded' || pool === 'strong' ? pool : DEFAULT_BLITZ_POOL,
+    against: isBotDeckPool(pool) ? pool : DEFAULT_BLITZ_POOL,
   }
 }
 

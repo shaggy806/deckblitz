@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BENCH_DECKS, SAMPLE_DECKS, STARTER_DECKS, STRONG_DECKS, UPGRADED_DECKS } from 'engine/client'
+import { BENCH_DECKS, CASUAL_DECKS, SAMPLE_DECKS, STARTER_DECKS, STRONG_DECKS, UPGRADED_DECKS } from 'engine/client'
 import type { SeatStatus } from 'protocol'
-import { randomBotDeck, randomBotDecks } from './randomBotDeck.ts'
+import { isBotDeckPool, randomBotDeck, randomBotDecks } from './randomBotDeck.ts'
 
 const seatWith = (name: string | null): SeatStatus =>
   ({ deck: name === null ? null : { name, commanders: [] } }) as unknown as SeatStatus
@@ -56,6 +56,15 @@ describe('a deck kept from the bots', () => {
       expect(kept).not.toContain(deck.name)
     }
     expect(STARTER_DECKS.map((d) => d.name)).toContain('Jeskai Striker (Upgraded)')
+  })
+})
+
+describe('the Bracket 1 pool', () => {
+  it('deals the Bracket 1 averages, three different ones for a blitz', () => {
+    const decks = randomBotDecks(3, [], () => 0, 'casual')
+    expect(decks.map((d) => d.name)).toEqual(CASUAL_DECKS.slice(0, 3).map((d) => d.name))
+    expect(isBotDeckPool('casual')).toBe(true)
+    expect(isBotDeckPool('cedh')).toBe(false)
   })
 })
 

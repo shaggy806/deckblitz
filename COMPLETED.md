@@ -4342,6 +4342,7 @@ then `git log --grep`, before starting. This file starts on 2026-10-14; anything
 
 ## Client / UI
 
+- **Bracket 1 decks for the bots, and a fourth blitz button** (2026-12-18, the user's ask): `CASUAL_DECKS`, 17 EDHREC averages of the decks their builders call Bracket 1 (`gen-strong-decks.mjs --pool casual`, `data/edhrec-bracket1-decks.json`), benched among the precons first (`docs/plans/strong-bot-decks.md`, last section); a fourth pool (`BotDeckPool` `casual`) on the landing page's blitz row, a seat's "+ Bot" row, "Fill with bots", the deck picker and the deck builder's starter list, credited on the About page.
 - **Hovering a castable card on top of your library shows what a cast would tap** (2026-12-11, the user's 2026-12-08 item): `LibraryTopCard` takes `onEnter`/`onLeave`, and `libraryTopTile` gives them `hoverPay` as a hand card has; checked on the Future Sight manual check (`run-check`'s `hover:` step now reaches a library's top card).
 - **A watcher wasn't offered an Away seat** (2026-12-11, the seat takeover's list): a watcher's top strip says "take a seat" while a person's seat has nobody connected, which opens the seat screen and its "Take this seat"; a game on the server sends its watchers the seats again when a connection goes (`tellBystanders`' `watchers`).
 

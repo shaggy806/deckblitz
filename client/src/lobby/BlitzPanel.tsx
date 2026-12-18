@@ -34,17 +34,18 @@ type BlitzReport = Parameters<NetworkGame['blitz']>[1]
 
 /** What each bracket's button says under its name: where its decks come from. */
 const BRACKET_SUBTITLE: Readonly<Record<BotDeckPool, string>> = {
+  casual: 'Themed decks',
   precon: 'Precons as printed',
   upgraded: 'Upgraded precons',
   strong: 'Averages of real decks',
 }
 
 /**
- * Blitzing — goldfishing against bots. Three buttons under the landing
+ * Blitzing — goldfishing against bots. Four buttons under the landing
  * page's hero, one per bracket the bots play at (`BOT_DECK_POOLS`: the user,
  * 2026-11-24, "blitz their decks against the bracket 2/3/4 decks instead of
  * always going against the bracket 3 ones", picked over one button with a
- * bracket selector): the decklist on the clipboard, run through the deck
+ * bracket selector; Bracket 1 joined them 2026-12-18): the decklist on the clipboard, run through the deck
  * import (an unimplemented card swapped for its stand-in, one with none
  * dropped) and played at once, nothing saved, against three bots on random
  * decks of that bracket (`NetworkGame.blitz`), with no seat board in between.

@@ -50,7 +50,8 @@ function writeBotTab(id: string): void {
  *
  * The decks are in groups, one shown at a time (the user, 2026-11-15: "they
  * should be sorted into 3 strength categories rather than a long list"):
- * for your own seat My decks, then Brackets 2, 3 and 4 (the precons, the
+ * for your own seat My decks, then Brackets 1 (averages of themed decks,
+ * 2026-12-18), 2, 3 and 4 (the precons, the
  * upgraded precons, and the strong decks: a player's to bring too since
  * 2026-11-24, a bot's only before), then Import list (`DeckImportTab`, a
  * pasted list saved and brought); for a bot (`forBot`) Brackets 2, 3 and 4,
@@ -86,6 +87,7 @@ export function DeckPickerModal({
   const saved = { id: 'saved', label: 'My decks', decks: decks.filter((d) => d.key.startsWith('saved:')) }
   const groups: readonly { readonly id: string; readonly label: string; readonly decks: readonly PickableDeck[] }[] = [
     ...(forBot ? [] : [saved]),
+    { id: 'casual', label: poolLabel('casual'), decks: decks.filter((d) => d.strength === 'casual') },
     { id: 'precon', label: poolLabel('precon'), decks: starters.filter((d) => d.strength === 'precon') },
     { id: 'upgraded', label: poolLabel('upgraded'), decks: starters.filter((d) => d.strength === 'upgraded') },
     { id: 'strong', label: poolLabel('strong'), decks: decks.filter((d) => d.strength === 'strong') },
@@ -101,6 +103,10 @@ export function DeckPickerModal({
     groups.find((g) => g.id === chosen) ??
     groups.find((g) => current != null && g.decks.some((d) => d.name === current)) ??
     groups.find((g) => g.id === remembered) ??
+    // The precons before Bracket 1, which is listed ahead of them: what a
+    // first deck should be, as it was while the precons were listed first.
+    groups.find((g) => g.id === (forBot ? 'precon' : 'saved')) ??
+    groups.find((g) => g.id === 'precon') ??
     groups[0]
   const openId = open?.id ?? null
   useEffect(() => {

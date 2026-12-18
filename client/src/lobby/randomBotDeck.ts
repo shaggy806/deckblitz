@@ -1,20 +1,26 @@
-import { SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS, botPool } from 'engine/client'
+import { CASUAL_DECKS, SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS, botPool } from 'engine/client'
 import type { SampleDeck } from 'engine/client'
 import type { SeatStatus, WireDeck } from 'protocol'
 
-/** How strong a deck a bot is dealt: a precon as printed, an upgraded
+/** How strong a deck a bot is dealt: a themed deck (an average of real
+ * Bracket 1 decks, since 2026-12-18), a precon as printed, an upgraded
  * precon, or a strong deck (an average of real Bracket 4 decks, or one a
  * player gave). The host picks one per bot, by which of
- * a seat's three "Add bot" buttons they press (`SeatBoard`). */
-export type BotDeckPool = 'precon' | 'upgraded' | 'strong'
+ * a seat's four "Add bot" buttons they press (`SeatBoard`). */
+export type BotDeckPool = 'casual' | 'precon' | 'upgraded' | 'strong'
+
+/** Whether `value` names a pool: a blitz link's `against`. */
+export const isBotDeckPool = (value: unknown): value is BotDeckPool =>
+  value === 'casual' || value === 'precon' || value === 'upgraded' || value === 'strong'
 
 /** The pools in the order the lobby offers them, each with its button's
  * label and what it says on hover: on a seat's own button (`hint`), and on
  * the one that fills the whole table at that strength (`fillHint`). Players
- * see them as the Commander brackets they play at (the user, 2026-11-24): 2
- * for a precon as printed, 3 for an upgraded one, 4 for a strong deck.
+ * see them as the Commander brackets they play at (the user, 2026-11-24): 1
+ * for a themed deck, 2 for a precon as printed, 3 for an upgraded one, 4 for
+ * a strong deck.
  * The hints still say where the decks come from, which the number doesn't.
- * Where three buttons sit in a row under one "Bracket" (a seat's Add bot,
+ * Where the buttons sit in a row under one "Bracket" (a seat's Add bot,
  * Fill with bots), each shows its `bracket` alone: "Bracket 2" three times
  * over didn't fit a seat at four seats on a 1366px screen. */
 export const BOT_DECK_POOLS: readonly {
@@ -24,6 +30,13 @@ export const BOT_DECK_POOLS: readonly {
   hint: string
   fillHint: string
 }[] = [
+  {
+    pool: 'casual',
+    label: 'Bracket 1',
+    bracket: '1',
+    hint: 'Add a Bracket 1 bot (an EDHREC average of themed decks)',
+    fillHint: 'Fill empty seats with Bracket 1 bots (EDHREC averages of themed decks)',
+  },
   {
     pool: 'precon',
     label: 'Bracket 2',
@@ -51,12 +64,13 @@ export const BOT_DECK_POOLS: readonly {
 /** What players call pool `pool`: "Bracket 3". */
 export const poolLabel = (pool: BotDeckPool): string => BOT_DECK_POOLS.find((p) => p.pool === pool)?.label ?? pool
 
-/** The decks a pool deals from: the precons, the upgraded precons, or the
- * strong decks. */
+/** The decks a pool deals from: the Bracket 1 averages, the precons, the
+ * upgraded precons, or the strong decks. */
 export function botDecksOf(pool: BotDeckPool): readonly SampleDeck[] {
   // Less any deck kept from the bots because they pilot it too badly
   // (`SampleDeck.bots`: Jeskai Striker (Upgraded)).
-  return botPool(pool === 'strong' ? STRONG_DECKS : pool === 'upgraded' ? UPGRADED_DECKS : SAMPLE_DECKS)
+  const decks = { casual: CASUAL_DECKS, precon: SAMPLE_DECKS, upgraded: UPGRADED_DECKS, strong: STRONG_DECKS }
+  return botPool(decks[pool])
 }
 
 /**

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { STARTER_DECKS, STRONG_DECKS, commandersOf } from 'engine/client'
+import { CASUAL_DECKS, STARTER_DECKS, STRONG_DECKS, commandersOf } from 'engine/client'
 import type { PreconSubstitution } from 'engine/client'
 import {
   builtInDeck,
@@ -46,7 +46,7 @@ export function DeckBuilderPage() {
   /** The stand-in review popup, open over the freshly imported deck. */
   const [reviewing, setReviewing] = useState(false)
   /** Why a deck's Blitz button didn't start a game, under that deck's row
-   * (`key`: `saved:<id>`, `starter:<index>` or `strong:<index>`, as
+   * (`key`: `saved:<id>`, `starter:<index>`, `strong:<index>` or `casual:<index>`, as
    * `blitzUrl` takes it). */
   const [blitzProblem, setBlitzProblem] = useState<{ readonly key: string; readonly text: string } | null>(null)
 
@@ -224,8 +224,12 @@ export function DeckBuilderPage() {
             ))}
             {/* The strong decks (Bracket 4): the averages, then each
                 player's deck by its creator's own title and credited to
-                them, as the lobby's picker lists it. */}
-            {STRONG_DECKS.map((d, i) => {
+                them, as the lobby's picker lists it. Then the Bracket 1
+                averages, named the same way (`listCasualDecks`). */}
+            {[
+              ...STRONG_DECKS.map((d, i) => ({ d, key: `strong:${i}` })),
+              ...CASUAL_DECKS.map((d, i) => ({ d, key: `casual:${i}` })),
+            ].map(({ d, key }) => {
               const ref = { kind: 'strong', name: d.name } as const
               return (
                 <li key={d.name}>
@@ -244,8 +248,8 @@ export function DeckBuilderPage() {
                     <DeckIdentityPips commanders={commandersOf(d)} />
                     {isActive(ref) ? <span className="db-active-badge">active</span> : null}
                   </button>
-                  {blitzButton(`strong:${i}`, { cards: d.cards, commanders: commandersOf(d), name: d.name }, deckLabel(d.name))}
-                  {blitzNote(`strong:${i}`)}
+                  {blitzButton(key, { cards: d.cards, commanders: commandersOf(d), name: d.name }, deckLabel(d.name))}
+                  {blitzNote(key)}
                 </li>
               )
             })}

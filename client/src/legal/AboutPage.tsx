@@ -1,4 +1,4 @@
-import { STRONG_DECKS } from 'engine/client'
+import { CASUAL_DECKS, STRONG_DECKS } from 'engine/client'
 import {
   ART_RIGHTS,
   BUILT_WITH,
@@ -68,6 +68,27 @@ export function AboutPage() {
           </a>
           , as Scryfall&apos;s data carries it. {SITE_TITLE} isn&apos;t affiliated with or endorsed by EDHREC.
         </p>
+      </section>
+
+      <section>
+        <h2>Bracket 1 decks</h2>
+        <p>
+          You or a bot can play a &ldquo;Bracket 1&rdquo; deck. Each is an average deck, no one player&apos;s list: for each
+          of these commanders, EDHREC&apos;s average of the decks their builders call Bracket 1, taken on{' '}
+          {CASUAL_DECKS[0]?.average?.taken}. Each page shows the average as it is now:
+        </p>
+        <ul className="about-credits">
+          {CASUAL_DECKS.map((deck) =>
+            deck.average === undefined ? null : (
+              <li key={deck.name}>
+                <a href={deck.average.url} target="_blank" rel="noreferrer">
+                  {deck.commanders?.[0]}
+                </a>
+                , the average of {deck.average.decks.toLocaleString('en-US')} decks
+              </li>
+            ),
+          )}
+        </ul>
       </section>
 
       <section>

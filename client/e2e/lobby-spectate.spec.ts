@@ -211,7 +211,7 @@ test('the host fills the table with bots of one strength in one click: a bot for
   await expect(guest.getByRole('button', { name: 'Ready', exact: true })).toBeVisible()
 
   const fill = (page: Page) => page.getByRole('group', { name: 'Fill with bots' })
-  await expect(fill(host).getByRole('button')).toHaveCount(3)
+  await expect(fill(host).getByRole('button')).toHaveCount(4)
   // The host's to do: the guest has no such buttons.
   await expect(fill(guest)).toHaveCount(0)
   await shots(host, 'lobby-fill-bots')

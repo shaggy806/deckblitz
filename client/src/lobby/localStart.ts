@@ -1,4 +1,4 @@
-import { SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS } from 'engine/client'
+import { CASUAL_DECKS, SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS } from 'engine/client'
 import type { PlayerId } from 'engine/client'
 import type { BotSpeed, RoomSettings, SeatStatus, WireDeck } from 'protocol'
 
@@ -84,7 +84,7 @@ function deckFor(status: SeatStatus, lobby: LobbyState): WireDeck | null {
   if (name === undefined) return null
   const sent = lobby.sent.get(status.player)
   if (sent !== undefined && (sent.name ?? null) === name) return sent
-  const starter = [...SAMPLE_DECKS, ...UPGRADED_DECKS, ...STRONG_DECKS].find((d) => d.name === name)
+  const starter = [...SAMPLE_DECKS, ...UPGRADED_DECKS, ...STRONG_DECKS, ...CASUAL_DECKS].find((d) => d.name === name)
   if (starter !== undefined) {
     return {
       cards: starter.cards,

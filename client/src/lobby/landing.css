@@ -398,8 +398,16 @@
 }
 .landing-blitz-brackets {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+}
+/* Four in a row (Bracket 1 joined 2026-12-18) leaves a phone's buttons too
+   narrow for "Bracket 1" on one line: two rows of two there. A touch
+   device only, so no mouse's page changes. */
+@media (max-width: 560px) {
+  :root[data-touch] .landing-blitz-brackets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .landing-blitz-bracket {
   display: flex;
