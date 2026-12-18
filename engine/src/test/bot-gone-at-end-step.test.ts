@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { goneAtEndStep } from "../bot/gone-at-end-step.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, lands, nextTurn, pickFromZone, ref, registryOf, settle, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, activate, lands, nextTurn, pickFromZone, ref, registryOf, settle, spawn, table, toHand, zone } from "./harness.js";
 
 const gone = (game: Game, id: ObjectId): boolean => goneAtEndStep(game.state, registryOf(game), game.state.objects[id]);
 
@@ -44,5 +44,16 @@ describe("goneAtEndStep", () => {
     // Turn to Frog's effect.
     game.debugApplyEffect(A, { kind: "become", target: 0, loseAbilities: true, duration: "end-of-turn" }, [ref(ball)]);
     expect(gone(game, ball)).toBe(false);
+  });
+  it("a token Feldon of the Third Path copies is, by the delayed sacrifice of the tokens made", () => {
+    const { game } = table();
+    lands(game, "Mountain", 3);
+    const feldon = spawn(game, "Feldon of the Third Path");
+    const wurm = game.debugSpawn("Craw Wurm", A, "graveyard");
+    activate(game, feldon, 0, { targets: [ref(wurm)] });
+    const token = game.state.zones.shared.battlefield.find((id) => game.state.objects[id]?.isToken === true)!;
+    expect(game.state.objects[token]?.cardName).toBe("Craw Wurm");
+    expect(gone(game, token)).toBe(true);
+    expect(gone(game, feldon)).toBe(false);
   });
 });

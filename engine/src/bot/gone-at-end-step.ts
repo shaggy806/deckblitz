@@ -120,7 +120,29 @@ export function goneAtEndStep(state: GameState, registry: CardRegistry, object: 
     const at = delayed.at as { readonly step?: unknown; readonly whose?: unknown; readonly which?: unknown };
     if (at.step !== "end" || at.which === "next-turn" || delayed.if !== undefined) continue;
     if (at.whose !== "any" && at.whose !== active) continue;
-    const effect = delayed.effect as { readonly kind?: unknown; readonly target?: unknown; readonly from?: unknown };
+    const effect = delayed.effect as {
+      readonly kind?: unknown;
+      readonly target?: unknown;
+      readonly from?: unknown;
+      readonly effect?: { readonly kind?: unknown; readonly target?: unknown; readonly from?: unknown };
+    };
+    // "Sacrifice the tokens at the beginning of the next end step", each
+    // token a target of the delayed ability from `from` on (the engine's own
+    // `sacrificeAtEndStep` on a `create-token-copy`: Feldon of the Third
+    // Path, Kiki-Jiki). Unread, Feldon's hasty 8/9 Memnarch counted as a
+    // blocker for the round and stayed home from an attack that cost nothing
+    // (kept game Z52PF-1 turn 19, 2026-12-17).
+    if (effect.kind === "for-each-target" && typeof effect.from === "number") {
+      const each = effect.effect;
+      if (each === undefined || !REMOVES.has(each.kind as string) || each.target !== effect.from || each.from !== undefined) continue;
+      const at = delayed.targets.findIndex(
+        (t, i) => i >= (effect.from as number) && t !== null && !Array.isArray(t) && (t as { kind?: unknown }).kind === "object" && (t as { readonly object: ObjectId }).object === object.id,
+      );
+      if (at < 0) continue;
+      const was = delayed.targetStints?.[at];
+      if (was !== undefined && was !== null && was !== stint) continue;
+      return true;
+    }
     if (effect.from !== undefined) continue;
     let named: ObjectId | undefined;
     let namedStint: number | null | undefined;

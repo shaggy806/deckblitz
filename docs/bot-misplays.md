@@ -4,6 +4,23 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-17 — The agents' clear calls not read before
+
+Status: **one fixed, one tried and dropped**. Of the 56 turns the agents called clearly for the person (2 or 3 of 3),
+the ones not yet read were set beside today's line (29 already change with the fixes since).
+
+- **A token due to be sacrificed stayed home** (Z52PF-1 turn 19): Feldon's hasty copy of Memnarch, an 8/9, was counted
+  as a blocker for the opponents' turns, so attacking with it read as walking into a lethal swing back. The engine's own
+  delayed sacrifice of copied tokens wraps the tokens as a list of targets, which `goneAtEndStep` didn't read. **Fixed**
+  (`gone-at-end-step.ts`); of the 675 turns eight change, five better, 26 points.
+- **Ormendahl made from five creatures and kept home** (GY7MJ-1 turn 29, the turn the "attack counted on" lead began
+  with): after it attacks the bot is on 33 and no opponent alone kills it, but the first swing leaves it in reach of the
+  second, which the cautious reading counts (`crackback`'s kill shot; judged and kept, 2026-12-17). The look-ahead had
+  the attack because its own seat there attacks as v1, with no thought for the swing back. Giving that attack the same
+  refusal was **tried and dropped** (`docs/bot-methods.md`, "Tried"). The person's line was a kill the bot doesn't see:
+  Brash Taunter fights Multani for 18 at a player on 19, with one point from an attacker first.
+- Not faults: Out of Time with no creatures of its own (a wipe of theirs), Fire Covenant at X=3 (X=10 today).
+
 ## 2026-12-17 — Answers that were the first option listed
 
 Status: **four fixed**. Every question a v2 seat answered in 41 random-deck games (2,318: a mode, a target, a
