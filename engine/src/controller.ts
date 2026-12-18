@@ -8236,7 +8236,14 @@ export class HeuristicBotController extends AutomaticController {
     const unblocked = [...new Set(legal.eligible.flatMap((e) => e.canBlock))]
       .filter((a) => !blockedAttackers.has(a))
       .sort((a, b) => Number(lethalThrough([b])) - Number(lethalThrough([a])) || power(b) - power(a));
-    let left = [...unblocked];
+    // What is coming at us, the attackers nothing of ours can block among
+    // them: two fliers for 12 beside a 6/6 on the ground are 18 at 16 life,
+    // and the 6/6 is the one to chump. Summed over the blockable alone, it
+    // read as 6, nobody blocked and the seat died, so every look-ahead that
+    // sent fliers beside a ground creature took the kill for granted
+    // (random-deck games, 2026-12-17).
+    const coming = state.zones.shared.battlefield.filter((id) => state.objects[id]?.attacking === this.playerId && !blockedAttackers.has(id));
+    let left = [...new Set([...unblocked, ...coming])];
     for (const attacker of unblocked) {
       if (!lethalThrough(left)) break;
       // The creature worth least of those free: a chump dies whatever it is

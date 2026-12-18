@@ -14,7 +14,8 @@
       "Bots give Lightning Greaves to their commander first, and use free draw-and-discard abilities.",
       "Bots clear blockers before combat with Flame Wave, Earthquake and other sweepers when the attack behind it kills a player.",
       "Bots no longer skip a planeswalker's plus ability when they expect to lose it, and cast free Equipment like Paradise Mantle.",
-      "Bots recast their commander with an opponent's Aetherflux Reservoir or Seismic Assault out, where they used to leave it in the command zone."
+      "Bots recast their commander with an opponent's Aetherflux Reservoir or Seismic Assault out, where they used to leave it in the command zone.",
+      "Bots judge attacks with fliers more accurately: they no longer count on a defender failing to chump-block the ground creature."
     ]
   },
   {

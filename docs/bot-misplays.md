@@ -4,6 +4,19 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-17 — The attack a play counted on, and the attack made
+
+Status: **one fault fixed**, in v1's blocks. The lead was a play set up for an attack the bot then doesn't make (five
+creatures sacrificed for a flier that stayed home). Over 28 random-deck games, of 296 turns whose last pre-combat choice
+counted on six damage or a kill, 41 then attacked with nothing; after a play that wasn't a pass, 21 of 154 fell far short.
+Read one by one, most were a creature cast that would be cast anyway, and the look-ahead and the attack agreed.
+
+The one that didn't: the look-ahead had a player dead to Heliod and two fliers, 18 at 16 life, with five untapped
+creatures who blocked nothing. **v1's chump to stay alive added up only the attackers it could block**, so two fliers it
+couldn't went uncounted and it read 6 coming. v1's blocks stand in for every defender in v2's look-ahead, and are its
+own when its clock runs out. Fixed: everything attacking it is counted (`controller.ts`, `coming`;
+`bot-chump-fliers.test.ts`). Benched against the morning's build: 25.9% ± 2.6 over 54 full tables, even at 25; people's 675 turns replayed, three better and three worse.
+
 ## 2026-12-17 — Plays a rule threw out
 
 Status: **one rule wrong, fixed**; the rest hold. The user: "Start with the vetoed plays". Five of the two days' faults
