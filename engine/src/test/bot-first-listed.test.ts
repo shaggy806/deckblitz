@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+
+import { HeuristicBotController } from "../controller.js";
+import type { Game } from "../game.js";
+import { A, B, cast, spawn, table } from "./harness.js";
+
+/**
+ * Answers v1 used to give by taking the first option listed, which v2's
+ * search then kept (random-deck games, 2026-12-17).
+ */
+const answer = (game: Game) => new HeuristicBotController(A, game.registry).act(game.controllerView(A));
+const named = (game: Game, ids: readonly string[]): string[] => ids.map((id) => game.state.objects[id as never]!.cardName);
+
+function lands(game: Game, name: string, count: number): void {
+  for (let i = 0; i < count; i += 1) spawn(game, name, A);
+}
+
+describe("answers that were the first option listed", () => {
+  it("gives a sacrifice the basics before the lands of many colours", () => {
+    const { game } = table({ life: 40 });
+    // The basics first, so Sunpetal Grove enters untapped: a tapped land goes before any other.
+    const basics = ["Plains", "Island", "Forest"].map((name) => spawn(game, name, A));
+    const offered = [...["Command Tower", "Sunpetal Grove"].map((name) => spawn(game, name, A)), ...basics];
+    const gone = new HeuristicBotController(A, game.registry).chooseSacrifices(game.controllerView(A), offered, 2);
+    expect(named(game, gone)).not.toContain("Command Tower");
+    expect(named(game, gone)).not.toContain("Sunpetal Grove");
+  });
+
+  it("votes for the opposing permanent most worth removing", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Plains", 3);
+    spawn(game, "Llanowar Elves", B);
+    spawn(game, "Craw Wurm", B);
+    cast(game, game.debugSpawn("Council's Judgment", A, "hand"), { settle: false });
+    game.advanceUntil((state) => state.awaiting !== null);
+    expect(game.state.awaiting?.kind).toBe("choose-permanents");
+    const vote = answer(game);
+    if (vote.type !== "choose-permanents") throw new Error(vote.type);
+    expect(named(game, vote.permanents)).toEqual(["Craw Wurm"]);
+  });
+
+  it("names the number most of the opponents' cards match", () => {
+    const talion = (shown: readonly string[]): string => {
+      const { game } = table({ life: 40 });
+      lands(game, "Underground River", 4);
+      for (const name of shown) spawn(game, name, B);
+      cast(game, game.debugSpawn("Talion, the Kindly Lord", A, "hand"), { settle: false });
+    game.advanceUntil((state) => state.awaiting !== null);
+      const word = answer(game);
+      if (word.type !== "choose-creature-type") throw new Error(word.type);
+      return word.creatureType;
+    };
+    expect(talion([])).toBe("2");
+    expect(talion(["Craw Wurm", "Craw Wurm"])).toBe("6");
+  });
+
+  it("makes the colour of mana its hand asks for", () => {
+    const { game } = table({ life: 40 });
+    spawn(game, "Lotus Cobra", A);
+    game.debugSpawn("Grizzly Bears", A, "hand");
+    const forest = game.debugSpawn("Forest", A, "hand");
+    game.dispatch({ type: "play-land", player: A, card: forest });
+    game.advanceUntil((s) => s.awaiting !== null || s.zones.shared.stack.length === 0);
+    expect(game.state.awaiting?.kind).toBe("choose-modes");
+    const mode = answer(game);
+    if (mode.type !== "choose-modes") throw new Error(mode.type);
+    const asked = game.state.awaiting;
+    if (asked?.kind !== "choose-modes") throw new Error("not asked");
+    expect(asked.modes[mode.modes[0]!]!.text).toBe("Add {G}.");
+  });
+});

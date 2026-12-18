@@ -68,6 +68,8 @@ things measured and left are in `docs/backlog-notes.md`.
 - **A card in hand is an average card to the evaluation**, so any use beats holding it. The holds are
   hand-set floors in `controller.ts`; run the gate before trusting a new one.
 - **A guard on single moves must also be asked of batches and planned lines.**
+- **A searched answer starts from v1's and keeps it on a tie**: where v1 has no rule and the playouts can't tell
+  the options apart, the first option listed is played. Set answers beside `AutomaticController`'s to find them.
 - **The look-ahead's opponents are v1**, so a fault in v1's blocks or attacks is a fault in every score: when a
   prediction and the play made disagree, replay the look-ahead's own combat seat by seat and read its blocks.
 - **A tie with passing is a pass**, and a quarter of them are ties. Two lines that end alike after the opponents'

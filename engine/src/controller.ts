@@ -65,7 +65,7 @@ import { exilesForLater, worthLater } from "./bot/exiled-for-later.js";
 import { DEFAULT_WEIGHTS } from "./bot/evaluate.js";
 import { lethalDamageTo } from "./bot/divisions.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
-import { allColors, castGain, colorToName, landsToFind, newColorsFirst } from "./land-colors.js";
+import { allColors, cardManaColors, castGain, colorToName, landsToFind, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
 import { COLORS, manaValue, parseManaCost, unitCount } from "./mana.js";
 import type { EffectSpec } from "./effects.js";
@@ -1271,8 +1271,9 @@ const loneChoiceFollowUps = new Map<string, Polarity | null>();
  * the follow-up has no side. A choice several players make (Malik's, a
  * council's vote) is left out: there, what the others pick matters as much.
  */
-function loneChoiceFollowUp(registry: CardRegistry, name: string): Polarity | null {
-  const cached = loneChoiceFollowUps.get(name);
+function loneChoiceFollowUp(registry: CardRegistry, name: string, anyVoters = false): Polarity | null {
+  const key = anyVoters ? `${name}|council` : name;
+  const cached = loneChoiceFollowUps.get(key);
   if (cached !== undefined) return cached;
   const found = new Set<Polarity>();
   const walk = (node: unknown): void => {
@@ -1285,13 +1286,13 @@ function loneChoiceFollowUp(registry: CardRegistry, name: string): Polarity | nu
     if (record.kind === "sequence" && Array.isArray(record.effects)) {
       const effects = record.effects as readonly EffectSpec[];
       effects.forEach((effect, index) => {
-        if (effect.kind !== "vote" || effect.choose !== true || !("permanent" in effect.for)) return;
+        if (effect.kind !== "vote" || (effect.choose !== true && !anyVoters) || !("permanent" in effect.for)) return;
         const who = effect.who;
         // Each player's own pair — "a creature they control and a creature
         // they don't" (Call to the Void) — is ranked the same whatever the
         // others pick: the least of one's own, the most of theirs.
         const paired = effect.for.and !== undefined;
-        if (!(paired || who === "you" || (typeof who === "object" && "target" in who))) return;
+        if (!(anyVoters || paired || who === "you" || (typeof who === "object" && "target" in who))) return;
         const next = effects.slice(index + 1).find((e) => e.kind === "for-each-voted");
         if (next?.kind !== "for-each-voted") return;
         found.add(slotPolarities(next.effect, 1)[0] ?? "either");
@@ -1302,7 +1303,7 @@ function loneChoiceFollowUp(registry: CardRegistry, name: string): Polarity | nu
   if (registry.has(name)) walk(registry.get(name));
   found.delete("either");
   const answer = found.size === 1 ? [...found][0] : null;
-  loneChoiceFollowUps.set(name, answer);
+  loneChoiceFollowUps.set(key, answer);
   return answer;
 }
 
@@ -3223,6 +3224,49 @@ export class HeuristicBotController extends AutomaticController {
     );
   }
 
+  /** The number of `options` most of the opponents' shown cards match by mana
+   * value, power or toughness, for a permanent whose text reads the chosen
+   * number against a mana value; `null` for any other choice. */
+  private numberAgainstOpponents(state: GameState, source: ObjectId, options: readonly string[]): string | null {
+    if (options.length === 0 || !options.every((o) => /^\d+$/.test(o))) return null;
+    const entering = state.objects[source];
+    const name = entering === undefined ? undefined : rulesTextName(entering);
+    if (name === undefined || !this.registry.has(name)) return null;
+    const text = JSON.stringify(this.registry.get(name));
+    if (!text.includes('"chosenNumber":true') || !text.includes('"manaValue"')) return null;
+    const creatures = text.includes('"power"');
+    const count = new Map<number, number>();
+    const note = (n: number | undefined | null): void => {
+      if (typeof n === "number") count.set(n, (count.get(n) ?? 0) + 1);
+    };
+    for (const player of state.turnOrder) {
+      if (player === this.playerId || state.players[player].hasLost) continue;
+      const shown = [
+        ...state.zones.shared.battlefield.filter((id) => state.objects[id]?.owner === player && state.objects[id]?.isToken !== true),
+        ...state.zones.perPlayer[player].graveyard,
+      ];
+      for (const id of shown) {
+        const object = state.objects[id];
+        if (object === undefined || !this.registry.has(printedCardName(object))) continue;
+        const def = this.registry.get(printedCardName(object));
+        if (def.types.includes("land")) continue;
+        note(this.manaValueOf(printedCardName(object)));
+        if (creatures && def.types.includes("creature")) {
+          if (typeof def.power === "number") note(def.power);
+          if (typeof def.toughness === "number" && def.toughness !== def.power) note(def.toughness);
+        }
+      }
+    }
+    const USUAL = 2;
+    let best = options.includes(String(USUAL)) ? String(USUAL) : options[0]!;
+    for (const o of options) {
+      const mine = count.get(Number(o)) ?? 0;
+      const top = count.get(Number(best)) ?? 0;
+      if (mine > top) best = o;
+    }
+    return best;
+  }
+
   /** "As this enters, choose a colour" (Valgavoth's Lair, the Thriving lands)
    * comes as a creature-type choice over colours: name the one the deck wants
    * (`colorToName`). A choice among players ("as this enters, choose a
@@ -3245,6 +3289,13 @@ export class HeuristicBotController extends AutomaticController {
       }
       return colorToName(view.state, this.registry, this.playerId, options);
     }
+    // A number that opponents' spells are then matched against by mana value
+    // (Talion, the Kindly Lord; Sanctum Prelate): the one most of the cards
+    // they have shown match, on the battlefield and in their graveyards, and 2
+    // with nothing to go on. The first listed is 1, which Talion named every
+    // game (random-deck games, 2026-12-17).
+    const numbered = this.numberAgainstOpponents(view.state, source, options);
+    if (numbered !== null) return numbered;
     const players = view.state.players;
     if (options.length > 0 && options.every((o) => players[o as PlayerId] !== undefined)) {
       const opponents = options.filter((o) => o !== this.playerId);
@@ -3399,6 +3450,19 @@ export class HeuristicBotController extends AutomaticController {
           const rightSide = sideOf(view.state, best, view.player) === (polarity === "harm" ? "opponent" : "own");
           return min > 0 || rightSide ? [best.object] : [];
         }
+      }
+      // A vote every player casts for a permanent that is then removed
+      // (Council's Judgment): the opposing permanent most worth removing. The
+      // default is the first card an opponent has that is listed, and v2's
+      // search, whose other voters vote as this does, kept it: a 1/1 Iron
+      // Apprentice exiled with a commander and a 4/4 on the list (random-deck
+      // games, 2026-12-17).
+      if (followUp === null && source !== undefined && loneChoiceFollowUp(this.registry, rulesTextName(source), true) === "harm") {
+        const theirs = eligible
+          .filter((id) => view.state.objects[id]?.controller !== view.player)
+          .map((object): TargetRef => ({ kind: "object", object }));
+        const best = rankTargets(view.state, this.registry, view.player, theirs, "harm")[0];
+        if (best?.kind === "object") return [best.object];
       }
     }
     // "Sacrifice any number of other permanents, then draw that many"
@@ -4515,7 +4579,18 @@ export class HeuristicBotController extends AutomaticController {
       .map((id, index) => ({ id, index, worth: worth(id) }))
       .sort((a, b) => a.worth - b.worth || a.index - b.index)
       .map((entry) => entry.id);
-    const lands = ranked.filter(isLand);
+    // Lands worth the same go the fewest colours first, and of those the
+    // kind we have most of: listed first, Sunpetal Grove and Command Tower
+    // went to Lotus Field with three basics beside them (random-deck games,
+    // 2026-12-17).
+    const colours = (id: ObjectId): number => cardManaColors(this.registry.get(printedCardName(state.objects[id]))).size;
+    const named = (id: ObjectId): number =>
+      eligible.filter((other) => printedCardName(state.objects[other]) === printedCardName(state.objects[id])).length;
+    const lands = ranked
+      .filter(isLand)
+      .map((id, index) => ({ id, index }))
+      .sort((a, b) => worth(a.id) - worth(b.id) || colours(a.id) - colours(b.id) || named(b.id) - named(a.id) || a.index - b.index)
+      .map((entry) => entry.id);
     const tappedFirst = [
       ...lands.filter((id) => state.objects[id].tapped),
       ...lands.filter((id) => !state.objects[id].tapped),
@@ -6780,6 +6855,19 @@ export class HeuristicBotController extends AutomaticController {
     // asks each player with a mode that does nothing yet, and what a yes does
     // is on the card. Read as nothing it was turned down, every free card
     // Edric's attackers were offered (a bot survey, 2026-12-16).
+    // One mana of any colour, asked as the effect resolves (Lotus Cobra's
+    // landfall, Chromatic Sphere): a colour of ours that the hand wants
+    // (`colorToName`). The first listed is white, which a mono-green deck made
+    // with a hand of green spells, and v2's playouts, which cast nothing with
+    // it, had every colour the same (random-deck games, 2026-12-17).
+    if (minModes === 1 && maxModes === 1 && awaiting.modes.length > 1) {
+      const made = awaiting.modes.map((m) =>
+        m.effect.kind === "add-mana" && m.cost === undefined && typeof m.effect.mana === "string" ? (m.effect.mana as string) : "",
+      );
+      if (allColors(made)) {
+        return [made.indexOf(colorToName(state, this.registry, view.player, made, true))];
+      }
+    }
     const blank = awaiting.modes[0];
     const asksNothing =
       awaiting.modes.length === 1 &&

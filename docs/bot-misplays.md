@@ -4,6 +4,27 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-17 — Answers that were the first option listed
+
+Status: **four fixed**. Every question a v2 seat answered in 41 random-deck games (2,318: a mode, a target, a
+sacrifice, a word, a card from a zone) was set beside the engine's plain default, the first option listed. Nearly all are
+searched (1,446 of 1,473 in the first count), but the search starts from v1's answer and keeps it on a tie, so where v1
+has no rule and the playouts can't tell the options apart, the first listed stands. Read kind by kind, most matches are
+right (a suggested creature type, one's own lands untapped, the cheapest creature). Four weren't:
+
+- **A council's vote** (Council's Judgment) went to the first card an opponent had: a 1/1 Iron Apprentice with a
+  commander and a 4/4 on the list. Now the opposing permanent most worth removing (`rankTargets`), where the card's
+  follow-up harms what is voted for.
+- **Lands worth the same** were given up in listing order: Sunpetal Grove and Command Tower to Lotus Field, three basics
+  kept. Now the fewest colours first, then the kind there is most of (a tapped land still goes before any other).
+- **One mana of any colour from a trigger** (Lotus Cobra, The Warring Triad, Chromatic Sphere) was white, in a
+  mono-green deck with green spells in hand. Now a colour of the deck's that the hand asks for.
+- **Talion, the Kindly Lord** named 1. Now the number most of the opponents' shown cards match by mana value, power or
+  toughness, and 2 with nothing shown (Sanctum Prelate by mana value).
+
+Tests: `bot-first-listed.test.ts`. Left: a gift promised to the first opponent listed, Pirated Copy copying the first
+creature listed (Masked Vandal with better on the table), Abundance's draw taken plain.
+
 ## 2026-12-17 — The attack a play counted on, and the attack made
 
 Status: **one fault fixed**, in v1's blocks. The lead was a play set up for an attack the bot then doesn't make (five

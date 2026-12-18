@@ -140,6 +140,9 @@ export function colorToName(
   registry: CardRegistry,
   me: PlayerId,
   options: readonly Color[],
+  /** For one mana made now rather than a colour kept: a colour nothing in
+   * hand asks for gets nothing for being one we can't make. */
+  spentNow = false,
 ): Color {
   const identity = state.players[me]?.commanderIdentity ?? [];
   const inIdentity = options.filter((c) => identity.includes(c));
@@ -155,7 +158,7 @@ export function colorToName(
     const cost = parseManaCost(def.manaCost);
     for (const c of COLORS) pips.set(c, (pips.get(c) ?? 0) + cost.colored[c]);
   }
-  const score = (c: Color): number => (pips.get(c) ?? 0) * (have.has(c) ? 1 : 10) + (have.has(c) ? 0 : 1);
+  const score = (c: Color): number => (pips.get(c) ?? 0) * (have.has(c) ? 1 : 10) + (have.has(c) || spentNow ? 0 : 1);
   return allowed.reduce((best, c) => (score(c) > score(best) ? c : best));
 }
 

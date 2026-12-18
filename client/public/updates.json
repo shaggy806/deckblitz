@@ -15,6 +15,8 @@
       "Bots clear blockers before combat with Flame Wave, Earthquake and other sweepers when the attack behind it kills a player.",
       "Bots no longer skip a planeswalker's plus ability when they expect to lose it, and cast free Equipment like Paradise Mantle.",
       "Bots recast their commander with an opponent's Aetherflux Reservoir or Seismic Assault out, where they used to leave it in the command zone.",
+      "Bots vote for the most dangerous permanent with Council's Judgment, where they used to vote for the first one listed.",
+      "Bots sacrifice basic lands before lands that make several colours, and make the colour their hand needs from Lotus Cobra and cards like it.",
       "Bots judge attacks with fliers more accurately: they no longer count on a defender failing to chump-block the ground creature."
     ]
   },
