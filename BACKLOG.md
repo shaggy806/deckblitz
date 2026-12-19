@@ -81,7 +81,6 @@ Holding and timing
 - **An attack that taps the blocker the next two swings need**: `dangerHold` built and off, judged on thirty games (`docs/bot-gaps.md`).
 - **Read as dead anyway, blockers tapped for mana**: `nearlyDead` built and off, judged even (`docs/bot-gaps.md`).
 - **Life paid for cards down to the last points**: `lifeBrink` built and off (`docs/bot-gaps.md`).
-- **Untimely Malfunction spent on an opponent's Arcane Signet in round 5**
 - **Waiting for the later window, what isn't built**
 - **The hold-for-value floors are hand-set and not measured**
 

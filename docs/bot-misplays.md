@@ -1227,7 +1227,11 @@ from an Arcane Signet: its redirect is an answer" and "spends Untimely Malfuncti
 Citadel all the same". A floor on mana rocks was not the way: in the first six rounds killing
 acceleration is what the evaluation wants (`earlyMana`). The capture still reads wrong: alice
 held eight cards there, one had to go either way, and no feature of hers but untapped mana
-differed between casting and passing.
+differed between casting and passing. **Judged right, 2026-12-19**, and the capture resolved
+with the cast as its expected move: alice's own Blood Moon was out and dave, on The Ur-Dragon,
+had three nonbasic lands, so the Signet was his only mana that isn't red, and Tibalt's Trickery
+stayed in hand as the answer. A hold for modal spells from a one-mana rock was drafted and
+dropped that day: nothing but this board asked for it.
 
 **10. Fountainport Fish, not a misplay as played.** Six activations in the later 31 games, five
 of them Fish and five in alice's first main phase. In the two asked again her hand was empty or
