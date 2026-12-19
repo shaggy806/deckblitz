@@ -134,7 +134,6 @@ Training scenarios
 Detail: `docs/client-gaps.md`; the animation follow-ups are in
 `docs/plans/legibility-of-play.md`, "Follow-ups".
 
-- **A stop in declare blockers where you can change the combat**: asked 2026-12-19, over the passing settings.
 - **What the seat takeover left**
 - **Watching a blitz or other local game from another device**: to explore, nothing designed.
 - **A permanent's own menu and the payment preview on touch**

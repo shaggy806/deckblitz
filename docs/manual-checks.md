@@ -28,6 +28,13 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## A stop in declare blockers for a combat you could change (2026-12-19)
+
+### Agent Phil Coulson: the game waits in declare blockers when you could add damage
+- **Do:** In Settings, tick "Pass through combat", then attack bob with Monica Rambeau.
+- **Expect:** The game passes the attack's own window by itself, then waits for you in the declare blockers step, where it used to go straight to damage. Activate Agent Phil Coulson there and Monica deals 4.
+- **Not a bug:** With nothing but a land's search or mana to use, that window passes by itself too. Untick the setting afterwards: it is kept for your other games.
+
 ## An effect that has a player tap their lands for mana (2026-12-11)
 
 ### Drain Power: you choose the order of your lands, a filter land last

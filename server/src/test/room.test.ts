@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Game, autoSettle } from "engine";
 import type { ObjectId } from "engine";
-import type { ServerMessage } from "protocol";
+import type { PassSettings, ServerMessage } from "protocol";
 import { buildScenario, defaultScenario } from "../builder.js";
 import { Room } from "../room.js";
 import { HostRole } from "../host.js";
@@ -1566,6 +1566,105 @@ describe("Room: passing preferences and stops", () => {
       // No spell is on the stack, but the attack is aimed at them: the window
       // in the declare-attackers step is theirs, the Landscape's ability in it.
       expect(at(room)).toEqual({ holder: other, step: "declare-attackers", active });
+    });
+  });
+
+  describe("a combat the holder could change, once blockers are declared", () => {
+    // The user, 2026-12-19: their declare-blockers window was passed for them
+    // with Agent Phil Coulson untapped ("{T}: Put a +1/+1 counter on each
+    // other Hero you control"), and an unblocked Monica Rambeau dealt one
+    // damage less than she could have.
+    const SKIP_MANA = { ...NONE, skipManaOnly: true } as const;
+
+    /** The active player attacks with Monica Rambeau, `others` beside her,
+     * under `settings`; the other player skips their mana-only windows. Left
+     * wherever the room first stops after the attack is declared. */
+    const attack = (settings: PassSettings, others: readonly string[]) => {
+      const t = table();
+      const { room, active, activeConn, other, otherConn } = t;
+      const hero = room.game.debugSpawn("Monica Rambeau", active, "battlefield", { summoningSick: false });
+      const beside = others.map((name) => {
+        const id = room.game.debugSpawn(name, active, "battlefield", { summoningSick: false });
+        room.game.state.objects[id].tapped = false;
+        return id;
+      });
+      room.setPassSettings(otherConn, SKIP_MANA);
+      room.setPassSettings(activeConn, settings);
+      for (let i = 0; i < 8 && room.game.state.awaiting?.kind !== "attackers"; i += 1) {
+        room.dispatch(activeConn, { type: "pass-priority", player: active });
+      }
+      expect(room.game.state.awaiting?.kind).toBe("attackers");
+      room.dispatch(activeConn, { type: "declare-attackers", player: active, attackers: [{ attacker: hero, defender: other }] });
+      return { ...t, hero, beside };
+    };
+
+    it("keeps the window for an ability that changes the damage, the settings as they come", () => {
+      const { room, active } = attack(SKIP_MANA, ["Agent Phil Coulson"]);
+      // An ability is all there is to do, which is passed everywhere else in
+      // this combat: here it is one more damage.
+      expect(at(room)).toEqual({ holder: active, step: "declare-blockers", active });
+    });
+
+    it("keeps it under pass through combat too", () => {
+      const { room, active } = attack({ ...SKIP_MANA, passThroughCombat: true }, ["Agent Phil Coulson"]);
+      expect(at(room)).toEqual({ holder: active, step: "declare-blockers", active });
+    });
+
+    it("passes it where the ability is a land's search", () => {
+      const { room, active } = attack(SKIP_MANA, ["Bountiful Landscape"]);
+      // Nothing there bears on the combat: the next window kept is the
+      // attacker's own second main phase.
+      expect(at(room)).toEqual({ holder: active, step: "postcombat-main", active });
+    });
+
+    it("gives way to a Pass turn pressed there", () => {
+      const { room, active, activeConn, other } = attack(SKIP_MANA, ["Agent Phil Coulson"]);
+      expect(at(room)).toMatchObject({ holder: active, step: "declare-blockers" });
+      room.requestPassTurn(activeConn);
+      expect(room.game.activePlayer).toBe(other);
+    });
+
+    it("is kept again once something has been done in the step", () => {
+      // Prodigal Sorcerer: "{T}: This creature deals 1 damage to any target."
+      const { room, active, activeConn, hero, beside } = attack(SKIP_MANA, ["Agent Phil Coulson", "Prodigal Sorcerer"]);
+      expect(at(room)).toMatchObject({ holder: active, step: "declare-blockers" });
+      room.dispatch(activeConn, { type: "activate-ability", player: active, source: beside[0], abilityIndex: 0 });
+      room.dispatch(activeConn, { type: "pass-priority", player: active });
+      // Coulson's counter is on, and the Sorcerer is still up: asked again.
+      expect(room.game.state.objects[hero].counters?.["+1/+1"]).toBe(1);
+      expect(room.game.state.zones.shared.stack.length).toBe(0);
+      expect(at(room)).toEqual({ holder: active, step: "declare-blockers", active });
+    });
+
+    it("is kept for a player the attack isn't aimed at, who could change it", () => {
+      // Three players: the bystander's Prodigal Sorcerer could shoot an
+      // attacker. Their windows in this combat are passed as an ability's
+      // are, but for the one with blockers declared.
+      const CAROL = "carol" as typeof ALICE;
+      const players = [ALICE, BOB, CAROL];
+      const forests = Array<string>(40).fill("Forest");
+      const game = Game.create({ seed: 1, shuffle: false, decks: players.map((player) => ({ player, cards: forests })) });
+      autoSettle(game);
+      const room = new Room("SPARSE3", game, { pacing: "immediate" });
+      const conns = new Map(players.map((player) => [player, fakeConnection().connection] as const));
+      for (const [player, connection] of conns) {
+        room.claimSeat(player, player, connection);
+        room.game.state.objects[room.game.debugSpawn("Forest", player)].tapped = false;
+      }
+      const active = room.game.activePlayer;
+      const [defender, bystander] = players.filter((player) => player !== active);
+      const bears = room.game.debugSpawn("Grizzly Bears", active, "battlefield", { summoningSick: false });
+      const sorcerer = room.game.debugSpawn("Prodigal Sorcerer", bystander, "battlefield", { summoningSick: false });
+      room.game.state.objects[sorcerer].tapped = false;
+      for (const connection of conns.values()) room.setPassSettings(connection, SKIP_MANA);
+      const activeConn = conns.get(active);
+      if (activeConn === undefined) throw new Error("no connection for the active player");
+      for (let i = 0; i < 8 && room.game.state.awaiting?.kind !== "attackers"; i += 1) {
+        room.dispatch(activeConn, { type: "pass-priority", player: active });
+      }
+      expect(room.game.state.awaiting?.kind).toBe("attackers");
+      room.dispatch(activeConn, { type: "declare-attackers", player: active, attackers: [{ attacker: bears, defender }] });
+      expect(at(room)).toEqual({ holder: bystander, step: "declare-blockers", active });
     });
   });
 });

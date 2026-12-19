@@ -39,7 +39,8 @@ export interface PassSettings {
   readonly passToMain: boolean;
   /** Pass every combat step's window, on any turn. Declaring attackers and
    * blockers is still asked, and a player being attacked keeps their combat
-   * windows where they have something to do in them. */
+   * windows where they have something to do in them. With blockers declared,
+   * so does anyone who could change the combat (see `skipAbilityOnly`). */
   readonly passThroughCombat: boolean;
   /** Order your own simultaneous triggers (rule 603.3b, the engine's
    * `order-triggers` decision) rather than leave it to the engine:
@@ -56,7 +57,12 @@ export interface PassSettings {
    * a utility land): with nothing on the stack, and not your own main
    * phases, where such a window is the one you play in. A stop on the step
    * keeps it. On unless turned off — absent is on too. One such land used to
-   * stop the game at nearly every step of every player's turn. */
+   * stop the game at nearly every step of every player's turn.
+   *
+   * None of these settings, nor Auto-pass or Pass Turn armed earlier, passes
+   * the declare-blockers window of a player who could change the combat: a
+   * spell or ability that bears on the damage dealt or on another player's
+   * board (the engine's `Game.canChangeCombat`) keeps it, as a stop would. */
   readonly skipAbilityOnly?: boolean;
   /** Steps whose first priority window you keep whatever passes it
    * otherwise (these settings, Auto-pass, Pass Turn) — on your own turns

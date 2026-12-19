@@ -14446,4 +14446,10 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       you: { bf: ['Island*2', 'Plains', 'Mystic Gate', 'Forest'], hand: ['Drain Power', 'Knight of Autumn'] },
     }),
   ),
+  preset(
+    'Agent Phil Coulson: the game waits in declare blockers when you could add damage',
+    board({
+      you: { bf: ['Plains*2', 'Monica Rambeau', 'Agent Phil Coulson'] },
+    }),
+  ),
 ]

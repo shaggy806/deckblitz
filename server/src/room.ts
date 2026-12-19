@@ -127,6 +127,14 @@ interface Seat {
    */
   stoppedAt: string | null;
   /**
+   * The moment (`momentKey`: the step and the game's event count) this seat
+   * was last held at for a combat it could change (`holdsForCombat`). Held
+   * once for each: asked again at the same moment, the window passes as it
+   * would have, and a Pass turn or Auto-pass armed there sets it too. After
+   * anything has happened in the step it is another moment, held again.
+   */
+  combatHeldAt: string | null;
+  /**
    * A one-shot "resolve all": pass this seat's priority until the stack has
    * drained. Unlike {@link autoPassUntil} it remembers nothing past the
    * stack it was armed for, and unlike `PassSettings.skipManaOnly` it isn't a
@@ -774,6 +782,7 @@ export class Room {
       autoPassPausedAt: null,
       pass: NO_PASS_SETTINGS,
       stoppedAt: null,
+      combatHeldAt: null,
       resolveAllFrom: null,
       resolveAllAsked: null,
       displayName: null,
@@ -1603,6 +1612,7 @@ export class Room {
     seat.autoPassFrom = this.game.events.length;
     seat.autoPassPausedAt = null;
     seat.stoppedAt = stepKey(this.game.state);
+    seat.combatHeldAt = this.momentKey();
     this.settle();
   }
 
@@ -1625,6 +1635,7 @@ export class Room {
     seat.autoPassFrom = cancelling ? null : this.game.events.length;
     seat.autoPassPausedAt = null;
     if (!cancelling) seat.stoppedAt = stepKey(this.game.state);
+    if (!cancelling) seat.combatHeldAt = this.momentKey();
     this.settle();
   }
 
@@ -1755,6 +1766,36 @@ export class Room {
     if (!flagged || seat.stoppedAt === key) return false;
     seat.stoppedAt = key;
     return true;
+  }
+
+  /**
+   * Whether `holder` keeps this window for the combat in it: blockers are
+   * declared, nothing is on the stack, and something they could cast or
+   * activate bears on the combat or on another player's board
+   * (`Game.canChangeCombat`). Kept as a stop is, against auto-pass and the
+   * preferences, once for each moment (`Seat.combatHeldAt`): a Pass turn
+   * pressed there passes it, and a window that comes after something was done
+   * in the step is held again. The user, 2026-12-19: the window passed with
+   * Agent Phil Coulson's ability up, and an unblocked attacker dealt one
+   * damage less than it could have.
+   */
+  private holdsForCombat(seat: Seat, state: GameState, holder: PlayerId): boolean {
+    if (state.turn.step !== "declare-blockers" || state.zones.shared.stack.length > 0) return false;
+    const moment = this.momentKey();
+    if (seat.combatHeldAt === moment) return false;
+    const attacked = state.zones.shared.battlefield.some((id) => {
+      const object = state.objects[id];
+      return object !== undefined && object.attacking !== null;
+    });
+    if (!attacked || !this.game.canChangeCombat(holder)) return false;
+    seat.combatHeldAt = moment;
+    return true;
+  }
+
+  /** This moment of the game, for `Seat.combatHeldAt`: its step, and how many
+   * events it has had. */
+  private momentKey(): string {
+    return `${stepKey(this.game.state)}#${this.game.events.length}`;
   }
 
   /** Whether `seat`'s standing preferences pass this window: an empty stack,
@@ -2249,7 +2290,10 @@ export class Room {
 
     // A stop holds this window against auto-pass and the preferences — not
     // against a window with nothing to do in it, nor a resolve-all.
-    const held = !forcedPass && !manaOnlyAndSkipping && !resolvingStack && this.holdsForStop(seat, s);
+    // So does a combat the holder could change, once blockers are declared
+    // (`holdsForCombat`).
+    const stopped = !forcedPass && !manaOnlyAndSkipping && !resolvingStack && this.holdsForStop(seat, s);
+    const held = stopped || (!forcedPass && !resolvingStack && this.holdsForCombat(seat, s, holder));
     if (
       forcedPass ||
       manaOnlyAndSkipping ||

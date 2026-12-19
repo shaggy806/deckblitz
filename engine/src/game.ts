@@ -79,6 +79,7 @@ import {
 } from "./combat/damage.js";
 import type { DamageQuestion } from "./combat/damage.js";
 import { bandMatesOf, blockedAttackersOf } from "./combat/banding.js";
+import { bearsOnCombat, castBearsOnCombat } from "./combat/bears-on-combat.js";
 import { inCombatAlone } from "./state.js";
 import { blockTaxTotal } from "./combat/blocking.js";
 import {
@@ -6461,6 +6462,36 @@ export class Game {
       if (action.kind === "pass-priority" || action.kind === "player-mana-ability") return true;
       if (action.kind !== "activate-ability") return false;
       return this.state.objects[action.source]?.zone === "battlefield";
+    });
+  }
+
+  /**
+   * True if something `player` could cast or activate right now, mana
+   * abilities aside, bears on a combat: it could change how much combat
+   * damage is dealt, or what another player has on the battlefield
+   * (`combat/bears-on-combat.ts`) — by the kind of its effect, or by a target
+   * it may take on the battlefield. A room keeps the declare-blockers window
+   * for it whatever the seat's passing settings (the user, 2026-12-19: an
+   * unblocked Monica Rambeau went in one damage short, the window passed with
+   * Agent Phil Coulson's counter unused).
+   */
+  canChangeCombat(player: PlayerId): boolean {
+    if (this.state.priority.holder !== player) return false;
+    const aimsAtBoard = (options: readonly (readonly TargetRef[])[]): boolean =>
+      options.some((refs) =>
+        refs.some((ref) => ref.kind === "object" && this.state.objects[ref.object]?.zone === "battlefield"),
+      );
+    return this.offersFor(player).some((action) => {
+      if (action.kind === "activate-ability") {
+        const ability = this.effectiveActivated(action.source)[action.abilityIndex];
+        if (ability === undefined || isManaAbility(ability)) return false;
+        return bearsOnCombat(ability.effect) || aimsAtBoard(action.targetOptions);
+      }
+      if (action.kind === "cast-spell") {
+        if (aimsAtBoard(action.targetOptions)) return true;
+        return this.registry.has(action.cardName) && castBearsOnCombat(this.registry.get(action.cardName));
+      }
+      return false;
     });
   }
 

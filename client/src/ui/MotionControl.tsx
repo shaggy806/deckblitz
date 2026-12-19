@@ -103,7 +103,10 @@ export function MotionControl({
             />
             Skip my upkeep and draw
           </label>
-          <label className="motion-row">
+          <label
+            className="motion-row"
+            title="With blockers declared, the game still waits for you if something you could cast or use would change the combat."
+          >
             <input
               type="checkbox"
               checked={pass.passThroughCombat}
@@ -121,7 +124,7 @@ export function MotionControl({
           </label>
           <label
             className="motion-row"
-            title="Outside your own main phases, with nothing on the stack. A stop on the step keeps its window."
+            title="Outside your own main phases, with nothing on the stack. A stop on the step keeps its window, and so does a combat you could change once blockers are declared."
           >
             <input
               type="checkbox"
