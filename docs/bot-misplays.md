@@ -4,6 +4,32 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — With the clock spent, cast thirty legends and drew its whole library
+
+Status: **fixed**; gate "doesn't cast a legend onto its last two cards with Shanid and Jhoira out". From the 17
+Bracket 1 averages players can face, in pods of four (`bot:losses`, ten games, the work clock: 28 seats out, 3
+flagged). Jodah among Esika, Marina Vendrell and Kynaios and Tiro, seed 1 (`bot:watch … --turns 38`).
+
+- **Position:** turn 38, Jodah's seat at 24 life with a dozen legends at 12/12 and more, lethal on all three
+  opponents (16, 30 and 9 life, four creatures between them), 60 cards in its library, and Reki, the History of
+  Kamigawa and Annie Joins Up out (a card for each legend cast, twice).
+- **Chose:** to go on casting in its first main phase: its own legends, the ones Jodah found for each, the ones
+  Kellan, the Kid let it cast free, Shanid and Jhoira among them, each drawing more. Thirty casts later it drew from
+  an empty library with 38 cards in hand, and had not attacked.
+- **Why:** the turn's clock ran out after two casts, and from there every cast and every free cast was v1's,
+  unscored. v1's check for a cast that runs its library out (`runsLibraryOut`) read the spell and its own "when this
+  enters", not what our permanents do when we cast, nor the draws already waiting on the stack; and a free cast
+  (`chooseCastNow`) wasn't asked at all.
+- **Fix:** `runsLibraryOut` counts what our permanents make us draw as the card is cast (`drawnAsCast`) against what
+  the stack as it stands leaves of the library (`drawsOnStack`), and a free cast is asked too. A count read off the
+  cards is still short by a trigger doubler, so with the library inside the reserve v2 plays an unscored cast, or a
+  free one, out on a copy and refuses one that ends with us drawing from nothing (`castDecksUs`,
+  `simulate.ts`'s `losesInResolving`). On the fixed build the same game is won on turn 38, by the attack.
+- **Also in that game:** once Jodah's seat was out, Marina Vendrell's cast Ghostly Dancers with Secret Arcade
+  unlocked, also unscored: every Spirit the Dancers make is then an enchantment that makes another, the engine called
+  a loop of mandatory actions after a thousand of them (rule 104.4b), and the game was a draw after 290 seconds of
+  it. The next entry.
+
 ## 2026-12-19 — On an empty library, attacked with the creature replacing its draws
 
 Status: **fixed**; gate "keeps Eruth home on an empty library, the kill made without her". From the five Bracket 1

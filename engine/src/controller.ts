@@ -4921,11 +4921,14 @@ export class HeuristicBotController extends AutomaticController {
     if (offer.kind !== "cast-spell" || offer.castModal !== undefined || offer.face !== undefined) return false;
     if (!this.registry.has(offer.cardName)) return false;
     const zones = state.zones.perPlayer[this.playerId];
-    const library = zones?.library.length ?? 0;
+    // What the stack as it stands leaves of it: a free cast offered while
+    // the triggers of the casts before it wait to resolve (Kellan, the Kid's,
+    // under Jodah's) is asked with their draws still to come.
+    const library = (zones?.library.length ?? 0) - this.drawsOnStack(state);
     if (zones === undefined || library > LIBRARY_RUNS_OUT_AT) return false;
     const def = this.registry.get(offer.cardName);
     const permanent = !def.types.includes("instant") && !def.types.includes("sorcery");
-    let loss = forcedLibraryLoss(def.effect) + (permanent ? entersLibraryLoss(def) : 0);
+    let loss = forcedLibraryLoss(def.effect) + (permanent ? entersLibraryLoss(def) : 0) + this.drawnAsCast(state, offer.card);
     if (returnsWholeGraveyard(def.effect)) {
       for (const id of zones.graveyard) {
         const card = state.objects[id];
@@ -4935,6 +4938,59 @@ export class HeuristicBotController extends AutomaticController {
       }
     }
     return loss > 0 && loss >= library;
+  }
+
+  /**
+   * The cards our own permanents make us draw or mill as `card` is cast:
+   * "whenever you cast a historic spell, draw a card" (Jhoira, Weatherlight
+   * Captain), "whenever you play a legendary land or cast a legendary spell,
+   * you draw a card and you lose 1 life" (Shanid, Sleepers' Scourge). Only
+   * what is forced (`forcedLibraryLoss`): a "may" is turned down inside the
+   * library's reserve already. A Jodah, the Unifier deck with both out and
+   * the clock spent cast some thirty legends in one main phase, its own and
+   * the ones Jodah found, drew its sixty cards and lost to the next draw
+   * with lethal on the board (an EDHREC Bracket 1 average, 2026-12-19).
+   */
+  /** Whether what the stack as it stands leaves of our library is inside the
+   * reserve (`LIBRARY_RUNS_OUT_AT`): where a cast is asked whether it runs
+   * the library out, and v2 plays one out to see (`losesInResolving`). */
+  protected insideLibraryReserve(state: GameState): boolean {
+    const zones = state.zones.perPlayer[this.playerId];
+    return zones !== undefined && zones.library.length - this.drawsOnStack(state) <= LIBRARY_RUNS_OUT_AT;
+  }
+
+  /** The cards the spells and abilities of ours already on the stack will
+   * take off our library as they resolve (`forcedLibraryLoss`; a permanent
+   * spell's own "when this enters" too). */
+  private drawsOnStack(state: GameState): number {
+    let loss = 0;
+    for (const id of state.zones.shared.stack) {
+      const object = state.objects[id];
+      if (object === undefined || object.controller !== this.playerId) continue;
+      loss += forcedLibraryLoss(stackEffectOf(this.registry, object));
+      if (object.kind !== "card" || !this.registry.has(object.cardName)) continue;
+      const def = this.registry.get(object.cardName);
+      if (!def.types.includes("instant") && !def.types.includes("sorcery")) loss += entersLibraryLoss(def);
+    }
+    return loss;
+  }
+
+  private drawnAsCast(state: GameState, card: ObjectId): number {
+    const me = this.playerId;
+    let loss = 0;
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      if (object === undefined || object.controller !== me) continue;
+      const name = rulesTextName(object);
+      if (!this.registry.has(name)) continue;
+      for (const ability of this.registry.get(name).triggered ?? []) {
+        const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown; readonly filter?: CardFilter };
+        if ((trigger.on !== "cast-spell" && trigger.on !== "plays-card") || trigger.who !== "you") continue;
+        if (trigger.filter !== undefined && !matchesFilter(state, this.registry, card, trigger.filter, { you: me })) continue;
+        loss += forcedLibraryLoss(ability.effect) * (object.stackCount ?? 1);
+      }
+    }
+    return loss;
   }
 
   /**
@@ -6255,6 +6311,9 @@ export class HeuristicBotController extends AutomaticController {
     for (const legal of offer.casts.filter((c) => c.assist === undefined).sort((a, b) => worth(b) - worth(a))) {
       // "By paying life equal to its mana value": not with the life to lose it.
       if (offer.byPayingLife === true && offer.mustCast !== true && worth(legal) >= life) continue;
+      // Nor one that takes the last cards off our library (`runsLibraryOut`),
+      // free or not: the legends Jodah, the Unifier finds are cast this way.
+      if (offer.mustCast !== true && this.runsLibraryOut(view.state, legal)) continue;
       const action = this.toCastSpell(view.state, legal);
       if (action.type !== "cast-spell") continue;
       // Aimed only at what's resolving now (Deflecting Swat found by a

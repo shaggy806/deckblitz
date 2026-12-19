@@ -128,6 +128,7 @@ import {
   CombatRolloutController,
   DefendingRolloutController,
   isDeepHorizon,
+  losesInResolving,
   MAX_BATCH,
   rolloutAborted,
   simulateAction,
@@ -3892,10 +3893,28 @@ export class EvalBotController extends HeuristicBotController {
     const aimed = (cast.targets ?? []).flat().some((target) => target !== null && target !== undefined);
     if (legal.targetOptions.length > 0 && legal.castModal === undefined && !aimed) return null;
     if (this.xTooSmall(view.state, legal, cast) || this.runsLibraryOut(view.state, legal)) return null;
+    // Nor one that, played out on the stack as it stands, ends with us
+    // drawing from an empty library (`castDecksUs`).
+    if (this.castDecksUs(view.state, cast)) return null;
     // A counter at a spell it can't counter (`countersNothing`): the live
     // misplay this check was written for was made here, out of time.
     if (this.countersNothing(view.state, legal, cast)) return null;
     return cast;
+  }
+
+  /**
+   * Whether `action`, a cast or a free cast taken unscored with the clock
+   * spent, loses us the game to an empty library by the time the stack has
+   * resolved: played out (`losesInResolving`), and only with the library
+   * inside the reserve (`insideLibraryReserve`), where it costs a simulation.
+   * What v1 reads off the cards (`runsLibraryOut`) was short by a trigger
+   * doubler and a dozen draws waiting under the cast: a Jodah, the Unifier
+   * deck drew its sixty cards in one main phase and lost with lethal on the
+   * board (an EDHREC Bracket 1 average, 2026-12-19).
+   */
+  private castDecksUs(state: GameState, action: Action): boolean {
+    if (!this.insideLibraryReserve(state)) return false;
+    return losesInResolving(state, this.cards, this.playerId, action);
   }
 
   /** `actions`, the fillings listed for an offer: for a spell that copies each
@@ -4888,6 +4907,14 @@ export class EvalBotController extends HeuristicBotController {
     // A rollout already didn't fit this turn (`noteCost`): v1's answer, which
     // is what the search would come back with after spending its budget.
     if (this.tooSlow === view.state.turn.number && this.timeBudgetMs !== Infinity) {
+      // A free cast that decks us is turned down where it may be (`castDecksUs`).
+      if (inherited.type === "cast-now" && inherited.cast !== null && this.castDecksUs(view.state, inherited)) {
+        const offer = view.legalActions().find((l) => l.kind === "cast-now");
+        if (offer?.kind === "cast-now" && offer.mustCast !== true) {
+          this.lastDecision = audit("decision", null, "v1's answer");
+          return { type: "cast-now", player: this.playerId, cast: null };
+        }
+      }
       this.lastDecision ??= audit("decision", null, "v1's answer");
       return inherited;
     }

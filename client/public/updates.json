@@ -4,7 +4,8 @@
     "notes": [
       "Bots with an empty library no longer attack with the creature that keeps them from drawing, like Eruth, Tormented Prophet or Laboratory Maniac.",
       "Bots at low life block more of a wide attack. One at 9 life with thirty creatures untapped used to block none of eight power coming at it.",
-      "Bots promise a gift (Dawn's Truce, Starfall Invocation) to the opponent furthest behind, not always the player on their left."
+      "Bots promise a gift (Dawn's Truce, Starfall Invocation) to the opponent furthest behind, not always the player on their left.",
+      "Bots stop casting once their own triggers would draw their last cards. A Jodah, the Unifier bot drew its whole library in one turn of thirty legends and lost with the win on the table."
     ]
   },
   {

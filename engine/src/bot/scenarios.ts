@@ -11034,6 +11034,40 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   },
+  {
+    name: "doesn't cast a legend onto its last two cards with Shanid and Jhoira out",
+    rule: "Drawing from an empty library loses the game (rule 104.3c): a cast that our own permanents answer with the library's last cards is a loss.",
+    run(weights, registry) {
+      // An EDHREC Bracket 1 average deck, 2026-12-19 (Jodah, the Unifier, seed
+      // 1 among Esika, Marina Vendrell and Kynaios and Tiro; `bot:watch …
+      // --turns 38`): with Shanid, Sleepers' Scourge and Jhoira, Weatherlight
+      // Captain out, each legend cast drew two. The turn's clock ran out on a
+      // board of a dozen 12/12s, v1 went on casting unscored, and thirty
+      // legends later it drew from an empty library with lethal on the table.
+      // Here the cast draws the last two cards, and the next draw step loses;
+      // or, under Annie Joins Up as it was there, four of the last three,
+      // which only playing the cast out shows (`castDecksUs`).
+      const casts = (left: number, doubled: boolean): boolean => {
+        const game = table(registry, [A, B], A);
+        lands(game, "Plains", A, 4);
+        onBoard(game, "Shanid, Sleepers' Scourge", A);
+        onBoard(game, "Jhoira, Weatherlight Captain", A);
+        if (doubled) onBoard(game, "Annie Joins Up", A);
+        onBoard(game, "Craw Wurm", B);
+        const zones = game.state.zones.perPlayer[A];
+        zones.library = zones.library.slice(0, left);
+        const hound = game.debugSpawn("Isamaru, Hound of Konda", A, "hand");
+        const taken = playOutTurn(game, outOfTime(registry, weights), A, () => false);
+        return taken.some((a) => a.type === "cast-spell" && a.card === hound);
+      };
+      const plain = casts(2, false);
+      const doubled = casts(3, true);
+      return {
+        passed: !plain && !doubled,
+        detail: `${plain ? "cast" : "kept"} Isamaru on two cards, ${doubled ? "cast" : "kept"} it on three under Annie Joins Up`,
+      };
+    },
+  },
   asked({
     name: "declines Noble Heritage's counters when they give the player it is about to kill protection from it",
     rule: "Two +1/+1 counters aren't worth a turn in which nothing it controls can damage the opponent it has lethal on (rule 702.16k).",

@@ -441,6 +441,51 @@ export function simulateSettled(
   });
 }
 
+/**
+ * Whether `me` has lost the game by the time `action`, played against a copy
+ * of `state`, has resolved with everything it set off and everything that
+ * was on the stack under it: the stack empty and `me` with priority again, or
+ * the step over. Played as {@link simulateSettled} plays it, but with no
+ * deadline of the search's own, since it is asked when that has run out; so
+ * only where it is rarely asked. `false` where the engine refuses the action.
+ *
+ * What a count read off the cards gets wrong: a Jodah, the Unifier deck's
+ * legends each drew a card from Reki, from Shanid and from Jhoira, twice
+ * under Annie Joins Up, with a dozen such triggers of the casts before
+ * waiting on the stack.
+ */
+export function losesInResolving(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  action: Action,
+  self?: PlayerController,
+): boolean {
+  const { number, step } = state.turn;
+  const held = deadline;
+  deadline = null;
+  try {
+    const lost = rollout(() => {
+      const sim = Game.fromSnapshot(
+        withoutLog(state),
+        { registry, controllers: rolloutControllers(state, registry, me, "combat", self) },
+      );
+      sim.dispatch(action);
+      let steps = 0;
+      sim.advanceUntil((s) => {
+        if (s.result.over || s.players[me]?.hasLost === true || s.turn.number !== number || s.turn.step !== step) return true;
+        if (s.zones.shared.stack.length === 0 && s.pendingTriggers.length === 0 && s.awaiting === null && s.priority.holder === me) return true;
+        steps += 1;
+        return steps > MAX_STEPS;
+      });
+      return sim.state.players[me]?.hasLost === true;
+    });
+    return lost === true;
+  } finally {
+    deadline = held;
+  }
+}
+
 /** Whether `action`, an activation just dispatched, can be dispatched again
  * right now: its player still holds priority with nothing to answer, and the
  * engine still offers that ability. */
