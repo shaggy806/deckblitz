@@ -1643,6 +1643,49 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "keeps its blockers home from walls their commander would turn into damage",
+    rule: "A commander its controller can cast again is part of the swing back: what it does to the creatures already out counts before it is there.",
+    run(weights, registry, makeBot) {
+      // A kept live game (BHWWH turns 33-35, 2026-12-19): a Lathliss seat on
+      // 8 life killed Felothar the Steadfast ("Each creature you control
+      // assigns combat damage equal to its toughness rather than its power.
+      // Creatures you control can attack as though they didn't have
+      // defender.") and read the four creatures left behind as no threat:
+      // none had power. Its controller, on ten mana, cast Felothar again two
+      // turns later, and three of them dealt 13.
+      // The swing back read the battlefield, where a wall deals nothing
+      // (`comingStatics`). The board here is the plain form of it: bob's
+      // walls and Ram are 4 + 4 + 5 once Felothar is back. With both Giants
+      // home, 4 gets through; with one, 8.
+      const attackedWith = (bobsLands: number): number => {
+        const game = Game.create({
+          seed: 3,
+          registry,
+          decks: [forestDeck(A), { ...forestDeck(B), commanders: ["Felothar the Steadfast"] }, forestDeck(C), forestDeck(D)],
+        });
+        game.advanceUntil(
+          (s) => s.turnOrder[s.turn.activePlayerIndex] === A && s.priority.holder === A && s.turn.step === "precombat-main",
+        );
+        midGame(game);
+        for (const player of [A, B, C, D]) game.state.zones.perPlayer[player].hand = [];
+        lands(game, "Forest", B, bobsLands);
+        for (const name of ["Wall of Omens", "Crashing Drawbridge", "Nyx-Fleece Ram"]) onBoard(game, name, B);
+        for (let i = 0; i < 2; i += 1) onBoard(game, "Hill Giant", A);
+        game.state.players[A].life = 8;
+        game.advanceUntil((s) => (s.awaiting?.kind === "attackers" && s.awaiting.player === A) || s.result.over);
+        if (game.state.awaiting?.kind !== "attackers") return -1;
+        return makeBot(A, registry, weights).declareAttackers(viewOf(game, A)).length;
+      };
+      // Six lands cast Felothar; two, with the turn's land, don't, and the
+      // free damage at the two players with no creatures is worth having.
+      const [inReach, outOfReach] = [attackedWith(6), attackedWith(2)];
+      return {
+        passed: inReach === 0 && outOfReach === 2,
+        detail: `attacked with ${inReach} of two at 8 life with Felothar in reach, and with ${outOfReach} with it out of reach`,
+      };
+    },
+  },
+  {
     name: "keeps a menace commander out of a board with two blockers that kill it",
     rule: "Menace needs two blockers, not none: a 2/3 into an untapped 7/7 and 5/5 is a dead commander, so it attacks elsewhere or stays home.",
     run(weights, registry, makeBot) {

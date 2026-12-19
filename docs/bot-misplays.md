@@ -4,6 +4,34 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Read walls as harmless with their commander a recast away
+
+Status: **fixed**; scenario `keeps its blockers home from walls their commander would turn into damage` (gate) and
+`test/bot-coming-commander.test.ts`. From the kept game `BHWWH`, which the user asked to have read for the bots'
+mistakes (`npm run game:replay -- games/2026-12-19/BHWWH-1-3445684222.json.gz --turn 33`).
+
+- **Position:** turn 33, the Lathliss seat on 8 life. The Felothar seat had Felothar the Steadfast out and six
+  creatures beside it, four of them with no power (Wall of Roots, Wall of Omens, Nyx-Fleece Ram, Crashing
+  Drawbridge), every one dealing its toughness.
+- **What it did:** killed Felothar that turn (Nogi's 3, then Dragon Tempest's 2 off the myriad copy of its
+  attacking Goldlust Triad), and the two creatures that had power with him, and ended the turn with two blockers,
+  Nogi and Atsushi.
+- **What followed:** another player's Chaos Warp took Atsushi. Felothar was cast again on turn 35, ten mana with
+  its tax, and three of the four attacked for 13 past one blocker.
+- **Not the attack's fault.** The Triad's attack is what killed Felothar and paid for Atsushi; a first read of the
+  game called it the mistake, and the log says otherwise.
+- **Why it is here:** with Felothar in the command zone, the count of what could swing back read those creatures
+  as dealing nothing, so that player's board counted as safe when it was one cast from 13 damage. A hasty
+  commander's own attack out of the command zone was already counted (`commandersToCome`); what a commander does
+  to the creatures already out was not.
+- **Fix:** `comingStatics` in `bot/combat-math.ts`. Where an opponent can pay for a commander in the command
+  zone, tax and all, its creatures are counted as that commander's statics would leave them: damage by toughness
+  and attacking despite defender, over "creatures you control" or every creature (Felothar, Arcades, Doran).
+  The scenario fails without it: both blockers attack at 8 life with Felothar six lands away.
+- **Judged:** `bot:judge --kind attacks` on the two pods of that day with Felothar in them, eight games: 102
+  attack declarations, none differ. `bot:diff` on the pod of the game itself, six games: none of 11,260
+  decisions differ. The position is rare; the change costs nothing where it isn't there.
+
 ## 2026-12-19 — Named artifact for Serra's Emissary, every game
 
 Status: **fixed**; `test/bot-chosen-word.test.ts`. The user: "the bot keeps choosing artifact on Serra's Emissary
@@ -22,8 +50,8 @@ artifact and went to a Swords to Plowshares two turns later.
 
 ## 2026-12-19 — Spent Bone Shards and a land on a 2/2 on its third turn
 
-Status: **open**; scenario `holds Bone Shards from a three-mana 2/2 on its third turn` (training), and a second
-from a game the user played the same day, `holds Infernal Grasp from a two-mana 3/2 on its third turn`. From the
+Status: **fixed**; scenarios `holds Bone Shards from a three-mana 2/2 on its third turn` and, from a game the
+user played the same day, `holds Infernal Grasp from a two-mana 3/2 on its third turn`, both in the gate. From the
 kept game `2QDTB` (a blitz: Teysa Karlov among Jace, Multiverse Architect, Kardur and Szarel, every seat a bot;
 `npm run game:replay -- games/2026-12-19/2QDTB-1-23270810.json.gz --turn 11`). The user: "a questionable early
 game removal use, discarding a card in hand to destroy a creature for little reason".
@@ -46,10 +74,14 @@ game removal use, discarding a card in hand to destroy a creature for little rea
   Infernal Grasp and 2 life for Umbral Collar Zealot, a two-mana 3/2, 0.99 above passing with nothing else to
   cast. There the reserve counted half: it is read at the end of the line, which for the last seat of a round is
   the next round.
-- **Likely fix:** keep `earlyRemoval` in full through every player's third turn and fade it from there, read at
-  the round the decision is made in. It holds every removal spell a turn longer, so it wants judging on removal
-  decisions across games (`bot:judge --kind removal`) and not on these boards alone; "kills a Craw Wurm ramped
-  out on turn two" must still fire and "holds Swords from a two-mana commander on its third turn" still hold.
+- **Fix:** `earlyRemoval` is whole through each player's own third turn, fading to nothing by the sixth, and
+  goes by the turns the player has begun (`turnsBegun`), not the round the line happens to end in. On the two
+  positions, holding now reads 1.7 above the Bone Shards cast and 2.5 above the Infernal Grasp; Swords at Agent
+  Venom still fires. Nothing else in the gate moved.
+- **Judged** on removal decisions over nine games of the three pods these came from (`bot:judge --kind removal`,
+  seeds 1-3, lines played two rounds on): the builds differ at 42 of 143 decisions, in two of the games; net +5.7
+  points for the new one, its own life +1 and its opponents' 96 lower; better at 11, worse at 5, even at 26. A
+  hold is counted once for every window it is held in, so the counts overstate how many plays changed.
 
 ## 2026-12-19 — Put permanent after permanent in while its draws piled up, and decked itself at 30 life
 

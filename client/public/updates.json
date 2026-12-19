@@ -2,6 +2,8 @@
   {
     "date": "2026-12-19",
     "notes": [
+      "Bots count what a commander will do to the creatures already out when its owner can cast it again: walls are no longer read as harmless with Felothar, Arcades or Doran waiting in the command zone.",
+      "Bots hold their removal through their first three turns unless the target is worth it. One spent Bone Shards and a land on a 2/2 on turn three, and another Infernal Grasp and 2 life on a two-mana creature.",
       "The game now waits for you in the declare blockers step whenever a spell or ability you could use would change the combat, whatever your priority settings. A fetch land or a card-draw ability still doesn't stop it.",
       "Bots choose creature for Serra's Emissary's protection, where they chose artifact every game, and give an Aura like Flickering Ward protection from a colour their opponents play.",
       "Bots with an empty library no longer attack with the creature that keeps them from drawing, like Eruth, Tormented Prophet or Laboratory Maniac.",

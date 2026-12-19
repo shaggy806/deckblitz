@@ -17,7 +17,7 @@
  * margin instead (`EvalWeights.crackbackMargin`).
  */
 
-import type { CardType, Keyword } from "../cards/define.js";
+import type { CardDefinition, CardType, Keyword } from "../cards/define.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { Color } from "../mana.js";
 import { isManaAbility } from "../abilities.js";
@@ -74,6 +74,10 @@ export interface CombatCreature {
   readonly protectionTypes: ReadonlySet<CardType>;
   readonly canBlock: boolean;
   readonly canAttack: boolean;
+  /** Something says it can't attack (a `cant-attack` restriction): not
+   * defender and not dealing no damage, which a commander on its way back
+   * may lift for its controller's creatures (`comingStatics`). */
+  readonly cantAttack?: true;
   readonly isCommander: boolean;
   /** Land types its controller controls, which a landwalker attacking them
    * can't be blocked past (rule 702.14). */
@@ -182,6 +186,7 @@ function combatCreaturesUncached(
         (!c.keywords.has("defender") || c.canAttackAsThoughNoDefender) &&
         !c.restrictions.has("cant-attack") &&
         combatDamageOf(c) > 0,
+      ...(c.restrictions.has("cant-attack") ? { cantAttack: true as const } : {}),
       isCommander: object.isCommander,
       controllerLands,
       controller: player,
@@ -596,19 +601,18 @@ export function payableAttackers(
 }
 
 /**
- * `opponent`'s commanders that will attack from the command zone: a creature
- * with haste it can pay for on its next turn, commander tax and all, with
- * every land and mana permanent it has and one land more. As printed: the
- * face its mana reaches (Slicer's cheaper back face for More Than Meets the
- * Eye when the front is out of reach), no Equipment, no counters.
- *
- * A commander that has been dealt with is still on its way back. A seat at
- * 15 commander damage from Slicer, Slicer in the command zone and its owner
- * on six lands, tapped its only blocker and took the last 6 a turn later (a
- * kept live game, 8WNCA-2 turn 21, 2026-11-22).
+ * `opponent`'s commanders in the command zone that it can pay for on its
+ * next turn, commander tax and all, with every land and mana permanent it
+ * has and one land more: each with the face its mana reaches (Slicer's
+ * cheaper back face for More Than Meets the Eye when the front is out of
+ * reach).
  */
-function commandersToCome(state: GameState, registry: CardRegistry, opponent: PlayerId): CombatCreature[] {
-  const out: CombatCreature[] = [];
+function commandersCastable(
+  state: GameState,
+  registry: CardRegistry,
+  opponent: PlayerId,
+): { readonly id: ObjectId; readonly face: CardDefinition }[] {
+  const out: { readonly id: ObjectId; readonly face: CardDefinition }[] = [];
   let mana: number | null = null;
   for (const id of state.zones.shared.command) {
     const object = state.objects[id];
@@ -627,7 +631,95 @@ function commandersToCome(state: GameState, registry: CardRegistry, opponent: Pl
             manaValue(parseManaCost(front.moreThanMeetsTheEye!.cost)) + tax <= mana
           ? registry.get(backName)
           : null;
-    if (face === null || !face.keywords.includes("haste")) continue;
+    if (face !== null) out.push({ id, face });
+  }
+  return out;
+}
+
+/** What a commander on its way back does to the creatures its controller
+ * already has out, of the statics the swing reads. */
+interface ComingStatic {
+  readonly byToughness?: "always" | "if-toughness-greater";
+  readonly defendersAttack?: true;
+  readonly withKeyword?: Keyword;
+  readonly withoutKeyword?: Keyword;
+}
+
+/**
+ * The statics of `opponent`'s commanders on their way back
+ * ({@link commandersCastable}) that change what its other creatures do in
+ * combat: damage assigned by toughness, and attacking despite defender, over
+ * "creatures you control" or every creature (Felothar the Steadfast, Arcades,
+ * the Strategist, Doran, the Siege Tower). Cast before combat, they hold for
+ * that turn's attack, haste or none.
+ *
+ * The count of what could swing back read the battlefield alone, where a
+ * wall has no power. A Lathliss seat on 8 life killed Felothar on its own
+ * turn and read the four creatures left behind as no threat; Felothar came
+ * back two turns later, on ten mana, and three of them dealt 13 (a kept live
+ * game, BHWWH turns 33-35, 2026-12-19). A static narrowed in a way a
+ * creature here doesn't show (a subtype, a counter, tokens only) or under a
+ * condition other than "your turn" is left out.
+ */
+function comingStatics(state: GameState, registry: CardRegistry, opponent: PlayerId): readonly ComingStatic[] {
+  const out: ComingStatic[] = [];
+  for (const { face } of commandersCastable(state, registry, opponent)) {
+    for (const ability of face.static) {
+      const affects = ability.affects;
+      if (affects === undefined || (affects.scope !== "creatures-you-control" && affects.scope !== "all-creatures")) continue;
+      if (affects.subtype !== undefined || affects.chosenColorOnly === true) continue;
+      if (affects.scope === "creatures-you-control" && (affects.withCounter !== undefined || affects.tokenOnly === true)) continue;
+      const condition = ability.condition as { readonly kind?: unknown } | undefined;
+      if (condition !== undefined && condition.kind !== "your-turn") continue;
+      const byToughness = ability.combatDamageByToughness;
+      const defendersAttack = ability.canAttackAsThoughNoDefender === true;
+      if (byToughness === undefined && !defendersAttack) continue;
+      out.push({
+        ...(byToughness !== undefined ? { byToughness } : {}),
+        ...(defendersAttack ? { defendersAttack: true as const } : {}),
+        ...(affects.withKeyword !== undefined ? { withKeyword: affects.withKeyword } : {}),
+        ...(affects.scope === "all-creatures" && affects.withoutKeyword !== undefined
+          ? { withoutKeyword: affects.withoutKeyword }
+          : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/** `creature` as it attacks with `statics` in force ({@link comingStatics}):
+ * the damage it assigns, and whether it can attack at all. */
+function underComing(creature: CombatCreature, statics: readonly ComingStatic[]): CombatCreature {
+  let damage = creature.damage;
+  let pastDefender = false;
+  for (const s of statics) {
+    if (s.withKeyword !== undefined && !creature.keywords.has(s.withKeyword)) continue;
+    if (s.withoutKeyword !== undefined && creature.keywords.has(s.withoutKeyword)) continue;
+    if (s.byToughness === "always") damage = creature.toughness;
+    else if (s.byToughness === "if-toughness-greater" && creature.toughness > creature.power) damage = creature.toughness;
+    if (s.defendersAttack === true) pastDefender = true;
+  }
+  const canAttack =
+    damage > 0 &&
+    creature.cantAttack !== true &&
+    (creature.canAttack || !creature.keywords.has("defender") || pastDefender);
+  return damage === creature.damage && canAttack === creature.canAttack ? creature : { ...creature, damage, canAttack };
+}
+
+/**
+ * `opponent`'s commanders that will attack from the command zone: a creature
+ * with haste it can pay for on its next turn ({@link commandersCastable}).
+ * As printed: no Equipment, no counters.
+ *
+ * A commander that has been dealt with is still on its way back. A seat at
+ * 15 commander damage from Slicer, Slicer in the command zone and its owner
+ * on six lands, tapped its only blocker and took the last 6 a turn later (a
+ * kept live game, 8WNCA-2 turn 21, 2026-11-22).
+ */
+function commandersToCome(state: GameState, registry: CardRegistry, opponent: PlayerId): CombatCreature[] {
+  const out: CombatCreature[] = [];
+  for (const { id, face } of commandersCastable(state, registry, opponent)) {
+    if (!face.keywords.includes("haste")) continue;
     // A creature, or one on its controller's turn (the back face's living metal).
     const attacks = face.types.includes("creature") || face.static.some((s) => s.addTypes?.includes("creature") === true);
     if (!attacks) continue;
@@ -871,12 +963,16 @@ function swingBack(
       return theirs.filter((c) => handedRound(registry, state.objects[c.id]?.cardName ?? ""));
     });
   };
-  const attackersOf = (opponent: PlayerId): CombatCreature[] =>
-    payableAttackers(
+  const attackersOf = (opponent: PlayerId): CombatCreature[] => {
+    // With a commander on its way back, as its statics leave them.
+    const statics = comingStatics(state, registry, opponent);
+    const theirs = combatCreatures(state, registry, opponent, false, true);
+    const out = statics.length === 0 ? theirs : theirs.map((c) => underComing(c, statics));
+    return payableAttackers(
       state,
       registry,
       [
-        ...combatCreatures(state, registry, opponent, false, true).filter((c) => c.canAttack && !leaving.has(c.id)),
+        ...out.filter((c) => c.canAttack && !leaving.has(c.id)),
         ...roaming,
         ...(returning.get(opponent) ?? []),
         ...comingTo(opponent),
@@ -884,6 +980,7 @@ function swingBack(
       opponent,
       tax,
     );
+  };
   return { blockers, attackersOf };
 }
 
