@@ -153,6 +153,11 @@ For a batch of live games (35 were read on 2026-11-22):
 ## Running them
 
 - One heavy bot job at a time, and nothing rebuilt under it: every game process loads `engine/dist`.
+- **A tool asks the seat for its answer before it reads the board.** On the work clock a seat's thinking is the
+  engine's own work counted, and what a tool worked out first (`view.legalActions()`, a combat read) the seat finds
+  done: it thinks longer, and the game is no longer the one another tool plays. Three screens did, and a loss
+  wouldn't replay in `bot:watch` (2026-12-19). After the answer is safe: the action's dispatch clears what was read.
+  When a record won't replay, play the pod in both tools and compare the turn it ends on before anything else.
 - Captures: read the "live:" line in `bot:captures` before reasoning about one that won't reproduce.
 
 **`bot:field --rotate`'s seconds a seat don't compare two builds** (2026-12-16): the tested side, one seat

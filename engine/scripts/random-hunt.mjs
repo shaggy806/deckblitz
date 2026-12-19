@@ -36,6 +36,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { clockOf, surveyBudget } from "./bot-clock.mjs";
+import { comboTable } from "./combo-table.mjs";
 import { HEARTBEAT_MARK, heartbeat } from "./hunt-heartbeat.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -83,10 +84,15 @@ async function playOne() {
   const flagged = Object.fromEntries(seats.map((s) => [s, new Set()]));
   const controllers = {};
   for (const seat of seats) {
-    const bot = new EvalBotController(seat, registry, clock);
+    // The Spellbook table as a live room gives it (`bot:watch` too, whose game this is).
+    const bot = new EvalBotController(seat, registry, { comboTable, ...clock });
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const s = view.state;
+      // The seat's answer first: what is read of the board before it is work
+      // the seat finds done, on a clock that counts the engine's work, and the
+      // game was no longer the one `bot:watch` plays (`bot-losses.mjs`).
+      const action = act(view);
       const mine = s.turnOrder[s.turn.activePlayerIndex] === seat;
       let turn = turns[seat][turns[seat].length - 1];
       if (mine && turn?.number !== s.turn.number) {
@@ -101,7 +107,6 @@ async function playOne() {
           if (offer.kind === "cast-spell" && sorcerySpeed(offer.cardName) && !(offer.xCost !== undefined && offer.xCost.maxX < 1)) turn.offered.add(offer.cardName);
         }
       }
-      const action = act(view);
       if (mine && (action.type === "cast-spell" || action.type === "activate-ability" || action.type === "play-land")) {
         turn.moves.push(`${s.turn.step}: ${describeMove(s, action, registry)}`);
         if (action.type === "cast-spell") turn.cast += 1;

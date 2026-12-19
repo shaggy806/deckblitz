@@ -67,6 +67,7 @@ import { computeCharacteristics } from "../dist/characteristics.js";
 import { clockOf, surveyBudget } from "./bot-clock.mjs";
 import { heartbeat } from "./hunt-heartbeat.mjs";
 import { findDeck } from "./tool-decks.mjs";
+import { comboTable } from "./combo-table.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -352,11 +353,15 @@ function freshGame(deckNames, seed, clock, maxTurns) {
   let decisions = 0;
   const controllers = {};
   for (const seat of seats) {
-    const bot = new EvalBotController(seat, registry, clock);
+    // The Spellbook table as a live room gives it (`bot:watch` too, whose game this is).
+    const bot = new EvalBotController(seat, registry, { comboTable, ...clock });
     const act = bot.act.bind(bot);
     bot.act = (view) => {
-      if (game !== null) watcher.afterSettle(game);
+      // The seat's answer first: what the watcher reads before it is work the
+      // seat finds done, on a clock that counts the engine's work, and the
+      // game was no longer the one `bot:watch` plays (`bot-losses.mjs`).
       const action = act(view);
+      if (game !== null) watcher.afterSettle(game);
       decisions += 1;
       if (game !== null) watcher.beforeDecision(game, seat, action);
       return action;

@@ -42,6 +42,7 @@
 // rooms' own second a decision, doesn't replay.
 
 import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -61,6 +62,7 @@ import { budgetWords, clockOf, surveyBudget } from "./bot-clock.mjs";
 import { forwardHeartbeats, heartbeat } from "./hunt-heartbeat.mjs";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
+import { comboTable } from "./combo-table.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -293,10 +295,16 @@ function noteAttacking(s) {
 const COMBAT_STEPS = new Set(["declare-blockers", "combat-damage", "end-combat"]);
 const controllers = {};
 for (const seat of seats) {
-  const bot = new EvalBotController(seat, registry, clock);
+  // The Spellbook table as a live room gives it, and as `bot:watch` does: the game its `read:` line replays.
+  const bot = new EvalBotController(seat, registry, { comboTable, ...clock });
   const act = bot.act.bind(bot);
   bot.act = (view) => {
     const s = view.state;
+    // The seat's answer first. What this reads of the board before it (the
+    // offers, the attack) is work the seat then finds done, and its clock
+    // counts the engine's work: read first, the seat thought longer here than
+    // in `bot:watch`, and the two played different games (2026-12-19).
+    const action = act(view);
     const mine = s.turnOrder[s.turn.activePlayerIndex] === seat;
     const hand = handOf(s, seat);
     now[seat].hand = hand;
@@ -325,7 +333,6 @@ for (const seat of seats) {
         }
       }
     }
-    const action = act(view);
     if (action.type !== "pass-priority" && (action.type === "cast-spell" || action.type === "activate-ability" || action.type === "play-land")) {
       const text = describeMove(s, action, registry);
       if (mine) last[seat]?.moves.push(text);
@@ -554,8 +561,20 @@ function report(seat, s, turn, active, reason, lifeNow) {
 
 const started = Date.now();
 const out = new Set();
+// `LOSSES_SNAPSHOT_AT=31` saves this game as that turn begins
+// (`.scratch/replays/losses-seed-N-t31.json`), the board to rebuild a loss on:
+// what `bot:watch --snapshot-at` saves, for a run with no `bot:watch` to
+// match (an older build's, a script changed since).
+const snapshotAt = process.env.LOSSES_SNAPSHOT_AT === undefined ? null : Number(process.env.LOSSES_SNAPSHOT_AT);
 while (!game.state.result.over && game.state.turn.number <= maxTurns) {
   const turn = game.state.turn.number;
+  if (snapshotAt !== null && turn === snapshotAt) {
+    const dir = fileURLToPath(new URL("../../.scratch/replays/", import.meta.url));
+    mkdirSync(dir, { recursive: true });
+    const file = `${dir}losses-seed-${seed}-t${turn}.json`;
+    writeFileSync(file, JSON.stringify({ ...game.snapshot(), eventLog: [] }));
+    console.log(`snapshot at turn ${turn}: ${file}`);
+  }
   heartbeat(turn);
   const active = game.state.turnOrder[game.state.turn.activePlayerIndex];
   drain();

@@ -39,6 +39,7 @@ import {
 } from "../dist/index.js";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
+import { comboTable } from "./combo-table.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -188,7 +189,8 @@ const cast = Object.fromEntries(seats.map((s) => [s, []]));
 const attacked = Object.fromEntries(seats.map((s) => [s, new Set()]));
 const controllers = {};
 for (const seat of seats) {
-  const bot = new EvalBotController(seat, registry);
+  // The Spellbook table as a live room gives it (`bot:watch --count` too, whose game this is).
+  const bot = new EvalBotController(seat, registry, { comboTable });
   const act = bot.act.bind(bot);
   bot.act = (view) => {
     const action = act(view);

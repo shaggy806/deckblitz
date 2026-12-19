@@ -98,6 +98,7 @@ import {
 import { ROOT, baselineDist, importBuild } from "./baseline-build.mjs";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
+import { comboTable } from "./combo-table.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -299,7 +300,7 @@ function playedOn(seat, first, round, wholeGame = false) {
   const did = [];
   const controllers = {};
   for (const s of seats) {
-    const bot = new EvalBotController(s, registry);
+    const bot = new EvalBotController(s, registry, { comboTable });
     if (s === seat) {
       const act = bot.act.bind(bot);
       bot.act = (view) => {
@@ -447,14 +448,15 @@ const counted = (names) => {
 
 const controllers = {};
 for (const seat of seats) {
-  const newBot = () => new EvalBotController(seat, registry, { ...newOptions, ...(newWeights === null ? {} : { weights: newWeights }) });
+  // Each side with the Spellbook table, as a live room seats a bot (`combo-table.mjs`).
+  const newBot = () => new EvalBotController(seat, registry, { comboTable, ...newOptions, ...(newWeights === null ? {} : { weights: newWeights }) });
   const bot = newBot();
   // The old build reads the working game's state through its own module's
   // caches, which that game's mutations never reach: cleared before it is
   // asked anything, as `bot-diff-worker.mjs` does (a 7/7 read as 5/5 there).
   const oldBot = () => {
     old.invalidateComputedCache?.();
-    return new old.EvalBotController(seat, oldRegistry);
+    return new old.EvalBotController(seat, oldRegistry, { comboTable });
   };
   if (kind === "removal") {
     // The old build as a second controller for this seat, shown every
@@ -463,7 +465,7 @@ for (const seat of seats) {
     // removal cast as a step of a planned turn was never the fresh answer,
     // and half the removals went unjudged). The same build shadowing itself
     // answers the same at every decision.
-    const shadow = new old.EvalBotController(seat, oldRegistry);
+    const shadow = new old.EvalBotController(seat, oldRegistry, { comboTable });
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const s = view.state;
@@ -505,7 +507,7 @@ for (const seat of seats) {
     // an activation, a land, or passing — against the old side's, which
     // shadows every decision the seat makes so it carries its own turn plan
     // (as for removal).
-    const shadow = new old.EvalBotController(seat, oldRegistry);
+    const shadow = new old.EvalBotController(seat, oldRegistry, { comboTable });
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const s = view.state;

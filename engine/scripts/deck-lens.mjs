@@ -30,6 +30,7 @@
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { clockOf, surveyBudget } from "./bot-clock.mjs";
+import { comboTable } from "./combo-table.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -115,7 +116,8 @@ async function playOne() {
     }
   };
   for (const [i, seat] of seats.entries()) {
-    const bot = new EvalBotController(seat, registry, clock);
+    // The Spellbook table as a live room gives it (`bot:watch` too, whose game this is).
+    const bot = new EvalBotController(seat, registry, { comboTable, ...clock });
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const s = view.state;
