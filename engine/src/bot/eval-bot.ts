@@ -86,6 +86,7 @@ import type { TargetRef } from "../target.js";
 import type { Polarity } from "../target-polarity.js";
 import { decisionCandidates } from "./decisions.js";
 import {
+  ATTACK_TO_COME,
   canBlock,
   combatCreatures,
   crackback,
@@ -8034,6 +8035,14 @@ export class EvalBotController extends HeuristicBotController {
     // and returns at the end step, and read while he was away no spell was
     // safe. A bot asked at that table passed with six lands and twelve cards,
     // and discarded four (a live game, B793A-1 turn 25, 2026-12-17).
+    //
+    // Not while another player's attack is still to be declared: the end of
+    // that turn is past the attack, which a turn played with everyone passing
+    // never makes, so the board it is open to read safe. Iron Spider's seat,
+    // on 26 with two blockers in front of 28 power, tapped the Spider for
+    // counters in that player's upkeep and died by a point (a random-deck
+    // hunt, 2026-12-19, pod `random:165`-`168` turn 41).
+    if (state.turnOrder[state.turn.activePlayerIndex] !== this.playerId && ATTACK_TO_COME.has(state.turn.step)) return true;
     const ended = timed(budget, () => simulateAction(state, this.cards, action, "turn", "passive"));
     return ended === null || ended.result.over || this.leavesOpen(ended, guard);
   }
@@ -8451,9 +8460,23 @@ export class EvalBotController extends HeuristicBotController {
     return { grown, cautious };
   }
 
-  /** The guard of a board that reads dead whatever stays home. */
+  /**
+   * The guard of a board that reads dead whatever stays home: none, unless
+   * `nearlyDead` is on, since holding back then buys nothing.
+   *
+   * **But that reading keeps `crackbackMargin` life in reserve**, which is
+   * right for calling a board safe and wrong for calling it lost. A board
+   * dead only by the reserve is alive to the last point, and what keeps it
+   * so is the creatures at home: there nothing may add to what gets through.
+   * Iron Spider's seat on 26 had two blockers in front of 31 power, 24
+   * through: read dead by the reserve, so unguarded, it tapped the Spider
+   * for counters before the attack and took 27 (a random-deck hunt,
+   * 2026-12-19, pod `random:165`-`168` turn 41).
+   */
   private nearlyDeadGuard(state: GameState): TapGuard | null {
-    return this.nearlyDead ? { grown: false, cautious: false, through: this.plainThrough(state) } : null;
+    return this.nearlyDead || !this.crackbackLethal(state, false, undefined, 0, false)
+      ? { grown: false, cautious: false, through: this.plainThrough(state) }
+      : null;
   }
 
   /** The damage the plain crackback lets through on a board it has us dead

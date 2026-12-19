@@ -4,6 +4,32 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Tapped one of its two blockers in the attacker's upkeep, and died by a point
+
+Status: **fixed**; scenario "keeps Iron Spider untapped in the upkeep of the player whose attack it holds off".
+From a random-deck hunt (`bot:hunt`, pod `random:165`-`168`, seed 1, the work clock; `bot:watch … --turns 40-41`;
+the position is `.scratch/replays/hunt165-t41.json` on the main PC).
+
+- **Position:** turn 41, the next player's upkeep. Iron Spider's seat on 26 life with two creatures, Iron Spider,
+  Stark Upgrade 3/4 and Grapeshot Catapult 2/3, in front of twelve creatures and 28 power (31 by the attack).
+- **Chose:** Iron Spider's ability ({T}: a +1/+1 counter on each artifact creature), at once. The attack came at
+  it: one block, 27 through.
+- **Right:** hold the Spider until the attack is declared. Both home, 24 gets through and it lives on 2; the
+  counters are the same at the end of the turn.
+- **Why:** the search had the counters a point and a half ahead of passing (-99.03 against -100.53), its
+  playouts' attacker taking 4 off it either way. The guard against tapping into the swing back
+  (`tapsIntoCrackback`) is what should have refused it, and two readings let it through:
+  - In the upkeep the tap read lethal as it resolved, and then safe on a second look at the end of the turn,
+    which was added on 2026-12-17 for what an end step brings home (Norin the Wary). That turn is played with
+    everyone passing, so the attack still to come is never made, and after it the attacker is no longer counted.
+  - Before combat, with 31 power in front, 24.5 got through by the count with both blockers home. The count
+    keeps two life in reserve, so at 26 that read "dead whatever stays home", which stands the guard down. Kept
+    for calling a board safe, the reserve was calling one lost that the blockers were holding.
+- **Fix:** the second look isn't taken while another player's attack is still to be declared. And a board dead
+  only by the reserve, alive to the last point, is guarded: nothing may add to what gets through
+  (`nearlyDeadGuard`). On the fixed build the seat holds the Spider, the attacker goes at the fourth player
+  instead, the Spider is tapped for its counters once that attack is declared, and the seat ends the turn on 26.
+
 ## 2026-12-19 — Crewed before the attack, with its two best blockers, and lost the Vehicle
 
 Status: **fixed**; `test/bot-crew-once.test.ts`. From a random-deck hunt (`bot:hunt`, pod `random:173`-`176`, seed

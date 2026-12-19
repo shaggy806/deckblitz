@@ -11035,6 +11035,51 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "keeps Iron Spider untapped in the upkeep of the player whose attack it holds off",
+    rule: "A creature tapped for its ability blocks nothing until its controller untaps (rule 509.1a): before an attack it is one of the blockers the attack is counted against.",
+    run(weights, registry, makeBot) {
+      // A random-deck hunt, 2026-12-19 (pod `random:165`-`168`, seed 1, turn
+      // 41): Iron Spider's seat on 26, with the Spider and Grapeshot Catapult
+      // to block, tapped the Spider for its counters in the upkeep of a
+      // player with 28 power, and died to that player's attack by a point.
+      // Two readings let it. With 28 power in front the tap read lethal as it
+      // resolved, and then safe at the end of that turn, played with
+      // everyone passing, where the attack never comes. And at 31 power the
+      // board read dead whatever stays home, by the two life the count keeps
+      // in reserve, so nothing was guarded: 24 through with both home, 27
+      // with one.
+      const tapped = (giants: number, third: boolean): boolean => {
+        const game = table(registry, third ? [A, B, C] : [A, B], A);
+        if (third) onBoard(game, "Grizzly Bears", C);
+        const spider = onBoard(game, "Iron Spider, Stark Upgrade", A);
+        onBoard(game, "Grapeshot Catapult", A);
+        for (let i = 0; i < 9; i += 1) onBoard(game, "Grizzly Bears", B);
+        for (let i = 0; i < giants; i += 1) onBoard(game, "Hill Giant", B);
+        onBoard(game, "Rumbling Baloth", B);
+        game.state.players[A].life = 26;
+        game.advanceUntil(
+          (s) => (s.turnOrder[s.turn.activePlayerIndex] === B && s.turn.step === "upkeep" && s.priority.holder === A) || s.result.over,
+        );
+        if (game.state.turn.step !== "upkeep") throw new Error("never reached bob's upkeep");
+        const bot = makeBot(A, registry, weights);
+        for (let i = 0; i < 4; i += 1) {
+          if (game.state.priority.holder !== A || game.state.awaiting !== null) break;
+          const action = bot.act(viewOf(game, A));
+          if (action.type === "pass-priority") break;
+          if (action.type === "activate-ability" && action.source === spider) return true;
+          game.dispatch(action);
+        }
+        return false;
+      };
+      const safe = tapped(2, false);
+      const reserve = tapped(3, true);
+      return {
+        passed: !safe && !reserve,
+        detail: `${safe ? "tapped" : "kept"} it in front of 28 power, ${reserve ? "tapped" : "kept"} it in front of 31`,
+      };
+    },
+  },
+  {
     name: "doesn't cast a legend onto its last two cards with Shanid and Jhoira out",
     rule: "Drawing from an empty library loses the game (rule 104.3c): a cast that our own permanents answer with the library's last cards is a loss.",
     run(weights, registry) {
