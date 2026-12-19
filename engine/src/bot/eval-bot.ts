@@ -3660,6 +3660,8 @@ export class EvalBotController extends HeuristicBotController {
       // Nor one that taps creatures for its cost: what their blocks were
       // worth is charged to each activation as it is made (`blocksGivenUp`).
       if (this.tapsOthers(view.state, action).length > 0) continue;
+      // Nor a crew or a saddle: once is all there is to it (`crewOrSaddle`).
+      if (action.type === "activate-ability" && this.crewOrSaddle(view.state, action.source, action.abilityIndex) !== null) continue;
       const targeted = (action.targets ?? []).some((t) => t !== null);
       for (const spread of targeted ? [false, true] : [false]) {
         if (won() || spent(budget)) break;
@@ -4183,6 +4185,8 @@ export class EvalBotController extends HeuristicBotController {
           // Research's "target player draws three").
           // Onto the creature it is already on (rule 701.3b: nothing happens).
           if (this.equipsWhereItIs(view.state, action)) continue;
+          // Nor a crew of a Vehicle that is a creature already (`crewsForNothing`).
+          if (action.type === "activate-ability" && this.crewsForNothing(view.state, action.source, action.abilityIndex)) continue;
           if (due && cantrip === null && aimedOnlyAt(action, player)) cantrip = action;
           // An equip of loose Equipment (`isEquipDue`), onto the creature
           // ranked first, if the search would pass.

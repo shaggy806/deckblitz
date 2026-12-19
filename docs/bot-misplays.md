@@ -4,6 +4,26 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Crewed one Vehicle five times, and had nothing left to block with
+
+Status: **fixed**; `test/bot-crew-once.test.ts`. From a random-deck hunt (`bot:hunt`, pod `random:121`-`124`, seed
+1, the work clock; `bot:watch … --turns 49-50`; the position is `.scratch/replays/hunt121-t50.json` on the main PC).
+
+- **Position:** turn 50, the next player's first main phase, a spell of theirs on the stack. Esika's Chariot's seat
+  on 22 life with twelve creatures untapped, in front of 30 power.
+- **Chose:** Crew 4 on Esika's Chariot five times, all on the stack before the first resolved, nine creatures tapped
+  for it. The attack came: three blocks, 24 through.
+- **Right:** nothing, or one crew. A crewed Vehicle is a creature until the turn ends (rule 702.122a).
+- **Why:** one crew scored level with passing (the same -3.95, to the hundredth). The search then tries an ability
+  as a batch, the same activation up to five times, which is right for a pump and was allowed for a crew: batches
+  leave out abilities that tap other creatures for their cost, and the read of that cost (`tapsOthers`) leaves a
+  crew's out on purpose, being creatures tapped for an attack. A crew costs no mana, so nothing else priced it.
+- **Fix:** a crew or a saddle is never batched (`crewOrSaddle`), and one is no move at all while the Vehicle is a
+  creature already or a crew of it waits on the stack (`crewsForNothing`), for v1 and v2. On the fixed build the
+  seat does nothing in that window and is alive two turns on.
+- **Also from that hunt, not fixed:** Trophy Hunter's 1 damage activated more times than Goldnight Castigator needed
+  (it takes double, which the count of damage on its way doesn't read), and a Fierce Guardianship that fizzled.
+
 ## 2026-12-19 — Its second effect took the target out from under its own first
 
 Status: **fixed**; `test/bot-own-stack-targets.test.ts`. From `bot:flags` over 27 pods of EDHREC average decks

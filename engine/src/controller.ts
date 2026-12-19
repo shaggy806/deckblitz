@@ -4085,6 +4085,43 @@ export class HeuristicBotController extends AutomaticController {
     return def.subtypes.includes("Equipment") && def.manaCost === "{0}" && def.additionalCost === null;
   }
 
+  /**
+   * Whether activating ability `index` of `source` crews a Vehicle that is a
+   * creature already, or saddles a Mount that is saddled (rules 702.122a,
+   * 702.171a): it stays what it is until the turn ends, and nothing happens
+   * but the tapping. The ability costs no mana, so nothing priced it: in
+   * another player's first main phase a seat crewed Esika's Chariot five
+   * times, as many as a free ability is let be used in a turn, tapped nine of
+   * its twelve creatures, and died to an attack those nine blocked (a
+   * random-deck hunt, 2026-12-19, pod `random:121`-`124` turn 50).
+   */
+  protected crewsForNothing(state: GameState, source: ObjectId, index: number): boolean {
+    const kind = this.crewOrSaddle(state, source, index);
+    if (kind === null) return false;
+    // One of them on the stack already is the same thing a moment later: the
+    // five were all activated before the first resolved.
+    const waiting = state.zones.shared.stack.some((id) => {
+      const above = state.objects[id];
+      return above?.kind === "ability" && above.abilityKind === "activated" && above.sourceObjectId === source && above.abilityIndex === index;
+    });
+    if (waiting) return true;
+    return kind === "crew"
+      ? computeCharacteristics(state, this.registry, source).types.includes("creature")
+      : state.objects[source]?.saddled === true;
+  }
+
+  /** Whether ability `index` of `source` is its crew or its saddle ability
+   * (rules 702.122a, 702.171a): one activation is all there is to it, so it
+   * is never one to repeat (`crewsForNothing`, v2's batches). */
+  protected crewOrSaddle(state: GameState, source: ObjectId, index: number): "crew" | "saddle" | null {
+    const object = state.objects[source];
+    if (object === undefined || object.zone !== "battlefield") return null;
+    const name = rulesTextName(object);
+    const ability = this.registry.has(name) ? this.registry.get(name).activated[index] : undefined;
+    if (ability === undefined) return null;
+    return ability.text.startsWith("Crew ") ? "crew" : ability.text.startsWith("Saddle ") ? "saddle" : null;
+  }
+
   /** Whether `action` equips an Equipment to the creature it is on. */
   protected equipsWhereItIs(state: GameState, action: Action): boolean {
     if (action.type !== "activate-ability") return false;
@@ -4568,30 +4605,10 @@ export class HeuristicBotController extends AutomaticController {
     if (object === undefined || object.isToken || object.isCommander === true || object.owner !== this.playerId) return false;
     const name = rulesTextName(object);
     if (!this.registry.has(name)) return false;
-    const def = this.registry.get(name);
-    const returnsItself = (effect: unknown): boolean => {
-      const text = JSON.stringify(effect ?? null);
-      return (
-        (text.includes('"target":"source"') || text.includes('"target":"trigger-object"')) &&
-        (text.includes('"kind":"put-onto-battlefield"') || text.includes('"kind":"return-to-hand"'))
-      );
-    };
-    const inGraveyard = (zone: unknown): boolean => zone === "graveyard" || (Array.isArray(zone) && zone.includes("graveyard"));
-    if (def.activated.some((ability) => inGraveyard(ability.zone) && returnsItself(ability.effect))) return true;
-    if (inGraveyard(def.mayPlaySelf?.from)) return true;
-    return def.triggered.some((ability) => {
-      if (!returnsItself(ability.effect)) return false;
-      if (ability.fromGraveyard === true) return true;
-      // "When this creature dies, return it": with no condition, or persist's
-      // and undying's "if it had no counters" while it has none.
-      const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown };
-      if (trigger.on !== "dies" || trigger.who !== "self") return false;
-      const condition = ability.condition as { readonly kind?: unknown; readonly counter?: unknown; readonly compare?: { readonly op?: unknown; readonly n?: unknown } } | undefined | null;
-      if (condition === undefined || condition === null) return true;
-      if (condition.kind !== "self-counters" || typeof condition.counter !== "string") return false;
-      if (condition.compare?.op !== "eq" || condition.compare.n !== 0) return false;
-      return ((object.counters as Readonly<Record<string, number | undefined>>)[condition.counter] ?? 0) === 0;
-    });
+    const returns = returnOf(this.registry.get(name));
+    if (returns === null) return false;
+    const counters = object.counters as Readonly<Record<string, number | undefined>>;
+    return returns.every((counter) => (counters[counter] ?? 0) === 0);
   }
 
   /**
@@ -7725,6 +7742,7 @@ export class HeuristicBotController extends AutomaticController {
         findsNothing(view.state, this.registry, player, this.offerEffect(o)) ||
         this.holdsManaForMain(view.state, o) ||
         this.activationTapsIntoCrackback(view.state, o) ||
+        this.crewsForNothing(view.state, o.source, o.abilityIndex) ||
         this.inertAtZeroX(o) ||
         this.holdsForNextSpell(o, options)
       ) {
@@ -8715,6 +8733,56 @@ const COUNTER_BODY_FLOOR = 12;
 /** The same for a spell that takes the creature rather than killing it, and
  * for what a Clone copies: a vanilla 3/3 for three. */
 const STEAL_FLOOR = 9;
+const returnMemo = new WeakMap<CardDefinition, readonly string[] | null>();
+
+/**
+ * How a card of `def` brings itself back from the graveyard, read once a
+ * card (`HeuristicBotController.returnsFromGraveyard`): `null` if it doesn't;
+ * else the counters it must have none of for a "when this dies, return it"
+ * to do so (persist's -1/-1, undying's +1/+1), empty where it always does.
+ */
+function returnOf(def: CardDefinition): readonly string[] | null {
+  const known = returnMemo.get(def);
+  if (known !== undefined) return known;
+  const returnsItself = (effect: unknown): boolean => {
+    const text = JSON.stringify(effect ?? null);
+    return (
+      (text.includes('"target":"source"') || text.includes('"target":"trigger-object"')) &&
+      (text.includes('"kind":"put-onto-battlefield"') || text.includes('"kind":"return-to-hand"'))
+    );
+  };
+  const inGraveyard = (zone: unknown): boolean => zone === "graveyard" || (Array.isArray(zone) && zone.includes("graveyard"));
+  let found: readonly string[] | null = null;
+  if (def.activated.some((ability) => inGraveyard(ability.zone) && returnsItself(ability.effect)) || inGraveyard(def.mayPlaySelf?.from)) {
+    found = [];
+  } else {
+    for (const ability of def.triggered) {
+      if (!returnsItself(ability.effect)) continue;
+      if (ability.fromGraveyard === true) {
+        found = [];
+        break;
+      }
+      // "When this creature dies, return it": with no condition, or persist's
+      // and undying's "if it had no counters".
+      const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown };
+      if (trigger.on !== "dies" || trigger.who !== "self") continue;
+      const condition = ability.condition as
+        | { readonly kind?: unknown; readonly counter?: unknown; readonly compare?: { readonly op?: unknown; readonly n?: unknown } }
+        | undefined
+        | null;
+      if (condition === undefined || condition === null) {
+        found = [];
+        break;
+      }
+      if (condition.kind !== "self-counters" || typeof condition.counter !== "string") continue;
+      if (condition.compare?.op !== "eq" || condition.compare.n !== 0) continue;
+      found = [...(found ?? []), condition.counter];
+    }
+  }
+  returnMemo.set(def, found);
+  return found;
+}
+
 /** What a permanent that brings itself back from the graveyard counts for
  * among the things a sacrifice could give up (`returnsFromGraveyard`): a
  * quarter of itself, the mana and the turn it is away. */

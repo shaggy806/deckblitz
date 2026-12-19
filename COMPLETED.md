@@ -3975,6 +3975,7 @@ then `git log --grep`, before starting. This file starts on 2026-10-14; anything
 
 ## Bots
 
+- **A Vehicle is crewed once** (2026-12-19): a seat crewed Esika's Chariot five times in the attacker's main phase, one batch of an ability that costs no mana, tapped nine of twelve blockers and died to the attack (`docs/bot-misplays.md`, 2026-12-19; `crewOrSaddle`, `crewsForNothing`).
 - **A second effect isn't aimed at what our own spell on the stack is already taking, or aimed at** (2026-12-19): Special Move's damage killed the creature the seat's Swords to Plowshares was exiling, and Displacer Kitten's blink took Atraxa out from under the Cloudshift that triggered it: three of five wasted casts in 27 average-deck games (`docs/bot-misplays.md`, 2026-12-19; `leavingByOurStack`, `aimedAtByOurStack`, `pendingTargetRemakes`).
 - **An unscored cast is played out first, and refused where it never ends** (2026-12-19): a Marina Vendrell Bracket 1 average, well ahead, cast Ghostly Dancers with Secret Arcade unlocked; a thousand Spirits and 290 seconds later the game was a draw by rule 104.4b (`docs/bot-misplays.md`, 2026-12-19; `castEndsBadly`, `resolvingEnd`).
 - **An unscored cast doesn't draw the library out through our own cast triggers** (2026-12-19; of "A draw the bot can't decline can still deck it"): a Jodah, the Unifier Bracket 1 average drew its sixty cards in one main phase, thirty legends cast with the clock spent, and lost with lethal on the board (`docs/bot-misplays.md`, 2026-12-19; `drawnAsCast`, `drawsOnStack`, `castEndsBadly`, `resolvingEnd`).
