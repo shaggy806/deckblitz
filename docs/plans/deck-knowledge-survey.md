@@ -95,8 +95,9 @@ changes the plan below:
   blind spots), and `deck:lens` again then. No behavioural gate holds it: the small boards (a doubler before the token maker
   included) pass with the option off, as the survey found for the others, so the test of it is a
   crowded board, and the unit tests hold the reading alone (`test/bot-payoff-reading.test.ts`).
-- **The commander sacrifice** is real and is its own item (`docs/bot-gaps.md`, "A commander
-  sacrificed to its own edict with a Reassembling Skeleton beside it").
+- **The commander sacrifice** was real, and is gone on the build of 2026-12-19: on the same
+  snapshot the seat gives up a 3/2 token to its Executioner, each answer priced by the turn planned
+  from it, and v1's own order now gives up first what brings itself back (`COMPLETED.md`).
 
 What was planned:
 

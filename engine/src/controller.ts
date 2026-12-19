@@ -4550,6 +4550,49 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
+   * Whether a card of ours on the battlefield brings itself back from the
+   * graveyard: an ability that works there and puts the card onto the
+   * battlefield or into hand (Reassembling Skeleton's {1}{B}, Bloodghast's
+   * landfall), a card that may be cast from there (Gravecrawler), or persist
+   * or undying with its counter still to come (rules 702.79a, 702.93a). What
+   * a sacrifice gives up first: with Merciless Executioner's edict to answer,
+   * a Sephiroth deck gave up its commander, and later a 3/2 token, with a
+   * Reassembling Skeleton beside them (an EDHREC average deck, 2026-12-14).
+   * Not a token, a commander (its owner chooses where it goes) or a card
+   * someone else owns, which goes to their graveyard.
+   */
+  protected returnsFromGraveyard(state: GameState, id: ObjectId): boolean {
+    const object = state.objects[id];
+    if (object === undefined || object.isToken || object.isCommander === true || object.owner !== this.playerId) return false;
+    const name = rulesTextName(object);
+    if (!this.registry.has(name)) return false;
+    const def = this.registry.get(name);
+    const returnsItself = (effect: unknown): boolean => {
+      const text = JSON.stringify(effect ?? null);
+      return (
+        (text.includes('"target":"source"') || text.includes('"target":"trigger-object"')) &&
+        (text.includes('"kind":"put-onto-battlefield"') || text.includes('"kind":"return-to-hand"'))
+      );
+    };
+    const inGraveyard = (zone: unknown): boolean => zone === "graveyard" || (Array.isArray(zone) && zone.includes("graveyard"));
+    if (def.activated.some((ability) => inGraveyard(ability.zone) && returnsItself(ability.effect))) return true;
+    if (inGraveyard(def.mayPlaySelf?.from)) return true;
+    return def.triggered.some((ability) => {
+      if (!returnsItself(ability.effect)) return false;
+      if (ability.fromGraveyard === true) return true;
+      // "When this creature dies, return it": with no condition, or persist's
+      // and undying's "if it had no counters" while it has none.
+      const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown };
+      if (trigger.on !== "dies" || trigger.who !== "self") return false;
+      const condition = ability.condition as { readonly kind?: unknown; readonly counter?: unknown; readonly compare?: { readonly op?: unknown; readonly n?: unknown } } | undefined | null;
+      if (condition === undefined || condition === null) return true;
+      if (condition.kind !== "self-counters" || typeof condition.counter !== "string") return false;
+      if (condition.compare?.op !== "eq" || condition.compare.n !== 0) return false;
+      return ((object.counters as Readonly<Record<string, number | undefined>>)[condition.counter] ?? 0) === 0;
+    });
+  }
+
+  /**
    * `count` of `eligible` — this bot's own permanents — least valuable first
    * (`targetValue`), a token below the card it's worth the same as, and a
    * token stack as many times as it has tokens. What a sacrifice, an edict
@@ -4565,9 +4608,10 @@ export class HeuristicBotController extends AutomaticController {
     eligible: readonly ObjectId[],
     count: number,
   ): readonly ObjectId[] {
+    // What comes back from the graveyard is lent, not lost (`returnsFromGraveyard`).
     const worth = (id: ObjectId): number =>
-      targetValue(state, this.registry, { kind: "object", object: id }) -
-      (state.objects[id]?.isToken === true ? 1 : 0);
+      (targetValue(state, this.registry, { kind: "object", object: id }) - (state.objects[id]?.isToken === true ? 1 : 0)) *
+      (this.returnsFromGraveyard(state, id) ? RETURNING_SHARE : 1);
     const isLand = (id: ObjectId): boolean => {
       const object = state.objects[id];
       return (
@@ -8602,6 +8646,10 @@ const COUNTER_BODY_FLOOR = 12;
 /** The same for a spell that takes the creature rather than killing it, and
  * for what a Clone copies: a vanilla 3/3 for three. */
 const STEAL_FLOOR = 9;
+/** What a permanent that brings itself back from the graveyard counts for
+ * among the things a sacrifice could give up (`returnsFromGraveyard`): a
+ * quarter of itself, the mana and the turn it is away. */
+const RETURNING_SHARE = 0.25;
 /** The least X an instant or sorcery with X in its cost is cast for
  * (`xTooSmall`). */
 const X_FLOOR = 3;
