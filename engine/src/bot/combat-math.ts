@@ -529,7 +529,7 @@ export function isLethal(
 }
 
 /** The steps of a turn in which its player's attack is still to be declared. */
-const ATTACK_TO_COME: ReadonlySet<string> = new Set(["untap", "upkeep", "draw", "precombat-main", "begin-combat"]);
+export const ATTACK_TO_COME: ReadonlySet<string> = new Set(["untap", "upkeep", "draw", "precombat-main", "begin-combat"]);
 
 /**
  * The generic mana each creature costs its controller to attack `player`

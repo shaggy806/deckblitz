@@ -4,6 +4,29 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Crewed before the attack, with its two best blockers, and lost the Vehicle
+
+Status: **fixed**; `test/bot-crew-once.test.ts`. From a random-deck hunt (`bot:hunt`, pod `random:173`-`176`, seed
+1, the work clock; `bot:watch … --turns 37-38`; the position is `.scratch/replays/hunt173-t38.json` on the main PC).
+
+- **Position:** turn 38, the next player's first main phase, that player's Druid of Purification on the stack.
+  Darigaaz's seat on 17 life with four creatures untapped (a 1/1, a 2/3, Skullport Merchant 1/4 and a 3/3 token,
+  the last two from its own turn before) and Avengers Quinjet, Crew 3, in front of 25 power.
+- **Chose:** Crew 3, in answer to the Druid. It named no creatures, so the engine tapped its own pick, the ones
+  that came last turn first: the Merchant and the token, 4 power for a crew of 3 and the two best blockers it
+  had. The Druid's trigger then destroyed the Quinjet. Two blocks, 18 through, dead by a point.
+- **Right:** nothing until the attack is declared; then, if the Quinjet is still there, the token alone.
+- **Why:** the search played the crew out with the Quinjet living to block (13 life against 10 for passing): in
+  its playouts the Druid's player took something else. Nothing said a crew made for a block gains nothing by
+  being made before the attack. And v2 names the creature a cost taps only where the cost is one creature
+  (`withTapChoices`); a crew's were the engine's, whose order (summoning-sick first, then oldest) is about what
+  can still attack on our own turn and says nothing of blocks on another's.
+- **Fix:** two things. A crew on another player's turn is no move while that player's attack is still to be
+  declared (`crewsForNothing`, v1 and v2). And `crewPick` names a crew's or a saddle's creatures: of every set
+  with the power, the one of least size, a creature that could still attack this turn counted twice. On the
+  fixed build the seat doesn't crew, blocks with all four and ends the turn on 4 life; with the choice of
+  creatures alone it tapped the token, blocked with three and ended on 2.
+
 ## 2026-12-19 — Crewed one Vehicle five times, and had nothing left to block with
 
 Status: **fixed**; `test/bot-crew-once.test.ts`. From a random-deck hunt (`bot:hunt`, pod `random:121`-`124`, seed

@@ -58,7 +58,7 @@ import { maxHandSize } from "./max-hand-size.js";
 import { handCardQuality } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
-import { combatCreatures, crackback, damageThrough, isLethal } from "./bot/combat-math.js";
+import { ATTACK_TO_COME, combatCreatures, crackback, damageThrough, isLethal } from "./bot/combat-math.js";
 import { damageProof } from "./bot/damage-proof.js";
 import { findsNothing } from "./bot/empty-search.js";
 import { exilesForLater, worthLater } from "./bot/exiled-for-later.js";
@@ -4088,7 +4088,8 @@ export class HeuristicBotController extends AutomaticController {
   /**
    * Whether activating ability `index` of `source` crews a Vehicle that is a
    * creature already, or saddles a Mount that is saddled (rules 702.122a,
-   * 702.171a): it stays what it is until the turn ends, and nothing happens
+   * 702.171a), or crews one for a block before there is an attack to block:
+   * it stays what it is until the turn ends, and nothing happens
    * but the tapping. The ability costs no mana, so nothing priced it: in
    * another player's first main phase a seat crewed Esika's Chariot five
    * times, as many as a free ability is let be used in a turn, tapped nine of
@@ -4105,6 +4106,13 @@ export class HeuristicBotController extends AutomaticController {
       return above?.kind === "ability" && above.abilityKind === "activated" && above.sourceObjectId === source && above.abilityIndex === index;
     });
     if (waiting) return true;
+    // On another player's turn a crew is for a block, and a block waits for
+    // the attack: crewed before it, the creatures are tapped whatever comes,
+    // and the Vehicle can be answered first. A seat crewed Avengers Quinjet in
+    // answer to Druid of Purification being cast; the Druid's trigger took
+    // the Quinjet, and the creatures stayed tapped through the attack (the
+    // same hunt, pod `random:173`-`176` turn 38).
+    if (kind === "crew" && state.turnOrder[state.turn.activePlayerIndex] !== this.playerId && ATTACK_TO_COME.has(state.turn.step)) return true;
     return kind === "crew"
       ? computeCharacteristics(state, this.registry, source).types.includes("creature")
       : state.objects[source]?.saddled === true;

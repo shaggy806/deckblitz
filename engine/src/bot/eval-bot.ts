@@ -24,7 +24,7 @@
  * evaluation's feature list is shaped the way it is.
  */
 
-import type { Action, AttackerDeclaration, BlockerDeclaration, ChosenTargets, LegalAction } from "../actions.js";
+import type { Action, AttackerDeclaration, BlockerDeclaration, ChosenTargets, LegalAction, TapCostOffer } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
 import { withRequiredAttackers } from "../combat/attacking.js";
@@ -755,6 +755,10 @@ type DeclareBlockersLegal = Extract<LegalAction, { kind: "declare-blockers" }>;
 /** An attack that would leave us dead to the crackback scores below every safe
  * one, while still ordering the unsafe ones among themselves. */
 export const UNSAFE = -1e8;
+
+/** The most creatures a crew is chosen from by trying every set of them
+ * (`crewPick`): four thousand sets. */
+const CREW_CHOICES = 12;
 
 /** Menace blocker pairs tried per attacker — pairs are quadratic in the
  * blockers, and the first few cover what matters. */
@@ -4360,6 +4364,11 @@ export class EvalBotController extends HeuristicBotController {
   private withTapChoices(state: GameState, legal: LegalAction, actions: readonly Action[]): Action[] {
     if (legal.kind !== "activate-ability") return [...actions];
     const offer = legal.tapCost;
+    // A crew's or a saddle's creatures (`crewPick`).
+    if (offer !== undefined && offer.totalPower !== undefined) {
+      const crew = this.crewPick(state, offer);
+      return crew === null ? [...actions] : actions.map((action) => (action.type === "activate-ability" ? { ...action, tap: crew } : action));
+    }
     if (
       offer === undefined ||
       offer.totalPower !== undefined ||
@@ -4381,6 +4390,43 @@ export class EvalBotController extends HeuristicBotController {
     const tap = picked.flatMap((choice) => (choice === undefined ? [] : [choice.id]));
     if (tap.length !== offer.count) return [...actions];
     return actions.map((action) => (action.type === "activate-ability" ? { ...action, tap } : action));
+  }
+
+  /**
+   * The creatures to crew or saddle with (rule 702.122a: any number, their
+   * power adding up to the Vehicle's number): the set that gives up the
+   * least. A tapped creature blocks nothing until we next untap, whoever's
+   * turn it is, and on our own turn one that could still attack gives that up
+   * as well; a creature is counted by its size. Unnamed, the engine takes the
+   * ones that came this turn and then the oldest: in the attacker's first
+   * main phase a seat crewed Avengers Quinjet with the Skullport Merchant and
+   * the 3/3 token that had come the turn before, its two best blockers and 4
+   * power for a crew of 3, with a 1/1 and a 2/3 beside them, and died by a
+   * point (a random-deck hunt, 2026-12-19, pod `random:173`-`176` turn 38).
+   * Every set is tried up to `CREW_CHOICES` creatures; past that, and for a
+   * token stack, the engine's.
+   */
+  private crewPick(state: GameState, offer: TapCostOffer): ObjectId[] | null {
+    const needed = offer.totalPower ?? 0;
+    if (needed <= 0 || offer.copies !== undefined) return null;
+    const ours = state.turnOrder[state.turn.activePlayerIndex] === this.playerId;
+    const able = this.tapChoices(state, offer.choices)
+      .map((choice) => ({ id: choice.id, power: offer.power?.[choice.id] ?? 0, cost: choice.size * (ours && !choice.spent ? 2 : 1) }))
+      .filter((choice) => choice.power > 0);
+    if (able.length === 0 || able.length > CREW_CHOICES) return null;
+    let best: { readonly ids: ObjectId[]; readonly cost: number } | null = null;
+    for (let mask = 1; mask < 1 << able.length; mask += 1) {
+      let power = 0;
+      let cost = 0;
+      for (let i = 0; i < able.length; i += 1) {
+        if ((mask & (1 << i)) === 0) continue;
+        power += able[i].power;
+        cost += able[i].cost;
+      }
+      if (power < needed || (best !== null && cost >= best.cost)) continue;
+      best = { ids: able.filter((_, i) => (mask & (1 << i)) !== 0).map((choice) => choice.id), cost };
+    }
+    return best?.ids ?? null;
   }
 
   /** Each creature a cost could tap, as choosing between them reads it;
