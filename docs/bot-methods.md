@@ -95,6 +95,11 @@ things measured and left are in `docs/backlog-notes.md`.
 - **A play that reads like a blunder may rest on something face up elsewhere.** Play both moves on over
   a couple of dozen shuffles before calling it one: Chatterfang given up to his own ability looked like
   the worst play of twelve games, and a suspended removal spell was about to take him anyway (2026-12-16).
+- **Read what the questioned move did before pricing what it cost.** A seat that died two turns after
+  attacking with a blocker read as having thrown the blocker away; the attack was the turn's removal (its
+  myriad copy set off Dragon Tempest and killed the commander it was dead to), and it ended the turn with
+  the two blockers it needed. Read the whole turn in the log, triggers included, not the death backwards
+  (2026-12-19).
 - **The usual bar** (the user, 2026-10-05): the gate passes, `bot:diff` reads sane, ship it. A
   win-rate bench is occasional, over several changes, and bisected if it ever swings: 400 games
   resolve only about 4 points.
