@@ -20,7 +20,6 @@ export default {
       players: 4,
       turns: 1,
       round: 9,
-      known: "Read as dead anyway, blockers tapped for mana",
       expect: [{ never: /Cast Harmonize/ }],
     },
   ],

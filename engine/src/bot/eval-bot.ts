@@ -735,6 +735,10 @@ interface TapGuard {
   /** Under `nearlyDead`, dead on the board: the damage that gets through as
    * it stands, which no play may add to. */
   readonly through?: number;
+  /** Dead on the board to the opponents' swings added up, and not to each of
+   * them alone: the ones whose swing alone kills as it stands
+   * (`opponentsLethalAlone`). No play may add to them. */
+  readonly alone?: readonly PlayerId[];
   /** With `outs`: the opponents whose boards alone have us dead, who swing
    * with everything in every swing back this decision plays, and what the
    * board is worth to us after theirs when we pass and answer with the out
@@ -7846,7 +7850,9 @@ export class EvalBotController extends HeuristicBotController {
       // With an out in hand the board reads lethal at every step, so each is
       // asked outright whether it keeps the out.
       // Nearly dead it does too: each step may add nothing to what gets through.
-      if (guard.outs === true || guard.through !== undefined) return !this.tapsIntoCrackback(state, step, budget);
+      if (guard.outs === true || guard.through !== undefined || guard.alone !== undefined) {
+        return !this.tapsIntoCrackback(state, step, budget);
+      }
       if (this.crackbackLethal(state, guard.grown, undefined, undefined, guard.cautious) || !this.tapsIntoCrackback(state, step, budget)) return true;
       // Nobody attacks in between: what a later step puts right was never
       // open (three creatures sacrificed for the one whose ability makes
@@ -7859,7 +7865,13 @@ export class EvalBotController extends HeuristicBotController {
    * plain guard alone (not one that plays to an out, or a board dead whatever
    * stays home). */
   private endsCovered(line: PlannedLine, guard: TapGuard): boolean {
-    return guard.outs !== true && guard.through === undefined && !line.end.result.over && !this.leavesOpen(line.end, guard);
+    return (
+      guard.outs !== true &&
+      guard.through === undefined &&
+      guard.alone === undefined &&
+      !line.end.result.over &&
+      !this.leavesOpen(line.end, guard)
+    );
   }
 
   /**
@@ -7921,7 +7933,8 @@ export class EvalBotController extends HeuristicBotController {
     // fresh decision would read it. Unsafe now, the plan is dropped and the
     // window searched.
     this.tapGuard = this.crackbackGuard(state);
-    const plain = this.tapGuard !== null && this.tapGuard.outs !== true && this.tapGuard.through === undefined;
+    const plain =
+      this.tapGuard !== null && this.tapGuard.outs !== true && this.tapGuard.through === undefined && this.tapGuard.alone === undefined;
     const settledLater = plan.covered && plain && plan.steps.length > 0;
     if (this.tapGuard !== null && !settledLater && this.tapsIntoCrackback(state, step, this.budget())) {
       this.turnPlan = null;
@@ -8477,9 +8490,11 @@ export class EvalBotController extends HeuristicBotController {
       // lives through the swing back, that is the out, and what a candidate
       // spends is checked against it. Our own turn only: the swing back is
       // played from a turn of ours.
-      if (!ours || !this.holdsAnAnswer(state)) return this.nearlyDeadGuard(state);
+      if (!ours || !this.holdsAnAnswer(state)) return this.nearlyDeadGuard(state) ?? this.deadTogetherGuard(state);
       const end = this.swingEnd(state);
-      if (end === null || end.players[this.playerId]?.hasLost === true) return this.nearlyDeadGuard(state);
+      if (end === null || end.players[this.playerId]?.hasLost === true) {
+        return this.nearlyDeadGuard(state) ?? this.deadTogetherGuard(state);
+      }
       return {
         // An instant in hand is counted an out whatever it does: the blockers
         // are kept too, under `nearlyDead`.
@@ -8516,6 +8531,24 @@ export class EvalBotController extends HeuristicBotController {
       : null;
   }
 
+  /**
+   * The guard of a board dead whatever stays home to the opponents' swings
+   * added up, where some one of them still to act doesn't kill alone and
+   * would with nothing home. Three boards that kill only together rarely all
+   * swing at one player (`opponentsLethalAlone`, as an attack is held to it
+   * by `diesSooner`); a tap after which one of them kills alone gives that
+   * player the game for a trifle. Bello's seat tapped two of five blockers
+   * for Big Score and Hedron Archive this way, and Captain N'ghathrod's two
+   * for a few milled cards, dead by one (`docs/bot-misplays.md`, 2026-12-14
+   * and 2026-12-15; the probe board `taps`). `null` where every one of them
+   * kills alone already, or none could.
+   */
+  private deadTogetherGuard(state: GameState): TapGuard | null {
+    const alone = opponentsLethalAlone(state, this.cards, this.playerId);
+    const bare = opponentsLethalAlone(state, this.cards, this.playerId, "all");
+    return bare.some((p) => !alone.includes(p)) ? { grown: false, cautious: false, alone } : null;
+  }
+
   /** The damage the plain crackback lets through on a board it has us dead
    * on, when that is within `NEARLY_DEAD` of our life; else `null`. */
   private nearlyDeadBy(state: GameState): number | null {
@@ -8536,6 +8569,8 @@ export class EvalBotController extends HeuristicBotController {
    * crackback as the guard reads it. */
   private leavesOpen(state: GameState, guard: TapGuard): boolean {
     if (guard.through !== undefined) return this.plainThrough(state) > guard.through + 0.5;
+    const alone = guard.alone;
+    if (alone !== undefined) return opponentsLethalAlone(state, this.cards, this.playerId).some((p) => !alone.includes(p));
     return this.crackbackLethal(state, guard.grown, undefined, undefined, guard.cautious);
   }
 
