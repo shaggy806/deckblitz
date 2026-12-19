@@ -27,8 +27,10 @@ position is `.scratch/replays/bello-t30.json` on the main PC).
   hand while one of ours draws as permanents enter (`entryRunsLibraryOut`). On the fixed build the turn ends
   with 6 cards in the library and the seat in the game; the whole game played again (`bot:losses`, the same
   pods and seed), it wins on that turn where it had lost.
-- **Not fixed:** on the way it takes a free Blasphemous Act off Sunbird's Invocation over its own board, v1's
-  answer to a free cast (`docs/bot-gaps.md`, "A draw the bot can't decline").
+- **And the free wipe:** with the library safe, the same turn took a free Blasphemous Act off Sunbird's
+  Invocation over its own board, the biggest at the table: v1 takes a free cast for being free. It now turns
+  down a sweep that takes more of ours than of theirs (`sweepsOurs`, by `effectWorth`'s theirs less ours).
+  With both fixes the replayed turn ends with the seat attacking with that board and the game won.
 
 ## 2026-12-19 — Tapped a blocker for 1 damage in the attacker's upkeep, safe by the count
 

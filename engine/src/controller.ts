@@ -6351,6 +6351,9 @@ export class HeuristicBotController extends AutomaticController {
       // Nor one that takes the last cards off our library (`runsLibraryOut`),
       // free or not: the legends Jodah, the Unifier finds are cast this way.
       if (offer.mustCast !== true && this.runsLibraryOut(view.state, legal)) continue;
+      // Nor a sweep that takes more of ours than of theirs because it is
+      // free (`sweepsOurs`).
+      if (offer.mustCast !== true && this.sweepsOurs(view.state, legal)) continue;
       const action = this.toCastSpell(view.state, legal);
       if (action.type !== "cast-spell") continue;
       // Aimed only at what's resolving now (Deflecting Swat found by a
@@ -6371,6 +6374,23 @@ export class HeuristicBotController extends AutomaticController {
       };
     }
     return null;
+  }
+
+  /**
+   * Whether `legal` is a mass removal that, as the board stands, takes more
+   * of ours than of theirs (`effectWorth`'s sweep, theirs less ours). A free
+   * cast is taken for being free, and this one costs a board: the turn its
+   * clock ran out, a Bello, Bard of the Brambles deck with the table's
+   * biggest board took Blasphemous Act off Sunbird's Invocation over it (an
+   * EDHREC average deck, 2026-12-19). v2's search weighs the same offer by
+   * playing it out; this is v1's answer, and v2's on a spent clock.
+   */
+  private sweepsOurs(state: GameState, legal: CastSpellLegal): boolean {
+    if (legal.castModal !== undefined || legal.face !== undefined || !this.registry.has(legal.cardName)) return false;
+    const effect = this.registry.get(legal.cardName).effect as (EffectSpec & { readonly kind?: string }) | null | undefined;
+    if (effect === null || effect === undefined || !SWEEPS.has(effect.kind ?? "")) return false;
+    const me = this.playerId;
+    return effectWorth(effect, { state, me, controller: me, targets: [], cards: this.registry }) < 0;
   }
 
   /**
@@ -8751,6 +8771,9 @@ const TAKE_ANYTHING_AT = 10;
 /** The library size at or below which a cast is asked whether it would run
  * the library out (`runsLibraryOut`): `effect-worth.ts`'s reserve. */
 const LIBRARY_RUNS_OUT_AT = 15;
+/** The mass removal a free cast isn't taken for when it takes more of ours
+ * (`HeuristicBotController.sweepsOurs`). */
+const SWEEPS: ReadonlySet<string> = new Set(["destroy-all", "damage-all", "exile-all"]);
 /** The least an opponent's creature is worth (`targetValue`: a Grizzly Bears
  * is 6, a vanilla 3/3 for three 9) for a removal spell to be spent on it
  * (`removesTooLittle`). */

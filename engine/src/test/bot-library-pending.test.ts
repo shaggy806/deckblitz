@@ -87,3 +87,29 @@ describe("a permanent we may put in from hand", () => {
     expect(piper(12).picked).toEqual([]);
   });
 });
+
+// The same turn, replayed with the library safe: v1, answering on a spent
+// clock, took a free Blasphemous Act off Sunbird's Invocation over the
+// table's biggest board, its own.
+describe("a free cast of a board wipe", () => {
+  const offered = (mine: number, theirs: number): boolean => {
+    const game = board(40, "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain");
+    for (let i = 0; i < mine; i += 1) game.debugSpawn("Craw Wurm", A, "battlefield");
+    for (let i = 0; i < theirs; i += 1) game.debugSpawn("Craw Wurm", B, "battlefield");
+    const act = game.debugSpawn("Blasphemous Act", A, "hand");
+    invalidateComputedCache();
+    const legal = game.legalActions(A).find((a) => a.kind === "cast-spell" && a.card === act);
+    if (legal === undefined || legal.kind !== "cast-spell") throw new Error("Blasphemous Act isn't castable");
+    // The offer a free cast makes, with this one spell in it.
+    const offer = { kind: "cast-now", source: act, cards: [act], casts: [legal] } as unknown as Parameters<HeuristicBotController["chooseCastNow"]>[1];
+    return new HeuristicBotController(A, registry).chooseCastNow(game.controllerView(A), offer) !== null;
+  };
+
+  it("is taken where it takes more of theirs", () => {
+    expect(offered(1, 5)).toBe(true);
+  });
+
+  it("isn't where it takes more of ours, free or not", () => {
+    expect(offered(5, 1)).toBe(false);
+  });
+});
