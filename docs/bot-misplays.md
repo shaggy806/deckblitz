@@ -25,7 +25,8 @@ position is `.scratch/replays/bello-t30.json` on the main PC).
 - **Fix:** `pendingLibraryLoss` (the forced draws and mills of ours on the stack) comes off the library wherever
   the reserve is asked: a draw's worth, explore's "put it in the graveyard", and a permanent we may put in from
   hand while one of ours draws as permanents enter (`entryRunsLibraryOut`). On the fixed build the turn ends
-  with 6 cards in the library and the seat in the game.
+  with 6 cards in the library and the seat in the game; the whole game played again (`bot:losses`, the same
+  pods and seed), it wins on that turn where it had lost.
 - **Not fixed:** on the way it takes a free Blasphemous Act off Sunbird's Invocation over its own board, v1's
   answer to a free cast (`docs/bot-gaps.md`, "A draw the bot can't decline").
 

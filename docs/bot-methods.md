@@ -77,6 +77,15 @@ things measured and left are in `docs/backlog-notes.md`.
 - **A safety check that refuses a line refuses it however good it is**, so an error in its arithmetic costs
   whole games and shows nowhere: the score was right and never used. Print the check, not only the scores.
 - **Cautious arithmetic is right for calling a board safe, and wrong for calling it lost.**
+- **A count made before the attacker's main phase is of a board still to be added to.** In another player's
+  upkeep its swing is at its smallest. What could as well be done once the attack is declared (a crew, a
+  creature's tap ability) waits for the declaration; the count is for what can't wait. A second look that plays
+  the turn out with everyone passing never makes the attack at all (four finds in one night of `bot:hunt`,
+  2026-12-19).
+- **What the stack is going to do is part of the board.** A reserve held against the library's size isn't held
+  with thirty draws waiting; a second removal goes at the creature the first is taking; a crew is activated
+  under a crew. Ask what the stack leaves, not what is there now, and look for it where v1 answers on a spent
+  clock: its "yes" to a free cast, a "you may" or a permanent put in is what runs away.
 
 ## Judging a change
 
