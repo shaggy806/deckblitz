@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-19",
+    "notes": [
+      "Bots with an empty library no longer attack with the creature that keeps them from drawing, like Eruth, Tormented Prophet or Laboratory Maniac."
+    ]
+  },
+  {
     "date": "2026-12-18",
     "notes": [
       "Bots can play Bracket 1 decks: averages of themed decks for 17 commanders, like Gods for Esika and Hare Apparent for Arabella. Blitz against them with the new Bracket 1 button, add one from a seat in the lobby, or pick one for yourself.",

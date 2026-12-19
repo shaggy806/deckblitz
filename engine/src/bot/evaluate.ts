@@ -41,7 +41,7 @@ import { suspendComputedCache } from "../characteristics.js";
 import { comboWorth } from "./combo-worth.js";
 import { FEATURE_KEYS, featureSign, playerFeatures, roundOf } from "./features.js";
 import type { PlayerFeatures } from "./features.js";
-import { losesByNextUpkeep } from "./next-upkeep.js";
+import { losesByNextUpkeep, losesToNextDraw } from "./next-upkeep.js";
 
 /**
  * Per-feature multipliers. Tuned offline against a gauntlet of opponents
@@ -760,7 +760,7 @@ export function outcomeOf(
   const round = roundOf(state);
   const own = state.players[me];
   const mine =
-    own === undefined || own.hasLost || losesByNextUpkeep(state, registry, me)
+    own === undefined || own.hasLost || losesByNextUpkeep(state, registry, me) || losesToNextDraw(state, registry, me)
       ? null
       : playerFeatures(state, registry, me, true, landCap);
   const players = state.turnOrder.filter((player) => player !== me && !state.players[player].hasLost);

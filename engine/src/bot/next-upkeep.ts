@@ -34,7 +34,8 @@ import type { CardDefinition } from "../cards/define.js";
 import { HeuristicBotController } from "../controller.js";
 import type { PlayerController } from "../controller.js";
 import { Game } from "../game.js";
-import type { PlayerId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import { rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
 import { holdsOurLoss, waitsForOurs } from "./upkeep-bill.js";
 
@@ -112,4 +113,87 @@ export function losesByNextUpkeep(state: GameState, registry: CardRegistry, me: 
   } finally {
     playing = false;
   }
+}
+
+const drawSafetyByDef = new WeakMap<CardDefinition, boolean>();
+
+/** Whether a permanent of `def` keeps its controller from drawing from an
+ * empty library: it skips their draw step (Necropotence), or replaces their
+ * draw with something that isn't a draw (Eruth, Tormented Prophet's exile;
+ * Laboratory Maniac's win). "Draw two cards instead" still draws. */
+function sparesTheDraw(def: CardDefinition): boolean {
+  let known = drawSafetyByDef.get(def);
+  if (known === undefined) {
+    known = def.static.some((ability) => {
+      const skips = ability.skipsSteps;
+      if (skips !== undefined && skips !== null && skips.who !== "opponents" && skips.steps.includes("draw")) return true;
+      const replacement = ability.replacement as { readonly event?: unknown; readonly who?: unknown; readonly instead?: unknown } | undefined | null;
+      if (replacement === undefined || replacement === null || replacement.event !== "would-draw" || replacement.who === "opponent") return false;
+      const instead = replacement.instead;
+      if (instead === "win-game") return true;
+      if (instead === null || typeof instead !== "object" || !("effect" in instead)) return false;
+      return !JSON.stringify(instead.effect).includes('"kind":"draw"');
+    });
+    drawSafetyByDef.set(def, known);
+  }
+  return known;
+}
+
+/**
+ * Whether `me` loses to their next draw as the board stands: their library is
+ * empty (rule 104.3c) and nothing of theirs skips or replaces the draw. Read,
+ * not played out, so it costs a library's length on every other board.
+ *
+ * A Flubs, the Fool deck sat on an empty library for five turns behind Eruth,
+ * Tormented Prophet, whose exile replaces each draw, with two opponents dead
+ * and lethal on the third a turn away. It sent Eruth into eleven blockers
+ * beside the Plants that made the kill, Eruth died, and it lost to its next
+ * draw step (an EDHREC Bracket 1 average deck, 2026-12-19). An empty library
+ * was priced as fifteen cards short (`libraryDanger`), and a rollout ends
+ * before the draw.
+ *
+ * A seat that loses there counts as out of the game in the evaluation
+ * (`outcomeOf`), as one that loses at its upkeep does.
+ */
+export function losesToNextDraw(state: GameState, registry: CardRegistry, me: PlayerId): boolean {
+  if (state.result.over || state.players[me]?.hasLost !== false) return false;
+  if (!drawsFromNothing(state, registry, me)) return false;
+  // With every opponent as badly off, the order of the turns decides who is
+  // left: Etali, Primal Conqueror exiling four libraries of nothing but lands
+  // leaves the next player to draw the first one out. Left to the rest of the
+  // evaluation.
+  const others = state.turnOrder.filter((p) => p !== me && state.players[p]?.hasLost === false);
+  return others.length === 0 || others.some((p) => !drawsFromNothing(state, registry, p));
+}
+
+/** Whether `player`'s library is empty with nothing of theirs to skip or
+ * replace the draw. */
+function drawsFromNothing(state: GameState, registry: CardRegistry, player: PlayerId): boolean {
+  if ((state.zones.perPlayer[player]?.library.length ?? 1) > 0) return false;
+  return !state.zones.shared.battlefield.some((id) => {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== player) return false;
+    const name = rulesTextName(object);
+    return registry.has(name) && sparesTheDraw(registry.get(name));
+  });
+}
+
+/**
+ * The permanents of `me` that stand between an empty library and their next
+ * draw ({@link losesToNextDraw}'s `sparesTheDraw`), none while the library has
+ * a card: what an attack keeps home unless it ends the game. A simulated
+ * combat can't be trusted to show the loss: a player the attack kills blocks
+ * as they please, and the played-out one left Eruth alone where the real one
+ * put a 5/5 in front of her.
+ */
+export function standsBeforeTheDraw(state: GameState, registry: CardRegistry, me: PlayerId): ReadonlySet<ObjectId> {
+  const found = new Set<ObjectId>();
+  if ((state.zones.perPlayer[me]?.library.length ?? 1) > 0) return found;
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== me) continue;
+    const name = rulesTextName(object);
+    if (registry.has(name) && sparesTheDraw(registry.get(name))) found.add(id);
+  }
+  return found;
 }

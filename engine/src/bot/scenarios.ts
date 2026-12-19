@@ -1349,6 +1349,32 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "keeps Eruth home on an empty library, the kill made without her",
+    rule: "Drawing from an empty library loses the game (rule 104.3c): what replaces the draw is not an attacker.",
+    run(weights, registry, makeBot) {
+      // An EDHREC Bracket 1 average deck, 2026-12-19: Flubs, the Fool on an
+      // empty library behind Eruth, Tormented Prophet, two opponents dead
+      // and lethal on the third a turn off. Eruth joined the Plants that
+      // killed the second as the kill's margin, was blocked by a 5/5, and
+      // the seat lost to its next draw step.
+      const game = table(registry, [A, B, C], A);
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Hill Giant", A);
+      const eruth = onBoard(game, "Eruth, Tormented Prophet", A);
+      onBoard(game, "Grizzly Bears", B);
+      onBoard(game, "Craw Wurm", C);
+      game.state.players[B].life = 5;
+      game.state.zones.perPlayer[A].library = [];
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === A);
+      const attackers = makeBot(A, registry, weights).declareAttackers(viewOf(game, A));
+      const giants = attackers.filter((d) => d.defender === B && game.state.objects[d.attacker]?.cardName === "Hill Giant").length;
+      const sent = attackers.some((d) => d.attacker === eruth);
+      return {
+        passed: giants === 3 && !sent,
+        detail: `${giants} Hill Giants at bob, Eruth ${sent ? "attacking" : "home"}`,
+      };
+    },
+  },
+  {
     name: "attacks wide when one attacker at a time is blocked and ten are not",
     rule: "Four blockers stop four attackers: a swarm of ten is an attack, where any one of them alone is a creature lost.",
     run(weights, registry, makeBot) {

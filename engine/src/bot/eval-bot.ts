@@ -144,6 +144,7 @@ import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
 import { rankFinds } from "./find-card.js";
 import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
 import { makesManaByCounters } from "./live-mana.js";
+import { losesToNextDraw, standsBeforeTheDraw } from "./next-upkeep.js";
 import type { EffectSpec } from "../effects.js";
 import {
   COMBO_SEARCH_LIMITS,
@@ -5885,10 +5886,13 @@ export class EvalBotController extends HeuristicBotController {
           })),
       );
 
+    const keptForTheDraw = standsBeforeTheDraw(state, this.cards, me);
     // One more attacker, or part of a stack, at each defender it may attack.
     const additions = (current: readonly AttackerDeclaration[]) =>
       legal.eligible
-        .filter((id) => (mine.get(id)?.damage ?? 0) > 0)
+        // Not what stands between an empty library and our next draw
+        // (`standsBeforeTheDraw`).
+        .filter((id) => (mine.get(id)?.damage ?? 0) > 0 && !keptForTheDraw.has(id))
         .flatMap((attacker) => {
           const left = stackSize(attacker) - sentOf(current, attacker);
           if (left <= 0) return [];
@@ -6476,6 +6480,7 @@ export class EvalBotController extends HeuristicBotController {
     // The fewest of `spare`, biggest first, that added to `kill` leave
     // `defender` dead even with the kill's hardest hitter taken out of it;
     // none when no number of them does.
+    const keptForTheDraw = standsBeforeTheDraw(state, this.cards, me);
     const marginFor = (
       defender: PlayerId,
       kill: readonly CombatCreature[],
@@ -6581,7 +6586,8 @@ export class EvalBotController extends HeuristicBotController {
           const extra = marginFor(
             defender,
             units.filter((u) => u.defender === defender).map((u) => u.c),
-            [...spare].filter((c) => canAttack(c, defender)),
+            // Not what an empty library's next draw waits behind.
+            [...spare].filter((c) => canAttack(c, defender) && !keptForTheDraw.has(c.id)),
           );
           for (const c of extra) {
             spare.delete(c);
@@ -6612,6 +6618,10 @@ export class EvalBotController extends HeuristicBotController {
     const allowed = (plan: Plan): { readonly ok: boolean; readonly after: GameState | null } => {
       if (plan.kills === living.length || (deadAnyway && diesSooner === undefined)) return { ok: true, after: null };
       const after = played(plan);
+      // The attack lost what stood between an empty library and our next
+      // draw (`losesToNextDraw`: Eruth, Tormented Prophet sent in as the
+      // margin on a kill the Plants beside it made alone).
+      if (after !== null && losesToNextDraw(after, this.cards, me)) return { ok: false, after };
       // Dead anyway: a kill that doesn't cost it a turn of life it had.
       if (deadAnyway) return { ok: after !== null && diesSooner?.(after) !== true, after };
       return { ok: after !== null && !this.crackbackLethal(after, grown, undefined, undefined, cautious), after };

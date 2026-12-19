@@ -4,6 +4,28 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — On an empty library, attacked with the creature replacing its draws
+
+Status: **fixed**; gate "keeps Eruth home on an empty library, the kill made without her". From the five Bracket 1
+averages left out of the pool for winning none of 8 (`docs/backlog-notes.md`): each among three precons, seeds 1-3,
+`bot:losses` on the work clock, none of the 15 won. Flubs, seed 2 (`bot:watch -- --decks
+"<flubs>.json,Sultai Arisen,Mardu Surge,Token Triumph" --seed 2 --budget work --turns 28-34`).
+
+- **Position:** turn 32, two players left beside it. Flubs's seat on an empty library since turn 30 behind Eruth,
+  Tormented Prophet (each draw is two cards exiled instead), with thirteen 8/9 Plants and 250 Scute Swarms made that
+  turn. Token Triumph at 21 with eleven creatures, Mardu Surge at 26.
+- **Chose:** the Plants at Token Triumph, which killed it, and Eruth beside them. A 5/5 blocked and killed her, and the
+  seat lost to its next draw step with lethal on the last player on the board.
+- **Why:** an empty library cost fifteen cards' worth of `libraryDanger` and no more, and a rollout ends before the
+  draw. The kill's margin (`alphaStrike`) and the climb after it add attackers on a simulated combat, where a player
+  being killed blocks as they please: the simulation left Eruth unblocked.
+- **Fix:** `losesToNextDraw` (`bot/next-upkeep.ts`): an empty library with nothing that skips or replaces the draw is
+  out of the game in the evaluation, as a loss at the upkeep is; and `standsBeforeTheDraw`, what does the sparing, is
+  no attacker unless the attack ends the game. On the fixed build the same game is won on turn 34.
+- **Not read:** the other fourteen losses. Flagged and unread: Tovolar holding Moonmist with the mana for it as it
+  died (seed 2, turns 45-46), Urtet attacking itself open (seed 1, turns 25-27), Zedruu dead on its own turn at 6 life
+  with nothing played (seed 2, turn 45), Flubs taking 24 in a turn with 31 untapped blockers (seed 3, turns 33-35).
+
 ## 2026-12-17 — The agents' clear calls not read before
 
 Status: **one fixed, one tried and dropped**. Of the 56 turns the agents called clearly for the person (2 or 3 of 3),
