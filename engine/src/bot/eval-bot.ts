@@ -7993,6 +7993,7 @@ export class EvalBotController extends HeuristicBotController {
     // Stopped by the deadline, it wasn't shown safe: unsafe (it read as safe).
     if (resolved === null) return budget.until !== Infinity && rolloutAborted();
     if (resolved.result.over) return false;
+    if (this.tapsBeforeTheAttack(state, action, resolved)) return true;
     if (guard.outs === true) {
       // Dead on the board with an out in hand: unsafe is spending what the
       // out needs, read by playing the swing back from the board it leaves.
@@ -8045,6 +8046,42 @@ export class EvalBotController extends HeuristicBotController {
     if (state.turnOrder[state.turn.activePlayerIndex] !== this.playerId && ATTACK_TO_COME.has(state.turn.step)) return true;
     const ended = timed(budget, () => simulateAction(state, this.cards, action, "turn", "passive"));
     return ended === null || ended.result.over || this.leavesOpen(ended, guard);
+  }
+
+  /**
+   * Whether `action` is an activation made in another player's turn, before
+   * that player's attack is declared, that lets more of the attack through
+   * than passing does: it taps a creature that would have blocked, for
+   * something the attack isn't changed by. Made once the attack is declared
+   * it is the same play, knowing where the attack went and how big it came;
+   * made before, it is counted against a board the attacker still has a main
+   * phase to add to. Asked only under a guard (`crackbackGuard`), so only
+   * where some tap could matter.
+   *
+   * Birgi's seat, on 12 with six blockers in front of sixteen small
+   * attackers, tapped Sif's Spearmaster in the attacker's upkeep for 1
+   * damage at that player: 8 through by the count then, safe by four. The
+   * attacker made a token, cast a creature and brought a 6/6 back, and 12
+   * came through five blocks (a random-deck hunt, 2026-12-19, pod
+   * `random:209`-`212` turn 74).
+   *
+   * Not one aimed at something on the stack, an answer with no later. One
+   * that takes an attacker out of the swing (a tap, a kill) or makes a
+   * blocker lets no more through, and is the search's to weigh. And passing
+   * is read with the stack resolved, as the activation is: a creature the
+   * stack is about to take blocks nothing either way.
+   */
+  private tapsBeforeTheAttack(state: GameState, action: Action, resolved: GameState): boolean {
+    if (action.type !== "activate-ability") return false;
+    if (state.turnOrder[state.turn.activePlayerIndex] === this.playerId || !ATTACK_TO_COME.has(state.turn.step)) return false;
+    const answers = (action.targets ?? []).some((ref) => ref?.kind === "object" && state.objects[ref.object]?.zone === "stack");
+    if (answers) return false;
+    const passed =
+      state.zones.shared.stack.length === 0
+        ? state
+        : simulateAction(state, this.cards, { type: "pass-priority", player: this.playerId }, "stack", "passive");
+    if (passed === null || passed.result.over) return false;
+    return this.plainThrough(resolved) > this.plainThrough(passed) + 0.5;
   }
 
   /**

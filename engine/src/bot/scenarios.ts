@@ -11080,6 +11080,33 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   },
   {
+    name: "holds Prodigal Sorcerer in the upkeep of a player with nine attackers",
+    rule: "An ability used once the attack is declared is the same ability (rule 508.2: players get priority after it), with the attack known: a blocker isn't tapped for it before.",
+    run(weights, registry, makeBot) {
+      // A random-deck hunt, 2026-12-19 (pod `random:209`-`212`, seed 1, turn
+      // 74): Birgi's seat on 12, six blockers in front of sixteen small
+      // attackers, tapped Sif's Spearmaster in the attacker's upkeep for 1
+      // damage at that player. By the count 8 came through then, safe; the
+      // attacker's main phase added to the board and 12 came through five
+      // blocks. Here 8 gets through with all five home and 10 with the
+      // Sorcerer tapped, at 13 life: short of lethal with the reserve kept,
+      // so nothing but waiting for the attack refuses it.
+      const game = table(registry, [A, B], A);
+      const sorcerer = onBoard(game, "Prodigal Sorcerer", A);
+      for (let i = 0; i < 4; i += 1) onBoard(game, "Hill Giant", A);
+      for (let i = 0; i < 9; i += 1) onBoard(game, "Grizzly Bears", B);
+      game.state.players[A].life = 13;
+      game.advanceUntil(
+        (s) => (s.turnOrder[s.turn.activePlayerIndex] === B && s.turn.step === "upkeep" && s.priority.holder === A) || s.result.over,
+      );
+      if (game.state.turn.step !== "upkeep") return { passed: false, detail: "never reached bob's upkeep" };
+      const bot = makeBot(A, registry, weights);
+      const action = bot.act(viewOf(game, A));
+      const tapped = action.type === "activate-ability" && action.source === sorcerer;
+      return { passed: !tapped, detail: tapped ? "tapped it in the upkeep" : `held it (${action.type})` };
+    },
+  },
+  {
     name: "doesn't cast a legend onto its last two cards with Shanid and Jhoira out",
     rule: "Drawing from an empty library loses the game (rule 104.3c): a cast that our own permanents answer with the library's last cards is a loss.",
     run(weights, registry) {

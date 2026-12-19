@@ -4,6 +4,29 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Tapped a blocker for 1 damage in the attacker's upkeep, safe by the count
+
+Status: **fixed** (`tapsBeforeTheAttack`); scenario "holds Prodigal Sorcerer in the upkeep of a player with eight
+attackers". From a random-deck hunt on the build with the entry below already in (`bot:hunt`, pod
+`random:209`-`212`, seed 1; `bot:watch … --turns 72-74`; the position is `.scratch/replays/hunt209-t74.json` on
+the main PC).
+
+- **Position:** turn 74, the next player's upkeep. Birgi's seat on 12 life with six creatures untapped, in front
+  of sixteen small attackers.
+- **Chose:** Sif's Spearmaster's ability ({T}: damage equal to its power to target opponent), 1 damage at the
+  attacker. That player made a token, cast a creature and brought a 6/6 back, and attacked: five blocks, 12
+  through.
+- **Right:** hold it until the attack is declared; the point of damage is the same then.
+- **Why:** nothing was wrong with the count. With the Spearmaster tapped 8 came through, four short of lethal
+  with the reserve kept, so the tap guard passed it. The count is of the board in the attacker's upkeep, and
+  the attacker had a main phase to add to it.
+- **Fix:** in another player's turn, before that player's attack is declared, an activation that lets more of
+  the attack through than passing does is refused: it waits for the declaration, where it is the same play.
+  Not one aimed at something on the stack, nor one that takes an attacker out or makes a blocker. Asked only
+  where the tap guard is up at all, so where some tap could matter.
+- **On the fixed build** the seat holds the Spearmaster and blocks with all six. In that replay the attacker's
+  turn goes a little differently and exactly 12 still comes through: this game isn't saved by it.
+
 ## 2026-12-19 — Tapped one of its two blockers in the attacker's upkeep, and died by a point
 
 Status: **fixed**; scenario "keeps Iron Spider untapped in the upkeep of the player whose attack it holds off".
@@ -70,8 +93,11 @@ Status: **fixed**; `test/bot-crew-once.test.ts`. From a random-deck hunt (`bot:h
 - **Fix:** a crew or a saddle is never batched (`crewOrSaddle`), and one is no move at all while the Vehicle is a
   creature already or a crew of it waits on the stack (`crewsForNothing`), for v1 and v2. On the fixed build the
   seat does nothing in that window and is alive two turns on.
-- **Also from that hunt, not fixed:** Trophy Hunter's 1 damage activated more times than Goldnight Castigator needed
-  (it takes double, which the count of damage on its way doesn't read), and a Fierce Guardianship that fizzled.
+- **Also from that hunt, cause not found:** Trophy Hunter's 1 damage was activated seven times at a Goldnight
+  Castigator that five kill (it takes double), the last two paid by tapping the seat's only blockers for mana,
+  and it died two turns on with nothing untapped (pod `random:137`-`140` turn 39). The game no longer plays out
+  that way, and on the same board with a Trophy Hunter put in, today's build activates five times and stops. A
+  Fierce Guardianship that fizzled in pod `random:129` wasn't read.
 
 ## 2026-12-19 — Its second effect took the target out from under its own first
 
