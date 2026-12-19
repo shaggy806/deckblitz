@@ -81,6 +81,7 @@ import {
   combatOnly,
   onlyGuardsPlayerThisTurn,
   onlyUntilEndOfTurn,
+  pendingLibraryLoss,
   returnsWholeGraveyard,
   temporaryEffectCanMatter,
 } from "./effect-worth.js";
@@ -4971,16 +4972,33 @@ export class HeuristicBotController extends AutomaticController {
    * take off our library as they resolve (`forcedLibraryLoss`; a permanent
    * spell's own "when this enters" too). */
   private drawsOnStack(state: GameState): number {
-    let loss = 0;
-    for (const id of state.zones.shared.stack) {
+    return pendingLibraryLoss(state, this.registry, this.playerId);
+  }
+
+  /**
+   * Whether a permanent we may put onto the battlefield from our hand, or
+   * not (Kodama of the East Tree, Elvish Piper), would come in on a library
+   * already inside its reserve by what the stack is taking of it
+   * (`drawsOnStack`), with a permanent of ours out that draws as others
+   * enter. Whether it draws for this one isn't asked: under Bello, Bard of
+   * the Brambles an Aura-less enchantment in hand is a 4/4 creature once it
+   * is down, which Garruk's Uprising and Guardian Project both answer.
+   */
+  private entryRunsLibraryOut(state: GameState, cards: readonly ObjectId[]): boolean {
+    const me = this.playerId;
+    const zones = state.zones.perPlayer[me];
+    if (zones === undefined || cards.some((id) => !zones.hand.includes(id))) return false;
+    if (zones.library.length - this.drawsOnStack(state) > LIBRARY_RUNS_OUT_AT) return false;
+    return state.zones.shared.battlefield.some((id) => {
       const object = state.objects[id];
-      if (object === undefined || object.controller !== this.playerId) continue;
-      loss += forcedLibraryLoss(stackEffectOf(this.registry, object));
-      if (object.kind !== "card" || !this.registry.has(object.cardName)) continue;
-      const def = this.registry.get(object.cardName);
-      if (!def.types.includes("instant") && !def.types.includes("sorcery")) loss += entersLibraryLoss(def);
-    }
-    return loss;
+      if (object === undefined || object.controller !== me) return false;
+      const name = rulesTextName(object);
+      if (!this.registry.has(name)) return false;
+      return (this.registry.get(name).triggered ?? []).some((ability) => {
+        const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown };
+        return trigger.on === "enters-battlefield" && trigger.who !== "self" && forcedLibraryLoss(ability.effect) > 0;
+      });
+    });
   }
 
   /**
@@ -6732,6 +6750,17 @@ export class HeuristicBotController extends AutomaticController {
     }
     if (forPlayer !== undefined && forPlayer !== this.playerId) {
       return this.leastUsefulTo(view.state, forPlayer, eligible, min);
+    }
+    // A permanent of ours we may put in from hand, onto a library the draws
+    // it sets off would finish (`entryRunsLibraryOut`): not put in.
+    if (
+      awaiting?.kind === "choose-from-zone" &&
+      awaiting.destination === "battlefield" &&
+      min === 0 &&
+      (forPlayer === undefined || forPlayer === this.playerId) &&
+      this.entryRunsLibraryOut(view.state, eligible)
+    ) {
+      return [];
     }
     // Our permanents an optional replacement would put somewhere instead of
     // a graveyard (Pulmonic Sliver's "on top of its owner's library"): a card

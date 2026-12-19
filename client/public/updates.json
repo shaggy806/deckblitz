@@ -8,6 +8,7 @@
       "Bots stop casting once their own triggers would draw their last cards. A Jodah, the Unifier bot drew its whole library in one turn of thirty legends and lost with the win on the table.",
       "Bots no longer cast into a loop nobody can stop, which ends the game as a draw. A Marina Vendrell bot did it with Ghostly Dancers and Secret Arcade, after minutes of making Spirits.",
       "Bots stop fizzling their own spells: a second removal no longer goes at the creature the first is already exiling, and Displacer Kitten no longer blinks the creature a blink spell was just cast at.",
+      "Bots count the draws already waiting to resolve before taking another. A Bello, Bard of the Brambles bot drew its whole library in one turn through Kodama of the East Tree and lost at 30 life.",
       "Bots no longer tap a blocker for its ability just before another player attacks them: the ability waits until the attack is declared. One tapped its commander for counters in the attacker's upkeep and died by a point.",
       "Bots crew a Vehicle once, with the creatures they need least, and on another player's turn only once the attack is declared. One crewed Esika's Chariot five times in a row and had nothing left to block with."
     ]

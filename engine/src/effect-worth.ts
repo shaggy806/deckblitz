@@ -44,7 +44,7 @@ import type { ObjectId, PlayerId } from "./primitives.js";
 import type { GameObject, GameState } from "./state.js";
 import { activePlayerOf, seatingOf } from "./state.js";
 import type { ResolvedTargets } from "./target.js";
-import { sideOf, slotStrengths } from "./target-polarity.js";
+import { sideOf, slotStrengths, stackEffectOf } from "./target-polarity.js";
 import { permanentSource, protectionQualitiesMatch } from "./targeting.js";
 import { isCardSet, isObjectSetRef } from "./object-sets.js";
 
@@ -554,7 +554,10 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
       // Drawing from a library too small to draw from loses the game (rule
       // 104.3c), and each card that takes ours below `LIBRARY_RESERVE` is a
       // draw step nearer that: worth a card less, not a card more.
-      const library = ctx.state.zones.perPlayer[ctx.me].library.length;
+      // And less what our own spells and abilities already on the stack
+      // will draw (`pendingLibraryLoss`): with thirty draw triggers waiting
+      // above a library of sixteen, a thirty-first "you may draw" was a yes.
+      const library = libraryLeft(ctx);
       if (library < n) return -100;
       const spare = Math.max(0, Math.min(n, library - LIBRARY_RESERVE));
       const mine = CARD * (spare - (n - spare));
@@ -725,6 +728,16 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     case "explore":
     case "connive":
       if (typeof effect.target === "number") return 0;
+      // Explore's choice for a nonland card (`toGraveyard`): inside the
+      // library's reserve it stays on top.
+      if (
+        effect.kind === "explore" &&
+        (effect as { readonly toGraveyard?: unknown }).toGraveyard !== undefined &&
+        ctx.controller === ctx.me &&
+        libraryLeft(ctx) <= LIBRARY_RESERVE
+      ) {
+        return -CARD;
+      }
       return onObjectRef(effect.target, 0.5, ctx);
     case "add-counter":
       if (typeof effect.target === "number") return 0;
@@ -908,6 +921,36 @@ export function forcedLibraryLoss(effect: unknown): number {
     if (value !== null && typeof value === "object") total += forcedLibraryLoss(value);
   }
   return total;
+}
+
+/**
+ * The cards the spells and abilities of `me`'s already on the stack will take
+ * off its library as they resolve (`forcedLibraryLoss`; a permanent spell's
+ * own "when this enters" too). What is left of a library is less these: a
+ * Bello, Bard of the Brambles deck with Eidolon of Blossoms, Garruk's
+ * Uprising and Guardian Project out put permanent after permanent in with
+ * Kodama of the East Tree, each one three more draws on the stack, and
+ * answered every "you may" by the library's size alone. Forty-three cards
+ * went in one main phase, and it lost at 30 life with 33 cards in hand (an
+ * EDHREC average deck, 2026-12-19).
+ */
+export function pendingLibraryLoss(state: GameState, registry: CardRegistry, me: PlayerId): number {
+  let loss = 0;
+  for (const id of state.zones.shared.stack) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== me) continue;
+    loss += forcedLibraryLoss(stackEffectOf(registry, object));
+    if (object.kind !== "card" || !registry.has(object.cardName)) continue;
+    const def = registry.get(object.cardName);
+    if (!def.types.includes("instant") && !def.types.includes("sorcery")) loss += entersLibraryLoss(def);
+  }
+  return loss;
+}
+
+/** `ctx.me`'s library, less what the stack is already taking of it. */
+function libraryLeft(ctx: WorthContext): number {
+  const library = ctx.state.zones.perPlayer[ctx.me]?.library.length ?? 0;
+  return ctx.cards === undefined ? library : library - pendingLibraryLoss(ctx.state, ctx.cards, ctx.me);
 }
 
 /** What `def`'s own "when this enters" triggers take off its controller's

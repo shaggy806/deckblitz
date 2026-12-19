@@ -4,6 +4,31 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Put permanent after permanent in while its draws piled up, and decked itself at 30 life
+
+Status: **fixed**; `test/bot-library-pending.test.ts`. From `bot:losses` over fourteen pods of EDHREC average decks,
+seed 3 (Bello, Bard of the Brambles among Avatar Aang, Baylen and Betor; `bot:watch … --seed 3 --turns 30`; the
+position is `.scratch/replays/bello-t30.json` on the main PC).
+
+- **Position:** turn 30, its own main phase, 43 cards in its library, far ahead. Out: Eidolon of Blossoms and
+  Garruk's Uprising, with Bello making its enchantments 4/4s; Sunbird's Invocation cast that turn.
+- **Chose:** Fiery Emancipation, off which the Invocation cast Kodama of the East Tree; then, with the turn's
+  clock spent and v1 answering, every permanent Kodama offered from hand, each one two forced draws more on the
+  stack, and each draw a new permanent to put in. Garruk's Packleader, Guardian Project and Path of Discovery
+  went in that way and added theirs. With 16
+  cards left and thirty triggers waiting it still said yes to a draw, and with 6 left it put three explored
+  cards in the graveyard. It drew from an empty library with 33 cards in hand.
+- **Right:** stop putting permanents in once the draws waiting are most of the library.
+- **Why:** the library's reserve (15 cards) was held against the library's size, not against what the stack was
+  already going to take of it. The cast-side check added the same day counted the stack; a "you may draw", a
+  permanent put in from hand and explore's choice did not, and the last two had no reserve at all.
+- **Fix:** `pendingLibraryLoss` (the forced draws and mills of ours on the stack) comes off the library wherever
+  the reserve is asked: a draw's worth, explore's "put it in the graveyard", and a permanent we may put in from
+  hand while one of ours draws as permanents enter (`entryRunsLibraryOut`). On the fixed build the turn ends
+  with 6 cards in the library and the seat in the game.
+- **Not fixed:** on the way it takes a free Blasphemous Act off Sunbird's Invocation over its own board, v1's
+  answer to a free cast (`docs/bot-gaps.md`, "A draw the bot can't decline").
+
 ## 2026-12-19 — Tapped a blocker for 1 damage in the attacker's upkeep, safe by the count
 
 Status: **fixed** (`tapsBeforeTheAttack`); scenario "holds Prodigal Sorcerer in the upkeep of a player with eight
