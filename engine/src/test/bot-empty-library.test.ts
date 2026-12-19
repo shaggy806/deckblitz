@@ -45,6 +45,15 @@ describe("an empty library and the next draw", () => {
     expect(losesToNextDraw(board(0, "Thought Reflection").state, registry, A)).toBe(true);
   });
 
+  it("doesn't while an opponent's permanent stops every draw, and does behind their Necropotence", () => {
+    const spared = board(0);
+    spared.debugSpawn("Maralen of the Mornsong", B, "battlefield");
+    expect(losesToNextDraw(spared.state, registry, A)).toBe(false);
+    const theirs = board(0);
+    theirs.debugSpawn("Necropotence", B, "battlefield");
+    expect(losesToNextDraw(theirs.state, registry, A)).toBe(true);
+  });
+
   it("isn't called lost while every opponent's library is as empty", () => {
     const game = board(0);
     game.state.zones.perPlayer[B].library = [];

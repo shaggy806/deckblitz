@@ -115,28 +115,46 @@ export function losesByNextUpkeep(state: GameState, registry: CardRegistry, me: 
   }
 }
 
-const drawSafetyByDef = new WeakMap<CardDefinition, boolean>();
+/** A `would-draw` replacement, as far as {@link sparesTheDraw} reads one. */
+interface DrawReplacement {
+  readonly event?: unknown;
+  readonly who?: unknown;
+  readonly instead?: unknown;
+  readonly instruction?: { readonly atLeast: number };
+  readonly byCyclingOf?: unknown;
+  readonly whileHandAtMost?: number;
+  readonly exceptFirstInDrawStep?: boolean;
+}
 
-/** Whether a permanent of `def` keeps its controller from drawing from an
- * empty library: it skips their draw step (Necropotence), or replaces their
- * draw with something that isn't a draw (Eruth, Tormented Prophet's exile;
- * Laboratory Maniac's win). "Draw two cards instead" still draws. */
-function sparesTheDraw(def: CardDefinition): boolean {
-  let known = drawSafetyByDef.get(def);
-  if (known === undefined) {
-    known = def.static.some((ability) => {
-      const skips = ability.skipsSteps;
-      if (skips !== undefined && skips !== null && skips.who !== "opponents" && skips.steps.includes("draw")) return true;
-      const replacement = ability.replacement as { readonly event?: unknown; readonly who?: unknown; readonly instead?: unknown } | undefined | null;
-      if (replacement === undefined || replacement === null || replacement.event !== "would-draw" || replacement.who === "opponent") return false;
-      const instead = replacement.instead;
-      if (instead === "win-game") return true;
-      if (instead === null || typeof instead !== "object" || !("effect" in instead)) return false;
-      return !JSON.stringify(instead.effect).includes('"kind":"draw"');
-    });
-    drawSafetyByDef.set(def, known);
-  }
-  return known;
+/**
+ * Whether a permanent of `def` keeps a player from drawing from an empty
+ * library: its controller (`own`) or an opponent of theirs, holding `hand`
+ * cards. It skips their draw step (Necropotence), stops them drawing at all
+ * (Maralen of the Mornsong, on anyone's board), or replaces the draw with
+ * something that isn't one (Eruth, Tormented Prophet's exile; Laboratory
+ * Maniac's win). Not "draw two cards instead", which still draws, nor one
+ * that leaves the draw step's own card alone (Chains of Mephistopheles).
+ */
+function sparesTheDraw(def: CardDefinition, own: boolean, hand: number): boolean {
+  // "You", "opponents" and "each player", in each field's own words.
+  const reaches = (who: unknown): boolean =>
+    who === "each-player" || who === "any-player" || (own ? who === "you" : who === "opponents" || who === "opponent");
+  return def.static.some((ability) => {
+    const skips = ability.skipsSteps;
+    if (skips !== undefined && skips !== null && reaches(skips.who) && skips.steps.includes("draw")) return true;
+    if ((ability.prohibits ?? []).some((p) => p.act === "draw" && p.perTurn === 0 && reaches(p.who))) return true;
+    const replacement = ability.replacement as DrawReplacement | undefined | null;
+    if (replacement === undefined || replacement === null || replacement.event !== "would-draw" || !reaches(replacement.who)) return false;
+    if (replacement.exceptFirstInDrawStep === true || replacement.byCyclingOf !== undefined) return false;
+    if ((replacement.instruction?.atLeast ?? 1) > 1) return false;
+    if (typeof replacement.whileHandAtMost === "number" && hand > replacement.whileHandAtMost) return false;
+    const instead = replacement.instead;
+    if (instead === "win-game") return true;
+    // Its controller draws in the player's place (Notion Thief).
+    if (instead === "you-draw") return !own;
+    if (instead === null || typeof instead !== "object" || !("effect" in instead)) return false;
+    return !JSON.stringify(instead.effect).includes('"kind":"draw"');
+  });
 }
 
 /**
@@ -166,15 +184,17 @@ export function losesToNextDraw(state: GameState, registry: CardRegistry, me: Pl
   return others.length === 0 || others.some((p) => !drawsFromNothing(state, registry, p));
 }
 
-/** Whether `player`'s library is empty with nothing of theirs to skip or
- * replace the draw. */
+/** Whether `player`'s library is empty with nothing on the battlefield to
+ * skip or replace their draw. A permanent whose controller has left the game
+ * does nothing (rule 800.4a). */
 function drawsFromNothing(state: GameState, registry: CardRegistry, player: PlayerId): boolean {
-  if ((state.zones.perPlayer[player]?.library.length ?? 1) > 0) return false;
+  const zones = state.zones.perPlayer[player];
+  if (zones === undefined || zones.library.length > 0) return false;
   return !state.zones.shared.battlefield.some((id) => {
     const object = state.objects[id];
-    if (object === undefined || object.controller !== player) return false;
+    if (object === undefined || state.players[object.controller]?.hasLost !== false) return false;
     const name = rulesTextName(object);
-    return registry.has(name) && sparesTheDraw(registry.get(name));
+    return registry.has(name) && sparesTheDraw(registry.get(name), object.controller === player, zones.hand.length);
   });
 }
 
@@ -188,12 +208,13 @@ function drawsFromNothing(state: GameState, registry: CardRegistry, player: Play
  */
 export function standsBeforeTheDraw(state: GameState, registry: CardRegistry, me: PlayerId): ReadonlySet<ObjectId> {
   const found = new Set<ObjectId>();
-  if ((state.zones.perPlayer[me]?.library.length ?? 1) > 0) return found;
+  const zones = state.zones.perPlayer[me];
+  if (zones === undefined || zones.library.length > 0) return found;
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (object === undefined || object.controller !== me) continue;
     const name = rulesTextName(object);
-    if (registry.has(name) && sparesTheDraw(registry.get(name))) found.add(id);
+    if (registry.has(name) && sparesTheDraw(registry.get(name), true, zones.hand.length)) found.add(id);
   }
   return found;
 }

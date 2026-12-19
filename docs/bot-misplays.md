@@ -22,9 +22,36 @@ averages left out of the pool for winning none of 8 (`docs/backlog-notes.md`): e
 - **Fix:** `losesToNextDraw` (`bot/next-upkeep.ts`): an empty library with nothing that skips or replaces the draw is
   out of the game in the evaluation, as a loss at the upkeep is; and `standsBeforeTheDraw`, what does the sparing, is
   no attacker unless the attack ends the game. On the fixed build the same game is won on turn 34.
-- **Not read:** the other fourteen losses. Flagged and unread: Tovolar holding Moonmist with the mana for it as it
-  died (seed 2, turns 45-46), Urtet attacking itself open (seed 1, turns 25-27), Zedruu dead on its own turn at 6 life
-  with nothing played (seed 2, turn 45), Flubs taking 24 in a turn with 31 untapped blockers (seed 3, turns 33-35).
+- **The four other flagged losses, read the same day:** Flubs taking 24 in a turn with 31 untapped blockers is real
+  and is the next entry. Tovolar "holding Moonmist as it died" died to Electrodominance, which a fog doesn't stop, on
+  five lands in its twelfth turn. Urtet "attacking itself open" killed a player with that attack and died to a board
+  that grew from 29 power to 37 on its controller's turn, the case judged and left on 2026-12-17. Zedruu died in its
+  upkeep at 6 life to Magmatic Force's trigger under Dictate of the Twin Gods, nothing it chose that turn. The ten
+  unflagged losses are unread.
+
+## 2026-12-19 — At 9 life with 31 untapped creatures, blocked nothing of eight power
+
+Status: **fixed**; gate "chumps the 2/2 at 9 life, among five Rat tokens whose deaths drain it". The same survey:
+Flubs among Sultai Arisen, Mardu Surge and Token Triumph, seed 3, the work clock (`--turns 33-35`).
+
+- **Position:** Flubs's seat at 9 life with a Containment Construct, a Lotus Cobra and 29 Scute Swarms untapped.
+  Mardu Surge's Legion Loyalty sent myriad copies at it: a Morbid Opportunist, five Rat tokens and a Chittering
+  Witch, 8 power, with Bastion of Remembrance out (a point of drain for each creature of its controller's that dies).
+- **Chose:** no blocks, to 1 life, and died to the next point of drain that turn.
+- **Right:** a Scute Swarm in front of the Witch and one in front of the Opportunist, to 4 life. A Rat blocked is a
+  Rat killed, a point of drain for the point of damage it stopped. By the seat's own evaluation the two chumps end
+  62 points above no block (12.9 against -49.4), and the one on the Witch alone 44 above.
+- **Why:** a round of the block climb simulates its eight likeliest moves by a cheap estimate, and the four it tries
+  first are the best block on each attacker with none. Five Rat tokens are five attackers, so those were Rat trades,
+  and so were the rest: the estimate has a trade ahead of a chump, and prices the life a chump saves by the
+  evaluation's `life` and `lifeDanger` alone, where nearly all of what the evaluation makes of 1 life against 3 is
+  `threat` (the power that could come at us, over the life it would find). Nine simulations, none better than no block.
+- **Fix:** attackers alike in everything a combat reads are one attacker to try a first block on, and moves that
+  differ only in which of two like creatures they name are one move (`alike`, `shapeOf` in `declareBlockersSearched`);
+  the estimate adds what the damage taken does to `threat` (`threatRise`, `features.ts`).
+- **Judged** (`bot:judge --kind blocks`, six pods of precons, Bracket 1 and strong decks, seeds 1-2; eleven games
+  ended, the twelfth stopped): five blocks differ of 72, all five better, net +170 points and 10 more life for the
+  blocker. The largest: Tom Bombadil's seat put three blockers on Kotis, the Fangkeeper where it had put one (+121).
 
 ## 2026-12-17 — The agents' clear calls not read before
 

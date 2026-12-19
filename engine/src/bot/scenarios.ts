@@ -7180,6 +7180,94 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "chumps the 2/2 at 9 life, among five Rat tokens whose deaths drain it",
+    rule: "A block is ranked by what the life it saves is worth, and five tokens alike are one attacker to try: at 9 life with 8 coming, the creature in front of the 2/2 is the block.",
+    position(registry) {
+      // An EDHREC Bracket 1 average deck, 2026-12-19 (Flubs, the Fool among
+      // three precons, seed 3, the work clock, turn 35; `bot:watch … --turns
+      // 33-35`): at 9 life, with 31 creatures untapped, it blocked nothing of
+      // a Morbid Opportunist, five Rat tokens and a Chittering Witch, went to
+      // 1 and died to the next point of Bastion of Remembrance. A round of the
+      // climb simulates its eight likeliest moves, and all eight were a Scute
+      // Swarm traded for a Rat, each a point of drain for the point of damage
+      // it stopped; the chump on the Witch was 43 points better and untried.
+      // As there, what comes at us is myriad's copies (Legion Loyalty), gone
+      // at the end of combat: killing one gains nothing and drains a point.
+      const game = table(registry, [A, B, C], B);
+      game.state.players[A].life = 9;
+      for (let i = 0; i < 8; i += 1) onBoard(game, "Scute Swarm", A);
+      // The two 2/1s of that board: each kills the Witch and dies, which the
+      // arithmetic ranked first of the blocks on her.
+      onBoard(game, "Lotus Cobra", A);
+      onBoard(game, "Containment Construct", A);
+      onBoard(game, "Bastion of Remembrance", B);
+      onBoard(game, "Legion Loyalty", B);
+      const sent = [
+        ...[0, 1, 2, 3, 4].map(() => onBoard(game, "Rat Token", B)),
+        onBoard(game, "Chittering Witch", B),
+        onBoard(game, "Morbid Opportunist", B),
+      ];
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === B);
+      game.dispatch({ type: "declare-attackers", player: B, attackers: sent.map((attacker) => ({ attacker, defender: C })) });
+      // Bob takes each copy myriad offers.
+      const bob = new HeuristicBotController(B, registry);
+      const asksAlice = (s: GameState): boolean => s.awaiting?.kind === "blockers" && s.awaiting.player === A;
+      for (let asked = 0; asked < 40; asked += 1) {
+        game.advanceUntil((s) => s.awaiting !== null || s.result.over);
+        if (game.state.awaiting?.player !== B) break;
+        game.dispatch(bob.act(viewOf(game, B)));
+      }
+      if (!asksAlice(game.state)) return { passed: false, detail: `alice was never asked to block (${game.state.awaiting?.kind ?? "nothing asked"})` };
+      const named = (id: ObjectId): string => game.state.objects[id]?.cardName ?? "";
+      const copies = game.state.zones.shared.battlefield.filter((id) => game.state.objects[id]?.attacking === A);
+      if (copies.length !== 7) return { passed: false, detail: `${copies.length} of 7 copies attack alice` };
+      return {
+        game,
+        player: A,
+        judge: (action) => {
+          const blocks = blocksOf(action) ?? [];
+          const on = (name: string): string[] => blocks.filter((b) => named(b.attacker) === name).map((b) => named(b.blocker));
+          const witch = on("Chittering Witch");
+          return {
+            passed: witch.length === 1 && witch[0] === "Scute Swarm" && on("Rat Token").length === 0,
+            detail: `chose ${describeAction(action)}`,
+          };
+        },
+      };
+    },
+  }),
+  asked({
+    name: "promises Dawn's Truce's gift to the opponent furthest behind, not the first listed",
+    rule: "A gift goes to whoever it helps least (rule 702.174a: any opponent may be promised it).",
+    position(registry) {
+      // Set beside the engine's plain default in 41 random-deck games
+      // (2026-12-17), a gift went to the first opponent listed: the playouts
+      // tell the opponents no further apart than a card in a hand.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Plains", A, 4);
+      // Bob, the first listed, is neither the leader (the playouts already
+      // keep a card from the leader) nor the one furthest behind.
+      onBoard(game, "Hill Giant", B);
+      game.state.players[C].life = 12;
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Craw Wurm", D);
+      const truce = game.debugSpawn("Dawn's Truce", A, "hand");
+      game.dispatch({ type: "cast-spell", player: A, card: truce, targets: [], kicked: true });
+      const awaiting = game.state.awaiting;
+      if (awaiting?.kind !== "choose-modes" || awaiting.giftAsk === undefined) {
+        return { passed: false, detail: `never asked whom to promise it to (${awaiting?.kind ?? "nothing asked"})` };
+      }
+      const to = awaiting.giftAsk.candidates;
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "choose-modes" && to[action.modes[0] ?? -1] === C,
+          detail: action.type === "choose-modes" ? `promised it to ${to[action.modes[0] ?? -1] ?? "nobody"}` : describeAction(action),
+        }),
+      };
+    },
+  }),
+  asked({
     name: "double-blocks a lethal menace attacker with a blocker it would otherwise trade elsewhere",
     rule: "Menace needs two blockers: when the menace attacker alone kills, both blockers go on it, even if one would win a fight against the other attacker.",
     position(registry) {

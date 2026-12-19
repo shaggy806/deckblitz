@@ -111,7 +111,9 @@ import {
   isRemoval,
   libraryTopOf,
   lifeCost,
+  playerFeatures,
   staysToWork,
+  threatRise,
   withHandReadForKeeps,
   withLibraryTop,
   withTrackRecordEvidence,
@@ -6087,6 +6089,10 @@ export class EvalBotController extends HeuristicBotController {
       if (hitsUs(c.id)) incoming += c.damage * (c.keywords.has("double-strike") ? 2 : 1);
     }
     const life = state.players[me].life;
+    // What taking `damage` of it costs the evaluation: the life, and what the
+    // boards that could come at us next make of the life left (`threatRise`).
+    const pressing = playerFeatures(state, this.cards, me, true, w.landCap).threat;
+    const taking = (damage: number): number => lifeCost(life, damage, w) + w.threat * threatRise(life, damage, pressing);
 
     // Cheap arithmetic to decide which moves are worth a simulation: the damage
     // a block stops, plus the attacker if the blockers kill it, less each
@@ -6102,8 +6108,7 @@ export class EvalBotController extends HeuristicBotController {
       const holds = blockers.reduce((sum, b) => sum + (b?.lethal ?? 0), 0);
       const stopped = attacker.keywords.has("trample") ? Math.min(damage, holds) : damage;
       const power = blockers.reduce((sum, b) => sum + (b?.damage ?? 0), 0);
-      let value =
-        lifeCost(life, incoming, w) - lifeCost(life, Math.max(0, incoming - stopped), w);
+      let value = taking(incoming) - taking(Math.max(0, incoming - stopped));
       if (!lasts(attacker) && (power >= attacker.lethal || blockers.some((b) => b?.keywords.has("deathtouch")))) {
         value += creatureValue(attacker, w);
       }
@@ -6134,6 +6139,71 @@ export class EvalBotController extends HeuristicBotController {
     const tokensOf = new Map(legal.eligible.map((e) => [e.blocker, e.copies ?? 1]));
     const one = (blocker: ObjectId, attacker: ObjectId): BlockerDeclaration =>
       (tokensOf.get(blocker) ?? 1) > 1 ? { blocker, attacker, count: 1 } : { blocker, attacker };
+    // **Creatures alike in everything a combat reads are one choice.** Five
+    // Rat tokens attacking are five attackers and one decision, and a round
+    // simulates only its likeliest eight moves: with a Scute Swarm able to
+    // trade for each Rat, all eight were that trade, each a point of Bastion
+    // of Remembrance's drain for the point of damage it stopped, and the
+    // chump on the 2/2 beside them, 43 points better than no block, was never
+    // tried: 9 life to 1 with 31 creatures untapped, and dead to the next
+    // drain (an EDHREC Bracket 1 average deck, 2026-12-19). A creature with
+    // anything attached is like no other.
+    const attached = new Set<ObjectId>();
+    for (const id of state.zones.shared.battlefield) {
+      const on = state.objects[id]?.attachedTo ?? null;
+      if (on !== null) attached.add(on);
+    }
+    const alikeMemo = new Map<ObjectId, string>();
+    const alike = (id: ObjectId): string => {
+      let known = alikeMemo.get(id);
+      if (known === undefined) {
+        const object = state.objects[id];
+        const c = creatures.get(id);
+        known =
+          object === undefined || c === undefined || attached.has(id)
+            ? id
+            : [
+                object.controller,
+                printedCardName(object),
+                rulesTextName(object),
+                object.isToken ? "token" : "card",
+                c.isCommander ? "commander" : "",
+                c.power,
+                c.toughness,
+                c.damage,
+                c.lethal,
+                [...c.keywords].sort().join(","),
+                JSON.stringify(object.counters),
+                String(object.attacking ?? ""),
+              ].join("|");
+        alikeMemo.set(id, known);
+      }
+      return known;
+    };
+    // A declaration with every creature named by what it is alike to: two
+    // that read the same are the same blocks. An attacking stack's tokens
+    // each take the blocks that name them (`attackerMember`), or one each.
+    const shapeOf = (blocks: readonly BlockerDeclaration[]): string => {
+      const groups = new Map<string, Map<string, number>>();
+      const lone: string[] = [];
+      for (const b of blocks) {
+        const count = b.count ?? tokensOf.get(b.blocker) ?? 1;
+        if (b.attackerMember === undefined && (legal.attackerTokens?.[b.attacker] ?? 1) > 1) {
+          lone.push(`${alike(b.attacker)}<${alike(b.blocker)}*${count}`);
+          continue;
+        }
+        const key = `${b.attacker}#${b.attackerMember ?? ""}`;
+        const on = groups.get(key) ?? new Map<string, number>();
+        on.set(alike(b.blocker), (on.get(alike(b.blocker)) ?? 0) + count);
+        groups.set(key, on);
+      }
+      const shapes = [...groups].map(([key, on]) => {
+        const attacker = key.slice(0, key.indexOf("#")) as ObjectId;
+        const blockers = [...on].map(([blocker, count]) => `${blocker}*${count}`).sort();
+        return `${alike(attacker)}<${blockers.join("+")}`;
+      });
+      return [...shapes, ...lone].sort().join(";");
+    };
     const neighbours = (current: readonly BlockerDeclaration[]) => {
       const out: { next: BlockerDeclaration[]; estimate: number }[] = [];
       const declared = new Map<ObjectId, number>();
@@ -6145,7 +6215,9 @@ export class EvalBotController extends HeuristicBotController {
       // second (Challenger Troll).
       const single = new Set(legal.singleBlockerAttackers ?? []);
       const blockedNow = new Set(current.map((b) => b.attacker));
-      const fresh = new Map<ObjectId, { next: BlockerDeclaration[]; estimate: number }>();
+      // Kept by what the attacker is alike to: five Rat tokens are one
+      // attacker to try a first block on, not the four tried.
+      const fresh = new Map<string, { next: BlockerDeclaration[]; estimate: number }>();
       for (const entry of free) {
         for (const attacker of entry.canBlock) {
           if (legal.menaceAttackers.includes(attacker)) continue;
@@ -6154,7 +6226,9 @@ export class EvalBotController extends HeuristicBotController {
           const move = [one(entry.blocker, attacker)];
           const found = { next: [...current, ...move], estimate: estimate(move) };
           out.push(found);
-          if (!blockedNow.has(attacker) && found.estimate > (fresh.get(attacker)?.estimate ?? -Infinity)) fresh.set(attacker, found);
+          if (!blockedNow.has(attacker) && found.estimate > (fresh.get(alike(attacker))?.estimate ?? -Infinity)) {
+            fresh.set(alike(attacker), found);
+          }
         }
       }
       // The best block on each attacker nobody blocks yet is tried whatever
@@ -6283,7 +6357,14 @@ export class EvalBotController extends HeuristicBotController {
           out.push({ next: [...others, moved], estimate: estimate([moved]) + (beside.length > 0 ? estimate(beside) : 0) - now });
         }
       }
-      return out;
+      // One move for each shape (`shapeOf`), the likeliest of those alike.
+      const distinct = new Map<string, { next: BlockerDeclaration[]; estimate: number }>();
+      for (const move of out) {
+        const shape = shapeOf(move.next);
+        const kept = distinct.get(shape);
+        if (kept === undefined || move.estimate > kept.estimate) distinct.set(shape, move);
+      }
+      return [...distinct.values()];
     };
 
     // Starting from v1's blocks matters: v1 already chump-blocks when facing
@@ -6477,10 +6558,13 @@ export class EvalBotController extends HeuristicBotController {
     const killable = living.filter(
       (p) => legal.defenders.includes(p) && killWith(p, mine) !== null,
     );
+    // What stands between an empty library and our next draw is no margin,
+    // and an attack that loses it is refused (`allowed`).
+    const keptForTheDraw = standsBeforeTheDraw(state, this.cards, me);
+    const lostToTheDraw = losesToNextDraw(state, this.cards, me);
     // The fewest of `spare`, biggest first, that added to `kill` leave
     // `defender` dead even with the kill's hardest hitter taken out of it;
     // none when no number of them does.
-    const keptForTheDraw = standsBeforeTheDraw(state, this.cards, me);
     const marginFor = (
       defender: PlayerId,
       kill: readonly CombatCreature[],
@@ -6621,7 +6705,8 @@ export class EvalBotController extends HeuristicBotController {
       // The attack lost what stood between an empty library and our next
       // draw (`losesToNextDraw`: Eruth, Tormented Prophet sent in as the
       // margin on a kill the Plants beside it made alone).
-      if (after !== null && losesToNextDraw(after, this.cards, me)) return { ok: false, after };
+      // Not a seat that was lost to it before the attack: it takes its kills.
+      if (after !== null && !lostToTheDraw && losesToNextDraw(after, this.cards, me)) return { ok: false, after };
       // Dead anyway: a kill that doesn't cost it a turn of life it had.
       if (deadAnyway) return { ok: after !== null && diesSooner?.(after) !== true, after };
       return { ok: after !== null && !this.crackbackLethal(after, grown, undefined, undefined, cautious), after };

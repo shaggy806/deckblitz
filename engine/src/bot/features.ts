@@ -215,6 +215,25 @@ export function lifeCost(
 }
 
 /**
+ * What losing `damage` life from `life` adds to a seat's `threat`, which
+ * stands at `threat` now: the power that could come at it counts for more the
+ * less life it would find (`THREAT_LIFE` over the life left, at most
+ * `MAX_THREAT_SCALE`), with the damage of this turn credited back above
+ * `THREAT_LIFE` as the feature credits it. For the same arithmetic as
+ * {@link lifeCost}: at 9 life, 8 coming in and thirty creatures to block
+ * with, a chump on a 2/2 ranked below eight trades and was never simulated,
+ * where the evaluation had it 43 points better than no block, nearly all of
+ * it this term.
+ */
+export function threatRise(life: number, damage: number, threat: number): number {
+  if (threat <= 0 || damage <= 0) return 0;
+  const scale = (at: number): number => Math.min(MAX_THREAT_SCALE, THREAT_LIFE / Math.max(1, at));
+  const left = life - damage;
+  const after = left + Math.min(damage, Math.max(0, left - THREAT_LIFE));
+  return threat * (scale(after) / scale(life) - 1);
+}
+
+/**
  * Where a library stops being a resource and starts being a clock.
  *
  * Same shape and same reasoning as {@link LIFE_DANGER_AT}: milling ten off a

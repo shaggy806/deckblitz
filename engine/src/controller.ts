@@ -62,7 +62,8 @@ import { combatCreatures, crackback, damageThrough, isLethal } from "./bot/comba
 import { damageProof } from "./bot/damage-proof.js";
 import { findsNothing } from "./bot/empty-search.js";
 import { exilesForLater, worthLater } from "./bot/exiled-for-later.js";
-import { DEFAULT_WEIGHTS } from "./bot/evaluate.js";
+import { DEFAULT_WEIGHTS, scoreFeatures } from "./bot/evaluate.js";
+import { playerFeatures } from "./bot/features.js";
 import { lethalDamageTo } from "./bot/divisions.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { allColors, cardManaColors, castGain, colorToName, landsToFind, newColorsFirst } from "./land-colors.js";
@@ -6850,6 +6851,27 @@ export class HeuristicBotController extends AutomaticController {
         return [i];
       }
       return [];
+    }
+    // A gift promised (rule 702.174a), or the life an opponent gains as a
+    // cost: to the opponent furthest behind, whom it helps least. It went to
+    // the first one listed, the caster's left, wherever v2's playouts told
+    // the opponents no further apart (Starfall Invocation, Wear Down; 41
+    // random-deck games, 2026-12-17). Not the player an ability names, which
+    // may be for good or ill.
+    const gift = awaiting.giftAsk;
+    if (gift !== undefined && gift.names !== true && gift.candidates.length === awaiting.modes.length && gift.candidates.length > 1) {
+      const standing = (player: PlayerId): number =>
+        scoreFeatures(playerFeatures(state, this.registry, player, false, DEFAULT_WEIGHTS.landCap), DEFAULT_WEIGHTS);
+      let least = 0;
+      let leastStanding = Infinity;
+      for (const [i, player] of gift.candidates.entries()) {
+        const at = standing(player);
+        if (at < leastStanding) {
+          least = i;
+          leastStanding = at;
+        }
+      }
+      return [least];
     }
     // "Its controller may draw a card" (Edric, Spymaster of Trest): the engine
     // asks each player with a mode that does nothing yet, and what a yes does

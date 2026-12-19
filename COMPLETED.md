@@ -3975,6 +3975,8 @@ then `git log --grep`, before starting. This file starts on 2026-10-14; anything
 
 ## Bots
 
+- **A gift is promised to the opponent furthest behind** (2026-12-19; of "First-listed answers left"): v1's answer to whom a gift, or life gained as a cost, goes to (`chooseModes`, `GiftAsk`), which v2's search keeps on a tie; it was the first opponent listed. Gate "promises Dawn's Truce's gift to the opponent furthest behind, not the first listed".
+- **A block's first moves are one for each kind of attacker, ranked by what the life is worth** (2026-12-19): at 9 life with 31 creatures untapped a seat blocked nothing of 8 power, the round's eight simulations all the same trade for one of five Rat tokens (`docs/bot-misplays.md`, 2026-12-19; `alike`, `shapeOf`, `threatRise`).
 - **An empty library is a loss at the next draw, and what replaces the draw stays home** (2026-12-19): a Flubs, the Fool Bracket 1 average sent Eruth, Tormented Prophet into blockers on an empty library and lost a game it had won (`docs/bot-misplays.md`, 2026-12-19; `losesToNextDraw`, `standsBeforeTheDraw`).
 - **A token sacrificed at end of turn is no blocker and attacks** (2026-12-17): Feldon of the Third Path's copies, whose delayed sacrifice `goneAtEndStep` didn't read (`docs/bot-misplays.md`, 2026-12-17).
 - **Four answers that were the first option listed** (2026-12-17, `0e66630a8`): a council's vote, lands of equal worth given up, one mana of any colour from a trigger, Talion's number; from 2,318 answers in 41 random-deck games set beside the plain default (`docs/bot-misplays.md`, 2026-12-17).
