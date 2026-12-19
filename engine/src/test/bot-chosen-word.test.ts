@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+
+import { EvalBotController } from "../bot/eval-bot.js";
+import { createDefaultRegistry } from "../cards.js";
+import { invalidateComputedCache } from "../characteristics.js";
+import { HeuristicBotController } from "../controller.js";
+import type { PlayerController } from "../controller.js";
+import { Game } from "../game.js";
+import { asPlayerId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+
+const registry = createDefaultRegistry();
+const A = asPlayerId("alice");
+const B = asPlayerId("bob");
+
+// The user's report, 2026-12-19: "the bot keeps choosing artifact on Serra's
+// Emissary and that is usually the least relevant choice". A word chosen as a
+// permanent enters had no answer of its own for card types, so the bots named
+// the first one listed.
+const BOTS: readonly (readonly [string, () => PlayerController])[] = [
+  ["v1", () => new HeuristicBotController(A, registry)],
+  ["v2", () => new EvalBotController(A, registry, { maxSimulations: 8 })],
+];
+
+/** Alice's main phase with `lands` of `land` out and a library of `library`;
+ * bob holds `bobs`. */
+const table = (land: string, lands: number, bobs: readonly string[], library = "Wastes"): Game => {
+  const game = Game.create({
+    seed: 3,
+    registry,
+    decks: [A, B].map((player: PlayerId) => ({ player, cards: Array<string>(40).fill(player === A ? library : "Wastes") })),
+  });
+  game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
+  for (let i = 0; i < lands; i += 1) game.debugSpawn(land, A, "battlefield", { summoningSick: false });
+  for (const name of bobs) game.debugSpawn(name, B, "battlefield", { summoningSick: false });
+  invalidateComputedCache();
+  return game;
+};
+
+/** The word `bot` names for `card` as alice casts it (at `target`, for an
+ * Aura) and it enters. */
+const named = (game: Game, bot: PlayerController, card: string, target?: ObjectId): string => {
+  const spell = game.debugSpawn(card, A, "hand");
+  game.dispatch({
+    type: "cast-spell",
+    player: A,
+    card: spell,
+    targets: target === undefined ? [] : [{ kind: "object", object: target }],
+  });
+  game.advanceUntil((s) => s.awaiting?.kind === "choose-creature-type" || s.result.over);
+  expect(game.state.awaiting?.kind).toBe("choose-creature-type");
+  const action = bot.act(game.controllerView(A));
+  return action.type === "choose-creature-type" ? action.creatureType : action.type;
+};
+
+describe("a word chosen as a permanent of ours enters", () => {
+  for (const [label, bot] of BOTS) {
+    it(`${label}: Serra's Emissary takes protection from creatures, not from the first type listed`, () => {
+      const game = table("Plains", 7, ["Craw Wurm", "Sol Ring"]);
+      expect(named(game, bot(), "Serra's Emissary")).toBe("creature");
+    });
+
+    it(`${label}: Umori names the card type most of our own deck is`, () => {
+      // Forty creatures in the library: creature spells are what gets cheaper.
+      const game = table("Swamp", 4, [], "Grizzly Bears");
+      expect(named(game, bot(), "Umori, the Collector")).toBe("creature");
+    });
+
+    it(`${label}: an Aura's protection is from the colour the opponents play, not from our own`, () => {
+      // Our deck is white and our creature is white; bob's board is red.
+      const game = table("Plains", 2, ["Hill Giant", "Goblin Piker", "Mountain"]);
+      const ours = game.debugSpawn("Savannah Lions", A, "battlefield", { summoningSick: false });
+      invalidateComputedCache();
+      expect(named(game, bot(), "Flickering Ward", ours)).toBe("R");
+    });
+  }
+});

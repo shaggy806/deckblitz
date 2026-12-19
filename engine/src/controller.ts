@@ -69,6 +69,7 @@ import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { allColors, cardManaColors, castGain, colorToName, landsToFind, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
 import { COLORS, manaValue, parseManaCost, unitCount } from "./mana.js";
+import { CARD_TYPE_CHOICES } from "./effects.js";
 import type { EffectSpec } from "./effects.js";
 import {
   costWorth,
@@ -1153,6 +1154,21 @@ function colorAgainstOpponents(
     }
   }
   return options.reduce((best, c) => ((score.get(c) ?? 0) > (score.get(best) ?? 0) ? c : best));
+}
+
+/**
+ * Whether `def`'s permanent gives protection from the word chosen as it
+ * enters (Serra's Emissary's card type, Flickering Ward's colour). Such a
+ * word is named for what the opponents have, whatever our own deck is.
+ */
+function protectsFromChosen(def: CardDefinition): boolean {
+  return def.static.some(
+    (ability) =>
+      ability.protection?.chosenColor === true ||
+      ability.protection?.chosenCardType === true ||
+      ability.playerProtection?.chosenColor === true ||
+      ability.playerProtection?.chosenCardType === true,
+  );
 }
 
 /**
@@ -3271,6 +3287,49 @@ export class HeuristicBotController extends AutomaticController {
     return best;
   }
 
+  /** The definition of the permanent `source` is, where it is ours: what a
+   * word chosen as it enters is read by. */
+  private enteringDefinition(state: GameState, source: ObjectId): CardDefinition | null {
+    const entering = state.objects[source];
+    if (entering === undefined || entering.controller !== this.playerId) return null;
+    const name = rulesTextName(entering);
+    return this.registry.has(name) ? this.registry.get(name) : null;
+  }
+
+  /**
+   * "As this enters, choose a card type", by what the chosen type then does.
+   * Protection from it (Serra's Emissary) names creature: no creature's
+   * damage reaches us or ours, and none of theirs blocks ours. A discount on
+   * our spells of it (Umori, the Collector) names the type most of our own
+   * nonland cards are, in hand and library. `null` for any other card, and
+   * where the options aren't card types.
+   */
+  private cardTypeToName(state: GameState, source: ObjectId, options: readonly string[]): string | null {
+    const types: readonly string[] = CARD_TYPE_CHOICES;
+    if (options.length < 2 || !options.every((option) => types.includes(option))) return null;
+    const def = this.enteringDefinition(state, source);
+    if (def === null) return null;
+    if (protectsFromChosen(def)) return options.includes("creature") ? "creature" : null;
+    const discounts = def.static.some(
+      (ability) => ability.costModification !== undefined && ability.condition?.kind === "chosen-on-enter",
+    );
+    if (!discounts) return null;
+    const zones = state.zones.perPlayer[this.playerId];
+    const count = new Map<string, number>();
+    for (const id of [...(zones?.hand ?? []), ...(zones?.library ?? [])]) {
+      const object = state.objects[id];
+      if (object === undefined || !this.registry.has(printedCardName(object))) continue;
+      const own: readonly string[] = this.registry.get(printedCardName(object)).types;
+      if (own.includes("land")) continue;
+      for (const type of own) if (options.includes(type)) count.set(type, (count.get(type) ?? 0) + 1);
+    }
+    let best: string | null = null;
+    for (const type of options) {
+      if ((count.get(type) ?? 0) > (best === null ? 0 : (count.get(best) ?? 0))) best = type;
+    }
+    return best;
+  }
+
   /** "As this enters, choose a colour" (Valgavoth's Lair, the Thriving lands)
    * comes as a creature-type choice over colours: name the one the deck wants
    * (`colorToName`). A choice among players ("as this enters, choose a
@@ -3286,13 +3345,24 @@ export class HeuristicBotController extends AutomaticController {
     if (allColors(options)) {
       // A resolving "choose a colour" (Sudden Demise, Persecute) is aimed at
       // the opponents: the colour most of their permanents have and fewest
-      // of ours. As a permanent enters, it's the colour our deck wants.
+      // of ours. As a permanent enters, it's the colour our deck wants,
+      // unless what enters gives protection from it (Flickering Ward, Ward
+      // of Lights): our own colour protects from nothing of theirs.
       const awaiting = view.state.awaiting;
-      if (awaiting?.kind === "choose-creature-type" && awaiting.value !== undefined) {
+      const enters = this.enteringDefinition(view.state, source);
+      if (
+        (awaiting?.kind === "choose-creature-type" && awaiting.value !== undefined) ||
+        (enters !== null && protectsFromChosen(enters))
+      ) {
         return colorAgainstOpponents(view.state, this.registry, this.playerId, options);
       }
       return colorToName(view.state, this.registry, this.playerId, options);
     }
+    // A card type chosen as a permanent of ours enters. The first listed is
+    // artifact, which Serra's Emissary named every game (the user's report,
+    // 2026-12-19).
+    const typed = this.cardTypeToName(view.state, source, options);
+    if (typed !== null) return typed;
     // A number that opponents' spells are then matched against by mana value
     // (Talion, the Kindly Lord; Sanctum Prelate): the one most of the cards
     // they have shown match, on the battlefield and in their graveyards, and 2
