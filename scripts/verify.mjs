@@ -55,6 +55,11 @@
 // when the change touches `server/`, `client/` or `protocol/` — the bot gate
 // too when it touches the bots (`engine/src/bot/`, `controller.ts`,
 // `effect-worth.ts`, `target-polarity.ts`). `--full` or `--quick` forces one.
+// A `package.json` or the lockfile counts as touching both suites: a
+// dependency belongs to no one folder (a `ws` update, the lockfile alone, ran
+// neither suite, 2026-12-19). And a step named with `--only` runs whatever
+// the change touches: `--only server` on that update ran no server test and
+// printed "All green".
 // A full run skips the plain fuzzer and the bot gate too when nothing but
 // cards has changed since the last full run (`lastFullCommit` in the state
 // file): over batches 173-175 they found nothing a card batch broke — the
@@ -185,6 +190,9 @@ const landing = args.includes("--landing");
 /** A step left out by hand: such a full run isn't recorded as one. */
 const userSkipped = skip.size > 0 || only !== null;
 if (only !== null) for (const step of STEPS) if (!only.has(step)) skip.add(step);
+/** Whether `--only` named this step: then it runs, whatever a run would leave
+ * out for what the change touches. */
+const asked = (step) => only !== null && only.has(step);
 
 const failures = [];
 const started = Date.now();
@@ -390,18 +398,22 @@ if (mode === "fuzz-new") {
   // have nothing new to find (see the header).
   const since = changedSince(state.lastFullCommit);
   if (since !== null && !since.some(isEngineCode)) {
-    skip.add("fuzz");
-    if (!since.some((f) => /^engine\/src\/(bot\/|controller\.ts|effect-worth\.ts|target-polarity\.ts)/.test(f))) skip.add("gate");
-    console.log(`verify: nothing but cards since the last full run (${state.lastFullCommit.slice(0, 8)}): no plain fuzzer${skip.has("gate") ? " or bot gate" : ""}`);
+    if (!asked("fuzz")) skip.add("fuzz");
+    if (!asked("gate") && !since.some((f) => /^engine\/src\/(bot\/|controller\.ts|effect-worth\.ts|target-polarity\.ts)/.test(f))) skip.add("gate");
+    const left = [skip.has("fuzz") ? "plain fuzzer" : null, skip.has("gate") ? "bot gate" : null].filter(Boolean);
+    if (left.length > 0) console.log(`verify: nothing but cards since the last full run (${state.lastFullCommit.slice(0, 8)}): no ${left.join(" or ")}`);
   }
 } else if (mode === "quick") {
   const touched = changedFiles();
   const touches = (re) => touched === null || touched.some((f) => re.test(f));
-  skip.add("fuzz");
+  // A dependency belongs to no one folder: a package.json or the lockfile
+  // counts as touching both suites.
+  const deps = touches(/(^|\/)package(-lock)?\.json$/);
+  if (!asked("fuzz")) skip.add("fuzz");
   fuzzWithGames = FUZZ_WITH.quick;
-  if (!touches(/^engine\/src\/(bot\/|controller\.ts|effect-worth\.ts|target-polarity\.ts)/)) skip.add("gate");
-  if (!touches(/^(server|protocol)\//)) skip.add("server");
-  if (!touches(/^(client|protocol)\//)) skip.add("client");
+  if (!asked("gate") && !touches(/^engine\/src\/(bot\/|controller\.ts|effect-worth\.ts|target-polarity\.ts)/)) skip.add("gate");
+  if (!asked("server") && !deps && !touches(/^(server|protocol)\//)) skip.add("server");
+  if (!asked("client") && !deps && !touches(/^(client|protocol)\//)) skip.add("client");
 }
 console.log(
   `verify: ${mode}${forced || fuzzNewOnly ? "" : ` (last full run at batch ${lastFull}, newest batch ${batch}; full every ${EVERY})`}`,
