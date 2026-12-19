@@ -12083,6 +12083,91 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "holds Bone Shards from a three-mana 2/2 on its third turn",
+    kind: "training",
+    rule: "Removal that costs a second card isn't spent in the early rounds on a creature that threatens nothing yet.",
+    position(registry) {
+      // Reported from a live game (2026-12-19, the kept game 2QDTB, turn 11):
+      // the Teysa Karlov seat, four cards in hand on its third turn after two
+      // mulligans, cast Bone Shards at the three-mana 2/2 an opponent had cast
+      // the turn before (Evendo Brushrazer, tapped by Authority of the
+      // Consuls) and discarded one of its two Plains for it: one card left in
+      // hand, "for little reason" in the user's words.
+      // The search set the cast 0.08 above holding the card. The kill counts
+      // 8.95: the body 6.0 (`creatures`, `power`, `toughness`,
+      // `permanentManaValue`) and `drawEngines` 0.75 x 4 for what it exiles
+      // and plays. It costs 8.87: two cards at `hand` 2 each, and
+      // `earlyRemoval` 7 at three-quarters in round 3, less 0.4 of small
+      // terms. So a second card is charged as any card is, with the hand at
+      // three, and the reserve for removal is already a quarter gone.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 9;
+      lands(game, "Swamp", A, 1);
+      onBoard(game, "Caves of Koilos", A);
+      lands(game, "Forest", B, 2);
+      lands(game, "Forest", C, 3);
+      lands(game, "Forest", D, 5);
+      onBoard(game, "Cruel Celebrant", A);
+      onBoard(game, "Authority of the Consuls", A);
+      const brushrazer = onBoard(game, "Evendo Brushrazer", D, true);
+      holding(game, [B, C], 7);
+      holding(game, [D], 4);
+      game.debugSpawn("Bone Shards", A, "hand");
+      game.debugSpawn("Plains", A, "hand");
+      game.debugSpawn("Plains", A, "hand");
+      const barrens = game.debugSpawn("Scoured Barrens", A, "hand");
+      game.dispatch({ type: "play-land", player: A, card: barrens });
+      game.advanceUntil((s) => (s.zones.shared.stack.length === 0 && s.priority.holder === A) || s.result.over);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && firstTarget(action) === brushrazer),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "holds Infernal Grasp from a two-mana 3/2 on its third turn",
+    kind: "training",
+    rule: "Removal that costs life isn't spent in the early rounds on a two-mana creature.",
+    position(registry) {
+      // The same day's game the user played (YGMLQ, turn 12): the Felothar
+      // seat, with nothing else to cast on its third turn, paid Infernal Grasp
+      // and 2 life for a two-mana 3/2 (Umbral Collar Zealot), two turns after
+      // spending Swords to Plowshares on a three-mana 2/3.
+      // The cast scored 0.99 above passing: the Zealot counts 6.45, and the
+      // card, the life and the reserve come to 5.46. The reserve is read at
+      // the end of the line, and for the last seat of a round that is the
+      // next round: `earlyRemoval` at half, where the first seat's third turn
+      // reads three-quarters.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 12;
+      lands(game, "Swamp", A, 2);
+      lands(game, "Plains", A, 1);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 3);
+      onBoard(game, "Curious Farm Animals", B);
+      const zealot = onBoard(game, "Umbral Collar Zealot", B);
+      onBoard(game, "Dragon Tempest", C);
+      onBoard(game, "Herald's Horn", C);
+      holding(game, [B], 4);
+      holding(game, [C], 5);
+      holding(game, [D], 7);
+      for (const name of ["Infernal Grasp", "Despark", "Seedborn Muse", "Sapling of Colfenor", "Will of the Abzan"]) {
+        game.debugSpawn(name, A, "hand");
+      }
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && firstTarget(action) === zealot),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "holds Swords to Plowshares for more than a wall",
     rule: "Removal isn't spent in the first two rounds on a creature that threatens nothing.",
     position(registry) {

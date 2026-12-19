@@ -4,6 +4,53 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Named artifact for Serra's Emissary, every game
+
+Status: **fixed**; `test/bot-chosen-word.test.ts`. The user: "the bot keeps choosing artifact on Serra's Emissary
+and that is usually the least relevant choice". In the kept game `BHWWH` (turn 13) a Jace bot's Emissary named
+artifact and went to a Swords to Plowshares two turns later.
+
+- **Why:** a word chosen as a permanent enters is answered as a creature type is (`chooseCreatureType`). The
+  board suggests nothing for card types, so the answer was the first listed, and artifact comes first.
+- **Fix:** protection from the chosen card type names creature: no creature's damage reaches us or ours, and
+  none of theirs blocks ours (`cardTypeToName`).
+- **Two more of the same shape, found by asking them** (each failed in the test before the fix): Umori, the
+  Collector named artifact for the spells it discounts, and now names the type most of our nonland cards are; an
+  Aura's "protection from the chosen colour" (Flickering Ward, Ward of Lights) named a colour nobody at the
+  table played, the one our own lands don't make, and now names the colour the opponents play
+  (`protectsFromChosen`, `colorAgainstOpponents`).
+
+## 2026-12-19 — Spent Bone Shards and a land on a 2/2 on its third turn
+
+Status: **open**; scenario `holds Bone Shards from a three-mana 2/2 on its third turn` (training), and a second
+from a game the user played the same day, `holds Infernal Grasp from a two-mana 3/2 on its third turn`. From the
+kept game `2QDTB` (a blitz: Teysa Karlov among Jace, Multiverse Architect, Kardur and Szarel, every seat a bot;
+`npm run game:replay -- games/2026-12-19/2QDTB-1-23270810.json.gz --turn 11`). The user: "a questionable early
+game removal use, discarding a card in hand to destroy a creature for little reason".
+
+- **Position:** turn 11, its third turn after two mulligans. Three lands, Cruel Celebrant and Authority of the
+  Consuls out; in hand Bone Shards and two Plains. Szarel's seat, on five lands, had cast Evendo Brushrazer (a 2/2
+  for three) the turn before, the only creature any opponent had.
+- **Chose:** Bone Shards at the Brushrazer, discarding a Plains: one card left in hand.
+- **Right:** hold it. Two cards for a three-mana creature that had done nothing yet, with every real threat
+  still to come.
+- **What it went without:** Kaervek the Merciless came down on turn 33 and killed Teysa, then Lurrus, as spells
+  were cast; the seat drew no other removal spell before another player's Sunfall exiled it on turn 40. Teysa was cast
+  five times in the game, 40 mana in all. (It won on turn 60 all the same.)
+- **Why:** the search set the cast 0.08 above holding the card. The kill counted 8.95: the body 6.0 and
+  `drawEngines` 0.75 x 4 for what the Brushrazer exiles and plays. It cost 8.87: two cards at `hand` 2 each and
+  `earlyRemoval` 7 at three-quarters, less 0.4 of small terms. The reserve for early removal is full for two
+  rounds and three-quarters by the third; a second card is charged as any card is, with the hand at three.
+- **The same in the user's own game** (`YGMLQ`, the Felothar seat): Swords to Plowshares at Agent Venom on turn
+  10, a clear call by its count (4.1 above passing: Agent Venom reads as a draw engine), then on turn 12
+  Infernal Grasp and 2 life for Umbral Collar Zealot, a two-mana 3/2, 0.99 above passing with nothing else to
+  cast. There the reserve counted half: it is read at the end of the line, which for the last seat of a round is
+  the next round.
+- **Likely fix:** keep `earlyRemoval` in full through every player's third turn and fade it from there, read at
+  the round the decision is made in. It holds every removal spell a turn longer, so it wants judging on removal
+  decisions across games (`bot:judge --kind removal`) and not on these boards alone; "kills a Craw Wurm ramped
+  out on turn two" must still fire and "holds Swords from a two-mana commander on its third turn" still hold.
+
 ## 2026-12-19 — Put permanent after permanent in while its draws piled up, and decked itself at 30 life
 
 Status: **fixed**; `test/bot-library-pending.test.ts`. From `bot:losses` over fourteen pods of EDHREC average decks,
