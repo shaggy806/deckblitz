@@ -441,49 +441,120 @@ export function simulateSettled(
   });
 }
 
+/** How an action ends once it has resolved with everything it set off
+ * ({@link resolvingEnd}). */
+export type ResolvingEnd = "settled" | "lost" | "loop" | "unknown";
+
+/** The most engine steps in one round of a cycle {@link resolvingEnd} looks
+ * for, and how many rounds alike in a row are one. */
+const CYCLE_STEPS = 40;
+const CYCLE_ROUNDS = 4;
+
 /**
- * Whether `me` has lost the game by the time `action`, played against a copy
- * of `state`, has resolved with everything it set off and everything that
- * was on the stack under it: the stack empty and `me` with priority again, or
- * the step over. Played as {@link simulateSettled} plays it, but with no
- * deadline of the search's own, since it is asked when that has run out; so
- * only where it is rarely asked. `false` where the engine refuses the action.
+ * How `action`, played against a copy of `state`, ends once it has resolved
+ * with everything it set off and everything that was on the stack under it:
  *
- * What a count read off the cards gets wrong: a Jodah, the Unifier deck's
- * legends each drew a card from Reki, from Shanid and from Jhoira, twice
- * under Annie Joins Up, with a dozen such triggers of the casts before
- * waiting on the stack.
+ * - `"lost"`: `me` is out of the game by then. A Jodah, the Unifier deck's
+ *   legends each drew a card from Reki, from Shanid and from Jhoira, twice
+ *   under Annie Joins Up, with a dozen such triggers of the casts before
+ *   waiting on the stack: a count read off the cards came up short.
+ * - `"loop"`: it never does resolve. The stack, what is on top of it, who
+ *   holds priority and what is asked come round again and again, with no
+ *   "you may" of anyone's among them to stop at: a loop of mandatory actions,
+ *   which is a draw (rule 104.4b). Ghostly Dancers cast with Secret Arcade
+ *   unlocked makes a Spirit that is an enchantment that makes a Spirit; the
+ *   engine calls it after a thousand resolutions, which took a bot game 290
+ *   seconds. A run of triggers that only empties the stack isn't one: the
+ *   stack is shorter each time.
+ * - `"settled"`: the stack empty and `me` with priority again, the step
+ *   over, or the game.
+ * - `"unknown"`: the engine refused the action, or it was still going after
+ *   `MAX_STEPS` with no cycle found.
+ *
+ * Played as {@link simulateSettled} plays it, every seat a stand-in, but with
+ * no deadline of the search's own: it is asked when that has run out, of a
+ * cast about to be made unscored.
  */
-export function losesInResolving(
+export function resolvingEnd(
   state: GameState,
   registry: CardRegistry,
   me: PlayerId,
   action: Action,
   self?: PlayerController,
-): boolean {
+): ResolvingEnd {
   const { number, step } = state.turn;
   const held = deadline;
   deadline = null;
   try {
-    const lost = rollout(() => {
+    const end = rollout((): ResolvingEnd => {
       const sim = Game.fromSnapshot(
         withoutLog(state),
         { registry, controllers: rolloutControllers(state, registry, me, "combat", self) },
       );
       sim.dispatch(action);
-      let steps = 0;
+      // Each step as the cycle check reads it: what is on top of the stack,
+      // who holds priority and what is asked; with it, whether a "you may"
+      // was asked, how deep the stack is and the opponents' life between them.
+      const seen: string[] = [];
+      const optional: boolean[] = [];
+      const depth: number[] = [];
+      const theirLife: number[] = [];
+      let looped = false;
       sim.advanceUntil((s) => {
         if (s.result.over || s.players[me]?.hasLost === true || s.turn.number !== number || s.turn.step !== step) return true;
-        if (s.zones.shared.stack.length === 0 && s.pendingTriggers.length === 0 && s.awaiting === null && s.priority.holder === me) return true;
-        steps += 1;
-        return steps > MAX_STEPS;
+        const stack = s.zones.shared.stack;
+        if (stack.length === 0 && s.pendingTriggers.length === 0 && s.awaiting === null && s.priority.holder === me) return true;
+        const top = s.objects[stack[stack.length - 1]];
+        const asked = s.awaiting;
+        seen.push(
+          `${top === undefined ? "" : `${top.cardName}#${top.kind === "card" ? "" : (top.abilityIndex ?? "")}`}:${s.priority.holder ?? ""}:${asked === null ? "" : `${asked.kind}@${asked.player}`}`,
+        );
+        optional.push(
+          asked !== null && (asked.kind === "cast-now" || (asked.kind === "choose-modes" && (asked.minModes === 0 || asked.orNone === true))),
+        );
+        depth.push(stack.length);
+        theirLife.push(s.turnOrder.reduce((sum, p) => (p === me || s.players[p].hasLost ? sum : sum + Math.max(0, s.players[p].life)), 0));
+        looped = stack.length > 0 && cycles(seen, optional, depth, theirLife);
+        return looped || seen.length > MAX_STEPS;
       });
-      return sim.state.players[me]?.hasLost === true;
+      if (sim.state.players[me]?.hasLost === true) return "lost";
+      if (looped) return "loop";
+      return seen.length > MAX_STEPS ? "unknown" : "settled";
     });
-    return lost === true;
+    return end ?? "unknown";
   } finally {
     deadline = held;
   }
+}
+
+/**
+ * Whether the steps in `seen` end in `CYCLE_ROUNDS` rounds alike, of at most
+ * `CYCLE_STEPS` each, that nothing in them ends: no "you may" asked in the
+ * last (`optional`), the stack no shorter from round to round (`depth`: a
+ * run of triggers that empties it is shorter each time, and one that makes
+ * three more for each it resolves is longer), and the opponents no nearer
+ * dead (`theirLife`: Sanguine Bond and Exquisite Blood go round until they
+ * are). One step over and over is a wait, not a round.
+ */
+function cycles(
+  seen: readonly string[],
+  optional: readonly boolean[],
+  depth: readonly number[],
+  theirLife: readonly number[],
+): boolean {
+  const n = seen.length;
+  for (let period = 2; period <= CYCLE_STEPS && period * CYCLE_ROUNDS <= n; period += 1) {
+    let alike = true;
+    for (let i = 1; alike && i <= period * (CYCLE_ROUNDS - 1); i += 1) alike = seen[n - i] === seen[n - i - period];
+    if (!alike) continue;
+    if (optional.slice(n - period).some(Boolean)) return false;
+    for (let round = 0; round < CYCLE_ROUNDS - 1; round += 1) {
+      const at = n - 1 - round * period;
+      if (depth[at] < depth[at - period] || theirLife[at] < theirLife[at - period]) return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 /** Whether `action`, an activation just dispatched, can be dispatched again

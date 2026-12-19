@@ -11046,7 +11046,7 @@ const SCENARIOS: readonly BotScenario[] = [
       // legends later it drew from an empty library with lethal on the table.
       // Here the cast draws the last two cards, and the next draw step loses;
       // or, under Annie Joins Up as it was there, four of the last three,
-      // which only playing the cast out shows (`castDecksUs`).
+      // which only playing the cast out shows (`castEndsBadly`).
       const casts = (left: number, doubled: boolean): boolean => {
         const game = table(registry, [A, B], A);
         lands(game, "Plains", A, 4);
@@ -11065,6 +11065,32 @@ const SCENARIOS: readonly BotScenario[] = [
       return {
         passed: !plain && !doubled,
         detail: `${plain ? "cast" : "kept"} Isamaru on two cards, ${doubled ? "cast" : "kept"} it on three under Annie Joins Up`,
+      };
+    },
+  },
+  {
+    name: "doesn't cast Ghostly Dancers with Secret Arcade unlocked: a Spirit for each Spirit, and a drawn game",
+    rule: "A loop of mandatory actions nobody can stop is a draw (rule 104.4b): not a cast for a seat with a game to win.",
+    run(weights, registry) {
+      // The same game of Bracket 1 averages (2026-12-19), seven turns on:
+      // Marina Vendrell's seat, well ahead of the two players left, cast
+      // Ghostly Dancers with Secret Arcade unlocked, a cast its search had no
+      // time to score. Under the Arcade the Spirit the Dancers make is an
+      // enchantment, which makes a Spirit. The engine called the loop after a
+      // thousand of them and 290 seconds, and the game was a draw.
+      const game = table(registry, [A, B], A);
+      lands(game, "Plains", A, 12);
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Craw Wurm", A);
+      const room = game.debugSpawn("Secret Arcade // Dusty Parlor", A, "hand");
+      game.dispatch({ type: "cast-spell", player: A, card: room, face: 1, targets: [] });
+      game.advanceUntil((s) => s.zones.shared.stack.length === 0 && s.awaiting === null && s.priority.holder === A);
+      if (game.state.objects[room]?.doors?.left !== true) return { passed: false, detail: "Secret Arcade never came unlocked" };
+      const dancers = game.debugSpawn("Ghostly Dancers", A, "hand");
+      const taken = playOutTurn(game, outOfTime(registry, weights), A, () => false);
+      const cast = taken.some((a) => a.type === "cast-spell" && a.card === dancers);
+      return {
+        passed: !cast,
+        detail: cast ? `cast Ghostly Dancers${game.state.result.over ? `: ${game.state.result.reason ?? "the game ended"}` : ""}` : "kept Ghostly Dancers",
       };
     },
   },

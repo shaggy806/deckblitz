@@ -4940,25 +4940,6 @@ export class HeuristicBotController extends AutomaticController {
     return loss > 0 && loss >= library;
   }
 
-  /**
-   * The cards our own permanents make us draw or mill as `card` is cast:
-   * "whenever you cast a historic spell, draw a card" (Jhoira, Weatherlight
-   * Captain), "whenever you play a legendary land or cast a legendary spell,
-   * you draw a card and you lose 1 life" (Shanid, Sleepers' Scourge). Only
-   * what is forced (`forcedLibraryLoss`): a "may" is turned down inside the
-   * library's reserve already. A Jodah, the Unifier deck with both out and
-   * the clock spent cast some thirty legends in one main phase, its own and
-   * the ones Jodah found, drew its sixty cards and lost to the next draw
-   * with lethal on the board (an EDHREC Bracket 1 average, 2026-12-19).
-   */
-  /** Whether what the stack as it stands leaves of our library is inside the
-   * reserve (`LIBRARY_RUNS_OUT_AT`): where a cast is asked whether it runs
-   * the library out, and v2 plays one out to see (`losesInResolving`). */
-  protected insideLibraryReserve(state: GameState): boolean {
-    const zones = state.zones.perPlayer[this.playerId];
-    return zones !== undefined && zones.library.length - this.drawsOnStack(state) <= LIBRARY_RUNS_OUT_AT;
-  }
-
   /** The cards the spells and abilities of ours already on the stack will
    * take off our library as they resolve (`forcedLibraryLoss`; a permanent
    * spell's own "when this enters" too). */
@@ -4975,6 +4956,17 @@ export class HeuristicBotController extends AutomaticController {
     return loss;
   }
 
+  /**
+   * The cards our own permanents make us draw or mill as `card` is cast:
+   * "whenever you cast a historic spell, draw a card" (Jhoira, Weatherlight
+   * Captain), "whenever you play a legendary land or cast a legendary spell,
+   * you draw a card and you lose 1 life" (Shanid, Sleepers' Scourge). Only
+   * what is forced (`forcedLibraryLoss`): a "may" is turned down inside the
+   * library's reserve already. A Jodah, the Unifier deck with both out and
+   * the clock spent cast some thirty legends in one main phase, its own and
+   * the ones Jodah found, drew its sixty cards and lost to the next draw
+   * with lethal on the board (an EDHREC Bracket 1 average, 2026-12-19).
+   */
   private drawnAsCast(state: GameState, card: ObjectId): number {
     const me = this.playerId;
     let loss = 0;

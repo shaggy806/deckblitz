@@ -4,6 +4,28 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Well ahead, cast into a loop nobody could stop, and the game was a draw
+
+Status: **fixed**; gate "doesn't cast Ghostly Dancers with Secret Arcade unlocked: a Spirit for each Spirit, and a
+drawn game". The same game as the entry below, seven turns on (the position is `.scratch/replays/b1-marina-t45.json`
+on the main PC, saved from the build before these fixes).
+
+- **Position:** turn 45, three players left. Marina Vendrell's seat at 26 life with twenty permanents, against 15
+  and 4 life. Secret Arcade unlocked that turn: its nonland permanents are enchantments too.
+- **Chose:** Ghostly Dancers, whose eerie ability makes a 3/1 Spirit whenever an enchantment of its controller's
+  enters. Under the Arcade each Spirit is one. Nothing in it is a "may", so nobody can stop it (rule 104.4b): the
+  engine called the loop after a thousand resolutions, 290 seconds in, and the game was a draw.
+- **Why:** the cast was v1's, unscored. The search's playout of it never came back (it is the loop), the turn's
+  clock was spent, and a cast with nothing scored is made as v1 would make it.
+- **Fix:** an unscored cast, or free cast, is played out on a copy before it is made (`castEndsBadly`,
+  `simulate.ts`'s `resolvingEnd`: one simulation, with no deadline). It is refused where we are out of the game by
+  the time it has resolved (the entry below), and where it never does resolve: what is on top of the stack, who
+  holds priority and what is asked come round four times alike, with no "you may" among them, the stack no shorter
+  and the opponents no nearer dead (Sanguine Bond with Exquisite Blood goes round until they are, and is cast).
+  From the saved position the seat keeps the Dancers, attacks, and the turn takes 15 seconds.
+- **Not built:** a cast the search does score, and the unlock of a door, which is not a cast. A draw scores 0, so a
+  seat that is behind would take one; whether a bot should is the user's call.
+
 ## 2026-12-19 — With the clock spent, cast thirty legends and drew its whole library
 
 Status: **fixed**; gate "doesn't cast a legend onto its last two cards with Shanid and Jhoira out". From the 17
@@ -22,13 +44,13 @@ flagged). Jodah among Esika, Marina Vendrell and Kynaios and Tiro, seed 1 (`bot:
   (`chooseCastNow`) wasn't asked at all.
 - **Fix:** `runsLibraryOut` counts what our permanents make us draw as the card is cast (`drawnAsCast`) against what
   the stack as it stands leaves of the library (`drawsOnStack`), and a free cast is asked too. A count read off the
-  cards is still short by a trigger doubler, so with the library inside the reserve v2 plays an unscored cast, or a
-  free one, out on a copy and refuses one that ends with us drawing from nothing (`castDecksUs`,
-  `simulate.ts`'s `losesInResolving`). On the fixed build the same game is won on turn 38, by the attack.
+  cards is still short by a trigger doubler, so v2 plays an unscored cast, or a free one, out on a copy and refuses
+  one that ends with us out of the game (`castEndsBadly`, `simulate.ts`'s `resolvingEnd`). On the fixed build the
+  same game is won on turn 38, by the attack.
 - **Also in that game:** once Jodah's seat was out, Marina Vendrell's cast Ghostly Dancers with Secret Arcade
   unlocked, also unscored: every Spirit the Dancers make is then an enchantment that makes another, the engine called
   a loop of mandatory actions after a thousand of them (rule 104.4b), and the game was a draw after 290 seconds of
-  it. The next entry.
+  it. The entry above.
 
 ## 2026-12-19 — On an empty library, attacked with the creature replacing its draws
 
