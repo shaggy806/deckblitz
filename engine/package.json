@@ -116,6 +116,6 @@
   "license": "ISC",
   "devDependencies": {
     "rolldown": "1.2.7",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }

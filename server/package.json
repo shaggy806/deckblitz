@@ -19,13 +19,13 @@
   },
   "dependencies": {
     "engine": "*",
-    "ws": "^8.18.0",
-    "protocol": "*"
+    "protocol": "*",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/ws": "^8.5.13",
     "concurrently": "^9.1.2",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "keywords": [],
   "author": "",
