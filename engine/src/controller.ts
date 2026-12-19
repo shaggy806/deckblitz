@@ -137,7 +137,9 @@ import {
   pendingTargetStopsLifeGain,
   lifeGainWorth,
   planDamage,
+  aimedAtByOurStack,
   pendingTargetPolarities,
+  pendingTargetRemakes,
   rankTargets,
   sideOf,
   stackEffectOf,
@@ -6413,7 +6415,23 @@ export class HeuristicBotController extends AutomaticController {
             targetValue(s, registry, ref) +
             (ref.kind === "player" && ref.player !== this.playerId ? lifeGainWorth(s, registry, ref.player) : 0)
         : targetValue;
-    const chosen = this.aimedTargets(state, options, specs, polarities, damages, value);
+    // A trigger that flickers or bounces what it targets, not at a permanent
+    // a spell of ours on the stack is aimed at, where anything else may be
+    // chosen: that spell would find a new object and do nothing (rules 400.7,
+    // 608.2b). Displacer Kitten's trigger blinked the Atraxa that the
+    // Cloudshift which set it off was cast at, with Yarok beside her (an
+    // EDHREC average deck, 2026-12-19).
+    const remakes = copied === null ? pendingTargetRemakes(state, this.registry) : null;
+    const aimedAt = remakes !== null && remakes.some(Boolean) ? aimedAtByOurStack(state, this.playerId) : null;
+    const clear =
+      aimedAt === null || aimedAt.size === 0
+        ? options
+        : options.map((slot, i) => {
+            if (remakes?.[i] !== true) return slot;
+            const others = slot.filter((ref) => ref.kind !== "object" || !aimedAt.has(ref.object));
+            return others.length > 0 ? others : slot;
+          });
+    const chosen = this.aimedTargets(state, clear, specs, polarities, damages, value);
     // "Change a target" (rule 115.7b — Spellskite): one slot changes. The
     // first the aim moved, else the first that can move.
     if (awaiting?.kind !== "choose-targets" || awaiting.changeOne !== true || current === undefined) return chosen;

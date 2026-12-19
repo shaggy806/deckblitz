@@ -4,6 +4,25 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Its second effect took the target out from under its own first
+
+Status: **fixed**; `test/bot-own-stack-targets.test.ts`. From `bot:flags` over 27 pods of EDHREC average decks
+(seed 1, the work clock): five casts flagged, three of them fizzled by the seat's own next move.
+
+- **Atraxa, Grand Unifier, turn 42** (pod 3): the seat cast Cloudshift at its Atraxa. Displacer Kitten triggers on
+  the cast, and its blink, resolving first, went at Atraxa too: she came back a new object and Cloudshift had no
+  target (rules 400.7, 608.2b). The same with Ephemerate that turn. Yarok and Soulherder stood beside her.
+- **Leonardo, turn 23** (pod 14): Swords to Plowshares at Ms. Bumbleflower, then Special Move over it, whose damage
+  mode went at her as well and killed her first.
+- **Why:** nothing that aims a target read what the seat's own spells on the stack were already doing. The ranking
+  knew damage on its way (`damageOnStack`), not an exile; and the Kitten's target was v1's, the most valuable
+  permanent to blink, which is the one the blink spell was cast at.
+- **Fix:** `rankTargets` puts a permanent our own decisive removal on the stack already takes (`leavingByOurStack`)
+  behind every other target for harm; and v1's answer for a trigger that flickers or bounces its target leaves out
+  a permanent a spell of ours on the stack is aimed at, where it has another (`aimedAtByOurStack`,
+  `pendingTargetRemakes`). Both turns play right on the fixed build, and the screen over the same 27 pods flags
+  two casts, both fizzled by an opponent.
+
 ## 2026-12-19 — Well ahead, cast into a loop nobody could stop, and the game was a draw
 
 Status: **fixed**; gate "doesn't cast Ghostly Dancers with Secret Arcade unlocked: a Spirit for each Spirit, and a

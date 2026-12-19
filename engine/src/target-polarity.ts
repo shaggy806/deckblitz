@@ -2280,9 +2280,13 @@ export function rankTargets(
     const coming = comingAt(ref.player);
     return coming < life && life <= damage + coming;
   };
+  // And a permanent our own removal on the stack already takes
+  // (`leavingByOurStack`) is no target for more harm while another is.
+  const leaving = polarity === "harm" && state.zones.shared.stack.length > 0 ? leavingByOurStack(state, registry, me) : null;
   const scored = options.map((ref, index) => ({
     ref,
     index,
+    stays: leaving === null || ref.kind !== "object" || !leaving.has(ref.object),
     // A permanent we only have for now (`onLoan`) is its owner's again by
     // their turn: right for a harmful slot as well as a helpful one. With a
     // borrowed Slicer about to deal its last 3, Clan Defiance went at
@@ -2303,6 +2307,7 @@ export function rankTargets(
   scored.sort((a, b) => {
     if (a.right !== b.right) return a.right ? -1 : 1;
     if (a.lethal !== b.lethal) return a.lethal ? -1 : 1;
+    if (a.right && a.stays !== b.stays) return a.stays ? -1 : 1;
     if (a.right && a.lands !== b.lands) return a.lands ? -1 : 1;
     const byValue = a.right ? b.value - a.value : a.value - b.value;
     return byValue !== 0 ? byValue : a.index - b.index;
@@ -2561,6 +2566,106 @@ export function damageOnStackAtPlayers(state: GameState, registry: CardRegistry)
     });
   }
   return out;
+}
+
+/** A stack object's effect with the target slots it was written for: a
+ * spell's, or the activated or triggered ability it is. Not a modal spell
+ * or a Saga chapter, whose slots turn on what was chosen. */
+function stackSlotsOf(
+  registry: CardRegistry,
+  object: GameObject,
+): { readonly effect: EffectSpec; readonly targets: readonly TargetSpec[] } | null {
+  if (!registry.has(object.cardName)) return null;
+  const def = registry.get(object.cardName);
+  if (object.kind === "card") return def.effect === null ? null : { effect: def.effect, targets: def.targets ?? [] };
+  if (object.sourceObjectId === null || object.abilityIndex === null) return null;
+  const ability =
+    object.abilityKind === "activated"
+      ? def.activated[object.abilityIndex]
+      : object.abilityKind === "triggered"
+        ? def.triggered[object.abilityIndex]
+        : undefined;
+  return ability === undefined || ability.effect === null ? null : { effect: ability.effect, targets: ability.targets ?? [] };
+}
+
+/**
+ * The permanents a spell or ability of `me`'s already on the stack takes off
+ * the battlefield: the targets of its decisive harm (`slotStrengths`: a
+ * destroy, an exile). One more removal at such a permanent is a card for
+ * nothing, and, resolving first, makes the one under it a spell with no
+ * target (rule 608.2b): Swords to Plowshares was on the stack at Ms.
+ * Bumbleflower when Special Move's damage went at her too (an EDHREC average
+ * deck, 2026-12-19). As {@link damageOnStack} is for damage.
+ */
+export function leavingByOurStack(state: GameState, registry: CardRegistry, me: PlayerId): Set<ObjectId> {
+  const out = new Set<ObjectId>();
+  for (const id of state.zones.shared.stack) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== me || object.targets === null) continue;
+    if (object.delayedTrigger !== undefined || object.reflexiveTrigger !== undefined) continue;
+    const slots = stackSlotsOf(registry, object);
+    if (slots === null) continue;
+    slotStrengths(slots.effect, slots.targets.length, undefined, slots.targets).forEach((strength, slot) => {
+      const target = object.targets?.[slot];
+      if (strength !== null && strength.polarity === "harm" && strength.weight === 2 && target?.kind === "object") out.add(target.object);
+    });
+  }
+  return out;
+}
+
+/**
+ * The permanents a spell or ability of `me`'s on the stack is aimed at,
+ * whatever it does to them. An effect that makes such a permanent a new
+ * object before it resolves (a flicker, a bounce: rule 400.7) leaves it with
+ * no target: Displacer Kitten's trigger blinked the Atraxa that the Cloudshift
+ * which set it off was cast at (an EDHREC average deck, 2026-12-19).
+ */
+export function aimedAtByOurStack(state: GameState, me: PlayerId): Set<ObjectId> {
+  const out = new Set<ObjectId>();
+  for (const id of state.zones.shared.stack) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== me || object.targets === null) continue;
+    for (const target of object.targets ?? []) {
+      if (target !== null && target !== undefined && target.kind === "object") out.add(target.object);
+    }
+  }
+  return out;
+}
+
+/** Effects that take their target off the battlefield or bring it back a
+ * new object (rule 400.7): what {@link pendingTargetRemakes} looks for. */
+const REMAKES: ReadonlySet<string> = new Set(["flicker", "return-to-hand", "exile", "put-on-library", "phase-out"]);
+
+/**
+ * For each slot a pending `choose-targets` decision asks about, in answer
+ * order (as {@link pendingTargetPolarities} lists them): whether the
+ * triggered ability's effect on that slot makes its target a new object or
+ * takes it off the battlefield. Null for anything but a plain triggered
+ * ability (a reflexive trigger, a chapter, an announced modal).
+ */
+export function pendingTargetRemakes(state: GameState, registry: CardRegistry): readonly boolean[] | null {
+  const pending = state.pendingTargetedTrigger;
+  if (pending === null || pending.reflexive !== undefined || pending.grantedAbility !== undefined) return null;
+  if (pending.abilityKind === "chapter" || !registry.has(pending.cardName)) return null;
+  const ability = registry.get(pending.cardName).triggered[pending.abilityIndex];
+  if (ability === undefined || ability.effect === null || ability.effect.kind === "modal") return null;
+  const moved = new Set<number>();
+  const walk = (node: unknown): void => {
+    if (node === null || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    const record = node as { readonly kind?: unknown; readonly target?: unknown };
+    if (typeof record.kind === "string" && REMAKES.has(record.kind) && typeof record.target === "number") moved.add(record.target);
+    for (const value of Object.values(node)) walk(value);
+  };
+  walk(ability.effect);
+  const asked: boolean[] = [];
+  pending.slots.forEach((slot, index) => {
+    if ("spec" in slot) asked.push(moved.has(index));
+  });
+  return asked;
 }
 
 /**

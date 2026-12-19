@@ -6,7 +6,8 @@
       "Bots at low life block more of a wide attack. One at 9 life with thirty creatures untapped used to block none of eight power coming at it.",
       "Bots promise a gift (Dawn's Truce, Starfall Invocation) to the opponent furthest behind, not always the player on their left.",
       "Bots stop casting once their own triggers would draw their last cards. A Jodah, the Unifier bot drew its whole library in one turn of thirty legends and lost with the win on the table.",
-      "Bots no longer cast into a loop nobody can stop, which ends the game as a draw. A Marina Vendrell bot did it with Ghostly Dancers and Secret Arcade, after minutes of making Spirits."
+      "Bots no longer cast into a loop nobody can stop, which ends the game as a draw. A Marina Vendrell bot did it with Ghostly Dancers and Secret Arcade, after minutes of making Spirits.",
+      "Bots stop fizzling their own spells: a second removal no longer goes at the creature the first is already exiling, and Displacer Kitten no longer blinks the creature a blink spell was just cast at."
     ]
   },
   {
