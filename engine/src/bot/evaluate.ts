@@ -503,7 +503,9 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // for more than a wall") and a ramped Craw Wurm 8 ("kills a Craw Wurm
   // ramped out on turn two"), so 7 holds the first and fires at the second,
   // each by a point. In full through round 2, fading to nothing by round 6
-  // since 2026-11-11 (it stopped dead at round 3: `features.ts`).
+  // since 2026-11-11 (it stopped dead at round 3: `features.ts`); in full
+  // through each player's own third turn since 2026-12-19, and counted by
+  // their turns and not the round (`turnsBegun`).
   earlyRemoval: 7,
   // Per mana a turn, on top of `nonlandMana`, in full through round 2 and gone
   // by round 6 (the user's ask, 2026-10-04: kill acceleration early, not

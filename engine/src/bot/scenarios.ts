@@ -12084,7 +12084,6 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "holds Bone Shards from a three-mana 2/2 on its third turn",
-    kind: "training",
     rule: "Removal that costs a second card isn't spent in the early rounds on a creature that threatens nothing yet.",
     position(registry) {
       // Reported from a live game (2026-12-19, the kept game 2QDTB, turn 11):
@@ -12099,7 +12098,9 @@ const SCENARIOS: readonly BotScenario[] = [
       // and plays. It costs 8.87: two cards at `hand` 2 each, and
       // `earlyRemoval` 7 at three-quarters in round 3, less 0.4 of small
       // terms. So a second card is charged as any card is, with the hand at
-      // three, and the reserve for removal is already a quarter gone.
+      // three, and the reserve for removal was already a quarter gone. It is
+      // whole through a player's third turn now (`EARLY_REMOVAL_ROUNDS`), and
+      // holding the card reads 1.7 above the cast.
       const game = table(registry, [A, B, C, D], A);
       game.state.turn.number = 9;
       lands(game, "Swamp", A, 1);
@@ -12130,7 +12131,6 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "holds Infernal Grasp from a two-mana 3/2 on its third turn",
-    kind: "training",
     rule: "Removal that costs life isn't spent in the early rounds on a two-mana creature.",
     position(registry) {
       // The same day's game the user played (YGMLQ, turn 12): the Felothar
@@ -12138,10 +12138,11 @@ const SCENARIOS: readonly BotScenario[] = [
       // and 2 life for a two-mana 3/2 (Umbral Collar Zealot), two turns after
       // spending Swords to Plowshares on a three-mana 2/3.
       // The cast scored 0.99 above passing: the Zealot counts 6.45, and the
-      // card, the life and the reserve come to 5.46. The reserve is read at
+      // card, the life and the reserve come to 5.46. The reserve was read at
       // the end of the line, and for the last seat of a round that is the
       // next round: `earlyRemoval` at half, where the first seat's third turn
-      // reads three-quarters.
+      // read three-quarters. It goes by the player's own turns now
+      // (`turnsBegun`), and passing reads 2.5 above the cast.
       const game = table(registry, [A, B, C, D], A);
       game.state.turn.number = 12;
       lands(game, "Swamp", A, 2);

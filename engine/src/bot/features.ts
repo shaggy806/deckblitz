@@ -262,9 +262,11 @@ function answerHandScale(state: GameState, player: PlayerId): number {
   return Math.min(ANSWER_HAND_SCALE_MAX, cards / opponents.length / ANSWER_HAND);
 }
 
-/** The rounds of the game in which removal in hand counts `earlyRemoval` in
- * full: every player's first two turns… */
-const EARLY_REMOVAL_ROUNDS = 2;
+/** The turns of a player's own in which removal in hand counts
+ * `earlyRemoval` in full: their first three (two until 2026-12-19, when a
+ * Teysa Karlov seat spent Bone Shards and a land on a three-mana 2/2 on its
+ * third turn, 0.08 above holding it, and the reserve was three-quarters)… */
+const EARLY_REMOVAL_ROUNDS = 3;
 /** …fading to nothing by this one (the user's report, 2026-11-11: it fell
  * off a cliff at round 3, and the bots spent Swords on a fresh two-mana
  * commander on their third turn). */
@@ -310,6 +312,23 @@ export function readAsOf<T>(earlier: GameState, body: () => T): T {
 export function roundOf(state: GameState): number {
   const read = readAs ?? state;
   return Math.ceil(read.turn.number / Math.max(1, read.turnOrder.length));
+}
+
+/** How many turns `player` has begun: the round, less one while their seat
+ * hasn't come round yet this round. What `earlyRemoval` fades by, and not the
+ * round itself: a line is scored where it ends, in the next player's turn,
+ * and for the last seat of a round that is the next round, so its third turn
+ * read as its fourth (the Felothar seat's Infernal Grasp, 2026-12-19, held
+ * at half where the first seat's third turn held three-quarters). Extra
+ * turns aren't counted. */
+function turnsBegun(state: GameState, player: PlayerId): number {
+  const read = readAs ?? state;
+  const seats = Math.max(1, read.turnOrder.length);
+  const round = roundOf(state);
+  const offset = (read.turnOrder.indexOf(player) - read.turn.activePlayerIndex + seats) % seats;
+  if (offset === 0) return round;
+  const activeAt = (read.turn.number - 1) % seats;
+  return activeAt + offset >= seats ? round : Math.max(0, round - 1);
 }
 
 /** How many land drops `player` has had: one a turn begun (the round, less
@@ -2756,13 +2775,14 @@ function playerFeaturesUncached(
   // tapped out, so tapping out looked free and they rotted in hand (Grave
   // Danger cast two in 53 games and ended 18 holding one).
   let answers = 0;
-  // Removal still in hand in the first `EARLY_REMOVAL_ROUNDS` rounds
+  // Removal still in hand in the player's first `EARLY_REMOVAL_ROUNDS` turns
   // (`isRemoval`): on boards that early, whatever is out is rarely what the
   // removal will be wanted for. The deck autopsies' seed 116: Jeskai Striker
   // spent Swords to Plowshares on a Wall of Reverence on its second turn and
   // had nothing for Lathliss later. Later in the game `hand` prices it like
-  // any card, as before.
-  const round = roundOf(state);
+  // any card, as before. By the player's own turns (`turnsBegun`), so every
+  // seat's third turn reads alike.
+  const round = turnsBegun(state, player);
   const early =
     round <= EARLY_REMOVAL_ROUNDS
       ? 1
