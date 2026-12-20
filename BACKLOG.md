@@ -156,7 +156,6 @@ Detail: `docs/client-gaps.md`; the animation follow-ups are in
 
 Detail: `docs/tooling-gaps.md`.
 
-- **The bots' concept probes run in verify when the bots change**: 50 seconds; three boards failed for a day unseen.
 - **Two browser tests that fail on a busy machine** (four by now)
 - **`exile-from-library.spec.ts` flakes under load**
 - **Random decks: what's left out, and no way to watch one in the client**: the hunt carries on with `bot:hunt -- --from 29`.

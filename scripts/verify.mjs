@@ -587,6 +587,10 @@ if (!skip.has("fuzzwith") && cards.length > 0) {
   background(() => late.push(...runs.map((start) => start())));
 }
 if (!skip.has("gate")) background(() => late.push(run("bot gate", "npm", ["run", "-s", "bot:scenarios", "-w", "engine"])));
+// And the concept probes (`bot:probe`, 142 small boards in under a minute; a board
+// marked `known` isn't a failure): the removal holds of 2026-12-19 broke three of
+// them and nothing ran them for a day.
+if (!skip.has("gate")) background(() => late.push(run("bot probes", "npm", ["run", "-s", "bot:probe", "-w", "engine", "--", "--strict"])));
 
 // The backlog lists, re-marked against the build. Nothing below reads what
 // they write, so nothing waits for them: reported with the background runs.

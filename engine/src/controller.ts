@@ -3068,7 +3068,12 @@ export class HeuristicBotController extends AutomaticController {
       const makes = this.landMakesMana(land.cardName);
       const slowFetch = this.fetchesTapped(land.cardName) && cracked(land);
       const mana = makes || slowFetch || cracked(land);
-      const tapped = this.entersTapped(state, land.card, land.cardName) || slowFetch;
+      // Only on a turn this land casts nothing: with spells to cast, the
+      // count of them is too coarse a test of what a mana is worth. Evolving
+      // Wilds went down over Bountiful Landscape on seventeen lands with
+      // Atarka and Spit Flame in hand, a mana short of the kill the
+      // Landscape's line made (the judge, 2026-12-20).
+      const tapped = this.entersTapped(state, land.card, land.cardName) || (slowFetch && reach.castable === 0);
       const lapses = !tapped && this.untappedEntryLapses(state, land, lands);
       let score = 0;
       for (const color of new Set(this.colorsProducedBy(land.cardName, identity))) {
