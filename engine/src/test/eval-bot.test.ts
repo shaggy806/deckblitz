@@ -549,10 +549,13 @@ describe("evaluateState features", () => {
   });
 
   /** Bob's hand cut to `cards` — the opponents' average hand `answers` is
-   * scaled by (`answerHandScale`: 1 at three cards). */
-  const bobHolds = (g: Game, cards: number): void => {
+   * scaled by (`answerHandScale`: 1 at three cards) — in the game's
+   * `round`, which it is scaled by too (`answerManaScale`: whole from the
+   * fourth, Bob's three land drops and the one to come). */
+  const bobHolds = (g: Game, cards: number, round = 4): void => {
     while (g.state.zones.perPlayer[B].hand.length < cards) g.debugSpawn("Forest", B, "hand");
     g.state.zones.perPlayer[B].hand = g.state.zones.perPlayer[B].hand.slice(0, cards);
+    g.state.turn.number += (round - 1) * g.state.turnOrder.length;
   };
 
   it("scales a counterspell's reserve by the opponents' hands: none when empty, double at six", () => {
@@ -567,6 +570,24 @@ describe("evaluateState features", () => {
     expect(holding(3)).toBe(1);
     expect(holding(6)).toBe(2);
     expect(holding(9)).toBe(2);
+  });
+
+  it("scales a counterspell's reserve by the turn of the game: a quarter before the opponents' first land", () => {
+    // The kept game ZYHGD (2026-12-19): a seat kept its only land for An
+    // Offer You Can't Refuse on its first turn and left its one-mana
+    // commander in the command zone.
+    const inRound = (round: number) =>
+      delta({ answers: 1 }, (g) => {
+        bobHolds(g, 3, round);
+        g.debugSpawn("Island", A, "battlefield");
+        g.debugSpawn("Island", A, "battlefield");
+        g.debugSpawn("Counterspell", A, "hand");
+      });
+    expect(inRound(1)).toBeCloseTo(0.25);
+    expect(inRound(2)).toBeCloseTo(0.5);
+    expect(inRound(3)).toBeCloseTo(0.75);
+    expect(inRound(4)).toBe(1);
+    expect(inRound(9)).toBe(1);
   });
 
   it("counts a counterspell in hand only while the mana to cast it is open", () => {

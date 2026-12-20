@@ -262,6 +262,35 @@ function answerHandScale(state: GameState, player: PlayerId): number {
   return Math.min(ANSWER_HAND_SCALE_MAX, cards / opponents.length / ANSWER_HAND);
 }
 
+/** The mana at which what an opponent can cast is worth a counterspell kept
+ * for it in full: three land drops and the one to come. */
+const ANSWER_MANA = 4;
+
+/**
+ * How much of `answers` the turn of the game leaves: the living opponents'
+ * average of the land drops each has had and the one it has coming, over
+ * `ANSWER_MANA`, at most 1. A counterspell is kept for the spells to come,
+ * and on the first turns those are one- and two-drops, which the bots' own
+ * rule lets by (a mana rock isn't worth the only counter). Scaled by the
+ * hands alone, the reserve was 6 on the first turn as on the tenth: a seat
+ * kept its only land for An Offer You Can't Refuse rather than cast its
+ * one-mana commander (the kept game ZYHGD, 2026-12-19), and another passed
+ * its second turn with Counterspell up rather than cast Lotho. Whole from
+ * the fourth round. By the drops, as `earlyRemoval` goes by the turns begun,
+ * not by the lands out: a built board stands for the middle of a game
+ * whatever lands it gives the other seats.
+ */
+function answerManaScale(state: GameState, player: PlayerId): number {
+  let share = 0;
+  let opponents = 0;
+  for (const p of state.turnOrder) {
+    if (p === player || state.players[p].hasLost) continue;
+    share += Math.min(1, (landDropsHad(state, p) + 1) / ANSWER_MANA);
+    opponents += 1;
+  }
+  return opponents === 0 ? 0 : share / opponents;
+}
+
 /** The turns of a player's own in which removal in hand counts
  * `earlyRemoval` in full: their first three (two until 2026-12-19, when a
  * Teysa Karlov seat spent Bone Shards and a land on a three-mana 2/2 on its
@@ -2878,8 +2907,9 @@ function playerFeaturesUncached(
     // keeping for the spells to come, and those are in their hands. At
     // `ANSWER_HAND` cards each it's the reserve it always was; with every
     // hand empty it's nothing, so the bot counters what's in front of it;
-    // at full grip, up to twice as much, so a Grizzly Bears goes by.
-    answers *= answerHandScale(state, player);
+    // at full grip, up to twice as much, so a Grizzly Bears goes by. And by
+    // what they can cast yet (`answerManaScale`): little on the first turns.
+    if (answers > 0) answers *= answerHandScale(state, player) * answerManaScale(state, player);
   }
 
   let graveyardCastable = 0;

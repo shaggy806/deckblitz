@@ -12892,7 +12892,6 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "casts its one-mana commander on its first turn rather than keep the land for a counterspell",
-    kind: "training",
     rule: "On the first turn nothing worth countering has been cast: the land goes to the commander it can pay for.",
     position(registry) {
       // Reported from a live game (2026-12-19, the kept game ZYHGD, four
@@ -12901,11 +12900,13 @@ const SCENARIOS: readonly BotScenario[] = [
       // with Nick Fury ({W}) in the command zone and An Offer You Can't
       // Refuse in hand. Nick came down two turns later.
       //
-      // The search has Nick at 3.5 (a body 4.5, his being out 1, less 2 for
+      // The search had Nick at 3.5 (a body 4.5, his being out 1, less 2 for
       // the tax a second cast would owe) against 6 for the counterspell the
       // open land can cast: `answers` is 3 a counterspell, doubled while the
       // opponents hold full hands (`answerHandScale`), on the first turn as
-      // on the tenth. v1 alone casts Nick.
+      // on the tenth. It goes by the turn of the game too now
+      // (`answerManaScale`): a quarter before the opponents' first land,
+      // whole from the fourth round. Here 1.5, and Nick is cast.
       const game = commanderTable(registry, "Nick Fury, Agent of S.H.I.E.L.D.", "Plains", 0);
       game.state.turn.number = 1;
       const bastion = game.debugSpawn("Gleaming Bastion", A, "hand");

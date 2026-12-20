@@ -42,10 +42,11 @@ Status: **read, nothing to fix**. The user's question from the same game, turn 2
 - **Why it stays:** the Act was not in hand when the Gnawbone was cast, so there was no order to get right. Holding
   the Act a turn for one Gnawbone attack is a line, with nineteen creatures pointed somewhere for a round.
 
-## 2026-12-19 — Nick Fury's power-up came on turn 27
+## 2026-12-19 — Nick Fury left in the command zone on the first turn; his power-up on turn 27
 
-Status: **open**; training scenario `casts its one-mana commander on its first turn rather than keep the land for a
-counterspell`. The user's report from the kept game `ZYHGD`, four bots, their deck in the first seat
+Status: **fixed** for the first turn, scenario `casts its one-mana commander on its first turn rather than keep the
+land for a counterspell` (gate); **nothing to fix** in the power-up. The user's report from the kept game `ZYHGD`,
+four bots, their deck in the first seat
 (`npm run game:replay -- games/2026-12-20/ZYHGD-1-1280967779.json.gz --turn 3`): "why did the bot not prioritize
 using Nick Fury's abilities?"
 
@@ -57,23 +58,28 @@ using Nick Fury's abilities?"
   America's Shield; Citywide Bust killed him (2/9 under the Shield, and it destroys toughness 4 or more). Karolina
   Dean on its fifth, Terminate and Nick on its sixth, and the power-up as the first thing it did on its seventh,
   turn 27.
-- **It used the power-up the first turn it could pay:** five colours with Nick already out. Green came only from
-  an Arcane Signet, and each death added {2}.
-- **Where a turn was lost:** its fifth turn, six mana, Nick five to recast: Karolina Dean scored 7.1 above him
-  (-53.7 against -60.8). A 3/3 flier against a 2/1 that owes more tax. Nick then and the power-up a turn sooner
-  was the other line.
-- **Why, first turn:** Nick is 3.5 (a body 4.5, his being out 1, less 2 for the tax a second cast would owe)
+- **Why, first turn:** Nick was 3.5 (a body 4.5, his being out 1, less 2 for the tax a second cast would owe)
   against 6 for the counterspell the open land can cast: `answers` is 3 a counterspell, doubled while the opponents
-  hold full hands (`answerHandScale`), on the first turn as on the tenth. v1 alone casts Nick. The same reserve,
-  once Lotho's Treasures were read at their real rate, has a Y'shtola seat pass its second turn with Counterspell
-  up rather than cast Lotho (`bot:judge`, 2026-12-19).
-- **Why, fifth turn:** nothing prices a power-up not yet used. No bot code reads `powerUp`, `exhaust` or
-  `onlyOnce`: the ability is worth something only in the search of the turn it can be paid.
-- **Likely fix, in two parts:** the counterspell's reserve scaled by what the opponents can cast as well as by
-  what they hold (nothing on the first turn, whole by the third or fourth), judged with `bot:judge --kind priority`
-  on decks with counterspells; and an unused power-up counted as part of what its permanent is worth once its
-  colours are in reach, with the turn-it-enters discount in the turn plan. The second is a guess at the size: the
-  fifth turn here needs it to be worth 7.
+  hold full hands (`answerHandScale`), on the first turn as on the tenth. v1 alone cast Nick.
+- **Fix, first turn:** `answerManaScale` in `bot/features.ts`. The reserve goes by the turn of the game too: the
+  opponents' land drops had and the one to come, over four. A quarter before their first land, whole from the
+  fourth round. On the kept position Nick is cast, -19.4 against -20.4. `bot:judge --kind priority` against main,
+  11 games on four tables that hold counterspells: one decision differs, a Y'shtola seat casting Lotho on its
+  second turn where it held Counterspell, judged even.
+- **The power-up, corrected.** The first reading here said Karolina Dean over Nick on its fifth turn cost a round.
+  It didn't: her mana ({W}{U}{B}{R}{G} each first main phase, not for spells from hand) pays for the power-up,
+  and on its sixth turn the mana was there for Nick and the power-up both. What took it was Terminate, cast first
+  in its main phase: the Swamp's black went to it, the commander was paid with Karolina's mana, and the lands left
+  had to find black and green from one Arcane Signet. Removal no longer goes first in a main phase (the instant's
+  wait of the same day, not yet live for that game): on the kept position today's build casts Nick and powers
+  him up that turn.
+- **A census, so as not to guess:** 16 games at the four kept tables with this deck, today's build. The power-up
+  was payable on 15 of the seat's turns and used on 11. On the other four a play scored higher: Karolina Dean
+  twice, Jarvis once, and a turn that won the game. Resolved, the search reads it at about 12 points (the counters
+  and the card it finds). No term for a power-up not yet used was built: nothing it would change was found.
+- **Still open, seen once:** which mana pays for what. Paying the commander from the lands and the power-up from
+  Karolina's mana fits where the other way round doesn't, and nothing chooses a payment with a later activation
+  in mind.
 
 ## 2026-12-19 — Five lands and two plays thrown back for the free mulligan
 
