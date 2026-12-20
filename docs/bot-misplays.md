@@ -4,6 +4,18 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-20 — People's turns of 2026-12-11 to 13, played by today's bot
+
+Status: **one cause fixed, one recorded**. The third window: 62 turns that differ, three agents, the bot's the
+better in 28, the person's in 18, 16 even; ten clear calls against the bot (`.scratch/turns-report3.txt`).
+
+- **Fixed: Sword of the Animist moved off a 26/9 Tifa before the attack** (63DN3-4 turn 16). `movesEquipmentDown`.
+- **Recorded: Rogue's Passage on the 7/7, not on Jumbo Cactuar** (GEEU4-1 turn 31, a kill missed): the attack
+  arithmetic doesn't count "+9999/+0 whenever it attacks" (`BACKLOG.md`, "Combat").
+- **Left:** Tifa's Limit Break spent for +2/+2 on an empty board (N7NBB-1 turns 5 and 7), Demolition Field's land
+  swap over development (63DN3-4 turn 13), an attack into a bigger board at low life (B793A-1 turn 25, 2C5CV-1
+  turn 19): one turn each, not asked again on today's build.
+
 ## 2026-12-20 — People's turns of 2026-12-14 to 17, played by today's bot
 
 Status: **one cause fixed**; the rest read and left. The same method on the 45 games of the week before (most of

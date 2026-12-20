@@ -4244,6 +4244,36 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
+   * Whether `action` moves an Equipment off a creature of ours that can attack
+   * this turn onto a smaller one of ours, on our own turn before attackers.
+   * What the Equipment does there is the attack it was on: Sword of the
+   * Animist went from a 26/9 Tifa Lockhart to Birds of Paradise for half a
+   * point of a rollout whose attack is v1's, and the Sword's land, which
+   * doubles Tifa again, went with it (a person's turn played by the bot,
+   * 63DN3-4 turn 16, 2026-12-20). By `targetValue`, the Equipment's own
+   * boost on the wearer included, as it stands.
+   */
+  protected movesEquipmentDown(state: GameState, action: Action): boolean {
+    if (action.type !== "activate-ability") return false;
+    const me = this.playerId;
+    if (state.turnOrder[state.turn.activePlayerIndex] !== me) return false;
+    if (state.turn.step !== "precombat-main" && state.turn.step !== "begin-combat") return false;
+    const source = state.objects[action.source];
+    const target = action.targets?.[0];
+    if (source === undefined || source.attachedTo === null || target?.kind !== "object" || target.object === source.attachedTo) return false;
+    const name = rulesTextName(source);
+    const ability = this.registry.has(name) ? this.registry.get(name).activated[action.abilityIndex] : undefined;
+    if (ability === undefined || !isEquipAbility(ability)) return false;
+    const wearer = state.objects[source.attachedTo];
+    if (wearer === undefined || wearer.controller !== me || wearer.tapped) return false;
+    const c = computeCharacteristics(state, this.registry, source.attachedTo);
+    if (!c.types.includes("creature") || (wearer.summoningSick === true && !c.keywords.has("haste"))) return false;
+    if (c.keywords.has("defender") || c.restrictions.has("cant-attack")) return false;
+    const worth = (id: ObjectId): number => targetValue(state, this.registry, { kind: "object", object: id });
+    return worth(target.object) < worth(source.attachedTo);
+  }
+
+  /**
    * A suspend when the search would pass (`isSacrificeForCardsDue`'s fallback): every
    * suspend card in the pool is pure upside to suspend — Ancestral Vision's
    * three cards (it can only be suspended), Rift Bolt's 3 damage, Search for

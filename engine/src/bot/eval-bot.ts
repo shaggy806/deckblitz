@@ -4321,6 +4321,8 @@ export class EvalBotController extends HeuristicBotController {
           // Research's "target player draws three").
           // Onto the creature it is already on (rule 701.3b: nothing happens).
           if (this.equipsWhereItIs(view.state, action)) continue;
+          // Nor off an attacker onto a smaller creature (`movesEquipmentDown`).
+          if (this.movesEquipmentDown(view.state, action)) continue;
           // Nor a crew of a Vehicle that is a creature already (`crewsForNothing`).
           if (action.type === "activate-ability" && this.crewsForNothing(view.state, action.source, action.abilityIndex)) continue;
           if (due && cantrip === null && aimedOnlyAt(action, player)) cantrip = action;
