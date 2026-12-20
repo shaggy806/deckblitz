@@ -13136,6 +13136,36 @@ const SCENARIOS: readonly BotScenario[] = [
       return { passed: cast, detail: cast ? "cast Goblin Piker" : describeAction(action) };
     },
   },
+  {
+    name: "pays for Sunblast Angel with its lands, not with the Helga the Angel would then destroy",
+    rule: "What pays for a spell is a choice: a creature isn't tapped for mana when the spell kills tapped creatures, or when lands pay as well.",
+    run(weights, registry, makeBot) {
+      // From people's turns in the kept games, played again by the bot
+      // (`games:turns`, 2026-12-20; Y9BDV turn 24, E2PWR turn 21, 2Z8A7 turn
+      // 27): a Helga, Skittish Seer seat cast Sunblast Angel ("destroy all
+      // tapped creatures") with six lands out, the payer tapped Helga for it
+      // (her mana pays only for big creature spells, and such mana is spent
+      // first), and the Angel destroyed her. No candidate paid any other way.
+      // Now a cast whose payment taps a creature of ours is also listed
+      // marked `keepUntapped` (`paidAround`), and the search weighs the two.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Plains", A, 6);
+      const helga = onBoard(game, "Helga, Skittish Seer", A);
+      game.state.objects[helga].counters["+1/+1"] = 5;
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      onBoard(game, "Craw Wurm", B, true);
+      onBoard(game, "Craw Wurm", C, true);
+      const angel = game.debugSpawn("Sunblast Angel", A, "hand");
+      holding(game, [B, C, D], 2);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const cast = taken.some((a) => a.type === "cast-spell" && a.card === angel);
+      const kept = game.state.objects[helga]?.zone === "battlefield";
+      return {
+        passed: cast && kept,
+        detail: !cast ? "Sunblast Angel was not cast" : kept ? "cast from the lands, Helga kept" : "Helga tapped for it and destroyed",
+      };
+    },
+  },
 ];
 
 /** The gate: every vector that ships passes all of these. */

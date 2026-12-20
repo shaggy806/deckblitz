@@ -4100,6 +4100,12 @@ export class Game {
             break;
           }
         }
+        // And with what it names kept untapped where the payment can
+        // (`keepUntapped`), for all that follows.
+        if (action.keepUntapped !== undefined && action.keepUntapped.length > 0 && this.keptUntapped === null) {
+          this.withKeptUntapped(action.keepUntapped, () => this.dispatchOne(action));
+          break;
+        }
         // Under the permission it names, from anywhere but a graveyard
         // (`playGrantChoices`), for all that follows.
         if (
@@ -4191,6 +4197,12 @@ export class Game {
             this.withSparedMana(spared, () => this.dispatchOne(action));
             break;
           }
+        }
+        // And with what it names kept untapped where the payment can
+        // (`keepUntapped`), for all that follows.
+        if (action.keepUntapped !== undefined && action.keepUntapped.length > 0 && this.keptUntapped === null) {
+          this.withKeptUntapped(action.keepUntapped, () => this.dispatchOne(action));
+          break;
         }
         this.applyActivateAbility(action);
         break;
@@ -4320,9 +4332,28 @@ export class Game {
     return found !== undefined && this.preferenceStillHolds(found) ? found : undefined;
   }
 
-  /** The permanents `player` asked the auto-payer to leave untapped where it can. */
+  /** The permanents the action under way asked the payer to leave untapped
+   * where it can (`keepUntapped` on a cast or an activation). */
+  private keptUntapped: readonly ObjectId[] | null = null;
+
+  private withKeptUntapped<T>(ids: readonly ObjectId[], run: () => T): T {
+    const before = this.keptUntapped;
+    this.keptUntapped = ids;
+    try {
+      return run();
+    } finally {
+      this.keptUntapped = before;
+    }
+  }
+
+  /** The permanents `player` asked the auto-payer to leave untapped where it can:
+   * by their standing preference, and for the action under way (`keepUntapped`). */
   private protectedFromAutoPay(player: PlayerId): ReadonlySet<ObjectId> {
     const ids = new Set<ObjectId>();
+    for (const id of this.keptUntapped ?? []) {
+      const object = this.state.objects[id];
+      if (object?.zone === "battlefield" && object.controller === player) ids.add(id);
+    }
     for (const p of this.state.permanentPreferences ?? []) {
       if (p.player !== player || p.protectFromAutoPay !== true) continue;
       const object = this.state.objects[p.object];

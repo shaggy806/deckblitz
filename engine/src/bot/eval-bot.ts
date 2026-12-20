@@ -3304,6 +3304,13 @@ export class EvalBotController extends HeuristicBotController {
     // combat, an instant's removal before its moment.
     const notNow: ReadonlySet<Action> = waiting.size === 0 ? heldForCombat : new Set([...heldForCombat, ...waiting]);
     this.lastWaiting = [...waiting];
+    // The same move paid around a creature of ours its payment would tap
+    // (`paidAround`), listed after it, so the usual payment keeps every tie.
+    for (const action of [...candidates]) {
+      if (notNow.has(action) || mustKill.has(action)) continue;
+      const around = this.paidAround(view, action);
+      if (around !== null) candidates.splice(candidates.indexOf(action) + 1, 0, around);
+    }
     let cantrip = listed.cantrip;
 
     // **Nothing to choose between, nothing to simulate.** Passing used to be
@@ -7617,6 +7624,43 @@ export class EvalBotController extends HeuristicBotController {
   private outcomeAimed(after: GameState, aimed: Aimed, passed: EvalOutcome | null): EvalOutcome {
     const outcome = outcomeOf(after, this.cards, this.playerId, this.weights.landCap);
     return aimed === null || passed === null ? outcome : aimedOutcome(outcome, passed, aimed);
+  }
+
+  /**
+   * `action`, a cast or an activation, marked to leave untapped the creatures
+   * of ours its payment would tap (`keepUntapped`), where another payment
+   * does: a second candidate for the search to weigh beside the first. The
+   * payer taps what it likes, and a creature's mana first where only some
+   * spells may spend it: a Helga, Skittish Seer seat's Sunblast Angel was
+   * paid with Helga, 8/10, whom the Angel then destroyed as a tapped creature,
+   * three times in the kept games' turns replayed (2026-12-20), with six
+   * lands beside her; and a creature tapped for mana is one that doesn't
+   * attack or block. Only creatures with 2 power or 3 toughness: a Llanowar
+   * Elves is tapped as before, and most casts get no second candidate.
+   * `null` where nothing such is tapped, or the payment needs it.
+   */
+  private paidAround(view: ControllerView, action: Action): Action | null {
+    if (action.type !== "cast-spell" && action.type !== "activate-ability") return null;
+    if (action.keepUntapped !== undefined || view.viewAfter === undefined) return null;
+    const state = view.state;
+    const me = this.playerId;
+    const mine = withComputedCache(() =>
+      state.zones.shared.battlefield.filter((id) => {
+        const object = state.objects[id];
+        if (object === undefined || object.controller !== me || object.tapped) return false;
+        const c = computeCharacteristics(state, this.cards, id);
+        return c.types.includes("creature") && ((c.power ?? 0) >= 2 || (c.toughness ?? 0) >= 3);
+      }),
+    );
+    if (mine.length === 0) return null;
+    const usual = view.viewAfter(action);
+    if (usual === null) return null;
+    const tapped = mine.filter((id) => usual.state.objects[id]?.zone === "battlefield" && usual.state.objects[id]?.tapped === true);
+    if (tapped.length === 0) return null;
+    const around = { ...action, keepUntapped: tapped };
+    const other = view.viewAfter(around);
+    if (other === null) return null;
+    return tapped.some((id) => other.state.objects[id]?.tapped !== true) ? around : null;
   }
 
   /** The hooks `turn-plan.ts` plans with: the moves the search would list on

@@ -757,6 +757,13 @@ export type Action =
        * without this, so it never makes a cast illegal. No offer lists it:
        * `Game.sparesPool` says whether it would change the payment. */
       readonly sparePool?: boolean;
+      /** Permanents the payment leaves untapped where it can (a creature kept
+       * to attack or block, or one the spell itself would then destroy): paid
+       * without them first, as though tapped for something else, then as
+       * usual, so it never makes a cast illegal. One action's
+       * `PermanentPreference.protectFromAutoPay`. Only what the payer would
+       * tap for mana: a cost that taps them itself still does. */
+      readonly keepUntapped?: readonly ObjectId[];
     }
   | {
       readonly type: "activate-ability";
@@ -825,6 +832,9 @@ export type Action =
       /** Pay with what's untapped and leave the floating mana where it is:
        * the cast's `sparePool`. */
       readonly sparePool?: boolean;
+      /** Permanents the payment leaves untapped where it can: the cast's
+       * `keepUntapped`. */
+      readonly keepUntapped?: readonly ObjectId[];
     }
   | {
       readonly type: "declare-attackers";

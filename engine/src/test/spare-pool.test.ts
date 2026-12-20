@@ -132,3 +132,49 @@ describe("sparePool: a cost paid with what's untapped", () => {
     expect(game.state.objects[signet].tapped).toBe(false);
   });
 });
+
+describe("keepUntapped: a payment that leaves the named permanents alone", () => {
+  it("taps a mana creature when the cast isn't marked, and the lands when it is", () => {
+    const usual = table();
+    const elves = spawn(usual.game, "Llanowar Elves");
+    const forests = lands(usual.game, "Forest", 2);
+    const bears = toHand(usual.game, "Grizzly Bears");
+    cast(usual.game, bears, { settle: false });
+    // Whatever the payer likes: one of the three sources stays.
+    expect(tapped(usual.game, [elves, ...forests])).toBe(2);
+
+    const { game } = table();
+    const kept = spawn(game, "Llanowar Elves");
+    const paying = lands(game, "Forest", 2);
+    cast(game, toHand(game, "Grizzly Bears"), { keepUntapped: [kept], settle: false });
+    expect(game.state.objects[kept].tapped).toBe(false);
+    expect(tapped(game, paying)).toBe(2);
+  });
+
+  it("taps what it names all the same where the payment needs it", () => {
+    const { game } = table();
+    const elves = spawn(game, "Llanowar Elves");
+    lands(game, "Forest", 1);
+    const bears = toHand(game, "Grizzly Bears");
+    cast(game, bears, { keepUntapped: [elves], settle: false });
+    expect(zone(game, bears)).toBe("stack");
+    expect(game.state.objects[elves].tapped).toBe(true);
+  });
+
+  it("pays for Sunblast Angel with lands, so Helga isn't tapped as it enters", () => {
+    const { game } = table();
+    const helga = spawn(game, "Helga, Skittish Seer");
+    lands(game, "Plains", 6);
+    const angel = toHand(game, "Sunblast Angel");
+    // Left to itself the payer taps Helga, whose mana only creature spells may
+    // spend, and the Angel destroys her as a tapped creature.
+    const usual = Game.fromSnapshot(game.snapshot(), { registry: game.registry });
+    usual.dispatch({ type: "cast-spell", player: A, card: angel, targets: [] });
+    usual.advanceUntil((s) => s.zones.shared.stack.length === 0);
+    expect(usual.state.objects[helga].zone).not.toBe("battlefield");
+
+    cast(game, angel, { keepUntapped: [helga] });
+    expect(zone(game, angel)).toBe("battlefield");
+    expect(zone(game, helga)).toBe("battlefield");
+  });
+});
