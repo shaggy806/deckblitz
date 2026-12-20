@@ -14,7 +14,9 @@
 //
 // Flags: --pools (the bots' pools of those names, a pod of four by seed),
 // --games N a pool (25), --parallel N (6, a process a game), --out FILE
-// (resumable NDJSON, default .scratch/removals.ndjson), --max-turns N (80).
+// (resumable NDJSON, default .scratch/removals.ndjson), --max-turns N (80),
+// --options JSON (`EvalBotOptions` for every seat: a setting's census, to
+// set beside the defaults' on the same pools and seeds).
 // It plays `dist/`: build first, and don't rebuild while it runs.
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -48,7 +50,7 @@ if (args.includes("--report")) {
   const next = () => {
     const job = queue.shift();
     if (job === undefined) return;
-    const child = spawn(process.execPath, ["--max-old-space-size=3072", fileURLToPath(import.meta.url), "--game", "--pool", job.pool, "--seed", String(job.seed)], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["--max-old-space-size=3072", fileURLToPath(import.meta.url), "--game", "--pool", job.pool, "--seed", String(job.seed), "--options", flag("options", "{}")], { stdio: ["ignore", "pipe", "pipe"] });
     let text = "";
     let err = "";
     const timer = setTimeout(() => child.kill(), 20 * 60_000);
@@ -125,7 +127,7 @@ if (args.includes("--report")) {
   const controllers = {};
   const clock = clockOf({ LIVE_BOT_BUDGET_MS: E.LIVE_BOT_BUDGET_MS, workClock: E.workClock }, "work");
   for (const seat of seats) {
-    const bot = new E.EvalBotController(seat, registry, { ...clock });
+    const bot = new E.EvalBotController(seat, registry, { ...clock, ...JSON.parse(flag("options", "{}")) });
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const action = act(view);

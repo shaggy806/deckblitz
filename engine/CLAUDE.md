@@ -246,11 +246,12 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   it began beside what the turn brought, and each removal aimed with what else was there; the report sorts the cards by
   salt score, EDHREC rank, the bots' `engineScore` and what the definition says the card does, and says which sorting
   tells apart the cards worth answering (2026-11-15: not salt; the commander, then token makers).
-- `bot:removals -- --pools starter,upgraded,strong,casual --games 25 [--parallel 6]` / `-- --report [FILE] [--examples 12]` (2026-12-19): what the bots
+- `bot:removals -- --pools starter,upgraded,strong,casual --games 25 [--parallel 6] [--options JSON]` / `-- --report [FILE] [--examples 12]` (2026-12-19): what the bots
   spend removal on, over whole v2 games on the work clock. Every removal aimed at an opponent's permanent, with the caster's own turn, the
   target's worth (`targetValue`), what else was there, what the caster held, and the best thing an opponent put down in the two rounds
   after with whether there was removal left for it. The before-and-after of a change to when removal is fired
   (`docs/plans/removal-policy-review.md`); `bot:judge --kind removal` says whether a changed decision was better.
+  `--options` gives every seat `EvalBotOptions`: a setting's census, to set beside the defaults' on the same seeds.
 - `bot:watch -- --decks "The Ur-Dragon,Lathril,Ureni,Giada" [--seed 1] [--budget 1000|work] [--count] [--turns 31-34] [--options JSON]`: one
   whole game of v2 seats at the live clock, written out to read: each turn's board and hands, and every decision with
   how it was reached. For looking over the bots' play by eye; deck names match the strong decks first, then the starter

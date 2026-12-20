@@ -19,7 +19,9 @@ const A = asPlayerId("alice");
 const B = asPlayerId("bob");
 const registry = createDefaultRegistry();
 
-/** Alice's main phase: Murder in hand with three Swamps, and Bob's Craw
+/** Alice's main phase: Ruinous Path in hand with three Swamps (a sorcery:
+ * an instant's removal now waits for its moment, `waitsForItsMoment`, and
+ * this is about captures, not about when a bot kills), and Bob's Craw
  * Wurm to kill. */
 function position(): { game: Game; wurm: string; murder: string } {
   const game = Game.create({
@@ -35,7 +37,7 @@ function position(): { game: Game; wurm: string; murder: string } {
   });
   game.advanceUntil((s) => s.turn.number === 1 && s.turn.step === "precombat-main");
   for (let i = 0; i < 3; i += 1) game.debugSpawn("Swamp", A, "battlefield");
-  const murder = game.debugSpawn("Murder", A, "hand");
+  const murder = game.debugSpawn("Ruinous Path", A, "hand");
   const wurm = game.debugSpawn("Craw Wurm", B, "battlefield", { summoningSick: false });
   return { game, wurm, murder };
 }
@@ -54,7 +56,7 @@ describe("capturing a position", () => {
         o.action.targets?.[0]?.kind === "object" &&
         o.action.targets[0].object === wurm,
     );
-    expect(kill?.text).toBe("Cast Murder → Craw Wurm (bob's)");
+    expect(kill?.text).toBe("Cast Ruinous Path → Craw Wurm (bob's)");
   });
 
   it("replays as a training scenario with the answer picked", () => {

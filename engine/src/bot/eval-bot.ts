@@ -364,6 +364,20 @@ export interface EvalBotOptions {
    */
   readonly nearlyDead?: boolean;
   /**
+   * An instant's removal waits for its moment (`waitsForItsMoment`,
+   * `docs/plans/removal-policy-review.md`). 68% of the bots' instant removal
+   * was cast in the caster's own main phase with nothing on the stack. With
+   * this on, such a cast at a creature that isn't an engine is scored as any
+   * play is, and where it is the best one it is kept instead, with its mana
+   * (`instantHeld`), for the creature to attack us, for something done with
+   * the creature, or for the end of the turn before ours. **On by default**
+   * since 2026-12-19: a seat with it won 25.0% of 192 games against three
+   * without (48 tables, even is 25%), and over 100 games instants cast in
+   * the caster's own main phase went from 68% to 63%, kills of a creature
+   * attacking the caster from 2 to 8. `false` plays as before.
+   */
+  readonly instantsWait?: boolean;
+  /**
    * Wall-clock ceiling on one decision, in milliseconds. **Off by default**,
    * and that default is deliberate.
    *
@@ -1593,6 +1607,36 @@ function rankValue(state: GameState, cards: CardRegistry, ref: TargetRef): numbe
   return ref.kind === "object" ? stats + RANK_ENGINE * engineScore(state, cards, ref.object) : stats;
 }
 
+/** How much of an engine (`engineScore`: cards, and tokens at half, a round)
+ * a creature has to be for an instant's removal to go at it in any window,
+ * where a lesser one waits for the creature to attack us or for the end of
+ * the turn before ours (`waitsForItsMoment`): a card a round. What it keeps
+ * doing is lost to its controller from the turn it dies, so sooner is
+ * better; a body does nothing until it attacks. */
+const ENGINE_KILLED_NOW = 1;
+
+/** Whether `ref` is a permanent an instant's removal shouldn't wait for
+ * ({@link ENGINE_KILLED_NOW}). */
+function isEngineNow(state: GameState, cards: CardRegistry, ref: TargetRef): boolean {
+  return ref.kind === "object" && engineScore(state, cards, ref.object) >= ENGINE_KILLED_NOW;
+}
+
+/** Whether `ref`, a creature, takes `me` out of the game with one hit: its
+ * power is our life or more, or it is a commander that far from 21 damage to
+ * us. An instant doesn't wait for such a creature to attack: one protection
+ * spell before the attack and there is nothing left to aim at (the gate's
+ * "kills the commander one hit from lethal commander damage"). */
+function endsUsInOneHit(state: GameState, cards: CardRegistry, me: PlayerId, ref: TargetRef): boolean {
+  if (ref.kind !== "object") return false;
+  const object = state.objects[ref.object];
+  const player = state.players[me];
+  if (object === undefined || player === undefined) return false;
+  const power = computeCharacteristics(state, cards, ref.object).power ?? 0;
+  if (power <= 0) return false;
+  if (power >= player.life) return true;
+  return object.isCommander === true && (player.commanderDamageTaken[ref.object] ?? 0) + power >= COMMANDER_DAMAGE_LETHAL;
+}
+
 /**
  * `legal` with each target slot's options in the order worth simulating:
  * the side the slot's effect belongs on first, most valuable first
@@ -2254,6 +2298,13 @@ export class EvalBotController extends HeuristicBotController {
    * planned line's move after combat): our combat steps keep its mana
    * (`spendsHeldMana`). */
   private heldPlay: { readonly turn: number; readonly action: Action } | null = null;
+  /** An instant whose removal was the best play of a window that wasn't its
+   * moment (`waitsForItsMoment`): kept in hand, and for the rest of the turn
+   * it was kept on, if that turn is ours, nothing spends the mana it needs
+   * (`spendsInstantMana`). */
+  private instantHeld: { readonly turn: number; readonly action: Action } | null = null;
+  /** Whether `instantHeld` was on offer on a board, read once a board. */
+  private instantOffered = new WeakMap<GameState, boolean>();
   private readonly rolloutDecisions: boolean;
   private readonly maxSimulations: number;
   private readonly rolloutAttacks: "v1" | "v2" | "v2-when-v1-holds" | "v2-full";
@@ -2450,6 +2501,12 @@ export class EvalBotController extends HeuristicBotController {
    * worth casting only for what the cast triggers (`castForItsTriggers`):
    * for the replay, which would otherwise pick them by their score. */
   lastHeldForTriggers: Action[] = [];
+  /** The instants' removal the last priority search listed before its
+   * moment (`waitsForItsMoment`): scored like any candidate, but where one
+   * scores best the window goes to the best of the others, and then also
+   * the candidates that would have spent the kept instant's mana
+   * (`spendsInstantMana`). For the replay. */
+  lastWaiting: readonly Action[] = [];
   /** The payoff the last turn plan moved to the front of its line
    * (`planLines`), the move that line began with, and whether the two orders
    * ended the same but for cards the seat can't know (`sameKnownEnd`) — for
@@ -2524,6 +2581,7 @@ export class EvalBotController extends HeuristicBotController {
     this.repeats = options.repeats ?? false;
     this.lightActing = options.lightActing ?? false;
     this.nearlyDead = options.nearlyDead ?? false;
+    this.instantsWait = options.instantsWait ?? true;
     this.timeBudgetMs = options.timeBudgetMs ?? Infinity;
     this.allowed = this.timeBudgetMs;
     this.turnBudgetMs = options.turnBudgetMs ?? { own: Infinity, others: Infinity };
@@ -3239,7 +3297,11 @@ export class EvalBotController extends HeuristicBotController {
         : this.rollout;
 
     const listed = early ?? this.listCandidates(view);
-    const { candidates, mustKill, heldForCombat } = listed;
+    const { candidates, mustKill, heldForCombat, waiting } = listed;
+    // What isn't to be played now though it is listed: a wipe held for
+    // combat, an instant's removal before its moment.
+    const notNow: ReadonlySet<Action> = waiting.size === 0 ? heldForCombat : new Set([...heldForCombat, ...waiting]);
+    this.lastWaiting = [...waiting];
     let cantrip = listed.cantrip;
 
     // **Nothing to choose between, nothing to simulate.** Passing used to be
@@ -3457,7 +3519,7 @@ export class EvalBotController extends HeuristicBotController {
     // unscored, or a pass (`unscoredCast`), then what a pass falls to anyway
     // — the land a landfall permanent was waiting on, a due cantrip.
     const unsearched = (): Action => {
-      const cast = this.unscoredCast(view, inherited, candidates, mustKill, heldForCombat);
+      const cast = this.unscoredCast(view, inherited, candidates, mustKill, notNow);
       if (cast === null && landfall !== undefined) {
         const land = landRule();
         if (land !== null) return land;
@@ -3561,6 +3623,8 @@ export class EvalBotController extends HeuristicBotController {
     let bestBefore = this.passBefore;
     for (const action of candidates) {
       if (won() || spent(budget)) break;
+      // Not what spends the mana of an instant kept back this turn.
+      if (this.spendsInstantMana(view.state, action)) continue;
       budget.left -= 1;
       const victim = mustKill.get(action);
       const score = this.score(view, action, budget, victim, bestScore);
@@ -3766,7 +3830,7 @@ export class EvalBotController extends HeuristicBotController {
     // only the time every single move, batch and untap plan has left.
     const followed =
       this.planMode !== null
-        ? this.planLines(view, candidates, scored, mustKill, heldForCombat, best, bestScore, budget, payoff)
+        ? this.planLines(view, candidates, scored, mustKill, notNow, best, bestScore, budget, payoff)
         : null;
     if (followed !== null) {
       best = followed.action;
@@ -3777,6 +3841,38 @@ export class EvalBotController extends HeuristicBotController {
     // The removal chosen, aimed again among its own targets (`reaimed`): not
     // a batch's or an untap plan's first activation, which stand as scored.
     if (batch === null && plan === null) best = this.reaimed(view.state, best, scored);
+    // **An instant that can wait** (`instantsWait`): the best play is a
+    // removal whose moment this window isn't. It stays in hand, and the
+    // window goes to the best of what leaves its mana alone, or to a pass.
+    if (batch === null && plan === null && waiting.has(best)) {
+      this.instantHeld = { turn: view.state.turn.number, action: best };
+      this.instantOffered = new WeakMap();
+      const kept = best;
+      // What the kept instant's mana rules out, for the replay.
+      const ruledOut: Action[] = [];
+      let other: Action = pass;
+      let otherScore = passScore;
+      for (const [action, score] of scored) {
+        if (action.type === "pass-priority" || notNow.has(action) || mustKill.has(action)) continue;
+        if (this.lastUnsafe.includes(action)) continue;
+        if (action.type === "cast-spell" && kept.type === "cast-spell" && action.card === kept.card) continue;
+        // As the search takes them: better than what stands, or tied with a
+        // pass where a tie goes to acting and this one wasn't turned down
+        // alone (`lastRefusedTies`): a cast payoff scored first, whose line
+        // v1 plays on to the same end as the pass's.
+        const tiesPass = other === pass && Math.abs(score - otherScore) <= TIE;
+        if (tiesPass ? !tiesAct || this.lastRefusedTies.includes(action) : !(score > otherScore)) continue;
+        if (this.spendsInstantMana(view.state, action)) {
+          ruledOut.push(action);
+          continue;
+        }
+        other = action;
+        otherScore = score;
+      }
+      best = other;
+      bestScore = otherScore;
+      this.lastWaiting = [...waiting, ...ruledOut];
+    }
     if (plan !== null && best.type === "activate-ability") {
       this.plan = {
         ...plan,
@@ -4088,12 +4184,16 @@ export class EvalBotController extends HeuristicBotController {
     readonly cantrip: Action | null;
     /** Wipes held for after combat: chosen, they mean "pass to combat". */
     readonly heldForCombat: Set<Action>;
+    /** An instant's removal whose moment this window isn't
+     * (`waitsForItsMoment`): chosen, it is kept in hand with its mana. */
+    readonly waiting: Set<Action>;
   } {
     const player = this.playerId;
     const candidates: Action[] = [];
     const mustKill = new Map<Action, PlayerId>();
     let cantrip: Action | null = null;
     const heldForCombat = new Set<Action>();
+    const waiting = new Set<Action>();
     // A read-only region: ranking targets folds every option's
     // characteristics, and nothing changes the state until the simulations
     // after, which run outside it.
@@ -4221,6 +4321,22 @@ export class EvalBotController extends HeuristicBotController {
             cleared = this.clearsTheWayToKill(view.state, action);
             if (cleared === null) continue;
           }
+          // An instant's removal whose moment hasn't come (`waitsForItsMoment`):
+          // scored as any candidate is, and kept in hand with its mana if it
+          // is the best of them. One that clears the way to a kill is cast,
+          // if the kill comes.
+          if (
+            cleared === null &&
+            this.waitsForItsMoment(
+              view.state,
+              legal,
+              action,
+              (s, cards, ref) => isEngineNow(s, cards, ref) || endsUsInOneHit(s, cards, player, ref),
+            )
+          ) {
+            cleared = this.clearsTheWayToKill(view.state, action);
+            if (cleared === null) waiting.add(action);
+          }
           // A ritual before our main phase with nothing to spend it on.
           if (this.wastesRitual(view.state, action)) continue;
           // An X spell at too small an X (`xTooSmall`).
@@ -4252,7 +4368,7 @@ export class EvalBotController extends HeuristicBotController {
         }
       }
     });
-    return { candidates, mustKill, cantrip, heldForCombat };
+    return { candidates, mustKill, cantrip, heldForCombat, waiting };
   }
 
   /**
@@ -7413,7 +7529,7 @@ export class EvalBotController extends HeuristicBotController {
       moves: (board) => {
         const listed = this.listCandidates(board);
         return listed.candidates.filter(
-          (a) => a.type !== "pass-priority" && !listed.mustKill.has(a) && !listed.heldForCombat.has(a),
+          (a) => a.type !== "pass-priority" && !listed.mustKill.has(a) && !listed.heldForCombat.has(a) && !listed.waiting.has(a),
         );
       },
       // A line with an interaction in it is scored as the one-move search
@@ -7503,6 +7619,9 @@ export class EvalBotController extends HeuristicBotController {
     if (state.turnOrder[state.turn.activePlayerIndex] !== me) return null;
     if (state.turn.step !== "precombat-main" && state.turn.step !== "postcombat-main") return null;
     if (state.zones.shared.stack.length > 0 || state.awaiting !== null) return null;
+    // An instant kept back this turn has its mana kept too (`instantHeld`):
+    // a line's moves aren't asked what they leave of it, so no line is made.
+    if (this.instantHeld !== null && this.instantHeld.turn === state.turn.number) return null;
     // A window the plan has a step for was replayed (`continueTurnPlan`)
     // before any search; one searched here plans afresh.
     this.turnPlan = null;
@@ -8424,6 +8543,32 @@ export class EvalBotController extends HeuristicBotController {
   }
 
   /**
+   * Whether `action`, on the turn of ours an instant was kept back on
+   * (`instantHeld`), spends the mana that instant needs: played out to an
+   * empty stack, the instant is no longer on offer (`heldOnOffer`, asked of
+   * the engine, colours and all). Only with nothing on the stack, and only
+   * on our own turn: an answer to something is never refused for it, and on
+   * another player's turn the search has what it had.
+   */
+  private spendsInstantMana(state: GameState, action: Action): boolean {
+    const held = this.instantHeld;
+    const me = this.playerId;
+    if (held === null || held.turn !== state.turn.number || held.action.type !== "cast-spell") return false;
+    if (activePlayerOf(state) !== me || state.zones.shared.stack.length > 0) return false;
+    if (action.type !== "cast-spell" && action.type !== "activate-ability") return false;
+    if (action.type === "cast-spell" && action.card === held.action.card) return false;
+    if (state.objects[held.action.card]?.zone !== "hand") return false;
+    let offered = this.instantOffered.get(state);
+    if (offered === undefined) {
+      offered = heldOnOffer(state, this.cards, me, held.action);
+      this.instantOffered.set(state, offered);
+    }
+    if (!offered) return false;
+    const resolved = simulateAction(state, this.cards, action, "stack", "passive");
+    return resolved !== null && !heldOnOffer(resolved, this.cards, me, held.action);
+  }
+
+  /**
    * Whether `action`, in one of our own combat steps, spends mana the play
    * held for after combat this turn needs (`heldPlay`): played out to an
    * empty stack, the held play is no longer on offer in our second main
@@ -8762,11 +8907,15 @@ function castPayoff(view: ControllerView, cards: CardRegistry, player: PlayerId)
  */
 function passMemoKey(
   state: GameState,
-  listed: { readonly candidates: readonly Action[]; readonly cantrip: Action | null },
+  listed: { readonly candidates: readonly Action[]; readonly cantrip: Action | null; readonly waiting: ReadonlySet<Action> },
 ): string {
   return JSON.stringify([
     listed.candidates,
     listed.cantrip,
+    // The candidates an instant's wait keeps back here: the same cast is one
+    // to make at the end of the turn before ours (`waitsForItsMoment`), where
+    // a pass remembered from an earlier step must not stand.
+    listed.candidates.map((action) => listed.waiting.has(action)),
     {
       ...state,
       eventLog: undefined,

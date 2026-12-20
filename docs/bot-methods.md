@@ -150,6 +150,7 @@ things measured and left are in `docs/backlog-notes.md`.
 | A wider swing-back margin from hand, lands or haste | The first two predict nothing; haste judged 2 better, 5 worse | `bot-next-steps.md`, `crackbackHaste` |
 | A flat reserve for cheap removal | Still fired at a wall, and held from the table's only creature | here |
 | A higher removal floor, to have the bots cast less removal | From a Grizzly Bears to a 4/4 for five it changed what removal hits and nothing else: as many spells a seat, as early, 93% of them the only one in hand. A held spell goes at the next thing over the floor, and there nearly always is one. Worth having for the aim; not a way to make them wait | `plans/removal-policy-review.md` |
+| An instant's wait for its moment decided by what the creature is worth in all (wait under 24) | Sheoldred, the Apocalypse waited a round and a vanilla 12/12 died at once: body and engine want opposite answers. Decided by `engineScore` alone now (an engine dies at once, a body waits to be pointed at us) | same |
 | Twice the engine credit against the removal floor, so a card a round clears it on any body | The 18 casts in 100 games that cleared it only for that were each followed within two rounds by something far bigger with no removal left; three were at a two-mana commander on the caster's second turn | same |
 | A goldfish playout for mulligans | No better early game; kept one-landers | here |
 | A mulligan rule fitted to the user's ratings | Agreed more (78% to 84%), but played fewer cards for no faster start | here |

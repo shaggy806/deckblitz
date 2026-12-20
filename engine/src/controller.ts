@@ -2914,6 +2914,10 @@ export class HeuristicBotController extends AutomaticController {
   protected readonly tradeMargin: number = 2;
   /** The most times it uses one ability a turn. */
   protected readonly activationsATurn: number = MAX_ACTIVATIONS_PER_TURN;
+  /** Whether an instant's removal waits for its moment (`waitsForItsMoment`).
+   * v2 sets it from `EvalBotOptions.instantsWait`; off for v1 alone and for
+   * the stand-ins a rollout seats. */
+  protected instantsWait = false;
 
   constructor(playerId: PlayerId, registry: CardRegistry = defaultRegistry()) {
     super(playerId);
@@ -6033,30 +6037,6 @@ export class HeuristicBotController extends AutomaticController {
     // Lathliss seat kept it from five creatures the old rules burned, to no
     // gain (the removal judge, 2026-12-19).
     if (returnsItself(def)) return false;
-    const slots =
-      offer.castModal !== undefined
-        ? (action.modes ?? []).flatMap((index) => {
-            const mode = def.castModal?.modes[index];
-            return mode === undefined ? [] : [...slotStrengths(mode.effect, mode.targets?.length ?? 0, undefined, mode.targets)];
-          })
-        : slotStrengths(def.effect, def.targets?.length ?? 0, undefined, def.targets);
-    // The damage each slot is dealt, where the spell says how much (Lightning
-    // Bolt's 3, Fireball's X): burn that kills a creature is removal too.
-    // `slotStrengths` reads damage as less than decisive, so until
-    // 2026-12-19 no burn spell was ever held: Abrade went at a Fyndhorn
-    // Elves and Lightning Bolt at a 2/1 (the removal census).
-    const board = { state, registry: this.registry, you: this.playerId };
-    const dealt = (effect: EffectSpec | null | undefined, count: number): (number | undefined)[] => {
-      const damage = effectSlotDamage(effect, action.xValue ?? 0, board);
-      return Array.from({ length: count }, (_, i) => damage[i]);
-    };
-    const burn =
-      offer.castModal !== undefined
-        ? (action.modes ?? []).flatMap((index) => {
-            const mode = def.castModal?.modes[index];
-            return mode === undefined ? [] : dealt(mode.effect, mode.targets?.length ?? 0);
-          })
-        : dealt(def.effect, def.targets?.length ?? 0);
     // Taking a creature is paid back by the creature: a Control Magic has a
     // floor of its own (`STEAL_FLOOR`).
     const floor = stealsATarget(def) ? STEAL_FLOOR : REMOVAL_FLOOR;
@@ -6139,23 +6119,7 @@ export class HeuristicBotController extends AutomaticController {
     // "You control enchanted creature" (Control Magic): the Aura's one slot.
     if (aura) return tooLittle(action.targets?.[0]);
     if (this.bouncesTooLittle(state, offer, action, def)) return true;
-    // Every target of every removing slot, a group's members each
-    // ("destroy two target creatures" is one slot, `targetSpans`).
-    const specs: readonly TargetSpec[] =
-      offer.castModal !== undefined
-        ? (action.modes ?? []).flatMap((index) => def.castModal?.modes[index]?.targets ?? [])
-        : (def.targets ?? []);
-    const chosen = action.targets ?? [];
-    const spans = targetSpans(specs, chosen);
-    const verdicts = slots.flatMap((slot, i) => {
-      const span = spans[i];
-      if (slot === null || slot.polarity !== "harm" || span === undefined) return [];
-      const damage = slot.weight === 2 ? undefined : burn[i];
-      if (slot.weight !== 2 && damage === undefined) return [];
-      return chosen
-        .slice(span.start, span.start + span.members)
-        .flatMap((target) => (target === null || target === undefined ? [] : [judge(target, damage)]));
-    });
+    const verdicts = this.removalAims(state, offer, action, def).map(({ target, damage }) => judge(target, damage));
     if (verdicts.length <= 1) return verdicts.some((verdict) => (typeof verdict === "boolean" ? verdict : verdict.worth < verdict.floor));
     // A spell that takes several things is one card for all of them. Read
     // one target at a time (and a group by its first member alone), Reckless
@@ -6172,6 +6136,122 @@ export class HeuristicBotController extends AutomaticController {
       least = Math.max(least, verdict.floor);
     }
     return worth < least;
+  }
+
+  /**
+   * Every target `action`'s removal is aimed at: the targets of each slot the
+   * spell destroys, exiles or bounces (a `harm` slot of decisive weight), and
+   * of each it deals an amount of damage that can be told (`damage`:
+   * Lightning Bolt's 3, Fireball's X), a group's members each ("destroy two
+   * target creatures" is one slot, `targetSpans`). `slotStrengths` reads
+   * damage as less than decisive, so until 2026-12-19 no burn spell was ever
+   * held: Abrade went at a Fyndhorn Elves and Lightning Bolt at a 2/1 (the
+   * removal census).
+   */
+  private removalAims(
+    state: GameState,
+    offer: Extract<LegalAction, { readonly kind: "cast-spell" }>,
+    action: Extract<Action, { readonly type: "cast-spell" }>,
+    def: CardDefinition,
+  ): { readonly target: TargetRef; readonly damage: number | undefined }[] {
+    const parts =
+      offer.castModal !== undefined
+        ? (action.modes ?? []).flatMap((index) => {
+            const mode = def.castModal?.modes[index];
+            return mode === undefined ? [] : [{ effect: mode.effect, specs: mode.targets ?? [] }];
+          })
+        : [{ effect: def.effect, specs: def.targets ?? [] }];
+    const board = { state, registry: this.registry, you: this.playerId };
+    const slots = parts.flatMap((part) => {
+      const strengths = slotStrengths(part.effect, part.specs.length, undefined, part.specs);
+      const dealt = effectSlotDamage(part.effect, action.xValue ?? 0, board);
+      return part.specs.map((spec, i) => ({ spec, strength: strengths[i] ?? null, dealt: dealt[i] }));
+    });
+    const chosen = action.targets ?? [];
+    const spans = targetSpans(
+      slots.map((slot) => slot.spec),
+      chosen,
+    );
+    return slots.flatMap((slot, i) => {
+      const span = spans[i];
+      if (slot.strength === null || slot.strength.polarity !== "harm" || span === undefined) return [];
+      const damage = slot.strength.weight === 2 ? undefined : slot.dealt;
+      if (slot.strength.weight !== 2 && damage === undefined) return [];
+      return chosen
+        .slice(span.start, span.start + span.members)
+        .flatMap((target) => (target === null || target === undefined ? [] : [{ target, damage }]));
+    });
+  }
+
+  /**
+   * Whether `action` casts an instant whose removal can wait for its moment,
+   * and this window isn't it (`instantsWait`). The removal census
+   * (2026-12-19, `docs/plans/removal-policy-review.md`): 68% of the bots'
+   * instant removal was cast in the caster's own main phase with nothing on
+   * the stack, and one of 248 in another player's end step. Cast there it
+   * does nothing a later cast would not, and gives up answering an attack
+   * or taking something better that comes down in between.
+   *
+   * Its moments: the creature is attacking us or blocking one of ours (the
+   * removal is a block, or saves the attacker); something on the stack is
+   * the creature's doing or is being done to it; or it is the end step of
+   * the turn before ours, when the mana is gone otherwise
+   * (`isEndOfTurnBeforeOurs`). Never held from a creature `atOnce` names:
+   * v2's is an engine, whose every turn alive is the reason to kill it now,
+   * where a body however big is a problem only once it is pointed at us
+   * (by what the creature was worth in all, the first cut, Sheoldred waited
+   * a round and a vanilla 8/8 died at once). Nor at {@link TAKE_ANYTHING_AT}
+   * life, nor when the card would be discarded, nor while a spell-count
+   * payoff of ours waits for the spell. A noncreature target, a player and
+   * burn that doesn't kill are the search's, as for `removesTooLittle`.
+   *
+   * v2 scores such a cast as it does any, and where it is the best play
+   * keeps it and its mana instead (`EvalBotController`'s `instantHeld`);
+   * v1 only doesn't cast it.
+   */
+  protected waitsForItsMoment(
+    state: GameState,
+    offer: LegalAction,
+    action: Action,
+    atOnce: (state: GameState, registry: CardRegistry, ref: TargetRef) => boolean = () => false,
+  ): boolean {
+    if (!this.instantsWait) return false;
+    if (offer.kind !== "cast-spell" || action.type !== "cast-spell" || offer.face !== undefined) return false;
+    if (!this.registry.has(offer.cardName)) return false;
+    const def = this.registry.get(offer.cardName);
+    if (!def.types.includes("instant") || returnsItself(def)) return false;
+    const me = this.playerId;
+    if ((state.players[me]?.life ?? 0) <= TAKE_ANYTHING_AT) return false;
+    if (this.discardedIfHeld(state, offer.card)) return false;
+    if (this.isEndOfTurnBeforeOurs(state)) return false;
+    // A payoff of ours that counts spells is waiting for this one (Shiko's
+    // Flurry copies the turn's second): cast now, it does what a later cast
+    // would not.
+    if (spellCountPayoffWaiting(state, this.registry, me)) return false;
+    const onStack = (id: ObjectId): boolean =>
+      state.zones.shared.stack.some((entry) => {
+        const object = state.objects[entry];
+        if (object === undefined) return false;
+        return object.sourceObjectId === id || (object.targets ?? []).some((t) => t?.kind === "object" && t.object === id);
+      });
+    let aims = 0;
+    for (const { target, damage } of this.removalAims(state, offer, action, def)) {
+      if (target.kind !== "object") return false;
+      const object = state.objects[target.object];
+      if (object === undefined || object.zone !== "battlefield" || object.controller === me) return false;
+      const now = computeCharacteristics(state, this.registry, target.object);
+      if (!now.types.includes("creature")) return false;
+      if (damage !== undefined && damage < (now.toughness ?? 0) - object.damageMarked) return false;
+      if (object.attacking !== null) {
+        const defender = object.attacking as string;
+        if (defender === me || state.objects[defender as ObjectId]?.controller === me) return false;
+      }
+      if (object.blocking !== null && state.objects[object.blocking]?.controller === me) return false;
+      if (onStack(target.object)) return false;
+      if (atOnce(state, this.registry, target)) return false;
+      aims += 1;
+    }
+    return aims > 0;
   }
 
   /**
@@ -6389,14 +6469,15 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /** Whether this bot's own cast of `offer`, aimed as it would aim it, is
-   * removal at too small a creature (`removesTooLittle`). */
+   * removal at too small a creature (`removesTooLittle`), or an instant's
+   * whose moment hasn't come (`waitsForItsMoment`). */
   private holdsRemovalForMore(state: GameState, offer: CastSpellLegal): boolean {
     if (offer.targetOptions.length === 0 && offer.castModal === undefined) return false;
     if (!this.registry.has(offer.cardName)) return false;
     const def = this.registry.get(offer.cardName);
     if (!def.types.includes("instant") && !def.types.includes("sorcery") && def.controlEnchanted !== true) return false;
     const action = this.toCastSpell(state, offer);
-    return this.removesTooLittle(state, offer, action);
+    return this.removesTooLittle(state, offer, action) || this.waitsForItsMoment(state, offer, action);
   }
 
   /**

@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { AutomaticController, activePlayerOf, stateDigest } from "engine";
 import type { PlayerId } from "engine";
 import type { ClientMessage, PassSettings } from "protocol";
-import { ALICE, BOB, CAROL } from "../decks.js";
+import { ALICE, BOB, CAROL, DAVE } from "../decks.js";
 import { RacingTable, playTable } from "../table-fuzz.js";
 import type { Device } from "../table-fuzz.js";
 
@@ -225,11 +225,17 @@ describe("inputs racing at a table", () => {
   }, PLAYS);
 
   it("drops the rest of the host's run of bot moves when an input lands inside it, and the bots move again", () => {
-    // Seed 40: seed 34's game ended before such a run once the bots held
-    // instant-speed plays for a later window (2026-11-25).
-    const table = new RacingTable({ seed: 40, seats: ["person", "bot", "person", "bot"] });
-    const [host, carol] = table.devices;
+    // Two bots sit after the host, so every window she passes ends with a
+    // pass from each of them, made on her device before any is confirmed,
+    // whatever the bots would rather play. Seated person, bot, person, bot
+    // (until 2026-12-19) the run needed a bot to cast something the moment
+    // the host passed: seed 34 lost that when the bots held instant-speed
+    // plays for a later window (2026-11-25), and seed 40 and the 160 seeds
+    // around it when an instant's removal began to wait for its moment.
+    const table = new RacingTable({ seed: 40, seats: ["person", "bot", "bot", "person"] });
+    const [host, dave] = table.devices;
     expect(host.player).toBe(ALICE);
+    expect(dave.player).toBe(DAVE);
     // Until the host's own move sets the bots going: a run of three or more
     // inputs made on her device before any is confirmed.
     let made: TableInput[] = [];
@@ -245,10 +251,10 @@ describe("inputs racing at a table", () => {
     const hostsOwn = made.filter((m) => m.input.kind === "action" && m.input.action.player === ALICE).length;
     expect(hostsOwn).toBeLessThan(made.length);
 
-    // Carol's setting reaches the server after the first of the run.
-    table.copyOf(carol).room.setPassSettings(carol.page, SETTINGS);
+    // Dave's setting reaches the server after the first of the run.
+    table.copyOf(dave).room.setPassSettings(dave.page, SETTINGS);
     table.toServer(host, 1);
-    table.toServer(carol);
+    table.toServer(dave);
     table.toServer(host, made.length - 1);
     // Every one of the rest refused: the second by where the log ends, those
     // after it by whose entries stand before them.
@@ -256,10 +262,10 @@ describe("inputs racing at a table", () => {
 
     table.rest();
     table.agree("after the race");
-    expect(undone(table)).toEqual({ [ALICE]: 1, [CAROL]: 0 });
+    expect(undone(table)).toEqual({ [ALICE]: 1, [DAVE]: 0 });
     expect(table.log.slice(before, before + 2)).toMatchObject([
       { from: ALICE, input: made[0].input },
-      { from: CAROL, input: { kind: "orders-own-triggers" } },
+      { from: DAVE, input: { kind: "orders-own-triggers" } },
     ]);
     // The setting changed nothing the bots were asked: the same moves, made
     // again by the room, each for its new place.

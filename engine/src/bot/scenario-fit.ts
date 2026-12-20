@@ -68,6 +68,9 @@ export interface ScenarioRecord {
   /** Counterspells scored and then left out, worth casting only for what
    * the cast triggers (`lastHeldForTriggers`). */
   readonly heldForTriggers?: readonly Action[];
+  /** Instants' removal listed before its moment (`lastWaiting`): where one
+   * scores best the bot plays the best of the others. */
+  readonly waited?: readonly Action[];
   /** Candidates ranked below every safe one for the crackback (`lastUnsafe`). */
   readonly unsafe?: readonly Action[];
   /** The payoff the turn plan moved to the front of its line, the move the
@@ -126,6 +129,7 @@ export function recordScenario(
     tiesAct: bot.lastTiesAct,
     refusedTies: bot.lastRefusedTies,
     heldForTriggers: bot.lastHeldForTriggers,
+    waited: bot.lastWaiting,
     unsafe: bot.lastUnsafe,
     payoffAhead: bot.lastPayoffAhead,
     // Only a decision's: a priority window doesn't set or clear it.
@@ -142,13 +146,14 @@ export function replayChoice(record: ScenarioRecord, weights: EvalWeights): numb
   const unsafe = new Set((record.unsafe ?? []).map(key));
   const open = new Set((record.open ?? []).map(key));
   const refused = new Set((record.refusedTies ?? []).map(key));
-  const forTriggers = new Set((record.heldForTriggers ?? []).map(key));
+  const forTriggers = new Set([...(record.heldForTriggers ?? []), ...(record.waited ?? [])].map(key));
   const kept = record.kept == null ? null : key(record.kept.action);
   let best = 0;
   let bestScore = -Infinity;
   record.answers.forEach((answer, i) => {
     if (answer.outcome === null) return;
-    // Left out by the search whatever it scored (`castForItsTriggers`).
+    // Left out by the search whatever it scored (`castForItsTriggers`), or
+    // not played where it scored best (`waitsForItsMoment`).
     if (forTriggers.has(key(answer.action))) return;
     const score =
       scoreOutcome(answer.outcome, w) +

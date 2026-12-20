@@ -1108,7 +1108,10 @@ const SCENARIOS: readonly BotScenario[] = [
         // to cast, and indistinguishable from one if the test only looks at a
         // single action. Same trap as the commander scenario below.
         g.state.zones.perPlayer[A].hand = [];
-        g.debugSpawn("Murder", A, "hand");
+        // Ruinous Path, a sorcery (Murder until 2026-12-19): an instant's removal
+        // now waits for its moment (`waitsForItsMoment`), and this asks which
+        // creature dies, not when.
+        g.debugSpawn("Ruinous Path", A, "hand");
         small = g.debugSpawn("Grizzly Bears", B, "battlefield", { summoningSick: false });
         big = g.debugSpawn("Craw Wurm", B, "battlefield", { summoningSick: false });
       }, registry);
@@ -1970,7 +1973,7 @@ const SCENARIOS: readonly BotScenario[] = [
         }
       }
       const wurm = game.debugSpawn("Craw Wurm", C, "battlefield", { summoningSick: false });
-      game.debugSpawn("Murder", A, "hand");
+      game.debugSpawn("Ruinous Path", A, "hand");
       return {
         game,
         player: A,
@@ -2877,12 +2880,15 @@ const SCENARIOS: readonly BotScenario[] = [
       rule: "Burn kills a creature, until the face is lethal.",
       position(registry) {
         const game = table(registry, [A, B], A);
-        onBoard(game, "Mountain", A);
+        lands(game, "Mountain", A, 2);
         // A Juggernaut (a Grizzly Bears until 2026-12-19, when burn that
-        // kills came under the removal floor: a Bolt is held from a 2/2).
+        // kills came under the removal floor: a Bolt is held from a 2/2), and
+        // Volcanic Hammer, a sorcery, where it was Lightning Bolt: an instant
+        // now waits for the Juggernaut to attack (`waitsForItsMoment`), and
+        // this asks creature or face, not when.
         const bears = onBoard(game, "Juggernaut", B);
         game.state.players[B].life = life;
-        game.debugSpawn("Lightning Bolt", A, "hand");
+        game.debugSpawn("Volcanic Hammer", A, "hand");
         return {
           game,
           player: A,
@@ -6779,7 +6785,7 @@ const SCENARIOS: readonly BotScenario[] = [
       lands(game, "Forest", C, 3);
       onBoard(game, "Craw Wurm", C);
       lands(game, "Forest", D, 3);
-      game.debugSpawn("Murder", A, "hand");
+      game.debugSpawn("Ruinous Path", A, "hand");
       return {
         game,
         player: A,
@@ -6870,7 +6876,7 @@ const SCENARIOS: readonly BotScenario[] = [
       lands(game, "Forest", C, 3);
       const wurm = onBoard(game, "Craw Wurm", C);
       lands(game, "Forest", D, 3);
-      game.debugSpawn("Murder", A, "hand");
+      game.debugSpawn("Ruinous Path", A, "hand");
       return {
         game,
         player: A,
@@ -8493,6 +8499,104 @@ const SCENARIOS: readonly BotScenario[] = [
         player: A,
         judge: (action) => ({
           passed: action.type === "cast-spell" && action.card === bolt && firstTarget(action) === vampire,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps Murder through its own main phase from a Craw Wurm that isn't attacking it",
+    rule: "An instant's removal waits for its moment: the creature attacking us, or the end of the turn before ours.",
+    position(registry) {
+      // The removal census (2026-12-19): 68% of the bots' instant removal was
+      // cast in the caster's own main phase with nothing on the stack, and one
+      // of 248 in another player's end step. A Craw Wurm is worth the card
+      // (16, past an instant's floor of 15), so the floor let it through; cast
+      // now, the Murder does nothing a later cast would not (`waitsForItsMoment`).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Serra Angel", A);
+      onBoard(game, "Craw Wurm", B);
+      const murder = game.debugSpawn("Murder", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === murder),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "casts the Murder it kept at the end of the turn before its own",
+    rule: "The last window before our untap is the kept instant's moment: its mana is gone otherwise.",
+    position(registry) {
+      // What the wait above mustn't cost: dave's end step, alice next to play.
+      const game = table(registry, [A, B, C, D], D);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Serra Angel", A);
+      const wurm = onBoard(game, "Craw Wurm", B);
+      const murder = game.debugSpawn("Murder", A, "hand");
+      holding(game, [B, C, D], 4);
+      game.advanceUntil((s) => (s.turn.step === "end" && s.priority.holder === A) || s.result.over);
+      if (game.state.turn.step !== "end" || game.state.priority.holder !== A) {
+        return { passed: false, detail: "alice never held priority in dave's end step" };
+      }
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === murder && firstTarget(action) === wurm,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "kills an engine at once, in its own main phase",
+    rule: "What an engine keeps doing is lost to its controller from the turn it dies: an instant doesn't wait for one.",
+    position(registry) {
+      // Consecrated Sphinx draws carol two cards for each one an opponent
+      // draws; the Craw Wurm beside it is a body, and waits.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Serra Angel", A);
+      onBoard(game, "Craw Wurm", B);
+      const sphinx = onBoard(game, "Consecrated Sphinx", C);
+      const murder = game.debugSpawn("Murder", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === murder && firstTarget(action) === sphinx,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps its mana for the Murder it is holding",
+    rule: "An instant kept for its moment keeps its mana: nothing that would leave it uncastable is played in its place.",
+    position(registry) {
+      // Four Swamps, Murder and Scathe Zombies, three mana each: the Murder is
+      // the better play and waits, so the Zombies wait too. Without the mana
+      // kept, a bot that taps out on its own turn never has the instant open
+      // when its moment comes (`spendsInstantMana`).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 4);
+      onBoard(game, "Serra Angel", A);
+      onBoard(game, "Craw Wurm", B);
+      game.debugSpawn("Murder", A, "hand");
+      game.debugSpawn("Scathe Zombies", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "pass-priority",
           detail: `chose ${describeAction(action)}`,
         }),
       };
@@ -12244,11 +12348,19 @@ const SCENARIOS: readonly BotScenario[] = [
     position(registry) {
       // The counterweight to holding Swords for more than a wall: whatever
       // `earlyRemoval` is worth, it mustn't outweigh a threat this size.
-      const game = table(registry, [A, B, C, D], A);
-      game.state.turn.number = 5;
+      // Asked as the Wurm attacks alice, bob's second turn (in alice's own
+      // main phase until 2026-12-19: an instant now waits for the attack,
+      // `waitsForItsMoment`, and the Wurm is a body).
+      const game = table(registry, [A, B, C, D], B);
+      game.state.turn.number = 6;
       for (const player of [A, B, C, D]) lands(game, player === A ? "Plains" : "Forest", player, 2);
       game.debugSpawn("Swords to Plowshares", A, "hand");
       const wurm = onBoard(game, "Craw Wurm", B);
+      game.advanceUntil((s) => (s.awaiting?.kind === "attackers" && s.awaiting.player === B) || s.result.over);
+      if (game.state.awaiting?.kind !== "attackers") return { passed: false, detail: "bob was never asked to attack" };
+      game.dispatch({ type: "declare-attackers", player: B, attackers: [{ attacker: wurm, defender: A }] });
+      game.advanceUntil((s) => s.priority.holder === A || s.awaiting !== null);
+      if (game.state.priority.holder !== A) return { passed: false, detail: "alice never held priority in the attack" };
       return {
         game,
         player: A,

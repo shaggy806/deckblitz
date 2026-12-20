@@ -1,12 +1,12 @@
 # When the bots spend removal: a review
 
-Status: **changes 1 to 4 built and judged, 2026-12-19 (the last section); 5 and 6 are not built.**
-Asked by the user after the day's early-removal fix ("the bots still seem a little proactive with
-it"). It says what decides a removal, what the bots did with it over 100 games, why that read as
-eager, what would change it, in the order worth trying, and what the first four changes did.
-`docs/plans/bot-next-steps.md` step 7 is the earlier work on *which* permanent a removal takes;
-this is about *whether* it is fired at all. The sections before the last describe the bots as they
-were that morning.
+Status: **changes 1 to 4 built and judged, 2026-12-19, and after them an instant's wait for its
+moment (the last two sections); 5 and 6 are not built.** Asked by the user after the day's
+early-removal fix ("the bots still seem a little proactive with it"). It says what decides a
+removal, what the bots did with it over 100 games, why that read as eager, what would change it, in
+the order worth trying, and what was built. `docs/plans/bot-next-steps.md` step 7 is the earlier
+work on *which* permanent a removal takes; this is about *whether* it is fired at all. The sections
+before the last two describe the bots as they were that morning.
 
 ## What decides it today
 
@@ -236,7 +236,75 @@ measured:
 - **Instants are cast as sorceries**: 68% in the caster's own main phase with nothing on the stack,
   and one of 248 in another player's end step. An instant kept until the turn before its caster's
   own, or until its target attacks or is enchanted, would be the largest visible change; it needs
-  the bot to keep mana open on the other turns, which nothing does today.
+  the bot to keep mana open on the other turns, which nothing does today. (Built the same day: the
+  next section.)
 - **A third of removal goes at commanders**, two thirds of that by the caster's sixth turn.
 - **Mana rocks** are still the search's: 25 hit, 18 of the 44 removals in turns 1-3 are at a
   noncreature permanent (Sol Ring 4, Fellwar Stone 3). This is change 5.
+
+## An instant's removal waits for its moment (built 2026-12-19)
+
+The user's answer to "what is left" was to build the timing next. `waitsForItsMoment`
+(`controller.ts`) and `EvalBotOptions.instantsWait`, on by default.
+
+**The rule.** An instant whose removal is aimed at an opponent's creature is not cast in a window
+that isn't its moment. Its moments: the creature is attacking the caster or blocking one of its
+creatures; something on the stack is the creature's doing or is being done to it; or it is the end
+step of the turn before the caster's own, when the mana is gone otherwise. Never waited on:
+
+- **an engine** (`engineScore` of a card a round or more): what it keeps doing is lost to its
+  controller from the turn it dies, so sooner is better;
+- **a creature one hit from ending the caster** (its power the caster's life or more, or a
+  commander that far from 21): one protection spell before the attack and there is nothing to aim at;
+- at 10 life or less, when the card would be discarded, while a spell-count payoff of the caster's
+  waits for the spell (Shiko's Flurry copies the turn's second), or where the cast clears the way
+  to a kill.
+
+A noncreature target, a fight, and a spell cast as one face of a two-faced card are outside it, as
+they are outside the floor.
+
+**The mana is kept.** A bot that taps out on its own turn never has the instant open when its
+moment comes (the lesson of `holdsForASpell`: Transcendent Dragon sat in hand for 40 turn starts).
+So v2 scores the waiting cast as it does any play, and only where it is the best one is it kept:
+`instantHeld`. For the rest of that turn, if the turn is the caster's, nothing is played that
+would leave the instant uncastable (`spendsInstantMana`, asked of the engine on the board each
+play leaves), and no turn plan is made over that mana. A bot that would rather develop than
+remove still develops; what changes is when the removal it chose is cast.
+
+**The first cut was by what the creature is worth** (an instant waits under 24 on the search's
+scale). By that, Sheoldred, the Apocalypse waited a round and a vanilla 12/12 died at once. The
+engine test replaced it.
+
+### Measured
+
+`bot:removals`, the same 100 games' pools and seeds, every seat with the wait against every seat
+without (the "after" column of the table above):
+
+| | without | with |
+|---|---|---|
+| removal spells a seat a game | 0.73 | 0.68 |
+| instants cast in the caster's own main phase, nothing on the stack | 168 of 248 (68%) | 145 of 232 (63%) |
+| instants cast on another player's turn | 57 (23%) | 72 (31%) |
+| instants at a creature attacking the caster | 2 | 8 |
+| instants in another player's end step, nothing on the stack | 1 | 10 |
+| something worth 8 more came within two rounds, no removal left | 27% | 29% |
+| removal left in hand at the end, a seat | 0.09 | 0.09 |
+
+`bot:versus`, 48 tables from the four pools, every deck taking the tested seat once (192 games, work
+clock): the seat with the wait won **25.0%** against three without (even is 25%; 95% 19.4 to 31.6),
+for 5% more thinking a game. That run was before the one-hit, spell-count and tie-with-a-pass
+exceptions, which the gate asked for.
+
+**What it says.** Waiting costs nothing in games, and changes less than the 68% suggested, because
+most of the bots' instant removal is aimed at engines, where waiting would be wrong: of the instants
+still cast in the caster's own main phase with the wait on, two in three are at an engine (97 of
+145), a fifth at a noncreature permanent (31), and the rest are fights and two-faced cards the rule
+doesn't read. What is new at the table: a body is answered when it attacks the bot or at the end
+of the turn before the bot's own.
+
+The gate: "keeps Murder through its own main phase from a Craw Wurm that isn't attacking it" and
+"keeps its mana for the Murder it is holding" (both fail with the option off), "casts the Murder it
+kept at the end of the turn before its own" and "kills an engine at once, in its own main phase".
+Nine older boards asked which creature dies with an instant in the caster's own main phase: six
+ask it with a sorcery now or as the creature attacks, and three found the exceptions above.
+`test/bot-instants-wait.test.ts`.
