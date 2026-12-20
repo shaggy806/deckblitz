@@ -271,7 +271,7 @@ export interface EvalBotOptions {
    * Slicer home from a lone blocker at 20 commander damage, so the Beamtown
    * Beatstick equip that won read as two mana for nothing.
    */
-  readonly rolloutAttacks?: "v1" | "v2" | "v2-when-v1-holds" | "v2-full";
+  readonly rolloutAttacks?: "v1" | "v2" | "v2-when-v1-holds" | "v2-full" | "v2-for-setups";
   /** Our attack searched alone, without the checks against the defenders'
    * own blocks and the swing back (`declareAttackersSearched`): the attack a
    * rollout makes under `rolloutAttacks: "v2"`, cheap enough to sit inside
@@ -2309,7 +2309,11 @@ export class EvalBotController extends HeuristicBotController {
   private instantOffered = new WeakMap<GameState, boolean>();
   private readonly rolloutDecisions: boolean;
   private readonly maxSimulations: number;
-  private readonly rolloutAttacks: "v1" | "v2" | "v2-when-v1-holds" | "v2-full";
+  private readonly rolloutAttacks: "v1" | "v2" | "v2-when-v1-holds" | "v2-full" | "v2-for-setups";
+  /** `rolloutAttacks` for the decision under way: under `"v2-for-setups"`,
+   * `"v2"` where the decision offers a move that sets an attack up
+   * (`offersAttackSetup`) and `"v1"` everywhere else. */
+  private attackMode: "v1" | "v2" | "v2-when-v1-holds" | "v2-full" = "v1";
   /** The current decision's rollout attacks by combat board (`RealAttacksController`). */
   private attackMemo = new Map<string, readonly AttackerDeclaration[]>();
   private readonly lightAttacks: boolean;
@@ -2622,11 +2626,14 @@ export class EvalBotController extends HeuristicBotController {
   act(real: ControllerView): Action {
     const view = this.fairView(real);
     const memo = new Map<string, readonly AttackerDeclaration[]>();
-    const onlyWhenHeld = this.rolloutAttacks === "v2-when-v1-holds";
+    this.attackMode =
+      this.rolloutAttacks === "v2-for-setups" ? (this.offersAttackSetup(view) ? "v2" : "v1") : this.rolloutAttacks;
+    const mode = this.attackMode;
+    const onlyWhenHeld = mode === "v2-when-v1-holds";
     const seat =
-      this.rolloutAttacks === "v1"
+      mode === "v1"
         ? null
-        : () => new RealAttacksController(this.playerId, this.cards, this.weights, memo, onlyWhenHeld, this.rolloutAttacks === "v2-full");
+        : () => new RealAttacksController(this.playerId, this.cards, this.weights, memo, onlyWhenHeld, mode === "v2-full");
     this.attackMemo = memo;
     // A swing back is its own decision's (`swingBack`): the priority search
     // says when one is wanted.
@@ -5491,16 +5498,56 @@ export class EvalBotController extends HeuristicBotController {
     }
     if (this.rolloutDecisions) return this.selfInRollouts();
     if (this.blocksToCome(state)) return new RealBlocksController(this.playerId, this.cards, this.weights);
-    return this.rolloutAttacks !== "v1" && this.attackToCome(state)
+    return this.attackMode !== "v1" && this.attackToCome(state)
       ? new RealAttacksController(
           this.playerId,
           this.cards,
           this.weights,
           this.attackMemo,
-          this.rolloutAttacks === "v2-when-v1-holds",
-          this.rolloutAttacks === "v2-full",
+          this.attackMode === "v2-when-v1-holds",
+          this.attackMode === "v2-full",
         )
       : undefined;
+  }
+
+  /**
+   * Whether this decision offers a move that sets an attack of ours up, so
+   * that what the move is worth is the attack after it (`rolloutAttacks:
+   * "v2-for-setups"`): our own turn before attackers, our priority, nothing
+   * on the stack, and something to cast or activate that is aimed at a
+   * creature of ours (an equip, a pump, Rogue's Passage's "can't be blocked"),
+   * is an Aura or an Equipment, or is a creature with haste. v1's attack in
+   * the rollouts kept an 11/15 home that Rogue's Passage made unblockable,
+   * and the activation tied with passing (a person's turn in the kept game
+   * 6JW4J, 2026-12-20).
+   */
+  private offersAttackSetup(view: ControllerView): boolean {
+    const state = view.state;
+    const me = this.playerId;
+    if (state.awaiting !== null || state.priority.holder !== me || state.zones.shared.stack.length > 0) return false;
+    if (!this.attackToCome(state)) return false;
+    const ours = (ref: TargetRef): boolean => {
+      if (ref.kind !== "object") return false;
+      const object = state.objects[ref.object];
+      return object !== undefined && object.zone === "battlefield" && object.controller === me;
+    };
+    return withComputedCache(() =>
+      view.legalActions().some((offer) => {
+        if (offer.kind === "activate-ability") {
+          if (this.isManaOnlyAbility(offer)) return false;
+          return offer.targetOptions.some((options) =>
+            options.some((ref) => ours(ref) && ref.kind === "object" && computeCharacteristics(state, this.cards, ref.object).types.includes("creature")),
+          );
+        }
+        if (offer.kind !== "cast-spell" || !this.cards.has(offer.cardName)) return false;
+        const def = this.cards.get(offer.cardName);
+        if (def.subtypes.includes("Aura") || def.subtypes.includes("Equipment")) return true;
+        if (def.types.includes("creature")) return def.keywords.includes("haste");
+        return offer.targetOptions.some((options) =>
+          options.some((ref) => ours(ref) && ref.kind === "object" && computeCharacteristics(state, this.cards, ref.object).types.includes("creature")),
+        );
+      }),
+    );
   }
 
   /**
