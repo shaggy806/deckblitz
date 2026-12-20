@@ -4,6 +4,33 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-20 — People's turns since 2026-12-18, played by today's bot
+
+Status: **three causes fixed**; the rest read and left. `npm run games:turns` over the 28 games kept since 2026-12-18:
+96 turns a person and the bot played differently, judged blind by four agents (`.scratch/turns/judge`, the report
+in `.scratch/turns-report.txt`): the bot's the better in 45, the person's in 27, 24 even; 16 clear calls against
+the bot (13 by 2, 3 by 3). Nearly all from one deck, Helga, Skittish Seer.
+
+- **Fixed: Sunblast Angel paid for with Helga** (Y9BDV turn 24, E2PWR turn 21, 2Z8A7 turn 27). The payer taps
+  Helga, whose mana pays only for big creature spells, and the Angel destroys her as a tapped creature. A cast can
+  now leave named permanents untapped (`keepUntapped`), and the search weighs that payment beside the usual one
+  (`paidAround`). Gate scenario; the judge's best single change of the night, +77.7.
+- **Fixed: Terramorphic Expanse on a first turn with nothing to cast** (E95ZQ turn 2; QJX3V turn 2 is the same
+  idea with Sodden Verdure and still plays the Verdure, both being slow). `bestLand` and the land search's tie.
+- **Fixed on the way: two removal spells at two blockers before a kill**, found by running the probes, not by
+  the agents (`COMPLETED.md`).
+- **Tried and left off: Rogue's Passage on a stopped attacker** (6JW4J turn 26, by 3). The activation ties with
+  passing because v1 makes our attack in the rollouts and keeps the Angel home. `rolloutAttacks: "v2-for-setups"`
+  finds it and loses more than it gains over 18 games (`docs/bot-methods.md`, "Tried").
+- **Read and left:** Kindred Judgment cast from a winning board, taking the seat's own Helga (E95ZQ turns 26 and
+  30: a line the search scores under the person's own, 155 against 223, and the game was won either way); Helga
+  not cast before Overlord of the Floodpits where the seventh mana is Staff of Compleation's (2Z8A7 turn 19: the
+  plan doesn't reach "Helga, then the Overlord", 9 points); Karmic Guide for Shalai, her counters, then Wave
+  Goodbye as a one-sided bounce (NC5ZJ turn 45: four moves in order, 66 points by the bot's own evaluation); a
+  land played before the Tatyova that the same turn's draw brought (E2PZB turn 38: the person took the land back);
+  Staff of Compleation's life spent at 11 and 13 life to proliferate (E2PWR turn 21, 2Z8A7 turn 27 on today's
+  build): not judged.
+
 ## 2026-12-19 — Old Gnawbone sent at the player whose spider blocks it
 
 Status: **fixed**; scenario `sends Old Gnawbone at a player with nothing to block a flier` (gate). The user's
