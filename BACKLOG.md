@@ -85,7 +85,7 @@ Holding and timing
 Evaluation and choices
 - **Looting is worth a tie**
 - **A kill three casts deep**
-- **First-listed answers left**: Pirated Copy's creature, Abundance
+- **First-listed answers left**: Pirated Copy's creature
 - **A gift to an opponent is priced as theirs**: Akroan Horse.
 - **Abilities that are a step toward something**: Dark Depths on idle mana, Sterling Grove, Arcane Lighthouse before a removal spell.
 - **Cards that repeat a process for a price, what is left**

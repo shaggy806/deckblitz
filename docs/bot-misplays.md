@@ -594,7 +594,7 @@ right (a suggested creature type, one's own lands untapped, the cheapest creatur
   toughness, and 2 with nothing shown (Sanctum Prelate by mana value).
 
 Tests: `bot-first-listed.test.ts`. Left: a gift promised to the first opponent listed, Pirated Copy copying the first
-creature listed (Masked Vandal with better on the table), Abundance's draw taken plain.
+creature listed (Masked Vandal with better on the table), and Abundance's draw taken plain (taken since 2026-12-20, `bot-abundance.test.ts`).
 
 ## 2026-12-17 — The attack a play counted on, and the attack made
 

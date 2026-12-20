@@ -72,6 +72,7 @@ import { COLORS, manaValue, parseManaCost, unitCount } from "./mana.js";
 import { CARD_TYPE_CHOICES, CHOSEN_CREATURE_TYPE } from "./effects.js";
 import type { EffectSpec } from "./effects.js";
 import { suggestedCreatureTypes } from "./decisions/choose-creature-type.js";
+import { insteadEffect } from "./replacements.js";
 import {
   costWorth,
   effectWorth,
@@ -7586,6 +7587,24 @@ export class HeuristicBotController extends AutomaticController {
     return super.chooseCardName(view, source, options, suggested);
   }
 
+  /** Whether `source`'s optional draw replacement (`may`) puts a card of our
+   * choosing in our hand instead of the draw: a reveal for a kind named
+   * (Abundance) or a search (Archmage Ascension). */
+  private drawReplacedForChoice(state: GameState, source: ObjectId): boolean {
+    const object = state.objects[source];
+    if (object === undefined) return false;
+    const name = rulesTextName(object);
+    if (!this.registry.has(name)) return false;
+    return (this.registry.get(name).static ?? []).some((ability) => {
+      const r = ability.replacement;
+      if (r?.event !== "would-draw" || r.may !== true) return false;
+      const effect = insteadEffect(r.instead)?.effect;
+      if (effect === undefined) return false;
+      if (effect.kind === "search-library") return effect.destination === "hand";
+      return effect.kind === "modal" && effect.modes.length > 1 && effect.modes.every((mode) => revealsToHand(mode.effect));
+    });
+  }
+
   /**
    * A ward payment (rule 702.21a) is offered only when it's affordable, and
    * a spell of this bot's that targeted something is one it wanted to
@@ -7666,6 +7685,42 @@ export class HeuristicBotController extends AutomaticController {
       if (allColors(made)) {
         return [made.indexOf(colorToName(state, this.registry, view.player, made, true))];
       }
+    }
+    // A draw that an optional replacement of ours makes a better one
+    // (`nextDrawFor`: "Draw a card" beside each "instead"): one that still
+    // puts a card of our choosing in our hand (`drawReplacedForChoice`:
+    // Abundance's land or nonland, Archmage Ascension's search) is taken.
+    // Every mode is blank, so it was the plain draw, listed first (41
+    // random-deck games, 2026-12-17). A replacement that skips the draw
+    // (Obstinate Familiar, Pursuit of Knowledge) is left to the rest.
+    const draws = awaiting.nextDrawFor?.effects;
+    if (draws !== undefined && minModes === 1 && maxModes === 1 && draws.includes("draw")) {
+      const better = draws.findIndex(
+        (choice) => typeof choice === "object" && choice !== null && this.drawReplacedForChoice(state, choice.printed),
+      );
+      if (better >= 0) return [better];
+    }
+    // The kind Abundance reveals for: each mode puts the first card of its
+    // kind into our hand, so the kind whose cards left in our library our
+    // hand wants more, on the whole (`wantedInHand`; their order unknown).
+    // "Land", listed first, was named with eight lands out.
+    if (minModes === 1 && maxModes === 1 && awaiting.modes.length > 1 && awaiting.modes.every((m) => revealsToHand(m.effect))) {
+      const wanted = this.wantedInHand(state);
+      const library = state.zones.perPlayer[view.player].library;
+      let best = -1;
+      let bestWorth = -Infinity;
+      awaiting.modes.forEach((mode, i) => {
+        if (mode.effect.kind !== "reveal-until") return;
+        const filter = mode.effect.filter;
+        const kind = library.filter((id) => matchesFilter(state, this.registry, id, filter, { you: view.player }));
+        if (kind.length === 0) return;
+        const worth = kind.reduce((sum, id) => sum + wanted(id), 0) / kind.length;
+        if (worth > bestWorth) {
+          best = i;
+          bestWorth = worth;
+        }
+      });
+      if (best >= 0) return [best];
     }
     const blank = awaiting.modes[0];
     const asksNothing =
@@ -9757,6 +9812,12 @@ export function sweepsOf(effect: EffectSpec | null | undefined): Sweep[] {
     default:
       return [];
   }
+}
+
+/** Whether `effect` reveals cards until one of a kind and puts it into our
+ * hand (Abundance's modes). */
+function revealsToHand(effect: EffectSpec): boolean {
+  return effect.kind === "reveal-until" && effect.put === "hand";
 }
 
 /** Whether one of `sweeps` takes every player's creatures by its wording,
