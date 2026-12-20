@@ -1386,6 +1386,14 @@ function bestDecision(
   // A guess about a card we can't see: playing both answers out would read
   // the card itself. v1's answer is made from what we could know.
   if (view.state.awaiting?.kind === "choose-modes" && view.state.awaiting.guess !== undefined) return inherited;
+  // Which of our creatures a blight's -1/-1 counters go on is a cost, and
+  // v1 puts it where it costs least (`choosePermanents`). Searched, Soul
+  // Immolation for eleven went on It That Betrays, 11/11, over a 4/2: both
+  // lines ended two opponents, and the rollout's attack left one creature
+  // more behind the bigger loss, 9 points. The Cursed Mirror that copied the
+  // 11/11 and won came after, where no rollout looks (a person's turn played
+  // by the bot, NHUCG-1 turn 37, again on 2026-12-20).
+  if (view.state.awaiting?.kind === "choose-permanents" && view.state.awaiting.blight !== undefined) return inherited;
   const legal = view.legalActions().find((l) => l.kind !== "pass-priority");
   const listed =
     legal === undefined

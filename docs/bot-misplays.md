@@ -4,6 +4,25 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-20 — People's turns of 2026-12-14 to 17, played by today's bot
+
+Status: **one cause fixed**; the rest read and left. The same method on the 45 games of the week before (most of
+them judged once on 2026-12-17, on that day's bot): 194 turns that differ, six agents, the bot's the better in 77,
+the person's in 74, 43 even; 36 clear calls against the bot (`.scratch/turns-report2.txt`).
+
+- **Fixed: Soul Immolation's blight on the seat's biggest creature** (NHUCG-1 turn 37 and two more). v2's answer
+  search overrode v1's cheapest creature; the choice is v1's now.
+- **Left, one cause behind about ten calls: a temporary hasty attacker is worth the attack it makes.** Feldon of
+  the Third Path's copy of Balefire Dragon or Drakuseth scores under a permanent cast (-51.1 against -45.8 on
+  7EBWH-1 turn 16), an equip before the attack ties with one after it (4H47Q-1 turn 25), and attacks are skipped
+  after a setup (six calls): v1 makes our attack in the rollouts. `rolloutAttacks: "v2-for-setups"` was built for
+  this the same night and judged worse (`docs/bot-methods.md`, "Tried").
+- **Left: looting on the first turns to stock the graveyard for Feldon** (SMZK7-1 turn 2, PCX3V-1 turn 5,
+  AES6Q-1 turn 5, YXCGA-1 turn 5: Faithless Looting with nothing else to cast). The bot prices a loot as a tie
+  (`BACKLOG.md`, "Looting is worth a tie") and has no notion that this deck wants big creatures in its graveyard.
+- **Left: a land played after combat by a landfall attacker's controller** (4H47Q-4 turn 17, Tifa Lockhart), and
+  two lethal attacks the person found through landfall doublings (THSZZ-1 turn 28, NWKWH-1 turn 17).
+
 ## 2026-12-20 — People's turns since 2026-12-18, played by today's bot
 
 Status: **three causes fixed**; the rest read and left. `npm run games:turns` over the 28 games kept since 2026-12-18:
