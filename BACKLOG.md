@@ -80,6 +80,7 @@ Holding and timing
 - **An attack that taps the blocker the next two swings need**: `dangerHold` built and off, judged on thirty games (`docs/bot-gaps.md`).
 - **A board wipe is cast as soon as it scores ahead**: on even boards and over three Bears; nothing prices a wipe held (`bot:probe -- wipe-timing`).
 - **An instant wipe is never held for the attack it answers**: Serra Angel cast over Settle the Wreckage (`bot:probe -- wipe-timing`).
+- **Wipes the wipe rules don't read as wipes**: 239 of 561 tagged sweepers; Toxic Deluge, Cyclonic Rift overloaded, Austere Command (`bot:tags -- --check sweeper`).
 - **Life paid for cards down to the last points**: `lifeBrink` built and off (`docs/bot-gaps.md`).
 - **Waiting for the later window, what isn't built**
 - **The hold-for-value floors are hand-set and not measured**

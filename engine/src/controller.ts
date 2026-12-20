@@ -9445,8 +9445,9 @@ function phasesOutOurs(effect: EffectSpec | null | undefined): boolean {
 }
 
 /** The mass removal in `effect` — destroy, damage, exile or bounce "all"
- * — through sequences and "may"s. */
-function sweepsOf(effect: EffectSpec | null | undefined): Sweep[] {
+ * — through sequences and "may"s. Exported for `bot:tags`, which checks it
+ * against Scryfall's `sweeper` tag. */
+export function sweepsOf(effect: EffectSpec | null | undefined): Sweep[] {
   if (effect === null || effect === undefined) return [];
   switch (effect.kind) {
     case "return-to-hand-all":

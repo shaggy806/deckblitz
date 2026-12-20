@@ -1406,9 +1406,10 @@ const drawMemo = new WeakMap<CardDefinition, EngineRate>();
  * By rate ({@link engineRate}), so Rhystic Study, which draws off every
  * opponent's spell, isn't scored the same as Phyrexian Arena's one card a
  * turn. Each firing draws what {@link drawsPerFiring} says. Arena is 1 by
- * construction, so `drawEngines` prices a card a round.
+ * construction, so `drawEngines` prices a card a round. Exported for
+ * `bot:tags`, which checks it against Scryfall's draw-engine tags.
  */
-function drawRate(def: CardDefinition, opponents: number): number {
+export function drawRate(def: CardDefinition, opponents: number): number {
   let rate = drawMemo.get(def);
   if (rate === undefined) {
     rate = engineRate(
