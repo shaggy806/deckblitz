@@ -10,8 +10,9 @@ Status: **one cause fixed, one recorded**. The third window: 62 turns that diffe
 better in 28, the person's in 18, 16 even; ten clear calls against the bot (`.scratch/turns-report3.txt`).
 
 - **Fixed: Sword of the Animist moved off a 26/9 Tifa before the attack** (63DN3-4 turn 16). `movesEquipmentDown`.
-- **Recorded: Rogue's Passage on the 7/7, not on Jumbo Cactuar** (GEEU4-1 turn 31, a kill missed): the attack
-  arithmetic doesn't count "+9999/+0 whenever it attacks" (`BACKLOG.md`, "Combat").
+- **Read again, not a misplay: Rogue's Passage on the 7/7, not on Jumbo Cactuar** (GEEU4-1 turn 31): both kill
+  the same player, and the bot's keeps the Cactuar home. The reading it pointed at ("+9999/+0 whenever it
+  attacks" missing from the attack arithmetic) is fixed (`COMPLETED.md`).
 - **Left:** Tifa's Limit Break spent for +2/+2 on an empty board (N7NBB-1 turns 5 and 7), Demolition Field's land
   swap over development (63DN3-4 turn 13), an attack into a bigger board at low life (B793A-1 turn 25, 2C5CV-1
   turn 19): one turn each, not asked again on today's build.

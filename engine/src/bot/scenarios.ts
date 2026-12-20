@@ -13214,6 +13214,33 @@ const SCENARIOS: readonly BotScenario[] = [
       return { passed: dead, detail: dead ? "Bob is out" : `Bob is on ${game.state.players[B].life}` };
     },
   },
+  {
+    name: "keeps its mana creature home when the board has it dead by a point",
+    rule: "Dead by a point on the count is not dead: nothing is tapped that lets more through.",
+    run(weights, registry, makeBot) {
+      // A random-deck hunt (2026-12-20, pod `random:333`-`336`, turn 50): a
+      // seat on 9 read itself dead to nine attackers whatever stayed home, so
+      // its tap guard stood down, and it paid for an equip and a ramp spell
+      // with its two small creatures. The count keeps no reserve here and is
+      // a point or two out as often as not; within `NEARLY_DEAD` of our life
+      // the guard now holds what is home (`nearlyDeadGuard`).
+      //
+      // Five 3/3s against three blockers on 5 life: six through. Rampant
+      // Growth is castable only with the Elves' mana.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.players[A].life = 5;
+      lands(game, "Forest", A, 1);
+      for (const name of ["Grizzly Bears", "Grizzly Bears"]) onBoard(game, name, A);
+      const elves = onBoard(game, "Llanowar Elves", A);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      for (let i = 0; i < 5; i += 1) onBoard(game, "Hill Giant", B);
+      game.debugSpawn("Rampant Growth", A, "hand");
+      holding(game, [B, C, D], 2);
+      playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const tapped = game.state.objects[elves]?.tapped === true;
+      return { passed: !tapped, detail: tapped ? "tapped the Elves for Rampant Growth" : "kept the Elves home" };
+    },
+  },
 ];
 
 /** The gate: every vector that ships passes all of these. */

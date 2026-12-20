@@ -2,6 +2,8 @@
   {
     "date": "2026-12-20",
     "notes": [
+      "Bots that are only a point or two from dead to the next attack keep their creatures untapped to block, where they used to tap them for mana as if the game were already lost.",
+      "Bots count the power a creature gains when it attacks, like Jumbo Cactuar's, when working out what an attack can do to them.",
       "Bots leave an Equipment on the creature that is about to attack with it. One moved Sword of the Animist from a 26-power Tifa Lockhart onto Birds of Paradise before combat.",
       "Bots pay a cost like Soul Immolation's blight with their least valuable creature. One put eleven -1/-1 counters on its own 11/11 with a 4/2 beside it.",
       "Bots again use two removal spells on two blockers to clear the way for a lethal attack; since yesterday they had been holding each one back.",

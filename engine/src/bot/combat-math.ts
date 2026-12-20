@@ -101,6 +101,55 @@ export interface CombatCreature {
    * counters a player it deals combat damage to gets, beside the damage.
    * Infect is a keyword (`keywords`). */
   readonly toxic?: number;
+  /** Power its own "whenever this attacks, it gets +N/+0" adds as it attacks
+   * (`attackBonusOf`), where there is any: Jumbo Cactuar's 9999. Beside
+   * `damage`, which is what it deals as it stands, as a blocker does: what
+   * reads it as an attacker adds this ({@link asAttacker}). */
+  readonly attackBonus?: number;
+}
+
+const attackBonusMemo = new WeakMap<object, number>();
+
+/**
+ * The power a creature's own triggers give it as it attacks, until end of
+ * turn: fixed "+N/+0" on `{ on: "attacks", who: "self" }` aimed at itself.
+ * Read as it stands, Jumbo Cactuar (1/7, +9999/+0 whenever it attacks) was
+ * one power to every count: v1 kept it home in the rollouts, and Rogue's
+ * Passage went on a 7/7 beside it with a player on 10 (a person's turn in the
+ * kept game GEEU4-1, turn 31, 2026-12-20). An opponent's reads the same in
+ * the swing back.
+ */
+function attackBonusOf(registry: CardRegistry, object: GameObject): number {
+  const name = rulesTextName(object);
+  if (!registry.has(name)) return 0;
+  const def = registry.get(name);
+  let found = attackBonusMemo.get(def);
+  if (found === undefined) {
+    found = 0;
+    for (const ability of def.triggered) {
+      const trigger = ability.trigger as { readonly on: string; readonly who?: string };
+      if (trigger.on !== "attacks" || trigger.who !== "self") continue;
+      const effect = ability.effect as { readonly kind?: string; readonly target?: unknown; readonly power?: unknown } | null | undefined;
+      if (effect?.kind !== "modify-pt" || effect.target !== "source" || typeof effect.power !== "number") continue;
+      if (effect.power > 0) found += effect.power;
+    }
+    attackBonusMemo.set(def, found);
+  }
+  return found;
+}
+
+/** `creature` as it attacks: its damage with its own attack trigger's power
+ * (`attackBonus`), and able to attack where that makes its damage positive. */
+export function asAttacker(creature: CombatCreature): CombatCreature {
+  const bonus = creature.attackBonus ?? 0;
+  if (bonus <= 0) return creature;
+  const damage = creature.damage + bonus;
+  return {
+    ...creature,
+    damage,
+    attackBonus: 0,
+    canAttack: creature.canAttack || (damage > 0 && creature.cantAttack !== true && !creature.keywords.has("defender")),
+  };
 }
 
 /** A token stack is expanded to at most this many copies — enough for any
@@ -203,11 +252,19 @@ function combatCreaturesUncached(
       ...withReachAgainst(reachAgainstOf(state, registry, object)),
       ...(unblockedAssignmentOf(state, registry, id) !== null ? { assignsPastBlockers: true } : {}),
       ...(c.toxic > 0 ? { toxic: c.toxic } : {}),
+      // Not once it is attacking: its trigger has given it the power already.
+      ...(object.attacking !== null || hasLostAbilities(state, registry, object)
+        ? {}
+        : withAttackBonus(attackBonusOf(registry, object))),
     };
     const copies = Math.min(object.stackCount ?? 1, MAX_COPIES);
     for (let i = 0; i < copies; i += 1) out.push(creature);
   }
   return out;
+}
+
+function withAttackBonus(bonus: number): { readonly attackBonus?: number } {
+  return bonus > 0 ? { attackBonus: bonus } : {};
 }
 
 function withReachAgainst(set: ReadonlySet<ObjectId> | undefined): { readonly reachAgainst?: ReadonlySet<ObjectId> } {
@@ -347,10 +404,12 @@ function usefulnessOf(blockers: number, legal: readonly (readonly number[])[]): 
  * the order they were chosen, unless indestructible.
  */
 export function damageThrough(
-  attackers: readonly CombatCreature[],
+  given: readonly CombatCreature[],
   blockers: readonly CombatCreature[],
   dying?: Set<number>,
 ): DamageThrough {
+  // As they attack: with what their own attack triggers add (`asAttacker`).
+  const attackers = given.some((a) => (a.attackBonus ?? 0) > 0) ? given.map(asAttacker) : given;
   const free = new Set(blockers.map((_, i) => i));
   const legal = attackers.map((attacker) =>
     blockers.map((blocker, i) => (canBlock(blocker, attacker) ? i : -1)).filter((i) => i >= 0),

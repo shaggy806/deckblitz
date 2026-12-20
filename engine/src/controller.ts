@@ -58,7 +58,7 @@ import { maxHandSize } from "./max-hand-size.js";
 import { handCardQuality } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
-import { ATTACK_TO_COME, combatCreatures, crackback, damageThrough, isLethal } from "./bot/combat-math.js";
+import { ATTACK_TO_COME, combatCreatures, crackback, damageThrough, isLethal, asAttacker } from "./bot/combat-math.js";
 import { damageProof } from "./bot/damage-proof.js";
 import { findsNothing } from "./bot/empty-search.js";
 import { exilesForLater, worthLater } from "./bot/exiled-for-later.js";
@@ -8838,7 +8838,7 @@ export class HeuristicBotController extends AutomaticController {
     const blockedAttackers = new Set(chosen.values());
     const active = state.turnOrder[state.turn.activePlayerIndex];
     const attackerUnits = new Map(
-      (active === undefined ? [] : combatCreatures(state, this.registry, active, false)).map((c) => [c.id, c]),
+      (active === undefined ? [] : combatCreatures(state, this.registry, active, false)).map((c) => [c.id, asAttacker(c)]),
     );
     const lethalThrough = (attackers: readonly ObjectId[]): boolean =>
       isLethal(

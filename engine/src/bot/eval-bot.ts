@@ -96,6 +96,7 @@ import {
   noncombatReach,
   swingFrom,
   opponentsOutlived,
+  asAttacker,
 } from "./combat-math.js";
 import type { CombatCreature } from "./combat-math.js";
 import { exilesForLater } from "./exiled-for-later.js";
@@ -6146,7 +6147,8 @@ export class EvalBotController extends HeuristicBotController {
     const lessBystanders = (after: GameState, value: number): number =>
       share === 0 ? value : value - share * Math.max(0, worthBefore - creaturesWorth(after));
 
-    const mine = new Map(combatCreatures(state, this.cards, me, false, false, true).map((c) => [c.id, c]));
+    // As they attack (`asAttacker`): with what their own attack triggers add.
+    const mine = new Map(combatCreatures(state, this.cards, me, false, false, true).map((c) => [c.id, asAttacker(c)]));
     const blockersOf = new Map<PlayerId, CombatCreature[]>();
     const defendingPlayer = (defender: PlayerId | ObjectId): PlayerId =>
       state.players[defender as PlayerId] !== undefined
@@ -8956,8 +8958,19 @@ export class EvalBotController extends HeuristicBotController {
    * 2026-12-19, pod `random:165`-`168` turn 41).
    */
   private nearlyDeadGuard(state: GameState): TapGuard | null {
-    return this.nearlyDead || !this.crackbackLethal(state, false, undefined, 0, false)
-      ? { grown: false, cautious: false, through: this.plainThrough(state) }
+    const through = this.plainThrough(state);
+    // And a board dead by a little (`NEARLY_DEAD`: three points, or a quarter
+    // of our life): the count is a point or two out as often as not, and
+    // there two chump blocks are the game. A seat on 9 in front of nine
+    // attackers, 10 through with its commander just cast, paid for a second
+    // equip and a ramp spell with Apprentice Wizard and Hydro-Channeler and
+    // died where the two blocked it lived (a random-deck hunt, 2026-12-20,
+    // pod `random:333`-`336` turn 50). Past that band nothing is guarded, as
+    // before: a board dead by a lot is free to try anything.
+    const life = state.players[this.playerId]?.life ?? 0;
+    const close = through - life <= Math.max(NEARLY_DEAD.points, life * NEARLY_DEAD.share);
+    return this.nearlyDead || close || !this.crackbackLethal(state, false, undefined, 0, false)
+      ? { grown: false, cautious: false, through }
       : null;
   }
 

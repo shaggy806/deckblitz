@@ -67,7 +67,6 @@ Combat
 - **What lost the kept live games**: a blocker kept for a countable attack; a counterspell held up.
 - **What step 1 left**: the attack climb scored against real blocks; a gate scenario for the attack check.
 - **Neither the block arithmetic nor the played-out blocks use a creature that blocks any number of attackers**
-- **A creature's "gets +N/+0 whenever it attacks" isn't in the attack arithmetic**: Jumbo Cactuar read as a 1/7.
 - **Lifelink in the blocks a bot predicts.**
 - **A bot controlling another player doesn't play their combat**
 - **Bots never band, and price a band's blocker as blocking one creature**
