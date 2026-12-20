@@ -4,6 +4,33 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — King T'Challa before Herald's Horn, on three lands with a full hand
+
+Status: **open**; training scenario `casts Herald's Horn before King T'Challa with a full hand and three lands`.
+The user's report from the kept game `ZHTSY`, their deck played by the bot
+(`npm run game:replay -- games/2026-12-20/ZHTSY-1-3572940115.json.gz --turn 17`).
+
+- **Position:** turn 17, the deck's fifth turn, three lands, eight cards in hand: Herald's Horn (there since the
+  opening seven), King T'Challa, three more Heroes, Deadly Dispute and Helm of the Host. Three Heroes out. Animar's
+  seat had Dragon Tempest and a Territorial Hellkite.
+- **What it did:** cast King T'Challa. Animar cast a second Dragon on the next turn and Dragon Tempest's 2 killed
+  him before he drew a card. The Horn came down a turn later.
+- **Why:** the two boards a turn on, T'Challa's 17.5 points against the Horn's 8.5. T'Challa is a body (5.5) and
+  `drawEngines` 3, the cap, at 4 a card. The Horn is a permanent (2), a mana (1), the four Heroes in hand it
+  discounts (4) and its early mana (1.5). v1 alone casts the Horn.
+- **The misread:** "whenever a player draws their second card each turn". `engineRate` (`bot/features.ts`) counts a
+  trigger on anyone's draw once a player a round and doesn't read `nthEachTurn`, which it halves for a trigger on
+  an opponent's (Faerie Mastermind). In that game a player drew a second card on 15 turns of 36, 1.7 a round, so the
+  half is about right at a full table: 2 a round, and T'Challa still leads the Horn, 13.5 to 8.5.
+- **What nothing reads:** the hand was full and the lands short, so mana was worth more than cards; the Horn's
+  upkeep look (a Hero on top goes to hand) counts as no draw; a Dragon Tempest across the table kills a 3/2 when
+  the next Dragon lands.
+- **Likely fix, in three parts:** the half for a second-each-turn trigger on anyone's draw or spell (small, and
+  what the comment above `engineRate` already says); a filtered "look at the top card, it may go to hand" as a
+  share of a draw; and a draw engine worth less to a hand that is already full with few lands, which is an
+  evaluation term to judge on its own (`bot:judge --kind priority`). The first two leave this board at T'Challa;
+  the third is what turns it.
+
 ## 2026-12-19 — Read walls as harmless with their commander a recast away
 
 Status: **fixed**; scenario `keeps its blockers home from walls their commander would turn into damage` (gate) and

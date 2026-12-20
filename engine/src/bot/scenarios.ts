@@ -12790,6 +12790,58 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   },
+  asked({
+    name: "casts Herald's Horn before King T'Challa with a full hand and three lands",
+    kind: "training",
+    rule: "With a full hand and too few lands, what makes the hand cheaper comes before what draws more of it.",
+    position(registry) {
+      // Reported from a live game (2026-12-19, the kept game ZHTSY, turn 17,
+      // the user's deck played by the bot): three lands on its fifth turn,
+      // eight cards in hand, four of them Heroes, and it cast King T'Challa
+      // ("whenever a player draws their second card each turn, you draw a
+      // card") over Herald's Horn, in hand since the opening seven. Animar's
+      // Dragon Tempest killed T'Challa a turn later, before he drew a card.
+      //
+      // The search sets the two boards side by side a turn on. T'Challa is a
+      // body (5.5) and `drawEngines` 3, the cap, at 4 a card: 12. The Horn is
+      // a permanent, a mana, the four Heroes it discounts and its early mana:
+      // 8.5. The 3 is `engineRate` reading a trigger on anyone's draw as once
+      // a player a round and missing "their second card" (`nthEachTurn`),
+      // which it halves for a trigger on an opponent's; at the half T'Challa
+      // is 2 a round and still leads by 5 (in that game a player drew a second
+      // card on 15 turns of 36, 1.7 a round). What nothing reads: a hand of
+      // eight on three lands wants mana before cards, the Horn's upkeep look
+      // is part of a card a turn, and a Dragon Tempest across the table kills
+      // a 3/2 when the next Dragon lands.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 17;
+      for (const land of ["Plains", "Island", "Mountain"]) lands(game, land, A, 1);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 4);
+      for (const name of ["Nick Fury, Agent of S.H.I.E.L.D.", "Miles Morales", "Jennifer Walters"]) onBoard(game, name, A);
+      onBoard(game, "Dragon Tempest", B);
+      onBoard(game, "Territorial Hellkite", B);
+      const horn = game.debugSpawn("Herald's Horn", A, "hand");
+      for (const name of [
+        "King T'Challa",
+        "Captain America, Wings of Freedom",
+        "Daredevil, Man Without Fear",
+        "Gwenom, Remorseless",
+        "Deadly Dispute",
+        "Helm of the Host",
+      ]) {
+        game.debugSpawn(name, A, "hand");
+      }
+      holding(game, [B, C, D], 5);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === horn,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
 ];
 
 /** The gate: every vector that ships passes all of these. */
