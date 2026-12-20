@@ -53,8 +53,9 @@
 // quick: no plain fuzzer and no bot gate (the new-card checks still run, at
 // fewer games), and the server and client suites only
 // when the change touches `server/`, `client/` or `protocol/` — the bot gate
-// too when it touches the bots (`engine/src/bot/`, `controller.ts`,
-// `effect-worth.ts`, `target-polarity.ts`). `--full` or `--quick` forces one.
+// too, and the server suite, when it touches the bots (`engine/src/bot/`,
+// `controller.ts`, `effect-worth.ts`, `target-polarity.ts`): the server
+// seats them. `--full` or `--quick` forces one.
 // A `package.json` or the lockfile counts as touching both suites: a
 // dependency belongs to no one folder (a `ws` update, the lockfile alone, ran
 // neither suite, 2026-12-19). And a step named with `--only` runs whatever
@@ -411,8 +412,13 @@ if (mode === "fuzz-new") {
   const deps = touches(/(^|\/)package(-lock)?\.json$/);
   if (!asked("fuzz")) skip.add("fuzz");
   fuzzWithGames = FUZZ_WITH.quick;
-  if (!asked("gate") && !touches(/^engine\/src\/(bot\/|controller\.ts|effect-worth\.ts|target-polarity\.ts)/)) skip.add("gate");
-  if (!asked("server") && !deps && !touches(/^(server|protocol)\//)) skip.add("server");
+  const bots = touches(/^engine\/src\/(bot\/|controller\.ts|effect-worth\.ts|target-polarity\.ts)/);
+  if (!asked("gate") && !bots) skip.add("gate");
+  // The server seats the bots, and its table tests play their games: a test
+  // that waited for a bot to cast the moment the host passed stopped
+  // finding one when removal began to wait, the quick run had skipped the
+  // suite, and CI found it after the push (2026-12-19).
+  if (!asked("server") && !deps && !bots && !touches(/^(server|protocol)\//)) skip.add("server");
   if (!asked("client") && !deps && !touches(/^(client|protocol)\//)) skip.add("client");
 }
 console.log(
