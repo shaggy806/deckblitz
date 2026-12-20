@@ -4,6 +4,96 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Old Gnawbone sent at the player whose spider blocks it
+
+Status: **open**; training scenario `sends Old Gnawbone at a player with nothing to block a flier`. The user's
+report from the kept game `6BMJM`, four bots
+(`npm run game:replay -- games/2026-12-20/6BMJM-1-3999494726.json.gz --turn 32`).
+
+- **Position:** turn 32, the Eshki seat on 25 life with Old Gnawbone (7/7, flying: a Treasure for each point of
+  combat damage its creatures deal a player), Thunderbreak Regent and a fresh Eshki; ten lands tapped, one card in
+  hand. The Teval seat, far ahead (Lord of Extinction 26/26, Avenger of Zendikar, thirteen Plants), had Nyx Weaver,
+  a 2/3 with reach. The Zurgo seat had one Goblin token and nothing that blocks a flier; the Nick Fury seat had a
+  flying Iron Man.
+- **What it did:** Old Gnawbone alone at the Teval seat. Nyx Weaver blocked and died: no damage, no Treasures.
+  Four turns later it hit the Zurgo seat unblocked for 7 and seven Treasures.
+- **Why:** the attack search plays each attack out with every defender blocking by v1's rules (`blockersFor`),
+  which chump only against lethal damage. It expected the 7 to land, and on the strongest player that scored 2.6
+  above an open one (-88.0 against -90.6). The real seat's block is searched, and counts what the hit hands the
+  attacker: blocking 4.28, not blocking 1.48.
+- **Knowing the block would not have changed it:** the attack as it went scores -87.55, better still. The leader
+  losing a 2/3 is 6.2 to the attacker; seven Treasures and 7 damage on the open player are 3.1 (`resourceTokens`
+  0.5 each for four, `extraTokens` 0.25 after). With ten lands and one card in hand that price is not far wrong.
+- **Likely fix, in two parts:** v1's predicted block chumps an attacker whose hit pays its controller (a "deals
+  combat damage to a player" trigger on that side), as the searched block does, so the attack search sees it; and
+  the Treasures an attack would make count as mana for the second main phase, by what they would cast from hand.
+  The first alone leaves this attack where it is. Judge both with `bot:judge --kind attacks` on decks with hit
+  payoffs. Not a rule that a payoff attacker goes where it can't be blocked: killing the blocker can be the trade.
+
+## 2026-12-19 — Old Gnawbone cast, then its own Blasphemous Act: not a misplay
+
+Status: **read, nothing to fix**. The user's question from the same game, turn 20
+(`--turn 20`): "why did the bot play Old Gnawbone and then Blasphemous Act itself?"
+
+- **What happened:** the Eshki seat drew Old Gnawbone and cast it. Eshki's own trigger on that cast (a creature
+  spell of power 4 or more draws a card) drew Blasphemous Act. In its second main phase it cast the Act for {R}.
+- **The board:** nineteen creatures across the three opponents, an Ob Nixilis at 9/9 and three commanders among
+  them, against its Eshki and the Gnawbone. The Act read 67 points above passing (-14.4 against -81.6).
+- **Why it stays:** the Act was not in hand when the Gnawbone was cast, so there was no order to get right. Holding
+  the Act a turn for one Gnawbone attack is a line, with nineteen creatures pointed somewhere for a round.
+
+## 2026-12-19 — Nick Fury's power-up came on turn 27
+
+Status: **open**; training scenario `casts its one-mana commander on its first turn rather than keep the land for a
+counterspell`. The user's report from the kept game `ZYHGD`, four bots, their deck in the first seat
+(`npm run game:replay -- games/2026-12-20/ZYHGD-1-1280967779.json.gz --turn 3`): "why did the bot not prioritize
+using Nick Fury's abilities?"
+
+- **The card:** Nick Fury, Agent of S.H.I.E.L.D., {W}, 2/1. Power-up, {W}{U}{B}{R}{G}: two +1/+1 counters, then a
+  Hero, Equipment or Vehicle from the top seven onto the battlefield. Once for each time he is out, and {W} less
+  on the turn he enters (rule 702.193a).
+- **What it did:** first turn, a land that makes white or blue, and a pass with Nick castable and An Offer You
+  Can't Refuse in hand. Nick on its third turn; Sweltering Suns killed him. Again on its fourth, with Captain
+  America's Shield; Citywide Bust killed him (2/9 under the Shield, and it destroys toughness 4 or more). Karolina
+  Dean on its fifth, Terminate and Nick on its sixth, and the power-up as the first thing it did on its seventh,
+  turn 27.
+- **It used the power-up the first turn it could pay:** five colours with Nick already out. Green came only from
+  an Arcane Signet, and each death added {2}.
+- **Where a turn was lost:** its fifth turn, six mana, Nick five to recast: Karolina Dean scored 7.1 above him
+  (-53.7 against -60.8). A 3/3 flier against a 2/1 that owes more tax. Nick then and the power-up a turn sooner
+  was the other line.
+- **Why, first turn:** Nick is 3.5 (a body 4.5, his being out 1, less 2 for the tax a second cast would owe)
+  against 6 for the counterspell the open land can cast: `answers` is 3 a counterspell, doubled while the opponents
+  hold full hands (`answerHandScale`), on the first turn as on the tenth. v1 alone casts Nick. The same reserve,
+  once Lotho's Treasures were read at their real rate, has a Y'shtola seat pass its second turn with Counterspell
+  up rather than cast Lotho (`bot:judge`, 2026-12-19).
+- **Why, fifth turn:** nothing prices a power-up not yet used. No bot code reads `powerUp`, `exhaust` or
+  `onlyOnce`: the ability is worth something only in the search of the turn it can be paid.
+- **Likely fix, in two parts:** the counterspell's reserve scaled by what the opponents can cast as well as by
+  what they hold (nothing on the first turn, whole by the third or fourth), judged with `bot:judge --kind priority`
+  on decks with counterspells; and an unused power-up counted as part of what its permanent is worth once its
+  colours are in reach, with the turn-it-enters discount in the turn plan. The second is a guess at the size: the
+  fifth turn here needs it to be worth 7.
+
+## 2026-12-19 — Five lands and two plays thrown back for the free mulligan
+
+Status: **open**; training scenario `keeps five lands and two cheap creatures behind a one-mana commander`. From
+the same game: "the mulligans on that game were questionable".
+
+- **What it did:** the Nick Fury seat threw back Gwen Stacy, Monica Rambeau and five lands (white, blue and red)
+  for the free mulligan, then two lands and five spells at the price of a card, and kept six. The other two
+  mulligans of the game were one-landers.
+- **Why:** five lands score 3 (four score 11), the two creatures 8 and 5: 16, against 12 to keep a seven and 5 more
+  while the mulligan is free (`bot/mulligan.ts`). One point short. The second hand, two lands and no rock, scored
+  5 against 12.
+- **What it doesn't count:** the commander, {W}, a play on the first turn of any hand with a white source. Counted
+  as the third play the first hand is 19 and kept.
+- **The user's own ratings lean the bot's way.** In the blind ratings of 2026-11-28, of six five-land hands with
+  two spells that scored 16, the user threw back four and called two either way. The one first hand of five lands
+  the user kept where the bot threw it back had a two-mana commander.
+- **Likely fix:** a commander the hand's sources cast by the third turn counted among its plays. Judged as the
+  methods say: the seat's position after its fourth and sixth turns, both arms from the same deal.
+
 ## 2026-12-19 — Disenchant at a warded Cosmic Cube, then the ward declined for a Sky Diamond
 
 Status: **fixed**; scenario `pays the ward on the Disenchant it cast at a Cosmic Cube` (gate). The user's report

@@ -12890,6 +12890,117 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  asked({
+    name: "casts its one-mana commander on its first turn rather than keep the land for a counterspell",
+    kind: "training",
+    rule: "On the first turn nothing worth countering has been cast: the land goes to the commander it can pay for.",
+    position(registry) {
+      // Reported from a live game (2026-12-19, the kept game ZYHGD, four
+      // bots, the user's deck: "why did the bot not prioritize using Nick
+      // Fury's abilities?"). Its first turn: Gleaming Bastion, and a pass
+      // with Nick Fury ({W}) in the command zone and An Offer You Can't
+      // Refuse in hand. Nick came down two turns later.
+      //
+      // The search has Nick at 3.5 (a body 4.5, his being out 1, less 2 for
+      // the tax a second cast would owe) against 6 for the counterspell the
+      // open land can cast: `answers` is 3 a counterspell, doubled while the
+      // opponents hold full hands (`answerHandScale`), on the first turn as
+      // on the tenth. v1 alone casts Nick.
+      const game = commanderTable(registry, "Nick Fury, Agent of S.H.I.E.L.D.", "Plains", 0);
+      game.state.turn.number = 1;
+      const bastion = game.debugSpawn("Gleaming Bastion", A, "hand");
+      game.dispatch({ type: "play-land", player: A, card: bastion });
+      for (const name of [
+        "Shivan Reef",
+        "Swamp",
+        "Captain America's Shield",
+        "Karolina Dean, Runaway",
+        "Arcane Signet",
+        "An Offer You Can't Refuse",
+      ]) {
+        game.debugSpawn(name, A, "hand");
+      }
+      holding(game, [B, C, D], 7);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: castName(game, action) === "Nick Fury, Agent of S.H.I.E.L.D.",
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  {
+    name: "sends Old Gnawbone at a player with nothing to block a flier",
+    kind: "training",
+    rule: "Combat damage that pays (a Treasure for each point) goes where nothing can block it: a reach creature in the way gets put in the way.",
+    run(weights, registry, makeBot) {
+      // Reported from a live game (2026-12-19, the kept game 6BMJM, turn 32,
+      // four bots: "why didn't the bot attack the player Old Gnawbone could
+      // actually hit?"). Old Gnawbone went at the strongest opponent, whose
+      // Nyx Weaver (2/3, reach) blocked it: no damage, no Treasures. Another
+      // opponent had a single 1/1 on the ground.
+      //
+      // Two things. The attack search predicts every defender's blocks with
+      // v1's rules, which chump only to stay alive, so it expected the 7 to
+      // land; the real seat, searching its blocks, counted the Treasures and
+      // blocked. And knowing the block would not have changed it: the leader
+      // losing a 2/3 scores 6.2 for us, seven Treasures and 7 damage on the
+      // open player 3.1 (`resourceTokens` is 0.5 each for four, 0.25 after).
+      //
+      // Dave is the table's leader here (the life, a Phyrexian Arena, two
+      // rocks), as the blocker's controller was there.
+      const game = table(registry, [A, B, C, D], A);
+      for (const [player, life] of [
+        [A, 30],
+        [B, 23],
+        [C, 22],
+        [D, 34],
+      ] as const) {
+        game.state.players[player].life = life;
+      }
+      for (let i = 0; i < 10; i += 1) onBoard(game, "Forest", A, true);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      const gnawbone = onBoard(game, "Old Gnawbone", A);
+      for (const name of ["Grizzly Bears", "Grizzly Bears"]) onBoard(game, name, B);
+      game.state.objects[onBoard(game, "Goblin Token", C)].isToken = true;
+      for (const name of ["Nyx Weaver", "Phyrexian Arena", "Sol Ring", "Mind Stone"]) onBoard(game, name, D);
+      game.debugSpawn("Encroaching Dragonstorm", A, "hand");
+      holding(game, [B, C, D], 2);
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === A);
+      const attackers = makeBot(A, registry, weights).declareAttackers(viewOf(game, A));
+      const at = attackers.find((d) => d.attacker === gnawbone)?.defender;
+      return {
+        passed: at === B || at === C,
+        detail: `Old Gnawbone ${at === undefined ? "stayed home" : `attacked ${String(at)}`}`,
+      };
+    },
+  },
+  asked({
+    name: "keeps five lands and two cheap creatures behind a one-mana commander",
+    kind: "training",
+    rule: "Lands for five turns, plays for the second and third and a commander for the first is a hand that plays: the free mulligan is for a worse one.",
+    position(registry) {
+      // Reported from a live game (2026-12-19, the kept game ZYHGD: "the
+      // mulligans on that game were questionable"). The Nick Fury seat threw
+      // this seven back for the free mulligan, drew two lands and five
+      // spells, threw that back too and kept six.
+      //
+      // Five lands score 3 (four score 11) and the two creatures 8 and 5:
+      // 16, against 12 to keep a seven and 5 more while the mulligan is
+      // free. Nothing counts the commander, a play on the first turn of
+      // every hand this deck keeps. Close, and the user's own blind ratings
+      // (2026-11-28) threw back four of six hands of this shape and called
+      // the other two either way: a lead, not a rule.
+      return openingHand(
+        registry,
+        ["Gwen Stacy", "Prairie Stream", "Shivan Reef", "Monica Rambeau", "Plains", "Sundown Pass", "Mountain"],
+        true,
+        { free: true, commander: "Nick Fury, Agent of S.H.I.E.L.D." },
+      );
+    },
+  }),
 ];
 
 /** The gate: every vector that ships passes all of these. */
