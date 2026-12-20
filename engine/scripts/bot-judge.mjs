@@ -39,6 +39,9 @@
 //   rounds on begins (`--rounds N`): what an engine does shows later than
 //   what a block does. The evaluation that judges is the one that aims the
 //   removal today, so read the plain counts beside it, or use `--to-end`.
+//   A spell the new build holds is one decision, read at the first window
+//   the old one would have cast it; the windows that ask it again are
+//   counted and not judged (here and for `--kind priority`).
 //
 // **How much, not how often.** Each disagreement's gap is the decider's
 // evaluation after the new answer less after the old one, and the totals add
@@ -177,19 +180,23 @@ const newTally = () => ({
   /** With `--to-end`: the lines the decider went on to win. */
   wonNew: 0,
   wonOld: 0,
+  /** A disagreement asked again: the old build still wanting what the new
+   * one held at an earlier window (`lastWish`). Counted here, not judged. */
+  repeats: 0,
 });
 const signed = (n, digits = 1) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(digits)}`;
 /** A tally in words: the counts, then how much. */
 function summary(t) {
   if (t.differ === 0) return `${t.asked} ${kind} decisions, 0 where the builds differ`;
-  if (!judging) return `${t.asked} ${kind} decisions, ${t.differ} where the builds differ`;
+  const again = t.repeats > 0 ? ` (each read once: ${t.repeats} more windows asked one of them again)` : "";
+  if (!judging) return `${t.asked} ${kind} decisions, ${t.differ} where the builds differ${again}`;
   const lived =
     t.newLivedOnly + t.oldLivedOnly + t.bothOut > 0
       ? `; the decider out of the game: only under the old answer ${t.newLivedOnly}, only under the new ${t.oldLivedOnly}, either way ${t.bothOut}`
       : "";
   const won = toEnd ? `\n  played to the end: the decider won ${t.wonNew} of ${t.differ} under the new answer, ${t.wonOld} under the old` : "";
   return (
-    `${t.asked} ${kind} decisions, ${t.differ} where the builds differ: new better ${t.newBetter}, old better ${t.oldBetter}, even ${t.even}\n` +
+    `${t.asked} ${kind} decisions, ${t.differ} where the builds differ${again}: new better ${t.newBetter}, old better ${t.oldBetter}, even ${t.even}\n` +
     `  net ${signed(t.points)} points for the new build (gained ${t.gained.toFixed(1)}, lost ${t.lost.toFixed(1)}; best ${signed(t.best)}, worst ${signed(t.worst)}); ` +
     `its own life ${signed(t.ownLife, 0)}, its opponents' life ${signed(t.opponentsLife, 0)}${lived}${won}`
   );
@@ -344,11 +351,29 @@ function playedOn(seat, first, round, wholeGame = false) {
  * about, and what it saved. */
 const askedOf = {};
 
+/** What the old build last asked for, by seat, where the new one did
+ * something else. The old build shadows every window (`--kind removal`,
+ * `priority`), so a spell the new build holds is asked for again at each one
+ * until something changes, and each asking was once a disagreement of its
+ * own, played on and added up: one held Abrade was 25 of a run's 140, and
+ * more than the run's whole net (2026-12-19). It is one decision, read where
+ * it first comes up. */
+const lastWish = {};
+const shadowed = kind === "removal" || kind === "priority";
+
 /** Print one decision: both answers, and the verdict where they differ. */
 function report(seat, state, what, mine, theirs, say, first, round, context) {
   tally.asked += 1;
   const same = say(mine) === say(theirs);
   if (same && !showAll) return;
+  if (!same && shadowed) {
+    const wish = say(theirs);
+    if (lastWish[seat] === wish) {
+      tally.repeats += 1;
+      return;
+    }
+    lastWish[seat] = wish;
+  }
   let verdict = "";
   if (!same) {
     tally.differ += 1;

@@ -200,7 +200,9 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   hardly raise (so `bot:diff` says nothing), and for whether a change was for the better; its verdicts are v2's own
   play, so read the big gaps on their boards. `--kind removal` (2026-11-15) is what a removal is aimed at and whether
   it is fired, judged two of the decider's turns on (`--rounds`): the judge for any rule about which permanents to
-  answer. `--kind answers` (2026-11-16) is every other answer a spell or ability asks for (a sacrifice, a trigger's
+  answer. A spell the new build holds is one decision, read at the first window the old build would cast it (since
+  2026-12-19, here and for `--kind priority`: every later window used to count again, and one held Abrade was 25 of a
+  run's 140 disagreements); two rounds on favours the cast, since what the held card is kept for comes later. `--kind answers` (2026-11-16) is every other answer a spell or ability asks for (a sacrifice, a trigger's
   target, a mode, a word as a permanent enters): thirty to sixty a game, and few differ. A `--to-end` run of 40
   games takes about three hours. `--weights` judges evaluation weights on the new side without a build of their own; `--to-end` also plays
   each line to the end of the game and counts who won. `--kind priority` (2026-11-27) is every move of the decider's own

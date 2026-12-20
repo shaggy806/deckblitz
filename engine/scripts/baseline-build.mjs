@@ -24,7 +24,11 @@ export function baselineDist(ref) {
   const sha = git("rev-parse", "--short", ref);
   const dir = join(SCRATCH, sha);
   const dist = join(dir, "engine", "dist");
-  if (existsSync(join(dist, "index.js"))) return { sha, dist };
+  // Whole only once tsc wrote its build state, the last file of an emit: a
+  // build stopped half way (a run killed while it compiled) leaves an
+  // `index.js` that imports modules never written, and every game of the
+  // next run failed on it (2026-12-19).
+  if (existsSync(join(dist, "index.js")) && existsSync(join(dist, ".tsbuildinfo"))) return { sha, dist };
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   process.stderr.write(`building the engine at ${ref} (${sha}) into ${dir} ...\n`);
