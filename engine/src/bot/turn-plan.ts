@@ -379,6 +379,16 @@ export function planTurn(
    * passing out after them never shows: a rock that makes more mana than it
    * costs, a tutor. */
   enabling: readonly Action[] = [],
+  /**
+   * First moves the caller has no score for and that are never a line alone
+   * (`EvalBotController`'s kill-or-nothing casts): each is resolved after the
+   * scored ones, takes no place among the `beam`, and goes on to the next
+   * level whatever it scored. Kept apart from `firsts` so those stay "all
+   * scored": mixed in, every first move was resolved and passed out again,
+   * and the count ran out before the best one's line (Archfiend of Despair
+   * passed over for Serra's Emissary, the judge of 2026-12-20).
+   */
+  extras: readonly Action[] = [],
 ): PlannedLine[] {
   let left = limits.simulations;
   const clock = limits.clock;
@@ -593,6 +603,11 @@ export function planTurn(
   }
   // First moves paid the other way, for the move that opens (`spared`).
   const others: Node[] = [];
+  for (const move of extras) {
+    if (out() || limits.depth <= 1 || !usable(move)) continue;
+    const child = settle(root, move, rootBoard);
+    if (child !== null && goesOn(child)) others.push(child);
+  }
   for (const child of pending) {
     const move = child.steps[0];
     if (limits.depth <= 1 || move === undefined || move === "combat") continue;

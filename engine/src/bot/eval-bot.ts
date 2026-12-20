@@ -7897,13 +7897,19 @@ export class EvalBotController extends HeuristicBotController {
       candidates.filter(
         (a) =>
           a.type !== "pass-priority" &&
-          (scored.has(a) || mustKill.has(a)) &&
+          scored.has(a) &&
+          !mustKill.has(a) &&
           !heldForCombat.has(a) &&
           !this.lastUnsafe.includes(a),
       ),
       scored,
     );
-    if (firsts.length === 0) return null;
+    // Beside them, not among them (`planTurn`'s `extras`).
+    const killFirsts = this.oneOfEachCast(
+      state,
+      candidates.filter((a) => mustKill.has(a) && !heldForCombat.has(a) && !this.lastUnsafe.includes(a)),
+    );
+    if (firsts.length === 0 && killFirsts.length === 0) return null;
     // A move that wins this turn needs no plan. Where the rollouts play our
     // turn on, it wins by what v1 does after it, and a line that wins by its
     // own moves is still worth finding: those can be followed.
@@ -7931,6 +7937,7 @@ export class EvalBotController extends HeuristicBotController {
       asScored ? this.lastEnds : undefined,
       asScored || best.type === "pass-priority" ? undefined : best,
       this.enablers(state, firsts),
+      killFirsts,
     );
     // A line with a kill-or-nothing move in it is a line that kills.
     const lines = planned.filter((line) =>

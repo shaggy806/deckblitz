@@ -4264,6 +4264,18 @@ export class HeuristicBotController extends AutomaticController {
     const name = rulesTextName(source);
     const ability = this.registry.has(name) ? this.registry.get(name).activated[action.abilityIndex] : undefined;
     if (ability === undefined || !isEquipAbility(ability)) return false;
+    // Only an Equipment that is there for the attack: one that gives power or
+    // triggers as its creature attacks. Lightning Greaves goes where the
+    // shroud is wanted: held by this rule from Syr Konrad, the Grim, it was
+    // 62 points worse in the judge (2026-12-20).
+    const def = this.registry.get(name);
+    const forAttack =
+      def.static.some((s) => s.affects?.scope === "attached" && (s.grantPt?.[0] ?? 0) > 0) ||
+      def.triggered.some((a) => {
+        const trigger = a.trigger as { readonly on: string; readonly who?: string };
+        return trigger.on === "attacks" && trigger.who === "attached";
+      });
+    if (!forAttack) return false;
     const wearer = state.objects[source.attachedTo];
     if (wearer === undefined || wearer.controller !== me || wearer.tapped) return false;
     const c = computeCharacteristics(state, this.registry, source.attachedTo);

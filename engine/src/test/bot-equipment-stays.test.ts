@@ -51,6 +51,18 @@ describe("an Equipment stays on the attacker it is on", () => {
     expect(other.guard.movesEquipmentDown(other.game.state, other.equip(other.wurm))).toBe(false);
   });
 
+  it("doesn't hold an Equipment that is no part of the attack", () => {
+    const { game } = table();
+    const wurm = spawn(game, "Craw Wurm");
+    const bears = spawn(game, "Grizzly Bears");
+    const greaves = spawn(game, "Lightning Greaves");
+    game.state.objects[greaves].attachedTo = wurm;
+    invalidateComputedCache();
+    const guard = new EvalBotController(A, registryOf(game)) as unknown as Guard;
+    const move: Action = { type: "activate-ability", player: A, source: greaves, abilityIndex: 0, targets: [{ kind: "object", object: bears }] };
+    expect(guard.movesEquipmentDown(game.state, move)).toBe(false);
+  });
+
   it("isn't among the moves the bot weighs", () => {
     const { game, bears } = board();
     const bot = new EvalBotController(A, registryOf(game));
