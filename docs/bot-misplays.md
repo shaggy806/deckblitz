@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-19 — Old Gnawbone sent at the player whose spider blocks it
 
-Status: **open**; training scenario `sends Old Gnawbone at a player with nothing to block a flier`. The user's
+Status: **fixed**; scenario `sends Old Gnawbone at a player with nothing to block a flier` (gate). The user's
 report from the kept game `6BMJM`, four bots
 (`npm run game:replay -- games/2026-12-20/6BMJM-1-3999494726.json.gz --turn 32`).
 
@@ -24,11 +24,20 @@ report from the kept game `6BMJM`, four bots
 - **Knowing the block would not have changed it:** the attack as it went scores -87.55, better still. The leader
   losing a 2/3 is 6.2 to the attacker; seven Treasures and 7 damage on the open player are 3.1 (`resourceTokens`
   0.5 each for four, `extraTokens` 0.25 after). With ten lands and one card in hand that price is not far wrong.
-- **Likely fix, in two parts:** v1's predicted block chumps an attacker whose hit pays its controller (a "deals
-  combat damage to a player" trigger on that side), as the searched block does, so the attack search sees it; and
-  the Treasures an attack would make count as mana for the second main phase, by what they would cast from hand.
-  The first alone leaves this attack where it is. Judge both with `bot:judge --kind attacks` on decks with hit
-  payoffs. Not a rule that a payoff attacker goes where it can't be blocked: killing the blocker can be the trade.
+- **What that left out:** the attack is scored as its combat ends. Played on into the second main phase, the
+  seven Treasures cast the Encroaching Dragonstorm in hand: 13 points, not 2.75. Hitting the open player is then
+  -77.6 and the blocked attack -87.55.
+- **Fix:** in the attack search (`bot/eval-bot.ts`). The attack picked is set beside one that sends an attacker
+  something at its defender can block at a player with nothing to block it, where that makes mana we hold a card
+  for. Both are scored against the defenders' own block search, with the second main phase planned from the mana
+  (`secondMain`, `restOfTurnGain`). Off, or with either half off, the scenario fails and the kept position
+  attacks the Teval seat; on, it attacks the Zurgo seat.
+- **The first cut was wrong, and the judge caught it.** Crediting the mana in the climb's own scores, against
+  v1's blocks, made a windfall to chase: v1 lets a hit through that the real seat chumps for what it pays. A
+  Temur Roar seat split four attackers that were a kill so that Old Gnawbone's eight would cast Dragonlord
+  Atarka; the Gnawbone was blocked (61 points worse; 8 decisions of 183 differed, 3 better and 4 worse, net -14.7).
+- **Judged, as shipped:** `bot:judge --kind attacks` against `origin/main`, the same 12 games on four tables
+  with hit payoffs: 3 of 189 attack decisions differ, two better and one worse, net +53.6 points.
 
 ## 2026-12-19 — Old Gnawbone cast, then its own Blasphemous Act: not a misplay
 

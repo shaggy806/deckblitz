@@ -558,6 +558,18 @@ function hasTapManaAbility(registry: CardRegistry, object: GameObject): boolean 
   return (registry.get(name).activated ?? []).some((a) => a.cost.tap && isManaAbility(a));
 }
 
+/** How many untapped permanents of `player`'s tap for mana, a token stack by
+ * its count: the mana open to them, a Treasure as a land. */
+export function openManaSources(state: GameState, registry: CardRegistry, player: PlayerId): number {
+  let open = 0;
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== player || object.tapped) continue;
+    if (hasTapManaAbility(registry, object)) open += object.stackCount ?? 1;
+  }
+  return open;
+}
+
 /** Cards whose abilities put the cards exiled with them back onto the
  * battlefield (`return-exiled-by-source` with `linked: "battlefield"` —
  * Colfenor's Urn), by name, read once. */

@@ -12934,7 +12934,6 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   {
     name: "sends Old Gnawbone at a player with nothing to block a flier",
-    kind: "training",
     rule: "Combat damage that pays (a Treasure for each point) goes where nothing can block it: a reach creature in the way gets put in the way.",
     run(weights, registry, makeBot) {
       // Reported from a live game (2026-12-19, the kept game 6BMJM, turn 32,
@@ -12947,17 +12946,24 @@ const SCENARIOS: readonly BotScenario[] = [
       // v1's rules, which chump only to stay alive, so it expected the 7 to
       // land; the real seat, searching its blocks, counted the Treasures and
       // blocked. And knowing the block would not have changed it: the leader
-      // losing a 2/3 scores 6.2 for us, seven Treasures and 7 damage on the
-      // open player 3.1 (`resourceTokens` is 0.5 each for four, 0.25 after).
+      // losing a 2/3 scored 6.2 for us, seven Treasures and 7 damage on the
+      // open player 3.1 (`resourceTokens` is 0.5 each for four, 0.25 after),
+      // the attack being scored as its combat ends.
       //
-      // Dave is the table's leader here (the life, a Phyrexian Arena, two
-      // rocks), as the blocker's controller was there.
+      // Now the attack picked is set beside one that sends an attacker
+      // something there can block at a player with nothing to block it,
+      // where that makes mana we hold a card for: both against the
+      // defenders' own block search, with the second main phase planned
+      // from the mana (`secondMain`: the Dragonstorm's two lands, 13 there).
+      //
+      // Dave is the table's leader here (a Phyrexian Arena, two rocks) and
+      // low enough that his own search puts the spider in the way.
       const game = table(registry, [A, B, C, D], A);
       for (const [player, life] of [
         [A, 30],
         [B, 23],
         [C, 22],
-        [D, 34],
+        [D, 20],
       ] as const) {
         game.state.players[player].life = life;
       }

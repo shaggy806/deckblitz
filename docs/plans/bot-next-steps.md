@@ -57,6 +57,11 @@ where a decision turns on them:
   `REAL_BLOCK_SIMULATIONS`). If that score holds up against the predicted one, nothing more is
   asked. If it doesn't, the attack with each attacker left out, and no attack, are scored the
   same way and the best of them is declared. The wide attack's own check folds into this.
+  Since 2026-12-19, before that check, the pick is also set beside one that sends an attacker
+  something at its defender can block at a player with nothing to block it, where that makes
+  mana we hold a card for: both against the real blocks, with the second main phase planned from
+  the mana (`secondMain`). Old Gnawbone, chumped by the strongest player's spider beside a player
+  with nothing in the air (`docs/bot-misplays.md`).
 - **1b. Our own blocks in a priority rollout.** On an opponent's turn, before blocks, with
   creatures of ours untapped and theirs able to attack, our seat in the rollout blocks with a
   small v2 block search instead of v1's blocks, so what a candidate taps or sacrifices is

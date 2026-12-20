@@ -839,6 +839,40 @@ export function restOfTurnValue(
 }
 
 /**
+ * What the turn planned from `state` adds over passing it out: the best line
+ * `planTurn` finds at our next main-phase priority, less the turn passed
+ * with nothing more done. 0 where there is nothing to do or no line beats
+ * passing, `null` as `restOfTurnValue`. For a board that isn't an answer's:
+ * what the mana an attack made is worth in the second main phase
+ * (`EvalBotController`'s attack search).
+ */
+export function restOfTurnGain(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  hooks: TurnPlanHooks,
+  limits: TurnPlanLimits,
+  unknown: ReadonlySet<ObjectId>,
+): number | null {
+  if (state.result.over) return 0;
+  const reached = toOurMainPhase(state, registry, me);
+  if (reached === null) return null;
+  if ("ended" in reached) return 0;
+  const main = reached.main;
+  const moves = hooks.moves(main.controllerView(me)).filter((a) => {
+    const id = usedCard(a);
+    return id === undefined || !unknown.has(id);
+  });
+  if (moves.length === 0) return 0;
+  const passed = passOut(main.state, registry, me);
+  if (passed === null && rolloutAborted()) return null;
+  const idle = passed === null ? hooks.value(main.state) : hooks.value(passed);
+  const best = planTurn(main.state, registry, me, moves, hooks, limits, unknown)[0];
+  if (limits.clock?.out() === true && rolloutAborted()) return null;
+  return best === undefined || !Number.isFinite(idle) || !Number.isFinite(best.value) ? 0 : Math.max(0, best.value - idle);
+}
+
+/**
  * `steps` played in order from `state`, each that can't be played there left
  * out, and the turn passed out and scored: a plan made on a board a little
  * different, as it comes out on this one. With the board it left before the

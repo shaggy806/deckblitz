@@ -112,6 +112,7 @@ import {
   isRemoval,
   libraryTopOf,
   lifeCost,
+  openManaSources,
   playerFeatures,
   staysToWork,
   threatRise,
@@ -176,6 +177,7 @@ import {
   passLine,
   planTurn,
   replayLine,
+  restOfTurnGain,
   restOfTurnValue,
   sameKnownEnd,
   unknownCards,
@@ -5970,6 +5972,62 @@ export class EvalBotController extends HeuristicBotController {
       CHIP_DAMAGE *
       others.reduce((sum, p) => sum + Math.max(0, (state.players[p]?.life ?? 0) - Math.max(0, after.players[p]?.life ?? 0)), 0);
 
+    // **Mana an attack makes is spent in the second main phase.** A
+    // declaration is scored as its combat ends, where the Treasures a hit
+    // made are tokens at half a point each and the spell they would cast is
+    // still in hand. Old Gnawbone's seven, from a player with nothing to
+    // block a flier, cast Encroaching Dragonstorm for 13 points more than
+    // the tokens read as, and the attack went at the player whose Nyx Weaver
+    // stopped it (the kept game 6BMJM, 2026-12-19). Where a combat leaves us
+    // more open mana than no attack does, with a card in hand to cast, it is
+    // credited with what the turn planned from its board adds over passing
+    // (`restOfTurnGain`), less the same with nothing sent. One plan for each
+    // amount of mana made, shared by the declarations that make it.
+    //
+    // Only against the defenders' own blocks (`seatFor`), where the attack
+    // picked is set beside one that sends a stoppable attacker at a player
+    // who can't block it (below). In the climb's own scores, against v1's
+    // blocks, the credit was a windfall to chase: v1 lets a hit through that
+    // the real seat chumps for what it pays, and a seat split four attackers
+    // that were a kill so that Old Gnawbone's eight would cast Dragonlord
+    // Atarka; the Gnawbone was blocked, 61 points worse (`bot:judge`).
+    const spellInHand = state.zones.perPlayer[me].hand.some((id) => {
+      const name = state.objects[id]?.cardName;
+      return name !== undefined && this.cards.has(name) && !this.cards.get(name).types.includes("land");
+    });
+    const manaHome =
+      this.lightAttacks || this.planMode === null || !spellInHand ? null : openManaSources(state, this.cards, me);
+    const mainGains = new Map<string, number>();
+    const mainGain = (board: GameState): number => {
+      const key = `${openManaSources(board, this.cards, me)}|${board.zones.perPlayer[me].hand.join(",")}`;
+      let gain = mainGains.get(key);
+      if (gain === undefined) {
+        const hooks = this.planHooks(budget);
+        // Valued plainly, as an answer's lines are (`byTheTurnItLeaves`).
+        this.passOutcome = null;
+        const limits = {
+          ...this.planLimits(),
+          clock: { out: () => outOfTime(budget), timed: <T>(simulate: () => T): T => timed(budget, simulate) },
+        };
+        // Never with a card that was in our library as the attack is declared.
+        const unknown = unknownCards(state, this.cards, me, this.memory.placed[me]);
+        gain = restOfTurnGain(board, this.cards, me, hooks, limits, unknown) ?? 0;
+        mainGains.set(key, gain);
+      }
+      return gain;
+    };
+    let homeGain: number | undefined;
+    const secondMain = (after: GameState): number => {
+      if (manaHome === null || openManaSources(after, this.cards, me) <= manaHome) return 0;
+      if (homeGain === undefined) {
+        const home = timed(budget, () =>
+          simulateCombat(state, this.cards, { type: "declare-attackers", player: me, attackers: forced }),
+        );
+        homeGain = home === null ? 0 : mainGain(home);
+      }
+      return Math.max(0, mainGain(after) - homeGain);
+    };
+
     // A creature that must attack is in every declaration the engine takes,
     // so a candidate is scored with it (at its first defender, where `ask`
     // puts it) unless the candidate already sends it somewhere.
@@ -5991,6 +6049,7 @@ export class EvalBotController extends HeuristicBotController {
         SPREAD_BONUS * w.life * Math.max(0, players.size - 1) +
         (after.result.over ? 0 : ambush(after) + attackers.reduce((sum, d) => sum + (luck.get(d.attacker) ?? 0), 0));
       if (after.result.over) return value;
+      if (seatFor !== undefined) value += secondMain(after);
       if (this.chipping && !deadAnyway && !inDanger) value += chips(after);
       if (deadAnyway) return (loses(after) ? UNSAFE + value : value) - addsToDeath(after);
       const open = this.crackbackLethal(after, grown, undefined, undefined, cautious);
@@ -6229,6 +6288,41 @@ export class EvalBotController extends HeuristicBotController {
     }
     let [picked, pickedScore] =
       fallbackScore !== null && fallbackScore > chosenScore ? [fallback, fallbackScore] : [chosen, chosenScore];
+    // **A hit that makes mana goes where nothing can block it.** An attacker
+    // of the attack picked that something at its defender can block is tried
+    // at each player with nothing to block it, where that makes mana we have
+    // a card for: both scored against the defenders' own block search, with
+    // the second main phase planned from the mana (`secondMain`). Old
+    // Gnawbone left the strongest player, whose spider would block it, for
+    // the one with a single Goblin on the ground.
+    if (!this.lightAttacks && manaHome !== null && picked.length > 0 && Number.isFinite(pickedScore) && !spent(budget)) {
+      const stoppable = [...picked].sort((x, y) => estimate(x) - estimate(y)).slice(0, REAL_BLOCK_VARIANTS);
+      let realBest: number | null | undefined;
+      for (const d of stoppable) {
+        const attacker = mine.get(d.attacker);
+        if (attacker === undefined || !picked.includes(d)) continue;
+        if (!blockersFor(defendingPlayer(d.defender)).some((b) => canBlock(b, attacker))) continue;
+        for (const to of legal.defendersFor[d.attacker] ?? []) {
+          if (to === d.defender || state.players[to as PlayerId] === undefined) continue;
+          if (blockersFor(to as PlayerId).some((b) => canBlock(b, attacker))) continue;
+          const variant = picked.map((x) => (x === d ? { ...x, defender: to } : x));
+          const predicted = timed(budget, () =>
+            simulateCombat(state, this.cards, {
+              type: "declare-attackers",
+              player: me,
+              attackers: withRequiredAttackers(variant, legal),
+            }),
+          );
+          if (predicted === null || openManaSources(predicted, this.cards, me) <= manaHome) continue;
+          if (realBest === undefined) realBest = real(picked);
+          const value = real(variant);
+          if (realBest !== null && value !== null && value > realBest) {
+            [picked, pickedScore, realBest] = [variant, value, value];
+            break;
+          }
+        }
+      }
+    }
     // **Checked against the real blocks.** Every score above is against v1's
     // blocks, which are a narrow policy (a kill it survives, a trade up, a
     // gang block that pays, chumps to stay alive); v2's own defenders block
