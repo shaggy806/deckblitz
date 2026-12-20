@@ -2307,6 +2307,132 @@ export const CASUAL_DECKS: readonly SampleDeck[] = CASUAL_DECK_DATA.map((deck) =
 }));
 
 /**
+ * The Bracket 2 decks players built, each here on its builder's word, dealt
+ * to a Bracket 2 bot beside the precons (`botDecksOf("precon")`) and, like
+ * the strong decks, out of `STARTER_DECKS`: no player is offered one as a
+ * starter. Named by its builder, and credited (`credit`) on the About page.
+ *
+ * **The Avengers Initiative** (2026-12-20) is the site owner's own Nick Fury
+ * deck, as played on Deck Blitz against the bots the night before (the kept
+ * games ZHTSY, KVAYQ, ZYHGD, 6BMJM and BHWWH, one list in all five), exactly
+ * as listed: Heroes, with Karolina Dean, Runaway's mana for Nick Fury's
+ * power-up. The user: "test if the nick fury deck holds up in bracket 2. I'd
+ * like for it to be in the bot pool if it does." No Game Changer, tutor,
+ * extra turn or land destruction in it. Benched among the fifteen precons,
+ * v2 in every seat on the work clock (`bot:decks --pool precon --with`, ten
+ * rounds, 160 games): 11 wins in 40, 27.5% where 25% is even, seventh of the
+ * sixteen (Tramplesaurus Rex 47.5%, Jeskai Striker 10%).
+ */
+export const BRACKET2_PLAYER_DECKS: readonly SampleDeck[] = [
+  {
+    ...precon({
+      name: "Nick Fury by Shaggy5405",
+      commander: "Nick Fury, Agent of S.H.I.E.L.D.",
+      description:
+        "A real deck, \"The Avengers Initiative\", built by Shaggy5405 and played on Deck Blitz: five colours of Heroes, and Karolina Dean's mana for Nick Fury's power-up.",
+      printed: [
+      ["Advancing the Spirit", 1],
+      ["Agent Phil Coulson", 1],
+      ["An Offer You Can't Refuse", 1],
+      ["Annie Joins Up", 1],
+      ["Arcane Signet", 1],
+      ["Avengers Assemble!", 1],
+      ["Avengers Quinjet", 1],
+      ["Avengers Tower", 1],
+      ["Battlefield Forge", 1],
+      ["Baxter Building", 1],
+      ["Beast Within", 1],
+      ["Black Panther, Wakandan King", 1],
+      ["Black Widow, Super Spy", 1],
+      ["Blasphemous Act", 1],
+      ["Brainstorm", 1],
+      ["Bruce Banner", 1],
+      ["Canopy Vista", 1],
+      ["Captain America's Shield", 1],
+      ["Captain America, Living Legend", 1],
+      ["Captain America, Super-Soldier", 1],
+      ["Captain America, Team Leader", 1],
+      ["Captain America, Wings of Freedom", 1],
+      ["Captain Marvel, Earth's Protector", 1],
+      ["Cascading Cataracts", 1],
+      ["Chaos Warp", 1],
+      ["Cinder Glade", 1],
+      ["Command Tower", 1],
+      ["Cosmic Cube", 1],
+      ["Daredevil, Man Without Fear", 1],
+      ["Deadly Dispute", 1],
+      ["Director Nick Fury", 1],
+      ["Dreamroot Cascade", 1],
+      ["Echo, Perceptive Prodigy", 1],
+      ["Eddie Brock", 1],
+      ["Ephemerate", 1],
+      ["Exotic Orchard", 1],
+      ["Fabled Passage", 1],
+      ["Forest", 2],
+      ["Gathering Place", 1],
+      ["Gleaming Bastion", 1],
+      ["Gwen Stacy", 1],
+      ["Gwenom, Remorseless", 1],
+      ["Hawkeye, Trick Shot", 1],
+      ["Helm of the Host", 1],
+      ["Herald's Horn", 1],
+      ["Invisible Woman, Sue Storm", 1],
+      ["Iron Man, Armored Avenger", 1],
+      ["Island", 2],
+      ["Jarvis, Earth's Mightiest Butler", 1],
+      ["Jennifer Walters", 1],
+      ["Jungle Shrine", 1],
+      ["Karolina Dean, Runaway", 1],
+      ["Kindred Discovery", 1],
+      ["King T'Challa", 1],
+      ["Miles Morales", 1],
+      ["Mjölnir, Hammer of Thor", 1],
+      ["Monica Rambeau", 1],
+      ["Mountain", 2],
+      ["Multiversal Incursion", 1],
+      ["Mystic Monastery", 1],
+      ["Mystical Dispute", 1],
+      ["Origin of the Avengers", 1],
+      ["Path of Ancestry", 1],
+      ["Path to Exile", 1],
+      ["Plains", 2],
+      ["Plaza of Heroes", 1],
+      ["Ponder", 1],
+      ["Prairie Stream", 1],
+      ["Raise the Palisade", 1],
+      ["Relic of Legends", 1],
+      ["Scarlet Witch, Chaotic Avenger", 1],
+      ["Seaside Citadel", 1],
+      ["Secluded Courtyard", 1],
+      ["Shattered Sanctum", 1],
+      ["Shivan Reef", 1],
+      ["Silkguard", 1],
+      ["Sol Ring", 1],
+      ["Storm, Queen of Wakanda", 1],
+      ["Storm, Windrider", 1],
+      ["Stormcarved Coast", 1],
+      ["Sundown Pass", 1],
+      ["Swamp", 2],
+      ["Terminate", 1],
+      ["Terramorphic Expanse", 1],
+      ["The Thing", 1],
+      ["The Wasp, Winsome Avenger", 1],
+      ["Thor, God of Thunder", 1],
+      ["Three Tree City", 1],
+      ["Tony Stark", 1],
+      ["Training Compound", 1],
+      ["Training Grounds", 1],
+      ["Unclaimed Territory", 1],
+      ["Vandalblast", 1],
+      ["Yavimaya Coast", 1],
+      ],
+      substitutions: [],
+    }),
+    credit: { author: "Shaggy5405", title: "The Avengers Initiative", taken: "2026-12-20" },
+  },
+];
+
+/**
  * The strong decks one player built, each here on its builder's word.
  *
  * **Ureni** (2026-11-15) is the site owner's own deck, "Here Be Dragons" on

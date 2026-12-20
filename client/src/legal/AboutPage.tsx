@@ -1,4 +1,4 @@
-import { CASUAL_DECKS, STRONG_DECKS } from 'engine/client'
+import { BRACKET2_PLAYER_DECKS, CASUAL_DECKS, STRONG_DECKS } from 'engine/client'
 import {
   ART_RIGHTS,
   BUILT_WITH,
@@ -113,11 +113,11 @@ export function AboutPage() {
           )}
         </ul>
         <p>
-          The others are decks their own builders gave to the site, each named for its creator and played as they listed
-          it, except where it says what was changed:
+          The others, and one a Bracket 2 bot can be dealt, are decks their own builders gave to the site, each named for
+          its creator and played as they listed it, except where it says what was changed:
         </p>
         <ul className="about-credits">
-          {STRONG_DECKS.map((deck) =>
+          {[...STRONG_DECKS, ...BRACKET2_PLAYER_DECKS].map((deck) =>
             deck.credit === undefined ? null : (
               <li key={deck.name}>
                 {/* A deck shared on no deck site (one a player brought here)

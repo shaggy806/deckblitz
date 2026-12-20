@@ -1,4 +1,4 @@
-import { CASUAL_DECKS, SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS, botPool } from 'engine/client'
+import { BRACKET2_PLAYER_DECKS, CASUAL_DECKS, SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS, botPool } from 'engine/client'
 import type { SampleDeck } from 'engine/client'
 import type { SeatStatus, WireDeck } from 'protocol'
 
@@ -45,8 +45,8 @@ export const BOT_DECK_POOLS: readonly {
     pool: 'precon',
     label: 'Bracket 2',
     bracket: '2',
-    hint: 'Add a Bracket 2 bot (a random precon)',
-    fillHint: 'Fill empty seats with Bracket 2 bots (random precons)',
+    hint: "Add a Bracket 2 bot (a random precon or a player's deck)",
+    fillHint: "Fill empty seats with Bracket 2 bots (random precons or players' decks)",
   },
   {
     pool: 'upgraded',
@@ -73,7 +73,14 @@ export const poolLabel = (pool: BotDeckPool): string => BOT_DECK_POOLS.find((p) 
 export function botDecksOf(pool: BotDeckPool): readonly SampleDeck[] {
   // Less any deck kept from the bots because they pilot it too badly
   // (`SampleDeck.bots`: Jeskai Striker (Upgraded)).
-  const decks = { casual: CASUAL_DECKS, precon: SAMPLE_DECKS, upgraded: UPGRADED_DECKS, strong: STRONG_DECKS }
+  // Bracket 2 is the precons and the decks players gave for it
+  // (`BRACKET2_PLAYER_DECKS`, since 2026-12-20).
+  const decks = {
+    casual: CASUAL_DECKS,
+    precon: [...SAMPLE_DECKS, ...BRACKET2_PLAYER_DECKS],
+    upgraded: UPGRADED_DECKS,
+    strong: STRONG_DECKS,
+  }
   return botPool(decks[pool])
 }
 

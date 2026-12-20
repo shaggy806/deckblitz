@@ -481,3 +481,15 @@ The client offers them wherever it offers the other pools (`BotDeckPool` `casual
 the landing page's blitz row (four buttons; two rows of two on a phone), a seat's "+ Bot" row,
 "Fill with bots", the deck picker's first tab (which still opens on the precons) and the deck
 builder's starter list; the About page credits each to its EDHREC page.
+
+## A player's deck for Bracket 2 (2026-12-20)
+
+The site owner's Nick Fury deck, "The Avengers Initiative", joined the Bracket 2 pool on his word and his
+condition ("if it holds up"): `BRACKET2_PLAYER_DECKS`, beside the fifteen precons a Bracket 2 bot is dealt. Taken
+from the kept games of 2026-12-19 (one list in five games), played as listed, credited to Shaggy5405 like Ureni.
+Nothing in it is over Bracket 2: no Game Changer, tutor, extra turn or land destruction.
+
+The bench (`bot:decks --pool precon --with <file> --rounds 10 --budget work`, v2 in every seat, 160 games on the
+work clock): 11 wins in 40, 27.5% where 25% is even (CI 16-43), seventh of sixteen, average finish 2.38. The field
+ran from Tramplesaurus Rex (47.5%) to Jeskai Striker (10%). Forty games is about plus or minus 14 points: read as
+"in the middle of the field", which was the condition.

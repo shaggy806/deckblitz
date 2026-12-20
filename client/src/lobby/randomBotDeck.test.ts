@@ -1,20 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import { BENCH_DECKS, CASUAL_DECKS, SAMPLE_DECKS, STARTER_DECKS, STRONG_DECKS, UPGRADED_DECKS } from 'engine/client'
+import {
+  BENCH_DECKS,
+  BRACKET2_PLAYER_DECKS,
+  CASUAL_DECKS,
+  SAMPLE_DECKS,
+  STARTER_DECKS,
+  STRONG_DECKS,
+  UPGRADED_DECKS,
+} from 'engine/client'
 import type { SeatStatus } from 'protocol'
 import { isBotDeckPool, randomBotDeck, randomBotDecks } from './randomBotDeck.ts'
+
+/** What a Bracket 2 bot is dealt from: the precons, then the decks players
+ * gave for it (2026-12-20). */
+const BRACKET2 = [...SAMPLE_DECKS, ...BRACKET2_PLAYER_DECKS]
 
 const seatWith = (name: string | null): SeatStatus =>
   ({ deck: name === null ? null : { name, commanders: [] } }) as unknown as SeatStatus
 
 describe('randomBotDeck', () => {
   it('picks among the starter decks by the random number', () => {
-    expect(randomBotDeck([], () => 0).name).toBe(SAMPLE_DECKS[0].name)
-    expect(randomBotDeck([], () => 0.999).name).toBe(SAMPLE_DECKS.at(-1)?.name)
+    expect(randomBotDeck([], () => 0).name).toBe(BRACKET2[0].name)
+    expect(randomBotDeck([], () => 0.999).name).toBe(BRACKET2.at(-1)?.name)
   })
 
   it('can give any starter deck, not only the bench ones', () => {
-    const picked = new Set(SAMPLE_DECKS.map((_, i) => randomBotDeck([], () => (i + 0.5) / SAMPLE_DECKS.length).name))
-    expect(picked).toEqual(new Set(SAMPLE_DECKS.map((d) => d.name)))
+    const picked = new Set(BRACKET2.map((_, i) => randomBotDeck([], () => (i + 0.5) / BRACKET2.length).name))
+    expect(picked).toEqual(new Set(BRACKET2.map((d) => d.name)))
     expect(picked.size).toBeGreaterThan(BENCH_DECKS.length)
   })
 
@@ -24,11 +36,22 @@ describe('randomBotDeck', () => {
   })
 
   it('repeats one when every starter deck is taken', () => {
-    const seats = SAMPLE_DECKS.map((d) => seatWith(d.name))
+    const seats = BRACKET2.map((d) => seatWith(d.name))
     const deck = randomBotDeck(seats, () => 0)
     expect(deck.name).toBe(SAMPLE_DECKS[0].name)
     expect(deck.cards).toEqual(SAMPLE_DECKS[0].cards)
     expect(deck.commanders).toEqual(SAMPLE_DECKS[0].commanders)
+  })
+})
+
+describe("a player's Bracket 2 deck", () => {
+  it('is dealt to a Bracket 2 bot, credited, and is no starter deck', () => {
+    const deck = BRACKET2_PLAYER_DECKS.find((d) => d.name === 'Nick Fury by Shaggy5405')
+    expect(deck?.credit).toMatchObject({ author: 'Shaggy5405', title: 'The Avengers Initiative' })
+    expect(deck?.cards).toHaveLength(99)
+    expect(randomBotDeck([], () => 0.999).name).toBe('Nick Fury by Shaggy5405')
+    expect(STARTER_DECKS.map((d) => d.name)).not.toContain('Nick Fury by Shaggy5405')
+    for (const d of BRACKET2_PLAYER_DECKS) expect(d.name).toMatch(/ by /)
   })
 })
 

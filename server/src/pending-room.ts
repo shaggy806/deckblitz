@@ -17,6 +17,7 @@
  */
 
 import {
+  BRACKET2_PLAYER_DECKS,
   COLORS,
   STRONG_DECKS,
   attractionDeckProblems,
@@ -73,13 +74,13 @@ const MAX_SIDEBOARD = 15;
  * colour identity (rule 903.4), or, without a commander, every card's. */
 /**
  * Who built `deck`, when it is one of the real players' decks
- * (`STRONG_DECKS`): the same name and the same commander. The bot playing it
+ * (`STRONG_DECKS`, `BRACKET2_PLAYER_DECKS`): the same name and the same commander. The bot playing it
  * takes their name. A deck someone merely named alike has another's
  * commander or none, and a character's name.
  */
 function deckCreator(deck: PendingDeck): string | null {
   const commander = commandersOf(deck)[0];
-  const strong = STRONG_DECKS.find((d) => d.name === deck.name && d.commanders?.[0] === commander);
+  const strong = [...STRONG_DECKS, ...BRACKET2_PLAYER_DECKS].find((d) => d.name === deck.name && d.commanders?.[0] === commander);
   return strong?.credit?.author.slice(0, MAX_DISPLAY_NAME_LENGTH) ?? null;
 }
 

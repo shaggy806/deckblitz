@@ -14,7 +14,7 @@
  * it into "my decks" first.
  */
 
-import { CASUAL_DECKS, STARTER_DECKS, STRONG_DECKS, commandersOf, nameForFlavorName } from 'engine/client'
+import { BRACKET2_PLAYER_DECKS, CASUAL_DECKS, STARTER_DECKS, STRONG_DECKS, commandersOf, nameForFlavorName } from 'engine/client'
 import type { CommanderColors } from 'engine/client'
 import type { SeatCommander, WireDeck } from 'protocol'
 
@@ -122,7 +122,7 @@ export function builtInDeck(ref: BuiltInRef): (typeof STARTER_DECKS)[number] | n
 
 /** The built-in decks a reference names by name: the strong decks and the
  * Bracket 1 averages. */
-const NAMED_DECKS = [...STRONG_DECKS, ...CASUAL_DECKS]
+const NAMED_DECKS = [...STRONG_DECKS, ...CASUAL_DECKS, ...BRACKET2_PLAYER_DECKS]
 
 const DECKS_KEY = 'mtg-engine:decks'
 const ACTIVE_KEY = 'mtg-engine:active-deck'
@@ -487,5 +487,5 @@ export function deckSourceNote(deck: {
  * 2026-11-15).
  */
 export function deckLabel(name: string): string {
-  return STRONG_DECKS.find((d) => d.name === name)?.credit?.title ?? name
+  return [...STRONG_DECKS, ...BRACKET2_PLAYER_DECKS].find((d) => d.name === name)?.credit?.title ?? name
 }

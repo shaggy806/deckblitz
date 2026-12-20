@@ -11,14 +11,14 @@
 // the pool plays as printed, kept from players), to see which of their cards
 // the bots leave uncast; or with `--pool random` random decks with a plan
 // (`themed-decks.mjs`).
-import { CASUAL_DECKS, SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS, botPool } from "../dist/index.js";
+import { BRACKET2_PLAYER_DECKS, CASUAL_DECKS, SAMPLE_DECKS, STRONG_DECKS, UPGRADED_DECKS, botPool } from "../dist/index.js";
 import { themedDecks } from "./themed-decks.mjs";
 import { TOOLING_PRECONS, findDeck } from "./tool-decks.mjs";
 
 const POOLS = {
   // What a Bracket 2 bot is dealt (the lobby's `botDecksOf("precon")`): the
   // starters as printed, less any kept from the bots.
-  precon: () => [...botPool(SAMPLE_DECKS)],
+  precon: () => [...botPool(SAMPLE_DECKS), ...BRACKET2_PLAYER_DECKS],
   upgraded: () => [...SAMPLE_DECKS.filter((d) => UPGRADED_DECKS.some((u) => u.upgradeOf === d.name)), ...UPGRADED_DECKS],
   // What a blitz really deals: less the decks kept from the bots.
   blitz: () => [...botPool(UPGRADED_DECKS)],
