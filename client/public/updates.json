@@ -2,6 +2,7 @@
   {
     "date": "2026-12-19",
     "notes": [
+      "Bots keep their removal for a creature worth the card. A mana creature, a small body or a cheap commander that isn't attacking them no longer draws a Swords to Plowshares, and burn like Lightning Bolt is held the same way.",
       "Bots count what a commander will do to the creatures already out when its owner can cast it again: walls are no longer read as harmless with Felothar, Arcades or Doran waiting in the command zone.",
       "Bots hold their removal through their first three turns unless the target is worth it. One spent Bone Shards and a land on a 2/2 on turn three, and another Infernal Grasp and 2 life on a two-mana creature.",
       "The game now waits for you in the declare blockers step whenever a spell or ability you could use would change the combat, whatever your priority settings. A fetch land or a card-draw ability still doesn't stop it.",

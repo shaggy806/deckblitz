@@ -318,22 +318,68 @@ describe("v1 holds a one-for-one spell for a target worth the card", () => {
     expect(targetOf(action)).toEqual({ kind: "object", object: big.ids[1] });
   });
 
-  it("spends Murder on a mana Elf in the opening rounds, and not later", () => {
-    // Acceleration is worth the card early (the gate's "kills an early
-    // Llanowar Elves"); by round six it's one source among many.
+  it("keeps Murder from a mana Elf, in the opening rounds as later", () => {
+    // Acceleration was worth the card early until 2026-12-19 (the gate's
+    // "holds Swords to Plowshares from an early Llanowar Elves" says why
+    // it no longer is).
     const early = offered("Murder", "Swamp", 3, ["Llanowar Elves"]);
-    expect(casts(v1(early.game), early.card)).toBe(true);
+    expect(casts(v1(early.game), early.card)).toBe(false);
     const late = offered("Murder", "Swamp", 3, ["Llanowar Elves"], (g) => {
       g.state.turn.number += 20;
     });
     expect(casts(v1(late.game), late.card)).toBe(false);
   });
 
-  it("spends Murder on a small commander", () => {
-    const { game, card } = offered("Murder", "Swamp", 3, ["Llanowar Elves"], (g, ids) => {
+  it("keeps Murder from a small commander, and spends it on one worth the card", () => {
+    // A commander was never held from until 2026-12-19; it keeps its 5 on
+    // the scale, which a 1/1 for one doesn't reach the floor with.
+    const small = offered("Murder", "Swamp", 3, ["Llanowar Elves"], (g, ids) => {
       g.state.objects[ids[0]].isCommander = true;
     });
+    expect(casts(v1(small.game), small.card)).toBe(false);
+    // A Hill Giant is 9.5, under an instant's floor; as a commander 14.5,
+    // and with nobody holding a card the floor is the plain one.
+    const big = offered("Murder", "Swamp", 3, ["Hill Giant"], (g, ids) => {
+      g.state.objects[ids[0]].isCommander = true;
+    });
+    expect(casts(v1(big.game), big.card)).toBe(true);
+    const plain = offered("Murder", "Swamp", 3, ["Hill Giant"]);
+    expect(casts(v1(plain.game), plain.card)).toBe(false);
+  });
+
+  it("spends a spell that kills two creatures on two that are worth the card together", () => {
+    // Reckless Spite at a Grizzly Bears (6) and a Hill Giant (9.5): neither
+    // clears the floor alone, and the card takes both.
+    const { game, card } = offered("Reckless Spite", "Swamp", 3, ["Grizzly Bears", "Hill Giant"]);
     expect(casts(v1(game), card)).toBe(true);
+    const one = offered("Reckless Spite", "Swamp", 3, ["Llanowar Elves", "Grizzly Bears"]);
+    expect(casts(v1(one.game), one.card)).toBe(false);
+  });
+
+  it("keeps Lightning Bolt from a creature not worth the card, and kills one that is", () => {
+    // Burn that kills is removal like any other; no burn spell was held
+    // from anything until 2026-12-19 (its damage isn't a decisive slot).
+    const aimedAt = (action: Action): ObjectId | undefined => {
+      const target = targetOf(action) as { kind?: string; object?: ObjectId } | undefined;
+      return target?.kind === "object" ? target.object : undefined;
+    };
+    const small = offered("Lightning Bolt", "Mountain", 1, ["Llanowar Elves", "Centaur Courser"]);
+    expect(small.ids).not.toContain(aimedAt(v1(small.game)));
+    const big = offered("Lightning Bolt", "Mountain", 1, ["Llanowar Elves", "Juggernaut"]);
+    const action = v1(big.game);
+    expect(casts(action, big.card)).toBe(true);
+    expect(aimedAt(action)).toBe(big.ids[1]);
+  });
+
+  it("spends a burn spell that comes back on what a one-shot one is kept from", () => {
+    // Spit Flame returns to hand each time a Dragon enters: not a card for
+    // a creature, so the floor has nothing to hold it for.
+    const flame = offered("Spit Flame", "Mountain", 3, ["Centaur Courser"]);
+    expect(casts(v1(flame.game), flame.card)).toBe(true);
+    const bolt = offered("Lightning Bolt", "Mountain", 3, ["Centaur Courser"]);
+    const held = v1(bolt.game);
+    const target = targetOf(held) as { kind?: string } | undefined;
+    expect(target?.kind).not.toBe("object");
   });
 
   it("spends Murder on anything when it is low on life", () => {

@@ -1,10 +1,12 @@
 # When the bots spend removal: a review
 
-Status: **review, 2026-12-19; nothing here is built.** Asked by the user after the day's
-early-removal fix ("the bots still seem a little proactive with it"). It says what decides a
-removal today, what the bots do with it over 100 games, why that reads as eager, and what would
-change it, in the order worth trying. `docs/plans/bot-next-steps.md` step 7 is the earlier work on
-*which* permanent a removal takes; this is about *whether* it is fired at all.
+Status: **changes 1 to 4 built and judged, 2026-12-19 (the last section); 5 and 6 are not built.**
+Asked by the user after the day's early-removal fix ("the bots still seem a little proactive with
+it"). It says what decides a removal, what the bots did with it over 100 games, why that read as
+eager, what would change it, in the order worth trying, and what the first four changes did.
+`docs/plans/bot-next-steps.md` step 7 is the earlier work on *which* permanent a removal takes;
+this is about *whether* it is fired at all. The sections before the last describe the bots as they
+were that morning.
 
 ## What decides it today
 
@@ -131,3 +133,110 @@ evaluation (it still fired at a wall and held Murder from the table's only creat
 - The gate: "kills a Craw Wurm ramped out on turn two" and "kills an early Llanowar Elves" pin the
   eager side (the second goes with change 4), "holds Swords to Plowshares for more than a wall"
   and the two of 2026-12-19 the careful one.
+
+## What changes 1 to 4 did (built 2026-12-19)
+
+The user's answer to the list above was to build the first four and judge them. They are built as
+written (`removesTooLittle` in `controller.ts`): the floor is 12, an instant waits for any creature
+under 15 to attack its caster, a commander is held from as any creature is, and a mana creature
+has no exemption. Three things came with them, and one was tried and taken back:
+
+- **Burn that kills is removal.** The floor read only a destroy, an exile or a bounce (damage
+  weighs less than decisive in `slotStrengths`), so no burn spell had ever been held: Abrade went at
+  a Fyndhorn Elves and Lightning Bolt at a 2/1. A slot dealt damage that kills its target is read
+  as the others are (`effectSlotDamage`). A fight, and damage equal to a creature's power, are
+  still outside it.
+- **A spell that takes several creatures is priced by all of them.** Read a target at a time, and
+  a group by its first member, Reckless Spite waited for a creature that cleared the higher floor
+  by itself.
+- **A spell that returns itself is never held** (`returnsItself`): Spit Flame comes back each time
+  a Dragon enters, so it isn't a card spent. The judge found it once burn came under the floor.
+- **Tried and taken back: twice the engine credit.** So that a creature drawing a card a round
+  cleared the higher floor on any body, an engine counted 12 a card for an afternoon, where the
+  search's ranking counts 6. Of the 18 casts in 100 games that cleared the floor only for that,
+  three were Swords to Plowshares or Lightning Bolt at a two-mana commander on the caster's second
+  turn, and every one of the 18 was followed within two rounds by something far bigger with no
+  removal left. It is `rankValue` again, as change 1 said.
+
+The gate has a board for each hold, every one failing on the build before: "holds Dreadbore from a
+vanilla 3/3" (1), "holds Murder from a Juggernaut that isn't attacking it" (2), "holds Murder from a
+vanilla commander that isn't attacking it" (3), "holds Swords to Plowshares from an early Llanowar
+Elves" (4, the old board turned round) and "holds Lightning Bolt from a Llanowar Elves and a
+vanilla 3/3"; and beside them what a hold mustn't cost ("spends Dreadbore on a 4/4 flier for
+five", "spends Murder on a Juggernaut that attacks it", "spends Lightning Bolt on a creature that
+draws its controller cards").
+
+### The census, before and after
+
+The same 100 games' pools and seeds, `bot:removals`:
+
+| | before | after |
+|---|---|---|
+| removal spells a seat a game | 0.73 | 0.73 |
+| cast by the caster's third turn | 51 (17%) | 44 (15%) |
+| cast by the caster's sixth turn | 62% | 64% |
+| the caster's only removal spell | 93% | 93% |
+| instants cast in the caster's own main phase, nothing on the stack | 69% | 68% |
+| removal left in hand at the end, a seat | 0.09 | 0.09 |
+| aimed at a commander | 34% | 35% |
+| at another creature card | 47% | 43% |
+| at a noncreature permanent | 16% | 18% |
+| creature cards hit: worth, quartiles | 7.5 / 12.5 / 17.5 | 10.5 / 15 / 19 |
+| creature cards hit worth under 6 | 17 | 6 |
+| worth under 12 | 64 (47%) | 39 (31%) |
+| worth under 12 and no engine at all | 33 | 9 |
+| a mana creature hit | 15 | 5 |
+| a mana rock hit | 24 | 25 |
+| something worth 8 more came within two rounds, no removal left for it | 36% | 27% |
+| the same after a creature card that isn't a commander | 42% | 31% |
+| game length, median turn | 34 | 34 |
+
+**The four changes moved what removal is aimed at, and nothing else.** The small targets are
+mostly gone (what is left under 12 is fights, a bounce of three at once, Spit Flame, a spell cast
+as one face of a two-faced card, which the floor never reads, and a combo piece taken by the threat
+response), and a removal is followed by something far better a quarter less often. But a seat
+casts exactly as many removal spells as before, as early as before, almost always the only one it
+holds, and an instant still goes out in its caster's own main phase. A spell held from one target
+is cast at the next one over the floor, and in a four-player game there nearly always is one: a
+commander has 5 on the scale, and anything that draws or makes tokens counts as an engine. So a
+floor is the wrong tool for "less proactive": it makes the bots choosier, not slower.
+
+### The judge
+
+`bot:judge --kind removal --base origin/main`, 21 games (three pods from the user's kept games, four
+from the pools, seeds 1-3): 273 removal decisions, 21 where the builds differ. The new rules were
+better in 9, the old in 8, 4 even; net −11.1 points for the new rules (gained 181.9, lost 193.0),
+their own life −18, their opponents' −3, and one line where only the old answer left the decider
+out of the game. A wash two rounds on, which is where a hold reads weakest: the evaluation that
+judges is the one the hold overrules, and what the card was kept for mostly comes later.
+
+Read on their boards, the ones the old rules won: Damn at an Elvish Archdruid in a Lathril deck
+(a lord and the deck's mana, 6.5 on the scale: the worst single hold), Abrade's artifact mode at a
+Solemn Simulacrum, Terminate at Goddric, Feed the Swarm at a Dragonspeaker Shaman, Infernal Grasp
+at a Jaspera Sentinel on the caster's second turn, and Anguished Unmaking moved from a commander
+under the floor to an enchantment (the one case of the spell going somewhere worse instead of being
+kept). The ones the new rules won: Unlicensed Disintegration at Felothar the Steadfast and not at
+Emmara, Infernal Grasp kept from an Archon of Emeria and spent on Kardur a round later, Swords to
+Plowshares kept from a Scaled Nurturer and from a Faeburrow Elder, and a Jeskai Striker seat that
+stayed in the game where the old rules' Pongify left it out.
+
+The judge's totals before it read each held spell once were 140 disagreements and −892 points:
+one Abrade the new rules held was asked for at 25 windows, each played on and added. That is fixed
+in the tool (`docs/bot-methods.md`, "Judging a change").
+
+### What is left
+
+In the user's own game (`YGMLQ`), the Infernal Grasp at a two-mana 3/2 is now held, and the Swords
+to Plowshares at Agent Venom on the user's third turn is not: Agent Venom draws a card when a
+creature dies, which is an engine, and an engine clears the floor. What still reads as eager,
+measured:
+
+- **Removal goes out as it is drawn**: 93% of removal spells are the caster's only one, 64% are
+  cast by its sixth turn, and seats end the game holding 0.09. Changes 1 to 4 did not touch this.
+- **Instants are cast as sorceries**: 68% in the caster's own main phase with nothing on the stack,
+  and one of 248 in another player's end step. An instant kept until the turn before its caster's
+  own, or until its target attacks or is enchanted, would be the largest visible change; it needs
+  the bot to keep mana open on the other turns, which nothing does today.
+- **A third of removal goes at commanders**, two thirds of that by the caster's sixth turn.
+- **Mana rocks** are still the search's: 25 hit, 18 of the 44 removals in turns 1-3 are at a
+  noncreature permanent (Sol Ring 4, Fellwar Stone 3). This is change 5.

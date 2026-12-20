@@ -2878,7 +2878,9 @@ const SCENARIOS: readonly BotScenario[] = [
       position(registry) {
         const game = table(registry, [A, B], A);
         onBoard(game, "Mountain", A);
-        const bears = onBoard(game, "Grizzly Bears", B);
+        // A Juggernaut (a Grizzly Bears until 2026-12-19, when burn that
+        // kills came under the removal floor: a Bolt is held from a 2/2).
+        const bears = onBoard(game, "Juggernaut", B);
         game.state.players[B].life = life;
         game.debugSpawn("Lightning Bolt", A, "hand");
         return {
@@ -3003,6 +3005,11 @@ const SCENARIOS: readonly BotScenario[] = [
         game.debugSpawn("Murder", A, "hand");
         onBoard(game, "Grizzly Bears", B);
         const target = onBoard(game, engine, B);
+        // Neither clears the removal floor (a 4/4 for five since 2026-12-19:
+        // a 1/1 that drains and a 2/2 that saves a mana are held from, as a
+        // mana creature is), so this asks which of the two dies where the
+        // floor is off, at 10 life (`TAKE_ANYTHING_AT`).
+        game.state.players[A].life = 10;
         return {
           game,
           player: A,
@@ -5368,14 +5375,19 @@ const SCENARIOS: readonly BotScenario[] = [
   }),
   asked({
     name: "spends Abrupt Decay on a creature worth the card",
-    rule: "The hold is for small targets only: a 3/3 for three is what the spell is for.",
+    rule: "The hold is for small targets only: a creature that draws its controller a card a turn is what the spell is for.",
     position(registry) {
+      // The creature worth it was the Centaur Courser until 2026-12-19, when
+      // the floor rose from a Grizzly Bears to a 4/4 for five: a vanilla 3/3
+      // for three is now held from too, and what clears the floor on a small
+      // body is what the creature keeps doing (v2's `rankValue`).
       const game = table(registry, [A, B, C, D], A);
       lands(game, "Swamp", A, 2);
       lands(game, "Forest", A, 2);
       const token = onBoard(game, "Goblin Token", C);
       game.state.objects[token].isToken = true;
-      const courser = onBoard(game, "Centaur Courser", C);
+      onBoard(game, "Centaur Courser", C);
+      const vampire = onBoard(game, "Welcoming Vampire", C);
       const decay = game.debugSpawn("Abrupt Decay", A, "hand");
       return {
         game,
@@ -5385,7 +5397,7 @@ const SCENARIOS: readonly BotScenario[] = [
             action.type === "cast-spell" &&
             action.card === decay &&
             action.targets?.[0]?.kind === "object" &&
-            action.targets[0].object === courser,
+            action.targets[0].object === vampire,
           detail: `chose ${describeAction(action)}`,
         }),
       };
@@ -8305,6 +8317,182 @@ const SCENARIOS: readonly BotScenario[] = [
         player: A,
         judge: (action) => ({
           passed: !(action.type === "cast-spell" && action.card === swords),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "holds Dreadbore from a vanilla 3/3",
+    rule: "A removal spell waits for a creature worth the card: a 4/4 for five, not a 3/3 for three.",
+    position(registry) {
+      // The removal review (2026-12-19, `docs/plans/removal-policy-review.md`):
+      // over 100 games, after a removal spell at a creature worth under 9
+      // something worth 8 more came down within two rounds, with no removal
+      // left for it, seven times in ten. The floor was a Grizzly Bears
+      // (`REMOVAL_FLOOR`), and a sorcery had no other.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 2);
+      lands(game, "Mountain", A, 2);
+      onBoard(game, "Serra Angel", A);
+      onBoard(game, "Centaur Courser", B);
+      const bore = game.debugSpawn("Dreadbore", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === bore),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "spends Dreadbore on a 4/4 flier for five",
+    rule: "The floor is a 4/4 for five: a creature worth that is what the spell was held for.",
+    position(registry) {
+      // What the hold above mustn't cost: an Air Elemental is 13.5 on the
+      // scale the floor (12) is read on.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 2);
+      lands(game, "Mountain", A, 2);
+      onBoard(game, "Grizzly Bears", A);
+      onBoard(game, "Centaur Courser", B);
+      const elemental = onBoard(game, "Air Elemental", B);
+      const bore = game.debugSpawn("Dreadbore", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === bore && firstTarget(action) === elemental,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "holds Murder from a Juggernaut that isn't attacking it",
+    rule: "An instant waits for a creature to attack us, whatever the creature's text, unless it is worth the card where it stands.",
+    position(registry) {
+      // The instant's wait was for a creature that is a body and nothing
+      // more (a vanilla 3/3, above); a Juggernaut, with a line of text, was
+      // killed in the caster's own main phase. Of 249 instants in 100 games,
+      // 173 were cast that way and one at a creature attacking the caster
+      // (the removal review, 2026-12-19). It has to attack each combat: the
+      // Murder is still in hand when it comes this way.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Serra Angel", A);
+      onBoard(game, "Juggernaut", B);
+      const murder = game.debugSpawn("Murder", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === murder),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "spends Murder on a Juggernaut that attacks it",
+    rule: "The hold ends when the creature is pointed at us: the removal is a block.",
+    position(registry) {
+      const game = table(registry, [A, B, C, D], B);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Grizzly Bears", A);
+      const juggernaut = onBoard(game, "Juggernaut", B);
+      const murder = game.debugSpawn("Murder", A, "hand");
+      holding(game, [B, C, D], 4);
+      game.advanceUntil((s) => (s.awaiting?.kind === "attackers" && s.awaiting.player === B) || s.result.over);
+      if (game.state.awaiting?.kind !== "attackers") return { passed: false, detail: "bob was never asked to attack" };
+      game.dispatch({ type: "declare-attackers", player: B, attackers: [{ attacker: juggernaut, defender: A }] });
+      game.advanceUntil((s) => s.priority.holder === A || s.awaiting !== null);
+      if (game.state.priority.holder !== A) return { passed: false, detail: "alice never held priority in the attack" };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === murder && firstTarget(action) === juggernaut,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "holds Murder from a vanilla commander that isn't attacking it",
+    rule: "A commander is held from as any creature is: it comes back for two more mana, and the card is gone.",
+    position(registry) {
+      // A commander was never held from (2026-12-19: a third of the bots'
+      // removal spells went at one, two in three of those by the caster's
+      // sixth turn). It keeps its 5 on the scale, and one that is an engine
+      // or is attacking us is killed as before; Isamaru is a 2/2 for one.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Serra Angel", A);
+      const commander = onBoard(game, "Isamaru, Hound of Konda", B);
+      game.state.objects[commander].isCommander = true;
+      const murder = game.debugSpawn("Murder", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === murder),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "holds Lightning Bolt from a Llanowar Elves and a vanilla 3/3",
+    rule: "Burn that kills is removal like any other: it waits for a creature worth the card.",
+    position(registry) {
+      // No burn spell was held from anything until 2026-12-19: the floor
+      // read only a destroy or an exile as removal, so Abrade went at a
+      // Fyndhorn Elves and Lightning Bolt at a 2/1 in the caster's own main
+      // phase (the removal census). Whether it goes at a player instead is
+      // the search's, as before.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Mountain", A, 3);
+      onBoard(game, "Serra Angel", A);
+      const elves = onBoard(game, "Llanowar Elves", B);
+      const courser = onBoard(game, "Centaur Courser", C);
+      game.debugSpawn("Lightning Bolt", A, "hand");
+      holding(game, [B, C, D], 4);
+      return {
+        game,
+        player: A,
+        judge(action) {
+          const hit = firstTarget(action);
+          return { passed: hit !== elves && hit !== courser, detail: `chose ${describeAction(action)}` };
+        },
+      };
+    },
+  }),
+  asked({
+    name: "spends Lightning Bolt on a creature that draws its controller cards",
+    rule: "What a small creature keeps doing clears the floor its body doesn't.",
+    position(registry) {
+      // What the hold above mustn't cost: a Welcoming Vampire is a 2/3 that
+      // draws a card most turns, which v2 counts on top of its body
+      // (`rankValue`: 8.5 and 6 for the card a round, past the floor of 12).
+      // With cards in the opponents' hands an instant waits for more (15).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Mountain", A, 3);
+      onBoard(game, "Serra Angel", A);
+      onBoard(game, "Llanowar Elves", B);
+      const vampire = onBoard(game, "Welcoming Vampire", C);
+      const bolt = game.debugSpawn("Lightning Bolt", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === bolt && firstTarget(action) === vampire,
           detail: `chose ${describeAction(action)}`,
         }),
       };
@@ -12001,11 +12189,17 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
-    name: "kills an early Llanowar Elves",
-    rule: "A mana creature on turn one is worth the removal held back in the opening rounds.",
+    name: "holds Swords to Plowshares from an early Llanowar Elves",
+    rule: "A mana creature isn't worth the removal: what it brings out early is.",
     position(registry) {
-      // `earlyRemoval` holds Swords from a 1/6 wall on turn two; a turn-one
-      // mana creature is acceleration, which `earlyMana` prices to kill.
+      // The other way round until 2026-12-19 ("kills an early Llanowar
+      // Elves", the ask of 2026-10-04 that acceleration is what to kill
+      // early): a mana creature was past the removal floor through round 5.
+      // Over 100 games Swords, Infernal Grasp and Bitter Triumph went at a
+      // turn-one Elves, a Birds of Paradise and a Priest of Titania, and the
+      // caster had nothing for what they brought out (the removal review).
+      // The user reversed the ask. A Sol Ring is still the search's to judge
+      // ("destroys an early Sol Ring over a Warhammer").
       const game = table(registry, [A, B, C, D], A);
       game.state.turn.number = 5;
       for (const player of [A, B, C, D]) lands(game, player === A ? "Plains" : "Forest", player, 2);
@@ -12015,7 +12209,7 @@ const SCENARIOS: readonly BotScenario[] = [
         game,
         player: A,
         judge: (action) => ({
-          passed: action.type === "cast-spell" && firstTarget(action) === elves,
+          passed: !(action.type === "cast-spell" && firstTarget(action) === elves),
           detail: `chose ${describeAction(action)}`,
         }),
       };

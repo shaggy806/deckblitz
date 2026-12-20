@@ -109,6 +109,14 @@ things measured and left are in `docs/backlog-notes.md`.
   cast the same spells. Judge even a small rule on the pod it came from.
 - **A rule that forbids attacks is judged by playing on.** Counting the deaths behind the attacks it
   would have stopped overstates it, since that can't see what staying home costs.
+- **A rule that holds a spell is one decision, however many windows ask for it.** `bot:judge --kind
+  removal` asks the old build at every window, so a spell the new build held was a disagreement at
+  each: 140 rows were 27 situations, and one held Abrade was 25 of them and more than the run's net
+  (−892 points as printed; once each, 12 better, 12 worse and a seat kept alive). The tool reads each
+  once since 2026-12-19. And two rounds on favours the cast by construction: the evaluation that
+  judges is the one the hold overrules, and what the card was kept for comes later. Read a hold by
+  the census beside it (`bot:removals`: what removal hit, and what came after with none left) and
+  by the lines only one answer lived through.
 - **`--budget work`** for new benches and surveys: games finish and a seed replays. `count` only to
   match older figures. Never compare policies on the wall clock.
 - **Read a four-player bench by table, not by game** (`bot:field --rotate`, 2026-12-16): the same deck
@@ -141,6 +149,8 @@ things measured and left are in `docs/backlog-notes.md`.
 | The deck reading's payoffs moved ahead in the turn plan (`payoffReading`) | 25.0% over 54 full tables, every one with the same winner either way (2026-12-17) | `plans/deck-knowledge-survey.md` |
 | A wider swing-back margin from hand, lands or haste | The first two predict nothing; haste judged 2 better, 5 worse | `bot-next-steps.md`, `crackbackHaste` |
 | A flat reserve for cheap removal | Still fired at a wall, and held from the table's only creature | here |
+| A higher removal floor, to have the bots cast less removal | From a Grizzly Bears to a 4/4 for five it changed what removal hits and nothing else: as many spells a seat, as early, 93% of them the only one in hand. A held spell goes at the next thing over the floor, and there nearly always is one. Worth having for the aim; not a way to make them wait | `plans/removal-policy-review.md` |
+| Twice the engine credit against the removal floor, so a card a round clears it on any body | The 18 casts in 100 games that cleared it only for that were each followed within two rounds by something far bigger with no removal left; three were at a two-mana commander on the caster's second turn | same |
 | A goldfish playout for mulligans | No better early game; kept one-landers | here |
 | A mulligan rule fitted to the user's ratings | Agreed more (78% to 84%), but played fewer cards for no faster start | here |
 

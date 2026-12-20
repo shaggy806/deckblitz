@@ -2493,6 +2493,18 @@ function slotDamage(effect: unknown, ctx: DamageContext): (number | undefined)[]
   return out;
 }
 
+/** The damage `effect` deals each of its target slots when cast with `x`
+ * ({@link slotDamage}: a `damage` aimed at the slot, by an amount that can
+ * be told before it resolves), for a spell still in hand: whether its burn
+ * would kill what it is aimed at (`removesTooLittle`). */
+export function effectSlotDamage(
+  effect: EffectSpec | null | undefined,
+  x: number,
+  board: { readonly state: GameState; readonly registry: CardRegistry; readonly you: PlayerId },
+): readonly (number | undefined)[] {
+  return effect === null || effect === undefined ? [] : slotDamage(effect, { x, board });
+}
+
 /** What a stack object does, read off its card: a spell's effect, or the
  * activated, triggered or chapter ability it is. */
 export function stackEffectOf(registry: CardRegistry, object: GameObject): EffectSpec | undefined {

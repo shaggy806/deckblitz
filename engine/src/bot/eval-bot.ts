@@ -4208,7 +4208,12 @@ export class EvalBotController extends HeuristicBotController {
           // it would have had is something only this rule knows of.
           if (this.takesTooLittle(view.state, legal, action)) continue;
           // And removal at a creature not worth the card (`removesTooLittle`),
-          // priced as the search ranks targets, so an engine counts.
+          // priced as the search ranks targets, so an engine counts. (At twice
+          // that for an afternoon, 2026-12-19, so that a card a round cleared
+          // the higher floor on any body: of the 18 casts in 100 games that
+          // cleared it only for that, three were at a two-mana commander on
+          // the caster's second turn, and every one was followed within two
+          // rounds by something far bigger with no removal left.)
           // Unless it is a blocker in the way of an attack that ends its
           // controller this turn (`clearsTheWayToKill`): kept only if it does.
           let cleared: PlayerId | null = null;

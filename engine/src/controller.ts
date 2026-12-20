@@ -118,6 +118,7 @@ import {
   isOptionalSpec,
   slotOptions,
   targetsFillable,
+  targetSpans,
   withRequiredTarget,
 } from "./target.js";
 import type { TargetFacts, TargetRef, TargetSpec } from "./target.js";
@@ -137,6 +138,7 @@ import {
   onlyWrongSide,
   pendingTargetDamage,
   pendingTargetStopsLifeGain,
+  effectSlotDamage,
   lifeGainWorth,
   planDamage,
   aimedAtByOurStack,
@@ -5977,7 +5979,8 @@ export class HeuristicBotController extends AutomaticController {
 
   /**
    * Whether `action` casts an instant or sorcery whose removal (a `harm`
-   * slot of decisive weight: destroy, exile, lethal damage) is aimed at an
+   * slot of decisive weight, destroy or exile, or one dealt damage that
+   * kills what it is aimed at) is aimed at an
    * opponent's creature worth less than {@link REMOVAL_FLOOR} — a Grizzly
    * Bears, on `value`'s scale (`targetValue`; v2 passes its own, which
    * counts how much of an engine the creature is). Held for a target worth
@@ -5988,10 +5991,23 @@ export class HeuristicBotController extends AutomaticController {
    * one-mana 0/3 (a live game, 2026-11-14; `earlyRemoval` holds removal
    * only through the first rounds).
    *
-   * Not held from a commander, from a creature that is attacking (the
-   * removal is a block), when held it would be discarded (`discardedIfHeld`),
-   * or at {@link TAKE_ANYTHING_AT} life or less. A noncreature target is
-   * left to the search: a Sol Ring is worth a card whatever it cost.
+   * Not held from a creature that is attacking us (the removal is a block),
+   * when held it would be discarded (`discardedIfHeld`), or at
+   * {@link TAKE_ANYTHING_AT} life or less. A noncreature target is left to
+   * the search: a Sol Ring is worth a card whatever it cost.
+   *
+   * Four things changed on 2026-12-19, after 100 games showed removal spent
+   * as soon as it was drawn (`docs/plans/removal-policy-review.md`: three in
+   * five by the caster's sixth turn, and after a creature worth under 9
+   * something worth 8 more came down within two rounds, no removal left for
+   * it, seven times in ten). The floor is a 4/4 for five, where it was a
+   * Grizzly Bears. An instant waits for any creature to attack us, where it
+   * waited only for a vanilla one. A commander is held from as any creature
+   * is: it comes back for two more mana, and a third of all removal went at
+   * one. And a mana creature is a creature like any other: it was past the
+   * floor until round 6, and Swords to Plowshares went at a turn-one
+   * Llanowar Elves (the user's ask of 2026-10-04, reversed by the user
+   * 2026-12-19). A mana rock is still the search's to judge.
    *
    * A spell that takes the creature (`gain-control`, or an Aura's "you
    * control enchanted creature") is the same slot at a higher floor
@@ -6011,6 +6027,12 @@ export class HeuristicBotController extends AutomaticController {
     const me = this.playerId;
     if ((state.players[me]?.life ?? 0) <= TAKE_ANYTHING_AT) return false;
     if (this.discardedIfHeld(state, offer.card)) return false;
+    // A spell that comes back isn't a card spent on its target, so there is
+    // nothing to hold it for: Spit Flame returns each time a Dragon enters.
+    // Held as a one-shot card is (once burn came under the floor), a
+    // Lathliss seat kept it from five creatures the old rules burned, to no
+    // gain (the removal judge, 2026-12-19).
+    if (returnsItself(def)) return false;
     const slots =
       offer.castModal !== undefined
         ? (action.modes ?? []).flatMap((index) => {
@@ -6018,18 +6040,37 @@ export class HeuristicBotController extends AutomaticController {
             return mode === undefined ? [] : [...slotStrengths(mode.effect, mode.targets?.length ?? 0, undefined, mode.targets)];
           })
         : slotStrengths(def.effect, def.targets?.length ?? 0, undefined, def.targets);
-    // Taking a creature costs more than killing it and is worth what it
-    // takes: a Control Magic waits for more than a Murder does.
+    // The damage each slot is dealt, where the spell says how much (Lightning
+    // Bolt's 3, Fireball's X): burn that kills a creature is removal too.
+    // `slotStrengths` reads damage as less than decisive, so until
+    // 2026-12-19 no burn spell was ever held: Abrade went at a Fyndhorn
+    // Elves and Lightning Bolt at a 2/1 (the removal census).
+    const board = { state, registry: this.registry, you: this.playerId };
+    const dealt = (effect: EffectSpec | null | undefined, count: number): (number | undefined)[] => {
+      const damage = effectSlotDamage(effect, action.xValue ?? 0, board);
+      return Array.from({ length: count }, (_, i) => damage[i]);
+    };
+    const burn =
+      offer.castModal !== undefined
+        ? (action.modes ?? []).flatMap((index) => {
+            const mode = def.castModal?.modes[index];
+            return mode === undefined ? [] : dealt(mode.effect, mode.targets?.length ?? 0);
+          })
+        : dealt(def.effect, def.targets?.length ?? 0);
+    // Taking a creature is paid back by the creature: a Control Magic has a
+    // floor of its own (`STEAL_FLOOR`).
     const floor = stealsATarget(def) ? STEAL_FLOOR : REMOVAL_FLOOR;
-    // An instant can wait for a creature that is a body and nothing more
-    // (`plainBodyWorth`) to attack us, and is held from a bigger one for
-    // that: such a creature is a problem only once it is pointed at us, and
-    // while the opponents hold cards there is a worse one to come.
+    // An instant can wait for a creature to attack us, and is held from a
+    // bigger one for that: while the opponents hold cards there is a worse
+    // one to come, and the instant still in hand is the answer to it. Any
+    // creature since 2026-12-19, where it was one that is a body and nothing
+    // more: of 249 instants in 100 games, 173 were cast in the caster's own
+    // main phase and one at a creature attacking it. What a creature's
+    // ability is worth is in `value` (v2's counts how much of an engine it is).
     const waitsForAttack =
       !stealsATarget(def) &&
       def.types.includes("instant") &&
       state.turnOrder.some((p) => p !== me && !state.players[p].hasLost && state.zones.perPlayer[p].hand.length > 0);
-    const earlyRounds = Math.ceil(state.turn.number / Math.max(1, state.turnOrder.length)) < EARLY_MANA_ROUNDS;
     // Its controller keeps two of it: Kefka's bot cast Saw in Half at Nekusar,
     // the Mindrazer, who went on as a 1/2 (2026-12-16).
     if (
@@ -6040,7 +6081,13 @@ export class HeuristicBotController extends AutomaticController {
     ) {
       return true;
     }
-    const tooLittle = (target: TargetRef | null | undefined): boolean => {
+    // A target's verdict: held from or not (`true` / `false`), or for an
+    // opponent's creature what it is worth against the floor it is read on.
+    const judge = (
+      target: TargetRef | null | undefined,
+      /** For a slot that only burns: the damage it is dealt. */
+      damage?: number,
+    ): boolean | { readonly worth: number; readonly floor: number } => {
       if (target === null || target === undefined || target.kind !== "object") return false;
       const object = state.objects[target.object];
       // A counterspell at a spell below `COUNTER_FLOOR`: Negate went at an
@@ -6071,7 +6118,6 @@ export class HeuristicBotController extends AutomaticController {
         return body !== null && body < COUNTER_BODY_FLOOR;
       }
       if (object === undefined || object.zone !== "battlefield" || object.controller === me) return false;
-      if (object.isCommander === true) return false;
       // Attacking us, or a planeswalker or battle of ours: the removal is a
       // block. Attacking someone else it is their problem, and the spell is
       // held as it is from a creature that stayed home.
@@ -6079,20 +6125,53 @@ export class HeuristicBotController extends AutomaticController {
         const defender = object.attacking as string;
         if (defender === me || state.objects[defender as ObjectId]?.controller === me) return false;
       }
-      if (!computeCharacteristics(state, this.registry, target.object).types.includes("creature")) return false;
-      // A mana creature in the opening rounds is acceleration, and worth the
-      // removal (the evaluation's `earlyMana`; the gate's "kills an early
-      // Llanowar Elves").
-      if (earlyRounds && this.registry.has(object.cardName) && this.registry.get(object.cardName).activated.some(isManaAbility)) {
-        return false;
-      }
-      const plain = waitsForAttack && this.plainBodyWorth(rulesTextName(object)) !== null;
-      return value(state, this.registry, target) < (plain ? INSTANT_REMOVAL_FLOOR : floor);
+      const now = computeCharacteristics(state, this.registry, target.object);
+      if (!now.types.includes("creature")) return false;
+      // Burn is removal only where it kills. Short of that the search
+      // decides: a Lightning Bolt that finishes what a block began.
+      if (damage !== undefined && damage < (now.toughness ?? 0) - object.damageMarked) return false;
+      return { worth: value(state, this.registry, target), floor: waitsForAttack ? INSTANT_REMOVAL_FLOOR : floor };
+    };
+    const tooLittle = (target: TargetRef | null | undefined): boolean => {
+      const verdict = judge(target);
+      return typeof verdict === "boolean" ? verdict : verdict.worth < verdict.floor;
     };
     // "You control enchanted creature" (Control Magic): the Aura's one slot.
     if (aura) return tooLittle(action.targets?.[0]);
     if (this.bouncesTooLittle(state, offer, action, def)) return true;
-    return slots.some((slot, i) => slot !== null && slot.polarity === "harm" && slot.weight === 2 && tooLittle(action.targets?.[i]));
+    // Every target of every removing slot, a group's members each
+    // ("destroy two target creatures" is one slot, `targetSpans`).
+    const specs: readonly TargetSpec[] =
+      offer.castModal !== undefined
+        ? (action.modes ?? []).flatMap((index) => def.castModal?.modes[index]?.targets ?? [])
+        : (def.targets ?? []);
+    const chosen = action.targets ?? [];
+    const spans = targetSpans(specs, chosen);
+    const verdicts = slots.flatMap((slot, i) => {
+      const span = spans[i];
+      if (slot === null || slot.polarity !== "harm" || span === undefined) return [];
+      const damage = slot.weight === 2 ? undefined : burn[i];
+      if (slot.weight !== 2 && damage === undefined) return [];
+      return chosen
+        .slice(span.start, span.start + span.members)
+        .flatMap((target) => (target === null || target === undefined ? [] : [judge(target, damage)]));
+    });
+    if (verdicts.length <= 1) return verdicts.some((verdict) => (typeof verdict === "boolean" ? verdict : verdict.worth < verdict.floor));
+    // A spell that takes several things is one card for all of them. Read
+    // one target at a time (and a group by its first member alone), Reckless
+    // Spite waited for a creature that cleared the floor by itself, though
+    // it takes two. With something among them that has no price here (a
+    // noncreature permanent, a creature attacking us), the search decides:
+    // Casualties of War isn't a trade of a card for a creature.
+    if (verdicts.some((verdict) => verdict === true)) return true;
+    let worth = 0;
+    let least = 0;
+    for (const verdict of verdicts) {
+      if (typeof verdict === "boolean") return false;
+      worth += verdict.worth;
+      least = Math.max(least, verdict.floor);
+    }
+    return worth < least;
   }
 
   /**
@@ -6219,7 +6298,7 @@ export class HeuristicBotController extends AutomaticController {
     if (x * Math.max(1, pips - 1) >= (spell ? X_FLOOR : 1)) return false;
     // A board wipe's X is as big as what it is cast at: Toxic Deluge for two
     // life takes three Grizzly Bears as surely as for three.
-    if (massWorthAt(state, this.registry, me, offer, action.targets ?? [], x) >= REMOVAL_FLOOR) return false;
+    if (massWorthAt(state, this.registry, me, offer, action.targets ?? [], x) >= MASS_X_FLOOR) return false;
     const kills = (action.targets ?? []).some(
       (target) =>
         target !== null &&
@@ -8845,23 +8924,30 @@ const LIBRARY_RUNS_OUT_AT = 15;
  * (`HeuristicBotController.sweepsOurs`). */
 const SWEEPS: ReadonlySet<string> = new Set(["destroy-all", "damage-all", "exile-all"]);
 /** The least an opponent's creature is worth (`targetValue`: a Grizzly Bears
- * is 6, a vanilla 3/3 for three 9) for a removal spell to be spent on it
- * (`removesTooLittle`). */
-const REMOVAL_FLOOR = 6;
-/** The same for an instant at a creature that is only a body
- * (`plainBodyWorth`: no ability but keywords), which can wait for that
- * creature to attack us: what one that isn't attacking us has to be worth
- * for the spell to go at it anyway (a Serra Angel is 14.5, a Craw Wurm 16,
- * a Shivan Dragon 16.5). The bots spent Swords to Plowshares and
- * Anguished Unmaking on a vanilla 3/3 at the first window they had, their
- * own main phase included, and had nothing for what the next player cast
- * (a player's report, 2026-11-25). */
+ * is 6, a vanilla 3/3 for three 9, a 4/4 for five 12) for a removal spell to
+ * be spent on it (`removesTooLittle`). A 4/4 for five since 2026-12-19, where
+ * it was a Grizzly Bears: over 100 games, something worth 8 more came down
+ * within two rounds, with no removal left for it, after 72% of the removals
+ * at a creature worth under 9, half of those from 9 to 12 and a fifth past
+ * 12 (`docs/plans/removal-policy-review.md`). */
+const REMOVAL_FLOOR = 12;
+/** What a mass removal with an X has to be worth at that X to be cast
+ * (`xTooSmall`): a Grizzly Bears, the removal floor as it was. */
+const MASS_X_FLOOR = 6;
+/** The same for an instant, which can wait for the creature to attack us:
+ * what one that isn't attacking us has to be worth for the spell to go at
+ * it anyway (a Serra Angel is 14.5, a Craw Wurm 16, a Shivan Dragon 16.5).
+ * The bots spent Swords to Plowshares and Anguished Unmaking on a vanilla
+ * 3/3 at the first window they had, their own main phase included, and had
+ * nothing for what the next player cast (a player's report, 2026-11-25).
+ * For a creature that is only a body until 2026-12-19, for any since. */
 const INSTANT_REMOVAL_FLOOR = 15;
 /** The least a creature spell that is only a body is worth
  * (`plainBodyWorth`) for a counterspell to be spent on it: a 4/4 for five. */
 const COUNTER_BODY_FLOOR = 12;
-/** The same for a spell that takes the creature rather than killing it, and
- * for what a Clone copies: a vanilla 3/3 for three. */
+/** The floor for a spell that takes the creature rather than killing it, and
+ * for what a Clone copies: a vanilla 3/3 for three. Under the removal floor
+ * since that rose (2026-12-19): the creature taken pays the card back. */
 const STEAL_FLOOR = 9;
 const returnMemo = new WeakMap<CardDefinition, readonly string[] | null>();
 
@@ -9095,11 +9181,24 @@ function doneToAttackers(effect: EffectSpec | null | undefined): "to" | "for" | 
   }
 }
 
-/** The round by which a mana creature is one source among many and no
- * longer worth removal for being one: the evaluation's `EARLY_MANA_END`
- * (`bot/features.ts`), repeated here because this module imports nothing
- * from `bot/`. */
-const EARLY_MANA_ROUNDS = 6;
+/** Whether `def`, a spell, brings its own card back to hand from the
+ * graveyard: a trigger or an ability that works there and returns its source
+ * (Spit Flame each time a Dragon enters, Punishing Fire when an opponent
+ * gains life). A second cast from the graveyard (flashback) isn't this: the
+ * card is still spent, in two halves. */
+function returnsItself(def: CardDefinition): boolean {
+  const back = (effect: unknown): boolean => {
+    if (effect === null || typeof effect !== "object") return false;
+    if (Array.isArray(effect)) return effect.some(back);
+    const node = effect as { readonly kind?: unknown; readonly target?: unknown; readonly from?: unknown };
+    if (node.kind === "return-to-hand" && node.target === "source" && node.from === "graveyard") return true;
+    return Object.values(effect).some(back);
+  };
+  return (
+    def.triggered.some((ability) => ability.fromGraveyard === true && back(ability.effect)) ||
+    def.activated.some((ability) => activatesFrom(ability, "graveyard") && back(ability.effect))
+  );
+}
 
 /** Whether `def` takes control of what it targets: an Aura's "you control
  * enchanted creature" (Control Magic) or a `gain-control` anywhere in its
