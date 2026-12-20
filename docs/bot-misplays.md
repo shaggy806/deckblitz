@@ -4,6 +4,28 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-19 — Disenchant at a warded Cosmic Cube, then the ward declined for a Sky Diamond
+
+Status: **fixed**; scenario `pays the ward on the Disenchant it cast at a Cosmic Cube` (gate). The user's report
+from the kept game `KVAYQ`, four bots
+(`npm run game:replay -- games/2026-12-20/KVAYQ-1-299020614.json.gz --turn 38`).
+
+- **What it did:** the Kangee seat cast Angler Turtle, then Disenchant at a Cosmic Cube (ward {2}) with three
+  lands left. It could pay. It declined, Disenchant was countered (rule 702.21a), and two of the lands went into
+  a Sky Diamond.
+- **Why:** two yardsticks. The cast was the turn plan's, where a removal is credited with what its target is
+  worth to the player losing it: the line read 8.4 above passing. The ward prompt was priced by the turn each
+  answer leaves (`byTheTurnItLeaves`), valued plainly: the Cube's death 3.1, one opponent's loss among three, and
+  a mana rock from the two lands 3.2. Declined by 0.16 (-98.90 against -99.06), the worst of the three lines.
+- **Fix:** a ward on the bot's own spell is not priced by the turn it leaves. The card is spent: the search sets
+  the spell resolved beside the spell countered (-99.06 against -102.13), and v1 pays. The scenario fails without
+  it; on the kept position the bot pays.
+- **Kolaghan's attack in the same game was not a choice.** "On their last turn, Kolaghan attacking actually
+  benefitted Dovin": Gideon Jura's +2 on the turn before ("creatures that player controls attack Gideon Jura if
+  able") left the Elephant token one legal attack (rule 508.1d; the engine refuses a declaration without it).
+  Isperia drew its controller a card and two blockers killed the token. Seen on the same turn and not judged: the
+  seat held Syphon Mind with eight lands open and one opponent left, 0.25 below passing.
+
 ## 2026-12-19 — King T'Challa before Herald's Horn, on three lands with a full hand
 
 Status: **fixed**; scenario `casts Herald's Horn before King T'Challa with a full hand and three lands` (gate)

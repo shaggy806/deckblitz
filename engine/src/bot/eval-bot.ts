@@ -5401,6 +5401,16 @@ export class EvalBotController extends HeuristicBotController {
     // spends (Fatespinner's "main phase", skipped for nothing, 2026-11-25).
     const modes = asked?.kind === "choose-modes" && asked.guess === undefined;
     if (!modes && asked?.kind !== "pay-life-for-untapped") return undefined;
+    // Not a ward's price on our own spell (rule 702.21a): the cast was scored
+    // with the ward paid and with what the spell takes from the player it
+    // hits counted in full, and a line here is valued plainly, where the
+    // permanent's death is one opponent's loss among three. Disenchant went
+    // at a Cosmic Cube (ward {2}) with the mana for both, and at the prompt
+    // the two mana were kept for a Sky Diamond: the spell was countered and
+    // the card thrown away (the kept game KVAYQ, turn 38). Having cast it,
+    // the question is the spell against its price, which the search below
+    // asks, and v1 pays.
+    if (asked?.kind === "choose-modes" && asked.ward !== undefined) return undefined;
     if (state.turnOrder[state.turn.activePlayerIndex] !== me || !PLANNABLE_STEPS.has(state.turn.step)) return undefined;
     const unknown = unknownCards(state, this.cards, me, this.memory.placed[me]);
     const hooks = this.planHooks();

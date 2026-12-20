@@ -12839,6 +12839,57 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  asked({
+    name: "pays the ward on the Disenchant it cast at a Cosmic Cube",
+    rule: "A spell already cast at a warded permanent is paid for: declined, the card and its mana are gone for whatever two mana buys.",
+    position(registry) {
+      // Reported from a live game (2026-12-19, the kept game KVAYQ, turn 38,
+      // four bots): the Kangee seat cast Disenchant at a Cosmic Cube (ward
+      // {2}) with three lands left, declined the ward and put two of them
+      // into a Sky Diamond. Disenchant was countered (rule 702.21a).
+      //
+      // The cast was the turn plan's, which credits a removal with what its
+      // target is worth to the player losing it. The prompt was priced by the
+      // turn each answer leaves (`byTheTurnItLeaves`), valued plainly: the
+      // Cube's death is one opponent's loss among three, 3.1, and the plan
+      // from declining finds a mana rock for the two mana, 3.2. Declined by
+      // 0.16, the worst of the three lines: the rock and Disenchant kept, the
+      // Cube destroyed, or this. A ward on our own spell is no longer priced
+      // that way: the card is spent, so it is the spell against its price.
+      //
+      // Carol is the strongest opponent here, as another seat was there: the
+      // Cube's owner being the table's leader makes its loss worth paying for
+      // on either pricing.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Plains", A, 2);
+      lands(game, "Island", A, 2);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      const cube = onBoard(game, "Cosmic Cube", B);
+      for (const name of ["Craw Wurm", "Craw Wurm", "Craw Wurm", "Sol Ring", "Phyrexian Arena"]) onBoard(game, name, C);
+      game.debugSpawn("Sky Diamond", A, "hand");
+      const disenchant = game.debugSpawn("Disenchant", A, "hand");
+      holding(game, [B, C, D], 3);
+      game.dispatch({ type: "cast-spell", player: A, card: disenchant, targets: [{ kind: "object", object: cube }] });
+      game.advanceUntil((s) => s.awaiting !== null || s.zones.shared.stack.length === 0 || s.result.over);
+      const awaiting = game.state.awaiting;
+      if (awaiting?.kind !== "choose-modes" || awaiting.player !== A || awaiting.ward === undefined) {
+        return { passed: false, detail: "alice was never asked to pay the ward" };
+      }
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "choose-modes" && action.modes.length > 0,
+          detail:
+            action.type === "choose-modes"
+              ? action.modes.length > 0
+                ? "paid the ward"
+                : "declined: Disenchant countered"
+              : `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
 ];
 
 /** The gate: every vector that ships passes all of these. */
