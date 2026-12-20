@@ -2,6 +2,7 @@
   {
     "date": "2026-12-20",
     "notes": [
+      "When a card like Selvala's Stampede lets a bot put permanents from its hand onto the battlefield for free, it puts in its most expensive ones. One put down a Wastes over a third Craw Wurm.",
       "A Bracket 2 bot can now be dealt The Avengers Initiative, a Nick Fury deck built by Shaggy5405, beside the precons. It won 11 of 40 test games among them.",
       "Bots that are only a point or two from dead to the next attack keep their creatures untapped to block, where they used to tap them for mana as if the game were already lost.",
       "Bots count the power a creature gains when it attacks, like Jumbo Cactuar's, when working out what an attack can do to them.",

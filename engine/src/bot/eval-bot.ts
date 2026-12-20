@@ -983,6 +983,27 @@ const NESTED_DECISION_ROLLOUTS = 2;
  */
 const KEPT_PER_MANA = 1.5;
 
+/**
+ * What putting `chosen` onto the battlefield from our own hand for free
+ * saves (Selvala's Stampede's free votes, Elvish Piper): the mana each card
+ * would cost to cast, at `KEPT_PER_MANA` a mana. The rollouts end before
+ * that mana would be spent, so to them a card left in hand cost nothing to
+ * cast later: Wastes and two Craw Wurms put down outscored three Wurms,
+ * 85.8 to 85.0, a seventh land read as worth more than six mana (2026-12-20).
+ * Cards from anywhere but our hand are left to the evaluation.
+ */
+function freePutPremium(state: GameState, cards: CardRegistry, me: PlayerId, chosen: readonly ObjectId[]): number {
+  let mana = 0;
+  for (const id of chosen) {
+    const object = state.objects[id];
+    if (object === undefined || object.zone !== "hand" || object.owner !== me) continue;
+    const name = printedCardName(object);
+    const cost = cards.has(name) ? cards.get(name).manaCost : null;
+    if (cost !== null && cost !== undefined) mana += manaValue(parseManaCost(cost));
+  }
+  return KEPT_PER_MANA * mana;
+}
+
 /** `TurnPlanLimits` for a plan (`planLines`): moves in a line, lines kept at
  * each depth, and simulations by default (`EvalBotOptions.planSimulations`). */
 const PLAN_DEPTH = 5;
@@ -1454,10 +1475,13 @@ function bestDecision(
   };
   // Where the answer is a removal's targets, what its aim is worth past the
   // evaluation (`aimPremium`): every candidate here is the same removal.
+  // A free put from our hand, the mana it saves (`freePutPremium`).
   const aim = (action: Action): number =>
     legal !== undefined && legal.kind === "choose-targets" && action.type === "choose-targets"
       ? aimPremium(view.state, cards, weights, me, legal.cardName, action.targets)
-      : 0;
+      : legal !== undefined && legal.kind === "choose-from-zone" && legal.destination === "battlefield" && action.type === "choose-from-zone"
+        ? freePutPremium(view.state, cards, me, action.chosen)
+        : 0;
   // v1's discard throws away an answer a candidate keeps: not the baseline.
   const kept =
     candidates !== divided && inherited.type === "discard"

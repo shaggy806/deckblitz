@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { EvalBotController } from "../bot/eval-bot.js";
 import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
-import { A, B, cast, spawn, table } from "./harness.js";
+import { A, B, C, cast, spawn, table } from "./harness.js";
 
 /**
  * Answers v1 used to give by taking the first option listed, which v2's
@@ -52,6 +53,28 @@ describe("answers that were the first option listed", () => {
     };
     expect(talion([])).toBe("2");
     expect(talion(["Craw Wurm", "Craw Wurm"])).toBe("6");
+  });
+
+  it("puts the dearest permanents from hand onto the battlefield, not a land ahead of them", () => {
+    for (const bot of ["v1", "v2"] as const) {
+      // Turn 1's draw is a Wastes, first in hand; then three Craw Wurms.
+      const { game } = table({ players: 3, openingHandSize: 0 });
+      for (let i = 0; i < 3; i += 1) game.debugSpawn("Craw Wurm", A, "hand");
+      lands(game, "Forest", 6);
+      cast(game, game.debugSpawn("Selvala's Stampede", A, "hand"), { settle: false });
+      // Three free votes: three permanent cards from hand.
+      for (const voter of [A, B, C]) {
+        game.advanceUntil((state) => state.awaiting !== null);
+        expect(game.state.awaiting).toMatchObject({ kind: "choose-modes", player: voter });
+        game.dispatch({ type: "choose-modes", player: voter, modes: [1] });
+      }
+      game.advanceUntil((state) => state.awaiting !== null);
+      expect(game.state.awaiting?.kind).toBe("choose-from-zone");
+      const controller = bot === "v1" ? new HeuristicBotController(A, game.registry) : new EvalBotController(A, game.registry);
+      const put = controller.act(game.controllerView(A));
+      if (put.type !== "choose-from-zone") throw new Error(put.type);
+      expect(named(game, put.chosen), bot).toEqual(["Craw Wurm", "Craw Wurm", "Craw Wurm"]);
+    }
   });
 
   it("makes the colour of mana its hand asks for", () => {

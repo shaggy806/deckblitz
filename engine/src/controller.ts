@@ -7201,6 +7201,29 @@ export class HeuristicBotController extends AutomaticController {
         return [...eligible].sort((a, b) => body(b) - body(a)).slice(0, take);
       }
     }
+    // Put from our hand onto the battlefield for free (Selvala's Stampede's
+    // free votes, Elvish Piper, Quicksilver Amulet): the dearest first, by
+    // mana value (`targetValue`: what casting it would have cost; a land's
+    // is nothing). Ranked as cards wanted in hand, which is what a card kept
+    // is worth, it put a Wastes down over a third Craw Wurm, and v2 kept it
+    // (2026-12-20). Of equals, the one our hand would want most. All lands
+    // go to the land rule below.
+    const fromOurHand =
+      awaiting?.kind === "choose-from-zone" &&
+      awaiting.destination === "battlefield" &&
+      eligible.every((id) => {
+        const object = view.state.objects[id];
+        return object !== undefined && object.zone === "hand" && object.owner === this.playerId;
+      });
+    const anyNonland = eligible.some((id) => {
+      const name = view.state.objects[id]?.cardName;
+      return name === undefined || !this.registry.has(name) || !this.registry.get(name).types.includes("land");
+    });
+    if (fromOurHand && anyNonland) {
+      const usual = this.mostUsefulTo(view.state, this.playerId, eligible, eligible.length);
+      const cost = new Map(usual.map((id) => [id, targetValue(view.state, this.registry, { kind: "object", object: id })]));
+      return [...usual].sort((a, b) => (cost.get(b) ?? 0) - (cost.get(a) ?? 0)).slice(0, take);
+    }
     // A land search takes a colour we can't make yet first (`land-colors.ts`).
     const allLands = eligible.every((id) => {
       const name = view.state.objects[id]?.cardName;
