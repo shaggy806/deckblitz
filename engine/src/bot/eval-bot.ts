@@ -3340,6 +3340,9 @@ export class EvalBotController extends HeuristicBotController {
 
     const listed = early ?? this.listCandidates(view);
     const { candidates, mustKill, heldForCombat, waiting } = listed;
+    // An instant wipe kept for the attack it answers (`answersTheirAttack`):
+    // its mana kept as an instant's held back is (`instantHeld`).
+    this.keepAnswerMana(view);
     // What isn't to be played now though it is listed: a wipe held for
     // combat, an instant's removal before its moment.
     const notNow: ReadonlySet<Action> = waiting.size === 0 ? heldForCombat : new Set([...heldForCombat, ...waiting]);
@@ -4375,6 +4378,16 @@ export class EvalBotController extends HeuristicBotController {
             cleared = this.clearsTheWayToKill(view.state, action);
             if (cleared === null) continue;
           }
+          // A wipe of every player's creatures while what it takes from the
+          // opponents is no danger to us yet (`holdsWipeForMore`): kept for
+          // when they have put more into the board, unless it ends the game
+          // as it resolves or clears the way to a kill this turn
+          // (`wipeClearsTheWay`), kept then only if the kill comes.
+          const x = action.type === "cast-spell" ? action.xValue : undefined;
+          if (cleared === null && this.holdsWipeForMore(view.state, legal, x) && !this.winsAsItResolves(view.state, action)) {
+            cleared = this.wipeClearsTheWay(view.state, legal, x);
+            if (cleared === null) continue;
+          }
           // An instant's removal whose moment hasn't come (`waitsForItsMoment`):
           // scored as any candidate is, and kept in hand with its mana if it
           // is the best of them. One that clears the way to a kill is cast,
@@ -4389,6 +4402,17 @@ export class EvalBotController extends HeuristicBotController {
             )
           ) {
             cleared = this.clearsTheWayToKill(view.state, action);
+            if (cleared === null) waiting.add(action);
+          }
+          // An instant wipe that answers the attack to come
+          // (`answersTheirAttack`): its moment is their turn, so it waits as
+          // an instant's removal does, kept with its mana if it is the best
+          // play. Cast in our own main phase, an overloaded Cyclonic Rift
+          // sent back Bob's four Craw Wurms for him to cast again in his
+          // turn (`bot:probe -- wipe-timing`). One that clears the way to a
+          // kill this turn is cast, if the kill comes.
+          if (cleared === null && !waiting.has(action) && this.answersTheirAttack(view.state, legal)) {
+            cleared = this.wipeClearsTheWay(view.state, legal, x);
             if (cleared === null) waiting.add(action);
           }
           // A ritual before our main phase with nothing to spend it on.
@@ -8849,6 +8873,25 @@ export class EvalBotController extends HeuristicBotController {
   }
 
   /**
+   * Keeps the mana of an instant wipe that answers the attack to come
+   * (`answersTheirAttack`), as an instant held back for its moment is
+   * (`instantHeld`): what would spend it isn't scored this turn. The
+   * rollouts never cast an instant in another player's turn, so to them the
+   * wipe was worth nothing kept, and Serra Angel was cast over Settle the
+   * Wreckage at Bob's four Craw Wurms (`bot:probe -- wipe-timing`).
+   */
+  private keepAnswerMana(view: ControllerView): void {
+    const state = view.state;
+    if (this.instantHeld !== null && this.instantHeld.turn === state.turn.number) return;
+    const offer = view.legalActions().find((o) => this.answersTheirAttack(state, o));
+    if (offer === undefined) return;
+    const action = candidateActions(aimOffer(state, this.cards, this.playerId, offer), this.playerId)[0];
+    if (action === undefined) return;
+    this.instantHeld = { turn: state.turn.number, action };
+    this.instantOffered = new WeakMap();
+  }
+
+  /**
    * Whether `action`, on the turn of ours an instant was kept back on
    * (`instantHeld`), spends the mana that instant needs: played out to an
    * empty stack, the instant is no longer on offer (`heldOnOffer`, asked of
@@ -9152,9 +9195,12 @@ function heldOnOffer(board: GameState, cards: CardRegistry, me: PlayerId, held: 
       },
       { registry: cards },
     );
+    // An overloaded cast is the overloaded offer: the card's plain one, for
+    // far less mana, left Air Elemental cast over a kept overloaded Cyclonic
+    // Rift (a gate scenario, 2026-12-20).
     return game.legalActions(me).some((legal: LegalAction) =>
       held.type === "cast-spell"
-        ? legal.kind === "cast-spell" && legal.card === held.card
+        ? legal.kind === "cast-spell" && legal.card === held.card && (legal.overload === true) === (held.overload === true)
         : legal.kind === "activate-ability" && legal.source === held.source && legal.abilityIndex === held.abilityIndex,
     );
   } catch {

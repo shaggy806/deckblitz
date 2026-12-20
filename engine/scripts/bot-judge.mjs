@@ -93,7 +93,10 @@
 // --about wipes | "Card A,Card B" judges only the disagreements where either
 // answer casts a board wipe (as the bots read one: `sweepsOf` over the
 // spell, its overload and its modes) or one of the cards named; the others
-// are listed and counted, not played on.
+// are listed and counted, not played on. --holding "Card A,Card B" judges
+// those where the deciding seat holds one of the cards named, for a rule
+// that keeps a card back: its disagreements cast neither (Settle the
+// Wreckage's mana kept, a creature cast over it). With --about, either.
 // A run of several games serves a page to follow it on (localhost:4022,
 // --watch-port N, --no-watch).
 //
@@ -157,6 +160,10 @@ const horizons = flag("horizons", "1,2,4")
   .filter((h) => Number.isInteger(h) && h > 0);
 /** `--about wipes | "A,B"`: the disagreements judged; the rest only counted. */
 const about = flag("about", null);
+/** `--holding "A,B"`: the disagreements judged where the decider holds one. */
+const holding = flag("holding", null);
+/** What `--about` and `--holding` ask after, in words. */
+const filterWords = [about === null ? null : `about ${about}`, holding === null ? null : `holding ${holding}`].filter((w) => w !== null).join(" or ");
 const base = flag("base", "origin/main");
 // `--weights JSON`: evaluation weights merged onto the defaults for the new
 // side alone (the seats that play the game and the answer judged as "new"),
@@ -238,7 +245,7 @@ function summary(t) {
   const again = t.repeats > 0 ? ` (each read once: ${t.repeats} more windows asked one of them again)` : "";
   if (!judging) return `${t.asked} ${kind} decisions, ${t.differ} where the builds differ${again}`;
   if (deals > 1) {
-    const skipped = t.skipped > 0 ? `, ${t.skipped} of them not about ${about} and not played on` : "";
+    const skipped = t.skipped > 0 ? `, ${t.skipped} of them not ${filterWords} and not played on` : "";
     const at = horizonWords();
     const gaps = t.chance.map((c, i) => `${at[i]} ${signed(c, 2)} ± ${Math.sqrt(t.chanceVar[i] ?? 0).toFixed(2)}`).join(", ");
     return (
@@ -266,7 +273,7 @@ if (jobs.length > 1) {
   // Built here once, so the games don't each start the same build.
   const baseline = baselineOf();
   const parallel = Math.max(1, Number(flag("parallel", "6")));
-  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(args.includes("--asked") ? ["--asked"] : []), ...(judging ? [] : ["--no-judge"]), ...(toEnd ? ["--to-end"] : []), "--rounds", String(rounds), ...(weightsFlag === null ? [] : ["--weights", weightsFlag]), ...(optionsFlag === null ? [] : ["--options", optionsFlag]), ...(deals > 1 ? ["--deals", String(deals), "--horizons", horizons.join(",")] : []), ...(about === null ? [] : ["--about", about])];
+  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(args.includes("--asked") ? ["--asked"] : []), ...(judging ? [] : ["--no-judge"]), ...(toEnd ? ["--to-end"] : []), "--rounds", String(rounds), ...(weightsFlag === null ? [] : ["--weights", weightsFlag]), ...(optionsFlag === null ? [] : ["--options", optionsFlag]), ...(deals > 1 ? ["--deals", String(deals), "--horizons", horizons.join(",")] : []), ...(about === null ? [] : ["--about", about]), ...(holding === null ? [] : ["--holding", holding])];
   console.log(`bot:judge — ${kind}, working build vs ${base} (${baseline.sha}): ${jobs.length} games, ${parallel} at a time`);
   const total = newTally();
   const started = Date.now();
@@ -288,7 +295,7 @@ if (jobs.length > 1) {
       about:
         `${jobs.length} games, ${parallel} at a time.` +
         (deals > 1 ? ` Each disagreement played on over ${deals} reshuffled deals to the end, read at ${horizonWords().join(", ")}.` : ` Each disagreement played on ${rounds} round${rounds === 1 ? "" : "s"}.`) +
-        (about === null ? "" : ` Only those about ${about}.`),
+        (filterWords === "" ? "" : ` Only those ${filterWords}.`),
       startedAt: started,
       total: jobs.length,
       parallel,
@@ -394,6 +401,10 @@ const isWipe = (name) => {
   }
   return found;
 };
+const holdingNames = holding === null ? null : new Set(holding.split(",").map((name) => name.trim()));
+/** Whether `seat` holds a card `--holding` names. */
+const holdsNamed = (s, seat) =>
+  holdingNames !== null && s.zones.perPlayer[seat].hand.some((id) => holdingNames.has(s.objects[id]?.cardName));
 /** Whether a move is what `--about` asks after: a cast of a wipe, or of a card named. */
 const isAbout = (s, x) => {
   const name = x?.type === "cast-spell" ? s.objects[x.card]?.cardName : undefined;
@@ -604,9 +615,11 @@ function report(seat, state, what, mine, theirs, say, first, round, context) {
   let verdict = "";
   if (!same) {
     tally.differ += 1;
-    if (judging && about !== null && !isAbout(state, first(mine)) && !isAbout(state, first(theirs))) {
+    const asked =
+      (about !== null && (isAbout(state, first(mine)) || isAbout(state, first(theirs)))) || holdsNamed(state, seat);
+    if (judging && filterWords !== "" && !asked) {
       tally.skipped += 1;
-      console.log(`  differ  t${state.turn.number} ${label[seat]} ${state.turn.step} — new: ${say(mine)}; old: ${say(theirs)} (not about ${about}: not played on)`);
+      console.log(`  differ  t${state.turn.number} ${label[seat]} ${state.turn.step} — new: ${say(mine)}; old: ${say(theirs)} (not ${filterWords}: not played on)`);
       return;
     }
     if (judging && deals > 1) {

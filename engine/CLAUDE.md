@@ -192,7 +192,7 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   (decision cost in bench games at the live budget): bot measurement (the `ab-bench`, `decision-diff` and `replay-seed` skills drive them).
   `bot:ab` prints a localhost address (`http://localhost:4020/`) where its games can be watched as they play, each in
   miniature (`scripts/watch.mjs`; `--no-watch`, `--watch-port N`): give the user the address when a bench starts.
-- `bot:judge -- --kind payments|discards|attacks|blocks|removal|answers|priority --decks "A,B,C,D[;E,F]" [--seeds 1-8] [--parallel 6] [--base origin/main|self] [--weights JSON] [--options JSON] [--to-end] [--deals 8 [--horizons 1,2,4]] [--about wipes|"A,B"] [--all]`:
+- `bot:judge -- --kind payments|discards|attacks|blocks|removal|answers|priority --decks "A,B,C,D[;E,F]" [--seeds 1-8] [--parallel 6] [--base origin/main|self] [--weights JSON] [--options JSON] [--to-end] [--deals 8 [--horizons 1,2,4]] [--about wipes|"A,B"] [--holding "A,B"] [--all]`:
   one kind of decision on named decks, the working build's answer beside an older commit's at each, and each
   disagreement played on by v2 and scored. Several deck sets and seeds are a game each, played in parallel and totalled:
   the net in evaluation points (a block that saves 23 life and one that costs 1 come to +22, not one each), the
@@ -211,8 +211,9 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   `--deals N` (2026-12-20) is for a held play, which looks worse soon and better later: each disagreement is played on
   over N reshuffled deals (`scripts/redeal.mjs`, as `bot:regret` deals) to the end of the game, the decider's win chance
   read at 1, 2 and 4 of its turns on and at the end, each a mean over the deals with its error; `--about wipes` keeps
-  the cost to the disagreements where an answer casts a board wipe (or the cards named). About 30 s a playout, two a
-  deal. A run of several games has a page at `http://localhost:4022/`.
+  the cost to the disagreements where an answer casts a board wipe (or the cards named), and `--holding "A,B"` to those
+  where the decider holds one of the cards (a rule that keeps a card back, whose disagreements cast neither). About
+  30 s a playout, two a deal. A run of several games has a page at `http://localhost:4022/` (`--watch-port`).
 - `bot:outs -- --seeds 1-6 --decks "A,B,C,D[;…]" [--parallel 6]`: every turn a seat ends dead to one opponent's
   creatures whatever it blocks with, followed to its next turn and filed (died, not attacked, that board cut down,
   attacked and lived), with what it cast that turn and the wipes it and the others held. Says how often each out comes,

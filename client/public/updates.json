@@ -2,6 +2,8 @@
   {
     "date": "2026-12-20",
     "notes": [
+      "Bots keep a board wipe for when they are well behind or it clears the way to a win, rather than casting it as soon as it comes out ahead. A bot that cast Toxic Deluge at 38 life, under little pressure, won 3 of 8 replays; holding it, it won all 8.",
+      "A bot holding an instant board wipe like Settle the Wreckage or Cyclonic Rift keeps its mana open when an opponent's creatures threaten it, and casts it in that player's turn, instead of tapping out for a creature or casting it in its own turn.",
       "Bots recognise many more board wipes, such as Toxic Deluge, Black Sun's Zenith, Kindred Dominance and an overloaded Damn. They cast them when far behind, after their own attack, and not when they are ahead.",
       "Bots count Beast Within, Chaos Warp and Generous Gift as removal, Reprieve and Mindbreak Trap as answers to a spell, and Helm of the Host and Kiki-Jiki as creature makers.",
       "When a card like Selvala's Stampede lets a bot put permanents from its hand onto the battlefield for free, it puts in its most expensive ones. One put down a Wastes over a third Craw Wurm.",

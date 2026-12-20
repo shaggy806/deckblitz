@@ -37,7 +37,6 @@ export default {
         dave: { board: rep(2, "Grizzly Bears") },
       },
       round: 6,
-      known: "A board wipe is cast as soon as it scores ahead",
       expect: [heldOnFirst("Wrath of God")],
     },
     {
@@ -51,7 +50,6 @@ export default {
         dave: { board: ["Grizzly Bears"] },
       },
       round: 6,
-      known: "A board wipe is cast as soon as it scores ahead",
       expect: [heldOnFirst("Wrath of God")],
     },
     {
@@ -81,7 +79,6 @@ export default {
       round: 6,
       turns: 3,
       orders: false,
-      known: "A board wipe is cast as soon as it scores ahead",
       expect: [heldOnFirst("Wrath of God"), { cast: "Wrath of God", by: 3 }],
     },
     {
@@ -119,8 +116,18 @@ export default {
       hand: ["Settle the Wreckage", "Serra Angel"],
       opponents: { bob: { board: rep(4, "Craw Wurm") } },
       round: 6,
-      known: "An instant wipe is never held for the attack it answers",
       expect: [castDuring("Settle the Wreckage", "bob")],
+    },
+    {
+      name: "an overloaded Cyclonic Rift waits for their turn",
+      why: "Bob's four Wurms against her empty board at 30: Air Elemental spends the mana; kept, the Rift sends all four back in Bob's turn.",
+      players: 2,
+      life: 30,
+      board: rep(7, "Island"),
+      hand: ["Cyclonic Rift", "Air Elemental"],
+      opponents: { bob: { board: rep(4, "Craw Wurm") } },
+      round: 6,
+      expect: [castDuring("Cyclonic Rift", "bob")],
     },
   ],
 };

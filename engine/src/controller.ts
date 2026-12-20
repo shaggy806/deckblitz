@@ -69,8 +69,9 @@ import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { allColors, cardManaColors, castGain, colorToName, landsToFind, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
 import { COLORS, manaValue, parseManaCost, unitCount } from "./mana.js";
-import { CARD_TYPE_CHOICES } from "./effects.js";
+import { CARD_TYPE_CHOICES, CHOSEN_CREATURE_TYPE } from "./effects.js";
 import type { EffectSpec } from "./effects.js";
+import { suggestedCreatureTypes } from "./decisions/choose-creature-type.js";
 import {
   costWorth,
   effectWorth,
@@ -5382,66 +5383,271 @@ export class HeuristicBotController extends AutomaticController {
     const sweeps = sweepsOf(effect);
     if (sweeps.length === 0) return false;
     const me = this.playerId;
-    // "Each *other* creature", dealt by a creature the spell targets (Chandra's
-    // Ignition: `exceptSource` with `from: n`): that creature is
-    // spared, and deals damage equal to its power. Only the offer is known
-    // here, not the target, so it's taken to be our most powerful creature,
-    // the one the spell is cast for. Read as taking that creature too, the
-    // wipe was held for after combat and its mana spent on pumps (capture
-    // 9M59N t17).
-    const ours = state.zones.shared.battlefield.filter((id) => {
-      const object = state.objects[id];
-      return object?.controller === me && computeCharacteristics(state, this.registry, id).types.includes("creature");
-    });
-    const dealer =
-      ours.length === 0
-        ? undefined
-        : ours.reduce((best, id) =>
-            computeCharacteristics(state, this.registry, id).power > computeCharacteristics(state, this.registry, best).power
-              ? id
-              : best,
-          );
-    const dealtByTarget = (sweep: (typeof sweeps)[number]): boolean =>
-      sweep.kind === "damage-all" && sweep.exceptSource === true && typeof sweep.from === "number";
-    return state.zones.shared.battlefield.some((id) => {
-      if (state.objects[id]?.controller !== me) return false;
-      if (!counts(id)) return false;
+    const dealer = this.ourBiggest(state);
+    return state.zones.shared.battlefield.some(
+      (id) => state.objects[id]?.controller === me && counts(id) && this.sweptAway(state, sweeps, id, x, dealer),
+    );
+  }
+
+  /**
+   * Our most powerful creature, taken to deal an "each *other* creature"
+   * sweep's damage when a creature the spell targets deals it (Chandra's
+   * Ignition: `exceptSource` with `from: n`): that creature is spared, and
+   * deals damage equal to its power. Only the offer is known, not the
+   * target, so it's taken to be the one the spell is cast for. Read as
+   * taking that creature too, the wipe was held for after combat and its
+   * mana spent on pumps (capture 9M59N t17).
+   */
+  private ourBiggest(state: GameState): ObjectId | undefined {
+    let best: ObjectId | undefined;
+    let most = -Infinity;
+    for (const id of state.zones.shared.battlefield) {
+      if (state.objects[id]?.controller !== this.playerId) continue;
       const c = computeCharacteristics(state, this.registry, id);
-      return sweeps.some((sweep) => {
-        if (dealtByTarget(sweep) && id === dealer) return false;
-        // "Each creature that player controls" (Flame Wave): aimed at an
-        // opponent, none of ours. Held for after combat it was a kill missed.
-        if ("controlledByTarget" in sweep && sweep.controlledByTarget !== undefined) return false;
-        if (!matchesFilter(state, this.registry, id, sweep.filter, { you: me })) return false;
-        if (sweep.kind === "destroy-all") return !c.keywords.has("indestructible");
-        if (sweep.kind === "damage-all") {
-          if (sweep.whose !== undefined && sweep.whose !== "each-player") return false;
-          const amount =
-            typeof sweep.amount === "number"
-              ? sweep.amount
-              : sweep.amount === "x" && x !== undefined
-              ? x
-              : dealtByTarget(sweep) && dealer !== undefined && typeof sweep.amount === "object" && "powerOf" in sweep.amount
-                ? computeCharacteristics(state, this.registry, dealer).power
-                : undefined;
-          return amount === undefined || amount >= lethalDamageLeft(c, state.objects[id]?.damageMarked ?? 0);
+      if (c.types.includes("creature") && c.power > most) {
+        best = id;
+        most = c.power;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Whether `sweeps` take the creature `id`, whoever controls it: what
+   * `sweepTakesOurs` asks of each of ours, and `holdsWipeForMore` of every
+   * creature at the table. `dealer` is the creature of ours taken to deal an
+   * "each other creature" sweep's damage (Chandra's Ignition), spared by it.
+   */
+  private sweptAway(
+    state: GameState,
+    sweeps: readonly Sweep[],
+    id: ObjectId,
+    x: number | undefined,
+    dealer: ObjectId | undefined,
+    /** Read as though the creature were attacking: what an attack-only
+     * sweep (Settle the Wreckage) would take of the attack to come. */
+    asIfAttacking = false,
+  ): boolean {
+    const me = this.playerId;
+    const controller = state.objects[id]?.controller;
+    const ours = controller === me;
+    const c = computeCharacteristics(state, this.registry, id);
+    const dealtByTarget = (sweep: Sweep): boolean =>
+      sweep.kind === "damage-all" && sweep.exceptSource === true && typeof sweep.from === "number";
+    return sweeps.some((sweep) => {
+      if (dealtByTarget(sweep) && id === dealer) return false;
+      const filter = asIfAttacking && sweep.filter.attacking !== undefined ? { ...sweep.filter, attacking: undefined } : sweep.filter;
+      // "Each creature that player controls" (Flame Wave): aimed at an
+      // opponent, none of ours. Held for after combat it was a kill missed.
+      // Another player's is read as aimed at them, the filter's "you" theirs.
+      if ("controlledByTarget" in sweep && sweep.controlledByTarget !== undefined) {
+        if (ours || controller === undefined) return false;
+        if (!matchesFilter(state, this.registry, id, filter, { you: controller })) return false;
+      } else if (!matchesFilter(state, this.registry, id, filter, { you: me })) return false;
+      if (sweep.kind === "destroy-all") return !c.keywords.has("indestructible");
+      if (sweep.kind === "damage-all") {
+        if (sweep.whose !== undefined && sweep.whose !== "each-player" && (ours || sweep.whose !== "each-opponent")) {
+          return false;
         }
-        // A sacrifice is made by the players it names: ours only where it
-        // names each player, and indestructible saves nothing (rule 701.21a).
-        if (sweep.kind === "sacrifice-all" || sweep.kind === "sacrifice") return sweep.who === "each-player";
-        // Shrunk to toughness 0, or below the damage already marked (rules
-        // 704.5f, 704.5g); indestructible saves nothing from the first. An
-        // X not yet chosen is taken to reach.
-        if (sweep.kind === "modify-pt-all" || sweep.kind === "add-counter-all") {
-          const shrink =
-            sweep.kind === "modify-pt-all" ? knownAmount(sweep.toughness, x) : knownAmount(sweep.amount, x);
-          if (shrink === undefined) return true;
-          const by = sweep.kind === "modify-pt-all" ? -shrink : shrink;
-          return by >= c.toughness - (state.objects[id]?.damageMarked ?? 0);
-        }
-        return true;
-      });
+        const amount =
+          typeof sweep.amount === "number"
+            ? sweep.amount
+            : sweep.amount === "x" && x !== undefined
+            ? x
+            : dealtByTarget(sweep) && dealer !== undefined && typeof sweep.amount === "object" && "powerOf" in sweep.amount
+              ? computeCharacteristics(state, this.registry, dealer).power
+              : undefined;
+        return amount === undefined || amount >= lethalDamageLeft(c, state.objects[id]?.damageMarked ?? 0);
+      }
+      // A sacrifice is made by the players it names: ours only where it
+      // names each player, and indestructible saves nothing (rule 701.21a).
+      if (sweep.kind === "sacrifice-all" || sweep.kind === "sacrifice") {
+        return sweep.who === "each-player" || (!ours && sweep.who === "each-opponent");
+      }
+      // Shrunk to toughness 0, or below the damage already marked (rules
+      // 704.5f, 704.5g); indestructible saves nothing from the first. An
+      // X not yet chosen is taken to reach.
+      if (sweep.kind === "modify-pt-all" || sweep.kind === "add-counter-all") {
+        const shrink =
+          sweep.kind === "modify-pt-all" ? knownAmount(sweep.toughness, x) : knownAmount(sweep.amount, x);
+        if (shrink === undefined) return true;
+        const by = sweep.kind === "modify-pt-all" ? -shrink : shrink;
+        return by >= c.toughness - (state.objects[id]?.damageMarked ?? 0);
+      }
+      return true;
     });
+  }
+
+  /**
+   * Whether `offer` is a board wipe to keep for when the table has put more
+   * into it. One that takes every player's creatures by its wording
+   * (`takesEveryones`), cast in our own main phase, is held while what it
+   * would take from the opponents is no danger to us yet: their creatures it
+   * takes have less power together than a quarter of our life against one
+   * opponent, half in a game of four ({@link WIPE_DANGER}), and it takes
+   * more of our own creatures' power than it spares, or spares none. One
+   * that leaves us more than it takes from us is one-sided on this board
+   * (Crux of Fate's non-Dragons beside our Dragon, Anger of the Gods
+   * beside our Craw Wurm, Chandra's Ignition): the user's "non-uniform
+   * wipes notwithstanding". The user,
+   * 2026-12-20: "people usually use wipes when they are very behind on board
+   * or need a clear board to start their win". The search casts a wipe
+   * whenever the board it leaves scores above passing, and nothing prices
+   * one kept: Zur at 38 life, under no pressure, cast Toxic Deluge into six
+   * creatures with 16 power between them, and over eight deals played to the
+   * end won three games where keeping it won eight (`bot:judge --deals`,
+   * seed 1 of Limit Break, Edgar Markov, The Ur-Dragon and Zur, turn 20). A
+   * wipe that makes or brings back creatures as well (Martial Coup, Living
+   * Death: `refills`) is more than a wipe and left to the search, as is one
+   * cast in another player's turn. Every way the offer can be cast must be
+   * held. What the clear board starts this turn is `wipeClearsTheWay`'s.
+   * `x` is the X the cast names, if it is known.
+   */
+  protected holdsWipeForMore(state: GameState, offer: LegalAction, x?: number): boolean {
+    if (offer.kind !== "cast-spell" || state.zones.shared.stack.length > 0) return false;
+    const step = state.turn.step;
+    if ((step !== "precombat-main" && step !== "postcombat-main") || activePlayerOf(state) !== this.playerId) return false;
+    const ways = this.wipeEffectsOf(offer)
+      .map((effect) => ({ effect, sweeps: this.namingOurType(state, sweepsOf(effect)) }))
+      .filter(({ sweeps }) => sweeps.length > 0);
+    if (ways.length === 0) return false;
+    const me = this.playerId;
+    const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost).length;
+    const danger = (Math.max(0, state.players[me]?.life ?? 0) * (opponents + 1)) / WIPE_DANGER;
+    const creatures = state.zones.shared.battlefield.filter((id) => {
+      const object = state.objects[id];
+      return (
+        object !== undefined &&
+        (object.controller === me || state.players[object.controller]?.hasLost === false) &&
+        computeCharacteristics(state, this.registry, id).types.includes("creature")
+      );
+    });
+    const dealer = this.ourBiggest(state);
+    return ways.every(({ effect, sweeps }) => {
+      if (!takesEveryones(sweeps) || refills(effect)) return false;
+      let taken = 0;
+      let lost = 0;
+      let spared = 0;
+      for (const id of creatures) {
+        const object = state.objects[id]!;
+        const power = Math.max(0, computeCharacteristics(state, this.registry, id).power) * (object.stackCount ?? 1);
+        const swept = this.sweptAway(state, sweeps, id, x, dealer);
+        if (object.controller !== me) {
+          if (swept) taken += power;
+        } else if (swept) lost += power;
+        else spared += power;
+      }
+      return taken < danger && (spared === 0 || spared < lost);
+    });
+  }
+
+  /**
+   * Whether `offer` casts an instant board wipe to keep for the attack it
+   * answers: an instant, or a card with flash, in our own turn, whose
+   * sweep would take, were they attacking, opponents' creatures with the
+   * power of the danger `holdsWipeForMore` reads (a quarter of our life
+   * against one opponent, half at a table of four), one opponent's if it is
+   * aimed at a player (Settle the Wreckage), and more of theirs than of
+   * ours. v2 keeps its mana (`keepAnswerMana`): the rollouts never cast an
+   * instant in another player's turn, so a kept Settle the Wreckage was
+   * worth nothing to them, and Serra Angel was cast over it at Bob's four
+   * Craw Wurms: one blocked and 18 taken (`bot:probe -- wipe-timing`).
+   */
+  protected answersTheirAttack(state: GameState, offer: LegalAction): boolean {
+    if (offer.kind !== "cast-spell" || state.zones.shared.stack.length > 0) return false;
+    // Any step of our own turn: kept through the main phase, an overloaded
+    // Cyclonic Rift was cast as our combat began.
+    if (activePlayerOf(state) !== this.playerId) return false;
+    if (!this.registry.has(offer.cardName)) return false;
+    const def = this.registry.get(offer.cardName);
+    if (!def.types.includes("instant") && !def.keywords.includes("flash")) return false;
+    const sweeps = this.wipeEffectsOf(offer).flatMap((effect) => sweepsOf(effect));
+    if (sweeps.length === 0) return false;
+    const me = this.playerId;
+    const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost);
+    const danger = (Math.max(0, state.players[me]?.life ?? 0) * (opponents.length + 1)) / WIPE_DANGER;
+    const takenFrom = new Map<PlayerId, number>();
+    let lost = 0;
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      if (object === undefined) continue;
+      const c = computeCharacteristics(state, this.registry, id);
+      if (!c.types.includes("creature")) continue;
+      const power = Math.max(0, c.power) * (object.stackCount ?? 1);
+      if (object.controller === me) {
+        if (this.sweptAway(state, sweeps, id, undefined, undefined)) lost += power;
+      } else if (opponents.includes(object.controller) && !c.keywords.has("defender")) {
+        if (this.sweptAway(state, sweeps, id, undefined, undefined, true)) {
+          takenFrom.set(object.controller, (takenFrom.get(object.controller) ?? 0) + power);
+        }
+      }
+    }
+    const aimed = sweeps.some((sweep) => "controlledByTarget" in sweep && sweep.controlledByTarget !== undefined);
+    const taken = aimed ? Math.max(0, ...takenFrom.values()) : [...takenFrom.values()].reduce((sum, p) => sum + p, 0);
+    return taken >= danger && taken > lost;
+  }
+
+  /**
+   * `sweeps` with a creature type chosen as they resolve, the one spared
+   * (Kindred Dominance, Crippling Fear: "creatures that aren't of the chosen
+   * type"), read as the type the bot names then, the most common among its
+   * own cards and the board (`chooseCreatureType`'s `suggested`). Left
+   * unanswered, the choice reads as sparing nothing, and Sliver Swarm kept
+   * its Crippling Fear as a wipe of its own Slivers (`bot:judge --deals`,
+   * 2026-12-20).
+   */
+  private namingOurType(state: GameState, sweeps: readonly Sweep[]): readonly Sweep[] {
+    if (!sweeps.some((sweep) => sweep.filter.notSubtypes?.includes(CHOSEN_CREATURE_TYPE) === true)) return sweeps;
+    const named = suggestedCreatureTypes(state, this.registry, this.playerId)[0];
+    if (named === undefined) return sweeps;
+    return sweeps.map((sweep) =>
+      sweep.filter.notSubtypes?.includes(CHOSEN_CREATURE_TYPE) === true
+        ? ({
+            ...sweep,
+            filter: { ...sweep.filter, notSubtypes: sweep.filter.notSubtypes.map((t) => (t === CHOSEN_CREATURE_TYPE ? named : t)) },
+          } as Sweep)
+        : sweep,
+    );
+  }
+
+  /**
+   * The opponent a wipe `holdsWipeForMore` holds may still be cast to end
+   * this turn: in our first main phase, our creatures it spares that can
+   * attack now, with the haste creatures in our hand, have the power of that
+   * player's life (`bot:probe -- clear-the-way`: Pyroclasm at Bob's three
+   * Bears, then a hasty Thundering Giant at his 4 life). The one with the
+   * least life of those, or null. The mana for the hasty ones isn't counted:
+   * v2 keeps the cast only if that player is dead by the end of its rollout.
+   */
+  protected wipeClearsTheWay(state: GameState, offer: LegalAction, x?: number): PlayerId | null {
+    if (offer.kind !== "cast-spell" || activePlayerOf(state) !== this.playerId) return null;
+    if (state.turn.step !== "precombat-main") return null;
+    const me = this.playerId;
+    const sweeps = this.namingOurType(state, this.wipeEffectsOf(offer).flatMap((effect) => sweepsOf(effect)));
+    const dealer = this.ourBiggest(state);
+    let power = 0;
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      if (object === undefined || object.controller !== me || object.tapped) continue;
+      const c = computeCharacteristics(state, this.registry, id);
+      if (!c.types.includes("creature")) continue;
+      if (object.summoningSick === true && !c.keywords.has("haste")) continue;
+      if (this.sweptAway(state, sweeps, id, x, dealer)) continue;
+      power += Math.max(0, c.power) * (object.stackCount ?? 1);
+    }
+    for (const id of state.zones.perPlayer[me]?.hand ?? []) {
+      const name = state.objects[id]?.cardName;
+      if (name === undefined || id === offer.card || !this.registry.has(name)) continue;
+      const def = this.registry.get(name);
+      if (def.types.includes("creature") && def.keywords.includes("haste")) power += Math.max(0, def.power ?? 0);
+    }
+    let victim: PlayerId | null = null;
+    for (const p of state.turnOrder) {
+      if (p === me || state.players[p].hasLost) continue;
+      const life = state.players[p].life;
+      if (power >= life && (victim === null || life < state.players[victim].life)) victim = p;
+    }
+    return victim;
   }
 
   /**
@@ -8032,6 +8238,7 @@ export class HeuristicBotController extends AutomaticController {
       !this.runsLibraryOut(state, o) &&
       !this.holdsForASpell(state, o) &&
       !this.holdsWipeForCombat(state, o) &&
+      !(this.holdsWipeForMore(state, o) && this.wipeClearsTheWay(state, o) === null) &&
       !this.holdsManaForMain(state, o) &&
       // A token-compensating removal instant waits for an opponent's turn
       // (`holdsCompensationFor`, which v2 checks against the target).
@@ -9132,6 +9339,12 @@ const FODDER_MANA_VALUE = 1;
 /** The power our creatures need together before mass land destruction is
  * ours to cast (`holdsLandWipe`): a clock that ends the game it leaves. */
 const LAND_WIPE_POWER = 6;
+/** The power of the opponents' creatures a wipe takes before it is cast
+ * (`holdsWipeForMore`) is our life times one more than the opponents, over
+ * this: a quarter of our life against one opponent, four rounds from our
+ * death, and half in a game of four, where each opponent's creatures have
+ * two other players to attack. */
+const WIPE_DANGER = 8;
 /** The most lines of by-hand mana one question looks down (`byHandLines`):
  * a Gemstone Mine alone is five, a colour each. */
 const HAND_MANA_LOOKS = 8;
@@ -9543,6 +9756,48 @@ export function sweepsOf(effect: EffectSpec | null | undefined): Sweep[] {
       return effect.modes.flatMap((mode) => sweepsOf(mode.effect));
     default:
       return [];
+  }
+}
+
+/** Whether one of `sweeps` takes every player's creatures by its wording,
+ * ours with theirs (Wrath of God, Toxic Deluge, Blasphemous Edict): not
+ * "you don't control", one player's (Flame Wave), the opponents' alone, or
+ * a sacrifice only they make. */
+function takesEveryones(sweeps: readonly Sweep[]): boolean {
+  return sweeps.some((sweep) => {
+    if ("controlledByTarget" in sweep && sweep.controlledByTarget !== undefined) return false;
+    if (sweep.filter.controlledBy !== undefined || sweep.filter.controllerIn !== undefined) return false;
+    if (sweep.kind === "damage-all") return sweep.whose === undefined || sweep.whose === "each-player";
+    if (sweep.kind === "sacrifice-all" || sweep.kind === "sacrifice") return sweep.who === "each-player";
+    return true;
+  });
+}
+
+/** Whether `effect` also makes or returns creatures (Martial Coup's seven
+ * Soldiers, Living Death, Phyrexian Rebirth's Horror): more than a wipe, so
+ * `holdsWipeForMore` leaves it to the search. */
+function refills(effect: EffectSpec | null | undefined): boolean {
+  if (effect === null || effect === undefined) return false;
+  switch (effect.kind) {
+    case "create-token":
+    case "create-token-copy":
+    case "put-onto-battlefield":
+    case "put-exiled-this-way-onto-battlefield":
+    case "put-arrived-onto-battlefield":
+    case "return-from-graveyard":
+      return true;
+    case "sequence":
+      return effect.effects.some(refills);
+    case "may":
+      return refills(effect.effect);
+    case "choose-creature-type":
+      return refills(effect.then);
+    case "conditional":
+      return refills(effect.then) || refills(effect.else);
+    case "modal":
+      return effect.modes.some((mode) => refills(mode.effect));
+    default:
+      return false;
   }
 }
 

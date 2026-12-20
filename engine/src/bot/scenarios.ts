@@ -7782,6 +7782,46 @@ const SCENARIOS: readonly BotScenario[] = [
     },
   }),
   asked({
+    name: "keeps Settle the Wreckage's mana for the attack it answers",
+    rule: "An instant wipe that answers the attack to come keeps its mana: Serra Angel cast over it blocks one of four Craw Wurms, and Settle the Wreckage would exile all four.",
+    position(registry) {
+      const game = table(registry, [A, B], A);
+      game.state.players[A].life = 30;
+      lands(game, "Plains", A, 7);
+      for (let i = 0; i < 4; i += 1) onBoard(game, "Craw Wurm", B);
+      game.debugSpawn("Settle the Wreckage", A, "hand");
+      const angel = game.debugSpawn("Serra Angel", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === angel),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps an overloaded Cyclonic Rift for Bob's turn",
+    rule: "An instant wipe that answers the attack to come waits for that turn: overloaded in our own main phase, Cyclonic Rift sends four Craw Wurms back for Bob to cast again in his.",
+    position(registry) {
+      const game = table(registry, [A, B], A);
+      game.state.players[A].life = 30;
+      lands(game, "Island", A, 7);
+      for (let i = 0; i < 4; i += 1) onBoard(game, "Craw Wurm", B);
+      const rift = game.debugSpawn("Cyclonic Rift", A, "hand");
+      const elemental = game.debugSpawn("Air Elemental", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && (action.card === rift || action.card === elemental)),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
     name: "exiles a dying creature with Colfenor's Urn",
     rule: "Colfenor's Urn's 'you may exile it' is taken: a card under the Urn comes back, one in the graveyard doesn't.",
     position(registry) {
