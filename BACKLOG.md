@@ -78,6 +78,8 @@ Holding and timing
 - **The next steps, in order**: 3, the archetype passes; 5, playing to its outs (`docs/plans/bot-next-steps.md`).
 - **A land returned to hand is priced as a card**: Soratami Mirror-Mage's cost paid down to no lands; `spareLands` built, judged mixed, off; a bounce scored as a removal is the other half (`docs/bot-gaps.md`).
 - **An attack that taps the blocker the next two swings need**: `dangerHold` built and off, judged on thirty games (`docs/bot-gaps.md`).
+- **A board wipe is cast as soon as it scores ahead**: on even boards and over three Bears; nothing prices a wipe held (`bot:probe -- wipe-timing`).
+- **An instant wipe is never held for the attack it answers**: Serra Angel cast over Settle the Wreckage (`bot:probe -- wipe-timing`).
 - **Life paid for cards down to the last points**: `lifeBrink` built and off (`docs/bot-gaps.md`).
 - **Waiting for the later window, what isn't built**
 - **The hold-for-value floors are hand-set and not measured**
