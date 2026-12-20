@@ -77,6 +77,26 @@
 // --to-end (play each line to the end of the game as well and count who
 // won: slow, a game's remainder twice a disagreement).
 //
+// **Over many deals** (2026-12-20, the user: a held wipe "will look worse
+// shortly after the conflict even if it is better in the long run"):
+// --deals N plays each disagreement's two answers on over N reshuffled deals
+// instead of the game's own one, both on the same deals (the decider's
+// library shuffled, every other hand and library dealt again: `redeal.mjs`,
+// as `bot:regret` does). Each line goes on to the end of the game or the turn
+// cap, and the decider's chance of winning (`chanceOf`, the score read as one)
+// is taken as each of its turns begins: the verdict is the gap at 1, 2 and 4
+// rounds on (--horizons "1,2,4") and at the end, each a mean over the deals
+// with its standard error, and the totals add the decisions' means up (in
+// games). A decision is called for one answer only where its gap at the end
+// is past 1.5 standard errors. Two of a game's remainders a deal: 2 x 8 a
+// disagreement at --deals 8, so pair it with --about.
+// --about wipes | "Card A,Card B" judges only the disagreements where either
+// answer casts a board wipe (as the bots read one: `sweepsOf` over the
+// spell, its overload and its modes) or one of the cards named; the others
+// are listed and counted, not played on.
+// A run of several games serves a page to follow it on (localhost:4022,
+// --watch-port N, --no-watch).
+//
 // The judge is v2's own play and evaluation, and noisy for it: one mana less
 // has given a turn 36 points better. Trust a verdict where the two lines did
 // the same things, or one a superset of the other, and read the big gaps on
@@ -97,9 +117,12 @@ import {
   createDefaultRegistry,
   describeMove,
   evaluateState,
+  sweepsOf,
 } from "../dist/index.js";
 import { ROOT, baselineDist, importBuild } from "./baseline-build.mjs";
+import { serveJudgePage } from "./judge-page.mjs";
 import { progress } from "./progress.mjs";
+import { chanceOf, redeal, rng } from "./redeal.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
 
@@ -125,6 +148,15 @@ const judging = !args.includes("--no-judge");
 const toEnd = args.includes("--to-end");
 /** The decider's turns on at which a by-rounds kind is judged. */
 const rounds = Math.max(1, Number(flag("rounds", kind === "removal" ? "2" : "1")));
+/** `--deals N`: each disagreement played on over N reshuffled deals, to the end. */
+const deals = Math.max(1, Number(flag("deals", "1")));
+/** The decider's turns on at which the deals' gap is read, before the end. */
+const horizons = flag("horizons", "1,2,4")
+  .split(",")
+  .map((h) => Number(h.trim()))
+  .filter((h) => Number.isInteger(h) && h > 0);
+/** `--about wipes | "A,B"`: the disagreements judged; the rest only counted. */
+const about = flag("about", null);
 const base = flag("base", "origin/main");
 // `--weights JSON`: evaluation weights merged onto the defaults for the new
 // side alone (the seats that play the game and the answer judged as "new"),
@@ -183,13 +215,38 @@ const newTally = () => ({
   /** A disagreement asked again: the old build still wanting what the new
    * one held at an earlier window (`lastWish`). Counted here, not judged. */
   repeats: 0,
+  /** Disagreements `--about` left unjudged. */
+  skipped: 0,
+  /** With `--deals`: the decider's chance of winning, the new answer's less
+   * the old one's, each decision's mean over its deals added up, at each of
+   * `horizons` and then at the end (the last entry); and each sum's
+   * variance, for its standard error. */
+  chance: [],
+  chanceVar: [],
+  /** With `--deals`: the deals played (a line each answer), and those the
+   * decider was out of under each. (`wonNew`/`wonOld` count the won ones.) */
+  lines: 0,
+  outNew: 0,
+  outOld: 0,
 });
 const signed = (n, digits = 1) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(digits)}`;
+/** Where the deals' gaps are read, in words: each horizon, then the end. */
+const horizonWords = () => [...horizons.map((h) => `${h} round${h === 1 ? "" : "s"}`), "the end"];
 /** A tally in words: the counts, then how much. */
 function summary(t) {
   if (t.differ === 0) return `${t.asked} ${kind} decisions, 0 where the builds differ`;
   const again = t.repeats > 0 ? ` (each read once: ${t.repeats} more windows asked one of them again)` : "";
   if (!judging) return `${t.asked} ${kind} decisions, ${t.differ} where the builds differ${again}`;
+  if (deals > 1) {
+    const skipped = t.skipped > 0 ? `, ${t.skipped} of them not about ${about} and not played on` : "";
+    const at = horizonWords();
+    const gaps = t.chance.map((c, i) => `${at[i]} ${signed(c, 2)} ± ${Math.sqrt(t.chanceVar[i] ?? 0).toFixed(2)}`).join(", ");
+    return (
+      `${t.asked} ${kind} decisions, ${t.differ} where the builds differ${again}${skipped}: new better ${t.newBetter}, old better ${t.oldBetter}, even ${t.even}\n` +
+      `  win chance, the new answer's less the old one's, added up over the decisions (in games): ${gaps || "none judged"}\n` +
+      `  over ${t.lines} deals an answer: the decider won ${t.wonNew} under the new answer and ${t.wonOld} under the old, and was out in ${t.outNew} and ${t.outOld}`
+    );
+  }
   const lived =
     t.newLivedOnly + t.oldLivedOnly + t.bothOut > 0
       ? `; the decider out of the game: only under the old answer ${t.newLivedOnly}, only under the new ${t.oldLivedOnly}, either way ${t.bothOut}`
@@ -209,7 +266,7 @@ if (jobs.length > 1) {
   // Built here once, so the games don't each start the same build.
   const baseline = baselineOf();
   const parallel = Math.max(1, Number(flag("parallel", "6")));
-  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(args.includes("--asked") ? ["--asked"] : []), ...(judging ? [] : ["--no-judge"]), ...(toEnd ? ["--to-end"] : []), "--rounds", String(rounds), ...(weightsFlag === null ? [] : ["--weights", weightsFlag]), ...(optionsFlag === null ? [] : ["--options", optionsFlag])];
+  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(args.includes("--asked") ? ["--asked"] : []), ...(judging ? [] : ["--no-judge"]), ...(toEnd ? ["--to-end"] : []), "--rounds", String(rounds), ...(weightsFlag === null ? [] : ["--weights", weightsFlag]), ...(optionsFlag === null ? [] : ["--options", optionsFlag]), ...(deals > 1 ? ["--deals", String(deals), "--horizons", horizons.join(",")] : []), ...(about === null ? [] : ["--about", about])];
   console.log(`bot:judge — ${kind}, working build vs ${base} (${baseline.sha}): ${jobs.length} games, ${parallel} at a time`);
   const total = newTally();
   const started = Date.now();
@@ -221,6 +278,26 @@ if (jobs.length > 1) {
   const logDir = join(ROOT, ".scratch", "judge", `${new Date().toISOString().replace(/[:.]/g, "-")}-${kind}`);
   mkdirSync(logDir, { recursive: true });
   console.log(`each game's output, as it plays: ${logDir}`);
+  // The page to follow the run on (`judge-page.mjs`).
+  const running = new Map();
+  const finished = [];
+  const gameName = (job) => `seed ${job.seed}: ${job.decks.split(",").map((d) => d.split(" by ")[0].trim()).join(", ")}`;
+  if (!args.includes("--no-watch")) {
+    const page = await serveJudgePage(Number(flag("watch-port", "4022")), () => ({
+      title: `bot:judge — ${kind}, this build against ${base}`,
+      about:
+        `${jobs.length} games, ${parallel} at a time.` +
+        (deals > 1 ? ` Each disagreement played on over ${deals} reshuffled deals to the end, read at ${horizonWords().join(", ")}.` : ` Each disagreement played on ${rounds} round${rounds === 1 ? "" : "s"}.`) +
+        (about === null ? "" : ` Only those about ${about}.`),
+      startedAt: started,
+      total: jobs.length,
+      parallel,
+      done: finished,
+      running: [...running].map(([name, since]) => ({ name, since })),
+      totals: total.asked > 0 ? summary(total) : "",
+    }));
+    console.log(page === null ? "  (no page to follow it on: the port is taken, --watch-port N for another)" : `follow it at ${page}`);
+  }
   let next = 0;
   let failed = 0;
   const play = () =>
@@ -228,6 +305,8 @@ if (jobs.length > 1) {
       const job = jobs[next];
       next += 1;
       if (job === undefined) return done();
+      const begun = Date.now();
+      running.set(gameName(job), begun);
       const child = spawn(
         process.execPath,
         [fileURLToPath(import.meta.url), ...passed, "--decks", job.decks, "--seed", String(job.seed), "--tally"],
@@ -254,9 +333,16 @@ if (jobs.length > 1) {
           for (const key of Object.keys(total)) {
             if (key === "best") total.best = Math.max(total.best, t.best);
             else if (key === "worst") total.worst = Math.min(total.worst, t.worst);
+            else if (Array.isArray(total[key])) t[key].forEach((v, i) => (total[key][i] = (total[key][i] ?? 0) + v));
             else total[key] += t[key];
           }
         }
+        running.delete(gameName(job));
+        finished.push({
+          name: gameName(job),
+          seconds: Math.round((Date.now() - begun) / 1000),
+          text: lines.filter((l) => !l.startsWith(TALLY_MARK)).join("\n").trimEnd() + (code !== 0 || tallyLine === undefined ? `\n  (this game failed: exit ${code})` : ""),
+        });
         console.log("");
         bar.tick({ failed: code !== 0 || tallyLine === undefined });
         play().then(done);
@@ -289,6 +375,147 @@ const EVEN = 1;
 let game;
 
 const livesOf = (s) => seats.map((p) => (s.players[p].hasLost ? "out" : s.players[p].life)).join("/");
+
+// --- `--about`: which disagreements are judged. -----------------------------
+
+const aboutNames = about === null || about === "wipes" ? null : new Set(about.split(",").map((name) => name.trim()));
+const wipeMemo = new Map();
+/** A board wipe as the bots read one: `sweepsOf` over the spell, its
+ * overloaded text and its modes (`wipeEffectsOf`, and `bot:tags`). */
+const isWipe = (name) => {
+  if (!registry.has(name)) return false;
+  let found = wipeMemo.get(name);
+  if (found === undefined) {
+    const def = registry.get(name);
+    found = [def.effect, def.overload?.effect, ...(def.castModal?.modes ?? []).map((mode) => mode.effect)].some(
+      (effect) => sweepsOf(effect).length > 0,
+    );
+    wipeMemo.set(name, found);
+  }
+  return found;
+};
+/** Whether a move is what `--about` asks after: a cast of a wipe, or of a card named. */
+const isAbout = (s, x) => {
+  const name = x?.type === "cast-spell" ? s.objects[x.card]?.cardName : undefined;
+  return name !== undefined && (aboutNames === null ? isWipe(name) : aboutNames.has(name));
+};
+
+// --- `--deals`: each answer over many deals, to the end. ---------------------
+
+/**
+ * The game played on from here over one reshuffled deal (`roll`, the same
+ * for both answers), `first` dispatched for the decider, by fresh v2 seats
+ * to the end of the game or the turn cap. The decider's chance of winning
+ * (`chanceOf`) as each of its next turns begins, read at each of `horizons`
+ * (the end's where the game ended sooner), then at the end: 1 where it won,
+ * 0 where it is out. `null` where the line was refused.
+ */
+function followed(seat, first, roll) {
+  const snapshot = redeal({ ...game.snapshot(), eventLog: [] }, seat, roll);
+  const controllers = {};
+  for (const s of seats) controllers[s] = new EvalBotController(s, registry, { comboTable });
+  const sim = Game.fromSnapshot(snapshot, { registry, controllers });
+  const marks = [];
+  let counted = snapshot.turn.number;
+  try {
+    sim.dispatch(first);
+    sim.advanceUntil((st) => {
+      if (st.result.over || st.players[seat].hasLost) return true;
+      if (st.turn.number !== counted && st.turnOrder[st.turn.activePlayerIndex] === seat) {
+        counted = st.turn.number;
+        marks.push(chanceOf(evaluateState(st, registry, seat, DEFAULT_WEIGHTS)));
+      }
+      return st.turn.number > maxTurns;
+    });
+  } catch {
+    return null;
+  }
+  const e = sim.state;
+  const died = e.players[seat].hasLost;
+  const won = e.result.over && e.result.winner === seat;
+  const end = died ? 0 : won ? 1 : chanceOf(evaluateState(e, registry, seat, DEFAULT_WEIGHTS));
+  return { at: [...horizons.map((h) => marks[h - 1] ?? end), end], died, won };
+}
+
+/** The least spread taken for a deal's gap at the end, in games: two lines of
+ * one deal, each won or lost by a quarter of the table, differ by about 0.3
+ * to 0.6 of a game a deal (2 deals both lost under one answer had read as
+ * "100 points better, ±0"). */
+const END_SPREAD = 0.3;
+
+/** Points of win chance, signed: "+8". */
+const points = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(100 * x).toFixed(0)}`;
+
+/**
+ * Both answers played on over `deals` reshuffled deals: the gap in the
+ * decider's win chance at each horizon and at the end, its mean over the
+ * deals with a standard error, added to the tally; the verdict is the end's,
+ * called for one answer only past 1.5 standard errors. The text to print.
+ */
+function overDeals(seat, mine, theirs) {
+  const gaps = [...horizons, "end"].map(() => []);
+  const won = [0, 0];
+  const out = [0, 0];
+  const level = [0, 0];
+  let played = 0;
+  for (let d = 0; d < deals; d += 1) {
+    // Another deal for each decision of the game, the same for both answers.
+    const dealSeed = seed * 1_000_003 + tally.differ * 7_919 + d * 104_729;
+    const a = followed(seat, mine, rng(dealSeed));
+    const b = followed(seat, theirs, rng(dealSeed));
+    if (a === null || b === null) continue;
+    played += 1;
+    a.at.forEach((c, i) => gaps[i].push(c - b.at[i]));
+    level[0] += a.at.at(-1);
+    level[1] += b.at.at(-1);
+    if (a.won) won[0] += 1;
+    if (b.won) won[1] += 1;
+    if (a.died) out[0] += 1;
+    if (b.died) out[1] += 1;
+  }
+  if (played === 0) {
+    tally.even += 1;
+    return "\n      => even (every line was refused)";
+  }
+  tally.lines += played;
+  tally.wonNew += won[0];
+  tally.wonOld += won[1];
+  tally.outNew += out[0];
+  tally.outOld += out[1];
+  const stats = gaps.map((g, i) => {
+    const mean = g.reduce((sum, x) => sum + x, 0) / g.length;
+    const sample = g.length > 1 ? Math.sqrt(g.reduce((sum, x) => sum + (x - mean) ** 2, 0) / (g.length - 1)) : 0;
+    // At the end a line is mostly won or lost, and a few deals that all
+    // came out the same have a spread of 0, which says nothing: there the
+    // spread is taken as at least END_SPREAD.
+    const sd = i === gaps.length - 1 ? Math.max(sample, END_SPREAD) : sample;
+    return { mean, se: sd / Math.sqrt(g.length) };
+  });
+  stats.forEach(({ mean, se }, i) => {
+    tally.chance[i] = (tally.chance[i] ?? 0) + mean;
+    tally.chanceVar[i] = (tally.chanceVar[i] ?? 0) + se * se;
+  });
+  const last = stats.at(-1);
+  let which;
+  if (Math.abs(last.mean) < 0.01 || Math.abs(last.mean) < 1.5 * last.se) {
+    tally.even += 1;
+    which = "even within the noise";
+  } else if (last.mean > 0) {
+    tally.newBetter += 1;
+    which = `new better by ${points(last.mean).slice(1)} points of win chance`;
+  } else {
+    tally.oldBetter += 1;
+    which = `OLD BETTER by ${points(last.mean).slice(1)} points of win chance`;
+  }
+  const at = horizonWords();
+  const curve = stats.map((s, i) => `${at[i]} ${points(s.mean)} ±${(100 * s.se).toFixed(0)}`).join(", ");
+  return (
+    `\n      over ${played} deals, the new answer's win chance less the old one's (points): ${curve}` +
+    `\n      at the end: new ${Math.round((100 * level[0]) / played)}%, old ${Math.round((100 * level[1]) / played)}%; ` +
+    `won new ${won[0]}, old ${won[1]}; out new ${out[0]}, old ${out[1]}` +
+    `\n      => ${which}`
+  );
+}
 
 /**
  * The game played on from here by fresh v2 seats, `first` dispatched for the
@@ -377,7 +604,14 @@ function report(seat, state, what, mine, theirs, say, first, round, context) {
   let verdict = "";
   if (!same) {
     tally.differ += 1;
-    if (judging) {
+    if (judging && about !== null && !isAbout(state, first(mine)) && !isAbout(state, first(theirs))) {
+      tally.skipped += 1;
+      console.log(`  differ  t${state.turn.number} ${label[seat]} ${state.turn.step} — new: ${say(mine)}; old: ${say(theirs)} (not about ${about}: not played on)`);
+      return;
+    }
+    if (judging && deals > 1) {
+      verdict = overDeals(seat, first(mine), first(theirs));
+    } else if (judging) {
       const [a, b] = [playedOn(seat, first(mine), round), playedOn(seat, first(theirs), round)];
       const gap = a.score - b.score;
       let which;

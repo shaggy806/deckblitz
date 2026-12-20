@@ -121,7 +121,12 @@ things measured and left are in `docs/backlog-notes.md`.
   once since 2026-12-19. And two rounds on favours the cast by construction: the evaluation that
   judges is the one the hold overrules, and what the card was kept for comes later. Read a hold by
   the census beside it (`bot:removals`: what removal hit, and what came after with none left) and
-  by the lines only one answer lived through.
+  by the lines only one answer lived through. Or play it out (2026-12-20): `bot:judge --deals 8
+  --about wipes` (or the held cards' names) plays each held decision on over eight reshuffled deals to
+  the end of the game, and gives the win-chance gap at 1, 2 and 4 rounds on and at the end, so a hold
+  that pays later shows as a curve that turns. One playout of a four-player game to the end is a coin:
+  a Y'shtola seat held Toxic Deluge, won the game itself, and was "out of the game" in the judge's one
+  line, killed by a combo the wipe doesn't touch.
 - **`--budget work`** for new benches and surveys: games finish and a seed replays. `count` only to
   match older figures. Never compare policies on the wall clock.
 - **Read a four-player bench by table, not by game** (`bot:field --rotate`, 2026-12-16): the same deck

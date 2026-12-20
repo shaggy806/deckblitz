@@ -22,6 +22,8 @@ import { availableParallelism, freemem } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { clockOf } from "./bot-clock.mjs";
+// The deals and the win-chance reading, shared with `bot:judge --deals`.
+import { chanceOf, redeal, rng } from "./redeal.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
@@ -31,37 +33,6 @@ const EACH = Number(flag("each", "20")), DEALS = Number(flag("deals", "8")), CON
 const TURNS = Number(flag("turns", "8")), BUDGET = flag("budget", "work:400");
 const KINDS = flag("kinds", "move,attack").split(",");
 const AGAINST = flag("against", null);
-/** A score as a chance of winning, fitted to 24 games of average decks (2026-12-17: 3,106 positions). */
-const chanceOf = (score) => 1 / (1 + Math.exp(0.5 - score / 60));
-
-const rng = (seed) => {
-  let x = (Math.imul(seed + 1, 2654435761) ^ 0x9e3779b9) >>> 0 || 1;
-  return () => {
-    x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0;
-    return x / 4294967296;
-  };
-};
-
-const shuffled = (cards, roll) => {
-  const out = [...cards];
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(roll() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-};
-/** Our library in another order, and every other hand and library dealt again, whatever is pending. */
-const redeal = (s, me, roll) => {
-  for (const p of s.turnOrder) {
-    const zones = s.zones.perPlayer[p], hand = p === me ? 0 : zones.hand.length;
-    const pool = shuffled(p === me ? zones.library : [...zones.hand, ...zones.library], roll);
-    if (p !== me) zones.hand = pool.slice(0, hand);
-    zones.library = pool.slice(hand);
-    for (const id of zones.hand) s.objects[id].zone = "hand";
-    for (const id of zones.library) s.objects[id].zone = "library";
-  }
-  return s;
-};
 
 if (process.send !== undefined) await worker();
 else await lead();
