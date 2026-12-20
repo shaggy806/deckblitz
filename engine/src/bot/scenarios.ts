@@ -13101,6 +13101,41 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   },
+  {
+    name: "casts its two-drop rather than hold a multicolored-only counter against three one-colour decks",
+    rule: "A counterspell is a reserve against the spells it can counter: one that answers nothing these opponents can cast is no reason to pass a turn.",
+    run(weights, registry, makeBot) {
+      // From a random pod (`bot:second`, 2026-12-11): a Sauron seat passed its
+      // third and fourth turns, a creature castable, with Neutralizing Blast
+      // ("counter target multicolored spell") in hand. Its opponents'
+      // commanders were red, blue and green: no deck of theirs holds a
+      // multicolored card. `answers` counted the Blast as a counterspell in
+      // full, 4.25 on the kept board against the 3.4 the cast was short by.
+      // Now by how much of the table it can answer (`answerReach`, off the
+      // commanders' colour identity, which is public).
+      const game = Game.create({
+        seed: 3,
+        registry,
+        decks: [
+          { player: A, cards: Array<string>(40).fill("Island") },
+          { player: B, cards: Array<string>(40).fill("Forest"), commanders: ["Emry, Lurker of the Loch"] },
+          { player: C, cards: Array<string>(40).fill("Forest"), commanders: ["Krenko, Mob Boss"] },
+          { player: D, cards: Array<string>(40).fill("Forest"), commanders: ["Ezuri, Renegade Leader"] },
+        ],
+      });
+      game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
+      game.state.turn.number = 9;
+      for (const player of [A, B, C, D]) game.state.zones.perPlayer[player].hand = [];
+      for (const land of ["Island", "Island", "Mountain"]) onBoard(game, land, A);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 3);
+      holding(game, [B, C, D], 5);
+      game.debugSpawn("Neutralizing Blast", A, "hand");
+      const piker = game.debugSpawn("Goblin Piker", A, "hand");
+      const action = makeBot(A, registry, weights).act(viewOf(game, A));
+      const cast = action.type === "cast-spell" && action.card === piker;
+      return { passed: cast, detail: cast ? "cast Goblin Piker" : describeAction(action) };
+    },
+  },
 ];
 
 /** The gate: every vector that ships passes all of these. */

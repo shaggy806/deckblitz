@@ -1081,6 +1081,51 @@ export function isAnswer(def: CardDefinition): boolean {
 }
 
 /**
+ * How much of the table a held answer (`isAnswer`) can answer at all: the
+ * share of living opponents who could cast a spell its target allows, read
+ * off their commanders' colour identity, which is public. "Counter target
+ * multicolored spell" reaches nobody whose deck is one colour or none, and
+ * "counter target blue spell" nobody without blue. 1 for an answer that
+ * names no such thing, and for a seat with no commander.
+ *
+ * A Sauron seat passed its third turn, a creature castable, to hold
+ * Neutralizing Blast against three opponents on one colour each (a random
+ * pod, `bot:second`, 2026-12-11): the reserve was a counterspell's in full.
+ */
+export function answerReach(state: GameState, player: PlayerId, def: CardDefinition): number {
+  const specs = [...(def.targets ?? []), ...(def.castModal?.modes ?? []).flatMap((mode) => mode.targets ?? [])];
+  const filters: (Record<string, unknown> | undefined)[] = [];
+  for (const spec of specs) {
+    if (typeof spec !== "object" || spec === null || (spec as { readonly kind?: unknown }).kind !== "spell") continue;
+    filters.push((spec as { readonly filter?: Record<string, unknown> }).filter);
+  }
+  if (filters.length === 0 || filters.some((filter) => filter === undefined)) return 1;
+  const opponents = state.turnOrder.filter((p) => p !== player && !state.players[p].hasLost);
+  if (opponents.length === 0) return 1;
+  const reached = opponents.filter((p) => {
+    const identity = state.players[p].commanderIdentity;
+    if (identity === undefined || (state.players[p].commanders ?? []).length === 0) return true;
+    return filters.some((filter) => identityMayCast(identity, filter));
+  });
+  return reached.length / opponents.length;
+}
+
+/** Whether a deck of colour identity `identity` could hold a spell `filter`
+ * allows, by the filter's colour words alone (anything else it says is left
+ * as possible). */
+function identityMayCast(identity: readonly string[], filter: Record<string, unknown> | undefined): boolean {
+  if (filter === undefined) return true;
+  if (filter.multicolored === true && identity.length < 2) return false;
+  const colors = filter.colors;
+  if (Array.isArray(colors) && colors.length > 0 && !colors.some((c) => identity.includes(c as string))) return false;
+  const anyOf = filter.anyOf;
+  if (Array.isArray(anyOf) && anyOf.length > 0) {
+    return anyOf.some((part) => identityMayCast(identity, part as Record<string, unknown>));
+  }
+  return true;
+}
+
+/**
  * The most a draw engine is credited a round: past it the estimate below is
  * guessing (Consecrated Sphinx at four players would be six), and one engine
  * shouldn't outweigh a board.
@@ -2908,21 +2953,22 @@ function playerFeaturesUncached(
   let earlyRemoval = 0;
   let landsInHand = 0;
   if (isMe) {
-    const answerCosts: number[] = [];
+    const answerCosts: { readonly cost: number; readonly reach: number }[] = [];
     for (const id of zones.hand) {
       const object = state.objects[id];
       if (object === undefined || !registry.has(object.cardName)) continue;
       const def = registry.get(object.cardName);
       if (!def.types.includes("land")) handManaValue += manaValueOf(registry, def.name);
       else landsInHand += 1;
-      if (isAnswer(def)) answerCosts.push(manaValueOf(registry, def.name));
+      // By how much of the table it can answer (`answerReach`).
+      if (isAnswer(def)) answerCosts.push({ cost: manaValueOf(registry, def.name), reach: answerReach(state, player, def) });
       if (early > 0 && isRemoval(def)) earlyRemoval += early;
     }
     let open = untappedMana;
-    for (const cost of answerCosts.sort((x, y) => x - y)) {
+    for (const { cost, reach } of answerCosts.sort((x, y) => x.cost - y.cost)) {
       if (cost > open) break;
       open -= cost;
-      answers += 1;
+      answers += reach;
     }
     // Scaled by what the opponents still hold: a counterspell is worth
     // keeping for the spells to come, and those are in their hands. At
