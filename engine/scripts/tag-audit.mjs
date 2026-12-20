@@ -63,7 +63,12 @@ const CHECKS = [
     scope: spell,
     // As the wipe rules read a cast (`offerEffect`): the spell's own effect,
     // not a mode's (a modal cast is read as nothing) or an overload's.
-    reads: (def) => E.sweepsOf(def.effect).length > 0,
+    // The text a cast can resolve with, as `wipeEffectsOf` reads it: the
+    // overloaded text (Cyclonic Rift) and a modal cast's modes (Austere Command).
+    reads: (def) =>
+      [def.effect, def.overload?.effect, ...(def.castModal?.modes ?? []).map((m) => m.effect)].some(
+        (effect) => E.sweepsOf(effect).length > 0,
+      ),
     detail: ["sweeper-one-sided", "removal-destroy", "removal-exile", "removal-bounce", "removal-burn", "removal-toughness", "removal-sacrifice", "removal-tuck"],
   },
   {

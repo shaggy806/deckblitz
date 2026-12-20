@@ -280,7 +280,7 @@ function lifeLossTo(players: readonly PlayerId[] | null, amount: number, ctx: Wo
 
 type Sweep = Extract<
   EffectSpec,
-  { readonly kind: "destroy-all" | "damage-all" | "exile-all" | "return-to-hand-all" }
+  { readonly kind: "destroy-all" | "damage-all" | "exile-all" | "return-to-hand-all" | "sacrifice-all" | "modify-pt-all" }
 >;
 
 /** How many cards the controller owns in exile that `filter` takes — a
@@ -310,14 +310,29 @@ function exiledToHandCount(filter: CardFilter, ctx: WorthContext): number {
  */
 function sweepWorth(effect: Sweep, ctx: WorthContext): number {
   const cards = ctx.cards;
-  if (cards === undefined || effect.controlledByTarget !== undefined) return 0;
+  if (cards === undefined || ("controlledByTarget" in effect && effect.controlledByTarget !== undefined)) return 0;
   if (effect.kind === "destroy-all" && effect.onlyControllersDamagedBySource === true) return 0;
   if (effect.kind === "damage-all" && (effect.whose !== undefined || effect.from !== undefined)) return 0;
-  const damage = effect.kind === "damage-all" ? effect.amount : 0;
+  // Each player sacrificing every one (All Is Dust); a sacrifice by some
+  // players only is unread.
+  if (effect.kind === "sacrifice-all" && effect.who !== "each-player") return 0;
+  if (effect.kind === "modify-pt-all" && effect.controlledByPlayer !== undefined) return 0;
+  // -N/-N to all kills as N damage does, to a creature's toughness less its
+  // damage (rules 704.5f, 704.5g); an amount read off the game (Toxic
+  // Deluge's X) is unknown, so 0.
+  const damage =
+    effect.kind === "damage-all"
+      ? effect.amount
+      : effect.kind === "modify-pt-all"
+        ? typeof effect.toughness === "number" && effect.toughness < 0
+          ? -effect.toughness
+          : null
+        : 0;
   if (typeof damage !== "number") return 0;
   const { state, me } = ctx;
   const opponents = Math.max(1, opponentsOf(state, me).length);
-  const sparesSource = (effect.kind === "destroy-all" || effect.kind === "damage-all") && effect.exceptSource === true;
+  const sparesSource =
+    (effect.kind === "destroy-all" || effect.kind === "damage-all" || effect.kind === "modify-pt-all") && effect.exceptSource === true;
   let worth = 0;
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
@@ -325,7 +340,7 @@ function sweepWorth(effect: Sweep, ctx: WorthContext): number {
     if (!matchesFilter(state, cards, id, effect.filter, { you: ctx.controller })) continue;
     const c = computeCharacteristics(state, cards, id);
     if (effect.kind === "destroy-all" && c.keywords.has("indestructible")) continue;
-    if (effect.kind === "damage-all") {
+    if (effect.kind === "damage-all" || effect.kind === "modify-pt-all") {
       if (!c.types.includes("creature") || damage < lethalDamageLeft(c, object.damageMarked ?? 0)) continue;
     }
     const value = object.isToken === true ? (object.stackCount ?? 1) : SLOT_WORTH[2];
@@ -543,7 +558,11 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     case "destroy-all":
     case "damage-all":
     case "exile-all":
+    case "sacrifice-all":
       return sweepWorth(effect, ctx);
+    // -N/-N to all, a sweep (2026-12-20); a pump to all is unread, as before.
+    case "modify-pt-all":
+      return typeof effect.toughness === "number" && effect.toughness < 0 ? sweepWorth(effect, ctx) : 0;
     case "draw": {
       // A player named through a target ("its controller draws") is the
       // target's to judge.
@@ -857,6 +876,12 @@ export function costWorth(
   return -MANA_POINT * mana + life - 0.25 * (cost.energy ?? 0);
 }
 
+/** Whether a P/T change's `toughness` can be below zero: a negative number,
+ * or an amount with a minus sign in it (Toxic Deluge's X times -1). */
+export function lowersToughness(toughness: EffectAmount): boolean {
+  return typeof toughness === "number" ? toughness < 0 : JSON.stringify(toughness).includes("-");
+}
+
 /** Whether every part of `effect` lasts only until end of turn — a pump, a
  * keyword grant, an animation — so that it does nothing once the turn is
  * over. Anything else (a draw, a counter, a lasting pump) is `false`. */
@@ -865,8 +890,13 @@ export function onlyUntilEndOfTurn(effect: EffectSpec | null | undefined): boole
   switch (effect.kind) {
     case "sequence":
       return effect.effects.length > 0 && effect.effects.every(onlyUntilEndOfTurn);
+    // -N/-N until end of turn kills what it takes to toughness 0 (rule
+    // 704.5f), for good: removal, not a pump. Read as one, Toxic Deluge held
+    // for after combat was refused there as wasted (2026-12-20), and a
+    // targeted -5/-5 at an opponent's end step the same.
     case "modify-pt":
     case "modify-pt-all":
+      return effect.duration === "end-of-turn" && !lowersToughness(effect.toughness);
     case "switch-pt":
     case "grant-keyword":
     case "grant-keyword-all":
@@ -1158,6 +1188,21 @@ function countersASpell(effect: unknown): boolean {
   return Object.values(effect).some((value) => value !== null && typeof value === "object" && countersASpell(value));
 }
 
+/** Whether an effect aimed through `targets` takes a target spell off the
+ * stack without countering it: exiles it (Mindbreak Trap, Aven Interrupter)
+ * or returns it to its owner's hand (Reprieve, Venser, Shaper Savant). */
+export function takesASpell(targets: readonly unknown[], effect: unknown): boolean {
+  if (!targets.some((spec) => JSON.stringify(spec).includes("spell"))) return false;
+  const takes = (node: unknown): boolean => {
+    if (node === null || typeof node !== "object") return false;
+    if (Array.isArray(node)) return node.some(takes);
+    const { kind, target } = node as { readonly kind?: unknown; readonly target?: unknown };
+    if ((kind === "exile" || kind === "return-to-hand") && typeof target === "number") return true;
+    return Object.values(node).some(takes);
+  };
+  return takes(effect);
+}
+
 const entersToCounterMemo = new WeakMap<CardDefinition, boolean>();
 
 /**
@@ -1174,8 +1219,11 @@ export function entersToCounter(def: CardDefinition): boolean {
       (t) =>
         t.trigger.on === "enters-battlefield" &&
         t.trigger.who === "self" &&
-        t.targets.some((spec) => spec === "spell" || (typeof spec === "object" && spec.kind === "spell")) &&
-        countersASpell(t.effect),
+        ((t.targets.some((spec) => spec === "spell" || (typeof spec === "object" && spec.kind === "spell")) &&
+          countersASpell(t.effect)) ||
+          // Or takes it off the stack another way: Venser, Shaper Savant's
+          // "spell or permanent", Aven Interrupter's exile (2026-12-20).
+          takesASpell(t.targets, t.effect)),
     );
     entersToCounterMemo.set(def, found);
   }

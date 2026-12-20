@@ -54,7 +54,7 @@ import {
 import type { Characteristics } from "../characteristics.js";
 import type { CardRegistry } from "../cards.js";
 import type { CardDefinition, Keyword, StaticCondition } from "../cards/define.js";
-import { entersToCounter } from "../effect-worth.js";
+import { entersToCounter, takesASpell } from "../effect-worth.js";
 import type { EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
 import { handedRound } from "../handed-round.js";
@@ -995,26 +995,53 @@ function counters(effect: unknown): boolean {
   return Object.values(effect).some((value) => value !== null && typeof value === "object" && counters(value));
 }
 
-/** Whether `effect` destroys, exiles or deals damage to a target. */
+/** What takes a target permanent away for good: destroyed, exiled, dealt
+ * damage, or shuffled or put into its owner's library (Chaos Warp, Terminus'
+ * fellows). Not a return to hand, which is tempo. */
+const REMOVES_TARGET: ReadonlySet<unknown> = new Set([
+  "destroy",
+  "exile",
+  "damage",
+  "shuffle-into-library",
+  "put-on-library",
+]);
+
+/** Whether `effect` takes a target away (`REMOVES_TARGET`). */
 function removes(effect: unknown): boolean {
   if (effect === null || typeof effect !== "object") return false;
   if (Array.isArray(effect)) return effect.some(removes);
   const node = effect as { readonly kind?: unknown; readonly target?: unknown };
-  if ((node.kind === "destroy" || node.kind === "exile" || node.kind === "damage") && typeof node.target === "number") {
+  if ((REMOVES_TARGET.has(node.kind) || shrinksToDeath(node)) && typeof node.target === "number") {
     return true;
   }
   return Object.values(effect).some((value) => value !== null && typeof value === "object" && removes(value));
 }
 
-/** Target specs that can name an opponent's creature. */
+/** Target specs that can name an opponent's creature: one that says
+ * creature, any target, or a permanent of no type named (Beast Within's
+ * "target permanent", Despark's of mana value four or more, Assassin's
+ * Trophy's an opponent controls) — those last were no removal to the bots
+ * until 2026-12-20 (`bot:tags -- --check creature-removal`). */
 function aimsAtCreatures(specs: readonly unknown[]): boolean {
   return specs.some((spec) => {
     const text = JSON.stringify(spec);
-    return (
-      text.includes("any-target") ||
-      (text.includes("creature") && !text.includes("you-control") && !text.includes("spell"))
-    );
+    if (text.includes("you-control") || text.includes('"whose":"you"')) return false;
+    if (text.includes("any-target")) return true;
+    if (text.includes("creature")) return !text.includes("noncreature") && !text.includes("spell");
+    if (!text.includes("permanent")) return false;
+    // A permanent of types named (Fracture's artifact, enchantment or
+    // planeswalker) is no creature; one only not a land (Abrupt Decay) is.
+    const named = /"(?:type|types|typesAnyOf)":(\[[^\]]*\]|"[^"]*")/.exec(text);
+    return named === null || named[1]!.includes("creature");
   });
+}
+
+/** A -N/-N that kills most creatures it's aimed at: toughness lowered by two
+ * or more, or by an X (Dismember's -5/-5, Grasp of Darkness' -4/-4). */
+function shrinksToDeath(node: { readonly kind?: unknown; readonly toughness?: unknown }): boolean {
+  if (node.kind !== "modify-pt") return false;
+  const t = node.toughness;
+  return typeof t === "number" ? t <= -2 : t !== undefined && JSON.stringify(t).includes("-");
 }
 
 const removalMemo = new WeakMap<CardDefinition, boolean>();
@@ -1044,8 +1071,18 @@ export function isRemoval(def: CardDefinition): boolean {
  * doesn't name. */
 export function answersAPermanent(def: CardDefinition): boolean {
   if (!def.types.includes("instant") && !def.types.includes("sorcery")) return false;
-  if (!removes(def.effect)) return false;
-  return (def.targets ?? []).some((spec) => /permanent|artifact|enchantment|planeswalker/.test(JSON.stringify(spec)));
+  // A modal spell's mode on its own, as `isRemoval` reads them: Abrade's
+  // "destroy target artifact" (2026-12-20).
+  const ways = [
+    { targets: def.targets ?? [], effect: def.effect },
+    ...(def.castModal?.modes ?? []).map((mode) => ({ targets: mode.targets ?? [], effect: mode.effect })),
+  ];
+  return ways.some(
+    (way) =>
+      removes(way.effect) &&
+      // Not "nonartifact" (Go for the Throat), "noncreature" or the like.
+      way.targets.some((spec) => /(?<!non)(?:permanent|artifact|enchantment|planeswalker)/.test(JSON.stringify(spec))),
+  );
 }
 
 const answerMemo = new WeakMap<CardDefinition, boolean>();
@@ -1069,12 +1106,18 @@ function redirects(effect: unknown): boolean {
 export function isAnswer(def: CardDefinition): boolean {
   let found = answerMemo.get(def);
   if (found === undefined) {
+    const quick = def.types.includes("instant") || (def.keywords ?? []).includes("flash");
     found =
       counters(def.effect) ||
       counters(def.castModal) ||
       entersToCounter(def) ||
-      ((def.types.includes("instant") || (def.keywords ?? []).includes("flash")) &&
-        (redirects(def.effect) || redirects(def.castModal)));
+      (quick &&
+        (redirects(def.effect) ||
+          redirects(def.castModal) ||
+          // A spell bounced or exiled off the stack, not countered: Reprieve,
+          // Mindbreak Trap (`bot:tags -- --check counterspell`, 2026-12-20).
+          takesASpell(def.targets ?? [], def.effect) ||
+          (def.castModal?.modes ?? []).some((mode) => takesASpell(mode.targets ?? [], mode.effect))));
     answerMemo.set(def, found);
   }
   return found;
@@ -1432,24 +1475,39 @@ const TOKEN_RATE_CAP = 3;
 /** Creature tokens one firing of `effect` makes its controller: the largest
  * fixed `create-token` count in it (1 for a counted one), of a token that's
  * a creature. 0 if it makes none, or makes them for someone else. */
-function tokensPerFiring(registry: CardRegistry, effect: unknown): number {
+function tokensPerFiring(registry: CardRegistry, effect: unknown, targets: readonly unknown[] = []): number {
   if (effect === null || typeof effect !== "object") return 0;
-  if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => tokensPerFiring(registry, e)));
+  if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => tokensPerFiring(registry, e, targets)));
   const node = effect as {
     readonly kind?: unknown;
     readonly token?: unknown;
     readonly count?: unknown;
     readonly who?: unknown;
+    readonly of?: unknown;
   };
   if (node.kind === "create-token" && (node.who === undefined || node.who === "you")) {
     if (typeof node.token !== "string" || !registry.has(node.token)) return 0;
     if (!registry.get(node.token).types.includes("creature")) return 0;
     return typeof node.count === "number" ? node.count : 1;
   }
+  // A token copy of a creature: the equipped one (Helm of the Host), one that
+  // just entered (Miirym's Dragons), a target creature (Kiki-Jiki, The Scarab
+  // God's card). Not of an enchanted permanent, which may be an artifact
+  // (Mechanized Production), nor of a target that names no creature. One
+  // that entered is taken for a creature: eight in the pool copy an artifact
+  // or an enchantment instead (Mirrorworks), a value engine all the same.
+  // Uncounted until 2026-12-20 (`bot:tags -- --check token-engine`).
+  if (node.kind === "create-token-copy" && (node.who === undefined || node.who === "you")) {
+    const copiesCreature =
+      node.of === "equipped" ||
+      node.of === "trigger-object" ||
+      (typeof node.of === "number" && JSON.stringify(targets[node.of] ?? null).includes("creature"));
+    return copiesCreature ? (typeof node.count === "number" ? node.count : 1) : 0;
+  }
   return Math.max(
     0,
     ...Object.values(effect).map((value) =>
-      value !== null && typeof value === "object" ? tokensPerFiring(registry, value) : 0,
+      value !== null && typeof value === "object" ? tokensPerFiring(registry, value, targets) : 0,
     ),
   );
 }
@@ -1471,7 +1529,7 @@ export function tokenRate(registry: CardRegistry, def: CardDefinition, opponents
   if (rate === undefined) {
     rate = engineRate(
       def,
-      (effect) => tokensPerFiring(registry, effect),
+      (effect, targets) => tokensPerFiring(registry, effect, targets),
       (a) => usedAgain(a) && !isManaAbility(a) && a.loyaltyCost !== "-x" && (a.loyaltyCost ?? 0) >= 0,
     );
     tokenMemo.set(def, rate);

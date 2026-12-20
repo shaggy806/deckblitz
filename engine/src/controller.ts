@@ -80,6 +80,7 @@ import {
   guardCanMatter,
   combatCanMatter,
   combatOnly,
+  lowersToughness,
   onlyGuardsPlayerThisTurn,
   onlyUntilEndOfTurn,
   pendingLibraryLoss,
@@ -5213,6 +5214,34 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
+   * What a cast could resolve as, for the wipe rules: an overloaded cast's
+   * overloaded text (Cyclonic Rift, Damn: rule 702.126b); one whose modes
+   * are chosen as it's cast (Austere Command, Crux of Fate), each mode
+   * apart, the offer not saying which will be chosen; else `offerEffect`'s
+   * alone. Read as the plain text, an overloaded Damn was a one-creature
+   * kill, and a modal cast was nothing. A rule holds the cast only when
+   * every one of these that sweeps would take ours: Crux of Fate held for
+   * our Dragon's attack would be cast at the non-Dragons all the same.
+   */
+  protected wipeEffectsOf(offer: LegalAction): (EffectSpec | null | undefined)[] {
+    if (offer.kind === "cast-spell" && offer.face === undefined && this.registry.has(offer.cardName)) {
+      const def = this.registry.get(offer.cardName);
+      if (offer.overload === true && def.overload !== undefined && def.overload !== null) return [def.overload.effect];
+      if (offer.castModal !== undefined && def.castModal !== undefined && def.castModal !== null) {
+        return def.castModal.modes.map((mode) => mode.effect);
+      }
+    }
+    return [this.offerEffect(offer)];
+  }
+
+  /** Whether `takes` holds of every alternative `wipeEffectsOf` gives that
+   * sweeps at all, and there is one. */
+  private everySweepingWay(offer: LegalAction, takes: (effect: EffectSpec | null | undefined) => boolean): boolean {
+    const ways = this.wipeEffectsOf(offer).filter((effect) => sweepsOf(effect).length > 0);
+    return ways.length > 0 && ways.every(takes);
+  }
+
+  /**
    * Whether `offer` is a board wipe to save for after combat: our own first
    * main phase, nothing on the stack, and among what it would take is a
    * creature of ours that could attack this turn. Cast now, that creature's
@@ -5229,11 +5258,13 @@ export class HeuristicBotController extends AutomaticController {
     if (state.turn.step !== "precombat-main" || activePlayerOf(state) !== this.playerId) return false;
     const me = this.playerId;
     const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost);
-    return this.sweepTakesOurs(
-      state,
-      this.offerEffect(offer),
-      (id) => opponents.some((p) => whyCannotAttack(state, this.registry, me, id, p) === null),
-      x,
+    return this.everySweepingWay(offer, (effect) =>
+      this.sweepTakesOurs(
+        state,
+        effect,
+        (id) => opponents.some((p) => whyCannotAttack(state, this.registry, me, id, p) === null),
+        x,
+      ),
     );
   }
 
@@ -5255,15 +5286,14 @@ export class HeuristicBotController extends AutomaticController {
    */
   protected holdsLandWipe(state: GameState, offer: LegalAction): boolean {
     if (offer.kind !== "cast-spell") return false;
-    const effect = this.offerEffect(offer);
-    const lands = sweepsOf(effect).some(
-      (sweep) =>
-        sweep.kind === "destroy-all" && (sweep.filter.type === "land" || (sweep.filter.types ?? []).includes("land")),
-    );
-    if (!lands) return false;
     const me = this.playerId;
     const isLand = (id: ObjectId): boolean => computeCharacteristics(state, this.registry, id).types.includes("land");
-    if (!this.sweepTakesOurs(state, effect, isLand)) return false;
+    const takesOurLands = (effect: EffectSpec | null | undefined): boolean =>
+      sweepsOf(effect).some(
+        (sweep) =>
+          sweep.kind === "destroy-all" && (sweep.filter.type === "land" || (sweep.filter.types ?? []).includes("land")),
+      ) && this.sweepTakesOurs(state, effect, isLand);
+    if (!this.everySweepingWay(offer, takesOurLands)) return false;
     const power = (player: PlayerId): number => {
       let total = 0;
       for (const id of state.zones.shared.battlefield) {
@@ -5395,6 +5425,19 @@ export class HeuristicBotController extends AutomaticController {
                 ? computeCharacteristics(state, this.registry, dealer).power
                 : undefined;
           return amount === undefined || amount >= lethalDamageLeft(c, state.objects[id]?.damageMarked ?? 0);
+        }
+        // A sacrifice is made by the players it names: ours only where it
+        // names each player, and indestructible saves nothing (rule 701.21a).
+        if (sweep.kind === "sacrifice-all" || sweep.kind === "sacrifice") return sweep.who === "each-player";
+        // Shrunk to toughness 0, or below the damage already marked (rules
+        // 704.5f, 704.5g); indestructible saves nothing from the first. An
+        // X not yet chosen is taken to reach.
+        if (sweep.kind === "modify-pt-all" || sweep.kind === "add-counter-all") {
+          const shrink =
+            sweep.kind === "modify-pt-all" ? knownAmount(sweep.toughness, x) : knownAmount(sweep.amount, x);
+          if (shrink === undefined) return true;
+          const by = sweep.kind === "modify-pt-all" ? -shrink : shrink;
+          return by >= c.toughness - (state.objects[id]?.damageMarked ?? 0);
         }
         return true;
       });
@@ -9047,7 +9090,17 @@ function gangLoss(
 
 type Sweep = Extract<
   EffectSpec,
-  { readonly kind: "destroy-all" | "damage-all" | "exile-all" | "return-to-hand-all" }
+  {
+    readonly kind:
+      | "destroy-all"
+      | "damage-all"
+      | "exile-all"
+      | "return-to-hand-all"
+      | "sacrifice-all"
+      | "modify-pt-all"
+      | "add-counter-all"
+      | "sacrifice";
+  }
 >;
 
 /** The least mana value a graveyard card has for a reanimation spell to be
@@ -9444,9 +9497,19 @@ function phasesOutOurs(effect: EffectSpec | null | undefined): boolean {
   );
 }
 
-/** The mass removal in `effect` — destroy, damage, exile or bounce "all"
- * — through sequences and "may"s. Exported for `bot:tags`, which checks it
- * against Scryfall's `sweeper` tag. */
+/**
+ * The mass removal in `effect` — destroy, damage, exile or bounce "all";
+ * -X/-X to all (Toxic Deluge) and -1/-1 counters on all (Black Sun's
+ * Zenith); each player sacrificing every one (All Is Dust) or several
+ * (Blasphemous Edict's thirteen) — through sequences, "may"s, a creature
+ * type chosen first (Kindred Dominance), a condition (Martial Coup's X of
+ * five) and the modes of one chosen as it resolves (Expel the Interlopers).
+ * A cast's modes and overload are `HeuristicBotController.wipeEffectsOf`'s.
+ * Until 2026-12-20 only the first four, plainly or in a sequence: 239 of the
+ * 561 instants and sorceries Scryfall tags `sweeper` were no wipe to the
+ * rules that hold one (`npm run bot:tags -w engine -- --check sweeper`).
+ * Exported for `bot:tags`.
+ */
 export function sweepsOf(effect: EffectSpec | null | undefined): Sweep[] {
   if (effect === null || effect === undefined) return [];
   switch (effect.kind) {
@@ -9456,14 +9519,48 @@ export function sweepsOf(effect: EffectSpec | null | undefined): Sweep[] {
     case "destroy-all":
     case "damage-all":
     case "exile-all":
+    case "sacrifice-all":
       return [effect];
+    // Shrinking that can take a creature's toughness to 0 (rule 704.5f): not
+    // a pump given to some, which raises it, nor one aimed through a player.
+    case "modify-pt-all":
+      return lowersToughness(effect.toughness) && effect.controlledByPlayer === undefined ? [effect] : [];
+    case "add-counter-all":
+      return effect.counter === "-1/-1" ? [effect] : [];
+    // An edict of one takes a creature its player picks, the least of theirs;
+    // of two or more it is a wipe of all but the biggest boards.
+    case "sacrifice":
+      return effect.who === "each-player" && (typeof effect.count !== "number" || effect.count >= 2) ? [effect] : [];
     case "sequence":
       return effect.effects.flatMap(sweepsOf);
     case "may":
       return sweepsOf(effect.effect);
+    case "choose-creature-type":
+      return sweepsOf(effect.then);
+    case "conditional":
+      return [...sweepsOf(effect.then), ...sweepsOf(effect.else)];
+    case "modal":
+      return effect.modes.flatMap((mode) => sweepsOf(mode.effect));
     default:
       return [];
   }
+}
+
+/** An amount `sweepTakesOurs` can read without the game: a number, the X it
+ * is cast for, or a product of those (Toxic Deluge's X times -1). */
+function knownAmount(amount: unknown, x: number | undefined): number | undefined {
+  if (typeof amount === "number") return amount;
+  if (amount === "x") return x;
+  if (amount !== null && typeof amount === "object" && "product" in amount && Array.isArray(amount.product)) {
+    let total = 1;
+    for (const factor of amount.product) {
+      const value = knownAmount(factor, x);
+      if (value === undefined) return undefined;
+      total *= value;
+    }
+    return total;
+  }
+  return undefined;
 }
 
 /**

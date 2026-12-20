@@ -2,6 +2,8 @@
   {
     "date": "2026-12-20",
     "notes": [
+      "Bots recognise many more board wipes, such as Toxic Deluge, Black Sun's Zenith, Kindred Dominance and an overloaded Damn. They cast them when far behind, after their own attack, and not when they are ahead.",
+      "Bots count Beast Within, Chaos Warp and Generous Gift as removal, Reprieve and Mindbreak Trap as answers to a spell, and Helm of the Host and Kiki-Jiki as creature makers.",
       "When a card like Selvala's Stampede lets a bot put permanents from its hand onto the battlefield for free, it puts in its most expensive ones. One put down a Wastes over a third Craw Wurm.",
       "A Bracket 2 bot can now be dealt The Avengers Initiative, a Nick Fury deck built by Shaggy5405, beside the precons. It won 11 of 40 test games among them.",
       "Bots that are only a point or two from dead to the next attack keep their creatures untapped to block, where they used to tap them for mana as if the game were already lost.",
