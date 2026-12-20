@@ -2,6 +2,7 @@
   {
     "date": "2026-12-19",
     "notes": [
+      "Bots value a card like King T'Challa, which draws when a player draws a second card in a turn, by how often that really happens in games here: about one turn in six. He no longer comes down ahead of Herald's Horn on three lands.",
       "Bots wait with instant-speed removal. A creature that isn't an engine is answered when it attacks them, or at the end of the turn before their own, where they used to cast it in their own main phase. Engines still die at once.",
       "Bots keep their removal for a creature worth the card. A mana creature, a small body or a cheap commander that isn't attacking them no longer draws a Swords to Plowshares, and burn like Lightning Bolt is held the same way.",
       "Bots count what a commander will do to the creatures already out when its owner can cast it again: walls are no longer read as harmless with Felothar, Arcades or Doran waiting in the command zone.",

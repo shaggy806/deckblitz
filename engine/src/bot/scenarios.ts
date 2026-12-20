@@ -12792,8 +12792,7 @@ const SCENARIOS: readonly BotScenario[] = [
   },
   asked({
     name: "casts Herald's Horn before King T'Challa with a full hand and three lands",
-    kind: "training",
-    rule: "With a full hand and too few lands, what makes the hand cheaper comes before what draws more of it.",
+    rule: "A draw that waits for a player's second card of the turn comes less than once a round: what makes a hand of Heroes cheaper goes first.",
     position(registry) {
       // Reported from a live game (2026-12-19, the kept game ZHTSY, turn 17,
       // the user's deck played by the bot): three lands on its fifth turn,
@@ -12802,17 +12801,15 @@ const SCENARIOS: readonly BotScenario[] = [
       // card") over Herald's Horn, in hand since the opening seven. Animar's
       // Dragon Tempest killed T'Challa a turn later, before he drew a card.
       //
-      // The search sets the two boards side by side a turn on. T'Challa is a
+      // The search sets the two boards side by side a turn on. T'Challa was a
       // body (5.5) and `drawEngines` 3, the cap, at 4 a card: 12. The Horn is
       // a permanent, a mana, the four Heroes it discounts and its early mana:
-      // 8.5. The 3 is `engineRate` reading a trigger on anyone's draw as once
-      // a player a round and missing "their second card" (`nthEachTurn`),
-      // which it halves for a trigger on an opponent's; at the half T'Challa
-      // is 2 a round and still leads by 5 (in that game a player drew a second
-      // card on 15 turns of 36, 1.7 a round). What nothing reads: a hand of
-      // eight on three lands wants mana before cards, the Horn's upkeep look
-      // is part of a card a turn, and a Dragon Tempest across the table kills
-      // a 3/2 when the next Dragon lands.
+      // 8.5. The 3 was `engineRate` reading a trigger on anyone's draw as once
+      // a player a round, whatever it counted to. Over the 544 kept games a
+      // player draws a second card on 17% of turns (`nthShare`): T'Challa is
+      // 0.7 a round at this table, 8.2 in all, and the Horn goes first. Still
+      // not read: a Dragon Tempest across the table kills a 3/2 when the
+      // next Dragon lands.
       const game = table(registry, [A, B, C, D], A);
       game.state.turn.number = 17;
       for (const land of ["Plains", "Island", "Mountain"]) lands(game, land, A, 1);

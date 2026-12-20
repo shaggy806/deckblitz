@@ -1046,13 +1046,18 @@ export function isAnswer(def: CardDefinition): boolean {
  */
 const DRAW_RATE_CAP = 3;
 
+/** How much of a library is the kind of card a filtered look takes: a deck
+ * is about a third creatures and a little over a third lands. */
+const FILTERED_LOOK = 1 / 3;
+
 /** Cards one firing of `effect` draws its controller: the largest fixed
  * `draw` in it (1 for a counted one), halved under an `unless` an opponent
- * can pay to stop it (Rhystic Study, Esper Sentinel), or a share of the cards
- * it exiles for them to play. 0 if it draws none. */
-export function drawsPerFiring(effect: unknown, unless = false): number {
+ * can pay to stop it (Rhystic Study, Esper Sentinel), a share of the cards
+ * it exiles for them to play, or, with `looks`, of the cards it looks at
+ * to put some in hand. 0 if it draws none. */
+export function drawsPerFiring(effect: unknown, unless = false, looks = false): number {
   if (effect === null || typeof effect !== "object") return 0;
-  if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => drawsPerFiring(e, unless)));
+  if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => drawsPerFiring(e, unless, looks)));
   const node = effect as {
     readonly kind?: unknown;
     readonly target?: unknown;
@@ -1065,6 +1070,36 @@ export function drawsPerFiring(effect: unknown, unless = false): number {
     const cards = typeof node.amount === "number" ? Math.max(1, node.amount) : 1;
     return unless ? cards / 2 : cards;
   }
+  // "Look at the top card of your library; if it's a creature card of the
+  // chosen type, you may put it into your hand" (Herald's Horn), for a
+  // caller that counts looks (`looks`: a trigger's, in `drawRate`). A look
+  // that takes any card takes all it may (Dark Confidant's one). One that
+  // takes a kind of card (a `filter`, or cards that go `together`) finds it
+  // a third of the time for each card looked at (`FILTERED_LOOK`):
+  // Borborygmos Enraged's "put all land cards" among three is one card, not
+  // the three its `min` and `max` say.
+  if (looks && node.kind === "look-and-choose") {
+    const look = effect as {
+      readonly zone?: unknown;
+      readonly destination?: unknown;
+      readonly player?: unknown;
+      readonly chooser?: unknown;
+      readonly eachChooses?: unknown;
+      readonly from?: unknown;
+      readonly count?: unknown;
+      readonly max?: unknown;
+      readonly filter?: unknown;
+      readonly together?: unknown;
+    };
+    const ours = look.player === undefined && look.chooser === undefined && look.eachChooses === undefined && look.from === undefined;
+    if (ours && look.zone === "library" && look.destination === "hand") {
+      const looked = typeof look.count === "number" ? Math.max(1, look.count) : 1;
+      const most = Math.min(looked, typeof look.max === "number" ? Math.max(0, look.max) : 0);
+      const aKind = look.filter !== undefined || look.together !== undefined;
+      const found = !aKind ? most : most <= 1 ? most * (1 - (1 - FILTERED_LOOK) ** looked) : Math.min(most, looked * FILTERED_LOOK);
+      return unless ? found / 2 : found;
+    }
+  }
   // "Exile the top card of your library, you may play it" (Prosper, Outpost
   // Siege): most of a draw, less when it's this turn or never.
   if (node.kind === "impulse-exile" && node.whose === undefined) {
@@ -1075,7 +1110,7 @@ export function drawsPerFiring(effect: unknown, unless = false): number {
   return Math.max(
     0,
     ...Object.values(effect).map((value) =>
-      value !== null && typeof value === "object" ? drawsPerFiring(value, inner) : 0,
+      value !== null && typeof value === "object" ? drawsPerFiring(value, inner, looks) : 0,
     ),
   );
 }
@@ -1118,6 +1153,35 @@ function firingShare(trigger: unknown): number {
   return filter?.supertype === "legendary" ? LEGENDARY_SHARE : 1;
 }
 
+/** A player draws a second card in a turn, and a third, on this share of
+ * turns, and casts a second and a third spell: counted over the kept games
+ * (544 games, 13,232 turns, 2026-12-19). A person drew a second card on 18%
+ * of their own turns and a bot on 15% of its own, almost never on another
+ * player's (0.02 a turn), 0.7 a round at a table of four; 0.04 a turn in
+ * the first three rounds and 0.38 past the ninth. */
+const SECOND_CARD_SHARE = 0.17;
+const THIRD_CARD_SHARE = 0.08;
+const SECOND_SPELL_SHARE = 0.25;
+const THIRD_SPELL_SHARE = 0.06;
+
+/**
+ * How often a trigger that counts to an event's `nthEachTurn` fires for one
+ * player, of the once a round a trigger on every such event would: the
+ * measured share for a second or third card or spell, a half for a count of
+ * anything else. A trigger on an opponent's second draw was a half, and one
+ * on anyone's was the whole: King T'Challa ("whenever a player draws their
+ * second card each turn, you draw a card") read as four cards a round, the
+ * cap of three, and was cast over Herald's Horn on three lands for it (the
+ * kept game ZHTSY, `docs/bot-misplays.md`). He is 0.7.
+ */
+function nthShare(trigger: { readonly on: string; readonly nthEachTurn?: unknown }): number {
+  const nth = trigger.nthEachTurn;
+  if (typeof nth !== "number" || nth <= 1) return 1;
+  if (trigger.on === "draws") return nth === 2 ? SECOND_CARD_SHARE : THIRD_CARD_SHARE;
+  if (trigger.on === "cast-spell") return nth === 2 ? SECOND_SPELL_SHARE : THIRD_SPELL_SHARE;
+  return 0.5;
+}
+
 /** What each opponent does about once a round, whatever they hold. */
 const EVERY_ROUND: ReadonlySet<unknown> = new Set(["draws", "cast-spell", "step-begins", "activates-ability"]);
 const THEM: ReadonlySet<unknown> = new Set(["trigger-controller", "trigger-player", "that-player"]);
@@ -1137,7 +1201,7 @@ function punishRate(def: CardDefinition): number {
       return typeof node.amount === "number" ? Math.max(0, node.amount) : 1;
     });
     const often = EVERY_ROUND.has(trigger.on) && t.condition === undefined ? 1 : 0.5;
-    each += taken * often * (typeof trigger.nthEachTurn === "number" && trigger.nthEachTurn > 1 ? 0.5 : 1);
+    each += taken * often * nthShare(trigger);
   }
   return each;
 }
@@ -1191,16 +1255,17 @@ function drawsPunished(state: GameState, registry: CardRegistry, each: number, o
 /**
  * What a permanent keeps making each round of the table, one firing making
  * what `perFiring` says. A trigger on what an opponent does fires once per
- * opponent a round (half that when only their second draw or spell a turn
- * counts, and once in all when it's their attack on us); one on anyone's
- * spell, draw or step once per player; anything else — our own upkeep, our
+ * opponent a round (a share of that when only their second draw or spell a
+ * turn counts, `nthShare`, and once in all when it's their attack on us);
+ * one on anyone's spell, draw or step once per player, by the same share;
+ * anything else — our own upkeep, our
  * own spells, combat, a creature entering or dying — about once. Not a
  * one-shot (`isOneShot`). Activated abilities `repeatable` keeps, which
  * usually share a tap or the mana, count the best of them once.
  */
 function engineRate(
   def: CardDefinition,
-  perFiring: (effect: unknown, targets?: readonly unknown[]) => number,
+  perFiring: (effect: unknown, targets?: readonly unknown[], activated?: boolean) => number,
   repeatable: (ability: CardDefinition["activated"][number]) => boolean,
 ): EngineRate {
   let fixed = 0;
@@ -1223,20 +1288,20 @@ function engineRate(
     if (t.condition !== undefined) {
       fixed += made;
     } else if (trigger.who === "opponent" && trigger.attackingYou !== true) {
-      perOpponent += made * (typeof trigger.nthEachTurn === "number" && trigger.nthEachTurn > 1 ? 0.5 : 1);
+      perOpponent += made * nthShare(trigger);
     } else if (
       trigger.who === "any" &&
       (trigger.on === "cast-spell" || trigger.on === "draws" || trigger.on === "step-begins")
     ) {
-      fixed += made;
-      perOpponent += made;
+      fixed += made * nthShare(trigger);
+      perOpponent += made * nthShare(trigger);
     } else {
       fixed += made;
     }
   }
   let activated = 0;
   for (const a of def.activated) {
-    if (repeatable(a)) activated = Math.max(activated, perFiring(a.effect, a.targets));
+    if (repeatable(a)) activated = Math.max(activated, perFiring(a.effect, a.targets, true));
   }
   return { fixed: fixed + activated, perOpponent };
 }
@@ -1262,7 +1327,10 @@ function drawRate(def: CardDefinition, opponents: number): number {
   if (rate === undefined) {
     rate = engineRate(
       def,
-      (effect) => drawsPerFiring(effect),
+      // A trigger's look at the top of the library counts (Herald's Horn);
+      // an ability's doesn't: its cost is what it is worth, and a
+      // planeswalker's last ability isn't used every round.
+      (effect, _targets, activated) => drawsPerFiring(effect, false, activated !== true),
       (a) => usedAgain(a) && !isManaAbility(a),
     );
     drawMemo.set(def, rate);

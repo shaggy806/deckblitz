@@ -6,7 +6,8 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-19 — King T'Challa before Herald's Horn, on three lands with a full hand
 
-Status: **open**; training scenario `casts Herald's Horn before King T'Challa with a full hand and three lands`.
+Status: **fixed**; scenario `casts Herald's Horn before King T'Challa with a full hand and three lands` (gate)
+and `test/bot-draw-engine-rates.test.ts`.
 The user's report from the kept game `ZHTSY`, their deck played by the bot
 (`npm run game:replay -- games/2026-12-20/ZHTSY-1-3572940115.json.gz --turn 17`).
 
@@ -25,11 +26,21 @@ The user's report from the kept game `ZHTSY`, their deck played by the bot
 - **What nothing reads:** the hand was full and the lands short, so mana was worth more than cards; the Horn's
   upkeep look (a Hero on top goes to hand) counts as no draw; a Dragon Tempest across the table kills a 3/2 when
   the next Dragon lands.
-- **Likely fix, in three parts:** the half for a second-each-turn trigger on anyone's draw or spell (small, and
-  what the comment above `engineRate` already says); a filtered "look at the top card, it may go to hand" as a
-  share of a draw; and a draw engine worth less to a hand that is already full with few lands, which is an
-  evaluation term to judge on its own (`bot:judge --kind priority`). The first two leave this board at T'Challa;
-  the third is what turns it.
+- **Fix, two of the three parts first proposed:** `nthShare` in `bot/features.ts`. A trigger that counts to a
+  player's second card or spell of the turn fires at the rate that happens, counted over the 544 kept games: a
+  second card on 17% of turns (a third on 8%), a second spell on 25% (a third on 6%). Not the half proposed above:
+  T'Challa is 0.7 cards a round at a table of four, 8.2 in all, and the Horn goes first by 0.28 on the kept
+  position. And a trigger's look at the top of the library that may put a card in hand counts as part of a card
+  (Herald's Horn a third, Dark Confidant one); the Horn's total doesn't move, its standing worth already covered it.
+- **The third part was built and dropped:** a draw engine worth less to a hand with no room (`drawGlut`, the cards
+  a round the hand would discard). Judged alone at a card's weight, 12 games: 9 decisions changed, one better and
+  seven worse, net -110.6 points. The measured rate had already turned the play.
+- **Judged:** `bot:judge --kind priority` against `origin/main`, 14 games on five pods: 7 decisions differ, three
+  better and four worse by v2's own playouts, net +331.8 points with one seat out only under the new answer, and
+  nearly all of both in one group-hug game. Five are a removal or a creature going at or behind a card whose
+  reading changed (Director Nick Fury, Alrund, Boromir, Dragonlord Ojutai up; King T'Challa and Lotho down).
+- **Still not read:** a trigger on our own second spell of the turn (17 such turns in the kept games: too few to
+  set a rate); a Dragon Tempest across the table.
 
 ## 2026-12-19 — Read walls as harmless with their commander a recast away
 

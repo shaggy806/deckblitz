@@ -154,6 +154,7 @@ things measured and left are in `docs/backlog-notes.md`.
 | Twice the engine credit against the removal floor, so a card a round clears it on any body | The 18 casts in 100 games that cleared it only for that were each followed within two rounds by something far bigger with no removal left; three were at a two-mana commander on the caster's second turn | same |
 | A goldfish playout for mulligans | No better early game; kept one-landers | here |
 | A mulligan rule fitted to the user's ratings | Agreed more (78% to 84%), but played fewer cards for no faster start | here |
+| A draw engine worth less to a hand with no room (`drawGlut`: the cards a round the hand would discard, at a card's weight) | 12 games: 9 decisions changed, one better and seven worse, net -110.6 points. It moved Rhystic Study behind Ghostly Prison with seven cards in hand. The misplay it was built for (King T'Challa before Herald's Horn) was the trigger's rate, which the kept games settled (2026-12-19) | `bot-misplays.md` |
 
 | Weights moved toward what things measured as worth (life up, engines, creatures and removal down) | 27.1% ± 4.3, then 23.4% ± 5.8, even 25; broke 6-11 gate positions | `plans/bot-card-census.md`, "What things are worth" |
 | Opponents' life past 40 counted as little as ours past 30 | Two benches leant the wrong way with it in; taken out | here |
@@ -174,6 +175,13 @@ For a batch of live games (35 were read on 2026-11-22):
 - Give each reader 3-4 condensed logs from one table. Check every headline claim on the engine.
 - The probes in `.scratch/probe/kept/` (main PC only) ask today's bot at any kept game's turn:
   `ask.mjs`, `force.mjs`, `simc.mjs`, `mkcap.mjs`, and `ann.mjs` to search the logs.
+- **A rate the evaluation assumes can be counted** (2026-12-19, the user: "use logs from previous games for this").
+  Replay every record (`replayRecord`, about ten minutes for 544 games) and count the event: a second card drawn
+  in a turn came on 17% of turns, where a guess of a half had stood and would have left the misplay in place. Say
+  how many games and turns, and people's rate beside the bots'.
+- **After changing how a kind of card is read, list every card whose reading moved** (the pool through
+  `engineScore` on the old `dist` and the new). The first cut of "a look that may put a card in hand" raised 143
+  cards, a planeswalker's last ability and "put all land cards" at three a round among them; 89 after narrowing.
 
 ## Running them
 
