@@ -13060,6 +13060,47 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   },
+  {
+    name: "holds Bite Down from a Fyndhorn Elves",
+    rule: "A bite is removal by our creature's power, and is kept for a creature worth the card as any removal is.",
+    run(weights, registry, makeBot) {
+      // The removal census (2026-12-19, `docs/plans/removal-policy-review.md`,
+      // "what still isn't read"): Bite Down went at a Fyndhorn Elves and
+      // Kapow! at a token. A fight is no decisive slot and no damage the
+      // floor could tell, so neither was ever held (`removalAims` now reads
+      // the hitter's power as the damage).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Forest", A, 5);
+      onBoard(game, "Craw Wurm", A);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      onBoard(game, "Fyndhorn Elves", B);
+      const bite = game.debugSpawn("Bite Down", A, "hand");
+      holding(game, [B, C, D], 3);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const cast = taken.some((a) => a.type === "cast-spell" && a.card === bite);
+      return { passed: !cast, detail: cast ? "Bite Down at the Elves" : "held" };
+    },
+  },
+  {
+    name: "bites a Consecrated Sphinx with Craw Wurm",
+    rule: "The same bite is cast at once at an engine its creature's power kills.",
+    run(weights, registry, makeBot) {
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Forest", A, 5);
+      onBoard(game, "Craw Wurm", A);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      const sphinx = onBoard(game, "Consecrated Sphinx", B);
+      const bite = game.debugSpawn("Bite Down", A, "hand");
+      holding(game, [B, C, D], 3);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const cast = taken.find((a) => a.type === "cast-spell" && a.card === bite);
+      const at = cast === undefined ? null : (cast.type === "cast-spell" ? cast.targets?.[1] : undefined);
+      return {
+        passed: at !== null && at !== undefined && at.kind === "object" && at.object === sphinx,
+        detail: cast === undefined ? "Bite Down was held" : "Bite Down cast",
+      };
+    },
+  },
 ];
 
 /** The gate: every vector that ships passes all of these. */

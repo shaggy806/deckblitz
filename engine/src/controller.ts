@@ -6162,9 +6162,15 @@ export class HeuristicBotController extends AutomaticController {
           })
         : [{ effect: def.effect, specs: def.targets ?? [] }];
     const board = { state, registry: this.registry, you: this.playerId };
+    // A fight or a bite (`fightsIn`): the slot it hits, with the slot whose
+    // creature does the hitting and what the spell adds to it first.
+    const bitten = new Map<number, { readonly by: number; readonly bonus: number }>();
+    let before = 0;
     const slots = parts.flatMap((part) => {
       const strengths = slotStrengths(part.effect, part.specs.length, undefined, part.specs);
       const dealt = effectSlotDamage(part.effect, action.xValue ?? 0, board);
+      for (const fight of fightsIn(part.effect)) bitten.set(before + fight.b, { by: before + fight.a, bonus: fight.bonus });
+      before += part.specs.length;
       return part.specs.map((spec, i) => ({ spec, strength: strengths[i] ?? null, dealt: dealt[i] }));
     });
     const chosen = action.targets ?? [];
@@ -6174,7 +6180,22 @@ export class HeuristicBotController extends AutomaticController {
     );
     return slots.flatMap((slot, i) => {
       const span = spans[i];
-      if (slot.strength === null || slot.strength.polarity !== "harm" || span === undefined) return [];
+      if (span === undefined) return [];
+      // Removal by our own creature's power: Bite Down went at a Fyndhorn
+      // Elves and Kapow! at a token, a fight being no slot of decisive weight
+      // and no damage `effectSlotDamage` can tell (the removal census,
+      // 2026-12-19). Read as burn for that much, so it is held from a
+      // creature under the floor as Lightning Bolt is, and where it doesn't
+      // kill the search decides.
+      const bite = bitten.get(i);
+      const biter = bite === undefined ? undefined : chosen[spans[bite.by]?.start ?? -1];
+      if (bite !== undefined && biter !== undefined && biter !== null && biter.kind === "object") {
+        const power = (computeCharacteristics(state, this.registry, biter.object).power ?? 0) + bite.bonus;
+        return chosen
+          .slice(span.start, span.start + span.members)
+          .flatMap((target) => (target === null || target === undefined ? [] : [{ target, damage: power }]));
+      }
+      if (slot.strength === null || slot.strength.polarity !== "harm") return [];
       const damage = slot.strength.weight === 2 ? undefined : slot.dealt;
       if (slot.strength.weight !== 2 && damage === undefined) return [];
       return chosen
@@ -9352,4 +9373,29 @@ function sweepsOf(effect: EffectSpec | null | undefined): Sweep[] {
     default:
       return [];
   }
+}
+
+/**
+ * The fights and bites in `effect` between two of its own target slots
+ * (`fight` with numbered `a` and `b`, rule 701.14a): the slot that is hit,
+ * the slot that hits it, and the +1/+1 counters the spell puts on the hitter
+ * first (Kapow!'s one).
+ */
+function fightsIn(effect: EffectSpec | null | undefined): { readonly a: number; readonly b: number; readonly bonus: number }[] {
+  if (effect === null || effect === undefined) return [];
+  if (effect.kind === "fight") {
+    return typeof effect.a === "number" && typeof effect.b === "number" && effect.byToughness !== true
+      ? [{ a: effect.a, b: effect.b, bonus: 0 }]
+      : [];
+  }
+  if (effect.kind !== "sequence") return [];
+  const found: { readonly a: number; readonly b: number; readonly bonus: number }[] = [];
+  const counters = new Map<number, number>();
+  for (const step of effect.effects) {
+    if (step.kind === "add-counter" && step.counter === "+1/+1" && typeof step.target === "number" && typeof step.amount === "number") {
+      counters.set(step.target, (counters.get(step.target) ?? 0) + step.amount);
+    }
+    for (const fight of fightsIn(step)) found.push({ ...fight, bonus: fight.bonus + (counters.get(fight.a) ?? 0) });
+  }
+  return found;
 }

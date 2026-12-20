@@ -825,7 +825,9 @@ it elsewhere); Narset exerting Combat Celebrant on turn 26 for a combat it then 
 
 ## 2026-12-15 — Captain N'ghathrod taps two blockers to mill a few cards, and dies by one
 
-Status: **open**; a fix is built and off (`EvalBotOptions.nearlyDead`). From ten pods of decks people
+Status: **fixed 2026-12-19** by the tap guards `deadTogetherGuard` and `nearlyDeadGuard` (`COMPLETED.md`, "Read as dead
+anyway, blockers tapped for mana"); this position was not replayed, and `EvalBotOptions.nearlyDead` stays built
+and off. From ten pods of decks people
 played on the site (`bot:losses`, seed 2, turn 43).
 
 - **Position:** 6 life, three opponents' boards that together are lethal whatever stays home.
@@ -861,7 +863,8 @@ average-deck survey (the K'rrik / Kuja / Kynaios and Tiro / Leonardo pod of `dec
 
 ## 2026-12-14 — Read as dead anyway, tapped two of its five blockers for mana
 
-Status: **open**; a fix is built and off (`nearlyDead`, 2026-12-15). From the EDHREC average-deck survey (pod 2, Baylen / Bello / Caesar /
+Status: **fixed 2026-12-19** by the tap guards `deadTogetherGuard` and `nearlyDeadGuard` (`COMPLETED.md`); the game
+no longer reaches this turn to replay it, and `nearlyDead` stays built and off. From the EDHREC average-deck survey (pod 2, Baylen / Bello / Caesar /
 Chatterfang average decks from `decks:average`, seed 1, count budgets; `bot:watch … --count --turns
 26-29` reads it).
 
