@@ -91,4 +91,23 @@ describe("answers that were the first option listed", () => {
     if (asked?.kind !== "choose-modes") throw new Error("not asked");
     expect(asked.modes[mode.modes[0]!]!.text).toBe("Add {G}.");
   });
+
+  // Pirated Copy's "Masked Vandal with Kodama of the West Tree on the table"
+  // (2026-12-17) was a legend of the bot's own, which the legend rule would
+  // make it choose between (rule 704.5j): not the first listed by default.
+  for (const [side, copied] of [
+    [B, "Kodama of the West Tree"],
+    [A, "Masked Vandal"],
+  ] as const) {
+    it(`copies ${copied} with Kodama of the West Tree ${side === A ? "its own" : "an opponent's"}`, () => {
+      const { game } = table({ life: 40 });
+      const vandal = spawn(game, "Masked Vandal", B);
+      const kodama = spawn(game, "Kodama of the West Tree", side);
+      const view = game.controllerView(A);
+      for (const bot of [new HeuristicBotController(A, game.registry), new EvalBotController(A, game.registry)]) {
+        const pick = bot.chooseCopy(view, vandal, [vandal, kodama]);
+        expect(game.state.objects[pick as never]?.cardName).toBe(copied);
+      }
+    });
+  }
 });

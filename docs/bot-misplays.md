@@ -593,8 +593,10 @@ right (a suggested creature type, one's own lands untapped, the cheapest creatur
 - **Talion, the Kindly Lord** named 1. Now the number most of the opponents' shown cards match by mana value, power or
   toughness, and 2 with nothing shown (Sanctum Prelate by mana value).
 
-Tests: `bot-first-listed.test.ts`. Left: a gift promised to the first opponent listed, Pirated Copy copying the first
-creature listed (Masked Vandal with better on the table), and Abundance's draw taken plain (taken since 2026-12-20, `bot-abundance.test.ts`).
+Tests: `bot-first-listed.test.ts`. Left then: a gift promised to the first opponent listed (fixed since), Pirated Copy
+copying the first creature listed, Masked Vandal with better on the table (the better was a legend of the bot's own, which
+the legend rule would make it choose between, rule 704.5j: not a fault, checked 2026-12-20), and Abundance's draw taken
+plain (taken since 2026-12-20, `bot-abundance.test.ts`).
 
 ## 2026-12-17 — The attack a play counted on, and the attack made
 
