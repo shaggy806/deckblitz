@@ -12984,30 +12984,6 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   },
-  asked({
-    name: "keeps five lands and two cheap creatures behind a one-mana commander",
-    kind: "training",
-    rule: "Lands for five turns, plays for the second and third and a commander for the first is a hand that plays: the free mulligan is for a worse one.",
-    position(registry) {
-      // Reported from a live game (2026-12-19, the kept game ZYHGD: "the
-      // mulligans on that game were questionable"). The Nick Fury seat threw
-      // this seven back for the free mulligan, drew two lands and five
-      // spells, threw that back too and kept six.
-      //
-      // Five lands score 3 (four score 11) and the two creatures 8 and 5:
-      // 16, against 12 to keep a seven and 5 more while the mulligan is
-      // free. Nothing counts the commander, a play on the first turn of
-      // every hand this deck keeps. Close, and the user's own blind ratings
-      // (2026-11-28) threw back four of six hands of this shape and called
-      // the other two either way: a lead, not a rule.
-      return openingHand(
-        registry,
-        ["Gwen Stacy", "Prairie Stream", "Shivan Reef", "Monica Rambeau", "Plains", "Sundown Pass", "Mountain"],
-        true,
-        { free: true, commander: "Nick Fury, Agent of S.H.I.E.L.D." },
-      );
-    },
-  }),
 ];
 
 /** The gate: every vector that ships passes all of these. */

@@ -90,10 +90,10 @@ using Nick Fury's abilities?"
   Karolina's mana fits where the other way round doesn't, and nothing chooses a payment with a later activation
   in mind.
 
-## 2026-12-19 — Five lands and two plays thrown back for the free mulligan
+## 2026-12-19 — Five lands and two plays thrown back for the free mulligan: judged, and left
 
-Status: **open**; training scenario `keeps five lands and two cheap creatures behind a one-mana commander`. From
-the same game: "the mulligans on that game were questionable".
+Status: **read; a change was built and dropped**. From the same game: "the mulligans on that game were
+questionable".
 
 - **What it did:** the Nick Fury seat threw back Gwen Stacy, Monica Rambeau and five lands (white, blue and red)
   for the free mulligan, then two lands and five spells at the price of a card, and kept six. The other two
@@ -103,11 +103,16 @@ the same game: "the mulligans on that game were questionable".
   5 against 12.
 - **What it doesn't count:** the commander, {W}, a play on the first turn of any hand with a white source. Counted
   as the third play the first hand is 19 and kept.
-- **The user's own ratings lean the bot's way.** In the blind ratings of 2026-11-28, of six five-land hands with
-  two spells that scored 16, the user threw back four and called two either way. The one first hand of five lands
-  the user kept where the bot threw it back had a two-mana commander.
-- **Likely fix:** a commander the hand's sources cast by the third turn counted among its plays. Judged as the
-  methods say: the seat's position after its fourth and sixth turns, both arms from the same deal.
+- **Built, judged, dropped.** A commander the hand's own mana reaches counted among its three plays. At the kept
+  games' own tables (377 different ones, fresh seeds) the rule throws back 46% of opening sevens for the free
+  mulligan; the change kept 200 of 6,156 more. Each of the 200 was played both ways from the same deal, v2 at
+  every seat. After the seat's fourth turn the kept hand's position was no better (score -1.5 ± 3.1), nor after
+  its sixth (+3.3 ± 9.1); it had cast 0.7 and 0.9 fewer spells and spent 1.0 and 1.7 less mana, with 0.4 more
+  land by the sixth. The arm that threw the hand back kept 6.4 cards on average. The patch and the log are in
+  `.scratch/mulligan-experiments` (main PC).
+- **The user's own ratings lean the bot's way too.** In the blind ratings of 2026-11-28, of six five-land hands
+  with two spells that scored 16, the user threw back four and called two either way.
+- **No scenario kept:** the games don't say keeping is the right answer.
 
 ## 2026-12-19 — Disenchant at a warded Cosmic Cube, then the ward declined for a Sky Diamond
 

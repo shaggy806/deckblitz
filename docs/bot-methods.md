@@ -154,6 +154,7 @@ things measured and left are in `docs/backlog-notes.md`.
 | Twice the engine credit against the removal floor, so a card a round clears it on any body | The 18 casts in 100 games that cleared it only for that were each followed within two rounds by something far bigger with no removal left; three were at a two-mana commander on the caster's second turn | same |
 | A goldfish playout for mulligans | No better early game; kept one-landers | here |
 | A mulligan rule fitted to the user's ratings | Agreed more (78% to 84%), but played fewer cards for no faster start | here |
+| A commander the hand's own mana reaches counted among an opening hand's plays | It keeps 200 sevens of 6,156 that the rule throws back for the free mulligan (the kept games' 377 tables). Each played both ways from the same deal: no better after the fourth turn (score -1.5 ± 3.1) or the sixth (+3.3 ± 9.1), 0.7 to 0.9 fewer spells cast and 1.0 to 1.7 less mana spent, with 0.4 more land by the sixth. The mulligan arm kept 6.4 cards on average (2026-12-19) | `bot-misplays.md` |
 | A draw engine worth less to a hand with no room (`drawGlut`: the cards a round the hand would discard, at a card's weight) | 12 games: 9 decisions changed, one better and seven worse, net -110.6 points. It moved Rhystic Study behind Ghostly Prison with seven cards in hand. The misplay it was built for (King T'Challa before Herald's Horn) was the trigger's rate, which the kept games settled (2026-12-19) | `bot-misplays.md` |
 | The mana an attack makes (Old Gnawbone's Treasures) credited in the attack climb's own scores, by what the second main phase casts with it | Against v1's blocks the credit is a windfall to chase: v1 lets a hit through that the real seat chumps for what it pays. A seat split four attackers that were a kill for a hit that was then blocked, 61 points worse; 8 of 183 attacks changed, 3 better and 4 worse. The credit counts only against the defenders' own block search now, to move a stoppable attacker to a player who can't block it (2026-12-19) | `bot-misplays.md` |
 
@@ -180,6 +181,11 @@ For a batch of live games (35 were read on 2026-11-22):
   Replay every record (`replayRecord`, about ten minutes for 544 games) and count the event: a second card drawn
   in a turn came on 17% of turns, where a guess of a half had stood and would have left the misplay in place. Say
   how many games and turns, and people's rate beside the bots'.
+- **A mulligan rule is judged on the kept games' own tables** (2026-12-19). Deal the four decks of every
+  different table in `games/` on fresh seeds, take the sevens the old rule and the new answer differently, and
+  play each twice on the work clock, v2 at every seat, the seat's first answer forced each way; read its own
+  position after its fourth and sixth turns (score, lands, mana on the board, spells cast). 200 deals take about
+  half an hour at six workers. The script was `.scratch/probe/mulligan-arms.mjs` (main PC).
 - **After changing how a kind of card is read, list every card whose reading moved** (the pool through
   `engineScore` on the old `dist` and the new). The first cut of "a look that may put a card in hand" raised 143
   cards, a planeswalker's last ability and "put all land cards" at three a round among them; 89 after narrowing.
