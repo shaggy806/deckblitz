@@ -103,12 +103,15 @@ export default {
     },
     {
       name: "Heat Ray's X is the toughness, and the rest casts the Giant",
-      why: "Nine Mountains: X = 4 kills the Muse (2/4) and leaves four for Hill Giant; X = 8 kills it no deader and the Giant waits a turn.",
-      board: Array(9).fill("Mountain"),
+      // An engine, so the instant is cast in the main phase: since 2026-12-19
+      // an instant waits for its moment at a creature that isn't one, and the
+      // Seedborn Muse this board had lived through the turn it reads.
+      why: "Eleven Mountains: X = 6 kills the Sphinx (4/6) and leaves four for Hill Giant; X = 10 kills it no deader and the Giant waits a turn.",
+      board: Array(11).fill("Mountain"),
       hand: ["Heat Ray", "Hill Giant"],
-      opponents: { bob: { board: ["Seedborn Muse"] } },
+      opponents: { bob: { board: ["Consecrated Sphinx"] } },
       round: 8,
-      expect: [gone(["bob", "Seedborn Muse"]), { cast: "Hill Giant", on: 1 }],
+      expect: [gone(["bob", "Consecrated Sphinx"]), { cast: "Hill Giant", on: 1 }],
     },
   ],
 };

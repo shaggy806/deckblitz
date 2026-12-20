@@ -3059,8 +3059,16 @@ export class HeuristicBotController extends AutomaticController {
       const reach = this.castableAfter(view, land);
       const castable = compareReach(reach, bestCastable);
       const fetch = landfallOut && cracked(land);
-      const mana = this.landMakesMana(land.cardName);
-      const tapped = this.entersTapped(state, land.card, land.cardName);
+      // A fetch we'd crack at once (`crackedOnPlay`) is the land it finds: a
+      // land that gives mana, and one that enters tapped where what it finds
+      // does. Read as a land that enters untapped, Terramorphic Expanse was
+      // level with every other land, and a first turn with nothing to cast
+      // spent Port Town's untapped entry instead (people's turns in the kept
+      // games E95ZQ and QJX3V, 2026-12-20).
+      const makes = this.landMakesMana(land.cardName);
+      const slowFetch = this.fetchesTapped(land.cardName) && cracked(land);
+      const mana = makes || slowFetch || cracked(land);
+      const tapped = this.entersTapped(state, land.card, land.cardName) || slowFetch;
       const lapses = !tapped && this.untappedEntryLapses(state, land, lands);
       let score = 0;
       for (const color of new Set(this.colorsProducedBy(land.cardName, identity))) {
@@ -3117,6 +3125,18 @@ export class HeuristicBotController extends AutomaticController {
     return landed.state.zones.perPlayer[this.playerId].library.some((id) => {
       const name = landed.state.objects[id]?.cardName;
       return name !== undefined && this.registry.has(name) && this.registry.get(name).types.includes("land");
+    });
+  }
+
+  /** Whether `cardName` sacrifices itself to put a land onto the battlefield
+   * tapped (Terramorphic Expanse, Evolving Wilds), not untapped (a fetch
+   * land proper). */
+  private fetchesTapped(cardName: string): boolean {
+    if (!this.registry.has(cardName)) return false;
+    return this.registry.get(cardName).activated.some((ability) => {
+      if (ability.cost.sacrifice !== "self") return false;
+      const effect = JSON.stringify(ability.effect ?? null);
+      return effect.includes('"search-library"') && effect.includes('"enterTapped":true');
     });
   }
 

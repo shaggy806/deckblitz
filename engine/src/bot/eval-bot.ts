@@ -3509,7 +3509,10 @@ export class EvalBotController extends HeuristicBotController {
         if (spent(landBudget)) break;
         landBudget.left -= 1;
         const score = this.scoreLandDrop(view, land, landBudget);
-        if (score !== null && score > bestLandScore) {
+        // By more than rounding (`TIE`): a fetch cracked in its rollout moves a
+        // card from library to graveyard at the same weight, and the sum came
+        // out a few parts in 10^15 under an untapped land's.
+        if (score !== null && score > bestLandScore + (bestLandScore === -Infinity ? 0 : TIE)) {
           bestLandScore = score;
           bestLand = land;
         }
@@ -7357,6 +7360,48 @@ export class EvalBotController extends HeuristicBotController {
     return power >= (state.players[victim]?.life ?? Infinity) ? victim : null;
   }
 
+  /**
+   * `moves` with one cast kept of each kind: casts of cards of one name at
+   * permanents that are alike (name, controller, tapped, damage, counters,
+   * what is attached) are one move to a plan, which has a fixed count of
+   * simulations. Three Murders at three Serra Angels were nine first moves,
+   * and the line that casts all three was never reached. The one kept is the
+   * first, or with `prefer` the first that has a score there.
+   */
+  private oneOfEachCast(state: GameState, moves: readonly Action[], prefer?: ReadonlyMap<Action, number>): Action[] {
+    const alike = (ref: TargetRef | null | undefined): string => {
+      if (ref === null || ref === undefined) return "-";
+      if (ref.kind !== "object") return `p:${ref.player}`;
+      const o = state.objects[ref.object];
+      if (o === undefined || o.zone !== "battlefield") return `o:${ref.object}`;
+      const attached = state.zones.shared.battlefield.filter((id) => state.objects[id]?.attachedTo === ref.object).length;
+      return `${o.cardName}|${o.controller}|${o.tapped}|${o.damageMarked}|${JSON.stringify(o.counters)}|${attached}|${o.summoningSick === true}`;
+    };
+    const kept = new Map<string, Action>();
+    const out: Action[] = [];
+    for (const move of moves) {
+      if (move.type !== "cast-spell") {
+        out.push(move);
+        continue;
+      }
+      const { card, targets, ...rest } = move;
+      const key = JSON.stringify({ ...rest, name: state.objects[card]?.cardName ?? card, at: (targets ?? []).map(alike) });
+      const had = kept.get(key);
+      if (had === undefined) {
+        kept.set(key, move);
+        out.push(move);
+      } else if (prefer !== undefined && !prefer.has(had) && prefer.has(move)) {
+        out[out.indexOf(had)] = move;
+        kept.set(key, move);
+      }
+    }
+    return out;
+  }
+
+  /** Moves kept only if the player named dies (`listCandidates`' `mustKill`),
+   * as the turn plan met them: a line with one in it must end that player. */
+  private killOrNothing = new WeakMap<Action, PlayerId>();
+
   /** Where the last move `score` played out ended, or `null` if its rollout
    * fell over: what `castForItsTriggers` reads a kill off. */
   private lastAfter: GameState | null = null;
@@ -7723,8 +7768,14 @@ export class EvalBotController extends HeuristicBotController {
     return {
       moves: (board) => {
         const listed = this.listCandidates(board);
-        return listed.candidates.filter(
-          (a) => a.type !== "pass-priority" && !listed.mustKill.has(a) && !listed.heldForCombat.has(a) && !listed.waiting.has(a),
+        // A move kept only if a player dies (`mustKill`) is a move of a line
+        // that kills them (`killOrNothing`, held to it in `planLines`).
+        for (const [move, victim] of listed.mustKill) this.killOrNothing.set(move, victim);
+        return this.oneOfEachCast(
+          board.state,
+          listed.candidates.filter(
+            (a) => a.type !== "pass-priority" && !listed.heldForCombat.has(a) && !listed.waiting.has(a),
+          ),
         );
       },
       // A line with an interaction in it is scored as the one-move search
@@ -7824,13 +7875,23 @@ export class EvalBotController extends HeuristicBotController {
     // line is valued by the plain evaluation, which has no such term, so the
     // planner returned the stationing the search had refused (the bot
     // audit's Q6, 2026-11-10).
-    const firsts = candidates.filter(
-      (a) =>
-        a.type !== "pass-priority" &&
-        scored.has(a) &&
-        !mustKill.has(a) &&
-        !heldForCombat.has(a) &&
-        !this.lastUnsafe.includes(a),
+    // A move kept only if a player dies (`mustKill`) starts a line too,
+    // scored or not: alone it leaves a blocker, and two Murders at two
+    // Angels with twelve power waiting were each dropped for that, the kill
+    // never looked for (`bot:probe -- clear-the-way`, failing from the
+    // removal holds of 2026-12-19 to 2026-12-20). The line is held to the
+    // kill below.
+    for (const [move, victim] of mustKill) this.killOrNothing.set(move, victim);
+    const firsts = this.oneOfEachCast(
+      state,
+      candidates.filter(
+        (a) =>
+          a.type !== "pass-priority" &&
+          (scored.has(a) || mustKill.has(a)) &&
+          !heldForCombat.has(a) &&
+          !this.lastUnsafe.includes(a),
+      ),
+      scored,
     );
     if (firsts.length === 0) return null;
     // A move that wins this turn needs no plan. Where the rollouts play our
@@ -7848,7 +7909,7 @@ export class EvalBotController extends HeuristicBotController {
     };
     const unknown = unknownCards(state, this.cards, me, this.memory.placed[me]);
     const asScored = this.plansAsScored();
-    const lines = planTurn(
+    const planned = planTurn(
       state,
       this.cards,
       me,
@@ -7860,6 +7921,13 @@ export class EvalBotController extends HeuristicBotController {
       asScored ? this.lastEnds : undefined,
       asScored || best.type === "pass-priority" ? undefined : best,
       this.enablers(state, firsts),
+    );
+    // A line with a kill-or-nothing move in it is a line that kills.
+    const lines = planned.filter((line) =>
+      line.steps.every((step) => {
+        const victim = step === "combat" ? undefined : this.killOrNothing.get(step);
+        return victim === undefined || line.end.players[victim]?.hasLost === true;
+      }),
     );
     // Each line traced as an answer for its first move, so
     // `scenario-fit.ts`' replay weighs what the plan weighed.

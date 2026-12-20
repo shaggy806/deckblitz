@@ -13166,6 +13166,54 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   },
+  {
+    name: "plays Terramorphic Expanse on a turn with nothing to cast, not the Port Town that enters untapped",
+    rule: "A fetch that finds a tapped land is a tapped land: it goes down on the turn it costs nothing.",
+    run(weights, registry, makeBot) {
+      // From a person's first turn in the kept game E95ZQ (`games:turns`,
+      // 2026-12-20): Port Town, Plains and Terramorphic Expanse in hand and
+      // nothing castable off one land. The person played and cracked the
+      // Expanse; the bot played Port Town, revealing the Plains, and spent
+      // its untapped entry on a turn with no spell. `bestLand` put a land
+      // that enters tapped first on such a turn, and read the Expanse, which
+      // doesn't itself, as level with the rest; v2's land search then took
+      // Port Town on a rounding difference.
+      const game = table(registry, [A, B, C, D], A);
+      game.state.turn.number = 1;
+      for (const name of ["Port Town", "Plains"]) game.debugSpawn(name, A, "hand");
+      const expanse = game.debugSpawn("Terramorphic Expanse", A, "hand");
+      for (const name of ["Craw Wurm", "Serra Angel"]) game.debugSpawn(name, A, "hand");
+      const action = makeBot(A, registry, weights).act(viewOf(game, A));
+      const played = action.type === "play-land" && action.card === expanse;
+      return { passed: played, detail: played ? "played Terramorphic Expanse" : describeAction(action) };
+    },
+  },
+  {
+    name: "kills both blockers with its two Murders, then attacks for the kill",
+    rule: "Removal held for a better target is still cast where it clears the way to a kill, and two blockers take two of it.",
+    run(weights, registry, makeBot) {
+      // `bot:probe -- clear-the-way`, failing from the removal holds of
+      // 2026-12-19 until 2026-12-20 (the probes aren't in verify): Bob on 12
+      // behind two Serra Angels, two Craw Wurms ready and two Murders in
+      // hand. An instant's removal at a creature that is no engine waits,
+      // unless it clears the way to a kill (`clearsTheWayToKill`), and is
+      // then kept only if the player dies; one Murder alone leaves a
+      // blocker, so each was dropped, and no turn plan was allowed to begin
+      // with or contain one. A plan may now, held to the kill as a whole
+      // (`killOrNothing`).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 6);
+      for (const name of ["Craw Wurm", "Craw Wurm"]) onBoard(game, name, A);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      game.state.players[B].life = 12;
+      for (const name of ["Serra Angel", "Serra Angel"]) onBoard(game, name, B);
+      for (const name of ["Murder", "Murder"]) game.debugSpawn(name, A, "hand");
+      holding(game, [B, C, D], 2);
+      playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const dead = game.state.players[B].hasLost;
+      return { passed: dead, detail: dead ? "Bob is out" : `Bob is on ${game.state.players[B].life}` };
+    },
+  },
 ];
 
 /** The gate: every vector that ships passes all of these. */

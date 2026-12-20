@@ -2,6 +2,8 @@
   {
     "date": "2026-12-20",
     "notes": [
+      "Bots again use two removal spells on two blockers to clear the way for a lethal attack; since yesterday they had been holding each one back.",
+      "Bots play a land like Terramorphic Expanse on a turn when they have nothing to cast, and keep the land that enters untapped for a turn when it matters.",
       "Bots no longer tap a creature for mana when lands would pay and the creature is better left untapped. One paid for Sunblast Angel with Helga, Skittish Seer, and the Angel destroyed her as a tapped creature.",
       "Bots no longer keep mana open for a counterspell that can't counter anything their opponents play, like one for multicolored spells at a table of one-colour decks.",
       "Bots keep a fight spell like Bite Down for a creature worth the card, as they do other removal. One went at a Fyndhorn Elves.",
