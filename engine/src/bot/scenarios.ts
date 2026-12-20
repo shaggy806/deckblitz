@@ -12984,6 +12984,82 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   },
+  {
+    name: "pays its commander from the lands to keep Karolina Dean's mana for his power-up",
+    rule: "Floating mana isn't always the mana to spend first: where the next move needs colours the lands left couldn't make, the cast is paid from the lands.",
+    run(weights, registry, makeBot) {
+      // Reported from a live game (2026-12-19, the kept game ZYHGD, turn 23,
+      // four bots: "why did the bot not prioritize using Nick Fury's
+      // abilities?"). With Karolina Dean's {W}{U}{B}{R}{G} floating (each
+      // first main phase, not for spells from hand), the seat cast Nick Fury
+      // from the command zone for {4}{W}, and the payer spent the five
+      // floating mana on him, as it spends floating mana first on anything.
+      // His power-up, {U}{B}{R}{G} on the turn he enters, was then left to
+      // lands with one source of black and green between them, and came four
+      // turns later.
+      //
+      // Nothing chose a payment with the next move in mind: the turn plan's
+      // moves were the payer's own casts. Now a move made with mana floating
+      // is also tried paid from what's untapped (`sparePool` on the action),
+      // and kept where that opens a move the usual payment doesn't
+      // (`planTurn`'s `spared`): the commander from five lands, the power-up
+      // from her mana.
+      const game = commanderTable(registry, "Nick Fury, Agent of S.H.I.E.L.D.", "Plains", 2, 2);
+      lands(game, "Island", A, 2);
+      lands(game, "Mountain", A, 1);
+      for (const type of ["W", "U", "B", "R", "G"] as const) {
+        game.state.players[A].manaPool.push({
+          type,
+          restriction: { notCastFrom: ["hand"], text: "This mana can't be spent to cast spells from your hand." },
+        });
+      }
+      onBoard(game, "Arcane Signet", A);
+      onBoard(game, "Karolina Dean, Runaway", A);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const nick = game.state.zones.shared.battlefield.find(
+        (id) => game.state.objects[id]?.cardName === "Nick Fury, Agent of S.H.I.E.L.D.",
+      );
+      const counters = nick === undefined ? 0 : (game.state.objects[nick]?.counters["+1/+1"] ?? 0);
+      const moves = taken.filter((a) => a.type !== "pass-priority").length;
+      return {
+        passed: counters >= 2,
+        detail:
+          nick === undefined
+            ? "Nick Fury was not cast"
+            : counters >= 2
+              ? "cast from the lands, and powered up with her mana"
+              : `cast and not powered up (${moves} moves)`,
+      };
+    },
+  },
+  {
+    name: "burns Karolina Dean, whose trigger makes five mana a turn, before the 2/4 beside her",
+    rule: "Mana a permanent's trigger adds every turn is mana, as a rock's is: the creature that makes five a turn is the one to kill.",
+    run(weights, registry, makeBot) {
+      // From the judge (2026-12-19, the kept decks of ZHTSY, seed 2, turn 42):
+      // Spit Flame went at Director Nick Fury (2/4, a look for a Hero when
+      // his controller attacks) and not at Karolina Dean, Runaway (3/3
+      // flier, {W}{U}{B}{R}{G} at each of her controller's first main
+      // phases), 41 points worse two rounds on. Mana was read off tap
+      // abilities alone (`manaPerTurn`), so hers counted for nothing: -3.94
+      // for the 2/4 against -5.77 for her on that board.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Mountain", A, 6);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      const karolina = onBoard(game, "Karolina Dean, Runaway", B);
+      onBoard(game, "Director Nick Fury", B);
+      const flame = game.debugSpawn("Spit Flame", A, "hand");
+      holding(game, [B, C, D], 2);
+      const taken = playOutTurn(game, makeBot(A, registry, weights), A, () => false);
+      const cast = taken.find((a) => a.type === "cast-spell" && a.card === flame);
+      const at = cast === undefined ? null : firstTarget(cast);
+      return {
+        passed: at === karolina,
+        detail: cast === undefined ? "Spit Flame was held" : `Spit Flame at ${cardOf(game, at)}`,
+      };
+    },
+  },
 ];
 
 /** The gate: every vector that ships passes all of these. */

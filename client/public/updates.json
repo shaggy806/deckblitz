@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-20",
+    "notes": [
+      "Bots keep floating mana for the ability that needs it. With Karolina Dean's five mana waiting, a bot now pays for its commander with lands and uses her mana for Nick Fury's power-up, where it spent her mana on the commander and couldn't pay for the power-up.",
+      "Bots count mana a permanent adds by itself each turn, like Karolina Dean's, as mana. They cast her sooner, and their removal goes at her before a smaller creature beside her."
+    ]
+  },
+  {
     "date": "2026-12-19",
     "notes": [
       "Bots send an attacker that pays for connecting, like Old Gnawbone, at a player who can't block it when the Treasures would cast something that turn. One sent it into the strongest player's spider and got nothing.",

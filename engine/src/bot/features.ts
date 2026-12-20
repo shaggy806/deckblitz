@@ -64,7 +64,7 @@ import type { StaticPlay } from "../play-permission.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { playerCantWinGame, playerLifeCantChange } from "../prohibitions.js";
 import { POISON_LETHAL, printedCardName, rulesTextName, settledTally } from "../state.js";
-import { HARMFUL_COUNTERS, manaPerTurn } from "../target-polarity.js";
+import { HARMFUL_COUNTERS, manaPerTurn, turnTriggerMana } from "../target-polarity.js";
 import { playersAttackableNextTurn, readyToBlock } from "../combat/eligibility.js";
 import { attackTaxAt, canBlock, combatCreatures, manaToAttackWith } from "./combat-math.js";
 import { handCardQuality, handQuality as handQualityOf } from "./hand-worth.js";
@@ -2379,9 +2379,18 @@ export function engineScore(state: GameState, registry: CardRegistry, id: Object
     drawRate(def, opponents) +
     tokenRate(registry, def, opponents) / 2 +
     valueRate(registry, def, opponents) +
+    // Mana its triggers add every turn, at the evaluation's own rate of
+    // exchange (`nonlandMana` 1 a mana, `drawEngines` 4 a card): Karolina
+    // Dean's five is a card and a quarter a round, so an instant doesn't
+    // wait a turn of it out. Not a tap ability's: a mana creature stays a
+    // body to removal (the removal review, 2026-12-19).
+    turnTriggerMana(def) / MANA_PER_ENGINE_CARD +
     trackRecordOf(state, registry, id, opponents)
   );
 }
+
+/** Mana a turn that counts as a card a round of engine (`engineScore`). */
+const MANA_PER_ENGINE_CARD = 4;
 
 /**
  * One player's raw feature vector.

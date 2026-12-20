@@ -54,7 +54,8 @@ Status: **read, nothing to fix**. The user's question from the same game, turn 2
 ## 2026-12-19 — Nick Fury left in the command zone on the first turn; his power-up on turn 27
 
 Status: **fixed** for the first turn, scenario `casts its one-mana commander on its first turn rather than keep the
-land for a counterspell` (gate); **nothing to fix** in the power-up. The user's report from the kept game `ZYHGD`,
+land for a counterspell` (gate), and for which mana pays for what (2026-12-20, below); no term for an unused
+power-up was needed. The user's report from the kept game `ZYHGD`,
 four bots, their deck in the first seat
 (`npm run game:replay -- games/2026-12-20/ZYHGD-1-1280967779.json.gz --turn 3`): "why did the bot not prioritize
 using Nick Fury's abilities?"
@@ -86,9 +87,15 @@ using Nick Fury's abilities?"
   was payable on 15 of the seat's turns and used on 11. On the other four a play scored higher: Karolina Dean
   twice, Jarvis once, and a turn that won the game. Resolved, the search reads it at about 12 points (the counters
   and the card it finds). No term for a power-up not yet used was built: nothing it would change was found.
-- **Still open, seen once:** which mana pays for what. Paying the commander from the lands and the power-up from
-  Karolina's mana fits where the other way round doesn't, and nothing chooses a payment with a later activation
-  in mind.
+- **Which mana pays for what: fixed 2026-12-20**, scenario `pays its commander from the lands to keep Karolina
+  Dean's mana for his power-up` (gate). The fault was still there on the kept position once Terminate had been
+  cast (`.scratch/replays/ZYHGD-1-1280967779-t23-precombat-main-i1171.json`): Nick cast at -88.34 with the equip
+  as the plan's next step, his {4}{W} taken from Karolina's five floating mana because the payer spends floating
+  mana first, and the power-up then unpayable. A cast or an activation can now be marked `sparePool` (paid with
+  what's untapped, the floating mana left where it is; `Game.sparesPool` says whether that would change the
+  payment), and the turn plan tries a move that way where mana is floating, keeping it only where it opens a move
+  the usual payment doesn't (`planTurn`'s `spared`). On the kept position: Nick from the four lands and the
+  Signet, then the power-up from her mana, -75.39.
 
 ## 2026-12-19 — Five lands and two plays thrown back for the free mulligan: judged, and left
 

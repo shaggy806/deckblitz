@@ -318,6 +318,10 @@ interface Node {
 
 const NOTHING: ReadonlySet<ObjectId> = new Set();
 
+/** The most moves a plan resolves a second time paid the other way
+ * (`planTurn`'s `spared`). */
+const SPARED_TRIES = 4;
+
 /** A first move the caller has already rolled out to the end of the turn
  * with our seat passing: where it ended, and that state's value. */
 export interface ScoredFirst {
@@ -431,7 +435,7 @@ export function planTurn(
    * `simulateSettled` answers `null` for it, priority never coming back, so
    * a `null` is asked once more how the move resolves.
    */
-  const settle = (node: Node, move: Action, board: string): Node | null => {
+  const settle = (node: Node, move: Action, board: string, redeal = true): Node | null => {
     let seat = new FindingSeat(me, registry);
     const resolve = (from: GameState) =>
       spend(() => {
@@ -444,7 +448,8 @@ export function planTurn(
     let luck = 0;
     // Left to chance: resolved on each deal, and the one whose line passed out
     // comes nearest the mean goes on, with what it is short of it by.
-    const deals = settled === null || ended?.result.over === true ? null : (hooks.redeals?.(node.game.state, move) ?? null);
+    const deals =
+      !redeal || settled === null || ended?.result.over === true ? null : (hooks.redeals?.(node.game.state, move) ?? null);
     if (settled !== null && deals !== null && deals.length > 0) {
       const tried: { readonly game: Game; readonly value: number }[] = [];
       for (const game of [settled, ...deals.map((deal) => (out() ? null : resolve(deal)[0]))]) {
@@ -478,6 +483,43 @@ export function planTurn(
     if (fought === null) return null;
     const child = after(node, "combat", board, fought, true);
     return movesOf(child).length > 0 ? child : null;
+  };
+  /**
+   * `move` paid the other way: with what's untapped, the mana we have
+   * floating left where it is (`sparePool` on the action), for a move after
+   * it that the usual payment can't then pay. The payer spends floating mana
+   * first, which is nearly always right, and it is blind to what comes next:
+   * with Karolina Dean's {W}{U}{B}{R}{G} floating, a commander was paid with
+   * it, and the lands left had one source of black and green between them
+   * for its {U}{B}{R}{G} power-up (kept game ZYHGD turn 23, 2026-12-19).
+   * `null` unless that payment works and opens a move `paid`, the usual
+   * payment's node, doesn't have. The node's moves are those alone, and it
+   * is never passed out as a line of its own: it is weighed only by the
+   * lines they begin, so the other payment is never made for nothing.
+   *
+   * Tried last and seldom: after a level's own moves are scored, at most
+   * `SPARED_TRIES` times a plan, and on the turn's deal alone. Tried as each
+   * move resolved, it spent the simulations the ordinary lines were owed: a
+   * seat with a Sol Ring's spare {C} floating lost the line that powered Nick
+   * Fury up and then equipped him, and equipped him alone (the judge,
+   * 2026-12-20, 37 points worse).
+   */
+  let sparedTries = SPARED_TRIES;
+  const mightSpare = (node: Node, move: Action): move is Extract<Action, { type: "cast-spell" | "activate-ability" }> =>
+    sparedTries > 0 &&
+    (move.type === "cast-spell" || move.type === "activate-ability") &&
+    move.sparePool !== true &&
+    poolSize(node.game.state.players[me].manaPool) > 0;
+  const spared = (node: Node, move: Action, board: string, paid: Node): Node | null => {
+    if (out() || !mightSpare(node, move) || !node.game.sparesPool(move)) return null;
+    sparedTries -= 1;
+    const child = settle(node, { ...move, sparePool: true }, board, false);
+    if (child === null) return null;
+    const usual = new Set(movesOf(paid).map((m) => JSON.stringify(m)));
+    const opened = movesOf(child).filter((m) => !usual.has(JSON.stringify(m)));
+    if (opened.length === 0) return null;
+    child.moves = opened;
+    return child;
   };
   /** Whether a line has a step left to try. */
   const goesOn = (node: Node): boolean =>
@@ -533,13 +575,29 @@ export function planTurn(
   }
   const fought = combat(root, rootBoard);
   if (fought !== null) pending.push(fought);
-  if (onlyIfChained && !pending.some((n) => n.steps[0] === "combat" || movesOf(n).length > 0)) return done();
+  // A first move that could be paid the other way may chain where none does
+  // as usually paid (`spared`, tried once the first moves are scored).
+  const sparable = (n: Node): boolean => {
+    const move = n.steps[0];
+    return limits.depth > 1 && move !== undefined && move !== "combat" && mightSpare(root, move) && root.game.sparesPool(move);
+  };
+  if (onlyIfChained && !pending.some((n) => n.steps[0] === "combat" || movesOf(n).length > 0 || sparable(n))) {
+    return done();
+  }
   const children: { node: Node; value: number }[] = [];
   for (const child of pending) {
     const move = child.steps[0];
     const first = move === undefined || move === "combat" ? undefined : given(move);
     const value = first?.value ?? scoreLine(child)?.value;
     if (value !== undefined) children.push({ node: child, value });
+  }
+  // First moves paid the other way, for the move that opens (`spared`).
+  const others: Node[] = [];
+  for (const child of pending) {
+    const move = child.steps[0];
+    if (limits.depth <= 1 || move === undefined || move === "combat") continue;
+    const other = spared(root, move, rootBoard, child);
+    if (other !== null) others.push(other);
   }
   let frontier = limits.depth > 1 ? keep(children) : [];
   const led = lead === undefined ? undefined : children.find((c) => c.node.steps[0] === lead)?.node;
@@ -551,10 +609,15 @@ export function planTurn(
       const node = children.find((c) => c.node.steps[0] === move)?.node;
       if (node !== undefined && !frontier.includes(node) && goesOn(node)) frontier.push(node);
     }
+    // And a move paid the other way, whatever the beam: it is there only for
+    // the move it opens.
+    frontier.push(...others);
   }
 
   for (let depth = 1; depth < limits.depth && frontier.length > 0 && !out(); depth += 1) {
     const next: { node: Node; value: number }[] = [];
+    const opening: Node[] = [];
+    const paidUsually: { readonly node: Node; readonly move: Action; readonly board: string; readonly child: Node }[] = [];
     const score = (child: Node | null): void => {
       const line = child === null ? null : scoreLine(child);
       if (child !== null && line !== null) next.push({ node: child, value: line.value });
@@ -563,11 +626,17 @@ export function planTurn(
       const board = boardKey(node.game.state, me);
       for (const move of movesOf(node)) {
         if (out()) break;
-        score(settle(node, move, board));
+        const child = settle(node, move, board);
+        score(child);
+        if (child !== null && depth + 1 < limits.depth && mightSpare(node, move)) paidUsually.push({ node, move, board, child });
       }
       score(combat(node, board));
     }
-    frontier = depth + 1 < limits.depth ? keep(next) : [];
+    for (const usual of paidUsually) {
+      const other = spared(usual.node, usual.move, usual.board, usual.child);
+      if (other !== null) opening.push(other);
+    }
+    frontier = depth + 1 < limits.depth ? [...keep(next), ...opening] : [];
   }
   return done();
 }

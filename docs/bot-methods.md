@@ -86,6 +86,11 @@ things measured and left are in `docs/backlog-notes.md`.
   with thirty draws waiting; a second removal goes at the creature the first is taking; a crew is activated
   under a crew. Ask what the stack leaves, not what is there now, and look for it where v1 answers on a spent
   clock: its "yes" to a free cast, a "you may" or a permanent put in is what runs away.
+- **A new kind of move in the turn plan spends the old ones' simulations.** The plan has a fixed count, and a line
+  it never reaches is a line it doesn't know. A move tried paid another way as each move resolved took the count
+  from "power up, then equip", and the seat equipped alone (the judge, 2026-12-20). Try the new thing after a
+  level's own moves are scored, a few times at most, and ask a changed position on main's build too: the judge
+  finds these, a gate board built for the new move doesn't.
 
 ## Judging a change
 

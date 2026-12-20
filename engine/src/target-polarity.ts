@@ -2160,7 +2160,42 @@ export function manaPerTurn(def: CardDefinition): number {
       const cost = ability.cost.mana === null ? 0 : manaValue(parseManaCost(ability.cost.mana));
       found = Math.max(found, manaMade(ability.effect) - cost);
     }
+    found += turnTriggerMana(def);
     manaMemo.set(def, found);
+  }
+  return found;
+}
+
+const turnManaMemo = new WeakMap<CardDefinition, number>();
+
+/**
+ * The mana a permanent's triggers add for its controller on each of their
+ * own turns, where they can spend it: at the beginning of a main phase, or
+ * at any step when it lasts the turn (Sakura-Tribe Springcaller's upkeep
+ * {G}). Karolina Dean, Runaway's {W}{U}{B}{R}{G} each first main phase is 5.
+ * Part of {@link manaPerTurn}; alone, what makes such a permanent an engine
+ * (`engineScore`): it pays out again every turn it lives, tapped or not.
+ *
+ * Not mana every player gets (Eladamri's Vineyard), nor a "you may" with a
+ * cost. A restriction on what it pays for isn't read, as a tap ability's
+ * isn't. Read as no mana at all, Karolina was a 3/3 flier to an opponent's
+ * removal, which went at the 2/4 beside her: 41 points worse two rounds on,
+ * by the judge (the kept decks of ZHTSY, seed 2, turn 42; 2026-12-19).
+ */
+export function turnTriggerMana(def: CardDefinition): number {
+  let found = turnManaMemo.get(def);
+  if (found === undefined) {
+    found = 0;
+    for (const ability of def.triggered) {
+      const trigger = ability.trigger as { readonly on: string; readonly step?: string; readonly who?: string };
+      if (trigger.on !== "step-begins" || trigger.who !== "you") continue;
+      const effect = ability.effect;
+      if (effect === null || effect === undefined || effect.kind !== "add-mana" || effect.who !== undefined) continue;
+      const inMain = trigger.step === "precombat-main" || trigger.step === "postcombat-main";
+      if (!inMain && effect.persists !== true) continue;
+      found += manaMade(effect);
+    }
+    turnManaMemo.set(def, found);
   }
   return found;
 }

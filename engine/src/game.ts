@@ -570,6 +570,7 @@ import {
   addPoolUnits,
   poolSize,
   poolUnitsSince,
+  singleUnit,
   takePoolUnit,
 } from "./mana.js";
 import type {
@@ -4090,6 +4091,15 @@ export class Game {
         this.withLifeChoice(action.phyrexianLife, () => this.cycleCard(action.player, action.card));
         break;
       case "cast-spell":
+        // Paid with what's untapped, the mana floating left where it is
+        // (`sparePool`), for all that follows: where that pays for it.
+        if (action.sparePool === true && this.sparedMana === null) {
+          const spared = this.manaToSpare(action);
+          if (spared !== null) {
+            this.withSparedMana(spared, () => this.dispatchOne(action));
+            break;
+          }
+        }
         // Under the permission it names, from anywhere but a graveyard
         // (`playGrantChoices`), for all that follows.
         if (
@@ -4174,6 +4184,14 @@ export class Game {
         }
         break;
       case "activate-ability":
+        // As a cast's `sparePool`.
+        if (action.sparePool === true && this.sparedMana === null) {
+          const spared = this.manaToSpare(action);
+          if (spared !== null) {
+            this.withSparedMana(spared, () => this.dispatchOne(action));
+            break;
+          }
+        }
         this.applyActivateAbility(action);
         break;
       default:
@@ -33339,7 +33357,7 @@ export class Game {
         const made = poolUnitsSince(pool, poolBefore);
         for (const unit of made) {
           const room = poolBefore + Game.MAX_EFFECT_INSTANCES - poolSize(pool);
-          addPoolUnits(pool, unit, Math.min(multiplier - 1, Math.max(0, room)));
+          this.addToPool(pool, unit, Math.min(multiplier - 1, Math.max(0, room)));
         }
         for (const type of MANA_TYPES) {
           const n = made.filter((u) => u.type === type).length * (multiplier - 1);
@@ -35242,6 +35260,47 @@ export class Game {
   }
 
   /**
+   * The floating mana a payment is leaving where it is (`sparePool` on a cast
+   * or an activation, rules 106.4 and 601.2g-h): to that payment, its plan
+   * and its spending alike, those units aren't there (`manaUnitCanPay`).
+   * The units themselves, as they lie in the pool: nothing copies the state
+   * inside one action, and the scope ends with it.
+   */
+  private sparedMana: ReadonlySet<ManaUnit> | null = null;
+
+  private withSparedMana<T>(units: ReadonlySet<ManaUnit>, run: () => T): T {
+    const before = this.sparedMana;
+    this.sparedMana = units;
+    try {
+      return run();
+    } finally {
+      this.sparedMana = before;
+    }
+  }
+
+  /** The mana `action`'s player has floating, where the action can be paid
+   * without it: `null` with none floating, or where what's untapped can't
+   * pay alone (the action is then paid as it would be without `sparePool`). */
+  private manaToSpare(
+    action: Extract<Action, { type: "cast-spell" | "activate-ability" }>,
+  ): ReadonlySet<ManaUnit> | null {
+    const pool = this.state.players[action.player]?.manaPool;
+    if (pool === undefined || pool.length === 0) return null;
+    const units = new Set(pool);
+    return this.withSparedMana(units, () => this.canDispatch(action)) === null ? units : null;
+  }
+
+  /**
+   * Whether `sparePool` on `action`, a cast or an activation, would change
+   * how it is paid: its player has mana floating, and what they have
+   * untapped pays for it alone. A bot asks before weighing the other
+   * payment (`turn-plan.ts`); a person has no way to ask for it yet.
+   */
+  sparesPool(action: Extract<Action, { type: "cast-spell" | "activate-ability" }>): boolean {
+    return this.sparedMana === null && this.manaToSpare(action) !== null;
+  }
+
+  /**
    * The full worked-out payment for `cost` — hybrid pips resolved, sources
    * chosen, life counted — or `null` if `player` can't pay. This is the entry
    * point every caster / activator / ward check goes through; feed the result
@@ -36445,13 +36504,18 @@ export class Game {
    * sources anyway. Returns the unit as spent mana, where it came from kept. */
   private removeMana(player: PlayerId, mana: ManaType): SpentMana {
     const pool = this.state.players[player].manaPool;
+    // Not a unit the payment is leaving where it is (`sparePool`): the plan
+    // funded the converter without it.
+    const spared = (unit: ManaUnit): boolean => this.sparedMana !== null && this.sparedMana.has(unit);
     let index = pool.findIndex(
-      (unit) => unit.type === mana && unit.restriction === undefined,
+      (unit) => unit.type === mana && unit.restriction === undefined && !spared(unit),
     );
     // Deny-list mana ("can't be spent to cast nonartifact spells") pays an
     // ability's cost as freely as any, so the planner may have funded one
     // with it.
-    if (index < 0) index = pool.findIndex((unit) => unit.type === mana && unit.restriction?.notSpell !== undefined);
+    if (index < 0) {
+      index = pool.findIndex((unit) => unit.type === mana && unit.restriction?.notSpell !== undefined && !spared(unit));
+    }
     if (index < 0) {
       throw new Error(`mana pool underflow paying a converter's own cost (${mana})`);
     }
@@ -36493,8 +36557,22 @@ export class Game {
     const pool = this.state.players[player].manaPool;
     const units = Math.max(0, Math.min(amount, Game.MAX_EFFECT_INSTANCES));
     if (units === 0) return;
-    addPoolUnits(pool, { type: concrete, ...tag, ...(origin !== undefined ? { from: origin } : {}) }, units);
+    this.addToPool(pool, { type: concrete, ...tag, ...(origin !== undefined ? { from: origin } : {}) }, units);
     this.emit({ type: "mana-added", player, mana: concrete, amount: units });
+  }
+
+  /** `n` units of `unit`'s mana onto the end of `pool` (`addPoolUnits`), but
+   * never onto a run the payment under way is leaving where it is
+   * (`sparePool`): the first is an entry of its own, so what a payment makes
+   * can be told from what it spares. */
+  private addToPool(pool: ManaUnit[], unit: ManaUnit, n: number): void {
+    const last = pool.length > 0 ? pool[pool.length - 1] : undefined;
+    if (n > 0 && this.sparedMana !== null && last !== undefined && this.sparedMana.has(last)) {
+      pool.push({ ...singleUnit(unit) });
+      addPoolUnits(pool, unit, n - 1);
+      return;
+    }
+    addPoolUnits(pool, unit, n);
   }
 
   /** What mana made by `id` is from, as it is now (see `ManaOrigin`): its
@@ -36856,6 +36934,8 @@ export class Game {
   }
 
   private manaUnitCanPay(player: PlayerId, unit: ManaUnit, purpose: ManaPurpose): boolean {
+    // Floating mana this payment leaves where it is (`sparePool`).
+    if (this.sparedMana !== null && this.sparedMana.has(unit)) return false;
     const onlyType = this.spendOnlyManaTypeFor(purpose);
     if (onlyType !== undefined && unit.type !== onlyType) return false;
     if (purpose?.kind === "cast") {

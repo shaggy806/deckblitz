@@ -750,6 +750,13 @@ export type Action =
        * `modes` nothing); the cast waits on that opponent's answer and goes
        * on with it. Required for such a spell, meaningless for any other. */
       readonly otherChooser?: PlayerId;
+      /** Pay with what's untapped, and leave the mana already floating where
+       * it is, for something later in the same step or phase (rules 106.4
+       * and 601.2g-h: which of their mana pays is the player's own choice).
+       * Where what's untapped can't pay alone, it is paid as it would be
+       * without this, so it never makes a cast illegal. No offer lists it:
+       * `Game.sparesPool` says whether it would change the payment. */
+      readonly sparePool?: boolean;
     }
   | {
       readonly type: "activate-ability";
@@ -815,6 +822,9 @@ export type Action =
        * `divided` group (rules 602.2b, 601.2d — Skarrgan Hellkite), as for a
        * cast's `division`. Absent: as evenly as it goes. */
       readonly division?: readonly number[];
+      /** Pay with what's untapped and leave the floating mana where it is:
+       * the cast's `sparePool`. */
+      readonly sparePool?: boolean;
     }
   | {
       readonly type: "declare-attackers";
