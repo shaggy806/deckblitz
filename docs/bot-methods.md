@@ -133,6 +133,17 @@ things measured and left are in `docs/backlog-notes.md`.
   change to the shape of the game's state. 2026-11-16: 50 wins of 158 (31.8%, even 25%) against
   the bot of 2026-11-09.
 
+- **After several changes, judge the lot against where the day began, on the kept tables** (2026-12-20). Each of
+  nine changes passed its own judge; `bot:judge --kind priority --base <the day's first commit>` over the eight
+  tables of the user's recent games (16 games, 17 minutes) then found three faults none of them had shown: a land
+  rule that held outside the turn it was written for, an equipment guard that caught Lightning Greaves, and
+  unscored first moves that cost a plan its best line. Read every call against the new build that is a game lost
+  or more than 50 points, ask the position on both builds, and switch the night's changes off one at a time in
+  `dist` to find which it is.
+- **People's turns are the best finder there is** (`games:turns`, the same night): 352 turns over three windows,
+  blind agents, about one clear call in six a fault worth fixing, six fixed. Extract only on a build whose
+  `dist` nothing else is using.
+
 ## Evaluation weights
 
 - Set by scenarios and sweeps, not by `bot:fit`. The regression wanted `power` at 2.03; 200 games a
