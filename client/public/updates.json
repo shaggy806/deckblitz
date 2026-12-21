@@ -2,6 +2,7 @@
   {
     "date": "2026-12-20",
     "notes": [
+      "Bots give away their least valuable creature to Riches and Sothera, the Supervoid, and against Malik, Grim Manipulator they pick the creature Malik's player will take too, so they lose one creature instead of two.",
       "Bots name their opponents' colour for Iona, Shield of Emeria, Teferi's Moat and Pentarch Paladin. They used to name their own, which stopped nothing their opponents cast.",
       "Bots pay life for Phyrexian Processor and Minion of the Wastes, name the right mana value for Void, and draw a full hand off Diminishing Returns. They used to pay and draw nothing, so most of these cards were never cast.",
       "Bots name a creature type by what the card does with it: their opponents' type for Extinction or Plague Engineer, their own for Kindred Dominance or Shared Triumph. They used to name their own type for Extinction-style spells, so never cast them.",

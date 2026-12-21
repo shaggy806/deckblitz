@@ -92,7 +92,7 @@ Evaluation and choices
 - **By-hand mana where the payer already casts something, and inside a plan**
 - **A deck's removal aimed first at what stops its attacks**
 - **What a dig still doesn't know**
-- **A permanent several players choose for one fate (Malik, Grim Manipulator, a council's vote) is answered by v1 with the first one listed**
+- **A helpful vote every player may cast (Agitator Ant's counters) is declined by v1**
 - **Removal aimed at token makers, judged over enough games**
 - **A planeswalker is valued without the loyalty ability it would use the turn it lands**
 - **What the bot audit's fixes left**

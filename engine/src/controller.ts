@@ -1362,6 +1362,40 @@ function loneChoiceFollowUp(registry: CardRegistry, name: string, anyVoters = fa
   return answer;
 }
 
+const ownOnlyVotes = new Map<string, boolean>();
+
+/**
+ * Whether each vote for a permanent in `name`'s text has every voter choose
+ * among their own (`for.permanent`'s `controlledBy` `"you"`, the voter):
+ * Riches' "each opponent chooses a creature they control", an edict for each
+ * of them. Malik's choice among one player's creatures (`controlledByRef`)
+ * and Council's Judgment's among everyone's but the caster's are not.
+ */
+function votesOwnOnly(registry: CardRegistry, name: string): boolean {
+  const cached = ownOnlyVotes.get(name);
+  if (cached !== undefined) return cached;
+  let own = 0;
+  let other = 0;
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    if (node === null || typeof node !== "object") return;
+    const record = node as { readonly kind?: unknown; readonly for?: unknown };
+    if (record.kind === "vote" && typeof record.for === "object" && record.for !== null && "permanent" in record.for) {
+      const filter = (record.for as { readonly permanent: CardFilter }).permanent;
+      if (filter.controlledBy === "you") own += 1;
+      else other += 1;
+    }
+    for (const value of Object.values(node)) walk(value);
+  };
+  if (registry.has(name)) walk(registry.get(name));
+  const answer = own > 0 && other === 0;
+  ownOnlyVotes.set(name, answer);
+  return answer;
+}
+
 function votePermanent(view: ControllerView, eligible: readonly ObjectId[], min: number): readonly ObjectId[] {
   const theirs = eligible.filter((id) => view.state.objects[id]?.controller !== view.player);
   const pick = theirs.find((id) => view.state.objects[id]?.isToken !== true) ?? theirs[0];
@@ -3721,12 +3755,31 @@ export class HeuristicBotController extends AutomaticController {
       // search, whose other voters vote as this does, kept it: a 1/1 Iron
       // Apprentice exiled with a commander and a 4/4 on the list (random-deck
       // games, 2026-12-17).
-      if (followUp === null && source !== undefined && loneChoiceFollowUp(this.registry, rulesTextName(source), true) === "harm") {
+      const council = followUp !== null || source === undefined ? null : loneChoiceFollowUp(this.registry, rulesTextName(source), true);
+      if (source !== undefined && (council === "harm" || council === "take")) {
         const theirs = eligible
           .filter((id) => view.state.objects[id]?.controller !== view.player)
           .map((object): TargetRef => ({ kind: "object", object }));
         const best = rankTargets(view.state, this.registry, view.player, theirs, "harm")[0];
         if (best?.kind === "object") return [best.object];
+        // Only our own to choose from. Each voter choosing among their own
+        // (Riches' "each opponent chooses a creature they control. You gain
+        // control of each of those creatures", Sothera's exile) is an edict
+        // each: the least valuable. Where another player chooses among the
+        // same ones (Malik's "you and target opponent each secretly choose a
+        // creature that player controls … sacrifices those creatures"), every
+        // pick goes: the one they will take, the most valuable, costs one
+        // creature, where any other costs two. Both took the first listed.
+        if (theirs.length === 0 && min > 0) {
+          const ours = eligible.map((object): TargetRef => ({ kind: "object", object }));
+          if (votesOwnOnly(this.registry, rulesTextName(source))) {
+            const least = rankTargets(view.state, this.registry, view.player, ours, "harm")[0];
+            if (least?.kind === "object") return [least.object];
+          } else {
+            const worth = (id: ObjectId): number => targetValue(view.state, this.registry, { kind: "object", object: id });
+            return [eligible.reduce((most, id) => (worth(id) > worth(most) ? id : most))];
+          }
+        }
       }
     }
     // "Sacrifice any number of other permanents, then draw that many"
