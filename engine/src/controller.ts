@@ -69,9 +69,10 @@ import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { allColors, cardManaColors, castGain, colorToName, landsToFind, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
 import { COLORS, manaValue, parseManaCost, unitCount } from "./mana.js";
-import { CARD_TYPE_CHOICES, CHOSEN_CREATURE_TYPE } from "./effects.js";
+import { CARD_TYPE_CHOICES, CHOSEN_CREATURE_TYPE, substituteChosenCreatureType } from "./effects.js";
 import type { EffectSpec } from "./effects.js";
 import { suggestedCreatureTypes } from "./decisions/choose-creature-type.js";
+import { CREATURE_TYPES } from "./creature-types.js";
 import { insteadEffect } from "./replacements.js";
 import {
   costWorth,
@@ -91,6 +92,7 @@ import {
 } from "./effect-worth.js";
 import type { Color, ManaType } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
+import { compareNames } from "./primitives.js";
 import type { StickerRef } from "./stickers.js";
 
 /** A `separate-piles` offer — see `PlayerController.separatePiles`. */
@@ -124,7 +126,7 @@ import {
   targetSpans,
   withRequiredTarget,
 } from "./target.js";
-import type { TargetFacts, TargetRef, TargetSpec } from "./target.js";
+import type { ResolvedTargets, TargetFacts, TargetRef, TargetSpec } from "./target.js";
 import { legalTargets, stateTargetFacts } from "./targeting.js";
 import { DUNGEONS } from "./cards/dungeons.js";
 import type { DungeonDefinition, DungeonRoom } from "./cards/dungeons.js";
@@ -152,6 +154,7 @@ import {
   stackEffectOf,
   slotPolarities,
   slotStrengths,
+  staticLeans,
   tapGrantAura,
   tapGrantValue,
   targetValue,
@@ -3465,6 +3468,33 @@ export class HeuristicBotController extends AutomaticController {
       }
       if (best !== undefined) return best;
     }
+    // A permanent of ours naming a type as it enters (Plague Engineer,
+    // Shared Triumph, Door of Destinies): `typeForEntering`.
+    if (
+      awaiting?.kind === "choose-creature-type" &&
+      awaiting.catalog &&
+      awaiting.then === undefined &&
+      awaiting.enterChooser !== true &&
+      awaiting.eachPlayerChooses !== true
+    ) {
+      const enters = this.enteringDefinition(view.state, source);
+      const named = enters?.chooseCreatureTypeOnEnter === true ? this.typeForEntering(view.state, enters, new Set(options)) : null;
+      if (named !== null) return named;
+    }
+    // A sweep of the type named, or of every creature not of it, as a spell
+    // or ability resolves: the type it takes the most of the opponents'
+    // creatures with and the least of ours (`typeSweepingMost`).
+    if (
+      awaiting?.kind === "choose-creature-type" &&
+      awaiting.catalog &&
+      awaiting.then !== undefined &&
+      (awaiting.sentinel ?? CHOSEN_CREATURE_TYPE) === CHOSEN_CREATURE_TYPE
+    ) {
+      const sweeps = sweepsOf(awaiting.then).filter(readsChosenType);
+      const named =
+        sweeps.length === 0 ? null : this.typeSweepingMost(view.state, sweeps, suggested, new Set(options), awaiting.x, awaiting.targets);
+      if (named !== null) return named;
+    }
     // Named as a spell or ability of ours resolves (Distant Melody, Kindred
     // Summons, Crippling Fear): what it counts or spares is on the
     // battlefield, so the type most of our own creatures there are. The
@@ -5589,26 +5619,180 @@ export class HeuristicBotController extends AutomaticController {
   }
 
   /**
-   * `sweeps` with a creature type chosen as they resolve, the one spared
-   * (Kindred Dominance, Crippling Fear: "creatures that aren't of the chosen
-   * type"), read as the type the bot names then, the most common among its
-   * own cards and the board (`chooseCreatureType`'s `suggested`). Left
+   * `sweeps` with a creature type chosen as they resolve, the one swept
+   * (Extinction) or the one spared (Kindred Dominance, Crippling Fear:
+   * "creatures that aren't of the chosen type"), read as the type the bot
+   * names then (`typeSweepingMost`, as `chooseCreatureType` names it). Left
    * unanswered, the choice reads as sparing nothing, and Sliver Swarm kept
    * its Crippling Fear as a wipe of its own Slivers (`bot:judge --deals`,
    * 2026-12-20).
    */
   private namingOurType(state: GameState, sweeps: readonly Sweep[]): readonly Sweep[] {
-    if (!sweeps.some((sweep) => sweep.filter.notSubtypes?.includes(CHOSEN_CREATURE_TYPE) === true)) return sweeps;
-    const named = suggestedCreatureTypes(state, this.registry, this.playerId)[0];
-    if (named === undefined) return sweeps;
-    return sweeps.map((sweep) =>
-      sweep.filter.notSubtypes?.includes(CHOSEN_CREATURE_TYPE) === true
-        ? ({
-            ...sweep,
-            filter: { ...sweep.filter, notSubtypes: sweep.filter.notSubtypes.map((t) => (t === CHOSEN_CREATURE_TYPE ? named : t)) },
-          } as Sweep)
-        : sweep,
+    if (!sweeps.some(readsChosenType)) return sweeps;
+    const named = this.typeSweepingMost(state, sweeps, suggestedCreatureTypes(state, this.registry, this.playerId), null);
+    if (named === null) return sweeps;
+    return sweeps.map((sweep) => (readsChosenType(sweep) ? (substituteChosenCreatureType(sweep, named) as Sweep) : sweep));
+  }
+
+  /**
+   * The creature type to name for `sweeps` that read it, of every creature
+   * of the type (Extinction, Witch's Vengeance, Tsabo's Decree) or of every
+   * creature not of it (Kindred Dominance, Crippling Fear, Raise the
+   * Palisade): the one whose sweep takes the most worth (`targetValue`) of
+   * the opponents' creatures less the worth of ours. The types tried are
+   * those of the creatures on the battlefield, in `suggested`'s order first,
+   * and one no creature has, which takes nothing of a sweep of the type.
+   * `offered` is the choice's options, or null for any type. A sweep of the
+   * creatures a target player controls (Tsabo's Decree) counts that
+   * player's alone, where `targets` names them. Null with no creature
+   * out. Until 2026-12-20 the type was the one most of our own creatures
+   * are, which a sweep of the type kills: v2's rollouts named our Hill
+   * Giants for Witch's Vengeance, read every such cast as a wipe of our own
+   * board and never made it (`bot:probe -- chosen-type`).
+   */
+  private typeSweepingMost(
+    state: GameState,
+    sweeps: readonly Sweep[],
+    suggested: readonly string[],
+    offered: ReadonlySet<string> | null,
+    x?: number,
+    targets?: ResolvedTargets,
+  ): string | null {
+    const me = this.playerId;
+    let aimedAt: PlayerId | undefined;
+    for (const sweep of sweeps) {
+      const slot = "controlledByTarget" in sweep ? sweep.controlledByTarget : undefined;
+      const ref = typeof slot === "number" ? targets?.[slot] : undefined;
+      if (ref?.kind === "player") aimedAt = ref.player;
+    }
+    const creatures: { readonly id: ObjectId; readonly ours: boolean; readonly worth: number }[] = [];
+    const types: string[] = suggested.filter((type) => offered === null || offered.has(type));
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      if (object === undefined || (object.controller !== me && state.players[object.controller]?.hasLost !== false)) continue;
+      const c = computeCharacteristics(state, this.registry, id);
+      if (!c.types.includes("creature")) continue;
+      for (const type of c.subtypes) if (offered === null || offered.has(type)) types.push(type);
+      if (aimedAt !== undefined && object.controller !== aimedAt) continue;
+      const worth = targetValue(state, this.registry, { kind: "object", object: id }) * (object.stackCount ?? 1);
+      creatures.push({ id, ours: object.controller === me, worth });
+    }
+    if (creatures.length === 0) return null;
+    const tried = new Set(types);
+    const none = (offered === null ? CREATURE_TYPES : [...offered]).find((type) => !tried.has(type));
+    if (none !== undefined) tried.add(none);
+    const dealer = this.ourBiggest(state);
+    // A creature the sweep reaches and doesn't kill counts a tenth of its
+    // worth: Outbreak's -1/-1 at a board of 2/2s still goes on theirs.
+    const reaches = (named: readonly Sweep[], id: ObjectId, ours: boolean): boolean =>
+      named.some((sweep) =>
+        "controlledByTarget" in sweep && sweep.controlledByTarget !== undefined
+          ? !ours && matchesFilter(state, this.registry, id, sweep.filter, { you: state.objects[id]!.controller })
+          : matchesFilter(state, this.registry, id, sweep.filter, { you: me }),
+      );
+    let best: string | null = null;
+    let bestNet = -Infinity;
+    for (const type of tried) {
+      const named = sweeps.map((sweep) => (readsChosenType(sweep) ? (substituteChosenCreatureType(sweep, type) as Sweep) : sweep));
+      let net = 0;
+      for (const { id, ours, worth } of creatures) {
+        const taken = this.sweptAway(state, named, id, x, dealer) ? worth : reaches(named, id, ours) ? worth / 10 : 0;
+        net += ours ? -taken : taken;
+      }
+      if (net > bestNet) {
+        best = type;
+        bestNet = net;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * The creature type a permanent of ours names as it enters (`def`, with
+   * `chooseCreatureTypeOnEnter`), by what its statics do to the creatures of
+   * the type (`ofChosenType`, read by `staticLeans`). One that only harms
+   * them (Plague Engineer's -1/-1 to the opponents' creatures, Engineered
+   * Plague, An-Zerrin Ruins) names the type its statics take the most worth
+   * (`targetValue`) from the opponents' creatures with, less what they take
+   * from ours; with nothing on the battlefield to tell the types apart, the
+   * type most of the opponents' cards in view are, less our own. Anything
+   * else (Shared Triumph's anthem, Cover of Darkness, Door of Destinies'
+   * spells, Cavern of Souls) names the type its statics help our creatures
+   * most with, less the opponents' they help as well, and then the type most
+   * of our own cards are: in hand, library, graveyard, the command zone and
+   * on our side of the battlefield. Until 2026-12-20 it was the type most
+   * common among our cards and every board (`suggestedCreatureTypes`), and
+   * Shared Triumph named an opponent's five Bears beside our three Giants.
+   * Null with no creature card of any type in view.
+   */
+  private typeForEntering(state: GameState, def: CardDefinition, offered: ReadonlySet<string>): string | null {
+    const me = this.playerId;
+    const reads = (def.static ?? []).filter(
+      (ability) => ability.affects.scope === "filter" && ability.affects.filter.ofChosenType === true,
     );
+    const harms = reads.map((ability) => {
+      const lean = staticLeans(ability);
+      return lean.harm && !lean.help;
+    });
+    const harmful = harms.length > 0 && harms.every(Boolean);
+    const playing = (player: PlayerId): boolean => player === me || state.players[player]?.hasLost === false;
+    const ours = new Map<string, number>();
+    const theirs = new Map<string, number>();
+    const tally = (into: Map<string, number>, types: readonly string[], n: number): void => {
+      for (const type of types) if (offered.has(type)) into.set(type, (into.get(type) ?? 0) + n);
+    };
+    const printedCreature = (id: ObjectId): readonly string[] => {
+      const object = state.objects[id];
+      if (object === undefined || !this.registry.has(printedCardName(object))) return [];
+      const printed = this.registry.get(printedCardName(object));
+      return printed.types.includes("creature") ? (printed.subtypes ?? []) : [];
+    };
+    for (const player of state.turnOrder) {
+      if (!playing(player)) continue;
+      const zones = state.zones.perPlayer[player];
+      // Our library and hand are ours to read; theirs are hidden.
+      const seen = player === me ? [...zones.hand, ...zones.library, ...zones.graveyard] : zones.graveyard;
+      for (const id of seen) tally(player === me ? ours : theirs, printedCreature(id), 1);
+    }
+    for (const id of state.zones.shared.command) {
+      const owner = state.objects[id]?.owner;
+      if (owner !== undefined && playing(owner)) tally(owner === me ? ours : theirs, printedCreature(id), 1);
+    }
+    const creatures: { readonly id: ObjectId; readonly ours: boolean; readonly worth: number }[] = [];
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      if (object === undefined || !playing(object.controller)) continue;
+      const c = computeCharacteristics(state, this.registry, id);
+      if (!c.types.includes("creature")) continue;
+      const count = object.stackCount ?? 1;
+      tally(object.controller === me ? ours : theirs, c.subtypes, count);
+      const worth = targetValue(state, this.registry, { kind: "object", object: id }) * count;
+      creatures.push({ id, ours: object.controller === me, worth });
+    }
+    const types = [...new Set([...ours.keys(), ...theirs.keys()])].sort(compareNames);
+    let best: string | null = null;
+    let bestScore = -Infinity;
+    for (const type of types) {
+      // What the statics do on the battlefield with `type` named: worth
+      // taken from or given to each creature they reach.
+      let board = 0;
+      for (const creature of creatures) {
+        reads.forEach((ability, i) => {
+          if (ability.affects.scope !== "filter") return;
+          const filter = { ...ability.affects.filter, ofChosenType: undefined, subtype: type };
+          if (!matchesFilter(state, this.registry, creature.id, filter, { you: me })) return;
+          board += (harms[i] ? !creature.ours : creature.ours) ? creature.worth : -creature.worth;
+        });
+      }
+      const score = harmful
+        ? board * 10 + (theirs.get(type) ?? 0) - (ours.get(type) ?? 0)
+        : board * 10 + (ours.get(type) ?? 0);
+      if (score > bestScore) {
+        best = type;
+        bestScore = score;
+      }
+    }
+    return best;
   }
 
   /**
@@ -9763,6 +9947,16 @@ function phasesOutOurs(effect: EffectSpec | null | undefined): boolean {
     effect.controlledByTarget === undefined &&
     effect.filter?.controlledBy === "you"
   );
+}
+
+/** Whether `sweep` reads a creature type chosen as it resolves: a string in
+ * it is `CHOSEN_CREATURE_TYPE`, the type swept (Extinction) or the one
+ * spared (Kindred Dominance). */
+function readsChosenType(sweep: Sweep): boolean {
+  const mentions = (value: unknown): boolean =>
+    value === CHOSEN_CREATURE_TYPE ||
+    (typeof value === "object" && value !== null && Object.values(value).some(mentions));
+  return mentions(sweep);
 }
 
 /**

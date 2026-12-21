@@ -2,6 +2,7 @@
   {
     "date": "2026-12-20",
     "notes": [
+      "Bots name a creature type by what the card does with it: their opponents' type for Extinction, Witch's Vengeance or Plague Engineer, their own for Kindred Dominance or Shared Triumph. Bots used to name their own type for Extinction-style spells, so they never cast them.",
       "Bots with Abundance use it on their draws: a land when the hand needs one, a spell otherwise, where they used to draw as usual and then always name land. Archmage Ascension's search is taken the same way.",
       "Bots keep a board wipe for when they are well behind or it clears the way to a win, rather than casting it as soon as it comes out ahead. A bot that cast Toxic Deluge at 38 life, under little pressure, won 3 of 8 replays; holding it, it won all 8.",
       "A bot holding an instant board wipe like Settle the Wreckage or Cyclonic Rift keeps its mana open when an opponent's creatures threaten it, and casts it in that player's turn, instead of tapping out for a creature or casting it in its own turn.",

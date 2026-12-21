@@ -37,7 +37,7 @@ import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
 import { costLosesSource, isManaAbility } from "./abilities.js";
 import type { LegalAction } from "./actions.js";
 import type { CardRegistry } from "./cards.js";
-import type { CardDefinition } from "./cards/define.js";
+import type { CardDefinition, StaticAbility } from "./cards/define.js";
 import { bestowedDefinition, enchantsGraveyardCard, licidDefinition } from "./cards/define.js";
 import { computeCharacteristics, lethalDamageLeft } from "./characteristics.js";
 import { playerCantLoseGame, playerCantLoseLife } from "./prohibitions.js";
@@ -1560,6 +1560,62 @@ function grantedTriggerHarms(ability: { readonly effect: EffectSpec | null }): b
   return e.kind === "damage" && (e as { who?: unknown }).who === "you";
 }
 
+/**
+ * What one static ability does to the permanents it affects: harms them (a
+ * shrink, "doesn't untap", a lost keyword, a tax to attack with them), helps
+ * them (a pump, a keyword, protection, an ability granted), or both. Read for
+ * an Aura's own statics (`auraPolarity`), and by the bots for the creatures
+ * of a type named as a permanent enters (Plague Engineer, Shared Triumph).
+ */
+export function staticLeans(ability: StaticAbility): { readonly harm: boolean; readonly help: boolean } {
+  let harm = false;
+  let help = false;
+  // "Gets +2/+2 and can't block" (Maniacal Rage): an attacker's Aura — the
+  // pump is the point, the lost block its price.
+  const pumped = ability.grantPt !== undefined && ability.grantPt[0] + ability.grantPt[1] > 0;
+  for (const restriction of ability.restrictions ?? []) {
+    if (combatRuleHelps(restriction)) help = true;
+    else if (!(restriction === "cant-block" && pumped)) harm = true;
+  }
+  if (ability.grantPt !== undefined) {
+    const sum = ability.grantPt[0] + ability.grantPt[1];
+    if (sum < 0) harm = true;
+    else if (sum > 0) help = true;
+  }
+  for (const keyword of ability.grantKeywords ?? []) {
+    if (keyword === "defender") harm = true;
+    else help = true;
+  }
+  // "Enchanted creature loses flying" (Grounded).
+  if ((ability.loseKeywords ?? []).length > 0 || (ability.cantHaveKeywords ?? []).length > 0) harm = true;
+  // A granted "untap this permanent" is the way out of the Aura's own lock
+  // (Psychic Overload's "discard two artifact cards: untap this"), not a gift.
+  const escapes = (ability.grantsActivated ?? []).every(
+    (granted) => granted.effect?.kind === "untap" && granted.effect.target === "source",
+  );
+  if ((ability.grantsActivated ?? []).length > 0 && !escapes) help = true;
+  for (const granted of ability.grantsTriggered ?? []) {
+    if (grantedTriggerHarms(granted)) harm = true;
+    else help = true;
+  }
+  // A count-scaled bonus helps or hurts by its sign: Kagemaro's Clutch's
+  // "-X/-X, where X is the number of cards in your hand" is a shrink.
+  if (ability.grantPtPerCount !== undefined) {
+    if (ability.grantPtPerCount.pt[0] + ability.grantPtPerCount.pt[1] < 0) harm = true;
+    else help = true;
+  }
+  if (ability.protection !== undefined || ability.cantBeSacrificed === true) help = true;
+  if (ability.doesntUntap === true) harm = true;
+  // A cost to attack or block with it (Brainwash) hurts; one on blocking it
+  // (Awesome Presence) is evasion.
+  if (ability.combatTax !== undefined) {
+    if (ability.combatTax.on.includes("be-blocked")) help = true;
+    else harm = true;
+  }
+  if (ability.prohibits !== undefined) harm = true;
+  return { harm, help };
+}
+
 export function auraPolarity(def: CardDefinition): Polarity {
   // "Enchant creature card in a graveyard" (Animate Dead): the card comes
   // back under our control, whoever's graveyard it's in — a reanimation's
@@ -1595,49 +1651,9 @@ export function auraPolarity(def: CardDefinition): Polarity {
     // made a creature fights for its controller, whatever it can't do —
     // Guardian Zendikon's defender is a wall's, not a penalty.
     if ((ability.addTypes ?? []).includes("creature") && ability.setBasePt !== undefined) return "help";
-    // "Gets +2/+2 and can't block" (Maniacal Rage): an attacker's Aura — the
-    // pump is the point, the lost block its price.
-    const pumped = ability.grantPt !== undefined && ability.grantPt[0] + ability.grantPt[1] > 0;
-    for (const restriction of ability.restrictions ?? []) {
-      if (combatRuleHelps(restriction)) help = true;
-      else if (!(restriction === "cant-block" && pumped)) harm = true;
-    }
-    if (ability.grantPt !== undefined) {
-      const sum = ability.grantPt[0] + ability.grantPt[1];
-      if (sum < 0) harm = true;
-      else if (sum > 0) help = true;
-    }
-    for (const keyword of ability.grantKeywords ?? []) {
-      if (keyword === "defender") harm = true;
-      else help = true;
-    }
-    // "Enchanted creature loses flying" (Grounded).
-    if ((ability.loseKeywords ?? []).length > 0 || (ability.cantHaveKeywords ?? []).length > 0) harm = true;
-    // A granted "untap this permanent" is the way out of the Aura's own lock
-    // (Psychic Overload's "discard two artifact cards: untap this"), not a gift.
-    const escapes = (ability.grantsActivated ?? []).every(
-      (granted) => granted.effect?.kind === "untap" && granted.effect.target === "source",
-    );
-    if ((ability.grantsActivated ?? []).length > 0 && !escapes) help = true;
-    for (const granted of ability.grantsTriggered ?? []) {
-      if (grantedTriggerHarms(granted)) harm = true;
-      else help = true;
-    }
-    // A count-scaled bonus helps or hurts by its sign: Kagemaro's Clutch's
-    // "-X/-X, where X is the number of cards in your hand" is a shrink.
-    if (ability.grantPtPerCount !== undefined) {
-      if (ability.grantPtPerCount.pt[0] + ability.grantPtPerCount.pt[1] < 0) harm = true;
-      else help = true;
-    }
-    if (ability.protection !== undefined || ability.cantBeSacrificed === true) help = true;
-    if (ability.doesntUntap === true) harm = true;
-    // A cost to attack or block with it (Brainwash) hurts; one on blocking it
-    // (Awesome Presence) is evasion.
-    if (ability.combatTax !== undefined) {
-      if (ability.combatTax.on.includes("be-blocked")) help = true;
-      else harm = true;
-    }
-    if (ability.prohibits !== undefined) harm = true;
+    const lean = staticLeans(ability);
+    if (lean.harm) harm = true;
+    if (lean.help) help = true;
   }
   // Nothing in its statics: what its own "enchanted creature" triggers do to
   // that creature — Bestial Fury's "+4/+0 and trample when it becomes

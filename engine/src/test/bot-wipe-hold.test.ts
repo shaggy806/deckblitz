@@ -110,6 +110,18 @@ describe("a board wipe held for more", () => {
     expect(new Asked(A, game.registry).holds(game.state, offerOf(game, "Kindred Dominance"))).toBe(false);
   });
 
+  it("reads the type she would name as her own where their creatures outnumber hers", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Swamp", 7);
+    for (let i = 0; i < 3; i++) spawn(game, "Hill Giant", A);
+    for (let i = 0; i < 4; i++) spawn(game, "Grizzly Bears", B);
+    toHand(game, "Kindred Dominance");
+    // Bear is the board's commonest type, and was read as the one she names:
+    // her Giants gone and his Bears spared, a wipe of her own board to hold.
+    // She names Giant (`typeSweepingMost`), so it is one-sided here.
+    expect(new Asked(A, game.registry).holds(game.state, offerOf(game, "Kindred Dominance"))).toBe(false);
+  });
+
   it("leaves a one-sided wipe, and one that makes creatures, to the search", () => {
     const { game } = table({ life: 40 });
     lands(game, "Swamp", 9);
