@@ -49,6 +49,7 @@ import { COMMANDER_DAMAGE_LETHAL, hiddenCardsInSight } from "../view.js";
 import { phaseOfStep } from "../turn.js";
 import { polarityBias, withOwnPlan } from "../deck-bias.js";
 import { withOwnCombos } from "./combo-worth.js";
+import { withLandsInPlay } from "./lands-back.js";
 import type { ComboPiece } from "./combo-worth.js";
 import type { DeckBias } from "../deck-bias.js";
 import { readDeckPlan } from "./deck-plan.js";
@@ -2675,7 +2676,11 @@ export class EvalBotController extends HeuristicBotController {
     this.swingBacks.clear();
     const action = withOwnPlan(view.state, this.playerId, this.planOfDeck(view.state), () =>
       withOwnCombos(this.playerId, this.combosReady(view.state), () =>
-        withOurAttackSeat(seat, () => withLibraryTop(this.libraryTopAt(view), () => this.answer(view))),
+        withOurAttackSeat(seat, () =>
+          withLibraryTop(this.libraryTopAt(view), () =>
+            withLandsInPlay(view.state, this.cards, this.playerId, () => this.answer(view)),
+          ),
+        ),
       ),
     );
     // The answer was reached on cards dealt for the seat (`fairView`), and

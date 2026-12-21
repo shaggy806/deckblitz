@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import { CHAMPIONS, DEFAULT_WEIGHTS, FEATURE_KEYS, evaluateState, playerFeatures } from "../bot/index.js";
 import { lifeCost } from "../bot/features.js";
+import { withLandsInPlay } from "../bot/lands-back.js";
 import { COMMANDER_RULES, Game } from "../index.js";
 import { SAMPLE_DECKS } from "../sample-decks.js";
 import { asPlayerId } from "../primitives.js";
@@ -311,28 +312,45 @@ describe("cards as good as in hand (`cardsInReach`)", () => {
   });
 });
 
-describe("lands in hand behind the first (`spareLands`)", () => {
-  const spare = (game: Game, player = A): number => playerFeatures(game.state, game.registry, player, player === A, 8).spareLands;
-  const withHand = (lands: number, onBoard: number): Game => {
+describe("our lands a line returns to hand (`landsReturned`)", () => {
+  /** What Alice's line reads when it returns `back` of her `inPlay` Islands,
+   * with `inHand` more in hand, `drawn` of them drawn on the way. */
+  const read = (inPlay: number, inHand: number, back: number, drawn = 0): number => {
     const game = newGame();
     for (const id of [...game.state.zones.perPlayer[A].hand]) game.debugMove(id, "library");
-    for (let i = 0; i < lands; i++) game.debugSpawn("Island", A, "hand");
-    for (let i = 0; i < onBoard; i++) game.debugSpawn("Island", A, "battlefield");
-    return game;
+    const board = Array.from({ length: inPlay }, () => game.debugSpawn("Island", A, "battlefield"));
+    for (let i = 0; i < inHand - drawn; i++) game.debugSpawn("Island", A, "hand");
+    return withLandsInPlay(game.state, game.registry, A, () => {
+      for (const id of board.slice(0, back)) game.debugMove(id, "hand");
+      for (let i = 0; i < drawn; i++) game.debugSpawn("Island", A, "hand");
+      return playerFeatures(game.state, game.registry, A, true, 8).landsReturned;
+    });
   };
 
-  it("counts every land in hand but the first, while the board wants lands", () => {
-    expect(spare(withHand(0, 3))).toBe(0);
-    expect(spare(withHand(1, 3))).toBe(0);
-    expect(spare(withHand(4, 3))).toBe(3);
+  it("counts each but the one played next, while the board wants lands", () => {
+    expect(read(6, 2, 3)).toBe(3);
+    expect(read(6, 0, 3)).toBe(2);
+    expect(read(6, 0, 1)).toBe(0);
     // At the cap a land in hand is already a surplus card (`handQuality`).
-    expect(spare(withHand(4, 8))).toBe(0);
+    expect(read(12, 2, 3)).toBe(0);
   });
 
-  it("is ours only, and off by default", () => {
-    const game = withHand(4, 3);
-    expect(playerFeatures(game.state, game.registry, A, false, 8).spareLands).toBe(0);
-    expect(DEFAULT_WEIGHTS.spareLands).toBe(0);
+  it("counts no land that was drawn or already there", () => {
+    // Every land in hand counted once, and a line that drew cards lost to
+    // passing when they were lands: a free Ancestral Vision was declined.
+    expect(read(3, 4, 0)).toBe(0);
+    expect(read(3, 4, 0, 3)).toBe(0);
+    expect(read(6, 4, 1, 3)).toBe(1);
+  });
+
+  it("is nothing outside a decision, and takes off less than a card is worth", () => {
+    const game = newGame();
+    const land = game.debugSpawn("Island", A, "battlefield");
+    game.debugMove(land, "hand");
+    game.debugSpawn("Island", A, "hand");
+    expect(playerFeatures(game.state, game.registry, A, true, 8).landsReturned).toBe(0);
+    expect(DEFAULT_WEIGHTS.landsReturned).toBeLessThan(0);
+    expect(DEFAULT_WEIGHTS.landsReturned).toBeGreaterThan(-DEFAULT_WEIGHTS.hand);
   });
 });
 

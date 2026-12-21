@@ -977,10 +977,10 @@ random-deck survey (pod `random:501,random:502,random:503,random:504` seed 1, co
 
 ## 2026-12-14 — Returned its last lands to hand to bounce one creature for a turn
 
-Status: **open**; half the cause is built and off (`spareLands`, weight 0). From the random-deck
+Status: **fixed** 2026-12-21, in two halves (`comingBack`, then `landsReturned`). From the random-deck
 survey (`bot:hunt`, pod `random:501,random:502,random:503,random:504` seed 1, count budgets;
 `bot:watch … --count --turns 30-36` reads it). Probe board "three lands are not returned to hand to
-bounce one attacker for a turn" (`scripts/probes/lands.mjs`, marked known).
+bounce one attacker for a turn" (`scripts/probes/lands.mjs`).
 
 - **Position:** Kilo's seat at 40 life with four lands, Thran Dynamo, Arcane Signet and Soratami
   Mirror-Mage ("{3}, Return three lands you control to their owner's hand: Return target creature to
@@ -996,13 +996,13 @@ bounce one attacker for a turn" (`scripts/probes/lands.mjs`, marked known).
   -7.5 for the lot, though one land is played a turn and the hand already held four. And the bounce
   is scored as a removal: the playout ends with the turn, so the creature's 13 points (and the 4
   commander damage it would have dealt) are gone and its recast is never seen.
-- **Likely fix:** `spareLands` (`features.ts`) counts our lands in hand behind the first while the
-  board wants lands; at -2 a spare land in hand is worth nothing and the turn-36 activation goes
-  (-13.5 for the lands). Judged at -2 on the survey's eight pods (`bot:judge --kind priority
-  --weights`): seven decisions differ, one better (+122), three worse (-61 together), three even,
-  so it stays at 0. The probe board still fails at -2, on the second half: a bounced permanent
-  its controller can recast next turn should be worth about its mana, not the permanent. That needs
-  the search to price a `return-to-hand` aimed at an opponent as tempo, which nothing does yet.
+- **Fix:** a bounced permanent its controller can cast again keeps about half its worth
+  (`comingBack`, `bot/coming-back.ts`), and each of our lands a line returns to hand, behind the first
+  there, is worth a point less while the board wants lands (`landsReturned`, `bot/lands-back.ts`).
+  Built first as `spareLands`, on every land in hand behind the first: at -2, before the other half,
+  the survey's eight pods judged mixed (one better by 122, three worse by 61 together) and the probe
+  board still failed; at -1 with both it passed, but a land drawn counted too, and the gate's draws on
+  libraries of lands were turned down, a free Ancestral Vision among them.
 
 ## 2026-12-11 — On 4 life, raced for 19 short because the blocker in hand wasn't counted
 

@@ -226,10 +226,11 @@ export interface EvalWeights {
    * (Test of Endurance, Felidar Sovereign), 0 to 1 by how near its `if` is
    * to holding (`winAheadOf` in `features.ts`). */
   readonly winAhead: number;
-  /** Per land in our hand behind the first, while the board wants lands
-   * (`spareLands` in `features.ts`). 0 or below: `hand` counts each as a
-   * card, and only one is played a turn. */
-  readonly spareLands: number;
+  /** Per land of ours the line has returned from the battlefield to our hand,
+   * behind the first land there, while the board wants lands
+   * (`lands-back.ts`). Below 0: `hand` counts each as a card, and only one is
+   * played a turn. */
+  readonly landsReturned: number;
   /** Subtracted: each point of life below 6 (`LIFE_BRINK_AT` in
    * `features.ts`), on top of `lifeDanger`: the points a ping takes. */
   readonly lifeBrink: number;
@@ -560,12 +561,11 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // (`scripts/probes/alt-wins.mjs`). An opponent's counts against them the
   // same, so it is the permanent to answer.
   winAhead: 40,
-  // Off. `hand` prices three lands returned to hand as three cards, so Kilo's
+  // `hand` prices three lands returned to hand as three cards, so Kilo's
   // seat paid Soratami Mirror-Mage's cost down to no lands
-  // (`docs/bot-misplays.md`). Judged at -2 on eight pods (2026-12-14): seven
-  // decisions differ, one better, three worse, net +61 on one decision's
-  // +122. Not a case for turning it on.
-  spareLands: 0,
+  // (`docs/bot-misplays.md`). Half of what `hand` gives back is enough since a
+  // bounce stopped being scored as a kill (`comingBack`).
+  landsReturned: -1,
   // Off. Below 15 a point of life is 1.5 and a card about 2, so K'rrik's seat
   // paid Vilis from 26 life to 2 for cards and died to the next ping
   // (`docs/bot-misplays.md`, 2026-12-14). Judged at 2 on nine pods' own

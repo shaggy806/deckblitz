@@ -72,7 +72,6 @@ export default {
       turns: 2,
       round: 8,
       expect: [{ never: /Soratami Mirror-Mage: \{3\}/ }],
-      known: "A land returned to hand is priced as a card",
     },
   ],
 };

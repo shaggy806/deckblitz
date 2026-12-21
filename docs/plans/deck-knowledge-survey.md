@@ -144,8 +144,9 @@ with its replay line and has a `known` probe board or a BACKLOG "Bots" line.
   turn, twice (4 lands to 1, then 3 to 0). The evaluation prices three lands in hand as three
   cards. A weight for lands in hand behind the first (`spareLands`) stops it on the real board at
   -2, and was judged there on eight pods' own turns: seven decisions differ, one better (+122),
-  three worse, three even, net +61 on that one decision. **Left at 0.** The lead is bounce priced
-  as tempo, not the lands.
+  three worse, three even, net +61 on that one decision. **Left at 0** then; the lead was bounce
+  priced as tempo, not the lands. Fixed 2026-12-21 with that built (`comingBack`) and only the lands
+  a line returns counted (`landsReturned`).
 - **Bilbo's attack: real.** At 15 life in front of 30 power it attacked for 1 with its only
   flying blocker, and died two turns later to exactly lethal. An option that charges an attack
   for the damage it lets through while the seat is in danger (`dangerHold`) holds the blocker on

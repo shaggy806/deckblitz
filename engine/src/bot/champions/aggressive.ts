@@ -72,7 +72,7 @@ export const AGGRESSIVE: Champion = {
     standingEffects: 0,
     libraryTop: 0,
     winAhead: 0,
-    spareLands: 0,
+    landsReturned: 0,
     lifeBrink: 0,
     extraTurns: 0,
     cardsInReach: 0,

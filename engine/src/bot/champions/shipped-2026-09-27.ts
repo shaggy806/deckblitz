@@ -77,7 +77,7 @@ export const SHIPPED_2026_09_27: Champion = {
     standingEffects: 0,
     libraryTop: 0,
     winAhead: 0,
-    spareLands: 0,
+    landsReturned: 0,
     lifeBrink: 0,
     extraTurns: 0,
     cardsInReach: 0,

@@ -76,7 +76,6 @@ Holding and timing
 - **Standing answers a rollout doesn't use yet**
 - **Sunforger is equipped but its ability is hardly used, and then on the wrong instant**: needs a design for instant-speed toolbox abilities.
 - **The next steps, in order**: 3, the archetype passes; 5, playing to its outs (`docs/plans/bot-next-steps.md`).
-- **A land returned to hand is priced as a card**: Soratami Mirror-Mage's cost paid down to no lands; `spareLands` built, judged mixed, off; the other half, a bounce scored as a removal, is built (`docs/bot-gaps.md`).
 - **An attack that taps the blocker the next two swings need**: `dangerHold` built and off, judged on thirty games (`docs/bot-gaps.md`).
 - **Life paid for cards down to the last points**: `lifeBrink` built and off (`docs/bot-gaps.md`).
 - **Waiting for the later window, what isn't built**

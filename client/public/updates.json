@@ -2,6 +2,7 @@
   {
     "date": "2026-12-21",
     "notes": [
+      "Bots no longer give up their own lands for a small gain. One returned three lands to its hand, twice, to bounce a single creature for a turn.",
       "Bots no longer copy their own copy spells without end. One with several Flares of Duplication on the stack kept copying the same Flare, and the game never moved on.",
       "A loop that a player keeps going by choosing new targets for a copy is no longer called a draw. After a thousand rounds the copy keeps its targets and the game goes on.",
       "Bots know a permanent returned to its owner's hand will be cast again. They used to score a bounce nearly as high as killing it.",

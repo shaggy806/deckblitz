@@ -74,6 +74,7 @@ import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
 import { heldFromAttacking, heldShare } from "./held-tapped.js";
 import { goneByNextCombat, lastingShare } from "./running-out.js";
 import { comingBack } from "./coming-back.js";
+import { landsReturned } from "./lands-back.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
 import { liveMana, makesManaByCounters } from "./live-mana.js";
 import { owedNextUpkeep } from "./upkeep-bill.js";
@@ -134,7 +135,7 @@ export const FEATURE_KEYS = [
   "standingEffects",
   "libraryTop",
   "winAhead",
-  "spareLands",
+  "landsReturned",
   "lifeBrink",
   "extraTurns",
   "cardsInReach",
@@ -3235,7 +3236,6 @@ function playerFeaturesUncached(
       ? 1
       : Math.max(0, (EARLY_REMOVAL_END - round) / (EARLY_REMOVAL_END - EARLY_REMOVAL_ROUNDS));
   let earlyRemoval = 0;
-  let landsInHand = 0;
   if (isMe) {
     const answerCosts: { readonly cost: number; readonly reach: number }[] = [];
     for (const id of zones.hand) {
@@ -3243,7 +3243,6 @@ function playerFeaturesUncached(
       if (object === undefined || !registry.has(object.cardName)) continue;
       const def = registry.get(object.cardName);
       if (!def.types.includes("land")) handManaValue += manaValueOf(registry, def.name);
-      else landsInHand += 1;
       // By how much of the table it can answer (`answerReach`).
       if (isAnswer(def)) answerCosts.push({ cost: manaValueOf(registry, def.name), reach: answerReach(state, player, def) });
       if (early > 0 && isRemoval(def)) earlyRemoval += early;
@@ -3349,9 +3348,10 @@ function playerFeaturesUncached(
     // its `if` is; nothing for a player who can't win (Platinum Angel's
     // opponents).
     winAhead: winAhead > 0 && !playerCantWinGame(state, registry, player) ? winAhead : 0,
-    // Our lands in hand behind the first, while the board still wants lands:
-    // one is played a turn, so the rest are turns away from being lands.
-    spareLands: landCount < cap ? Math.max(0, landsInHand - 1) : 0,
+    // Our lands this line has returned to hand, behind the first there, while
+    // the board still wants lands: one is played a turn, so the rest are
+    // turns away from being lands again.
+    landsReturned: isMe && landCount < cap ? landsReturned(state, registry, player) : 0,
     // The nearest loss that isn't life: the worst commander's damage, or
     // poison on the same scale (10 counters lose as 21 damage does). Folded
     // into one term, so the fitted weight reads poison too without a refit.
