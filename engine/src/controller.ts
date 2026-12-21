@@ -24,7 +24,7 @@ import { obeyingLure } from "./combat/blocking.js";
 import { whyCannotAttack } from "./combat/eligibility.js";
 import { defaultAssignment } from "./combat/damage.js";
 import { deckBias, polarityBias } from "./deck-bias.js";
-import { matchesFilter, supertypesOf } from "./filter.js";
+import { manaValueOfObject, matchesFilter, supertypesOf } from "./filter.js";
 import type { CardFilter } from "./filter.js";
 import type { CardDefinition, Keyword, StaticCondition } from "./cards/define.js";
 import { decisionFor, mayActOn, randomAnswerFor } from "./decisions/registry.js";
@@ -3367,6 +3367,104 @@ export class HeuristicBotController extends AutomaticController {
     return best;
   }
 
+  /**
+   * A number chosen by what it does, as a spell or ability of ours resolves
+   * or a permanent of ours enters:
+   * - life paid as a permanent enters, for its size (Phyrexian Processor's
+   *   tokens, Minion of the Wastes, Nameless Race): `lifeToSpend`;
+   * - a sweep of the permanents with that mana value (Void): the value whose
+   *   sweep takes the most of the opponents' and the least of ours
+   *   (`numberSweepingMost`);
+   * - cards drawn (Diminishing Returns' "draws up to seven"), paid for in
+   *   life or not (Necrodominance): as many as the hand has room for before
+   *   the cleanup discard and the library can give with a card left, the
+   *   life for them within `lifeToSpend`.
+   * Anything else is the least allowed, as it always was. That answered
+   * every one of these in v2's rollouts too: Diminishing Returns drew no
+   * cards, so it was never cast, nor Void, nor Minion of the Wastes, and
+   * Phyrexian Processor was paid nothing (`bot:probe -- numbers`).
+   */
+  override chooseNumber(view: ControllerView, offer: ChooseNumberOffer): number {
+    const state = view.state;
+    const awaiting = state.awaiting;
+    const least = super.chooseNumber(view, offer);
+    if (awaiting?.kind !== "choose-number" || awaiting.player !== this.playerId) return least;
+    const allowed = (n: number): number => {
+      const capped = Math.max(offer.min, offer.max === undefined ? n : Math.min(offer.max, n));
+      return (offer.except ?? []).includes(capped) ? least : capped;
+    };
+    if (awaiting.payLifeAsEntering === true) return allowed(this.lifeToSpend(state));
+    const then = awaiting.then;
+    if (then === undefined) return least;
+    const sweeps = sweepsOf(then).filter(readsX);
+    if (sweeps.length > 0) return allowed(this.numberSweepingMost(state, sweeps, offer) ?? least);
+    const drawn = drawsX(then);
+    if (drawn !== null) {
+      const hand = state.zones.perPlayer[this.playerId]?.hand.length ?? 0;
+      const library = state.zones.perPlayer[this.playerId]?.library.length ?? 0;
+      const room = Math.max(0, maxHandSize(state, this.registry, this.playerId) - hand);
+      const cards = Math.min(room, Math.max(0, library - 1));
+      return allowed(drawn.paysLife ? Math.min(cards, this.lifeToSpend(state)) : cards);
+    }
+    return least;
+  }
+
+  /**
+   * The life we would pay for something lasting, a card or a body: a third
+   * of what we have above the opponents' creatures' power together, or
+   * above {@link SPENT_LIFE_FLOOR} if that is more. 10 of 40 with nothing
+   * against us, 4 of 20.
+   */
+  private lifeToSpend(state: GameState): number {
+    const me = this.playerId;
+    let danger = 0;
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      if (object === undefined || object.controller === me || state.players[object.controller]?.hasLost !== false) continue;
+      const c = computeCharacteristics(state, this.registry, id);
+      if (c.types.includes("creature")) danger += Math.max(0, c.power) * (object.stackCount ?? 1);
+    }
+    const life = state.players[me]?.life ?? 0;
+    return Math.max(0, Math.floor((life - Math.max(SPENT_LIFE_FLOOR, danger)) / 3));
+  }
+
+  /**
+   * The number to name for `sweeps` that read it (Void's "destroy all
+   * artifacts and creatures with mana value equal to that number"): of the
+   * mana values the battlefield's permanents have, and one none has, the
+   * one whose sweep takes the most worth (`targetValue`) of the opponents'
+   * permanents less the worth of ours. Null with no permanent out.
+   */
+  private numberSweepingMost(state: GameState, sweeps: readonly Sweep[], offer: ChooseNumberOffer): number | null {
+    const me = this.playerId;
+    const permanents: { readonly id: ObjectId; readonly ours: boolean; readonly worth: number }[] = [];
+    const values = new Set<number>();
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      if (object === undefined || (object.controller !== me && state.players[object.controller]?.hasLost !== false)) continue;
+      values.add(manaValueOfObject(this.registry, object));
+      const worth = targetValue(state, this.registry, { kind: "object", object: id }) * (object.stackCount ?? 1);
+      permanents.push({ id, ours: object.controller === me, worth });
+    }
+    if (permanents.length === 0) return null;
+    let none = offer.min;
+    while (values.has(none)) none += 1;
+    values.add(none);
+    const dealer = this.ourBiggest(state);
+    let best: number | null = null;
+    let bestNet = -Infinity;
+    for (const n of [...values].sort((a, b) => a - b)) {
+      if (n < offer.min || (offer.max !== undefined && n > offer.max)) continue;
+      let net = 0;
+      for (const { id, ours, worth } of permanents) if (this.sweptAway(state, sweeps, id, n, dealer)) net += ours ? -worth : worth;
+      if (net > bestNet) {
+        best = n;
+        bestNet = net;
+      }
+    }
+    return best;
+  }
+
   /** "As this enters, choose a colour" (Valgavoth's Lair, the Thriving lands)
    * comes as a creature-type choice over colours: name the one the deck wants
    * (`colorToName`). A choice among players ("as this enters, choose a
@@ -5471,10 +5569,13 @@ export class HeuristicBotController extends AutomaticController {
       // "Each creature that player controls" (Flame Wave): aimed at an
       // opponent, none of ours. Held for after combat it was a kill missed.
       // Another player's is read as aimed at them, the filter's "you" theirs.
+      // An X in the filter is the X named (Void's "mana value equal to that
+      // number"), and 0 with none.
+      const named = x === undefined ? {} : { x };
       if ("controlledByTarget" in sweep && sweep.controlledByTarget !== undefined) {
         if (ours || controller === undefined) return false;
-        if (!matchesFilter(state, this.registry, id, filter, { you: controller })) return false;
-      } else if (!matchesFilter(state, this.registry, id, filter, { you: me })) return false;
+        if (!matchesFilter(state, this.registry, id, filter, { you: controller, ...named })) return false;
+      } else if (!matchesFilter(state, this.registry, id, filter, { you: me, ...named })) return false;
       if (sweep.kind === "destroy-all") return !c.keywords.has("indestructible");
       if (sweep.kind === "damage-all") {
         if (sweep.whose !== undefined && sweep.whose !== "each-player" && (ours || sweep.whose !== "each-opponent")) {
@@ -9584,6 +9685,10 @@ const LAND_WIPE_POWER = 6;
  * death, and half in a game of four, where each opponent's creatures have
  * two other players to attack. */
 const WIPE_DANGER = 8;
+
+/** The life `lifeToSpend` keeps whatever the board: the opponents'
+ * creatures' power together, or this if it is more. */
+const SPENT_LIFE_FLOOR = 8;
 /** The most lines of by-hand mana one question looks down (`byHandLines`):
  * a Gemstone Mine alone is five, a colour each. */
 const HAND_MANA_LOOKS = 8;
@@ -9947,6 +10052,26 @@ function phasesOutOurs(effect: EffectSpec | null | undefined): boolean {
     effect.controlledByTarget === undefined &&
     effect.filter?.controlledBy === "you"
   );
+}
+
+/** Whether `sweep` reads the number chosen as it resolves, as its `"x"`:
+ * Void's "with mana value equal to that number". */
+function readsX(sweep: Sweep): boolean {
+  const mentions = (value: unknown): boolean =>
+    value === "x" || (typeof value === "object" && value !== null && Object.values(value).some(mentions));
+  return mentions(sweep);
+}
+
+/** Whether `effect` draws the number chosen as it resolves (`"x"`): plainly
+ * (Diminishing Returns' "draws up to seven") or for that much life
+ * (Necrodominance's "you may pay any amount of life. If you do, draw that
+ * many cards"). */
+function drawsX(effect: EffectSpec): { readonly paysLife: boolean } | null {
+  if (effect.kind === "draw" && effect.amount === "x") return { paysLife: false };
+  if (effect.kind === "may" && effect.costLife === "x" && effect.effect.kind === "draw" && effect.effect.amount === "x") {
+    return { paysLife: true };
+  }
+  return null;
 }
 
 /** Whether `sweep` reads a creature type chosen as it resolves: a string in

@@ -5124,6 +5124,14 @@ export class EvalBotController extends HeuristicBotController {
       this.lastDecision = audit("decision", null, "v1's answer");
       return inherited;
     }
+    // Life paid as a permanent of ours enters is v1's call (`lifeToSpend`):
+    // Phyrexian Processor's tokens are made on later turns, past every
+    // rollout, so each payment read as life for nothing and it was paid 0
+    // (`bot:probe -- numbers`).
+    if (view.state.awaiting?.kind === "choose-number" && view.state.awaiting.payLifeAsEntering === true) {
+      this.lastDecision = audit("decision", null, "v1's answer");
+      return inherited;
+    }
     // A shock land's 2 life is v1's call (`payLifeForUntapped`): it pays only
     // for a spell the untapped land casts this turn, and the rollouts pass our
     // own seat for the rest of the turn, so they never see that spell and
