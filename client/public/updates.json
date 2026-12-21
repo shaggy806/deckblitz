@@ -2,6 +2,7 @@
   {
     "date": "2026-12-21",
     "notes": [
+      "Bots judge cards that wait for an opponent to do something rare, like searching a library, by how often that really happens. They used to expect it from every opponent every round.",
       "Bots know when a permanent is about to leave by itself. A Saga on its last chapters, or a creature running out of vanishing counters, is no longer worth as much to them as a fresh one.",
       "Bots count rad counters, experience counters, the Ring's temptations, speed and the city's blessing. All of them used to mean nothing to a bot.",
       "Bots understand creatures that stay tapped: stun counters, Frost Titan, Claustrophobia, exert. They cast those cards when it helps, and no longer keep blockers home for a creature that can't untap to attack.",

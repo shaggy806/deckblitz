@@ -1320,8 +1320,39 @@ function nthShare(trigger: { readonly on: string; readonly nthEachTurn?: unknown
   return 0.5;
 }
 
+/**
+ * How often one opponent does a thing in a round of the table, for a trigger
+ * that watches them do it; once for what isn't listed. Counted over the kept
+ * games (520 games, 15,788 turns, 2026-12-21): a player casts 1.2 spells a
+ * round and loses life 1.1 times, but searches a library 0.15 times, puts an
+ * ability on the stack 0.32, attacks on 0.35 of their turns, loses 0.25
+ * creatures and sacrifices 0.25 permanents. All of them were read as once
+ * each, so Archivist of Oghma ("whenever an opponent searches their
+ * library") drew three cards a round, the cap, as Consecrated Sphinx does.
+ *
+ * What we make them do (discard, have their creatures tapped or dealt
+ * damage) is a third each, once a round in all: they were seen discarding
+ * 0.07 times a round, but the deck that holds Waste Not makes them.
+ */
+const OPPONENT_SHARE: Readonly<Record<string, number>> = {
+  "searches-library": 0.15,
+  "shuffles-library": 0.15,
+  "activates-ability": 0.3,
+  "attack-with": 0.35,
+  attacks: 0.35,
+  "attacks-player": 0.35,
+  dies: 0.25,
+  sacrifice: 0.25,
+  discards: 1 / 3,
+  "becomes-tapped": 1 / 3,
+  "dealt-damage": 1 / 3,
+};
+function opponentShare(trigger: { readonly on: string; readonly event?: unknown }): number {
+  return OPPONENT_SHARE[trigger.on === "event" ? String(trigger.event) : trigger.on] ?? 1;
+}
+
 /** What each opponent does about once a round, whatever they hold. */
-const EVERY_ROUND: ReadonlySet<unknown> = new Set(["draws", "cast-spell", "step-begins", "activates-ability"]);
+const EVERY_ROUND: ReadonlySet<unknown> = new Set(["draws", "cast-spell", "step-begins"]);
 const THEM: ReadonlySet<unknown> = new Set(["trigger-controller", "trigger-player", "that-player"]);
 
 /** Life a permanent takes each round from an opponent for what that opponent
@@ -1338,7 +1369,7 @@ function punishRate(def: CardDefinition): number {
       if (!THEM.has(node.who) && !THEM.has(node.target)) return 0;
       return typeof node.amount === "number" ? Math.max(0, node.amount) : 1;
     });
-    const often = EVERY_ROUND.has(trigger.on) && t.condition === undefined ? 1 : 0.5;
+    const often = EVERY_ROUND.has(trigger.on) && t.condition === undefined ? 1 : Math.min(0.5, opponentShare(trigger));
     each += taken * often * nthShare(trigger);
   }
   return each;
@@ -1426,7 +1457,7 @@ function engineRate(
     if (t.condition !== undefined) {
       fixed += made;
     } else if (trigger.who === "opponent" && trigger.attackingYou !== true) {
-      perOpponent += made * nthShare(trigger);
+      perOpponent += made * nthShare(trigger) * opponentShare(trigger);
     } else if (
       trigger.who === "any" &&
       (trigger.on === "cast-spell" || trigger.on === "draws" || trigger.on === "step-begins")

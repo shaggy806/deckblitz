@@ -100,3 +100,22 @@ describe("a draw that counts something standing on the board", () => {
     expect(score(game, slate)).toBeLessThanOrEqual(1);
   });
 });
+
+// Found by scoring well-known permanents side by side (2026-12-21): a card an
+// opponent sets off by something they seldom do was a card from each of them a
+// round. Counted over 520 kept games, a player searches a library 0.15 times a
+// round and activates a non-mana ability 0.32.
+describe("a trigger on what opponents seldom do", () => {
+  it("draws as often as they do it", () => {
+    expect(engineOf(four(), "Archivist of Oghma")).toBeCloseTo(0.45, 2);
+    expect(engineOf(four(), "Runic Armasaur")).toBeCloseTo(0.9, 2);
+  });
+
+  it("is about once a round in all where we make them do it", () => {
+    expect(engineOf(four(), "Geth's Grimoire")).toBeCloseTo(1, 2);
+  });
+
+  it("leaves their spells as they were", () => {
+    expect(engineOf(four(), "Rhystic Study")).toBeCloseTo(1.5, 2);
+  });
+});
