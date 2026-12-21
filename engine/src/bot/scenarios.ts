@@ -10655,7 +10655,7 @@ const SCENARIOS: readonly BotScenario[] = [
     rule: "An exploit that finds any card is taken when a token or a one-drop is there to give.",
     run(weights, registry, makeBot) {
       // A probe (2026-12-11): the card found is a card in hand to the
-      // evaluation, worth less than the 1/1 kept (`exploitsForATutor`).
+      // evaluation, worth less than the 1/1 kept (`exploitsForCards`).
       const game = table(registry, [A, B, C, D], A);
       lands(game, "Swamp", A, 5);
       const cadet = onBoard(game, "Eager Cadet", A);

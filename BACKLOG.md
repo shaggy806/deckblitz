@@ -97,7 +97,6 @@ Evaluation and choices
 - **A draw the bot can't decline can still deck it**
 - **Sylvan Library's draw is a close call to v2 at 20 life**
 - **The as-enters menus a bot still answers with the first option**
-- **v1 prices "sacrifice a permanent" as one card whatever is sacrificed**
 - **What a discard still can't tell apart**
 - **72 targeted slots have no polarity rating**
 - **The autopsies' open bot items**

@@ -28,6 +28,7 @@ import type { Action, AttackerDeclaration, BlockerDeclaration, ChosenTargets, Le
 import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
 import { withRequiredAttackers } from "../combat/attacking.js";
+import { isCardFlow } from "../card-flow.js";
 import { defaultRegistry } from "../cards/default-registry.js";
 import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, namesBasicLandType, payoffFirst } from"../controller.js";
 import type { ControllerView, LandReach, PlayerController } from "../controller.js";
@@ -843,6 +844,11 @@ const REAL_BLOCK_VARIANTS = 4;
  * tipping it by a fraction (capture HB5MR t20) — and loses to a real
  * difference, damage that puts a player in danger or a blow at the leader. */
 const SPREAD_BONUS = 1;
+
+/** The life and the library an exploit for cards is taken above, unsearched
+ * (`exploitsForCards`): the payoffs cost up to 2 life and draw two. */
+const EXPLOIT_LIFE = 10;
+const EXPLOIT_LIBRARY = 15;
 
 /** The most a card's trigger is aimed at its own kind in a turn
  * (`notItselfForever`). */
@@ -5134,9 +5140,11 @@ export class EvalBotController extends HeuristicBotController {
     // token or a one-drop to give: taken, unsearched. The card found is a card
     // in hand to the evaluation, worth at most `QUALITY_MAX` of an average
     // one, so a 1/1 kept outscored a tutor to a Grave Titan castable next
-    // turn (a probe, 2026-12-11).
-    if (this.exploitsForATutor(view.state)) {
-      this.lastDecision = audit("decision", null, "exploit for a tutor");
+    // turn (a probe, 2026-12-11). Two cards for a spare body likewise: with a
+    // token to give, Fell Stinger's were taken by a hair and Vulturous Aven's,
+    // the same two, turned down by one (2026-12-21).
+    if (this.exploitsForCards(view.state)) {
+      this.lastDecision = audit("decision", null, "exploit for cards");
       return { type: "choose-modes", player: this.playerId, modes: [0] };
     }
     // A card exiled for its source to use later (hideaway, Isochron Scepter)
@@ -5407,12 +5415,16 @@ export class EvalBotController extends HeuristicBotController {
   }
 
   /**
-   * Whether we are asked an exploit (a "may" sacrifice marked `exploit`)
-   * whose source's "when this exploits a creature" puts a card of our choice
-   * from the library into our hand, with a creature of ours other than the
-   * source that is fodder (`isFodder`) to give.
+   * Whether we are asked an exploit (a "may" sacrifice marked `exploit`) that
+   * is worth a creature we can spare, other than the source: its "when this
+   * exploits a creature" puts a card of our choice from the library into our
+   * hand, for fodder (`isFodder`); or it is card flow with the creature
+   * counted as a card given up (`isCardFlow`), as a sacrifice for cards is
+   * (`isSacrificeForCardsDue`), for a body nothing hangs on
+   * (`isSpareFodder`). Not the second with life or library short: the search
+   * weighs those.
    */
-  private exploitsForATutor(state: GameState): boolean {
+  private exploitsForCards(state: GameState): boolean {
     const asked = state.awaiting;
     if (asked?.kind !== "choose-modes" || asked.player !== this.playerId || asked.modes.length !== 1) return false;
     if (asked.guess !== undefined || asked.cost !== undefined || asked.costLife !== undefined || asked.onDecline !== undefined) return false;
@@ -5425,17 +5437,22 @@ export class EvalBotController extends HeuristicBotController {
       spec.kind === "may"
         ? findsToHand(spec.effect)
         : spec.kind === "search-library" && spec.destination === "hand" && Object.keys(spec.filter).length === 0;
-    const tutors = (this.cards.get(rulesTextName(host)).triggered ?? []).some(
-      (t) => t.trigger.on === "exploits" && t.effect !== null && findsToHand(t.effect),
+    const payoffs = (this.cards.get(rulesTextName(host)).triggered ?? []).flatMap((t) =>
+      t.trigger.on === "exploits" && t.effect !== null ? [t.effect] : [],
     );
-    if (!tutors) return false;
+    const tutors = payoffs.some(findsToHand);
+    const toSpare =
+      (state.players[this.playerId]?.life ?? 0) > EXPLOIT_LIFE &&
+      (state.zones.perPlayer[this.playerId]?.library.length ?? 0) > EXPLOIT_LIBRARY;
+    const draws = toSpare && payoffs.some((payoff) => isCardFlow(payoff, this.cards, 1));
+    if (!tutors && !draws) return false;
     return state.zones.shared.battlefield.some((id) => {
       const object = state.objects[id];
       return (
         id !== host.id &&
         object?.controller === this.playerId &&
         computeCharacteristics(state, this.cards, id).types.includes("creature") &&
-        this.isFodder(state, id)
+        (tutors ? this.isFodder(state, id) : this.isSpareFodder(state, id))
       );
     });
   }

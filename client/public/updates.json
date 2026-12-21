@@ -2,6 +2,8 @@
   {
     "date": "2026-12-21",
     "notes": [
+      "Bots give up the right creature for a card that rewards a big one. With Grizzly Bears and Craw Wurm beside Disciple of Freyalise, one used to keep both, and now trades the Wurm for six cards.",
+      "Bots exploit a spare token for two cards, as Vulturous Aven offers. They used to turn that down.",
       "Bots no longer give up their own lands for a small gain. One returned three lands to its hand, twice, to bounce a single creature for a turn.",
       "Bots no longer copy their own copy spells without end. One with several Flares of Duplication on the stack kept copying the same Flare, and the game never moved on.",
       "A loop that a player keeps going by choosing new targets for a copy is no longer called a draw. After a thousand rounds the copy keeps its targets and the game goes on.",

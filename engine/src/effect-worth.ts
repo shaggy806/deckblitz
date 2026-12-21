@@ -43,9 +43,9 @@ import { manaValue, parseManaCost } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import type { GameObject, GameState } from "./state.js";
 import { activePlayerOf, seatingOf } from "./state.js";
-import type { ResolvedTargets } from "./target.js";
+import type { ResolvedTargets, TargetSpec } from "./target.js";
 import { sideOf, slotStrengths, stackEffectOf } from "./target-polarity.js";
-import { permanentSource, protectionQualitiesMatch } from "./targeting.js";
+import { legalTargets, permanentSource, protectionQualitiesMatch } from "./targeting.js";
 import { isCardSet, isObjectSetRef } from "./object-sets.js";
 
 /** What one card is worth, the unit everything else is scaled to. */
@@ -87,6 +87,9 @@ export interface WorthContext {
    * grant's colour against what threatens the creature. Without it those
    * read as nothing. */
   readonly cards?: CardRegistry;
+  /** What the effect has already had its controller sacrifice, for the parts
+   * after it that read its power, toughness or mana value. */
+  readonly gaveUp?: readonly ObjectId[];
 }
 
 /**
@@ -103,19 +106,118 @@ function sourceWorth(ctx: WorthContext): number {
   return CARD + manaValueOfObject(ctx.cards, source);
 }
 
+type Sacrifice = Extract<EffectSpec, { readonly kind: "sacrifice" }>;
+
+/** An effect known to do nothing as things stand: below one that isn't read
+ * (0), so it is neither cast nor chosen over one. */
+const WASTED = -0.1;
+
+/** The permanent the effect is from: a decision's source may be the ability on
+ * the stack. */
+function sourcePermanent(ctx: WorthContext): ObjectId | undefined {
+  const source = ctx.source !== undefined ? ctx.state.objects[ctx.source] : undefined;
+  return source?.sourceObjectId ?? ctx.source;
+}
+
+/** What losing a permanent of one's own choice is worth: a token 1, as a sweep
+ * counts it, any other a card and its mana value, as {@link sourceWorth}. */
+const lossOf = (object: GameObject, cards: CardRegistry): number => (object.isToken ? 1 : CARD + manaValueOfObject(cards, object));
+
+/** What `player` could give up to a "sacrifice a …" that takes `filter`, and
+ * what losing each is worth, least first. */
+function sacrificeOptions(
+  effect: Sacrifice,
+  filter: CardFilter,
+  player: PlayerId,
+  ctx: WorthContext,
+  cards: CardRegistry,
+): { readonly id: ObjectId; readonly loss: number; readonly many: number }[] {
+  const { state } = ctx;
+  const source = sourcePermanent(ctx);
+  const spared = new Set<ObjectId | null | undefined>();
+  if (effect.exceptSource === true) spared.add(source);
+  if (effect.exceptHost === true && source !== undefined) spared.add(state.objects[source]?.attachedTo);
+  const beside = effect.exceptTarget !== undefined ? ctx.targets[effect.exceptTarget] : undefined;
+  if (beside?.kind === "object") spared.add(beside.object);
+  return state.zones.shared.battlefield
+    .flatMap((id) => {
+      const object = state.objects[id];
+      if (object === undefined || object.controller !== player || spared.has(id)) return [];
+      if (!matchesFilter(state, cards, id, filter, { you: player, source })) return [];
+      return [{ id, loss: lossOf(object, cards), many: object.stackCount ?? 1 }];
+    })
+    .sort((a, b) => a.loss - b.loss);
+}
+
+/**
+ * What `player` loses to a "sacrifice a …": the least of what it takes from
+ * them, as they choose it, `count` times, and nothing where they have nothing
+ * to give. It was a card whatever they had, so an edict read the same against
+ * a board of tokens, a lone six-drop and an empty one, and a "you may
+ * sacrifice a creature" the same for each. Without the registry, a card a
+ * permanent.
+ */
+function sacrificeLoss(effect: Sacrifice, player: PlayerId, ctx: WorthContext): number {
+  const { cards } = ctx;
+  if (cards === undefined) return CARD * sizeOf(effect.count);
+  let total = 0;
+  const gone = new Set<ObjectId>();
+  const give = (filter: CardFilter, count: number): void => {
+    let left = count;
+    for (const { id, loss, many } of sacrificeOptions(effect, filter, player, ctx, cards)) {
+      if (left <= 0) return;
+      if (gone.has(id)) continue;
+      const n = Math.min(left, many);
+      total += loss * n;
+      left -= n;
+      gone.add(id);
+    }
+  };
+  give(effect.filter, sizeOf(effect.count));
+  for (const filter of effect.andEach ?? []) give(filter, 1);
+  return total;
+}
+
+/** Whether what follows a sacrifice reads what was sacrificed: "you gain X
+ * life and draw X cards, where X is that creature's power". */
+const readsSacrificed = (effects: readonly EffectSpec[]): boolean => JSON.stringify(effects).includes('"thisWay":"sacrificed"');
+
 /** A plain number of an amount, or `fallback` for a live one. */
 function sizeOf(amount: EffectAmount | undefined, fallback = 1): number {
   return typeof amount === "number" ? Math.max(0, amount) : fallback;
 }
 
-/** {@link sizeOf}, reading the one amount a question can already answer: a
- * card in a target slot's mana value — "damage to that player equal to that
- * card's mana value" (Sin Prodder), where the yes can be lethal. */
+/** {@link sizeOf}, reading the amounts a question can already answer: a card
+ * in a target slot's mana value — "damage to that player equal to that card's
+ * mana value" (Sin Prodder), where the yes can be lethal — and the power,
+ * toughness or mana value of what the effect has just had its controller
+ * sacrifice (`WorthContext.gaveUp`). */
 function sizeHere(amount: EffectAmount | undefined, fallback: number, ctx: WorthContext): number {
   if (typeof amount === "object" && "manaValueOf" in amount && typeof amount.manaValueOf === "number") {
     const target = ctx.targets[amount.manaValueOf];
     const object = target?.kind === "object" ? ctx.state.objects[target.object] : undefined;
     if (object !== undefined && ctx.cards !== undefined) return manaValueOfObject(ctx.cards, object);
+  }
+  const cards = ctx.cards;
+  if (
+    cards !== undefined &&
+    ctx.gaveUp !== undefined &&
+    typeof amount === "object" &&
+    "aggregate" in amount &&
+    (amount.of === "power" || amount.of === "toughness" || amount.of === "mana-value") &&
+    Object.keys(amount.filter).length === 0 &&
+    typeof amount.in === "object" &&
+    "thisWay" in amount.in &&
+    amount.in.thisWay === "sacrificed"
+  ) {
+    const of = amount.of;
+    const sizes = ctx.gaveUp.map((id) => {
+      const object = ctx.state.objects[id];
+      if (object === undefined) return 0;
+      if (of === "mana-value") return manaValueOfObject(cards, object);
+      return Math.max(0, computeCharacteristics(ctx.state, cards, id)[of] ?? 0);
+    });
+    return amount.aggregate === "sum" ? sizes.reduce((a, b) => a + b, 0) : Math.max(0, ...sizes);
   }
   return sizeOf(amount, fallback);
 }
@@ -460,13 +562,85 @@ function givesUpNothing(effect: EffectSpec, ctx: WorthContext): boolean {
   const { state, cards, controller } = ctx;
   if (effect.kind === "discard") return effect.target === "you" && state.zones.perPlayer[controller].hand.length === 0;
   if (effect.kind !== "sacrifice" || effect.who !== "you" || cards === undefined) return false;
-  const filter = effect.filter;
-  return (
-    filter !== undefined &&
-    !state.zones.shared.battlefield.some(
-      (id) => state.objects[id]?.controller === controller && matchesFilter(state, cards, id, filter, { you: controller, source: ctx.source }),
-    )
-  );
+  return sacrificeOptions(effect, effect.filter, controller, ctx, cards).length === 0;
+}
+
+/**
+ * A sequence's parts, added up. "Sacrifice an artifact. If you do, draw two
+ * cards" (Vision of Love) with no artifact does neither. Where what follows
+ * reads the one permanent sacrificed (Disciple of Freyalise's "gain X life and
+ * draw X cards, where X is that creature's power"), its controller gives up
+ * the one that comes out best: read at a card for any creature, six cards for
+ * a 6/4 looked like one.
+ */
+function sequenceWorth(effects: readonly EffectSpec[], given: WorthContext): number {
+  let ctx = given;
+  let gaveNothing = false;
+  let total = 0;
+  for (const [i, e] of effects.entries()) {
+    if (givesUpNothing(e, ctx)) {
+      gaveNothing = true;
+      if (e.kind === "sacrifice") ctx = { ...ctx, gaveUp: [] };
+      continue;
+    }
+    if (gaveNothing && e.kind === "conditional" && e.condition.kind === "this-way") continue;
+    const rest = effects.slice(i + 1);
+    if (e.kind === "sacrifice" && e.who === "you" && e.count === 1 && e.andEach === undefined && ctx.cards !== undefined && readsSacrificed(rest)) {
+      const seat = ctx;
+      const worths = sacrificeOptions(e, e.filter, ctx.controller, ctx, ctx.cards).map(
+        ({ id, loss }) => onPlayers([seat.controller], -loss, seat) + sequenceWorth(rest, { ...seat, gaveUp: [id] }),
+      );
+      return total + (ctx.controller === ctx.me ? Math.max(...worths) : Math.min(...worths));
+    }
+    total += untargetedWorth(e, ctx);
+  }
+  return total;
+}
+
+/**
+ * What a "when you do" is worth before its targets are chosen: they are, as it
+ * triggers, by its controller, so each slot at the best it could be given,
+ * where there is anything to give it.
+ */
+function whenYouDoWorth(effect: EffectSpec, targets: readonly TargetSpec[], ctx: WorthContext): number {
+  const { state, me, cards } = ctx;
+  if (ctx.controller !== me) return 0;
+  const source = sourcePermanent(ctx);
+  // Something legal on the side the slot belongs on: ours to help, theirs to
+  // harm, either to take. It was any creature there, so a "counter target
+  // creature spell" counted with nothing on the stack.
+  const something = (spec: TargetSpec, polarity: "help" | "harm" | "take"): boolean => {
+    const wrong = polarity === "help" ? "opponent" : polarity === "harm" ? "own" : undefined;
+    if (cards === undefined) {
+      return state.zones.shared.battlefield.some((id) => {
+        const side = sideOf(state, { kind: "object", object: id }, me);
+        return side !== null && side !== wrong;
+      });
+    }
+    const from = source !== undefined ? permanentSource(state, cards, source) : undefined;
+    return legalTargets(state, cards, spec, me, from).some((ref) => sideOf(state, ref, me) !== wrong);
+  };
+  const slots = slotStrengths(effect, targets.length, polarityBias(state, me), targets);
+  return slots.reduce((sum, slot, i) => {
+    const spec = targets[i];
+    if (slot === null || slot.polarity === "either" || spec === undefined) return sum;
+    return something(spec, slot.polarity) ? sum + SLOT_WORTH[slot.weight] : sum;
+  }, untargetedWorth(effect, ctx));
+}
+
+/** What exploiting brings: the source's own "when this creature exploits a
+ * creature" (rule 702.110b), a trigger apart from the "you may sacrifice" that
+ * is asked. Unread, every exploit was a creature given up for nothing. */
+function exploitedWorth(ctx: WorthContext): number {
+  const source = sourcePermanent(ctx);
+  const object = source !== undefined ? ctx.state.objects[source] : undefined;
+  if (object === undefined || ctx.cards === undefined || !ctx.cards.has(object.cardName)) return 0;
+  return ctx.cards
+    .get(object.cardName)
+    // Not one that asks what kind of creature (Skull Skaab's "exploits a
+    // nontoken creature"): which goes is chosen after this.
+    .triggered.filter((t) => t.trigger.on === "exploits" && t.trigger.filter === undefined && t.effect !== null)
+    .reduce((sum, t) => sum + whenYouDoWorth(t.effect!, t.targets, ctx), 0);
 }
 
 /** The untargeted parts: see the module comment for which kinds are read. */
@@ -480,19 +654,8 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
       if (typeof choice !== "object" || !("about" in choice) || choice.about === undefined) return 0;
       return (choice.option === 0) === (choice.about === ctx.controller) ? 1 : -1;
     }
-    case "sequence": {
-      // "Sacrifice an artifact. If you do, draw two cards" (Vision of Love)
-      // with no artifact does neither.
-      let gaveNothing = false;
-      return effect.effects.reduce((sum, e) => {
-        if (givesUpNothing(e, ctx)) {
-          gaveNothing = true;
-          return sum;
-        }
-        if (gaveNothing && e.kind === "conditional" && e.condition.kind === "this-way") return sum;
-        return sum + untargetedWorth(e, ctx);
-      }, 0);
-    }
+    case "sequence":
+      return sequenceWorth(effect.effects, ctx);
     // A resolved replacement: what it will do instead, if it says.
     case "replacement-effect": {
       const replaced = insteadEffect("instead" in effect.replacement ? effect.replacement.instead : undefined);
@@ -518,20 +681,8 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     // slot at the best it could be given, where there is anything to give it.
     // It read as nothing, so every "you may … when you do" was turned down in
     // a look-ahead (288 cards; the ability census, 2026-12-16).
-    case "reflexive-trigger": {
-      if (ctx.controller !== ctx.me) return 0;
-      const creature = (mine: boolean): boolean =>
-        ctx.state.zones.shared.battlefield.some((id) => {
-          const object = ctx.state.objects[id];
-          if (object === undefined || (object.controller === ctx.me) !== mine) return false;
-          return ctx.cards === undefined || computeCharacteristics(ctx.state, ctx.cards, id).types.includes("creature");
-        });
-      const slots = slotStrengths(effect.effect, effect.targets.length, polarityBias(ctx.state, ctx.me), effect.targets);
-      return slots.reduce((sum, slot) => {
-        if (slot === null || slot.polarity === "either") return sum;
-        return creature(slot.polarity === "help") ? sum + SLOT_WORTH[slot.weight] : sum;
-      }, untargetedWorth(effect.effect, ctx));
-    }
+    case "reflexive-trigger":
+      return whenYouDoWorth(effect.effect, effect.targets, ctx);
     // Join forces (Minds Aglow): our own, cast to be paid into, is worth paying
     // into; nobody else's is, nor is it with our payment turned down
     // (`progress.paying`, whose payment this is the answer to). Not at what it
@@ -567,7 +718,7 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
       // A player named through a target ("its controller draws") is the
       // target's to judge.
       if (typeof effect.target === "number" || typeof effect.who === "object") return 0;
-      const n = sizeOf(effect.amount);
+      const n = sizeHere(effect.amount, 1, ctx);
       const players = playersIn(effect.who ?? "you", ctx);
       if (!(players ?? []).includes(ctx.me)) return onPlayers(players, CARD * n, ctx);
       // Drawing from a library too small to draw from loses the game (rule
@@ -584,7 +735,7 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     }
     case "gain-life":
       if (effect.toControllerOfTarget !== undefined || typeof effect.who === "object") return 0;
-      return onPlayers(playersIn(effect.who ?? "you", ctx), LIFE_POINT * sizeOf(effect.amount, 2), ctx);
+      return onPlayers(playersIn(effect.who ?? "you", ctx), LIFE_POINT * sizeHere(effect.amount, 2, ctx), ctx);
     case "redistribute-life-totals": {
       // Once asked, what the totals given so far change, each player's
       // gain or loss from our seat (the totals not yet given are the same
@@ -610,9 +761,19 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     case "discard":
       if (typeof effect.target !== "string") return 0;
       return onPlayers(playersIn(effect.target, ctx), -CARD * sizeOf(effect.amount), ctx);
-    case "sacrifice":
+    case "sacrifice": {
       if (effect.who === "target") return 0;
-      return onPlayers(playersIn(effect.who, ctx), -CARD * sizeOf(effect.count), ctx);
+      const players = playersIn(effect.who, ctx);
+      if (players === null) return 0;
+      const losses = players.map((p) => sacrificeLoss(effect, p, ctx));
+      // An edict with nothing to take is the card or the mode spent for
+      // nothing: Simplify with no enchantment on the battlefield.
+      if (effect.who !== "you" && losses.every((loss) => loss === 0)) return WASTED;
+      return losses.reduce(
+        (sum, loss, i) => sum + onPlayers([players[i]], -loss, ctx),
+        effect.exploit === true && losses.some((loss) => loss > 0) ? exploitedWorth(ctx) : 0,
+      );
+    }
     // Each one's cheapest things, from wherever they are: a card each.
     case "exile-from-zones":
       return onPlayers(playersIn(effect.who ?? "you", ctx), -CARD * sizeOf(effect.count), ctx);
@@ -651,7 +812,7 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     case "create-token": {
       if (effect.who === "target-controller") return 0;
       const players = playersIn(effect.who ?? "you", ctx);
-      return onPlayers(players, 1.5 * sizeOf(effect.count), ctx);
+      return onPlayers(players, 1.5 * sizeHere(effect.count, 1, ctx), ctx);
     }
     // A roll is worth what its rows are on average, whatever each one's odds:
     // Delina's "you may roll again" reads as the token it's likely to make.
@@ -856,6 +1017,25 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     default:
       return 0;
   }
+}
+
+/**
+ * Which one of `eligible` to sacrifice when `rest`, what is left of the effect
+ * asking, reads it: the one that comes out best, six cards for a 6/4 before
+ * two for a 2/2 (Disciple of Freyalise). `null` where nothing left does: then
+ * it is only what is least missed.
+ */
+export function sacrificeFor(rest: EffectSpec, eligible: readonly ObjectId[], ctx: WorthContext): ObjectId | null {
+  const { state, cards } = ctx;
+  if (cards === undefined || !readsSacrificed([rest])) return null;
+  let best: { readonly id: ObjectId; readonly worth: number } | null = null;
+  for (const id of eligible) {
+    const object = state.objects[id];
+    if (object === undefined) continue;
+    const worth = sequenceWorth([rest], { ...ctx, gaveUp: [id] }) - lossOf(object, cards);
+    if (best === null || worth > best.worth) best = { id, worth };
+  }
+  return best?.id ?? null;
 }
 
 /** What doing `effect` is worth to `ctx.me` — see the module comment. */

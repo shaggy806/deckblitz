@@ -76,6 +76,7 @@ import { CREATURE_TYPES } from "./creature-types.js";
 import { insteadEffect } from "./replacements.js";
 import {
   costWorth,
+  sacrificeFor,
   effectWorth,
   entersToCounter,
   entersLibraryLoss,
@@ -8643,13 +8644,21 @@ export class HeuristicBotController extends AutomaticController {
     return counts;
   }
 
-  /** The cheapest of what may be sacrificed — see `cheapestPermanents`. */
+  /** The cheapest of what may be sacrificed — see `cheapestPermanents` —
+   * unless the rest of our own effect reads which it was (`sacrificeFor`). */
   chooseSacrifices(
     view: ControllerView,
     eligible: readonly ObjectId[],
     count: number,
   ): readonly ObjectId[] {
-    return this.cheapestPermanents(view.state, eligible, count);
+    const { state } = view;
+    const rest = state.suspendedResolutions.at(-1);
+    if (count === 1 && rest !== undefined && rest.effect !== null && rest.controller === this.playerId) {
+      const ctx = { state, me: this.playerId, controller: this.playerId, targets: rest.targets, source: rest.source, cards: this.registry };
+      const best = sacrificeFor(rest.effect, eligible, ctx);
+      if (best !== null) return [best];
+    }
+    return this.cheapestPermanents(state, eligible, count);
   }
 
   /** Surplus lands first, then what the board can't cast soon — see
