@@ -57,6 +57,7 @@ import type { CardDefinition, Keyword, StaticCondition } from "../cards/define.j
 import { entersToCounter, takesASpell } from "../effect-worth.js";
 import type { EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
+import type { CardFilter } from "../filter.js";
 import { handedRound } from "../handed-round.js";
 import { commanderReadiness } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
@@ -1183,10 +1184,16 @@ const FILTERED_LOOK = 1 / 3;
  * `draw` in it (1 for a counted one), halved under an `unless` an opponent
  * can pay to stop it (Rhystic Study, Esper Sentinel), a share of the cards
  * it exiles for them to play, or, with `looks`, of the cards it looks at
- * to put some in hand. 0 if it draws none. */
-export function drawsPerFiring(effect: unknown, unless = false, looks = false): number {
+ * to put some in hand. 0 if it draws none. `counted` says what a counted
+ * draw comes to on a board, `undefined` where it can't (`standingDraw`). */
+export function drawsPerFiring(
+  effect: unknown,
+  unless = false,
+  looks = false,
+  counted?: (amount: unknown) => number | undefined,
+): number {
   if (effect === null || typeof effect !== "object") return 0;
-  if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => drawsPerFiring(e, unless, looks)));
+  if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => drawsPerFiring(e, unless, looks, counted)));
   const node = effect as {
     readonly kind?: unknown;
     readonly target?: unknown;
@@ -1196,7 +1203,7 @@ export function drawsPerFiring(effect: unknown, unless = false, looks = false): 
     readonly duration?: unknown;
   };
   if (node.kind === "draw" && node.target === undefined && (node.who === undefined || node.who === "you")) {
-    const cards = typeof node.amount === "number" ? Math.max(1, node.amount) : 1;
+    const cards = typeof node.amount === "number" ? Math.max(1, node.amount) : (counted?.(node.amount) ?? 1);
     return unless ? cards / 2 : cards;
   }
   // "Look at the top card of your library; if it's a creature card of the
@@ -1239,7 +1246,7 @@ export function drawsPerFiring(effect: unknown, unless = false, looks = false): 
   return Math.max(
     0,
     ...Object.values(effect).map((value) =>
-      value !== null && typeof value === "object" ? drawsPerFiring(value, inner, looks) : 0,
+      value !== null && typeof value === "object" ? drawsPerFiring(value, inner, looks, counted) : 0,
     ),
   );
 }
@@ -1465,6 +1472,113 @@ export function drawRate(def: CardDefinition, opponents: number): number {
     );
     drawMemo.set(def, rate);
   }
+  return Math.min(DRAW_RATE_CAP, rate.fixed + rate.perOpponent * opponents);
+}
+
+/** What a counted draw is worth a round while what it counts is none: it can
+ * still grow (Zedruu the Greathearted with nothing given away). */
+const NONE_COUNTED = 0.5;
+
+/** What a count's filter may ask and still be a count of the standing board:
+ * a clause of combat or of this turn (attacking, tapped) says nothing of the
+ * next round. */
+const STANDING_CLAUSES: ReadonlySet<string> = new Set([
+  "type",
+  "typesAnyOf",
+  "subtype",
+  "supertype",
+  "colors",
+  "controlledBy",
+  "ownedBy",
+]);
+
+type StandingDraw =
+  | { readonly counter: string; readonly grows: number }
+  | { readonly countOf: CardFilter };
+
+/** `amount` as a count the board answers from one round to the next: the
+ * counters of a kind on its source, or the permanents a plain filter finds.
+ * Null for any other. */
+function standingAmount(amount: unknown): { readonly counter: string } | { readonly countOf: CardFilter } | null {
+  if (amount === null || typeof amount !== "object") return null;
+  const keys = Object.keys(amount);
+  const read = amount as { readonly countersOn?: unknown; readonly counter?: unknown; readonly countOf?: unknown };
+  if (read.countersOn === "source" && typeof read.counter === "string" && keys.length === 2) return { counter: read.counter };
+  if (keys.length !== 1 || read.countOf === null || typeof read.countOf !== "object") return null;
+  if (!Object.keys(read.countOf).every((clause) => STANDING_CLAUSES.has(clause))) return null;
+  return { countOf: read.countOf as CardFilter };
+}
+
+/** The counters of `kind` that `effect` puts on its own source each time. */
+function growsBy(effect: unknown, kind: string): number {
+  if (effect === null || typeof effect !== "object") return 0;
+  const node = effect as { readonly kind?: unknown; readonly target?: unknown; readonly counter?: unknown; readonly amount?: unknown };
+  if (node.kind === "add-counter" && node.target === "source" && node.counter === kind) {
+    return typeof node.amount === "number" ? node.amount : 1;
+  }
+  return Object.values(effect).reduce((sum: number, value) => sum + growsBy(value, kind), 0);
+}
+
+const standingMemo = new WeakMap<CardDefinition, ReadonlyMap<unknown, StandingDraw>>();
+
+/** The counted draws of `def` the board can answer, by their `amount`: those
+ * of its triggers, and of an ability that puts the counters it draws for
+ * (The One Ring, Insight Engine). Not another ability's: what it costs is
+ * most of what it is worth (Slate of Ancestry discards the hand first). */
+function standingDraws(def: CardDefinition): ReadonlyMap<unknown, StandingDraw> {
+  let found = standingMemo.get(def);
+  if (found !== undefined) return found;
+  const draws = new Map<unknown, StandingDraw>();
+  const walk = (value: unknown, whole: unknown, ability: boolean): void => {
+    if (value === null || typeof value !== "object") return;
+    const node = value as { readonly kind?: unknown; readonly amount?: unknown };
+    const amount = node.kind === "draw" ? standingAmount(node.amount) : null;
+    if (amount !== null) {
+      if ("counter" in amount) {
+        const grows = growsBy(whole, amount.counter);
+        if (!ability || grows > 0) draws.set(node.amount, { counter: amount.counter, grows });
+      } else if (!ability) {
+        draws.set(node.amount, amount);
+      }
+    }
+    for (const item of Object.values(value)) walk(item, whole, ability);
+  };
+  for (const t of def.triggered) if (!isOneShot(t.trigger)) walk(t.effect, t.effect, false);
+  for (const a of def.activated) walk(a.effect, a.effect, true);
+  found = draws;
+  standingMemo.set(def, found);
+  return found;
+}
+
+/**
+ * {@link drawRate} of the permanent `id`, a draw that counts something
+ * standing read at its count: The One Ring's burden counters and the one its
+ * next use adds, Honden of Seeing Winds' Shrines, what Zedruu the
+ * Greathearted has given away. By the definition alone each is one card a
+ * round, so a Ring with four counters was no more to its owner, or to an
+ * opponent's removal, than one just cast, and a permanent given away for
+ * Zedruu was only a permanent lost.
+ */
+function drawRateOf(state: GameState, registry: CardRegistry, id: ObjectId, def: CardDefinition, opponents: number): number {
+  const standing = standingDraws(def);
+  const object = state.objects[id];
+  if (standing.size === 0 || object === undefined) return drawRate(def, opponents);
+  const counted = (amount: unknown): number | undefined => {
+    const draw = standing.get(amount);
+    if (draw === undefined) return undefined;
+    if ("counter" in draw) return Math.max(NONE_COUNTED, (object.counters[draw.counter] ?? 0) + draw.grows);
+    const context = { you: object.controller, source: id };
+    let cards = 0;
+    for (const other of state.zones.shared.battlefield) {
+      if (matchesFilter(state, registry, other, draw.countOf, context)) cards += state.objects[other]?.stackCount ?? 1;
+    }
+    return Math.max(NONE_COUNTED, cards);
+  };
+  const rate = engineRate(
+    def,
+    (effect, _targets, activated) => drawsPerFiring(effect, false, activated !== true, counted),
+    (a) => usedAgain(a) && !isManaAbility(a),
+  );
   return Math.min(DRAW_RATE_CAP, rate.fixed + rate.perOpponent * opponents);
 }
 
@@ -2452,7 +2566,7 @@ export function trackRecordOf(
   const rounds = Math.max(1, turns / Math.max(1, opponents + 1));
   const name = rulesTextName(object);
   const def = registry.has(name) ? registry.get(name) : undefined;
-  const printed = def === undefined ? 0 : drawRate(def, opponents);
+  const printed = def === undefined ? 0 : drawRateOf(real, registry, object.id, def, opponents);
   const extraDraws = Math.max(0, tally.cardsDrawn - printed * rounds);
   // Less the drain its text already says it does, which `valueEngines` counts.
   const printedLife = def === undefined ? 0 : drainRate(registry, def, opponents);
@@ -2480,7 +2594,7 @@ export function engineScore(state: GameState, registry: CardRegistry, id: Object
   if (!registry.has(name)) return 0;
   const def = registry.get(name);
   return (
-    drawRate(def, opponents) +
+    drawRateOf(state, registry, id, def, opponents) +
     tokenRate(registry, def, opponents) / 2 +
     valueRate(registry, def, opponents) +
     // Mana its triggers add every turn, at the evaluation's own rate of
@@ -2824,7 +2938,7 @@ function playerFeaturesUncached(
       const made = manaPerTurnOf(state, registry, id, def);
       nonlandMana += (made + reductionPerTurn(def)) * n;
       if (object.tapped && made > 0 && staysTapped(def)) stuckMana += made * (1 - stuckManaShare(def, made)) * n;
-      drawEngines += drawRate(def, opponents) * n;
+      drawEngines += drawRateOf(state, registry, id, def, opponents) * n;
       tokenEngines += tokenRate(registry, def, opponents) * n;
       valueEngines += valueRate(registry, def, opponents) * n;
       drawPunishing += drawPunished(def) * n;

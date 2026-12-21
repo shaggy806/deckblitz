@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { engineScore } from "../bot/features.js";
 import { invalidateComputedCache } from "../characteristics.js";
 import type { Game } from "../game.js";
-import { A, spawn, table } from "./harness.js";
+import { A, B, spawn, table } from "./harness.js";
 
 // The kept game ZHTSY, turn 17 (2026-12-19): on three lands with a full hand
 // the bot cast King T'Challa ("whenever a player draws their second card each
@@ -52,5 +52,51 @@ describe("a trigger's look at the top of the library that may put a card in hand
   it("is the card where it takes whatever is there", () => {
     // Dark Confidant: the top card, every upkeep.
     expect(engineOf(four(), "Dark Confidant")).toBe(1);
+  });
+});
+
+describe("a draw that counts something standing on the board", () => {
+  const score = (game: Game, id: ReturnType<typeof spawn>): number => {
+    invalidateComputedCache();
+    return engineScore(game.state, game.registry, id);
+  };
+
+  it("is The One Ring's burden counters and the one its next use adds, up to the cap", () => {
+    const game = four();
+    const ring = spawn(game, "The One Ring", A);
+    expect(score(game, ring)).toBe(1);
+    game.state.objects[ring]!.counters["burden"] = 1;
+    expect(score(game, ring)).toBe(2);
+    game.state.objects[ring]!.counters["burden"] = 4;
+    expect(score(game, ring)).toBe(3);
+  });
+
+  it("is what Zedruu has given away, and half a card with nothing given", () => {
+    const game = four();
+    const zedruu = spawn(game, "Zedruu the Greathearted", A);
+    const none = score(game, zedruu);
+    for (const name of ["Grizzly Bears", "Hill Giant"]) {
+      const given = spawn(game, name, A);
+      game.state.objects[given]!.controller = B;
+    }
+    expect(score(game, zedruu) - none).toBeCloseTo(1.5, 5);
+  });
+
+  it("counts its own controller's Shrines, and no one else's", () => {
+    const game = four();
+    const honden = spawn(game, "Honden of Seeing Winds", A);
+    expect(score(game, honden)).toBe(1);
+    spawn(game, "Honden of Life's Web", B);
+    expect(score(game, honden)).toBe(1);
+    spawn(game, "Honden of Life's Web", A);
+    expect(score(game, honden)).toBe(2);
+  });
+
+  it("leaves a dear ability's count at one use a round", () => {
+    // Slate of Ancestry: {4}, discard your hand, a card for each creature.
+    const game = four();
+    const slate = spawn(game, "Slate of Ancestry", A);
+    for (let i = 0; i < 4; i++) spawn(game, "Grizzly Bears", A);
+    expect(score(game, slate)).toBeLessThanOrEqual(1);
   });
 });
