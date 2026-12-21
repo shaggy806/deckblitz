@@ -64,7 +64,7 @@ import { findsNothing } from "./bot/empty-search.js";
 import { exilesForLater, worthLater } from "./bot/exiled-for-later.js";
 import { DEFAULT_WEIGHTS, scoreFeatures } from "./bot/evaluate.js";
 import { playerFeatures } from "./bot/features.js";
-import { lethalDamageTo } from "./bot/divisions.js";
+import { lethalDamageTo, killsForDivision } from "./bot/divisions.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { allColors, cardManaColors, castGain, colorToName, landsToFind, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
@@ -7429,6 +7429,31 @@ export class HeuristicBotController extends AutomaticController {
             return others.length > 0 ? others : slot;
           });
     const chosen = this.aimedTargets(state, clear, specs, polarities, damages, value);
+    // An amount divided among them (Inferno Titan's 3): the opponents'
+    // creatures it kills between them, where the even split an answer without
+    // shares is given kills each, rather than all of it on the best one.
+    const divide = awaiting?.kind === "choose-targets" ? awaiting.divide : undefined;
+    const group = divide === undefined ? undefined : specs[divide.slot];
+    if (
+      divide !== undefined &&
+      copied === null &&
+      divide.slot === specs.length - 1 &&
+      typeof group === "object" &&
+      group.kind === "any-number" &&
+      polarities?.[divide.slot] === "harm" &&
+      chosen[divide.slot]?.kind === "object"
+    ) {
+      const before = chosen.slice(0, divide.slot);
+      const { min, max } = groupBounds(group, before);
+      const kills = killsForDivision(state, this.registry, clear[divide.slot] ?? [], divide.total, max, this.playerId);
+      if (
+        kills !== null &&
+        kills.length >= min &&
+        kills.every((ref) => lethalDamageTo(state, this.registry, ref) <= Math.floor(divide.total / kills.length))
+      ) {
+        return [...before, ...kills];
+      }
+    }
     // "Change a target" (rule 115.7b — Spellskite): one slot changes. The
     // first the aim moved, else the first that can move.
     if (awaiting?.kind !== "choose-targets" || awaiting.changeOne !== true || current === undefined) return chosen;

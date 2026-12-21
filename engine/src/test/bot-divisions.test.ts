@@ -8,7 +8,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Action, LegalAction } from "../actions.js";
 import { withDivisions } from "../bot/divisions.js";
+import { EvalBotController } from "../bot/eval-bot.js";
 import { createDefaultRegistry } from "../cards.js";
+import { HeuristicBotController } from "../controller.js";
 import { Game } from "../game.js";
 import { asPlayerId } from "../primitives.js";
 import type { ObjectId } from "../primitives.js";
@@ -81,5 +83,55 @@ describe("withDivisions", () => {
     expect(divisions(game, offer(5), divided)).toEqual([[3, 2]]);
     const plain = { kind: "choose-targets", source: "x", cardName: "Murder", specs: [], options: [] } as unknown as LegalAction;
     expect(divisions(game, plain, aim(ids.map(obj)))).toEqual([undefined]);
+  });
+});
+
+describe("the targets a divided amount kills together", () => {
+  /** Alice's Inferno Titan attacks Bob; the answer `bot` gives its trigger:
+   * the damage each of `ids` is dealt. */
+  const titan = (names: readonly string[], v2: boolean, stack = 0): { dealt: number[]; ids: ObjectId[] } => {
+    const { game, ids } = board(names);
+    if (stack > 0) game.state.objects[ids[0]].stackCount = stack;
+    const attacker = game.debugSpawn("Inferno Titan", A, "battlefield", { summoningSick: false });
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    game.dispatch({ type: "declare-attackers", player: A, attackers: [{ attacker, defender: B }] });
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-targets");
+    const bot = v2 ? new EvalBotController(A, registry, { maxSimulations: 40 }) : new HeuristicBotController(A, registry);
+    const answer = bot.act(game.controllerView(A));
+    if (answer.type !== "choose-targets") throw new Error(answer.type);
+    const aimed = answer.targets.flat().filter((t): t is TargetRef => t !== null && t !== undefined);
+    const share = (i: number): number =>
+      answer.division?.[i] ?? Math.floor(3 / aimed.length) + (i < 3 % aimed.length ? 1 : 0);
+    const dealt = ids.map((id) => aimed.reduce((sum, t, i) => sum + (t.kind === "object" && t.object === id ? share(i) : 0), 0));
+    // Three of one stack are three targets, 1 each.
+    if (stack > 0) expect(aimed.length).toBe(3);
+    return { dealt, ids };
+  };
+
+  for (const [label, v2] of [["v1", false], ["v2", true]] as const) {
+    it(`${label}: Inferno Titan kills three 1/1s, not a third of a 6/4's toughness`, () => {
+      expect(titan(["Craw Wurm", "Llanowar Elves", "Elvish Mystic", "Fyndhorn Elves"], v2).dealt).toEqual([0, 1, 1, 1]);
+    });
+
+    it(`${label}: and three tokens of one stack`, () => {
+      expect(titan(["Goblin Token", "Craw Wurm"], v2, 5).dealt).toEqual([3, 0]);
+    });
+  }
+
+  it("names the set worth the most for the damage, a stack once for each token", () => {
+    const { game, ids } = board(["Craw Wurm", "Hill Giant", "Grizzly Bears", "Llanowar Elves"]);
+    const legal = {
+      kind: "choose-targets",
+      source: "x",
+      cardName: "Dragonlord Atarka",
+      specs: [{ kind: "any-number", of: "creature" }],
+      options: [ids.map(obj)],
+      divide: { total: 5, slot: 0 },
+    } as unknown as LegalAction;
+    // The Wurm alone takes 4 of the 5: with the Elves, or the Giant with the
+    // Bears. Whichever is worth more, it is a set that spends all 5.
+    const [first] = withDivisions(game.state, registry, legal, [aim([obj(ids[0])])]);
+    expect(first.type === "choose-targets" ? first.targets.length : 0).toBe(2);
+    expect(first.type === "choose-targets" ? first.division?.reduce((a, b) => a + b, 0) : 0).toBe(5);
   });
 });
