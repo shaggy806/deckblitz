@@ -2,6 +2,8 @@
   {
     "date": "2026-12-21",
     "notes": [
+      "Bots know when a permanent is about to leave by itself. A Saga on its last chapters, or a creature running out of vanishing counters, is no longer worth as much to them as a fresh one.",
+      "Bots count rad counters, experience counters, the Ring's temptations, speed and the city's blessing. All of them used to mean nothing to a bot.",
       "Bots understand creatures that stay tapped: stun counters, Frost Titan, Claustrophobia, exert. They cast those cards when it helps, and no longer keep blockers home for a creature that can't untap to attack.",
       "Bots no longer lose to their own cards at their next upkeep. On 1 life they cast Phyrexian Arena, and on 5 they tapped The One Ring for the counter that finished them.",
       "Bots know what a draw engine is really drawing. The One Ring with four counters on it is worth protecting, and worth removing, far more than one just played.",

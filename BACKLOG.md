@@ -94,7 +94,6 @@ Evaluation and choices
 - **What a dig still doesn't know**
 - **A helpful vote every player may cast (Agitator Ant's counters) is declined by v1**
 - **Removal aimed at token makers, judged over enough games**
-- **A planeswalker is valued without the loyalty ability it would use the turn it lands**
 - **What the bot audit's fixes left**
 - **A draw the bot can't decline can still deck it**
 - **Sylvan Library's draw is a close call to v2 at 20 life**

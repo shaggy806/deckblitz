@@ -50,6 +50,7 @@ import { playerCantLoseGame, playerCantLoseLife } from "../prohibitions.js";
 import { LANDWALK } from "../subtypes.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
 import { skipsNextCombat, untapsMissed } from "./held-tapped.js";
+import { goneByNextCombat } from "./running-out.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
 
 /** A creature as combat arithmetic sees it. */
@@ -221,8 +222,9 @@ function combatCreaturesUncached(
     if (untappedOnly && !ready) continue;
     const c = computeCharacteristics(state, registry, id);
     if (!c.types.includes("creature") && !(onOwnTurn && creatureOnItsTurn(registry, object))) continue;
-    // Nor will it have untapped to attack next turn (`held-tapped.ts`).
-    const stays = noCombat || untapsMissed(state, registry, object) > 0;
+    // Nor will it have untapped to attack next turn (`held-tapped.ts`), or be
+    // here to (`running-out.ts`).
+    const stays = noCombat || untapsMissed(state, registry, object) > 0 || goneByNextCombat(state, registry, object);
     const creature: CombatCreature = {
       id,
       power: c.power,

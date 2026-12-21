@@ -91,6 +91,10 @@ things measured and left are in `docs/backlog-notes.md`.
   from "power up, then equip", and the seat equipped alone (the judge, 2026-12-20). Try the new thing after a
   level's own moves are scored, a few times at most, and ask a changed position on main's build too: the judge
   finds these, a gate board built for the new move doesn't.
+- **What the evaluation doesn't read shows when one thing is changed at a time.** Put a counter, a
+  status or a designation on a fixed board, score it before and after, and read the rows that say 0: held
+  creatures, Sagas near their end, rad and experience counters all came out of one such table in a minute
+  (2026-12-21).
 
 ## Judging a change
 

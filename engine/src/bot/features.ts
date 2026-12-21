@@ -72,6 +72,7 @@ import { handCardQuality, handQuality as handQualityOf } from "./hand-worth.js";
 import type { CombatCreature } from "./combat-math.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
 import { heldFromAttacking, heldShare } from "./held-tapped.js";
+import { goneByNextCombat, lastingShare } from "./running-out.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
 import { liveMana, makesManaByCounters } from "./live-mana.js";
 import { owedNextUpkeep } from "./upkeep-bill.js";
@@ -2735,6 +2736,24 @@ function deterringBlockers(state: GameState, registry: CardRegistry, player: Pla
   return out;
 }
 
+/** The life a rad counter counts as already lost: less than the one it will
+ * take, which is turns away. */
+const RAD_LIFE = 0.75;
+
+/** What a player has built up that no permanent of theirs shows, in counters
+ * (`EvalWeights.counters`, half a point each): two an experience counter and
+ * two a time the Ring has tempted them, up to its four abilities (rule
+ * 701.54c); one a speed; three the city's blessing. All of it was worth
+ * nothing, so "the Ring tempts you" read as no effect at all. */
+function playerProgress(p: GameState["players"][PlayerId]): number {
+  return (
+    2 * (p.counters.experience ?? 0) +
+    2 * Math.min(4, p.ringTemptations ?? 0) +
+    (p.speed ?? 0) +
+    (p.citysBlessing === true ? 3 : 0)
+  );
+}
+
 function playerFeaturesUncached(
   state: GameState,
   registry: CardRegistry,
@@ -2827,10 +2846,12 @@ function playerFeaturesUncached(
     if (goneAtEndStep(state, registry, object)) continue;
     // One object can stand in for many token copies — see "Token stacking" in
     // docs/architecture/engine.md. A stack of twenty Saprolings is twenty creatures, not one.
-    const n = object.stackCount ?? 1;
     const c = computeCharacteristics(state, registry, id);
     const isCreature = c.types.includes("creature");
     const isLand = c.types.includes("land");
+    // One about to leave by itself (a Saga's last chapters, vanishing) is a
+    // part of one that stays, in everything it is counted for.
+    const n = (object.stackCount ?? 1) * (isLand ? 1 : lastingShare(registry, object));
 
     if (isCreature) {
       creatures += n;
@@ -3051,7 +3072,7 @@ function playerFeaturesUncached(
         THREAT_LIFE / Math.max(1, Math.min(life, commanderLeft)),
       );
       // Doubled where a damage multiplier doubles it (`damageTimes`).
-      const each = combatDamageOf(c) * share * (1 - heldFromAttacking(state, registry, object));
+      const each = combatDamageOf(c) * share * (goneByNextCombat(state, registry, object) ? 0 : 1 - heldFromAttacking(state, registry, object));
       const over = times(object.controller, player);
       const count = object.stackCount ?? 1;
       if (tax > 0) {
@@ -3209,7 +3230,10 @@ function playerFeaturesUncached(
   }
 
   // A life total that can't change isn't running out (Platinum Emperion).
-  const life = p.life < LIFE_DANGER_AT && playerLifeCantChange(state, registry, player) ? LIFE_DANGER_AT : p.life;
+  // Each rad counter takes one, and goes, as it mills a nonland card (rule
+  // 728.1): that much is lost already, only later.
+  const irradiated = p.life - RAD_LIFE * (p.counters.rad ?? 0);
+  const life = p.life < LIFE_DANGER_AT && playerLifeCantChange(state, registry, player) ? LIFE_DANGER_AT : irradiated;
   return {
     life,
     lifeDanger: Math.max(0, LIFE_DANGER_AT - life),
@@ -3295,7 +3319,7 @@ function playerFeaturesUncached(
         : 0,
     permanentManaValue,
     loyalty,
-    counters,
+    counters: counters + playerProgress(p),
     // Our own cards in exile count as still there. `library`'s 0.05 a card
     // is the counterweight to `graveyard`'s (a mill at ourselves must not
     // read as a gift); what a short library really costs is `libraryDanger`,
