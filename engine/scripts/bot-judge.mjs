@@ -99,6 +99,8 @@
 // Wreckage's mana kept, a creature cast over it). With --about, either.
 // A run of several games serves a page to follow it on (localhost:4022,
 // --watch-port N, --no-watch).
+// --save DIR writes the position of each disagreement there (`{ seat, new,
+// old, snapshot }`), to ask it again on another build without the game.
 //
 // The judge is v2's own play and evaluation, and noisy for it: one mana less
 // has given a turn 36 points better. Trust a verdict where the two lines did
@@ -107,7 +109,7 @@
 // while it runs.
 
 import { spawn } from "node:child_process";
-import { createWriteStream, mkdirSync } from "node:fs";
+import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -148,6 +150,8 @@ if (!KINDS.includes(kind)) {
 const maxTurns = Number(flag("max-turns", "60"));
 const showAll = args.includes("--all");
 const judging = !args.includes("--no-judge");
+const saveTo = flag("save", null);
+let savedPositions = 0;
 const toEnd = args.includes("--to-end");
 /** The decider's turns on at which a by-rounds kind is judged. */
 const rounds = Math.max(1, Number(flag("rounds", kind === "removal" ? "2" : "1")));
@@ -273,7 +277,8 @@ if (jobs.length > 1) {
   // Built here once, so the games don't each start the same build.
   const baseline = baselineOf();
   const parallel = Math.max(1, Number(flag("parallel", "6")));
-  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(args.includes("--asked") ? ["--asked"] : []), ...(judging ? [] : ["--no-judge"]), ...(toEnd ? ["--to-end"] : []), "--rounds", String(rounds), ...(weightsFlag === null ? [] : ["--weights", weightsFlag]), ...(optionsFlag === null ? [] : ["--options", optionsFlag]), ...(deals > 1 ? ["--deals", String(deals), "--horizons", horizons.join(",")] : []), ...(about === null ? [] : ["--about", about]), ...(holding === null ? [] : ["--holding", holding])];
+  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(args.includes("--asked") ? ["--asked"] : []), ...(judging ? [] : ["--no-judge"]),
+    ...(saveTo === null ? [] : ["--save", saveTo]), ...(toEnd ? ["--to-end"] : []), "--rounds", String(rounds), ...(weightsFlag === null ? [] : ["--weights", weightsFlag]), ...(optionsFlag === null ? [] : ["--options", optionsFlag]), ...(deals > 1 ? ["--deals", String(deals), "--horizons", horizons.join(",")] : []), ...(about === null ? [] : ["--about", about]), ...(holding === null ? [] : ["--holding", holding])];
   console.log(`bot:judge — ${kind}, working build vs ${base} (${baseline.sha}): ${jobs.length} games, ${parallel} at a time`);
   const total = newTally();
   const started = Date.now();
@@ -682,6 +687,11 @@ function report(seat, state, what, mine, theirs, say, first, round, context) {
       (same ? "" : `      old: ${say(theirs)}\n`) +
       `      ${context}${verdict}`,
   );
+  if (!same && saveTo !== null) {
+    mkdirSync(saveTo, { recursive: true });
+    const name = `${label[seat]}-seed${seed}-t${state.turn.number}-${(savedPositions += 1)}`.replace(/[^\w-]+/g, "-");
+    writeFileSync(join(saveTo, `${name}.json`), JSON.stringify({ seat, new: say(mine), old: say(theirs), snapshot: { ...game.snapshot(), eventLog: [] } }));
+  }
 }
 
 const handOf = (s, seat) => s.zones.perPlayer[seat].hand.map((id) => s.objects[id]?.cardName).join(", ") || "nothing";

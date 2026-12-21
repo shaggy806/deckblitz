@@ -982,7 +982,12 @@ function isOneShot(trigger: TriggeredAbility["trigger"]): boolean {
   }
   return (
     who === "self" &&
-    (trigger.on === "enters-battlefield" ||
+    // A door is unlocked, a class reaches a level and a card is turned face up
+    // once.
+    (trigger.on === "door-unlocked" ||
+      trigger.on === "class-level-gained" ||
+      trigger.on === "turned-face-up" ||
+      trigger.on === "enters-battlefield" ||
       trigger.on === "dies" ||
       trigger.on === "leaves-battlefield" ||
       trigger.on === "put-into-graveyard" ||
@@ -1286,9 +1291,57 @@ interface EngineRate {
  * Apocalypse (the top decks' average lists, 2026-12-16). */
 const LEGENDARY_SHARE = 0.3;
 
+/**
+ * How often a trigger of our own fires in a round while its permanent is out,
+ * for the kinds that fire far less than the once every other is read as.
+ * Counted over the 520 kept games by each such permanent's own rounds
+ * (2026-12-21): most kinds are near one (a creature of ours dying 0.9, its
+ * attack 0.6, its combat damage 0.75), but "becomes the target" 0.1, a block
+ * 0.2, being blocked 0.1, untapping 0.2 (it has to have tapped) and an
+ * equipped creature's death 0.25. A deck holding one is built for it more
+ * than those games' were, so each is set a little above its count.
+ * Smuggler's Copter ("attacks or blocks") was two cards a round by its two
+ * triggers, and Skullclamp two by a death every round.
+ */
+const OWN_SHARE: Readonly<Record<string, number>> = {
+  "becomes-target self": 0.2,
+  "becomes-target you-control": 0.2,
+  "becomes-target attached": 0.2,
+  "blocks self": 0.2,
+  "becomes-blocked self": 0.2,
+  "blocked-by self": 0.2,
+  "blocked-by attached": 0.2,
+  "becomes-untapped self": 0.3,
+  "exerted self": 0.3,
+  "dies attached": 0.5,
+};
+
+/** What pays out once a count of its own counters is reached, spread over the
+ * rounds it takes: Midnight Clock's twelfth counter came 0.14 times a round
+ * in the kept games, so its seven cards are one a round. Read as nothing for
+ * happening once, an opponent's Clock was left alone with the cards on their
+ * way, and the plan that would have shot it was worse by 25 points of win
+ * chance over eight deals (`bot:judge`, 2026-12-21). */
+const COUNTED_DOWN = 0.15;
+
+/** Our own second or third card or spell a turn comes more often than anyone's
+ * (`nthShare`): the deck is built for it. Fired 0.27 a round in the kept
+ * games, where it was read as every round. */
+const OWN_NTH = 1.5;
+
 function firingShare(trigger: unknown): number {
-  const { filter } = trigger as { readonly filter?: { readonly supertype?: unknown } };
-  return filter?.supertype === "legendary" ? LEGENDARY_SHARE : 1;
+  const t = trigger as {
+    readonly on: string;
+    readonly event?: unknown;
+    readonly who?: unknown;
+    readonly nthEachTurn?: unknown;
+    readonly nth?: unknown;
+    readonly filter?: { readonly supertype?: unknown };
+  };
+  if (t.on === "counters-put" && t.who === "self" && t.nth !== undefined) return COUNTED_DOWN;
+  const seldom = OWN_SHARE[`${t.on === "event" ? String(t.event) : t.on} ${String(t.who)}`] ?? 1;
+  const nth = t.who === "you" ? Math.min(1, OWN_NTH * nthShare(t)) : 1;
+  return (t.filter?.supertype === "legendary" ? LEGENDARY_SHARE : 1) * seldom * nth;
 }
 
 /** A player draws a second card in a turn, and a third, on this share of

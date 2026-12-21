@@ -119,3 +119,25 @@ describe("a trigger on what opponents seldom do", () => {
     expect(engineOf(four(), "Rhystic Study")).toBeCloseTo(1.5, 2);
   });
 });
+
+// Counted by each permanent's own rounds on the battlefield in the kept games
+// (2026-12-21).
+describe("a trigger of our own that seldom fires", () => {
+  it("counts attacking or blocking as little more than attacking", () => {
+    expect(engineOf(four(), "Smuggler's Copter")).toBeCloseTo(1.2, 2);
+  });
+
+  it("draws nothing a round from what happens once", () => {
+    for (const name of ["Derelict Attic", "Riptide Survivor"]) expect(engineOf(four(), name), name).toBe(0);
+  });
+
+  it("spreads what a count of counters pays over the rounds it takes", () => {
+    // Midnight Clock: seven cards at the twelfth counter.
+    expect(engineOf(four(), "Midnight Clock")).toBeCloseTo(1.05, 2);
+  });
+
+  it("draws at a share for being a target, and for our own second spell a turn", () => {
+    expect(engineOf(four(), "Battle Mammoth")).toBeCloseTo(0.2, 2);
+    expect(engineOf(four(), "Firja, Judge of Valor")).toBeCloseTo(0.375, 2);
+  });
+});

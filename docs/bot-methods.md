@@ -95,6 +95,10 @@ things measured and left are in `docs/backlog-notes.md`.
   status or a designation on a fixed board, score it before and after, and read the rows that say 0: held
   creatures, Sagas near their end, rad and experience counters all came out of one such table in a minute
   (2026-12-21).
+- **A trigger's rate is counted over the rounds its own permanent was out.** Counting how often players do a
+  thing misses that the deck holding the card makes it happen: a player loses 0.25 creatures a round, but 0.9
+  beside a card of theirs that wants them to die. Replay the kept games, count `ability-triggered` by trigger
+  kind against the turns of its controller each permanent was there for (2026-12-21, a minute in eight processes).
 
 ## Judging a change
 
