@@ -49,6 +49,7 @@ import { handedRound } from "../handed-round.js";
 import { playerCantLoseGame, playerCantLoseLife } from "../prohibitions.js";
 import { LANDWALK } from "../subtypes.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
+import { skipsNextCombat, untapsMissed } from "./held-tapped.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
 
 /** A creature as combat arithmetic sees it. */
@@ -210,6 +211,7 @@ function combatCreaturesUncached(
 ): CombatCreature[] {
   const out: CombatCreature[] = [];
   const controllerLands = landTypesControlledBy(state, registry, player);
+  const noCombat = skipsNextCombat(state, player);
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (object === undefined || object.controller !== player) continue;
@@ -219,6 +221,8 @@ function combatCreaturesUncached(
     if (untappedOnly && !ready) continue;
     const c = computeCharacteristics(state, registry, id);
     if (!c.types.includes("creature") && !(onOwnTurn && creatureOnItsTurn(registry, object))) continue;
+    // Nor will it have untapped to attack next turn (`held-tapped.ts`).
+    const stays = noCombat || untapsMissed(state, registry, object) > 0;
     const creature: CombatCreature = {
       id,
       power: c.power,
@@ -234,8 +238,9 @@ function combatCreaturesUncached(
       canAttack:
         (!c.keywords.has("defender") || c.canAttackAsThoughNoDefender) &&
         !c.restrictions.has("cant-attack") &&
+        !stays &&
         combatDamageOf(c) > 0,
-      ...(c.restrictions.has("cant-attack") ? { cantAttack: true as const } : {}),
+      ...(c.restrictions.has("cant-attack") || stays ? { cantAttack: true as const } : {}),
       isCommander: object.isCommander,
       controllerLands,
       controller: player,

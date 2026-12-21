@@ -71,6 +71,7 @@ import { attackTaxAt, canBlock, combatCreatures, manaToAttackWith } from "./comb
 import { handCardQuality, handQuality as handQualityOf } from "./hand-worth.js";
 import type { CombatCreature } from "./combat-math.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
+import { heldFromAttacking, heldShare } from "./held-tapped.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
 import { liveMana, makesManaByCounters } from "./live-mana.js";
 import { owedNextUpkeep } from "./upkeep-bill.js";
@@ -2867,7 +2868,7 @@ function playerFeaturesUncached(
         (c.keywords.has("defender") && !c.canAttackAsThoughNoDefender)
       ) {
         idlePower += damage * n;
-      }
+      } else if (object.tapped) idlePower += damage * heldShare(state, registry, object) * n;
       // Ours wherever it is this turn (above), and attacking for us on every
       // other player's turn: an engine by the life it takes (`roamRate`).
       if (handedRound(registry, rulesTextName(object))) {
@@ -2904,6 +2905,7 @@ function playerFeaturesUncached(
       // A land that taps for more than one (Ancient Tomb, Gaea's Cradle among
       // creatures) is a land and the rest of it a mana rock.
       if (texted !== undefined) nonlandMana += Math.max(0, manaPerTurnOf(state, registry, id, texted) - 1) * n;
+      if (object.tapped) stuckMana += heldShare(state, registry, object) * n;
     } else if (blank) {
       // counts as nothing
     } else if (!fleeting) permanentManaValue += manaValueOf(registry, printedCardName(object)) * n;
@@ -2937,7 +2939,9 @@ function playerFeaturesUncached(
       if (!isCreature && guardsAnother(state, registry, id, def, player)) guards += n;
       const made = manaPerTurnOf(state, registry, id, def);
       nonlandMana += (made + reductionPerTurn(def)) * n;
-      if (object.tapped && made > 0 && staysTapped(def)) stuckMana += made * (1 - stuckManaShare(def, made)) * n;
+      if (object.tapped && made > 0) {
+        stuckMana += made * (staysTapped(def) ? 1 - stuckManaShare(def, made) : heldShare(state, registry, object)) * n;
+      }
       drawEngines += drawRateOf(state, registry, id, def, opponents) * n;
       tokenEngines += tokenRate(registry, def, opponents) * n;
       valueEngines += valueRate(registry, def, opponents) * n;
@@ -3047,7 +3051,7 @@ function playerFeaturesUncached(
         THREAT_LIFE / Math.max(1, Math.min(life, commanderLeft)),
       );
       // Doubled where a damage multiplier doubles it (`damageTimes`).
-      const each = combatDamageOf(c) * share;
+      const each = combatDamageOf(c) * share * (1 - heldFromAttacking(state, registry, object));
       const over = times(object.controller, player);
       const count = object.stackCount ?? 1;
       if (tax > 0) {
