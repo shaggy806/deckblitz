@@ -156,6 +156,13 @@ things measured and left are in `docs/backlog-notes.md`.
 - **People's turns are the best finder there is** (`games:turns`, the same night): 352 turns over three windows,
   blind agents, about one clear call in six a fault worth fixing, six fixed. Extract only on a build whose
   `dist` nothing else is using.
+- **Play the saved turns again before the judge** (2026-12-21): `games:turns -- extract` over every kept game keeps
+  about 800 turns, and `again` with `compare` plays them on the changed build in six minutes on ten cores. Same board,
+  hand and draws, a count for a clock: a turn the change doesn't touch comes out the same to the last digit, so what
+  moved is the change. It found and priced the tapped land, which `bot:judge` over six games would have met once or
+  twice. It sees a turn's end by the bot's own score, so it can't judge a change to the weights.
+- **A person's line that scores far better by the bot's own count is one the search never found**: sort the saved turns
+  by it (34 of 800 were over 15 points) and read the top; no agent needed.
 
 ## Evaluation weights
 
