@@ -73,6 +73,7 @@ import type { CombatCreature } from "./combat-math.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
 import { heldFromAttacking, heldShare } from "./held-tapped.js";
 import { goneByNextCombat, lastingShare } from "./running-out.js";
+import { comingBack } from "./coming-back.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
 import { liveMana, makesManaByCounters } from "./live-mana.js";
 import { owedNextUpkeep } from "./upkeep-bill.js";
@@ -116,6 +117,7 @@ export const FEATURE_KEYS = [
   "drawEngines",
   "commanderOnBoard",
   "commanderReady",
+  "comingBack",
   "idlePower",
   "extraTokens",
   "threat",
@@ -3431,6 +3433,11 @@ function playerFeaturesUncached(
     // next turn (`land-colors.ts`'s `commanderReadiness`): ours only, as the
     // hand it reads is hidden.
     commanderReady: isMe ? commanderReadiness(state, registry, player) : 0,
+    // An opponent's permanents everyone knows are in their hand, a bounced one
+    // first of all: cast again, they are back.
+    comingBack: isMe
+      ? 0
+      : comingBack(state, registry, player, landCount + nonlandMana - stuckMana, (name) => manaValueOf(registry, name), manaPerTurn),
     idlePower,
     extraTokens,
     threat,

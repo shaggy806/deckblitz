@@ -50,6 +50,7 @@ export const SHIPPED_2026_09_27C: Champion = {
     drawEngines: 4,
     commanderOnBoard: 3,
     commanderReady: 0,
+    comingBack: 0,
     idlePower: 0.5,
     extraTokens: 0,
     threat: 1,

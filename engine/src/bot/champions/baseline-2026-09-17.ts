@@ -49,6 +49,7 @@ export const BASELINE_2026_09_17: Champion = {
     drawEngines: 0,
     commanderOnBoard: 0,
     commanderReady: 0,
+    comingBack: 0,
     idlePower: 0,
     // Frozen before the token cap: its old uncapped count, exactly.
     extraTokens: 0.5,

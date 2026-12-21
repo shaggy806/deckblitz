@@ -155,6 +155,10 @@ export interface EvalWeights {
    * of the share they pay; one already out 1 (`land-colors.ts`'s
    * `commanderReadiness`). */
   readonly commanderReady: number;
+  /** What an opponent's permanents known to be in their hand bring once cast
+   * again, in points already (`coming-back.ts`): a bounced one is not gone.
+   * Theirs only. */
+  readonly comingBack: number;
   /** Subtracted: the combat damage of creatures that can't attack (Pacifism,
    * defender). At `power`'s weight it takes back exactly what `power` gives
    * them. */
@@ -450,6 +454,7 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   // standing effect came to 5.4 and the commander's whole cost to 0.8 of
   // its 5.
   commanderReady: 2,
+  comingBack: 1,
   // **Keep equal to `power`.** Not a free weight: `power` is the combat damage
   // a creature could deal, and one that can't attack deals none, so this
   // takes back exactly what `power` credits it. At zero, v2 enchanted its own
