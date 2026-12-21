@@ -7497,7 +7497,8 @@ export interface GameState {
   /**
    * Players in a loop that keeps going round through their optional choices
    * (rules 732.2c, 732.3): they must now choose differently, so their next
-   * "you may" in it is a no, whoever (or whatever bot) answers it. Set by
+   * "you may" in it is a no and a copy's targets stay as they are (707.10c),
+   * whoever (or whatever bot) answers it. Set by
    * `Game.noteMandatoryResolution` when the loop's cycle has repeated; gone
    * once anyone does anything but answer inside the chain.
    */

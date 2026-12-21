@@ -62,6 +62,7 @@ import {
   modalPolarities,
   offerDamage,
   offerPolarities,
+  onlyCopies,
   offerTapSlots,
   lifeGainWorth,
   manaPerTurn,
@@ -2718,8 +2719,8 @@ export class EvalBotController extends HeuristicBotController {
     return libraryTopOf(view.state, this.cards, me, library.slice(0, top));
   }
 
-  /** How often this turn a trigger of one card was aimed at another of the
-   * same card, by name (`notItselfForever`). */
+  /** How often this turn a trigger of one card, or a copy of one spell, was
+   * aimed at another of its own kind, by name (`notItselfForever`). */
   private selfAimed: { turn: number; readonly by: Map<string, number> } = { turn: -1, by: new Map() };
 
   /**
@@ -2730,14 +2731,24 @@ export class EvalBotController extends HeuristicBotController {
    * copy asked again, 1,800 times, until the game was called a draw (a bench
    * game, 2026-12-16). A player takes a few and stops. With nothing else to
    * aim at the loop is the rules' to end (104.4b).
+   *
+   * On the stack its own kind is any spell or ability that only copies
+   * (`onlyCopies`), for a copy of one: Flare of Duplication's copies aimed at
+   * the Flare they came from (2026-12-21). v1 doesn't, so it takes a search
+   * that likes what each copy sets off (Archmage Emeritus). Past the cap the
+   * copy's targets are left as they are (rule 707.10c).
    */
   private notItselfForever(view: ControllerView, action: Extract<Action, { type: "choose-targets" }>): Action {
     const state = view.state;
     const legal = view.legalActions().find((l) => l.kind === "choose-targets");
     if (legal?.kind !== "choose-targets") return action;
+    const copy = state.pendingCopyTargets?.copy;
+    const copier = copy !== undefined && onlyCopies(state, this.cards, copy);
     const own = (ref: TargetRef | null | undefined): boolean => {
       const object = ref?.kind === "object" ? state.objects[ref.object] : undefined;
-      return object !== undefined && object.zone === "battlefield" && rulesTextName(object) === legal.cardName;
+      if (object === undefined) return false;
+      if (object.zone === "stack") return rulesTextName(object) === legal.cardName || (copier && onlyCopies(state, this.cards, object.id));
+      return object.zone === "battlefield" && rulesTextName(object) === legal.cardName;
     };
     if (!action.targets.some(own)) return action;
     if (this.selfAimed.turn !== state.turn.number) this.selfAimed = { turn: state.turn.number, by: new Map() };
@@ -2745,11 +2756,18 @@ export class EvalBotController extends HeuristicBotController {
     this.selfAimed.by.set(legal.cardName, times);
     if (times <= SELF_AIMED_MOST) return action;
     const taken = new Set(action.targets.flatMap((t) => (t?.kind === "object" ? [t.object] : [])));
+    const current = state.awaiting?.kind === "choose-targets" ? state.awaiting.current : undefined;
     const targets = action.targets.map((ref, slot) => {
-      if (!own(ref)) return ref;
-      const others = (legal.options[slot] ?? []).flatMap((t) => (t.kind === "object" && !own(t) && !taken.has(t.object) ? [t.object] : []));
+      if (!own(ref) || ref?.kind !== "object") return ref;
+      const zone = state.objects[ref.object]?.zone;
+      const elsewhere = (t: TargetRef): boolean => !own(t) && (t.kind !== "object" || state.objects[t.object]?.zone === zone);
+      // A copy keeps what its original is aimed at while that is still there:
+      // it lies further down the stack, so the round ends.
+      const kept = current?.[slot];
+      if (kept !== undefined && elsewhere(kept)) return kept;
+      const others = (legal.options[slot] ?? []).flatMap((t) => (t.kind === "object" && elsewhere(t) && !taken.has(t.object) ? [t.object] : []));
       const best = byManaValue(state, this.cards, others, this.playerId)[0];
-      return best === undefined ? ref : ({ kind: "object", object: best } as const);
+      return best === undefined ? (kept ?? ref) : ({ kind: "object", object: best } as const);
     });
     return { ...action, targets };
   }

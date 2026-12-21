@@ -140,6 +140,7 @@ import {
   offerCopySlots,
   offerDamage,
   offerPolarities,
+  onlyCopies,
   onlyWrongSide,
   pendingTargetDamage,
   pendingTargetStopsLifeGain,
@@ -7503,6 +7504,11 @@ export class HeuristicBotController extends AutomaticController {
    * original isn't already hitting: a harmful slot with another opponent's
    * target to point at leaves its current one out, or a copied Lightning Bolt
    * (Shiko and Narset's Flurry) stayed on the Bears the original was killing.
+   * A copy of a spell that only copies goes to the spell underneath, never to
+   * another copier (`onlyCopies`), and with none left stays as it is, which
+   * points down the stack and so ends: Flare of Duplication's copies, each
+   * aimed at the Flare they came from, went round 1,250 times
+   * (`random:129-132`, 2026-12-21).
    */
   chooseTargets(
     view: ControllerView,
@@ -7535,10 +7541,20 @@ export class HeuristicBotController extends AutomaticController {
           ])
         : null;
     if (planned !== null) return [planned];
+    const copier =
+      current !== undefined && state.pendingCopyTargets != null && onlyCopies(state, this.registry, state.pendingCopyTargets.copy);
+    const offered = !copier
+      ? legalOptions
+      : legalOptions.map((slot, i) => {
+          const under = slot.filter((ref) => ref.kind !== "object" || !onlyCopies(state, this.registry, ref.object));
+          if (under.length > 0) return under;
+          const now = current[i];
+          return now === undefined ? slot : [now];
+        });
     const options =
       current === undefined || polarities === null
-        ? legalOptions
-        : legalOptions.map((slot, i) => {
+        ? offered
+        : offered.map((slot, i) => {
             const now = current[i];
             if (now === undefined || polarities[i] !== "harm") return slot;
             const elsewhere = slot.filter(

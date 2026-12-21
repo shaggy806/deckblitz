@@ -6,8 +6,9 @@
  * engine into its tick budget. A loop that ends by itself isn't a draw. A loop
  * that goes round on a player's "you may" isn't one either (104.4b): once its
  * cycle has repeated, that player must choose differently (732.3), and their
- * next "you may" is a no. One whose choices can't stop it — a target chosen
- * each round — is a draw after that.
+ * next "you may" is a no, and a copy's targets stay as they are (707.10c). One
+ * whose choices can't stop it — a target chosen each round — is a draw after
+ * that.
  */
 
 import { describe, expect, it } from "vitest";
@@ -139,6 +140,32 @@ describe("a loop of mandatory actions (rule 104.4b)", () => {
     expect(game.state.turn.number).toBe(1);
     expect(game.state.result).toMatchObject({ over: true, winner: null });
     expect(game.state.result.reason).toMatch(/104\.4b/);
+  });
+
+  it("a loop on a copy's new targets isn't a draw: they are left as they are, and it stops", () => {
+    // Twincast on Alice's own Twincast, the copy aimed at that Twincast every
+    // time: each makes one more copy. She may leave a copy's targets alone
+    // (rule 707.10c), so the loop holds an optional action (104.4b).
+    const seats = { a: new ScriptedController(A), b: new ScriptedController(B) };
+    const game = makeGame(seats);
+    for (const land of ["Island", "Island", "Island", "Island", "Mountain"]) game.debugSpawn(land, A, "battlefield");
+    const bolt = game.debugSpawn("Lightning Bolt", A, "hand");
+    const first = game.debugSpawn("Twincast", A, "hand");
+    const second = game.debugSpawn("Twincast", A, "hand");
+    let asked = 0;
+    seats.a.chooseTargetsFn = () => {
+      asked += 1;
+      return [{ kind: "object", object: first }];
+    };
+    game.dispatch({ type: "cast-spell", player: A, card: bolt, targets: [{ kind: "player", player: B }] });
+    game.dispatch({ type: "cast-spell", player: A, card: first, targets: [{ kind: "object", object: bolt }] });
+    game.dispatch({ type: "cast-spell", player: A, card: second, targets: [{ kind: "object", object: first }] });
+    game.advanceUntil((s) => s.result.over || (s.zones.shared.stack.length === 0 && s.awaiting === null));
+    expect(asked).toBeGreaterThan(400);
+    expect(game.state.result.over).toBe(false);
+    expect(game.state.zones.shared.stack).toHaveLength(0);
+    // The Bolt, the last copy's Bolt and the first Twincast's.
+    expect(game.state.players[B].life).toBe(11);
   });
 
   it("isn't a draw while there's no loop: a token entering once", () => {

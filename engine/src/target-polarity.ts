@@ -2573,6 +2573,20 @@ export function stackEffectOf(registry: CardRegistry, object: GameObject): Effec
 }
 
 /**
+ * Whether the spell or ability `id` on the stack does nothing but copy another
+ * one there (Twincast, Flare of Duplication, Lithoform Engine). Aimed at such
+ * a one, a copier makes a copy of it, which copies what lies underneath: no
+ * more than aiming there at once, and a copy aimed back at the copier it came
+ * from goes round for ever.
+ */
+export function onlyCopies(state: GameState, registry: CardRegistry, id: ObjectId): boolean {
+  const object = state.objects[id];
+  if (object === undefined || object.zone !== "stack") return false;
+  const effect = stackEffectOf(registry, object);
+  return (effect?.kind === "copy-spell" || effect?.kind === "copy-ability") && typeof effect.target === "number";
+}
+
+/**
  * The damage the spells and abilities on the stack are already sending at
  * each permanent, where it can be told (`slotDamage`): two Terror of the
  * Peaks triggers, or two of Scourge of Valkas's, aimed at one creature add

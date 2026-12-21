@@ -37490,8 +37490,9 @@ export class Game {
    * before. An answer given inside the chain (a trigger's target, a "you
    * may") is part of the cycle rather than ending the count: the first time
    * such a cycle repeats, the players answering in it must choose
-   * differently (`GameState.loopBreak` — their "you may" becomes a no), and
-   * if it goes round anyway it is a draw too. `runUntil`'s budget stays the
+   * differently (`GameState.loopBreak` — their "you may" becomes a no, a
+   * copy's targets stay as they are), and if it goes round anyway it is a
+   * draw too. `runUntil`'s budget stays the
    * backstop for anything else.
    */
   private noteMandatoryResolution(): void {
@@ -37532,10 +37533,22 @@ export class Game {
   /**
    * A player in `GameState.loopBreak` answering a "you may" (a `choose-modes`
    * that allows choosing none) answers no: the loop must not go round again
-   * on their choice (rule 732.3). Any other answer stands.
+   * on their choice (rule 732.3). A copy's new targets are a "you may" too
+   * (707.10c), and theirs are left as they are: a Twincast's copy aimed at
+   * that Twincast every time made one more, and was called a draw. Any other
+   * answer stands.
    */
   private loopBreakingAnswer(action: Action): Action {
     const awaiting = this.state.awaiting;
+    if (
+      action.type === "choose-targets" &&
+      this.state.loopBreak?.includes(action.player) === true &&
+      this.state.pendingCopyTargets != null &&
+      awaiting?.kind === "choose-targets" &&
+      awaiting.current !== undefined
+    ) {
+      return { ...action, targets: awaiting.current };
+    }
     if (
       action.type !== "choose-modes" ||
       this.state.loopBreak?.includes(action.player) !== true ||
