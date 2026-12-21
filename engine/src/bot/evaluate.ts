@@ -654,6 +654,12 @@ const DRAW = 0;
 /** Someone who has already lost contributes nothing an opponent needs to fear. */
 const DEAD = -1e4;
 
+/** What a seat that will have lost by its next draw step counts for beside
+ * its board: below any seat that lives, and above one already out. Its board
+ * still counts, so that where every line is lost the bot digs for a way out
+ * and doesn't sit on a tie. */
+const DOOMED = DEAD / 2;
+
 /** The weighted sum of one player's features, signs folded in — the only place
  * an `EvalWeights` and a `PlayerFeatures` meet. */
 export function scoreFeatures(features: PlayerFeatures, weights: EvalWeights): number {
@@ -674,6 +680,9 @@ export interface EvalOutcome {
   readonly decided?: number;
   /** `null` once `me` has lost in a game that goes on without them. */
   readonly mine: PlayerFeatures | null;
+  /** Set where `me` is still in the game and loses it by their next draw
+   * step as things stand (`next-upkeep.ts`). */
+  readonly doomed?: true;
   /** Weights `me`'s deck scores its own features with instead of the shared
    * ones (`deck-bias.ts`): Teval's graveyard is worth more to Teval. */
   readonly ownWeights?: Readonly<Partial<EvalWeights>>;
@@ -762,13 +771,12 @@ export function outcomeOf(
   const round = roundOf(state);
   const own = state.players[me];
   const mine =
-    own === undefined || own.hasLost || losesByNextUpkeep(state, registry, me) || losesToNextDraw(state, registry, me)
-      ? null
-      : playerFeatures(state, registry, me, true, landCap);
+    own === undefined || own.hasLost ? null : playerFeatures(state, registry, me, true, landCap);
+  const doomed = mine !== null && (losesByNextUpkeep(state, registry, me) || losesToNextDraw(state, registry, me));
   const players = state.turnOrder.filter((player) => player !== me && !state.players[player].hasLost);
   const theirs = players.map((player) => playerFeatures(state, registry, player, false, landCap));
   const bias = deckBias(state, me);
-  const base = { mine, theirs, eliminated, round, players, ...(fallen > 0 ? { fallen } : {}) };
+  const base: EvalOutcome = { mine, theirs, eliminated, round, players, ...(fallen > 0 ? { fallen } : {}), ...(doomed ? { doomed } : {}) };
   const ownCards = mine === null ? 0 : (bias === null ? 0 : ownCardWorth(state, me)) + comboWorth(state, registry, me);
   if (bias === null && ownCards === 0) return base;
   const ownWeights = bias?.ownWeights;
@@ -883,7 +891,7 @@ export function scoreOutcome(outcome: EvalOutcome, weights: EvalWeights): number
   const mine =
     outcome.mine === null
       ? DEAD
-      : scoreFeatures(outcome.mine, ownWeightsOf(weights, outcome.ownWeights)) + (outcome.ownCards ?? 0);
+      : scoreFeatures(outcome.mine, ownWeightsOf(weights, outcome.ownWeights)) + (outcome.ownCards ?? 0) + (outcome.doomed === true ? DOOMED : 0);
   const against = ownWeightsOf(weights, outcome.theirWeights);
   const theirs = outcome.theirs.map((f) => scoreFeatures(f, against));
   let taken = 0;

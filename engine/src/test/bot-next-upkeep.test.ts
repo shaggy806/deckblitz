@@ -136,3 +136,40 @@ describe("a bot with a Pact in hand", () => {
     expect(answer(6)).toBe("cast-spell");
   });
 });
+
+describe("a permanent that takes life at our upkeep", () => {
+  /** What v2 does with four Swamps and `life` left, holding `card` or with
+   * The One Ring out on `burden` counters. */
+  function play(life: number, card: string | null, burden = 0): string {
+    const game = board([...Array<string>(4).fill("Swamp"), ...(card === null ? ["The One Ring"] : [])]);
+    if (card !== null) game.debugSpawn(card, A, "hand");
+    const ring = game.state.zones.shared.battlefield.find((id) => game.state.objects[id]!.cardName === "The One Ring");
+    if (ring !== undefined) game.state.objects[ring]!.counters = { burden };
+    game.state.players[A]!.life = life;
+    return new EvalBotController(A, registry, { maxSimulations: 60 }).act(game.controllerView(A)).type;
+  }
+
+  it("isn't cast on the last point of life, and is on two", () => {
+    for (const card of ["Phyrexian Arena", "Bitterblossom"]) {
+      expect(play(1, card)).toBe("pass-priority");
+      expect(play(2, card)).toBe("cast-spell");
+    }
+  });
+
+  it("leaves The One Ring alone when its next counter would be the last", () => {
+    expect(play(5, null, 4)).toBe("pass-priority");
+    expect(play(6, null, 4)).toBe("activate-ability");
+  });
+
+  it("still draws with it where the upkeep is lost either way", () => {
+    expect(play(3, null, 4)).toBe("activate-ability");
+  });
+
+  it("adds up two of them", () => {
+    const game = board(["Phyrexian Arena", "Bitterblossom"]);
+    game.state.players[A]!.life = 3;
+    expect(loses(game)).toBe(false);
+    game.state.players[A]!.life = 2;
+    expect(loses(game)).toBe(true);
+  });
+});

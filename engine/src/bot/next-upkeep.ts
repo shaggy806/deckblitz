@@ -21,9 +21,12 @@
  * that pays the bill, or a sacrifice of the Archfiend, the best play on the
  * board.
  *
- * Only a seat with something that says "you lose the game" pays for the
- * playout ({@link couldLose}): a walk over each card's abilities once, and
- * over the delayed triggers on each board.
+ * Only a seat with something that says "you lose the game", or whose own
+ * permanents will take all the life it has left, pays for the playout
+ * ({@link couldLose}): a walk over each card's abilities, and over the
+ * delayed triggers on each board. The life was added 2026-12-21: a seat on 5
+ * life tapped The One Ring for its fifth burden counter, and one on 1 life
+ * cast Phyrexian Arena.
  *
  * A bill that will be paid still takes that mana out of our next turn
  * (`upkeep-bill.ts`'s `owedNextUpkeep`, the `owedMana` feature).
@@ -37,7 +40,7 @@ import { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
-import { holdsOurLoss, waitsForOurs } from "./upkeep-bill.js";
+import { holdsOurLoss, lifeOwedAtUpkeep, waitsForOurs } from "./upkeep-bill.js";
 
 /** The most ticks an upkeep is followed for. */
 const MAX_STEPS = 400;
@@ -62,9 +65,15 @@ function losesAtUpkeep(def: CardDefinition): boolean {
  * upkeep: nearly always no, and all most boards pay to know it. */
 function couldLose(state: GameState, registry: CardRegistry, me: PlayerId): boolean {
   if (state.delayedTriggers.some((delayed) => waitsForOurs(delayed, me, "upkeep"))) return true;
+  let life = state.players[me].life;
   return state.zones.shared.battlefield.some((id) => {
     const object = state.objects[id];
-    return object?.controller === me && registry.has(object.cardName) && losesAtUpkeep(registry.get(object.cardName));
+    if (object?.controller !== me || !registry.has(object.cardName)) return false;
+    const def = registry.get(object.cardName);
+    if (losesAtUpkeep(def)) return true;
+    const owed = lifeOwedAtUpkeep(def, object);
+    life -= owed;
+    return owed > 0 && life <= 0;
   });
 }
 

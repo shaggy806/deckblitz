@@ -11,7 +11,7 @@ import type { EffectSpec } from "../effects.js";
 import { manaSourceColors, pipsShort } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { PlayerId } from "../primitives.js";
-import type { GameState } from "../state.js";
+import type { GameObject, GameState } from "../state.js";
 
 /** Whether `value` (an effect tree, walked as plain data) holds a
  * `lose-game` for the one whose effect it is. */
@@ -21,6 +21,34 @@ export function holdsOurLoss(value: unknown): boolean {
   const record = value as Record<string, unknown>;
   if (record.kind === "lose-game" && (record.who === undefined || record.who === "you") && record.target === undefined) return true;
   return Object.values(record).some(holdsOurLoss);
+}
+
+/** The life `effect` is sure to cost the controller of `source`: a number, or
+ * one for each counter on it (The One Ring). Nothing for what they may
+ * decline, a coin decides (Mana Crypt) or a card not yet seen does (Dark
+ * Confidant). */
+function lifeCostOf(effect: EffectSpec | null | undefined, source: GameObject): number {
+  if (effect === null || effect === undefined) return 0;
+  if (effect.kind === "sequence") return effect.effects.reduce((sum, part) => sum + lifeCostOf(part, source), 0);
+  if (effect.kind !== "lose-life" && effect.kind !== "damage") return 0;
+  const { who, target } = effect as { readonly who?: unknown; readonly target?: unknown };
+  if (target !== undefined || (who !== "you" && !(who === undefined && effect.kind === "lose-life"))) return 0;
+  const amount: unknown = effect.amount;
+  if (typeof amount === "number") return amount;
+  const counted = amount as { readonly countersOn?: unknown; readonly counter?: unknown } | null;
+  return counted?.countersOn === "source" && typeof counted.counter === "string" ? (source.counters[counted.counter] ?? 0) : 0;
+}
+
+/** The life `source`'s own abilities are sure to cost its controller at the
+ * beginning of their upkeep: Phyrexian Arena's one, The One Ring's counters. */
+export function lifeOwedAtUpkeep(def: CardDefinition, source: GameObject): number {
+  let life = 0;
+  for (const ability of def.triggered) {
+    const trigger = ability.trigger as { readonly on?: unknown; readonly step?: unknown; readonly who?: unknown };
+    if (trigger.on !== "step-begins" || trigger.step !== "upkeep" || (trigger.who !== "you" && trigger.who !== "any")) continue;
+    life += lifeCostOf(ability.effect, source);
+  }
+  return life * (source.stackCount ?? 1);
 }
 
 type Delayed = GameState["delayedTriggers"][number];
