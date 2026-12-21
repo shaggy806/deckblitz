@@ -4,6 +4,26 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-21 — People's turns of 2026-12-20 and 21, played by today's bot
+
+Status: **two causes fixed**; the rest read and left. `npm run games:turns` over the eight new games a person played
+in: 42 of 59 turns differ, three blind judges (`.scratch/turns-report4.txt`): the person's the better in 20, the bot's
+in 14, 8 even; 13 clear calls against the bot. All one deck, Ephara, God of the Polis with Norin the Wary.
+
+- **Fixed: a land that enters tapped over one that doesn't, with mana to use** (RH9MY-1 turns 15 and 23, VDC63-1 turns
+  28 and 31, E8TXS-1 turn 12, CD82Z-2 turn 37): the land pick counted the spells to follow no further than two, and gave
+  the tie to the tapped land. `manaSpendable`, `COMPLETED.md`. By the bot's own score those turns were 5 to 32 points
+  behind the person's.
+- **Fixed: Evolving Wilds sacrificed and nothing found**, twelve basics in the library (E8TXS-1 turn 32): a lucky draw
+  in one rollout. `withALandFound`.
+- **Read and left:** Sunscour after an all-out attack, over its own Cayth, Roastmaster and a dozen tokens (CD82Z-2 turn
+  37: it was on 6 life with everything tapped, and the line the person found scores 32 better); Warleader's Call cast
+  after the creatures it pays for (VDC63-1 turn 31, 12 points); Ill-Timed Explosion with a six-drop discarded to it as
+  a one-sided wipe (VDC63-1 turn 16, 7 points), these three better by the bot's own score, so not found; Ephara cast a
+  turn late though Norin comes back every turn to feed her (E8TXS-1 turn 16, VDC63-1 turn 20: scored no better); a
+  sticker's "when this leaves the battlefield" on Norin (HG2UB-1 turns 12 and 16). Two free spells for a 1/1 Bird
+  (CD82Z-2 turn 29) cost nothing: the hand was twelve cards, and three went at cleanup.
+
 ## 2026-12-20 — People's turns of 2026-12-11 to 13, played by today's bot
 
 Status: **one cause fixed, one recorded**. The third window: 62 turns that differ, three agents, the bot's the

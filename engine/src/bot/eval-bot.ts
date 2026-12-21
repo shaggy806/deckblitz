@@ -1386,6 +1386,29 @@ function freeGain(legal: LegalAction | undefined, me: PlayerId): legal is Extrac
   );
 }
 
+/**
+ * `answers` without finding nothing, where `legal` searches our own library
+ * for lands to put onto our battlefield: a land there is never worse than none.
+ * One lucky draw in a rollout said it was, and Evolving Wilds was sacrificed
+ * with twelve basics in the library for nothing (a person's turn played by the
+ * bot, E8TXS-1 turn 32, 2026-12-21).
+ */
+function withALandFound(
+  state: GameState,
+  cards: CardRegistry,
+  me: PlayerId,
+  legal: LegalAction | undefined,
+  answers: readonly Action[],
+): readonly Action[] {
+  if (legal?.kind !== "choose-from-zone" || legal.destination !== "battlefield" || legal.eligible.length === 0) return answers;
+  if (legal.forPlayer !== undefined && legal.forPlayer !== me) return answers;
+  const ours = legal.eligible.every((id) => {
+    const card = state.objects[id];
+    return card?.zone === "library" && card.owner === me && cards.has(card.cardName) && cards.get(card.cardName).types.includes("land");
+  });
+  return ours ? answers.filter((a) => a.type !== "choose-from-zone" || a.chosen.length > 0) : answers;
+}
+
 function bestDecision(
   view: ControllerView,
   inherited: Action,
@@ -1449,7 +1472,8 @@ function bestDecision(
           ),
         );
   // A discard keeps the answers to what ends us (`keepingAnswers`).
-  const candidates = divided === null ? null : withComputedCache(() => keepingAnswers(view.state, cards, weights, me, divided));
+  const real = divided === null ? null : withALandFound(view.state, cards, me, legal, divided);
+  const candidates = real === null ? null : withComputedCache(() => keepingAnswers(view.state, cards, weights, me, real));
   if (candidates === null || candidates.length === 0) return inherited;
 
   const score = (action: Action, shuffle = 0): number | null => {

@@ -2,6 +2,8 @@
   {
     "date": "2026-12-21",
     "notes": [
+      "Bots no longer play a land that enters tapped when they could use its mana. With several cheap spells in hand, one was often left a spell short.",
+      "A bot that searches for a land always takes one. One sacrificed Evolving Wilds with twelve basic lands left in its library and found nothing.",
       "Bots choose odd or even, and a land type, by what their opponents have. Gollum, Riddle Master always got odd, and Traveler's Cloak always got Cave.",
       "Bots give up the right creature for a card that rewards a big one. With Grizzly Bears and Craw Wurm beside Disciple of Freyalise, one used to keep both, and now trades the Wurm for six cards.",
       "Bots exploit a spare token for two cards, as Vulturous Aven offers. They used to turn that down.",

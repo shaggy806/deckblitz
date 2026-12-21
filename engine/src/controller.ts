@@ -140,6 +140,7 @@ import {
   effectTargetDamage,
   offerCopySlots,
   offerDamage,
+  manaPerTurn,
   offerPolarities,
   onlyCopies,
   onlyWrongSide,
@@ -2467,16 +2468,21 @@ export class RandomController extends AutomaticController {
 /**
  * What a land drop lets us cast this turn (`castableAfterPlay`): how many
  * spells we'd cast together, following our own first pick one spell deep (0,
- * 1 or 2 — `castTogether`), and how many one at a time. The first decides,
- * the second breaks its ties.
+ * 1 or 2 — `castTogether`), how many one at a time, and the most mana those
+ * casts could spend (`manaSpendable`). Each breaks the ties of the one before.
  */
 export interface LandReach {
   readonly together: number;
   readonly castable: number;
+  readonly spent: number;
 }
 
+/** The mana rocks in hand {@link HeuristicBotController} weighs casting first
+ * as it counts what a land drop lets it spend: every way of taking them. */
+const MOST_ROCKS = 4;
+
 /** A land the view can't look past. */
-const NO_REACH: LandReach = { together: 0, castable: 0 };
+const NO_REACH: LandReach = { together: 0, castable: 0, spent: 0 };
 
 /** Keywords that get a Ring-bearer past most blockers (`bestRingBearer`). */
 const RING_BEARER_EVASION: readonly Keyword[] = ["flying", "unblockable", "menace", "shadow", "fear", "intimidate", "skulk", "horsemanship"];
@@ -2489,7 +2495,8 @@ const carryOn = (from: ControllerView, action: Action | readonly Action[]): Cont
 
 /** Positive when `a` reaches further than `b`, 0 when they're level. */
 export function compareReach(a: LandReach, b: LandReach): number {
-  return a.together !== b.together ? a.together - b.together : a.castable - b.castable;
+  if (a.together !== b.together) return a.together - b.together;
+  return a.castable !== b.castable ? a.castable - b.castable : a.spent - b.spent;
 }
 
 type CastSpellLegal = Extract<LegalAction, { kind: "cast-spell" }>;
@@ -3105,7 +3112,7 @@ export class HeuristicBotController extends AutomaticController {
     });
 
     let best = lands[0];
-    let bestCastable: LandReach = { together: -1, castable: -1 };
+    let bestCastable: LandReach = { together: -1, castable: -1, spent: -1 };
     let bestFetch = false;
     let bestMana = false;
     let bestTapped = false;
@@ -4190,9 +4197,72 @@ export class HeuristicBotController extends AutomaticController {
     // game, and a land that already casts a spell has made its case.
     if (offers.length === 0) {
       const byHand = this.byHandCasts(view.state, landed, after);
-      if (byHand.length > 0) return { together: 1, castable: byHand.length };
+      if (byHand.length > 0) return { together: 1, castable: byHand.length, spent: 0 };
     }
-    return { together: this.castTogether(view, landed, offers, after), castable: offers.length };
+    return {
+      together: this.castTogether(view, landed, offers, after),
+      castable: offers.length,
+      spent: this.manaSpendable(landed.state, offers),
+    };
+  }
+
+  /**
+   * The most mana casting from `offers` could spend on the board `state`, by
+   * mana value alone: a mana rock pays some of its own back once it is down,
+   * so the best few of those first, then what fits in the rest.
+   *
+   * `castTogether` stops at two spells, so with three or four cheap ones in
+   * hand every land was level, and the tie went to a land that enters tapped
+   * "on a turn it costs nothing": Temple of Triumph over a Plains left Boros
+   * Signet in hand beside Talisman of Creativity and Search for Dagger. A
+   * person's deck of slow lands and rocks lost a mana so on 18 of 33 land
+   * drops today's bot played for them (the kept games of 2026-12-20 and 21).
+   */
+  private manaSpendable(state: GameState, offers: readonly CastSpellLegal[]): number {
+    const me = this.playerId;
+    let open = 0;
+    for (const id of state.zones.shared.battlefield) {
+      const object = state.objects[id];
+      if (object === undefined || object.controller !== me || object.tapped) continue;
+      const name = rulesTextName(object);
+      if (!this.registry.has(name)) continue;
+      const def = this.registry.get(name);
+      if (def.types.includes("creature") && object.summoningSick) continue;
+      open += manaPerTurn(def) * (object.stackCount ?? 1);
+    }
+    const rocks: { readonly cost: number; readonly made: number }[] = [];
+    const costs: number[] = [];
+    for (const offer of offers) {
+      const object = state.objects[offer.card];
+      const tax = object?.zone === "command" ? 2 * (state.players[me]?.commanderCastCounts[object.cardName] ?? 0) : 0;
+      const cost = this.manaValueOf(offer.cardName) + tax;
+      const def = this.registry.get(offer.cardName);
+      const made = def.types.includes("creature") ? 0 : manaPerTurn(def);
+      if (made > 0 && rocks.length < MOST_ROCKS) rocks.push({ cost, made });
+      else costs.push(cost);
+    }
+    rocks.sort((a, b) => a.cost - b.cost);
+    let most = 0;
+    for (let taken = 0; taken < 1 << rocks.length; taken += 1) {
+      let left = open;
+      let spent = 0;
+      let paid = true;
+      for (const [i, rock] of rocks.entries()) {
+        if ((taken & (1 << i)) === 0) continue;
+        if (rock.cost > left) {
+          paid = false;
+          break;
+        }
+        left += rock.made - rock.cost;
+        spent += rock.cost;
+      }
+      if (!paid) continue;
+      // Every total the rest can come to within what is left.
+      const totals = new Set([0]);
+      for (const cost of costs) for (const total of [...totals]) if (total + cost <= left) totals.add(total + cost);
+      most = Math.max(most, spent + Math.max(...totals));
+    }
+    return most;
   }
 
   /** One cast offer per card in `actions` that this bot would cast
