@@ -3387,6 +3387,74 @@ export class HeuristicBotController extends AutomaticController {
     return best;
   }
 
+  /**
+   * "Choose odd or even" as a permanent of ours enters; `null` for any other
+   * menu. Read by what the quality then does: one that watches opponents'
+   * spells or protects from it (Gollum, Riddle Master; Lavabrink Venturer)
+   * names the parity most of the nonland cards they have shown are, and one
+   * that favours the creatures of it (Ashling's Prerogative) the parity our
+   * own deck's creatures are and theirs aren't. Even with nothing to go on,
+   * two being the commonest cost. The first listed is odd, which every one of
+   * them named every game (2026-12-21).
+   */
+  private parityToName(state: GameState, source: ObjectId, options: readonly string[]): string | null {
+    if (options.length !== 2 || !options.includes("odd") || !options.includes("even")) return null;
+    const enters = this.enteringDefinition(state, source);
+    if (enters === null || !JSON.stringify(enters).includes('"manaValueParity":"chosen"')) return null;
+    const favours = enters.static.some((ability) => ability.affects.scope === "filter");
+    let even = 0;
+    const note = (id: ObjectId, weight: number): void => {
+      const object = state.objects[id];
+      if (object === undefined || object.isToken || !this.registry.has(printedCardName(object))) return;
+      const { types } = this.registry.get(printedCardName(object));
+      if (types.includes("land") || (favours && !types.includes("creature"))) return;
+      even += this.manaValueOf(printedCardName(object)) % 2 === 0 ? weight : -weight;
+    };
+    const { battlefield, command } = state.zones.shared;
+    for (const player of state.turnOrder) {
+      const zones = state.zones.perPlayer[player];
+      const mine = player === this.playerId;
+      if (state.players[player].hasLost || (mine && !favours)) continue;
+      const owned = [...battlefield, ...command].filter((id) => state.objects[id]?.owner === player);
+      for (const id of [...owned, ...zones.graveyard]) note(id, mine || !favours ? 1 : -1);
+      if (mine) for (const id of [...zones.hand, ...zones.library]) note(id, 1);
+    }
+    return even >= 0 ? "even" : "odd";
+  }
+
+  /**
+   * "Choose a land type" for a permanent of ours that is read against other
+   * players' lands: landwalk of it (Traveler's Cloak) names the type the most
+   * opponents control a land of, and phasing out every land of it (Shimmer)
+   * the one that takes the most of theirs for the fewest of ours. `null` for
+   * any other menu. The first listed is Cave.
+   */
+  private landTypeTheyHave(state: GameState, source: ObjectId, options: readonly string[]): string | null {
+    const enters = this.enteringDefinition(state, source);
+    if (enters === null || !options.includes("Forest") || !options.includes("Desert")) return null;
+    const walks = JSON.stringify(enters.static).includes('"landwalk":"chosen-land-type"');
+    let best: string | null = null;
+    let bestScore = 0;
+    for (const type of options) {
+      const lands = new Map<PlayerId, number>();
+      for (const id of state.zones.shared.battlefield) {
+        const object = state.objects[id];
+        if (object === undefined) continue;
+        const { types, subtypes } = computeCharacteristics(state, this.registry, id);
+        if (types.includes("land") && subtypes.includes(type)) lands.set(object.controller, (lands.get(object.controller) ?? 0) + 1);
+      }
+      const ours = lands.get(this.playerId) ?? 0;
+      lands.delete(this.playerId);
+      const theirs = [...lands.values()].reduce((sum, n) => sum + n, 0);
+      const score = walks ? lands.size + theirs / 1000 : theirs - 2 * ours;
+      if (score > bestScore) {
+        best = type;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
   /** The definition of the permanent `source` is, where it is ours: what a
    * word chosen as it enters is read by. */
   private enteringDefinition(state: GameState, source: ObjectId): CardDefinition | null {
@@ -3711,6 +3779,10 @@ export class HeuristicBotController extends AutomaticController {
     // game (random-deck games, 2026-12-17).
     const numbered = this.numberAgainstOpponents(view.state, source, options);
     if (numbered !== null) return numbered;
+    const parity = this.parityToName(view.state, source, options);
+    if (parity !== null) return parity;
+    const landType = this.landTypeTheyHave(view.state, source, options);
+    if (landType !== null) return landType;
     const players = view.state.players;
     if (options.length > 0 && options.every((o) => players[o as PlayerId] !== undefined)) {
       const opponents = options.filter((o) => o !== this.playerId);

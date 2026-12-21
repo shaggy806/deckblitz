@@ -55,6 +55,39 @@ describe("answers that were the first option listed", () => {
     expect(talion(["Craw Wurm", "Craw Wurm"])).toBe("6");
   });
 
+  /** The word each bot chooses as Alice's `card` enters. */
+  const wordFor = (card: string, theirs: readonly string[], mine: readonly string[] = []): string[] =>
+    (["v1", "v2"] as const).map((bot) => {
+      const { game } = table({ life: 40 });
+      for (const land of ["Swamp", "Mountain", "Plains", "Island"]) lands(game, land, 2);
+      const host = mine.map((name) => spawn(game, name, A)).at(-1);
+      for (const name of theirs) spawn(game, name, B);
+      const targets = game.registry.get(card).targets.length > 0 && host !== undefined ? [{ kind: "object" as const, object: host }] : [];
+      cast(game, game.debugSpawn(card, A, "hand"), { settle: false, targets });
+      game.advanceUntil((state) => state.awaiting !== null);
+      const seat = bot === "v1" ? new HeuristicBotController(A, game.registry) : new EvalBotController(A, game.registry, { maxSimulations: 30 });
+      const word = seat.act(game.controllerView(A));
+      return word.type === "choose-creature-type" ? word.creatureType : word.type;
+    });
+
+  it("names odd or even by what the quality then does", () => {
+    // Hill Giant costs four, Serra Angel five.
+    for (const card of ["Gollum, Riddle Master", "Lavabrink Venturer"]) {
+      expect(wordFor(card, ["Hill Giant", "Hill Giant", "Serra Angel"]), card).toEqual(["even", "even"]);
+      expect(wordFor(card, ["Hill Giant", "Serra Angel", "Serra Angel"]), card).toEqual(["odd", "odd"]);
+      expect(wordFor(card, []), card).toEqual(["even", "even"]);
+    }
+    // Haste for the creatures of it, everyone's, and the rest enter tapped.
+    expect(wordFor("Ashling's Prerogative", ["Serra Angel"], ["Hill Giant"])).toEqual(["even", "even"]);
+    expect(wordFor("Ashling's Prerogative", ["Hill Giant"], ["Serra Angel"])).toEqual(["odd", "odd"]);
+  });
+
+  it("names a land type the opponents have", () => {
+    expect(wordFor("Traveler's Cloak", ["Forest", "Forest", "Mountain"], ["Hill Giant"])).toEqual(["Forest", "Forest"]);
+    // Shimmer phases ours out too: Alice has Mountains, and no Forest.
+    expect(wordFor("Shimmer", ["Mountain", "Mountain", "Mountain", "Forest"])).toEqual(["Forest", "Forest"]);
+  });
+
   it("puts the dearest permanents from hand onto the battlefield, not a land ahead of them", () => {
     for (const bot of ["v1", "v2"] as const) {
       // Turn 1's draw is a Wastes, first in hand; then three Craw Wurms.
