@@ -103,7 +103,6 @@ Evaluation and choices
 - **What a discard still can't tell apart**
 - **72 targeted slots have no polarity rating**
 - **The autopsies' open bot items**
-- **Bots and token stacks: three tokens of one stack as three targets**
 - **B335's bot reads**
 - **B344's bot reads**
 - **v2 gives up a permanent to keep a hand card in `exile-from-zones` choices**

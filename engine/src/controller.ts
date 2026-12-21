@@ -3399,7 +3399,8 @@ export class HeuristicBotController extends AutomaticController {
    * Protection from it (Serra's Emissary) names creature: no creature's
    * damage reaches us or ours, and none of theirs blocks ours. A discount on
    * our spells of it (Umori, the Collector) names the type most of our own
-   * nonland cards are, in hand and library. `null` for any other card, and
+   * nonland cards are, in hand and library, and one nobody can cast then the
+   * type the opponents cast most (`worthStopping`). `null` for any other card, and
    * where the options aren't card types.
    */
   private cardTypeToName(state: GameState, source: ObjectId, options: readonly string[]): string | null {
@@ -3408,6 +3409,16 @@ export class HeuristicBotController extends AutomaticController {
     const def = this.enteringDefinition(state, source);
     if (def === null) return null;
     if (protectsFromChosen(def)) return options.includes("creature") ? "creature" : null;
+    // "Players can't cast spells of the chosen type" (Archon of Valor's
+    // Reach): the type the opponents cast most, less our own.
+    const stops = def.static.find(
+      (ability) => ability.condition?.kind === "chosen-on-enter" && ability.prohibits?.some((prohibition) => prohibition.act === "cast"),
+    );
+    if (stops !== undefined) {
+      const stopsOurs = stops.prohibits?.some((prohibition) => prohibition.act === "cast" && prohibition.who !== "opponents") === true;
+      const worth = this.worthStopping(state, (card): readonly string[] => card.types.filter((type) => options.includes(type)), [], stopsOurs);
+      return options.reduce((best, type) => ((worth.get(type) ?? 0) > (worth.get(best) ?? 0) ? type : best));
+    }
     const discounts = def.static.some(
       (ability) => ability.costModification !== undefined && ability.condition?.kind === "chosen-on-enter",
     );
@@ -3439,7 +3450,11 @@ export class HeuristicBotController extends AutomaticController {
    * - cards drawn (Diminishing Returns' "draws up to seven"), paid for in
    *   life or not (Necrodominance): as many as the hand has room for before
    *   the cleanup discard and the library can give with a card left, the
-   *   life for them within `lifeToSpend`.
+   *   life for them within `lifeToSpend`;
+   * - counters put on what is ours (Esper Terra's "up to three lore
+   *   counters", Clockwork Avian): as many as it allows;
+   * - a number a permanent keeps as it enters (Sanctum Prelate, Squall):
+   *   `numberToKeep`.
    * Anything else is the least allowed, as it always was. That answered
    * every one of these in v2's rollouts too: Diminishing Returns drew no
    * cards, so it was never cast, nor Void, nor Minion of the Wastes, and
@@ -3455,10 +3470,12 @@ export class HeuristicBotController extends AutomaticController {
       return (offer.except ?? []).includes(capped) ? least : capped;
     };
     if (awaiting.payLifeAsEntering === true) return allowed(this.lifeToSpend(state));
+    if (awaiting.numberAsEntering === true) return allowed(this.numberToKeep(state, awaiting.source) ?? least);
     const then = awaiting.then;
     if (then === undefined) return least;
-    const sweeps = sweepsOf(then).filter(readsX);
-    if (sweeps.length > 0) return allowed(this.numberSweepingMost(state, sweeps, offer) ?? least);
+    if (offer.max !== undefined && countersOursByX(then)) return allowed(offer.max);
+    const sweeps = sweepsForNumber(then).filter(readsX);
+    if (sweeps.length > 0) return allowed(this.numberSweepingMost(state, sweeps, offer, awaiting.resume.refs.player) ?? least);
     const drawn = drawsX(then);
     if (drawn !== null) {
       const hand = state.zones.perPlayer[this.playerId]?.hand.length ?? 0;
@@ -3494,18 +3511,39 @@ export class HeuristicBotController extends AutomaticController {
    * artifacts and creatures with mana value equal to that number"): of the
    * mana values the battlefield's permanents have, and one none has, the
    * one whose sweep takes the most worth (`targetValue`) of the opponents'
-   * permanents less the worth of ours. Null with no permanent out.
+   * permanents less the worth of ours. For damage dealt (Incinerator of the
+   * Guilty's "X damage to each creature that player controls"), the damage
+   * each creature needs, and the least that takes as much: the rest is
+   * evidence kept. `thatPlayer` is whose permanents a `whose:
+   * "trigger-player"` sweep reaches. Null with no permanent out.
    */
-  private numberSweepingMost(state: GameState, sweeps: readonly Sweep[], offer: ChooseNumberOffer): number | null {
+  private numberSweepingMost(
+    state: GameState,
+    sweeps: readonly Sweep[],
+    offer: ChooseNumberOffer,
+    thatPlayer: PlayerId | undefined,
+  ): number | null {
     const me = this.playerId;
-    const permanents: { readonly id: ObjectId; readonly ours: boolean; readonly worth: number }[] = [];
+    const permanents: { readonly id: ObjectId; readonly controller: PlayerId; readonly ours: boolean; readonly worth: number }[] = [];
     const values = new Set<number>();
+    const dealt = sweeps.some((sweep) => sweep.kind === "damage-all");
+    // `sweptAway` reads "that player controls" as nobody's: asked of that
+    // player's permanents alone, it is every player's.
+    const reaching = (controller: PlayerId): readonly Sweep[] =>
+      sweeps.flatMap((sweep) => {
+        if (sweep.kind !== "damage-all" || sweep.whose !== "trigger-player") return [sweep];
+        return controller === thatPlayer ? [{ ...sweep, whose: "each-player" as const }] : [];
+      });
     for (const id of state.zones.shared.battlefield) {
       const object = state.objects[id];
       if (object === undefined || (object.controller !== me && state.players[object.controller]?.hasLost !== false)) continue;
       values.add(manaValueOfObject(this.registry, object));
+      if (dealt) {
+        const c = computeCharacteristics(state, this.registry, id);
+        if (c.types.includes("creature")) values.add(lethalDamageLeft(c, object.damageMarked ?? 0));
+      }
       const worth = targetValue(state, this.registry, { kind: "object", object: id }) * (object.stackCount ?? 1);
-      permanents.push({ id, ours: object.controller === me, worth });
+      permanents.push({ id, controller: object.controller, ours: object.controller === me, worth });
     }
     if (permanents.length === 0) return null;
     let none = offer.min;
@@ -3517,11 +3555,105 @@ export class HeuristicBotController extends AutomaticController {
     for (const n of [...values].sort((a, b) => a - b)) {
       if (n < offer.min || (offer.max !== undefined && n > offer.max)) continue;
       let net = 0;
-      for (const { id, ours, worth } of permanents) if (this.sweptAway(state, sweeps, id, n, dealer)) net += ours ? -worth : worth;
+      for (const { id, controller, ours, worth } of permanents) {
+        if (this.sweptAway(state, reaching(controller), id, n, dealer)) net += ours ? -worth : worth;
+      }
       if (net > bestNet) {
         best = n;
         bestNet = net;
       }
+    }
+    return best;
+  }
+
+  /**
+   * How much stopping the spells of each key would stop (a mana value, a
+   * card type; `keysOf` a spell, none for one it spares): the share of each
+   * opponent's spells it is, by the cards they have shown and `usual` for the
+   * ones they haven't, less the share of our own where it stops ours too.
+   */
+  private worthStopping<Key>(
+    state: GameState,
+    keysOf: (card: CardDefinition) => readonly Key[],
+    usual: readonly (readonly [Key, number])[],
+    oursToo: boolean,
+  ): Map<Key, number> {
+    const worth = new Map<Key, number>();
+    const count = (ids: readonly ObjectId[], unseen: readonly (readonly [Key, number])[], by: number): void => {
+      const spells = new Map<Key, number>(unseen);
+      for (const id of ids) {
+        const object = state.objects[id];
+        if (object === undefined || object.isToken === true || !this.registry.has(printedCardName(object))) continue;
+        const card = this.registry.get(printedCardName(object));
+        if (card.types.includes("land")) continue;
+        for (const key of keysOf(card)) spells.set(key, (spells.get(key) ?? 0) + 1);
+      }
+      const total = [...spells.values()].reduce((sum, n) => sum + n, 0);
+      if (total > 0) for (const [key, n] of spells) worth.set(key, (worth.get(key) ?? 0) + (by * n) / total);
+    };
+    for (const player of state.turnOrder) {
+      if (player === this.playerId || state.players[player].hasLost) continue;
+      const shown = state.zones.shared.battlefield.filter((id) => state.objects[id]?.owner === player);
+      count([...shown, ...state.zones.perPlayer[player].graveyard], usual, 1);
+    }
+    const own = state.zones.perPlayer[this.playerId];
+    if (oursToo) count([...(own?.hand ?? []), ...(own?.library ?? [])], [], -1);
+    return worth;
+  }
+
+  /**
+   * The number for a permanent of ours that keeps it as it enters
+   * (`chooseNumberOnEnter`), by what the permanent then reads it for:
+   * - spells of that mana value nobody can cast (Sanctum Prelate): the one
+   *   that stops the most of the opponents' spells, by what they have shown
+   *   ({@link USUAL_SPELL_COSTS} standing in for what they haven't), less
+   *   our own, which it stops too;
+   * - creatures of that power or toughness attacking (Squall, Gunblade
+   *   Duelist): the one most of our creatures have, those out and in hand
+   *   first, itself among them.
+   * Null for any other.
+   */
+  private numberToKeep(state: GameState, source: ObjectId): number | null {
+    const def = this.enteringDefinition(state, source);
+    if (def === null) return null;
+    const own = state.zones.perPlayer[this.playerId];
+    const score = new Map<number, number>();
+    const add = (n: number, by: number): void => {
+      score.set(n, (score.get(n) ?? 0) + by);
+    };
+    const definitionOf = (id: ObjectId): CardDefinition | undefined => {
+      const object = state.objects[id];
+      const name = object === undefined ? undefined : printedCardName(object);
+      return name !== undefined && this.registry.has(name) ? this.registry.get(name) : undefined;
+    };
+    const readsNumber = (value: unknown): boolean => JSON.stringify(value).includes('"chosenNumber":true');
+    const stopped = def.static
+      .flatMap((ability) => ability.prohibits ?? [])
+      .find((prohibition) => prohibition.act === "cast" && readsNumber(prohibition));
+    if (stopped?.act === "cast") {
+      const spared: readonly string[] = stopped.filter?.notTypes ?? [];
+      const costs = (card: CardDefinition): readonly number[] =>
+        card.types.some((type) => spared.includes(type)) ? [] : [this.manaValueOf(card.name)];
+      for (const [n, worth] of this.worthStopping(state, costs, USUAL_SPELL_COSTS, stopped.who !== "opponents")) add(n, worth);
+    } else if (def.triggered.some((ability) => ability.trigger.on === "attacks-player" && readsNumber(ability))) {
+      const note = (power: number, toughness: number, by: number): void => {
+        for (const n of new Set([power, toughness])) add(n, by);
+      };
+      for (const id of new Set([source, ...state.zones.shared.battlefield])) {
+        if (state.objects[id]?.controller !== this.playerId) continue;
+        const c = computeCharacteristics(state, this.registry, id);
+        if (c.types.includes("creature")) note(c.power, c.toughness, 1);
+      }
+      const library = own?.library ?? [];
+      for (const id of [...(own?.hand ?? []), ...library]) {
+        const card = definitionOf(id);
+        if (card === undefined || typeof card.power !== "number" || typeof card.toughness !== "number") continue;
+        note(card.power, card.toughness, library.includes(id) ? 1 / library.length : 1);
+      }
+    }
+    let best: number | null = null;
+    for (const [n, worth] of [...score].sort(([a], [b]) => a - b)) {
+      if (best === null || worth > (score.get(best) ?? 0)) best = n;
     }
     return best;
   }
@@ -3554,6 +3686,16 @@ export class HeuristicBotController extends AutomaticController {
         return colorAgainstOpponents(view.state, this.registry, this.playerId, options);
       }
       return colorToName(view.state, this.registry, this.playerId, options);
+    }
+    // A basic land type for a land of ours, or for all of them (Multiversal
+    // Passage, Thran Portal, Realmwright): the one that makes the colour the
+    // deck wants. The first listed is Plains, which a blue deck named every
+    // game. Not an Aura's, which may be on an opponent's land.
+    const land = this.enteringDefinition(view.state, source);
+    if (land !== null && !land.subtypes.includes("Aura") && namesBasicLandType(options)) {
+      const colors = options.flatMap((o) => colorOfBasic(o) ?? []);
+      const wanted = colorToName(view.state, this.registry, this.playerId, colors);
+      return options[colors.indexOf(wanted)] ?? options[0]!;
     }
     // A card type chosen as a permanent of ours enters. The first listed is
     // artifact, which Serra's Emissary named every game (the user's report,
@@ -9792,6 +9934,25 @@ const LAND_WIPE_POWER = 6;
  * two other players to attack. */
 const WIPE_DANGER = 8;
 
+/** The colour a basic land type makes (rule 305.6), undefined for any other word. */
+function colorOfBasic(type: string): Color | undefined {
+  const colors: Readonly<Record<string, Color>> = { Plains: "W", Island: "U", Swamp: "B", Mountain: "R", Forest: "G" };
+  return colors[type];
+}
+
+/** Whether a choice of a word is one of basic land types. */
+export function namesBasicLandType(options: readonly string[]): boolean {
+  return options.length > 1 && options.every((option) => colorOfBasic(option) !== undefined);
+}
+
+/** What a player's noncreature spells usually cost, standing in for the ones
+ * not seen yet: about three spells, most at two mana. */
+const USUAL_SPELL_COSTS: readonly (readonly [number, number])[] = [
+  [1, 0.75],
+  [2, 1.25],
+  [3, 1],
+];
+
 /** The life `lifeToSpend` keeps whatever the board: the opponents'
  * creatures' power together, or this if it is more. */
 const SPENT_LIFE_FLOOR = 8;
@@ -10166,6 +10327,21 @@ function readsX(sweep: Sweep): boolean {
   const mentions = (value: unknown): boolean =>
     value === "x" || (typeof value === "object" && value !== null && Object.values(value).some(mentions));
   return mentions(sweep);
+}
+
+/** The sweeps `then` comes to once a number is chosen: `sweepsOf`, and those
+ * of an ability it sets off (Incinerator of the Guilty's "when you do"). */
+function sweepsForNumber(then: EffectSpec): Sweep[] {
+  if (then.kind === "sequence") return then.effects.flatMap(sweepsForNumber);
+  if (then.kind === "reflexive-trigger") return sweepsForNumber(then.effect);
+  return sweepsOf(then);
+}
+
+/** Whether `then` only puts the number chosen of a counter that helps on
+ * what is ours: its own source, or what it just made (Esper Terra's Saga). */
+function countersOursByX(then: EffectSpec): boolean {
+  if (then.kind === "add-counter") return then.target === "source" && then.amount === "x" && then.counter !== "-1/-1";
+  return then.kind === "add-counter-all" && then.amount === "x" && then.counter !== "-1/-1" && then.filter.thisWay === "created";
 }
 
 /** Whether `effect` draws the number chosen as it resolves (`"x"`): plainly

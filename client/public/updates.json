@@ -1,5 +1,15 @@
 [
   {
+    "date": "2026-12-21",
+    "notes": [
+      "Bots no longer lose to their own cards at their next upkeep. On 1 life they cast Phyrexian Arena, and on 5 they tapped The One Ring for the counter that finished them.",
+      "Bots know what a draw engine is really drawing. The One Ring with four counters on it is worth protecting, and worth removing, far more than one just played.",
+      "Bots split divided damage to kill the most: Inferno Titan takes out three 1/1 tokens instead of putting 3 damage on something it can't kill.",
+      "Bots choose the land type their deck needs for Multiversal Passage and Thran Portal. They used to choose Plains every time, even in a blue deck.",
+      "Bots name a useful number for Sanctum Prelate and Squall, Gunblade Duelist, and collect enough evidence for Incinerator of the Guilty to kill something. They used to name 0."
+    ]
+  },
+  {
     "date": "2026-12-20",
     "notes": [
       "Bots give away their least valuable creature to Riches and Sothera, the Supervoid, and against Malik, Grim Manipulator they pick the creature Malik's player will take too, so they lose one creature instead of two.",

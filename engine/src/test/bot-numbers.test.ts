@@ -84,3 +84,67 @@ describe("cards drawn for the number", () => {
     expect(answer).toMatchObject({ type: "choose-number", number: 4 });
   });
 });
+
+describe("a number a permanent keeps as it enters", () => {
+  it("stops the mana value most of the opponent's spells have, for Sanctum Prelate", () => {
+    const game = withLands(20, "Plains");
+    for (const name of ["Mind Stone", "Arcane Signet", "Thought Vessel", "Divination"]) spawn(game, name, B);
+    // Creatures are spared, so what they cost is nothing to it.
+    for (let i = 0; i < 6; i++) spawn(game, "Craw Wurm", B);
+    expect(numberFor(game, "Sanctum Prelate")).toBe(2);
+  });
+
+  it("names another where that one is what her own spells cost", () => {
+    const game = withLands(20, "Plains");
+    for (const name of ["Mind Stone", "Arcane Signet", "Commander's Sphere"]) spawn(game, name, B);
+    for (let i = 0; i < 5; i++) game.debugSpawn("Mind Stone", A, "hand");
+    expect(numberFor(game, "Sanctum Prelate")).toBe(3);
+  });
+
+  it("is the power or toughness most of her creatures attack with, for Squall", () => {
+    const game = withLands(20, "Swamp");
+    for (let i = 0; i < 3; i++) spawn(game, "Grizzly Bears", A);
+    for (let i = 0; i < 6; i++) spawn(game, "Craw Wurm", B);
+    expect(numberFor(game, "Squall, Gunblade Duelist")).toBe(2);
+  });
+
+  it("is v1's answer for v2, whose rollouts see too few spells to tell", () => {
+    const game = withLands(20, "Plains");
+    for (const name of ["Mind Stone", "Arcane Signet", "Thought Vessel"]) spawn(game, name, B);
+    cast(game, game.debugSpawn("Sanctum Prelate", A, "hand"), { settle: false });
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-number");
+    expect(new EvalBotController(A, game.registry).act(game.controllerView(A))).toMatchObject({ number: 2 });
+  });
+});
+
+describe("damage and counters by the number", () => {
+  it("collects the evidence that kills the creatures of the player hit, and no more", () => {
+    const game = withLands(20, "Mountain");
+    const dragon = spawn(game, "Incinerator of the Guilty", A);
+    for (let i = 0; i < 3; i++) spawn(game, "Hill Giant", B);
+    for (let i = 0; i < 3; i++) game.debugSpawn("Craw Wurm", A, "graveyard");
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    game.dispatch({ type: "declare-attackers", player: A, attackers: [{ attacker: dragon, defender: B }] });
+    game.advanceUntil((s) => s.awaiting?.kind === "blockers" || s.awaiting?.kind === "choose-modes");
+    if (game.state.awaiting?.kind === "blockers") game.dispatch({ type: "declare-blockers", player: B, blocks: [] });
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-modes" || s.awaiting?.kind === "choose-number");
+    if (game.state.awaiting?.kind === "choose-modes") game.dispatch({ type: "choose-modes", player: A, modes: [0] });
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-number");
+    const answer = new HeuristicBotController(A, game.registry).act(game.controllerView(A));
+    expect(answer).toMatchObject({ type: "choose-number", number: 3 });
+  });
+
+  it("puts every lore counter on Esper Terra's Saga that it may, for its chapters", () => {
+    const game = withLands(20);
+    const benalia = spawn(game, "History of Benalia", A);
+    spawn(game, "Esper Terra", A);
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-number" || s.awaiting?.kind === "choose-targets");
+    if (game.state.awaiting?.kind === "choose-targets") {
+      game.dispatch(new HeuristicBotController(A, game.registry).act(game.controllerView(A)));
+      game.advanceUntil((s) => s.awaiting?.kind === "choose-number");
+    }
+    expect(benalia).toBeDefined();
+    const answer = new HeuristicBotController(A, game.registry).act(game.controllerView(A));
+    expect(answer).toMatchObject({ type: "choose-number", number: 3 });
+  });
+});

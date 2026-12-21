@@ -29,7 +29,7 @@ import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
 import { withRequiredAttackers } from "../combat/attacking.js";
 import { defaultRegistry } from "../cards/default-registry.js";
-import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, payoffFirst } from"../controller.js";
+import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, namesBasicLandType, payoffFirst } from"../controller.js";
 import type { ControllerView, LandReach, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { activePlayerOf, printedCardName, rulesTextName } from "../state.js";
@@ -5128,7 +5128,20 @@ export class EvalBotController extends HeuristicBotController {
     // Phyrexian Processor's tokens are made on later turns, past every
     // rollout, so each payment read as life for nothing and it was paid 0
     // (`bot:probe -- numbers`).
-    if (view.state.awaiting?.kind === "choose-number" && view.state.awaiting.payLifeAsEntering === true) {
+    // So is a number kept as one enters (`numberToKeep`): a rollout's few
+    // spells and attacks are too few to tell Sanctum Prelate's numbers apart.
+    if (
+      view.state.awaiting?.kind === "choose-number" &&
+      (view.state.awaiting.payLifeAsEntering === true || view.state.awaiting.numberAsEntering === true)
+    ) {
+      this.lastDecision = audit("decision", null, "v1's answer");
+      return inherited;
+    }
+    // So is the basic land type a land of ours is (Multiversal Passage, Thran
+    // Portal), for the reason a shock land's life below is: as the type our
+    // hand wants it is worth 2 life to have untapped, for a spell the rollout
+    // never casts, so every other type read as 2 life better.
+    if (view.state.awaiting?.kind === "choose-creature-type" && namesBasicLandType(view.state.awaiting.options)) {
       this.lastDecision = audit("decision", null, "v1's answer");
       return inherited;
     }

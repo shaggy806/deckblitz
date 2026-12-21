@@ -92,3 +92,28 @@ describe("a word chosen as a permanent of ours enters", () => {
     });
   }
 });
+
+describe("a basic land type chosen as a land of ours enters", () => {
+  /** Alice's main phase with a Mountain out and a Divination in hand. */
+  const wantsBlue = (): Game => {
+    const game = table("Mountain", 3, ["Craw Wurm"]);
+    game.debugSpawn("Divination", A, "hand");
+    return game;
+  };
+  for (const [label, bot] of BOTS) {
+    for (const card of ["Multiversal Passage", "Thran Portal"]) {
+      it(`${label}: ${card} is the type that makes the colour her hand wants`, () => {
+        const game = wantsBlue();
+        game.dispatch({ type: "play-land", player: A, card: game.debugSpawn(card, A, "hand") });
+        game.advanceUntil((s) => s.awaiting?.kind === "choose-creature-type" || s.result.over);
+        expect(bot().act(game.controllerView(A))).toMatchObject({ type: "choose-creature-type", creatureType: "Island" });
+      });
+    }
+
+    it(`${label}: Archon of Valor's Reach stops the type its opponent casts, not her own`, () => {
+      const theirs = ["Phyrexian Arena", "Rhystic Study", "Mind Stone", "Sol Ring"];
+      const game = table("Savannah", 6, theirs, "Mind Stone");
+      expect(named(game, bot(), "Archon of Valor's Reach")).toBe("enchantment");
+    });
+  }
+});
