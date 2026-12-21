@@ -18,7 +18,7 @@ import type {
   TapCostOffer,
 } from "./actions.js";
 import { abilityLifeCost, activatesFrom, costLosesSource, isEquipAbility, isManaAbility } from "./abilities.js";
-import type { ActivatedAbility } from "./abilities.js";
+import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
 import { convokeProofFor, defaultTapPicks, delvePicks, fillModes, fitModeSet, tapCountForModes, tapPicksPower, tapShareChoices } from "./actions.js";
 import { obeyingLure } from "./combat/blocking.js";
 import { whyCannotAttack } from "./combat/eligibility.js";
@@ -1162,6 +1162,33 @@ function colorAgainstOpponents(
     }
   }
   return options.reduce((best, c) => ((score.get(c) ?? 0) > (score.get(best) ?? 0) ? c : best));
+}
+
+/**
+ * Whether a colour chosen as `def`'s permanent enters is aimed at the
+ * opponents: it gives protection from it (`protectsFromChosen`), or an
+ * ability of it reads the colour (`ofChosenColor`) other than as a spell we
+ * cast (Diamond Knight's "whenever you cast a spell of the chosen color"):
+ * Iona, Shield of Emeria's "your opponents can't cast spells of the chosen
+ * color", Teferi's Moat, Story Circle, Pentarch Paladin's "destroy target
+ * permanent of the chosen color", Curse of Wizardry. One that makes mana of
+ * the colour is named for the deck, whatever else it reads (Paradise Plume's
+ * "whenever a player casts a spell of the chosen color", Heraldic Banner),
+ * as are tokens of it (Riptide Replicator). Iona named the deck's own colour
+ * until 2026-12-20.
+ */
+function chosenColorAgainstThem(def: CardDefinition): boolean {
+  if (protectsFromChosen(def)) return true;
+  const holds = (value: unknown, found: (record: Readonly<Record<string, unknown>>) => boolean): boolean =>
+    typeof value === "object" &&
+    value !== null &&
+    (found(value as Readonly<Record<string, unknown>>) || Object.values(value).some((inner) => holds(inner, found)));
+  if (holds(def.activated, (record) => record.kind === "add-mana" && record.mana === "chosen")) return false;
+  const ourCast = (ability: TriggeredAbility): boolean =>
+    ability.trigger.on === "cast-spell" && "who" in ability.trigger && ability.trigger.who === "you";
+  return [...def.static, ...def.activated, ...def.triggered.filter((t) => !ourCast(t))].some((ability) =>
+    holds(ability, (record) => record.ofChosenColor === true),
+  );
 }
 
 /**
@@ -3481,13 +3508,14 @@ export class HeuristicBotController extends AutomaticController {
       // A resolving "choose a colour" (Sudden Demise, Persecute) is aimed at
       // the opponents: the colour most of their permanents have and fewest
       // of ours. As a permanent enters, it's the colour our deck wants,
-      // unless what enters gives protection from it (Flickering Ward, Ward
-      // of Lights): our own colour protects from nothing of theirs.
+      // unless what enters is aimed at the colour (`chosenColorAgainstThem`:
+      // Flickering Ward's protection, Iona's "your opponents can't cast"):
+      // our own colour protects from nothing of theirs.
       const awaiting = view.state.awaiting;
       const enters = this.enteringDefinition(view.state, source);
       if (
         (awaiting?.kind === "choose-creature-type" && awaiting.value !== undefined) ||
-        (enters !== null && protectsFromChosen(enters))
+        (enters !== null && chosenColorAgainstThem(enters))
       ) {
         return colorAgainstOpponents(view.state, this.registry, this.playerId, options);
       }

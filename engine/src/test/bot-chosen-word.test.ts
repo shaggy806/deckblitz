@@ -73,5 +73,22 @@ describe("a word chosen as a permanent of ours enters", () => {
       invalidateComputedCache();
       expect(named(game, bot(), "Flickering Ward", ours)).toBe("R");
     });
+
+    // Iona named the deck's own colour until 2026-12-20: "your opponents
+    // can't cast spells of the chosen color" stopped nothing of theirs.
+    it(`${label}: Iona stops the colour the opponents play, not our own`, () => {
+      const game = table("Plains", 9, ["Hill Giant", "Goblin Piker", "Mountain"]);
+      expect(named(game, bot(), "Iona, Shield of Emeria")).toBe("R");
+    });
+
+    it(`${label}: Teferi's Moat keeps out the opponents' colour`, () => {
+      const game = table("Tundra", 5, ["Grizzly Bears", "Craw Wurm", "Forest"]);
+      expect(named(game, bot(), "Teferi's Moat")).toBe("G");
+    });
+
+    it(`${label}: Paradise Plume's mana is the deck's colour, though a player's spells of it trigger it too`, () => {
+      const game = table("Island", 4, ["Hill Giant", "Goblin Piker", "Mountain"], "Merfolk of the Pearl Trident");
+      expect(named(game, bot(), "Paradise Plume")).toBe("U");
+    });
   }
 });
