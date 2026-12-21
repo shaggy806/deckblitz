@@ -7,7 +7,7 @@
 // because `GameState` is plain data; a run is only meaningful while its shape
 // hasn't changed between the two refs.
 
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,6 +19,56 @@ const SCRATCH = process.env.MTG_BASELINE_DIR ?? join(ROOT, ".scratch", "baseline
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
 
+/** Block this process for `ms`: the builds here are synchronous. */
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Whether the process that wrote `lock` is still going. A lock just made may
+ * not have its pid in it yet. */
+function heldByLiveRun(lock) {
+  let pid = 0;
+  try {
+    pid = Number(readFileSync(lock, "utf8"));
+    if (!(pid > 0)) return Date.now() - statSync(lock).mtimeMs < 5000;
+  } catch {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+/** Run `build` as the only one building `dir`: a second run that wants the
+ * same commit waits for the first. It took the first's half-made build for
+ * one stopped half way and deleted it, and both lost every game (two judges
+ * started together, 2026-12-21). */
+function buildAlone(dir, build) {
+  const lock = `${dir}.lock`;
+  let told = false;
+  for (;;) {
+    try {
+      writeFileSync(lock, String(process.pid), { flag: "wx" });
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+    if (!heldByLiveRun(lock)) {
+      rmSync(lock, { force: true });
+      continue;
+    }
+    if (!told) process.stderr.write(`another run is building ${dir}: waiting for it ...\n`);
+    told = true;
+    sleep(1000);
+  }
+  try {
+    return build();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
 /** The dist directory of the engine at `ref`, built once per commit. */
 export function baselineDist(ref) {
   const sha = git("rev-parse", "--short", ref);
@@ -28,7 +78,13 @@ export function baselineDist(ref) {
   // build stopped half way (a run killed while it compiled) leaves an
   // `index.js` that imports modules never written, and every game of the
   // next run failed on it (2026-12-19).
-  if (existsSync(join(dist, "index.js")) && existsSync(join(dist, ".tsbuildinfo"))) return { sha, dist };
+  const whole = () => existsSync(join(dist, "index.js")) && existsSync(join(dist, ".tsbuildinfo"));
+  if (whole()) return { sha, dist };
+  mkdirSync(SCRATCH, { recursive: true });
+  return buildAlone(dir, () => (whole() ? { sha, dist } : buildBaseline(ref, sha, dir, dist)));
+}
+
+function buildBaseline(ref, sha, dir, dist) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   process.stderr.write(`building the engine at ${ref} (${sha}) into ${dir} ...\n`);
