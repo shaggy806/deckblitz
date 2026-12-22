@@ -1052,6 +1052,7 @@ import _tokensHumanClericToken21LifelinkHaste from "../tokens/human-cleric-token
 import _tokensInsectTokenBlack01 from "../tokens/insect-token-black-0-1.js";
 import _tokensKnightTokenFirstStrike from "../tokens/knight-token-first-strike.js";
 import _tokensKrakenTokenTrample from "../tokens/kraken-token-trample.js";
+import _tokensOmenpathToken from "../tokens/omenpath-token.js";
 import _tokensPerformerToken from "../tokens/performer-token.js";
 import _tokensPhyrexianMyrToken from "../tokens/phyrexian-myr-token.js";
 import _tokensPorthos from "../tokens/porthos.js";
@@ -2121,6 +2122,7 @@ const shard: CardShard = {
     _tokensInsectTokenBlack01,
     _tokensKnightTokenFirstStrike,
     _tokensKrakenTokenTrample,
+    _tokensOmenpathToken,
     _tokensPerformerToken,
     _tokensPhyrexianMyrToken,
     _tokensPorthos,

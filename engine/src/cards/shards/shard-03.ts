@@ -995,6 +995,8 @@ import _tokensCatBirdToken from "../tokens/cat-bird-token.js";
 import _tokensConstructTokenArtifactCount from "../tokens/construct-token-artifact-count.js";
 import _tokensElementalCatToken from "../tokens/elemental-cat-token.js";
 import _tokensElfDruidToken from "../tokens/elf-druid-token.js";
+import _tokensEntropyToken from "../tokens/entropy-token.js";
+import _tokensFleemGobensCreationToken from "../tokens/fleem-gobens-creation-token.js";
 import _tokensHellionTokenHaste from "../tokens/hellion-token-haste.js";
 import _tokensKnightToken22BlackFlanking from "../tokens/knight-token-2-2-black-flanking.js";
 import _tokensMutagenToken from "../tokens/mutagen-token.js";
@@ -2008,6 +2010,8 @@ const shard: CardShard = {
     _tokensConstructTokenArtifactCount,
     _tokensElementalCatToken,
     _tokensElfDruidToken,
+    _tokensEntropyToken,
+    _tokensFleemGobensCreationToken,
     _tokensHellionTokenHaste,
     _tokensKnightToken22BlackFlanking,
     _tokensMutagenToken,

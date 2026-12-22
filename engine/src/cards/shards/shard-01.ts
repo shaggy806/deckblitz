@@ -1060,6 +1060,7 @@ import _tokensGoblinWarriorToken from "../tokens/goblin-warrior-token.js";
 import _tokensGreenDogToken31Vigilance from "../tokens/green-dog-token-3-1-vigilance.js";
 import _tokensInsectTokenGreen61Shroud from "../tokens/insect-token-green-6-1-shroud.js";
 import _tokensMutavaultToken from "../tokens/mutavault-token.js";
+import _tokensPhantasmalAngel from "../tokens/phantasmal-angel.js";
 import _tokensRatRogueTokenTributeToHorobi from "../tokens/rat-rogue-token-tribute-to-horobi.js";
 import _tokensTheTigerGod from "../tokens/the-tiger-god.js";
 import _tokensTyranidWarriorToken from "../tokens/tyranid-warrior-token.js";
@@ -2129,6 +2130,7 @@ const shard: CardShard = {
     _tokensGreenDogToken31Vigilance,
     _tokensInsectTokenGreen61Shroud,
     _tokensMutavaultToken,
+    _tokensPhantasmalAngel,
     _tokensRatRogueTokenTributeToHorobi,
     _tokensTheTigerGod,
     _tokensTyranidWarriorToken,

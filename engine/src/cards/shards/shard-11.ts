@@ -1073,6 +1073,7 @@ import _poolZombieMaster from "../pool/zombie-master.js";
 import _poolZukoAvatarHunter from "../pool/zuko-avatar-hunter.js";
 import _poolZuriWarriorOfWakanda from "../pool/zuri-warrior-of-wakanda.js";
 import _poolZursWeirding from "../pool/zurs-weirding.js";
+import _tokens00TrampleWormToken from "../tokens/0-0-trample-worm-token.js";
 import _tokens22BlackBirdToken from "../tokens/2-2-black-bird-token.js";
 import _tokens44RedOgreToken from "../tokens/4-4-red-ogre-token.js";
 import _tokensAlienRhinoToken from "../tokens/alien-rhino-token.js";
@@ -2176,6 +2177,7 @@ const shard: CardShard = {
     _poolZursWeirding,
   ],
   tokens: [
+    _tokens00TrampleWormToken,
     _tokens22BlackBirdToken,
     _tokens44RedOgreToken,
     _tokensAlienRhinoToken,

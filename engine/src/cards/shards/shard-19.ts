@@ -1117,6 +1117,7 @@ import _tokensBeastToken55Trample from "../tokens/beast-token-5-5-trample.js";
 import _tokensBlueSphinxToken44Flying from "../tokens/blue-sphinx-token-4-4-flying.js";
 import _tokensDinosaurCatToken from "../tokens/dinosaur-cat-token.js";
 import _tokensGreenBlueBirdTokenFlying from "../tokens/green-blue-bird-token-flying.js";
+import _tokensHatToken from "../tokens/hat-token.js";
 import _tokensHeartwoodToken from "../tokens/heartwood-token.js";
 import _tokensHumanNobleToken from "../tokens/human-noble-token.js";
 import _tokensJumblebones from "../tokens/jumblebones.js";
@@ -2253,6 +2254,7 @@ const shard: CardShard = {
     _tokensBlueSphinxToken44Flying,
     _tokensDinosaurCatToken,
     _tokensGreenBlueBirdTokenFlying,
+    _tokensHatToken,
     _tokensHeartwoodToken,
     _tokensHumanNobleToken,
     _tokensJumblebones,

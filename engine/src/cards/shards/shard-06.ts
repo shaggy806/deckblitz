@@ -1076,6 +1076,7 @@ import _tokensLanderToken from "../tokens/lander-token.js";
 import _tokensLilGiri from "../tokens/lil-giri.js";
 import _tokensMeteoriteToken from "../tokens/meteorite-token.js";
 import _tokensNinjaToken from "../tokens/ninja-token.js";
+import _tokensOmenpathTokenPlaneswalkOrChaos from "../tokens/omenpath-token-planeswalk-or-chaos.js";
 import _tokensOozeTokenConvertToSlime from "../tokens/ooze-token-convert-to-slime.js";
 import _tokensPowerstoneToken from "../tokens/powerstone-token.js";
 import _tokensShardToken from "../tokens/shard-token.js";
@@ -2163,6 +2164,7 @@ const shard: CardShard = {
     _tokensLilGiri,
     _tokensMeteoriteToken,
     _tokensNinjaToken,
+    _tokensOmenpathTokenPlaneswalkOrChaos,
     _tokensOozeTokenConvertToSlime,
     _tokensPowerstoneToken,
     _tokensShardToken,

@@ -1093,6 +1093,7 @@ import _tokensButterflyToken from "../tokens/butterfly-token.js";
 import _tokensDoombot from "../tokens/doombot.js";
 import _tokensElementalTokenAllColors from "../tokens/elemental-token-all-colors.js";
 import _tokensElephantToken from "../tokens/elephant-token.js";
+import _tokensFblthp from "../tokens/fblthp.js";
 import _tokensForestDryadToken from "../tokens/forest-dryad-token.js";
 import _tokensGoblinTokenHaste from "../tokens/goblin-token-haste.js";
 import _tokensGolemToken99 from "../tokens/golem-token-9-9.js";
@@ -2209,6 +2210,7 @@ const shard: CardShard = {
     _tokensDoombot,
     _tokensElementalTokenAllColors,
     _tokensElephantToken,
+    _tokensFblthp,
     _tokensForestDryadToken,
     _tokensGoblinTokenHaste,
     _tokensGolemToken99,
