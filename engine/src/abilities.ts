@@ -1004,10 +1004,12 @@ export interface ActivatedAbility {
    *   the source, unless `staysInZone` says the cost doesn't move it.
    * - `"command"` — Derevi, Empyrial Tactician's "{1}{G}{W}{U}: Put Derevi
    *   onto the battlefield from the command zone." No zone-change cost: the
-   *   card stays where it is until the ability resolves.
+   *   card stays where it is until the ability resolves. A plane's too, while
+   *   it's face up (rule 901.7 — Waffle Hovel).
    *
    * Only the card's owner may activate it (a card in a hand, graveyard or the
-   * command zone is controlled by nobody else). It may be a mana ability
+   * command zone is controlled by nobody else), or a face-up plane's
+   * controller, the planar controller (602.2, 901.6). It may be a mana ability
    * (rule 605.1a — Elvish Spirit Guide, Jack-o'-Lantern), which never uses the
    * stack; auto-payment never reaches into another zone (`Game.manaSources`),
    * so it's activated by hand, before the cast it pays for.
