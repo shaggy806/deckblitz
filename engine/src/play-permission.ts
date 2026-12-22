@@ -281,6 +281,11 @@ export interface PlayGrant extends PlayTerms {
  *   allowances a turn, one land played and one spell cast, each spent apart
  *   (`GameObject.playUses`'s `land` and `spell`). With `play`. Another
  *   permission's plays don't spend them (Coram's rulings).
+ * - `perColor`: with `from: "graveyard"`, "**for each color**, you may cast a
+ *   spell of that color" (Neon Graveyard): one spell of each color a turn,
+ *   the player naming which a multicolored one spends
+ *   (`GraveyardGrant.asColor`, `GameObject.playUses`'s `colors`). The color is
+ *   the spell's as it would be cast (601.3e), so a colorless one has none.
  * - `eachPlayer`: **every** player holds it, not only the permanent's
  *   controller — Share the Spoils' "during each player's turn, that player
  *   may play a land or cast a spell from among cards exiled with this
@@ -299,6 +304,7 @@ export interface StaticPlay extends PlayTerms {
   readonly anyGraveyard?: true;
   readonly anyLibrary?: true;
   readonly landAndSpell?: true;
+  readonly perColor?: true;
   readonly eachPlayer?: true;
 }
 

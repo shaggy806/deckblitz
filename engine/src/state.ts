@@ -358,13 +358,14 @@ export interface GameObject {
   flickerLink?: string;
   /** What this permanent's play permissions have spent this turn, for
    * `PlayTerms.oncePerTurn` and `perType`, and `StaticPlay.landAndSpell`'s
-   * `land` and `spell`: a stale `turn` is nothing spent,
+   * `land` and `spell` and `perColor`'s `colors`: a stale `turn` is nothing spent,
    * and `moveObject` clears it, a new object having a fresh set (rule 400.7).
    * Rule state, not history: it says what's left. */
   playUses?: {
     readonly turn: number;
     readonly once?: true;
     readonly types?: readonly CardType[];
+    readonly colors?: readonly Color[];
     readonly land?: true;
     readonly spell?: true;
   };

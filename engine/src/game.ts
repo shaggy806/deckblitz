@@ -25260,6 +25260,12 @@ export class Game {
       if (found === null) {
         return `${player} has no permission to cast ${def.name} from their graveyard`;
       }
+      // A color's allowance takes a spell of that color: a prototype card cast
+      // whole is none (rule 718.3b).
+      const asColor = found.grant.asColor;
+      if (asColor !== undefined && !this.colorsAsCast(cardId, face).has(asColor)) {
+        return `${def.name} isn't {${asColor}} as it would be cast`;
+      }
       // "By exiling three other cards from your graveyard in addition to
       // paying its other costs" (Kotis, Sibsig Champion): the caster's pick,
       // as escape's is.
@@ -56686,9 +56692,9 @@ controlledBy,
     );
   }
 
-  /** A use of a permission on `source` this turn: `oncePerTurn`'s or
-   * `perType`'s. */
-  private stampPlayUse(source: GameObject, once: boolean, asType?: CardType, slot?: "land" | "spell"): void {
+  /** A use of a permission on `source` this turn: `oncePerTurn`'s,
+   * `perType`'s or `perColor`'s. */
+  private stampPlayUse(source: GameObject, once: boolean, asType?: CardType, slot?: "land" | "spell", asColor?: Color): void {
     const turn = this.state.turn.number;
     const before = source.playUses?.turn === turn ? source.playUses : undefined;
     source.playUses = {
@@ -56699,6 +56705,9 @@ controlledBy,
       ...(asType !== undefined || before?.types !== undefined
         ? { types: [...(before?.types ?? []), ...(asType !== undefined ? [asType] : [])] }
         : {}),
+      ...(asColor !== undefined || before?.colors !== undefined
+        ? { colors: [...(before?.colors ?? []), ...(asColor !== undefined ? [asColor] : [])] }
+        : {}),
     };
     invalidateComputedCache();
   }
@@ -56706,6 +56715,26 @@ controlledBy,
   /** The permanent types `source` has spent this turn (Muldrotha). */
   private playTypesSpent(source: GameObject): readonly CardType[] {
     return source.playUses?.turn === this.state.turn.number ? (source.playUses.types ?? []) : [];
+  }
+
+  /** The colors of the spell card `cardId` is, cast as `face` (rule 601.3e): a
+   * face-down one's while it's judged as that (`withFaceDown`), a prototyped
+   * one's likewise (`withPrototype`). */
+  private colorsAsCast(cardId: ObjectId, face: number): ReadonlySet<Color> {
+    return this.withFace(cardId, face, () => effectiveColors(this.state, this.registry, this.state.objects[cardId]));
+  }
+
+  /** The colors `source`'s `perColor` permission (Neon Graveyard) could still
+   * take a cast of `cardId` as `face` for this turn. A prototype card may be
+   * cast either way, so while neither is judged both ways' colors count
+   * (rule 718.3b); `whyCannotCastSpell` holds the cast itself to its own. */
+  private playColorsLeft(source: GameObject, cardId: ObjectId, face: number): readonly Color[] {
+    const spent = source.playUses?.turn === this.state.turn.number ? (source.playUses.colors ?? []) : [];
+    const colors = new Set(this.colorsAsCast(cardId, face));
+    if (this.faceDef(cardId, face).prototype !== null && !this.prototypeApplied(cardId)) {
+      for (const color of this.prototypeModifier(cardId, face).setColors ?? []) colors.add(color);
+    }
+    return COLORS.filter((color) => colors.has(color) && !spent.includes(color));
   }
 
   /** Whether `source`'s "once each turn" has been used. */
@@ -56725,7 +56754,7 @@ controlledBy,
     const { carrier, terms } = option;
     if (carrier.kind === "card") return carrier.permission.group !== undefined || playSpendsSomething(terms);
     if (carrier.kind === "effect") return carrier.play.left !== undefined || playSpendsSomething(terms);
-    if (carrier.kind === "static" && carrier.play.landAndSpell === true) return true;
+    if (carrier.kind === "static" && (carrier.play.landAndSpell === true || carrier.play.perColor === true)) return true;
     return playSpendsSomething(terms);
   }
 
@@ -56754,8 +56783,9 @@ controlledBy,
   }
 
   /** Spend what this permission uses up as a card is played under it — before
-   * the card moves. `asType`: which permanent type a `perType` play spends. */
-  private spendPlay(option: PlayOption, asType?: CardType, faceTypes: readonly CardType[] = []): void {
+   * the card moves. `asType`: which permanent type a `perType` play spends;
+   * `asColor`: which color a `perColor` one does. */
+  private spendPlay(option: PlayOption, asType?: CardType, faceTypes: readonly CardType[] = [], asColor?: Color): void {
     const { carrier, terms } = option;
     if (carrier.kind === "card") {
       this.spendPermissionGroup(carrier.permission.group, faceTypes, asType);
@@ -56774,8 +56804,8 @@ controlledBy,
       }
     } else if (carrier.kind === "static" && carrier.play.landAndSpell === true) {
       this.stampPlayUse(carrier.source, terms.oncePerTurn === true, asType, faceTypes.includes("land") ? "land" : "spell");
-    } else if (carrier.kind === "static" && (terms.oncePerTurn === true || asType !== undefined)) {
-      this.stampPlayUse(carrier.source, terms.oncePerTurn === true, asType);
+    } else if (carrier.kind === "static" && (terms.oncePerTurn === true || asType !== undefined || asColor !== undefined)) {
+      this.stampPlayUse(carrier.source, terms.oncePerTurn === true, asType, undefined, asColor);
     }
   }
 
@@ -56876,6 +56906,7 @@ controlledBy,
         }
         if (play.oncePerTurn === true && this.playOnceUsed(source)) continue;
         if (play.landAndSpell === true && this.playSlotUsed(source, isLand)) continue;
+        if (play.perColor === true && this.playColorsLeft(source, cardId, face).length === 0) continue;
         if (!this.playTermsReach(play, cardId, face, player, isLand, source.id, x)) continue;
         if (!this.playCostsPayable(player, cardId, def, play)) continue;
         out.push({ terms: play, carrier: { kind: "static", source, play } });
@@ -57190,7 +57221,8 @@ controlledBy,
    * graveyard under right now, as an offer names it: the choice of which to
    * spend is the player's (601.3), so each is its own offer — and for a
    * `perType` grant (Muldrotha) one per permanent type the face has and the
-   * grantor hasn't spent this turn. A land face is only offered here under a
+   * grantor hasn't spent this turn, for a `perColor` one (Neon Graveyard) one
+   * per color likewise. A land face is only offered here under a
    * permission that spends something: one that doesn't has nothing to name,
    * and is {@link mayPlayFromGraveyard}'s.
    *
@@ -57237,7 +57269,11 @@ controlledBy,
             out.push(ownShared);
             ownShared = undefined;
           }
-          out.push({ grant: { source: source.id }, permission: terms, option });
+          if (carrier.play.perColor === true) {
+            for (const asColor of this.playColorsLeft(source, card, face)) {
+              out.push({ grant: { source: source.id, asColor }, permission: terms, option });
+            }
+          } else out.push({ grant: { source: source.id }, permission: terms, option });
         }
       }
     }
@@ -57291,13 +57327,17 @@ controlledBy,
   ): GraveyardGrantOption | null {
     const grants = this.graveyardGrantsFor(player, card, face, x);
     if (grant === undefined) return grants[0] ?? null;
-    return grants.find((g) => g.grant.source === grant.source && g.grant.asType === grant.asType) ?? null;
+    return (
+      grants.find(
+        (g) => g.grant.source === grant.source && g.grant.asType === grant.asType && g.grant.asColor === grant.asColor,
+      ) ?? null
+    );
   }
 
   /** Spend a graveyard permission as the card is played — before it leaves
    * the graveyard. */
   private spendGraveyardGrant(found: GraveyardGrantOption, faceTypes: readonly CardType[]): void {
-    this.spendPlay(found.option, found.grant.asType, faceTypes);
+    this.spendPlay(found.option, found.grant.asType, faceTypes, found.grant.asColor);
   }
 
   /** The `grant-play` effect: each of `cards` still in exile or a graveyard

@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { LegalAction } from "../actions.js";
 import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
+import type { Color } from "../mana.js";
 import { createRng, type ObjectId, type PlayerId, type Rng } from "../primitives.js";
 import { planarFace, type PlanarFace } from "../random-results.js";
 import { activePlayerOf } from "../state.js";
@@ -19,6 +20,8 @@ import {
   C,
   activate,
   cast,
+  counters,
+  destroy,
   enter,
   graveyard,
   hand,
@@ -593,5 +596,126 @@ describe("Cola Bottling Plant", () => {
     expect(zone(game, other)).toBe("exile");
     expect(tokensNamed(game, "1/1 Green Plant Token", A)).toBe(1);
     expect(life(game)).toBe(20);
+  });
+});
+
+describe("Neon Graveyard", () => {
+  const DECK = ["Neon Graveyard", "Tazeem"];
+  const plenty = (game: Game, player: PlayerId = A): void => {
+    for (const land of ["Plains", "Island", "Swamp", "Mountain", "Forest"]) lands(game, land, 4, player);
+  };
+  /** The color each way `player` may cast `card` from a graveyard would spend. */
+  const colorsOffered = (game: Game, card: ObjectId, player: PlayerId = A) =>
+    castOffers(game, card, player).map((o) => o.graveyardGrant?.asColor);
+  const castAs = (
+    game: Game,
+    card: ObjectId,
+    asColor: Color,
+    opts: { targets?: readonly (ObjectId | PlayerId)[]; prototype?: boolean; settle?: boolean } = {},
+  ): void =>
+    cast(game, card, {
+      via: "graveyard-permission",
+      graveyardGrant: { source: game.state.planechase!.faceUp[0].object, asColor },
+      targets: (opts.targets ?? []).map(ref),
+      ...(opts.prototype === true ? { prototype: true } : {}),
+      ...(opts.settle === false ? { settle: false } : {}),
+    });
+
+  it("casts one spell of each color a turn, a multicolored one spending the color you name", () => {
+    const { game } = table({ planarDeck: DECK });
+    plenty(game);
+    const wolf = toGraveyard(game, "Watchwolf");
+    const wolf2 = toGraveyard(game, "Watchwolf");
+    const bears = toGraveyard(game, "Grizzly Bears");
+    const lions = toGraveyard(game, "Savannah Lions");
+    expect(colorsOffered(game, wolf)).toEqual(["W", "G"]);
+    castAs(game, wolf, "G");
+    expect(zone(game, wolf)).toBe("battlefield");
+    // Green is spent, white isn't.
+    expect(colorsOffered(game, bears)).toEqual([]);
+    expect(() => castAs(game, bears, "G")).toThrow(/no permission to cast Grizzly Bears/);
+    expect(colorsOffered(game, wolf2)).toEqual(["W"]);
+    expect(() => castAs(game, wolf2, "G")).toThrow(/no permission to cast Watchwolf/);
+    castAs(game, lions, "W");
+    expect(colorsOffered(game, wolf2)).toEqual([]);
+    // Each color again on your next turn.
+    nextTurn(game);
+    nextTurn(game);
+    expect(colorsOffered(game, wolf2)).toEqual(["W", "G"]);
+    expect(colorsOffered(game, bears)).toEqual(["G"]);
+  });
+
+  it("isn't for a colorless spell, a land, or one cast face down; a prototype card is its prototype's color", () => {
+    const { game } = table({ planarDeck: DECK });
+    plenty(game);
+    const thopter = toGraveyard(game, "Ornithopter");
+    const forest = toGraveyard(game, "Forest");
+    const angel = toGraveyard(game, "Exalted Angel");
+    const thresher = toGraveyard(game, "Combat Thresher");
+    expect(colorsOffered(game, thopter)).toEqual([]);
+    expect(game.legalActions(A).some((a) => a.kind === "play-land" && a.card === forest)).toBe(false);
+    expect(castOffers(game, angel).map((o) => [o.via, o.graveyardGrant?.asColor])).toEqual([["graveyard-permission", "W"]]);
+    expect(castOffers(game, thresher).map((o) => [o.prototype, o.graveyardGrant?.asColor])).toEqual([[true, "W"]]);
+    expect(() => castAs(game, thresher, "W")).toThrow(/isn't \{W\} as it would be cast/);
+    castAs(game, thresher, "W", { prototype: true });
+    expect(zone(game, thresher)).toBe("battlefield");
+    expect(pt(game, thresher)).toEqual({ power: 1, toughness: 1 });
+    expect(colorsOffered(game, angel)).toEqual([]);
+  });
+
+  it("is the player's whose turn it is, on that turn alone, and nobody's once it's turned face down", () => {
+    const { game } = table({ players: 3, planarDeck: DECK });
+    plenty(game);
+    plenty(game, B);
+    const mine = toGraveyard(game, "Shock");
+    const theirs = toGraveyard(game, "Shock", B);
+    expect(colorsOffered(game, mine)).toEqual(["R"]);
+    expect(colorsOffered(game, theirs)).toEqual([]);
+    holdsIn(game, B, A);
+    expect(colorsOffered(game, theirs, B)).toEqual([]);
+    holdsIn(game, B, B);
+    expect(colorsOffered(game, theirs, B)).toEqual(["R"]);
+    holdsIn(game, A, B);
+    expect(colorsOffered(game, mine)).toEqual([]);
+    holdsIn(game, A, A);
+    expect(colorsOffered(game, mine)).toEqual(["R"]);
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Tazeem"]);
+    expect(colorsOffered(game, mine)).toEqual([]);
+  });
+
+  it("exiles what it cast rather than letting it go to a graveyard, a permanent with its finality counter", () => {
+    const { game } = table({ planarDeck: DECK });
+    plenty(game);
+    plenty(game, B);
+    const shock = toGraveyard(game, "Shock");
+    castAs(game, shock, "R", { targets: [B] });
+    expect(life(game, B)).toBe(18);
+    expect(zone(game, shock)).toBe("exile");
+    const bears = toGraveyard(game, "Grizzly Bears");
+    castAs(game, bears, "G");
+    expect(counters(game, bears, "finality")).toBe(1);
+    destroy(game, bears);
+    expect(zone(game, bears)).toBe("exile");
+    // A countered one too.
+    const lions = toGraveyard(game, "Savannah Lions");
+    castAs(game, lions, "W", { settle: false });
+    game.advanceUntil((s) => s.priority.holder === B);
+    cast(game, toHand(game, "Counterspell", B), { player: B, targets: [ref(lions)] });
+    expect(zone(game, lions)).toBe("exile");
+  });
+
+  it("chaos adds one mana of each color, for spells from your graveyard alone", () => {
+    const { game } = table({ planarDeck: DECK });
+    const inHand = toHand(game, "Watchwolf");
+    const wolf = toGraveyard(game, "Watchwolf");
+    const bolt = toGraveyard(game, "Lightning Bolt");
+    expect(colorsOffered(game, wolf)).toEqual([]);
+    roll(game, "chaos");
+    expect(castOffers(game, inHand)).toEqual([]);
+    castAs(game, wolf, "W");
+    expect(zone(game, wolf)).toBe("battlefield");
+    castAs(game, bolt, "R", { targets: [B] });
+    expect(life(game, B)).toBe(17);
   });
 });

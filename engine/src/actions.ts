@@ -165,7 +165,8 @@ export type CastVia =
  * cast that card this turn"). `asType` is the permanent type whose allowance
  * a per-type grant (Muldrotha) spends — the player's choice for a card with
  * several (rule: "if a card has multiple permanent types, choose one as you
- * play it").
+ * play it"). `asColor` is the color whose allowance a per-color grant (Neon
+ * Graveyard) spends, chosen the same way for a multicolored spell.
  *
  * A `LegalAction` carries one per variant, and the driver echoes it back.
  * An action that omits it is played under the first permission that
@@ -174,6 +175,7 @@ export type CastVia =
 export interface GraveyardGrant {
   readonly source: ObjectId;
   readonly asType?: CardType;
+  readonly asColor?: Color;
 }
 
 export interface AttackerDeclaration {
