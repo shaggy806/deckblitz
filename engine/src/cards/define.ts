@@ -5114,6 +5114,14 @@ export interface StaticAbility extends TypePatch, ColorPatch {
      * counts too: it looks back (rule 603.10a) to a moment the Equipment
      * was still attached. */
     readonly host?: true;
+    /** "If an ability of **your commander** would trigger" (The Command
+     * Zone): an ability of anything `filter` matches, not of "a permanent you
+     * control" — wherever it triggers from (a commander's eminence in the
+     * command zone, a spell's own cast trigger), and whoever controls it, a
+     * commander another player has taken included. Read off the battlefield
+     * and off a plane or an emblem; `filter` is the only other field it
+     * takes. */
+    readonly anywhere?: true;
   };
   /**
    * "Permanents entering don't cause abilities of permanents your opponents

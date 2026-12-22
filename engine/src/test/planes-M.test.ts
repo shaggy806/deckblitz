@@ -19,6 +19,8 @@ import {
   cast,
   controller,
   counters,
+  destroy,
+  enter,
   hand,
   keywords,
   lands,
@@ -440,6 +442,123 @@ describe("Probability Flux", () => {
     d20(game, A, 5);
     expect(asks(game)).toBeUndefined();
     expect(last(game)).toMatchObject({ player: A, results: [5] });
+  });
+});
+
+describe("The Command Zone", () => {
+  /** What a creature of alice's dying costs bob, a Syr Konrad of hers watching. */
+  const costsBob = (game: Game): number => {
+    const before = life(game, B);
+    destroy(game, spawn(game, "Grizzly Bears", A));
+    settle(game);
+    return before - life(game, B);
+  };
+
+  it("whoever controls their commander draws; the others may put theirs onto the battlefield, all at once", () => {
+    const { game, b, c } = table({ players: 3, planarDeck: ["Tazeem", "The Command Zone"] });
+    commander(game, "Isamaru, Hound of Konda", A, "battlefield");
+    const bobs = commander(game, "Krenko, Mob Boss", B, "command");
+    const carols = commander(game, "Syr Konrad, the Grim", C, "command");
+    game.state.players[B].commanderCastCounts = { "Krenko, Mob Boss": 1 };
+    const before = [A, B, C].map((p) => hand(game, p).length);
+    b.chooseFromZoneFn = () => [bobs];
+    let waiting = "";
+    c.chooseFromZoneFn = (_view, eligible, min) => {
+      waiting = zone(game, bobs);
+      expect([...eligible]).toEqual([carols]);
+      expect(min).toBe(0);
+      return [carols];
+    };
+    roll(game, "planeswalker");
+    expect([A, B, C].map((p, i) => hand(game, p).length - before[i])).toEqual([1, 0, 0]);
+    // Bob had chosen, and his waited in the command zone for carol's choice.
+    expect(waiting).toBe("command");
+    expect([bobs, carols].map((id) => [zone(game, id), controller(game, id)])).toEqual([
+      ["battlefield", B],
+      ["battlefield", C],
+    ]);
+    // Not cast: its tax is what it was.
+    expect(game.state.players[B].commanderCastCounts).toEqual({ "Krenko, Mob Boss": 1 });
+  });
+
+  it("may be declined, and a commander someone else controls isn't one its owner controls", () => {
+    const { game, a, b } = table({ planarDeck: ["Tazeem", "The Command Zone"] });
+    const mine = commander(game, "Isamaru, Hound of Konda", A, "command");
+    take(game, commander(game, "Krenko, Mob Boss", B, "battlefield"), A);
+    const before = [A, B].map((p) => hand(game, p).length);
+    let asked = 0;
+    a.chooseFromZoneFn = () => {
+      asked += 1;
+      return [];
+    };
+    b.chooseFromZoneFn = () => {
+      throw new Error("bob has no commander in the command zone");
+    };
+    roll(game, "planeswalker");
+    expect(asked).toBe(1);
+    expect(zone(game, mine)).toBe("command");
+    expect([A, B].map((p, i) => hand(game, p).length - before[i])).toEqual([0, 0]);
+  });
+
+  it("your commander's abilities trigger twice in your turn: on the battlefield, and eminence from the command zone", () => {
+    const { game } = table({ planarDeck: ["The Command Zone", "Tazeem"] });
+    const edgar = commander(game, "Edgar Markov", A, "command");
+    lands(game, "Swamp", 4);
+    cast(game, toHand(game, "Vampire Interloper"));
+    expect(tokensNamed(game, "1/1 Vampire Token", A)).toBe(2);
+    expect(zone(game, edgar)).toBe("command");
+
+    // Syr Konrad, not a commander, once; as one, twice.
+    const konrad = spawn(game, "Syr Konrad, the Grim", A);
+    expect(costsBob(game)).toBe(1);
+    game.state.objects[konrad].isCommander = true;
+    expect(costsBob(game)).toBe(2);
+  });
+
+  it("an opponent's commander isn't yours, nor does taking it make it yours", () => {
+    const { game } = table({ planarDeck: ["The Command Zone", "Tazeem"] });
+    take(game, commander(game, "Syr Konrad, the Grim", B, "battlefield"), A);
+    expect(costsBob(game)).toBe(1);
+  });
+
+  it("whoever controls it, and only in your turn", () => {
+    const { game } = table({ planarDeck: ["The Command Zone", "Tazeem"] });
+    const warden = commander(game, "Soul Warden", A, "battlefield");
+    take(game, warden, B);
+    enter(game, "Grizzly Bears", A);
+    // Bob's ability, of alice's commander, in alice's turn.
+    expect([life(game, A), life(game, B)]).toEqual([20, 22]);
+    // In bob's turn the plane is his, and that commander isn't.
+    toStep(game, "precombat-main", B);
+    enter(game, "Grizzly Bears", A);
+    expect([life(game, A), life(game, B)]).toEqual([20, 23]);
+  });
+
+  it("a commander dying looks back to being yours; planeswalking away ends it", () => {
+    const { game } = table({ planarDeck: ["The Command Zone", "Tazeem"] });
+    destroy(game, commander(game, "Kokusho, the Evening Star", A, "battlefield"));
+    settle(game);
+    expect(life(game, B)).toBe(10);
+    roll(game, "planeswalker");
+    destroy(game, commander(game, "Kokusho, the Evening Star", A, "battlefield"));
+    settle(game);
+    expect(life(game, B)).toBe(5);
+  });
+
+  it("chaos: every commander's casts from the command zone are forgotten, so the next is taxed nothing", () => {
+    const { game } = table({ planarDeck: ["The Command Zone", "Tazeem"], commanders: ["Isamaru, Hound of Konda"] });
+    const isamaru = named(game, "Isamaru, Hound of Konda")[0] ?? game.state.zones.shared.command[0];
+    game.state.players[A].commanderCastCounts = { "Isamaru, Hound of Konda": 2 };
+    game.state.players[B].commanderCastCounts = { "Krenko, Mob Boss": 1 };
+    lands(game, "Plains", 1);
+    const castable = (): boolean => game.legalActions(A).some((x) => x.kind === "cast-spell" && x.card === isamaru);
+    expect(castable()).toBe(false);
+    roll(game, "chaos");
+    expect([A, B].map((p) => game.state.players[p].commanderCastCounts)).toEqual([{}, {}]);
+    expect(castable()).toBe(true);
+    cast(game, isamaru);
+    expect(zone(game, isamaru)).toBe("battlefield");
+    expect(game.state.players[A].commanderCastCounts).toEqual({ "Isamaru, Hound of Konda": 1 });
   });
 });
 

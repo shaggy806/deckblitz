@@ -855,6 +855,7 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
   "reroll-stored-results": none,
   planeswalk: none,
   "chaos-ensues": none,
+  "reset-commander-casts": none,
   "reveal-planar-deck": none,
   // Only on something its controller owns (rule 123.3b), and the
   // sticker's reward is theirs.

@@ -14841,7 +14841,9 @@ export class Game {
       (chosen.length > 0 || (searchFind && shuffles)) &&
       chosen.every((id) => {
         const from = this.state.objects[id]?.zone;
-        return from === "hand" || from === "graveyard" || ((searchFind || lookedAtFind) && from === "library");
+        // From the command zone too: "other players may put their commander
+        // from the command zone onto the battlefield" (The Command Zone).
+        return from === "hand" || from === "graveyard" || from === "command" || ((searchFind || lookedAtFind) && from === "library");
       }) &&
       awaiting.then === undefined &&
       awaiting.secondPick === undefined &&
@@ -23545,12 +23547,37 @@ export class Game {
     return count;
   }
 
+  /** How many `doubleTriggersOf` statics with `anywhere` reach an ability of
+   * `sourceId`: "an ability of your commander" (The Command Zone), in
+   * whatever zone it triggers from and whoever controls it. One looking back
+   * at its own departure — `departed` — is matched as it last existed. */
+  private triggerDoublersAnywhere(sourceId: ObjectId, departed: boolean): number {
+    let count = 0;
+    for (const id of this.sourcesBearing("doubleTriggersOf")) {
+      const doubler = this.state.objects[id];
+      if (doubler === undefined || hasLostAbilities(this.state, this.registry, doubler)) continue;
+      for (const ability of this.staticsOfSource(doubler)) {
+        const d = ability.doubleTriggersOf;
+        if (d?.anywhere !== true || !this.staticActive(doubler, ability)) continue;
+        const reached = matchesFilter(this.state, this.registry, sourceId, d.filter ?? {}, {
+          you: doubler.controller,
+          source: id,
+          ...(departed ? { lastKnown: true } : {}),
+        });
+        if (reached) count += 1;
+      }
+    }
+    return count;
+  }
+
   /**
    * How many `doubleTriggersOf` statics `controller` has that reach an
    * ability of `sourceId` — "if a triggered ability of an Ally you control
    * triggers, it triggers an additional time". Only a permanent's abilities:
    * one on the battlefield, or — `departed` — one looking back at its own
-   * departure, matched as it last existed there.
+   * departure, matched as it last existed there. ({@link
+   * triggerDoublersAnywhere} has those that aren't about a permanent of
+   * `controller`'s.)
    */
   private sourceTriggerDoublers(controller: PlayerId, sourceId: ObjectId, departed: boolean, event?: GameEvent): number {
     const source = this.state.objects[sourceId];
@@ -23564,7 +23591,7 @@ export class Game {
       // she remains tapped").
       for (const ability of this.staticsOfSource(doubler)) {
         const d = ability.doubleTriggersOf;
-        if (d === undefined || !this.staticActive(doubler, ability)) continue;
+        if (d === undefined || d.anywhere === true || !this.staticActive(doubler, ability)) continue;
         // "A triggered ability of equipped creature" (Wizard's Staff): the
         // host's, whoever controls it. A departed host's leaves-the-
         // battlefield ability looks back (rule 603.10a) to the Equipment
@@ -23615,7 +23642,7 @@ export class Game {
         // creature, for as long as she remained tapped).
         for (const ability of [...this.registry.get(last.textName ?? last.name).static, ...(last.grantedDoublers ?? [])]) {
           const d = ability.doubleTriggersOf;
-          if (d === undefined) continue;
+          if (d === undefined || d.anywhere === true) continue;
           // Only a condition a departed permanent can still answer.
           const c = ability.condition;
           if (c !== undefined) {
@@ -41434,8 +41461,10 @@ export class Game {
           // Every doubler says "a triggered ability of a *permanent* you
           // control": not a commander's eminence from the command zone, a
           // card's from a graveyard, or a spell's own cast trigger (storm).
+          // All but "an ability of your commander" (`anywhere`).
           const permanentSource = live.zone === "battlefield" || lastSeen !== undefined;
-          const entryDoublers = !permanentSource
+          const anywhereDoublers = this.triggerDoublersAnywhere(id, lastSeen !== undefined);
+          const entryDoublers = anywhereDoublers + (!permanentSource
             ? live.zone === "stack"
               ? this.sourceTriggerDoublers(object.controller, id, false)
               : // A plane's: only what names that plane (Fractured Realities).
@@ -41465,7 +41494,7 @@ export class Game {
                   : event,
                 id,
               ) +
-              this.sourceTriggerDoublers(object.controller, id, lastSeen !== undefined, event);
+              this.sourceTriggerDoublers(object.controller, id, lastSeen !== undefined, event));
           // "Triggers only once each turn": this firing is the one, whatever
           // the stack size or batch count would otherwise multiply it to.
           if (ability.oncePerTurn === true) {
@@ -51871,6 +51900,9 @@ controlledBy,
       rollPlanarDie: () => this.rollPlanarDie(controller),
       planeswalk: () => this.planeswalk(controller, { source }),
       chaosEnsues: () => this.chaosEnsues(controller),
+      resetCommanderCasts: () => {
+        for (const player of Object.values(this.state.players)) player.commanderCastCounts = {};
+      },
       revealPlanarDeck: (spec, answer) => this.revealPlanarDeck(controller, spec, answer),
       restartGame: (spec) => {
         // "All non-Aura permanent cards exiled with Karn" (rule 607.2a): the
@@ -73504,7 +73536,7 @@ controlledBy,
   ): void {
     const entering = ids.filter((id) => {
       const from = this.state.objects[id]?.zone;
-      return from === "hand" || from === "graveyard" || from === "library" || from === "exile";
+      return from === "hand" || from === "graveyard" || from === "library" || from === "exile" || from === "command";
     });
     for (const id of entering) {
       this.markEnteringWithoutAbilities(id, enterAs[id]);

@@ -374,6 +374,9 @@ describe("what is read off an emblem", () => {
     "affects",
     "condition",
     "text",
+    // `Game.triggerDoublersAnywhere`: The Command Zone (`readAt`: only with
+    // `anywhere`).
+    "doubleTriggersOf",
     // The layer system (`contributingStaticSources`).
     "grantPt",
     "grantPtPerCount",
@@ -473,6 +476,9 @@ describe("what is read off an emblem", () => {
     "votesAdditionalTime",
     "getsAdditionalVote",
   ]);
+  /** Whether `field` of `ability` is read off the command zone. */
+  const readAt = (ability: StaticAbility, field: string): boolean =>
+    READ.has(field) && (field !== "doubleTriggersOf" || ability.doubleTriggersOf?.anywhere === true);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {
     if (Array.isArray(node)) {
@@ -503,7 +509,7 @@ describe("what is read off an emblem", () => {
       for (const made of emblems) {
         for (const ability of [...(made.static !== undefined ? [made.static] : []), ...(made.moreStatics ?? [])]) {
           for (const field of Object.keys(ability)) {
-            if (!READ.has(field)) unread.push(`${card.name}: ${field}`);
+            if (!readAt(ability, field)) unread.push(`${card.name}: ${field}`);
           }
           if (exilesInstead(ability)) continue;
           // Only a damage or a life-gain replacement is read off an emblem
@@ -531,7 +537,7 @@ describe("what is read off an emblem", () => {
       const timed = made.flatMap((m) => [...(m.static !== undefined ? [m.static] : []), ...(m.moreStatics ?? [])]);
       for (const ability of [...plane.static, ...timed]) {
         for (const field of Object.keys(ability)) {
-          if (!READ.has(field)) unread.push(`${plane.name}: ${field}`);
+          if (!readAt(ability, field)) unread.push(`${plane.name}: ${field}`);
         }
         if (exilesInstead(ability)) continue;
         const replacement = (ability as { replacement?: { event?: string } }).replacement;

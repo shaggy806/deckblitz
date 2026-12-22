@@ -8979,6 +8979,16 @@ export type EffectSpec =
     }
   | {
       /**
+       * "The number of times each commander has been cast from the command
+       * zone becomes 0" (The Command Zone): every player's count of each of
+       * their commanders starts again, so the next cast of any of them from
+       * there is taxed nothing (rule 903.8), and whatever else reads how
+       * often a commander has been cast from there this game reads 0.
+       */
+      readonly kind: "reset-commander-casts";
+    }
+  | {
+      /**
        * "Reveal cards from the top of your planar deck until you reveal a
        * plane card. …" — the planar deck is the one the game shares (rule
        * 901.15c). `reveal` is how many: a number ("the top three cards"), or
@@ -16682,6 +16692,8 @@ export interface EffectApi {
   planeswalk(): void;
   /** Chaos ensues — see the `"chaos-ensues"` {@link EffectSpec}. */
   chaosEnsues(): void;
+  /** See the `"reset-commander-casts"` {@link EffectSpec}. */
+  resetCommanderCasts(): void;
   /** One step of a `"reveal-planar-deck"` {@link EffectSpec}: the reveal and
    * what its `then` says, or, resumed (`spec.progress`), what `answer`
    * settled. What's still to do once it has asked a question, the answer
@@ -26110,6 +26122,9 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     case "chaos-ensues":
       ctx.chaosEnsues();
+      return;
+    case "reset-commander-casts":
+      ctx.resetCommanderCasts();
       return;
     case "reveal-planar-deck": {
       const below = ctx.parkedCount();
