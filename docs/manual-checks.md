@@ -9038,6 +9038,16 @@ A board's player with a card that puts stickers plays with the first three of Un
 - **Do:** Cast Last Voyage of the _____. Pick the "Pirate" name sticker and its place, then Grizzly Bears in your graveyard.
 - **Expect:** It's "Last Voyage of the Pirate", now an Aura: Grizzly Bears returns with it attached, 4/2 (Pirate has six letters).
 
+## A card's colours on the board (2026-12-22)
+
+### Dino DNA: its copy of a black creature is green
+- **Do:** Use Dino DNA's first ability on Grave Titan in your graveyard, then its {6} ability on it. Hover the copy.
+- **Expect:** The copy's tile has a green line under its name; the Zombie tokens it makes have black's violet line. Its hover card has the green line too, and a note beside it, "Now green": "An effect changed its color: the card it copies is black."
+
+### Painter's Servant: every card becomes the chosen colour too
+- **Do:** Cast Painter's Servant and choose blue. Hover Bob's Grizzly Bears.
+- **Expect:** Every tile's line gains blue, the Forests' and Sol Ring's included, which had none. The Bears' line is half blue, half green, and its note says "Now blue and green".
+
 ## A sticker as part of casting (2026-12-22)
 
 ### Wicker Picker: a sticker on a creature spell as you cast it

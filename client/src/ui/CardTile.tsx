@@ -14,6 +14,7 @@ import { TaxBadge } from './TaxBadge.tsx'
 import { counterSummary } from './counterSummary.ts'
 import { useCardArt } from './useCardArt.ts'
 import { AttractionLights } from './AttractionLights.tsx'
+import { ColorLine } from './ColorLine.tsx'
 import { PLANAR_DIE_CARD, PLANAR_GLYPH } from './planarDie.ts'
 
 const TAP_ICON_URL = manaSymbolUrl('T')
@@ -423,6 +424,7 @@ export function CardTile({
           {leftCostNode}
           {nameNode}
           {costNode}
+          <ColorLine colors={obj.colors} />
         </span>
       )}
 
@@ -456,7 +458,12 @@ export function CardTile({
         {aimedBy !== null ? <TargetedMark by={aimedBy} /> : null}
       </span>
 
-      {artFirst ? <span className="ct-name-row">{nameNode}</span> : null}
+      {artFirst ? (
+        <span className="ct-name-row">
+          {nameNode}
+          <ColorLine colors={obj.colors} />
+        </span>
+      ) : null}
 
       <span className="ct-type" ref={typeRef}>
         {typeLineText}

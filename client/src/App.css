@@ -4069,10 +4069,14 @@
    keeps it legible and a ceiling that keeps it from dominating a full-size
    tile. */
 .mt-banner {
+  /* Its foot is the card's colour line (.color-line), and the name is set in
+     what's above it, line or no line, so names keep level along a row. */
+  --color-line-h: max(2px, calc(var(--mt-banner-h) * 0.18));
+  position: relative;
   flex: none;
   display: block;
   height: var(--mt-banner-h);
-  line-height: var(--mt-banner-h);
+  line-height: calc(var(--mt-banner-h) - var(--color-line-h));
   padding: 0 4px;
   background: var(--card-bar);
   border-bottom: 1px solid rgba(0, 0, 0, 0.45);
@@ -4098,6 +4102,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: max(0.62em, min(1em, calc(11px * 0.66)), min(1em, calc(100cqw / var(--name-em, 1))));
+}
+/* A card's colours along the foot of its name bar (ColorLine.tsx), as a
+   printed card's frame has them: the board's tiles show no mana cost, a token
+   has none, and an effect can make a permanent another colour (Dino DNA's
+   green copy of a black creature). The full card's title and the hand's name
+   row have it too, in the padding below the name. */
+.color-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--color-line-h, calc(2.5px * var(--ct-scale, 1)));
+  pointer-events: none;
+}
+.ct-title,
+.ct-name-row {
+  position: relative;
 }
 /* A legendary permanent's name strip is gilded, as a legendary card's frame
    is marked in print (rule 205.4d) -- the board's mini tiles have no type

@@ -281,6 +281,12 @@ export interface VisibleObject {
   /** Computed colours (rule 105 / layer 5) — e.g. `["U"]` for a Turn-to-
    * Frogged permanent, `[]` for something colourless. */
   readonly colors: readonly Color[];
+  /** The colours of the card it shows, where those aren't `colors`: an
+   * effect or a copy's exception made it others (Painter's Servant, Dino
+   * DNA's "6/6 green Dinosaur" copy of a black creature), which its art and
+   * mana cost don't say. Absent while they're the same, and never there for
+   * something face down (rule 708.2a). */
+  readonly printedColors?: readonly Color[];
   readonly tapped: boolean;
   readonly damageMarked: number;
   /** Regeneration shields waiting to replace its next destruction this turn
@@ -1008,6 +1014,11 @@ function visible(
     // Including a turn-wide "can't block this turn" rule it falls under.
     restrictions: [...restrictionsOf(state, registry, id)],
     colors: [...computed.colors],
+    ...(faceDown === undefined &&
+    object.kind === "card" &&
+    (def.colors.length !== computed.colors.size || !def.colors.every((c) => computed.colors.has(c)))
+      ? { printedColors: [...def.colors] }
+      : {}),
     tapped: object.tapped,
     damageMarked: object.damageMarked,
     regenerationShields: object.regenerationShields ?? 0,

@@ -13137,6 +13137,20 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       you: { bf: ['Swamp*4'], hand: ['Last Voyage of the _____'], gy: ['Grizzly Bears'] },
     }),
   ),
+  // --- A card's colours on the board (2026-12-22) ----------------------------
+  preset(
+    'Dino DNA: its copy of a black creature is green',
+    board({
+      you: { bf: ['Swamp*8', 'Dino DNA'], gy: ['Grave Titan'] },
+    }),
+  ),
+  preset(
+    "Painter's Servant: every card becomes the chosen colour too",
+    board({
+      you: { bf: ['Forest*2', 'Sol Ring'], hand: ["Painter's Servant"] },
+      opp: { bf: ['Grizzly Bears', 'Goblin King', 'Forest'] },
+    }),
+  ),
   // --- A sticker as part of casting (2026-12-22) -----------------------------
   preset(
     'Wicker Picker: a sticker on a creature spell as you cast it',

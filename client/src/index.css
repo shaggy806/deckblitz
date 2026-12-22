@@ -48,6 +48,17 @@
   --seat-d: #2f8cff;
   --seat-d-bg: rgba(47, 140, 255, 0.08);
 
+  /* The five colours of Magic, as a card's colour line draws them
+     (ui/ColorLine.tsx): strong enough to tell apart a few pixels tall on a
+     near-black table. Black is a pale violet, after its mana symbol's
+     grey-violet: black wouldn't show, and that grey is dim enough between
+     two other colours to read as a gap. Paler than seat A's purple. */
+  --color-W: #f3ead0;
+  --color-U: #3d9be9;
+  --color-B: #a78cc9;
+  --color-R: #e8543f;
+  --color-G: #3fae5a;
+
   /* Text on a bright fill: the accent button, card flags and badges, the
      current phase pip, mana pips. */
   --on-accent: #141007;

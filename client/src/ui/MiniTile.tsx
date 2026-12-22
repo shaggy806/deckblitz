@@ -21,6 +21,8 @@ import { roomLabel } from './rooms.ts'
 import { BadgeText, MarkerIcon } from './MarkerIcon.tsx'
 import { useCardArt } from './useCardArt.ts'
 import { AttractionLights } from './AttractionLights.tsx'
+import { ColorLine } from './ColorLine.tsx'
+import { colorNote } from './cardColors.ts'
 import { textEmWidth, useFontEpoch } from './textWidth.ts'
 import { hasTapAbility } from './tapAbility.ts'
 
@@ -105,11 +107,14 @@ export interface HeldCard {
  * The popover is portalled to `document.body` and placed from JS — see
  * `useHoverPopover` for why it can't just be a CSS-revealed child.
  */
-/** The board hover card's notes for its tips column: what its chips say,
- * then its counters (`KeywordTips`' `notes`). */
+/** The board hover card's notes for its tips column: what its chips say, the
+ * colours it has now where they aren't its card's, then its counters
+ * (`KeywordTips`' `notes`). */
 function boardNotes(obj: VisibleObject, sources: FlagSources): { key: string; name: string; text: string }[] {
   const counters = Object.entries(obj.counters).filter(([k, n]) => n !== 0 && k !== 'loyalty')
   const notes = flagNotes(sources)
+  const colors = colorNote(obj)
+  if (colors !== null) notes.push(colors)
   if (counters.length > 0 || obj.regenerationShields > 0) {
     notes.push({ key: 'counters', name: 'Counters', text: counterSummary(counters, obj.regenerationShields) })
   }
@@ -261,6 +266,7 @@ export function MiniTile({
               </>
             ) : null}
           </span>
+          <ColorLine colors={obj.colors} />
         </span>
         <span className="mt-body">
           <span className={faceDown !== null ? `mt-art ${faceDownArtClass(ownerSeat)}` : `mt-art tint-${tint}`}>
