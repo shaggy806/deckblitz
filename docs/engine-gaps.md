@@ -159,6 +159,13 @@ The engine departs from the rules here, but no pool card reaches it yet.
   `splitOneFromStack`; about 30 lines. Glen Elendra (Planechase) has it too: over 100 tokens of
   one stack attack as one counted object (`MAX_MATERIALIZED`), the token peeled off as its target
   has no combat damage on record, and the exchange does nothing (150 Soldiers; 3 of 20 works).
+- **A once-a-turn ability a one-shot effect gave keeps its limit by its place in the list**
+  (Touch of Vitae; `grantUsageKey` in `game.ts`, 2026-12-22): a grant listed before it that ends
+  the same turn moves it, and it could be used again. Key it on the modifier's timestamp and the
+  ability's text. Not seen in play.
+- **A spell's gained enters-with ability outlives losing all abilities** (`nextGainedDevour` and the granted
+  bloodthirst and sunburst beside it in `game.ts`): Dress Down cast in response to Jund's "it gains devour 5" should
+  leave the creature nothing to ask as it enters (rule 614.12), and it still asks.
 - **Two prevention shields made in one resolution share a share key** (`shieldShareKey`, source
   + `madeIn`); no pool card makes two covering one recipient.
 - **`spell-would-destroy` on a spell with its own resolver**, spliced cards or fused halves
