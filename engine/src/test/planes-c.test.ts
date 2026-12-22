@@ -824,3 +824,71 @@ describe("Sea of Sand", () => {
     expect(topOf(game, B)).toBe(giant);
   });
 });
+
+describe("The Matrix of Time", () => {
+  const ARRIVE = ["Tazeem", "The Matrix of Time"];
+
+  it("exiles each library's top card as you arrive, and you may play them on your turn", () => {
+    const { game } = tableOn(ARRIVE, "planeswalker", { players: 3 });
+    const forests = lands(game, "Forest", 2);
+    lands(game, "Island", 1);
+    const mine = topOf(game, A);
+    const bears = toLibrary(game, "Grizzly Bears", B);
+    const opt = toLibrary(game, "Opt", C);
+    const other = toExile(game, "Grizzly Bears", B);
+    roll(game, "planeswalker");
+    expect(planeName(game)).toBe("The Matrix of Time");
+    expect([mine, bears, opt].map((id) => zone(game, id))).toEqual(["exile", "exile", "exile"]);
+    expect(landOffered(game, mine)).toBe(true);
+    expect(castOffers(game, bears)).toHaveLength(1);
+    expect(castOffers(game, opt)).toHaveLength(1);
+    // Exiled some other way, it isn't one of its cards.
+    expect(castOffers(game, other)).toEqual([]);
+    // The spell is paid for; its owner loses 3 life and exiles their top card, with the plane too.
+    const next = topOf(game, B);
+    cast(game, bears, { via: castOffers(game, bears)[0].via });
+    expect(tapped(game, forests)).toBe(2);
+    expect([zone(game, bears), controller(game, bears)]).toEqual(["battlefield", A]);
+    expect([life(game, A), life(game, B), life(game, C)]).toEqual([20, 17, 20]);
+    expect(zone(game, next)).toBe("exile");
+    expect(landOffered(game, next)).toBe(true);
+    // A land played, her own: she loses the life.
+    const top = topOf(game, A);
+    game.dispatch({ type: "play-land", player: A, card: mine });
+    settle(game);
+    expect([life(game, A), life(game, B), life(game, C)]).toEqual([17, 17, 20]);
+    expect([zone(game, mine), zone(game, top)]).toEqual(["battlefield", "exile"]);
+    // Only on her own turn, though Opt could be cast then; on bob's, they're his to play.
+    holdsIn(game, A, B);
+    expect(castOffers(game, opt)).toEqual([]);
+    game.dispatch({ type: "pass-priority", player: A });
+    holdsIn(game, B, B, "postcombat-main");
+    expect(landOffered(game, next, B)).toBe(true);
+    lands(game, "Island", 1, B);
+    expect(castOffers(game, opt, B)).toHaveLength(1);
+  });
+
+  it("turned face down, and up again, it has none of the cards it exiled before (901.7a)", () => {
+    const { game } = tableOn(ARRIVE, "planeswalker");
+    const mine = topOf(game, A);
+    roll(game, "planeswalker");
+    expect(landOffered(game, mine)).toBe(true);
+    planeswalk(game);
+    expect(planeName(game)).toBe("Tazeem");
+    expect(landOffered(game, mine)).toBe(false);
+    const again = topOf(game, A);
+    planeswalk(game);
+    expect(planeName(game)).toBe("The Matrix of Time");
+    expect([landOffered(game, mine), landOffered(game, again)]).toEqual([false, true]);
+  });
+
+  it("nothing triggers for a card played from elsewhere, and chaos creates two Treasures", () => {
+    const { game } = tableOn(["The Matrix of Time", "Tazeem"]);
+    const wastes = hand(game)[0];
+    game.dispatch({ type: "play-land", player: A, card: wastes });
+    settle(game);
+    expect(life(game)).toBe(20);
+    roll(game);
+    expect(tokensNamed(game, "Treasure Token", A)).toBe(2);
+  });
+});

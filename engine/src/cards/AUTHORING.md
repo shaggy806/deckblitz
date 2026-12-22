@@ -2722,7 +2722,8 @@ planarDeck: [name, "Krosa"] })` puts it face up; `debugApplyEffect(A, { kind:
 creatures" is a filter with no `controlledBy`. Its statics are read off the
 command zone only by the readers `test/emblem-statics.test.ts` lists, and it
 fails there for any other field: teach that reader the command zone
-(`emblemStatics`) first. `table` is a results table (706.3a) — rows
+(`emblemStatics`) first. "Cards exiled with" a plane are the ones its own
+abilities exiled `linked` while it was face up (The Matrix of Time). `table` is a results table (706.3a) — rows
 `{ min, max?, effect }`, the first holding the result applying (no `max` is
 "N+"); `then` follows any row. Amounts read the roll: `{ roll: "total" }` is
 the result (the natural total plus `modifier`), `{ roll: "odd" }` /
