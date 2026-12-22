@@ -11464,7 +11464,7 @@ export type EffectSpec =
       readonly kind: "flip";
       readonly target: ObjectRef;
     }
-  | {
+  | ({
       /**
        * An existing permanent becomes a copy of `of` (rules 707.2, 613.2 —
        * layer 1), with `exceptions` — Sarkhan, Soul Aflame's "you may have
@@ -11515,16 +11515,24 @@ export type EffectSpec =
        * `ofCard: "when-a-card"` is `ofCard` only while `of` isn't on the
        * battlefield: a slot that may hold either (Taskmaster's "target creature
        * on the battlefield or creature card in a graveyard").
+       *
+       * `copyOfCardNamed` instead of `of` is the card with that name, its
+       * printed values read with no object behind it (as rule 707.13 has a
+       * copy of a card "defined by name" read) — Happy Yargle Day!'s "It
+       * becomes a copy of Yargle, Glutton of Urborg, except it isn't
+       * legendary", whether or not any Yargle is about.
        */
       readonly kind: "become-copy";
       readonly target?: ObjectRef;
       readonly filter?: CardFilter;
       readonly exceptOf?: true;
-      readonly of: ObjectRef;
       readonly ofCard?: true | "when-a-card";
       readonly until?: CopyDuration;
       readonly exceptions?: CopyExceptions<EffectAmount>;
-    }
+    } & (
+      | { readonly of: ObjectRef; readonly copyOfCardNamed?: undefined }
+      | { readonly of?: undefined; readonly copyOfCardNamed: string }
+    ))
   | {
       /** The game becomes day or night (rule 726 — ROADMAP Phase 10b). All
        * daybound/nightbound permanents transform to match. */
@@ -17059,12 +17067,12 @@ export interface EffectApi {
   ): { readonly chooser: PlayerId; readonly among: readonly { readonly card: ObjectId; readonly name: string }[] } | null;
   /** Flip `target` — see the `"flip"` {@link EffectSpec}. */
   flip(target: TargetRef): void;
-  /** The permanents `targets` become copies of `of` — see the
-   * `"become-copy"` {@link EffectSpec}, whose `ofCard`, `until` and
-   * `exceptions` `opts` carries. */
+  /** The permanents `targets` become copies of `of`, or of the card with a
+   * name — see the `"become-copy"` {@link EffectSpec}, whose `ofCard`,
+   * `until` and `exceptions` `opts` carries. */
   becomeCopy(
     targets: readonly ObjectId[],
-    of: ObjectId,
+    of: ObjectId | { readonly cardNamed: string },
     opts: {
       readonly ofCard?: boolean;
       readonly until?: Exclude<CopyDuration, { readonly whileTapped: ObjectRef }> | { readonly whileTapped: ObjectId };
@@ -27289,13 +27297,14 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     case "become-copy": {
       // Acting on `target` needs it to be the same object still (rule
       // 400.7); `of` is only read, so one that has left is read as it last
-      // existed (rule 608.2h).
-      const of = objectRefRead(spec.of, ctx);
-      if (of?.kind !== "object") return;
+      // existed (rule 608.2h). A card named has no object behind it.
+      const of = spec.copyOfCardNamed !== undefined ? undefined : objectRefRead(spec.of, ctx);
+      if (spec.copyOfCardNamed === undefined && of?.kind !== "object") return;
+      const original = of?.kind === "object" ? of.object : undefined;
       // A card no longer there can't be copied as one (The Animus's ruling:
       // nothing happens); a permanent that left is read as it last existed.
       if (spec.ofCard !== undefined && typeof spec.of === "number" && illegalSlot(spec.of, ctx)) return;
-      const ofCard = spec.ofCard === true || (spec.ofCard === "when-a-card" && !ctx.onBattlefield(of.object));
+      const ofCard = spec.ofCard === true || (spec.ofCard === "when-a-card" && original !== undefined && !ctx.onBattlefield(original));
       let until: Parameters<ResolutionContext["becomeCopy"]>[2]["until"];
       if (typeof spec.until === "object") {
         const tapped = objectRefAct(spec.until.whileTapped, ctx);
@@ -27309,13 +27318,14 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         targets = ctx
           .permanentsMatching(spec.filter)
           .map((m) => m.object)
-          .filter((id) => spec.exceptOf !== true || id !== of.object);
+          .filter((id) => spec.exceptOf !== true || id !== original);
       } else {
         const target = spec.target === undefined ? undefined : objectRefAct(spec.target, ctx);
         targets = target?.kind === "object" ? [target.object] : [];
       }
-      if (targets.length === 0) return;
-      ctx.becomeCopy(targets, of.object, {
+      const copied = original ?? (spec.copyOfCardNamed === undefined ? undefined : { cardNamed: spec.copyOfCardNamed });
+      if (targets.length === 0 || copied === undefined) return;
+      ctx.becomeCopy(targets, copied, {
         ...(ofCard ? { ofCard: true } : {}),
         ...(until !== undefined ? { until } : {}),
         ...(spec.exceptions !== undefined ? { exceptions: readCopyExceptions(spec.exceptions, ctx) } : {}),

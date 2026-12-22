@@ -47680,7 +47680,8 @@ export class Game {
             whileSource: { id: source, zoneChangeCount: stint, ...(until === "while-source-attached" ? { attachedTo: id } : {}) },
           };
         };
-        this.becomeCopy(targets, of, opts.ofCard === true, opts.exceptions, endsFor, opts.ofCard === true ? undefined : lastKnownOf({ kind: "object", object: of }));
+        const departed = opts.ofCard === true || typeof of === "object" ? undefined : lastKnownOf({ kind: "object", object: of });
+        this.becomeCopy(targets, of, opts.ofCard === true, opts.exceptions, endsFor, departed);
       },
       attackRandomOpponent: (target, notAttackedLastCombat) =>
         this.attackRandomOpponent(controller, target, notAttackedLastCombat),
@@ -59353,7 +59354,8 @@ controlledBy,
    */
   private becomeCopy(
     ids: readonly ObjectId[],
-    ofId: ObjectId,
+    /** An object, or the card with a name: its printed values. */
+    ofId: ObjectId | { readonly cardNamed: string },
     ofCard: boolean,
     exceptions: CopyExceptions | undefined,
     /** When each one's copy ends — `undefined`, with the object; `null`, it
@@ -59361,7 +59363,10 @@ controlledBy,
     endsFor: (id: ObjectId) => CopyEnds | null | undefined,
     departed: LastKnownInfo | undefined,
   ): void {
-    const source = this.copiableValuesOf(ofId, ofCard, departed);
+    const source =
+      typeof ofId === "object"
+        ? { copyOf: this.registry.get(ofId.cardNamed).name, modifiers: [] }
+        : this.copiableValuesOf(ofId, ofCard, departed);
     if (source === undefined) return;
     const copied: PtModifier[] = [
       ...source.modifiers,

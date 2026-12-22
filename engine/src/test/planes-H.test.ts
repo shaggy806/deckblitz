@@ -13,6 +13,7 @@ import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { PlanarFace } from "../random-results.js";
+import { printedCardName } from "../state.js";
 
 import {
   A,
@@ -37,6 +38,7 @@ import {
   ref,
   settle,
   spawn,
+  supertypes,
   table,
   toHand,
   toLibrary,
@@ -728,6 +730,105 @@ describe("sAnS mERcY", () => {
     roll(game);
     expect(lastPlanarFace(game)).toBe("chaos");
     expect(life(game, B)).toBe(17);
+  });
+});
+
+describe("Happy Yargle Day!", () => {
+  const YARGLE = "Yargle, Glutton of Urborg";
+  const DECK = ["Happy Yargle Day!", "Tazeem"];
+  const yargles = (game: Game, player: PlayerId): ObjectId[] =>
+    game.battlefield.filter((id) => printedCardName(game.state.objects[id]) === YARGLE && controller(game, id) === player);
+
+  it("makes a creature of each player's choice a nonlegendary Yargle at their end step, for good", () => {
+    const { game, a, b, c } = table({ planarDeck: DECK, players: 3 });
+    const bear = spawn(game, "Grizzly Bears", A);
+    const angel = spawn(game, "Serra Angel", A);
+    const giant = spawn(game, "Hill Giant", B);
+    const elves = spawn(game, "Llanowar Elves", C);
+    const alice = pickPermanents(a, angel);
+    const bob = pickPermanents(b, giant);
+    pickPermanents(c, elves);
+    nextTurn(game);
+    expect([...alice.offered].sort()).toEqual([bear, angel].sort());
+    expect(counters(game, angel, "bargle")).toBe(1);
+    expect(pt(game, angel)).toEqual({ power: 9, toughness: 3 });
+    expect(keywords(game, angel).has("flying")).toBe(false);
+    expect(supertypes(game, angel).includes("legendary")).toBe(false);
+    expect(yargles(game, A)).toEqual([angel]);
+    // Bob's own end step is his: alice's Yargle isn't one he controls.
+    nextTurn(game);
+    expect(bob.offered).toEqual([giant]);
+    expect([yargles(game, B), yargles(game, C)]).toEqual([[giant], []]);
+    nextTurn(game);
+    expect(yargles(game, C)).toEqual([elves]);
+    // Alice has a Yargle now, so her next end step asks for nothing.
+    nextTurn(game);
+    expect([counters(game, bear, "bargle"), counters(game, angel, "bargle")]).toEqual([0, 1]);
+    expect(yargles(game, A)).toEqual([angel]);
+  });
+
+  it("does nothing if that player has a Yargle by the time it resolves (603.4)", () => {
+    const { game, a } = table({ planarDeck: DECK });
+    const bear = spawn(game, "Grizzly Bears", A);
+    const alice = pickPermanents(a, bear);
+    game.advanceUntil((s) => s.turn.step === "end" && s.zones.shared.stack.length === 1);
+    spawn(game, YARGLE, A);
+    settle(game);
+    expect(alice.offered).toEqual([]);
+    expect(pt(game, bear)).toEqual({ power: 2, toughness: 2 });
+  });
+
+  it("does nothing for a player with no creature", () => {
+    const { game } = table({ planarDeck: DECK });
+    const giant = spawn(game, "Hill Giant", B);
+    toStep(game, "end");
+    settle(game);
+    expect(pt(game, giant)).toEqual({ power: 3, toughness: 3 });
+  });
+
+  it("copies one of the five at random on chaos, to be cast free or not", () => {
+    const CARDS = ["Swords to Plowshares", "Opt", "Fatal Push", "Anger of the Gods", "Explore"];
+    const seen = new Map<string, number>();
+    for (let seed = 1; seed < 600 && seen.size < CARDS.length; seed += 1) {
+      const { game, a, b } = table({ seed, planarDeck: DECK });
+      const bear = spawn(game, "Grizzly Bears", B);
+      const offers: string[] = [];
+      a.chooseCastNowFn = (_view, offer) => {
+        offers.push(offer.casts[0].cardName);
+        return null;
+      };
+      b.chooseCastNowFn = () => {
+        throw new Error("bob isn't offered it");
+      };
+      roll(game);
+      if (lastPlanarFace(game) !== "chaos") continue;
+      expect(offers).toHaveLength(1);
+      expect(CARDS).toContain(offers[0]);
+      seen.set(offers[0], seed);
+      // Declined, the copy is nowhere.
+      expect(zone(game, bear)).toBe("battlefield");
+      expect([...graveyard(game, A), ...hand(game, A)].filter((id) => CARDS.includes(game.state.objects[id].cardName))).toEqual([]);
+    }
+    expect([...seen.keys()].sort()).toEqual([...CARDS].sort());
+
+    // Explore and Anger of the Gods, cast: no mana, no target.
+    const casting = (name: string) => {
+      const t = table({ seed: seen.get(name), planarDeck: DECK });
+      t.a.chooseCastNowFn = (_view, offer) => {
+        const { card, via } = offer.casts[0];
+        return { type: "cast-spell", player: A, card, targets: [], via, free: true };
+      };
+      return t;
+    };
+    const explore = casting("Explore");
+    const before = hand(explore.game, A).length;
+    roll(explore.game);
+    expect(hand(explore.game, A)).toHaveLength(before + 1);
+    expect(graveyard(explore.game, A)).toEqual([]);
+    const anger = casting("Anger of the Gods");
+    const bear = spawn(anger.game, "Grizzly Bears", B);
+    roll(anger.game);
+    expect(zone(anger.game, bear)).toBe("exile");
   });
 });
 
