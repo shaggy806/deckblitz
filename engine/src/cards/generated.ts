@@ -34044,6 +34044,7 @@ import _tokensFaerieTokenFaerieSlumberParty from "./tokens/faerie-token-faerie-s
 import _tokensFaerieTokenGlenElendrasAnswer from "./tokens/faerie-token-glen-elendras-answer.js";
 import _tokensFaerieTokenIntoTheFaeCourt from "./tokens/faerie-token-into-the-fae-court.js";
 import _tokensFaerieToken from "./tokens/faerie-token.js";
+import _tokensFanArmyToken from "./tokens/fan-army-token.js";
 import _tokensFeatherToken from "./tokens/feather-token.js";
 import _tokensFerozsBanToken from "./tokens/ferozs-ban-token.js";
 import _tokensFesteringGoblinToken from "./tokens/festering-goblin-token.js";
@@ -34330,6 +34331,7 @@ import _tokensPhyrexianWurmTokenWurmcoilLarvaDeathtouch from "./tokens/phyrexian
 import _tokensPhyrexianWurmTokenWurmcoilLarvaLifelink from "./tokens/phyrexian-wurm-token-wurmcoil-larva-lifelink.js";
 import _tokensPhyrexianWurmToken from "./tokens/phyrexian-wurm-token.js";
 import _tokensPhyrexianZombieToken from "./tokens/phyrexian-zombie-token.js";
+import _tokensPigeonToken from "./tokens/pigeon-token.js";
 import _tokensPilotTokenCrewsVehicles from "./tokens/pilot-token-crews-vehicles.js";
 import _tokensPilotToken from "./tokens/pilot-token.js";
 import _tokensPincherToken from "./tokens/pincher-token.js";
@@ -34392,6 +34394,7 @@ import _tokensRobotWarriorToken from "./tokens/robot-warrior-token.js";
 import _tokensRockToken from "./tokens/rock-token.js";
 import _tokensRogueToken from "./tokens/rogue-token.js";
 import _tokensRomulanToken from "./tokens/romulan-token.js";
+import _tokensRondvaartbootVehicleToken from "./tokens/rondvaartboot-vehicle-token.js";
 import _tokensRoyalRoleToken from "./tokens/royal-role-token.js";
 import _tokensSalamanderWarriorToken from "./tokens/salamander-warrior-token.js";
 import _tokensSamuraiTokenTheEternalWanderer from "./tokens/samurai-token-the-eternal-wanderer.js";
@@ -34556,6 +34559,7 @@ import _tokensWallTokenInvisibleWoman from "./tokens/wall-token-invisible-woman.
 import _tokensWallTokenRammasEchorAncientShield from "./tokens/wall-token-rammas-echor-ancient-shield.js";
 import _tokensWallTokenTeyoGeometricTactician from "./tokens/wall-token-teyo-geometric-tactician.js";
 import _tokensWallTokenTheFantasticFour from "./tokens/wall-token-the-fantastic-four.js";
+import _tokensWarriorTokenShyTown from "./tokens/warrior-token-shy-town.js";
 import _tokensWarriorTokenValorsReachTagTeam from "./tokens/warrior-token-valors-reach-tag-team.js";
 import _tokensWarriorTokenVigilance from "./tokens/warrior-token-vigilance.js";
 import _tokensWarriorToken from "./tokens/warrior-token.js";
@@ -68678,6 +68682,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokensFaerieTokenGlenElendrasAnswer,
   _tokensFaerieTokenIntoTheFaeCourt,
   _tokensFaerieToken,
+  _tokensFanArmyToken,
   _tokensFeatherToken,
   _tokensFerozsBanToken,
   _tokensFesteringGoblinToken,
@@ -68964,6 +68969,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokensPhyrexianWurmTokenWurmcoilLarvaLifelink,
   _tokensPhyrexianWurmToken,
   _tokensPhyrexianZombieToken,
+  _tokensPigeonToken,
   _tokensPilotTokenCrewsVehicles,
   _tokensPilotToken,
   _tokensPincherToken,
@@ -69026,6 +69032,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokensRockToken,
   _tokensRogueToken,
   _tokensRomulanToken,
+  _tokensRondvaartbootVehicleToken,
   _tokensRoyalRoleToken,
   _tokensSalamanderWarriorToken,
   _tokensSamuraiTokenTheEternalWanderer,
@@ -69190,6 +69197,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokensWallTokenRammasEchorAncientShield,
   _tokensWallTokenTeyoGeometricTactician,
   _tokensWallTokenTheFantasticFour,
+  _tokensWarriorTokenShyTown,
   _tokensWarriorTokenValorsReachTagTeam,
   _tokensWarriorTokenVigilance,
   _tokensWarriorToken,
@@ -103313,6 +103321,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/faerie-token-glen-elendras-answer": _tokensFaerieTokenGlenElendrasAnswer,
   "tokens/faerie-token-into-the-fae-court": _tokensFaerieTokenIntoTheFaeCourt,
   "tokens/faerie-token": _tokensFaerieToken,
+  "tokens/fan-army-token": _tokensFanArmyToken,
   "tokens/feather-token": _tokensFeatherToken,
   "tokens/ferozs-ban-token": _tokensFerozsBanToken,
   "tokens/festering-goblin-token": _tokensFesteringGoblinToken,
@@ -103599,6 +103608,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/phyrexian-wurm-token-wurmcoil-larva-lifelink": _tokensPhyrexianWurmTokenWurmcoilLarvaLifelink,
   "tokens/phyrexian-wurm-token": _tokensPhyrexianWurmToken,
   "tokens/phyrexian-zombie-token": _tokensPhyrexianZombieToken,
+  "tokens/pigeon-token": _tokensPigeonToken,
   "tokens/pilot-token-crews-vehicles": _tokensPilotTokenCrewsVehicles,
   "tokens/pilot-token": _tokensPilotToken,
   "tokens/pincher-token": _tokensPincherToken,
@@ -103661,6 +103671,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/rock-token": _tokensRockToken,
   "tokens/rogue-token": _tokensRogueToken,
   "tokens/romulan-token": _tokensRomulanToken,
+  "tokens/rondvaartboot-vehicle-token": _tokensRondvaartbootVehicleToken,
   "tokens/royal-role-token": _tokensRoyalRoleToken,
   "tokens/salamander-warrior-token": _tokensSalamanderWarriorToken,
   "tokens/samurai-token-the-eternal-wanderer": _tokensSamuraiTokenTheEternalWanderer,
@@ -103825,6 +103836,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/wall-token-rammas-echor-ancient-shield": _tokensWallTokenRammasEchorAncientShield,
   "tokens/wall-token-teyo-geometric-tactician": _tokensWallTokenTeyoGeometricTactician,
   "tokens/wall-token-the-fantastic-four": _tokensWallTokenTheFantasticFour,
+  "tokens/warrior-token-shy-town": _tokensWarriorTokenShyTown,
   "tokens/warrior-token-valors-reach-tag-team": _tokensWarriorTokenValorsReachTagTeam,
   "tokens/warrior-token-vigilance": _tokensWarriorTokenVigilance,
   "tokens/warrior-token": _tokensWarriorToken,

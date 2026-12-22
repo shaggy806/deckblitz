@@ -1064,6 +1064,7 @@ import _tokensRatRogueTokenTributeToHorobi from "../tokens/rat-rogue-token-tribu
 import _tokensTheTigerGod from "../tokens/the-tiger-god.js";
 import _tokensTyranidWarriorToken from "../tokens/tyranid-warrior-token.js";
 import _tokensVibraniumToken from "../tokens/vibranium-token.js";
+import _tokensWarriorTokenShyTown from "../tokens/warrior-token-shy-town.js";
 import _tokensWizardTokenMagesAttendant from "../tokens/wizard-token-mages-attendant.js";
 import _tokensXXGolemToken from "../tokens/x-x-golem-token.js";
 
@@ -2132,6 +2133,7 @@ const shard: CardShard = {
     _tokensTheTigerGod,
     _tokensTyranidWarriorToken,
     _tokensVibraniumToken,
+    _tokensWarriorTokenShyTown,
     _tokensWizardTokenMagesAttendant,
     _tokensXXGolemToken,
   ],

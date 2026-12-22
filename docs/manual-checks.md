@@ -162,6 +162,18 @@ engine terms. A second thing to check is a second test.
 - **Do:** Click the die button and pick Serra Angel, then Hill Giant.
 - **Expect:** The second question offers only the other creatures and can be declined. You get a copy of the Angel with three +1/+1 counters, then planeswalk to Gavony.
 
+### Goldengrave: nobody sees a clan until all have chosen
+- **Do:** Click the die button, and choose a clan for each seat.
+- **Expect:** While a seat is asked, nothing on its screen or in the log says what an earlier one chose. Once all have, hovering the plane shows each player's clan.
+
+### The Windy City: the exiled creature is its owner's to cast for {2}
+- **Do:** Playing both seats, click the die button and choose Bob's Serra Angel. On Bob's turn, click it in his exile.
+- **Expect:** Bob can cast it for {2}, and you never can. It works after planeswalking away too.
+
+### Strixhaven Rivalry: a college for each player
+- **Do:** Click the die button and enroll in Silverquill, then cast Shock and Raise the Alarm.
+- **Expect:** Shock does nothing more. Raise the Alarm, a white spell, puts a +1/+1 counter on up to one target creature.
+
 ## A stop in declare blockers for a combat you could change (2026-12-19)
 
 ### Agent Phil Coulson: the game waits in declare blockers when you could add damage

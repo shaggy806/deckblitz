@@ -1023,6 +1023,7 @@ import _tokensPhyrexianHorrorTokenNissaAscendedAnimist from "../tokens/phyrexian
 import _tokensRedGreenWhiteBeastToken88 from "../tokens/red-green-white-beast-token-8-8.js";
 import _tokensRedWarriorToken from "../tokens/red-warrior-token.js";
 import _tokensRedwing from "../tokens/redwing.js";
+import _tokensRondvaartbootVehicleToken from "../tokens/rondvaartboot-vehicle-token.js";
 import _tokensSlugToken from "../tokens/slug-token.js";
 import _tokensSpiritTokenHeiBai from "../tokens/spirit-token-hei-bai.js";
 import _tokensSquirrelToken from "../tokens/squirrel-token.js";
@@ -2055,6 +2056,7 @@ const shard: CardShard = {
     _tokensRedGreenWhiteBeastToken88,
     _tokensRedWarriorToken,
     _tokensRedwing,
+    _tokensRondvaartbootVehicleToken,
     _tokensSlugToken,
     _tokensSpiritTokenHeiBai,
     _tokensSquirrelToken,

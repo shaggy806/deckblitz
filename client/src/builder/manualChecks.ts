@@ -14724,4 +14724,30 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       planarRoll: 'planeswalker',
     }),
   ),
+  preset(
+    'Goldengrave: nobody sees a clan until all have chosen',
+    board({
+      you: { bf: ['Mountain*3', 'Grizzly Bears*2'] },
+      opp: [{}, {}],
+      planes: ['Akoum', 'Goldengrave', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    "The Windy City: the exiled creature is its owner's to cast for {2}",
+    board({
+      you: { bf: ['Mountain*3'] },
+      opp: { bf: ['Plains*2', 'Serra Angel'] },
+      planes: ['The Windy City', 'Akoum'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'Strixhaven Rivalry: a college for each player',
+    board({
+      you: { bf: ['Mountain*2', 'Plains*3', 'Grizzly Bears'], hand: ['Shock', 'Raise the Alarm'] },
+      planes: ['Akoum', 'Strixhaven Rivalry', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
 ]

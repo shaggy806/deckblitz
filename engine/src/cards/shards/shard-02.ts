@@ -1080,6 +1080,7 @@ import _tokensGreenElementalToken77Trample from "../tokens/green-elemental-token
 import _tokensKnightTokenChivalricAlliance from "../tokens/knight-token-chivalric-alliance.js";
 import _tokensKorAllyToken from "../tokens/kor-ally-token.js";
 import _tokensLandMineToken from "../tokens/land-mine-token.js";
+import _tokensPigeonToken from "../tokens/pigeon-token.js";
 import _tokensPilotTokenCrewsVehicles from "../tokens/pilot-token-crews-vehicles.js";
 import _tokensRedHumanTokenHaste from "../tokens/red-human-token-haste.js";
 import _tokensSalamanderWarriorToken from "../tokens/salamander-warrior-token.js";
@@ -2167,6 +2168,7 @@ const shard: CardShard = {
     _tokensKnightTokenChivalricAlliance,
     _tokensKorAllyToken,
     _tokensLandMineToken,
+    _tokensPigeonToken,
     _tokensPilotTokenCrewsVehicles,
     _tokensRedHumanTokenHaste,
     _tokensSalamanderWarriorToken,

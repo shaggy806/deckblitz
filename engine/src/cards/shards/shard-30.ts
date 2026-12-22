@@ -1086,6 +1086,7 @@ import _tokensBeastToken22 from "../tokens/beast-token-2-2.js";
 import _tokensBlueElementalToken22Flying from "../tokens/blue-elemental-token-2-2-flying.js";
 import _tokensDinosaurToken22FlyingHaste from "../tokens/dinosaur-token-2-2-flying-haste.js";
 import _tokensDragonSpiritToken from "../tokens/dragon-spirit-token.js";
+import _tokensFanArmyToken from "../tokens/fan-army-token.js";
 import _tokensGoldToken from "../tokens/gold-token.js";
 import _tokensGolemTokenRedWhite44 from "../tokens/golem-token-red-white-4-4.js";
 import _tokensGreenCatToken11 from "../tokens/green-cat-token-1-1.js";
@@ -2184,6 +2185,7 @@ const shard: CardShard = {
     _tokensBlueElementalToken22Flying,
     _tokensDinosaurToken22FlyingHaste,
     _tokensDragonSpiritToken,
+    _tokensFanArmyToken,
     _tokensGoldToken,
     _tokensGolemTokenRedWhite44,
     _tokensGreenCatToken11,
