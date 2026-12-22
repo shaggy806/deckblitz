@@ -18890,26 +18890,30 @@ export class Game {
 
   /**
    * The keyword values `grantsToHand` statics give `card` in a hand (rule
-   * 604.1): one per static reaching it, in battlefield order. A static reaches
-   * its controller's hand, or every hand with `eachPlayer` (Homing Sliver).
+   * 604.1): one per static reaching it, in battlefield order, then the
+   * emblems' and a face-up plane's (Singing Towers of Darillium — rule 901.7).
+   * A static reaches its controller's hand, or every hand with `eachPlayer`
+   * (Homing Sliver).
    */
   private handKeywordValues(card: GameObject, keyword: KeywordValueName): readonly KeywordValue[] {
     if (card.zone !== "hand") return [];
     const out: KeywordValue[] = [];
+    const add = (source: GameObject, ability: StaticAbility): void => {
+      const grant = ability.grantsToHand;
+      if (grant === undefined || (source.controller !== card.owner && grant.eachPlayer !== true)) return;
+      if (!this.staticActive(source, ability)) return;
+      if (!matchesFilter(this.state, this.registry, card.id, grant.filter, { you: card.owner })) return;
+      for (const value of grant.keywordValues) {
+        if (value.keyword === keyword) out.push(value);
+      }
+    };
     for (const id of this.bearing("grantsToHand")) {
       const source = this.state.objects[id];
       if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
       if (this.state.players[source.controller]?.hasLost !== false) continue;
-      for (const ability of this.ownStatics(source)) {
-        const grant = ability.grantsToHand;
-        if (grant === undefined || (source.controller !== card.owner && grant.eachPlayer !== true)) continue;
-        if (!this.staticActive(source, ability)) continue;
-        if (!matchesFilter(this.state, this.registry, card.id, grant.filter, { you: card.owner })) continue;
-        for (const value of grant.keywordValues) {
-          if (value.keyword === keyword) out.push(value);
-        }
-      }
+      for (const ability of this.ownStatics(source)) add(source, ability);
     }
+    for (const { source, ability } of emblemStatics(this.state)) add(source, ability);
     return out;
   }
 

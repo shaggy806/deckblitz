@@ -41,6 +41,7 @@ import {
   spawn,
   subtypes,
   table,
+  toExile,
   toGraveyard,
   toHand,
   toLibrary,
@@ -436,5 +437,89 @@ describe("The Caldaia", () => {
     // The one legal target is chosen without asking, or is all that's offered.
     if (seen.asked > 0) expect(seen.offered[0]).toEqual([bears]);
     expect(zone(game, bears)).toBe("hand");
+  });
+});
+
+describe("Singing Towers of Darillium", () => {
+  const DECK = ["Singing Towers of Darillium", "Tazeem"];
+  const foretellable = (game: Game, card: ObjectId, player: PlayerId = A): boolean =>
+    game.legalActions(player).some((a) => a.kind === "foretell" && a.card === card);
+
+  it("gives nonland cards in your hand foretell, for their mana cost less {2}", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Island", 2);
+    const divination = toHand(game, "Divination");
+    expect(foretellable(game, divination)).toBe(true);
+    expect(foretellable(game, toHand(game, "Wastes"))).toBe(false);
+    expect(foretellable(game, toHand(game, "Ancestral Vision"))).toBe(false);
+    game.dispatch({ type: "foretell", player: A, card: divination });
+    settle(game);
+    expect(zone(game, divination)).toBe("exile");
+    expect(castOffers(game, divination)).toEqual([]);
+    // The cost it was given is kept once the plane is gone: {U}, on a later turn.
+    planeswalk(game);
+    const another = toHand(game, "Divination");
+    nextTurn(game);
+    nextTurn(game);
+    expect(foretellable(game, another)).toBe(false);
+    const before = hand(game).length;
+    const islands = named(game, "Island").filter((id) => zone(game, id) === "battlefield");
+    cast(game, divination, { via: "foretell" });
+    expect(tapped(game, islands)).toBe(1);
+    expect(hand(game)).toHaveLength(before + 2);
+  });
+
+  it("leaves a card with foretell its own cost, and another player's hand alone", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Island", 2);
+    const own = toHand(game, "Augury Raven");
+    game.dispatch({ type: "foretell", player: A, card: own });
+    settle(game);
+    expect(game.state.objects[own].foretoldReducedBy).toBeUndefined();
+    lands(game, "Island", 2, B);
+    const theirs = toHand(game, "Divination", B);
+    expect(foretellable(game, theirs, B)).toBe(false);
+    // On bob's turn the plane is his.
+    holdsIn(game, B, B);
+    expect(foretellable(game, theirs, B)).toBe(true);
+  });
+
+  it("chaos lets you cast one foretold card you own free this turn, at its own timing", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Island", 4);
+    const [first, second] = [toHand(game, "Divination"), toHand(game, "Colossal Dreadmaw")];
+    for (const card of [first, second]) {
+      game.dispatch({ type: "foretell", player: A, card });
+      settle(game);
+    }
+    const faceUp = toExile(game, "Divination");
+    roll(game);
+    // Foretold this turn, but nothing says "a later turn".
+    expect(castOffers(game, first).length).toBeGreaterThan(0);
+    expect(castOffers(game, second).length).toBeGreaterThan(0);
+    expect(castOffers(game, faceUp)).toEqual([]);
+    const [offer] = castOffers(game, second);
+    cast(game, second, { via: offer.via, ...(offer.free === true ? { free: true } : {}) });
+    expect(zone(game, second)).toBe("battlefield");
+    // One card, not each.
+    expect(castOffers(game, first)).toEqual([]);
+  });
+
+  it("the free cast lapses with the turn, and waits for a main phase if the card does", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Island", 2);
+    const divination = toHand(game, "Divination");
+    game.dispatch({ type: "foretell", player: A, card: divination });
+    settle(game);
+    roll(game);
+    expect(castOffers(game, divination).length).toBeGreaterThan(0);
+    toStep(game, "end");
+    expect(castOffers(game, divination)).toEqual([]);
+    const free = (): boolean => castOffers(game, divination).some((o) => o.via !== "foretell");
+    holdsIn(game, A, B);
+    expect(free()).toBe(false);
+    holdsIn(game, A, A);
+    expect(free()).toBe(false);
+    expect(castOffers(game, divination, A, "foretell")).toHaveLength(1);
   });
 });

@@ -6932,7 +6932,7 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   `"warp"`, `"ninjutsu"`, `"cycling"` (with `search` for typecycling), `"foretell"`, `"miracle"`,
   `"madness"` (read in the hand, so "each card you own that isn't on the battlefield has madness" says this,
   Falkenrath Gorger). `eachPlayer` reaches every hand (Homing Sliver). A foretold card keeps the cost it
-  was given once the grant is gone. `"plot"` too: a hand's plot costs are its own and each grant's.
+  was given once the grant is gone. An emblem's and a face-up plane's are read too (Singing Towers of Darillium). `"plot"` too: a hand's plot costs are its own and each grant's.
 - `grantsToLibraryTop: { filter, keywordValues }` — the top card of your library has a keyword with a cost
   (only `"plot"` is read there): Fblthp, Lost on the Range's "the top card of your library has plot. The
   plot cost is equal to its mana cost" (`cost: "mana-cost"`). `plotsFromLibraryTop: { filter }` — "you may

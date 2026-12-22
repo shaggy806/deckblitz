@@ -421,6 +421,8 @@ describe("what is read off an emblem", () => {
     "addColors",
     // `Game.abilityCostModifiers` (The Dining Car's timed static).
     "abilityCostModification",
+    // `Game.handKeywordValues`: Singing Towers of Darillium's foretell.
+    "grantsToHand",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {
