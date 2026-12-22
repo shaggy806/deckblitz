@@ -119,9 +119,9 @@ showed it a single face, and it rolled only where that face was chaos.
    Planewide Disaster and Mutual Epiphany): state, the special action, planeswalk, chaos,
    phenomena, leaving the game, a restart (727.2), the pool cards' planeswalk and chaos made real
    (the four Paths, Missy, TARDIS, Start the TARDIS, Fractured Powerstone) and Path of the
-   Ghosthunter authored; `test/planes.test.ts`; the fuzzer's `MTG_PLANECHASE=1`. Left from it:
-   Susan Foreman's and Ichor Elixir's replacements (each a new player choice — they do nothing in
-   a Planechase game until built, so they block offering Planechase to players). "Chaos ensues for"
+   Ghosthunter authored; `test/planes.test.ts`; the fuzzer's `MTG_PLANECHASE=1`.
+   Susan Foreman's and Ichor Elixir's replacements came 2026-12-22 (`would-planeswalk`, and the
+   planar die as a roll in progress). "Chaos ensues for"
    a revealed card and two planes face up at once came 2026-12-22 (`reveal-planar-deck`). A face-up plane's owner stays the player who turned it up;
    only control follows the planar controller (901.15b makes them the same, and nothing the
    engine reads tells them apart for a plane).

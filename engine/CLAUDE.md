@@ -182,7 +182,7 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
 - `play:random -- --games N [--players 4] [--seed S] [--with "Card"] [--max-turns N]`: the fuzzer. A long game stops at a turn cap and passes (100 turns, 120 past 2 players; `--max-turns 0` plays it out); only a hang or a thrown error fails.
 - `play:situations -- --with "Card" [--scenarios N] [--seed S]`: the situation fuzzer — a card cast
   or activated in many small random boards, seconds a card; the per-card check `verify` runs, and
-  each failure prints a one-line replay.
+  each failure prints a one-line replay. A plane or phenomenon by name too, `--planes` for all.
 - `play:browsers [-- --browsers chromium,firefox,webkit,chrome,msedge] [--seeds 1-3] [--serve 4321]`:
   whole fuzzer games recorded in Node and replayed in each browser, the states' digests compared
   (`stateDigest`): that a game copied onto another device's browser is the same game. `--serve`
