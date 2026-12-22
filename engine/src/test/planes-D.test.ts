@@ -10,6 +10,7 @@ import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { PlanarFace } from "../random-results.js";
+import type { TargetRef } from "../target.js";
 import {
   A,
   B,
@@ -20,10 +21,12 @@ import {
   hand,
   lands,
   life,
+  named,
   nextTurn,
   pickFromZone,
   pickModes,
   pickTargets,
+  pt,
   quiet,
   ref,
   settle,
@@ -33,6 +36,7 @@ import {
   toHand,
   toLibrary,
   toStep,
+  tokensNamed,
   watchTargets,
   zone,
   type Table,
@@ -591,5 +595,112 @@ describe("Mycosynthwave", () => {
     expect(zone(game, giant)).toBe("battlefield");
     expect(canCast(game, second)).toBe(false);
     expect(game.legalActions(B).some((x) => x.kind === "cast-spell" && x.card === theirs)).toBe(false);
+  });
+});
+
+describe("Glimmervoid Basin", () => {
+  /** The seat orders its copies in the order offered, recording each offer. */
+  const orders = (seat: ScriptedController): TargetRef[][] => {
+    const offers: TargetRef[][] = [];
+    seat.choosePermanentOrPlayerFn = (_view, offer) => {
+      offers.push([...offer.eligible]);
+      return offer.eligible[0];
+    };
+    return offers;
+  };
+
+  it("copies a Bolt for its caster at each other permanent and player it could target", () => {
+    const { game, b } = table({ planarDeck: ["Glimmervoid Basin", "Krosa"] });
+    const mine = spawn(game, "Serra Angel");
+    const theirs = spawn(game, "Serra Angel", B);
+    lands(game, "Mountain", 1, B);
+    toGraveyard(game, "Grizzly Bears", B);
+    const offers = orders(b);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Lightning Bolt", B), { player: B, targets: [ref(A)] });
+    // Alice is the one it targets; no land, and no card in a graveyard.
+    expect(offers[0]).toHaveLength(3);
+    expect(offers[0]).toEqual(expect.arrayContaining([ref(mine), ref(theirs), ref(B)]));
+    expect([life(game, A), life(game, B)]).toEqual([17, 17]);
+    expect([mine, theirs].map((id) => game.state.objects[id].damageMarked)).toEqual([3, 3]);
+  });
+
+  it("copies a counterspell for each other spell, itself left out (rule 115.5)", () => {
+    const { game, b } = table({ planarDeck: ["Glimmervoid Basin", "Krosa"] });
+    lands(game, "Forest", 6);
+    lands(game, "Island", 2, B);
+    const bears = [1, 2, 3].map(() => toHand(game, "Ashcoat Bear"));
+    for (const bear of bears) cast(game, bear, { settle: false });
+    game.dispatch({ type: "pass-priority", player: A });
+    const offers = orders(b);
+    const counter = toHand(game, "Counterspell", B);
+    cast(game, counter, { player: B, targets: [ref(bears[2])] });
+    expect(offers).toEqual([[ref(bears[0]), ref(bears[1])]]);
+    expect(bears.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard", "graveyard"]);
+    expect(zone(game, counter)).toBe("graveyard");
+  });
+
+  it("copies a Regrowth for each other card in its caster's graveyard, and a Pull from Eternity for each in exile", () => {
+    const { game, a } = table({ planarDeck: ["Glimmervoid Basin", "Krosa"] });
+    lands(game, "Forest", 2);
+    const cards = ["Grizzly Bears", "Hill Giant", "Serra Angel"].map((name) => toGraveyard(game, name));
+    const theirs = toGraveyard(game, "Shock", B);
+    const offers = orders(a);
+    cast(game, toHand(game, "Regrowth"), { targets: [ref(cards[0])] });
+    expect(offers).toEqual([[ref(cards[1]), ref(cards[2])]]);
+    expect(cards.map((id) => zone(game, id))).toEqual(["hand", "hand", "hand"]);
+    expect(zone(game, theirs)).toBe("graveyard");
+
+    lands(game, "Plains", 1);
+    const exiled = [A, B, B].map((player) => toGraveyard(game, "Llanowar Elves", player));
+    for (const id of exiled) game.debugApplyEffect(A, { kind: "exile", target: 0 }, [ref(id)]);
+    cast(game, toHand(game, "Pull from Eternity"), { targets: [ref(exiled[0])] });
+    expect(exiled.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard", "graveyard"]);
+  });
+
+  it("copies nothing for two targets, one target chosen twice, or none (its rulings, rule 115.9a)", () => {
+    const { game } = table({ planarDeck: ["Glimmervoid Basin", "Krosa"] });
+    const bears = spawn(game, "Grizzly Bears");
+    const giant = spawn(game, "Hill Giant");
+    lands(game, "Forest", 1);
+    lands(game, "Plains", 1);
+    lands(game, "Island", 3);
+    cast(game, toHand(game, "Seeds of Strength"), { targets: [ref(bears), ref(bears), ref(bears)], settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    settle(game);
+    expect([pt(game, bears).power, pt(game, giant).power]).toEqual([5, 3]);
+    cast(game, toHand(game, "Divination"), { settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+  });
+
+  it("copies nothing once the plane is face down", () => {
+    const { game } = table({ planarDeck: ["Glimmervoid Basin", "Krosa"] });
+    const bears = spawn(game, "Grizzly Bears");
+    lands(game, "Mountain", 1);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    cast(game, toHand(game, "Shock"), { targets: [ref(B)] });
+    expect([life(game, B), life(game, A), zone(game, bears)]).toEqual([18, 20, "battlefield"]);
+  });
+
+  it("on chaos, gives each player but the target's controller a copy of it, none if it has gone", () => {
+    const { game, a } = rolling("chaos", ["Glimmervoid Basin", "Krosa"], { players: 3 });
+    const angel = spawn(game, "Serra Angel", B);
+    spawn(game, "Grizzly Bears");
+    pickTargets(a, angel);
+    roll(game);
+    settle(game);
+    const copies = named(game, "Serra Angel").filter((id) => game.state.objects[id].isToken === true);
+    expect(copies.map((id) => controller(game, id)).sort()).toEqual([A, C].sort());
+
+    const gone = rolling("chaos", ["Glimmervoid Basin", "Krosa"], { players: 3 });
+    const elves = spawn(gone.game, "Llanowar Elves", B);
+    spawn(gone.game, "Grizzly Bears");
+    lands(gone.game, "Mountain", 1);
+    pickTargets(gone.a, elves);
+    roll(gone.game);
+    gone.game.advanceUntil((s) => s.zones.shared.stack.length === 1 && s.priority.holder === A && s.awaiting === null);
+    gone.game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [ref(elves)]);
+    settle(gone.game);
+    expect(tokensNamed(gone.game, "Llanowar Elves")).toBe(0);
   });
 });

@@ -2383,7 +2383,10 @@ stack makes no copy. With
   as can be paid for. `players: true`: "for each other permanent **or player** the spell could
   target" — every player still in the game it could target too, `other: "targeted"` leaving out
   a player it targets; with players among two or more, the order is asked a copy at a time (a
-  `choose-permanent-or-player` per copy, the last made unasked). It also works on a **target
+  `choose-permanent-or-player` per copy, the last made unasked). `offBattlefield: true`: "for each
+  other **spell**, permanent, **card not on the battlefield**, and/or player" (Glimmervoid Basin) —
+  every other spell on the stack and card in a graveyard, exile or the command zone too, ordered the
+  same way. It also works on a **target
   slot**: Radiate's "choose target instant or sorcery spell that targets only a single permanent
   or player. Copy that spell for each other permanent or player the spell could target. Each
   copy targets a different one of those permanents and players" is `{ target: 0,

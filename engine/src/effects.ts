@@ -2011,6 +2011,12 @@ export interface CopyForEach {
    * players among two or more, the order is asked a copy at a time (a
    * `choose-permanent-or-player` per copy, the last made unasked). */
   readonly players?: true;
+  /** "… for each other **spell**, permanent, **card not on the
+   * battlefield**, and/or player the spell could target" (Glimmervoid Basin):
+   * every other spell on the stack too (never itself, rule 115.5, nor an
+   * ability) and every card in a graveyard, exile or the command zone. The
+   * order is asked a copy at a time, as with players. */
+  readonly offBattlefield?: true;
 }
 
 /**

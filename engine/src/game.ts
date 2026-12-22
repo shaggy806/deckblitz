@@ -60143,11 +60143,14 @@ controlledBy,
       controller,
       source,
       each,
-      (to) => this.retargetedSnapshot(spell, to, caster, original) !== null,
+      // A spell on the stack is an illegal target for itself (rule 115.5).
+      (to) =>
+        !(to.kind === "object" && to.object === original && this.state.objects[original]?.zone === "stack") &&
+        this.retargetedSnapshot(spell, to, caster, original) !== null,
     );
     if (found.length === 0) return;
-    if (cost === undefined && found.some((to) => to.kind === "player")) {
-      // Players among them: the order asked a copy at a time.
+    if (cost === undefined && found.some((to) => !this.isPermanentRef(to))) {
+      // Players, spells or cards among them: the order asked a copy at a time.
       if (found.length === 1) {
         this.copyNextSpellAimed({ snapshot: spell, original, caster, left: found }, undefined, controller, source);
         return;
@@ -60208,9 +60211,10 @@ controlledBy,
    * side — less `source` with `other: true`, less what it targets with
    * `"targeted"` — and with `each.players` each player still in the game,
    * in turn order from the active player, less one it targets with
-   * `"targeted"`; each one that `couldAim` (a legal target for every one of
-   * its targets). A token stack is that many permanents, each split off to
-   * be its own target.
+   * `"targeted"`, and with `each.offBattlefield` each spell on the stack and
+   * each card in a graveyard, exile or the command zone; each one that
+   * `couldAim` (a legal target for every one of its targets). A token stack is
+   * that many permanents, each split off to be its own target.
    */
   private copyForEachAims(
     targets: readonly (TargetRef | null | undefined)[],
@@ -60243,12 +60247,28 @@ controlledBy,
         if (couldAim(to)) aims.push(to);
       }
     }
+    if (each.offBattlefield === true) {
+      const { stack, exile, command } = this.state.zones.shared;
+      const graveyards = this.apnapOrder().flatMap((player) => this.state.zones.perPlayer[player].graveyard);
+      for (const id of [...stack, ...graveyards, ...exile, ...command]) {
+        const object = this.state.objects[id];
+        if (object?.kind !== "card" || this.state.players[object.owner]?.hasLost === true) continue;
+        const to = { kind: "object", object: id } as const;
+        if (each.other === "targeted" && targeted(to)) continue;
+        if (couldAim(to)) aims.push(to);
+      }
+    }
     return aims;
   }
 
+  /** Whether `ref` is a permanent: on the battlefield now. */
+  private isPermanentRef(ref: TargetRef): boolean {
+    return ref.kind === "object" && this.state.objects[ref.object]?.zone === "battlefield";
+  }
+
   /** Ask `controller` which of `left` the next copy of `name` targets — a
-   * "for each" copy's order (rule 707.10d) with players among them, a copy at
-   * a time: `then` makes it with the one chosen as target 0 and asks again. */
+   * "for each" copy's order (rule 707.10d) with players, spells or cards off
+   * the battlefield among them, a copy at a time: `then` makes it with the one chosen as target 0 and asks again. */
   private askNextCopyAim(
     controller: PlayerId,
     source: ObjectId,
@@ -60516,7 +60536,7 @@ controlledBy,
       return;
     }
     const name = `${ability.cardName}'s ability`;
-    if (aims.some((to) => to.kind === "player")) {
+    if (aims.some((to) => !this.isPermanentRef(to))) {
       this.askNextCopyAim(controller, source, name, aims, {
         kind: "copy-ability",
         target: "trigger-ability",
@@ -65387,11 +65407,11 @@ controlledBy,
     let chosen: TargetRef | undefined = choice;
     let zone: ZoneType | null = null;
     if (choice.kind === "object") {
-      chosen =
-        this.state.objects[choice.object]?.zone === "battlefield"
-          ? { kind: "object", object: this.splitOneFromStack(choice.object) }
-          : undefined;
-      zone = "battlefield";
+      // A permanent, one token split off its stack; or the spell or card off
+      // the battlefield that was offered (`CopyForEach.offBattlefield`).
+      zone = this.state.objects[choice.object]?.zone ?? null;
+      if (zone === "battlefield") chosen = { kind: "object", object: this.splitOneFromStack(choice.object) };
+      else if (zone === null) chosen = undefined;
     } else if (choice.kind === "player" && this.state.players[choice.player]?.hasLost === true) {
       chosen = undefined;
     }
