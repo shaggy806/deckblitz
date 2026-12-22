@@ -465,6 +465,8 @@ describe("what is read off an emblem", () => {
     // nonbasic lands.
     "loseLandTypes",
     "loseAllAbilities",
+    // The same scan: The Food Court's artifacts.
+    "addSubtypes",
     // `Game.manaLossLifeLossCount`: Jace's Zendikar.
     "manaLossCausesLifeLoss",
   ]);

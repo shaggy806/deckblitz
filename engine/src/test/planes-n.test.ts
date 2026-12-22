@@ -6,10 +6,11 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { EvalBotController } from "../bot/eval-bot.js";
 import type { Game } from "../game.js";
 import { createRng, type ObjectId, type PlayerId, type Rng } from "../primitives.js";
 import { planarFace, type PlanarFace } from "../random-results.js";
-import { activePlayerOf } from "../state.js";
+import { activePlayerOf, type PlayerCounterKind } from "../state.js";
 
 import {
   A,
@@ -17,6 +18,7 @@ import {
   C,
   D,
   activate,
+  attack,
   counters,
   graveyard,
   hand,
@@ -26,6 +28,7 @@ import {
   nextTurn,
   pickModes,
   pickTargets,
+  ref,
   settle,
   spawn,
   subtypes,
@@ -292,3 +295,263 @@ describe("Event Horizon", () => {
     expect(graveyard(game)).toContain(bears);
   });
 });
+
+/** The first face-up plane's object. */
+const planeOf = (game: Game): ObjectId => game.state.planechase!.faceUp[0].object;
+
+/** Alice passes, so that Bob holds priority in her step. */
+const passTo = (game: Game, player: PlayerId): void => {
+  game.dispatch({ type: "pass-priority", player: A });
+  expect(game.state.priority.holder).toBe(player);
+};
+
+describe("an activated ability of a face-up plane (rules 602.2, 901.6, 901.7)", () => {
+  it("is its controller's to activate: the planar controller's, whoever turned it up", () => {
+    const { game } = on("Waffle Hovel");
+    const plane = planeOf(game);
+    lands(game, "Forest", 5);
+    lands(game, "Forest", 5, B);
+    spawn(game, "Grizzly Bears");
+    spawn(game, "Grizzly Bears", B);
+    expect(offers(game, plane)).toHaveLength(1);
+    passTo(game, B);
+    expect(offers(game, plane, B)).toHaveLength(0);
+    // Bob's turn: his, though Alice's game turned the plane up.
+    nextTurn(game);
+    expect(planeOf(game)).toBe(plane);
+    expect(offers(game, plane, B)).toHaveLength(1);
+    game.dispatch({ type: "pass-priority", player: B });
+    expect(offers(game, plane, A)).toHaveLength(0);
+  });
+
+  it("uses the stack and is paid for as any other, and goes once the plane is turned face down", () => {
+    const { game } = on("Waffle Hovel");
+    const plane = planeOf(game);
+    const forests = lands(game, "Forest", 5);
+    const giant = spawn(game, "Hill Giant");
+    const bears = spawn(game, "Grizzly Bears", B);
+    activate(game, plane, 0, { targets: [ref(giant), ref(bears)], settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    expect(forests.every((id) => game.state.objects[id].tapped)).toBe(true);
+    // The ability is no longer the plane's once it's on the stack (rule 113.7a).
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUp(game)).toEqual(["Tazeem"]);
+    expect(zone(game, bears)).toBe("graveyard");
+    // Neither the old object nor Tazeem has it to activate.
+    lands(game, "Forest", 5);
+    spawn(game, "Grizzly Bears", B);
+    expect(offers(game, plane)).toHaveLength(0);
+    expect(() => activate(game, plane, 0, { targets: [ref(giant), ref(named(game, "Grizzly Bears", B)[0])] })).toThrow(/not face up/);
+  });
+
+  it("isn't offered without the mana for it", () => {
+    const { game } = on("Waffle Hovel");
+    lands(game, "Forest", 4);
+    spawn(game, "Grizzly Bears");
+    spawn(game, "Grizzly Bears", B);
+    expect(offers(game, planeOf(game))).toHaveLength(0);
+    lands(game, "Forest", 1);
+    expect(offers(game, planeOf(game))).toHaveLength(1);
+  });
+
+  it("is a bot's to use too", () => {
+    const { game } = on("Waffle Hovel");
+    lands(game, "Forest", 5);
+    game.state.zones.perPlayer[A].hand = [];
+    spawn(game, "Hill Giant", A, { sick: true });
+    spawn(game, "Grizzly Bears", B);
+    const bot = new EvalBotController(A, game.registry, { maxSimulations: 40, timeBudgetMs: Infinity });
+    expect(bot.act(game.controllerView(A))).toMatchObject({ type: "activate-ability", source: planeOf(game), abilityIndex: 0 });
+  });
+});
+
+describe("Waffle Hovel", () => {
+  it("makes a Food whenever you attack, once however many attack, for whoever's plane it is", () => {
+    const { game, a, b } = on("Waffle Hovel");
+    const mine = [spawn(game, "Grizzly Bears"), spawn(game, "Hill Giant")];
+    const theirs = spawn(game, "Grizzly Bears", B);
+    attack(game, a, mine);
+    settle(game);
+    expect([tokensNamed(game, "Food Token", A), tokensNamed(game, "Food Token", B)]).toEqual([1, 0]);
+    nextTurn(game);
+    attack(game, b, [theirs], A);
+    settle(game);
+    expect([tokensNamed(game, "Food Token", A), tokensNamed(game, "Food Token", B)]).toEqual([1, 1]);
+  });
+
+  it("makes one for each creature you control that fights", () => {
+    const { game, a } = on("Waffle Hovel");
+    lands(game, "Forest", 5);
+    const giant = spawn(game, "Hill Giant");
+    const mine = spawn(game, "Grizzly Bears");
+    const theirs = spawn(game, "Grizzly Bears", B);
+    const seen = watchTargets(a, () => [giant, theirs]);
+    activate(game, planeOf(game), 0, { targets: [ref(giant), ref(theirs)] });
+    expect(seen.asked).toBe(0);
+    expect([zone(game, giant), zone(game, theirs)]).toEqual(["battlefield", "graveyard"]);
+    expect(tokensNamed(game, "Food Token", A)).toBe(1);
+    // Two of yours fighting each other is two creatures you control fighting.
+    game.debugApplyEffect(A, { kind: "fight", a: 0, b: 1 }, [ref(giant), ref(mine)]);
+    settle(game);
+    expect(tokensNamed(game, "Food Token", A)).toBe(3);
+  });
+
+  it("as you planeswalk away, each player with the most Food tokens draws two, tied or not", () => {
+    const { game } = on("Waffle Hovel", { players: 4 });
+    const food = (player: PlayerId, count: number): void =>
+      game.debugApplyEffect(player, { kind: "create-token", token: "Food Token", count });
+    food(A, 1);
+    food(B, 2);
+    food(C, 2);
+    // A Food that's no token doesn't count.
+    for (let i = 0; i < 3; i += 1) spawn(game, "Gingerbrute", D);
+    const held = [A, B, C, D].map((p) => hand(game, p).length);
+    roll(game, "planeswalker");
+    expect(faceUp(game)).toEqual(["Tazeem"]);
+    expect([A, B, C, D].map((p, i) => hand(game, p).length - held[i])).toEqual([0, 2, 2, 0]);
+  });
+});
+
+describe("The Food Court", () => {
+  it("makes everyone's artifacts Foods with the Food ability, until it's turned face down", () => {
+    const { game } = on("The Food Court");
+    const mine = spawn(game, "Ornithopter");
+    const theirs = spawn(game, "Sol Ring", B);
+    const forest = spawn(game, "Forest");
+    lands(game, "Forest", 2, B);
+    expect([mine, theirs, forest].map((id) => subtypes(game, id).includes("Food"))).toEqual([true, true, false]);
+    passTo(game, B);
+    // Sol Ring's own ability, and the Food's.
+    const eat = offers(game, theirs, B).find((x) => x.abilityIndex === 1);
+    expect(eat).toBeDefined();
+    activate(game, theirs, 1, { player: B });
+    expect([life(game, B), zone(game, theirs)]).toEqual([23, "graveyard"]);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(subtypes(game, mine)).toEqual(["Thopter"]);
+  });
+
+  it("three Foods you control for {W}{U}{B}{R}{G}: a mana ability, once each turn, only during your turn", () => {
+    const { game, a } = on("The Food Court");
+    const plane = planeOf(game);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Food Token", count: 2 });
+    for (let i = 0; i < 4; i += 1) spawn(game, "Sol Ring", B);
+    expect(offers(game, plane)).toHaveLength(0);
+    const rocks = Array.from({ length: 4 }, () => spawn(game, "Ornithopter"));
+    let asked = 0;
+    a.chooseSacrificesFn = (_view, eligible, count) => {
+      asked += 1;
+      expect([eligible.length >= 3, count]).toEqual([true, 3]);
+      return rocks.slice(0, 3);
+    };
+    expect(offers(game, plane)).toHaveLength(1);
+    activate(game, plane, 0, { settle: false });
+    game.advanceUntil((s) => s.awaiting === null);
+    expect(asked).toBe(1);
+    expect(game.state.zones.shared.stack).toHaveLength(0);
+    expect(pool(game)).toBe("BGRUW");
+    expect(rocks.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard", "graveyard", "battlefield"]);
+    // Three Foods left, and none of the ability this turn.
+    expect(offers(game, plane)).toHaveLength(0);
+    // Bob's turn: his to activate, with his Sol Rings.
+    nextTurn(game);
+    expect(offers(game, plane, A)).toHaveLength(0);
+    expect(offers(game, plane, B)).toHaveLength(1);
+  });
+
+  it("on chaos you become the monarch, or draw a card if you already are", () => {
+    const { game } = on("The Food Court");
+    const held = hand(game).length;
+    game.debugApplyEffect(B, { kind: "become-monarch" });
+    roll(game, "chaos");
+    expect([game.state.monarch, hand(game).length - held]).toEqual([A, 0]);
+    lands(game, "Wastes", 1);
+    roll(game, "chaos");
+    expect([game.state.monarch, hand(game).length - held]).toEqual([A, 1]);
+  });
+});
+
+describe("Mysterious Planet", () => {
+  /** The planet's charge counters. */
+  const charge = (game: Game): number => counters(game, planeOf(game), "charge");
+
+  it("is stationed by the planar controller's creatures, at sorcery speed, for their power", () => {
+    const { game } = on("Mysterious Planet");
+    const plane = planeOf(game);
+    const giant = spawn(game, "Hill Giant", A, { sick: true });
+    expect(offers(game, plane)).toHaveLength(1);
+    activate(game, plane);
+    expect([charge(game), game.state.objects[giant].tapped]).toEqual([3, true]);
+    // Nothing untapped left to tap.
+    expect(offers(game, plane)).toHaveLength(0);
+    spawn(game, "Grizzly Bears");
+    expect(offers(game, plane)).toHaveLength(1);
+    toStep(game, "begin-combat");
+    expect(offers(game, plane)).toHaveLength(0);
+    // Bob stations the same planet on his turn.
+    spawn(game, "Hill Giant", B);
+    nextTurn(game);
+    expect(offers(game, plane, B)).toHaveLength(1);
+    activate(game, plane, 0, { player: B });
+    expect(charge(game)).toBe(6);
+  });
+
+  it("with six counters, makes a Lander for each player you attack; with five, none", () => {
+    const { game, a, b } = on("Mysterious Planet", { players: 3 });
+    const planet = (n: number): void => game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "charge", amount: n }, [ref(planeOf(game))]);
+    const mine = [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears")];
+    planet(5);
+    expect(charge(game)).toBe(5);
+    attack(game, a, [mine[0]]);
+    settle(game);
+    expect(tokensNamed(game, "Lander Token", A)).toBe(0);
+    planet(1);
+    // Bob attacks as its controller, and it's his Lander.
+    const theirs = spawn(game, "Grizzly Bears", B);
+    nextTurn(game);
+    attack(game, b, [theirs], A);
+    settle(game);
+    expect([tokensNamed(game, "Lander Token", A), tokensNamed(game, "Lander Token", B)]).toEqual([0, 1]);
+    nextTurn(game);
+    nextTurn(game);
+    // Two of three attackers at Bob, one at Carol: two players attacked.
+    a.declareAttackersFn = () => mine.map((attacker, i) => ({ attacker, defender: i === 2 ? C : B }));
+    toStep(game, "postcombat-main");
+    settle(game);
+    expect(tokensNamed(game, "Lander Token", A)).toBe(2);
+  });
+
+  it("puts a +1/+1 counter on each creature you control on chaos and untaps them", () => {
+    const { game } = on("Mysterious Planet");
+    const mine = [spawn(game, "Grizzly Bears", A, { tapped: true }), spawn(game, "Hill Giant")];
+    const ring = spawn(game, "Sol Ring", A, { tapped: true });
+    const theirs = spawn(game, "Grizzly Bears", B, { tapped: true });
+    roll(game, "chaos");
+    expect([...mine, theirs].map((id) => counters(game, id))).toEqual([1, 1, 0]);
+    expect([...mine, ring, theirs].map((id) => game.state.objects[id].tapped)).toEqual([false, false, true, true]);
+  });
+
+  it("turned face up again, it's a new planet with no counters (rule 901.7a)", () => {
+    const { game } = on("Mysterious Planet");
+    spawn(game, "Hill Giant");
+    activate(game, planeOf(game));
+    expect(charge(game)).toBe(3);
+    for (const name of ["Tazeem", "Mysterious Planet"]) {
+      game.debugApplyEffect(A, { kind: "planeswalk" });
+      settle(game);
+      expect(faceUp(game)).toEqual([name]);
+    }
+    expect(charge(game)).toBe(0);
+  });
+});
+
+/** How many counters of `kind` each of `players` has (rule 122.1). */
+const has = (game: Game, kind: PlayerCounterKind, ...players: readonly PlayerId[]): number[] =>
+  players.map((p) => game.state.players[p].counters[kind] ?? 0);
+
+/** Alice, the planar controller, planeswalks, or would. */
+function planeswalk(game: Game): void {
+  game.debugApplyEffect(A, { kind: "planeswalk" });
+  settle(game);
+}

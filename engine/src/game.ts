@@ -6373,6 +6373,19 @@ export class Game {
       });
     }
 
+    // A mana ability's outcomes one by one, as a permanent's are above
+    // (Jack-o'-Lantern's "one mana of any color"), for a source that isn't on
+    // the battlefield.
+    const pushOutcomes = (source: ObjectId, name: string, ability: ActivatedAbility, index: number): void => {
+      const variants = this.standaloneManaVariants(source, ability, player);
+      if (variants === null) {
+        pushActivateAbility(source, name, ability, index);
+        return;
+      }
+      for (const variant of variants) {
+        pushActivateAbility(source, name, ability, index, variant.manaColors, variant.makes, variant.manaSplit);
+      }
+    };
     // Abilities activated from a zone other than the battlefield: Channel
     // from hand (rule 702.51a), a graveyard ability (usually "exile this card
     // from your graveyard"), and a command-zone one (Derevi) — see
@@ -6382,19 +6395,21 @@ export class Game {
         if (onlySource !== undefined && card !== onlySource) continue;
         const def = this.registry.get(this.state.objects[card].cardName);
         this.effectiveActivated(card).forEach((ability, index) => {
-          if (!activatesFrom(ability, zone)) return;
-          // A mana ability's outcomes one by one, as a permanent's are above
-          // (Jack-o'-Lantern's "one mana of any color").
-          const variants = this.standaloneManaVariants(card, ability, player);
-          if (variants === null) {
-            pushActivateAbility(card, def.name, ability, index);
-            return;
-          }
-          for (const variant of variants) {
-            pushActivateAbility(card, def.name, ability, index, variant.manaColors, variant.makes, variant.manaSplit);
-          }
+          if (activatesFrom(ability, zone)) pushOutcomes(card, def.name, ability, index);
         });
       }
+    }
+    // A face-up plane's (rule 901.7), in the command zone but in no zone
+    // list: its controller's to activate (602.2), the planar controller's
+    // (901.6) — Waffle Hovel, The Food Court.
+    for (const { object: plane } of this.state.planechase?.faceUp ?? []) {
+      if (onlySource !== undefined && plane !== onlySource) continue;
+      const object = this.state.objects[plane];
+      this.effectiveActivated(plane).forEach((ability, index) => {
+        if (activatesFrom(ability, "command") && this.mayActivateAs(ability, object, player)) {
+          pushOutcomes(plane, object.cardName, ability, index);
+        }
+      });
     }
     // The command zone is shared, so only the cards `player` owns.
     for (const card of this.state.zones.shared.command) {
@@ -6564,7 +6579,8 @@ export class Game {
 
   /**
    * True if all `player` could do right now, beyond passing and tapping for
-   * mana, is activate abilities of permanents on the battlefield: nothing to
+   * mana, is activate abilities of permanents on the battlefield, or of a
+   * face-up plane (which waits there as they do): nothing to
    * cast or play, no ability of a card in hand or a graveyard. A room may
    * skip such a window outside the player's own main phases (the fetch land
    * that would otherwise stop every step of every turn); what it skips is
@@ -6575,7 +6591,7 @@ export class Game {
     return this.offersFor(player).every((action) => {
       if (action.kind === "pass-priority" || action.kind === "player-mana-ability") return true;
       if (action.kind !== "activate-ability") return false;
-      return this.state.objects[action.source]?.zone === "battlefield";
+      return this.state.objects[action.source]?.zone === "battlefield" || this.isFaceUpPlanar(action.source);
     });
   }
 
@@ -30165,13 +30181,17 @@ export class Game {
         granted.push({ ability, ref: { kind: "modifier", ability } });
       }
     }
-    if (target.zone === "battlefield") {
+    // A face-up plane has what its own statics give it — a station symbol's
+    // (rule 721.2a, Mysterious Planet) — and nothing else's: it's no permanent.
+    const plane = target.zone === "command" && this.isFaceUpPlanar(objectId);
+    if (target.zone === "battlefield" || plane) {
       const sources = grantors ?? this.triggeredGrantSources();
       const grants: {
         ts: number;
         entries: { ability: TriggeredAbility; ref: GrantedAbilityRef }[];
       }[] = [];
       for (const { source, ability, staticIndex, abilities, granted: viaGrant, refs } of sources) {
+        if (plane && source.id !== objectId) continue;
         if (!grantOutlastsLoss(lostAt, source.timestamp)) continue;
         const keywords = (): ReadonlySet<Keyword> => this.characteristics(target.id).keywords;
         if (!staticReaches(this.state, this.registry, source, ability, target, { keywords })) continue;
@@ -31698,6 +31718,12 @@ export class Game {
       if (here === "stack") {
         if (source.kind !== "card") return "that is not a spell";
         if (!this.mayActivateAs(ability, source, player)) return `${player} does not control that spell`;
+      } else if (this.isPlanarObject(source)) {
+        // A plane's, while it's face up (rule 901.7): its controller's (602.2,
+        // 901.6), whoever turned it up. Turned face down it's another object
+        // (901.7a).
+        if (!this.isFaceUpPlanar(sourceId)) return `${def.name} is not face up`;
+        if (!this.mayActivateAs(ability, source, player)) return `${player} does not control ${def.name}`;
       } else if (source.owner !== player) return `${player} does not own that card`;
       if (source.zone === "exile" && (source.exiledFaceDown !== undefined || source.faceDown !== undefined)) {
         return "a card exiled face down has no abilities (rule 406.3a)";
@@ -76864,6 +76890,19 @@ controlledBy,
     return Object.values(this.state.players).every(
       (player) => (player.id === this.activePlayer ? player.previousUpkeepSeq : player.lastUpkeepSeq) === undefined,
     );
+  }
+
+  /** Whether `object` is a card of the planar deck's: a plane or phenomenon
+   * face up, or one that was or was only revealed. */
+  private isPlanarObject(object: GameObject): boolean {
+    if (this.state.planechase === undefined || object.kind !== "emblem" || !this.registry.has(object.cardName)) return false;
+    const { types } = this.registry.get(object.cardName);
+    return types.includes("plane") || types.includes("phenomenon");
+  }
+
+  /** Whether `id` is a plane or phenomenon face up now (rule 901.7). */
+  private isFaceUpPlanar(id: ObjectId): boolean {
+    return this.state.planechase?.faceUp.some(({ object }) => object === id) === true;
   }
 
   private isPhenomenonObject(id: ObjectId): boolean {
