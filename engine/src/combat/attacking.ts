@@ -636,7 +636,7 @@ function withCompanions(declared: readonly AttackerDeclaration[], offer: AttackO
 }
 
 /** The generic mana `attacker` attacking `defender` costs under `offer`'s attack tax. */
-function taxOn(offer: AttackOffer, attacker: ObjectId, defender: string): number {
+export function taxOn(offer: AttackOffer, attacker: ObjectId, defender: string): number {
   const tax = offer.attackTax;
   return (tax?.perCreature[defender] ?? 0) + (tax?.perAttacker?.[attacker]?.[defender]?.generic ?? 0);
 }

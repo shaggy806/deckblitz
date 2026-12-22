@@ -161,9 +161,14 @@ describe("the handQuality feature", () => {
       expect(alone("Monastery Mentor", 4)).toBeGreaterThan(1.25);
       expect(alone("Kykar, Wind's Fury", 4)).toBeGreaterThan(1.25);
       expect(alone("Forest", 4)).toBe(1.25);
-      // No engine: a mana rock, a vanilla body.
-      expect(alone("Sol Ring", 4)).toBe(1);
+      // No engine: a vanilla body, and a mana rock, which is surplus once the
+      // lands are there. Short of them it is what gets the rest of the hand
+      // cast (Sol Ring scried to the bottom on four lands, a game read by eye,
+      // 2026-12-22).
       expect(alone("Grizzly Bears", 4)).toBeCloseTo(0.9);
+      expect(alone("Sol Ring", 7)).toBe(0.5);
+      expect(alone("Sol Ring", 4)).toBe(QUALITY_MAX);
+      expect(alone("Arcane Signet", 4)).toBe(1.25);
       // The floor a noncreature permanent that keeps working gets, and none
       // for a creature, whose body is its floor.
       expect(engineWorthDeployed(registry, registry.get("Smothering Tithe"), 3)).toBeGreaterThanOrEqual(5.5);

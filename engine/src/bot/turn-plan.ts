@@ -98,6 +98,13 @@ export interface TurnPlanHooks {
    * permanent of ours with a {T} ability, or haste for one that has just come
    * (`EvalBotController.opensTapAbility`). */
   opens?(state: GameState, move: Action): boolean;
+  /** The land to lay on `view`'s board, a drop left and one in hand that isn't
+   * `unknown`; `null` for none. Lands are laid before a turn's search, so no
+   * line has them among its moves, and an answer priced by the turn it leaves
+   * (`restOfTurnValue`) was a mana short: Aesi's seat, two land drops a turn,
+   * kept 2 life over the sixth mana for its commander with the sixth land in
+   * its hand (a game read by eye, 2026-12-22). */
+  land?(view: ControllerView, unknown: ReadonlySet<ObjectId>): Action | null;
 }
 
 export interface TurnPlanLimits {
@@ -328,6 +335,9 @@ const NOTHING: ReadonlySet<ObjectId> = new Set();
 /** The most moves a plan resolves a second time paid the other way
  * (`planTurn`'s `spared`). */
 const SPARED_TRIES = 4;
+
+/** The most lands laid ahead of an answer's plan (`restOfTurnValue`). */
+const MOST_DROPS = 3;
 
 /** The most moves a level that are gone on from for what they open, outside
  * the beam (`TurnPlanHooks.opens`). */
@@ -894,7 +904,17 @@ export function restOfTurnValue(
   const reached = toOurMainPhase(state, registry, me);
   if (reached === null) return null;
   if ("ended" in reached) return hooks.value(reached.ended);
-  const main = reached.main;
+  let main = reached.main;
+  // The land drops still to come: no move of a plan lays one (`land`).
+  for (let drops = 0; drops < MOST_DROPS; drops += 1) {
+    const land = hooks.land?.(main.controllerView(me), unknown) ?? null;
+    if (land === null) break;
+    const board = main.state;
+    const lay = (): Game | null => simulateSettled(board, registry, me, land);
+    const landed = limits.clock === undefined ? lay() : limits.clock.timed(lay);
+    if (landed === null) break;
+    main = landed;
+  }
   const listed = new Map<GameState, readonly Action[]>();
   const movesOn = (board: GameState, game?: Game): readonly Action[] => {
     let moves = listed.get(board);

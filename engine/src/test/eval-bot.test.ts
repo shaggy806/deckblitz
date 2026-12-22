@@ -572,10 +572,11 @@ describe("evaluateState features", () => {
     expect(holding(9)).toBe(2);
   });
 
-  it("scales a counterspell's reserve by the turn of the game: a quarter before the opponents' first land", () => {
+  it("scales a counterspell's reserve by the turn of the game: next to nothing before the opponents' first land", () => {
     // The kept game ZYHGD (2026-12-19): a seat kept its only land for An
     // Offer You Can't Refuse on its first turn and left its one-mana
-    // commander in the command zone.
+    // commander in the command zone. At a quarter and then a half, others kept
+    // a tapped land back for a turn that needed its mana (2026-12-22).
     const inRound = (round: number) =>
       delta({ answers: 1 }, (g) => {
         bobHolds(g, 3, round);
@@ -583,8 +584,8 @@ describe("evaluateState features", () => {
         g.debugSpawn("Island", A, "battlefield");
         g.debugSpawn("Counterspell", A, "hand");
       });
-    expect(inRound(1)).toBeCloseTo(0.25);
-    expect(inRound(2)).toBeCloseTo(0.5);
+    expect(inRound(1)).toBeCloseTo(0.06);
+    expect(inRound(2)).toBeCloseTo(0.25);
     expect(inRound(3)).toBeCloseTo(0.75);
     expect(inRound(4)).toBe(1);
     expect(inRound(9)).toBe(1);

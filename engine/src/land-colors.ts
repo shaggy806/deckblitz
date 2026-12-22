@@ -21,6 +21,7 @@ import type { CardRegistry } from "./cards.js";
 import type { CardDefinition } from "./cards/define.js";
 import { intrinsicManaColors, staticConditionMet } from "./characteristics.js";
 import { matchesFilter } from "./filter.js";
+import type { CardFilter } from "./filter.js";
 import type { EffectSpec } from "./effects.js";
 import { COLORS, manaValue, parseManaCost } from "./mana.js";
 import type { Color } from "./mana.js";
@@ -68,22 +69,28 @@ export function cardManaColors(def: CardDefinition): Set<Color> {
   if (!def.types.includes("land")) return out;
   // A land that fetches: the colours of the basic land types its search
   // names (Contaminated Landscape's Plains, Island or Swamp), or every colour
-  // where it names none (Fabled Passage).
+  // where it names none (Fabled Passage). Only a search of ours, and only one
+  // that finds lands: any search at all used to count, so Inventors' Fair (an
+  // artifact card), Boseiju and Ghost Quarter (another player's land) read as
+  // every colour, to a mulligan and then to the land drop (2026-12-22).
   const searches: EffectSpec[] = [];
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) {
       for (const item of value) walk(item);
     } else if (value !== null && typeof value === "object") {
-      if ((value as { kind?: unknown }).kind === "search-library") searches.push(value as EffectSpec);
+      const { kind, who } = value as { kind?: unknown; who?: unknown };
+      if (who !== undefined && who !== "you") return;
+      if (kind === "search-library") searches.push(value as EffectSpec);
       for (const item of Object.values(value)) walk(item);
     }
   };
   walk([...(def.activated ?? []).map((a) => a.effect), ...def.triggered.map((t) => t.effect)]);
   for (const search of searches) {
-    const filter = (search as { filter?: { subtypes?: readonly string[] } }).filter;
-    const named = (filter?.subtypes ?? []).filter((t) => BASIC[t] !== undefined);
-    if (named.length === 0) for (const c of COLORS) out.add(c);
-    else for (const t of named) out.add(BASIC[t]!);
+    const filter = (search as { filter?: CardFilter }).filter;
+    const named = [...(filter?.subtypes ?? []), ...(filter?.subtype !== undefined ? [filter.subtype] : [])];
+    const basics = named.filter((t) => BASIC[t] !== undefined);
+    if (basics.length > 0) for (const t of basics) out.add(BASIC[t]!);
+    else if (filter?.type === "land" || filter?.supertype === "basic" || named.includes("Gate")) for (const c of COLORS) out.add(c);
   }
   return out;
 }

@@ -51,6 +51,7 @@ import type { ObjectId, PlayerId } from "./primitives.js";
 import type { GameObject, GameState } from "./state.js";
 import { printedCardName, rulesTextName } from "./state.js";
 import type { TargetRef, TargetSpec } from "./target.js";
+import { wardPrice } from "./ward-price.js";
 
 export type Polarity = "harm" | "help" | "take" | "either";
 
@@ -2286,8 +2287,18 @@ export function rankTargets(
   polarity: Polarity,
   value: (state: GameState, registry: CardRegistry, ref: TargetRef) => number = targetValue,
   damage?: number,
+  /** Given where these are the targets of a spell or ability, and not only a
+   * choice among permanents: the mana left to pay an opponent's ward with
+   * (rule 702.21a). One that can't be paid counters what is aimed there, so
+   * its permanent comes after the rest; another costs what it asks
+   * (`ward-price.ts`). */
+  openForWards?: () => number,
 ): TargetRef[] {
   if (polarity === "either" || options.length < 2) return [...options];
+  const wardOf = (ref: TargetRef): number =>
+    openForWards === undefined || polarity === "help" || ref.kind !== "object"
+      ? 0
+      : wardPrice(state, registry, me, ref.object, openForWards, (object) => value(state, registry, { kind: "object", object }));
   const want = polarity === "harm" ? "opponent" : "own";
   // Damage that doesn't kill is gone at cleanup (rule 514.2): among the
   // targets a harmful slot's damage is aimed at, what it kills, and players,
@@ -2341,6 +2352,7 @@ export function rankTargets(
   const scored = options.map((ref, index) => ({
     ref,
     index,
+    ward: wardOf(ref),
     stays: leaving === null || ref.kind !== "object" || !leaving.has(ref.object),
     // A permanent we only have for now (`onLoan`) is its owner's again by
     // their turn: right for a harmful slot as well as a helpful one. With a
@@ -2363,8 +2375,10 @@ export function rankTargets(
     if (a.right !== b.right) return a.right ? -1 : 1;
     if (a.lethal !== b.lethal) return a.lethal ? -1 : 1;
     if (a.right && a.stays !== b.stays) return a.stays ? -1 : 1;
+    const countered = a.ward === Infinity;
+    if (countered !== (b.ward === Infinity)) return countered ? 1 : -1;
     if (a.right && a.lands !== b.lands) return a.lands ? -1 : 1;
-    const byValue = a.right ? b.value - a.value : a.value - b.value;
+    const byValue = a.right ? (countered ? b.value - a.value : b.value - b.ward - (a.value - a.ward)) : a.value - b.value;
     return byValue !== 0 ? byValue : a.index - b.index;
   });
   return scored.map((s) => s.ref);

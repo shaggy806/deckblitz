@@ -46,6 +46,7 @@ import type { TargetRef } from "../target.js";
 import { targetValue } from "../target-polarity.js";
 import type { XsFor } from "./candidates.js";
 import { damageProof } from "./damage-proof.js";
+import { printedAbilityOf } from "./printed-ability.js";
 
 type XOffer = Extract<LegalAction, { kind: "cast-spell" | "activate-ability" }>;
 
@@ -433,7 +434,7 @@ function paymentSteps(
     const keeps = Math.min(ask.high, loyalty - 1);
     return { steps: keeps >= 1 ? [keeps] : [], last: keeps, gives: false, cheap: false };
   }
-  const cost = abilityOf(ask, legal)?.cost;
+  const cost = printedAbilityOf(ask.registry, legal)?.cost;
   if (cost === undefined) return undefined;
   const counters = cost.removeCounter as { readonly kind?: string; readonly count?: unknown; readonly from?: unknown } | undefined;
   if (counters?.count === "x") {
@@ -460,13 +461,6 @@ function paymentSteps(
   return undefined;
 }
 
-/** The ability an offer activates, as its card prints it: `undefined` for one
- * another permanent grants. */
-function abilityOf(ask: Asked, legal: Extract<XOffer, { kind: "activate-ability" }>) {
-  const ability = ask.registry.has(legal.cardName) ? ask.registry.get(legal.cardName).activated[legal.abilityIndex] : undefined;
-  return ability !== undefined && legal.text.startsWith(ability.text) ? ability : undefined;
-}
-
 /** The effect an offer's X goes into: the modes it names of a modal ability. */
 function effectOf(ask: Asked, legal: XOffer): unknown {
   if (legal.kind === "cast-spell") {
@@ -475,7 +469,7 @@ function effectOf(ask: Asked, legal: XOffer): unknown {
     const face = legal.face !== undefined ? def.faces?.[legal.face] : undefined;
     return face !== undefined && face !== def.name ? (ask.registry.has(face) ? ask.registry.get(face).effect : undefined) : def.effect;
   }
-  const effect = abilityOf(ask, legal)?.effect as
+  const effect = printedAbilityOf(ask.registry, legal)?.effect as
     | { readonly kind?: string; readonly modes?: readonly { readonly effect?: unknown }[] }
     | null
     | undefined;

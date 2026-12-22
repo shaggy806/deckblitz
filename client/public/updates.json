@@ -2,6 +2,11 @@
   {
     "date": "2026-12-22",
     "notes": [
+      "Bots look for a winning attack before anything else. On a crowded board, one could cast ten cards and never try the ability that made its biggest creature unblockable.",
+      "Bots facing Ghostly Prison or Propaganda pay for their best attackers, and send the rest at someone else. They used to pay for whichever creatures had been out longest.",
+      "Bots hold an overloaded Cyclonic Rift until the end of the turn before theirs, or until a big attack comes at them. They hold creatures with flash the same way.",
+      "Bots play their lands in a better order. Command Tower counted as making no color at all, so it was often the last land they played.",
+      "Bots with a Ninja bring it in by attacking when they can, instead of casting it for full price first.",
       "Cards show their colors, as a line under the name on the board, in your hand and on the full card. It is the color a card is now: Dino DNA's copy of a black creature has a green line, and hovering it says its color was changed.",
       "Eldrazi Temple gives both its mana when an Eldrazi you cast needs them. With the Temple and two other lands, Thought-Knot Seer couldn't be cast unless you tapped the Temple yourself first.",
       "Wicker Picker is in the card pool. Pay {1} more for a creature spell and you get a ticket, and may put a sticker on the creature as you cast it.",

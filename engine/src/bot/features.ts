@@ -60,7 +60,7 @@ import type { EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
 import { handedRound } from "../handed-round.js";
-import { commanderReadiness } from "../land-colors.js";
+import { commanderReadiness, manaSourceColors, pipsShort } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { StaticPlay } from "../play-permission.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -70,6 +70,7 @@ import { HARMFUL_COUNTERS, manaPerTurn, turnTriggerMana } from "../target-polari
 import { playersAttackableNextTurn, readyToBlock } from "../combat/eligibility.js";
 import { attackTaxAt, canBlock, combatCreatures, manaToAttackWith } from "./combat-math.js";
 import { handCardQuality, handQuality as handQualityOf } from "./hand-worth.js";
+import type { KeepWorth } from "./hand-worth.js";
 import type { CombatCreature } from "./combat-math.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
 import { heldFromAttacking, heldShare } from "./held-tapped.js";
@@ -271,16 +272,30 @@ function answerHandScale(state: GameState, player: PlayerId): number {
   return Math.min(ANSWER_HAND_SCALE_MAX, cards / opponents.length / ANSWER_HAND);
 }
 
-/** The mana at which what an opponent can cast is worth a counterspell kept
- * for it in full: three land drops and the one to come. */
-const ANSWER_MANA = 4;
+/** The X a counterspell with one is held up at (Condescend, Syncopate): at 0
+ * it asks for nothing, and one open Island "held" it. */
+const ANSWER_X = 2;
+
+/** What each counterspell held up beside another is worth, of the one before
+ * it: a round of the table seldom has two spells worth one. At the same for
+ * each, Aesi's seat passed its fourth turn on Counterspell and Arcane Denial,
+ * six mana and its commander there to cast, and countered a 3/2 (a game read
+ * by eye, 2026-12-22). */
+const NEXT_ANSWER = 0.5;
+
+/** What a counterspell kept for an opponent is worth, by the mana that opponent
+ * will have: their land drops so far and the one to come. In full from four;
+ * next to nothing against one- and two-drops. In a line until 2026-12-22 (a
+ * quarter, a half, three quarters): on the first turn An Offer You Can't
+ * Refuse was worth two points of the land, and the tapped one waited for a
+ * turn that needed its mana (a game read by eye). */
+const ANSWER_BY_MANA: readonly number[] = [0, 0.06, 0.25, 0.75, 1];
 
 /**
  * How much of `answers` the turn of the game leaves: the living opponents'
- * average of the land drops each has had and the one it has coming, over
- * `ANSWER_MANA`, at most 1. A counterspell is kept for the spells to come,
- * and on the first turns those are one- and two-drops, which the bots' own
- * rule lets by (a mana rock isn't worth the only counter). Scaled by the
+ * average of {@link ANSWER_BY_MANA}. A counterspell is kept for the spells to
+ * come, and on the first turns those are one- and two-drops, which the bots'
+ * own rule lets by (a mana rock isn't worth the only counter). Scaled by the
  * hands alone, the reserve was 6 on the first turn as on the tenth: a seat
  * kept its only land for An Offer You Can't Refuse rather than cast its
  * one-mana commander (the kept game ZYHGD, 2026-12-19), and another passed
@@ -294,7 +309,7 @@ function answerManaScale(state: GameState, player: PlayerId): number {
   let opponents = 0;
   for (const p of state.turnOrder) {
     if (p === player || state.players[p].hasLost) continue;
-    share += Math.min(1, (landDropsHad(state, p) + 1) / ANSWER_MANA);
+    share += ANSWER_BY_MANA[Math.min(ANSWER_BY_MANA.length - 1, landDropsHad(state, p) + 1)]!;
     opponents += 1;
   }
   return opponents === 0 ? 0 : share / opponents;
@@ -2447,8 +2462,16 @@ export function worthKeeping(registry: CardRegistry, def: CardDefinition, oppone
  * {@link withHandReadForKeeps}. */
 let handReadForKeeps = false;
 
+/** What `player`'s cards are kept for, while the hand is read for that. */
+function keepsNow(state: GameState, registry: CardRegistry, player: PlayerId): KeepWorth | undefined {
+  if (!handReadForKeeps) return undefined;
+  const opponents = state.turnOrder.filter((p) => p !== player && !state.players[p].hasLost).length;
+  return (def) => worthKeeping(registry, def, opponents);
+}
+
 /**
- * Run `decide` — a bot choosing which of its cards to discard — with the
+ * Run `decide` — a bot choosing which of its cards to discard, or to leave on
+ * top of its library — with the
  * hand read for what to keep (`hand-worth.ts`): an engine for what it does
  * once it is out, the next land for what it casts. Module state, like
  * {@link withTrackRecordEvidence}: the search's rollouts evaluate inside
@@ -2614,9 +2637,10 @@ export function libraryTopWorth(
   if (library.slice(top).some(remembered)) top = run(false);
   if (top === 0) return 0;
   const average = context.average(state, lands, landsWanted);
+  const keeps = keepsNow(state, registry, player);
   let worth = 0;
   for (let i = 0; i < Math.min(top, LIBRARY_TOP_SHARE.length); i += 1) {
-    const off = handCardQuality(state, registry, player, library[i], lands, landsWanted) - average;
+    const off = handCardQuality(state, registry, player, library[i], lands, landsWanted, keeps) - average;
     worth += LIBRARY_TOP_SHARE[i] * Math.sign(off) * Math.max(0, Math.abs(off) - LIBRARY_TOP_MARGIN);
   }
   return worth;
@@ -2654,7 +2678,8 @@ export function libraryTopOf(
       const seen = averages.get(key);
       if (seen !== undefined) return seen;
       const cards = library.filter((id) => at.objects[id] !== undefined);
-      const total = cards.reduce((sum, id) => sum + handCardQuality(at, registry, player, id, lands, landsWanted), 0);
+      const keeps = keepsNow(at, registry, player);
+      const total = cards.reduce((sum, id) => sum + handCardQuality(at, registry, player, id, lands, landsWanted, keeps), 0);
       const average = cards.length === 0 ? 1 : total / cards.length;
       averages.set(key, average);
       return average;
@@ -3334,21 +3359,32 @@ function playerFeaturesUncached(
       : Math.max(0, (EARLY_REMOVAL_END - round) / (EARLY_REMOVAL_END - EARLY_REMOVAL_ROUNDS));
   let earlyRemoval = 0;
   if (isMe) {
-    const answerCosts: { readonly cost: number; readonly reach: number }[] = [];
+    const answerCosts: { readonly cost: number; readonly reach: number; readonly printed: string | null }[] = [];
     for (const id of zones.hand) {
       const object = state.objects[id];
       if (object === undefined || !registry.has(object.cardName)) continue;
       const def = registry.get(object.cardName);
       if (!def.types.includes("land")) handManaValue += manaValueOf(registry, def.name);
       // By how much of the table it can answer (`answerReach`).
-      if (isAnswer(def)) answerCosts.push({ cost: manaValueOf(registry, def.name), reach: answerReach(state, player, def) });
+      if (isAnswer(def)) {
+        const cost = parseManaCost(def.manaCost);
+        answerCosts.push({ cost: manaValue(cost) + (cost.x > 0 ? ANSWER_X : 0), reach: answerReach(state, player, def), printed: def.manaCost });
+      }
       if (early > 0 && isRemoval(def)) earlyRemoval += early;
     }
+    // And only in its colours: two open lands held up Counterspell whatever
+    // they made. A Forest went down on turn one for An Offer You Can't Refuse
+    // where a tapped Triome would have cost nothing, and a tapped dual on turn
+    // two over the Island that made {U}{U} (games read by eye, 2026-12-22).
     let open = untappedMana;
-    for (const { cost, reach } of answerCosts.sort((x, y) => x.cost - y.cost)) {
+    const sources = answerCosts.length > 0 && open > 0 ? manaSourceColors(state, registry, player, true) : [];
+    let share = 1;
+    for (const { cost, reach, printed } of answerCosts.sort((x, y) => x.cost - y.cost)) {
       if (cost > open) break;
+      if (pipsShort(printed, sources) > 0) continue;
       open -= cost;
-      answers += reach;
+      answers += share * reach;
+      share *= NEXT_ANSWER;
     }
     // Scaled by what the opponents still hold: a counterspell is worth
     // keeping for the spells to come, and those are in their hands. At

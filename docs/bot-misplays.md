@@ -4,6 +4,45 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-22 — Sixteen fresh games of complex decks, read by eye
+
+Status: **most fixed**; what is left is in `docs/bot-gaps.md`, "What the games read by eye left". Sixteen games of four
+v2 seats on EDHREC's average decks, on the work clock, every turn of every seat read by one reader with the scores
+beside the moves: eight on seed 1, four on seed 2 with the first round's fixes in, four on seed 3 with the second's. No
+screen and no judge with the same evaluation flags these: they are what the bot never listed, never had time for, or
+prices wrongly in both lines. Letters are the pods (`COMPLETED.md` has each fix, the gate and `bot:probe --
+read-by-eye` its board). 56 leads; two more came from judging the result on other decks, and they are the largest.
+
+- **Fixed: the attack tax** (from a judged game: Hakbal of the Surging Soul, 23 power of unblockable Merfolk against 23
+  life behind Ghostly Prison, every land spent before combat). v1's attack, and so every look-ahead, paid for its oldest
+  creatures; v2's kill counted attackers it couldn't pay for. In the kept games 454 of 6,406 attacks met such a tax.
+- **Fixed: the kill never looked at.** On a crowded board the search scores a few moves of a dozen, and the play that
+  opened the kill wasn't among them (745Q7-1 turn 28: ten cards cast, Rogue's Passage on a 50/48 not tried). It is
+  looked for first now. The 72 kept turns with the power for a player behind a tax: 23 kills before the two, 29 after.
+- **Fixed: Command Tower laid last of every tie**, in every deck: v1's land pick read "your commander's colours" as the
+  name of a colour, so it made none a hand wanted (N turn 14: Otawara, Soaring City went down ahead of it).
+- **Fixed: mana spent before the main phase**: on one mode of a modal ability (Breya, Etherium Shaper sacrificed four of
+  six lands in her upkeep, B turn 27), over anything of an opponent's on the stack (Urza, Lord High Artificer's {5}, A
+  turns 16 and 20), over our own spell (H turn 17), on a cycling another card grants (N turn 18).
+- **Fixed: cards cast at the wrong time**: Yuriko, the Tiger's Shadow for three beside an unblocked attacker (A); an
+  overloaded Cyclonic Rift in our own main phase or the first upkeep after it (J turn 23, L turns 21 and 40); a creature
+  with flash in the main phase it was drawn in (F turn 21, H turn 32); Beast Within at the first opponent with anything
+  to hit, Sheoldred, the Apocalypse two turns on (L turn 27); a kill held through the attack that would have copied it
+  (Fire Lord Azula, J turn 19); Pongify held past the one turn it was ours to cast (C turn 38).
+- **Fixed: what a trigger or a payment is worth**: Hullbreaker Horror's free bounce declined (H turn 36) and its
+  protection missed (F turn 23, 128 points); Hashaton, Scarab's Fist's copy of Elesh Norn priced at nothing (N turn 18);
+  fourteen mana into Well of Lost Dreams for eleven discards, turn after turn (L turns 36 and 38); an optional draw
+  taken to death under Sheoldred (G turn 26); wards read as free.
+- **Fixed: what a hand keeps**: Sol Ring scried away (E turn 14) and discarded uncast (J turn 25), Demonic Tutor
+  discarded (J turn 28), a card discarded to hold another's mana (L turn 15, from the first version of the flash rule).
+- **Fixed: a counterspell held against the turn**: by colour and by the X it is worth holding for (E turns 4 and 8, G
+  turn 4), and the second one held at half the first (M turn 13: Aesi, Tyrant of Gyre Strait a turn late).
+- **Read, and not worth building:** an attack into a Vehicle its player could crew (C turns 30 and 31: 5 of the 6,178
+  attacks in the kept games met one). **Tried, and no better:** under a cast payoff, planned lines weighed as the one
+  move is (O turns 9 to 23, six to eleven points a time by the bot's own score; `linesPlayedOn`).
+- **Well played, for the record:** Yuriko's ninjutsu win (I); Isshin with Mishra (E); Atraxa's win (G); Nekusar's wheels
+  (J); Oloro's three-card win (L); Rise of the Dark Realms (M); Silas Renn's Mana Drain into two artifacts (O).
+
 ## 2026-12-22 — People's turns from every kept game, played by today's bot
 
 Status: **fourteen causes fixed**; the rest read and left. All 799 turns people took in the kept games, played again: 151

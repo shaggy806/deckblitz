@@ -84,7 +84,8 @@ export interface ScenarioRecord {
    * for hidden cards (`lastPayoffAhead`). */
   readonly payoffAhead?: { readonly action: Action; readonly over: Action; readonly same: boolean } | null;
   /** v1's answer to a decision, and how much another had to beat it by
-   * (`lastKept`): a payment declined to keep a spell castable. */
+   * (`lastKept`): a payment declined to keep a spell castable; or v1's land,
+   * one that enters tapped on a turn it costs nothing (`lastLandKept`). */
   readonly kept?: { readonly action: Action; readonly by: number } | null;
   /** A decision's answers that left the seat dead to the swing back, ranked
    * below every one that didn't (`lastOpenAnswers`). */
@@ -140,8 +141,9 @@ export function recordScenario(
     waited: bot.lastWaiting,
     unsafe: bot.lastUnsafe,
     payoffAhead: bot.lastPayoffAhead,
-    // Only a decision's: a priority window doesn't set or clear it.
-    kept: exact ? null : bot.lastKept,
+    // Only a decision's: a priority window doesn't set or clear it. A land
+    // search has its own (`lastLandKept`).
+    kept: !exact ? bot.lastKept : bot.lastDecision?.via === "land search" ? bot.lastLandKept : null,
     open: exact ? [] : bot.lastOpenAnswers,
   };
 }

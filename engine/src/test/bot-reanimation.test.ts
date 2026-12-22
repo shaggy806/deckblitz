@@ -62,6 +62,19 @@ describe("Entomb", () => {
     expect(action.type === "choose-from-zone" ? action.chosen.map((id) => game.state.objects[id]!.cardName) : action.type).toEqual(["Griselbrand"]);
   });
 
+  it("and Buried Alive the biggest three, which v2 takes all of", () => {
+    const game = board(3, ["Griselbrand", "Gluttonous Zombie", "Sheoldred, Whispering One", "Worldspine Wurm", "Sun Titan", "Grizzly Bears", "Llanowar Elves"]);
+    game.debugSpawn("Meren of Clan Nel Toth", A, "battlefield", { summoningSick: false });
+    const buried = game.debugSpawn("Buried Alive", A, "hand");
+    game.dispatch({ type: "cast-spell", player: A, card: buried, targets: [] });
+    game.advanceUntil((s) => s.awaiting !== null);
+    for (const bot of [new HeuristicBotController(A, registry), new EvalBotController(A, registry)]) {
+      const action = bot.act(game.controllerView(A));
+      const found = action.type === "choose-from-zone" ? action.chosen.map((id) => game.state.objects[id]!.cardName) : [action.type];
+      expect(found.sort()).toEqual(["Griselbrand", "Sheoldred, Whispering One", "Sun Titan"]);
+    }
+  });
+
   const casts = (hand: readonly string[]): string[] => {
     const game = board(3, ["Griselbrand", "Grizzly Bears"]);
     for (const name of hand) game.debugSpawn(name, A, "hand");

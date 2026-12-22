@@ -53,10 +53,10 @@
  * a fifth of its board terms against the half that would equal them, and a
  * noncreature permanent stays at 1, which `otherPermanents` matches.
  *
- * **Read for what to keep** ({@link Reader.keeps} given: a discard being
- * chosen, `features.ts`'s `withHandReadForKeeps`). Every answer there keeps
- * the same number of cards, so only which ones matters, and four things
- * read differently:
+ * **Read for what to keep** ({@link Reader.keeps} given: a discard or a
+ * scry being chosen, `features.ts`'s `withHandReadForKeeps`). Every answer
+ * there keeps the same number of cards, so only which ones matters, and five
+ * things read differently:
  *
  * - **A permanent that is an engine** adds the same fifth of what its engine
  *   scores once it is out (`engineWorthDeployed`: its draw, token and value
@@ -71,6 +71,11 @@
  *   vanilla 2/2.
  * - **The first land** is {@link EARLY_LAND}, more than any spell, while the
  *   board has fewer than {@link EARLY_LANDS}: it is what casts them.
+ * - **A permanent that makes mana** is {@link RAMP_KEPT} more for each it
+ *   makes a turn while the board is well short of the lands it wants: Sol Ring
+ *   the cap, a Signet a quarter over an average card. As an average card, Opt
+ *   on four lands put Sol Ring on the bottom for whatever lay under it (a game
+ *   read by eye, 2026-12-22).
  * - **Reach** comes off the capped quality, so the best card in the hand is
  *   still worth less while it can't be cast.
  *
@@ -96,6 +101,7 @@ import type { Color } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import type { TargetSpec } from "../target.js";
+import { manaPerTurn } from "../target-polarity.js";
 import { digOf, nameToDigFor, untilTakenQuality } from "./dig.js";
 import type { Dig } from "./dig.js";
 import { CASH_IN_SHARE, cashesIn } from "./cash-in.js";
@@ -132,6 +138,10 @@ const NEXT_LAND = 1.25;
  * 1.25, a hand on three lands would have thrown its fourth away. */
 const EARLY_LAND = 1.75;
 const EARLY_LANDS = 4;
+/** What each mana a permanent makes a turn adds, read for what to keep, and
+ * over how many lands short of the ones wanted that fades to nothing. */
+const RAMP_KEPT = 0.25;
+const RAMP_FADES = 3;
 /** The lands a hand must not fall short of, and what one behind the next land
  * drop is worth less than it. With the second land in hand an average card, Faithless Looting on turn one threw away two of three
  * Mountains beside Sundial of the Infinite (a person's turn played by the
@@ -279,7 +289,10 @@ function tutorQuality(reader: Reader, search: SearchToHand): number {
   found.sort((a, b) => b - a);
   let total = 0;
   for (const quality of found.slice(0, take)) total += quality;
-  return TUTOR_CONVERT * total;
+  // Read for what to keep, not for whether to cast it, it is any other spell:
+  // at the lower share Demonic Tutor was an average card, and Chatterfang's
+  // seat discarded it over Deadly Dispute (a game read by eye, 2026-12-22).
+  return (reader.keeps === undefined ? TUTOR_CONVERT : CONVERT) * total;
 }
 
 /** A dig's quality (`dig.ts`): `CONVERT` of the card it names, or of what it
@@ -427,7 +440,11 @@ function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
   if (flow !== null) return FLOW_CARD * flow;
   // What the card is kept for (a permanent's engine, a spell's interaction),
   // at the share of its board terms a body gets.
-  const kept = reader.keeps === undefined ? 0 : BODY_SHARE * reader.keeps(def);
+  const kept =
+    reader.keeps === undefined
+      ? 0
+      : BODY_SHARE * reader.keeps(def) +
+        (spell ? 0 : RAMP_KEPT * manaPerTurn(def) * Math.max(0, Math.min(1, (reader.landsWanted - reader.lands) / RAMP_FADES)));
   if (def.types.includes("creature")) {
     const body = BODY_SHARE * (BODY + STAT * ((def.power ?? 0) + (def.toughness ?? 0)));
     quality = (hasAbilities(def) ? Math.max(1, body) : body) + kept;
@@ -462,10 +479,15 @@ export function handCardQuality(
   id: ObjectId,
   lands: number,
   landsWanted: number,
+  keeps?: KeepWorth,
 ): number {
   const landsAhead = state.zones.perPlayer[player].hand.filter((card) => isLand(state, registry, card)).length;
   const sources = manaSourcesToCome(state, registry, player);
-  return qualityOf({ state, registry, player, lands, landsWanted, landsAhead, sources }, id, true);
+  return qualityOf(
+    { state, registry, player, lands, landsWanted, landsAhead, sources, ...(keeps !== undefined ? { keeps } : {}) },
+    id,
+    true,
+  );
 }
 
 /** The `handQuality` feature: how far `player`'s hand is above or below a

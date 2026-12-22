@@ -13,17 +13,20 @@
  */
 
 import type { Action, LegalAction } from "../actions.js";
-import type { ControllerView } from "../controller.js";
+import type { ControllerView, PlayerController } from "../controller.js";
 import { parseManaCost } from "../mana.js";
 import { defineDecision } from "./define.js";
 import { noDuplicates, withinRange } from "./shared/picks.js";
 import { subsetsBetween } from "./shared/subsets.js";
 
-/** The largest `{X}` the pending choice's mana cost could be paid with, as the
- * offer has it; nothing for a choice with no such cost. */
-function mostManaX(view: ControllerView): { readonly xValue?: number } {
+/** The `{X}` the pending choice's mana cost is paid with: as much of the most
+ * the offer has as the controller wants (`chooseModesX`), all of it where it
+ * doesn't say; nothing for a choice with no such cost. */
+function manaX(controller: PlayerController, view: ControllerView, modes: readonly number[]): { readonly xValue?: number } {
   const offer = view.legalActions().find((l) => l.kind === "choose-modes");
-  return offer?.kind === "choose-modes" && offer.xCost !== undefined ? { xValue: offer.xCost.maxX } : {};
+  if (offer?.kind !== "choose-modes" || offer.xCost === undefined) return {};
+  const most = offer.xCost.maxX;
+  return { xValue: controller.chooseModesX?.(view, modes, most) ?? most };
 }
 
 export const chooseModes = defineDecision({
@@ -177,7 +180,7 @@ export const chooseModes = defineDecision({
       ...(awaiting.costTimes === true && modes.length > 0 ? { xValue: 1 } : {}),
       // And an {X} of mana with all that's left to pay it. Paid with none it
       // was a yes that did nothing (Minds Aglow's "any amount of mana").
-      ...(awaiting.energyX === undefined && awaiting.costTimes !== true && modes.length > 0 ? mostManaX(view) : {}),
+      ...(awaiting.energyX === undefined && awaiting.costTimes !== true && modes.length > 0 ? manaX(controller, view, modes) : {}),
     };
   },
 

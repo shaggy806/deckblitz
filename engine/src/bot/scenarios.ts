@@ -13371,6 +13371,480 @@ const SCENARIOS: readonly BotScenario[] = [
       return { passed: !tapped, detail: tapped ? "tapped the Elves for Rampant Growth" : "kept the Elves home" };
     },
   },
+  // --- eight games of complex decks, read turn by turn (2026-12-22) -----------
+  asked({
+    name: "answers a removal spell at Hullbreaker Horror with Beast Within",
+    rule: "A card kept for its moment is cast when this is it: the cast returns the spell that takes our best creature.",
+    position(registry) {
+      // Animar's seat, turn 23 (an EDHREC average deck): Feed the Swarm at its
+      // Hullbreaker Horror, four lands open, Beast Within in hand. The cast's
+      // trigger returns the spell; `waitsForItsMoment` kept the card, 259 points
+      // behind where casting it left them 131 behind (`doesMoreNow`).
+      const game = table(registry, [A, B, C, D], B);
+      const horror = onBoard(game, "Hullbreaker Horror", A);
+      lands(game, "Forest", A, 4);
+      lands(game, "Swamp", B, 5);
+      onBoard(game, "Craw Wurm", B);
+      holding(game, [B, C, D], 3);
+      const beast = game.debugSpawn("Beast Within", A, "hand");
+      const murder = game.debugSpawn("Murder", B, "hand");
+      castAndPassTo(game, B, murder, A, [{ kind: "object", object: horror }]);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === beast,
+          detail: `with Murder at the Horror, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps Beast Within through a removal spell at a Grizzly Bears",
+    rule: "What a kept answer does later it does as well later: a spell on the stack is no reason by itself.",
+    position(registry) {
+      const game = table(registry, [A, B, C, D], B);
+      const bears = onBoard(game, "Grizzly Bears", A);
+      onBoard(game, "Craw Wurm", A);
+      lands(game, "Forest", A, 4);
+      lands(game, "Swamp", B, 5);
+      onBoard(game, "Hill Giant", B);
+      holding(game, [B, C, D], 3);
+      game.debugSpawn("Beast Within", A, "hand");
+      const murder = game.debugSpawn("Murder", B, "hand");
+      castAndPassTo(game, B, murder, A, [{ kind: "object", object: bears }]);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "pass-priority",
+          detail: `with Murder at the Bears, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "takes Hullbreaker Horror's bounce with a warded Sauron across",
+    rule: "A free effect is aimed at what it can reach: a ward that can't be paid counters it.",
+    position(registry) {
+      // Thrasios's seat, turn 36: "choose up to one" turned down twice in a
+      // turn, its look-ahead aimed at Sauron, the Dark Lord, whose ward (a
+      // legendary artifact or creature) countered it (`ward-price.ts`).
+      const game = table(registry, [A, B, C, D], A);
+      onBoard(game, "Hullbreaker Horror", A);
+      lands(game, "Island", A, 3);
+      onBoard(game, "Sauron, the Dark Lord", C);
+      onBoard(game, "Craw Wurm", B);
+      lands(game, "Forest", B, 6);
+      const spell = game.debugSpawn("Divination", A, "hand");
+      game.dispatch({ type: "cast-spell", player: A, card: spell, targets: [] });
+      if (game.state.awaiting?.kind !== "choose-modes") return { passed: false, detail: "the trigger never asked for a mode" };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "choose-modes" && action.modes.length === 1,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps Cyclonic Rift from a Land Tax over its own trigger",
+    rule: "A spell that can return a whole table's board isn't spent on a one-drop, whatever is on the stack.",
+    position(registry) {
+      // Y'shtola's seat, turn 6: Land Tax returned to hand with its upkeep
+      // trigger on the stack, which resolved all the same (`bouncesTooLittle`).
+      const game = Game.create({ seed: 3, registry, decks: [A, B, C, D].map(forestDeck) });
+      game.advanceUntil((s) => s.turnOrder[s.turn.activePlayerIndex] === A && s.turn.step === "end");
+      for (const player of [A, B, C, D]) game.state.zones.perPlayer[player].hand = [];
+      lands(game, "Island", A, 3);
+      onBoard(game, "Land Tax", B);
+      lands(game, "Plains", B, 1);
+      holding(game, [B, C, D], 3);
+      const rift = game.debugSpawn("Cyclonic Rift", A, "hand");
+      game.advanceUntil((s) => s.turn.step === "upkeep" && s.turnOrder[s.turn.activePlayerIndex] === B && s.priority.holder === A);
+      if (game.state.zones.shared.stack.length === 0) return { passed: false, detail: "Land Tax never triggered" };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === rift),
+          detail: `with Land Tax's trigger on the stack, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "keeps a flash creature for the end of the turn before ours",
+    rule: "A creature with flash costs nothing at the last end step before our turn, and attacks as soon; in our main phase it taps us out.",
+    position(registry) {
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Island", A, 8);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      holding(game, [B, C, D], 3);
+      const horror = game.debugSpawn("Hullbreaker Horror", A, "hand");
+      game.debugSpawn("Counterspell", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === horror),
+          detail: `in its main phase chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "casts it there",
+    rule: "The mana is gone at our untap step: what waited for this window is cast in it.",
+    position(registry) {
+      const game = table(registry, [A, B, C, D], D);
+      lands(game, "Island", A, 8);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      holding(game, [B, C, D], 3);
+      const horror = game.debugSpawn("Hullbreaker Horror", A, "hand");
+      game.advanceUntil((s) => s.turn.step === "end" && s.turnOrder[s.turn.activePlayerIndex] === D && s.priority.holder === A);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === horror,
+          detail: `at the end of dave's turn chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...(
+    [
+      // name, what is out, the lands in hand, the land to play
+      ["plays a tapped Triome first with only a blue counterspell to hold", [], ["Forest", "Zagoth Triome"], "An Offer You Can't Refuse", "Zagoth Triome"],
+      ["plays the Island that makes Counterspell's {U}{U}", ["Island"], ["Temple of Mystery", "Island"], "Counterspell", "Island"],
+      ["plays the tapped Temple when neither land makes {U}{U}", ["Forest"], ["Temple of Mystery", "Forest"], "Counterspell", "Temple of Mystery"],
+    ] as const
+  ).map(([name, out, inHand, counter, right]) =>
+    asked({
+      name,
+      rule: "Mana is held up for a spell only in its colours; with nothing to hold it for, a land that enters tapped costs nothing now.",
+      position(registry) {
+        // `answers` counted a counterspell as held by any open lands, enough
+        // of them: Atraxa's seat led with a Forest for An Offer You Can't
+        // Refuse and played its two tapped lands on the turns after.
+        const game = table(registry, [A, B, C, D], A);
+        for (const land of out) onBoard(game, land, A);
+        for (const player of [B, C, D]) lands(game, "Forest", player, 3);
+        holding(game, [B, C, D], 5);
+        const cards = [...inHand, counter].map((card) => game.debugSpawn(card, A, "hand"));
+        return {
+          game,
+          player: A,
+          judge: (action) => {
+            const played = action.type === "play-land" ? game.state.objects[action.card]?.cardName : undefined;
+            void cards;
+            return { passed: played === right, detail: `chose ${played ?? describeAction(action)}` };
+          },
+        };
+      },
+    }),
+  ),
+  asked({
+    name: "keeps Sol Ring on top of its library on four lands",
+    rule: "Two mana a turn from now on is more than the average card: a scry leaves it.",
+    position(registry) {
+      // Ghyrson Starn's seat, turn 14: Opt's scry put it on the bottom. A rock
+      // was an average card in hand, and a tie or worse with the card under it.
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Island", A, 4);
+      const zones = game.state.zones.perPlayer[A];
+      zones.library = zones.library.map((id) => (zones.library.indexOf(id) % 3 === 0 ? id : game.debugSpawn("Hill Giant", A, "library")));
+      const ring = game.debugSpawn("Sol Ring", A, "library");
+      zones.library = [ring, ...zones.library.filter((id) => id !== ring)];
+      const opt = game.debugSpawn("Opt", A, "hand");
+      game.dispatch({ type: "cast-spell", player: A, card: opt, targets: [] });
+      game.advanceUntil((s) => s.awaiting?.kind === "scry" || s.result.over);
+      if (game.state.awaiting?.kind !== "scry") return { passed: false, detail: "Opt never asked for its scry" };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "scry" && action.away.length === 0,
+          detail: `with Sol Ring on top, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "casts Sol Ring ahead of two four-drops, out of a full hand",
+    rule: "A rock that pays for itself this turn goes first: behind them its mana is never spent.",
+    position(registry) {
+      // Kenrith's seat, turn 25 (an EDHREC average deck): eight mana into
+      // Master of Ceremonies and Queen Marchesa, Sol Ring discarded at cleanup.
+      // Eleven first moves had used up the planner's simulations (`rocksFirst`).
+      const game = table(registry, [A, B, C, D], A);
+      for (const land of ["Plains", "City of Brass", "Savannah", "Scrubland", "Tundra", "Bayou", "Swamp", "Plateau"]) onBoard(game, land, A);
+      onBoard(game, "Craw Wurm", B);
+      onBoard(game, "Serra Angel", C);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      holding(game, [B, C, D], 3);
+      const hand = [
+        "Queen Marchesa",
+        "Swiftfoot Boots",
+        "Training Grounds",
+        "Esper Sentinel",
+        "Humble Defector",
+        "Master of Ceremonies",
+        "Selvala, Explorer Returned",
+        "Lotho, Corrupt Shirriff",
+        "Lightning Greaves",
+        "Bloodstained Mire",
+      ];
+      for (const card of hand) game.debugSpawn(card, A, "hand");
+      const ring = game.debugSpawn("Sol Ring", A, "hand");
+      appendJournal(game.state, { kind: "land-played", player: A });
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === ring,
+          detail: `with eight mana and eleven cards, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "casts Consecrated Sphinx with Sheoldred, the Apocalypse across",
+    rule: "What a card may do is a choice: its draws stop when they cost more than they bring.",
+    position(registry) {
+      // The Grand Arbiter's seat, turns 26 and 30: v1 took "you may draw two
+      // cards" under Sheoldred until it was dead, in every look ahead, so the
+      // Sphinx scored as losing the game (`draw-toll.ts`).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Island", A, 6);
+      onBoard(game, "Sheoldred, the Apocalypse", B);
+      onBoard(game, "Hill Giant", C);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      holding(game, [B, C, D], 3);
+      const sphinx = game.debugSpawn("Consecrated Sphinx", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === sphinx,
+          detail: `with six Islands, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "waits with Beast Within for what a later opponent has",
+    rule: "Removal that leaves its target's controller a token is cast in that player's turn: the best of them before our own, not the first with anything to hit.",
+    position(registry) {
+      // Xyris's seat, turn 27: a copy of its commander destroyed in the first
+      // opponent's upkeep, two turns before a 7/7 flier and Sheoldred
+      // (`compensatesLater`).
+      const game = table(registry, [A, B, C, D], B);
+      lands(game, "Forest", A, 3);
+      onBoard(game, "Rhystic Study", B);
+      onBoard(game, "Griselbrand", D);
+      for (const player of [B, C, D]) lands(game, "Swamp", player, 6);
+      holding(game, [B, C, D], 3);
+      const beast = game.debugSpawn("Beast Within", A, "hand");
+      game.dispatch({ type: "pass-priority", player: B });
+      game.advanceUntil((s) => s.priority.holder === A || s.result.over);
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: !(action.type === "cast-spell" && action.card === beast),
+          detail: `in bob's turn, with Griselbrand on dave's side, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  asked({
+    name: "casts a removal spell while Fire Lord Azula attacks",
+    rule: "A spell kept for its moment has it when it does twice as much: she copies what is cast during her attack.",
+    position(registry) {
+      // Her seat, turn 19: Chaos Warp held through the whole attack, 38 points
+      // ahead of holding it (`castPayoffNow`).
+      const game = table(registry, [A, B, C, D], A);
+      const azula = onBoard(game, "Fire Lord Azula", A);
+      lands(game, "Swamp", A, 3);
+      onBoard(game, "Shivan Dragon", C);
+      onBoard(game, "Serra Angel", D);
+      for (const player of [B, C, D]) lands(game, "Forest", player, 6);
+      holding(game, [B, C, D], 3);
+      const murder = game.debugSpawn("Murder", A, "hand");
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers" || s.turn.step === "end" || s.result.over);
+      if (game.state.awaiting?.kind !== "attackers") return { passed: false, detail: "no attack to declare" };
+      game.dispatch({ type: "declare-attackers", player: A, attackers: [{ attacker: azula, defender: B }] });
+      game.advanceUntil((s) => (s.zones.shared.stack.length === 0 && s.priority.holder === A && s.awaiting === null) || s.result.over);
+      if (game.state.turn.step !== "declare-attackers") return { passed: false, detail: `no window with her attacking (${game.state.turn.step})` };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === murder,
+          detail: `with Azula attacking, chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...([false, true] as const).map((there) =>
+    asked({
+      name: there ? "overloads Cyclonic Rift at the end of the turn before its own" : "keeps an overloaded Cyclonic Rift out of its own main phase",
+      rule: "What is sent back to hand is cast again: right before our turn, nothing is, and the hands it fills are discarded from.",
+      position(registry) {
+        // Oloro's seat, turn 21, cast it in its main phase, and Sakashima's,
+        // turn 40, in its one opponent's upkeep, who then had every land to
+        // rebuild with (`bounceWaits`).
+        const game = table(registry, [A, B, C, D], there ? D : A);
+        lands(game, "Island", A, 7);
+        onBoard(game, "Serra Angel", A);
+        // Too little power across to keep it for as an answer to an attack.
+        for (const player of [B, C, D]) {
+          for (const card of ["Hill Giant", "Rhystic Study", "Phyrexian Arena", "Sol Ring", "Arcane Signet"]) onBoard(game, card, player);
+          lands(game, "Forest", player, 6);
+        }
+        holding(game, [B, C, D], 3);
+        const rift = game.debugSpawn("Cyclonic Rift", A, "hand");
+        if (there) game.advanceUntil((s) => s.turn.step === "end" && s.turnOrder[s.turn.activePlayerIndex] === D && s.priority.holder === A);
+        return {
+          game,
+          player: A,
+          judge: (action) => {
+            const cast = action.type === "cast-spell" && action.card === rift;
+            return {
+              passed: there ? cast && action.overload === true : !cast,
+              detail: `${there ? "at the end of dave's turn" : "in its main phase"} chose ${describeAction(action)}`,
+            };
+          },
+        };
+      },
+    }),
+  ),
+  ...(
+    [
+      // name, the other cards in hand, the card to cast
+      ["casts the clone without flash ahead of the one with it", ["Vizier of Many Faces"], "Vizier of Many Faces"],
+      [
+        "casts a flash creature rather than discard for holding it",
+        ["Craw Wurm", "Shivan Dragon", "Colossal Dreadmaw", "Vorstclaw", "Terra Stomper", "Serra Angel", "Gigantosaurus"],
+        "Stunt Double",
+      ],
+    ] as const
+  ).map(([name, others, right]) =>
+    asked({
+      name,
+      rule: "A creature with flash waits for the last window before our turn only while that costs nothing: not another card as good for the same mana, nor a discard.",
+      position(registry) {
+        // Sakashima's seat, turn 15: Stunt Double held on four lands, and Vizier
+        // of Many Faces, the same clone, discarded at cleanup.
+        const game = table(registry, [A, B, C, D], A);
+        lands(game, "Island", A, 4);
+        onBoard(game, "Serra Angel", B);
+        for (const player of [B, C, D]) lands(game, "Forest", player, 4);
+        holding(game, [B, C, D], 4);
+        for (const card of ["Stunt Double", ...others]) game.debugSpawn(card, A, "hand");
+        return {
+          game,
+          player: A,
+          judge: (action) => {
+            const cast = action.type === "cast-spell" ? game.state.objects[action.card]?.cardName : undefined;
+            return { passed: cast === right, detail: `chose ${cast ?? describeAction(action)}` };
+          },
+        };
+      },
+    }),
+  ),
+  asked({
+    name: "plays its tapped land on the first turn, An Offer You Can't Refuse in hand",
+    rule: "On the first turn there is nothing worth a counterspell: the land that enters tapped costs a mana on any later one.",
+    position(registry) {
+      // Alela's seat, turn 2: an Island over Path of Ancestry, two points the
+      // better for the Offer held up (`answerManaScale`, `TAPPED_LATER`).
+      const game = Game.create({ seed: 3, registry, decks: [A, B, C, D].map(forestDeck) });
+      game.advanceUntil((s) => s.turn.step === "precombat-main" && s.turnOrder[s.turn.activePlayerIndex] === A);
+      game.state.zones.perPlayer[A].hand = [];
+      for (const card of ["Zagoth Triome", "Island", "Swamp", "An Offer You Can't Refuse", "Craw Wurm", "Serra Angel"]) game.debugSpawn(card, A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => {
+          const played = action.type === "play-land" ? game.state.objects[action.card]?.cardName : undefined;
+          return { passed: played === "Zagoth Triome", detail: `chose ${played ?? describeAction(action)}` };
+        },
+      };
+    },
+  }),
+  asked({
+    name: "keeps Demonic Tutor at its cleanup",
+    rule: "A tutor in hand is the best card in the library: it isn't the one to discard.",
+    position(registry) {
+      // Chatterfang's seat, turn 28: the Tutor went with two lands and a
+      // Cultivate, a hair under Deadly Dispute (`tutorQuality`).
+      const game = table(registry, [A, B, C, D], A);
+      lands(game, "Swamp", A, 5);
+      lands(game, "Forest", A, 5);
+      onBoard(game, "Hill Giant", B);
+      const zones = game.state.zones.perPlayer[A];
+      zones.library = [...zones.library, game.debugSpawn("Craterhoof Behemoth", A, "library")];
+      const cards = ["Deadly Dispute", "Heroic Intervention", "Blood Artist", "Zulaport Cutthroat", "Beast Within", "Parallel Lives", "Academy Manufactor"];
+      for (const card of cards) game.debugSpawn(card, A, "hand");
+      const tutor = game.debugSpawn("Demonic Tutor", A, "hand");
+      game.advanceUntil((s) => s.awaiting?.kind === "discard" || s.result.over || s.turnOrder[s.turn.activePlayerIndex] !== A);
+      if (game.state.awaiting?.kind !== "discard") return { passed: false, detail: "never asked to discard" };
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "discard" && !action.cards.includes(tutor),
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  ...([false, true] as const).map((laid) =>
+    asked({
+      name: laid ? "casts its commander rather than hold two counterspells" : "pays for its shock land with a second land drop to come",
+      rule: laid
+        ? "Two spells worth a counterspell seldom come in one round: the second one held up is worth less than the first, and less than a card a land."
+        : "The turn an answer leaves has the land drops still to come in it: the sixth mana is the commander's.",
+      position(registry) {
+        // Aesi's seat, turn 13: Dryad of the Ilysian Grove out, Breeding Pool
+        // and then Reliquary Tower to play, Aesi in the command zone. It kept
+        // its 2 life, and then the turn, on Counterspell and Arcane Denial.
+        const game = table(registry, [A, B, C, D], A);
+        game.state.players[A].commanderIdentity = ["G", "U"];
+        const aesi = game.debugSpawn("Aesi, Tyrant of Gyre Strait", A, "command");
+        game.state.objects[aesi].isCommander = true;
+        onBoard(game, "Dryad of the Ilysian Grove", A);
+        // Once laid it is a plain dual here: put there by hand, Breeding Pool asks.
+        for (const land of ["Yavimaya Coast", "Island", "Forest", "Forest", ...(laid ? ["Tropical Island", "Reliquary Tower"] : [])]) onBoard(game, land, A);
+        onBoard(game, "Hill Giant", B);
+        onBoard(game, "Serra Angel", C);
+        for (const player of [B, C, D]) lands(game, "Swamp", player, 4);
+        holding(game, [B, C, D], 5);
+        for (const card of ["Arcane Denial", "Counterspell", "Urban Evolution"]) game.debugSpawn(card, A, "hand");
+        if (!laid) {
+          game.debugSpawn("Reliquary Tower", A, "hand");
+          const pool = game.debugSpawn("Breeding Pool", A, "hand");
+          game.dispatch({ type: "play-land", player: A, card: pool });
+          if (game.state.awaiting?.kind !== "pay-life-for-untapped") return { passed: false, detail: "Breeding Pool never asked" };
+        } else {
+          for (let i = 0; i < 2; i += 1) appendJournal(game.state, { kind: "land-played", player: A });
+        }
+        return {
+          game,
+          player: A,
+          judge: (action) => ({
+            passed: laid ? action.type === "cast-spell" && action.card === aesi : action.type === "pay-life-for-untapped" && action.pay,
+            detail: `chose ${describeAction(action)}`,
+          }),
+        };
+      },
+    }),
+  ),
 ];
 
 /** The gate: every vector that ships passes all of these. */

@@ -32,9 +32,10 @@
 
 import { insteadEffect } from "./replacements.js";
 import type { CardRegistry } from "./cards/card-registry.js";
-import type { CardDefinition } from "./cards/define.js";
+import type { CardDefinition, Keyword } from "./cards/define.js";
 import { computeCharacteristics, lethalDamageLeft } from "./characteristics.js";
 import { polarityBias } from "./deck-bias.js";
+import { drawToll } from "./draw-toll.js";
 import type { EffectAmount, EffectSpec, ObjectRef, PlayerScope, ProtectionQualities } from "./effects.js";
 import type { CardFilter } from "./filter.js";
 import { manaValueOfObject, matchesFilter, ownerOnly } from "./filter.js";
@@ -51,6 +52,8 @@ import { isCardSet, isObjectSetRef } from "./object-sets.js";
 
 /** What one card is worth, the unit everything else is scaled to. */
 const CARD = 2;
+/** A token of any kind. */
+const TOKEN = 1.5;
 /** The cards a library keeps: a draw of ours that leaves fewer is declined.
  * The evaluation's `LIBRARY_DANGER_AT` (`bot/features.ts`), repeated here
  * because this module imports nothing from `bot/`. A bot answered every
@@ -105,6 +108,20 @@ function sourceWorth(ctx: WorthContext): number {
   const source = ctx.source !== undefined ? ctx.state.objects[ctx.source] : undefined;
   if (source === undefined || source.isToken || ctx.cards === undefined) return CARD;
   return CARD + manaValueOfObject(ctx.cards, source);
+}
+
+/**
+ * What a token copy of `of` is worth: of the object a trigger is about, a card
+ * and the mana it saves (Hashaton, Scarab's Fist's "you may pay {2}{U}: a copy
+ * of the discarded creature"); anything else a token's worth, as it was for
+ * all. At that alone the three mana came to exactly the token, and a tie
+ * declines: a seat with six mana cycled no creature of the Elesh Norn and
+ * Sheoldred in its hand (a game read by eye, 2026-12-22).
+ */
+function copyWorth(of: unknown, ctx: WorthContext): number {
+  const object = of === "trigger-object" && ctx.triggerObject !== undefined ? ctx.state.objects[ctx.triggerObject] : undefined;
+  if (object === undefined || ctx.cards === undefined) return TOKEN;
+  return Math.max(TOKEN, CARD + MANA_POINT * manaValueOfObject(ctx.cards, object));
 }
 
 type Sacrifice = Extract<EffectSpec, { readonly kind: "sacrifice" }>;
@@ -604,11 +621,12 @@ function sequenceWorth(effects: readonly EffectSpec[], given: WorthContext): num
 }
 
 /**
- * What a "when you do" is worth before its targets are chosen: they are, as it
- * triggers, by its controller, so each slot at the best it could be given,
- * where there is anything to give it.
+ * What an effect is worth before its targets are chosen — a "when you do",
+ * whose are as it triggers, or a trigger's mode, chosen before them (rule
+ * 603.3c): each slot at the best its controller could give it, where there is
+ * anything to give it.
  */
-function whenYouDoWorth(effect: EffectSpec, targets: readonly TargetSpec[], ctx: WorthContext): number {
+export function worthUnaimed(effect: EffectSpec, targets: readonly TargetSpec[], ctx: WorthContext): number {
   const { state, me, cards } = ctx;
   if (ctx.controller !== me) return 0;
   const source = sourcePermanent(ctx);
@@ -646,7 +664,7 @@ function exploitedWorth(ctx: WorthContext): number {
     // Not one that asks what kind of creature (Skull Skaab's "exploits a
     // nontoken creature"): which goes is chosen after this.
     .triggered.filter((t) => t.trigger.on === "exploits" && t.trigger.filter === undefined && t.effect !== null)
-    .reduce((sum, t) => sum + whenYouDoWorth(t.effect!, t.targets, ctx), 0);
+    .reduce((sum, t) => sum + worthUnaimed(t.effect!, t.targets, ctx), 0);
 }
 
 /** The untargeted parts: see the module comment for which kinds are read. */
@@ -688,7 +706,7 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     // It read as nothing, so every "you may … when you do" was turned down in
     // a look-ahead (288 cards; the ability census, 2026-12-16).
     case "reflexive-trigger":
-      return whenYouDoWorth(effect.effect, effect.targets, ctx);
+      return worthUnaimed(effect.effect, effect.targets, ctx);
     // Join forces (Minds Aglow): our own, cast to be paid into, is worth paying
     // into; nobody else's is, nor is it with our payment turned down
     // (`progress.paying`, whose payment this is the answer to). Not at what it
@@ -736,7 +754,10 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
       const library = libraryLeft(ctx);
       if (library < n) return -100;
       const spare = Math.max(0, Math.min(n, library - LIBRARY_RESERVE));
-      const mine = CARD * (spare - (n - spare));
+      // And the life an opponent's Sheoldred takes for each of them.
+      const toll = ctx.cards === undefined ? 0 : n * drawToll(ctx.state, ctx.cards, ctx.me);
+      if (toll > 0 && toll >= (ctx.state.players[ctx.me]?.life ?? 0)) return -100;
+      const mine = CARD * (spare - (n - spare)) + lifeLoss(ctx.state, ctx.me, toll);
       return mine + onPlayers((players ?? []).filter((p) => p !== ctx.me), CARD * n, ctx);
     }
     case "gain-life":
@@ -818,7 +839,7 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     case "create-token": {
       if (effect.who === "target-controller") return 0;
       const players = playersIn(effect.who ?? "you", ctx);
-      return onPlayers(players, 1.5 * sizeHere(effect.count, 1, ctx), ctx);
+      return onPlayers(players, TOKEN * sizeHere(effect.count, 1, ctx), ctx);
     }
     // A roll is worth what its rows are on average, whatever each one's odds:
     // Delina's "you may roll again" reads as the token it's likely to make.
@@ -858,7 +879,7 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
       ) {
         return 0;
       }
-      return onPlayers(you, 1.5 * sizeOf(effect.count), ctx);
+      return onPlayers(you, copyWorth(effect.of, ctx) * sizeOf(effect.count), ctx);
     case "search-library":
       if (effect.who !== undefined) return 0;
       // Another player's library: a card of theirs made ours (Bribery), or
@@ -1121,21 +1142,22 @@ export function onlyUntilEndOfTurn(effect: EffectSpec | null | undefined): boole
  * isn't a "may", with a plain number for N. A read of the definition, for
  * asking whether a play would run the library out (`entersLibraryLoss`,
  * `HeuristicBotController.runsLibraryOut`); anything it can't read counts 0.
+ * With `drawsOnly`, the draws alone (`drawsTooDear`).
  */
-export function forcedLibraryLoss(effect: unknown): number {
+export function forcedLibraryLoss(effect: unknown, drawsOnly = false): number {
   if (effect === null || typeof effect !== "object") return 0;
-  if (Array.isArray(effect)) return effect.reduce((n: number, part) => n + forcedLibraryLoss(part), 0);
+  if (Array.isArray(effect)) return effect.reduce((n: number, part) => n + forcedLibraryLoss(part, drawsOnly), 0);
   const node = effect as Record<string, unknown>;
   if (node.optional === true || node.kind === "may" || node.kind === "each-player-may") return 0;
   const mine = (who: unknown): boolean => who === undefined || who === "you" || who === "each-player";
   if (node.kind === "draw" && typeof node.amount === "number" && node.target === undefined && mine(node.who)) {
     return node.amount;
   }
-  if (node.kind === "mill" && typeof node.amount === "number" && mine(node.target)) return node.amount;
+  if (node.kind === "mill" && typeof node.amount === "number" && mine(node.target)) return drawsOnly ? 0 : node.amount;
   let total = 0;
   for (const [key, value] of Object.entries(node)) {
     if (key === "filter" || key === "condition") continue;
-    if (value !== null && typeof value === "object") total += forcedLibraryLoss(value);
+    if (value !== null && typeof value === "object") total += forcedLibraryLoss(value, drawsOnly);
   }
   return total;
 }
@@ -1172,13 +1194,13 @@ function libraryLeft(ctx: WorthContext): number {
 
 /** What `def`'s own "when this enters" triggers take off its controller's
  * library (`forcedLibraryLoss`): Uro's draw, Stitcher's Supplier's three. */
-export function entersLibraryLoss(def: CardDefinition): number {
+export function entersLibraryLoss(def: CardDefinition, drawsOnly = false): number {
   let total = 0;
   for (const ability of def.triggered ?? []) {
     const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown };
     if (trigger.on !== "enters-battlefield" || trigger.who !== "self") continue;
     if ((ability as { readonly optional?: unknown }).optional === true) continue;
-    total += forcedLibraryLoss(ability.effect);
+    total += forcedLibraryLoss(ability.effect, drawsOnly);
   }
   return total;
 }
@@ -1326,6 +1348,19 @@ export function combatOnly(effect: EffectSpec | null | undefined): CombatOnly | 
     combatOnlyMemo.set(effect, known);
   }
   return known;
+}
+
+/** The keywords `effect` gives the ability's own source until end of turn,
+ * when that is all it does (Mothdust Changeling's flying); `null` when it
+ * does anything else. */
+export function keywordsForSource(effect: EffectSpec | null | undefined): readonly Keyword[] | null {
+  if (effect === null || effect === undefined) return null;
+  if (effect.kind === "sequence") {
+    const parts = effect.effects.map(keywordsForSource);
+    return parts.length === 0 || parts.includes(null) ? null : parts.flatMap((part) => part ?? []);
+  }
+  if (effect.kind !== "grant-keyword" || effect.target !== "source" || effect.duration !== "end-of-turn") return null;
+  return [effect.keyword];
 }
 
 const combatOnlyMemo = new WeakMap<EffectSpec, CombatOnly | null>();

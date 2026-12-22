@@ -48,6 +48,7 @@ import { POISON_LETHAL, rulesTextName } from "../state.js";
 import { handedRound } from "../handed-round.js";
 import { playerCantLoseGame, playerCantLoseLife } from "../prohibitions.js";
 import { LANDWALK } from "../subtypes.js";
+import { goadersOf } from "../goad.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
 import { skipsNextCombat, untapsMissed } from "./held-tapped.js";
 import { goneByNextCombat } from "./running-out.js";
@@ -963,6 +964,11 @@ export function blockersInHand(state: GameState, registry: CardRegistry, me: Pla
  *   cleanup, and back in its owner's swing.
  * - A permanent that is a creature only on its controller's turn (living
  *   metal) is among that controller's attackers.
+ * - One `me` has goaded (rule 701.15b) is in no swing at `me` while there is
+ *   another player for it to attack. Queen Marchesa's seat goaded the table
+ *   with Disrupt Decorum and still kept a 1/1 token home from the two cards
+ *   its Skullclamp would have drawn, as a blocker it couldn't spare (a game
+ *   read by eye, 2026-12-22).
  * - A hasty commander in the command zone its owner can pay for
  *   ({@link commandersToCome}) is in its owner's swing, and, handed round,
  *   in the swing of each opponent who acts after its owner.
@@ -1029,6 +1035,7 @@ function swingBack(
       return theirs.filter((c) => handedRound(registry, state.objects[c.id]?.cardName ?? ""));
     });
   };
+  const others = state.turnOrder.filter((p) => p !== me && state.players[p]?.hasLost === false).length > 1;
   const attackersOf = (opponent: PlayerId): CombatCreature[] => {
     // With a commander on its way back, as its statics leave them.
     const statics = comingStatics(state, registry, opponent);
@@ -1038,7 +1045,7 @@ function swingBack(
       state,
       registry,
       [
-        ...out.filter((c) => c.canAttack && !leaving.has(c.id)),
+        ...out.filter((c) => c.canAttack && !leaving.has(c.id) && !(others && goadersOf(state, registry, c.id).includes(me))),
         ...roaming,
         ...(returning.get(opponent) ?? []),
         ...comingTo(opponent),
