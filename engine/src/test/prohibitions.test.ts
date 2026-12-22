@@ -15,6 +15,7 @@ import {
   activate,
   cast,
   counters,
+  destroy,
   enter,
   graveyard,
   lands,
@@ -194,6 +195,26 @@ describe("can't enter the battlefield, and casting from graveyards (Grafdigger's
     cast(game, bears);
     settle(game);
     expect(zone(game, bears)).toBe("battlefield");
+  });
+
+  it("a land that can't enter from a graveyard can't be played from it (rule 701.18a — Soulless Jailer)", () => {
+    const { game } = table();
+    spawn(game, "Crucible of Worlds");
+    const buried = toGraveyard(game, "Forest");
+    const held = toHand(game, "Forest");
+    const playable = (id: ObjectId): boolean => game.legalActions(A).some((a) => a.kind === "play-land" && a.card === id);
+    expect(playable(buried)).toBe(true);
+    // "Nonland permanent cards in graveyards": a land still may.
+    const runestone = spawn(game, "Weathered Runestone", B);
+    expect(playable(buried)).toBe(true);
+    destroy(game, runestone);
+    const jailer = spawn(game, "Soulless Jailer", B);
+    expect(playable(buried)).toBe(false);
+    expect(game.canDispatch({ type: "play-land", player: A, card: buried })).toMatch(/can't enter the battlefield/);
+    expect(playable(held)).toBe(true);
+    destroy(game, jailer);
+    game.dispatch({ type: "play-land", player: A, card: buried });
+    expect(zone(game, buried)).toBe("battlefield");
   });
 });
 

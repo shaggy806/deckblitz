@@ -19342,7 +19342,10 @@ export class Game {
 
   /** "Lands with the chosen name can't be played" (rule 305.2 — Null
    * Chamber's static), judged as the face `cardId` would be played as;
-   * `null` when nothing bars it. */
+   * `null` when nothing bars it. To play a land is to put it onto the
+   * battlefield (rule 701.18a), so one that can't enter can't be played
+   * ("Permanent cards in graveyards can't enter the battlefield" — Soulless
+   * Jailer; "cards can't enter from exile this turn" — Bad Wolf Bay). */
   private whyLandPlayProhibited(player: PlayerId, cardId: ObjectId, face: number, def: CardDefinition): string | null {
     for (const { source, prohibition } of prohibitionsOnPlayer(this.state, this.registry, "play-land", player)) {
       if (!this.prohibitionReachesZone(prohibition, cardId)) continue;
@@ -19354,7 +19357,9 @@ export class Game {
         );
       if (barred) return `${player} can't play ${def.name} (${this.prohibitionSourceName(source)})`;
     }
-    return null;
+    return this.withFace(cardId, face, () => this.enterProhibited(cardId, () => player))
+      ? `${def.name} can't enter the battlefield`
+      : null;
   }
 
   private playLand(
