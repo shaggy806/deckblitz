@@ -2092,8 +2092,13 @@ export type TriggerKind =
       readonly who: TriggerWho;
       readonly filter?: CardFilter;
       /** `"player"`: "attacks **a player** alone" (Yuriko, Blade of the
-       * Mighty): a lone attack on a planeswalker or a battle doesn't fire it
-       * (rule 508.3a). */
+       * Mighty): no other creature is declared attacking that player, whoever
+       * else is attacked (rule 506.6), so once for each player with one
+       * creature sent at them. A creature attacking a planeswalker or a battle
+       * doesn't fire it, nor keep one attacking its controller from doing so
+       * (508.3a). Asked as the attack is declared and not again on resolution,
+       * unlike an `attacks` trigger's `aloneAgainstDefender` ("**if** no other
+       * creatures are attacking that player", Jin Sakai). */
       readonly defender?: "player";
     }
   | {

@@ -576,7 +576,8 @@ export const TRIGGER_KIND_EVENTS = {
   "attacks-player": ["player-attacked", "player-attacked-unblocked"],
   "planeswalker-attacked": ["planeswalker-attacked"],
   "attacks-batch": ["attackers-declared"],
-  "attacks-alone": ["attacked-alone"],
+  // The second for "attacks a player alone" (`defender: "player"`).
+  "attacks-alone": ["attacked-alone", "attacker-declared"],
   sacrifice: ["permanent-sacrificed"],
   destroyed: ["permanent-destroyed"],
   "tapped-for-mana": ["permanent-tapped-for-mana"],

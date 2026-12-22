@@ -177,6 +177,45 @@ describe("which defender an attack trigger asks for", () => {
     expect(keywords(v.game, one).has("double-strike")).toBe(false);
   });
 
+  it("attacks a player alone: each creature with nobody beside it at that player, whoever else is attacked (rule 506.6)", () => {
+    const t = table({ players: 3 });
+    const { game } = t;
+    spawn(game, "Yuriko, Blade of the Mighty");
+    const [atBob, atCarol, atWalker] = [0, 1, 2].map(() => spawn(game, "Grizzly Bears"));
+    const walker = spawn(game, "Jace Beleren", B);
+    attacking(t, [
+      [atBob, B],
+      [atCarol, C],
+      // Bob's planeswalker isn't Bob.
+      [atWalker, walker],
+    ]);
+    expect([atBob, atCarol, atWalker].map((id) => keywords(game, id).has("double-strike"))).toEqual([true, true, false]);
+
+    const u = table({ players: 3 });
+    spawn(u.game, "Yuriko, Blade of the Mighty");
+    const [one, two, three] = [0, 1, 2].map(() => spawn(u.game, "Grizzly Bears"));
+    attacking(u, [
+      [one, B],
+      [two, B],
+      [three, C],
+    ]);
+    expect([one, two, three].map((id) => keywords(u.game, id).has("double-strike"))).toEqual([false, false, true]);
+  });
+
+  it("asked as the attack is declared, not again as the ability resolves", () => {
+    const t = table({ players: 3 });
+    const { game } = t;
+    spawn(game, "Yuriko, Blade of the Mighty");
+    const lone = spawn(game, "Grizzly Bears");
+    const late = spawn(game, "Hill Giant");
+    t.a.declareAttackersFn = () => [{ attacker: lone, defender: B }];
+    game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.zones.shared.stack.length === 1);
+    // Put onto the battlefield attacking since, as Hero of Bladehold's Soldiers are.
+    game.state.objects[late].attacking = B;
+    game.advanceUntil(quiet);
+    expect(keywords(game, lone).has("double-strike")).toBe(true);
+  });
+
   it("Yuriko: during combat nobody casts or activates, mana abilities aside; before it they may", () => {
     const t = table();
     const { game } = t;
@@ -209,6 +248,20 @@ describe("which defender an attack trigger asks for", () => {
     attacking(t, [[lone, B]]);
     expect(counters(game, lone)).toBe(2);
     expect(hand(game).length).toBe(before);
+  });
+
+  it("Jiang Yanggu: once for each player attacked by one creature (a report from a live game, 2026-12-22)", () => {
+    const t = table({ players: 3, deck: "Plains" });
+    const { game } = t;
+    spawn(game, "Jiang Yanggu, Alone");
+    const atBob = spawn(game, "Grizzly Bears");
+    const atCarol = spawn(game, "Grizzly Bears");
+    attacking(t, [
+      [atBob, B],
+      [atCarol, C],
+    ]);
+    // A card discarded for the first to resolve, two by the second.
+    expect([counters(game, atBob), counters(game, atCarol)].sort()).toEqual([1, 2]);
   });
 
   it("Aurelia: the first attack of the turn untaps and adds a combat, the second doesn't", () => {

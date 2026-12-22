@@ -43135,12 +43135,6 @@ export class Game {
     });
   }
 
-  /** The kind of thing `attacker` is attacking is this. */
-  private attacksDefenderKind(attacker: ObjectId, kind: "player" | "planeswalker" | "battle"): boolean {
-    const at = this.state.objects[attacker]?.attacking;
-    return at !== null && at !== undefined && this.defenderKind(at) === kind;
-  }
-
   /** `attacker` attacks a player `who` picks out, not a planeswalker of theirs. */
   private attackedPlayerIs(attacker: ObjectId, who: TriggerWho, self: GameObject): boolean {
     const at = this.state.objects[attacker]?.attacking;
@@ -44175,11 +44169,22 @@ export class Game {
           this.batchedAttackers(spec, event.attackers, self).length > 0
         );
       case "attacks-alone":
+        // "Attacks a player alone" (rule 506.6) is asked of each attacker and
+        // the others declared at that player; "attacks alone" (506.5) of the
+        // whole declaration, which has an event of its own.
+        if (spec.defender === "player") {
+          return (
+            event.type === "attacker-declared" &&
+            this.defenderKind(event.defender) === "player" &&
+            this.matchesWho(spec.who, event.attacker, self) &&
+            this.triggerFilterOk(spec.filter, event.attacker, self) &&
+            this.attackingAlone(event.attacker, event.defender)
+          );
+        }
         return (
           event.type === "attacked-alone" &&
           this.matchesWho(spec.who, event.attacker, self) &&
-          this.triggerFilterOk(spec.filter, event.attacker, self) &&
-          (spec.defender === undefined || this.attacksDefenderKind(event.attacker, spec.defender))
+          this.triggerFilterOk(spec.filter, event.attacker, self)
         );
       case "sacrifice":
         // The permanent is read as it last existed on the battlefield: a
