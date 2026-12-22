@@ -2429,7 +2429,9 @@ export type TriggerKind =
        * and doesn't trigger again until that instance has resolved, been
        * countered or otherwise left the stack; then, if `state` is still
        * true, it triggers again. Looked for whenever state-based actions are
-       * (and as zones, counters and control change), from the battlefield.
+       * (and as zones, counters and control change), from the battlefield
+       * and on a face-up plane ("When Aretopolis has ten or more scroll
+       * counters on it, planeswalk").
        *
        * With `each`, it's a state of **each permanent** matching the filter
        * (read from the source's side), every one its own instance with that

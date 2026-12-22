@@ -77509,10 +77509,13 @@ controlledBy,
    * Printed state triggers are looked for, and those an effect granted the
    * permanent (`grant-triggered` — Olivia, Crimson Bride's "It gains 'When
    * you don't control a legendary Vampire, exile this creature'"); no static
-   * grants one.
+   * grants one. A face-up plane's trigger too, from the command zone (rule
+   * 901.7 — Aretopolis).
    */
   private checkStateTriggers(): void {
-    for (const id of this.state.zones.shared.battlefield) {
+    const permanents = this.state.zones.shared.battlefield;
+    const planes = this.state.planechase?.faceUp;
+    for (const id of planes === undefined ? permanents : [...permanents, ...planes.map(({ object }) => object)]) {
       const object = this.state.objects[id];
       if (object === undefined || this.state.players[object.controller]?.hasLost === true) continue;
       const printed = this.registry.get(rulesTextName(object)).triggered;

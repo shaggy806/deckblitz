@@ -1914,10 +1914,11 @@ function evalStaticCondition(
     case "self-counters": {
       // Last-known information once the source has left the battlefield
       // (603.10) — `moveObject` clears `counters`, so a dies-trigger asking
-      // "did it have counters" has only the snapshot to go on.
+      // "did it have counters" has only the snapshot to go on. A plane's sit
+      // on it in the command zone, which it never leaves for another.
       const held =
         opts.sourceLastKnown?.counters ??
-        (source.zone === "battlefield" ? source.counters : (source.lastKnown?.counters ?? {}));
+        (source.zone === "battlefield" || source.kind === "emblem" ? source.counters : (source.lastKnown?.counters ?? {}));
       const n =
         condition.counter === undefined
           ? Object.values(held).reduce((sum, v) => sum + (v ?? 0), 0)

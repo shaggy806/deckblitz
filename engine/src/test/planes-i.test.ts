@@ -87,15 +87,15 @@ function tableRolling(
   throw new Error(`no seed up to 600 rolls ${key}`);
 }
 
-/** On Krosa, alice's first roll about to planeswalk to `plane`. */
-const beforeWalkingTo = (plane: string, opts?: Parameters<typeof table>[0]): Table =>
-  tableRolling(["planeswalker"], ["Krosa", plane], opts);
-/** On `plane` since the game began, alice's first roll about to be chaos. */
-const beforeChaosOn = (plane: string, opts?: Parameters<typeof table>[0]): Table =>
-  tableRolling(["chaos"], [plane, "Krosa"], opts);
-/** On `plane` since the game began, on turn 1. */
-const on = (plane: string, opts: Parameters<typeof table>[0] = {}): Table => {
-  const t = table({ ...opts, planarDeck: [plane, "Krosa"] });
+/** On Krosa, alice's first roll about to planeswalk to `name`. */
+const beforeWalkingTo = (name: string, opts?: Parameters<typeof table>[0]): Table =>
+  tableRolling(["planeswalker"], ["Krosa", name], opts);
+/** On `name` since the game began, alice's first roll about to be chaos. */
+const beforeChaosOn = (name: string, opts?: Parameters<typeof table>[0]): Table =>
+  tableRolling(["chaos"], [name, "Krosa"], opts);
+/** On `name` since the game began, on turn 1. */
+const on = (name: string, opts: Parameters<typeof table>[0] = {}): Table => {
+  const t = table({ ...opts, planarDeck: [name, "Krosa"] });
   settle(t.game);
   return t;
 };
@@ -108,6 +108,69 @@ const nextUpkeep = (game: Game): void => {
 const library = (game: Game, player: PlayerId = A): readonly ObjectId[] => game.state.zones.perPlayer[player].library;
 const exiled = (game: Game): readonly ObjectId[] => game.state.zones.shared.exile;
 const pool = (game: Game, player: PlayerId = A): number => poolCounts(game.state.players[player].manaPool).R;
+
+/** The face-up plane's object. */
+const plane = (game: Game): ObjectId => game.state.planechase!.faceUp[0].object;
+
+describe("Aretopolis", () => {
+  it("gains you life for each scroll counter on it, one more each time", () => {
+    const { game } = beforeWalkingTo("Aretopolis");
+    roll(game, "planeswalker");
+    expect([counters(game, plane(game), "scroll"), life(game, A), life(game, B)]).toEqual([1, 21, 20]);
+    nextUpkeep(game);
+    expect([counters(game, plane(game), "scroll"), life(game, A), life(game, B)]).toEqual([2, 21, 22]);
+  });
+
+  it("puts one on and draws for each on chaos", () => {
+    const { game } = beforeChaosOn("Aretopolis");
+    const held = hand(game).length;
+    roll(game, "chaos");
+    expect(counters(game, plane(game), "scroll")).toBe(2);
+    expect(hand(game)).toHaveLength(held + 2);
+  });
+
+  it("planeswalks at ten, once the life that counter brings is gained, and not at nine", () => {
+    const { game } = on("Aretopolis");
+    const aretopolis = plane(game);
+    game.state.objects[aretopolis].counters.scroll = 8;
+    nextUpkeep(game);
+    expect([faceUpNames(game), counters(game, aretopolis, "scroll"), life(game, B)]).toEqual([["Aretopolis"], 9, 29]);
+    nextUpkeep(game);
+    expect([faceUpNames(game), life(game, A)]).toEqual([["Krosa"], 31]);
+    // Turned up again it's a new object, with the one counter it starts from.
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect([faceUpNames(game), counters(game, plane(game), "scroll")]).toEqual([["Aretopolis"], 1]);
+  });
+
+  it("triggers once while its ability waits, and again if that's countered (rule 603.8)", () => {
+    const { game } = on("Aretopolis");
+    lands(game, "Island", 1, B);
+    const stifle = toHand(game, "Stifle", B);
+    game.state.objects[plane(game)].counters.scroll = 9;
+    const waiting = (): ObjectId[] =>
+      game.state.zones.shared.stack.filter((id) => game.state.objects[id].kind === "ability");
+    game.advanceUntil((s) => s.turn.number === 2 && s.turn.step === "upkeep" && s.priority.holder === B);
+    expect(waiting()).toHaveLength(1);
+    // Bob's upkeep ability resolves: the tenth counter, and the state trigger.
+    game.dispatch({ type: "pass-priority", player: B });
+    game.dispatch({ type: "pass-priority", player: A });
+    game.advanceUntil((s) => s.priority.holder === B && s.awaiting === null);
+    expect([counters(game, plane(game), "scroll"), life(game, B)]).toEqual([10, 30]);
+    expect(waiting()).toHaveLength(1);
+    const [first] = waiting();
+    cast(game, stifle, { player: B, targets: [{ kind: "object", object: first }], settle: false });
+    expect(waiting()).toEqual([first]);
+    game.dispatch({ type: "pass-priority", player: B });
+    game.dispatch({ type: "pass-priority", player: A });
+    game.advanceUntil((s) => s.priority.holder === B && s.awaiting === null);
+    expect(faceUpNames(game)).toEqual(["Aretopolis"]);
+    expect(waiting()).toHaveLength(1);
+    expect(waiting()).not.toContain(first);
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+  });
+});
 
 describe("Enigma Ridges", () => {
   it("lets each player with fewer lands than the most search for up to the difference, and nobody else", () => {
@@ -446,15 +509,14 @@ describe("Kilnspire District", () => {
   it("adds {R} for each charge counter on it, one more each time", () => {
     const { game } = beforeWalkingTo("Kilnspire District");
     roll(game, "planeswalker");
-    const plane = game.state.planechase!.faceUp[0].object;
-    expect([counters(game, plane, "charge"), pool(game)]).toEqual([1, 1]);
+    expect([counters(game, plane(game), "charge"), pool(game)]).toEqual([1, 1]);
     // Not on alice's second main phase; on bob's first, for bob.
     toStep(game, "postcombat-main");
     settle(game);
-    expect([counters(game, plane, "charge"), pool(game)]).toEqual([1, 0]);
+    expect([counters(game, plane(game), "charge"), pool(game)]).toEqual([1, 0]);
     nextTurn(game);
     settle(game);
-    expect([counters(game, plane, "charge"), pool(game, A), pool(game, B)]).toEqual([2, 0, 2]);
+    expect([counters(game, plane(game), "charge"), pool(game, A), pool(game, B)]).toEqual([2, 0, 2]);
   });
 
   it("deals the X you pay to any target on chaos, or nothing", () => {
