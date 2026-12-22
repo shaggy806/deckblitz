@@ -1725,7 +1725,7 @@ const TOKEN_RATE_CAP = 3;
 /** Creature tokens one firing of `effect` makes its controller: the largest
  * fixed `create-token` count in it (1 for a counted one), of a token that's
  * a creature. 0 if it makes none, or makes them for someone else. */
-function tokensPerFiring(registry: CardRegistry, effect: unknown, targets: readonly unknown[] = []): number {
+export function tokensPerFiring(registry: CardRegistry, effect: unknown, targets: readonly unknown[] = []): number {
   if (effect === null || typeof effect !== "object") return 0;
   if (Array.isArray(effect)) return Math.max(0, ...effect.map((e) => tokensPerFiring(registry, e, targets)));
   const node = effect as {
@@ -1846,7 +1846,7 @@ function resourcesPerFiring(registry: CardRegistry, effect: unknown): number {
  * (`each`: Zulaport Cutthroat's loss, Purphoros's damage) or from one, a
  * targeted player's loss (Blood Artist). 1 for a counted amount. Damage aimed
  * at a target isn't counted: it may be a creature's. */
-function drainPerFiring(effect: unknown, each: boolean): number {
+export function drainPerFiring(effect: unknown, each: boolean): number {
   return mostPerFiring(effect, (node) => {
     if (node.kind !== "lose-life" && node.kind !== "damage") return null;
     const hitsEach = node.who === "each-opponent";
@@ -1884,7 +1884,7 @@ const AIMED_COUNTED = 3;
  * activated ping costs its controller a tap or mana each time, and is priced
  * where its use shows.
  */
-function aimedPerFiring(effect: unknown, targets: readonly unknown[] | undefined): number {
+export function aimedPerFiring(effect: unknown, targets: readonly unknown[] | undefined): number {
   if (targets === undefined) return 0;
   return mostPerFiring(effect, (node) => {
     if (node.kind !== "damage") return null;

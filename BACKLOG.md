@@ -55,7 +55,7 @@ the plan of record; its "Watching live games for" lists what waits on a live gam
 
 Speed and budgets
 - **The combo search's nodes cost ~24 ms on a wide board**
-- **A Krenko loop's turn still takes minutes at the live clock**: a bot proposing the 732.2a shortcut.
+- **A Krenko loop's stack still takes minutes at the live clock**: a bot proposing the 732.2a shortcut.
 - **One v2 simulation can take 3-9 s on a huge board, past any decision budget**
 - **Play with the bots' simulation budget**: count-only budgets against the clock.
 - **Deeper lookahead**: make a horizon cheap enough to bench.

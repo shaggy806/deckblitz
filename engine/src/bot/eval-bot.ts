@@ -24,6 +24,7 @@
  * evaluation's feature list is shaped the way it is.
  */
 
+import type { ActivatedAbility } from "../abilities.js";
 import type { Action, AttackerDeclaration, BlockerDeclaration, ChosenTargets, LegalAction, TapCostOffer } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
@@ -77,7 +78,7 @@ import {
   tapGrantValue,
   tapSlotValue,
   targetValue, slotStrengths } from "../target-polarity.js";
-import { ActivationCap, isFreeCost } from "./activation-cap.js";
+import { ActivationCap, creaturesToSpare, isFreeCost } from "./activation-cap.js";
 import { candidateActions, castAt } from "./candidates.js";
 import { copiesATarget, copiesOfEach, copiesUnlegend } from "./copy-targets.js";
 import { chooseTogether } from "./enter-together.js";
@@ -126,6 +127,7 @@ import {
   worthKeeping,
   readAsOf,
   thresholdsOf,
+  tokensPerFiring,
 } from "./features.js";
 import type { LibraryTop } from "./features.js";
 import { mostWorthKeepingFirst } from "./hand-worth.js";
@@ -2847,7 +2849,11 @@ export class EvalBotController extends HeuristicBotController {
     if (action.type !== "activate-ability") return action;
     // The search leaves out what the cap has reached; v1's pick and a turn
     // plan's step come by other roads.
-    if (!this.mayActivate(view.state, action.source, action.abilityIndex)) {
+    const offer = view
+      .legalActions()
+      .find((a) => a.kind === "activate-ability" && a.source === action.source && a.abilityIndex === action.abilityIndex);
+    const text = offer?.kind === "activate-ability" ? offer.text : undefined;
+    if (!this.mayActivate(view.state, action.source, action.abilityIndex, text)) {
       return { type: "pass-priority", player: this.playerId };
     }
     this.activationCap.note(view.state.turn.number, action.source, action.abilityIndex);
@@ -2913,11 +2919,35 @@ export class EvalBotController extends HeuristicBotController {
     return makesACopy(this.cards.get(name).activated?.[action.abilityIndex]?.effect);
   }
 
-  /** Whether `activationCap` still allows this ability this turn. */
-  private mayActivate(state: GameState, source: ObjectId, abilityIndex: number): boolean {
-    const name = state.objects[source]?.cardName;
-    const cost = name !== undefined && this.cards.has(name) ? this.cards.get(name).activated?.[abilityIndex]?.cost : undefined;
-    return this.activationCap.allows(state.turn.number, source, abilityIndex, cost !== undefined && isFreeCost(cost));
+  /**
+   * Whether `activationCap` still allows this ability this turn. One that
+   * makes creatures isn't used once we have creatures to spare
+   * (`creaturesToSpare`), sooner for a second use in the turn than a first.
+   * `text` is the ability's as it's offered, for one the permanent has gained.
+   */
+  private mayActivate(state: GameState, source: ObjectId, abilityIndex: number, text: string | undefined): boolean {
+    const ability = this.activatedOn(state, source, abilityIndex, text);
+    const turn = state.turn.number;
+    if (!this.activationCap.allows(turn, source, abilityIndex, ability !== undefined && isFreeCost(ability.cost))) return false;
+    if (ability === undefined || tokensPerFiring(this.cards, ability.effect, ability.targets) === 0) return true;
+    return !creaturesToSpare(state, this.cards, this.playerId, this.activationCap.used(turn, source, abilityIndex) > 0);
+  }
+
+  /** The activated ability at `abilityIndex` of `source`: printed on it, or
+   * gained from another permanent (Marvin, Murderous Mimic has Krenko's) and
+   * so found by its `text` on the one that has it printed. */
+  private activatedOn(state: GameState, source: ObjectId, abilityIndex: number, text: string | undefined): ActivatedAbility | undefined {
+    const printedOn = (id: ObjectId): readonly ActivatedAbility[] => {
+      const name = state.objects[id]?.cardName;
+      return name !== undefined && this.cards.has(name) ? this.cards.get(name).activated : [];
+    };
+    const printed = printedOn(source)[abilityIndex];
+    if (printed !== undefined || text === undefined) return printed;
+    for (const id of state.zones.shared.battlefield) {
+      const its = printedOn(id).find((a) => a.text === text);
+      if (its !== undefined) return its;
+    }
+    return undefined;
   }
 
   /**
@@ -4330,7 +4360,7 @@ export class EvalBotController extends HeuristicBotController {
         // and on a wide board they're nearly every candidate there is — 27 of
         // 30 on one 38-permanent board, which made a single decision a 2s search.
         if (legal.kind === "activate-ability" && this.isManaOnlyAbility(legal)) continue;
-        if (legal.kind === "activate-ability" && !this.mayActivate(view.state, legal.source, legal.abilityIndex)) continue;
+        if (legal.kind === "activate-ability" && !this.mayActivate(view.state, legal.source, legal.abilityIndex, legal.text)) continue;
         // An {X} ability affordable only at X = 0, whose effect is all X
         // (`inertAtZeroX`): Necropolis Fiend's -0/-0.
         if (legal.kind === "activate-ability" && this.inertAtZeroX(legal)) continue;
