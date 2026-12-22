@@ -688,6 +688,30 @@ export function replayLine(
 }
 
 /**
+ * {@link replayLine} with `more` after it, each move of it that can still be
+ * made once those before it are: the mana runs out part way.
+ */
+export function replayAndMore(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  steps: readonly PlanStep[],
+  more: readonly Action[],
+  hooks: TurnPlanHooks,
+): PlannedLine | null {
+  let made = [...steps];
+  let line = replayLine(state, registry, me, made, hooks);
+  for (const step of more) {
+    if (line === null) return null;
+    const longer = replayLine(state, registry, me, [...made, step], hooks);
+    if (longer === null) continue;
+    made = [...made, step];
+    line = longer;
+  }
+  return line;
+}
+
+/**
  * Whether two ends of the same turn differ only in what the seat can't know
  * as it plans: which cards of its library went where. Every player's life
  * and counters, every permanent (its controller, name, counters, how many a

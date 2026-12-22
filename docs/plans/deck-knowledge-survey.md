@@ -90,6 +90,9 @@ changes the plan below:
 - **Seeds 2-4 of the same pods** (24 games, 2 h 34 min, one game alone 9222 s): three decisions
   differ, all even, net 0. Over the 32 games that is nine changed decisions, two better, seven
   even, none worse: safe, and about one decision in three or four games.
+- **On since 2026-12-21**, with the payoffs a cast sets off by itself read too and the payoff tried
+  before the planner's lines (`COMPLETED.md`): the kept games' turns played again (`games:turns --
+  again`) can measure a change this rare, 10 turns better and 1 worse of 751. What was said then:
 - **Left off by default.** A change that rare is below what `bot:ab` can see, so no bench is
   planned for it alone; it is worth another judge run when the reader names more pairs (step 5's
   blind spots), and `deck:lens` again then. No behavioural gate holds it: the small boards (a doubler before the token maker

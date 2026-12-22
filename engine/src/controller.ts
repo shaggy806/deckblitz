@@ -2756,72 +2756,103 @@ export function entersPayoffFilters(registry: CardRegistry, name: string): reado
   });
 }
 
+/** What casting `name` would pay off for `player`, each time a spell it sees is
+ * cast (a cast payoff) or a permanent it sees enters (`entersPayoffFilters`):
+ * a test of the card that follows it, or `null` for no payoff. */
+export function paysOffFor(
+  state: GameState,
+  registry: CardRegistry,
+  name: string,
+  player: PlayerId,
+): ((card: ObjectId) => boolean) | null {
+  const takes = (card: ObjectId, filter: CardFilter | undefined): boolean =>
+    filter === undefined || matchesFilter(state, registry, card, filter, { you: player });
+  if (isCastPayoff(registry, name)) {
+    // A spell it would see: one its trigger's filter takes (Beast
+    // Whisperer's creature spells, not the Opt that used to count — the
+    // bot audit's Q7, 2026-11-10).
+    const filters = registry.get(name).triggered.flatMap((ability) => {
+      const trigger = ability.trigger;
+      return trigger.on === "cast-spell" && trigger.who === "you" ? [trigger.filter] : [];
+    });
+    return (card) => filters.some((filter) => takes(card, filter));
+  }
+  const filters = entersPayoffFilters(registry, name);
+  if (filters.length === 0) return null;
+  return (card) => {
+    const cardName = state.objects[card]?.cardName ?? "";
+    return registry.has(cardName) && isPermanentCard(registry, cardName) && filters.some((filter) => takes(card, filter));
+  };
+}
+
 /**
- * The payoff permanent among `offers` to cast before anything else: a cast
- * payoff after which another spell can still be cast this turn
- * (`legalActionsAfter`), so the payoff sees it; or an enters payoff once
- * resolved after which a spell it would see enter (`entersPayoffFilters`)
- * still can be. Null
- * when there's none, or nothing could follow.
+ * The payoff permanent among `offers` to cast before anything else: one that
+ * sees a spell cast or a permanent enter (`paysOffFor`) which could still be
+ * cast once it has resolved, so the payoff sees it. Null when there's none, or
+ * nothing could follow.
+ *
+ * Of several, the one that sees the most of the others and is seen by the
+ * fewest: Warleader's Call before Molten Gatekeeper and Suture Priest, which
+ * each trigger it as they enter and which never see it, an enchantment. The
+ * first listed went first, 18 damage to each opponent for 22 (a person's turn
+ * played by the bot, VDC63-1 turn 31, 2026-12-21).
  *
  * A spell-count payoff (`spellCountPayoff`, Flurry) is tried before the
  * others. And while one of ours waits for its spell (`spellCountPayoffWaiting`),
  * that spell isn't handed to a payoff that targets nothing when a spell Flurry
  * would copy is castable: the search chooses it, and its rollout sees the copy.
+ *
+ * `onceResolved` is what could be done after an offer resolves, for a look a
+ * question of ours on the way stops: with Norin the Wary out, every spell cast
+ * asks where he goes, and no payoff in his deck ever went first.
  */
 export function payoffFirst<T extends Action>(
   view: ControllerView,
   registry: CardRegistry,
   offers: readonly T[],
+  onceResolved?: (offer: T) => readonly LegalAction[] | undefined,
 ): T | null {
-  const counts = (offer: T): boolean =>
-    offer.type === "cast-spell" &&
-    spellCountPayoff(registry, view.state.objects[offer.card]?.cardName ?? "") !== null;
-  const ordered = [...offers.filter(counts), ...offers.filter((offer) => !counts(offer))];
-  for (const offer of ordered) {
+  const { state } = view;
+  const nameOf = (offer: T): string => (offer.type === "cast-spell" ? (state.objects[offer.card]?.cardName ?? "") : "");
+  const counts = (offer: T): boolean => offer.type === "cast-spell" && spellCountPayoff(registry, nameOf(offer)) !== null;
+  // What follows an enters payoff is castable at sorcery speed, so read once
+  // it has resolved: it, and everyone passing round. A cast payoff is read as
+  // it goes on the stack, by what can be cast over it: read resolved, Helga,
+  // Skittish Seer went ahead of the Angels she shares her mana with, and two
+  // of the kept games' turns came out 35 and 24 points worse (2026-12-21).
+  const after = (offer: T): readonly LegalAction[] => {
+    if (isCastPayoff(registry, nameOf(offer))) return view.legalActionsAfter?.(offer) ?? [];
+    const order = state.turnOrder.filter((p) => !state.players[p].hasLost);
+    const from = order.indexOf(offer.player);
+    const passes = [...order.slice(from), ...order.slice(0, from)].map((p) => passFor(p));
+    const seen = view.legalActionsAfter?.([offer, ...passes]) ?? [];
+    return seen.some((a) => a.kind === "cast-spell" || a.kind === "pass-priority") ? seen : (onceResolved?.(offer) ?? seen);
+  };
+  const found: { readonly offer: T; readonly card: ObjectId; readonly sees: (card: ObjectId) => boolean }[] = [];
+  for (const offer of [...offers.filter(counts), ...offers.filter((o) => !counts(o))]) {
     if (offer.type !== "cast-spell" || offer.face !== undefined) continue;
     if (
-      spellCountPayoffWaiting(view.state, registry, offer.player) &&
-      !aimsAtPermanentOrPlayer(view.state, offer) &&
-      offers.some((other) => other !== offer && aimsAtPermanentOrPlayer(view.state, other))
+      spellCountPayoffWaiting(state, registry, offer.player) &&
+      !aimsAtPermanentOrPlayer(state, offer) &&
+      offers.some((other) => other !== offer && aimsAtPermanentOrPlayer(state, other))
     ) {
       continue;
     }
-    const name = view.state.objects[offer.card]?.cardName ?? "";
-    if (isCastPayoff(registry, name)) {
-      // A spell it would see: one its trigger's filter takes (Beast
-      // Whisperer's creature spells, not the Opt that used to count — the
-      // bot audit's Q7, 2026-11-10).
-      const filters = registry.get(name).triggered.flatMap((ability) => {
-        const trigger = ability.trigger;
-        return trigger.on === "cast-spell" && trigger.who === "you" ? [trigger.filter] : [];
-      });
-      const triggers = (card: ObjectId): boolean =>
-        filters.some(
-          (filter) => filter === undefined || matchesFilter(view.state, registry, card, filter, { you: offer.player }),
-        );
-      const after = view.legalActionsAfter?.(offer);
-      if (after?.some((a) => a.kind === "cast-spell" && a.card !== offer.card && triggers(a.card))) return offer;
-      continue;
-    }
-    const filters = entersPayoffFilters(registry, name);
-    if (filters.length === 0) continue;
-    const sees = (card: ObjectId): boolean =>
-      card !== offer.card &&
-      registry.has(view.state.objects[card]?.cardName ?? "") &&
-      isPermanentCard(registry, view.state.objects[card].cardName) &&
-      filters.some((filter) => matchesFilter(view.state, registry, card, filter, { you: offer.player }));
+    const sees = paysOffFor(state, registry, nameOf(offer), offer.player);
     // Only worth asking what's castable after it when something castable now
-    // would trigger it. After it has resolved, every player passing once: the
-    // creature it pays off is usually cast at sorcery speed.
-    if (!offers.some((o) => o.type === "cast-spell" && sees(o.card))) continue;
-    const order = view.state.turnOrder.filter((p) => !view.state.players[p].hasLost);
-    const from = order.indexOf(offer.player);
-    const passes = [...order.slice(from), ...order.slice(0, from)].map((p) => passFor(p));
-    const after = view.legalActionsAfter?.([offer, ...passes]);
-    if (after?.some((a) => a.kind === "cast-spell" && sees(a.card))) return offer;
+    // would trigger it.
+    const follows = (card: ObjectId): boolean => card !== offer.card && sees?.(card) === true;
+    if (sees === null || !offers.some((o) => o.type === "cast-spell" && follows(o.card))) continue;
+    if (found.some((other) => other.card === offer.card)) continue;
+    if (!after(offer).some((a) => a.kind === "cast-spell" && follows(a.card))) continue;
+    if (counts(offer)) return offer;
+    found.push({ offer, card: offer.card, sees: follows });
   }
-  return null;
+  if (found.length < 2) return found[0]?.offer ?? null;
+  const castable = new Set(offers.flatMap((o) => (o.type === "cast-spell" ? [o.card] : [])));
+  const lead = (one: (typeof found)[number]): number =>
+    [...castable].filter((card) => one.sees(card)).length - found.filter((other) => other !== one && other.sees(one.card)).length;
+  return found.reduce((best, one) => (lead(one) > lead(best) ? one : best)).offer;
 }
 
 /**
@@ -4316,6 +4347,12 @@ export class HeuristicBotController extends AutomaticController {
       .find((a): a is ActivateAbilityLegal => a.kind === "activate-ability" && a.source === play.card);
     if (crack === undefined || !this.isFreeFetch(at.state, crack.source, crack.abilityIndex)) return undefined;
     return this.toActivateAbility(at.state, crack);
+  }
+
+  /** What we could do once `cast` has resolved, our own questions on the way
+   * answered as we would (`payoffFirst`). */
+  protected onceResolved(view: ControllerView, cast: Action): readonly LegalAction[] | undefined {
+    return this.settledFrom(view.viewAfter?.(cast) ?? null)?.actions;
   }
 
   /**
@@ -9095,6 +9132,7 @@ export class HeuristicBotController extends AutomaticController {
       options
         .filter((o): o is CastSpellLegal => o.kind === "cast-spell" && !this.taxWouldKill(view.state, o))
         .map((o) => this.toCastSpell(view.state, o)),
+      (offer) => this.onceResolved(view, offer),
     );
     if (payoff !== null) return payoff;
     // A cost reducer that lets a second spell fit this turn (`reducerFirst`).

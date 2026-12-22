@@ -30,7 +30,7 @@ import type { CardDefinition } from "../cards/define.js";
 import { withRequiredAttackers } from "../combat/attacking.js";
 import { isCardFlow } from "../card-flow.js";
 import { defaultRegistry } from "../cards/default-registry.js";
-import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, namesBasicLandType, payoffFirst } from"../controller.js";
+import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, namesBasicLandType, payoffFirst, paysOffFor } from"../controller.js";
 import type { ControllerView, LandReach, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { activePlayerOf, printedCardName, rulesTextName } from "../state.js";
@@ -182,6 +182,7 @@ import {
   planTurn,
   replayLine,
   restOfTurnGain,
+  replayAndMore,
   restOfTurnValue,
   sameKnownEnd,
   unknownCards,
@@ -297,9 +298,11 @@ export interface EvalBotOptions {
    * (`readingPays`, `payoff-reading.ts`): a permanent its line casts after a
    * card that, cast or entering, causes what the permanent triggers on (the
    * token a creature's enters ability makes, the creature an enters ability
-   * has sacrificed). The moved line replaces the plan's only when it scores
-   * no worse (`planLines`). **Off by default** until judged
-   * (`docs/plans/deck-knowledge-survey.md`, step 2).
+   * has sacrificed), or that sets it off by being cast or entering
+   * (`paysOffFor`). The moved line replaces the plan's only when it scores
+   * no worse, and one the plan never casts is put in only when that scores
+   * better (`planLines`). On unless `false` (2026-12-21; judged clean and
+   * left off a week before, `docs/plans/deck-knowledge-survey.md`, step 2).
    */
   readonly payoffReading?: boolean;
   /**
@@ -882,6 +885,14 @@ const MAX_SACRIFICE_CHOICES = 5;
  * a step, paid only where a tap could be lethal. */
 const PLAN_SAFE_LINES = 6;
 
+/** A payoff and the line it leads (`payoffLed`, `payoffAhead`). */
+interface PayoffLine {
+  readonly offer: Action;
+  readonly line: PlannedLine;
+}
+/** Under `payoffReading`, how many casts are put behind a payoff and the best
+ * move it pays for (`payoffAhead`). */
+const PAYOFF_FED_MOST = 3;
 /** Under `payoffReading`, how many payoffs outside the planned line are each
  * tried ahead of the card that feeds them: a replayed line or two apiece. */
 const PAYOFF_READING_TRIES = 3;
@@ -2644,7 +2655,7 @@ export class EvalBotController extends HeuristicBotController {
     this.rolloutAttacks = options.rolloutAttacks ?? "v1";
     this.lightAttacks = options.lightAttacks ?? false;
     this.rolloutSwingBack = options.rolloutSwingBack ?? true;
-    this.payoffReading = options.payoffReading ?? false;
+    this.payoffReading = options.payoffReading ?? true;
     this.dangerHold = options.dangerHold ?? false;
     this.growthPrice = options.growthPrice ?? null;
     this.openPrice = options.openPrice ?? null;
@@ -3477,7 +3488,7 @@ export class EvalBotController extends HeuristicBotController {
     // Murder's mana went with it under a Shivan Dragon that then killed us
     // (the bot audit's Q7, 2026-11-10). Now it is the first candidate
     // scored (`preferred`, below), which wins every tie.
-    const payoff = payoffFirst(view, this.cards, candidates);
+    const payoff = payoffFirst(view, this.cards, candidates, (offer) => this.onceResolved(view, offer));
     // A cost reducer before what it reduces (Urza's Incubator, then Miirym)
     // is the turn planner's to find: v1's `reducerFirst` is not asked here
     // (the bot audit's Q1, retired 2026-11-10).
@@ -3729,8 +3740,15 @@ export class EvalBotController extends HeuristicBotController {
     const scored = new Map<Action, number>();
     // What the best move's board was worth before the swing back.
     let bestBefore = this.passBefore;
+    // The payoff with the casts that set it off, looked at once passing and the
+    // payoff alone are scored: on a crowded board the single moves take all
+    // the time, and the planner that would find the line gets none.
+    let led: PayoffLine | null | undefined;
     for (const action of candidates) {
       if (won() || spent(budget)) break;
+      if (led === undefined && scored.size > 1) {
+        led = payoff !== null && this.planMode !== null ? this.payoffLed(view.state, payoff, candidates, budget) : null;
+      }
       // Not what spends the mana of an instant kept back this turn.
       if (this.spendsInstantMana(view.state, action)) continue;
       budget.left -= 1;
@@ -3938,7 +3956,7 @@ export class EvalBotController extends HeuristicBotController {
     // only the time every single move, batch and untap plan has left.
     const followed =
       this.planMode !== null
-        ? this.planLines(view, candidates, scored, mustKill, notNow, best, bestScore, budget, payoff)
+        ? this.planLines(view, candidates, scored, mustKill, notNow, best, bestScore, budget, payoff, led ?? null)
         : null;
     if (followed !== null) {
       best = followed.action;
@@ -8003,6 +8021,7 @@ export class EvalBotController extends HeuristicBotController {
     bestScore: number,
     budget: SearchBudget,
     payoff: Action | null = null,
+    led: PayoffLine | null = null,
   ): { readonly action: Action; readonly score: number } | null {
     this.lastFollowUp = null;
     const state = view.state;
@@ -8060,6 +8079,9 @@ export class EvalBotController extends HeuristicBotController {
     };
     const unknown = unknownCards(state, this.cards, me, this.memory.placed[me]);
     const asScored = this.plansAsScored();
+    // Before the lines, which on a crowded board spend all the time there is.
+    const ahead = wins ? null : this.payoffAhead(state, best, firsts, hooks, budget);
+    const lead = wins ? null : ahead !== null && (led === null || ahead.line.value > led.line.value + TIE) ? ahead : led;
     const planned = planTurn(
       state,
       this.cards,
@@ -8121,7 +8143,7 @@ export class EvalBotController extends HeuristicBotController {
     const leavesACard = close.some((line) => (line.end.zones.perPlayer[me]?.hand.length ?? 0) > 0);
     const nextTurn =
       this.planMode === "next-turn" && close.length > 1 && leavesACard && !chosen.end.result.over;
-    if (!chains && !nextTurn) return null;
+    if (!chains && !nextTurn && lead === null) return null;
     if (nextTurn) {
       // The one-move answer is weighed first and keeps every tie: a line
       // replaces it only by playing our next turn strictly better.
@@ -8169,8 +8191,21 @@ export class EvalBotController extends HeuristicBotController {
         if (!(line.value > bar + TIE)) return true;
         return i < PLAN_SAFE_LINES && this.lineSafe(line, budget);
       });
-      if (safe === undefined || !(safe.value > bar + TIE)) return null;
-      chosen = safe;
+      if (safe === undefined || !(safe.value > bar + TIE)) {
+        // The one move stands, unless a payoff goes ahead of it (below):
+        // Molten Gatekeeper alone finished an opponent, no line beat that, and
+        // Warleader's Call was cast last (VDC63-1 turn 31).
+        const stands = alone ?? (lead !== null && lead.line.value > bar + TIE ? lead.line : undefined);
+        if (wins || stands === undefined || !this.payoffReading) return null;
+        chosen = stands;
+      } else {
+        chosen = safe;
+      }
+    }
+    if (lead !== null && lead.line !== chosen && lead.line.value > chosen.value + TIE) {
+      this.trace?.(lead.offer, lead.line.end);
+      this.lastPayoffAhead = { action: lead.offer, over: best, same: false };
+      chosen = lead.line;
     }
     // **The payoff first, when that costs nothing.** A payoff the line casts
     // after its first move (`payoffFirst`'s: Garruk's Uprising behind the
@@ -8226,15 +8261,17 @@ export class EvalBotController extends HeuristicBotController {
         step !== undefined && step !== "combat" && step.type === "cast-spell" && step.face === undefined
           ? state.objects[step.card]?.cardName
           : undefined;
+      // Or one the cast itself sets off (`paysOffFor`): Warleader's Call for
+      // Molten Gatekeeper and Suture Priest entering, 22 damage to each
+      // opponent for 18 behind them (VDC63-1 turn 31, 2026-12-21).
+      const pays = (payoffName: string, step: PlanStep | undefined): boolean =>
+        castOf(step) !== undefined && step !== undefined && step !== "combat" && this.setsOff(state, payoffName, step);
       let movedAhead = false;
       for (let at = 1; at < chosen.steps.length && !outOfTime(budget); at += 1) {
         const step = chosen.steps[at];
         const name = castOf(step);
         if (step === undefined || step === "combat" || name === undefined) continue;
-        const behind = chosen.steps.findIndex((earlier, i) => {
-          const fed = i < at ? castOf(earlier) : undefined;
-          return fed !== undefined && readingPays(this.cards, name, fed);
-        });
+        const behind = chosen.steps.findIndex((earlier, i) => i < at && pays(name, earlier));
         if (behind < 0) continue;
         const steps = [...chosen.steps.slice(0, behind), step, ...chosen.steps.slice(behind, at), ...chosen.steps.slice(at + 1)];
         const moved = timed(budget, () => replayLine(state, this.cards, me, steps, hooks));
@@ -8265,17 +8302,21 @@ export class EvalBotController extends HeuristicBotController {
           if (tried >= PAYOFF_READING_TRIES || outOfTime(budget)) break;
           const name = castOf(offer);
           if (offer.type !== "cast-spell" || name === undefined || inLine.has(offer.card)) continue;
-          const behind = chosen.steps.findIndex((earlier) => {
-            const fed = castOf(earlier);
-            return fed !== undefined && readingPays(this.cards, name, fed);
-          });
+          const behind = chosen.steps.findIndex((earlier) => pays(name, earlier));
           const over = chosen.steps[behind];
           if (over === undefined || over === "combat") continue;
           tried += 1;
+          // With the rest of the line; or, where the mana no longer reaches
+          // it, with those of the rest that set the payoff off too; or alone.
           const head = [...chosen.steps.slice(0, behind), offer, over];
-          const line =
-            timed(budget, () => replayLine(state, this.cards, me, [...head, ...chosen.steps.slice(behind + 1)], hooks)) ??
-            (behind + 1 < chosen.steps.length ? timed(budget, () => replayLine(state, this.cards, me, head, hooks)) : null);
+          const rest = chosen.steps.slice(behind + 1);
+          const fed = rest.filter((step) => pays(name, step));
+          const tails = [rest, ...(fed.length > 0 && fed.length < rest.length ? [fed] : []), ...(rest.length > 0 ? [[]] : [])];
+          let line: PlannedLine | null = null;
+          for (const tail of tails) {
+            line = timed(budget, () => replayLine(state, this.cards, me, [...head, ...tail], hooks));
+            if (line !== null || outOfTime(budget)) break;
+          }
           if (line === null || !(line.value > (better?.line.value ?? chosen.value) + TIE)) continue;
           if (this.lineSafe(line, budget)) better = { line, offer, over };
         }
@@ -8372,6 +8413,76 @@ export class EvalBotController extends HeuristicBotController {
       .slice(0, MOST_ENABLERS);
   }
 
+  /** Whether casting `cast` pays off a `payoffName` of ours already out: what
+   * it is, cast or entering (`paysOffFor`), or what its entering causes
+   * (`readingPays`). */
+  private setsOff(state: GameState, payoffName: string, cast: Action): boolean {
+    if (cast.type !== "cast-spell") return false;
+    const name = state.objects[cast.card]?.cardName;
+    if (name === undefined || name === payoffName) return false;
+    return (
+      paysOffFor(state, this.cards, payoffName, this.playerId)?.(cast.card) === true || readingPays(this.cards, payoffName, name)
+    );
+  }
+
+  /** `payoff` cast first, then the dearest of the casts that set it off, as
+   * far as the mana goes; `null` when none can follow, or that leaves us open
+   * to the crackback. */
+  private payoffLed(state: GameState, payoff: Action, candidates: readonly Action[], budget: SearchBudget): PayoffLine | null {
+    if (!this.payoffReading || payoff.type !== "cast-spell" || outOfTime(budget)) return null;
+    if (state.zones.shared.stack.length > 0 || state.awaiting !== null) return null;
+    const name = state.objects[payoff.card]?.cardName;
+    if (name === undefined) return null;
+    const fed = new Map<ObjectId, Extract<Action, { type: "cast-spell" }>>();
+    for (const a of candidates) {
+      if (a.type !== "cast-spell" || a.face !== undefined || a.card === payoff.card || fed.has(a.card)) continue;
+      if (this.setsOff(state, name, a)) fed.set(a.card, a);
+    }
+    const valueOf = (a: Extract<Action, { type: "cast-spell" }>): number => this.manaValueOf(state.objects[a.card]?.cardName ?? "");
+    const more = [...fed.values()].sort((a, b) => valueOf(b) - valueOf(a)).slice(0, PAYOFF_FED_MOST);
+    const line = timed(budget, () => replayAndMore(state, this.cards, this.playerId, [payoff], more, this.planHooks(budget)));
+    return line !== null && line.steps.length > 1 && this.lineSafe(line, budget) ? { offer: payoff, line } : null;
+  }
+
+  /**
+   * The best move with a payoff for it cast first, then the other casts that
+   * set the payoff off as far as the mana goes; `null` with no payoff to cast,
+   * or none that leaves us safe. Up to {@link PAYOFF_READING_TRIES} payoffs.
+   *
+   * Asked before the planner's own lines, which start from the best few first
+   * moves, and a payoff alone does nothing yet: Molten Gatekeeper finished an
+   * opponent by itself, so every line began with it, the time ran out, and
+   * Warleader's Call went last behind the two creatures it would have seen
+   * enter (a person's turn played by the bot, VDC63-1 turn 31, 2026-12-21).
+   */
+  private payoffAhead(
+    state: GameState,
+    best: Action,
+    firsts: readonly Action[],
+    hooks: TurnPlanHooks,
+    budget: SearchBudget,
+  ): PayoffLine | null {
+    if (!this.payoffReading || best.type !== "cast-spell" || best.face !== undefined) return null;
+    const casts = firsts.flatMap((a) => (a.type === "cast-spell" && a.face === undefined && a.card !== best.card ? [a] : []));
+    const valueOf = (a: Extract<Action, { type: "cast-spell" }>): number => this.manaValueOf(state.objects[a.card]?.cardName ?? "");
+    let found: PayoffLine | null = null;
+    let tried = 0;
+    for (const offer of casts) {
+      if (tried >= PAYOFF_READING_TRIES || outOfTime(budget)) break;
+      const name = state.objects[offer.card]?.cardName;
+      if (name === undefined || !this.setsOff(state, name, best)) continue;
+      tried += 1;
+      const more = casts
+        .filter((a) => a.card !== offer.card && this.setsOff(state, name, a))
+        .sort((a, b) => valueOf(b) - valueOf(a))
+        .slice(0, PAYOFF_FED_MOST);
+      const line = timed(budget, () => replayAndMore(state, this.cards, this.playerId, [offer, best], more, hooks));
+      if (line === null || (found !== null && line.value <= found.line.value + TIE)) continue;
+      if (this.lineSafe(line, budget)) found = { offer, line };
+    }
+    return found;
+  }
+
   /**
    * Whether no step of a planned line leaves us dead to the crackback where
    * we weren't before it (`tapsIntoCrackback`, on the board the step is
@@ -8379,10 +8490,17 @@ export class EvalBotController extends HeuristicBotController {
    * is valued by the plain evaluation. Free while no tap could matter
    * (`tapGuard`). A step after a planned attack that already left us open
    * isn't blamed for it: the attack declaration holds back what it must.
+   *
+   * Nor is a line that wins the game this turn asked: nobody is left to swing
+   * back. Warleader's Call, Molten Gatekeeper and Suture Priest beside
+   * Purphoros finished all three opponents, and was refused for what it left
+   * untapped, three casts in the wrong order played instead (a person's turn
+   * played by the bot, VDC63-1 turn 31, 2026-12-21).
    */
   private lineSafe(line: PlannedLine, budget: SearchBudget): boolean {
     const guard = this.tapGuard;
     if (guard === null) return true;
+    if (line.end.result.over && line.end.result.winner === this.playerId) return true;
     return line.steps.every((step, i) => {
       const state = line.before[i];
       if (step === "combat" || state === undefined) return true;

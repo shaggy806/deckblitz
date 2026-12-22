@@ -2,6 +2,8 @@
   {
     "date": "2026-12-21",
     "notes": [
+      "Bots cast a card that rewards creatures entering, like Warleader's Call, Warstorm Surge or The Great Henge, before the creatures instead of after.",
+      "Bots no longer talk themselves out of a winning turn because of the counter-attack it would leave open. Nobody is left to make one.",
       "Bots no longer play a land that enters tapped when they could use its mana. With several cheap spells in hand, one was often left a spell short.",
       "A bot that searches for a land always takes one. One sacrificed Evolving Wilds with twelve basic lands left in its library and found nothing.",
       "Bots choose odd or even, and a land type, by what their opponents have. Gollum, Riddle Master always got odd, and Traveler's Cloak always got Cave.",
