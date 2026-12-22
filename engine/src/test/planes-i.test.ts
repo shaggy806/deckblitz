@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { defineCard } from "../cards/define.js";
+import { defineCard, type StaticAbility } from "../cards/define.js";
 import { createDefaultRegistry } from "../cards/registry.js";
 import type { Game } from "../game.js";
 import { poolCounts } from "../mana.js";
@@ -32,6 +32,7 @@ import {
   pickModes,
   pickPermanents,
   pickTargets,
+  ref,
   settle,
   spawn,
   table,
@@ -651,6 +652,165 @@ describe("Lair of the Ashen Idol", () => {
       roll(game, "chaos");
       expect([A, B, C].filter((p) => tokensNamed(game, "Zombie Token", p) === 1)).toEqual(picked);
     }
+  });
+});
+
+describe("Selesnya Loft Gardens", () => {
+  const LOFT = "Selesnya Loft Gardens";
+  /** The types of mana `player` has, in order. */
+  const mana = (game: Game, player: PlayerId = A): string =>
+    game.state.players[player].manaPool
+      .map((unit) => unit.type)
+      .sort()
+      .join("");
+
+  it("doubles the tokens an effect creates, whoever's effect it is and whoever's tokens, until you planeswalk away", () => {
+    const { game } = on(LOFT, { players: 3 });
+    lands(game, "Plains", 4);
+    cast(game, toHand(game, "Raise the Alarm"));
+    expect(tokensNamed(game, "Soldier Token", A)).toBe(4);
+    // Carol's spell on alice's turn, and the tokens it makes are bob's.
+    lands(game, "Forest", 3, C);
+    const [within, ring] = [toHand(game, "Beast Within", C), spawn(game, "Sol Ring", B)];
+    game.dispatch({ type: "pass-priority", player: A });
+    game.dispatch({ type: "pass-priority", player: B });
+    cast(game, within, { player: C, targets: [ref(ring)] });
+    expect([A, B, C].map((p) => tokensNamed(game, "3/3 Beast Token", p))).toEqual([0, 2, 0]);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    cast(game, toHand(game, "Raise the Alarm"));
+    expect(tokensNamed(game, "Soldier Token", A)).toBe(6);
+  });
+
+  it("doubles on top of a Parallel Lives, its controller's tokens alone", () => {
+    const { game } = on(LOFT);
+    spawn(game, "Parallel Lives");
+    for (const player of [A, B]) {
+      game.debugApplyEffect(player, { kind: "create-token", token: "Soldier Token", count: 1 });
+      settle(game);
+    }
+    expect([A, B].map((p) => tokensNamed(game, "Soldier Token", p))).toEqual([4, 2]);
+  });
+
+  it("doubles the counters an effect puts on anyone's permanent, or it enters with, until you planeswalk away", () => {
+    const { game } = on(LOFT);
+    lands(game, "Forest", 3);
+    const theirs = spawn(game, "Grizzly Bears", B);
+    cast(game, toHand(game, "Battlegrowth"), { targets: [ref(theirs)] });
+    expect(counters(game, theirs)).toBe(2);
+    const servant = toHand(game, "Servant of the Scale");
+    cast(game, servant);
+    expect(counters(game, servant)).toBe(2);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    cast(game, toHand(game, "Battlegrowth"), { targets: [ref(theirs)] });
+    expect(counters(game, theirs)).toBe(3);
+  });
+
+  it("doubles no counter put as a cost, nor one put on a player (rule 614.16)", () => {
+    const { game } = on(LOFT);
+    const druid = spawn(game, "Devoted Druid", undefined, { tapped: true });
+    activate(game, druid, 1);
+    expect(counters(game, druid, "-1/-1")).toBe(1);
+    lands(game, "Island", 3);
+    cast(game, toHand(game, "Prologue to Phyresis"));
+    expect(game.state.players[B].counters.poison).toBe(1);
+  });
+
+  it("has the permanent's controller say whether it or a Hardened Scales applies first (rule 616.1)", () => {
+    const { game, a, b } = on(LOFT);
+    spawn(game, "Hardened Scales", B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    lands(game, "Forest", 1);
+    const asked: string[][] = [];
+    a.chooseReplacementOrderFn = () => {
+      throw new Error("alice was asked");
+    };
+    b.chooseReplacementOrderFn = (_view, offer) => {
+      asked.push(offer.options.map((o) => o.name).sort());
+      return offer.options.findIndex((o) => o.name === LOFT);
+    };
+    cast(game, toHand(game, "Battlegrowth"), { targets: [ref(bears)] });
+    expect(asked).toEqual([["Hardened Scales", LOFT]]);
+    // One doubled and one more, where the other way round is four.
+    expect(counters(game, bears)).toBe(3);
+  });
+
+  it("adds one more mana of a type your land made on chaos, none for a nonland or another's land", () => {
+    const { game } = beforeChaosOn(LOFT);
+    roll(game, "chaos");
+    activate(game, spawn(game, "Mountain"), 0, { settle: false });
+    expect(mana(game)).toBe("RR");
+    // A land that made two types: one more of either, and of nothing else.
+    const turf = spawn(game, "Gruul Turf");
+    game.state.objects[turf].tapped = false;
+    const ways = game.legalActions(A).flatMap((x) => (x.kind === "activate-ability" && x.source === turf ? [x.manaColors] : []));
+    expect(ways).toEqual([["R"], ["G"]]);
+    game.dispatch({ type: "activate-ability", player: A, source: turf, abilityIndex: 0, targets: [], manaColors: ["G"] });
+    expect(mana(game)).toBe("GGRRR");
+    // Not something that's no land, nor a land of bob's.
+    activate(game, spawn(game, "Sol Ring"), 0, { settle: false });
+    expect(mana(game)).toBe("CCGGRRR");
+    const theirs = spawn(game, "Mountain", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    activate(game, theirs, 0, { player: B, settle: false });
+    expect(mana(game, B)).toBe("R");
+  });
+
+  it("goes on adding it on another plane, and stops with the turn", () => {
+    const { game } = beforeChaosOn(LOFT);
+    roll(game, "chaos");
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    // Two from the one Mountain pay for a {1}{R} spell.
+    lands(game, "Mountain", 1);
+    const piker = toHand(game, "Goblin Piker");
+    cast(game, piker);
+    expect(zone(game, piker)).toBe("battlefield");
+    nextTurn(game);
+    nextTurn(game);
+    activate(game, spawn(game, "Mountain"), 0, { settle: false });
+    expect(mana(game)).toBe("R");
+  });
+
+  it("has a face-up plane's other token replacements read too, each until it's turned face down", () => {
+    const testPlane = (name: string, text: string, replacement: NonNullable<StaticAbility["replacement"]>) =>
+      defineCard({ name, colors: [], types: ["plane"], text, static: [{ affects: { scope: "self" }, replacement, text }] });
+    const registry = createDefaultRegistry()
+      .register(
+        testPlane("Test Pantry", "If you would create one or more tokens, instead create those tokens plus an additional Food token.", {
+          event: "would-create-token",
+          plusOneToken: "Food Token",
+        }),
+      )
+      .register(
+        testPlane("Test Kitchen", "If you would create one or more tokens, you may instead create that many Food tokens.", {
+          event: "would-create-token",
+          mayTokensInsteadOneOf: [{ token: "Food Token", text: "Create that many Food tokens" }],
+        }),
+      );
+    const { game, a, b } = table({ registry, planarDeck: ["Test Pantry", "Test Kitchen", "Krosa"] });
+    pickModes(a, 1);
+    pickModes(b, 1);
+    /** The Soldiers and the Foods that "create two Soldier tokens" makes `player`. */
+    const made = (player: PlayerId): number[] => {
+      const count = (): number[] => ["Soldier Token", "Food Token"].map((name) => tokensNamed(game, name, player));
+      const before = count();
+      game.debugApplyEffect(player, { kind: "create-token", token: "Soldier Token", count: 2 });
+      settle(game);
+      return count().map((n, i) => n - before[i]);
+    };
+    // "You" is alice, on her turn (rule 311.5).
+    expect([made(A), made(B)]).toEqual([[2, 1], [2, 0]]);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect([made(A), made(B)]).toEqual([[0, 2], [2, 0]]);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    expect([made(A), made(B)]).toEqual([[2, 0], [2, 0]]);
   });
 });
 

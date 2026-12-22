@@ -58472,10 +58472,10 @@ controlledBy,
     const creator = opts?.creator ?? controller;
     const other = creator !== controller ? { creator } : {};
     const first = journalTotal(this.state, "token-created", creator, "count") === 0;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.staticSourceIds()) {
       const by = this.state.objects[id];
       if (by.controller !== creator || hasLostAbilities(this.state, this.registry, by)) continue;
-      for (const ability of this.ownStatics(by)) {
+      for (const ability of this.staticsOfSource(by)) {
         const r = ability.replacement;
         if (r?.event !== "would-create-token" || (r.firstEachTurn === true && !first)) continue;
         // Jinnie Fay's "you may instead create that many Cats or Dogs": the
@@ -58592,10 +58592,10 @@ controlledBy,
   private tokenEventPlan(controller: PlayerId, kind: TokenKind, count: number): readonly PlannedTokens[] {
     const replacements: TokenReplacementInstance[] = [];
     const used = this.tokenEventUsed;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.staticSourceIds()) {
       const object = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry, object)) continue;
-      const statics = this.ownStatics(object);
+      const statics = this.staticsOfSource(object);
       for (let i = 0; i < statics.length; i++) {
         const r = statics[i].replacement;
         if (r?.event !== "would-create-token" || !this.staticActive(object, statics[i])) continue;
@@ -80961,15 +80961,16 @@ controlledBy,
     return poolSize(pool) - poolSize(kept);
   }
 
-  /** Product of every `would-create-token` multiplier (rule 614) on a
-   * battlefield permanent controlled by `controller` — Doubling Season /
-   * Parallel Lives, which stack. `1` when there are none. */
+  /** Product of every `would-create-token` multiplier (rule 614) that
+   * reaches tokens `controller` would create — Doubling Season / Parallel
+   * Lives, which stack, and a face-up plane's (Selesnya Loft Gardens, rule
+   * 901.7). `1` when there are none. */
   private tokenCreationMultiplier(controller: PlayerId): number {
     let mult = 1;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.staticSourceIds()) {
       const object = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry,object)) continue;
-      for (const ability of this.ownStatics(object)) {
+      for (const ability of this.staticsOfSource(object)) {
         const r = ability.replacement;
         if (
           r?.event === "would-create-token" &&
@@ -81120,8 +81121,9 @@ controlledBy,
     );
   }
 
-  /** Every `would-add-counter` on the battlefield that reaches this placement
-   * of `kind`, put by `by`: `reaches` is the part about what they go on. */
+  /** Every `would-add-counter` on the battlefield, or on a face-up plane or an
+   * emblem, that reaches this placement of `kind`, put by `by`: `reaches` is
+   * the part about what they go on. */
   private counterReplacementStepList(
     kind: string,
     asCost: boolean,
@@ -81135,9 +81137,9 @@ controlledBy,
     const byKeywordOk = (r: CounterMultiplierReplacement): boolean =>
       r.byKeywordAbility === undefined ||
       (!asCost && r.byKeywordAbility === (placing === null ? (placing = this.keywordAbilityResolving()) : placing));
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.staticSourceIds()) {
       const object = this.state.objects[id];
-      const statics = this.ownStatics(object);
+      const statics = this.staticsOfSource(object);
       for (let index = 0; index < statics.length; index += 1) {
         const ability = statics[index];
         const r = ability.replacement;
