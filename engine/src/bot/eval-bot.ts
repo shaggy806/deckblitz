@@ -1109,8 +1109,11 @@ const MOST_ENABLERS = 2;
 const ROCK_FEEDS = 4;
 
 /** The most plays tried for a kill they open (`killOpened`), the likeliest
- * first. */
-const KILL_OPENERS = 6;
+ * first; how many of one card's or ability's targets; and the share of a
+ * decision's time they may take. */
+const KILL_OPENERS = 16;
+const KILL_TARGETS = 3;
+const KILL_SHARE = 0.35;
 
 /** Whether `def` is an artifact that gives back its cost in mana the turn it
  * is cast: untapped as it enters, and no creature, which would wait a turn. */
@@ -7527,7 +7530,10 @@ export class EvalBotController extends HeuristicBotController {
       const lethal = (attackers: readonly CombatCreature[]): boolean =>
         isLethal(state, defender, damageThrough(attackers, blockers));
       const able = pool.filter((c) => canAttack(c, defender)).sort((a, b) => b.damage - a.damage);
-      const short = taxOf(able, defender) > mana;
+      // As many as a cap seats (Silent Arbiter, Crawlspace).
+      const caps = legal.company?.caps;
+      const seats = Math.min(caps?.most ?? Infinity, caps?.perDefender?.[defender] ?? Infinity);
+      const short = taxOf(able, defender) > mana || able.length > seats;
       if ((exact || short) && able.length <= EXACT_KILL_POOL) {
         let best: { readonly set: CombatCreature[]; readonly damage: number } | null = null;
         for (let mask = 1; mask < 1 << able.length; mask += 1) {
@@ -7539,7 +7545,7 @@ export class EvalBotController extends HeuristicBotController {
           ) {
             continue;
           }
-          if (short && taxOf(set, defender) > mana) continue;
+          if (short && (set.length > seats || taxOf(set, defender) > mana)) continue;
           if (lethal(set)) best = { set, damage };
         }
         return best?.set ?? null;
@@ -7551,6 +7557,7 @@ export class EvalBotController extends HeuristicBotController {
       const chosen: CombatCreature[] = [];
       let left = mana;
       for (const c of able) {
+        if (chosen.length >= seats) break;
         if (taxed(c, defender) > left) continue;
         left -= taxed(c, defender);
         chosen.push(c);
@@ -9377,30 +9384,78 @@ export class EvalBotController extends HeuristicBotController {
     const atStopper = (action: Action): boolean =>
       (action.type === "cast-spell" || action.type === "activate-ability") &&
       (action.targets ?? []).some((target) => target?.kind === "object" && stoppers.has(target.object));
+    // A few of each card's or ability's targets: thirty fights and equips of
+    // one board left no turn for the Overrun behind them.
+    const tries = new Map<string, number>();
     const openers = candidates
       .flatMap((action) => {
         const rank = heldForCombat.has(action) ? null : opensAttack(state, this.cards, action);
         return rank === null ? [] : [{ action, rank: atStopper(action) ? -1 : rank }];
       })
+      .filter(({ action, rank }) => {
+        const of = action.type === "activate-ability" ? `${action.source}:${action.abilityIndex}` : action.type === "cast-spell" ? action.card : "";
+        const tried = tries.get(of) ?? 0;
+        tries.set(of, tried + 1);
+        return rank < 0 || tried < KILL_TARGETS;
+      })
       .sort((a, b) => a.rank - b.rank)
       .slice(0, KILL_OPENERS);
+    const from = this.now();
+    const more = (): boolean =>
+      !outOfTime(budget) && (this.timeBudgetMs === Infinity || this.now() - from < this.allowed * KILL_SHARE);
     const hooks = this.planHooks(budget);
     let best: { readonly action: Action; readonly value: number } | null = null;
-    for (const { action } of openers) {
-      if (outOfTime(budget)) break;
+    const won = (): boolean => best !== null && wonThisTurn(best.value, state.turn.number);
+    /** Where `step` leaves the board, and the line it ends kept if a player
+     * who wasn't dying is dead by the end of it. */
+    const tryStep = (steps: readonly Action[], board: GameState): GameState | null => {
+      const step = steps[steps.length - 1]!;
+      const [first] = steps;
       budget.left -= 1;
-      const made = timed(budget, () => simulateSettled(state, this.cards, me, action));
-      if (made === null || !killsByAttack(made.state, this.cards, me).some((p) => !dying.has(p))) continue;
-      const line = timed(budget, () => replayLine(state, this.cards, me, [action], hooks));
-      if (line === null || (best !== null && line.value <= best.value)) continue;
-      const killed = state.turnOrder.some(
-        (p) => p !== me && !dying.has(p) && !state.players[p].hasLost && line.end.players[p].hasLost,
-      );
-      if (!killed || !this.lineSafe(line, budget)) continue;
-      this.trace?.(action, line.end);
-      this.onScore?.(action, line.value);
-      best = { action, value: line.value };
-      if (wonThisTurn(line.value, state.turn.number)) break;
+      const made = timed(budget, () => simulateSettled(board, this.cards, me, step));
+      if (made === null) {
+        // Priority never came back: the play may have ended the game.
+        const ended = timed(budget, () => simulateAction(board, this.cards, step, "stack", "combat"));
+        if (ended?.result.over === true && ended.result.winner === me) {
+          best = { action: first!, value: evaluateState(ended, this.cards, me, this.weights) };
+          this.trace?.(first!, ended);
+          this.onScore?.(first!, best.value);
+        }
+        return null;
+      }
+      const dies = (p: PlayerId, on: GameState): boolean =>
+        p !== me && !dying.has(p) && !state.players[p].hasLost && on.players[p].hasLost;
+      const opens =
+        state.turnOrder.some((p) => dies(p, made.state)) || killsByAttack(made.state, this.cards, me).some((p) => !dying.has(p));
+      if (!opens) return made.state;
+      const line = timed(budget, () => replayLine(state, this.cards, me, steps, hooks));
+      if (line === null || (best !== null && line.value <= best.value)) return made.state;
+      if (!state.turnOrder.some((p) => dies(p, line.end)) || !this.lineSafe(line, budget)) return made.state;
+      this.trace?.(first!, line.end);
+      this.onScore?.(first!, line.value);
+      best = { action: first!, value: line.value };
+      return made.state;
+    };
+    const cast: { readonly action: Extract<Action, { type: "cast-spell" }>; readonly board: GameState }[] = [];
+    for (const { action } of openers) {
+      if (!more() || won()) break;
+      const board = tryStep([action], state);
+      if (board !== null && action.type === "cast-spell" && board.objects[action.card]?.zone === "battlefield") cast.push({ action, board });
+    }
+    // Nothing alone: what a permanent just cast can do at once (an Equipment
+    // equipped, a creature's own ability).
+    for (const { action, board } of best === null ? cast.slice(0, KILL_TARGETS + 1) : []) {
+      const its = Game.fromSnapshot(board, { registry: this.cards })
+        .legalActions(me)
+        .filter((offer) => offer.kind === "activate-ability" && offer.source === action.card && offer.manaAbility !== true);
+      const seconds = its
+        .flatMap((offer) => candidateActions(aimOffer(board, this.cards, me, offer), me))
+        .filter((second) => opensAttack(board, this.cards, second) !== null)
+        .slice(0, KILL_TARGETS);
+      for (const second of seconds) {
+        if (!more() || won()) break;
+        tryStep([action, second], board);
+      }
     }
     return best;
   }

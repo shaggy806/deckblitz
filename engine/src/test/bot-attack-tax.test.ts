@@ -1,7 +1,8 @@
 /**
  * What the bots attack with behind an attack tax (rule 508.1h: Ghostly Prison,
- * {2} for each creature): the attackers that do the most for the mana there
- * is (`payingTheTax`, `wideLethal`), a kill counted on those alone (v2's
+ * {2} for each creature) or a cap (Silent Arbiter): the attackers that do the
+ * most for the mana and the seats there are (`withinTheLimits`,
+ * `wideLethal`), a kill counted on those alone (v2's
  * `alphaStrike` too), and the rest at whoever costs nothing. The mana went on
  * the creatures that had been out the longest, and the others stayed home (a
  * judged game, 2026-12-22).
@@ -65,6 +66,45 @@ describe("v1's attack behind a Ghostly Prison", () => {
     };
     expect(board(8)).toEqual(Array<string>(4).fill("Hill Giant→bob"));
     expect(board(6)).toEqual([]);
+  });
+});
+
+describe("v1's attack under a cap", () => {
+  const under = (cap: string, creatures: readonly string[]): string[] => {
+    const { game } = table({ players: 3 });
+    spawn(game, cap, B);
+    game.state.players[B].life = 10;
+    for (const name of creatures) spawn(game, name);
+    return attack(game);
+  };
+
+  it("sends the best one of a Silent Arbiter's, and the best two at a Crawlspace", () => {
+    expect(under("Silent Arbiter", ["Grizzly Bears", "Craw Wurm", "Hill Giant"])).toEqual(["Craw Wurm→bob"]);
+    expect(under("Crawlspace", ["Grizzly Bears", "Craw Wurm", "Hill Giant"])).toEqual(["Craw Wurm→bob", "Grizzly Bears→carol", "Hill Giant→bob"]);
+  });
+});
+
+describe("v1's kill", () => {
+  /** Attackers that would die to the blocker, so only a kill sends them. */
+  const kill = (creatures: readonly string[], life: number, blocker: string): string[] => {
+    const { game } = table({ players: 3 });
+    game.state.players[B].life = life;
+    for (const player of [B, C]) spawn(game, blocker, player);
+    for (const name of creatures) spawn(game, name);
+    return attack(game);
+  };
+
+  it("counts double strike", () => {
+    expect(kill(["Boros Swiftblade", "Boros Swiftblade"], 2, "Hill Giant")).toEqual(["Boros Swiftblade→bob", "Boros Swiftblade→bob"]);
+    expect(kill(["Boros Swiftblade", "Boros Swiftblade"], 3, "Hill Giant")).toEqual([]);
+  });
+
+  it("counts what tramples over a blocker, and what a blocker can't block", () => {
+    expect(kill(["Colossal Dreadmaw"], 5, "Typhoid Rats")).toEqual(["Colossal Dreadmaw→bob"]);
+    expect(kill(["Colossal Dreadmaw"], 6, "Typhoid Rats")).toEqual([]);
+    // Protection from red.
+    expect(kill(["Silver Knight"], 2, "Hill Giant")).toEqual(["Silver Knight→bob"]);
+    expect(kill(["Silver Knight"], 3, "Hill Giant")).toEqual([]);
   });
 });
 

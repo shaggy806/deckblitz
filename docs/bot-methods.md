@@ -34,6 +34,12 @@ things measured and left are in `docs/backlog-notes.md`.
   through every turn a person took in a kept game; agents read the two turns without knowing whose is whose. It sees
   what the bots misvalue, which their own playouts can't, for no playouts at all. Its strong calls are leads: about one
   in ten was a fault (2026-12-17). Play out only what stands up to reading.
+- **Look for the outcome itself, exhaustively, and count what the bot missed.** `bot:kills` tries every line of three plays
+  on the kept games' turns until someone dies, whatever the bot would list, hold or have time for, and then has the bot play
+  the turn. The misses came in kinds, each a few lines to mend: spells cast by mode never read, one ability's thirty targets
+  taking every try, an Equipment and its equip two moves apart, double strike left out of v1's arithmetic (2026-12-22). It
+  also says when to stop: 2 of the 109 kills that win the game are missed now. The other outcome worth the same is a turn
+  the seat lives through (`.scratch/read/live-scan.mjs` on the main PC, written and not run).
 - **After a fix, replay the same seed.** A simplified scenario tests the cause that was guessed; the
   replay tests the game. A watched loss had four causes, and the scenario went green after the first.
 

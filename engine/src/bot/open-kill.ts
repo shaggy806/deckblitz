@@ -20,6 +20,7 @@ import type { CardDefinition } from "../cards/define.js";
 import type { CardRegistry } from "../cards.js";
 import { withComputedCache } from "../characteristics.js";
 import { whyCannotAttack } from "../combat/eligibility.js";
+import { attackCaps } from "../combat/limits.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { rulesTextName } from "../state.js";
@@ -36,8 +37,8 @@ const hits = (c: CombatCreature): number => c.damage * (c.keywords.has("double-s
 
 /**
  * Each living opponent of `me`'s with the attackers that could be sent at them
- * this turn, those the mana still open pays an attack tax for (rule 508.1h),
- * and the blockers they have for them.
+ * this turn, those the mana still open pays an attack tax for (rule 508.1h)
+ * and a cap seats (Silent Arbiter), and the blockers they have for them.
  */
 function attacksOn(
   state: GameState,
@@ -47,17 +48,18 @@ function attacksOn(
   const ours = combatCreatures(state, registry, me, true, true, true).filter((c) => c.canAttack);
   if (ours.length === 0) return [];
   let mana: number | undefined;
+  const caps = attackCaps(state, registry);
   return state.turnOrder.flatMap((player) => {
     if (player === me || state.players[player].hasLost) return [];
     const able = ours.filter((c) => whyCannotAttack(state, registry, me, c.id, player) === null).sort((a, b) => hits(b) - hits(a));
     if (able.length === 0) return [];
     const blockers = combatCreatures(state, registry, player, true, false, true).filter((c) => c.canBlock);
     const tax = attackTaxAt(state, registry, player);
-    if (tax === 0) return [{ player, sent: [able], blockers }];
-    mana ??= manaPayableNow(state, registry, me);
-    const most = Math.floor(mana / tax);
+    let most = Math.min(caps?.most ?? Infinity, caps?.perDefender?.[player] ?? Infinity);
+    if (tax === 0 && most >= able.length) return [{ player, sent: [able], blockers }];
+    if (tax > 0) most = Math.min(most, Math.floor((mana ??= manaPayableNow(state, registry, me)) / tax));
     if (most === 0) return [];
-    // Those the mana pays for: the biggest, or first what nothing can block.
+    // Those there is room for: the biggest, or first what nothing can block.
     const open = able.filter((c) => !blockers.some((b) => canBlock(b, c)));
     const evasive = [...open, ...able.filter((c) => !open.includes(c))];
     return [{ player, sent: [able.slice(0, most), evasive.slice(0, most)], blockers }];
@@ -106,30 +108,42 @@ export function attackStoppers(state: GameState, registry: CardRegistry, me: Pla
   });
 }
 
-/** What a play has to do for an attack to open it, best first: get attackers
- * past the blockers, take the blockers away, or make the attackers bigger or
- * more. Words of the definition vocabulary, looked for in what the play does. */
+/** What a play has to do to open a kill, best first: get attackers past the
+ * blockers; take the blockers away, or the life itself; or make the attackers
+ * bigger or more. Words of the definition vocabulary, looked for in what the
+ * play does. */
 const OPENS: readonly RegExp[] = [
   /"(?:unblockable|cant-be-blocked|cant-block|flying|menace|shadow|intimidate|fear|skulk|horsemanship|landwalk)"/,
-  /"kind":"(?:destroy|exile|return-to-hand|tap|damage|fight|gain-control)/,
-  /"kind":"(?:modify-pt|switch-pt|become"|add-counter|counters-d|double-)|"grantPt|"(?:trample|double-strike|haste)"/,
+  /"kind":"(?:destroy|exile|return-to-hand|tap|damage|creatures-damage|each-deals-damage|lose-life|fight|gain-control)/,
+  /"kind":"(?:modify-pt|switch-pt|become(?:-copy)?"|add-counter|counters-d|double-)|"grantPt|"(?:trample|double-strike|haste)"/,
 ];
 
 const rankOf = (text: string): number => OPENS.findIndex((words) => words.test(text));
 
 const spellRanks = new WeakMap<CardDefinition, number>();
 
+/** What casting `def` as `action` does, for {@link OPENS} to read: a spell
+ * cast by its modes the ones chosen (Akroma's Will, Rakdos Charm), an
+ * overloaded one its overloaded text. */
+function castDoes(def: CardDefinition, action: Extract<Action, { readonly type: "cast-spell" }>): unknown {
+  if (def.castModal !== null) return (action.modes ?? []).map((i) => def.castModal?.modes[i]?.effect);
+  if (action.overload === true) return def.overload?.effect;
+  return [def.effect, def.static, def.triggered.map((t) => t.effect), def.keywords.filter((k) => k === "haste")];
+}
+
 /** How likely `action` is to open a kill (the index in {@link OPENS}, the
  * lower the better), or `null` for a play that does none of it. */
 export function opensAttack(state: GameState, registry: CardRegistry, action: Action): number | null {
   if (action.type === "cast-spell") {
-    const name = state.objects[action.card]?.cardName;
-    if (name === undefined || !registry.has(name)) return null;
-    const def = registry.get(name);
-    let rank = spellRanks.get(def);
+    const front = state.objects[action.card]?.cardName;
+    if (front === undefined || !registry.has(front)) return null;
+    const face = action.face === undefined ? undefined : registry.get(front).faces?.[action.face];
+    const def = registry.get(face !== undefined && registry.has(face) ? face : front);
+    const plain = def.castModal === null && action.overload !== true;
+    let rank = plain ? spellRanks.get(def) : undefined;
     if (rank === undefined) {
-      const does = [def.effect, def.static, def.triggered.map((t) => t.effect), def.keywords.filter((k) => k === "haste")];
-      spellRanks.set(def, (rank = rankOf(JSON.stringify(does))));
+      rank = rankOf(JSON.stringify(castDoes(def, action)) ?? "");
+      if (plain) spellRanks.set(def, rank);
     }
     return rank < 0 ? null : rank;
   }

@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EvalBotController } from "../bot/eval-bot.js";
-import { attackStoppers, killInReach, killsByAttack } from "../bot/open-kill.js";
+import { attackStoppers, killInReach, killsByAttack, opensAttack } from "../bot/open-kill.js";
 import type { Game } from "../game.js";
 import { A, B, C, lands, spawn, table, toHand } from "./harness.js";
 
@@ -56,9 +56,59 @@ describe("the arithmetic", () => {
     game.state.players[B].life = 40;
     expect(read()).toEqual([[], false]);
   });
+
+  it("counts one attacker under a Silent Arbiter", () => {
+    const { game } = table({ players: 2 });
+    game.state.players[B].life = 12;
+    for (let i = 0; i < 2; i += 1) spawn(game, "Craw Wurm");
+    expect(killsByAttack(game.state, game.registry, A)).toEqual([B]);
+    spawn(game, "Silent Arbiter", A, { tapped: true });
+    expect(killsByAttack(game.state, game.registry, A)).toEqual([]);
+    game.state.players[B].life = 6;
+    expect(killsByAttack(game.state, game.registry, A)).toEqual([B]);
+  });
+});
+
+describe("a play that could open one", () => {
+  it("is read by what it does: a spell's text, the modes it is cast with, what an Equipment gives", () => {
+    const { game } = table({ players: 2 });
+    const cast = (name: string, more: object = {}): number | null =>
+      opensAttack(game.state, game.registry, { type: "cast-spell", player: A, card: toHand(game, name), targets: [], ...more });
+    expect([cast("Overrun"), cast("Murder"), cast("Glorious Anthem"), cast("Herald of Secret Streams")]).toEqual([2, 1, 2, 0]);
+    expect([cast("Divination"), cast("Sol Ring"), cast("Craw Wurm")]).toEqual([null, null, null]);
+    // Exile a graveyard, destroy an artifact, a point from each creature.
+    expect([0, 1, 2].map((mode) => cast("Rakdos Charm", { modes: [mode] }))).toEqual([1, 1, 1]);
+    expect(cast("Akroma's Will", { modes: [0] })).toBe(0);
+    const cloak = spawn(game, "Whispersilk Cloak");
+    const equip = { type: "activate-ability", player: A, source: cloak, abilityIndex: 0, targets: [] } as const;
+    expect(opensAttack(game.state, game.registry, equip)).toBe(0);
+  });
 });
 
 describe("the kill is looked for first", () => {
+  it("in two steps: an Equipment cast, then equipped", () => {
+    const { game } = table({ players: 3, deck: "Forest" });
+    for (let i = 0; i < 2; i += 1) spawn(game, "Serra Angel", B);
+    game.state.players[B].life = 6;
+    spawn(game, "Craw Wurm");
+    lands(game, "Forest", 5);
+    game.state.zones.perPlayer[A].hand = [];
+    for (const card of ["Whispersilk Cloak", "Centaur Courser", "Trained Armodon", "Alpine Grizzly", "Gigantosaurus"]) toHand(game, card);
+    expect(move(game, 6)).toBe("Whispersilk Cloak");
+  });
+
+  it("and made by the play itself", () => {
+    const { game } = table({ players: 3, deck: "Forest" });
+    for (let i = 0; i < 6; i += 1) spawn(game, "Grizzly Bears", B);
+    game.state.players[B].life = 6;
+    spawn(game, "Craw Wurm");
+    lands(game, "Badlands", 2);
+    game.state.zones.perPlayer[A].hand = [];
+    toHand(game, "Rakdos Charm");
+    const bot = new EvalBotController(A, game.registry, { maxSimulations: 5 });
+    expect(bot.act(game.controllerView(A))).toMatchObject({ type: "cast-spell", modes: [2] });
+  });
+
   it("with time for a move or two", () => {
     expect(move(blocked(6), 4)).toBe("Rogue's Passage → Craw Wurm");
   });

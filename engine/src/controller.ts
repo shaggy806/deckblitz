@@ -60,6 +60,7 @@ import { handCardQuality } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import { ATTACK_TO_COME, canBlock, combatCreatures, crackback, damageThrough, isLethal, asAttacker } from "./bot/combat-math.js";
+import type { CombatCreature } from "./bot/combat-math.js";
 import { damageProof } from "./bot/damage-proof.js";
 import { findsNothing } from "./bot/empty-search.js";
 import { aimsAtTheirStack, asksForAnswer, ownSpellSweeps } from "./bot/asks-answer.js";
@@ -9934,7 +9935,8 @@ export class HeuristicBotController extends AutomaticController {
       // so this one stays home — v1 used to swing regardless.
       return safeOf(attacker).slice(0, 1).map((defender) => ({ attacker, defender }));
     });
-    return legal.attackTax === undefined ? declared : this.payingTheTax(state, legal, declared, lethal, safeOf);
+    const limited = legal.attackTax !== undefined || legal.company?.caps !== undefined;
+    return limited ? this.withinTheLimits(state, legal, declared, lethal, safeOf) : declared;
   }
 
   /**
@@ -9942,7 +9944,8 @@ export class HeuristicBotController extends AutomaticController {
    * Prison) spent on the attackers that do the most with it: those of a kill
    * first, then the most damage for the mana, a token stack as many as it pays
    * for. One it doesn't pay for goes at a player who costs nothing to attack,
-   * if it is safe there, and otherwise stays home.
+   * if it is safe there, and otherwise stays home. The seats a cap leaves
+   * (Silent Arbiter's one attacker, Crawlspace's two) go the same way.
    *
    * Left to the engine (`withinAttackTax`), which drops the last declared until
    * the rest fits, the mana went on the oldest creatures and the others went
@@ -9950,30 +9953,40 @@ export class HeuristicBotController extends AutomaticController {
    * attacks of the kept games someone was behind such a tax, and in 357 the
    * mana didn't stretch to everyone (2026-12-22).
    */
-  private payingTheTax(
+  private withinTheLimits(
     state: GameState,
     legal: DeclareAttackersLegal,
     declared: readonly AttackerDeclaration[],
     killers: ReadonlyMap<ObjectId, PlayerId> | null,
     safeOf: (attacker: ObjectId) => readonly (PlayerId | ObjectId)[],
   ): readonly AttackerDeclaration[] {
+    const caps = legal.company?.caps;
     const cost = (d: AttackerDeclaration): number => taxOn(legal, d.attacker, d.defender);
     const size = (d: AttackerDeclaration): number => d.count ?? state.objects[d.attacker]?.stackCount ?? 1;
     let left = legal.attackTax?.budget ?? 0;
-    if (declared.reduce((sum, d) => sum + cost(d) * size(d), 0) <= left) return declared;
+    if (caps === undefined && declared.reduce((sum, d) => sum + cost(d) * size(d), 0) <= left) return declared;
+    let seats = caps?.most ?? Infinity;
+    const seatsAt = new Map<string, number>(Object.entries(caps?.perDefender ?? {}));
+    const room = (defender: string): number => Math.min(seats, seatsAt.get(defender) ?? Infinity);
+    const out: AttackerDeclaration[] = [];
+    const send = (d: AttackerDeclaration, tokens: number): void => {
+      if (tokens <= 0) return;
+      seats -= tokens;
+      if (seatsAt.has(d.defender)) seatsAt.set(d.defender, seatsAt.get(d.defender)! - tokens);
+      out.push(tokens === (state.objects[d.attacker]?.stackCount ?? 1) ? { attacker: d.attacker, defender: d.defender } : { ...d, count: tokens });
+    };
     const kills = (d: AttackerDeclaration): boolean => killers?.get(d.attacker) === d.defender;
-    const rate = (d: AttackerDeclaration): number => assignedCombatDamage(state, this.registry, d.attacker) / cost(d);
-    const out = declared.filter((d) => cost(d) === 0);
-    const taxed = declared
-      .filter((d) => cost(d) > 0)
-      .sort((a, b) => Number(kills(b)) - Number(kills(a)) || rate(b) - rate(a));
-    for (const d of taxed) {
-      const sent = Math.min(size(d), Math.floor(left / cost(d)));
-      left -= sent * cost(d);
-      if (sent > 0) out.push(sent === size(d) ? d : { ...d, count: sent });
+    const hit = (d: AttackerDeclaration): number => assignedCombatDamage(state, this.registry, d.attacker);
+    // What costs nothing first, where there is a seat for everyone.
+    const rate = (d: AttackerDeclaration): number => (caps !== undefined ? hit(d) : cost(d) === 0 ? 1e9 : hit(d) / cost(d));
+    for (const d of [...declared].sort((a, b) => Number(kills(b)) - Number(kills(a)) || rate(b) - rate(a))) {
+      const each = cost(d);
+      const sent = Math.min(size(d), each === 0 ? Infinity : Math.floor(left / each), room(d.defender));
+      left -= sent * each;
+      send(d, sent);
       if (sent === size(d)) continue;
-      const free = safeOf(d.attacker).find((defender) => taxOn(legal, d.attacker, defender) === 0);
-      if (free !== undefined) out.push({ attacker: d.attacker, defender: free, ...(sent > 0 ? { count: size(d) - sent } : {}) });
+      const free = safeOf(d.attacker).find((to) => taxOn(legal, d.attacker, to) === 0 && room(to) > 0);
+      if (free !== undefined) send({ attacker: d.attacker, defender: free }, Math.min(size(d) - sent, room(free)));
     }
     return out;
   }
@@ -10006,19 +10019,23 @@ export class HeuristicBotController extends AutomaticController {
     const kills = new Map(players.map((player) => [player, this.lethalCheck(state, player)] as const));
     const damage = new Map(able.map((a) => [a, assignedCombatDamage(state, this.registry, a)] as const));
     // Of `pool`, what reaches `player`, and of each stack how many tokens:
-    // all of them, or behind an attack tax those `mana` pays for, first what
-    // nothing there can block and then the hardest hitters (`payingTheTax`).
+    // all of them, or behind an attack tax those `mana` pays for, and under a
+    // cap those there is a seat for, first what nothing there can block and
+    // then the hardest hitters (`withinTheLimits`).
+    const caps = legal.company?.caps;
     const sendable = (player: PlayerId, pool: readonly ObjectId[], mana: number): Map<ObjectId, number> => {
       const there = pool.filter((a) => reaches(a, player));
       const size = (id: ObjectId): number => state.objects[id]?.stackCount ?? 1;
-      if (legal.attackTax === undefined) return new Map(there.map((id) => [id, size(id)]));
+      if (legal.attackTax === undefined && caps === undefined) return new Map(there.map((id) => [id, size(id)]));
       const { open } = kills.get(player)!;
       const out = new Map<ObjectId, number>();
       let left = mana;
+      let seats = Math.min(caps?.most ?? Infinity, caps?.perDefender?.[player] ?? Infinity);
       for (const id of there.sort((a, b) => Number(open(b)) - Number(open(a)) || (damage.get(b) ?? 0) - (damage.get(a) ?? 0))) {
         const each = taxOn(legal, id, player);
-        const paid = each === 0 ? size(id) : Math.min(size(id), Math.floor(left / each));
+        const paid = Math.min(size(id), each === 0 ? Infinity : Math.floor(left / each), seats);
         left -= paid * each;
+        seats -= paid;
         if (paid > 0) out.set(id, paid);
       }
       return out;
@@ -10133,7 +10150,35 @@ export class HeuristicBotController extends AutomaticController {
       }
       return through >= life && through > 0;
     };
-    return { lethal, open: (attacker) => blockerCount === 0 || unblocked(attacker) };
+    // And by the block arithmetic v2 attacks by (`damageThrough`), where the
+    // attackers have the damage at all: the count above leaves out double
+    // strike, trample, and what protection or a landwalk gets past them. A
+    // team given double strike by Akroma's Will or True Conviction had a
+    // player dead, and in every look-ahead stayed home (2026-12-22).
+    let units: { readonly theirs: readonly CombatCreature[]; readonly ours: readonly CombatCreature[] } | undefined;
+    const sides = () =>
+      (units ??= {
+        theirs: combatCreatures(state, this.registry, player, true, false, true).filter((c) => c.canBlock),
+        ours: combatCreatures(state, this.registry, this.playerId, false, true, true),
+      });
+    const exact = (attackers: ReadonlyMap<ObjectId, number>): boolean => {
+      const left = new Map(attackers);
+      const sent = sides().ours.filter((c) => {
+        const tokens = left.get(c.id) ?? 0;
+        if (tokens > 0) left.set(c.id, tokens - 1);
+        return tokens > 0;
+      });
+      const most = sent.reduce((sum, c) => sum + c.damage * (c.keywords.has("double-strike") ? 2 : 1), 0);
+      return most >= state.players[player].life && isLethal(state, player, damageThrough(sent, sides().theirs));
+    };
+    return {
+      lethal: (attackers) => lethal(attackers) || exact(attackers),
+      open: (attacker) => {
+        if (blockerCount === 0 || unblocked(attacker)) return true;
+        const it = sides().ours.find((c) => c.id === attacker);
+        return it !== undefined && !sides().theirs.some((b) => canBlock(b, it));
+      },
+    };
   }
 
   /**

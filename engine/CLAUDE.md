@@ -228,6 +228,10 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   its turns, and a game past its minutes is stopped and named. It plays on the work clock (`--budget work`, below), so
   wild boards finish and a seed still replays (The First Sliver's 24 games: 18-44 minutes each and five unfinished on
   counts).
+- `bot:kills -- games/*/*.json.gz [--rate 0.3] [--parallel 8] [--list 30] [--save DIR]` (2026-12-22): how many kills the bots
+  miss. From a kept turn's first main phase every line of up to three plays is tried until someone dies, then played for real,
+  and v2 plays the turn from the start; each miss prints its `game:replay` line. Read the ones that win the game first: with
+  several opponents left v2 may have preferred its own turn. 564 games at 0.6 in a quarter of an hour.
 - `bot:flags -- games/<day>/*.json.gz` or `-- --decks "A,B,C,D[;…]" --seeds 1-4 [--parallel 4] [--budget work|live|count|MS]` (2026-11-26):
   the bots' casts and activations that did them no good, in kept games replayed or fresh v2 games. A spell that fizzled
   in the game (a discovered Deflecting Swat aimed at the discover itself), and one that, played out until the stack
