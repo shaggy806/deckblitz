@@ -604,6 +604,21 @@ describe("Reality Shaping", () => {
     expect(order).toEqual(["a", "b"]);
     expect(game.state.planechase!.faceUp.map(({ object }) => game.state.objects[object].cardName)).toEqual(["Tazeem"]);
   });
+
+  it("puts them there one after another: yours counts as theirs enters", () => {
+    const { game, a, b } = table({ planarDeck: ["Krosa", "Reality Shaping", "Tazeem"] });
+    // "Creatures your opponents control enter tapped."
+    const consuls = toHand(game, "Authority of the Consuls");
+    const bears = toHand(game, "Grizzly Bears", B);
+    a.chooseModesFn = () => [0];
+    b.chooseModesFn = () => [0];
+    a.chooseFromZoneFn = () => [consuls];
+    b.chooseFromZoneFn = () => [bears];
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect([consuls, bears].map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
+    expect(game.state.objects[bears].tapped).toBe(true);
+  });
 });
 
 describe("Unleash the Flux", () => {

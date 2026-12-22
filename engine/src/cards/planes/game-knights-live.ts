@@ -66,7 +66,7 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "restrict", filter: COMMANDERS, restrictions: ["cant-be-blocked"], asItResolves: true },
+          { kind: "restrict", filter: COMMANDERS, restrictions: ["cant-be-blocked"] },
           {
             kind: "grant-triggered-all",
             filter: COMMANDERS,

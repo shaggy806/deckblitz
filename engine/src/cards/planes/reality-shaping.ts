@@ -16,6 +16,7 @@ export default defineCard({
         kind: "each-player-may",
         who: "each-player",
         startingWithYou: true,
+        oneAtATime: true,
         prompt: "Put a permanent card from your hand onto the battlefield?",
         effect: {
           kind: "look-and-choose",

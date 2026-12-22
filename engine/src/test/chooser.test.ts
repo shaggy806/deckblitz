@@ -3,7 +3,7 @@
  * choices in APNAP order.
  */
 import { describe, expect, it } from "vitest";
-import { A, B, attack, pickModes, cast, graveyard, hand, pickPermanents, spawn, table, toHand, toLibrary, zone } from "./harness.js";
+import { A, B, attack, pickModes, cast, graveyard, hand, pickPermanents, settle, spawn, table, toHand, toLibrary, zone } from "./harness.js";
 
 describe("per-player rounds and other players choosing", () => {
   it("Curfew: each player returns a creature they control", () => {
@@ -50,6 +50,30 @@ describe("per-player rounds and other players choosing", () => {
     expect(zone(game, first)).toBe("battlefield");
     expect(zone(game, second)).toBe("battlefield");
     expect(answers).toBeGreaterThanOrEqual(2);
+  });
+
+  it.each(["Eureka", "Hypergenesis"])("%s puts the cards there one after another (Hypergenesis's ruling)", (name) => {
+    const { game, a, b } = table();
+    game.state.zones.perPlayer[A].hand = [];
+    game.state.zones.perPlayer[B].hand = [];
+    // "Creatures your opponents control enter tapped."
+    const consuls = toHand(game, "Authority of the Consuls");
+    const bears = toHand(game, "Grizzly Bears", B);
+    pickModes(a, 0);
+    pickModes(b, 0);
+    a.chooseFromZoneFn = (_v, eligible) => eligible.slice(0, 1);
+    const whenAsked: string[] = [];
+    b.chooseFromZoneFn = (_v, eligible) => {
+      whenAsked.push(zone(game, consuls));
+      return eligible.slice(0, 1);
+    };
+    const { effect } = game.registry.get(name);
+    if (effect === undefined || effect === null) throw new Error(`${name} has no effect`);
+    game.debugApplyEffect(A, effect);
+    settle(game);
+    expect(whenAsked).toEqual(["battlefield"]);
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(game.state.objects[bears].tapped).toBe(true);
   });
 
   it("Eumidian Wastewaker: both choose, and each land put in a graveyard draws a card", () => {

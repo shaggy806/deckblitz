@@ -464,7 +464,8 @@ describe("Jace's Capenna", () => {
     const land = lands(game, "Wastes", 1, B)[0];
     const bear = spawn(game, "Grizzly Bears", B);
     const mine = watchTargets(a, () => [land]);
-    const theirs = watchTargets(b, () => [ring]);
+    let picked = ring;
+    const theirs = watchTargets(b, () => [picked]);
     destroy(game, named(game, ANGEL, A)[0], C);
     expect(mine.offered).toEqual([[ring, land]]);
     expect(zone(game, land)).toBe("graveyard");
@@ -474,9 +475,17 @@ describe("Jace's Capenna", () => {
     expect(theirs.asked).toBe(1);
     expect(mine.asked).toBe(1);
     expect(zone(game, ring)).toBe("graveyard");
+    // A token of his too, gone by the time its trigger is put on the stack
+    // (rule 704.5d).
+    game.debugApplyEffect(B, { kind: "create-token", token: ANGEL, count: 1 });
+    settle(game);
+    picked = spawn(game, "Sol Ring", C);
+    destroy(game, named(game, ANGEL, B)[0], C);
+    expect([mine.asked, theirs.asked]).toEqual([1, 2]);
+    expect(zone(game, picked)).toBe("graveyard");
     // Not for a creature that isn't an Angel.
     destroy(game, bear, C);
-    expect([mine.asked, theirs.asked]).toEqual([1, 1]);
+    expect([mine.asked, theirs.asked]).toEqual([1, 2]);
   });
 
   it("destroys nothing if the Angel's controller chooses no target", () => {

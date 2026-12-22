@@ -215,13 +215,14 @@ describe("Jace's Zendikar", () => {
     const forests = lands(game, "Forest", 2, B);
     for (const id of forests) game.state.objects[id].tapped = true;
     const elves = spawn(game, "Llanowar Elves", B, { tapped: true });
+    const mine = spawn(game, "Wastes", A, { tapped: true });
     pickTargets(a, B);
     roll(game, "chaos");
     // Two Forests for two each: four lost, four life, and four {G} for Alice.
     expect([life(game, B), pool(game, B), pool(game, A)]).toEqual([16, "", "GGGG"]);
     expect(forests.every((id) => game.state.objects[id].tapped)).toBe(true);
-    // Only lands untap, and only theirs are tapped for mana.
-    expect(game.state.objects[elves].tapped).toBe(true);
+    // Only lands untap, and only theirs.
+    expect([elves, mine].map((id) => game.state.objects[id].tapped)).toEqual([true, true]);
     // Unspent, it burns her in turn.
     toStep(game, "begin-combat");
     expect(life(game, A)).toBe(16);
@@ -628,6 +629,35 @@ describe("No Way Out (Plane)", () => {
     expect(asked.map(({ offered }) => [...offered].sort())).toEqual([[...mine].sort(), [theirs], [hers]]);
     const down = [...mine, theirs, hers].map((id) => game.state.objects[id].faceDown !== undefined);
     expect(down).toEqual([true, false, true, false]);
+  });
+
+  it("turns them up together, once everyone has chosen: none seen before, and none kept down by another (rule 101.4)", () => {
+    const { game, a, b } = on(NAME);
+    const faceDown = (name: string, player: PlayerId): ObjectId => {
+      const id = spawn(game, name, player);
+      game.debugApplyEffect(player, { kind: "turn-face-down", target: 0 }, [ref(id)]);
+      return id;
+    };
+    const isDown = (id: ObjectId): boolean => game.state.objects[id].faceDown !== undefined;
+    // "Permanents your opponents control can't be turned face up during your turn."
+    const watchdog = faceDown("Karlov Watchdog", A);
+    const giant = faceDown("Hill Giant", B);
+    pickPermanents(a, watchdog);
+    const whenAsked: boolean[] = [];
+    b.choosePermanentsFn = () => {
+      whenAsked.push(isDown(watchdog));
+      return [giant];
+    };
+    game.debugApplyEffect(A, { kind: "chaos-ensues" });
+    settle(game);
+    expect(whenAsked).toEqual([true]);
+    expect([watchdog, giant].map(isDown)).toEqual([false, false]);
+    // With it already up, bob's can't be.
+    const ogre = faceDown("Gray Ogre", B);
+    b.choosePermanentsFn = () => [ogre];
+    game.debugApplyEffect(A, { kind: "chaos-ensues" });
+    settle(game);
+    expect(isDown(ogre)).toBe(true);
   });
 });
 

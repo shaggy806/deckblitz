@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { mustAttack } from "../combat/eligibility.js";
+
 import {
   A,
   B,
@@ -130,6 +132,17 @@ describe("Math is for Blockers", () => {
     expect(keywords(game, bears).has("double-strike")).toBe(true);
     expect(keywords(game, bears).has("trample")).toBe(true);
     expect(keywords(game, giant).has("double-strike")).toBe(false);
+  });
+
+  it("has a creature that arrives later attack if able too, without the keywords (rule 611.2c)", () => {
+    const { game } = table();
+    const bears = spawn(game, "Grizzly Bears");
+    const giant = spawn(game, "Hill Giant", B);
+    lands(game, "Mountain", 6);
+    cast(game, toHand(game, "Math is for Blockers"));
+    const late = spawn(game, "Hill Giant");
+    expect([bears, late, giant].map((id) => mustAttack(game.state, game.registry, id))).toEqual([true, true, false]);
+    expect(keywords(game, late).has("trample")).toBe(false);
   });
 });
 

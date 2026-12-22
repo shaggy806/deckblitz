@@ -62,7 +62,7 @@ export default defineCard({
               filter: { faceDown: true },
               min: 0,
               upTo: 1,
-              then: { kind: "turn-face-up", target: 0 },
+              then: { kind: "turn-face-up", target: 0, atRelease: true },
               prompt: "You may turn a face-down permanent you control face up",
             },
           },

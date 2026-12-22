@@ -7952,6 +7952,11 @@ export interface GameState {
      * control", the creatures tapped at the same time): each with its stint
      * when it was held and the player tapping it. */
     readonly taps?: readonly { readonly object: ObjectId; readonly stint: number; readonly by: PlayerId }[];
+    /** Face-down permanents to turn face up together — `turn-face-up`'s
+     * `atRelease` (No Way Out's "each player may turn a face-down permanent
+     * they control face up"): each with its stint when it was held and the
+     * player turning it. */
+    readonly faceUps?: readonly { readonly object: ObjectId; readonly stint: number; readonly by: PlayerId }[];
     /** Permanents to destroy together, in one event — `destroy`'s
      * `atRelease` (Cleansing's lands nobody paid for): each with its stint
      * when it was held, and whether it can't be regenerated. */

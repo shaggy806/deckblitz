@@ -2,7 +2,8 @@
 
 Status: in progress — steps 1 (the engine core) and 2 (44 planes and phenomena) done 2026-12-02; step 3
 (the client, the room setting, bots that roll) built 2026-12-22, the setting out of sight on the site until
-the user has seen it; step 4 (the rest of the planes) done that night, 227 of the 257 (`BACKLOG.md` "Planechase"). The user picked a **single communal planar deck**
+the user has seen it; step 4 (the rest of the planes) done that night, 227 of the 257 (`BACKLOG.md` "Planechase"), and each of them read against its
+official text afterwards (`COMPLETED.md` "Every plane read against its official text"). The user picked a **single communal planar deck**
 (901.15a) that day, over each player bringing their own: it needs no deck-building UI and works in a
 blitz game against bots on day one.
 

@@ -45850,7 +45850,8 @@ export class Game {
   ): PlayerId | undefined {
     const by = ability.targetsChosenBy;
     if (by === undefined) return undefined;
-    const object = trigger.triggerObject === undefined ? undefined : this.state.objects[trigger.triggerObject];
+    const about = trigger.triggerObject;
+    const object = about === undefined ? undefined : this.state.objects[about];
     const player =
       by === "an-opponent"
         ? (trigger.targetChooser ?? this.otherChoosers(trigger.controller)[0])
@@ -45859,7 +45860,11 @@ export class Game {
         : by === "trigger-player"
           ? trigger.lastKnownRefs?.player
           : object === undefined
-            ? undefined
+            ? // A token that died has ceased to exist by the time its trigger is
+              // put on the stack (rules 704.5d, 608.2h).
+              about === undefined
+              ? undefined
+              : this.state.ceasedTokens?.[about]?.controller
             : object.zone === "battlefield" || object.zone === "stack"
               ? object.controller
               : (object.lastKnown?.controller ?? object.controller);
@@ -53285,8 +53290,16 @@ controlledBy,
           { ...(sourceInGraveyard ? { graveyardCards: [source] } : {}), ...(also?.whole === true ? { whole: true } : {}) },
         );
       },
-      turnFaceUp: (target) => {
-        if (target.kind === "object") this.turnFaceUpByEffect(target.object, controller);
+      turnFaceUp: (target, atRelease) => {
+        if (target.kind !== "object") return;
+        const held = this.state.heldChoices;
+        const object = this.state.objects[target.object];
+        if (atRelease !== true || held === undefined || object === undefined) {
+          this.turnFaceUpByEffect(target.object, controller);
+          return;
+        }
+        const entry = { object: target.object, stint: object.zoneChangeCount ?? 0, by: controller };
+        this.state.heldChoices = { ...held, faceUps: [...(held.faceUps ?? []), entry] };
       },
       turnFaceDown: (target, as, textChanges) => {
         if (target.kind === "object") this.turnFaceDown(target.object, as, textChanges);
@@ -69206,15 +69219,25 @@ controlledBy,
    * triggers (701.40g, 701.58g). `by`: the effect's controller, who turns it
    * whoever controls it (608.2c). */
   private turnFaceUpByEffect(id: ObjectId, by: PlayerId): void {
-    const object = this.state.objects[id];
-    if (object === undefined || object.zone !== "battlefield" || object.faceDown === undefined) return;
-    if (restrictionsOf(this.state, this.registry, id).has("cant-turn-face-up")) return;
-    const card = this.registry.get(object.cardName);
+    if (this.effectCanTurnFaceUp(id)) this.turnFaceUpNow(id, by);
+  }
+
+  /** {@link turnFaceUpByEffect}, once it's known the effect can. */
+  private turnFaceUpNow(id: ObjectId, by: PlayerId): void {
+    const card = this.registry.get(this.state.objects[id].cardName);
     if (card.types.includes("instant") || card.types.includes("sorcery")) {
       this.revealFaceDown(id);
       return;
     }
     this.becomeFaceUp(id, by, false);
+  }
+
+  /** Whether an effect can turn `id` face up as things stand: a face-down
+   * permanent nothing keeps face down. */
+  private effectCanTurnFaceUp(id: ObjectId): boolean {
+    const object = this.state.objects[id];
+    if (object === undefined || object.zone !== "battlefield" || object.faceDown === undefined) return false;
+    return !restrictionsOf(this.state, this.registry, id).has("cant-turn-face-up");
   }
 
   private exileByEffect(target: TargetRef, exiledBy?: ObjectId, split = true): void {
@@ -73714,6 +73737,22 @@ controlledBy,
         this.setTapped({ kind: "object", object }, true, by, true);
       }
       this.tapBatchHeld = false;
+    }
+    // No Way Out's face-down permanents, up to one of each player's: turned
+    // face up together (rule 101.4), so which of them can be is read before
+    // any is. One that asks something as it turns up is answered before the
+    // next: the rest waits, held, for the next release.
+    const faceUps = (held.faceUps ?? []).filter(
+      ({ object, stint }) => (this.state.objects[object]?.zoneChangeCount ?? 0) === stint && this.effectCanTurnFaceUp(object),
+    );
+    for (let i = 0; i < faceUps.length; i += 1) {
+      const waiting = this.state.awaiting !== null;
+      this.turnFaceUpNow(faceUps[i].object, faceUps[i].by);
+      if (!waiting && this.state.awaiting !== null) {
+        const { draws: _drawn, taps: _tapped, faceUps: _turned, ...rest } = held;
+        this.state.heldChoices = { ...rest, ...(i + 1 < faceUps.length ? { faceUps: faceUps.slice(i + 1) } : {}) };
+        return;
+      }
     }
     const discards = held.discards
       .map(({ player, objects, cause }) => ({

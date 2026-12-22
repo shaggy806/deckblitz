@@ -21,7 +21,7 @@ export default defineCard({
         kind: "sequence",
         effects: [
           { kind: "grant-keyword-all", filter: { type: "creature", controlledBy: "you" }, keyword: "hexproof", duration: "end-of-turn" },
-          { kind: "restrict", filter: { type: "creature", controlledBy: "you" }, restrictions: ["cant-be-blocked"], asItResolves: true },
+          { kind: "restrict", filter: { type: "creature", controlledBy: "you" }, restrictions: ["cant-be-blocked"] },
         ],
       },
       resolve: null,

@@ -15,6 +15,7 @@ export default defineCard({
       kind: "each-player-may",
       who: "each-player",
       startingWithYou: true,
+      oneAtATime: true,
       prompt: "Put an artifact, creature, enchantment, or land card from your hand onto the battlefield?",
       effect: {
         kind: "look-and-choose",

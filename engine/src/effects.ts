@@ -9169,11 +9169,15 @@ export type EffectSpec =
       readonly exceptTargets?: true;
       /** With `filter`: the permanents matching it **as this resolves**, each
        * given the restrictions as a modifier for `duration`, rather than a
-       * rule binding later arrivals — where the sentence also changes their
-       * characteristics, which fixes the set (rule 611.2c): Joraga
-       * Invocation's "each creature you control gets +3/+3 until end of turn
-       * and must be blocked this turn if able", Suicidal Charge's "those
-       * creatures attack this turn if able". A token stack is bound whole. */
+       * rule binding later arrivals. Where the text names the set: Suicidal
+       * Charge's "**those creatures** attack this turn if able", Joraga
+       * Invocation's "**each creature** you control gets +3/+3 until end of
+       * turn and must be blocked this turn if able" (as Chemister's Trick's
+       * ruling reads "each"). **Not** where "creatures you control" gain
+       * something and "can't be blocked" in one sentence: each part's set is
+       * its own (rule 611.2c), and one that changes no characteristics takes
+       * in later arrivals (Glaring Spotlight's and Teleportal's rulings). A
+       * token stack is bound whole. */
       readonly asItResolves?: true;
       /** How long it lasts — this turn when omitted. A `target`'s and an
        * `asItResolves` filter's are `PermanentDuration`s or, nothing until
@@ -10753,6 +10757,13 @@ export type EffectSpec =
        */
       readonly kind: "turn-face-up";
       readonly target: ObjectRef;
+      /** With choices held (a `for-each-player`'s `choicesHeld`): it's turned
+       * face up when they're released, with every other permanent held this
+       * way — No Way Out's "each player may turn a face-down permanent they
+       * control face up", where nobody sees another's before choosing (rule
+       * 101.4), and one that would stop the others being turned up doesn't.
+       * Turned at once with nothing held. */
+      readonly atRelease?: true;
     }
   | {
       /** Manifest dread (rule 701.62a): the player looks at the top two cards
@@ -12895,6 +12906,15 @@ export type EffectSpec =
        * more times, each one after the last is done (701.55c — The Valeyard).
        */
       readonly villainous?: true;
+      /** Each player does it before the next is asked, rather than everyone
+       * choosing first and it all happening at once (rules 101.4, 608.2e):
+       * "**Starting with you, each player may put** a permanent card from
+       * their hand onto the battlefield" puts them there one after another
+       * (Hypergenesis's ruling: "The permanents enter the battlefield
+       * sequentially", an earlier one affecting how a later one enters), so
+       * a later player has seen what went before theirs — Eureka, Reality
+       * Shaping. "Each player may put …" (Show and Tell) is not this. */
+      readonly oneAtATime?: true;
       /** These `choices` are a guess: "target opponent **guesses** whether a
        * card with that name is in your hand" (Liar's Pendulum), a guess
        * about something other than one card (the `guess` effect's). Each
@@ -17015,8 +17035,8 @@ export interface EffectApi {
    * {@link EffectSpec}. */
   turnFaceDown(target: TargetRef, as?: FaceDownAs, textChanges?: readonly TextChange[]): void;
   /** Turn the face-down permanent `target` face up — see the `"turn-face-up"`
-   * {@link EffectSpec}. */
-  turnFaceUp(target: TargetRef): void;
+   * {@link EffectSpec}, `atRelease` too. */
+  turnFaceUp(target: TargetRef, atRelease?: boolean): void;
   /** Create `count` copies of the named token, controlled by `ctx.controller`. */
   createToken(
     token: string,
@@ -18561,18 +18581,22 @@ function applyEachPlayerMay(
   // discarded hand or drawn cards before choosing (Will of the Jeskai).
   // So is a search, though it asks more of them once everyone has said: that
   // part runs below, from `searching`.
+  const inTurn = spec.villainous === true || spec.oneAtATime === true;
   const search =
-    spec.effect?.kind === "search-library" && spec.options === undefined && spec.choices === undefined ? spec.effect : undefined;
+    !inTurn && spec.effect?.kind === "search-library" && spec.options === undefined && spec.choices === undefined
+      ? spec.effect
+      : undefined;
   const deferred =
     search !== undefined ||
-    (spec.effect !== undefined && spec.options === undefined && spec.choices === undefined && asksNothing(spec.effect));
+    (!inTurn && spec.effect !== undefined && spec.options === undefined && spec.choices === undefined && asksNothing(spec.effect));
   // One question at a time, each answered before the next is asked, and
   // then what they chose happens at once (rule 101.4): a discard or a
   // sacrifice a player chooses waits, the discarded cards hidden in hand
   // (101.4a), until the last player has chosen.
   // A villainous choice isn't held: each player's choice is done before the
-  // next is asked (rule 701.55d, an exception to 608.2e).
-  if (toAsk.length > 0 && spec.villainous !== true) ctx.holdChoices();
+  // next is asked (rule 701.55d, an exception to 608.2e). Nor is what they do
+  // one after another (`oneAtATime`).
+  if (toAsk.length > 0 && !inTurn) ctx.holdChoices();
   while (toAsk.length > 0) {
     const player = toAsk[0];
     asked = [...asked, player];
@@ -24217,7 +24241,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     }
     case "turn-face-up": {
       const target = objectRefAct(spec.target, ctx);
-      if (target !== undefined) ctx.turnFaceUp(target);
+      if (target !== undefined) ctx.turnFaceUp(target, spec.atRelease === true);
       return;
     }
     case "exile": {

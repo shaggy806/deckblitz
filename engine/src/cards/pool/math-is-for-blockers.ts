@@ -13,10 +13,12 @@ export default defineCard({
     kind: "sequence",
     effects: [
       { kind: "damage-cant-be-prevented" },
-      // The creatures you control as it resolves (rule 611.2c).
+      // The keywords go to the creatures you control as it resolves; attacking
+      // if able changes no characteristics, so it takes in ones that arrive
+      // later (rule 611.2c; Glaring Spotlight's ruling on the same shape).
       { kind: "grant-keyword-all", filter: YOURS, keyword: "double-strike", duration: "end-of-turn" },
       { kind: "grant-keyword-all", filter: YOURS, keyword: "trample", duration: "end-of-turn" },
-      { kind: "restrict", filter: YOURS, asItResolves: true, restrictions: ["must-attack"], duration: "end-of-turn" },
+      { kind: "restrict", filter: YOURS, restrictions: ["must-attack"], duration: "end-of-turn" },
     ],
   },
 });

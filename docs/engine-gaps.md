@@ -96,6 +96,14 @@ call, is larger than its worth today, or is reached by no pool card.
   (the gain would move to the release too), and `options` payments (pay mana or life, `doing`):
   the option would be recorded with each answer and carried out at release. Both change only
   the order of what's public anyway. Medium.
+- **A cost "reduced by {N}" doesn't reach {X}** (107.4b: {X} is generic mana; 118.7a). A cost
+  written from another one, "its evoke cost is equal to its mana cost reduced by {3}" (Flamekin
+  Village Square, Terminus, Singing Towers of Darillium), is a string `reduceGenericInCost`
+  (`mana.ts`, from `keywordCostString` in `keyword-values.ts`) takes the printed number off, and
+  what is left of the {3} is lost: Hydroid Krasis evoked for X = 5 costs {5}{G}{U}, where
+  {2}{G}{U} is right. What's left over would have to go with the cost to where X is known, as a
+  reduction does in the total cost (601.2f). Found 2026-12-22 by the planes' read; no ruling
+  looked at. Small.
 - **An object's own "instead" against an exile replacement**: asked for a dying permanent and a
   resolving spell (2026-11-30). Not: a Blightsteel Colossus or Wheel of Sun and Moon card milled
   or discarded beside Rest in Peace (the "instead" applies unasked), and a spell countered by

@@ -499,6 +499,19 @@ describe("Grand Ossuary", () => {
     expect([bear, elves, alices, carols].map((id) => counters(game, id))).toEqual([2, 1, 0, 0]);
   });
 
+  it("has a dead token's controller divide them too", () => {
+    const { game } = table({ planarDeck: DECK, players: 3 });
+    game.debugApplyEffect(B, { kind: "create-token", token: "3/3 White Angel Token", count: 1 });
+    settle(game);
+    const bear = spawn(game, "Grizzly Bears", B);
+    spawn(game, "Serra Angel", A);
+    dies(game, named(game, "3/3 White Angel Token", B)[0]);
+    expect(choosing(game)).toEqual({ player: B, total: 3, offered: [bear] });
+    game.dispatch({ type: "choose-targets", player: B, targets: [ref(bear)], division: [3] });
+    settle(game);
+    expect(counters(game, bear)).toBe(3);
+  });
+
   it("is the planar controller's to divide when the creature was theirs, its power as it last existed", () => {
     const { game } = table({ planarDeck: DECK, players: 3 });
     const elves = spawn(game, "Llanowar Elves", A);

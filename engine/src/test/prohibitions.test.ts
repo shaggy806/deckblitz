@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { restrictionsOf } from "../characteristics.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { prohibitionsOnPlayer } from "../prohibitions.js";
@@ -18,6 +19,7 @@ import {
   destroy,
   enter,
   graveyard,
+  keywords,
   lands,
   life,
   nextTurn,
@@ -99,6 +101,30 @@ describe("players with shroud (rule 702.18) and targeting past hexproof (702.11)
     cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(dragon)] });
     settle(game);
     expect(zone(game, dragon)).toBe("graveyard");
+  });
+
+  it("Glaring Spotlight: a creature that arrives after its ability has no hexproof, but can't be blocked (its ruling)", () => {
+    const { game } = table();
+    const spotlight = spawn(game, "Glaring Spotlight");
+    const bears = spawn(game, "Grizzly Bears");
+    lands(game, "Wastes", 3);
+    activate(game, spotlight, 0);
+    const late = spawn(game, "Hill Giant");
+    const theirs = spawn(game, "Hill Giant", B);
+    const has = (id: ObjectId) => [
+      keywords(game, id).has("hexproof"),
+      restrictionsOf(game.state, game.registry, id).has("cant-be-blocked"),
+    ];
+    expect([bears, late, theirs].map(has)).toEqual([
+      [true, true],
+      [false, true],
+      [false, false],
+    ]);
+    nextTurn(game);
+    expect([bears, late].map(has)).toEqual([
+      [false, false],
+      [false, false],
+    ]);
   });
 
   it("Kaya, Bane of the Dead: an opponent with hexproof can be targeted", () => {

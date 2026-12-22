@@ -34,7 +34,7 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "untap-all", filter: { type: "land" }, controlledByTarget: 0 },
+          { kind: "untap-all", filter: { type: "land", controlledBy: "you" }, controlledByTarget: 0 },
           { kind: "activate-mana-of-each-land", target: 0 },
           { kind: "lose-unspent-mana", target: 0, addLostTo: "you" },
         ],

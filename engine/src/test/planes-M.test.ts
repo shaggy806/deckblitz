@@ -910,8 +910,11 @@ describe("Game Knights Live", () => {
     const bears = spawn(game, "Grizzly Bears", A);
     const wall = spawn(game, "Wall of Omens", B);
     roll(game, "chaos");
+    // One that arrives after: it can't be blocked either, which changes no
+    // characteristics, but it doesn't draw (rule 611.2c).
+    const late = commander(game, "Zurgo Bellstriker", A, "battlefield");
     const before = hand(game).length;
-    const offer = blockOffer(game, a, [own, taken, bears]);
+    const offer = blockOffer(game, a, [own, taken, late, bears]);
     expect(offer.eligible.find((e) => e.blocker === wall)?.canBlock).toEqual([bears]);
     toStep(game, "postcombat-main", A);
     expect(hand(game).length - before).toBe(2);
