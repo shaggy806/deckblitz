@@ -18,12 +18,16 @@ import {
   C,
   cast,
   controller,
+  counters,
   hand,
+  keywords,
   lands,
   life,
   named,
   nextTurn,
+  pickPermanents,
   pickTargets,
+  pt,
   ref,
   registryOf,
   settle,
@@ -33,6 +37,7 @@ import {
   toLibrary,
   toStep,
   tokensNamed,
+  types,
   zone,
 } from "./harness.js";
 
@@ -51,10 +56,17 @@ function nextRolls(game: Game, rolls: readonly { readonly sides: number; readonl
   (game as unknown as { rng: Rng }).rng = createRng(seed);
 }
 const face = (f: PlanarFace) => ({ sides: 6, comesUp: (n: number) => planarFace(n) === f });
+const die = (sides: number, ...numbers: readonly number[]) => ({ sides, comesUp: (n: number) => numbers.includes(n) });
 
-/** `player` rolls the planar die as the special action (rule 901.9), to come up `f`. */
-function roll(game: Game, f: PlanarFace, player: PlayerId = A, opts: { settle?: boolean } = {}): void {
-  nextRolls(game, [face(f)]);
+/** `player` rolls the planar die as the special action (rule 901.9), to come
+ * up `f`, the dice `then` thrown after it coming up as given. */
+function roll(
+  game: Game,
+  f: PlanarFace,
+  player: PlayerId = A,
+  opts: { settle?: boolean; then?: readonly ReturnType<typeof die>[] } = {},
+): void {
+  nextRolls(game, [face(f), ...(opts.then ?? [])]);
   const why = game.canDispatch({ type: "roll-planar-die", player });
   if (why !== null) throw new Error(`the roll was refused: ${why}`);
   game.dispatch({ type: "roll-planar-die", player });
@@ -75,6 +87,15 @@ function answers(seat: ScriptedController, yes: boolean): { asked: number } {
   };
   return seen;
 }
+
+/** `name` as `player`'s commander, where it's told. */
+function commander(game: Game, name: string, player: PlayerId, where: "battlefield" | "command"): ObjectId {
+  const id = game.debugSpawn(name, player, where, { summoningSick: false });
+  game.state.objects[id].isCommander = true;
+  return id;
+}
+const take = (game: Game, id: ObjectId, player: PlayerId): void =>
+  game.debugApplyEffect(player, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(id)]);
 
 describe("Lorwyn Arena", () => {
   it("clashes with a target opponent as you planeswalk there and at your upkeep, whoever's turn it is", () => {
@@ -241,5 +262,158 @@ describe("Tarnation", () => {
     roll(own.game, "chaos");
     expect(zone(own.game, elf)).toBe("graveyard");
     expect(none.asked).toBe(0);
+  });
+});
+
+describe("You Encounter a Beholder!", () => {
+  const DECK = ["Tazeem", "You Encounter a Beholder!", "Naar Isle"];
+  const rolls = (game: Game) => game.state.eventLog.flatMap((e) => (e.type === "dice-rolled" && e.sides === 20 ? [e] : []));
+
+  it("each player rolls for themselves, two dice with the lower ignored for one who controls their commander", () => {
+    const { game } = table({ players: 3, planarDeck: DECK });
+    commander(game, "Isamaru, Hound of Konda", A, "battlefield");
+    // Alice has taken bob's: he doesn't control it, and it isn't hers.
+    take(game, commander(game, "Krenko, Mob Boss", B, "battlefield"), A);
+    const before = [A, B, C].map((p) => hand(game, p).length);
+    roll(game, "planeswalker", A, { then: [die(20, 4), die(20, 12), die(20, 9), die(20, 19)] });
+    expect(rolls(game).map((e) => [e.player, e.results, e.ignored ?? []])).toEqual([
+      [A, [12], [4]],
+      [B, [9], []],
+      [C, [19], []],
+    ]);
+    expect([A, B, C].map((p) => tokensNamed(game, "Treasure Token", p))).toEqual([0, 1, 0]);
+    expect([A, B, C].map((p, i) => hand(game, p).length - before[i])).toEqual([1, 0, 1]);
+    expect(faceUpNames(game)).toEqual(["Naar Isle"]);
+  });
+
+  it("a 20: a Treasure, a card, then a spell from hand free, which may be the card drawn", () => {
+    const { game, b } = table({ planarDeck: DECK });
+    const wurm = toLibrary(game, "Craw Wurm", B);
+    b.chooseCastNowFn = (_view, offer) =>
+      offer.cards.includes(wurm) ? { type: "cast-spell", player: B, card: wurm, targets: [], via: "effect", free: true } : null;
+    roll(game, "planeswalker", A, { then: [die(20, 1), die(20, 20)] });
+    expect([A, B].map((p) => tokensNamed(game, "Treasure Token", p))).toEqual([1, 1]);
+    expect([zone(game, wurm), controller(game, wurm)]).toEqual(["battlefield", B]);
+  });
+});
+
+describe("High and Dry Black Market", () => {
+  it("each player, starting with you, chooses modes worth up to 5, the same one more than once if they like", () => {
+    const { game, a, b, c } = table({ players: 3, planarDeck: ["Tazeem", "High and Dry Black Market", "Naar Isle"] });
+    const asked: string[] = [];
+    let offered: readonly string[] = [];
+    const picks = (seat: ScriptedController, who: string, start: string): void => {
+      seat.chooseModesFn = (_view, _min, _max, texts) => {
+        asked.push(`${who}, ${tokensNamed(game, "Treasure Token")} Treasures made`);
+        offered = texts;
+        return [texts.findIndex((t) => t.startsWith(start))];
+      };
+    };
+    picks(a, "alice", "Choose ♦♦♦♦♦ — Create a Treasure token, draw 2 cards");
+    picks(b, "bob", "Choose no modes");
+    picks(c, "carol", "Choose ♦♦♦♦♦ — Create a 3/2 Shapeshifter token, draw a card");
+    const before = [A, B, C].map((p) => hand(game, p).length);
+    roll(game, "planeswalker");
+    // Everyone chooses, and only then is anything done (rule 101.4).
+    expect(asked).toEqual(["alice", "bob", "carol"].map((who) => `${who}, 0 Treasures made`));
+    expect(offered).toHaveLength(16);
+    expect(new Set(offered).size).toBe(16);
+    expect(offered[0]).toBe("Choose ♦♦♦♦♦ — Create 5 Treasure tokens");
+    expect([A, B, C].map((p) => tokensNamed(game, "Treasure Token", p))).toEqual([1, 0, 0]);
+    expect([A, B, C].map((p, i) => hand(game, p).length - before[i])).toEqual([2, 0, 1]);
+    const [shifter] = named(game, "3/2 Shapeshifter Token");
+    expect(controller(game, shifter)).toBe(C);
+    expect(pt(game, shifter)).toEqual({ power: 3, toughness: 2 });
+    expect(keywords(game, shifter).has("changeling")).toBe(true);
+    expect(faceUpNames(game)).toEqual(["Naar Isle"]);
+  });
+});
+
+describe("Mad Labs", () => {
+  const encountering = (players: 2 | 3) => table({ players, planarDeck: ["Tazeem", "Mad Labs", "Naar Isle"] });
+  const answering = (asked: string[], seat: ScriptedController, who: string, start: string): void => {
+    seat.chooseModesFn = (_view, _min, _max, texts) => {
+      asked.push(`${who}: ${texts.length}`);
+      return [texts.findIndex((t) => t.startsWith(start))];
+    };
+  };
+
+  it("the next player names a type, the one after a number, the one after a keyword; then everyone copies one", () => {
+    const { game, a, b, c } = encountering(3);
+    const forest = spawn(game, "Forest", B);
+    const vault = spawn(game, "Temple of Silence", C);
+    const asked: string[] = [];
+    answering(asked, b, "bob", "Land");
+    c.chooseNumberFn = (_view, offer) => {
+      asked.push(`carol: ${offer.min}-${offer.max}`);
+      return 4;
+    };
+    answering(asked, a, "alice", "Trample");
+    pickPermanents(a, forest);
+    pickPermanents(b, vault);
+    pickPermanents(c, forest);
+    roll(game, "planeswalker");
+    expect(asked).toEqual(["bob: 6", "carol: 1-10", "alice: 15"]);
+    const copies = (name: string, player: PlayerId): ObjectId[] =>
+      named(game, name, player).filter((id) => game.state.objects[id].isToken);
+    const made = [...copies("Forest", A), ...copies("Temple of Silence", B), ...copies("Forest", C)];
+    expect(made).toHaveLength(3);
+    for (const id of made) {
+      expect(pt(game, id)).toEqual({ power: 4, toughness: 4 });
+      expect(keywords(game, id).has("trample")).toBe(true);
+      expect([counters(game, id), counters(game, id, "trample")]).toEqual([4, 1]);
+      expect([...types(game, id)].sort()).toEqual(["creature", "land"]);
+    }
+    expect(faceUpNames(game)).toEqual(["Naar Isle"]);
+  });
+
+  it("two players: the other answers first and last; a creature copied stays what it was", () => {
+    const { game, a, b } = encountering(2);
+    const giant = spawn(game, "Hill Giant", B);
+    const asked: string[] = [];
+    b.chooseModesFn = (_view, _min, _max, texts) => {
+      asked.push(`bob: ${texts.length}`);
+      return [texts.findIndex((t) => t.startsWith(texts.length === 6 ? "Creature" : "First strike"))];
+    };
+    a.chooseNumberFn = () => {
+      asked.push("alice");
+      return 1;
+    };
+    pickPermanents(a, giant);
+    pickPermanents(b, giant);
+    roll(game, "planeswalker");
+    expect(asked).toEqual(["bob: 6", "alice", "bob: 15"]);
+    for (const player of [A, B]) {
+      const [copy] = named(game, "Hill Giant", player).filter((id) => id !== giant);
+      expect(pt(game, copy)).toEqual({ power: 4, toughness: 4 });
+      expect(keywords(game, copy).has("first-strike")).toBe(true);
+    }
+  });
+
+  it("nothing of the type to copy: no tokens", () => {
+    const { game, a, b } = encountering(2);
+    b.chooseModesFn = (_view, _min, _max, texts) => [texts.length === 6 ? texts.indexOf("Battle") : 0];
+    a.chooseNumberFn = () => 10;
+    roll(game, "planeswalker");
+    expect(Object.values(game.state.objects).filter((o) => o.isToken)).toEqual([]);
+    expect(faceUpNames(game)).toEqual(["Naar Isle"]);
+  });
+
+  it("copies that ask something as they enter: each player answers for their own", () => {
+    const { game, a, b } = encountering(2);
+    const automaton = spawn(game, "Adaptive Automaton", B);
+    b.chooseModesFn = (_view, _min, _max, texts) => [texts.length === 6 ? texts.indexOf("Creature") : 0];
+    a.chooseNumberFn = () => 2;
+    pickPermanents(a, automaton);
+    pickPermanents(b, automaton);
+    a.chooseCreatureTypeFn = () => "Elf";
+    b.chooseCreatureTypeFn = () => "Goblin";
+    roll(game, "planeswalker");
+    const made = [A, B].flatMap((p) => named(game, "Adaptive Automaton", p).filter((id) => id !== automaton));
+    expect(made.map((id) => game.state.objects[id].chosenCreatureType)).toEqual(["Elf", "Goblin"]);
+    expect(made.map((id) => [counters(game, id), counters(game, id, "flying")])).toEqual([
+      [2, 1],
+      [2, 1],
+    ]);
   });
 });
