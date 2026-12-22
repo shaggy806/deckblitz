@@ -251,6 +251,13 @@ export type Prohibition<W = ProhibitedPlayer> =
       readonly act: "untap" | "transform" | "phase-in" | "phase-out" | "become-suspected" | "be-beamed-up";
     } & ObjectSide)
   | ({
+      /** "Can't become tapped **unless they're being declared as attackers**"
+       * (Ood Sphere): no effect taps it, and no cost is paid by tapping it —
+       * its own {T}, convoke, crew, enlist and the rest (its ruling). An
+       * attack still taps it (rule 508.1f). See `Game.cantBecomeTapped`. */
+      readonly act: "become-tapped";
+    } & ObjectSide)
+  | ({
       /** "Can't enter the battlefield." Without `asEntering`, `object` reads
        * the card where it is ("creature cards in graveyards" — Grafdigger's
        * Cage): it stays there. `asEntering`: the permanent it would be
@@ -494,7 +501,7 @@ export function reachesObject(
 export function objectProhibited(
   state: GameState,
   registry: CardRegistry,
-  act: "untap" | "transform" | "phase-in" | "phase-out" | "enter" | "become-suspected" | "be-beamed-up",
+  act: "untap" | "transform" | "phase-in" | "phase-out" | "enter" | "become-suspected" | "be-beamed-up" | "become-tapped",
   id: ObjectId,
 ): boolean {
   return liveProhibitions(state, registry, act).some((live) => reachesObject(state, registry, live, id));

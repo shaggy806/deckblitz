@@ -8565,7 +8565,7 @@ export class Game {
     const kinds = this.tapPayKinds(def, card, player);
     const creatures = this.state.zones.shared.battlefield.filter((id) => {
       const object = this.state.objects[id];
-      if (object.controller !== player || object.tapped) return false;
+      if (object.controller !== player || object.tapped || this.cantBecomeTapped(id)) return false;
       const types = computeCharacteristics(this.state, this.registry, id).types;
       return (kinds.convoke && types.includes("creature")) || (kinds.improvise && types.includes("artifact"));
     });
@@ -16741,6 +16741,7 @@ export class Game {
         object !== undefined &&
         object.controller === by.controller &&
         !object.tapped &&
+        !this.cantBecomeTapped(id) &&
         object.attacking === null &&
         effectiveTypes(this.state, this.registry, object).includes("creature") &&
         !this.tapAbilityBlockedBySickness(object) &&
@@ -25848,6 +25849,7 @@ export class Game {
       if (times > (object.stackCount ?? 1)) return "the same creature can't convoke twice";
       seen.set(creature, times);
       if (object.tapped) return "that creature is already tapped";
+      if (this.cantBecomeTapped(creature)) return "that creature can't become tapped";
       const c = computeCharacteristics(this.state, this.registry, creature);
       // Improvise (rule 702.126a): an artifact, for one generic mana; a
       // creature convoking (702.51a) for generic or one of its colours.
@@ -26810,7 +26812,7 @@ export class Game {
     for (const id of this.state.zones.shared.battlefield) {
       if (id === except) continue;
       const object = this.state.objects[id];
-      if (object.controller !== player || object.tapped) continue;
+      if (object.controller !== player || object.tapped || this.cantBecomeTapped(id)) continue;
       const types = computeCharacteristics(this.state, this.registry, id).types;
       const creature = types.includes("creature");
       if (!creature && (kinds === "creature" || !types.includes("artifact"))) continue;
@@ -26852,6 +26854,7 @@ export class Game {
       if (times > (object.stackCount ?? 1)) return "the same permanent can't tap twice";
       seen.set(id, times);
       if (object.tapped) return "that permanent is already tapped";
+      if (this.cantBecomeTapped(id)) return "that permanent can't become tapped";
       const types = computeCharacteristics(this.state, this.registry, id).types;
       if (kinds === "creature" && !types.includes("creature")) {
         return "only a creature can tap to pay for that cost";
@@ -27439,6 +27442,7 @@ export class Game {
     if (object === undefined || object.zone !== "battlefield" || creature === cardId) return "that isn't on the battlefield";
     if (object.controller !== player) return `${player} doesn't control that creature`;
     if (object.tapped) return "that creature is tapped";
+    if (this.cantBecomeTapped(creature)) return "that creature can't become tapped";
     if (!effectiveTypes(this.state, this.registry, object).includes("creature")) return "that isn't a creature";
     return null;
   }
@@ -29380,7 +29384,7 @@ export class Game {
     const spellColors = computeCharacteristics(this.state, this.registry, spell.id).colors;
     if (spellColors.size === 0) return [];
     return this.battlefieldMatching(player, { type: "creature", controlledBy: "you" }).filter((id) => {
-      if (this.state.objects[id]?.tapped !== false) return false;
+      if (this.state.objects[id]?.tapped !== false || this.cantBecomeTapped(id)) return false;
       const colors = computeCharacteristics(this.state, this.registry, id).colors;
       return [...colors].some((c) => spellColors.has(c));
     });
@@ -31808,6 +31812,7 @@ export class Game {
     }
     if (ability.cost.tap) {
       if (source.tapped) return `${def.name} is already tapped`;
+      if (this.cantBecomeTapped(sourceId)) return `${def.name} can't become tapped`;
       if (this.tapAbilityBlockedBySickness(source)) {
         return `${def.name} has summoning sickness`;
       }
@@ -34653,6 +34658,7 @@ export class Game {
     const tapCosts: TapCostManaAbility[] = [];
     // Computed once for the whole scan — see `activatedGrantSources`.
     const grantors = this.activatedGrantSources();
+    const tapsBarred = liveProhibitions(this.state, this.registry, "become-tapped").length > 0;
     for (const id of this.state.zones.shared.battlefield) {
       const object = this.state.objects[id];
       if (object.controller !== player) continue;
@@ -34660,7 +34666,7 @@ export class Game {
       if (this.abilitiesProhibited(player, object, true, false)) continue;
       // A `{T}` ability needs the permanent untapped and not summoning sick;
       // an untapped one (Vivi Ornitier's "{0}: Add …") needs neither.
-      const canTap = !object.tapped && !this.tapAbilityBlockedBySickness(object);
+      const canTap = !object.tapped && !this.tapAbilityBlockedBySickness(object) && !(tapsBarred && this.cantBecomeTapped(id));
 
       // Layer 6: one that has lost its abilities has no printed mana ability,
       // only one granted it since (rule 613.7).
@@ -52763,7 +52769,7 @@ controlledBy,
           for (const id of matching) {
             if (wereTapped.has(id)) {
               this.untapUnlessStunned(id);
-            } else if (this.state.objects[id]?.tapped === false) {
+            } else if (this.state.objects[id]?.tapped === false && !this.cantBecomeTapped(id)) {
               this.state.objects[id].tapped = true;
               this.emit({ type: "permanent-tapped", object: id, by: controller });
             }
@@ -52772,7 +52778,7 @@ controlledBy,
         }
         for (const id of this.battlefieldMatching(scopeTo ?? controller, filter, undefined, source)) {
           const object = this.state.objects[id];
-          if (!object.tapped && !(doesntUntapNext === true && onlyDoesntUntap === true)) {
+          if (!object.tapped && !(doesntUntapNext === true && onlyDoesntUntap === true) && !this.cantBecomeTapped(id)) {
             object.tapped = true;
             this.emit({ type: "permanent-tapped", object: id, by: controller });
           }
@@ -55538,8 +55544,10 @@ controlledBy,
       const ref = slot === undefined ? undefined : targets[slot];
       return ref?.kind === "object" ? ref.object : undefined;
     };
-    const hasPermanent = (filter: CardFilter): boolean =>
-      this.state.zones.shared.battlefield.some((id) => matchesFilter(this.state, this.registry, id, filter, { you: player }));
+    const hasPermanent = (filter: CardFilter, able: (id: ObjectId) => boolean = () => true): boolean =>
+      this.state.zones.shared.battlefield.some(
+        (id) => matchesFilter(this.state, this.registry, id, filter, { you: player }) && able(id),
+      );
     const payable = (option: BoundUnlessOption): boolean => {
       // Every part, or none of it (rule 118.3). Bound parts (`unless`'s binder).
       if ("allOf" in option) return (option.allOf as readonly BoundUnlessOption[]).every(payable);
@@ -55559,7 +55567,7 @@ controlledBy,
       // choice, the same one again allowed).
       if ("putCounter" in option) return option.count === 0 || hasPermanent(option.on);
       if ("returnToHand" in option) return hasPermanent(option.returnToHand);
-      if ("tapPermanent" in option) return hasPermanent(option.tapPermanent);
+      if ("tapPermanent" in option) return hasPermanent(option.tapPermanent, (id) => !this.cantBecomeTapped(id));
       if ("sacrificeThat" in option) {
         const that = option.sacrificeThat;
         const ref = typeof that === "number" ? targets[that] : null;
@@ -57288,6 +57296,7 @@ controlledBy,
         (spec.includeSelf === true || id !== sourceId) &&
         object.controller === player &&
         !object.tapped &&
+        !this.cantBecomeTapped(id) &&
         // No summoning-sickness check: rule 302.6 only covers {T}/{Q} in a
         // creature's *own* activation cost. "Tap an untapped creature you
         // control" can tap one that just arrived, the source included, which
@@ -64997,8 +65006,11 @@ controlledBy,
     // stint its creator meant (rule 608.2h — Cyclopean Tomb, in the
     // graveyard by then).
     const sourceWas = thenResolution?.lastKnownRefs?.sourceWas;
+    // "Tap an untapped creature you control": never one that can't become
+    // tapped, an impossible choice (rule 608.2d — Ood Sphere).
+    const toTap = then.kind === "tap" && filter.tapped === false;
     const matching = this.battlefieldMatching(player, filter, x, source, sourceWas).filter(
-      (id) => id !== sparedSource && !except.includes(id),
+      (id) => id !== sparedSource && !except.includes(id) && !(toTap && this.cantBecomeTapped(id)),
     );
     const together = togetherRule === undefined ? undefined : this.searchTogether(togetherRule, matching, player, x);
     const eligible = eligibleForTogether(together, matching);
@@ -65760,11 +65772,18 @@ controlledBy,
     );
   }
 
+  /** Whether `id` "can't become tapped unless it's being declared as an
+   * attacker" (Ood Sphere's `become-tapped`): no effect taps it and no cost
+   * is paid by tapping it. What an attack taps never asks. */
+  private cantBecomeTapped(id: ObjectId): boolean {
+    return objectProhibited(this.state, this.registry, "become-tapped", id);
+  }
+
   private setTapped(target: TargetRef, tapped: boolean, by?: PlayerId, chosen?: true): void {
     if (target.kind !== "object") return;
     const before = this.state.objects[target.object];
     if (before === undefined || before.zone !== "battlefield") return;
-    if (before.tapped === tapped) return;
+    if (before.tapped === tapped || (tapped && this.cantBecomeTapped(target.object))) return;
     // Tapping/untapping just this one (as opposed to a mass "untap all"
     // effect, which mutates a stack directly and never reaches here) singles
     // it out from the rest of a compacted stack.
@@ -66167,7 +66186,7 @@ controlledBy,
       object.markedByDeathtouch = false;
       this.emit({ type: "damage-cleared", objects: [id] });
     }
-    if (!object.tapped) {
+    if (!object.tapped && !this.cantBecomeTapped(id)) {
       object.tapped = true;
       this.emit({ type: "permanent-tapped", object: id });
     }

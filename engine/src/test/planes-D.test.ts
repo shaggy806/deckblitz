@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { LegalAction } from "../actions.js";
 import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
+import { goadersOf } from "../goad.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { PlanarFace } from "../random-results.js";
 import type { TargetRef } from "../target.js";
@@ -15,9 +16,12 @@ import {
   A,
   B,
   C,
+  activate,
+  attack,
   cast,
   controller,
   counters,
+  enter,
   graveyard,
   hand,
   lands,
@@ -26,6 +30,7 @@ import {
   nextTurn,
   pickFromZone,
   pickModes,
+  pickPermanents,
   pickTargets,
   pt,
   quiet,
@@ -807,5 +812,207 @@ describe("Jund", () => {
     roll(game);
     settle(game);
     expect(tokensNamed(game, "Goblin Token", A)).toBe(2);
+  });
+});
+
+const isTapped = (game: Game, id: ObjectId): boolean => game.state.objects[id].tapped;
+const goadedBy = (game: Game, id: ObjectId): readonly PlayerId[] => goadersOf(game.state, game.registry, id);
+
+describe("Ood Sphere", () => {
+  it("gives any player's noncreature spells convoke, each creature paying {1} or a mana of its colour", () => {
+    const { game } = table({ planarDeck: ["Ood Sphere", "Krosa"] });
+    const goblin = spawn(game, "Goblin Piker", B);
+    const bears = [spawn(game, "Grizzly Bears", B), spawn(game, "Grizzly Bears", B)];
+    const strike = toHand(game, "Lightning Strike", B);
+    const convoke = (...creatures: ObjectId[]) => ({
+      player: B,
+      targets: [ref(A)],
+      convoke: creatures.map((creature) => ({ creature })),
+    });
+    game.dispatch({ type: "pass-priority", player: A });
+    // {1}{R}: two green creatures pay no {R}.
+    expect(() => cast(game, strike, convoke(...bears))).toThrow(/nothing left to pay for by convoking/);
+    expect(zone(game, strike)).toBe("hand");
+    cast(game, strike, convoke(goblin, bears[0]));
+    expect(life(game, A)).toBe(17);
+    expect([goblin, ...bears].map((id) => isTapped(game, id))).toEqual([true, true, false]);
+  });
+
+  it("gives it to no creature spell, and to nothing once the plane is face down", () => {
+    const { game } = table({ planarDeck: ["Ood Sphere", "Krosa"] });
+    spawn(game, "Goblin Piker");
+    const shock = toHand(game, "Shock");
+    const goblin = toHand(game, "Raging Goblin");
+    expect([canCast(game, shock), canCast(game, goblin)]).toEqual([true, false]);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    expect(canCast(game, shock)).toBe(false);
+  });
+
+  it("on chaos, goads up to one creature of each opponent, which only an attack taps until the roller's next turn", () => {
+    const { game, a, b } = rolling("chaos", ["Ood Sphere", "Krosa"], { players: 3 });
+    const elves = spawn(game, "Llanowar Elves", B);
+    const wall = spawn(game, "Wall of Omens", C);
+    const other = spawn(game, "Grizzly Bears", C);
+    const icy = [spawn(game, "Icy Manipulator"), spawn(game, "Icy Manipulator"), spawn(game, "Icy Manipulator")];
+    lands(game, "Wastes", 3);
+    pickTargets(a, elves, wall);
+    roll(game);
+    settle(game);
+    expect([elves, wall, other].map((id) => goadedBy(game, id))).toEqual([[A], [A], []]);
+    // No effect taps either; the creature beside them it does.
+    [elves, wall, other].forEach((id, i) => activate(game, icy[i], 0, { targets: [ref(id)] }));
+    expect([elves, wall, other].map((id) => isTapped(game, id))).toEqual([false, false, true]);
+    // Declared as an attacker, it taps.
+    b.declareAttackersFn = () => [{ attacker: elves, defender: C }];
+    toStep(game, "postcombat-main", B);
+    expect(life(game, C)).toBe(19);
+    expect(isTapped(game, elves)).toBe(true);
+    // Carol's turn is still before the roller's next one.
+    toStep(game, "postcombat-main", C);
+    expect(goadedBy(game, wall)).toEqual([A]);
+    game.debugApplyEffect(A, { kind: "tap", target: 0 }, [ref(wall)]);
+    expect(isTapped(game, wall)).toBe(false);
+    toStep(game, "precombat-main", A);
+    expect(goadedBy(game, wall)).toEqual([]);
+    activate(game, icy[0], 0, { targets: [ref(wall)] });
+    expect(isTapped(game, wall)).toBe(true);
+  });
+
+  it("passes over an opponent the roller names nothing of, and one whose creature has gone", () => {
+    const passed = rolling("chaos", ["Ood Sphere", "Krosa"], { players: 3 });
+    const elves = spawn(passed.game, "Llanowar Elves", B);
+    const wall = spawn(passed.game, "Wall of Omens", C);
+    pickTargets(passed.a, null, wall);
+    roll(passed.game);
+    settle(passed.game);
+    expect([elves, wall].map((id) => goadedBy(passed.game, id))).toEqual([[], [A]]);
+    for (const id of [elves, wall]) passed.game.debugApplyEffect(A, { kind: "tap", target: 0 }, [ref(id)]);
+    expect([elves, wall].map((id) => isTapped(passed.game, id))).toEqual([true, false]);
+
+    const gone = rolling("chaos", ["Ood Sphere", "Krosa"], { players: 3 });
+    const bobs = spawn(gone.game, "Llanowar Elves", B);
+    const carols = spawn(gone.game, "Wall of Omens", C);
+    pickTargets(gone.a, bobs, carols);
+    roll(gone.game);
+    gone.game.advanceUntil((s) => s.zones.shared.stack.length === 1 && s.priority.holder === A && s.awaiting === null);
+    gone.game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [ref(bobs)]);
+    settle(gone.game);
+    expect(zone(gone.game, bobs)).toBe("graveyard");
+    expect(goadedBy(gone.game, carols)).toEqual([A]);
+    gone.game.debugApplyEffect(A, { kind: "tap", target: 0 }, [ref(carols)]);
+    expect(isTapped(gone.game, carols)).toBe(false);
+  });
+});
+
+// "Can't become tapped unless they're being declared as attackers": "can't be
+// tapped by effects or tapped to pay any costs of abilities" (Ood Sphere's
+// ruling), each way the pool taps something.
+describe("a creature that can't become tapped", () => {
+  const bar = (game: Game, id: ObjectId): void =>
+    game.debugApplyEffect(
+      B,
+      { kind: "prohibit", prohibits: [{ act: "become-tapped", target: 0 }], duration: "until-your-next-turn" },
+      [ref(id)],
+    );
+  const offered = (game: Game, source: ObjectId): boolean =>
+    game.legalActions(A).some((x) => x.kind === "activate-ability" && x.source === source);
+
+  it("pays no {T} of its own, for mana or anything else", () => {
+    const { game } = table();
+    const elves = spawn(game, "Llanowar Elves");
+    const sorcerer = spawn(game, "Prodigal Sorcerer");
+    const mystic = toHand(game, "Elvish Mystic");
+    expect([canCast(game, mystic), offered(game, sorcerer)]).toEqual([true, true]);
+    bar(game, elves);
+    bar(game, sorcerer);
+    expect([canCast(game, mystic), offered(game, sorcerer)]).toEqual([false, false]);
+    expect(() => activate(game, elves)).toThrow(/can't become tapped/);
+    expect(() => activate(game, sorcerer, 0, { targets: [ref(B)] })).toThrow(/can't become tapped/);
+  });
+
+  it("is tapped for nothing else's cost: a Vehicle, a Drum, a creature paying mana, convoke, harmonize", () => {
+    const { game } = table();
+    const giant = spawn(game, "Hill Giant");
+    const copter = spawn(game, "Smuggler's Copter");
+    const drum = spawn(game, "Springleaf Drum");
+    const epic = spawn(game, "Heirloom Epic");
+    const festival = toGraveyard(game, "Zenith Festival");
+    const wurm = toHand(game, "Siege Wurm");
+    lands(game, "Mountain", 2);
+    const harmonizing = (): boolean =>
+      game.legalActions(A).some((x) => x.kind === "cast-spell" && x.card === festival && x.harmonizeTap?.object === giant);
+    const crewing = { type: "activate-ability", player: A, source: copter, abilityIndex: 0, targets: [], tap: [giant] } as const;
+    expect(game.canDispatch(crewing)).toBeNull();
+    expect([offered(game, copter), offered(game, drum), harmonizing()]).toEqual([true, true, true]);
+    bar(game, giant);
+    expect(game.canDispatch(crewing)).not.toBeNull();
+    expect([offered(game, copter), offered(game, drum), harmonizing()]).toEqual([false, false, false]);
+    expect(() => activate(game, epic, 0, { waterbend: [giant] })).toThrow(/can't become tapped/);
+    lands(game, "Forest", 6);
+    expect(() => cast(game, wurm, { convoke: [{ creature: giant }] })).toThrow(/can't become tapped/);
+    expect(isTapped(game, giant)).toBe(false);
+  });
+
+  it("isn't one of the two creatures conspire taps, nor one an attacker enlists", () => {
+    const conspiring = (barred: boolean): boolean => {
+      const { game, a } = table();
+      lands(game, "Mountain", 4);
+      const goblins = [spawn(game, "Raging Goblin"), spawn(game, "Goblin Piker")];
+      if (barred) bar(game, goblins[0]);
+      let asked = false;
+      a.chooseModesFn = () => {
+        asked = true;
+        return [];
+      };
+      cast(game, toHand(game, "Burn Trail"), { targets: [ref(B)] });
+      return asked;
+    };
+    expect([conspiring(false), conspiring(true)]).toEqual([true, false]);
+
+    const enlisted = (barred: boolean): readonly ObjectId[] | undefined => {
+      const { game, a } = table();
+      const brute = spawn(game, "Coalition Warbrute");
+      const bears = spawn(game, "Grizzly Bears");
+      if (barred) bar(game, bears);
+      const seen: (readonly ObjectId[])[] = [];
+      a.choosePermanentsFn = (_view, eligible) => {
+        seen.push(eligible);
+        return [];
+      };
+      attack(game, a, [brute]);
+      return seen[0]?.map((id) => (id === bears ? id : brute));
+    };
+    expect(enlisted(false)).toHaveLength(1);
+    expect(enlisted(true)).toBeUndefined();
+  });
+
+  it("is tapped by no effect: a target, a sweep, a choice of what to tap, or a regeneration", () => {
+    const { game, a } = table();
+    const skeletons = spawn(game, "Drudge Skeletons");
+    const bears = spawn(game, "Grizzly Bears");
+    lands(game, "Swamp", 1);
+    bar(game, skeletons);
+    game.debugApplyEffect(B, { kind: "tap", target: 0 }, [ref(skeletons)]);
+    expect(isTapped(game, skeletons)).toBe(false);
+    const seen = pickPermanents(a);
+    const lifestrider = enter(game, "Jaddi Lifestrider");
+    expect([...seen.offered].sort()).toEqual([bears, lifestrider].sort());
+    game.debugApplyEffect(B, { kind: "tap-all", filter: { type: "creature" } });
+    expect([skeletons, bears, lifestrider].map((id) => isTapped(game, id))).toEqual([false, true, true]);
+    activate(game, skeletons);
+    game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(skeletons)]);
+    expect([zone(game, skeletons), isTapped(game, skeletons)]).toEqual(["battlefield", false]);
+  });
+
+  it("doesn't answer \"unless you tap an untapped permanent you control\"", () => {
+    const { game, a } = table();
+    const bears = spawn(game, "Grizzly Bears");
+    pickModes(a, 0);
+    const kept = enter(game, "Command Bridge");
+    expect([zone(game, kept), isTapped(game, bears)]).toEqual(["battlefield", true]);
+    const barred = spawn(game, "Grizzly Bears");
+    bar(game, barred);
+    const lost = enter(game, "Command Bridge");
+    expect([zone(game, lost), isTapped(game, barred)]).toEqual(["graveyard", false]);
   });
 });
