@@ -54,7 +54,7 @@ import type { ObjectId, PlayerId } from "./primitives.js";
 import { spellCaster, activePlayerOf, blockedAttackersOf, controllersLastTurn, inCombatAlone,isTokenNow, manaCostOverride, nameOf, permanentCount, printedCardName, rulesTextName, seatingOf } from "./state.js";
 import type { AttachmentRecord, CastSpellRecord, GameObject, GameState, LastKnownInfo, Sector, ZoneType } from "./state.js";
 import { CREATURE_TYPES } from "./creature-types.js";
-import { creatureTypeCount, EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, hasSubtype, isBasicLandType, isCreatureType, isLandType, isTypeMarker } from "./subtypes.js";
+import { creatureTypeCount, EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, hasSubtype, isBasicLandType, isCreatureType, isLandType, isTypeMarker, LAND_TYPES } from "./subtypes.js";
 import { lastKnownNames, namesOf } from "./card-names.js";
 import { originallyPrintedIn } from "./cards/original-set.js";
 import type { OriginalSet } from "./cards/original-set.js";
@@ -5300,6 +5300,9 @@ export function aggregateMatches(
  *   creatures you control" (Valiant Changeling, where a changeling is every
  *   one of them, rule 702.73a), "planeswalker types among planeswalkers you
  *   control" (Tam, the Possibility). Only an object of that type has any.
+ *   A land's may be the `nonbasic` ones alone — "the number of nonbasic land
+ *   types among lands" (Mojave Desert), every land type but the five of rule
+ *   205.3i, a land that is every land type having each.
  */
 export type DistinctOf =
   | "mana-value"
@@ -5312,7 +5315,8 @@ export type DistinctOf =
   | "card-type"
   | "counter-kind"
   | "controller"
-  | { readonly subtypesOf: "creature" | "planeswalker" };
+  | { readonly subtypesOf: "creature" | "planeswalker" }
+  | { readonly subtypesOf: "land"; readonly nonbasic?: true };
 
 /** The name a "differently named" count tells an object by: its names
  * ({@link namesOf}) as one, a token's the one its maker gave it — a
@@ -5370,6 +5374,10 @@ function distinctValuesOf(
     // The marker itself (changeling, rule 702.73a), not `hasSubtype`: asked about
     // the marker, `hasSubtype` means "has any creature type", which every Goblin has.
     return c.subtypes.includes(EVERY_CREATURE_TYPE) ? CREATURE_TYPES : c.subtypes.filter(isCreatureType);
+  }
+  if (of.subtypesOf === "land") {
+    const types = c.subtypes.includes(EVERY_LAND_TYPE) ? LAND_TYPES : c.subtypes.filter(isLandType);
+    return of.nonbasic === true ? types.filter((t) => !isBasicLandType(t)) : types;
   }
   return c.subtypes.filter((s) => !isTypeMarker(s) && !isCreatureType(s) && !isLandType(s));
 }

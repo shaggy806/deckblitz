@@ -33,6 +33,7 @@ import {
   life,
   named,
   nextTurn,
+  pickFromZone,
   pickModes,
   pickPermanents,
   pickTargets,
@@ -680,6 +681,60 @@ describe("New Coopenna", () => {
     expect(registryOf(game).get("New Coopenna")).toMatchObject({ types: ["kindred", "plane"], subtypes: ["New Coopenna", "Pigeon"] });
     expect(game.state.zones.shared.battlefield).not.toContain(object);
     expect(faceUpNames(game)).toEqual(["New Coopenna"]);
+  });
+});
+
+describe("Mojave Desert", () => {
+  const SNAKE = "Black Deathtouch Snake Token";
+
+  it("has each player fetch up to two basics or Deserts tapped, and a Snake for whoever got a Desert", () => {
+    const { game, a, b, c } = beforeWalkingTo("Mojave Desert", { players: 3, deck: "Grizzly Bears" });
+    const mine = [toLibrary(game, "Desert"), toLibrary(game, "Plains"), toLibrary(game, "Azorius Guildgate")];
+    const bobs = [toLibrary(game, "Desert", B), toLibrary(game, "Desert", B)];
+    const carols = [toLibrary(game, "Forest", C), toLibrary(game, "Island", C)];
+    const seen = pickFromZone(a, mine[0], mine[1]);
+    pickFromZone(b, ...bobs);
+    pickFromZone(c, ...carols);
+    roll(game, "planeswalker");
+    // A Guildgate is neither basic nor a Desert.
+    expect([...seen.offered].sort()).toEqual([mine[0], mine[1]].sort());
+    for (const id of [mine[0], mine[1], ...bobs, ...carols]) {
+      expect([zone(game, id), game.state.objects[id].tapped]).toEqual(["battlefield", true]);
+    }
+    // One Snake each, for one Desert or for two; none for two basics.
+    expect([A, B, C].map((player) => tokensNamed(game, SNAKE, player))).toEqual([1, 1, 0]);
+    expect(game.state.eventLog.filter((e) => e.type === "library-shuffled").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("lets a player find nothing, and makes them no Snake for a Desert that was there already", () => {
+    const { game, a } = beforeWalkingTo("Mojave Desert");
+    spawn(game, "Desert");
+    toLibrary(game, "Desert");
+    pickFromZone(a);
+    roll(game, "planeswalker");
+    expect(tokensNamed(game, SNAKE, A)).toBe(0);
+    expect(named(game, "Desert", A)).toHaveLength(1);
+  });
+
+  it("makes a Snake on chaos and one more for each nonbasic land type among your lands", () => {
+    const { game } = tableRolling(["chaos", "chaos", "chaos"], ["Mojave Desert", "Krosa"]);
+    lands(game, "Wastes", 3);
+    lands(game, "Forest", 2);
+    spawn(game, "Captivating Cave", B);
+    roll(game, "chaos");
+    expect(tokensNamed(game, SNAKE, A)).toBe(1);
+    // Two Deserts are one land type, a Gate another; Urza's Tower is two by itself.
+    lands(game, "Desert", 2);
+    spawn(game, "Azorius Guildgate");
+    spawn(game, "Urza's Tower");
+    roll(game, "chaos");
+    expect(tokensNamed(game, SNAKE, A)).toBe(1 + 1 + 4);
+    // A land that is every land type has all twelve nonbasic ones (205.3i).
+    const omo = spawn(game, "Omo, Queen of Vesuva");
+    expect(zone(game, omo)).toBe("battlefield");
+    setCounters(game, named(game, "Forest", A)[0], "everything", 1);
+    roll(game, "chaos");
+    expect(tokensNamed(game, SNAKE, A)).toBe(6 + 1 + 12);
   });
 });
 
