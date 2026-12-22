@@ -148,3 +148,29 @@ Cards waiting on this outside the planes: Path of the Ghosthunter, Minnea, Plana
 the Planeshifter, Interplanar Brushwagg, Seek Bolas's Counsel (each re-read before assuming
 Planechase is its only blocker; `engine/data/sweep-3/B98.json`, `playtest/B341.json` hold the
 records).
+
+## How the unclear ones were read
+
+Playtest cards have no rulings, and a few official planes leave something open in a digital game. Each was
+settled by the nearest rule or card; change the plane if one plays wrong.
+
+- **Who chooses the order.** Where two replacements could exile the same card, the engine picks. A divided
+  trigger with nothing to divide asks for no targets. Two planes left together go under the deck in the
+  order they were turned up.
+- **"Your team"** (Valor's Reach) is you alone: there are no teams here. **"That player"** on Mojave Desert is you.
+- **"The most"** with none anywhere is everyone, tied at zero (Waffle Hovel's Foods, Raiders' Allegiance's points).
+- **The clans of Goldengrave** are chosen as it is walked to, so nobody has one when the game starts there.
+- **The Sphere** gives a lasting +X/+Y, worked out as it resolves (701.10b, 611.2a). **Bagel Valley's** types last
+  as long as the counter. **Event Horizon's** nonbasic lands stay nonbasic and keep their names.
+- **Jace's Zendikar** "drains" a player's mana by untapping their lands and activating a mana ability of each: they
+  lose that mana, and you add as much.
+- **Georgia Technical Institute** counts a lowercase t, and the word "Token" in a token's name, on everyone's spells.
+- **Pursued by Something's** cast is mandatory. **Clash Me Outside** is one clash with each opponent.
+- **The Command Zone** covers any commander its player owns, in any zone; madness and miracle aren't doubled.
+- **No Way Out** replaces every planeswalk, not only the die's. ❖ and @ are counters of two kinds.
+- **Game Knights Live** does nothing if its plane is left before it resolves.
+- **Neon Graveyard** can't make a colorless spell castable. **Preston's Stage's** flash reaches only the cards in
+  hand as it resolves. **Mad Labs** doesn't offer the counters for "hexproof from" a quality.
+- **Circus of the Sun's** "it" is the creature returned. **Elvish Impersonators** keep their printed cost.
+- **"Perpetually"** (Ikori-All-You-Can-Eat) is as in MTG Arena: it follows the card between zones.
+- **An effect that turns a permanent face up** is its own controller's doing (608.2c), so theirs are the choices.
