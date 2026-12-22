@@ -1,10 +1,7 @@
 import { defineCard } from "../define.js";
 
-// EDHREC rank 10918. Duskmourn Commander. The planar-dice replacement isn't
-// built: only a Planechase game has a planar die (rule 901.3), and the engine
-// doesn't apply it there yet (BACKLOG "Planechase"; it needs the roller's
-// choice of which planar die to ignore). Outside Planechase it does exactly
-// nothing, as written (Susan Foreman).
+// EDHREC rank 10918. Duskmourn Commander. Only a Planechase game has a planar
+// die (rule 901.3): outside one, the first ability does exactly nothing.
 const PLANAR_TEXT =
   "If you would roll one or more planar dice, instead roll that many planar dice plus one and ignore one.";
 
@@ -14,6 +11,13 @@ export default defineCard({
   colors: [],
   types: ["artifact"],
   text: `${PLANAR_TEXT}\n{T}: Add {C}{C}.`,
+  static: [
+    {
+      affects: { scope: "self" },
+      replacement: { event: "would-roll-dice", planar: true, who: "you", instead: { modify: { plus: 1 } }, ignoreChosen: true },
+      text: PLANAR_TEXT,
+    },
+  ],
   activated: [
     {
       cost: { mana: null, tap: true },

@@ -7,7 +7,7 @@ import { defineCard } from "../define.js";
 // be used on the same roll; the choice is made right after the roll, never
 // later. A reroll modifies the roll's result (rule 706.2b — before any
 // increase or decrease), so the roll still happens once, with the dice as
-// rerolled. `rerollsRoll`. (Planechase's planar die isn't modelled.)
+// rerolled. `rerollsRoll`. A planar die is one of the dice (rule 706.7).
 const OPEN = "When this creature enters, open an Attraction. (Put the top card of your Attraction deck onto the battlefield.)";
 const REROLL = "Once each turn, you may pay {1} to reroll one or more dice you rolled.";
 

@@ -63,6 +63,14 @@ export type DurationPlayer = Exclude<PlayerRef, "you">;
  *   next turn whoever's it is (an extra turn included, rule 500.7), over at
  *   its cleanup step (rule 514.2).
  *
+ * A planeswalk (rule 901.11), in a Planechase game; in any other, it never
+ * comes:
+ * - `"until-a-player-planeswalks"`: ends as any player next planeswalks,
+ *   whatever made them — the planar die, a spell or ability, or an
+ *   encountered phenomenon (Agyrem, Celestine Reef).
+ * - `"until-a-player-planeswalks-from-a-plane"`: "until a player planeswalks
+ *   **away from a plane**" (Chaotic Aether) — not away from a phenomenon alone.
+ *
  * The source, in the stint the effect refers to — each does nothing if it
  * isn't true as the effect would begin (rule 611.2b), and ends for good the
  * first moment it stops being true:
@@ -117,6 +125,8 @@ export type Duration =
   | "until-next-end-step"
   | "until-end-of-combat-your-next-turn"
   | "until-end-of-next-turn"
+  | "until-a-player-planeswalks"
+  | "until-a-player-planeswalks-from-a-plane"
   | "while-source"
   | "while-source-tapped"
   | "while-you-control-source"
@@ -132,14 +142,18 @@ export type Duration =
 
 /** The points in a later turn of the controller's — or, for the untap step,
  * of the permanent's controller — that a permanent's effect can last until
- * (`UntilPoint` once begun). */
+ * (`UntilPoint` once begun), and the next planeswalk, whoever's. */
 export type PointDuration = Extract<
   Duration,
   | "until-your-next-upkeep"
   | "until-end-of-your-next-upkeep"
   | "until-end-of-your-next-turn"
   | "until-its-controllers-next-untap-step"
+  | PlaneswalkDuration
 >;
+
+/** "Until a player planeswalks [away from a plane]" (rule 901.11). */
+export type PlaneswalkDuration = Extract<Duration, "until-a-player-planeswalks" | "until-a-player-planeswalks-from-a-plane">;
 
 /** What an effect on a permanent can last (a `PtModifier`'s fields, a
  * `ControlEffect`'s — see `durationFields`): `"permanent"` is for as long as
@@ -176,6 +190,7 @@ export type PlayerDuration = Extract<
   | "until-your-next-upkeep"
   | "until-end-of-your-next-upkeep"
   | "until-end-of-next-turn"
+  | PlaneswalkDuration
   | { readonly untilTurnOf: DurationPlayer }
   | { readonly throughTurnOf: DurationPlayer }
   | { readonly duringTurnOf: DurationPlayer }
@@ -289,6 +304,9 @@ export interface UntilCast {
  *   next untap step".
  * - `next-turn-ends`: the cleanup step of the next turn to begin, whoever's
  *   it is ("this turn and next turn").
+ * - `planeswalk`: the next time any player planeswalks (rule 901.11) — with
+ *   `fromPlane`, away from a plane (`Game.planeswalk`). No turn's: it may
+ *   come this one.
  */
 export type UntilPoint =
   | { readonly point: "upkeep-begins" | "upkeep-ends" | "this-upkeep-ends" | "turn-ends" | "end-step-begins"; readonly player: PlayerId }
@@ -296,7 +314,8 @@ export type UntilPoint =
   /** At the end of `player`'s first combat after turn `afterTurn`, or as that
    * turn ends if it had none (Brazen Cannonade). */
   | { readonly point: "next-combat-ends"; readonly player: PlayerId; readonly afterTurn: number }
-  | { readonly point: "controllers-untap-begins" };
+  | { readonly point: "controllers-untap-begins" }
+  | { readonly point: "planeswalk"; readonly fromPlane?: true };
 
 /** The source an effect lasts "for as long as": that permanent in that
  * stint, remaining on the battlefield — and, with `tapped`, remaining tapped
@@ -326,6 +345,10 @@ export function untilPointOf(duration: PointDuration, you: PlayerId): UntilPoint
       return { point: "turn-ends", player: you };
     case "until-its-controllers-next-untap-step":
       return { point: "controllers-untap-begins" };
+    case "until-a-player-planeswalks":
+      return { point: "planeswalk" };
+    case "until-a-player-planeswalks-from-a-plane":
+      return { point: "planeswalk", fromPlane: true };
   }
 }
 
@@ -362,6 +385,8 @@ export function resolvePlayerDuration(
     case "until-end-of-your-next-turn":
     case "until-your-next-upkeep":
     case "until-end-of-your-next-upkeep":
+    case "until-a-player-planeswalks":
+    case "until-a-player-planeswalks-from-a-plane":
       return { expires: { untilPoint: untilPointOf(duration, you) } };
     case "during-your-next-turn":
       return { during: you };

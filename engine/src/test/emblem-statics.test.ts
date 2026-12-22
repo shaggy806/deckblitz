@@ -429,6 +429,8 @@ describe("what is read off an emblem", () => {
     "revealsDraws",
     // `Game.anyTimeActsOf`: Talon Gates' special action.
     "mayAnyTime",
+    // `Game.planarFaceRolled` - Chaotic Aether's timed static.
+    "planarDieAs",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {
@@ -485,6 +487,9 @@ describe("what is read off an emblem", () => {
           if (!READ.has(field)) unread.push(`${plane.name}: ${field}`);
         }
         const replacement = (ability as { replacement?: { event?: string } }).replacement;
+        // How another permanent enters is read there ("creatures enter tapped" -
+        // The Doctor's Childhood Barn), not what enters in its place.
+        if (replacement?.event === "others-enter-battlefield" && Object.keys(replacement).every((k) => ["event", "filter", "tapped"].includes(k))) continue;
         if (replacement !== undefined && !["would-deal-damage", "would-gain-life", "would-lose-life", "would-mill", "would-untap-in-untap-step", "would-create-token", "would-add-counter"].includes(replacement.event ?? "")) {
           unread.push(`${plane.name}: replacement ${replacement.event}`);
         }

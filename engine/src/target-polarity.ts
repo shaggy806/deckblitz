@@ -1024,7 +1024,7 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
   // outranks it (Slip Out the Back). "Each creature target player
   // controls": theirs.
   "phase-out": (n, v) => {
-    v.touch(n.target, "harm", MINOR);
+    for (const target of [n.target, ...(n.also ?? [])]) v.touch(target, "harm", MINOR);
     v.touch(n.controlledByTarget, "harm", MINOR);
   },
   // Only ever a delayed ability's, which targets nothing (The Pandorica).

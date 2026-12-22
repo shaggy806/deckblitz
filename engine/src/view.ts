@@ -891,6 +891,7 @@ function visible(
                 "next-combat-ends": " until the end of your next combat",
                 "controllers-untap-begins": " until its controller's next untap step",
                 "next-turn-ends": " until the end of next turn",
+                planeswalk: ` until a player planeswalks${"fromPlane" in m.untilPoint ? " away from a plane" : ""}`,
               }[m.untilPoint.point]
             : m.untilTurnOf !== undefined
               ? " until your next turn"
@@ -1714,6 +1715,13 @@ function viewForUncached(
         ? (({ looked: _looked, ...rest }) => rest)(state.awaiting)
         : state.awaiting?.kind === "choose-creature-type" && state.awaiting.looked !== undefined && state.awaiting.player !== viewer
         ? (({ looked: _looked, ...rest }) => rest)(state.awaiting)
+        : // Susan Foreman's look at the planar deck.
+          state.awaiting?.kind === "choose-modes" && state.awaiting.planarLook !== undefined && state.awaiting.player !== viewer
+        ? {
+            ...state.awaiting,
+            modes: state.awaiting.modes.map((mode) => ({ ...mode, text: "Put one on the bottom" })),
+            planarLook: { ...state.awaiting.planarLook, cards: [] },
+          }
         : state.awaiting?.kind === "discard" && state.awaiting.eligible !== undefined && state.awaiting.player !== viewer
         ? (({ eligible: _hidden, ...rest }) => rest)(state.awaiting)
         : // What a `cast-now` offers can be cards in its player's hand or

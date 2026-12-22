@@ -10501,14 +10501,22 @@ export type EffectSpec =
        * `untilSourceLeaves` — only as the effect's source leaves the
        * battlefield (610.4 — Oubliette), and not at all if the source has
        * already left, or is back as a new object, as this resolves (610.4b-c).
+       * `until: "until-a-player-planeswalks"`: only as any player next
+       * planeswalks (610.4, 901.11 — Unyaro), and not at all if one has since
+       * the ability was put on the stack (610.4b-c; no spell says this, so
+       * when one was cast isn't kept).
        * `tappedOnReturn`: "tap that creature as it phases in this way".
+       * `also`: the rest of "**those permanents** phase out", at once with
+       * `target` (The Doctor's Childhood Barn's one an opponent).
        */
       readonly kind: "phase-out";
       readonly target?: ObjectRef;
+      readonly also?: readonly ObjectRef[];
       readonly attachedToSource?: boolean;
       readonly filter?: CardFilter;
       readonly controlledByTarget?: number;
       readonly untilSourceLeaves?: boolean;
+      readonly until?: "until-a-player-planeswalks";
       readonly tappedOnReturn?: boolean;
       /** "It **can't phase in for as long as** you control this Saga" (The
        * Phasing of Zhalfir): what phases out directly skips its controller's
@@ -10521,16 +10529,21 @@ export type EffectSpec =
        * it already isn't so as this resolves, and the permanent still phases
        * out. `"while-source-tapped"`: "for as long as The Pandorica **remains
        * tapped**" — ended too as the source untaps (`endWhileTappedEffects`);
-       * nothing held if it's untapped as this resolves. */
-      readonly cantPhaseIn?: "while-source" | "while-you-control-source" | "while-source-tapped";
+       * nothing held if it's untapped as this resolves.
+       * `"while-source-face-up"`: "for as long as The Doctor's Childhood Barn
+       * **remains face up**", a plane's (rule 901.7a), ended as a player
+       * planeswalks away from it. */
+      readonly cantPhaseIn?: "while-source" | "while-you-control-source" | "while-source-tapped" | "while-source-face-up";
     }
   | {
       /** "**That permanent phases in**" (rule 702.26c — The Pandorica's
        * delayed trigger): a directly phased-out permanent phases in now, with
        * whatever phased out indirectly with it (702.26g). Nothing if it
-       * isn't phased out, or phased out only with something else. */
+       * isn't phased out, or phased out only with something else. `also`: the
+       * rest of "**those permanents** phase in", at once with it. */
       readonly kind: "phase-in";
       readonly target: ObjectRef;
+      readonly also?: readonly ObjectRef[];
     }
   | {
       /** "Simultaneously, all phased-out creatures phase in and all creatures
@@ -16831,20 +16844,21 @@ export interface EffectApi {
     /** The `tap-all` spec's `swap`. */
     swap?: boolean,
   ): void;
-  /** See the `"phase-out"` {@link EffectSpec}: `target` (an object ref), or
-   * the permanent the source is attached to, or every permanent matching
-   * `filter` — at once. */
+  /** See the `"phase-out"` {@link EffectSpec}: `targets`, or the permanent
+   * the source is attached to, or every permanent matching `filter` — at
+   * once. */
   phaseOut(what: {
-    readonly target?: TargetRef;
+    readonly targets?: readonly TargetRef[];
     readonly attachedToSource?: boolean;
     readonly filter?: CardFilter;
     readonly scopeTo?: PlayerId;
     readonly untilSourceLeaves?: boolean;
+    readonly until?: "until-a-player-planeswalks";
     readonly tappedOnReturn?: boolean;
-    readonly cantPhaseIn?: "while-source" | "while-you-control-source" | "while-source-tapped";
+    readonly cantPhaseIn?: "while-source" | "while-you-control-source" | "while-source-tapped" | "while-source-face-up";
   }): void;
-  /** See the `"phase-in"` {@link EffectSpec}. */
-  phaseIn(target: TargetRef): void;
+  /** See the `"phase-in"` {@link EffectSpec}: `targets`, at once. */
+  phaseIn(targets: readonly TargetRef[]): void;
   /** See the `"phasing-swap"` {@link EffectSpec}. */
   phasingSwap(filter: CardFilter): void;
   /** `player` manifests (or cloaks) the top card of their library — see the
@@ -21175,6 +21189,8 @@ const PLAYER_PROTECTION_DURATIONS: ReadonlySet<string> = new Set<string>([
   "end-of-turn",
   "until-your-next-turn",
   "until-end-of-combat",
+  "until-a-player-planeswalks",
+  "until-a-player-planeswalks-from-a-plane",
   "permanent",
   "while-source",
   "while-you-control-source",
@@ -26726,6 +26742,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     case "phase-out": {
       const until = {
         ...(spec.untilSourceLeaves === true ? { untilSourceLeaves: true } : {}),
+        ...(spec.until !== undefined ? { until: spec.until } : {}),
         ...(spec.tappedOnReturn === true ? { tappedOnReturn: true } : {}),
         ...(spec.cantPhaseIn !== undefined ? { cantPhaseIn: spec.cantPhaseIn } : {}),
       };
@@ -26741,13 +26758,13 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         if (ctx.sourceLost !== true) ctx.phaseOut({ attachedToSource: true, ...until });
         return;
       }
-      const target = spec.target === undefined ? undefined : objectRefAct(spec.target, ctx);
-      if (target !== undefined) ctx.phaseOut({ target, ...until });
+      const targets = [...(spec.target === undefined ? [] : [spec.target]), ...(spec.also ?? [])].flatMap((ref) => objectRefAct(ref, ctx) ?? []);
+      if (targets.length > 0) ctx.phaseOut({ targets, ...until });
       return;
     }
     case "phase-in": {
-      const target = objectRefAct(spec.target, ctx);
-      if (target !== undefined) ctx.phaseIn(target);
+      const targets = [spec.target, ...(spec.also ?? [])].flatMap((ref) => objectRefAct(ref, ctx) ?? []);
+      if (targets.length > 0) ctx.phaseIn(targets);
       return;
     }
     case "phasing-swap":

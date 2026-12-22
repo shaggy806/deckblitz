@@ -61,6 +61,21 @@ export function planarFace(n: number): PlanarFace {
   return n === 1 ? "planeswalker" : n === 2 ? "chaos" : "blank";
 }
 
+/** What a planar die that came up `face` is held as among the `results` of a
+ * roll still being settled ({@link RollInProgress}, its `then` `"planar"`):
+ * one number a face, every blank alike. {@link planarFace} reads it back. It
+ * never becomes a roll's result (rule 901.9d). */
+export function planarResult(face: PlanarFace): number {
+  return face === "planeswalker" ? 1 : face === "chaos" ? 2 : 3;
+}
+
+/** A planar die's face as a choice names it. */
+export const PLANAR_FACE_NAMES: Readonly<Record<PlanarFace, string>> = {
+  planeswalker: "Planeswalker symbol",
+  chaos: "chaos symbol",
+  blank: "blank",
+};
+
 /** The `dice-rolled` event's fields, as a record. */
 export function rollOfEvent(event: {
   readonly player: PlayerId;
@@ -197,10 +212,13 @@ export function rollShiftText(option: RollShiftOption, dice: readonly number[], 
  * with the result as its `rolled`) under the resolution it was part of; the
  * visit a roll to visit makes (rule 701.52a); the stored results a reroll
  * replaces (Centaur of Attention, `into` die by die, then the rerolls of the
- * other kinds of die, `rest`); or the permanent about to enter that rolled as
- * it enters (Neverwinter Hydra — `enterChoice.rolledAsEnters`).
+ * other kinds of die, `rest`); the permanent about to enter that rolled as
+ * it enters (Neverwinter Hydra — `enterChoice.rolledAsEnters`); or what the
+ * planar dice kept came up (`"planar"` — Ichor Elixir's one more, one
+ * ignored; `Game.finishPlanarRoll`).
  */
 export type RollThen =
+  | { readonly kind: "planar" }
   | { readonly kind: "effect"; readonly then: EffectSpec; readonly source: ObjectId; readonly resume: ResolutionResume }
   | { readonly kind: "visit" }
   | {

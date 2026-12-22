@@ -15,7 +15,7 @@
 import type { CastVia } from "../actions.js";
 import type { StickerKind, StickerTally } from "../stickers.js";
 import type { KeywordValue } from "../keyword-values.js";
-import type { DieTest, RollReroll, RollShift } from "../random-results.js";
+import type { DieTest, PlanarFace, RollReroll, RollShift } from "../random-results.js";
 import type { TriggerEventName } from "../trigger-events.js";
 import type { ColorPatch, KeywordAbilityName, StaticPt, TypePatch } from "../characteristics-patch.js";
 import type { SelfPlay, StaticPlay } from "../play-permission.js";
@@ -4237,6 +4237,13 @@ export interface StaticAbility extends TypePatch, ColorPatch {
     readonly who: "you" | "opponents" | "each-player";
     readonly steps: readonly ("untap" | "upkeep" | "draw")[];
   };
+  /** "Each blank roll of the planar die is a {CHAOS} roll" (Chaotic Aether's
+   * timed static: `{ blank: "chaos" }`): a planar die, whoever rolled it,
+   * that came up a face named here rolled the one beside it instead, for
+   * everything that reads the roll (rules 901.9a-c). Read by
+   * `Game.rollPlanarDie`, off the command zone too (rule 901.7). `affects`
+   * is ignored. */
+  readonly planarDieAs?: Readonly<Partial<Record<PlanarFace, PlanarFace>>>;
   /** "If you would begin your draw step, **you may skip that step instead.
    * If you do**, you gain 2 life" (Fasting) — an optional skip (rules
    * 614.1b, 614.10) of this permanent's controller's own steps of this kind:

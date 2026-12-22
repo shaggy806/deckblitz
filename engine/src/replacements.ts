@@ -116,6 +116,7 @@ export type ReplacementSpec =
   | ExploreReplacement
   | SpellCopyReplacement
   | LoseGameReplacement
+  | PlaneswalkReplacement
   | ScryReplacement
   | LearnReplacement
   | CoinFlipReplacement
@@ -218,6 +219,13 @@ export interface DiceRollReplacement {
   readonly who: "you" | "opponent" | "any-player";
   readonly instead: ModifiedEvent;
   readonly ignoreLowest?: true;
+  /** "If you would roll one or more **planar dice**, instead roll that many
+   * planar dice plus one and ignore one" (Ichor Elixir, with `ignoreChosen`):
+   * the planar die's rolls alone (rule 901.3a), the special action's and an
+   * effect's. Without this, "one or more dice" are planar ones too, but for
+   * `ignoreLowest`, which compares numbers (706.7, 901.9d —
+   * `Game.rollPlanarDie`). */
+  readonly planar?: true;
   /** "…and **you** choose one of those rolls to ignore" (Bamboozling
    * Beeble's resolved one, `next` and `players` a target): this
    * replacement's controller chooses one die of the roll to ignore once the
@@ -238,6 +246,29 @@ export interface LoseGameReplacement {
   readonly event: "would-lose-game";
   readonly who: "you" | "opponent" | "any-player";
   readonly instead: ReplacedByEffect;
+}
+
+/**
+ * "If a player would planeswalk as a result of rolling the planar die, chaos
+ * ensues instead" (Fixed Point in Time, `who: "any-player"`): the player who
+ * would planeswalk doesn't (rule 614.6) — no plane is turned, nothing that
+ * lasts until a player planeswalks ends, nothing triggers — and
+ * `instead.effect` happens. `byPlanarDie`: only the planeswalking ability's
+ * (rules 901.8, 901.9c), not a phenomenon's state-based action (312.7) or an
+ * instruction to planeswalk. Someone who couldn't planeswalk anyway (701.31a)
+ * has nothing to replace (614.7). `Game.planeswalk`.
+ *
+ * `{ lookAtTop: 2 }`: "instead **look at the top two cards of your planar
+ * deck, put one on the bottom of your planar deck and the other on top, then
+ * planeswalk**" (Susan Foreman): the planeswalker, who alone sees the two,
+ * picks (`choose-modes`, `awaiting.planarLook`), then the planeswalk goes on,
+ * this one having applied to it (614.5).
+ */
+export interface PlaneswalkReplacement {
+  readonly event: "would-planeswalk";
+  readonly who: "you" | "opponent" | "any-player";
+  readonly byPlanarDie?: true;
+  readonly instead: ReplacedByEffect | { readonly lookAtTop: 2 };
 }
 
 /**

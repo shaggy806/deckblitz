@@ -157,6 +157,9 @@ export type JournalKind =
    * included), an entry per venture: "can't venture into the dungeon more
    * than once each turn" (Keen-Eared Sentry) counts them. */
   | "ventured"
+  /** `player` planeswalked to the plane or phenomenon `object`, the card
+   * turned face up (rule 901.11b), in `stint`. */
+  | "planeswalked"
   /** `player` faced a dilemma: chose one or more modes of a modal spell or
    * ability as it was cast, activated or put on the stack (rule 700.2), an
    * entry per choice (`modes-chosen`'s `modal`; the `faces-dilemma`
@@ -667,6 +670,10 @@ export type JournalWhat =
    * Unlikely Timeship's "if you … haven't begun an extra turn this game"
    * (window `"this-game"`). A skipped one never began (614.10). */
   | "extra-turn-began"
+  /** The planes and phenomena a player planeswalked to (rule 901.11b): with
+   * `selfOnly`, Unyaro's "if you planeswalked to Unyaro this turn" — not
+   * where it was the starting plane (901.5) or someone else planeswalked. */
+  | "planeswalked-to"
   /** The creatures that could have attacked (`could-attack` entries): with a
    * `journaled` clause and `attackedThisTurn: false`, Season of the Witch's
    * "creatures that didn't attack this turn, except for creatures that
@@ -784,6 +791,7 @@ export const JOURNAL_VIEWS: Readonly<Record<JournalWhat, JournalView>> = {
   airbent: { kind: "bent", match: (e) => e.how === "air" },
   visited: { kind: "visited", distinct: true },
   "extra-turn-began": { kind: "extra-turn-began" },
+  "planeswalked-to": { kind: "planeswalked" },
   "could-attack": { kind: "could-attack" },
 };
 

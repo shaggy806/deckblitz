@@ -100,8 +100,12 @@ export interface PhasedOutStatus {
   /** "Phases out until [this] leaves the battlefield" (rule 610.4 — Oubliette):
    * the permanent whose leaving phases it in, in that permanent's stint. Such
    * a permanent doesn't phase in during an untap step (610.4a). `tapped`:
-   * "tap that creature as it phases in this way". */
-  readonly until?: { readonly source: ObjectId; readonly zoneChangeCount: number; readonly tapped?: boolean };
+   * "tap that creature as it phases in this way". Or "until a player
+   * planeswalks" (Unyaro): the next one phases it in
+   * (`Game.phaseInUntilPlaneswalk`). */
+  readonly until?:
+    | { readonly source: ObjectId; readonly zoneChangeCount: number; readonly tapped?: boolean }
+    | { readonly point: "planeswalk" };
   /** "It can't phase in for as long as you control this Saga" (The Phasing
    * of Zhalfir): it skips its untap steps while this lasts, and is removed
    * the first moment it doesn't (rule 611.2b — `Game.endPhaseInHolds`), the
@@ -4183,6 +4187,9 @@ export type ReplacementOrderResume =
   | { readonly site: "draw"; readonly player: PlayerId; readonly replacing?: readonly string[] }
   /** A resolved spell leaving the stack, tried again with the answer. */
   | { readonly site: "leave-stack"; readonly spell: ObjectId }
+  /** The planeswalk that asked, carried on with the answer: `cause` and
+   * `applied` as for a look at the planar deck (`planarLook`). */
+  | { readonly site: "planeswalk"; readonly player: PlayerId; readonly cause?: ObjectId; readonly applied: readonly ObjectId[] }
   /** The untap step's untapping (rule 502.3), carried on from where it
    * asked: `done` have been seen to, `untapped` of them untapped, and the
    * permanent asked about has had `chain.applied` of its replacements
@@ -5690,6 +5697,14 @@ export type AwaitingDecision =
        * roll is final. Answered by the engine itself; the modes' effects are
        * unused. */
       readonly ignoreRoll?: { readonly roll: RollInProgress; readonly dice: readonly number[] };
+      /** Set when this asks which of the top two cards of the planar deck goes
+       * to its bottom before a planeswalk (a `would-planeswalk` replacement's
+       * `lookAtTop` — Susan Foreman): mode i puts `cards[i]` there, and the
+       * other stays on top. `cause` is what the planeswalk came from, and
+       * `applied` the permanents whose replacement has had its go at it (rule
+       * 614.5). Only `player` sees which cards they are (`viewFor`). Answered
+       * by the engine itself; the modes' effects are unused. */
+      readonly planarLook?: { readonly cards: readonly string[]; readonly cause?: ObjectId; readonly applied: readonly ObjectId[] };
       /** Storage Matrix's question in the untap step (rule 502.3 —
        * `untapOnlyChosenType`): mode i keeps only `types[i]` among `untapping`,
        * the permanents about to untap, and the step carries on with `asked`
@@ -7329,6 +7344,10 @@ export interface PlanechaseState {
    * planeswalk."): no source, controlled by whoever rolled — kept so as each
    * roll is made (`cards/planes.ts`'s `PLANAR_DIE_CARD`). */
   planarDie?: ObjectId;
+  /** `GameState.eventSeq` just after a player last planeswalked: what would
+   * phase out "until a player planeswalks" doesn't if one has since the
+   * ability went on the stack (rules 610.4b-c). */
+  planeswalkedAt?: number;
 }
 
 export interface EmblemState {

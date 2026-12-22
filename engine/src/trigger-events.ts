@@ -163,6 +163,9 @@ export const TRIGGER_EVENTS = {
    * encounter [this]" (rules 701.31d, 312.5): `who: "self"` — each card
    * turned face up is a subject. */
   "planeswalks-to": row({ type: "planeswalked", objects: (e) => e.to, player: (e) => e.player }),
+  /** "When a player planeswalks" (rule 901.11 — The Doctor's Childhood
+   * Barn's delayed trigger): once, wherever to and from. */
+  planeswalks: row({ type: "planeswalked", player: (e) => e.player }),
   /** "When you planeswalk away from [this plane]" (701.31d): each card turned
    * face down, seen as it was (`Game.detectTriggers` scans it). */
   "planeswalks-away-from": row({ type: "planeswalked", objects: (e) => e.from, player: (e) => e.player }),

@@ -537,7 +537,9 @@ import {
   lastRollEntry,
   lastRollIn,
   matchingDice,
+  PLANAR_FACE_NAMES,
   planarFace,
+  planarResult,
   rollOfEvent,
   rollShiftText,
   rollsSince,
@@ -551,7 +553,7 @@ import {
   type RollShiftOption,
   type RollThen,
 } from "./random-results.js";
-import type { CoinFlipReplacement, DiceRollReplacement, OthersEnterReplacement, ReplacementSpec, UntapStepReplacement, VillainousChoiceReplacement } from "./replacements.js";
+import type { CoinFlipReplacement, DiceRollReplacement, OthersEnterReplacement, PlaneswalkReplacement, ReplacementSpec, UntapStepReplacement, VillainousChoiceReplacement } from "./replacements.js";
 import {
   COLORS,
   MANA_TYPES,
@@ -3046,6 +3048,23 @@ interface AssistChoice {
   readonly amount: number | "max";
   readonly strict: boolean;
   seen?: { readonly generic: number; readonly amount: number };
+}
+
+/** Where a planeswalk goes, and what led to it (`Game.planeswalk`). */
+interface PlaneswalkHow {
+  /** Those cards of the planar deck instead of the top one, together if there
+   * are several (Spatial Merging). Two planes face up are both left the next
+   * time (rule 901.11c). */
+  readonly to?: readonly string[];
+  /** Away from no plane (Norn's Seedcore). */
+  readonly keepingPlanes?: boolean;
+  /** What told them to, if anything did: the planar die's object for the
+   * planeswalking ability (rule 901.8). */
+  readonly source?: ObjectId | undefined;
+  /** The permanents that have had their look at the planar deck (614.5). */
+  readonly looked?: readonly ObjectId[];
+  /** Which replacement the player had apply first (616.1). */
+  readonly first?: string;
 }
 
 /** One instruction to copy a spell under way (`Game.withSpellCopyEvent`): how
@@ -11422,6 +11441,17 @@ export class Game {
       this.applyRollIgnore(awaiting.ignoreRoll, modeIndices[0]);
       return;
     }
+    // Susan Foreman's look: that one to the bottom of the planar deck, and the
+    // planeswalk goes on.
+    if (awaiting.planarLook !== undefined) {
+      const { cause, applied } = awaiting.planarLook;
+      this.state.awaiting = null;
+      const deck = this.state.planechase?.deck;
+      if (deck !== undefined) deck.push(...deck.splice(modeIndices[0] ?? 0, 1));
+      this.planeswalk(player, { source: cause, looked: applied });
+      if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
+      return;
+    }
     // Fasting's question: skip the step, or let it begin.
     if (awaiting.optionalSkip !== undefined) {
       const { step, sources } = awaiting.optionalSkip;
@@ -12801,6 +12831,8 @@ export class Game {
       if (point.point === "next-combat-ends") return undefined;
       // "This turn and next turn": whoever's turn this is, it's the next one.
       if (point.point === "next-turn-ends") return "ends-this-turn";
+      // No turn's (`planeswalk`).
+      if (point.point === "planeswalk") return undefined;
       if (point.player === this.activePlayer) return point.point === "turn-ends" ? "ends-this-turn" : undefined;
       return beginningFor.includes(point.player) ? "ends" : undefined;
     });
@@ -13093,7 +13125,7 @@ export class Game {
       // next (Halfdane).
       const whose = this.activePlayer;
       this.passUntilPoints((point) => {
-        if (point.point === "controllers-untap-begins" || point.point === "next-turn-ends" || point.player !== whose) return undefined;
+        if (!("player" in point) || point.player !== whose) return undefined;
         if (point.point === "upkeep-begins") return "ends";
         return point.point === "upkeep-ends" ? { point: "this-upkeep-ends", player: whose } : undefined;
       });
@@ -16844,6 +16876,41 @@ export class Game {
     return out;
   }
 
+  /** What the `would-roll-dice` replacements about a roll of `player`'s, those
+   * `applies` lets reach it, make of it — each source its own (rule 614.5):
+   * the extra dice, how many of the lowest are ignored, and who picks one to
+   * ignore. A resolved one — "the next time target player would roll one or
+   * more dice this turn" (Bamboozling Beeble) — is used up as it applies, its
+   * amounts fixed as it resolved. */
+  private extraDiceFor(
+    player: PlayerId,
+    applies: (r: DiceRollReplacement) => boolean,
+  ): { readonly extra: number; readonly ignoring: number; readonly choosers: readonly { readonly player: PlayerId; readonly by: ObjectId }[] } {
+    let ignoring = 0;
+    let extra = 0;
+    const choosers: { readonly player: PlayerId; readonly by: ObjectId }[] = [];
+    const add = (r: DiceRollReplacement, added: number, chooser: { readonly player: PlayerId; readonly by: ObjectId }): void => {
+      extra += added;
+      if (r.ignoreLowest === true) ignoring += added;
+      if (r.ignoreChosen === true) choosers.push(chooser);
+    };
+    for (const { by, replacement } of this.staticReplacementsFor(player, "would-roll-dice")) {
+      if (!applies(replacement)) continue;
+      const plus = replacement.instead.modify.plus;
+      add(replacement, plus === undefined ? 0 : this.replacementAmount(plus, by), { player: by.controller, by: by.id });
+    }
+    for (const record of [...this.state.activeReplacements]) {
+      const r = record.replacement;
+      if (r.event !== "would-roll-dice" || !applies(r)) continue;
+      const reaches = record.onlyPlayers?.includes(player) ?? (r.who === "any-player" || (r.who === "you") === (player === record.owner));
+      if (!reaches || this.state.players[record.owner]?.hasLost !== false) continue;
+      if (record.next === true) this.state.activeReplacements = this.state.activeReplacements.filter((a) => a !== record);
+      const plus = r.instead.modify.plus;
+      add(r, typeof plus === "number" ? plus : 0, { player: record.owner, by: record.source });
+    }
+    return { extra, ignoring, choosers };
+  }
+
   /**
    * `player` rolls `count` dice of `sides` sides for `source` (rule 706): the
    * total of the results kept, plus `modifier` (706.2). An effect's roll, a
@@ -16864,36 +16931,12 @@ export class Game {
     keep: number | undefined,
     then: RollThen | null,
   ): number | undefined {
-    // Each source adds its own die and ignores its own lowest (614.5).
-    let ignoring = 0;
-    let extra = 0;
-    // "…and you choose one of those rolls to ignore": whose choice, one each.
-    const choosers: { readonly player: PlayerId; readonly by: ObjectId }[] = [];
-    for (const { by, replacement } of this.staticReplacementsFor(player, "would-roll-dice")) {
-      // A roll nothing can wait on (a token rolling as it enters) can't
-      // stop for the choice: such a replacement waits for a roll that can.
-      if (replacement.ignoreChosen === true && then === null) continue;
-      const plus = replacement.instead.modify.plus;
-      const added = plus === undefined ? 0 : this.replacementAmount(plus, by);
-      extra += added;
-      if (replacement.ignoreLowest === true) ignoring += added;
-      if (replacement.ignoreChosen === true) choosers.push({ player: by.controller, by: by.id });
-    }
-    // A resolved one — "the next time target player would roll one or more
-    // dice this turn" (Bamboozling Beeble): used up as it applies (rule
-    // 614.5), its amounts fixed as it resolved.
-    for (const record of [...this.state.activeReplacements]) {
-      const r = record.replacement;
-      if (r.event !== "would-roll-dice" || (r.ignoreChosen === true && then === null)) continue;
-      const reaches = record.onlyPlayers?.includes(player) ?? (r.who === "any-player" || (r.who === "you") === (player === record.owner));
-      if (!reaches || this.state.players[record.owner]?.hasLost !== false) continue;
-      if (record.next === true) this.state.activeReplacements = this.state.activeReplacements.filter((a) => a !== record);
-      const plus = r.instead.modify.plus;
-      const added = typeof plus === "number" ? plus : 0;
-      extra += added;
-      if (r.ignoreLowest === true) ignoring += added;
-      if (r.ignoreChosen === true) choosers.push({ player: record.owner, by: record.source });
-    }
+    // A roll nothing can wait on (a token rolling as it enters) can't stop
+    // for a die to be chosen and ignored: that waits for a roll that can.
+    const { extra, ignoring, choosers } = this.extraDiceFor(
+      player,
+      (r) => r.planar !== true && (r.ignoreChosen !== true || then !== null),
+    );
     // Each die has `sides` equally likely outcomes, 1 to N (rule 706.1a).
     const rolled: number[] = [];
     for (let i = 0; i < count + extra; i += 1) rolled.push(1 + Math.floor(this.rng.next() * sides));
@@ -16958,6 +17001,13 @@ export class Game {
     return roll.results.reduce((n, r) => n + r, 0) + roll.modifier + roll.shifts.reduce((n, s) => n + s, 0);
   }
 
+  /** A roll nothing is left to ask about is final (`finishRoll`), and what it
+   * was for carries on. */
+  private completeRoll(roll: RollInProgress): void {
+    if (roll.then.kind === "planar") this.finishPlanarRoll(roll);
+    else this.carryOnFromRoll(roll, this.finishRoll(roll));
+  }
+
   /**
    * What a roll that stopped for a shift was for, now that it's final: the
    * rest of its `roll-dice` instruction, the visit it rolled for, the stored
@@ -16969,6 +17019,7 @@ export class Game {
       if (then.then.kind === "roll-dice") this.resumeResolution({ ...then.then, rolled: total }, then.source, then.resume);
       return;
     }
+    if (then.kind === "planar") return;
     if (then.kind === "visit") {
       this.visitAttractions(roll.player, total);
       return;
@@ -17000,9 +17051,12 @@ export class Game {
     // A die to ignore is chosen as part of the roll (rule 706.6), before
     // any reroll or shift of it.
     const ignorer = roll.ignoreBy?.[0];
+    const planar = roll.then.kind === "planar";
+    const named = (result: number): string => (planar ? PLANAR_FACE_NAMES[planarFace(result)] : String(result));
     // A reroll comes first (rule 706.2b).
     const reroll = ignorer !== undefined ? undefined : this.rollRerollOption(roll);
-    const options = ignorer !== undefined || reroll !== undefined ? [] : this.rollShiftOptions(roll);
+    // A planar die has no number to shift (901.9d).
+    const options = ignorer !== undefined || reroll !== undefined || planar ? [] : this.rollShiftOptions(roll);
     if (ignorer === undefined && reroll === undefined && options.length === 0) return false;
     if (this.manaPaymentDepth > 0 || this.state.awaiting !== null) {
       (this.state.pendingRollShifts ??= []).push(roll);
@@ -17019,7 +17073,7 @@ export class Game {
         minModes: 1,
         maxModes: 1,
         modes: dice.map((result) => ({
-          text: `Ignore the ${result}${roll.player === ignorer.player ? "" : " they rolled"}`,
+          text: `Ignore the ${named(result)}${roll.player === ignorer.player ? "" : " they rolled"}`,
           effect: { kind: "sequence", effects: [] },
         })),
         x: 0,
@@ -17039,7 +17093,7 @@ export class Game {
         minModes: 0,
         maxModes: dice.length,
         modes: dice.map((result, die) => ({
-          text: `${name}: ${cost} ${dice.length > 1 ? `die ${die + 1} (${result})` : `the ${result}`}`,
+          text: `${name}: ${cost} ${dice.length > 1 ? `die ${die + 1} (${named(result)})` : `the ${named(result)}`}`,
           effect: { kind: "sequence", effects: [] },
         })),
         x: 0,
@@ -17080,7 +17134,7 @@ export class Game {
     if (this.state.awaiting !== null || held === undefined || held.length === 0) return false;
     const roll = held.shift() as RollInProgress;
     if (held.length === 0) unset(this.state, "pendingRollShifts");
-    if (!this.askRollShift(roll)) this.carryOnFromRoll(roll, this.finishRoll(roll));
+    if (!this.askRollShift(roll)) this.completeRoll(roll);
     return true;
   }
 
@@ -17233,7 +17287,9 @@ export class Game {
         if (option.oncePerTurn === true) this.markDone(option.key, player);
         const results = [...roll.results];
         // Each die has `sides` equally likely outcomes (rule 706.1a).
-        for (const die of dice) results[die] = 1 + Math.floor(this.rng.next() * roll.sides);
+        for (const die of dice) {
+          results[die] = roll.then.kind === "planar" ? this.throwPlanarDie() : 1 + Math.floor(this.rng.next() * roll.sides);
+        }
         this.state.rngState = this.rng.seed;
         roll = { ...roll, results };
       } else {
@@ -17241,7 +17297,7 @@ export class Game {
       }
     }
     if (this.askRollShift(roll)) return;
-    this.carryOnFromRoll(roll, this.finishRoll(roll));
+    this.completeRoll(roll);
     if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
   }
 
@@ -17297,7 +17353,7 @@ export class Game {
     const die = roll.results.indexOf(asked.dice[pick ?? 0] ?? roll.results[0]);
     const next = settleRollIgnores({ ...withoutDie(roll, die), ignoreBy: (roll.ignoreBy ?? []).slice(1) });
     if (this.askRollShift(next)) return;
-    this.carryOnFromRoll(next, this.finishRoll(next));
+    this.completeRoll(next);
     if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
   }
 
@@ -51619,7 +51675,7 @@ controlledBy,
       },
       loseGame: (players) => this.loseGame(players, `lost the game to ${this.effectSourceName(source)}`),
       rollPlanarDie: () => this.rollPlanarDie(controller),
-      planeswalk: () => this.planeswalk(controller),
+      planeswalk: () => this.planeswalk(controller, { source }),
       chaosEnsues: () => this.chaosEnsues(controller),
       revealPlanarDeck: (spec, answer) => this.revealPlanarDeck(controller, spec, answer),
       restartGame: (spec) => {
@@ -52669,13 +52725,12 @@ controlledBy,
           }
         }
       },
-      phaseIn: (target) => {
+      phaseIn: (targets) => {
         // "That permanent phases in" (rule 702.26c): only one phased out
         // directly; one out with its host comes back only with it (702.26g).
-        if (target.kind !== "object") return;
-        const object = this.state.objects[target.object];
-        if (object?.zone !== "phased-out" || object.phasedOut?.with !== undefined) return;
-        this.phaseIn([target.object]);
+        const ids = targets.flatMap((target) => (target.kind === "object" ? [target.object] : []));
+        const direct = ids.filter((id) => this.state.objects[id]?.zone === "phased-out" && this.state.objects[id].phasedOut?.with === undefined);
+        if (direct.length > 0) this.phaseIn(direct);
       },
       phasingSwap: (filter) => this.phasingSwapByEffect(controller, filter),
       phaseOut: (what) => {
@@ -52698,11 +52753,22 @@ controlledBy,
             ...(what.tappedOnReturn === true ? { tapped: true } : {}),
           };
         }
+        // "…until a player planeswalks": not at all if one has since this
+        // ability went on the stack (rules 610.4b-c).
+        if (what.until === "until-a-player-planeswalks") {
+          const walked = this.state.planechase?.planeswalkedAt;
+          if (walked !== undefined && opts.transformSince !== undefined && walked > opts.transformSince) return;
+          until = { point: "planeswalk" };
+        }
         // "It can't phase in for as long as you control this Saga": nothing
         // held if that already isn't so (rule 611.2b), and it phases out all
         // the same.
         let held: WhileSource | undefined;
-        if (what.cantPhaseIn !== undefined) {
+        if (what.cantPhaseIn === "while-source-face-up") {
+          // A plane's, for as long as it is (`Game.planeswalk` ends it).
+          const plane = this.state.planechase?.faceUp.find(({ object }) => object === source);
+          if (plane !== undefined) held = { id: source, zoneChangeCount: this.state.objects[source]?.zoneChangeCount ?? 0 };
+        } else if (what.cantPhaseIn !== undefined) {
           const kept = lastingHere(what.cantPhaseIn);
           if (typeof kept === "object" && "whileSource" in kept && kept.whileSource !== null) held = kept.whileSource;
         }
@@ -52718,9 +52784,10 @@ controlledBy,
           if (host !== null && host !== undefined) this.phaseOut([host], until, held);
           return;
         }
-        const target = what.target;
-        if (target?.kind !== "object" || this.state.objects[target.object]?.zone !== "battlefield") return;
-        this.phaseOut([this.splitOneFromStack(target.object)], until, held);
+        const there = (what.targets ?? []).flatMap((target) =>
+          target.kind === "object" && this.state.objects[target.object]?.zone === "battlefield" ? [this.splitOneFromStack(target.object)] : [],
+        );
+        if (there.length > 0) this.phaseOut(there, until, held);
       },
       become: (target, patch, duration) => this.become(target, patch, lastingHere(duration)),
       keywordCountersAmong: (from, keywords, inGraveyard) =>
@@ -66507,12 +66574,27 @@ controlledBy,
       const object = this.state.objects[id];
       const until = object?.phasedOut?.until;
       // One whose owner has left the game left with them (rule 702.26k).
-      if (until === undefined || this.state.players[object.owner]?.hasLost !== false) return false;
+      if (until === undefined || !("source" in until) || this.state.players[object.owner]?.hasLost !== false) return false;
       return left.some((l) => l.source === until.source && l.zoneChangeCount === until.zoneChangeCount);
     });
     if (waiting.length === 0) return;
-    const tapped = waiting.filter((id) => this.state.objects[id].phasedOut?.until?.tapped === true);
+    const tapped = waiting.filter((id) => {
+      const until = this.state.objects[id].phasedOut?.until;
+      return until !== undefined && "source" in until && until.tapped === true;
+    });
     this.phaseIn(waiting, tapped);
+  }
+
+  /** What phased out "until a player planeswalks" (Unyaro) phases in, all of
+   * it at once, just after one has (rules 610.4, 610.4d). */
+  private phaseInUntilPlaneswalk(): void {
+    const waiting = phasedOutIds(this.state).filter((id) => {
+      const object = this.state.objects[id];
+      const until = object?.phasedOut?.until;
+      // One whose owner has left the game left with them (rule 702.26k).
+      return until !== undefined && "point" in until && this.state.players[object.owner]?.hasLost === false;
+    });
+    if (waiting.length > 0) this.phaseIn(waiting);
   }
 
   /**
@@ -70058,6 +70140,9 @@ controlledBy,
       case "ventured":
         add({ kind: "ventured", player: event.player });
         return;
+      case "planeswalked":
+        for (const id of event.to) add({ kind: "planeswalked", player: event.player, object: id, stint: stintOf(id) });
+        return;
       case "modes-chosen":
         // Facing a dilemma: what the `faces-dilemma` trigger reads.
         if (event.modal === true && event.modes.length > 0 && event.player !== undefined) {
@@ -71421,7 +71506,10 @@ controlledBy,
       if (whileMonarch !== undefined) return e.whileMonarch === whileMonarch && e.whileIt === undefined;
       if (whileIt !== undefined) return e.whileIt !== undefined && JSON.stringify(e.whileIt) === JSON.stringify(whileIt);
       if (opts.untilPoint !== undefined) {
-        return e.untilEndOfTurn || JSON.stringify(e.untilPoint) === JSON.stringify(opts.untilPoint);
+        // A planeswalk may come this very turn, so what ends with the turn
+        // may outlast it.
+        if (e.untilEndOfTurn) return opts.untilPoint.point !== "planeswalk";
+        return JSON.stringify(e.untilPoint) === JSON.stringify(opts.untilPoint);
       }
       if (!untilEndOfTurn && whileSource === undefined) return true;
       // One until end of combat outlasts nothing but another of its kind.
@@ -74503,6 +74591,7 @@ controlledBy,
     if (resume.site === "combat-damage") this.promptNextDamageAssignment();
     else if (resume.site === "draw") this.drawAheadOfQueue(resume.player, resume.replacing);
     else if (resume.site === "leave-stack") this.leaveStackAfterResolving(resume.spell);
+    else if (resume.site === "planeswalk") this.planeswalk(resume.player, { source: resume.cause, looked: resume.applied, first: chosen.key });
     const next = this.state.awaiting as AwaitingDecision | null;
     this.prepareForPriority(next?.player ?? this.activePlayer);
   }
@@ -76600,13 +76689,45 @@ controlledBy,
    * planeswalking ability triggers (901.9c, 901.8), controlled by the roller.
    * Either way "whenever you roll one or more dice" sees it (901.9d), as a
    * `dice-rolled` with no numerical result. No planar die outside a
-   * Planechase game: nothing happens (101.3).
+   * Planechase game: nothing happens (101.3). "Instead roll that many
+   * [planar] dice plus one and ignore one" (Ichor Elixir, Bamboozling Beeble)
+   * and a reroll (Monitor Monitor) are asked as for a roll of numbers
+   * (`askRollShift`); what compares or changes numbers — "ignore the lowest
+   * roll", a shift — ignores a planar die (706.7, 901.9d).
    */
   private rollPlanarDie(player: PlayerId): void {
+    if (this.state.planechase === undefined || this.state.players[player]?.hasLost !== false) return;
+    const { extra, choosers } = this.extraDiceFor(player, (r) => r.ignoreLowest !== true);
+    const results = Array.from({ length: 1 + extra }, () => this.throwPlanarDie());
+    this.state.rngState = this.rng.seed;
+    const roll = settleRollIgnores({
+      player,
+      sides: 6,
+      results,
+      modifier: 0,
+      shifts: results.map(() => 0),
+      used: [],
+      ignoreBy: choosers,
+      then: { kind: "planar" },
+    });
+    if (!this.askRollShift(roll)) this.finishPlanarRoll(roll);
+  }
+
+  /** One planar die thrown, one draw: the face it rolled, as a roll keeps it
+   * (`planarResult`). */
+  private throwPlanarDie(): number {
+    return planarResult(this.planarFaceRolled(planarFace(1 + Math.floor(this.rng.next() * 6))));
+  }
+
+  /** Each planar die kept of `roll` came up as it did (rules 901.9a-c); what
+   * was ignored never happened (706.6). */
+  private finishPlanarRoll(roll: RollInProgress): void {
+    for (const result of roll.results) this.planarDieCameUp(roll.player, planarFace(result));
+  }
+
+  private planarDieCameUp(player: PlayerId, face: PlanarFace): void {
     const planechase = this.state.planechase;
     if (planechase === undefined || this.state.players[player]?.hasLost !== false) return;
-    const face = planarFace(1 + Math.floor(this.rng.next() * 6));
-    this.state.rngState = this.rng.seed;
     // The planeswalking ability is controlled by the player whose roll
     // makes it trigger (901.8).
     if (planechase.planarDie === undefined) {
@@ -76621,6 +76742,20 @@ controlledBy,
     this.emit({ type: "dice-rolled", player, sides: 6, results: [], planar: face });
     this.emit({ type: "acted-at-random", player, act: "dice" });
     if (face === "chaos") this.chaosEnsues(player);
+  }
+
+  /** What a planar die that came up `face` rolled: `planarDieAs`, "each blank
+   * roll of the planar die is a {CHAOS} roll" (Chaotic Aether). */
+  private planarFaceRolled(face: PlanarFace): PlanarFace {
+    let rolled = face;
+    for (const id of this.sourcesBearing("planarDieAs")) {
+      const source = this.state.objects[id];
+      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      for (const ability of this.staticsOfSource(source)) {
+        if (ability.planarDieAs !== undefined && this.staticActive(source, ability)) rolled = ability.planarDieAs[rolled] ?? rolled;
+      }
+    }
+    return rolled;
   }
 
   /** Chaos ensues (rule 311.7): the chaos ability of each face-up plane
@@ -76639,25 +76774,149 @@ controlledBy,
    * down (its object is no longer face up, 901.7a — kept, unmoved, to be read
    * as it was), then the top card is turned face up (701.31b). "When you
    * planeswalk to / away from" and "when you encounter" trigger on the
-   * `planeswalked` event (701.31d, 312.5, 901.11).
-   *
-   * `to`: planeswalking to those cards of the planar deck instead of the top
-   * one, together if there are several (Spatial Merging), and with
-   * `keepingPlanes` away from no plane (Norn's Seedcore). Two planes face up
-   * are both left the next time (901.11c).
+   * `planeswalked` event (701.31d, 312.5, 901.11). What lasts "until a player
+   * planeswalks" ends (901.11): continuous effects as it happens, and what
+   * phased out until then phases in just after (610.4). A `would-planeswalk`
+   * replacement may take it, or have the player look at the planar deck first:
+   * then this only asks, and the answer carries on from here. Where both could,
+   * the player says which applies first (616.1). See {@link PlaneswalkHow}.
    */
-  private planeswalk(player: PlayerId, to?: readonly string[], keepingPlanes = false): void {
+  private planeswalk(player: PlayerId, how: PlaneswalkHow = {}): void {
     const planechase = this.state.planechase;
     if (planechase === undefined || planechase.controller !== player) return;
-    const stay = keepingPlanes ? planechase.faceUp.filter(({ object }) => !this.isPhenomenonObject(object)) : [];
+    const { source, looked = [], first } = how;
+    const byPlanarDie = source !== undefined && source === planechase.planarDie;
+    // A planeswalk to cards already found has no top card to look for.
+    const look = how.to === undefined ? this.planarLookFor(player, byPlanarDie, looked) : undefined;
+    const taken = this.planeswalkTakenBy(player, byPlanarDie);
+    if (look !== undefined && taken !== undefined && first === undefined) {
+      this.askPlaneswalkOrder(player, source, looked, look, taken.name);
+      return;
+    }
+    if (look !== undefined && first !== "instead") {
+      this.askPlanarLook(player, source, looked, look);
+      return;
+    }
+    if (taken !== undefined) {
+      taken.apply();
+      return;
+    }
+    const stay = how.keepingPlanes === true ? planechase.faceUp.filter(({ object }) => !this.isPhenomenonObject(object)) : [];
     const from = planechase.faceUp.filter((card) => !stay.includes(card)).map(({ object }) => object);
     for (const id of from) planechase.deck.push(this.state.objects[id].cardName);
     planechase.faceUp = stay;
-    const next = to ?? planechase.deck.slice(0, 1);
+    const next = how.to ?? planechase.deck.slice(0, 1);
     planechase.deck = planechase.deck.filter((name) => !next.includes(name));
     const arrived = next.map((name) => this.turnPlanarCardFaceUp(name));
     invalidateComputedCache();
+    // "…away from a plane" (Chaotic Aether) isn't away from a phenomenon alone.
+    const fromPlane = from.some((id) => !this.isPhenomenonObject(id));
+    this.passUntilPoints((point) =>
+      point.point === "planeswalk" && (point.fromPlane !== true || fromPlane) ? "ends" : undefined,
+    );
+    // "For as long as [this plane] remains face up" (rule 611.2b).
+    this.endPhaseInHolds((held) => from.includes(held.id));
     this.emit({ type: "planeswalked", player, from, to: arrived });
+    planechase.planeswalkedAt = this.state.eventSeq;
+    this.phaseInUntilPlaneswalk();
+  }
+
+  /** Whether a `would-planeswalk` replacement of `you`'s is about `player`'s. */
+  private static planeswalkReached(r: PlaneswalkReplacement, you: PlayerId, player: PlayerId, byPlanarDie: boolean): boolean {
+    return (r.byPlanarDie !== true || byPlanarDie) && (r.who === "any-player" || (r.who === "you") === (player === you));
+  }
+
+  /** The permanents' `would-planeswalk` replacements about `player`'s. */
+  private planeswalkStatics(player: PlayerId, byPlanarDie: boolean): { readonly by: GameObject; readonly instead: PlaneswalkReplacement["instead"] }[] {
+    const out: { by: GameObject; instead: PlaneswalkReplacement["instead"] }[] = [];
+    for (const id of this.staticSourceIds()) {
+      const by = this.state.objects[id];
+      if (by === undefined || hasLostAbilities(this.state, this.registry, by)) continue;
+      for (const ability of this.staticsOfSource(by)) {
+        const r = ability.replacement;
+        if (r?.event !== "would-planeswalk" || !Game.planeswalkReached(r, by.controller, player, byPlanarDie)) continue;
+        if (this.staticActive(by, ability)) out.push({ by, instead: r.instead });
+      }
+    }
+    return out;
+  }
+
+  /** The next permanent, of those that haven't applied yet, to have `player`
+   * look at the top two cards of the planar deck before they planeswalk
+   * (`askPlanarLook`). With one card there, it can go nowhere else. */
+  private planarLookFor(player: PlayerId, byPlanarDie: boolean, applied: readonly ObjectId[]): GameObject | undefined {
+    if ((this.state.planechase?.deck.length ?? 0) < 2) return undefined;
+    return this.planeswalkStatics(player, byPlanarDie).find((s) => "lookAtTop" in s.instead && !applied.includes(s.by.id))?.by;
+  }
+
+  /** `look` and an "instead" that takes the planeswalk whole (`instead`'s),
+   * both about `player`'s: which applies first is theirs to say (rule 616.1).
+   * After the look the other still applies (616.1f); after the other there is
+   * no planeswalk to look for. */
+  private askPlaneswalkOrder(
+    player: PlayerId,
+    cause: ObjectId | undefined,
+    applied: readonly ObjectId[],
+    look: GameObject,
+    instead: string,
+  ): void {
+    this.state.awaiting = {
+      kind: "replacement-order",
+      player,
+      event: "You would planeswalk",
+      options: [
+        { key: "look", name: look.cardName, text: "look at the top two cards of the planar deck first", object: look.id },
+        { key: "instead", name: instead, text: "its effect happens instead of the planeswalk" },
+      ],
+      best: 0,
+      answers: `planeswalk:${player}`,
+      resume: { site: "planeswalk", player, ...(cause !== undefined ? { cause } : {}), applied },
+    };
+  }
+
+  /** "If you would planeswalk, instead look at the top two cards of your
+   * planar deck, put one on the bottom of your planar deck and the other on
+   * top, then planeswalk" (Susan Foreman, `by`): asks which goes there. */
+  private askPlanarLook(player: PlayerId, cause: ObjectId | undefined, applied: readonly ObjectId[], by: GameObject): void {
+    const cards = this.state.planechase?.deck.slice(0, 2) ?? [];
+    this.state.awaiting = {
+      kind: "choose-modes",
+      player,
+      source: by.id,
+      minModes: 1,
+      maxModes: 1,
+      modes: cards.map((name) => ({ text: `Put ${name} on the bottom`, effect: { kind: "sequence", effects: [] } })),
+      x: 0,
+      targets: [],
+      planarLook: { cards, ...(cause !== undefined ? { cause } : {}), applied: [...applied, by.id] },
+    };
+  }
+
+  /** "If a player would planeswalk as a result of rolling the planar die,
+   * chaos ensues instead" (`would-planeswalk`, rule 614.6): what would take
+   * `player`'s planeswalk, if anything, by name, and `apply` to have it do so.
+   * Where several could, a resolved one does before a permanent's. */
+  private planeswalkTakenBy(player: PlayerId, byPlanarDie: boolean): { readonly name: string; readonly apply: () => void } | undefined {
+    for (const record of this.state.activeReplacements) {
+      const r = record.replacement;
+      if (r.event !== "would-planeswalk" || !("effect" in r.instead)) continue;
+      if (!Game.planeswalkReached(r, record.owner, player, byPlanarDie)) continue;
+      if (record.onlyPlayers?.includes(player) === false || !this.activeReplacementStands(record)) continue;
+      const { effect } = r.instead;
+      return {
+        name: this.state.objects[record.source]?.cardName ?? "An effect",
+        apply: () => {
+          if (record.next === true) this.state.activeReplacements = this.state.activeReplacements.filter((a) => a !== record);
+          this.runReplacedBy(effect, record.source, record.owner, { player, record });
+        },
+      };
+    }
+    for (const { by, instead } of this.planeswalkStatics(player, byPlanarDie)) {
+      if (!("effect" in instead)) continue;
+      const { effect } = instead;
+      return { name: by.cardName, apply: () => this.runReplacedBy(effect, by.id, by.controller, { player }) };
+    }
+    return undefined;
   }
 
   /**
@@ -76716,7 +76975,7 @@ controlledBy,
           break;
         case "planeswalk":
         case "planeswalk-keeping-planes":
-          if (found.length > 0) this.planeswalk(player, names(found), spec.then === "planeswalk-keeping-planes");
+          if (found.length > 0) this.planeswalk(player, { to: names(found), keepingPlanes: spec.then === "planeswalk-keeping-planes" });
           break;
         case "one-on-top":
           // The only one stays on top as the rest leave.
@@ -76761,7 +77020,9 @@ controlledBy,
 
   /** Rule 312.7, a state-based action: a face-up phenomenon that isn't the
    * source of a triggered ability that has triggered but not yet left the
-   * stack makes the planar controller planeswalk. Returns whether one did. */
+   * stack makes the planar controller planeswalk. Returns whether one did:
+   * not yet, where they look at the planar deck first (`askPlanarLook`), and
+   * that waits for anything else being asked. */
   private planeswalkFromPhenomena(): boolean {
     const planechase = this.state.planechase;
     if (planechase === undefined) return false;
@@ -76772,8 +77033,10 @@ controlledBy,
         (id) => this.state.objects[id]?.kind === "ability" && this.state.objects[id]?.sourceObjectId === object,
       );
       if (pending || onStack) continue;
+      const asking = this.state.awaiting;
+      if (asking !== null && this.planarLookFor(planechase.controller, false, []) !== undefined) return false;
       this.planeswalk(planechase.controller);
-      return true;
+      return this.state.awaiting === asking;
     }
     return false;
   }
@@ -80738,8 +81001,11 @@ controlledBy,
     // "as long as this creature is in your graveyard, each Human creature you
     // control enters with an additional +1/+1 counter on it" — one counter
     // for each such card (its ruling).
+    // And one's that works from the command zone: a face-up plane's
+    // "creatures enter tapped" (rule 901.7 — The Doctor's Childhood Barn), an
+    // emblem's (113.6p).
     const enterSources: { readonly source: GameObject; readonly you: PlayerId; readonly fromGraveyard: boolean }[] = [];
-    for (const sourceId of this.state.zones.shared.battlefield) {
+    for (const sourceId of this.staticSourceIds()) {
       const source = this.state.objects[sourceId];
       if (source !== undefined) enterSources.push({ source, you: source.controller, fromGraveyard: false });
     }
@@ -80760,10 +81026,12 @@ controlledBy,
       if (this.state.players[you]?.hasLost === true) continue;
       // Its own statics and those granted it (Master Chef's commander has
       // "other creatures you control enter with an additional +1/+1 counter").
-      const printedStatics = this.ownStatics(source);
-      const granted = fromGraveyard
-        ? []
-        : grantedStatics(this.state, this.registry, source, (a) => a.replacement?.event === "others-enter-battlefield");
+      const inCommand = source.kind === "emblem";
+      const printedStatics = inCommand ? commandObjectStatics(this.state, sourceId) : this.ownStatics(source);
+      const granted =
+        fromGraveyard || inCommand
+          ? []
+          : grantedStatics(this.state, this.registry, source, (a) => a.replacement?.event === "others-enter-battlefield");
       for (const ability of granted.length === 0 ? printedStatics : [...printedStatics, ...granted]) {
         const r = ability.replacement;
         if (r?.event !== "others-enter-battlefield") continue;
