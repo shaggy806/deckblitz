@@ -247,7 +247,9 @@ export function CardTile({
   const textRef = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const el = textRef.current
-    if (!artFirst || !el) return
+    // A card on the stack is as tall as its text needs up to a limit (App.css,
+    // `.stack-card`), and past that its text shrinks the same way.
+    if (!el || (!artFirst && el.closest('.stack-card') === null)) return
     const tile = el.closest<HTMLElement>('.card-tile')
     // `--read-extra` goes on the hand card's own box when it's in one, where
     // the actions over the card read it as well as the tile (App.css).

@@ -3039,6 +3039,24 @@
   position: relative;
   display: flex;
 }
+/* A card with more text than it has room for grows to here and no further:
+   the height the pile's place on the screen allows for (`.stack-overlay`'s
+   `top`), which at 1366x768 ends above the decision banner. The art gives way
+   first, then the text shrinks to fit (CardTile's `--fit-scale`). A card with
+   four hundred letters on it used to run on under the question it was asking,
+   and a phenomenon off the bottom of the screen (2026-12-22). */
+.stack-card .card-tile {
+  max-height: calc(var(--card-w) * 1.9);
+}
+.stack-card .ct-art {
+  flex-shrink: 1000;
+  min-height: calc(40px * var(--ct-scale, 1));
+}
+/* Sized from its content: from nothing (its `flex: 1`), it would take what
+   the art leaves it and the art would never give way. */
+.stack-card .ct-text {
+  flex: 1 1 auto;
+}
 /* The card that *caused* the decision you're answering, when it isn't on the
    stack any more (an edict's sacrifice is asked after the edict has resolved
    into a graveyard -- see Stack.tsx's `decisionGhostOf`). It sits at depth 0
