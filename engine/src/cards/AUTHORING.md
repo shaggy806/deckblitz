@@ -3617,8 +3617,11 @@ card" (Oblivion Ring) is two abilities, and its return is a real trigger:
     not once a permanent, its voter `"that-player"` — Eye of Doom's "each
     player chooses a nonland permanent and puts a doom counter on it" (an
     `add-counter` `by: "that-player"`, `simultaneous`; two who chose it put
-    two). Otherwise "exile each permanent with the most votes or tied"
-    (Council's Judgment — target slot 0 is the permanent), "for each creature
+    two), `"first"` or `"second"` only each voter's first or second choice:
+    "each player chooses **one or two** creatures they control" is `for.and:
+    { permanent, another: true, upTo: 1 }`, the second question leaving out
+    the first's answer (Human—Time Lord Meta-Crisis). Otherwise "exile each
+    permanent with the most votes or tied" (Council's Judgment — target slot 0 is the permanent), "for each creature
     with one or more votes, put that many stun counters on it" (Trap the
     Trespassers, with `{ votesReceived: 0 }`), "each player draws a card for
     each vote they received … each player who received no votes may …"

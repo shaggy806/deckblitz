@@ -56049,8 +56049,12 @@ controlledBy,
       return;
     }
     if ("permanent" in what) {
+      // "One or two creatures": the second question leaves out their first.
+      const theirs = what.another === true ? (this.state.voting?.[source]?.votes ?? []).filter((v) => v.voter === player) : [];
       const eligible = this.battlefieldMatching(what.own === true ? player : controller, what.permanent).filter(
-        (id) => about === undefined || this.state.objects[id]?.controller === about,
+        (id) =>
+          (about === undefined || this.state.objects[id]?.controller === about) &&
+          !theirs.some(({ choice }) => "object" in choice && choice.object === id),
       );
       if (eligible.length === 0) return;
       const keep = what.keep === true;

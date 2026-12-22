@@ -832,6 +832,80 @@ describe("Happy Yargle Day!", () => {
   });
 });
 
+describe("Human—Time Lord Meta-Crisis", () => {
+  const DECK = ["Tazeem", "Human—Time Lord Meta-Crisis", "Panopticon"];
+
+  it("copies each player's first creature, with counters for the second one's power", () => {
+    const { game, a, b, c } = tableRolling("planeswalker", DECK, { players: 3 });
+    const [hound, angel, elves] = ["Isamaru, Hound of Konda", "Serra Angel", "Llanowar Elves"].map((n) => spawn(game, n, A));
+    const [giant, ogre] = ["Hill Giant", "Gray Ogre"].map((n) => spawn(game, n, B));
+    const order: string[] = [];
+    const alices = [hound, angel];
+    const alice: ReturnType<typeof notePicks> = notePicks(a, "alice", order, () => [alices[alice.offered.length - 1]]);
+    const bob: ReturnType<typeof notePicks> = notePicks(b, "bob", order, () => (bob.offered.length === 1 ? [giant] : []));
+    notePicks(c, "carol", order, () => []);
+    roll(game);
+    // Each player's one or two, in turn order; carol has none to choose.
+    expect(order).toEqual(["alice", "alice", "bob", "bob"]);
+    expect([...alice.offered[0]].sort()).toEqual([hound, angel, elves].sort());
+    expect([...alice.offered[1]].sort()).toEqual([angel, elves].sort());
+    expect(bob.offered[1]).toEqual([ogre]);
+    const copyOf = (name: string, player: PlayerId): ObjectId => named(game, name, player).find((id) => isToken(game, id))!;
+    // Not legendary, so alice keeps both (rule 704.5j).
+    const second = copyOf("Isamaru, Hound of Konda", A);
+    expect(zone(game, hound)).toBe("battlefield");
+    expect(supertypes(game, second).includes("legendary")).toBe(false);
+    expect([counters(game, second), pt(game, second)]).toEqual([4, { power: 6, toughness: 6 }]);
+    // Bob chose only one.
+    const his = copyOf("Hill Giant", B);
+    expect([counters(game, his), pt(game, his)]).toEqual([0, { power: 3, toughness: 3 }]);
+    // Nothing else changed: the chosen creatures get no counter, carol no token.
+    expect([hound, angel, elves, giant, ogre].map((id) => counters(game, id))).toEqual([0, 0, 0, 0, 0]);
+    expect(game.battlefield.filter((id) => controller(game, id) === C)).toEqual([]);
+    expect(faceUpNames(game)).toEqual(["Panopticon"]);
+  });
+
+  it("asks a player with one creature for no second, and must be given a first", () => {
+    const { game, a } = tableRolling("planeswalker", DECK);
+    spawn(game, "Grizzly Bears", A);
+    const mins: number[] = [];
+    a.choosePermanentsFn = (_view, eligible, min) => {
+      mins.push(min);
+      return eligible.slice(0, 1);
+    };
+    roll(game);
+    expect(mins).toEqual([1]);
+    expect(tokensNamed(game, "Grizzly Bears", A)).toBe(1);
+  });
+
+  it("lets the two be tokens alike, never the same one twice", () => {
+    const { game, a } = tableRolling("planeswalker", DECK);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Saproling Token", count: 2 }, []);
+    const picked: ObjectId[] = [];
+    a.choosePermanentsFn = (_view, eligible) => {
+      picked.push(eligible[0]);
+      return [eligible[0]];
+    };
+    roll(game);
+    expect(picked).toHaveLength(2);
+    expect(tokensNamed(game, "Saproling Token", A)).toBe(3);
+    const grown = named(game, "Saproling Token", A).filter((id) => counters(game, id) > 0);
+    expect(grown.map((id) => pt(game, id))).toEqual([{ power: 2, toughness: 2 }]);
+  });
+
+  it("puts the counters on each token where a replacement made more than one", () => {
+    const { game, a } = tableRolling("planeswalker", DECK);
+    spawn(game, "Parallel Lives", A);
+    const [bear, giant] = ["Grizzly Bears", "Hill Giant"].map((n) => spawn(game, n, A));
+    const picks = [bear, giant];
+    a.choosePermanentsFn = () => [picks.shift()!];
+    roll(game);
+    const tokens = named(game, "Grizzly Bears", A).filter((id) => isToken(game, id));
+    expect(tokensNamed(game, "Grizzly Bears", A)).toBe(2);
+    expect(tokens.every((id) => counters(game, id) === 3)).toBe(true);
+  });
+});
+
 /** The question Grand Ossuary doesn't ask, on an ordinary card's trigger. */
 describe("Quirion Beastcaller", () => {
   it("asks for targets only when it died with counters to distribute (601.2d)", () => {

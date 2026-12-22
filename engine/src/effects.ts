@@ -10988,8 +10988,15 @@ export type EffectSpec =
              * their first, of this filter read from the same side (`own`),
              * its answer one more choice held with the rest: with `secret`,
              * none is seen until every one is in. A chooser with nothing
-             * matching one of the two is asked only the other. */
-            readonly and?: { readonly permanent: CardFilter; readonly prompt?: string };
+             * matching one of the two is asked only the other. `upTo: 1`:
+             * they may leave it out, and `another`: not what they chose
+             * first — "each player chooses **one or two** creatures they
+             * control" (Human—Time Lord Meta-Crisis), told apart afterwards by
+             * `for-each-voted`'s `eachVote: "first"` and `"second"`. */
+            readonly and?: { readonly permanent: CardFilter; readonly prompt?: string; readonly upTo?: 1; readonly another?: true };
+            /** `and.another`, on the second question as the engine asks it:
+             * none this chooser has already chosen. Never authored. */
+            readonly another?: true;
           }
         /** A player still in the game — `"another"`: other than the voter
          * (Mob Verdict's "votes for another player"). */
@@ -11157,8 +11164,11 @@ export type EffectSpec =
        * doom counter on it" (a `vote` `choose`, then `add-counter` `by:
        * "that-player"`, `simultaneous`: the ruling puts them all at once, and
        * a permanent two players chose gets two). In the order the votes were
-       * cast. */
-      readonly eachVote?: true;
+       * cast. `"first"` and `"second"`: only each voter's first, or second,
+       * choice — a `vote` whose `and` asks for `another` — so Human—Time Lord
+       * Meta-Crisis copies "the first creature they chose" and reads the power
+       * of "the second creature they chose". */
+      readonly eachVote?: true | "first" | "second";
     }
   | {
       /** Create `count` token(s) that are copies of a permanent (rule 707.10 —
@@ -18787,6 +18797,8 @@ function applyVote(whole: Extract<EffectSpec, { kind: "vote" }>, ctx: Resolution
               permanent: second.permanent,
               ...(what.own === true ? { own: true as const } : {}),
               ...(second.prompt !== undefined ? { prompt: second.prompt } : {}),
+              ...(second.upTo !== undefined ? { upTo: second.upTo } : {}),
+              ...(second.another === true ? { another: true as const } : {}),
             },
           };
     ctx.askVote(ask.player, asked, ask.extra, ask.about);
@@ -19553,13 +19565,19 @@ function applyForEachVoted(spec: Extract<EffectSpec, { kind: "for-each-voted" }>
     );
     return;
   }
-  if (spec.eachVote === true && spec.which === "voted") {
-    // One pass a vote, its voter "that-player" (Eye of Doom).
-    const cast = votes.flatMap(({ voter, choice }) =>
-      "object" in choice && ctx.votedPermanentHere(choice.object, choice.zoneChangeCount)
+  if (spec.eachVote !== undefined && spec.which === "voted") {
+    // One pass a vote, its voter "that-player" (Eye of Doom) — or only each
+    // voter's first, or second, counted whether or not it's still there.
+    const nth = spec.eachVote === "first" ? 1 : spec.eachVote === "second" ? 2 : undefined;
+    const castBy = new Map<PlayerId, number>();
+    const cast = votes.flatMap(({ voter, choice }) => {
+      const n = (castBy.get(voter) ?? 0) + 1;
+      castBy.set(voter, n);
+      if (nth !== undefined && n !== nth) return [];
+      return "object" in choice && ctx.votedPermanentHere(choice.object, choice.zoneChangeCount)
         ? [{ voter, object: choice.object }]
-        : [],
-    );
+        : [];
+    });
     const each = (): void => {
       for (const { voter, object } of cast) {
         applyEffectSpec(spec.effect, ctx.aboutPlayer(voter).withTargets([{ kind: "object", object }]));
