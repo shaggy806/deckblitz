@@ -1,0 +1,529 @@
+/**
+ * Planes that give spells something, or do something to them (Planechase, rule
+ * 901). Each chaos ability is reached by rolling the planar die, each "every
+ * player's spells" by a player who isn't the planar controller too.
+ */
+import { describe, expect, it } from "vitest";
+
+import type { LegalAction } from "../actions.js";
+import type { ScriptedController } from "../controller.js";
+import type { Game } from "../game.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import type { PlanarFace } from "../random-results.js";
+import {
+  A,
+  B,
+  C,
+  cast,
+  controller,
+  graveyard,
+  hand,
+  lands,
+  life,
+  nextTurn,
+  pickFromZone,
+  pickModes,
+  pickTargets,
+  quiet,
+  ref,
+  settle,
+  spawn,
+  table,
+  toGraveyard,
+  toHand,
+  toLibrary,
+  toStep,
+  watchTargets,
+  zone,
+  type Table,
+} from "./harness.js";
+
+type TableOptions = NonNullable<Parameters<typeof table>[0]>;
+type CastNowOffer = Extract<LegalAction, { kind: "cast-now" }>;
+
+const faceUp = (game: Game): string[] =>
+  (game.state.planechase?.faceUp ?? []).map(({ object }) => game.state.objects[object].cardName);
+
+const lastFace = (game: Game): PlanarFace | undefined =>
+  game.eventsOfType("dice-rolled").reduce<PlanarFace | undefined>((last, e) => e.planar ?? last, undefined);
+
+const roll = (game: Game, player: PlayerId = A): void => {
+  game.dispatch({ type: "roll-planar-die", player });
+};
+
+/** A Planechase table on alice's turn 1 whose first roll comes up `face`: the
+ * seed is searched for, as `planes.test.ts` does. */
+function rolling(face: PlanarFace, planarDeck: readonly string[], opts: TableOptions = {}): Table {
+  for (let seed = 1; seed < 200; seed += 1) {
+    const probe = table({ ...opts, seed, planarDeck });
+    roll(probe.game);
+    if (lastFace(probe.game) === face) return table({ ...opts, seed, planarDeck });
+  }
+  throw new Error(`no seed under 200 rolls ${face}`);
+}
+
+/** The seat casts the card it's offered as something resolves, at `target`,
+ * recording what it was offered. */
+function castsOffered(seat: ScriptedController, target?: PlayerId | ObjectId): { offers: CastNowOffer[] } {
+  const seen: { offers: CastNowOffer[] } = { offers: [] };
+  seat.chooseCastNowFn = (_view, offer) => {
+    seen.offers.push(offer);
+    const way = offer.casts[0];
+    if (way === undefined) return null;
+    return {
+      type: "cast-spell",
+      player: seat.playerId,
+      card: way.card,
+      targets: target === undefined ? [] : [ref(target)],
+      via: "effect",
+      ...(offer.free ? { free: true } : {}),
+    };
+  };
+  return seen;
+}
+
+const copiesOnStack = (game: Game, player: PlayerId): ObjectId[] =>
+  game.state.zones.shared.stack.filter((id) => game.state.objects[id].isCopy === true && game.state.objects[id].controller === player);
+
+describe("Izzet Steam Maze", () => {
+  it("copies each instant and sorcery for whoever cast it, with new targets of their choosing", () => {
+    const { game, b } = table({ planarDeck: ["Izzet Steam Maze", "Krosa"] });
+    const angel = spawn(game, "Serra Angel");
+    lands(game, "Mountain", 1, B);
+    pickTargets(b, angel);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Lightning Bolt", B), { player: B, targets: [ref(A)] });
+    // Bob's copy at the Angel, his Bolt at Alice, and no copy of the copy.
+    expect(life(game, A)).toBe(17);
+    expect(game.state.objects[angel].damageMarked).toBe(3);
+    expect(life(game, B)).toBe(20);
+  });
+
+  it("copies nothing for a creature spell", () => {
+    const { game } = table({ planarDeck: ["Izzet Steam Maze", "Krosa"] });
+    lands(game, "Forest", 2);
+    cast(game, toHand(game, "Grizzly Bears"), { settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+  });
+
+  it("on chaos, makes the roller's instants and sorceries cost {3} less for the turn", () => {
+    const { game } = rolling("chaos", ["Izzet Steam Maze", "Krosa"]);
+    roll(game);
+    settle(game);
+    const offered = (card: ObjectId, player: PlayerId = A): boolean =>
+      game.legalActions(player).some((x) => x.kind === "cast-spell" && x.card === card);
+    lands(game, "Island", 1);
+    lands(game, "Island", 1, B);
+    const mine = toHand(game, "Opportunity");
+    const four = toHand(game, "Concentrate");
+    const giant = toHand(game, "Hill Giant");
+    // {4}{U}{U} is {1}{U}{U}, out of reach of one Island; {2}{U}{U} is {U}{U}.
+    expect(offered(mine)).toBe(false);
+    expect(offered(four)).toBe(false);
+    lands(game, "Island", 1);
+    expect(offered(four)).toBe(true);
+    lands(game, "Island", 1);
+    expect(offered(mine)).toBe(true);
+    // A creature spell costs what it did: three lands are no {3}{R}.
+    expect(offered(giant)).toBe(false);
+    // Bob's cost what they cost.
+    const theirs = toHand(game, "Think Twice", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    expect(offered(theirs, B)).toBe(false);
+    toStep(game, "precombat-main", B);
+    toStep(game, "precombat-main", A);
+    expect(offered(mine)).toBe(false);
+  });
+});
+
+describe("Mirrored Depths", () => {
+  it("has whoever casts a spell flip a coin, and counters it on a lost flip", () => {
+    const seen = new Set<boolean>();
+    for (let seed = 1; seed < 40 && seen.size < 2; seed += 1) {
+      const { game } = table({ seed, planarDeck: ["Mirrored Depths", "Krosa"] });
+      lands(game, "Mountain", 1, B);
+      game.dispatch({ type: "pass-priority", player: A });
+      const bolt = toHand(game, "Lightning Bolt", B);
+      cast(game, bolt, { player: B, targets: [ref(A)] });
+      const [flip] = game.eventsOfType("coin-flipped");
+      expect(flip.player).toBe(B);
+      expect(life(game, A)).toBe(flip.won === true ? 17 : 20);
+      expect(zone(game, bolt)).toBe("graveyard");
+      seen.add(flip.won === true);
+    }
+    expect(seen.size).toBe(2);
+  });
+
+  it("on chaos, lets the roller cast the top card of the target player's library free", () => {
+    const { game, a } = rolling("chaos", ["Mirrored Depths", "Krosa"]);
+    const bears = toLibrary(game, "Grizzly Bears", B);
+    pickTargets(a, B);
+    const offers = castsOffered(a);
+    roll(game);
+    settle(game);
+    expect(offers.offers).toHaveLength(1);
+    expect(offers.offers[0].cards).toEqual([bears]);
+    // The cast flips the coin too: a win and Alice has Bob's Bears, a loss and
+    // they're in his graveyard.
+    const [flip] = game.eventsOfType("coin-flipped");
+    expect(flip.player).toBe(A);
+    if (flip.won === true) expect([zone(game, bears), controller(game, bears)]).toEqual(["battlefield", A]);
+    else expect(graveyard(game, B)).toContain(bears);
+  });
+
+  it("offers no land, and leaves a card not cast on top of the library", () => {
+    const land = rolling("chaos", ["Mirrored Depths", "Krosa"]);
+    const forest = toLibrary(land.game, "Forest", B);
+    pickTargets(land.a, B);
+    const offers = castsOffered(land.a);
+    roll(land.game);
+    settle(land.game);
+    expect(offers.offers.flatMap((o) => o.casts)).toEqual([]);
+    expect(zone(land.game, forest)).toBe("library");
+
+    const declined = rolling("chaos", ["Mirrored Depths", "Krosa"]);
+    const bears = toLibrary(declined.game, "Grizzly Bears", B);
+    pickTargets(declined.a, B);
+    declined.a.chooseCastNowFn = () => null;
+    roll(declined.game);
+    settle(declined.game);
+    expect(declined.game.state.zones.perPlayer[B].library[0]).toBe(bears);
+  });
+});
+
+describe("Quicksilver Sea", () => {
+  it("scries 4 on planeswalking there and at the beginning of each planar controller's upkeep", () => {
+    const { game, a, b } = rolling("planeswalker", ["Krosa", "Quicksilver Sea"]);
+    const scries: [PlayerId, number][] = [];
+    a.chooseScryFn = (_view, cards) => {
+      scries.push([A, cards.length]);
+      return [];
+    };
+    b.chooseScryFn = (_view, cards) => {
+      scries.push([B, cards.length]);
+      return [];
+    };
+    roll(game);
+    settle(game);
+    expect(faceUp(game)).toEqual(["Quicksilver Sea"]);
+    expect(scries).toEqual([[A, 4]]);
+    nextTurn(game);
+    expect(scries).toEqual([
+      [A, 4],
+      [B, 4],
+    ]);
+  });
+
+  it("on chaos, casts the revealed spell without paying its mana cost", () => {
+    const { game, a } = rolling("chaos", ["Quicksilver Sea", "Krosa"]);
+    const angel = toLibrary(game, "Serra Angel");
+    castsOffered(a);
+    roll(game);
+    settle(game);
+    expect(zone(game, angel)).toBe("battlefield");
+  });
+
+  it("on chaos, plays a revealed land only with a land play left, and leaves a card not played on top", () => {
+    for (const landPlays of [1, 0]) {
+      const { game, a } = rolling("chaos", ["Quicksilver Sea", "Krosa"]);
+      game.state.rules.maxLandsPerTurn = landPlays;
+      const forest = toLibrary(game, "Forest");
+      a.chooseCastNowFn = (_view, offer) =>
+        offer.lands?.some((land) => land.card === forest) === true ? { type: "play-land", player: A, card: forest } : null;
+      roll(game);
+      settle(game);
+      expect(zone(game, forest)).toBe(landPlays === 1 ? "battlefield" : "library");
+      if (landPlays === 0) expect(game.state.zones.perPlayer[A].library[0]).toBe(forest);
+    }
+  });
+});
+
+describe("TARDIS Bay", () => {
+  /** Alice's library with `top` on it, and mana for anything here. */
+  const board = (): Table => {
+    const t = table({ planarDeck: ["TARDIS Bay", "Krosa"] });
+    lands(t.game, "Forest", 9);
+    lands(t.game, "Mountain", 3);
+    return t;
+  };
+
+  it("gives cascade to the first spell of mana value 2 or greater, a cheaper one before it not counting", () => {
+    const { game, a } = board();
+    const offers = castsOffered(a);
+    const elves = toLibrary(game, "Llanowar Elves");
+    cast(game, toHand(game, "Llanowar Elves"));
+    expect(offers.offers).toHaveLength(0);
+    expect(zone(game, elves)).toBe("library");
+    cast(game, toHand(game, "Grizzly Bears"));
+    expect(offers.offers).toHaveLength(1);
+    expect(zone(game, elves)).toBe("battlefield");
+    // The second such spell has none.
+    const next = toLibrary(game, "Llanowar Elves");
+    cast(game, toHand(game, "Grizzly Bears"));
+    expect(offers.offers).toHaveLength(1);
+    expect(zone(game, next)).toBe("library");
+  });
+
+  it("gives it only on the caster's own turn", () => {
+    const { game, a, b } = board();
+    lands(game, "Mountain", 3, B);
+    const mine = castsOffered(a, B);
+    const theirs = castsOffered(b, A);
+    toLibrary(game, "Shock", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Searing Spear", B), { player: B, targets: [ref(A)] });
+    expect(theirs.offers).toHaveLength(0);
+    expect(life(game, A)).toBe(17);
+    // Bob's turn: he is the planar controller, and Alice isn't.
+    toStep(game, "precombat-main", B);
+    toLibrary(game, "Shock", A);
+    toLibrary(game, "Shock", B);
+    game.dispatch({ type: "pass-priority", player: B });
+    cast(game, toHand(game, "Searing Spear"), { targets: [ref(B)] });
+    expect(mine.offers).toHaveLength(0);
+    cast(game, toHand(game, "Searing Spear", B), { player: B, targets: [ref(A)] });
+    expect(theirs.offers).toHaveLength(1);
+    expect(life(game, A)).toBe(17 - 2 - 3);
+  });
+
+  it("gives nothing once the plane is face down", () => {
+    const { game, a } = board();
+    const offers = castsOffered(a);
+    toLibrary(game, "Llanowar Elves");
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    cast(game, toHand(game, "Grizzly Bears"));
+    expect(offers.offers).toHaveLength(0);
+  });
+
+  it("on chaos, takes the target artifact for good and planeswalks", () => {
+    const { game, a } = rolling("chaos", ["TARDIS Bay", "Krosa"]);
+    const ring = spawn(game, "Sol Ring", B);
+    pickTargets(a, ring);
+    roll(game);
+    settle(game);
+    expect(controller(game, ring)).toBe(A);
+    expect(faceUp(game)).toEqual(["Krosa"]);
+    nextTurn(game);
+    expect(controller(game, ring)).toBe(A);
+  });
+
+  it("stays put with no artifact to target, or when the one it targeted has gone", () => {
+    const none = rolling("chaos", ["TARDIS Bay", "Krosa"]);
+    roll(none.game);
+    settle(none.game);
+    expect(faceUp(none.game)).toEqual(["TARDIS Bay"]);
+
+    const { game, a } = rolling("chaos", ["TARDIS Bay", "Krosa"]);
+    const ring = spawn(game, "Sol Ring", B);
+    const spare = spawn(game, "Sol Ring", B);
+    pickTargets(a, ring);
+    lands(game, "Mountain", 2);
+    roll(game);
+    game.advanceUntil((s) => s.zones.shared.stack.length === 1 && s.priority.holder === A && s.awaiting === null);
+    cast(game, toHand(game, "Smash to Smithereens"), { targets: [ref(ring)] });
+    expect(zone(game, ring)).toBe("graveyard");
+    expect(controller(game, spare)).toBe(B);
+    expect(faceUp(game)).toEqual(["TARDIS Bay"]);
+  });
+});
+
+describe("Strixhaven", () => {
+  it("lets whoever casts an instant or sorcery copy it, and an opponent of theirs copy it too", () => {
+    const { game, b, c } = table({ players: 3, planarDeck: ["Strixhaven", "Krosa"] });
+    lands(game, "Mountain", 1, B);
+    b.chooseModesFn = (_view, min) => (min === 0 ? [0] : [1]);
+    // His copy at Carol, hers at Alice; the Bolt itself at Alice.
+    pickTargets(b, C);
+    pickTargets(c, A);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Lightning Bolt", B), { player: B, targets: [ref(A)], settle: false });
+    let most = 0;
+    let chooser: PlayerId | undefined;
+    while (!quiet(game.state)) {
+      for (const p of [A, B, C]) {
+        const n = copiesOnStack(game, p).length;
+        if (n > 0 && p !== B) chooser = p;
+        most = Math.max(most, copiesOnStack(game, A).length + copiesOnStack(game, B).length + copiesOnStack(game, C).length);
+      }
+      const before = game.state.eventLog.length;
+      game.advanceUntil((s) => s.eventLog.length > before || quiet(s));
+    }
+    expect(most).toBe(2);
+    expect(chooser).toBeDefined();
+    expect(life(game, A) + life(game, B) + life(game, C)).toBe(60 - 9);
+  });
+
+  it("copies nothing when its caster declines, and nothing at all for a creature spell", () => {
+    const { game, a } = table({ players: 3, planarDeck: ["Strixhaven", "Krosa"] });
+    lands(game, "Mountain", 1);
+    lands(game, "Forest", 2);
+    pickModes(a);
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)] });
+    expect([life(game, B), life(game, C)]).toEqual([17, 20]);
+    cast(game, toHand(game, "Grizzly Bears"), { settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    settle(game);
+    // Nor for a Bolt cast after the plane is turned face down.
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    lands(game, "Mountain", 1);
+    pickModes(a, 0);
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)] });
+    expect([life(game, B), life(game, C)]).toEqual([14, 20]);
+  });
+
+  it("on chaos, returns an instant or sorcery card from any graveyard to its owner's hand, or none", () => {
+    const { game, a } = rolling("chaos", ["Strixhaven", "Krosa"]);
+    const bolt = toGraveyard(game, "Lightning Bolt", B);
+    const bears = toGraveyard(game, "Grizzly Bears", B);
+    const seen = watchTargets(a, () => [bolt]);
+    roll(game);
+    settle(game);
+    expect(seen.offered[0]).toContain(bolt);
+    expect(seen.offered[0]).not.toContain(bears);
+    expect(hand(game, B)).toContain(bolt);
+
+    const none = rolling("chaos", ["Strixhaven", "Krosa"]);
+    const stays = toGraveyard(none.game, "Lightning Bolt", B);
+    pickTargets(none.a, null);
+    roll(none.game);
+    settle(none.game);
+    expect(zone(none.game, stays)).toBe("graveyard");
+  });
+});
+
+describe("Trail of the Mage-Rings", () => {
+  it("rebounds every player's instants and sorceries cast from hand, on their own next upkeep, wherever the game is by then", () => {
+    const { game, b } = rolling("planeswalker", ["Trail of the Mage-Rings", "Krosa"]);
+    lands(game, "Mountain", 1, B);
+    const bolt = toHand(game, "Lightning Bolt", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, bolt, { player: B, targets: [ref(A)] });
+    expect(life(game, A)).toBe(17);
+    expect(zone(game, bolt)).toBe("exile");
+    roll(game);
+    settle(game);
+    expect(faceUp(game)).toEqual(["Krosa"]);
+    const offers = castsOffered(b, A);
+    nextTurn(game);
+    expect(offers.offers).toHaveLength(1);
+    expect(life(game, A)).toBe(14);
+    // Cast from exile, it goes to the graveyard for good.
+    expect(zone(game, bolt)).toBe("graveyard");
+    // And one cast now, with the Trail face down, has no rebound.
+    lands(game, "Mountain", 1, B);
+    toStep(game, "precombat-main", B);
+    const later = toHand(game, "Lightning Bolt", B);
+    cast(game, later, { player: B, targets: [ref(A)] });
+    expect(zone(game, later)).toBe("graveyard");
+  });
+
+  it("leaves a creature spell alone, and one cast from a graveyard", () => {
+    const { game, a } = table({ planarDeck: ["Trail of the Mage-Rings", "Krosa"] });
+    lands(game, "Island", 3);
+    lands(game, "Forest", 2);
+    const twice = toGraveyard(game, "Think Twice");
+    const bears = toHand(game, "Grizzly Bears");
+    cast(game, twice, { via: "flashback" });
+    cast(game, bears);
+    expect(zone(game, twice)).toBe("exile");
+    expect(zone(game, bears)).toBe("battlefield");
+    const offers = castsOffered(a);
+    nextTurn(game);
+    nextTurn(game);
+    toStep(game, "precombat-main", A);
+    expect(offers.offers).toEqual([]);
+    expect(zone(game, twice)).toBe("exile");
+  });
+
+  it("on chaos, may search for an instant or sorcery card", () => {
+    const { game, a } = rolling("chaos", ["Trail of the Mage-Rings", "Krosa"]);
+    const bolt = toLibrary(game, "Lightning Bolt");
+    const bears = toLibrary(game, "Grizzly Bears");
+    pickModes(a, 0);
+    const seen = pickFromZone(a, bolt);
+    roll(game);
+    settle(game);
+    expect(seen.offered).toEqual([bolt]);
+    expect(zone(game, bears)).toBe("library");
+    expect(hand(game)).toContain(bolt);
+
+    const no = rolling("chaos", ["Trail of the Mage-Rings", "Krosa"]);
+    toLibrary(no.game, "Lightning Bolt");
+    const order = [...no.game.state.zones.perPlayer[A].library];
+    pickModes(no.a);
+    roll(no.game);
+    settle(no.game);
+    // Declined, nothing is searched and nothing shuffled.
+    expect(no.game.state.zones.perPlayer[A].library).toEqual(order);
+  });
+});
+
+describe("Lake Silencio", () => {
+  it("gives every player's spells split second: no spell or ability in response, mana abilities still", () => {
+    const { game } = table({ planarDeck: ["Lake Silencio", "Krosa"] });
+    lands(game, "Mountain", 2);
+    lands(game, "Island", 3, B);
+    const mox = spawn(game, "Rod of Ruin", B);
+    const counter = toHand(game, "Counterspell", B);
+    const cantrip = toHand(game, "Think Twice");
+    lands(game, "Island", 2);
+    const offered = (player: PlayerId, id: ObjectId): boolean =>
+      game
+        .legalActions(player)
+        .some((x) => (x.kind === "cast-spell" && x.card === id) || (x.kind === "activate-ability" && x.source === id));
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)], settle: false });
+    expect(offered(A, cantrip)).toBe(false);
+    game.dispatch({ type: "pass-priority", player: A });
+    expect(offered(B, counter)).toBe(false);
+    expect(offered(B, mox)).toBe(false);
+    settle(game);
+    expect(life(game, B)).toBe(17);
+    // Bob's own spell on Alice's turn has it too.
+    lands(game, "Mountain", 1, B);
+    game.dispatch({ type: "pass-priority", player: A });
+    expect(offered(B, mox)).toBe(true);
+    cast(game, toHand(game, "Lightning Bolt", B), { player: B, targets: [ref(A)], settle: false });
+    game.dispatch({ type: "pass-priority", player: B });
+    expect(game.state.priority.holder).toBe(A);
+    expect(offered(A, cantrip)).toBe(false);
+  });
+
+  it("takes split second with it when the game planeswalks away (its ruling)", () => {
+    const { game } = table({ planarDeck: ["Lake Silencio", "Krosa"] });
+    lands(game, "Mountain", 1);
+    lands(game, "Island", 2);
+    const cantrip = toHand(game, "Think Twice");
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)], settle: false });
+    const can = (): boolean => game.legalActions(A).some((x) => x.kind === "cast-spell" && x.card === cantrip);
+    expect(can()).toBe(false);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    expect(faceUp(game)).toEqual(["Krosa"]);
+    expect(can()).toBe(true);
+  });
+
+  it("on chaos, deals 6 to an opponent's creature and exiles it if it would die this turn", () => {
+    const { game, a } = rolling("chaos", ["Lake Silencio", "Krosa"]);
+    const angel = spawn(game, "Serra Angel", B);
+    const giant = spawn(game, "Hill Giant", B);
+    spawn(game, "Grizzly Bears");
+    const seen = watchTargets(a, () => [angel]);
+    roll(game);
+    settle(game);
+    // Never Alice's own Bears.
+    expect(seen.offered[0]).toEqual([angel, giant]);
+    expect(zone(game, angel)).toBe("exile");
+    expect(zone(game, giant)).toBe("battlefield");
+
+    // Surviving the damage, it's still exiled when it would die later that turn.
+    const late = rolling("chaos", ["Lake Silencio", "Krosa"]);
+    const wurm = spawn(late.game, "Colossal Dreadmaw", B);
+    late.game.debugApplyEffect(B, { kind: "modify-pt", target: 0, power: 0, toughness: 3, duration: "end-of-turn" }, [ref(wurm)]);
+    pickTargets(late.a, wurm);
+    roll(late.game);
+    settle(late.game);
+    expect(zone(late.game, wurm)).toBe("battlefield");
+    lands(late.game, "Mountain", 1);
+    cast(late.game, toHand(late.game, "Lightning Bolt"), { targets: [ref(wurm)] });
+    expect(zone(late.game, wurm)).toBe("exile");
+  });
+});
