@@ -199,7 +199,7 @@ const TAKE_BACK_OPTIONS: readonly (readonly [RoomSettings['takeBacks'], string])
 const PLANECHASE_OPTIONS: readonly (readonly [RoomSettings['planechase'], string, string])[] = [
   ['off', 'Off', 'No planes'],
   ['official', 'On', 'The planes and phenomena of the printed Planechase cards'],
-  ['all', 'With playtest planes', 'Those and the Unknown Event playtest cards, which are legal nowhere'],
+  ['all', 'With playtest', 'Those and the Unknown Event playtest planes, which are legal nowhere'],
 ]
 
 /**
