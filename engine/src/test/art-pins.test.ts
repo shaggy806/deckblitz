@@ -236,6 +236,8 @@ const NO_TOKEN_PRINTING = new Set([
   "Omenpath Token",
   // The Merch Booth's Toy (a playtest plane, and a phenomenon).
   "Fblthp",
+  // Serra's Jace's Realm's own token (a playtest plane).
+  "Phantasmal Angel",
 ]);
 
 describe("token art", () => {
