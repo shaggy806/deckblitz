@@ -4647,6 +4647,12 @@ function scanOutsideTypeSources(state: GameState, registry: CardRegistry): reado
     if (statics.length === 0 || state.players[source.controller]?.hasLost === true) continue;
     for (const ability of statics) (out ??= []).push({ source, ability });
   }
+  // A face-up plane's (Mycosynthwave, rule 901.7).
+  if (hasCommandStatics(state)) {
+    for (const { source, ability } of emblemStatics(state)) {
+      if (ability.outsideBattlefield !== undefined) (out ??= []).push({ source, ability });
+    }
+  }
   return out ?? NO_STATICS;
 }
 

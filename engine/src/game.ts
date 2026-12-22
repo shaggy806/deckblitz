@@ -35796,8 +35796,11 @@ export class Game {
       // A `timed-static`'s, which rides an emblem (rule 113.6p): "until end
       // of turn, you may spend white mana as though it were mana of any
       // color" (False Dawn), "for one spell this turn …" (North Star).
-      for (const { source, ability } of emblemStatics(this.state, player)) {
-        if (ability.spendManaAs !== undefined && this.staticActive(source, ability)) found.push({ ...ability.spendManaAs, from: source.id });
+      // Or a face-up plane's, "players may spend …" (Mycosynthwave, rule 901.7).
+      for (const { source, ability } of emblemStatics(this.state)) {
+        const spend = ability.spendManaAs;
+        if (spend === undefined || (source.controller !== player && spend.everyone !== true)) continue;
+        if (this.staticActive(source, ability)) found.push({ ...spend, from: source.id });
       }
       return found;
     });

@@ -527,3 +527,69 @@ describe("Lake Silencio", () => {
     expect(zone(late.game, wurm)).toBe("exile");
   });
 });
+
+const colorsOf = (game: Game, id: ObjectId): string[] => [...game.characteristics(id).colors].sort();
+
+const canCast = (game: Game, card: ObjectId, player: PlayerId = A): boolean =>
+  game.legalActions(player).some((x) => x.kind === "cast-spell" && x.card === card);
+
+describe("Mycosynthwave", () => {
+  it("makes every permanent an artifact, everything colourless and all mana any colour, until it's face down", () => {
+    const { game } = table({ planarDeck: ["Mycosynthwave", "Krosa"] });
+    const bears = spawn(game, "Grizzly Bears", B);
+    const forest = spawn(game, "Forest", B);
+    const inHand = toHand(game, "Lightning Bolt", B);
+    const buried = toGraveyard(game, "Serra Angel", B);
+    const cantrip = toHand(game, "Shock");
+    lands(game, "Forest", 1);
+    expect([...types(game, bears)].sort()).toEqual(["artifact", "creature"]);
+    expect([...types(game, forest)].sort()).toEqual(["artifact", "land"]);
+    // Off the battlefield a card keeps its types and loses its colour.
+    expect([...types(game, inHand)]).toEqual(["instant"]);
+    for (const id of [bears, inHand, buried]) expect(colorsOf(game, id)).toEqual([]);
+    // Green mana pays for a red spell, for Bob too, who isn't the planar controller.
+    game.dispatch({ type: "pass-priority", player: A });
+    expect(canCast(game, inHand, B)).toBe(true);
+    cast(game, inHand, { player: B, targets: [ref(A)], settle: false });
+    expect(colorsOf(game, inHand)).toEqual([]);
+    settle(game);
+    expect(life(game, A)).toBe(17);
+
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    expect([...types(game, bears)]).toEqual(["creature"]);
+    expect([bears, buried, inHand].map((id) => colorsOf(game, id))).toEqual([["G"], ["W"], ["R"]]);
+    expect(canCast(game, cantrip)).toBe(false);
+  });
+
+  it("pays no {C} with coloured mana (rule 609.4b), and lives beside a Blood Moon", () => {
+    const { game } = table({ planarDeck: ["Mycosynthwave", "Krosa"] });
+    lands(game, "Forest", 4);
+    const seer = toHand(game, "Thought-Knot Seer");
+    expect(canCast(game, seer)).toBe(false);
+    lands(game, "Wastes", 1);
+    expect(canCast(game, seer)).toBe(true);
+    const tomb = spawn(game, "Ancient Tomb", B);
+    spawn(game, "Blood Moon", B);
+    expect(game.characteristics(tomb).subtypes).toContain("Mountain");
+    expect([...types(game, tomb)].sort()).toEqual(["artifact", "land"]);
+  });
+
+  it("on chaos, gives the roller's next spell alone affinity for artifacts", () => {
+    const { game } = rolling("chaos", ["Mycosynthwave", "Krosa"]);
+    spawn(game, "Grizzly Bears");
+    spawn(game, "Grizzly Bears");
+    lands(game, "Mountain", 2);
+    const giant = toHand(game, "Hill Giant");
+    const second = toHand(game, "Hill Giant");
+    const theirs = toHand(game, "Hill Giant", B);
+    expect(canCast(game, giant)).toBe(false);
+    roll(game);
+    settle(game);
+    // Four artifacts: {3}{R} is {R}.
+    expect(canCast(game, giant)).toBe(true);
+    cast(game, giant);
+    expect(zone(game, giant)).toBe("battlefield");
+    expect(canCast(game, second)).toBe(false);
+    expect(game.legalActions(B).some((x) => x.kind === "cast-spell" && x.card === theirs)).toBe(false);
+  });
+});
