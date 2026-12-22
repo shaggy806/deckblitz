@@ -2,10 +2,10 @@ import type { TriggeredAbility } from "../../abilities.js";
 import { defineCard } from "../define.js";
 import { CHAOS } from "../plane-helpers.js";
 
-// OPCA. Every player's creatures have exalted (rule 702.83a), each instance its
-// own trigger (702.83b) watching the attack of a creature *its* controller
-// controls: the plane's controller has no part in it. The divinity counter's
-// effect lasts while the counter does (rule 611.2b), Bant still face up or not.
+// OPCA. Every player's creatures have exalted (rule 702.83a), each watching the
+// attack of a creature *its own* controller controls: the plane's controller has
+// no part in it. The divinity counter's effect lasts while the counter does
+// (rule 611.2b), Bant still face up or not.
 
 const EXALTED_TEXT =
   "All creatures have exalted. (Whenever a creature attacks alone, it gets +1/+1 until end of turn for each instance of exalted among permanents its controller controls.)";

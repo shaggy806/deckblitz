@@ -43045,6 +43045,39 @@ export class Game {
         }
         return events.size - 1;
       }
+      case "deals-damage": {
+        // "A creature deals damage to one or more players for the first time
+        // each turn" (Stensia): the damage events in which this source dealt
+        // damage the trigger watches for this turn, in this stint, this one
+        // included — all it deals at once is one event, as above. The source
+        // is read as it was each time: one that wasn't a creature yet hadn't
+        // dealt damage as a creature.
+        if (event.type !== "damage-dealt") return undefined;
+        const entries = this.state.journal?.entries ?? [];
+        // This damage's own entry, which knows the stint it was dealt in
+        // though its source has left since.
+        const own = entries.findLast((e) => e.kind === "damage" && e.object === event.source);
+        const events = new Set<string>();
+        entries.forEach((e, entry) => {
+          if (e.turn !== now || e.kind !== "damage" || e.object !== event.source || e.stint !== own?.stint) return;
+          if (spec.combat !== undefined && (e.combat !== undefined) !== spec.combat) return;
+          if (spec.to !== undefined) {
+            if (e.target?.kind !== "player") return;
+            if (spec.to === "opponent" && e.target.player === self.controller) return;
+            if (spec.to === "you" && e.target.player !== self.controller) return;
+          }
+          if (spec.who === "you-control" && e.player !== self.controller) return;
+          if (spec.who === "opponent" && e.player === self.controller) return;
+          if (
+            spec.filter !== undefined &&
+            !matchesFilter(this.state, this.registry, event.source, spec.filter, { you: self.controller, source: self.id, snapshot: e.was })
+          ) {
+            return;
+          }
+          events.add(e.seq !== undefined ? `event ${e.seq}` : `entry ${entry}`);
+        });
+        return events.size - 1;
+      }
       case "becomes-tapped": {
         if (event.type !== "permanent-tapped" || spec.batched === true) return undefined;
         const stint = stintOf(event.object);

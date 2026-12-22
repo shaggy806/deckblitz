@@ -714,6 +714,22 @@ export function timingCountable(spec: TriggerSpec): boolean {
       // `seq`), combat or not: an amount, excess or source narrowing can't be
       // asked again of earlier events, nor one firing for several permanents.
       return spec.batched !== true && spec.atLeast === undefined && spec.excess !== true && spec.bySource === undefined;
+    case "deals-damage":
+      // The dealing end of the same events, so only for a trigger that fires
+      // once for each: "deals damage", or "to one or more players". What it
+      // asks of a permanent dealt it or of the amount can't be asked again.
+      return (
+        (spec.to === undefined ||
+          (spec.batched === true && (spec.to === "player" || spec.to === "opponent" || spec.to === "you"))) &&
+        (spec.who === "any" || spec.who === "self" || spec.who === "you-control" || spec.who === "opponent") &&
+        spec.toFilter === undefined &&
+        spec.orBattle !== true &&
+        spec.toItsTarget !== true &&
+        spec.equalToToughness !== true &&
+        spec.exactly === undefined &&
+        spec.anyRecipientExactly === undefined &&
+        spec.atLeast === undefined
+      );
     case "attack-with":
       return (
         spec.filter === undefined &&

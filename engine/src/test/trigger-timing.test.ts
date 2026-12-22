@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import type { TriggerSpec } from "../abilities.js";
 import { POOL_CARDS, TOKEN_CARDS } from "../cards/generated.js";
+import { PLANE_DEFINITIONS } from "../cards/planes.js";
 import { abilityCountThisTurn, appendJournal, modesDoneThisTurn } from "../journal.js";
 import { timingCountable } from "../trigger-events.js";
 import { A, nextTurn, table } from "./harness.js";
@@ -34,7 +35,7 @@ describe("the timing wrapper", () => {
   it("is spelled only on triggers it can count for", () => {
     const bad: string[] = [];
     let timed = 0;
-    for (const def of [...POOL_CARDS, ...TOKEN_CARDS]) {
+    for (const def of [...POOL_CARDS, ...TOKEN_CARDS, ...PLANE_DEFINITIONS]) {
       for (const spec of timedTriggers(def)) {
         timed += 1;
         if (!timingCountable(spec)) bad.push(`${def.name}: ${JSON.stringify(spec)}`);

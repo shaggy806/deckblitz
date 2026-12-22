@@ -27,6 +27,7 @@ import {
   keywords,
   lands,
   life,
+  named,
   nextTurn,
   pickModes,
   pickTargets,
@@ -38,6 +39,7 @@ import {
   table,
   toGraveyard,
   toHand,
+  toStep,
   types,
   watchTargets,
   zone,
@@ -601,5 +603,114 @@ describe("Nyx", () => {
     pickModes(other.a, 3);
     roll(other.game);
     expect(pool(other.game)).toMatchObject({ W: 0, R: 1 });
+  });
+});
+
+describe("Stensia", () => {
+  it("puts a counter on each creature the first time it deals damage to a player, a double striker once", () => {
+    const { game, a, b } = table({ planarDeck: ["Stensia", "Tazeem"] });
+    const bear = spawn(game, "Grizzly Bears");
+    const striker = spawn(game, "Hearthfire Hobgoblin");
+    const blocked = spawn(game, "Hill Giant");
+    const wall = spawn(game, "Steel Wall", B);
+    b.declareBlockersFn = () => [{ blocker: wall, attacker: blocked }];
+    attack(game, a, [bear, striker, blocked]);
+    // The striker's second hit is a 3/3's.
+    expect(life(game, B)).toBe(20 - 2 - 2 - 3);
+    expect([bear, striker, blocked, wall].map((id) => counters(game, id))).toEqual([1, 1, 0, 0]);
+    // Each turn has its first time.
+    toStep(game, "precombat-main");
+    b.declareBlockersFn = () => [];
+    attack(game, a, [bear]);
+    expect(counters(game, bear)).toBe(2);
+  });
+
+  it("is one time for every player dealt damage at once, and damage to a creature is none", () => {
+    const { game } = table({ planarDeck: ["Stensia", "Tazeem"], players: 3 });
+    lands(game, "Swamp", 2);
+    const wumpus = spawn(game, "Thrashing Wumpus");
+    const pinger = spawn(game, "Prodigal Sorcerer");
+    const dreadmaw = spawn(game, "Colossal Dreadmaw", B);
+    activate(game, pinger, 0, { targets: [ref(dreadmaw)] });
+    expect(counters(game, pinger)).toBe(0);
+    game.debugApplyEffect(A, { kind: "untap", target: 0 }, [ref(pinger)]);
+    putCounters(game, pinger, "+1/+1", 3);
+    activate(game, wumpus);
+    expect([life(game, A), life(game, B), life(game, C)]).toEqual([19, 19, 19]);
+    expect(counters(game, wumpus)).toBe(1);
+    activate(game, wumpus);
+    expect(life(game, C)).toBe(18);
+    expect(counters(game, wumpus)).toBe(1);
+    activate(game, pinger, 0, { targets: [ref(B)] });
+    expect(counters(game, pinger)).toBe(4);
+  });
+
+  it("counts what it did earlier this turn, before Stensia was face up, but not as a noncreature", () => {
+    const { game, a } = table({ planarDeck: ["Tazeem", "Stensia"] });
+    lands(game, "Mountain", 3);
+    const pinger = spawn(game, "Prodigal Sorcerer");
+    const gorge = spawn(game, "Shivan Gorge");
+    activate(game, pinger, 0, { targets: [ref(B)] });
+    activate(game, gorge, 1);
+    expect(life(game, B)).toBe(18);
+    leave(game);
+    for (const id of [pinger, gorge]) game.debugApplyEffect(A, { kind: "untap", target: 0 }, [ref(id)]);
+    game.debugApplyEffect(
+      A,
+      { kind: "become", target: 0, addTypes: ["creature"], power: 2, toughness: 2, duration: "end-of-turn" },
+      [ref(gorge)],
+    );
+    activate(game, pinger, 0, { targets: [ref(B)] });
+    attack(game, a, [gorge]);
+    expect(life(game, B)).toBe(15);
+    expect([pinger, gorge].map((id) => counters(game, id))).toEqual([0, 1]);
+  });
+
+  it("gives each token of a stack its own, once a turn", () => {
+    const { game, a } = table({ planarDeck: ["Stensia", "Tazeem"], life: 100 });
+    game.debugApplyEffect(A, { kind: "create-token", token: "Soldier Token", count: 20 }, []);
+    settle(game);
+    const [stack] = named(game, "Soldier Token", A);
+    expect(game.state.objects[stack].stackCount).toBe(20);
+    game.state.objects[stack].summoningSick = false;
+    const soldiers = (): readonly number[] =>
+      named(game, "Soldier Token", A)
+        .flatMap((id) => Array<number>(game.state.objects[id].stackCount ?? 1).fill(counters(game, id)))
+        .sort();
+    a.declareAttackersFn = () => [{ attacker: stack, defender: B, count: 3 }];
+    toStep(game, "postcombat-main");
+    expect(life(game, B)).toBe(97);
+    expect(soldiers()).toEqual([...Array<number>(17).fill(0), 1, 1, 1]);
+    // The same three again in another combat: their first time was before.
+    const three = named(game, "Soldier Token", A).filter((id) => counters(game, id) === 1);
+    game.debugApplyEffect(A, { kind: "untap-all", filter: { type: "creature" } });
+    game.debugApplyEffect(A, { kind: "additional-combat", afterThisPhase: true });
+    a.declareAttackersFn = () => three.map((attacker) => ({ attacker, defender: B }));
+    game.advanceUntil((s) => s.turn.step === "end-combat");
+    expect(game.state.turn.combatPhases).toBe(2);
+    expect(life(game, B)).toBe(97 - 6);
+    settle(game);
+    expect(soldiers()).toEqual([...Array<number>(17).fill(0), 1, 1, 1]);
+  });
+
+  it("chaos: your creatures there each gain the ping until end of turn", () => {
+    const { game } = tableRolling("chaos", ["Stensia", "Tazeem"]);
+    const bear = spawn(game, "Grizzly Bears");
+    const sick = spawn(game, "Hill Giant", A, { sick: true });
+    const theirs = spawn(game, "Grizzly Bears", B);
+    const jace = enter(game, "Jace, the Mind Sculptor", B);
+    roll(game);
+    const late = spawn(game, "Goblin Piker");
+    const can = (id: ObjectId, target: PlayerId | ObjectId = B): boolean =>
+      game.canDispatch({ type: "activate-ability", player: A, source: id, abilityIndex: 0, targets: [ref(target)] }) === null;
+    expect([bear, sick, theirs, late].map((id) => can(id))).toEqual([true, false, false, false]);
+    expect(can(bear, jace)).toBe(true);
+    expect(can(bear, theirs)).toBe(false);
+    activate(game, bear, 0, { targets: [ref(B)] });
+    expect(life(game, B)).toBe(19);
+    // The first time it dealt a player damage this turn.
+    expect(counters(game, bear)).toBe(1);
+    toStep(game, "precombat-main");
+    expect(can(bear)).toBe(false);
   });
 });

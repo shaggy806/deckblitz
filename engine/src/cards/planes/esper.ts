@@ -1,7 +1,7 @@
 import { defineCard } from "../define.js";
 import { CHAOS } from "../plane-helpers.js";
 
-// MOC. Every player's artifact spells, generic mana only (rule 601.2f). The
+// MOC. Every player's artifact spells, generic mana only (rule 118.7a). The
 // chaos ability's "each artifact creature you control" is read after the first
 // sentence, so what just became one gains the keywords with the rest.
 

@@ -1,8 +1,8 @@
 import { defineCard } from "../define.js";
 import { CHAOS } from "../plane-helpers.js";
 
-// OPCA. The chaos ability needs three different creatures (rule 115.3):
-// with fewer it has no legal set of targets and is taken off the stack (603.3d).
+// OPCA. "Another" and "a third" are three different creatures: with fewer on the
+// battlefield the chaos ability is taken off the stack (rule 603.3d).
 
 const WITHER_TEXT = "All creatures have wither. (They deal damage to creatures in the form of -1/-1 counters.)";
 const CHAOS_TEXT =
