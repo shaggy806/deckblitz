@@ -262,6 +262,7 @@ import {
   causeProhibited,
   costExempt,
   isColorlessDamageSource,
+  isCrimeTarget,
   liveProhibitions,
   objectProhibited,
   playerCantLoseGame,
@@ -3633,7 +3634,10 @@ export class Game {
         const chooser = awaiting?.kind === "choose-targets" ? awaiting.player : undefined;
         return chooser === undefined ? this.abilityTargetSource(pending) : { ...this.abilityTargetSource(pending), chooser };
       },
-      spellTargetSource: (spell) => this.cardSource(this.registry.get(this.state.objects[spell].cardName), spell),
+      spellTargetSource: (spell) => ({
+        ...this.cardSource(this.registry.get(this.state.objects[spell].cardName), spell),
+        newTargets: true,
+      }),
       whyCannotOtherTargets: (targets) => {
         const awaiting = this.state.awaiting;
         return awaiting?.kind === "choose-targets" ? this.whyCannotOtherTargets(awaiting, targets) : "no targets are being chosen";
@@ -34735,17 +34739,9 @@ export class Game {
     stackObject: ObjectId,
     autoSlots: readonly number[] = [],
   ): void {
-    const opponent = (p: PlayerId | undefined): boolean => p !== undefined && p !== by;
-    const crime = targets.some((target, slot) => {
-      if (target === undefined || autoSlots.includes(slot)) return false;
-      if (target.kind === "player") return opponent(target.player);
-      const object = this.state.objects[target.object];
-      if (object === undefined) return false;
-      if (object.zone === "battlefield" || object.zone === "stack") return opponent(object.controller);
-      // A graveyard is its owner's (rule 404.1).
-      if (object.zone === "graveyard") return opponent(object.owner);
-      return false;
-    });
+    const crime = targets.some(
+      (target, slot) => target !== undefined && !autoSlots.includes(slot) && isCrimeTarget(this.state, target, by),
+    );
     if (!crime) return;
     this.journal({ kind: "crime", player: by, object: stackObject });
     const committing = this.state.objects[stackObject];
@@ -45826,7 +45822,12 @@ export class Game {
     if (seated === undefined || this.state.players[seated]?.hasLost !== false) return { kind: "optional", of: spec };
     // "For each graveyard with [a match] in it": none there, no target
     // defined for it (`TargetSeat.ifAny`) — the optional slot offers nothing.
-    if (spec.whose.ifAny === true && legalTargets(this.state, this.registry, spec, controller).length === 0) {
+    // One it would be a crime to choose is there all the same, and leaves the
+    // slot with no legal choice (`newTargets`: asked without that ban).
+    if (
+      spec.whose.ifAny === true &&
+      legalTargets(this.state, this.registry, spec, controller, { colors: [], types: [], newTargets: true }).length === 0
+    ) {
       return { kind: "optional", of: spec };
     }
     return spec;
@@ -46536,6 +46537,14 @@ export class Game {
       sourceStillOn() || this.state.planechase?.faceUp.some(({ object }) => object === source) === true
         ? this.state.objects[source]
         : undefined;
+    /** What an "until [this] leaves" waits on: the source in the stint it's
+     * in, or nothing once it has left, so nothing is exiled or phased out for
+     * it (rules 610.3a–b, 610.4b–c). A plane leaves by being turned face down
+     * ("until the game leaves this plane"), which `planeswalk` answers. */
+    const untilSourceLeft = (): { source: ObjectId; zoneChangeCount: number } | undefined => {
+      const here = choiceKeeper();
+      return here === undefined ? undefined : { source, zoneChangeCount: here.zoneChangeCount ?? 0 };
+    };
     const lastingHere = (duration: PermanentDuration): Expiry => {
       if (duration === "until-source-cast") {
         return { untilCast: { card: source, stint: this.state.objects[source]?.zoneChangeCount ?? 0 } };
@@ -48397,19 +48406,9 @@ export class Game {
         }
         // Rule 610.3a, as `exileObject`'s: a source already gone, or back as
         // a new object, exiles nothing.
-        const src = this.state.objects[source];
-        if (
-          src === undefined ||
-          (src.zone !== "battlefield" && src.zone !== "phased-out") ||
-          (refs.source !== undefined && (src.zoneChangeCount ?? 0) !== refs.source)
-        ) {
-          return;
-        }
-        this.exileAllByEffect(scopeTo ?? controller, filter, airbend === true, except, {
-          source,
-          zoneChangeCount: src.zoneChangeCount ?? 0,
-          by: controller,
-        });
+        const left = untilSourceLeft();
+        if (left === undefined) return;
+        this.exileAllByEffect(scopeTo ?? controller, filter, airbend === true, except, { ...left, by: controller });
       },
       damageAll: (filter, amount, exceptSource, whose, from, except) => {
         const by = damageSource(from);
@@ -48821,7 +48820,7 @@ export class Game {
         // Rule 610.3a/b: exiled "until" something that has already happened
         // — its source gone, or back as a new object (400.7) — it isn't
         // exiled at all. A source phased out hasn't left (702.26d).
-        if (untilSourceLeaves === true && !sourceStillOn()) return;
+        if (untilSourceLeaves === true && untilSourceLeft() === undefined) return;
         const waitsOn = typeof until === "object" ? this.state.objects[until.leaves] : undefined;
         if (typeof until === "object" && waitsOn?.zone !== "battlefield" && waitsOn?.zone !== "phased-out") return;
         // Likewise an opponent who has become the monarch since this ability
@@ -49331,7 +49330,7 @@ export class Game {
         const since = this.state.eventSeq;
         // Rule 610.3b: exiled "until" something that has already happened —
         // its source gone, or back as a new object (400.7) — it isn't exiled.
-        if (untilSourceLeaves === true && !sourceStillOn()) return;
+        if (untilSourceLeaves === true && untilSourceLeft() === undefined) return;
         // Snapshot: `moveObject` mutates the graveyard array as it goes. The
         // whole graveyard goes at once — or every card in it matching
         // `filter` (Living Death's creature cards) — with the hand's, if the
@@ -50065,10 +50064,8 @@ controlledBy,
         // 610.3): back to the hand it came from. With the source gone already
         // the hand is still shown, and nothing is chosen (610.3b).
         const until = to?.untilSourceLeaves === true;
-        const standing = until && sourceStillOn();
-        const exileUntil = standing
-          ? { source, zoneChangeCount: this.state.objects[source].zoneChangeCount ?? 0, returnTo: "hand" as const }
-          : undefined;
+        const left = until ? untilSourceLeft() : undefined;
+        const exileUntil = left !== undefined ? { ...left, returnTo: "hand" as const } : undefined;
         this.beginDiscardChosen(
           to?.chooser ?? controller,
           source,
@@ -50076,7 +50073,7 @@ controlledBy,
           filter,
           lookOnly,
           optional,
-          until && !standing ? 0 : upTo,
+          until && left === undefined ? 0 : upTo,
           to?.destination,
           exileLink,
           to?.alsoFrom,
@@ -53167,19 +53164,9 @@ controlledBy,
         // itself, it hasn't left.
         let until: PhasedOutStatus["until"];
         if (what.untilSourceLeaves === true) {
-          const src = this.state.objects[source];
-          if (
-            src === undefined ||
-            (src.zone !== "battlefield" && src.zone !== "phased-out") ||
-            (refs.source !== undefined && (src.zoneChangeCount ?? 0) !== refs.source)
-          ) {
-            return;
-          }
-          until = {
-            source,
-            zoneChangeCount: src.zoneChangeCount ?? 0,
-            ...(what.tappedOnReturn === true ? { tapped: true } : {}),
-          };
+          const left = untilSourceLeft();
+          if (left === undefined) return;
+          until = { ...left, ...(what.tappedOnReturn === true ? { tapped: true } : {}) };
         }
         // "…until a player planeswalks": not at all if one has since this
         // ability went on the stack (rules 610.4b-c).
@@ -61128,8 +61115,8 @@ controlledBy,
     ).map(withoutAsChosen);
     if (specs.length === 0) return null;
     const auto = new Set(object.autoTargetSlots ?? []);
-    const source: TargetSource =
-      object.kind === "ability"
+    const source: TargetSource = {
+      ...(object.kind === "ability"
         ? {
             ...this.abilityTargetSource({
               sourceObjectId: object.sourceObjectId ?? id,
@@ -61144,7 +61131,9 @@ controlledBy,
             }),
             ...this.targetChooserOf(object),
           }
-        : this.cardSource(this.registry.get(object.cardName), id);
+        : this.cardSource(this.registry.get(object.cardName), id)),
+      newTargets: true,
+    };
     const slots: number[] = [];
     const slotSpecs: TargetSpec[] = [];
     const current: TargetRef[] = [];
@@ -77468,6 +77457,11 @@ controlledBy,
     this.emit({ type: "planeswalked", player, from, to: arrived });
     planechase.planeswalkedAt = this.state.eventSeq;
     this.phaseInUntilPlaneswalk();
+    // "Until the game leaves this plane" (Jace's Thuuuuunder Junction): each
+    // plane turned face down has left, as a permanent leaves the battlefield.
+    this.afterUntilSourcesLeft(
+      from.map((id) => ({ source: id, zoneChangeCount: this.state.objects[id]?.zoneChangeCount ?? 0 })),
+    );
   }
 
   /** Whether a `would-planeswalk` replacement of `you`'s is about `player`'s. */

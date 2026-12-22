@@ -1,6 +1,6 @@
 /** Legality checks for spell / ability targets. */
 
-import { targetProhibited, targetsIgnoreHexproof } from "./prohibitions.js";
+import { crimeProhibited, isCrimeTarget, targetProhibited, targetsIgnoreHexproof } from "./prohibitions.js";
 import type { CardDefinition, CardRegistry, CardType } from "./cards.js";
 import type { EffectAmount } from "./effects.js";
 import {
@@ -101,6 +101,11 @@ export interface TargetSource {
    * activated abilities" leaves alone (Peace Talks). Set by `Game`'s
    * `abilityTargetSource`. */
   readonly triggered?: true;
+  /** The targets are new ones for what's on the stack already — a copy's
+   * (rule 707.10c), or changed ones (115.7) — so choosing them is no crime
+   * (700.13): "players can't commit crimes" leaves them alone
+   * (`crimeProhibited`). */
+  readonly newTargets?: true;
   /** Every target slot of the spell doing the targeting, in every mode it
    * has (`cardSource`): what "spells that can target only Walls" asks of the
    * spell as a whole (Wall of Shadows' ruling — a mode that can target a
@@ -1308,9 +1313,17 @@ function isLegalTargetUncached(
 
 /** Every currently-legal target for `spec` — read inside a computed-value
  * cache region (a pure read of the board: its characteristics reads share one
- * cache — see `withComputedCache`). */
+ * cache — see `withComputedCache`). None that would be a crime, for a player
+ * who can't commit one (`crimeProhibited`): that is about the choice, so it's
+ * asked here and in {@link invalidTargetReason}, not of {@link isLegalTarget},
+ * which a target is judged by again as the spell or ability resolves. */
 export function legalTargets(...args: Parameters<typeof legalTargetsUncached>): TargetRef[] {
-  return withComputedCache(() => legalTargetsUncached(...args), args[0]);
+  return withComputedCache(() => {
+    const [state, registry, , forPlayer, source] = args;
+    const found = legalTargetsUncached(...args);
+    if (found.length === 0 || source?.newTargets === true || !crimeProhibited(state, registry, forPlayer)) return found;
+    return found.filter((ref) => !isCrimeTarget(state, ref, forPlayer));
+  }, args[0]);
 }
 
 /** {@link legalTargets}, outside a region of its own. */
@@ -1500,6 +1513,9 @@ export function invalidTargetReason(
     }
     if (!isLegalTarget(state, registry, specs[i], ref, player, source)) {
       return `illegal target for ${name}`;
+    }
+    if (source?.newTargets !== true && isCrimeTarget(state, ref, player) && crimeProhibited(state, registry, player)) {
+      return `illegal target for ${name}: it would be a crime`;
     }
   }
   const facts = stateTargetFacts(state, registry);

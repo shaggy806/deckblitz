@@ -215,6 +215,18 @@ export type Prohibition<W = ProhibitedPlayer> =
       readonly perTurn: number;
     }
   | {
+      /** "Can't commit crimes" (Jace's Thuuuuunder Junction): casting a
+       * spell, activating an ability or putting a triggered ability on the
+       * stack, they can't choose a target that makes it a crime (rule 700.13,
+       * {@link isCrimeTarget}) — so one with no other target for a slot that
+       * needs one isn't cast or activated, and a triggered ability is removed
+       * (603.3d). Only that choice: a target already chosen stays legal, and
+       * new targets for a copy or for something on the stack are no crime.
+       * Read where targets are listed and checked ({@link crimeProhibited}). */
+      readonly act: "commit-crime";
+      readonly who: W;
+    }
+  | {
       /** "Can't pay life to cast spells or activate abilities" (Angel of
        * Jubilation). Only those costs: a shock land's life is still paid. */
       readonly act: "pay-life";
@@ -647,6 +659,24 @@ export function costExempt(
   loyalty = false,
 ): boolean {
   return except !== undefined && ((mana && except.includes("mana")) || (loyalty && except.includes("loyalty")));
+}
+
+/** Whether targeting `ref` is a crime of `by`'s (rule 700.13): an opponent; a
+ * permanent, spell or ability an opponent controls; or a card in an opponent's
+ * graveyard, which is its owner's (404.1). */
+export function isCrimeTarget(state: GameState, ref: TargetRef, by: PlayerId): boolean {
+  if (ref.kind === "player") return ref.player !== by;
+  const object = state.objects[ref.object];
+  if (object === undefined) return false;
+  if (object.zone === "battlefield" || object.zone === "stack") return object.controller !== by;
+  return object.zone === "graveyard" && object.owner !== by;
+}
+
+/** Whether `player` "can't commit crimes" now: none of what
+ * {@link isCrimeTarget} names may be chosen as they cast, activate or put a
+ * triggered ability on the stack. */
+export function crimeProhibited(state: GameState, registry: CardRegistry, player: PlayerId): boolean {
+  return prohibitionsOnPlayer(state, registry, "commit-crime", player).length > 0;
 }
 
 /** Whether a prohibition stops `forPlayer`, by way of `spell` or `object`,

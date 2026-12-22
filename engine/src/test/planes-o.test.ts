@@ -1,8 +1,9 @@
 /**
  * Playtest planes (Unknown Event) that make creatures cheaper and hasty, blink a creature that was
- * a face-down card, hand out Food and gather Goblins, each played for real: "when you planeswalk
- * here" and "whenever chaos ensues" from the planar die (rule 901.9), the rest through the turn,
- * combat and the stack. "You" is the planar controller, whoever's turn it is (311.5).
+ * a face-down card, hand out Food, gather Goblins, read the letters of names, bite, and exile
+ * outlaws and forbid crimes, each played for real: "when you planeswalk here" and "whenever chaos
+ * ensues" from the planar die (rule 901.9), the rest through the turn, combat and the stack. "You"
+ * is the planar controller, whoever's turn it is (311.5).
  */
 import { describe, expect, it } from "vitest";
 
@@ -24,6 +25,7 @@ import {
   controller,
   counters,
   destroy,
+  enter,
   graveyard,
   hand,
   keywords,
@@ -40,11 +42,14 @@ import {
   settle,
   spawn,
   table,
+  toGraveyard,
   toHand,
   toLibrary,
   toStep,
   tokensNamed,
+  turnTotal,
   types,
+  watchTargets,
   zone,
   type Table,
 } from "./harness.js";
@@ -569,5 +574,163 @@ describe("Jace's Bloomburrow", () => {
     expect([mine, theirs, carols, late].map(size)).toEqual(["3/3", "2/2", "1/1", "3/3"]);
     nextTurn(game);
     expect([theirs, carols].map(size)).toEqual(["4/4", "6/4"]);
+  });
+});
+
+describe("Jace's Thuuuuunder Junction", () => {
+  const crimes = (game: Game): number => turnTotal(game.state, A, "crime");
+
+  it("exiles every outlaw as you planeswalk there, and they return once the game leaves it", () => {
+    const { game } = nextTo("Jace's Thuuuuunder Junction");
+    const assassin = spawn(game, "Royal Assassin", B);
+    // Every creature type, so an outlaw; Bob's, though Alice controls it.
+    const changeling = spawn(game, "Woodland Changeling", B);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(changeling)]);
+    const pirate = spawn(game, "Goblin Trailblazer");
+    const wizard = spawn(game, "Prodigal Sorcerer");
+    game.debugApplyEffect(A, { kind: "create-token", token: "Mercenary Token", count: 1 });
+    roll(game, "planeswalker");
+    expect(faceUp(game)).toBe("Jace's Thuuuuunder Junction");
+    expect([assassin, changeling, pirate, wizard].map((id) => zone(game, id))).toEqual(["exile", "exile", "exile", "battlefield"]);
+    expect(tokensNamed(game, "Mercenary Token")).toBe(0);
+    // One entering now stays: the exile happened once.
+    const late = spawn(game, "Royal Assassin");
+    nextTurn(game);
+    expect([zone(game, late), zone(game, assassin)]).toEqual(["battlefield", "exile"]);
+    roll(game, "planeswalker");
+    expect(faceUp(game)).toBe("Krosa");
+    expect([assassin, changeling, pirate].map((id) => [zone(game, id), controller(game, id)])).toEqual([
+      ["battlefield", B],
+      ["battlefield", B],
+      ["battlefield", A],
+    ]);
+    expect(tokensNamed(game, "Mercenary Token")).toBe(0);
+  });
+
+  it("exiles nothing if the game has left it before that resolves (rule 610.3b)", () => {
+    const { game } = nextTo("Jace's Thuuuuunder Junction");
+    const assassin = spawn(game, "Royal Assassin", B);
+    roll(game, "planeswalker", { settle: false });
+    game.advanceUntil(() => faceUp(game) === "Jace's Thuuuuunder Junction");
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    expect(faceUp(game)).toBe("Krosa");
+    settle(game);
+    expect(zone(game, assassin)).toBe("battlefield");
+  });
+
+  it("no player can cast a spell or activate an ability at an opponent, what they control or their graveyard", () => {
+    const { game } = on("Jace's Thuuuuunder Junction");
+    lands(game, "Mountain", 1);
+    lands(game, "Swamp", 1);
+    lands(game, "Mountain", 1, B);
+    lands(game, "Island", 2, B);
+    const mine = spawn(game, "Prodigal Sorcerer");
+    const theirs = spawn(game, "Grizzly Bears", B);
+    const myDead = toGraveyard(game, "Hill Giant");
+    const theirDead = toGraveyard(game, "Hill Giant", B);
+    const bolt = toHand(game, "Lightning Bolt");
+    const cremate = toHand(game, "Cremate");
+    expect([B, theirs, A, mine].map((to) => castable(game, bolt, A, to))).toEqual([false, false, true, true]);
+    expect([theirDead, myDead].map((to) => castable(game, cremate, A, to))).toEqual([false, true]);
+    // What's offered is what may be chosen.
+    const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === bolt);
+    const offered = offer?.kind === "cast-spell" ? offer.targetOptions[0]!.map((t) => (t.kind === "player" ? t.player : t.object)) : [];
+    expect([...offered].sort()).toEqual([A, mine].sort());
+    expect(() => activate(game, mine, 0, { targets: [ref(B)] })).toThrow(/crime/);
+    activate(game, mine, 0, { targets: [ref(A)] });
+    expect(life(game)).toBe(19);
+    // Nor may Bob: at Alice, or at her spell on the stack.
+    const theirBolt = toHand(game, "Lightning Bolt", B);
+    const counter = toHand(game, "Counterspell", B);
+    cast(game, bolt, { targets: [ref(A)], settle: false });
+    passTo(game);
+    expect([castable(game, theirBolt, B, A), castable(game, theirBolt, B, B), castable(game, counter, B, bolt)]).toEqual([false, true, false]);
+    settle(game);
+    expect(life(game)).toBe(16);
+    // Off the plane they may again.
+    roll(game, "planeswalker");
+    passTo(game);
+    expect(castable(game, theirBolt, B, A)).toBe(true);
+  });
+
+  it("a triggered ability takes a target that's no crime, or is removed for want of one (rule 603.3d)", () => {
+    const { game, a } = on("Jace's Thuuuuunder Junction");
+    lands(game, "Mountain", 4);
+    lands(game, "Swamp", 2);
+    const theirs = spawn(game, "Hill Giant", B);
+    toHand(game, "Forest", B);
+    const inHand = hand(game, B).length;
+    const seen = watchTargets(a, (offered) => [offered[0]![0]!]);
+    // "Target opponent discards a card".
+    cast(game, toHand(game, "Ravenous Rats"));
+    expect([hand(game, B).length, seen.asked]).toEqual([inHand, 0]);
+    // "4 damage to target creature": Alice's Rats, or the Kavu itself.
+    const kavu = toHand(game, "Flametongue Kavu");
+    cast(game, kavu);
+    expect(seen.asked).toBe(1);
+    expect(seen.offered[0]).not.toContain(theirs);
+    expect(seen.offered[0]).toContain(kavu);
+    expect(game.state.objects[theirs].damageMarked).toBe(0);
+    expect(crimes(game)).toBe(0);
+  });
+
+  it("an ability with a target for each graveyard that has one is removed whole when one would be a crime", () => {
+    const both = on("Jace's Thuuuuunder Junction").game;
+    const mine = toGraveyard(both, "Divination");
+    const theirs = toGraveyard(both, "Divination", B);
+    enter(both, "Mysterious Stranger");
+    expect([zone(both, mine), zone(both, theirs)]).toEqual(["graveyard", "graveyard"]);
+    // With no such card in Bob's, the one target is Alice's own.
+    const alone = on("Jace's Thuuuuunder Junction").game;
+    const only = toGraveyard(alone, "Divination");
+    toGraveyard(alone, "Grizzly Bears", B);
+    enter(alone, "Mysterious Stranger");
+    expect(zone(alone, only)).toBe("exile");
+  });
+
+  it("a target already chosen, and a copy's new ones, are no new crime", () => {
+    const { game, a } = nextTo("Jace's Thuuuuunder Junction");
+    lands(game, "Mountain", 4);
+    const bolt = toHand(game, "Lightning Bolt");
+    cast(game, bolt, { targets: [ref(B)], settle: false });
+    expect(crimes(game)).toBe(1);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    expect(faceUp(game)).toBe("Jace's Thuuuuunder Junction");
+    settle(game);
+    expect(life(game, B)).toBe(17);
+    // Alice's own Bolt at herself, copied (rule 707.10c): the copy may be aimed at Bob.
+    const second = toHand(game, "Lightning Bolt");
+    const copy = toHand(game, "Reverberate");
+    cast(game, second, { targets: [ref(A)], settle: false });
+    pickModes(a, 0);
+    pickTargets(a, B);
+    cast(game, copy, { targets: [ref(second)] });
+    expect([life(game, A), life(game, B)]).toEqual([17, 14]);
+    expect(crimes(game)).toBe(1);
+  });
+
+  it("chaos: a counter on each creature you control, then one more for each outlaw card exiled with it", () => {
+    const { game } = nextTo("Jace's Thuuuuunder Junction");
+    spawn(game, "Royal Assassin", B);
+    spawn(game, "Goblin Trailblazer");
+    game.debugApplyEffect(A, { kind: "create-token", token: "Mercenary Token", count: 1 });
+    roll(game, "planeswalker");
+    const mine = [spawn(game, "Grizzly Bears"), spawn(game, "Hill Giant")];
+    const theirs = spawn(game, "Grizzly Bears", B);
+    // Two cards; the token is no card, and left exile. In two lots, each with Hardened Scales'
+    // one more: 1 + 1, then 2 + 1.
+    spawn(game, "Hardened Scales");
+    lands(game, "Wastes", 1);
+    roll(game, "chaos");
+    expect([...mine, theirs].map((id) => counters(game, id))).toEqual([5, 5, 0]);
+  });
+
+  it("chaos: with no outlaw exiled, just the one counter", () => {
+    const { game } = on("Jace's Thuuuuunder Junction");
+    const mine = spawn(game, "Grizzly Bears");
+    // Already here as the game began (rule 901.5): nobody planeswalked to it.
+    const assassin = spawn(game, "Royal Assassin", B);
+    roll(game, "chaos");
+    expect([counters(game, mine), counters(game, assassin), zone(game, assassin)]).toEqual([1, 0, "battlefield"]);
   });
 });
