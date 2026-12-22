@@ -161,6 +161,12 @@ things measured and left are in `docs/backlog-notes.md`.
   hand and draws, a count for a clock: a turn the change doesn't touch comes out the same to the last digit, so what
   moved is the change. It found and priced the tapped land, which `bot:judge` over six games would have met once or
   twice. It sees a turn's end by the bot's own score, so it can't judge a change to the weights.
+- **A change to the evaluation is judged by the evaluation it replaces** (2026-12-21): `games:turns -- onward REF`
+  plays the saved turns on both builds and the ones they play differently on from both ends, two of the player's
+  rounds over eight reshuffled deals, by REF's bots and score, as a chance of winning. The creature rates
+  (`creature-flow.ts`) changed 12 turns of 799 and came to 6.8 ± 2.8 points each, where five judged games between
+  creature decks met one such decision. `bot:judge --score-by-base` keeps the score the same way. Two rounds, since what
+  an engine makes isn't there yet after one; and never played on by v1, which leaves the cards it draws in hand.
 - **A person's line that scores far better by the bot's own count is one the search never found**: sort the saved turns
   by it (34 of 800 were over 15 points) and read the top; no agent needed.
 

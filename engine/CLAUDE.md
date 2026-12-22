@@ -192,7 +192,7 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   (decision cost in bench games at the live budget): bot measurement (the `ab-bench`, `decision-diff` and `replay-seed` skills drive them).
   `bot:ab` prints a localhost address (`http://localhost:4020/`) where its games can be watched as they play, each in
   miniature (`scripts/watch.mjs`; `--no-watch`, `--watch-port N`): give the user the address when a bench starts.
-- `bot:judge -- --kind payments|discards|attacks|blocks|removal|answers|priority --decks "A,B,C,D[;E,F]" [--seeds 1-8] [--parallel 6] [--base origin/main|self] [--weights JSON] [--options JSON] [--to-end] [--deals 8 [--horizons 1,2,4]] [--about wipes|"A,B"] [--holding "A,B"] [--all]`:
+- `bot:judge -- --kind payments|discards|attacks|blocks|removal|answers|priority --decks "A,B,C,D[;E,F]" [--seeds 1-8] [--parallel 6] [--base origin/main|self] [--weights JSON] [--options JSON] [--to-end] [--deals 8 [--horizons 1,2,4]] [--about wipes|"A,B"] [--holding "A,B"] [--score-by-base] [--all]`:
   one kind of decision on named decks, the working build's answer beside an older commit's at each, and each
   disagreement played on by v2 and scored. Several deck sets and seeds are a game each, played in parallel and totalled:
   the net in evaluation points (a block that saves 23 life and one that costs 1 come to +22, not one each), the
@@ -208,6 +208,7 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   each line to the end of the game and counts who won. `--kind priority` (2026-11-27) is every move of the decider's own
   turn with nothing on the stack, shadowed as removal is; `--options JSON` gives the new side `EvalBotController` options
   and `--base self` makes the old side this build's defaults, so an option is judged with no second build.
+  `--score-by-base` (2026-12-21) has the old build's evaluation keep the score, for a change to the evaluation itself.
   `--deals N` (2026-12-20) is for a held play, which looks worse soon and better later: each disagreement is played on
   over N reshuffled deals (`scripts/redeal.mjs`, as `bot:regret` deals) to the end of the game, the decider's win chance
   read at 1, 2 and 4 of its turns on and at the end, each a mean over the deals with its error; `--about wipes` keeps

@@ -9,10 +9,18 @@
 //   npm run games:turns -- report                                        # their verdicts unblinded
 //   npm run games:turns -- again 0 10                                    # after a bot change: a tenth of the turns again
 //   npm run games:turns -- compare                                       # ... what each ends on, old build against new
+//   npm run games:turns -- onward origin/main [12]                       # after a change to the evaluation, twelve at once
 //
 // `again` and `compare` need no agents: the same boards, hands and draws, scored where the turn ends, and a turn the change
 // doesn't touch comes out the same to the last digit (2026-12-21: 714 of 715, and the 18 that moved said what the change
 // was worth in six minutes). A case whose person's line scores far better than the bot's is one the search never found.
+//
+// `onward REF` is for a change to the evaluation, which would mark its own work in `again` (2026-12-21). Every turn is
+// played on this build and on REF's, and those the two play differently are played on from both ends over eight
+// reshuffled deals, two of the player's rounds each, by REF's bots, and scored by REF's evaluation as a chance of
+// winning: about a quarter of an hour for 800 turns on ten cores. Not by v1, which took a sixth of the time a deal: it
+// leaves the cards it draws in hand, so a draw engine cast a turn sooner came out 20 points worse over forty deals and
+// 8 better played on by the bot that has to live with it.
 //
 // `batch N` writes `.scratch/turns/judge/cases<i>.md` (turn A and turn B in random order, unlabelled; `key.json` says
 // which was the person's) and `cards<i>.md` (Oracle text). An agent writes `out<i>.jsonl`, a line a case:
@@ -21,19 +29,22 @@
 // and of the first run's 56 clear calls against the bot about one in ten was a fault.
 //
 // Extract over several processes by giving each some of the files. Needs `engine/dist` and `server/dist` built.
-import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { fork } from "node:child_process";
+import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
-const CASES = ".scratch/turns/cases", JUDGE = ".scratch/turns/judge", AGAIN = ".scratch/turns/again-";
+const CASES = ".scratch/turns/cases", JUDGE = ".scratch/turns/judge", AGAIN = ".scratch/turns/again-", ONWARD = ".scratch/turns/onward";
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === "extract") await extract();
 else if (mode === "batch") await batch();
 else if (mode === "report") report();
 else if (mode === "again") await again();
 else if (mode === "compare") compare();
-else console.log("usage: npm run games:turns -- extract FILE... | batch N | report | again SHARD SHARDS | compare");
+else if (mode === "onward") await (process.send === undefined ? onward() : onwardPart());
+else console.log("usage: npm run games:turns -- extract FILE... | batch N | report | again SHARD SHARDS | compare | onward REF [PROCESSES]");
 
 /** Every saved turn once more with this build's bot (`engine/dist`), into `.scratch/turns/again-<shard>.jsonl`. */
 async function again() {
@@ -53,6 +64,99 @@ const rows = readdirSync(dirname(AGAIN)).filter((f) => /^again-\d+\.jsonl$/.test
 const moved = rows.filter((r) => Math.abs(r.by) > 1), mean = moved.reduce((n, r) => n + r.by, 0) / Math.max(1, moved.length), spread = Math.sqrt(moved.reduce((n, r) => n + (r.by - mean) ** 2, 0)) / Math.max(1, moved.length);
 console.log(`${rows.length} turns: ${moved.length} come out differently, ${moved.filter((r) => r.by > 0).length} better and ${moved.filter((r) => r.by < 0).length} worse, ${mean.toFixed(1)} ± ${spread.toFixed(1)} each`);
 for (const r of moved.sort((a, b) => a.by - b.by)) console.log(`${r.by > 0 ? "+" : ""}${r.by.toFixed(1)} ${r.id} (round ${r.round})\n   was ${r.bot.join(" | ").slice(0, 260)}\n   now ${r.did.join(" | ").slice(0, 260)}`);
+}
+
+/** `onward REF [PROCESSES]`: hands the turns out, then the deals of those that differ, and sums up. */
+async function onward() {
+  const { baselineDist } = await import("../engine/scripts/baseline-build.mjs");
+  const [ref = "origin/main", processes = "10"] = rest, { dist, sha } = baselineDist(ref);
+  rmSync(ONWARD, { recursive: true, force: true });
+  mkdirSync(ONWARD, { recursive: true });
+  const jobs = readdirSync(CASES).map((file) => ({ file })), turns = jobs.length, moved = new Map(), idle = [], began = Date.now();
+  let busy = 0, left = turns;
+  const give = (child) => {
+    const job = jobs.shift();
+    if (job !== undefined) { busy += 1; child.send(job); }
+    else if (busy > 0) idle.push(child);
+    else for (const done of [child, ...idle.splice(0)]) done.disconnect();
+  };
+  console.log(`${turns} saved turns, this build against ${ref} (${sha}), ${processes} at once`);
+  await Promise.all(Array.from({ length: Number(processes) }, () => new Promise((ended) => {
+    const child = fork(fileURLToPath(import.meta.url), ["onward", dist], { stdio: "inherit" });
+    child.on("exit", ended);
+    child.on("message", (said) => {
+      if (said.ready !== true) busy -= 1;
+      if (said.failed !== undefined) console.log(`   ${said.failed}`);
+      if (said.turn !== undefined && (left -= 1) % 100 === 0) console.log(`   ${left} turns to go, ${moved.size} differ so far (${Math.round((Date.now() - began) / 1000)} s)`);
+      if (said.differs !== undefined) {
+        moved.set(said.differs.id, { ...said.differs, deals: [] });
+        for (let deal = 0; deal < 8; deal += 1) jobs.push({ on: said.differs.id, deals: [deal] });
+        for (const waiting of idle.splice(0)) give(waiting);
+      }
+      if (said.on !== undefined) moved.get(said.on).deals.push(...said.rounds);
+      give(child);
+    });
+  })));
+  const mean = (xs) => xs.reduce((n, x) => n + x, 0) / Math.max(1, xs.length), signed = (x) => `${x < 0 ? "" : "+"}${x.toFixed(1)}`;
+  const error = (xs) => Math.sqrt(xs.reduce((n, x) => n + (x - mean(xs)) ** 2, 0) / Math.max(1, xs.length - 1) / Math.max(1, xs.length));
+  const rows = [...moved.values()].map((r) => ({ ...r, by: [0, 1].map((round) => r.deals.map((d) => 100 * d[round])) })).sort((a, b) => mean(a.by[1]) - mean(b.by[1]));
+  for (const r of rows) {
+    let same = 0;
+    while (same < r.was.length && r.was[same] === r.now[same]) same += 1;
+    const from = (did) => did.slice(same, same + 4).map((move) => move.slice(0, 70)).join(" | ") || "nothing more";
+    console.log(`${r.id} (round ${r.round}): win chance ${r.by.map((xs) => `${signed(mean(xs))} ±${error(xs).toFixed(1)}`).join(", then ")}\n   was ${from(r.was)}\n   now ${from(r.now)}`);
+  }
+  console.log(`${turns} turns, ${rows.length} played differently, in ${Math.round((Date.now() - began) / 1000)} s`);
+  for (const round of [0, 1]) {
+    const each = rows.map((r) => mean(r.by[round]));
+    console.log(`   after ${round + 1} round${round === 0 ? "" : "s"}: ${signed(mean(each))} ±${error(each).toFixed(1)} points of win chance each, ${each.filter((x) => x > 0.5).length} better, ${each.filter((x) => x < -0.5).length} worse`);
+  }
+}
+
+/** One of `onward`'s processes: a turn on both builds, or some deals of one that differs. */
+async function onwardPart() {
+  const { importBuild } = await import("../engine/scripts/baseline-build.mjs"), { clockOf } = await import("../engine/scripts/bot-clock.mjs");
+  const { describeAnswer } = await import("../engine/scripts/describe-answer.mjs"), { chanceOf, redeal, rng } = await import("../engine/scripts/redeal.mjs");
+  const build = (E) => ({ E, registry: E.createDefaultRegistry() }), now = build(await import("../engine/dist/index.js")), was = build(await importBuild(rest[0]));
+  const play = ({ E, registry }, c) => {
+    const controllers = Object.fromEntries(c.state.turnOrder.map((p) => [p, new E.EvalBotController(p, registry, clockOf(E, "work:700"))]));
+    const did = [], me = controllers[c.me], act = me.act.bind(me);
+    me.act = (view) => {
+      const action = act(view);
+      if (view.state.turn.number === c.turn && action.type !== "pass-priority") did.push(describeAnswer(E, view.state, action, registry).replace(/\s+/g, " ").slice(0, 190));
+      return action;
+    };
+    const game = E.Game.fromSnapshot(structuredClone(c.state), { registry, controllers });
+    game.advanceUntil((s) => s.result.over || s.turn.number > c.turn);
+    return { did, end: game.snapshot() };
+  };
+  const bothWays = (file) => {
+    const c = JSON.parse(readFileSync(`${CASES}/${file}`, "utf8")), ends = { was: play(was, c), now: play(now, c) };
+    if (JSON.stringify(ends.was.did) === JSON.stringify(ends.now.did)) return { turn: c.id };
+    writeFileSync(`${ONWARD}/${c.id}.json`, JSON.stringify({ me: c.me, turn: c.turn, was: ends.was.end, now: ends.now.end }));
+    return { turn: c.id, differs: { id: c.id, round: c.round, was: ends.was.did, now: ends.now.did } };
+  };
+  // The chance of winning as each of the player's next two turns begins; a game that ends keeps its last.
+  const chances = (from, me, turn, deal) => {
+    const { E, registry } = was, state = structuredClone(from), out = [];
+    if (!state.result.over) redeal(state, me, rng(deal * 977 + 13));
+    const game = E.Game.fromSnapshot(state, { registry, controllers: Object.fromEntries(state.turnOrder.map((p) => [p, new E.EvalBotController(p, registry, clockOf(E, "work:300"))])) });
+    for (let round = 0, last = turn; round < 2; round += 1, last = game.state.turn.number) {
+      game.advanceUntil((s) => s.result.over || s.players[me].hasLost || (s.turnOrder[s.turn.activePlayerIndex] === me && s.turn.number > last));
+      out.push(chanceOf(E.evaluateState(game.state, registry, me, E.DEFAULT_WEIGHTS)));
+    }
+    return out;
+  };
+  const playedOn = ({ on, deals }) => {
+    const k = JSON.parse(readFileSync(`${ONWARD}/${on}.json`, "utf8"));
+    return { on, rounds: deals.map((deal) => { const [before, after] = [k.was, k.now].map((end) => chances(end, k.me, k.turn, deal)); return after.map((x, i) => x - before[i]); }) };
+  };
+  process.on("message", (job) => {
+    let said;
+    try { said = job.on === undefined ? bothWays(job.file) : playedOn(job); } catch (error) { said = { failed: `${job.file ?? job.on} stopped: ${String(error).slice(0, 90)}`, ...(job.file && { turn: job.file }) }; }
+    process.send(said);
+  });
+  process.send({ ready: true });
 }
 
 async function extract() {

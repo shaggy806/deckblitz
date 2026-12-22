@@ -99,6 +99,9 @@
 // Wreckage's mana kept, a creature cast over it). With --about, either.
 // A run of several games serves a page to follow it on (localhost:4022,
 // --watch-port N, --no-watch).
+// --score-by-base has the old build's evaluation keep the score, for a change
+// to the evaluation itself: this build's would find in favour of whatever it
+// now thinks more of (2026-12-21).
 // --save DIR writes the position of each disagreement there (`{ seat, new,
 // old, snapshot }`), to ask it again on another build without the game.
 //
@@ -277,7 +280,7 @@ if (jobs.length > 1) {
   // Built here once, so the games don't each start the same build.
   const baseline = baselineOf();
   const parallel = Math.max(1, Number(flag("parallel", "6")));
-  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(args.includes("--asked") ? ["--asked"] : []), ...(judging ? [] : ["--no-judge"]),
+  const passed = ["--kind", kind, "--base", base, "--max-turns", String(maxTurns), ...(showAll ? ["--all"] : []), ...(args.includes("--asked") ? ["--asked"] : []), ...(args.includes("--score-by-base") ? ["--score-by-base"] : []), ...(judging ? [] : ["--no-judge"]),
     ...(saveTo === null ? [] : ["--save", saveTo]), ...(toEnd ? ["--to-end"] : []), "--rounds", String(rounds), ...(weightsFlag === null ? [] : ["--weights", weightsFlag]), ...(optionsFlag === null ? [] : ["--options", optionsFlag]), ...(deals > 1 ? ["--deals", String(deals), "--horizons", horizons.join(",")] : []), ...(about === null ? [] : ["--about", about]), ...(holding === null ? [] : ["--holding", holding])];
   console.log(`bot:judge — ${kind}, working build vs ${base} (${baseline.sha}): ${jobs.length} games, ${parallel} at a time`);
   const total = newTally();
@@ -378,6 +381,9 @@ const label = Object.fromEntries(seats.map((seat, i) => [seat, decks[i].name.spl
 
 const baseline = baselineOf();
 const old = selfBase ? await import("../dist/index.js") : await importBuild(baseline.dist);
+/** How a line's end is worth to `seat`: by this build, or by the old one. */
+const keeper = args.includes("--score-by-base") ? old : { evaluateState, DEFAULT_WEIGHTS };
+const scoreOf = (end, seat) => keeper.evaluateState(end, registry, seat, keeper.DEFAULT_WEIGHTS);
 const registry = createDefaultRegistry();
 const oldRegistry = selfBase ? registry : old.createDefaultRegistry();
 
@@ -439,7 +445,7 @@ function followed(seat, first, roll) {
       if (st.result.over || st.players[seat].hasLost) return true;
       if (st.turn.number !== counted && st.turnOrder[st.turn.activePlayerIndex] === seat) {
         counted = st.turn.number;
-        marks.push(chanceOf(evaluateState(st, registry, seat, DEFAULT_WEIGHTS)));
+        marks.push(chanceOf(scoreOf(st, seat)));
       }
       return st.turn.number > maxTurns;
     });
@@ -449,7 +455,7 @@ function followed(seat, first, roll) {
   const e = sim.state;
   const died = e.players[seat].hasLost;
   const won = e.result.over && e.result.winner === seat;
-  const end = died ? 0 : won ? 1 : chanceOf(evaluateState(e, registry, seat, DEFAULT_WEIGHTS));
+  const end = died ? 0 : won ? 1 : chanceOf(scoreOf(e, seat));
   return { at: [...horizons.map((h) => marks[h - 1] ?? end), end], died, won };
 }
 
@@ -580,7 +586,7 @@ function playedOn(seat, first, round, wholeGame = false) {
   }
   const e = sim.state;
   return {
-    score: evaluateState(e, registry, seat, DEFAULT_WEIGHTS),
+    score: scoreOf(e, seat),
     died: e.players[seat].hasLost,
     won: e.result.over && e.result.winner === seat,
     life: e.players[seat].hasLost ? 0 : e.players[seat].life,
