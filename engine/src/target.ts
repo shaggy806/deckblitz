@@ -485,7 +485,8 @@ export type TargetSpec =
        * planeswalker and … target creature that player or that planeswalker's
        * controller controls" (Searing Blaze) uses the word "target" twice, so
        * a planeswalker that's also a creature may be chosen for both (rule
-       * 115.3). Mutiny's "**another** target creature" stays without it. */
+       * 115.3). Mutiny's "**another** target creature" stays without it. So
+       * with `controllerDamagedThisCombat` (Glen Elendra's two targets). */
       readonly sameObjectAllowed?: true;
       /** "…that **share** a card type" / "…a creature type" / "…share
        * **no** creature types": the slot shares a type of that kind with
@@ -530,6 +531,16 @@ export type TargetSpec =
        * leaves the creature still one it blocked. Needs
        * {@link TargetFacts}' `blockedThisTurn`. */
       readonly blockedThisTurnWith?: "blocked" | "blocked-by";
+      /** "…target creature you control that dealt combat damage to a player
+       * this combat and target creature **that player** controls" (Glen
+       * Elendra): this slot's player — its controller — was dealt combat
+       * damage this combat by the permanent of every slot `than` names, the
+       * object it is now (rule 400.7). Only with a slot relation. Checked as
+       * targets are chosen (601.2c), and again as the spell or ability
+       * resolves (608.2b): this slot is illegal once someone else controls
+       * it; the damage is history, so the other being gone since changes
+       * nothing. Needs {@link TargetFacts}' `dealtCombatDamageTo`. */
+      readonly controllerDamagedThisCombat?: true;
     }
   /**
    * "Any number of target …" (rule 601.2c: none, one, or as many distinct
@@ -699,6 +710,10 @@ export interface TargetFacts {
    * an `other` slot's `blockedThisTurnWith`. Without it that narrows
    * nothing. */
   readonly blockedThisTurn?: (blocker: TargetRef, blocked: TargetRef) => boolean;
+  /** Did `dealer`, the object it is now, deal `player` combat damage this
+   * combat — for an `other` slot's `controllerDamagedThisCombat`. Without it
+   * that narrows nothing. */
+  readonly dealtCombatDamageTo?: (dealer: TargetRef, player: PlayerId) => boolean;
   /** How many tokens it is, for a compacted stack on the battlefield (else
    * 1). Each token is another object, so "another target" may name a stack
    * once per token (601.2c, `lockInTargets` then gives each slot its own).
@@ -753,6 +768,24 @@ export function blockHolds(
 ): boolean | undefined {
   if (facts.blockedThisTurn === undefined) return undefined;
   return relation === "blocked" ? facts.blockedThisTurn(ref, other) : facts.blockedThisTurn(other, ref);
+}
+
+/** Must the player slot `spec` is about have been dealt combat damage this
+ * combat by the slots its relation names (`controllerDamagedThisCombat`)?
+ * Looked for through an `optional` wrapper. */
+export function controllerDamagedThisCombatOf(spec: TargetSpec): boolean {
+  if (typeof spec !== "object") return false;
+  if (spec.kind === "other") return spec.controllerDamagedThisCombat === true;
+  if (spec.kind === "optional") return controllerDamagedThisCombatOf(spec.of);
+  return false;
+}
+
+/** Was target `ref`'s player dealt combat damage this combat by target
+ * `dealer` — `undefined` when the facts can't tell. */
+export function controllerDamagedHolds(ref: TargetRef, dealer: TargetRef, facts: TargetFacts): boolean | undefined {
+  if (facts.dealtCombatDamageTo === undefined) return undefined;
+  const player = playerOfTarget(ref, facts);
+  return player !== undefined && facts.dealtCombatDamageTo(dealer, player);
 }
 
 /** Is target `ref` attached to target `host` — `undefined` when the facts
@@ -1731,6 +1764,11 @@ export function slotOptions(
   if (block !== undefined) {
     distinct = distinct.filter((ref) => earlier.every((e) => blockHolds(ref, e, block, facts) !== false));
   }
+  // "…a player this combat and target creature that player controls": only
+  // those of a player it dealt combat damage to.
+  if (controllerDamagedThisCombatOf(specs[i])) {
+    distinct = distinct.filter((ref) => earlier.every((e) => controllerDamagedHolds(ref, e, facts) !== false));
+  }
   // "…that player controls": only those whose player is every earlier one's.
   if (sameControllerOf(specs[i])) {
     const players = new Set(earlier.map((e) => playerOfTarget(e, facts)));
@@ -1926,6 +1964,15 @@ export function otherSlotConflict(
       if (facts !== undefined && block !== undefined && blockHolds(mine, theirs, block, facts) === false) {
         return { slot: i, than: slot };
       }
+      // "…target creature that player controls", dealt combat damage by the
+      // earlier one this combat (Glen Elendra).
+      if (
+        facts !== undefined &&
+        controllerDamagedThisCombatOf(specs[i]) &&
+        controllerDamagedHolds(mine, theirs, facts) === false
+      ) {
+        return { slot: i, than: slot };
+      }
       // "…controlled by different players" (Protector of the Wastes), "…their
       // opponents control" (Portal Manipulator: a player target's is that player).
       if (facts !== undefined && apart.includes(slot) && playerOfTarget(mine, facts) === playerOfTarget(theirs, facts)) {
@@ -2085,10 +2132,15 @@ export function describeTargetSpec(spec: TargetSpec | string): string {
     if (isSlotRelation(than)) {
       const slots = otherThanSlots(than).map((slot) => slot + 1);
       // "… other than that creature that player controls" (Cloak and Dagger,
-      // Entwined): a slot held to the first's controller says so.
-      const sameController =
-        spec.sameController === true ? `, controlled by target ${slots[0]}'s controller` : "";
-      return `${inner} other than target${slots.length > 1 ? "s" : ""} ${slots.join(" and ")}${sameController}`;
+      // Entwined): a slot held to the first's controller says so, and one held
+      // to the player the first dealt combat damage to (Glen Elendra).
+      const whose =
+        spec.sameController === true
+          ? `, controlled by target ${slots[0]}'s controller`
+          : spec.controllerDamagedThisCombat === true
+            ? `, controlled by a player target ${slots[0]} dealt combat damage this combat`
+            : "";
+      return `${inner} other than target${slots.length > 1 ? "s" : ""} ${slots.join(" and ")}${whose}`;
     }
     if (typeof than === "object") return `${inner} other than its owner`;
     return than === "source"

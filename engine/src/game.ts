@@ -516,6 +516,7 @@ import {
   triggeredOnceEver,
   beginJournalTurn,
   controllerWhenLastBlockedBy,
+  dealtCombatDamageThisCombat,
   entriesThisTurn,
   journalTotal,
   pileOrGuessEffectsThisTurn,
@@ -741,6 +742,7 @@ import {
   comparesOf,
   comparesHold,
   attachedToThanOf,
+  controllerDamagedThisCombatOf,
   divisionOf as spellDivision,
   groupBounds,
   groupBroken,
@@ -45869,6 +45871,31 @@ export class Game {
         if (chosen[slot] === undefined) continue;
         const mine = playerNow(now[i] ?? chosen[i]);
         if (mine === undefined || mine !== playerNow(now[slot] ?? chosen[slot])) drop(i);
+      }
+    });
+    // "…that dealt combat damage to a player this combat and target creature
+    // that player controls" (rule 608.2b — Glen Elendra): illegal once it's
+    // no longer that player's. The damage is history, so a dealer that has
+    // changed zones since still dealt it.
+    specs.forEach((spec, i) => {
+      const mine = targets[i];
+      if (mine === undefined || !controllerDamagedThisCombatOf(spec)) return;
+      const player = playerNow(mine);
+      const than = otherThan(spec);
+      for (const slot of than === undefined ? [] : otherThanSlots(than)) {
+        const dealer = chosen[slot];
+        if (dealer === undefined) continue;
+        const stint =
+          now[slot] === undefined || dealer.kind !== "object"
+            ? undefined
+            : (this.state.objects[dealer.object]?.zoneChangeCount ?? 0);
+        if (
+          player === undefined ||
+          dealer.kind !== "object" ||
+          !dealtCombatDamageThisCombat(this.state, dealer.object, stint, player)
+        ) {
+          drop(i);
+        }
       }
     });
     // "…that share a card type", "…share no creature types" (rule 608.2b —

@@ -908,13 +908,16 @@ export function journalListOf(view: JournalView, entry: JournalEntry): PlayerId 
   }
 }
 
-/** The entries of `view` in `players`' lists within `window`, oldest first. */
+/** The entries of `view` in `players`' lists within `window` that pass `keep`,
+ * oldest first — `keep` before a `distinct` view's once per object and stint,
+ * so an object is kept for any entry of its that passes, not just its first. */
 export function journalEntries(
   read: JournalReader,
   view: JournalView,
   players: readonly PlayerId[],
   window: JournalWindow,
   you: PlayerId,
+  keep?: (entry: JournalEntry) => boolean,
 ): JournalEntry[] {
   const state = read.state;
   const out: JournalEntry[] = [];
@@ -924,6 +927,7 @@ export function journalEntries(
     if (whose === undefined || !players.includes(whose)) continue;
     if (!inJournalWindow(state, window, entry.turn, you, whose)) continue;
     if (view.match !== undefined && !view.match(entry, read)) continue;
+    if (keep !== undefined && !keep(entry)) continue;
     out.push(entry);
   }
   if (view.distinct !== true) return out;
@@ -943,6 +947,26 @@ export function entriesThisTurn(state: GameState, kind: JournalKind): JournalEnt
   const out: JournalEntry[] = [];
   for (const entry of state.journal?.entries ?? []) if (entry.turn === now && entry.kind === kind) out.push(entry);
   return out;
+}
+
+/** Whether the object `dealer` dealt `player` combat damage in this combat
+ * phase (rule 506.1): in its stint `stint`, or in any if that's not given (a
+ * dealer that has left since). */
+export function dealtCombatDamageThisCombat(
+  state: GameState,
+  dealer: ObjectId,
+  stint: number | undefined,
+  player: PlayerId,
+): boolean {
+  const combat = state.turn.combatPhases ?? 1;
+  return entriesThisTurn(state, "damage").some(
+    (e) =>
+      e.object === dealer &&
+      (stint === undefined || e.stint === stint) &&
+      e.combat === combat &&
+      e.target?.kind === "player" &&
+      e.target.player === player,
+  );
 }
 
 /** Who controlled `attacker` (in its stint `attackerStint`) the last time

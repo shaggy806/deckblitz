@@ -21,7 +21,7 @@ import {
 } from "./characteristics.js";
 import { filterReadsX, manaValueOfObject, matchesFilter, stackObjectTargetsMatch } from "./filter.js";
 import type { CardFilter } from "./filter.js";
-import { damagedPlayersBy, entriesThisTurn } from "./journal.js";
+import { damagedPlayersBy, dealtCombatDamageThisCombat, entriesThisTurn } from "./journal.js";
 import type { Color } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import { sortedNames } from "./primitives.js";
@@ -1662,6 +1662,10 @@ export function stateTargetFacts(state: GameState, registry: CardRegistry): Targ
         blockedThisTurn: { relation: "blocked", with: [{ object: other.id, stint: other.zoneChangeCount ?? 0 }] },
       };
       return matchesFilter(state, registry, one.id, filter, { you: one.controller });
+    },
+    dealtCombatDamageTo: (dealer, player) => {
+      const object = dealer.kind === "object" ? state.objects[dealer.object] : undefined;
+      return object !== undefined && dealtCombatDamageThisCombat(state, object.id, object.zoneChangeCount ?? 0, player);
     },
   };
 }

@@ -21,6 +21,7 @@ import {
   damagedPermanentBy,
   entriesThisTurn,
   journalEntries,
+  type JournalEntry,
   type JournalWhat,
   type JournalWindow,
 } from "./journal.js";
@@ -2567,14 +2568,17 @@ function journaledMatches(
   const sourceStint =
     clause.bySource !== true || source === undefined ? undefined : (ctx.sourceStint ?? state.objects[source]?.zoneChangeCount ?? 0);
   if (clause.bySource === true && source === undefined) return false;
-  let n = 0;
-  for (const e of journalEntries(journalReader(state, registry), JOURNAL_VIEWS[clause.what], players, clause.window ?? "this-turn", you)) {
-    if (e.object !== id || (e.arrived ?? e.stint) !== stint) continue;
-    if (sourceStint !== undefined && (e.source !== source || e.sourceStint !== sourceStint)) continue;
-    if (clause.counter !== undefined && e.counter !== clause.counter) continue;
-    if (clause.thisCombat === true && (e.combat === undefined || e.combat !== (state.turn.combatPhases ?? 1))) continue;
-    n += 1;
-  }
+  const asked = (e: JournalEntry): boolean => {
+    if (e.object !== id || (e.arrived ?? e.stint) !== stint) return false;
+    if (sourceStint !== undefined && (e.source !== source || e.sourceStint !== sourceStint)) return false;
+    if (clause.counter !== undefined && e.counter !== clause.counter) return false;
+    return clause.thisCombat !== true || (e.combat !== undefined && e.combat === (state.turn.combatPhases ?? 1));
+  };
+  // Asked of every entry, before a `distinct` view keeps one for each object:
+  // a creature that dealt combat damage in an earlier combat this turn may
+  // have dealt it in this one too.
+  const view = JOURNAL_VIEWS[clause.what];
+  const n = journalEntries(journalReader(state, registry), view, players, clause.window ?? "this-turn", you, asked).length;
   return n >= (clause.atLeast ?? 1) && (clause.atMost === undefined || n <= clause.atMost);
 }
 

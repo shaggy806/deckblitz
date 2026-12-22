@@ -1,9 +1,9 @@
 /**
- * Planes about combat: Bad Wolf Bay, Bowie Base One, Kharasha Foothills, Math is for Blockers
- * (Plane), New Argive, Prahv, The Golden City of Orazca (ascend off a plane, rules 702.131b and
- * 901.7), The Great Aerie, The Lux Foundation Library, The Western Cloud and Valor's Reach. Every
- * ability is played through the turn structure or the planar die; `planes.test.ts` pins the texts.
- * "You" is the planar controller, the active player (rule 901.6).
+ * Planes about combat: Bad Wolf Bay, Bowie Base One, Glen Elendra, Kharasha Foothills, Math is for
+ * Blockers (Plane), New Argive, Prahv, The Golden City of Orazca (ascend off a plane, rules
+ * 702.131b and 901.7), The Great Aerie, The Lux Foundation Library, The Western Cloud and Valor's
+ * Reach. Every ability is played through the turn structure or the planar die; `planes.test.ts`
+ * pins the texts. "You" is the planar controller, the active player (rule 901.6).
  */
 import { describe, expect, it } from "vitest";
 
@@ -238,6 +238,125 @@ describe("Bowie Base One", () => {
     b.declareBlockersFn = () => [{ blocker: wall, attacker: bear }];
     attack(game, a, [bear]);
     expect(life(game, B)).toBe(20);
+  });
+});
+
+describe("Glen Elendra", () => {
+  const PLANAR = ["Glen Elendra", QUIET];
+  const controllers = (game: Game, ...ids: ObjectId[]): PlayerId[] => ids.map((id) => game.state.objects[id].controller);
+
+  it("exchanges a creature that dealt a player combat damage for one of that player's, for good", () => {
+    const { game, a } = table({ players: 3, planarDeck: PLANAR });
+    const [toBob, toCarol, home] = ["Grizzly Bears", "Hill Giant", "Craw Wurm"].map((n) => spawn(game, n));
+    const bobs = spawn(game, "Wall of Stone", B);
+    spawn(game, "Wall of Stone", C);
+    a.declareAttackersFn = () => [
+      { attacker: toBob, defender: B },
+      { attacker: toCarol, defender: C },
+    ];
+    pickModes(a, 0);
+    const seen = watchTargets(a, () => [toBob, bobs]);
+    toStep(game, "postcombat-main");
+    expect(seen.asked).toBe(1);
+    expect([...seen.offered[0]].sort()).toEqual([toBob, toCarol].sort());
+    expect(controllers(game, toBob, bobs, toCarol, home)).toEqual([B, A, A, A]);
+    nextTurn(game);
+    expect(controllers(game, toBob, bobs)).toEqual([B, A]);
+  });
+
+  it("needs a creature that damaged a player, and one that player controls", () => {
+    // Blocked, it dealt damage to a creature alone.
+    const blocked = table({ planarDeck: PLANAR });
+    const mine = spawn(blocked.game, "Grizzly Bears");
+    const wall = spawn(blocked.game, "Wall of Stone", B);
+    blocked.b.declareBlockersFn = () => [{ blocker: wall, attacker: mine }];
+    pickModes(blocked.a, 0);
+    const none = watchTargets(blocked.a);
+    attack(blocked.game, blocked.a, [mine]);
+    expect(none.asked).toBe(0);
+    expect(controllers(blocked.game, mine, wall)).toEqual([A, B]);
+
+    // Bob, dealt the damage, has no creature: carol's won't do.
+    const { game, a } = table({ players: 3, planarDeck: PLANAR });
+    const bear = spawn(game, "Grizzly Bears");
+    const carols = spawn(game, "Wall of Stone", C);
+    pickModes(a, 0);
+    attack(game, a, [bear]);
+    expect(life(game, B)).toBe(18);
+    expect(controllers(game, bear, carols)).toEqual([A, C]);
+  });
+
+  it("is a 'may', and all or nothing", () => {
+    const { game, a } = table({ planarDeck: PLANAR });
+    const [bear, theirs] = [spawn(game, "Grizzly Bears"), spawn(game, "Wall of Stone", B)];
+    pickTargets(a, bear, theirs);
+    pickModes(a);
+    attack(game, a, [bear]);
+    expect(controllers(game, bear, theirs)).toEqual([A, B]);
+
+    // Bob's creature is gone before it resolves.
+    const gone = table({ planarDeck: PLANAR });
+    const mine = spawn(gone.game, "Grizzly Bears");
+    const target = spawn(gone.game, "Wall of Stone", B);
+    pickTargets(gone.a, mine, target);
+    pickModes(gone.a, 0);
+    gone.a.declareAttackersFn = () => [{ attacker: mine, defender: B }];
+    gone.game.advanceUntil((s) => s.turn.step === "end-combat" && s.zones.shared.stack.length === 1);
+    destroy(gone.game, target);
+    settle(gone.game);
+    expect(controllers(gone.game, mine)).toEqual([A]);
+  });
+
+  it("takes one token of a stack that attacked", () => {
+    const { game, a } = table({ planarDeck: PLANAR });
+    game.debugApplyEffect(A, { kind: "create-token", token: "Soldier Token", count: 20 });
+    const [stack] = named(game, "Soldier Token");
+    const wall = spawn(game, "Wall of Stone", B);
+    nextTurn(game);
+    nextTurn(game);
+    a.declareAttackersFn = () => [{ attacker: stack, defender: B, count: 3 }];
+    pickModes(a, 0);
+    const seen = watchTargets(a, (offered) => [offered[0][0], wall]);
+    toStep(game, "postcombat-main");
+    expect(life(game, B)).toBe(17);
+    expect(seen.offered[0]).toHaveLength(3);
+    expect([tokensNamed(game, "Soldier Token", A), tokensNamed(game, "Soldier Token", B)]).toEqual([19, 1]);
+    expect(controllers(game, wall)).toEqual([A]);
+  });
+
+  it("reads this combat alone in a turn with two", () => {
+    const { game, a } = table({ planarDeck: PLANAR });
+    const [once, twice] = [spawn(game, "Grizzly Bears"), spawn(game, "Hill Giant")];
+    const wall = spawn(game, "Wall of Stone", B);
+    lands(game, "Mountain", 4);
+    pickModes(a);
+    const first = watchTargets(a, () => [once, wall]);
+    attack(game, a, [once, twice]);
+    expect([...first.offered[0]].sort()).toEqual([once, twice].sort());
+    cast(game, toHand(game, "Relentless Assault"));
+    a.declareAttackersFn = () => [{ attacker: twice, defender: B }];
+    pickModes(a, 0);
+    pickTargets(a, twice, wall);
+    game.advanceUntil((s) => s.turn.step === "end");
+    expect(game.state.turn.number).toBe(1);
+    expect(life(game, B)).toBe(12);
+    // Only the one that dealt damage in this combat, though it had in the first too.
+    expect(controllers(game, once, twice, wall)).toEqual([A, B, A]);
+  });
+
+  it("chaos: takes a creature you own back from whoever has it, for good", () => {
+    const { game, a } = tableRolling("chaos", PLANAR);
+    const mine = spawn(game, "Grizzly Bears");
+    const other = spawn(game, "Hill Giant");
+    const bobs = spawn(game, "Wall of Stone", B);
+    steal(game, mine, B);
+    const seen = watchTargets(a, () => [mine]);
+    roll(game);
+    expect([...seen.offered[0]].sort()).toEqual([mine, other].sort());
+    expect(controllers(game, mine, bobs)).toEqual([A, B]);
+    a.declareAttackersFn = () => [];
+    nextTurn(game);
+    expect(controllers(game, mine)).toEqual([A]);
   });
 });
 

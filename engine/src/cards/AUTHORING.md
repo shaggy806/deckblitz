@@ -4958,6 +4958,16 @@ blockedThisTurnWith: "blocked-by" }]` — the Wall first, so the creature's
 options narrow to what it blocked. Checked as targets are chosen; a block is
 history, so not again as it resolves.
 
+**"…target creature you control that dealt combat damage to a player this
+combat and target creature that player controls"** (Glen Elendra) is
+`controllerDamagedThisCombat: true` on an `other` slot: its controller was
+dealt combat damage this combat phase by the permanent of the slots `than`
+names. The first slot is `{ kind: "permanent", whose: "you", filter: { type:
+"creature", journaled: { what: "dealt-combat-damage-to-player", thisCombat:
+true } } }`, the second `{ kind: "other", of: "creature", than: { slot: 0 },
+controllerDamagedThisCombat: true, sameObjectAllowed: true }`. As it resolves,
+the slot is illegal once that player no longer controls it.
+
 **"…with equal or lesser mana value"** (than the slot before it) is
 `compares: { stat, op }` on an `other` slot with a slot relation: this slot's
 `"mana-value"`, `"power"` or `"toughness"` stands `op` (`lt`, `lte`, `eq`,
