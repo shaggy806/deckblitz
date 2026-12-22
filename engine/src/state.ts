@@ -7366,6 +7366,10 @@ export interface PlanechaseState {
    * phase out "until a player planeswalks" doesn't if one has since the
    * ability went on the stack (rules 610.4b-c). */
   planeswalkedAt?: number;
+  /** The planes whose triggered abilities each trigger an additional time,
+   * listed once a time (Fractured Realities): those face up, and those just
+   * planeswalked away from, for "when you planeswalk away". */
+  triggersAgain?: ObjectId[];
 }
 
 export interface EmblemState {

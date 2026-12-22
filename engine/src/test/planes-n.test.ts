@@ -628,6 +628,77 @@ describe("No Way Out (Plane)", () => {
   });
 });
 
+describe("Fractured Realities", () => {
+  /** Alice rolls her way from Tazeem to the phenomenon, `deck` under it. */
+  const encounter = (deck: readonly string[], players: 2 | 3 = 2): Table => {
+    const at = table({ planarDeck: ["Tazeem", "Fractured Realities", ...deck], players });
+    roll(at.game, "planeswalker");
+    return at;
+  };
+
+  it("planeswalks to the next two planes at once, the rest on the bottom", () => {
+    const { game } = encounter(["Omenpath Instability", "Krosa", "Interplanar Tunnel", "Lethe Lake", "Naar Isle"]);
+    expect(faceUp(game)).toEqual(["Krosa", "Lethe Lake"]);
+    const { deck } = game.state.planechase!;
+    expect(deck[0]).toBe("Naar Isle");
+    expect([...deck].sort()).toEqual(["Fractured Realities", "Interplanar Tunnel", "Naar Isle", "Omenpath Instability", "Tazeem"]);
+    // Neither phenomenon revealed on the way was encountered.
+    expect(tokensNamed(game, "Entropy Token")).toBe(0);
+  });
+
+  it("makes their triggered abilities trigger twice, from planeswalking there on", () => {
+    const { game } = encounter(["The Merch Booth", "Jace's Zendikar"]);
+    expect(faceUp(game)).toEqual(["The Merch Booth", "Jace's Zendikar"]);
+    expect(has(game, "❖", A)).toEqual([2]);
+    lands(game, "Wastes", 1);
+    roll(game, "blank");
+    expect(has(game, "❖", A)).toEqual([4]);
+    // A triggered mana ability as well: the Wastes that paid {1} for that roll
+    // made {C} and two more, and a Mountain {R} and two more.
+    expect(pool(game)).toBe("CC");
+    activate(game, spawn(game, "Mountain"), 0, { settle: false });
+    expect(pool(game)).toBe("CCRRR");
+    // Its upkeep trigger, for the next planar controller too.
+    nextTurn(game);
+    expect(has(game, "❖", A, B)).toEqual([4, 2]);
+  });
+
+  it("makes chaos ensue twice on each of them", () => {
+    // Krosa: you may add {W}{U}{B}{R}{G}. Lethe Lake: target player mills ten cards.
+    const { game, a } = encounter(["Krosa", "Lethe Lake"]);
+    pickModes(a, 0);
+    pickTargets(a, B);
+    lands(game, "Wastes", 1);
+    roll(game, "chaos");
+    expect([graveyard(game, B).length, pool(game)]).toEqual([20, "BBGGRRUUWW"]);
+  });
+
+  it("up to planeswalking away from them, and once turned up again they trigger once", () => {
+    const { game, a } = encounter(["Waffle Hovel", "The Merch Booth"]);
+    attack(game, a, [spawn(game, "Grizzly Bears")]);
+    settle(game);
+    expect(tokensNamed(game, "Food Token", A)).toBe(2);
+    const held = hand(game).length;
+    planeswalk(game);
+    expect(faceUp(game)).toEqual(["Tazeem"]);
+    // "When you planeswalk away from here", twice.
+    expect(hand(game).length - held).toBe(4);
+    const before = has(game, "❖", A)[0];
+    while (faceUp(game)[0] !== "The Merch Booth") {
+      if (game.state.planechase!.deck[0] === "Fractured Realities") game.state.planechase!.deck.push(game.state.planechase!.deck.shift()!);
+      planeswalk(game);
+    }
+    expect(has(game, "❖", A)[0] - before).toBe(1);
+  });
+
+  it("with one plane left, goes to that one", () => {
+    const { game } = encounter(["The Merch Booth"]);
+    // Tazeem and the phenomenon itself went under it first.
+    expect(faceUp(game)[0]).toBe("The Merch Booth");
+    expect(has(game, "❖", A)).toEqual([2]);
+  });
+});
+
 describe("a plane is no emblem (rules 114.1, 311)", () => {
   it("The Masamune's doubler leaves a plane's triggers alone", () => {
     const { game } = on("Agyrem");

@@ -9004,11 +9004,17 @@ export type EffectSpec =
        *
        * The other cards revealed go on the bottom, in the order the
        * controller picks, or in a random one (`rest: "random"`).
+       *
+       * `triggersAgain`, with a planeswalk: "for each of those planes, if a
+       * triggered ability of that plane triggers, that ability triggers an
+       * additional time" (Fractured Realities) — for as long as it's face
+       * up, from "when you planeswalk to" it to "when you planeswalk away".
        */
       readonly kind: "reveal-planar-deck";
       readonly reveal: number | { readonly untilPlanes: number };
       readonly then: "chaos-ensues" | "planeswalk" | "planeswalk-keeping-planes" | "one-on-top" | "may-bottom";
       readonly rest?: "random";
+      readonly triggersAgain?: true;
       /** Internal: set when resuming after a question it asked. */
       readonly progress?: PlanarRevealProgress;
     }

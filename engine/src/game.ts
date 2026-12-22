@@ -3077,6 +3077,9 @@ interface PlaneswalkHow {
   readonly to?: readonly string[];
   /** Away from no plane (Norn's Seedcore). */
   readonly keepingPlanes?: boolean;
+  /** Each triggered ability of the planes it goes to triggers an additional
+   * time (Fractured Realities). */
+  readonly triggersAgain?: boolean;
   /** What told them to, if anything did: the planar die's object for the
    * planeswalking ability (rule 901.8). */
   readonly source?: ObjectId | undefined;
@@ -36590,8 +36593,11 @@ export class Game {
           this.registry.get(rulesTextName(object)).triggered.some((t) => t.trigger.on === "tapped-for-mana")
         );
       };
-      const planes = (this.state.planechase?.faceUp ?? []).map(({ object }) => object);
-      return [...this.state.zones.shared.battlefield.filter(hasOne), ...planes.filter(hasOne)];
+      const planes = (this.state.planechase?.faceUp ?? []).map(({ object }) => object).filter(hasOne);
+      // One whose abilities trigger an additional time (Fractured Realities)
+      // is read that many times over.
+      const again = planes.flatMap((id) => Array.from({ length: this.planeTriggersAgain(id) }, () => id));
+      return [...this.state.zones.shared.battlefield.filter(hasOne), ...planes, ...again];
     });
     for (const id of holders) {
       const holder = this.state.objects[id];
@@ -41432,9 +41438,10 @@ export class Game {
           const entryDoublers = !permanentSource
             ? live.zone === "stack"
               ? this.sourceTriggerDoublers(object.controller, id, false)
-              : // A plane is neither a permanent nor an emblem.
+              : // A plane's: only what names that plane (Fractured Realities).
+                // It's neither a permanent nor an emblem.
                 this.isPlanarObject(live)
-                ? 0
+                ? this.planeTriggersAgain(id)
               : // An emblem's: only a doubler that names emblems (The
                 // Masamune's "or an emblem you own").
                 live.kind === "emblem"
@@ -76919,6 +76926,12 @@ controlledBy,
     return this.state.planechase?.faceUp.some(({ object }) => object === id) === true;
   }
 
+  /** How many additional times each triggered ability of the plane `id`
+   * triggers (`PlanechaseState.triggersAgain`). */
+  private planeTriggersAgain(id: ObjectId): number {
+    return this.state.planechase?.triggersAgain?.filter((each) => each === id).length ?? 0;
+  }
+
   private isPhenomenonObject(id: ObjectId): boolean {
     const object = this.state.objects[id];
     return object !== undefined && this.registry.get(object.cardName).types.includes("phenomenon");
@@ -77092,6 +77105,16 @@ controlledBy,
     const next = how.to ?? planechase.deck.slice(0, 1);
     planechase.deck = planechase.deck.filter((name) => !next.includes(name));
     const arrived = next.map((name) => this.turnPlanarCardFaceUp(name));
+    // Before anything triggers: what says a plane's abilities trigger an
+    // additional time counts for "when you planeswalk to" it, and for "when
+    // you planeswalk away" from one left just now, which looks back at it.
+    if (how.triggersAgain === true || planechase.triggersAgain !== undefined) {
+      const here = [...from, ...stay.map(({ object }) => object)];
+      planechase.triggersAgain = [
+        ...(planechase.triggersAgain ?? []).filter((id) => here.includes(id)),
+        ...(how.triggersAgain === true ? arrived : []),
+      ];
+    }
     invalidateComputedCache();
     // "…away from a plane" (Chaotic Aether) isn't away from a phenomenon alone.
     const fromPlane = from.some((id) => !this.isPhenomenonObject(id));
@@ -77259,7 +77282,13 @@ controlledBy,
           break;
         case "planeswalk":
         case "planeswalk-keeping-planes":
-          if (found.length > 0) this.planeswalk(player, { to: names(found), keepingPlanes: spec.then === "planeswalk-keeping-planes" });
+          if (found.length > 0) {
+            this.planeswalk(player, {
+              to: names(found),
+              keepingPlanes: spec.then === "planeswalk-keeping-planes",
+              triggersAgain: spec.triggersAgain === true,
+            });
+          }
           break;
         case "one-on-top":
           // The only one stays on top as the rest leave.
