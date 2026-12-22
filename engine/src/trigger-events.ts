@@ -149,6 +149,8 @@ export const TRIGGER_EVENTS = {
   /** "Whenever you roll the Planeswalker symbol on the planar die": the
    * inherent planeswalking ability (rule 901.8, `cards/planes.ts`). */
   "rolls-planeswalker": row({ type: "dice-rolled", when: (e) => e.planar === "planeswalker", player: (e) => e.player }),
+  /** "Whenever you roll a blank on the planar die" (Pompeii — rule 901.9a). */
+  "rolls-planar-blank": row({ type: "dice-rolled", when: (e) => e.planar === "blank", player: (e) => e.player }),
   /** "Whenever chaos ensues" (rule 311.7): a plane's chaos ability, which
    * any chaos triggers — a {CHAOS} roll, or a spell or ability saying so. */
   "chaos-ensues": row({ type: "chaos-ensued", player: (e) => e.player }),

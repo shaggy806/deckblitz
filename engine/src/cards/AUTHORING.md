@@ -2691,7 +2691,8 @@ controller does, 701.31a; "you may planeswalk" is a `may` under a
 `{ kind: "chaos-ensues" }`; Will of the Planeswalkers is a `vote` of
 `["planeswalk", "chaos"]` then a `conditional` on `vote-won` option 0, `then`
 planeswalk, `else` chaos (Path of the Ghosthunter). The trigger events
-`rolls-planar-die`, `chaos-ensues` (a plane's chaos ability, `who: "any"`),
+`rolls-planar-die`, `rolls-planar-blank` ("whenever you roll a blank on the
+planar die"), `chaos-ensues` (a plane's chaos ability, `who: "any"`),
 `planeswalks-to` / `planeswalks-away-from` (`who: "self"`; a phenomenon's
 "when you encounter" is `planeswalks-to`). A plane or phenomenon is a file
 in `cards/planes/`, not the pool (`gen:cards` collects it into

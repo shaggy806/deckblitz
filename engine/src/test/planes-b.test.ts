@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { defineCard } from "../cards/define.js";
 import type { Game } from "../game.js";
 import { createRng, type PlayerId, type Rng } from "../primitives.js";
 import { planarFace, type PlanarFace } from "../random-results.js";
@@ -16,16 +17,24 @@ import {
   C,
   D,
   cast,
+  counters,
+  graveyard,
   hand,
   keywords,
   lands,
+  life,
   nextTurn,
+  pickPermanents,
   pt,
+  quiet,
+  registryOf,
   settle,
   spawn,
   table,
   toHand,
+  toLibrary,
   toStep,
+  zone,
 } from "./harness.js";
 
 const faceUpNames = (game: Game): string[] =>
@@ -58,6 +67,14 @@ const nextTurns = (game: Game, n: number): PlayerId[] =>
     nextTurn(game);
     return activePlayerOf(game.state);
   });
+
+/** A {0} instant with `effect`, in `player`'s hand — a table with its own registry. */
+function testSpell(game: Game, name: string, effect: Parameters<typeof defineCard>[0]["effect"], player: PlayerId = A) {
+  if (!registryOf(game).has(name)) {
+    registryOf(game).register(defineCard({ name, manaCost: "{0}", colors: [], types: ["instant"], text: name, effect }));
+  }
+  return toHand(game, name, player);
+}
 
 describe("Time Distortion", () => {
   it("reverses the turn order as it's encountered, then is planeswalked away from (312.7)", () => {
@@ -168,5 +185,80 @@ describe("The Drum, Mining Facility", () => {
     expect(pt(game, mine)).toEqual({ power: 2, toughness: 2 });
     expect(activePlayerOf(game.state)).toBe(B);
     expect(faceUpNames(game)).toEqual(["The Drum, Mining Facility"]);
+  });
+});
+
+describe("Pompeii", () => {
+  const eruptions = (game: Game): number => counters(game, game.state.planechase!.faceUp[0].object, "eruption");
+
+  it("gets an eruption counter as it's planeswalked to and at each planar controller's upkeep", () => {
+    const { game } = table({ planarDeck: ["Krosa", "Pompeii"] });
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Pompeii"]);
+    expect(eruptions(game)).toBe(1);
+    nextTurn(game);
+    expect(eruptions(game)).toBe(2);
+    nextTurn(game);
+    expect(eruptions(game)).toBe(3);
+  });
+
+  it("scries 2, then gets a counter, on a blank and on nothing else", () => {
+    const { game, a } = table({ planarDeck: ["Pompeii", "Krosa"] });
+    // The starting plane, it got one at the game's first upkeep.
+    expect(eruptions(game)).toBe(1);
+    const second = toLibrary(game, "Island");
+    const first = toLibrary(game, "Forest");
+    a.chooseScryFn = (_view, looked) => {
+      expect(looked).toEqual([first, second]);
+      return [first];
+    };
+    roll(game, "blank");
+    expect(eruptions(game)).toBe(2);
+    const library = game.state.zones.perPlayer[A].library;
+    expect(library[0]).toBe(second);
+    expect(library[library.length - 1]).toBe(first);
+  });
+
+  it("deals its counters' damage to each creature and player on chaos, takes a land from each, and planeswalks", () => {
+    const { game, a, b } = table({ players: 3, planarDeck: ["Pompeii", "Krosa", "Tazeem"] });
+    nextTurn(game);
+    nextTurn(game);
+    nextTurn(game);
+    expect(activePlayerOf(game.state)).toBe(A);
+    expect(eruptions(game)).toBe(4);
+    const bear = spawn(game, "Grizzly Bears", B);
+    const giant = spawn(game, "Hill Giant", C);
+    const elves = spawn(game, "Llanowar Elves", A);
+    const [, kept] = lands(game, "Forest", 2, A);
+    const [theirs] = lands(game, "Forest", 1, B);
+    pickPermanents(a, game.state.zones.shared.battlefield.find((id) => id !== kept && game.state.objects[id].cardName === "Forest")!);
+    pickPermanents(b, theirs);
+    roll(game, "chaos");
+    for (const player of [A, B, C]) expect(life(game, player)).toBe(16);
+    expect([bear, elves, giant].map((id) => zone(game, id))).toEqual(["graveyard", "graveyard", "battlefield"]);
+    // State-based actions wait for the whole ability (704.3): by then Krosa has made the 3/3 a 5/5.
+    expect(game.state.objects[giant].damageMarked).toBe(4);
+    expect(pt(game, giant)).toEqual({ power: 5, toughness: 5 });
+    // A land each: alice's choice of two, bob's one, and carol has none.
+    expect(graveyard(game, A).filter((id) => game.state.objects[id].cardName === "Forest")).toHaveLength(1);
+    expect(zone(game, kept)).toBe("battlefield");
+    expect(zone(game, theirs)).toBe("graveyard");
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+  });
+
+  it("counts its counters as they last were once it's gone (608.2h), and has none turned up again (901.7a)", () => {
+    const { game } = table({ ownRegistry: true, planarDeck: ["Pompeii", "Krosa"] });
+    nextTurn(game);
+    nextTurn(game);
+    expect(eruptions(game)).toBe(3);
+    // Chaos twice: the first to resolve planeswalks away from it, to Krosa, and the second back to it.
+    roll(game, "chaos", { settle: false });
+    cast(game, testSpell(game, "Test Chaos", { kind: "chaos-ensues" }), { settle: false });
+    settle(game);
+    expect(life(game, A)).toBe(14);
+    expect(life(game, B)).toBe(14);
+    expect(faceUpNames(game)).toEqual(["Pompeii"]);
+    expect(eruptions(game)).toBe(1);
+    expect(quiet(game.state)).toBe(true);
   });
 });
