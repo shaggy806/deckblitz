@@ -55,7 +55,7 @@ import type { CardRegistry } from "../cards.js";
 import { createRng, shuffle } from "../primitives.js";
 import type { ObjectId, PlayerId, Rng } from "../primitives.js";
 import { playersControlledBy } from "../player-control.js";
-import type { GameObject, GameState } from "../state.js";
+import type { GameObject, GameState, PlanechaseState } from "../state.js";
 import { cloneGameState } from "../state.js";
 import { hiddenCardsInSight } from "../view.js";
 import { knownEnds, publiclyKnown } from "./seat-memory.js";
@@ -319,10 +319,23 @@ export function withHiddenCards(
   return {
     ...state,
     rngState: hash(`${seed}:rng`),
+    ...(state.planechase === undefined ? {} : { planechase: withHiddenPlanes(state.planechase, seed) }),
     zones: { ...state.zones, perPlayer },
     ...(objects === null ? {} : { objects }),
     ...(voting === state.voting ? {} : { voting }),
   };
+}
+
+/** The planar deck, face down (rule 901.4), in an order of the deal's own: a
+ * bot weighing a planeswalk knew the plane it would walk to. All of it, the
+ * planes walked away from too, which everyone knows are at the bottom: seen
+ * again in one deal of dozens, and by then the turn is over. */
+function withHiddenPlanes(planechase: PlanechaseState, seed: string): PlanechaseState {
+  const deck = planechase.deck
+    .map((name) => ({ name, key: hash(`${seed}:${name}`) }))
+    .sort((a, b) => a.key - b.key || (a.name < b.name ? -1 : 1))
+    .map(({ name }) => name);
+  return { ...planechase, deck };
 }
 
 /**

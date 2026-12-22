@@ -21,6 +21,8 @@
 import { defineCard } from "./define.js";
 import type { CardDefinition } from "./define.js";
 import { PLANE_DEFINITIONS } from "./generated-planes.js";
+import { PLAYTEST_PLANE_NAMES } from "./playtest-planes.js";
+import { createRng, shuffle } from "../primitives.js";
 
 /** The registry name of the object the inherent "planeswalking ability"
  * rides on (rule 901.8): "Whenever you roll the Planeswalker symbol on the
@@ -51,9 +53,28 @@ const PLANAR_DIE_DEFINITION = defineCard({
  * `cards/planes/`, collected by `gen:cards` into `generated-planes.ts`. */
 export { PLANE_DEFINITIONS };
 
-/** Every plane and phenomenon the engine plays, by name, by file name: what a Planechase game's planar deck is made of when its host names
- * none (`GameConfig.planechase`). */
-export const PLANE_NAMES: readonly string[] = PLANE_DEFINITIONS.map((d) => d.name);
+/** Every plane and phenomenon the engine plays, by name: what a Planechase
+ * game's planar deck is made of when its host names none
+ * (`GameConfig.planechase`). */
+export { PLANE_NAMES } from "./generated-plane-names.js";
+
+/** The planes and phenomena of the Unknown Event playtest cards, by name:
+ * legal in no format, so a room asks for them apart. */
+const PLAYTEST_PLANES: ReadonlySet<string> = new Set(PLAYTEST_PLANE_NAMES);
+
+/**
+ * The communal planar deck a room deals (rule 901.15a): every plane the
+ * engine plays, and as many phenomena as `players` may have in it (twice
+ * their number), drawn with `seed` so each device dealing the same game has
+ * the same ones. Without the playtest cards unless `playtest`. In no order:
+ * the game shuffles it.
+ */
+export function communalPlanarDeck(players: number, seed: number, options: { readonly playtest?: boolean } = {}): string[] {
+  const offered = PLANE_DEFINITIONS.filter((d) => options.playtest === true || !PLAYTEST_PLANES.has(d.name));
+  const planes = offered.filter((d) => !isPhenomenon(d)).map((d) => d.name);
+  const phenomena = shuffle(offered.filter(isPhenomenon).map((d) => d.name), createRng(seed));
+  return [...planes, ...phenomena.slice(0, 2 * players)];
+}
 
 /** The engine's Planechase definitions to register: the planes and
  * phenomena, and the planar die's ability object. */

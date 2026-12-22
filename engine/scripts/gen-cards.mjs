@@ -325,7 +325,9 @@ for (const sub of SUBDIRS) {
  * Planechase's planes and phenomena (`src/cards/planes/`, one file each, the
  * pool's shape): their own barrel, `generated-planes.ts`, read by
  * `cards/planes.ts`. Not in the pool, the shards or the index: no deck holds
- * one and no page looks one up by name (`docs/plans/planechase.md`).
+ * one and no page looks one up by name (`docs/plans/planechase.md`). Their
+ * names alone go to `generated-plane-names.ts`, for a page to list (the
+ * scenario builder).
  */
 async function renderPlanes() {
   const dir = path.join(CARDS_DIR, "planes");
@@ -335,21 +337,32 @@ async function renderPlanes() {
   const texts = await readAll(files.map((file) => path.join(dir, file)));
   const entries = files.map((file, i) => {
     const base = file.slice(0, -3);
-    return { id: identifier(`planes-${base}`), base, name: readCard(`planes/${file}`, texts[i]).name };
+    const { name } = readCard(`planes/${file}`, texts[i]);
+    return { id: identifier(`planes-${base}`), base, name, phenomenon: /\btypes:\s*\[\s*"phenomenon"/.test(texts[i]) };
   });
-  return (
-    HEADER +
-    'import type { CardDefinition } from "./define.js";\n\n' +
-    `${entries.map((e) => `import ${e.id} from "./planes/${e.base}.js";`).join("\n")}\n\n` +
-    "/** Every plane and phenomenon the engine plays — every file under `planes/`. */\n" +
-    `export const PLANE_DEFINITIONS: readonly CardDefinition[] = [\n${list(entries)}\n];\n`
-  );
+  const names = (of) => of.map((e) => `  ${JSON.stringify(e.name)},`).join("\n");
+  return {
+    definitions:
+      HEADER +
+      'import type { CardDefinition } from "./define.js";\n\n' +
+      `${entries.map((e) => `import ${e.id} from "./planes/${e.base}.js";`).join("\n")}\n\n` +
+      "/** Every plane and phenomenon the engine plays — every file under `planes/`. */\n" +
+      `export const PLANE_DEFINITIONS: readonly CardDefinition[] = [\n${list(entries)}\n];\n`,
+    names:
+      HEADER +
+      "/** Every plane and phenomenon the engine plays, by name. */\n" +
+      `export const PLANE_NAMES: readonly string[] = [\n${names(entries)}\n];\n\n` +
+      "/** The phenomena among them (rule 312). */\n" +
+      `export const PHENOMENON_NAMES: readonly string[] = [\n${names(entries.filter((e) => e.phenomenon))}\n];\n`,
+  };
 }
 
 mkdirSync(SHARDS_DIR, { recursive: true });
+const planes = await renderPlanes();
 const outputs = [
   [OUT_FILE, renderBarrel(collected)],
-  [path.join(CARDS_DIR, "generated-planes.ts"), await renderPlanes()],
+  [path.join(CARDS_DIR, "generated-planes.ts"), planes.definitions],
+  [path.join(CARDS_DIR, "generated-plane-names.ts"), planes.names],
   [INDEX_FILE, renderIndex(collected)],
   [path.join(SHARDS_DIR, "index.ts"), renderShardLoaders()],
   ...shards.map((entries, i) => [path.join(SHARDS_DIR, `${shardFile(i)}.ts`), renderShard(entries)]),

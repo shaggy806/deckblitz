@@ -75,6 +75,7 @@ import {
 } from "./player-control.js";
 import { EVERY_CREATURE_TYPE, withoutTypeMarkers } from "./subtypes.js";
 import { stickerSheetsView, type StickerOnSheetView } from "./stickers.js";
+import { planarRollCost } from "./planechase.js";
 import { takeBackTurns, whyCannotTakeBack } from "./take-back.js";
 import type { TargetRef } from "./target.js";
 import { isStepWatch } from "./delayed-at.js";
@@ -541,20 +542,28 @@ export interface PlayerView {
     readonly art?: string;
   }[];
   /** A Planechase game's planes (rule 901), public to every seat: the
-   * face-up plane or phenomenon cards (normally one — each its object, name
-   * and Oracle text), how many cards are left face down in the planar deck,
-   * and the planar controller (rule 311.5). Absent in any other game. */
+   * face-up plane or phenomenon cards (normally one — each its object, name,
+   * type line and Oracle text), how many cards are left face down in the
+   * planar deck, the planar controller (rule 311.5), and what the active
+   * player's next roll of the planar die costs (901.9: {0}, then {1} more
+   * each time this turn). Absent in any other game. */
   readonly planechase?: {
     /** Each face-up plane or phenomenon, with the counters on it (Naar
      * Isle's flame counters, rule 122.1). */
     readonly faceUp: readonly {
       readonly object: ObjectId;
       readonly name: string;
+      /** "plane" or "phenomenon" (rules 311, 312). */
+      readonly types: readonly string[];
+      /** The world it's on ("Dominaria", rule 311.3); none for a
+       * phenomenon. */
+      readonly subtypes: readonly string[];
       readonly text: string;
       readonly counters: Readonly<Record<string, number>>;
     }[];
     readonly deckSize: number;
     readonly controller: PlayerId;
+    readonly rollCost: string;
   };
   /** The delayed triggered abilities waiting to trigger (rule 603.7), public
    * as the spells and abilities that made them were: "return it at the
@@ -1790,15 +1799,19 @@ function viewForUncached(
           planechase: {
             faceUp: state.planechase.faceUp.map(({ object }) => {
               const name = state.objects[object]?.cardName ?? "";
+              const def = registry.has(name) ? registry.get(name) : undefined;
               return {
                 object,
                 name,
-                text: registry.has(name) ? registry.get(name).text : "",
+                types: def?.types ?? [],
+                subtypes: def?.subtypes ?? [],
+                text: def?.text ?? "",
                 counters: { ...(state.objects[object]?.counters ?? {}) },
               };
             }),
             deckSize: state.planechase.deck.length,
             controller: state.planechase.controller,
+            rollCost: planarRollCost(state),
           },
         }
       : {}),

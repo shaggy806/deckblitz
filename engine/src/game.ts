@@ -543,6 +543,7 @@ import {
   withoutDie,
   type CoinSide,
   type FlipLanding,
+  type PlanarFace,
   type RollInProgress,
   type RollRerollOption,
   type RollShiftOption,
@@ -615,6 +616,7 @@ import type {
 } from "./mana-payment.js";
 import type { ObjectId, PlayerId, Rng } from "./primitives.js";
 import { asObjectId, createRng, saltedOrder, shuffle, sortedNames } from "./primitives.js";
+import { planarRollCost } from "./planechase.js";
 import {
   DEFAULT_RULES,
   FACE_DOWN_CARDS,
@@ -12109,6 +12111,18 @@ export class Game {
    * board built by hand (the game was made with `skipCompanionReveals`). */
   debugRevealCompanion(player: PlayerId, card: ObjectId): void {
     (this.state.companions ??= {})[player] = card;
+  }
+
+  /** The planar deck of a board built by hand (Planechase, rule 901), top
+   * first, its first card face up with nothing triggering (901.5). `roll` is
+   * the face the planar die shows, if it's the next thing left to chance. */
+  debugSetPlanes(deck: readonly string[], roll?: PlanarFace): void {
+    this.setupPlanechase(deck, false);
+    this.setStartingPlane();
+    this.setPlanarController(this.activePlayer);
+    if (roll === undefined) return;
+    while (planarFace(1 + Math.floor(createRng(this.rng.seed).next() * 6)) !== roll) this.rng.next();
+    this.state.rngState = this.rng.seed;
   }
 
   /** The reveal question for a board built by hand, so the scenario builder can
@@ -76350,8 +76364,7 @@ controlledBy,
   /** What the next roll of the planar die as the special action costs: {N},
    * N the times the active player has taken it this turn (rule 901.9). */
   private planarRollCost(): string {
-    const rolls = this.state.planechase?.rolls;
-    return `{${rolls?.turn === this.state.turn.number ? rolls.count : 0}}`;
+    return planarRollCost(this.state);
   }
 
   /** Why `player` can't roll the planar die as a special action now (rule

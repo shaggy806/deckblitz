@@ -12,7 +12,9 @@ import { describe, expect, it } from "vitest";
 
 import { defineCard } from "../cards/define.js";
 import { validateCommanderDeck } from "../deck-validation.js";
-import { PLANE_DEFINITIONS, planarDeckProblems } from "../cards/planes.js";
+import { PHENOMENON_NAMES } from "../cards/generated-plane-names.js";
+import { PLANE_DEFINITIONS, PLANE_NAMES, communalPlanarDeck, isPhenomenon, planarDeckProblems } from "../cards/planes.js";
+import { PLAYTEST_PLANE_NAMES } from "../cards/playtest-planes.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { matchingDice, type PlanarFace } from "../random-results.js";
@@ -21,6 +23,7 @@ import { A, B, C, cast, hand, lands, loyalty, nextTurn, pickModes, pt, ref, regi
 
 interface PlaneRecord {
   readonly name: string;
+  readonly set: string;
   readonly type_line: string;
   readonly oracle_text: string;
 }
@@ -81,6 +84,27 @@ describe("Planechase", () => {
   it("says what's wrong with a communal planar deck (901.15a)", () => {
     expect(planarDeckProblems(["Krosa", "Krosa"], 2).join(" ")).toMatch(/at least 20.*different name/);
     expect(planarDeckProblems(["Krosa", "Nowhere"], 2).join(" ")).toMatch(/not a plane or phenomenon the engine plays: Nowhere/);
+  });
+
+  it("keeps the lists of names a page and a room read by the cards themselves", () => {
+    expect(PLANE_NAMES).toEqual(PLANE_DEFINITIONS.map((d) => d.name));
+    expect(PHENOMENON_NAMES).toEqual(PLANE_DEFINITIONS.filter(isPhenomenon).map((d) => d.name));
+    const playtest = PLANES.filter((p) => p.set === "ounk").map((p) => p.name);
+    expect([...PLAYTEST_PLANE_NAMES].sort()).toEqual(playtest.sort());
+  });
+
+  it("deals a room a legal communal deck, the same one from the same seed, the playtest cards only when asked for (901.15a)", () => {
+    const playtest = new Set(PLAYTEST_PLANE_NAMES);
+    const planesOf = (deck: readonly string[]) => deck.filter((name) => !PHENOMENON_NAMES.includes(name));
+    for (const players of [2, 3, 4]) {
+      const deck = communalPlanarDeck(players, 7);
+      expect(planarDeckProblems(deck, players)).toEqual([]);
+      expect(communalPlanarDeck(players, 7)).toEqual(deck);
+      expect(deck.filter((name) => playtest.has(name))).toEqual([]);
+      const all = communalPlanarDeck(players, 7, { playtest: true });
+      expect(planarDeckProblems(all, players)).toEqual([]);
+      expect(planesOf(all)).toEqual(planesOf(PLANE_NAMES));
+    }
   });
 
   it("turns up the starting plane once hands are kept, passing a phenomenon to the bottom (901.5)", () => {

@@ -30,6 +30,7 @@ export * from "./auto-settle.js";
 export * from "./state-wire.js";
 export * from "./state-digest.js";
 export * from "./take-back.js";
+export { communalPlanarDeck, planarDeckProblems } from "./cards/planes.js";
 export * from "./trigger-order.js";
 export * from "./pay-preview.js";
 export { wouldAffectPlayer } from "./stack-preview.js";

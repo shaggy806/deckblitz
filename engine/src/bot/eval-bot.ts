@@ -46,6 +46,8 @@ import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
 import { asksHowMany, withCountsBetween } from "./how-many.js";
 import { DEALS, DEALS_MOST, leftToChance, meanOf } from "./uncertain.js";
+import { withPlanarFace } from "../planechase.js";
+import type { PlanarFace } from "../random-results.js";
 import { knownEnds, observe, seatMemory } from "./seat-memory.js";
 import { COMMANDER_DAMAGE_LETHAL, hiddenCardsInSight } from "../view.js";
 import { phaseOfStep } from "../turn.js";
@@ -7701,7 +7703,12 @@ export class EvalBotController extends HeuristicBotController {
       timed(budget, () =>
         simulateAction(state, this.cards, action, this.horizon, this.decisionRollout, this.selfInPriorityRollouts(state)),
       );
-    const weighed = this.leftToChance(view.state, action) ? this.overDeals(view, action, budget, rollout, rival) : null;
+    const weighed =
+      action.type === "roll-planar-die"
+        ? this.overPlanarFaces(view, budget, rollout)
+        : this.leftToChance(view.state, action)
+          ? this.overDeals(view, action, budget, rollout, rival)
+          : null;
     const after = weighed === null ? rollout(view.state) : weighed.after;
     // What the deal `after` came from is short of the mean by.
     const luck = weighed?.luck ?? 0;
@@ -7759,7 +7766,10 @@ export class EvalBotController extends HeuristicBotController {
     // passing through v1's combat to the end of the turn — and so its
     // one-step line (`lastEnds`). Not a kill that had to land, which no plan
     // starts from.
-    if (this.plansAsScored() && mustKill === undefined) this.lastEnds.set(action, { end: after, value });
+    // Nor a roll of the planar die, whose end here is only one of its faces'.
+    if (this.plansAsScored() && mustKill === undefined && action.type !== "roll-planar-die") {
+      this.lastEnds.set(action, { end: after, value });
+    }
     // So is a life payment into an opponent's ping in answer: the rollout's
     // opponents hold other cards, and the one that holds the spell to set it
     // off answers before what the payment buys can resolve.
@@ -7854,6 +7864,52 @@ export class EvalBotController extends HeuristicBotController {
     }
     const { nearest, middle, luck } = read();
     if (dig) return { after: ends[middle]!, luck: 0 };
+    return { after: ends[nearest]!, luck };
+  }
+
+  /**
+   * The rollout of a roll of the planar die, each way it can fall (rule
+   * 901.3a), weighed as the die is: a blank on four faces of its six, chaos
+   * on one, and on the last a planeswalk, to the plane on top of each of two
+   * shuffles, since nobody knows which it is. One rollout in the turn's deal
+   * showed the bot one face, and it rolled only where that face was chaos.
+   * `after` and `luck` as `overDeals`' are.
+   */
+  private overPlanarFaces(
+    view: ControllerView,
+    budget: SearchBudget,
+    rollout: (state: GameState) => GameState | null,
+  ): { readonly after: GameState | null; readonly luck: number } {
+    const me = this.playerId;
+    const shuffled = withHiddenCards(view.state, this.cards, me, { memory: this.memory, ownLibraryDeal: 1 });
+    const falls: readonly (readonly [state: GameState, face: PlanarFace, twelfths: number])[] = [
+      [view.state, "blank", 8],
+      [view.state, "chaos", 2],
+      [view.state, "planeswalker", 1],
+      [{ ...view.state, planechase: shuffled.planechase }, "planeswalker", 1],
+    ];
+    const ends: GameState[] = [];
+    const values: number[] = [];
+    for (const [index, [state, face, twelfths]] of falls.entries()) {
+      if (index > 0) {
+        if (spent(budget)) break;
+        budget.left -= 1;
+      }
+      const after = rollout(withPlanarFace(state, face));
+      if (after === null) {
+        if (index === 0) return { after: null, luck: 0 };
+        break;
+      }
+      const value =
+        after.players[me]?.hasLost === true
+          ? -Infinity
+          : scoreOutcome(this.outcomeAimed(after, null, this.passOutcome), this.weights);
+      for (let n = 0; n < twelfths; n += 1) {
+        ends.push(after);
+        values.push(value);
+      }
+    }
+    const { nearest, luck } = meanOf(values, (i) => ends[i]!.result.over);
     return { after: ends[nearest]!, luck };
   }
 
@@ -7967,7 +8023,10 @@ export class EvalBotController extends HeuristicBotController {
         return this.oneOfEachCast(
           board.state,
           listed.candidates.filter(
-            (a) => a.type !== "pass-priority" && !listed.heldForCombat.has(a) && !listed.waiting.has(a),
+            // Nor a roll of the planar die: where a line goes from there is
+            // chance.
+            (a) =>
+              a.type !== "pass-priority" && a.type !== "roll-planar-die" && !listed.heldForCombat.has(a) && !listed.waiting.has(a),
           ),
         );
       },
