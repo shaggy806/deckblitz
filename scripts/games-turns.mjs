@@ -44,7 +44,7 @@ else if (mode === "report") report();
 else if (mode === "again") await again();
 else if (mode === "compare") compare();
 else if (mode === "onward") await (process.send === undefined ? onward() : onwardPart());
-else console.log("usage: npm run games:turns -- extract FILE... | batch N | report | again SHARD SHARDS | compare | onward REF [PROCESSES]");
+else console.log("usage: npm run games:turns -- extract FILE... | batch N | report | again SHARD SHARDS | compare | onward REF [PROCESSES] [DEALS]");
 
 /** Every saved turn once more with this build's bot (`engine/dist`), into `.scratch/turns/again-<shard>.jsonl`. */
 async function again() {
@@ -66,10 +66,10 @@ console.log(`${rows.length} turns: ${moved.length} come out differently, ${moved
 for (const r of moved.sort((a, b) => a.by - b.by)) console.log(`${r.by > 0 ? "+" : ""}${r.by.toFixed(1)} ${r.id} (round ${r.round})\n   was ${r.bot.join(" | ").slice(0, 260)}\n   now ${r.did.join(" | ").slice(0, 260)}`);
 }
 
-/** `onward REF [PROCESSES]`: hands the turns out, then the deals of those that differ, and sums up. */
+/** `onward REF [PROCESSES] [DEALS]`: hands the turns out, then the deals of those that differ, and sums up. */
 async function onward() {
   const { baselineDist } = await import("../engine/scripts/baseline-build.mjs");
-  const [ref = "origin/main", processes = "10"] = rest, { dist, sha } = baselineDist(ref);
+  const [ref = "origin/main", processes = "10", deals = "8"] = rest, { dist, sha } = baselineDist(ref);
   rmSync(ONWARD, { recursive: true, force: true });
   mkdirSync(ONWARD, { recursive: true });
   const jobs = readdirSync(CASES).map((file) => ({ file })), turns = jobs.length, moved = new Map(), idle = [], began = Date.now();
@@ -90,10 +90,14 @@ async function onward() {
       if (said.turn !== undefined && (left -= 1) % 100 === 0) console.log(`   ${left} turns to go, ${moved.size} differ so far (${Math.round((Date.now() - began) / 1000)} s)`);
       if (said.differs !== undefined) {
         moved.set(said.differs.id, { ...said.differs, deals: [] });
-        for (let deal = 0; deal < 8; deal += 1) jobs.push({ on: said.differs.id, deals: [deal] });
+        for (let deal = 0; deal < Number(deals); deal += 1) jobs.push({ on: said.differs.id, deals: [deal] });
         for (const waiting of idle.splice(0)) give(waiting);
       }
-      if (said.on !== undefined) moved.get(said.on).deals.push(...said.rounds);
+      if (said.on !== undefined) {
+        const played = moved.get(said.on).deals;
+        played.push(...said.rounds);
+        if (played.length === Number(deals)) console.log(`   ${said.on} ${[0, 1].map((round) => (100 * played.reduce((n, d) => n + d[round], 0) / played.length).toFixed(1)).join(", then ")} (${jobs.length} deals to go)`);
+      }
       give(child);
     });
   })));
@@ -169,7 +173,8 @@ const score = (s, me) => E.evaluateState(s, reg, me, E.DEFAULT_WEIGHTS);
 const quiet = (s, a) => { if (a.type === "pass-priority") return true; if (a.type !== "activate-ability") return false; const d = s.objects[a.source]; const ab = reg.has(d?.cardName) ? reg.get(d.cardName).activated?.[a.abilityIndex] : undefined; return d === undefined || (ab !== undefined && /: Add /.test(ab.text ?? "") && !/Draw|create/i.test(ab.text ?? "")); };
 const keyOf = (s, a) => (a.type === "declare-attackers" ? `attack:${a.attackers.map((x) => `${s.objects[x.attacker]?.cardName}>${x.defender}`).sort().join(",")}` : a.card ?? a.source ? `${a.type}:${s.objects[a.card ?? a.source]?.cardName}` : null);
 const board = (s, me, names) => { const L = []; for (const p of s.turnOrder) { const pl = s.players[p]; if (pl.hasLost) { L.push(`${names[p]}: OUT`); continue; } const c = (i) => E.computeCharacteristics(s, reg, i); const mine = s.zones.shared.battlefield.filter((i) => s.objects[i].controller === p); const n = (i) => { const o = s.objects[i], x = c(i); const ct = Object.entries(o.counters ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(","); const on = o.attachedTo ? ` on ${s.objects[o.attachedTo]?.cardName ?? "?"}` : ""; return `${o.cardName}${x.types.includes("creature") ? ` ${x.power}/${x.toughness}` : ""}${o.stackCount > 1 ? ` x${o.stackCount}` : ""}${ct ? ` {${ct}}` : ""}${on}${o.tapped ? " tapped" : ""}${x.types.includes("creature") && o.summoningSick ? " new" : ""}`; }; const land = mine.filter((i) => c(i).types.includes("land") && !c(i).types.includes("creature")); const cz = Object.values(s.objects).filter((o) => o.isCommander && o.owner === p && o.zone === "command").map((o) => `${o.cardName} (cast ${pl.commanderCastCounts?.[o.cardName] ?? 0}x)`);
-  L.push(`${p === me ? "ME " : ""}${names[p]}: life ${pl.life}, hand ${s.zones.perPlayer[p].hand.length}, lands ${land.length} (${land.filter((i) => !s.objects[i].tapped).length} untapped)${cz.length ? `, command zone: ${cz.join(", ")}` : ""}`); const rest = mine.filter((i) => !land.includes(i)).map(n); L.push(`   board: ${rest.join("; ").slice(0, 1100) || "-"}`);
+  const byCommanders = Object.entries(pl.commanderDamageTaken ?? {}).filter(([, n]) => n > 0).map(([i, n]) => `${n} from ${s.objects[i]?.cardName ?? "?"}`);
+  L.push(`${p === me ? "ME " : ""}${names[p]}: life ${pl.life}${byCommanders.length > 0 ? ` (commander damage taken: ${byCommanders.join(", ")})` : ""}, hand ${s.zones.perPlayer[p].hand.length}, lands ${land.length} (${land.filter((i) => !s.objects[i].tapped).length} untapped)${cz.length ? `, command zone: ${cz.join(", ")}` : ""}`); const rest = mine.filter((i) => !land.includes(i)).map(n); L.push(`   board: ${rest.join("; ").slice(0, 1100) || "-"}`);
   if (p === me) { L.push(`   hand: ${s.zones.perPlayer[p].hand.map((i) => s.objects[i].cardName).join("; ")}`); L.push(`   lands: ${land.map((i) => s.objects[i].cardName + (s.objects[i].tapped ? " T" : "")).join("; ")}`); L.push(`   graveyard: ${s.zones.perPlayer[p].graveyard.map((i) => s.objects[i].cardName).join("; ").slice(0, 400)}`); } } return L.join("\n"); };
 for (const file of files) {
   let record; try { record = JSON.parse(gunzipSync(readFileSync(file)).toString("utf8")); } catch { continue; }
