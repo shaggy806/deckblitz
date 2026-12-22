@@ -22142,7 +22142,10 @@ function shareReferenceObjects(reference: ShareReference, ctx: ResolutionContext
   // "Their graveyard" asks about the object being matched, which an effect
   // binding its filter ahead of time doesn't have: it names nothing.
   if ("graveyard" in reference) return reference.itsController === true ? [] : ctx.graveyardCardsMatching(reference.graveyard);
-  if ("libraryTop" in reference) return ctx.libraryTop(ctx.controller, 1);
+  if ("libraryTop" in reference) {
+    const whose = reference.libraryTop === "you" ? [ctx.controller] : ctx.playersInScope("each-player");
+    return whose.flatMap((player) => ctx.libraryTop(player, 1));
+  }
   const filter = "controlled" in reference ? { ...reference.controlled, controlledBy: "you" as const } : reference.permanents;
   return ctx.permanentsMatching(filter).map((m) => m.object);
 }

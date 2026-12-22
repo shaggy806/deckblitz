@@ -4447,7 +4447,8 @@ sharesLandTypeWith: { controlled: { type: "land" } } }`), or `{ libraryTop:
 "you" }` — the top card of your library, read live even in a static's scope
 (Crown of Convergence's "creatures you control that share a color with that
 card" is `sharesColorWith: { libraryTop: "you" }` under a `library-top`
-condition). Mind Extraction's "all cards of each of the sacrificed creature's
+condition); `"each-player"` is every library's, any one of which will do (Skybreen's "spells that share a card
+type with the top card of a library" is `sharesCardTypeWith: { typesOf: { libraryTop: "each-player" } }`). Mind Extraction's "all cards of each of the sacrificed creature's
 colors" is `sharesColorWith: { paid: "sacrificed" }`. The reference
 objects themselves always match — "X **and each other** creature that
 shares…" needs no `anyOf`; write `exceptTarget`/`exceptSource` for a bare

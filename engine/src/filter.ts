@@ -348,6 +348,10 @@ export function supertypesOf(registry: CardRegistry, object: GameObject): readon
  *   is now: Crown of Convergence's "creatures you control that share a color
  *   with that card" (an empty library names nothing). Read live in a static's
  *   scope too: a library card's colors don't wait on the battlefield's fold.
+ *   `"each-player"` is the top card of every library in the game, so what
+ *   shares with any one of them shares: Skybreen's "spells that share a card
+ *   type with the top card of **a library**", written `{ typesOf }` so the top
+ *   card itself is read by its types too.
  *
  * Nothing to compare with: nothing shares a type with it.
  */
@@ -356,7 +360,7 @@ export type ShareReference =
   | { readonly controlled: CardFilter }
   | { readonly permanents: CardFilter }
   | { readonly graveyard: CardFilter; readonly itsController?: true }
-  | { readonly libraryTop: "you" };
+  | { readonly libraryTop: "you" | "each-player" };
 
 /**
  * What a `shares…TypeWith` clause compares with. A bare `ShareReference`
@@ -2837,8 +2841,10 @@ export function liveReferenceObjects(
   if (isObjectSetRef(reference)) return staticSetMembers(state, reference, ctx.source).map((m) => m.object);
   if (typeof reference !== "object") return undefined;
   if ("libraryTop" in reference) {
-    const top = state.zones.perPlayer[ctx.you]?.library[0];
-    return top === undefined ? [] : [top];
+    // The library of a player who has left the game is gone with them (800.4a).
+    const whose =
+      reference.libraryTop === "you" ? [ctx.you] : state.turnOrder.filter((player) => state.players[player]?.hasLost !== true);
+    return whose.flatMap((player) => state.zones.perPlayer[player]?.library[0] ?? []);
   }
   const innerCtx: FilterContext = {
     you: ctx.you,

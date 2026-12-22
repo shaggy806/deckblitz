@@ -34,6 +34,7 @@ import {
   nextTurn,
   pickFromZone,
   pickModes,
+  pickTargets,
   pt,
   ref,
   registryOf,
@@ -721,5 +722,62 @@ describe("Windriddle Palaces", () => {
     roll(game);
     expect(tops.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard", "graveyard"]);
     expect([A, B, C].map((p) => graveyard(game, p).length)).toEqual([1, 1, 1]);
+  });
+});
+
+describe("Skybreen", () => {
+  const DECK = ["Skybreen", "Tazeem"];
+
+  it("no player can cast a spell that shares a type with the top card of any library", () => {
+    const { game } = tableOn(DECK, "chaos", { players: 3 });
+    lands(game, "Mountain", 4);
+    lands(game, "Mountain", 1, B);
+    expect(game.viewFor(B).revealedLibraryTop[C]).toBe(topOf(game, C));
+    const piker = toHand(game, "Goblin Piker");
+    const memnite = toHand(game, "Memnite");
+    const ornament = toHand(game, "Sol Ring");
+    const spike = toHand(game, "Lava Spike");
+    const bolt = toHand(game, "Lightning Bolt", B);
+    const can = (card: ObjectId, player: PlayerId = A): boolean => castOffers(game, card, player).length > 0;
+    // Lands on every library: nothing cast is a land, and lands are played, not cast.
+    expect([piker, memnite, ornament, spike].map((c) => can(c))).toEqual([true, true, true, true]);
+    expect(landOffered(game, toHand(game, "Mountain"))).toBe(true);
+    // A creature on carol's stops creature spells, an artifact creature's among them.
+    const top = toLibrary(game, "Grizzly Bears", C);
+    expect([piker, memnite, ornament, spike].map((c) => can(c))).toEqual([false, false, true, true]);
+    // An artifact creature on bob's as well stops both kinds.
+    toLibrary(game, "Memnite", B);
+    expect([piker, memnite, ornament, spike].map((c) => can(c))).toEqual([false, false, false, true]);
+    // An instant on alice's own stops bob's.
+    game.dispatch({ type: "pass-priority", player: A });
+    expect(can(bolt, B)).toBe(true);
+    toLibrary(game, "Opt", A);
+    expect(can(bolt, B)).toBe(false);
+    expect(zone(game, top)).toBe("library");
+    settle(game);
+    holdsIn(game, A, A);
+    planeswalk(game);
+    expect(can(piker)).toBe(true);
+  });
+
+  it("the library of a player who has left the game counts for nothing", () => {
+    const { game } = tableOn(DECK, "chaos", { players: 3 });
+    lands(game, "Mountain", 2);
+    const piker = toHand(game, "Goblin Piker");
+    toLibrary(game, "Grizzly Bears", C);
+    expect(castOffers(game, piker)).toEqual([]);
+    game.concede(C);
+    settle(game);
+    expect(castOffers(game, piker)).toHaveLength(1);
+  });
+
+  it("chaos: target player loses life equal to the cards in their hand", () => {
+    const { game, a } = tableOn(DECK, "chaos", { players: 3 });
+    toHand(game, "Opt", B);
+    const theirs = hand(game, B).length;
+    expect(theirs).not.toBe(hand(game, C).length);
+    pickTargets(a, B);
+    roll(game);
+    expect([life(game, A), life(game, B), life(game, C)]).toEqual([20, 20 - theirs, 20]);
   });
 });
