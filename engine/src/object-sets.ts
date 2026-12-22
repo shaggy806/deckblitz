@@ -16,7 +16,7 @@ import type { JournalWhat, JournalWindow } from "./journal.js";
 import type { ObjectRef } from "./refs.js";
 import type { CardFilter } from "./filter.js";
 import type { ObjectId } from "./primitives.js";
-import type { GameState, LastKnownInfo } from "./state.js";
+import type { GameObject, GameState, LastKnownInfo } from "./state.js";
 
 /**
  * One object of a set, the journal entry's spelling (step 3): plain data.
@@ -257,12 +257,25 @@ export function memberCount(member: SetMember): number {
 }
 
 /**
+ * The stint a card exiled "with" `object` as it is now is linked to, and the
+ * cards exiled with it are found by (rules 406.6, 607.2a): a permanent's
+ * battlefield stint, or that of a plane or an emblem, whose abilities function
+ * from the command zone (901.7, 114.4). Those never change zones, and a plane
+ * turned up again is a new object under a new id (901.7a), so what it exiled
+ * before isn't "with" it. `undefined` for a card anywhere else.
+ */
+export function exileLinkStint(object: GameObject | undefined): number | undefined {
+  if (object === undefined) return undefined;
+  return object.zone === "battlefield" || object.kind === "emblem" ? (object.zoneChangeCount ?? 0) : undefined;
+}
+
+/**
  * The source-relative sets a static ability can read with no resolution
  * under way — a CDA's "the number of cards exiled with it" (rule 604.3: in
  * every zone), a condition's "as long as an Equipment is attached to it":
  *
- * - `"exiled-with-source"`: the cards in exile linked to `source`'s current
- *   battlefield stint (rule 607.2a);
+ * - `"exiled-with-source"`: the cards in exile linked to `source` in the
+ *   stint it's in now (`exileLinkStint`);
  * - `{ attachmentsOf: "source" }`: the permanents attached to `source` now.
  *
  * Every other set is a resolution's and names nothing here.
@@ -272,8 +285,8 @@ export function staticSetMembers(state: GameState, ref: ObjectSetRef, source: Ob
   const object = state.objects[source];
   if (object === undefined) return [];
   if (ref === "exiled-with-source") {
-    if (object.zone !== "battlefield") return [];
-    const stint = object.zoneChangeCount ?? 0;
+    const stint = exileLinkStint(object);
+    if (stint === undefined) return [];
     const out: SetMember[] = [];
     for (const id of state.zones.shared.exile) {
       const card = state.objects[id];

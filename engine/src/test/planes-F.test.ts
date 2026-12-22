@@ -34,6 +34,7 @@ import {
   subtypes,
   supertypes,
   table,
+  toExile,
   toGraveyard,
   toHand,
   toStep,
@@ -62,7 +63,7 @@ function tableRolling(
   opts: { players?: 2 | 3 | 4; ownRegistry?: boolean } = {},
 ): Table {
   const wanted = typeof faces === "string" ? [faces] : faces;
-  for (let seed = 1; seed < 500; seed += 1) {
+  for (let seed = 1; seed < 2000; seed += 1) {
     const probe = table({ seed, planarDeck, ...opts });
     // The second roll of a turn costs {1}, the third {2} (901.9).
     lands(probe.game, "Wastes", 6);
@@ -70,7 +71,7 @@ function tableRolling(
       return table({ seed, planarDeck, ...opts });
     }
   }
-  throw new Error(`no seed under 500 rolls ${wanted.join(", ")}`);
+  throw new Error(`no seed under 2000 rolls ${wanted.join(", ")}`);
 }
 
 const faceUp = (game: Game): string => game.state.objects[game.state.planechase!.faceUp[0]!.object]!.cardName;
@@ -226,6 +227,74 @@ describe("Dalek Intensive Care", () => {
     expect(game.state.objects[dreadmaw]!.damageMarked).toBe(3);
     // It isn't a fight.
     expect(game.state.objects[drone]!.damageMarked).toBe(0);
+  });
+});
+
+describe("Gardens of Tranquil Repose", () => {
+  const GARDENS = "Gardens of Tranquil Repose";
+  const scried = (game: Game): PlayerId[] => game.eventsOfType("scried").map((e) => e.player);
+
+  it("exiles each creature that dies, and its controller scries", () => {
+    const { game } = table({ planarDeck: [GARDENS, "Krosa"] });
+    const mine = spawn(game, "Grizzly Bears");
+    const theirs = spawn(game, "Grizzly Bears", B);
+    const ring = spawn(game, "Sol Ring");
+    lands(game, "Mountain", 1);
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(theirs)] });
+    expect([zone(game, theirs), scried(game)]).toEqual(["exile", [B]]);
+    destroy(game, mine);
+    expect([zone(game, mine), scried(game)]).toEqual(["exile", [B, A]]);
+    destroy(game, ring);
+    expect([zone(game, ring), scried(game)]).toEqual(["graveyard", [B, A]]);
+  });
+
+  it("has whoever controlled the creature scry, not its owner", () => {
+    const { game } = table({ players: 3, planarDeck: [GARDENS, "Krosa"] });
+    const stolen = spawn(game, "Grizzly Bears", C);
+    lands(game, "Mountain", 4);
+    cast(game, toHand(game, "Act of Treason"), { targets: [ref(stolen)] });
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(stolen)] });
+    expect([zone(game, stolen), scried(game)]).toEqual(["exile", [A]]);
+  });
+
+  it("makes a Dalek on chaos for each card exiled with it and in exile still, and one more", () => {
+    const { game } = tableRolling("chaos", [GARDENS, "Krosa"]);
+    const bears = [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears", B), spawn(game, "Grizzly Bears", B)];
+    game.debugApplyEffect(B, { kind: "create-token", token: "Squirrel Token", count: 1 });
+    // Exiled by something else.
+    toExile(game, "Grizzly Bears");
+    lands(game, "Plains", 5);
+    cast(game, toHand(game, "Day of Judgment"));
+    for (const id of bears) expect(zone(game, id)).toBe("exile");
+    // The token's controller scries for it too, and it leaves no card.
+    expect(scried(game).sort()).toEqual([A, B, B, B]);
+    cast(game, toHand(game, "Pull from Eternity"), { targets: [ref(bears[0]!)] });
+    expect(zone(game, bears[0]!)).toBe("graveyard");
+    roll(game);
+    expect(tokensNamed(game, "Dalek Token", A)).toBe(3);
+    const dalek = named(game, "Dalek Token", A)[0]!;
+    expect(pt(game, dalek)).toEqual({ power: 3, toughness: 3 });
+    expect([...types(game, dalek)].sort()).toEqual(["artifact", "creature"]);
+    expect([...keywords(game, dalek)]).toEqual(["menace"]);
+  });
+
+  it("counts none exiled the last time it was face up, and exiles nothing while it's down", () => {
+    const { game } = tableRolling(["planeswalker", "planeswalker", "chaos"], [GARDENS, "Krosa"]);
+    lands(game, "Wastes", 3);
+    const before = plane(game);
+    const [first, second] = [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears")];
+    destroy(game, first);
+    expect(zone(game, first)).toBe("exile");
+    roll(game);
+    expect(faceUp(game)).toBe("Krosa");
+    destroy(game, second);
+    expect(zone(game, second)).toBe("graveyard");
+    // A new object each time it's turned up (901.7a).
+    roll(game);
+    expect(faceUp(game)).toBe(GARDENS);
+    expect(plane(game)).not.toBe(before);
+    roll(game);
+    expect(tokensNamed(game, "Dalek Token", A)).toBe(1);
   });
 });
 

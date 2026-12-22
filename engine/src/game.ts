@@ -463,6 +463,7 @@ import type {
 } from "./filter.js";
 import {
   addToSet,
+  exileLinkStint,
   memberCount,
   setMembersAll,
   storedSetMembers,
@@ -34074,8 +34075,7 @@ export class Game {
     cost: PutFromExileCost,
   ): { eligible: ObjectId[]; faceDownGroups: ObjectId[][] } {
     if (typeof cost === "number") return this.exileChoiceCandidates(player, { ownedBy: "opponent" }, undefined, source);
-    const object = this.state.objects[source];
-    const stint = object?.zone === "battlefield" ? (object.zoneChangeCount ?? 0) : undefined;
+    const stint = exileLinkStint(this.state.objects[source]);
     const among = this.state.zones.shared.exile.filter((id) => {
       const card = this.state.objects[id];
       return card !== undefined && this.linkedToStint(card, source, stint);
@@ -39246,9 +39246,8 @@ export class Game {
       );
     } else if (zone === "exiled-with-source") {
       // The cards linked to this permanent, in the stint it's in now (rule
-      // 607.2a) — a mana ability resolves at once, from the battlefield.
-      const object = source === undefined ? undefined : this.state.objects[source];
-      const stint = object?.zone === "battlefield" ? (object.zoneChangeCount ?? 0) : undefined;
+      // 607.2a) — a mana ability resolves at once, its source where it is.
+      const stint = source === undefined ? undefined : exileLinkStint(this.state.objects[source]);
       ids =
         stint === undefined
           ? []
@@ -45974,16 +45973,16 @@ export class Game {
       const stint = refs.source ?? (object?.zone === "battlefield" ? (object.zoneChangeCount ?? 0) : undefined);
       return stint === undefined ? null : { source, zoneChangeCount: stint };
     };
+    // The stint "exile … with this" links what it exiles to (rule 607.2a), a
+    // plane's or an emblem's among them (`exileLinkStint`).
+    const ownExileStint = (): number | undefined => refs.source ?? exileLinkStint(this.state.objects[source]);
     // The stint whose linked exiles "cards exiled with it" are (rule 607.2a):
     // the one the resolving spell or ability came from, though the source
     // may have left since — for a fired delayed ability, the stint of the
     // ability that made it (Mechtitan Core's "when that token leaves the
     // battlefield, return all cards exiled with this Vehicle", the Core
     // exiled by then).
-    const linkedExileStint = (): number | undefined => {
-      const object = this.state.objects[source];
-      return refs.source ?? (object?.zone === "battlefield" ? (object.zoneChangeCount ?? 0) : undefined) ?? refs.sourceWas;
-    };
+    const linkedExileStint = (): number | undefined => ownExileStint() ?? refs.sourceWas;
     const departedSource = (): LastKnownInfo | undefined => {
       const stint = refs.source ?? refs.sourceWas;
       return stint === undefined ? undefined : this.lastKnownOfStint(source, stint);
@@ -46315,7 +46314,7 @@ export class Game {
       if (stored !== undefined) return stored;
       if (ref === "exiled-with-source") {
         const toToken = this.exiledLinkedToToken(source);
-        const stint = refs.source ?? (this.state.objects[source]?.zone === "battlefield" ? (this.state.objects[source].zoneChangeCount ?? 0) : undefined);
+        const stint = ownExileStint();
         const cards =
           toToken ??
           (stint === undefined
@@ -47846,8 +47845,7 @@ export class Game {
         if (untilSourceLeaves !== true) {
           // "Exile … with this" (rule 607.2a): linked to the stint the
           // resolving ability refers to.
-          const src = this.state.objects[source];
-          const stint = refs.source ?? (src?.zone === "battlefield" ? (src.zoneChangeCount ?? 0) : undefined);
+          const stint = ownExileStint();
           this.exileAllByEffect(
             scopeTo ?? controller,
             filter,
@@ -48359,7 +48357,7 @@ export class Game {
         // Colfenor's Urn ruling: "over the course of the entire game").
         if (linked === true && exiled?.zone === "exile" && exiled.zoneChangeCount !== before && !exiled.isToken) {
           const src = this.state.objects[source];
-          const stint = refs.source ?? (src?.zone === "battlefield" ? (src.zoneChangeCount ?? 0) : undefined);
+          const stint = ownExileStint();
           if (src !== undefined && stint !== undefined) {
             // Each card a merged or melded permanent became (730.3c).
             const cards = [exiled.id, ...(exiled.leftWith ?? [])].filter((card) => this.state.objects[card]?.zone === "exile");
@@ -48823,7 +48821,7 @@ export class Game {
         // resolving ability refers to, and counted by it for good.
         if (linked === true) {
           const src = this.state.objects[source];
-          const stint = refs.source ?? (src?.zone === "battlefield" ? (src.zoneChangeCount ?? 0) : undefined);
+          const stint = ownExileStint();
           if (src !== undefined && stint !== undefined && exiled.length > 0) {
             for (const id of exiled) this.state.objects[id].exiledWith = { source, zoneChangeCount: stint };
             const sofar = src.exiledWithCount?.stint === stint ? src.exiledWithCount.count : 0;
@@ -49440,8 +49438,7 @@ controlledBy,
       exileFromLibrary: (target, count, withCounters, linked, faceDown) => {
         const since = this.state.eventSeq;
         const exiled = this.exileFromLibraryByEffect(target, count, controller, withCounters);
-        const src = this.state.objects[source];
-        const stint = refs.source ?? (src?.zone === "battlefield" ? (src.zoneChangeCount ?? 0) : undefined);
+        const stint = ownExileStint();
         if (linked === true && stint !== undefined) this.linkExiledToSource(exiled, source, stint);
         // "You may look at the cards exiled with this enchantment" (Colfenor's
         // Plans): whoever controls the linked source looks, and whoever comes
@@ -49454,8 +49451,7 @@ controlledBy,
         }
       },
       turnExiledFaceUp: () => {
-        const src = this.state.objects[source];
-        const stint = refs.source ?? (src?.zone === "battlefield" ? (src.zoneChangeCount ?? 0) : undefined);
+        const stint = ownExileStint();
         if (stint === undefined) return;
         for (const id of this.state.zones.shared.exile) {
           const card = this.state.objects[id];
@@ -49492,9 +49488,7 @@ controlledBy,
       discardChosen: (target, filter, lookOnly, optional, upTo, to) => {
         // "Exile that card": linked to the permanent, in the stint this
         // ability refers to (rule 607.2a), as `lookAndChoose`'s exile is.
-        const sourceObject = this.state.objects[source];
-        const stint =
-          refs.source ?? (sourceObject?.zone === "battlefield" ? (sourceObject.zoneChangeCount ?? 0) : undefined);
+        const stint = ownExileStint();
         const exileLink =
           to?.destination === "exile" && stint !== undefined && to.unlinked !== true
             ? { source, zoneChangeCount: stint }
@@ -50493,8 +50487,7 @@ controlledBy,
         for (const id of ids) this.unsuspect(id);
       },
       impulseExile: (amount, grant, opts) => {
-        const src = this.state.objects[source];
-        const stint = refs.source ?? (src?.zone === "battlefield" ? (src.zoneChangeCount ?? 0) : undefined);
+        const stint = ownExileStint();
         this.impulseExile(controller, source, amount, grant, {
           ...opts,
           ...(opts?.linked === true && stint !== undefined ? { linkStint: stint } : {}),
@@ -51661,10 +51654,7 @@ controlledBy,
           (id) => this.registry.get(this.state.objects[id].cardName).castWhileSearchingLibrary === true,
         );
       },
-      stintOfSource: () => {
-        const holder = this.state.objects[source];
-        return refs.source ?? (holder?.zone === "battlefield" ? (holder.zoneChangeCount ?? 0) : undefined);
-      },
+      stintOfSource: ownExileStint,
       putExiledIntoGraveyard: (cards) => this.putExiledIntoGraveyard(cards),
       stillExiled: (card, zoneChangeCount) => {
         const object = this.state.objects[card];
@@ -52450,8 +52440,7 @@ controlledBy,
         }
         // "Exiled with this" (rule 607.2a): the stint the resolving ability
         // refers to, as `exile`'s `linked` reads it.
-        const src = this.state.objects[source];
-        const stint = refs.source ?? (src?.zone === "battlefield" ? (src.zoneChangeCount ?? 0) : undefined);
+        const stint = ownExileStint();
         spell.exileAsItResolves = {
           // "Into a graveyard" (River Song's Diary): whoever owns it.
           player: how?.anyOwner === true ? spell.owner : controller,
@@ -53680,9 +53669,7 @@ controlledBy,
       lookAndChoose: (zone, count, min, max, destination, leftover, filter, enterTapped, then, reveal, leftoverIf, secondPick, attacking, enterAs, chooser, picker, withCounters, unlinked, needsMin, attachTo, mayPlay, together, split, more) => {
         // "Exile one of them face down" (hideaway): linked to the source, in
         // the stint this ability refers to (rule 607.2a) — unless `unlinked`.
-        const sourceObject = this.state.objects[source];
-        const stint =
-          refs.source ?? (sourceObject?.zone === "battlefield" ? (sourceObject.zoneChangeCount ?? 0) : undefined);
+        const stint = ownExileStint();
         const exileLink =
           (destination === "exile-face-down" || destination === "exile") && stint !== undefined && unlinked !== true
             ? { source, zoneChangeCount: stint }
@@ -54775,14 +54762,13 @@ controlledBy,
   }
 
   /** A linked search's `exileLink`: `source` in `stint`, or in the stint
-   * it's in now if it's on the battlefield — none for a source that isn't a
-   * permanent (rule 607.2a links only a permanent's abilities). */
+   * it's in now if it's a permanent, a plane or an emblem (`exileLinkStint`) —
+   * none for any other source, a spell's among them. */
   private searchExileLink(
     source: ObjectId,
     stint: number | undefined,
   ): { exileLink?: { readonly source: ObjectId; readonly zoneChangeCount: number } } {
-    const object = this.state.objects[source];
-    const at = stint ?? (object?.zone === "battlefield" ? (object.zoneChangeCount ?? 0) : undefined);
+    const at = stint ?? exileLinkStint(this.state.objects[source]);
     return at === undefined ? {} : { exileLink: { source, zoneChangeCount: at } };
   }
 
@@ -82255,7 +82241,7 @@ controlledBy,
     if (linkedTo !== undefined) {
       this.exiledLinkedTo.delete(id);
       const holder = this.state.objects[linkedTo];
-      const stint = holder?.zone === "battlefield" ? (holder.zoneChangeCount ?? 0) : holder?.lastKnown?.zoneChangeCount;
+      const stint = exileLinkStint(holder) ?? holder?.lastKnown?.zoneChangeCount;
       if (now === "exile" && stint !== undefined) {
         this.state.objects[id].exiledWith = { source: linkedTo, zoneChangeCount: stint };
         invalidateComputedCache();

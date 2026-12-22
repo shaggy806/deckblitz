@@ -60,7 +60,7 @@ import type { OriginalSet } from "./cards/original-set.js";
 import type { TargetRef, TargetSpec } from "./target.js";
 import { thisWayEntries, votesThisWay } from "./this-way.js";
 import { isStickered, type StickerKind } from "./stickers.js";
-import { isObjectSetRef, staticSetMembers, type ObjectSetRef } from "./object-sets.js";
+import { exileLinkStint, isObjectSetRef, staticSetMembers, type ObjectSetRef } from "./object-sets.js";
 import type { ObjectRef, PlayerRef } from "./refs.js";
 import { ANY_CHANGE, CHANGE, noteRead, readsByField, workingOut } from "./change-kinds.js";
 
@@ -2821,7 +2821,7 @@ export function liveReferenceObjects(
   if (reference === "exiled-with-source") {
     const source = ctx.source === undefined ? undefined : state.objects[ctx.source];
     if (source === undefined) return [];
-    const stint = source.zone === "battlefield" ? (source.zoneChangeCount ?? 0) : source.lastKnown?.zoneChangeCount;
+    const stint = exileLinkStint(source) ?? source.lastKnown?.zoneChangeCount;
     if (stint === undefined) return [];
     // Linked (`exiledWith`), or exiled until it leaves (`exiledUntil`, rule
     // 610.3) — both "the exiled card" to an ability of it.

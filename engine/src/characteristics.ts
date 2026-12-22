@@ -67,7 +67,7 @@ import type { EffectAmount } from "./effects.js";
 import type { AggregateSpec, CardFilter, DamageSourceClause } from "./filter.js";
 import { COLORS, colorSymbols, manaValue, parseManaCost, poolSize } from "./mana.js";
 import type { Color, ManaType, SpendAs } from "./mana.js";
-import type { SetMember } from "./object-sets.js";
+import { exileLinkStint, type SetMember } from "./object-sets.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import { diceRolledThisTurn } from "./random-results.js";
 import {
@@ -1682,9 +1682,9 @@ function evalStaticCondition(
         ).length;
         return n >= condition.atLeast;
       }
-      const stint = source.zoneChangeCount ?? 0;
+      const stint = exileLinkStint(source);
       const record = source.exiledWithCount;
-      const n = source.zone === "battlefield" && record?.stint === stint ? record.count : 0;
+      const n = stint !== undefined && record?.stint === stint ? record.count : 0;
       return n >= condition.atLeast;
     }
     case "not":

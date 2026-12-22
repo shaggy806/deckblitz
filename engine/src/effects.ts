@@ -5039,8 +5039,10 @@ export type EffectSpec =
        * ability of that object reaches "the cards exiled with" it — Colfenor's
        * Urn's "return those cards" (`return-exiled-by-source`'s `linked`) —
        * and the source counts it for good (`exiled-with-source`), even once it
-       * has left exile again. Nothing is linked when the source isn't a
-       * permanent.
+       * has left exile again. A plane's works the same from the command zone
+       * (Gardens of Tranquil Repose), a new object each time it's turned up
+       * (901.7a). Nothing is linked when the source is neither a permanent nor
+       * a plane or an emblem (`exileLinkStint`).
        */
       readonly linked?: boolean;
     }
@@ -5456,8 +5458,7 @@ export type EffectSpec =
       readonly filter?: CardFilter;
       /** Exiled **with this source** (rule 607.2a), as `exile`'s `linked`:
        * Nautiloid Ship's "exile target player's graveyard", whose "a
-       * creature card exiled with this Vehicle" reads them. Nothing is
-       * linked when the source isn't a permanent. */
+       * creature card exiled with this Vehicle" reads them. */
       readonly linked?: true;
       /** From that player's hand too, in the same move — "exile all noncreature,
        * nonland cards from that player's **hand and graveyard**" (Thought
@@ -13638,8 +13639,7 @@ export type EffectSpec =
        * source** (rule 607.2a — `GameObject.exiledWith`), as `exile`'s
        * `linked`: Skyship Weatherlight's "search your library for any number
        * of artifact and/or creature cards, exile them", which its "a card at
-       * random that was exiled with Skyship Weatherlight" reads. Nothing is
-       * linked when the source isn't a permanent. */
+       * random that was exiled with Skyship Weatherlight" reads. */
       readonly linked?: true;
       /** With `destination: "exile-face-down"`: who may look at the finds once
        * they're exiled (rule 406.3), as `look-and-choose`'s `faceDownLooks`.
