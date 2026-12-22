@@ -1,0 +1,349 @@
+/**
+ * Planes that give keywords to cards in graveyards and hands, or let players use cards in
+ * libraries and exile, each read from the command zone (rule 901.7) for the planar controller
+ * ("you", 901.6) or for everyone, and gone once the plane is turned face down (901.7a). Every
+ * plane's chaos ability is played from the planar die (901.9b), and what it says of a card with
+ * no mana cost, an {X} card, a split card and a double-faced card is held to its rulings.
+ */
+import { describe, expect, it } from "vitest";
+
+import { computeCharacteristics } from "../characteristics.js";
+import { matchesFilter } from "../filter.js";
+import type { Game } from "../game.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import type { PlanarFace } from "../random-results.js";
+import { activePlayerOf } from "../state.js";
+
+import {
+  A,
+  B,
+  C,
+  activate,
+  cast,
+  counters,
+  controller,
+  destroy,
+  enter,
+  graveyard,
+  hand,
+  keywords,
+  lands,
+  named,
+  nextTurn,
+  pickFromZone,
+  pickModes,
+  pt,
+  ref,
+  registryOf,
+  settle,
+  spawn,
+  subtypes,
+  table,
+  toGraveyard,
+  toHand,
+  toStep,
+  tokensNamed,
+  watchTargets,
+  zone,
+  type Table,
+} from "./harness.js";
+
+const lastPlanarFace = (game: Game): PlanarFace | undefined =>
+  game.state.eventLog.flatMap((e) => (e.type === "dice-rolled" && e.planar !== undefined ? [e.planar] : [])).at(-1);
+
+const SEEDS = new Map<string, number>();
+/** A Planechase table on `planarDeck[0]`, alice's turn 1 main phase, whose first roll of the
+ * planar die comes up `face` (the die is the game's own random stream, so the seed is searched
+ * for, once a face and number of players). */
+function tableOn(planarDeck: readonly string[], face: PlanarFace = "chaos", opts: { players?: 2 | 3 | 4 } = {}): Table {
+  const key = `${face}/${opts.players ?? 2}`;
+  let seed = SEEDS.get(key);
+  for (let s = 1; seed === undefined && s < 200; s += 1) {
+    const probe = table({ ...opts, seed: s, planarDeck }).game;
+    probe.dispatch({ type: "roll-planar-die", player: A });
+    if (lastPlanarFace(probe) === face) SEEDS.set(key, (seed = s));
+  }
+  if (seed === undefined) throw new Error(`no seed under 200 rolls ${face}`);
+  return table({ ...opts, seed, planarDeck });
+}
+
+/** Alice rolls the planar die, and what follows resolves. */
+const roll = (game: Game, face: PlanarFace = "chaos"): void => {
+  game.dispatch({ type: "roll-planar-die", player: A });
+  expect(lastPlanarFace(game)).toBe(face);
+  settle(game);
+};
+
+/** The face-up plane, as an object: what a grant names as its source. */
+const plane = (game: Game): ObjectId => game.state.planechase!.faceUp[0].object;
+const planeName = (game: Game): string => game.state.objects[plane(game)].cardName;
+
+/** Alice planeswalks away: the plane is turned face down (701.31). */
+const planeswalk = (game: Game): void => {
+  game.debugApplyEffect(A, { kind: "planeswalk" });
+  settle(game);
+};
+
+/** What `player` may activate on `card`, as its text less any reminder text. */
+const abilities = (game: Game, card: ObjectId, player: PlayerId = A): string[] =>
+  game
+    .legalActions(player)
+    .flatMap((a) => (a.kind === "activate-ability" && a.source === card ? [a.text.replace(/ \(.*\)$/, "")] : []));
+
+/** The index a grant's ability is at: after the card's own. */
+const grantedIndex = (game: Game, card: ObjectId): number =>
+  registryOf(game).get(game.state.objects[card].cardName).activated.length;
+
+/** Run to where `player` may act in `whose` turn's `step` with nothing on the stack. */
+const holdsIn = (game: Game, player: PlayerId, whose: PlayerId, step = "precombat-main"): void =>
+  game.advanceUntil(
+    (s) =>
+      activePlayerOf(s) === whose && s.turn.step === step && s.priority.holder === player && s.zones.shared.stack.length === 0,
+  );
+
+describe("Grixis", () => {
+  const DECK = ["Grixis", "Tazeem"];
+
+  it("gives the blue, black and red creature cards in your graveyard unearth for their mana cost", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Mountain", 2);
+    lands(game, "Swamp", 2);
+    lands(game, "Island", 2);
+    lands(game, "Forest", 2);
+    const piker = toGraveyard(game, "Goblin Piker");
+    const corpse = toGraveyard(game, "Walking Corpse");
+    const both = toGraveyard(game, "Goblin Electromancer");
+    expect(abilities(game, piker)).toEqual(["Unearth {1}{R}"]);
+    expect(abilities(game, corpse)).toEqual(["Unearth {1}{B}"]);
+    expect(abilities(game, both)).toEqual(["Unearth {U}{R}"]);
+    // Not a green or a colorless one, not an instant, and not one in another player's.
+    expect(abilities(game, toGraveyard(game, "Grizzly Bears"))).toEqual([]);
+    expect(abilities(game, toGraveyard(game, "Memnite"))).toEqual([]);
+    expect(abilities(game, toGraveyard(game, "Lightning Bolt"))).toEqual([]);
+    const theirs = toGraveyard(game, "Goblin Piker", B);
+    lands(game, "Mountain", 2, B);
+    expect(abilities(game, theirs)).toEqual([]);
+    expect(abilities(game, theirs, B)).toEqual([]);
+
+    activate(game, piker, grantedIndex(game, piker));
+    expect(zone(game, piker)).toBe("battlefield");
+    expect(keywords(game, piker).has("haste")).toBe(true);
+    toStep(game, "cleanup");
+    expect(zone(game, piker)).toBe("exile");
+  });
+
+  it("exiles what it unearthed instead of its dying", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Mountain", 2);
+    const piker = toGraveyard(game, "Goblin Piker");
+    activate(game, piker, grantedIndex(game, piker));
+    destroy(game, piker);
+    expect(zone(game, piker)).toBe("exile");
+  });
+
+  it("asks {X} as it's activated, beside a card's own unearth, and nothing once face down", () => {
+    const { game } = tableOn(DECK);
+    const krasis = toGraveyard(game, "Hydroid Krasis");
+    const own = toGraveyard(game, "Fatestitcher");
+    lands(game, "Island", 4);
+    lands(game, "Forest", 1);
+    expect(abilities(game, krasis)).toEqual(["Unearth {X}{G}{U}"]);
+    // Fatestitcher's unearth {U} and the plane's {3}{U}: its owner's choice (the ruling).
+    expect(abilities(game, own)).toEqual(["Unearth {U}", "Unearth {3}{U}"]);
+    planeswalk(game);
+    expect(planeName(game)).toBe("Tazeem");
+    expect(abilities(game, krasis)).toEqual([]);
+    expect(abilities(game, own)).toHaveLength(1);
+  });
+
+  it("a card it reaches has an ability while it's there", () => {
+    const { game } = tableOn(DECK);
+    const piker = toGraveyard(game, "Goblin Piker");
+    const bears = toGraveyard(game, "Grizzly Bears");
+    const plain = (id: ObjectId): boolean =>
+      matchesFilter(game.state, registryOf(game), id, { type: "creature", hasAbilities: false }, { you: A });
+    expect([plain(piker), plain(bears)]).toEqual([false, true]);
+    planeswalk(game);
+    expect([plain(piker), plain(bears)]).toEqual([true, true]);
+  });
+
+  it("chaos puts a creature card from any graveyard onto the battlefield under your control, to stay", () => {
+    const { game, a } = tableOn(DECK, "chaos", { players: 3 });
+    const mine = toGraveyard(game, "Grizzly Bears");
+    const theirs = toGraveyard(game, "Hill Giant", C);
+    toGraveyard(game, "Lightning Bolt", B);
+    const seen = watchTargets(a, () => [theirs]);
+    roll(game);
+    expect([...seen.offered[0]].sort()).toEqual([mine, theirs].sort());
+    expect([zone(game, theirs), controller(game, theirs)]).toEqual(["battlefield", A]);
+    expect(keywords(game, theirs).has("haste")).toBe(false);
+    nextTurn(game);
+    expect(zone(game, theirs)).toBe("battlefield");
+  });
+});
+
+describe("Naktamun", () => {
+  const DECK = ["Naktamun", "Tazeem"];
+
+  it("gives each creature card in your graveyard embalm for its mana cost", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Mountain", 2);
+    lands(game, "Forest", 2);
+    const piker = toGraveyard(game, "Goblin Piker");
+    const bears = toGraveyard(game, "Grizzly Bears");
+    expect(abilities(game, piker)).toEqual(["Embalm {1}{R}"]);
+    expect(abilities(game, bears)).toEqual(["Embalm {1}{G}"]);
+    // No mana cost, no embalm cost (118.6); and no other card, nor another player's.
+    expect(abilities(game, toGraveyard(game, "Dryad Arbor"))).toEqual([]);
+    expect(abilities(game, toGraveyard(game, "Lightning Bolt"))).toEqual([]);
+    lands(game, "Mountain", 2, B);
+    expect(abilities(game, toGraveyard(game, "Goblin Piker", B), B)).toEqual([]);
+
+    activate(game, piker, grantedIndex(game, piker));
+    expect(zone(game, piker)).toBe("exile");
+    const [token] = named(game, "Goblin Piker").filter((id) => zone(game, id) === "battlefield");
+    expect(game.state.objects[token].isToken).toBe(true);
+    const c = computeCharacteristics(game.state, registryOf(game), token);
+    expect([...c.colors]).toEqual(["W"]);
+    expect(subtypes(game, token)).toContain("Zombie");
+    expect(subtypes(game, token)).toContain("Goblin");
+    expect(pt(game, token)).toEqual({ power: 2, toughness: 1 });
+
+    planeswalk(game);
+    expect(abilities(game, bears)).toEqual([]);
+  });
+
+  it("chaos: discarding draws, declining or having nothing to discard doesn't", () => {
+    const { game, a } = tableOn(DECK);
+    const [first] = hand(game);
+    a.chooseDiscardsFn = () => [first];
+    const before = hand(game).length;
+    pickModes(a, 0);
+    roll(game);
+    expect(zone(game, first)).toBe("graveyard");
+    expect(hand(game)).toHaveLength(before);
+
+    const declined = tableOn(DECK);
+    pickModes(declined.a);
+    const library = declined.game.state.zones.perPlayer[A].library.length;
+    roll(declined.game);
+    expect(graveyard(declined.game)).toEqual([]);
+    expect(declined.game.state.zones.perPlayer[A].library).toHaveLength(library);
+
+    const empty = tableOn(DECK);
+    empty.game.debugApplyEffect(A, { kind: "discard", target: "you", amount: hand(empty.game).length });
+    settle(empty.game);
+    expect(hand(empty.game)).toEqual([]);
+    pickModes(empty.a, 0);
+    roll(empty.game);
+    expect(hand(empty.game)).toEqual([]);
+  });
+});
+
+describe("The Cave of Skulls", () => {
+  const DECK = ["The Cave of Skulls", "Tazeem"];
+
+  it("gives each creature card in your graveyard scavenge for its mana cost, for its power", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Mountain", 2);
+    const bear = spawn(game, "Grizzly Bears");
+    const piker = toGraveyard(game, "Goblin Piker");
+    expect(abilities(game, piker)).toEqual(["Scavenge {1}{R}"]);
+    expect(abilities(game, toGraveyard(game, "Lightning Bolt"))).toEqual([]);
+    expect(abilities(game, toGraveyard(game, "Dryad Arbor"))).toEqual([]);
+    activate(game, piker, grantedIndex(game, piker), { targets: [ref(bear)] });
+    expect(zone(game, piker)).toBe("exile");
+    expect(counters(game, bear)).toBe(2);
+  });
+
+  it("X is 0 in a card's mana cost, only yours have it, and it goes with the plane", () => {
+    const { game } = tableOn(DECK);
+    spawn(game, "Grizzly Bears");
+    lands(game, "Forest", 2);
+    lands(game, "Island", 2);
+    lands(game, "Mountain", 2, B);
+    const krasis = toGraveyard(game, "Hydroid Krasis");
+    expect(abilities(game, krasis)).toEqual(["Scavenge {G}{U}"]);
+    expect(abilities(game, toGraveyard(game, "Goblin Piker", B), B)).toEqual([]);
+    planeswalk(game);
+    expect(abilities(game, krasis)).toEqual([]);
+  });
+
+  it("chaos creates two 1/1 white Warriors", () => {
+    const { game } = tableOn(DECK);
+    roll(game);
+    expect(tokensNamed(game, "Warrior Token", A)).toBe(2);
+    const [warrior] = named(game, "Warrior Token");
+    expect(pt(game, warrior)).toEqual({ power: 1, toughness: 1 });
+    expect([...computeCharacteristics(game.state, registryOf(game), warrior).colors]).toEqual(["W"]);
+    expect(subtypes(game, warrior)).toEqual(["Warrior"]);
+  });
+});
+
+describe("Amy's Home", () => {
+  const time = (game: Game, id: ObjectId): number => counters(game, id, "time");
+
+  it("arriving, a nonland card from your hand may be suspended with its mana value in time counters", () => {
+    const { game, a } = tableOn(["Tazeem", "Amy's Home"], "planeswalker");
+    const bears = toHand(game, "Grizzly Bears");
+    const wastes = toHand(game, "Wastes");
+    const memnite = toHand(game, "Memnite");
+    const seen = pickFromZone(a, bears);
+    roll(game, "planeswalker");
+    expect(planeName(game)).toBe("Amy's Home");
+    expect(seen.offered).toContain(memnite);
+    expect(seen.offered).not.toContain(wastes);
+    expect([zone(game, bears), time(game, bears)]).toEqual(["exile", 2]);
+    // Its upkeep trigger, declined; suspend takes a counter off (702.62a), then casts it free.
+    pickFromZone(a);
+    toStep(game, "precombat-main");
+    expect(time(game, bears)).toBe(1);
+    expect(hand(game)).toContain(memnite);
+    a.chooseCastNowFn = (_view, offer) =>
+      offer.casts.some((c) => c.card === bears)
+        ? { type: "cast-spell", player: A, card: bears, targets: [], via: "effect", free: true }
+        : null;
+    toStep(game, "precombat-main");
+    expect(zone(game, bears)).toBe("battlefield");
+    // The haste of a creature cast from suspend (702.62a).
+    expect(game.state.objects[bears].hastyUntilItLeaves).toBe(true);
+  });
+
+  it("at your upkeep too, not at another player's; one with mana value 0 stays exiled", () => {
+    const { game, a, b } = tableOn(["Amy's Home", "Tazeem"], "chaos", { players: 3 });
+    const memnite = toHand(game, "Memnite");
+    const theirs = toHand(game, "Grizzly Bears", B);
+    let asked = 0;
+    a.chooseFromZoneFn = (_view, eligible) => ((asked += 1), eligible.filter((id) => id === memnite));
+    b.chooseFromZoneFn = (_view, eligible) => eligible.filter((id) => id === theirs);
+    holdsIn(game, B, B);
+    // Bob is the planar controller on his turn: "your upkeep" is his.
+    expect(asked).toBe(0);
+    expect([zone(game, theirs), time(game, theirs)]).toEqual(["exile", 2]);
+    expect(zone(game, memnite)).toBe("hand");
+    holdsIn(game, A, A);
+    // No counters, so the last is never removed (702.62a).
+    expect([zone(game, memnite), time(game, memnite)]).toEqual(["exile", 0]);
+    holdsIn(game, B, B);
+    holdsIn(game, A, A);
+    expect(zone(game, memnite)).toBe("exile");
+  });
+
+  it("chaos is time travel", () => {
+    const { game, a } = tableOn(["Amy's Home", "Tazeem"]);
+    lands(game, "Mountain", 1);
+    const bolt = toHand(game, "Rift Bolt");
+    game.dispatch({ type: "suspend", player: A, card: bolt });
+    settle(game);
+    const knocks = enter(game, "Four Knocks");
+    const theirs = enter(game, "Four Knocks", B);
+    let offered: readonly ObjectId[] = [];
+    a.chooseTimeTravelFn = (_view, eligible) => {
+      offered = eligible;
+      return { add: [bolt], remove: [knocks] };
+    };
+    roll(game);
+    expect([...offered].sort()).toEqual([bolt, knocks].sort());
+    expect([bolt, knocks, theirs].map((id) => time(game, id))).toEqual([2, 3, 4]);
+  });
+});
