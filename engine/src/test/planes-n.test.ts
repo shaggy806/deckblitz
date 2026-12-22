@@ -170,6 +170,56 @@ describe("Ghirapur Grand Prix", () => {
   });
 });
 
+describe("Jace's Zendikar", () => {
+  it("adds one more mana of a type the permanent produced, whoever taps it and whatever it is", () => {
+    const { game } = on("Jace's Zendikar");
+    activate(game, spawn(game, "Mountain"), 0, { settle: false });
+    expect(pool(game)).toBe("RR");
+    activate(game, spawn(game, "Llanowar Elves"), 0, { settle: false });
+    expect(pool(game)).toBe("GGRR");
+    // Sol Ring's two and one more, not two more.
+    activate(game, spawn(game, "Sol Ring"), 0, { settle: false });
+    expect(pool(game)).toBe("CCCGGRR");
+    const forest = spawn(game, "Forest", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    activate(game, forest, 0, { player: B, settle: false });
+    expect(pool(game, B)).toBe("GG");
+  });
+
+  it("burns a player for the mana they lose as a phase ends, and stops once it's turned face down", () => {
+    const { game } = on("Jace's Zendikar");
+    activate(game, spawn(game, "Mountain"), 0, { settle: false });
+    toStep(game, "begin-combat");
+    expect([life(game, A), life(game, B), pool(game)]).toEqual([18, 20, ""]);
+    // Away: one mana from a land, and none of it burns.
+    toStep(game, "postcombat-main");
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUp(game)).toEqual(["Tazeem"]);
+    activate(game, spawn(game, "Mountain"), 0, { settle: false });
+    expect(pool(game)).toBe("R");
+    toStep(game, "end");
+    expect(life(game, A)).toBe(18);
+  });
+
+  it("drains target player's mana on chaos: untapped, tapped, lost, burned, and yours", () => {
+    const { game, a } = on("Jace's Zendikar");
+    const forests = lands(game, "Forest", 2, B);
+    for (const id of forests) game.state.objects[id].tapped = true;
+    const elves = spawn(game, "Llanowar Elves", B, { tapped: true });
+    pickTargets(a, B);
+    roll(game, "chaos");
+    // Two Forests for two each: four lost, four life, and four {G} for Alice.
+    expect([life(game, B), pool(game, B), pool(game, A)]).toEqual([16, "", "GGGG"]);
+    expect(forests.every((id) => game.state.objects[id].tapped)).toBe(true);
+    // Only lands untap, and only theirs are tapped for mana.
+    expect(game.state.objects[elves].tapped).toBe(true);
+    // Unspent, it burns her in turn.
+    toStep(game, "begin-combat");
+    expect(life(game, A)).toBe(16);
+  });
+});
+
 describe("Event Horizon", () => {
   it("makes nonbasic lands Wastes: no land types, no abilities but {T}: Add {C}, still nonbasic", () => {
     const { game } = on("Event Horizon");

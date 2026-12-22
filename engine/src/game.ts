@@ -14448,9 +14448,12 @@ export class Game {
 
   /** How many times a player loses life for the mana emptied from their
    * pool (`manaLossCausesLifeLoss` — Yurlok of Scorch Thrash): once for each
-   * such permanent on the battlefield, whoever controls it. */
+   * such permanent on the battlefield, whoever controls it, and each face-up
+   * plane (rule 901.7 — Jace's Zendikar). */
   private manaLossLifeLossCount(): number {
-    let times = 0;
+    let times = emblemStatics(this.state).filter(
+      ({ source, ability }) => ability.manaLossCausesLifeLoss === true && this.staticActive(source, ability),
+    ).length;
     for (const id of this.state.zones.shared.battlefield) {
       const source = this.state.objects[id];
       if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;

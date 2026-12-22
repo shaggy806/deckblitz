@@ -465,6 +465,8 @@ describe("what is read off an emblem", () => {
     // nonbasic lands.
     "loseLandTypes",
     "loseAllAbilities",
+    // `Game.manaLossLifeLossCount`: Jace's Zendikar.
+    "manaLossCausesLifeLoss",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {
