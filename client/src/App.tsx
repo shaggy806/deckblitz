@@ -2711,6 +2711,8 @@ function Table({
     readonly upTo?: boolean
     readonly targets: readonly TargetRef[]
     readonly shares: readonly number[]
+    /** What the button that answers does: a trigger's counters aren't cast. */
+    readonly verb: 'Cast' | 'Activate' | 'Confirm'
     readonly resume: (division: readonly number[]) => void
   } | null>(null)
   // A cast or ability whose targets are in, waiting on how many of its
@@ -3606,6 +3608,7 @@ function Table({
           upTo: t.divide.upTo === true,
           targets: members,
           shares: members.map((_m, i) => base + (i < total % members.length ? 1 : 0)),
+          verb: t.kind === 'cast' ? 'Cast' : t.kind === 'activate' ? 'Activate' : 'Confirm',
           // Back into this with the split: everything it needs is in the
           // arguments, so an earlier render's copy does as well.
           resume: (chosen) => finish(t, targets, chosen),
@@ -6764,7 +6767,7 @@ function Table({
   } else if (mode === 'choose-division' && pendingDivision) {
     // At least 1 each, all of it (rule 601.2d): a share can grow only by what
     // the others can spare (game/divideShares.ts).
-    const { total, of: dividing, upTo, targets: divTargets, shares, resume } = pendingDivision
+    const { total, of: dividing, upTo, targets: divTargets, shares, verb, resume } = pendingDivision
     const sum = shares.reduce((a, b) => a + b, 0)
     controls = (
       <div className="controls">
@@ -6797,7 +6800,7 @@ function Table({
             resume(shares)
           }}
         >
-          Cast
+          {verb}
         </button>
         <button type="button" onClick={() => setPendingDivision(null)}>
           Cancel
