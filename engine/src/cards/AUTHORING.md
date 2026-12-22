@@ -1072,7 +1072,9 @@ of them have, a changeling in every group (Skemfar Shadowsage, Basalt Ravager, W
 Lotus Tile; a `kind: "aggregate"` condition of `{ op: "gte", n: 2 }` is Synchronized
 Eviction's "at least two creatures that share a creature type"). `of: { manaSymbols:
 "B" }` is chroma, that colour's symbols in the costs, a hybrid one counting once (Umbra
-Stalker); of one object, `{ manaSymbolsOf: ref, color }` (Fiery Bombardment); the
+Stalker); `of: { letterInName: "T" }` is how often a letter is in its name ("the number
+of Ts among names of permanents you control", a `sum`: Georgia Technical Institute, by
+the names `nameHasLetter` reads); of one object, `{ manaSymbolsOf: ref, color }` (Fiery Bombardment); the
 generic mana in one object's cost, `{ genericManaOf: ref }` ({X} at its value on the
 stack, rule 107.4b; hybrid pips aren't generic — sticker sheet 5); of a
 set, an aggregate `of: { manaSymbols }` `in: { thisWay }` (Phosphorescent Feast), of the creature a static
@@ -4283,6 +4285,10 @@ Golgothian Sylex): the name's first printing, read off `cards/original-set.ts`
 (`npm run gen:original-sets`, from `release-date.ts`; a set a new card names is
 added to the script's `SETS`), by the name the object has now. Add `token: false`
 for "nontoken".
+**`nameHasLetter: "T"`** is "with the letter T in its name", a lowercase one
+counting (Georgia Technical Institute), by the names the object has now: the
+half of a split card being cast, a token's own (a Food is named "Food Token",
+rule 111.4), and none for a face-down one.
 **`sameNameAsSplicedOnto: n`** is "with the same name as a card spliced onto"
 the spell in slot `n` (702.47), bound as the effect applies, read off the spell
 as it last was on the stack after a counter: Minamo's Meddling's `counter` then

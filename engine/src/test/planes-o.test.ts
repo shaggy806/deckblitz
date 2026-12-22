@@ -22,6 +22,7 @@ import {
   checkStateBased,
   controller,
   counters,
+  destroy,
   graveyard,
   hand,
   keywords,
@@ -338,5 +339,103 @@ describe("Fleem-for-All", () => {
     expect(tokensNamed(game, "Follower of Fleem Token", A)).toBe(10);
     const one = named(game, "Follower of Fleem Token")[0]!;
     expect([pt(game, one), types(game, one)]).toEqual([{ power: 1, toughness: 1 }, ["creature"]]);
+  });
+});
+
+describe("Georgia Technical Institute", () => {
+  it("makes every player's spells with a T in their names cost {1} less, and no others, while it's face up", () => {
+    const { game } = on("Georgia Technical Institute");
+    lands(game, "Mountain", 1);
+    lands(game, "Island", 1, B);
+    lands(game, "Forest", 1, B);
+    // {1}{R} each: one name has a T, the other none.
+    const striker = toHand(game, "Goblin Striker");
+    const piker = toHand(game, "Goblin Piker");
+    expect([castable(game, striker), castable(game, piker)]).toEqual([true, false]);
+    // Bob isn't the planar controller: {1}{U} with a T for one land, {1}{G} without one for two.
+    const thinking = toHand(game, "Think Twice", B);
+    const viper = toHand(game, "Ambush Viper", B);
+    passTo(game);
+    expect([castable(game, thinking, B), castable(game, viper, B)]).toEqual([true, true]);
+    cast(game, thinking, { player: B });
+    expect(zone(game, thinking)).toBe("graveyard");
+    expect(named(game, "Island", B).concat(named(game, "Forest", B)).filter((id) => game.state.objects[id].tapped)).toHaveLength(1);
+    expect(castable(game, viper, B)).toBe(false);
+    nextTurn(game);
+    nextTurn(game);
+    roll(game, "planeswalker");
+    expect(faceUp(game)).toBe("Tazeem");
+    expect(castable(game, striker)).toBe(false);
+  });
+
+  it("reads the name of the part being cast: one half of a split card, an Adventure or its creature", () => {
+    const { game } = on("Georgia Technical Institute");
+    const theirs = spawn(game, "Darksteel Citadel", B);
+    const victim = spawn(game, "Grizzly Bears", B);
+    const could = (card: ObjectId, face: number, target: ObjectId): boolean =>
+      game.canDispatch({ type: "cast-spell", player: A, card, ...(face > 0 ? { face } : {}), targets: face > 0 ? [ref(target)] : [] }) === null;
+    // Wear is {1}{R}, and only Tear has the T (rule 709.3b).
+    const wear = toHand(game, "Wear // Tear");
+    lands(game, "Mountain", 1);
+    expect(could(wear, 1, theirs)).toBe(false);
+    lands(game, "Swamp", 1);
+    expect(could(wear, 1, theirs)).toBe(true);
+    // Murderous Rider and its Adventure, Swift End, are {1}{B}{B} each (715.3b).
+    const rider = toHand(game, "Murderous Rider");
+    lands(game, "Swamp", 1);
+    game.state.objects[named(game, "Mountain", A)[0]!].tapped = true;
+    expect([could(rider, 0, victim), could(rider, 1, victim)]).toEqual([false, true]);
+  });
+
+  it("gives trample to every creature with a T in its name, whoever controls it, and to none that has no name", () => {
+    const { game } = on("Georgia Technical Institute");
+    const mine = spawn(game, "Hill Giant");
+    const theirs = spawn(game, "Hill Giant", B);
+    const bear = spawn(game, "Grizzly Bears");
+    // Named "Goblin Token" (rule 111.4).
+    game.debugApplyEffect(A, { kind: "create-token", token: "Goblin Token", count: 1 });
+    const goblin = named(game, "Goblin Token")[0]!;
+    toLibrary(game, "Hill Giant");
+    game.debugApplyEffect(A, { kind: "manifest", who: "you" });
+    const faceDown = game.state.zones.shared.battlefield.at(-1)!;
+    const tramples = (id: ObjectId): boolean => keywords(game, id).has("trample");
+    expect(pt(game, faceDown)).toEqual({ power: 2, toughness: 2 });
+    expect([mine, theirs, goblin, bear, faceDown].map(tramples)).toEqual([true, true, true, false, false]);
+    roll(game, "planeswalker");
+    expect([mine, theirs].map(tramples)).toEqual([false, false]);
+  });
+
+  it("chaos: X damage to a creature and X life, X the Ts among names of permanents you control", () => {
+    const { game, a } = on("Georgia Technical Institute");
+    const wurm = spawn(game, "Craw Wurm", B);
+    lands(game, "Forest", 3, B);
+    // Forest and Grizzly Bears: 1 and 0. Two Foods are each named "Food Token", a Treasure
+    // "Treasure Token": 1, 1 and 2.
+    lands(game, "Forest", 1);
+    spawn(game, "Grizzly Bears");
+    game.debugApplyEffect(A, { kind: "create-token", token: "Food Token", count: 2 });
+    game.debugApplyEffect(A, { kind: "create-token", token: "Treasure Token", count: 1 });
+    pickTargets(a, wurm);
+    roll(game, "chaos");
+    expect(life(game)).toBe(25);
+    // The Wurm is 6/4: 5 damage kills it.
+    expect(zone(game, wurm)).toBe("graveyard");
+  });
+
+  it("chaos: with no target chosen you still gain the life; with the one chosen gone, nothing happens", () => {
+    const { game, a } = on("Georgia Technical Institute");
+    const giant = spawn(game, "Hill Giant", B);
+    lands(game, "Forest", 2);
+    pickTargets(a, null);
+    roll(game, "chaos");
+    expect([life(game), game.state.objects[giant].damageMarked]).toEqual([22, 0]);
+    lands(game, "Mountain", 1);
+    pickTargets(a, giant);
+    roll(game, "chaos", { settle: false });
+    game.advanceUntil((s) => s.zones.shared.stack.length > 0 && s.awaiting === null);
+    destroy(game, giant);
+    settle(game);
+    // Its only target is illegal, so it doesn't resolve (rule 608.2b).
+    expect(life(game)).toBe(22);
   });
 });

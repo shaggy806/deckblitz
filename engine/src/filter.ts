@@ -60,7 +60,7 @@ import { originallyPrintedIn } from "./cards/original-set.js";
 import type { OriginalSet } from "./cards/original-set.js";
 import type { TargetRef, TargetSpec } from "./target.js";
 import { thisWayEntries, votesThisWay } from "./this-way.js";
-import { isStickered, type StickerKind } from "./stickers.js";
+import { isStickered, letterCount, type StickerKind } from "./stickers.js";
 import { exileLinkStint, isObjectSetRef, staticSetMembers, type ObjectSetRef } from "./object-sets.js";
 import type { ObjectRef, PlayerRef } from "./refs.js";
 import { ANY_CHANGE, CHANGE, noteRead, readsByField, workingOut } from "./change-kinds.js";
@@ -902,6 +902,14 @@ export interface CardFilter {
    * "nontoken" (`token: false`).
    */
   readonly nameOriginallyPrintedIn?: OriginalSet;
+  /**
+   * Has this letter in its name, a lowercase one the same as its uppercase —
+   * Georgia Technical Institute's "spells with the letter T in their names",
+   * `"T"`. By the names it has now ({@link spelledNames}): either half of a
+   * split card, a token's own name (rule 111.4, "Food Token" with its "Token"),
+   * and none for a face-down object (708.2a).
+   */
+  readonly nameHasLetter?: string;
   /** `sharesColorWithTarget` bound — written by `bindDynamicCompares`, never
    * authored: the target itself, and its colors. */
   readonly sharesColorBound?: { readonly objects: readonly ObjectId[]; readonly colors: readonly Color[] };
@@ -3139,6 +3147,7 @@ const CLAUSE_READS: { readonly [K in keyof CardFilter]?: number | ((clause: unkn
   name: 0,
   notName: 0,
   hasName: 0,
+  nameHasLetter: 0,
   chosenName: 0,
   sameNameAsSource: 0,
   colors: 0,
@@ -3510,6 +3519,9 @@ export function matchesFilter(
   if (filter.nameOriginallyPrintedIn !== undefined) {
     const names = live !== undefined ? namesOf(registry, live) : lastKnownNames(registry, lki!);
     if (!names.some((n) => originallyPrintedIn(n, filter.nameOriginallyPrintedIn!))) return false;
+  }
+  if (filter.nameHasLetter !== undefined && lettersIn(spelledNames(registry, live, lki), filter.nameHasLetter) === 0) {
+    return false;
   }
   if (filter.sameNameAs !== undefined && id !== filter.sameNameAs.object) {
     // Rule 201.2a: an object with no name shares it with nothing — a
@@ -5029,7 +5041,12 @@ export type AggregateOf =
    * in the object's mana cost, a hybrid or Phyrexian one counting once
    * (`colorSymbols`) — Umbra Stalker's "the number of black mana symbols in the
    * mana costs of cards in your graveyard". */
-  | { readonly manaSymbols: Color };
+  | { readonly manaSymbols: Color }
+  /** How many times this letter is in its name, a lowercase one the same as
+   * its uppercase — Georgia Technical Institute's "the number of Ts among
+   * names of permanents you control" is a sum of `{ letterInName: "T" }`. The
+   * names are the ones `CardFilter.nameHasLetter` reads. */
+  | { readonly letterInName: string };
 
 /**
  * Where an aggregate's set of objects comes from:
@@ -5330,10 +5347,29 @@ export function distinctNameOf(registry: CardRegistry, object: GameObject): stri
   if (names.length === 0) return undefined;
   if (!object.isToken) return names.join(" // ");
   const named = nameOf(object);
-  const key = printedCardName(object);
-  return named !== key || !/\bToken\b/.test(key) || !registry.has(key)
-    ? named
-    : `${registry.get(key).subtypes.join(" ")} Token`;
+  return named === printedCardName(object) ? tokenNameFor(registry, named) : named;
+}
+
+/** The name of a token whose registry key is `key` and that was given no other:
+ * the key itself or, where that's a generic "… Token", often with a size or a
+ * note to tell it apart, its subtypes plus "Token" (rule 111.4). */
+function tokenNameFor(registry: CardRegistry, key: string): string {
+  return /\bToken\b/.test(key) && registry.has(key) ? `${registry.get(key).subtypes.join(" ")} Token` : key;
+}
+
+/** The names whose letters `nameHasLetter` and `{ letterInName }` read: an
+ * object's own ({@link namesOf}) or, once it has left, the ones it had, a
+ * token's as rule 111.4 names it rather than by its registry key. */
+function spelledNames(
+  registry: CardRegistry,
+  live: GameObject | undefined,
+  lki: LastKnownInfo | undefined,
+): readonly string[] {
+  if (live === undefined && lki === undefined) return [];
+  const names = live !== undefined ? namesOf(registry, live) : lastKnownNames(registry, lki!);
+  if (!(live !== undefined ? live.isToken : lki!.isToken)) return names;
+  const key = live !== undefined ? printedCardName(live) : lki!.name;
+  return names.map((name) => (name === key ? tokenNameFor(registry, key) : name));
 }
 
 const PERMANENT_TYPES: readonly CardType[] = ["artifact", "battle", "creature", "enchantment", "land", "planeswalker"];
@@ -5415,6 +5451,9 @@ export function aggregateValueOf(
     const object = state.objects[id];
     return object === undefined ? 0 : colorSymbols(parseManaCost(printedManaCost(registry, object)), [of.manaSymbols]);
   }
+  if (typeof of === "object" && "letterInName" in of) {
+    return lettersIn(spelledNames(registry, state.objects[id], undefined), of.letterInName);
+  }
   if (typeof of === "object") return state.objects[id]?.counters[of.counters] ?? 0;
   if (of === "counters") return totalCounters(state.objects[id]?.counters);
   if (of === "unlocked-doors") {
@@ -5431,6 +5470,10 @@ export function aggregateValueOf(
   return of === "power" ? c.power : c.toughness;
 }
 
+/** How many times `letter` is in `names`, together. */
+const lettersIn = (names: readonly string[], letter: string): number =>
+  names.reduce((n, name) => n + letterCount(name, letter), 0);
+
 /** Every counter of every kind in a counters record (rule 122.1). */
 function totalCounters(counters: Readonly<Record<string, number>> | undefined): number {
   let n = 0;
@@ -5445,6 +5488,9 @@ function matchValueOf(state: GameState, registry: CardRegistry, m: WeightedMatch
   if (known === undefined) return aggregateValueOf(state, registry, m.id, of);
   if (typeof of === "object" && "manaSymbols" in of) {
     return colorSymbols(parseManaCost(known.manaCost ?? null), [of.manaSymbols]);
+  }
+  if (typeof of === "object" && "letterInName" in of) {
+    return lettersIn(spelledNames(registry, undefined, known), of.letterInName);
   }
   if (typeof of === "object") return known.counters[of.counters] ?? 0;
   if (of === "counters") return totalCounters(known.counters);
