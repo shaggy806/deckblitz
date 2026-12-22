@@ -469,6 +469,9 @@ describe("what is read off an emblem", () => {
     "addSubtypes",
     // `Game.manaLossLifeLossCount`: Jace's Zendikar.
     "manaLossCausesLifeLoss",
+    // `Game.additionalVotes`: Crime Scene.
+    "votesAdditionalTime",
+    "getsAdditionalVote",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {

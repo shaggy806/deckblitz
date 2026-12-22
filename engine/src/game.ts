@@ -56178,21 +56178,24 @@ controlledBy,
   }
 
   /** How many additional votes `player` may cast (rule 701.38d): one for
-   * each "while voting, you may vote an additional time" they control; and
-   * how many they get, one for each "you get an additional vote". */
+   * each "while voting, you may vote an additional time" they control, a
+   * plane's (Crime Scene) or an emblem's too; and how many they get, one for
+   * each "you get an additional vote". */
   private additionalVotes(player: PlayerId): { may: number; must: number } {
     let may = 0;
     let must = 0;
+    const count = (source: GameObject, ability: StaticAbility): void => {
+      if (ability.votesAdditionalTime !== true && ability.getsAdditionalVote !== true) return;
+      if (!this.staticActive(source, ability)) return;
+      if (ability.votesAdditionalTime === true) may += source.stackCount ?? 1;
+      if (ability.getsAdditionalVote === true) must += source.stackCount ?? 1;
+    };
     for (const id of this.state.zones.shared.battlefield) {
       const source = this.state.objects[id];
       if (source === undefined || source.controller !== player || hasLostAbilities(this.state, this.registry,source)) continue;
-      for (const ability of this.ownStatics(source)) {
-        if (ability.votesAdditionalTime !== true && ability.getsAdditionalVote !== true) continue;
-        if (!this.staticActive(source, ability)) continue;
-        if (ability.votesAdditionalTime === true) may += source.stackCount ?? 1;
-        if (ability.getsAdditionalVote === true) must += source.stackCount ?? 1;
-      }
+      for (const ability of this.ownStatics(source)) count(source, ability);
     }
+    for (const { source, ability } of emblemStatics(this.state, player)) count(source, ability);
     return { may, must };
   }
 

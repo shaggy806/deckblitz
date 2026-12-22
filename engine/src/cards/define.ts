@@ -4002,8 +4002,8 @@ export interface StaticAbility extends TypePatch, ColorPatch {
   /** "While voting, you may vote an additional time" (Tivit, Seller of
    * Secrets — rule 701.38d): as its controller votes, they may cast one more
    * vote for each of these they control, at the same time (the extra vote is
-   * optional, asked after their first). Read off the battlefield like
-   * `keepsUnspentMana`; `affects` is ignored. */
+   * optional, asked after their first). Read off the battlefield, and off a
+   * plane or an emblem (Crime Scene); `affects` is ignored. */
   readonly votesAdditionalTime?: boolean;
   /** "While voting, you get an additional vote" (Brago's Representative —
    * rule 701.38d): as its controller votes, they cast one more vote for each

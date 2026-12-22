@@ -265,6 +265,65 @@ describe("Tarnation", () => {
   });
 });
 
+describe("Crime Scene", () => {
+  it("destroys the creature with the most votes and puts two counters on each other one voted for", () => {
+    const { game, a, b, c } = table({ players: 3, planarDeck: ["Tazeem", "Crime Scene"] });
+    const [bears, giant, elves, warden] = [
+      spawn(game, "Grizzly Bears", B),
+      spawn(game, "Hill Giant", C),
+      spawn(game, "Llanowar Elves", A),
+      spawn(game, "Soul Warden", A),
+    ];
+    // Alice votes for the Bears, and again with her additional vote.
+    pickPermanents(a, bears);
+    pickPermanents(b, giant);
+    pickPermanents(c, elves);
+    roll(game, "planeswalker");
+    expect(zone(game, bears)).toBe("graveyard");
+    expect([giant, elves, warden].map((id) => counters(game, id))).toEqual([2, 2, 0]);
+  });
+
+  it("chaos: only you get the additional vote, and may leave it; a tie destroys them all", () => {
+    const { game, a, b } = table({ planarDeck: ["Crime Scene"] });
+    const [bears, giant] = [spawn(game, "Grizzly Bears", B), spawn(game, "Hill Giant", A)];
+    const asked = { a: 0, b: 0 };
+    a.choosePermanentsFn = () => (asked.a++ === 0 ? [bears] : []);
+    b.choosePermanentsFn = () => (asked.b++ === 0 ? [giant] : []);
+    roll(game, "chaos");
+    expect(asked).toEqual({ a: 2, b: 1 });
+    expect([zone(game, bears), zone(game, giant)]).toEqual(["graveyard", "graveyard"]);
+  });
+
+  it("one that got the most votes and wasn't destroyed isn't another creature: no counters", () => {
+    const { game, a, b } = table({ planarDeck: ["Crime Scene"] });
+    const [myr, bears] = [spawn(game, "Darksteel Myr", B), spawn(game, "Grizzly Bears", A)];
+    pickPermanents(a, myr);
+    pickPermanents(b, bears);
+    roll(game, "chaos");
+    expect(zone(game, myr)).toBe("battlefield");
+    expect([counters(game, myr), counters(game, bears)]).toEqual([0, 2]);
+  });
+
+  it("the additional vote is for any vote while it's face up, and gone once you planeswalk away", () => {
+    const judged = (away: boolean): number => {
+      const { game, a, b } = table({ planarDeck: ["Crime Scene", "Tazeem"] });
+      const bears = spawn(game, "Grizzly Bears", B);
+      if (away) roll(game, "planeswalker");
+      let asked = 0;
+      a.choosePermanentsFn = () => {
+        asked += 1;
+        return [bears];
+      };
+      pickPermanents(b, bears);
+      lands(game, "Plains", 3);
+      cast(game, toHand(game, "Council's Judgment"));
+      expect(zone(game, bears)).toBe("exile");
+      return asked;
+    };
+    expect([judged(false), judged(true)]).toEqual([2, 1]);
+  });
+});
+
 describe("You Encounter a Beholder!", () => {
   const DECK = ["Tazeem", "You Encounter a Beholder!", "Naar Isle"];
   const rolls = (game: Game) => game.state.eventLog.flatMap((e) => (e.type === "dice-rolled" && e.sides === 20 ? [e] : []));

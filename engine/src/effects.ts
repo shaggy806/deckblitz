@@ -11164,8 +11164,11 @@ export type EffectSpec =
        * resolution held was for: `"most"` — "each permanent with the most
        * votes or tied for most votes" (Council's Judgment); `"voted"` —
        * "for each creature with one or more votes" (Trap the Trespassers);
-       * `"unvoted"` — "each player who received no votes" (Círdan the
-       * Shipwright; players only). A player is `"that-player"` in `effect`,
+       * `"voted-not-most"` — "each other creature that received at least one
+       * vote", after what the most votes did (Crime Scene: a creature tied
+       * for most that nothing destroyed isn't another one); `"unvoted"` —
+       * "each player who received no votes" (Círdan the Shipwright; players
+       * only). A player is `"that-player"` in `effect`,
        * in turn order; a permanent is target slot 0, still on the
        * battlefield as the object voted for, in the order first voted for.
        * `{ votesReceived }` reads how many it got.
@@ -11175,7 +11178,7 @@ export type EffectSpec =
        * `effect` stops to ask.
        */
       readonly kind: "for-each-voted";
-      readonly which: "most" | "voted" | "unvoted";
+      readonly which: "most" | "voted" | "voted-not-most" | "unvoted";
       readonly effect: EffectSpec;
       /** Players only: just those in this scope — Mob Verdict's "for each
        * vote **an opponent** received" (`"each-opponent"`) and "for each
@@ -19568,17 +19571,28 @@ function applyClash(spec: Extract<EffectSpec, { kind: "clash" }>, ctx: Resolutio
  * many votes each got. */
 function applyForEachVoted(spec: Extract<EffectSpec, { kind: "for-each-voted" }>, ctx: ResolutionContext): void {
   const votes = ctx.votes();
+  /** Whether `n` votes, of a highest `most`, is what `which` asks for. */
+  const counted = (n: number, most: number): boolean => {
+    switch (spec.which) {
+      case "unvoted":
+        return n === 0;
+      case "voted":
+        return n > 0;
+      case "most":
+        return n > 0 && n === most;
+      case "voted-not-most":
+        return n > 0 && n < most;
+    }
+  };
   if (spec.which === "unvoted" || votes.some((v) => "player" in v.choice)) {
     const inGame = ctx.playersInScope("each-player");
     const scope = spec.who === undefined ? undefined : ctx.playersInScope(spec.who);
     const received = (player: PlayerId): number =>
       votes.filter((v) => "player" in v.choice && v.choice.player === player).length;
     const most = Math.max(0, ...inGame.map(received));
-    const players = inGame.filter((player) => {
-      if (scope !== undefined && !scope.includes(player)) return false;
-      const n = received(player);
-      return spec.which === "unvoted" ? n === 0 : spec.which === "voted" ? n > 0 : n > 0 && n === most;
-    });
+    const players = inGame.filter(
+      (player) => (scope === undefined || scope.includes(player)) && counted(received(player), most),
+    );
     applyEffectSpec(
       {
         kind: "for-each-player",
@@ -19623,10 +19637,7 @@ function applyForEachVoted(spec: Extract<EffectSpec, { kind: "for-each-voted" }>
     else tally.push({ object: choice.object, zoneChangeCount: choice.zoneChangeCount, votes: 1 });
   }
   const most = Math.max(0, ...tally.map((t) => t.votes));
-  const picked = tally.filter(
-    (t) =>
-      (spec.which === "voted" || t.votes === most) && ctx.votedPermanentHere(t.object, t.zoneChangeCount),
-  );
+  const picked = tally.filter((t) => counted(t.votes, most) && ctx.votedPermanentHere(t.object, t.zoneChangeCount));
   const each = (): void => {
     for (const t of picked) applyEffectSpec(spec.effect, ctx.withTargets([{ kind: "object", object: t.object }]));
   };
