@@ -15,10 +15,13 @@ import {
   A,
   B,
   C,
+  D,
   activate,
+  counters,
   graveyard,
   hand,
   lands,
+  life,
   named,
   nextTurn,
   pickModes,
@@ -28,6 +31,7 @@ import {
   subtypes,
   table,
   toGraveyard,
+  toStep,
   tokensNamed,
   types,
   watchTargets,
@@ -118,6 +122,51 @@ describe("Omenpath Instability", () => {
     for (const token of theirs) expect(offers(game, token, B)).toHaveLength(0);
     nextTurn(game);
     for (const token of theirs) expect(offers(game, token, B)).toHaveLength(1);
+  });
+});
+
+describe("Ghirapur Grand Prix", () => {
+  it("starts every player's engines who has none, as you planeswalk there", () => {
+    const { game } = nextTo("Ghirapur Grand Prix", { players: 3 });
+    game.debugApplyEffect(B, { kind: "increase-speed", amount: 3 });
+    expect([A, B, C].map((p) => speed(game, p))).toEqual([undefined, 3, undefined]);
+    roll(game, "planeswalker");
+    expect([A, B, C].map((p) => speed(game, p))).toEqual([1, 3, 1]);
+    // The inherent ability came with it (702.179d): an opponent losing life on your turn.
+    game.debugApplyEffect(A, { kind: "lose-life", amount: 1, who: "each-opponent" });
+    settle(game);
+    expect(speed(game, A)).toBe(2);
+  });
+
+  it("puts X +1/+1 counters on a creature of yours at your end step, X your speed then", () => {
+    const { game, a, b } = nextTo("Ghirapur Grand Prix");
+    const mine = spawn(game, "Grizzly Bears");
+    const other = spawn(game, "Llanowar Elves");
+    const theirs = spawn(game, "Grizzly Bears", B);
+    roll(game, "planeswalker");
+    game.debugApplyEffect(A, { kind: "lose-life", amount: 1, who: "each-opponent" });
+    settle(game);
+    const seen = watchTargets(a, () => [mine]);
+    toStep(game, "end");
+    settle(game);
+    expect(seen.offered.map((ids) => [...ids].sort())).toEqual([[mine, other].sort()]);
+    expect([mine, other, theirs].map((id) => counters(game, id))).toEqual([2, 0, 0]);
+    // Bob is the planar controller on his turn: his creature, his speed.
+    pickTargets(b, theirs);
+    nextTurn(game);
+    toStep(game, "end", B);
+    settle(game);
+    expect([counters(game, mine), counters(game, theirs)]).toEqual([2, 1]);
+  });
+
+  it("gives three Treasures to each player with the highest speed as you planeswalk away", () => {
+    const { game } = nextTo("Ghirapur Grand Prix", { players: 4 });
+    roll(game, "planeswalker");
+    for (const player of [B, D]) game.debugApplyEffect(player, { kind: "increase-speed", amount: 2 });
+    lands(game, "Wastes", 1);
+    roll(game, "planeswalker");
+    expect(faceUp(game)).toEqual(["Krosa"]);
+    expect([A, B, C, D].map((p) => tokensNamed(game, "Treasure Token", p))).toEqual([0, 3, 0, 3]);
   });
 });
 

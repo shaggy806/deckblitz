@@ -11751,10 +11751,12 @@ export type EffectSpec =
        * 702.179): with no speed, it becomes `amount` (702.179c). What the
        * inherent triggered ability of a player with speed does (702.179d —
        * `cards/speed.ts`, whose "if your speed is less than 4" is its
-       * intervening-if, so this never takes it past max speed); no printed
-       * card says it yet. */
+       * intervening-if, so this never takes it past max speed). `who` is
+       * another player or several: "all players start their engines!"
+       * (Ghirapur Grand Prix) is 1 for each player with no speed. */
       readonly kind: "increase-speed";
       readonly amount: number;
+      readonly who?: PlayerScope;
     }
   | {
       /** `who`'s speed is reduced by `amount`, but "this effect can't reduce
@@ -27438,7 +27440,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       ctx.prizeClaimed();
       return;
     case "increase-speed":
-      ctx.increaseSpeed(ctx.controller, spec.amount);
+      for (const player of ctx.playersInScope(spec.who ?? "you")) ctx.increaseSpeed(player, spec.amount);
       return;
     case "reduce-speed": {
       const player = resolvePlayerRef(spec.who, ctx);
