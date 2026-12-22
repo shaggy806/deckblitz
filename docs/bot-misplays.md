@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-21 — People's turns of 2026-12-20 and 21, played by today's bot
 
-Status: **four causes fixed**; the rest read and left. `npm run games:turns` over the eight new games a person played
+Status: **five causes fixed**; the rest read and left. `npm run games:turns` over the eight new games a person played
 in: 42 of 59 turns differ, three blind judges (`.scratch/turns-report4.txt`): the person's the better in 20, the bot's
 in 14, 8 even; 13 clear calls against the bot. All one deck, Ephara, God of the Polis with Norin the Wary.
 
@@ -20,6 +20,8 @@ in 14, 8 even; 13 clear calls against the bot. All one deck, Ephara, God of the 
   Warleader's Call behind two creatures, Witty Roastmaster behind Cayth, and Sunscour over its own dozen creatures
   where Warstorm Surge before The Locust God scores 82 better. `payoffLed`, `COMPLETED.md`.
 - **Fixed: a line that won refused for the swing back it left open** (VDC63-1 turn 31). `lineSafe`.
+- **Fixed: Ephara, God of the Polis put off a turn** though Norin the Wary comes back every turn to feed her (E8TXS-1
+  turn 16, VDC63-1 turn 20): read as a card a round, not one an upkeep. `creature-flow.ts`.
 - **Read and left:** Ill-Timed Explosion with a six-drop discarded to it as a one-sided wipe (VDC63-1 turn 16, 7
   points; 18 cards read what is discarded, the most played of them 5,755th); a sticker's "when this leaves the
   battlefield" on Norin (HG2UB-1 turns 12 and 16). Two free spells for a 1/1 Bird (CD82Z-2 turn 29) cost nothing: the

@@ -73,7 +73,9 @@ import type { CombatCreature } from "./combat-math.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
 import { heldFromAttacking, heldShare } from "./held-tapped.js";
 import { goneByNextCombat, lastingShare } from "./running-out.js";
+import { isCreatureType } from "../subtypes.js";
 import { comingBack } from "./coming-back.js";
+import { ONCE_A_ROUND, arrivalsUnder, type ArrivalsOf } from "./creature-flow.js";
 import { landsReturned } from "./lands-back.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
 import { liveMana, makesManaByCounters } from "./live-mana.js";
@@ -1286,6 +1288,38 @@ const LEAVES_US: ReadonlySet<unknown> = new Set(["gain-control", "return-to-hand
 interface EngineRate {
   readonly fixed: number;
   readonly perOpponent: number;
+  /** Made each time a creature `filter` takes enters under its controller, or
+   * once a turn that one does (`creature-flow.ts`). */
+  readonly arriving: readonly { readonly made: number; readonly filter: CardFilter | undefined; readonly onceATurn: boolean }[];
+}
+
+/** An engine's making in a round: what comes by itself, what each opponent
+ * sets off, and what the creatures to expect do. */
+const perRound = (rate: EngineRate, opponents: number, arrivals: ArrivalsOf): number =>
+  rate.fixed +
+  rate.perOpponent * opponents +
+  rate.arriving.reduce((sum, { made, filter, onceATurn }) => sum + made * (onceATurn ? arrivals(filter).turns : arrivals(filter).each), 0);
+
+/** The creatures a trigger pays for entering under its controller, and whether
+ * once a turn only; `null` for a trigger that isn't one. "At the beginning of
+ * each upkeep, if you had another creature enter the battlefield under your
+ * control last turn" (Ephara, God of the Polis) is one too. */
+function arrivingCreatures(t: TriggeredAbility): { readonly filter: CardFilter | undefined; readonly onceATurn: boolean } | null {
+  const trigger = t.trigger as { readonly on?: unknown; readonly who?: unknown; readonly filter?: CardFilter };
+  // "A Dragon you control" says no more than its type (Lathliss, Dragon Queen).
+  const creature = (filter: CardFilter | undefined): boolean =>
+    filter?.type === "creature" ||
+    (filter !== undefined && filter.type === undefined && typeof filter.subtype === "string" && isCreatureType(filter.subtype));
+  if (trigger.on === "enters-battlefield") {
+    if ((trigger.who !== "you-control" && trigger.who !== "you") || t.condition !== undefined || !creature(trigger.filter)) return null;
+    return { filter: trigger.filter, onceATurn: t.oncePerTurn === true };
+  }
+  const history = t.condition as
+    | { readonly kind?: unknown; readonly what?: unknown; readonly window?: unknown; readonly who?: unknown; readonly filter?: CardFilter }
+    | undefined;
+  if (trigger.on !== "step-begins" || trigger.who !== "any" || history?.kind !== "turn-history") return null;
+  if (history.what !== "entered" || history.window !== "last-turn" || history.who !== undefined || !creature(history.filter)) return null;
+  return { filter: history.filter, onceATurn: true };
 }
 
 /** How often our own spells and lands are legendary, of those we play: what a
@@ -1495,10 +1529,16 @@ function engineRate(
 ): EngineRate {
   let fixed = 0;
   let perOpponent = 0;
+  const arriving: EngineRate["arriving"][number][] = [];
   for (const t of def.triggered) {
     if (isOneShot(t.trigger)) continue;
     const made = perFiring(t.effect, t.targets) * firingShare(t.trigger);
     if (made === 0) continue;
+    const creatures = arrivingCreatures(t);
+    if (creatures !== null) {
+      arriving.push({ made, ...creatures });
+      continue;
+    }
     const trigger = t.trigger as {
       readonly on: string;
       readonly who?: unknown;
@@ -1528,7 +1568,7 @@ function engineRate(
   for (const a of def.activated) {
     if (repeatable(a)) activated = Math.max(activated, perFiring(a.effect, a.targets, true));
   }
-  return { fixed: fixed + activated, perOpponent };
+  return { fixed: fixed + activated, perOpponent, arriving };
 }
 
 const drawMemo = new WeakMap<CardDefinition, EngineRate>();
@@ -1548,7 +1588,7 @@ const drawMemo = new WeakMap<CardDefinition, EngineRate>();
  * construction, so `drawEngines` prices a card a round. Exported for
  * `bot:tags`, which checks it against Scryfall's draw-engine tags.
  */
-export function drawRate(def: CardDefinition, opponents: number): number {
+export function drawRate(def: CardDefinition, opponents: number, arrivals: ArrivalsOf = ONCE_A_ROUND): number {
   let rate = drawMemo.get(def);
   if (rate === undefined) {
     rate = engineRate(
@@ -1561,7 +1601,7 @@ export function drawRate(def: CardDefinition, opponents: number): number {
     );
     drawMemo.set(def, rate);
   }
-  return Math.min(DRAW_RATE_CAP, rate.fixed + rate.perOpponent * opponents);
+  return Math.min(DRAW_RATE_CAP, perRound(rate, opponents, arrivals));
 }
 
 /** What a counted draw is worth a round while what it counts is none: it can
@@ -1648,10 +1688,17 @@ function standingDraws(def: CardDefinition): ReadonlyMap<unknown, StandingDraw> 
  * opponent's removal, than one just cast, and a permanent given away for
  * Zedruu was only a permanent lost.
  */
-function drawRateOf(state: GameState, registry: CardRegistry, id: ObjectId, def: CardDefinition, opponents: number): number {
+function drawRateOf(
+  state: GameState,
+  registry: CardRegistry,
+  id: ObjectId,
+  def: CardDefinition,
+  opponents: number,
+  arrivals: ArrivalsOf = ONCE_A_ROUND,
+): number {
   const standing = standingDraws(def);
   const object = state.objects[id];
-  if (standing.size === 0 || object === undefined) return drawRate(def, opponents);
+  if (standing.size === 0 || object === undefined) return drawRate(def, opponents, arrivals);
   const counted = (amount: unknown): number | undefined => {
     const draw = standing.get(amount);
     if (draw === undefined) return undefined;
@@ -1668,7 +1715,7 @@ function drawRateOf(state: GameState, registry: CardRegistry, id: ObjectId, def:
     (effect, _targets, activated) => drawsPerFiring(effect, false, activated !== true, counted),
     (a) => usedAgain(a) && !isManaAbility(a),
   );
-  return Math.min(DRAW_RATE_CAP, rate.fixed + rate.perOpponent * opponents);
+  return Math.min(DRAW_RATE_CAP, perRound(rate, opponents, arrivals));
 }
 
 /** The most creature tokens one engine is credited a round, for the same
@@ -1727,7 +1774,12 @@ const tokenMemo = new WeakMap<CardDefinition, EngineRate>();
  * v2 than by v1 — Hero of Bladehold priced as a 3/4 — because nothing counted
  * what they keep making. Rated like {@link drawRate}.
  */
-export function tokenRate(registry: CardRegistry, def: CardDefinition, opponents: number): number {
+export function tokenRate(
+  registry: CardRegistry,
+  def: CardDefinition,
+  opponents: number,
+  arrivals: ArrivalsOf = ONCE_A_ROUND,
+): number {
   let rate = tokenMemo.get(def);
   if (rate === undefined) {
     rate = engineRate(
@@ -1737,7 +1789,7 @@ export function tokenRate(registry: CardRegistry, def: CardDefinition, opponents
     );
     tokenMemo.set(def, rate);
   }
-  return Math.min(TOKEN_RATE_CAP, rate.fixed + rate.perOpponent * opponents);
+  return Math.min(TOKEN_RATE_CAP, perRound(rate, opponents, arrivals));
 }
 
 /** Life taken from opponents counted as a card: 4 life is a card in the
@@ -1749,6 +1801,9 @@ const RESOURCE_TOKENS_PER_CARD = 4;
 /** The most one value engine is credited a round, in cards: six Treasures or
  * six life. Below {@link DRAW_RATE_CAP}, as neither is a card. */
 const VALUE_RATE_CAP = 1.5;
+/** ... and one paid by the creatures entering, whose number is read off the
+ * game ({@link arrivalsUnder}): as many as a draw engine. */
+const COUNTED_RATE_CAP = DRAW_RATE_CAP;
 
 /**
  * The most `leaf` reads off any one instruction of a firing of `effect`.
@@ -1865,16 +1920,14 @@ function valueRates(registry: CardRegistry, def: CardDefinition): ValueRates {
   return rates;
 }
 
-const perRound = (rate: EngineRate, opponents: number): number => rate.fixed + rate.perOpponent * opponents;
-
 /** Life a permanent's printed abilities take from opponents each round of
  * the table: see {@link valueRate}. */
-function drainRate(registry: CardRegistry, def: CardDefinition, opponents: number): number {
+function drainRate(registry: CardRegistry, def: CardDefinition, opponents: number, arrivals: ArrivalsOf = ONCE_A_ROUND): number {
   const rates = valueRates(registry, def);
   return (
-    (perRound(rates.drainEach, opponents) + rates.punish) * opponents +
-    perRound(rates.drainOne, opponents) +
-    perRound(rates.aimed, opponents)
+    (perRound(rates.drainEach, opponents, arrivals) + rates.punish) * opponents +
+    perRound(rates.drainOne, opponents, arrivals) +
+    perRound(rates.aimed, opponents, arrivals)
   );
 }
 
@@ -1889,9 +1942,12 @@ function drainRate(registry: CardRegistry, def: CardDefinition, opponents: numbe
  * countered or aimed at. A cost reduction is mana, not this:
  * {@link reductionPerTurn}.
  */
-function valueRate(registry: CardRegistry, def: CardDefinition, opponents: number): number {
-  const resources = perRound(valueRates(registry, def).resources, opponents) / RESOURCE_TOKENS_PER_CARD;
-  return Math.min(VALUE_RATE_CAP, resources + drainRate(registry, def, opponents) / LIFE_PER_CARD);
+function valueRate(registry: CardRegistry, def: CardDefinition, opponents: number, arrivals: ArrivalsOf = ONCE_A_ROUND): number {
+  const rates = valueRates(registry, def);
+  const made = perRound(rates.resources, opponents, arrivals) / RESOURCE_TOKENS_PER_CARD + drainRate(registry, def, opponents, arrivals) / LIFE_PER_CARD;
+  // The cap is a guess at what no text says; a round's creatures are counted.
+  const counted = [rates.resources, rates.drainEach, rates.drainOne, rates.aimed].some((rate) => rate.arriving.length > 0);
+  return Math.min(counted ? COUNTED_RATE_CAP : VALUE_RATE_CAP, made);
 }
 
 const winTriggerMemo = new WeakMap<CardDefinition, readonly TriggeredAbility[]>();
@@ -2655,10 +2711,11 @@ export function trackRecordOf(
   const rounds = Math.max(1, turns / Math.max(1, opponents + 1));
   const name = rulesTextName(object);
   const def = registry.has(name) ? registry.get(name) : undefined;
-  const printed = def === undefined ? 0 : drawRateOf(real, registry, object.id, def, opponents);
+  const arrivals = arrivalsUnder(real, registry, object.controller);
+  const printed = def === undefined ? 0 : drawRateOf(real, registry, object.id, def, opponents, arrivals);
   const extraDraws = Math.max(0, tally.cardsDrawn - printed * rounds);
   // Less the drain its text already says it does, which `valueEngines` counts.
-  const printedLife = def === undefined ? 0 : drainRate(registry, def, opponents);
+  const printedLife = def === undefined ? 0 : drainRate(registry, def, opponents, arrivals);
   const life = Math.max(0, tally.lifeTaken - printedLife * rounds) / LIFE_PER_CARD;
   // Less than a card's worth isn't a record: one hit for 2 is a creature
   // doing what its power says, and a search that plays on past the turn
@@ -2682,10 +2739,11 @@ export function engineScore(state: GameState, registry: CardRegistry, id: Object
   const name = rulesTextName(object);
   if (!registry.has(name)) return 0;
   const def = registry.get(name);
+  const arrivals = arrivalsUnder(evidence ?? state, registry, object.controller);
   return (
-    drawRateOf(state, registry, id, def, opponents) +
-    tokenRate(registry, def, opponents) / 2 +
-    valueRate(registry, def, opponents) +
+    drawRateOf(state, registry, id, def, opponents, arrivals) +
+    tokenRate(registry, def, opponents, arrivals) / 2 +
+    valueRate(registry, def, opponents, arrivals) +
     // Mana its triggers add every turn, at the evaluation's own rate of
     // exchange (`nonlandMana` 1 a mana, `drawEngines` 4 a card): Karolina
     // Dean's five is a card and a quarter a round, so an instant doesn't
@@ -2859,6 +2917,8 @@ function playerFeaturesUncached(
   let untappedCreatures = 0;
   let landCount = 0;
   let untappedMana = 0;
+  // The creatures to expect under this player, off the real board.
+  const arrivals = arrivalsUnder(evidence ?? state, registry, player);
   let otherPermanents = 0;
   let guards = 0;
   let shieldsHeld = 0;
@@ -3050,9 +3110,9 @@ function playerFeaturesUncached(
       if (object.tapped && made > 0) {
         stuckMana += made * (staysTapped(def) ? 1 - stuckManaShare(def, made) : heldShare(state, registry, object)) * n;
       }
-      drawEngines += drawRateOf(state, registry, id, def, opponents) * n;
-      tokenEngines += tokenRate(registry, def, opponents) * n;
-      valueEngines += valueRate(registry, def, opponents) * n;
+      drawEngines += drawRateOf(state, registry, id, def, opponents, arrivals) * n;
+      tokenEngines += tokenRate(registry, def, opponents, arrivals) * n;
+      valueEngines += valueRate(registry, def, opponents, arrivals) * n;
       drawPunishing += drawPunished(def) * n;
       // In cards, as `cardsInReach` is weighed (2 points each).
       if (isMe && isCreature) broughtIn = Math.max(broughtIn, broughtByAttack(state, registry, player, def, { body: 2.5, stat: 0.5, mana: 0.5 }) / 2);

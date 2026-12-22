@@ -3,6 +3,7 @@
     "date": "2026-12-21",
     "notes": [
       "Bots cast a card that rewards creatures entering, like Warleader's Call, Warstorm Surge or The Great Henge, before the creatures instead of after.",
+      "Bots judge cards like Ephara, God of the Polis, Purphoros and Impact Tremors by how often creatures really come in, so they cast them sooner in a deck that keeps creatures coming.",
       "Bots no longer talk themselves out of a winning turn because of the counter-attack it would leave open. Nobody is left to make one.",
       "Bots no longer play a land that enters tapped when they could use its mana. With several cheap spells in hand, one was often left a spell short.",
       "A bot that searches for a land always takes one. One sacrificed Evolving Wilds with twelve basic lands left in its library and found nothing.",
