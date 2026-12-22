@@ -40,6 +40,7 @@ import {
   toLibrary,
   tokensNamed,
   toStep,
+  watchTargets,
   zone,
 } from "./harness.js";
 
@@ -215,6 +216,16 @@ describe("B298 group C", () => {
     const giant = enter(game, "Hill Giant", B);
     expect(controller(game, giant)).toBe(A);
     expect(controller(game, mine)).toBe(B);
+  });
+
+  it("Confusion in the Ranks: only permanents another player controls can be chosen", () => {
+    const { game, b } = table({ players: 3 });
+    spawn(game, "Confusion in the Ranks", A);
+    const [alices, bobs, carols] = [A, B, C].map((p) => spawn(game, "Grizzly Bears", p));
+    const seen = watchTargets(b, () => [carols]);
+    const giant = enter(game, "Hill Giant", B);
+    expect(seen.offered.flat().sort()).toEqual([alices, carols].sort());
+    expect([giant, bobs, carols].map((id) => controller(game, id))).toEqual([C, B, B]);
   });
 
   it("Marchesa: draws at upkeep unless you were dealt combat damage since your last turn", () => {

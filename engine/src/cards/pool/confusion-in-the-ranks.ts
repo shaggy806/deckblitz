@@ -22,7 +22,7 @@ export default defineCard({
         {
           kind: "permanent",
           whose: "any",
-          filter: { sharesCardTypeWith: "trigger-object", not: { controlledByRef: { controllerOf: "trigger-object" } } },
+          filter: { sharesCardTypeWith: "trigger-object", controlledBy: "chooser-opponent" },
         },
       ],
       effect: { kind: "exchange-control", objects: ["trigger-object", 0] },
