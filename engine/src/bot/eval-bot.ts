@@ -1501,7 +1501,15 @@ function bestDecision(
     if (other !== undefined) return other;
     // Another shuffle of what is shuffled after this, for a choice judged over
     // several (`chooseTogether`).
-    const state = shuffle === 0 ? view.state : { ...view.state, rngState: (view.state.rngState + shuffle * 0x9e3779b9) >>> 0 };
+    const { rngState, dealtBy } = view.state;
+    const state =
+      shuffle === 0
+        ? view.state
+        : {
+            ...view.state,
+            rngState: (rngState + shuffle * 0x9e3779b9) >>> 0,
+            ...(dealtBy === undefined ? {} : { dealtBy: `${dealtBy}:shuffle ${shuffle}` }),
+          };
     const after = timed(budget, () =>
       simulateAction(state, cards, action, horizon, rollout, selfFor?.(action)),
     );

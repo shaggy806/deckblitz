@@ -503,6 +503,7 @@ import type {
   Vote,
   VoteChoice,
 } from "./events.js";
+import { inDealtOrder } from "./deal-order.js";
 import type { DelayedStepWatch } from "./delayed-at.js";
 import { delayedStep, delayedStepFires, isStepWatch, readDelayedAt, watchOutlastsItsTurn } from "./delayed-at.js";
 import type { Expiry, PermanentDuration, PermissionDuration, UntilPoint, WhileSource } from "./duration.js";
@@ -56763,7 +56764,8 @@ controlledBy,
     this.endLibraryTopEffects(player);
     const library = this.state.zones.perPlayer[player].library;
     const kept = library.slice(0, Math.max(0, exceptTop));
-    const order = shuffle(library.slice(kept.length), this.rng);
+    const under = library.slice(kept.length);
+    const order = this.state.dealtBy === undefined ? shuffle(under, this.rng) : inDealtOrder(this.state.dealtBy, under);
     library.length = 0;
     library.push(...kept, ...order);
     this.state.rngState = this.rng.seed;

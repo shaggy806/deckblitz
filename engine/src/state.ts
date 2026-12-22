@@ -7424,6 +7424,10 @@ export interface GameState {
   seed: number;
   /** Current PRNG position; rebuild the stream with `createRng(rngState)`. */
   rngState: number;
+  /** Only on the copy of a game a bot thinks on, never a game being played:
+   * the deal its unseen cards lie in, which a library shuffled there goes
+   * back into (`deal-order.ts`). */
+  dealtBy?: string;
   rules: GameRules;
   /** The turn order, also the order priority passes and every "in turn
    * order" (rule 101.4); the seating order too, until `seating` is set. */

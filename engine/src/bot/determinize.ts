@@ -52,6 +52,7 @@
  */
 
 import type { CardRegistry } from "../cards.js";
+import { dealHash, inDealtOrder } from "../deal-order.js";
 import { createRng, shuffle } from "../primitives.js";
 import type { ObjectId, PlayerId, Rng } from "../primitives.js";
 import { playersControlledBy } from "../player-control.js";
@@ -132,28 +133,6 @@ export function sampleWorlds(
   if (!canDeterminize(state)) return [];
   const rng: Rng = createRng(seed);
   return Array.from({ length: count }, () => determinize(state, me, rng));
-}
-
-/** FNV-1a over `text`, then mixed, as an unsigned 32-bit number. */
-function hash(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  // FNV-1a alone leaves the high bits, which the deal sorts by, to the
-  // characters before the card's id: the same cards came first turn after
-  // turn. On one Multiverse Reforged board (2026-11-25) Dack Fayden, Helping
-  // Hand was the library's first creature in 42 turns of 200, three times
-  // his share, so Jace's −3 read as giving creatures away every turn; a
-  // land was the top card in 26, eleven times its share. Murmur3's
-  // finaliser mixes every bit into every other.
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return h >>> 0;
 }
 
 /**
@@ -239,7 +218,8 @@ export interface HiddenCardsOptions {
  * **How it is dealt.** By the cards themselves: each pool card is keyed by a
  * hash of the turn, the seat and its id, and the pool is those keys in
  * order: the first into the hand's unknown places, the rest into the
- * library's. So where a card really is has no say at all: two games that
+ * library's; a library shuffled in the look-ahead goes back into that order
+ * (`deal-order.ts`). So where a card really is has no say at all: two games that
  * differ only in how the unseen cards lie give the same answer. One deal a
  * turn, the same for every line a decision weighs (lines are compared on the
  * same draws: `sampleWorlds`' note on common random numbers) and for every
@@ -269,11 +249,7 @@ export function withHiddenCards(
   const hideHands = options.hands !== "real";
   const answering = hideHands ? playersControlledBy(state, me) : [];
   const memory = options.memory;
-  const byKey = (ids: readonly ObjectId[]): ObjectId[] =>
-    ids
-      .map((id) => ({ id, key: hash(`${seed}:${id}`) }))
-      .sort((a, b) => a.key - b.key || (a.id < b.id ? -1 : 1))
-      .map(({ id }) => id);
+  const byKey = (ids: readonly ObjectId[]): ObjectId[] => inDealtOrder(seed, ids);
   const perPlayer = { ...state.zones.perPlayer };
   let objects: Record<ObjectId, GameObject> | null = null;
   for (const player of state.turnOrder) {
@@ -318,7 +294,8 @@ export function withHiddenCards(
   const voting = hideHands ? withHiddenVotes(state, me, answering, seed) : state.voting;
   return {
     ...state,
-    rngState: hash(`${seed}:rng`),
+    rngState: dealHash(`${seed}:rng`),
+    dealtBy: seed,
     ...(state.planechase === undefined ? {} : { planechase: withHiddenPlanes(state.planechase, seed) }),
     zones: { ...state.zones, perPlayer },
     ...(objects === null ? {} : { objects }),
@@ -332,7 +309,7 @@ export function withHiddenCards(
  * again in one deal of dozens, and by then the turn is over. */
 function withHiddenPlanes(planechase: PlanechaseState, seed: string): PlanechaseState {
   const deck = planechase.deck
-    .map((name) => ({ name, key: hash(`${seed}:${name}`) }))
+    .map((name) => ({ name, key: dealHash(`${seed}:${name}`) }))
     .sort((a, b) => a.key - b.key || (a.name < b.name ? -1 : 1))
     .map(({ name }) => name);
   return { ...planechase, deck };
@@ -373,7 +350,7 @@ function withHiddenVotes(
       for (let n = numbers.min; n <= numbers.max; n++) if (!except.includes(n)) open.push(n);
       if (open.length === 0) return vote;
       changed = true;
-      return { ...vote, choice: { number: open[hash(`${seed}:vote:${source}:${vote.voter}`) % open.length]! } };
+      return { ...vote, choice: { number: open[dealHash(`${seed}:vote:${source}:${vote.voter}`) % open.length]! } };
     });
     if (changed) (out ??= { ...voting })[source] = { ...held, votes };
   }
