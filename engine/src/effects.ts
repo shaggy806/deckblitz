@@ -8180,10 +8180,14 @@ export type EffectSpec =
        * (Alaundo the Seer): `amount` off each that has one, the last off a
        * suspended card triggering its cast (rule 702.62a).
        * `exceptExiledThisWay`: "other" than what this resolution exiled.
+       * `onlySuspended`: "remove two time counters from each **suspended**
+       * card you own" (Talon Gates), so not one with time counters and no
+       * suspend (rule 702.62b).
        */
       readonly kind: "remove-time-counters-in-exile";
       readonly amount: EffectAmount;
       readonly exceptExiledThisWay?: true;
+      readonly onlySuspended?: true;
     }
   | {
       /**
@@ -16489,7 +16493,7 @@ export interface EffectApi {
     options: { readonly filter?: CardFilter; readonly onlyWithSuspend?: true; readonly target?: TargetRef; readonly timeCast?: true },
   ): void;
   /** See the `"remove-time-counters-in-exile"` {@link EffectSpec}. */
-  removeTimeCountersInExile(amount: number, exceptExiledThisWay: boolean): void;
+  removeTimeCountersInExile(amount: number, exceptExiledThisWay: boolean, onlySuspended: boolean): void;
   /** See the `"reverse-turn-order"` {@link EffectSpec}. */
   reverseTurnOrder(): void;
   /** `amount` time counters on (negative: off) each suspended card — an
@@ -25823,7 +25827,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     }
     case "remove-time-counters-in-exile":
-      ctx.removeTimeCountersInExile(amountValue(spec.amount, ctx), spec.exceptExiledThisWay === true);
+      ctx.removeTimeCountersInExile(amountValue(spec.amount, ctx), spec.exceptExiledThisWay === true, spec.onlySuspended === true);
       return;
     case "reverse-turn-order":
       ctx.reverseTurnOrder();

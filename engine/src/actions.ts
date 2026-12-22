@@ -1430,7 +1430,9 @@ export type LegalAction =
   | {
       /** A cost an effect lets you pay any time you have priority this turn
        * (rule 116.2c — Guardian Angel): pay `cost`, and `text` is done.
-       * `cardName` is the effect's source's. */
+       * `cardName` is the effect's source's. Also what a static says you may
+       * do any time you could cast a sorcery or an instant (`mayAnyTime`:
+       * Talon Gates), its `cost` `"{0}"`. */
       readonly kind: "pay-any-time";
       readonly payment: string;
       readonly cardName: string;

@@ -5815,6 +5815,18 @@ export class Game {
       if (this.whyCannotPayAnyTime(player, pay.id) !== null) continue;
       out.push({ kind: "pay-any-time", payment: pay.id, cardName: pay.sourceName, cost: pay.cost, text: pay.text });
     }
+    // And what a static says they may do any time they could cast a sorcery
+    // or an instant (Talon Gates).
+    for (const { id, source, ability } of this.anyTimeActsOf(player)) {
+      if (this.whyCannotPayAnyTime(player, id) !== null) continue;
+      out.push({
+        kind: "pay-any-time",
+        payment: id,
+        cardName: printedCardName(source),
+        cost: "{0}",
+        text: ability.text,
+      });
+    }
 
     this.pushActivations(player, out);
     return out;
@@ -51070,11 +51082,12 @@ controlledBy,
             matchesFilter(this.state, this.registry, id, filter, { you: controller }),
         ).length,
       giveSuspend: (counters, options) => this.giveSuspend(controller, counters, options),
-      removeTimeCountersInExile: (amount, exceptExiledThisWay) =>
+      removeTimeCountersInExile: (amount, exceptExiledThisWay, onlySuspended) =>
         this.removeTimeCountersInExile(
           controller,
           amount,
           exceptExiledThisWay ? thisWayEntries(this.state, "exiled").map((entry) => entry.object) : [],
+          onlySuspended,
         ),
       reverseTurnOrder: () => this.reverseTurnOrder(),
       timeCountersOnSuspended: (amount) => this.timeCountersOnSuspended(amount, controller),
@@ -64056,11 +64069,18 @@ controlledBy,
   }
 
   /** Each other card `owner` owns in exile: a time counter off each that has
-   * one (Alaundo the Seer). */
-  private removeTimeCountersInExile(owner: PlayerId, amount: number, except: readonly ObjectId[]): void {
+   * one (Alaundo the Seer) — or, `onlySuspended`, off each suspended one
+   * (Talon Gates). */
+  private removeTimeCountersInExile(
+    owner: PlayerId,
+    amount: number,
+    except: readonly ObjectId[],
+    onlySuspended: boolean,
+  ): void {
     for (const id of [...this.state.zones.shared.exile]) {
       const object = this.state.objects[id];
-      if (object?.owner === owner && !except.includes(id)) this.removeTimeCounter(id, amount, owner);
+      if (object?.owner !== owner || except.includes(id) || (onlySuspended && !this.isSuspended(id))) continue;
+      this.removeTimeCounter(id, amount, owner);
     }
   }
 
@@ -68132,9 +68152,25 @@ controlledBy,
     return null;
   }
 
+  /** What `player`'s statics let them do any time they could cast a sorcery or
+   * an instant (`mayAnyTime` — Talon Gates), each with the id its offer and
+   * the `pay-any-time` action name it by: the permanent, emblem or face-up
+   * plane, in this stint, and which of its acts it is. */
+  private anyTimeActsOf(
+    player: PlayerId,
+  ): readonly { readonly id: string; readonly source: GameObject; readonly ability: StaticAbility }[] {
+    const acts = this.activeStaticsOf(player, "mayAnyTime", (a) => a.mayAnyTime !== undefined);
+    return acts.map(({ source, ability }, i) => {
+      const nth = acts.slice(0, i).filter((earlier) => earlier.source === source).length;
+      return { id: `any-time-${source.id}-${source.zoneChangeCount ?? 0}-${nth}`, source, ability };
+    });
+  }
+
   private whyCannotPayAnyTime(player: PlayerId, id: string): string | null {
     const blocked = this.whyCannotAct(player);
     if (blocked !== null) return blocked;
+    const act = this.anyTimeActsOf(player).find((a) => a.id === id)?.ability.mayAnyTime;
+    if (act !== undefined) return act.sorcerySpeed === true ? this.whyNotSorcerySpeed(player, "do that") : null;
     const effect = (this.state.playerEffects ?? []).find((e) => e.payAnyTime?.id === id);
     const pay = effect?.payAnyTime;
     if (effect === undefined || pay === undefined) return "there's no such payment to make";
@@ -68153,6 +68189,11 @@ controlledBy,
   private payAnyTime(player: PlayerId, id: string): void {
     const why = this.whyCannotPayAnyTime(player, id);
     if (why !== null) throw new Error(why);
+    const held = this.anyTimeActsOf(player).find((a) => a.id === id);
+    if (held?.ability.mayAnyTime !== undefined) {
+      this.actAnyTime(player, held.source.id, held.ability.mayAnyTime.effect);
+      return;
+    }
     const pay = (this.state.playerEffects ?? []).find((e) => e.payAnyTime?.id === id)?.payAnyTime;
     const payment = pay === undefined ? null : this.payMana(player, parseManaCost(pay.cost));
     if (pay === undefined || payment === null) throw new Error(`${player} cannot pay`);
@@ -68165,6 +68206,20 @@ controlledBy,
     this.emit({ type: "paid-any-time", player, source: pay.source, cost: pay.cost, text: pay.text });
     applyEffectSpec(pay.effect, this.makeResolutionContext(pay.source, player, targets, pay.x));
     invalidateComputedCache();
+    this.afterPlayerAction(player);
+  }
+
+  /** Take the special action a static gives (`mayAnyTime` — Talon Gates):
+   * `effect` is done at once, read as a resolution is (what it does is "this
+   * way", and a choice it asks for holds up the rest of it), and the player
+   * has priority again (rule 116.3). */
+  private actAnyTime(player: PlayerId, source: ObjectId, effect: EffectSpec): void {
+    const parked = this.state.suspendedResolutions.length;
+    this.state.resolutionSince = this.state.eventSeq;
+    this.withDecisionSource(source, () => applyEffectSpec(effect, this.makeResolutionContext(source, player, [])));
+    invalidateComputedCache();
+    this.holdResolutionOpen(parked);
+    this.endResolutionIfDone();
     this.afterPlayerAction(player);
   }
 

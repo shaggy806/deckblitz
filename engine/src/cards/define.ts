@@ -4250,6 +4250,21 @@ export interface StaticAbility extends TypePatch, ColorPatch {
     readonly step: "upkeep" | "draw";
     readonly then?: EffectSpec;
   };
+  /** "**Any time you could cast a sorcery, you may** exile a nonland card from
+   * your hand with X time counters on it" (Talon Gates): a special action of
+   * this permanent's controller, as often as they like — it doesn't use the
+   * stack, and they have priority again afterwards (rules 116.1, 116.3).
+   * `sorcerySpeed`: in their own main phase with the stack empty, whatever
+   * stops them casting a sorcery (rule 307.5); without it, any time they have
+   * priority ("any time you could cast an instant"). `effect` is done at
+   * once, as theirs; what it can't be done without goes in the static's
+   * `condition` (a nonland card in hand), so it isn't offered then. Offered,
+   * and taken, as a resolved `pay-any-time` effect is (Guardian Angel), for
+   * {0} and with the static's `text`. `affects` is ignored. */
+  readonly mayAnyTime?: {
+    readonly sorcerySpeed?: true;
+    readonly effect: EffectSpec;
+  };
   /** "[The permanents `affects` reaches] can't be regenerated" (rule
    * 701.19c): their regeneration shields, and a static's regeneration,
    * aren't applied while this reaches them — read as each would be

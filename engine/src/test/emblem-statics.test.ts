@@ -427,6 +427,8 @@ describe("what is read off an emblem", () => {
     "visibility",
     // `Game.revealsEachDraw`: Sea of Sand.
     "revealsDraws",
+    // `Game.anyTimeActsOf`: Talon Gates' special action.
+    "mayAnyTime",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {

@@ -892,3 +892,144 @@ describe("The Matrix of Time", () => {
     expect(tokensNamed(game, "Treasure Token", A)).toBe(2);
   });
 });
+
+describe("Talon Gates", () => {
+  const DECK = ["Talon Gates", "Tazeem"];
+  type Act = Extract<LegalAction, { kind: "pay-any-time" }>;
+  const time = (game: Game, id: ObjectId): number => counters(game, id, "time");
+  const acts = (game: Game, player: PlayerId = A): Act[] =>
+    game.legalActions(player).filter((a): a is Act => a.kind === "pay-any-time");
+
+  /** Alice exiles `card` as the plane lets her: at once, with nothing put on the stack, and she
+   * has priority again. What she could have chosen comes back. */
+  const suspend = (game: Game, a: Table["a"], card: ObjectId): readonly ObjectId[] => {
+    const seen = pickFromZone(a, card);
+    game.dispatch({ type: "pay-any-time", player: A, payment: acts(game)[0].payment });
+    game.advanceUntil((s) => s.awaiting === null);
+    expect(game.state.zones.shared.stack).toEqual([]);
+    expect([game.state.priority.holder, game.state.turn.step]).toEqual([A, "precombat-main"]);
+    return seen.offered;
+  };
+
+  it("exiles a nonland card from your hand with its mana value in time counters, as often as you like", () => {
+    const { game, a } = tableOn(DECK);
+    // Nothing but the lands of an opening hand: nothing to exile.
+    expect(acts(game)).toEqual([]);
+    const bears = toHand(game, "Grizzly Bears");
+    const dragon = toHand(game, "Shivan Dragon");
+    expect(acts(game)).toMatchObject([{ cardName: "Talon Gates", cost: "{0}" }]);
+    expect([...suspend(game, a, bears)].sort()).toEqual([bears, dragon].sort());
+    expect([zone(game, bears), time(game, bears), game.state.objects[bears].suspended]).toEqual(["exile", 2, true]);
+    suspend(game, a, dragon);
+    expect([zone(game, dragon), time(game, dragon), game.state.objects[dragon].suspended]).toEqual(["exile", 6, true]);
+    expect(acts(game)).toEqual([]);
+  });
+
+  it("any time the planar controller could cast a sorcery, and only then", () => {
+    const { game, a } = tableOn(DECK);
+    lands(game, "Mountain", 1);
+    const bears = toHand(game, "Grizzly Bears");
+    const bolt = toHand(game, "Lightning Bolt");
+    toHand(game, "Grizzly Bears", B);
+    expect(acts(game)).toHaveLength(1);
+    expect(acts(game, B)).toEqual([]);
+    const payment = acts(game)[0].payment;
+    // Not with a spell on the stack, nor in combat.
+    game.dispatch({ type: "cast-spell", player: A, card: bolt, targets: [{ kind: "player", player: B }] });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    expect(acts(game)).toEqual([]);
+    expect(() => game.dispatch({ type: "pay-any-time", player: A, payment })).toThrow(/stack is empty/);
+    settle(game);
+    // An effect that keeps her from casting the card doesn't keep her from this (rule 307.5).
+    enter(game, "Void Winnower", B);
+    expect(castOffers(game, bears)).toEqual([]);
+    expect(acts(game)).toHaveLength(1);
+    toStep(game, "begin-combat");
+    expect(acts(game)).toEqual([]);
+    holdsIn(game, A, A, "postcombat-main");
+    expect(acts(game)).toHaveLength(1);
+    // On bob's turn it's his.
+    holdsIn(game, A, B);
+    expect(acts(game)).toEqual([]);
+    game.dispatch({ type: "pass-priority", player: A });
+    holdsIn(game, B, B, "postcombat-main");
+    expect(acts(game, B)).toHaveLength(1);
+    pickFromZone(a);
+    expect(() => game.dispatch({ type: "pay-any-time", player: A, payment: acts(game, B)[0].payment })).toThrow();
+  });
+
+  it("reads the mana value: an {X} card's X is 0, a split card's halves add up, and at 0 it's never suspended", () => {
+    const { game, a } = tableOn(DECK);
+    const blaze = toHand(game, "Blaze");
+    const split = toHand(game, "Fire // Ice");
+    const vision = toHand(game, "Ancestral Vision");
+    for (const card of [blaze, split, vision]) suspend(game, a, card);
+    expect([blaze, split, vision].map((id) => time(game, id))).toEqual([1, 4, 0]);
+    expect([blaze, split, vision].map((id) => game.state.objects[id].suspended === true)).toEqual([true, true, false]);
+    a.chooseCastNowFn = () => null;
+    nextTurn(game);
+    nextTurn(game);
+    expect([zone(game, vision), time(game, split)]).toEqual(["exile", 3]);
+  });
+
+  it("a card with suspend of its own may be suspended either way", () => {
+    const { game, a } = tableOn(DECK);
+    const [mountain] = lands(game, "Mountain", 1);
+    const [first, second] = [toHand(game, "Rift Bolt"), toHand(game, "Rift Bolt")];
+    suspend(game, a, first);
+    expect([time(game, first), tapped(game, [mountain])]).toEqual([3, 0]);
+    expect(game.legalActions(A)).toContainEqual(expect.objectContaining({ kind: "suspend", card: second, cost: "{R}", n: 1 }));
+    game.dispatch({ type: "suspend", player: A, card: second });
+    settle(game);
+    expect([time(game, second), tapped(game, [mountain])]).toEqual([1, 1]);
+  });
+
+  it("its cards stay suspended once it's gone: the last counter off at your upkeep, you may cast it free", () => {
+    const { game, a } = tableOn(DECK);
+    const bears = toHand(game, "Grizzly Bears");
+    suspend(game, a, bears);
+    planeswalk(game);
+    toHand(game, "Grizzly Bears");
+    expect(acts(game)).toEqual([]);
+    nextTurn(game);
+    expect(time(game, bears)).toBe(2);
+    nextTurn(game);
+    expect(time(game, bears)).toBe(1);
+    a.chooseCastNowFn = (_view, offer) =>
+      offer.casts.some((c) => c.card === bears)
+        ? { type: "cast-spell", player: A, card: bears, targets: [], via: "effect", free: true }
+        : null;
+    nextTurn(game);
+    expect(zone(game, bears)).toBe("exile");
+    nextTurn(game);
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(game.state.objects[bears].hastyUntilItLeaves).toBe(true);
+  });
+
+  it("chaos takes two time counters off each suspended card you own, and off nothing else", () => {
+    const { game, a } = tableOn(DECK);
+    const dragon = toHand(game, "Shivan Dragon");
+    const bears = toHand(game, "Grizzly Bears");
+    const blaze = toHand(game, "Blaze");
+    for (const card of [dragon, bears, blaze]) suspend(game, a, card);
+    const counted = { kind: "give-suspend", timeCounters: 4, target: 0 } as const;
+    const theirs = toExile(game, "Shivan Dragon", B);
+    game.debugApplyEffect(B, counted, [ref(theirs)]);
+    // Alaundo the Seer's kind: time counters, but no suspend (702.62b).
+    const counting = toExile(game, "Shivan Dragon");
+    game.debugApplyEffect(A, { ...counted, timeCast: true }, [ref(counting)]);
+    expect(time(game, counting)).toBe(4);
+    const offered: ObjectId[] = [];
+    a.chooseCastNowFn = (_view, offer) => {
+      offered.push(...offer.casts.map((c) => c.card));
+      return offer.casts.some((c) => c.card === bears)
+        ? { type: "cast-spell", player: A, card: bears, targets: [], via: "effect", free: true }
+        : null;
+    };
+    roll(game);
+    expect([dragon, theirs, counting].map((id) => time(game, id))).toEqual([4, 4, 4]);
+    // The last counter gone from the other two, each may be cast.
+    expect(new Set(offered)).toEqual(new Set([bears, blaze]));
+    expect([zone(game, bears), zone(game, blaze)]).toEqual(["battlefield", "exile"]);
+  });
+});
