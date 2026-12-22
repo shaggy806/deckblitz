@@ -34229,6 +34229,7 @@ import _tokensLifelinkCatToken from "./tokens/lifelink-cat-token.js";
 import _tokensLifelinkSoldierToken from "./tokens/lifelink-soldier-token.js";
 import _tokensLifelinkVampireToken from "./tokens/lifelink-vampire-token.js";
 import _tokensLightningRagerToken from "./tokens/lightning-rager-token.js";
+import _tokensLilGiri from "./tokens/lil-giri.js";
 import _tokensLizardToken from "./tokens/lizard-token.js";
 import _tokensLlanowarElvesToken from "./tokens/llanowar-elves-token.js";
 import _tokensLordOfThePitToken from "./tokens/lord-of-the-pit-token.js";
@@ -68857,6 +68858,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokensLifelinkSoldierToken,
   _tokensLifelinkVampireToken,
   _tokensLightningRagerToken,
+  _tokensLilGiri,
   _tokensLizardToken,
   _tokensLlanowarElvesToken,
   _tokensLordOfThePitToken,
@@ -103486,6 +103488,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/lifelink-soldier-token": _tokensLifelinkSoldierToken,
   "tokens/lifelink-vampire-token": _tokensLifelinkVampireToken,
   "tokens/lightning-rager-token": _tokensLightningRagerToken,
+  "tokens/lil-giri": _tokensLilGiri,
   "tokens/lizard-token": _tokensLizardToken,
   "tokens/llanowar-elves-token": _tokensLlanowarElvesToken,
   "tokens/lord-of-the-pit-token": _tokensLordOfThePitToken,

@@ -469,6 +469,7 @@ export const TOKEN_NAMES: readonly string[] = [
   "Laserbeak Token",
   "Leviathan Token",
   "Leviathan Token (Kiora of Salt and Sand)",
+  "Li'l Giri",
   "Lifelink Cat Token",
   "Lifelink Soldier Token",
   "Lifelink Vampire Token",

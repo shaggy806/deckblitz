@@ -1073,6 +1073,7 @@ import _tokensInsectTokenCanoptekScarabSwarm from "../tokens/insect-token-canopt
 import _tokensJunkToken from "../tokens/junk-token.js";
 import _tokensKavuTokenBlack33 from "../tokens/kavu-token-black-3-3.js";
 import _tokensLanderToken from "../tokens/lander-token.js";
+import _tokensLilGiri from "../tokens/lil-giri.js";
 import _tokensMeteoriteToken from "../tokens/meteorite-token.js";
 import _tokensNinjaToken from "../tokens/ninja-token.js";
 import _tokensOozeTokenConvertToSlime from "../tokens/ooze-token-convert-to-slime.js";
@@ -2159,6 +2160,7 @@ const shard: CardShard = {
     _tokensJunkToken,
     _tokensKavuTokenBlack33,
     _tokensLanderToken,
+    _tokensLilGiri,
     _tokensMeteoriteToken,
     _tokensNinjaToken,
     _tokensOozeTokenConvertToSlime,
