@@ -19,6 +19,7 @@ import { attackCovers } from "./tax.js";
 import {
   combatPlayerEffects,
   computedCacheMemo,
+  emblemStatics,
   grantedStatics,
   hasLostAbilities,
   playerEffectCovers,
@@ -240,6 +241,12 @@ export interface CantBeBlocked {
    * isn't this attacker's, or that has none, can't block it — read as blocks
    * are declared. */
   readonly outsideSector?: true;
+  /** "Can't be blocked by creatures **with lesser power**" over several
+   * creatures at once (Jace's Bloomburrow's "creatures you control with power
+   * 4 or greater …"): each one's own power against the blocker's, read as
+   * blocks are declared. On one creature alone, `by` says it with `{ powerOf:
+   * "source" }` (Den Protector). */
+  readonly byLesserPower?: true;
   /** "Can't be blocked **as long as defending player controls** an artifact
    * land" (Tanglewalker's "each creature you control …"): read of the player
    * this creature's attack defends against (rule 506.2; a planeswalker's or
@@ -436,9 +443,10 @@ interface RecordSource {
 const NO_SOURCES: readonly RecordSource[] = [];
 const NO_RULES: readonly RuleInForce[] = [];
 
-/** The battlefield's statics carrying a record, memoized per cache region:
- * almost always none. Its own and any a `grant-static` gave it (Full Steam
- * Ahead's "This creature can't be blocked by more than one creature"). */
+/** The statics carrying a record, memoized per cache region: almost always
+ * none. A permanent's own and any a `grant-static` gave it (Full Steam
+ * Ahead's "This creature can't be blocked by more than one creature"), and
+ * those read from the command zone (`emblemStatics`). */
 function recordSources(state: GameState, registry: CardRegistry): readonly RecordSource[] {
   return computedCacheMemo("combat-record-sources", () => {
     let out: RecordSource[] | null = null;
@@ -451,6 +459,11 @@ function recordSources(state: GameState, registry: CardRegistry): readonly Recor
         const records = ability.restrictions === undefined ? [] : recordsIn(ability);
         if (records.length > 0) (out ??= []).push({ source, ability, records });
       }
+    }
+    // A face-up plane's (Jace's Bloomburrow, rule 901.7) or an emblem's.
+    for (const { source, ability } of emblemStatics(state)) {
+      const records = ability.restrictions === undefined ? [] : recordsIn(ability);
+      if (records.length > 0) (out ??= []).push({ source, ability, records });
     }
     return out ?? NO_SOURCES;
   });

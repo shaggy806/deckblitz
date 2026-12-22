@@ -7153,15 +7153,29 @@ export class Game {
     }
     // "You may pay any amount of mana" a permanent gives (Chorus of the
     // Conclave, rule 601.2b): an additional cost, so beside any other cost
-    // (118.9d), one variant per amount the caster's mana could reach. A
-    // face-down spell is left out (not offered).
-    if (via !== "face-down" && this.anyAmountOfManaGrant(player, card) !== undefined) {
+    // (118.9d), a face-down spell's {3} too, one variant per amount the
+    // caster's mana could reach. "You may pay {3}" (Jace's Bloomburrow) is
+    // one more of each. A bestowed cast is judged as the Aura it would be.
+    const bestows = def.overload?.keyword === "bestow";
+    const reachedBy = (reaches: (bestowed: boolean) => boolean) => {
+      const plain = reaches(false);
+      const aura = bestows ? reaches(true) : plain;
+      return plain || aura ? variants.filter((v) => (bestows && v.overload ? aura : plain)) : [];
+    };
+    const anyAmount = reachedBy((bestowed) => this.anyAmountOfManaGrant(player, card, def, bestowed) !== undefined);
+    if (anyAmount.length > 0) {
       const most = Math.min(Game.MAX_ANY_AMOUNT_OFFERED, this.manaReach(player));
       const amounts = Array.from({ length: most }, (_unused, i) => i + 1);
       variants.push(
-        ...variants.flatMap((v) => amounts.map((anyAmountOfMana) => ({ ...v, keywordCosts: { ...v.keywordCosts, anyAmountOfMana } }))),
+        ...anyAmount.flatMap((v) => amounts.map((anyAmountOfMana) => ({ ...v, keywordCosts: { ...v.keywordCosts, anyAmountOfMana } }))),
       );
     }
+    variants.push(
+      ...reachedBy((bestowed) => this.optionalCostGrant(player, card, def, bestowed) !== undefined).map((v) => ({
+        ...v,
+        keywordCosts: { ...v.keywordCosts, optionalCost: true as const },
+      })),
+    );
     // Evoke (rule 702.74a), printed or granted (Ashling, the Limitless): an
     // alternative cost, so it takes the mana cost's place in each variant
     // that pays the mana cost — kicked, with an additional cost's branch or
@@ -24397,8 +24411,11 @@ export class Game {
         (via === "effect" &&
           this.castNowOffer(caster ?? this.state.objects[cardId]?.owner, cardId)?.free === true));
     // Overload (rule 702.126b) *replaces* the mana cost entirely, unlike
-    // kicker's additive cost.
-    if (!freeCast && overload && def.overload !== null) return def.overload.cost;
+    // kicker's additive cost. An additional cost a permanent gives is still on
+    // top of it (118.9d): Chorus of the Conclave's, for a mutating creature.
+    if (!freeCast && overload && def.overload !== null) {
+      return def.overload.cost + this.keywordCostsString(cardId, def, caster ?? this.state.objects[cardId]?.owner);
+    }
     // Madness's cast (rule 702.35a), miracle's (702.94a): that cost rather
     // than the mana cost.
     const altOffer = via === "effect" ? this.castNowOffer(caster ?? this.state.objects[cardId]?.owner, cardId) : null;
@@ -24731,6 +24748,7 @@ export class Game {
     }
     // "Any amount of mana": generic in the total cost (rule 601.2f).
     if (paid.anyAmountOfMana !== undefined && paid.anyAmountOfMana > 0) out += `{${paid.anyAmountOfMana}}`;
+    if (paid.optionalCost === true) out += this.optionalCostGrant(caster, cardId, def)?.given.mana ?? "";
     return out;
   }
 
@@ -24744,26 +24762,57 @@ export class Game {
     );
   }
 
-  /** The counter a `grantsToSpells.anyAmountOfMana` gives `cardId` as
-   * `player` casts it (Chorus of the Conclave), or `undefined` when no such
-   * grant reaches it (`castGrantReaches`: the caster's own spells, matching
-   * its filter, while the permanent is on the battlefield). */
-  private anyAmountOfManaGrant(player: PlayerId, cardId: ObjectId): string | undefined {
+  /**
+   * What the first `grantsToSpells` static that says `read` and reaches
+   * `cardId` gives it, and whose static that is — `undefined` when none does
+   * (`castGrantReaches`: the caster's own spells, matching its filter, while
+   * its source is in play). The spell is judged as it would be cast: `def`'s
+   * face up (an Adventure is no creature spell), and `bestowed`, the Aura
+   * spell it would be (rule 702.103b); left out, either way it could be.
+   */
+  private castGrantFor<T>(
+    player: PlayerId,
+    cardId: ObjectId,
+    def: CardDefinition,
+    bestowed: boolean | undefined,
+    read: (grant: NonNullable<StaticAbility["grantsToSpells"]>) => T | undefined,
+  ): { readonly source: GameObject; readonly given: T } | undefined {
+    const face = Math.max(0, this.state.objects[cardId]?.faces?.indexOf(def.name) ?? 0);
+    const giving = (source: GameObject, ability: StaticAbility): T | undefined => {
+      const given = ability.grantsToSpells === undefined ? undefined : read(ability.grantsToSpells);
+      if (given === undefined) return undefined;
+      const reaches = (asAura: boolean): boolean =>
+        this.withFace(cardId, face, () =>
+          this.withBestowed(cardId, asAura, () => castGrantReaches(this.state, this.registry, source, ability, cardId, player)),
+        );
+      const either = bestowed === undefined && def.overload?.keyword === "bestow";
+      return reaches(bestowed ?? false) || (either && reaches(true)) ? given : undefined;
+    };
     for (const id of this.bearing("grantsToSpells")) {
       const source = this.state.objects[id];
       if (source === undefined) continue;
       for (const ability of this.ownStatics(source)) {
-        const grant = ability.grantsToSpells?.anyAmountOfMana;
-        if (grant !== undefined && castGrantReaches(this.state, this.registry, source, ability, cardId, player)) {
-          return grant.counter;
-        }
+        const given = giving(source, ability);
+        if (given !== undefined) return { source, given };
       }
     }
     for (const { source, ability } of emblemStatics(this.state)) {
-      const grant = ability.grantsToSpells?.anyAmountOfMana;
-      if (grant !== undefined && castGrantReaches(this.state, this.registry, source, ability, cardId, player)) return grant.counter;
+      const given = giving(source, ability);
+      if (given !== undefined) return { source, given };
     }
     return undefined;
+  }
+
+  /** The counter a `grantsToSpells.anyAmountOfMana` gives `cardId` as
+   * `player` casts it (Chorus of the Conclave) — {@link castGrantFor}. */
+  private anyAmountOfManaGrant(player: PlayerId, cardId: ObjectId, def: CardDefinition, bestowed?: boolean): string | undefined {
+    return this.castGrantFor(player, cardId, def, bestowed, (grant) => grant.anyAmountOfMana)?.given.counter;
+  }
+
+  /** The `grantsToSpells.optionalCost` `player` may pay as they cast `cardId`
+   * (Jace's Bloomburrow), with the object that gives it — {@link castGrantFor}. */
+  private optionalCostGrant(player: PlayerId, cardId: ObjectId, def: CardDefinition, bestowed?: boolean) {
+    return this.castGrantFor(player, cardId, def, bestowed, (grant) => grant.optionalCost);
   }
 
   /** Each replicate `player` may pay for `cardId` as they cast it (rule
@@ -24949,7 +24998,11 @@ export class Game {
       const kind = this.faceDownKindOf(cardId);
       if (kind === null) return "that card has no morph or disguise";
       if (face !== 0) return "a card is cast face down as itself, not one of its faces";
-      if (free || altCost || overload || evoke !== null || prototype || this.keywordCostsPick !== undefined || kicked !== false) {
+      // Offspring and replicate are the card's, which it doesn't have face
+      // down; an additional cost a permanent gives creature spells is one of
+      // the face-down creature spell's too (118.9d, 708.4).
+      const ownKeywords = this.keywordCostsPick?.offspring === true || this.keywordCostsPick?.replicate !== undefined;
+      if (free || altCost || overload || evoke !== null || prototype || ownKeywords || kicked !== false) {
         return "casting face down is an alternative cost, and can't be combined with another";
       }
       if (this.state.objects[cardId]?.faceDown === undefined) {
@@ -25667,11 +25720,15 @@ export class Game {
         return `${def.name} has no replicate to pay that way`;
       }
     }
+    const asAura = overload && def.overload?.keyword === "bestow";
     if (paidKeywords?.anyAmountOfMana !== undefined) {
       const n = paidKeywords.anyAmountOfMana;
-      if (!Number.isInteger(n) || n < 1 || n > Game.MAX_EFFECT_INSTANCES || via === "face-down" || this.anyAmountOfManaGrant(player, cardId) === undefined) {
+      if (!Number.isInteger(n) || n < 1 || n > Game.MAX_EFFECT_INSTANCES || this.anyAmountOfManaGrant(player, cardId, def, asAura) === undefined) {
         return `nothing lets ${def.name} be cast paying any amount of mana more`;
       }
+    }
+    if (paidKeywords?.optionalCost === true && this.optionalCostGrant(player, cardId, def, asAura) === undefined) {
+      return `nothing gives ${def.name} an additional cost to pay`;
     }
     // Evoke (rule 702.74a) is an alternative cost: only one applies (118.9a).
     if (evoke !== null) {
@@ -28071,6 +28128,15 @@ export class Game {
     // The optional life it pays (the Defilers), counted while the sources
     // that ask it are where they were as it was announced (rule 601.2b).
     const optionalLifeOwed = this.optionalLifeOwed(player, cardId);
+    // What the optional mana it pays is for (Chorus of the Conclave, Jace's
+    // Bloomburrow), read the same way: before the card moves, and before a
+    // permanent that gave it is sacrificed for the cost.
+    const faceCast = this.faceDef(cardId, face);
+    const asAura = overload && faceCast.overload?.keyword === "bestow";
+    const anyAmount = this.keywordCostsPick?.anyAmountOfMana ?? 0;
+    const anyAmountCounter = anyAmount > 0 ? this.anyAmountOfManaGrant(player, cardId, faceCast, asAura) : undefined;
+    const optionalCost =
+      this.keywordCostsPick?.optionalCost === true ? this.optionalCostGrant(player, cardId, faceCast, asAura) : undefined;
 
     const object = this.state.objects[cardId];
     // Where it's cast from, before anything moves it (601.2a) — see the
@@ -28659,10 +28725,8 @@ export class Game {
     // "If you do, that creature enters with that many additional +1/+1
     // counters on it" (Chorus of the Conclave): as Mikey & Don's
     // permission's counters are, on the spell for its entry.
-    const anyAmount = this.keywordCostsPick?.anyAmountOfMana;
-    if (anyAmount !== undefined && anyAmount > 0) {
-      const counter = this.anyAmountOfManaGrant(player, cardId);
-      if (counter !== undefined) object.entersWithCounters = [...(object.entersWithCounters ?? []), { kind: counter, amount: anyAmount }];
+    if (anyAmountCounter !== undefined) {
+      object.entersWithCounters = [...(object.entersWithCounters ?? []), { kind: anyAmountCounter, amount: anyAmount }];
     }
     // Splice (rule 702.47a): the spliced cards are revealed and stay in hand;
     // the spell has their text until it leaves the stack (702.47e).
@@ -29174,6 +29238,21 @@ export class Game {
     }
     if (kicked && def.kicker?.keyword === "gift") this.queueGift(player, cardId, priorityTo);
     if (this.keywordCostsPick?.replicate !== undefined) this.queueReplicate(player, cardId, this.keywordCostsPick.replicate);
+    // "If you do, when that creature enters, …" (Jace's Bloomburrow): a
+    // delayed trigger of the static that let the cost be paid, its source and
+    // controller that object's (rule 603.7g), waiting on the permanent this
+    // spell becomes. Just this turn: nothing stays on the stack past it.
+    if (optionalCost !== undefined) {
+      const { targets: aims, effect, text } = optionalCost.given.whenEnters;
+      this.createDelayedTrigger(
+        optionalCost.source.id,
+        optionalCost.source.controller,
+        { whenever: { on: "enters-battlefield", who: "self" }, targets: aims, once: true, watchedSpell: cardId },
+        effect,
+        text,
+        [],
+      );
+    }
     // "You may sacrifice one or more creatures. When you do, copy this spell
     // for each creature sacrificed this way" (Plumb the Forbidden): a
     // reflexive trigger of the casting (rule 603.12), there only when any
@@ -29506,7 +29585,11 @@ export class Game {
     }
     if (paid.anyAmountOfMana !== undefined && paid.anyAmountOfMana > 0) {
       const n = paid.anyAmountOfMana;
-      parts.push(`paying {${n}} more for ${n} ${this.anyAmountOfManaGrant(player, cardId) ?? "+1/+1"} counter${n === 1 ? "" : "s"}`);
+      parts.push(`paying {${n}} more for ${n} ${this.anyAmountOfManaGrant(player, cardId, def) ?? "+1/+1"} counter${n === 1 ? "" : "s"}`);
+    }
+    if (paid.optionalCost === true) {
+      const given = this.optionalCostGrant(player, cardId, def)?.given;
+      if (given !== undefined) parts.push(`paying ${given.mana} more — ${given.whenEnters.text.replace(/\.$/, "")}`);
     }
     return parts.join(", ");
   }
@@ -69938,10 +70021,12 @@ controlledBy,
       when = { ...at, stint: watched.zoneChangeCount ?? 0 };
     } else if ("whenever" in at) {
       // Only what's on the battlefield now can be watched, each for this stint
-      // of it (rule 400.7). With nothing left to watch, nothing is set up.
-      const watching = at.watched?.flatMap((id) => {
+      // of it (rule 400.7) — or the permanent a spell on the stack becomes,
+      // the stint after this one. With nothing left to watch, nothing is set up.
+      const watching = (at.watchedSpell === undefined ? at.watched : [at.watchedSpell])?.flatMap((id) => {
         const watched = this.state.objects[id];
-        return watched?.zone === "battlefield" ? [{ object: id, stint: watched.zoneChangeCount ?? 0 }] : [];
+        if (watched?.zone !== (at.watchedSpell === undefined ? "battlefield" : "stack")) return [];
+        return [{ object: id, stint: (watched.zoneChangeCount ?? 0) + (at.watchedSpell === undefined ? 0 : 1) }];
       });
       if (watching?.length === 0) return;
       // "For as long as this creature remains tapped": nothing if it already

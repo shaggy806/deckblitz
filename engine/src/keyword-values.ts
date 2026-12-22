@@ -62,6 +62,9 @@ export interface KeywordCostsPaid {
    * (`grantsToSpells.anyAmountOfMana` — Chorus of the Conclave, rule
    * 601.2b), as generic mana in the total cost (601.2f). At least 1. */
   readonly anyAmountOfMana?: number;
+  /** A granted "you may pay {3}" is paid (`grantsToSpells.optionalCost` —
+   * Jace's Bloomburrow, rule 601.2b). */
+  readonly optionalCost?: true;
 }
 
 /**

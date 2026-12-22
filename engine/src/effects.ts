@@ -681,6 +681,10 @@ export type DelayedWheneverAt = Omit<DelayedWhenever, "watching" | "orLosesContr
   readonly turnOf?: PlayerId;
   readonly player?: PlayerId;
   readonly watched?: readonly ObjectId[];
+  /** Instead of `watched`, a spell on the stack: the permanent it becomes
+   * (rule 608.3a), the only object "when **that creature** enters" can be
+   * about (`grantsToSpells.optionalCost`). */
+  readonly watchedSpell?: ObjectId;
   readonly orLosesControlOf?: ObjectId;
 };
 

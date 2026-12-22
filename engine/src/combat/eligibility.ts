@@ -632,6 +632,15 @@ function whyThisCannotBlock(
       const attackerDef = registry.get(printedCardName(attacker));
       return `${blockerDef.name} can't block ${attackerDef.name} — they aren't in the same sector`;
     }
+    // "Creatures you control … can't be blocked by creatures with lesser
+    // power" (Jace's Bloomburrow): this one's own power against the blocker's.
+    if (
+      rule.byLesserPower === true &&
+      computeCharacteristics(state, registry, blockerId).power < computeCharacteristics(state, registry, attackerId).power
+    ) {
+      const attackerDef = registry.get(printedCardName(attacker));
+      return `${blockerDef.name} can't block ${attackerDef.name}, which has greater power`;
+    }
     // "… as long as defending player controls an artifact land"
     // (Tanglewalker): the blocker's controller is that player, checked above.
     if (rule.ifDefender !== undefined) {

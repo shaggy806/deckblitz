@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import { createRng, type ObjectId, type PlayerId, type Rng } from "../primitives.js";
 import { planarFace, type PlanarFace } from "../random-results.js";
@@ -437,5 +438,136 @@ describe("Georgia Technical Institute", () => {
     settle(game);
     // Its only target is illegal, so it doesn't resolve (rule 608.2b).
     expect(life(game)).toBe(22);
+  });
+});
+
+describe("Jace's Bloomburrow", () => {
+  /** What Alice's cast of `card` may add: false for as printed, true for {3} more. */
+  const offers = (game: Game, card: ObjectId, player: PlayerId = A): boolean[] =>
+    game
+      .legalActions(player)
+      .filter((o): o is Extract<LegalAction, { kind: "cast-spell" }> => o.kind === "cast-spell" && o.card === card)
+      .map((o) => o.keywordCosts?.optionalCost === true)
+      .sort();
+  const tapped = (game: Game, name: string): number =>
+    named(game, name, A).filter((id) => game.state.objects[id].tapped).length;
+
+  it("your creatures with power 4 or more can't be blocked by creatures with lesser power", () => {
+    const setUp = (): { t: Table; mine: ObjectId[]; theirs: ObjectId[] } => {
+      // Krosa next: on Tazeem nothing can block.
+      const t = table({ planarDeck: ["Jace's Bloomburrow", "Krosa"] });
+      const mine = ["Craw Wurm", "Rumbling Baloth", "Hill Giant"].map((name) => spawn(t.game, name));
+      const theirs = ["Rumbling Baloth", "Hill Giant"].map((name) => spawn(t.game, name, B));
+      return { t, mine, theirs };
+    };
+    const blocks = ({ t, mine, theirs }: ReturnType<typeof setUp>): ObjectId[][] => {
+      const offer = blockOffer(t.game, t.a, mine);
+      return theirs.map((id) => mine.filter((m) => offer.eligible.find((e) => e.blocker === id)?.canBlock.includes(m)));
+    };
+    const here = setUp();
+    const [, baloth, giant] = here.mine;
+    // Bob's Baloth (4) can block one with its own power but not the Wurm (6); his Giant (3) only
+    // the Giant, whose power is under 4.
+    expect(blocks(here)).toEqual([[baloth, giant], [giant]]);
+    const away = setUp();
+    roll(away.t.game, "planeswalker");
+    expect(blocks(away)).toEqual([away.mine, away.mine]);
+  });
+
+  it("for {3} more, a creature you cast bites a creature an opponent controls as it enters", () => {
+    const { game } = on("Jace's Bloomburrow");
+    lands(game, "Plains", 5);
+    const giant = spawn(game, "Hill Giant", B);
+    // A 2/2 with lifelink for {W}{W}: the damage is its own.
+    const sunstriker = toHand(game, "Ajani's Sunstriker");
+    expect(offers(game, sunstriker)).toEqual([false, true]);
+    cast(game, sunstriker, { keywordCosts: { optionalCost: true } });
+    expect(zone(game, sunstriker)).toBe("battlefield");
+    expect([tapped(game, "Plains"), game.state.objects[giant].damageMarked, life(game)]).toEqual([5, 2, 22]);
+    // Not paid, no bite; and with {W}{W} left there is nothing to pay it with.
+    const other = toHand(game, "Ajani's Sunstriker");
+    for (const id of named(game, "Plains", A).slice(0, 2)) game.state.objects[id].tapped = false;
+    expect(offers(game, other)).toEqual([false]);
+    expect(() => cast(game, other, { keywordCosts: { optionalCost: true } })).toThrow();
+    cast(game, other);
+    expect([zone(game, other), game.state.objects[giant].damageMarked, life(game)]).toEqual(["battlefield", 2, 22]);
+  });
+
+  it("only for creature spells, and only yours, while it's face up", () => {
+    const { game } = on("Jace's Bloomburrow");
+    lands(game, "Island", 6);
+    lands(game, "Swamp", 6);
+    lands(game, "Forest", 5, B);
+    spawn(game, "Hill Giant", B);
+    const divination = toHand(game, "Divination");
+    const rider = toHand(game, "Murderous Rider");
+    const viper = toHand(game, "Ambush Viper", B);
+    expect(offers(game, divination)).toEqual([false]);
+    expect(() => cast(game, divination, { keywordCosts: { optionalCost: true } })).toThrow();
+    // The creature with it or without; its Adventure (an instant) without.
+    const ways = game
+      .legalActions(A)
+      .filter((o): o is Extract<LegalAction, { kind: "cast-spell" }> => o.kind === "cast-spell" && o.card === rider)
+      .map((o) => [o.face ?? 0, o.keywordCosts?.optionalCost === true]);
+    expect(ways).toHaveLength(3);
+    expect(ways).toEqual(expect.arrayContaining([[0, false], [0, true], [1, false]]));
+    passTo(game);
+    expect(offers(game, viper, B)).toEqual([false]);
+    // On Bob's turn he is the planar controller.
+    nextTurn(game);
+    expect(offers(game, viper, B)).toEqual([false, true]);
+    roll(game, "planeswalker");
+    expect(offers(game, viper, B)).toEqual([false]);
+  });
+
+  it("the bite still comes once the plane has been left, and from a creature that's gone", () => {
+    const { game } = on("Jace's Bloomburrow");
+    lands(game, "Forest", 10);
+    const giant = spawn(game, "Hill Giant", B);
+    const first = toHand(game, "Grizzly Bears");
+    const second = toHand(game, "Grizzly Bears");
+    cast(game, first, { keywordCosts: { optionalCost: true }, settle: false });
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    expect(faceUp(game)).toBe("Tazeem");
+    settle(game);
+    expect([zone(game, first), game.state.objects[giant].damageMarked]).toEqual(["battlefield", 2]);
+    // Bitten again by a Bears destroyed while the bite was on the stack: its last known power.
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    expect(faceUp(game)).toBe("Jace's Bloomburrow");
+    const wurm = spawn(game, "Craw Wurm", B);
+    destroy(game, giant);
+    cast(game, second, { keywordCosts: { optionalCost: true }, settle: false });
+    game.advanceUntil((s) => s.objects[second].zone === "battlefield" && s.zones.shared.stack.length > 0 && s.awaiting === null);
+    destroy(game, second);
+    settle(game);
+    expect([zone(game, second), game.state.objects[wurm].damageMarked]).toEqual(["graveyard", 2]);
+  });
+
+  it("with no creature an opponent controls there's nothing to bite, and it comes only once", () => {
+    const { game } = on("Jace's Bloomburrow");
+    lands(game, "Forest", 5);
+    const bear = toHand(game, "Grizzly Bears");
+    cast(game, bear, { keywordCosts: { optionalCost: true } });
+    expect(zone(game, bear)).toBe("battlefield");
+    // Blinked with a target there now, it's a new object: no second bite.
+    const giant = spawn(game, "Hill Giant", B);
+    game.debugApplyEffect(A, { kind: "flicker", target: 0 }, [ref(bear)]);
+    checkStateBased(game);
+    settle(game);
+    expect([zone(game, bear), game.state.objects[giant].damageMarked]).toEqual(["battlefield", 0]);
+  });
+
+  it("chaos: your opponents' creatures have base power and toughness 1/1 until end of turn", () => {
+    const { game } = on("Jace's Bloomburrow", { players: 3 });
+    const mine = spawn(game, "Hill Giant");
+    const theirs = spawn(game, "Hill Giant", B);
+    const carols = spawn(game, "Craw Wurm", C);
+    game.debugApplyEffect(B, { kind: "add-counter", target: 0, counter: "+1/+1", amount: 1 }, [ref(theirs)]);
+    roll(game, "chaos");
+    const late = spawn(game, "Hill Giant", B);
+    const size = (id: ObjectId): string => `${pt(game, id).power}/${pt(game, id).toughness}`;
+    expect([mine, theirs, carols, late].map(size)).toEqual(["3/3", "2/2", "1/1", "3/3"]);
+    nextTurn(game);
+    expect([theirs, carols].map(size)).toEqual(["4/4", "6/4"]);
   });
 });

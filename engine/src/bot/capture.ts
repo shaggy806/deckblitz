@@ -152,6 +152,8 @@ export function describeMove(state: GameState, action: Action, registry?: CardRe
         action.kicked === true ? (action.kickCount !== undefined ? `kicked ${action.kickCount}×` : "kicked") : "",
         action.keywordCosts?.offspring === true ? "offspring" : "",
         action.keywordCosts?.replicate !== undefined ? `replicate ${action.keywordCosts.replicate.join("+")}×` : "",
+        action.keywordCosts?.anyAmountOfMana !== undefined ? `${action.keywordCosts.anyAmountOfMana} more mana` : "",
+        action.keywordCosts?.optionalCost === true ? "the optional cost paid" : "",
         action.sacrifice !== undefined ? `sacrificing ${nameOf(state, action.sacrifice)}` : "",
       ].filter((part) => part !== "");
       return `Cast ${nameOf(state, action.card)}${targetsText(state, action.targets)}${extra.length > 0 ? ` (${extra.join(", ")})` : ""}`;

@@ -3934,6 +3934,21 @@ export interface StaticAbility extends TypePatch, ColorPatch {
      * cast while this is on the battlefield (the rulings: not itself, nor a
      * creature put onto the battlefield). */
     readonly anyAmountOfMana?: { readonly counter: string };
+    /** "As an additional cost to cast creature spells, you may pay {3}. If
+     * you do, when that creature enters, …" (Jace's Bloomburrow, `filter: {
+     * type: "creature" }`): an optional additional cost (rule 601.2b) of a
+     * fixed amount of mana, so beside any other cost (118.9d), offered as a
+     * second way to cast each spell it reaches (`KeywordCostsPaid
+     * .optionalCost`). Paying it sets up `whenEnters`, a delayed trigger
+     * (603.7a) that fires once, as the permanent that spell becomes enters.
+     * Its source is the object with this static and its controller that
+     * object's as the cost was paid (603.7g): it still triggers once this has
+     * left, whatever the permanent's own abilities, and a copy of the spell
+     * has none. In it `"trigger-object"` is the permanent that entered. */
+    readonly optionalCost?: {
+      readonly mana: string;
+      readonly whenEnters: { readonly targets: readonly TargetSpec[]; readonly effect: EffectSpec; readonly text: string };
+    };
     /** Only the first spell matching `filter` its controller casts each turn
      * — Anhelo, the Painter's "**the first** instant or sorcery spell you
      * cast each turn has casualty 2". Spells cast earlier this turn count,
