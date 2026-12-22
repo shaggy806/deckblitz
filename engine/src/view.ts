@@ -10,7 +10,7 @@
  * registry or the layer system to render a board.
  */
 
-import type { CardRegistry, CardType, CombatWord, Keyword, Supertype } from "./cards.js";
+import type { CardRegistry, CardType, CombatWord, Keyword, StaticAbility, Supertype } from "./cards.js";
 import {
   abilitiesLostAt,
   computeCharacteristics,
@@ -24,6 +24,7 @@ import {
   pairedPartner,
   restrictionsOf,
   effectiveSupertypes,
+  emblemStatics,
   staticConditionMet,
   withComputedCache,
 } from "./characteristics.js";
@@ -1198,8 +1199,8 @@ function exileHoldings(state: GameState): Map<ObjectId, ObjectId[]> {
  * `viewFor(state, registry, SPECTATOR)`. */
 export const SPECTATOR = "spectator" as PlayerId;
 
-/** What the battlefield's `StaticAbility.visibility` statics show `viewer`,
- * past what any player sees anyway. */
+/** What the `StaticAbility.visibility` statics in force (the battlefield's and
+ * the command zone's) show `viewer`, past what any player sees anyway. */
 interface Sight {
   /** The players whose hands are revealed, to every player. */
   readonly hands: ReadonlySet<PlayerId>;
@@ -1336,6 +1337,21 @@ function sightOf(state: GameState, registry: CardRegistry, viewer: PlayerId): Si
       : who === "opponents"
         ? state.turnOrder.filter((player) => player !== you)
         : state.turnOrder;
+  const apply = (object: GameObject, ability: StaticAbility): void => {
+    const sees = ability.visibility;
+    if (sees === undefined) return;
+    if (ability.condition !== undefined && !staticConditionMet(state, registry, object, ability.condition)) return;
+    if (sees.handsRevealed !== undefined) {
+      for (const player of among(sees.handsRevealed, object.controller)) hands.add(player);
+    }
+    if (sees.libraryTopRevealed !== undefined) {
+      for (const player of among(sees.libraryTopRevealed, object.controller)) libraryTops.add(player);
+    }
+    if (object.controller === viewer) {
+      if (sees.looksAtFaceDownCreatures === true) faceDownCreatures = true;
+      if (sees.looksAtOwnLibraryTop === true) ownLibraryTop = true;
+    }
+  };
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (state.players[object.controller]?.hasLost !== false) continue;
@@ -1344,22 +1360,11 @@ function sightOf(state: GameState, registry: CardRegistry, viewer: PlayerId): Si
       ...grantedStatics(state, registry, object, (a) => a.visibility !== undefined).filter((a) => a.visibility !== undefined),
       ...(own.length > 0 && !hasLostAbilities(state, registry, object) ? own : []),
     ];
-    for (const ability of abilities) {
-      const sees = ability.visibility;
-      if (sees === undefined) continue;
-      if (ability.condition !== undefined && !staticConditionMet(state, registry, object, ability.condition)) continue;
-      if (sees.handsRevealed !== undefined) {
-        for (const player of among(sees.handsRevealed, object.controller)) hands.add(player);
-      }
-      if (sees.libraryTopRevealed !== undefined) {
-        for (const player of among(sees.libraryTopRevealed, object.controller)) libraryTops.add(player);
-      }
-      if (object.controller === viewer) {
-        if (sees.looksAtFaceDownCreatures === true) faceDownCreatures = true;
-        if (sees.looksAtOwnLibraryTop === true) ownLibraryTop = true;
-      }
-    }
+    for (const ability of abilities) apply(object, ability);
   }
+  // An emblem's, and a face-up plane's (Windriddle Palaces' "players play with
+  // the top card of their libraries revealed" — rules 113.6p, 901.7).
+  for (const { source, ability } of emblemStatics(state)) apply(source, ability);
   // "…and plays with their hand revealed" for a turn (Sen Triplets).
   for (const effect of state.playerEffects ?? []) {
     for (const player of effect.handsRevealed ?? []) hands.add(player);

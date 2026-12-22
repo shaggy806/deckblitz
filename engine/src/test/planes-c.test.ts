@@ -101,11 +101,15 @@ const castOffers = (game: Game, card: ObjectId, player: PlayerId = A, via?: stri
     .legalActions(player)
     .filter((a): a is CastOffer => a.kind === "cast-spell" && a.card === card && (via === undefined || a.via === via));
 
+const landOffered = (game: Game, card: ObjectId, player: PlayerId = A): boolean =>
+  game.legalActions(player).some((a) => a.kind === "play-land" && a.card === card);
+
 /** The index a grant's ability is at: after the card's own. */
 const grantedIndex = (game: Game, card: ObjectId): number =>
   registryOf(game).get(game.state.objects[card].cardName).activated.length;
 
 const tapped = (game: Game, ids: readonly ObjectId[]): number => ids.filter((id) => game.state.objects[id].tapped).length;
+const topOf = (game: Game, player: PlayerId): ObjectId => game.state.zones.perPlayer[player].library[0];
 
 /** Run to where `player` may act in `whose` turn's `step` with nothing on the stack. */
 const holdsIn = (game: Game, player: PlayerId, whose: PlayerId, step = "precombat-main"): void =>
@@ -650,5 +654,72 @@ describe("Singing Towers of Darillium", () => {
     holdsIn(game, A, A);
     expect(free()).toBe(false);
     expect(castOffers(game, divination, A, "foretell")).toHaveLength(1);
+  });
+});
+
+describe("Windriddle Palaces", () => {
+  const DECK = ["Windriddle Palaces", "Tazeem"];
+  const shown = (game: Game, viewer: PlayerId): (ObjectId | null)[] =>
+    [A, B, C].map((p) => game.viewFor(viewer).revealedLibraryTop[p] ?? null);
+
+  it("reveals every library's top card, to everyone, while it's face up", () => {
+    const { game } = tableOn(DECK, "chaos", { players: 3 });
+    const tops = [A, B, C].map((p) => topOf(game, p));
+    expect(shown(game, A)).toEqual(tops);
+    expect(shown(game, C)).toEqual(tops);
+    planeswalk(game);
+    expect(shown(game, A)).toEqual([null, null, null]);
+  });
+
+  it("lets you, and only you, play lands and cast spells from the top of any library", () => {
+    const { game } = tableOn(DECK, "chaos", { players: 3 });
+    const forests = lands(game, "Forest", 2);
+    lands(game, "Island", 1, B);
+    const bears = toLibrary(game, "Grizzly Bears", C);
+    const opt = toLibrary(game, "Opt", B);
+    expect(landOffered(game, topOf(game, A))).toBe(true);
+    // Paid for, as from her hand: she has no {U}.
+    expect(castOffers(game, opt)).toEqual([]);
+    const [offer] = castOffers(game, bears);
+    cast(game, bears, { via: offer.via });
+    expect([zone(game, bears), controller(game, bears), game.state.objects[bears].owner]).toEqual(["battlefield", A, C]);
+    expect(tapped(game, forests)).toBe(2);
+    // The next card is shown and playable: a land of carol's.
+    const land = topOf(game, C);
+    expect(landOffered(game, land)).toBe(true);
+    game.dispatch({ type: "play-land", player: A, card: land });
+    settle(game);
+    expect([zone(game, land), controller(game, land)]).toEqual(["battlefield", A]);
+    // Not the second card down.
+    expect(landOffered(game, game.state.zones.perPlayer[C].library[1])).toBe(false);
+    // Bob can't cast the Opt on his own library on alice's turn.
+    game.dispatch({ type: "pass-priority", player: A });
+    expect([game.state.priority.holder, castOffers(game, opt, B)]).toEqual([B, []]);
+    holdsIn(game, A, A, "postcombat-main");
+    expect(landOffered(game, topOf(game, C))).toBe(true);
+    planeswalk(game);
+    expect(landOffered(game, topOf(game, C))).toBe(false);
+    expect(landOffered(game, topOf(game, A))).toBe(false);
+  });
+
+  it("on another player's turn it's theirs", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Island", 1);
+    holdsIn(game, A, B);
+    const opt = toLibrary(game, "Opt");
+    expect(castOffers(game, opt)).toEqual([]);
+    game.dispatch({ type: "pass-priority", player: A });
+    holdsIn(game, B, B, "postcombat-main");
+    lands(game, "Island", 1, B);
+    expect(castOffers(game, opt, B)).toHaveLength(1);
+    expect(landOffered(game, topOf(game, B), B)).toBe(true);
+  });
+
+  it("chaos mills each player a card", () => {
+    const { game } = tableOn(DECK, "chaos", { players: 3 });
+    const tops = [A, B, C].map((p) => topOf(game, p));
+    roll(game);
+    expect(tops.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard", "graveyard"]);
+    expect([A, B, C].map((p) => graveyard(game, p).length)).toEqual([1, 1, 1]);
   });
 });

@@ -56502,13 +56502,15 @@ controlledBy,
       out.push({ terms: play, carrier: { kind: "effect", index, play } });
     });
     // "Your graveyard" and the like: statics reach only what `player` owns,
-    // but for exile, which is everyone's, where the filter says whose, and
-    // a graveyard permission that says "graveyards" (Coram, the Undertaker).
+    // but for exile, which is everyone's, where the filter says whose, a
+    // graveyard permission that says "graveyards" (Coram, the Undertaker), and
+    // a library's that says "any player's library" (Windriddle Palaces).
     if (from !== "hand") {
       const owned = from === "exile" || card.owner === player;
       for (const { source, play } of this.playStaticsOf(player)) {
         if (play.from !== from) continue;
-        if (!owned && !(from === "graveyard" && play.anyGraveyard === true)) continue;
+        const anyones = from === "graveyard" ? play.anyGraveyard : from === "library-top" ? play.anyLibrary : undefined;
+        if (!owned && anyones !== true) continue;
         if (play.exiledByYou === true && card.exiledByPlayer !== player) continue;
         if (play.linked === true) {
           // An emblem's "cards exiled with Tibalt" (`EmblemState.linkedTo`).
@@ -56578,7 +56580,8 @@ controlledBy,
     // Their own sideboard (rule 400.11a; none in a Commander game, 903.5e).
     if (card.zone === "outside" && card.owner === player && sideboardOf(this.state, player).includes(card.id)) return "outside";
     // The top of a library: the player's own, or another's a resolved rule
-    // reaches (Xanathar, Guild Kingpin's "the top card of their library").
+    // reaches (Xanathar, Guild Kingpin's "the top card of their library") or
+    // a static does (Windriddle Palaces' "any player's library").
     if (
       card.zone === "library" &&
       this.state.zones.perPlayer[card.owner]?.library[0] === card.id &&
@@ -56590,16 +56593,19 @@ controlledBy,
     return null;
   }
 
-  /** Whether a resolved rule lets `player` play from the top of `owner`'s
-   * library (a `mayPlay` from `"library-top"` whose `owners` name them). */
+  /** Whether `player` might play from the top of `owner`'s library: a resolved
+   * rule names them (a `mayPlay` from `"library-top"` whose `owners` have
+   * them), or a static of theirs reaches every library (`anyLibrary`). */
   private reachesLibraryTopOf(player: PlayerId, owner: PlayerId): boolean {
-    return (this.state.playerEffects ?? []).some(
-      (effect) => effect.owner === player && effect.mayPlay?.from === "library-top" && effect.mayPlay.owners?.includes(owner) === true,
+    return (
+      (this.state.playerEffects ?? []).some(
+        (effect) => effect.owner === player && effect.mayPlay?.from === "library-top" && effect.mayPlay.owners?.includes(owner) === true,
+      ) || this.playStaticsOf(player).some(({ play }) => play.from === "library-top" && play.anyLibrary === true)
     );
   }
 
   /** The top cards of the libraries `player` might play from: their own, and
-   * each other a resolved rule reaches. */
+   * each other a resolved rule or a static reaches. */
   private libraryTopsFor(player: PlayerId): ObjectId[] {
     const out: ObjectId[] = [];
     for (const owner of this.state.turnOrder) {

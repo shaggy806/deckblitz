@@ -423,6 +423,8 @@ describe("what is read off an emblem", () => {
     "abilityCostModification",
     // `Game.handKeywordValues`: Singing Towers of Darillium's foretell.
     "grantsToHand",
+    // `sightOf`: Windriddle Palaces' and Skybreen's revealed library tops.
+    "visibility",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {

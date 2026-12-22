@@ -273,6 +273,10 @@ export interface PlayGrant extends PlayTerms {
  * - `anyGraveyard`: with `from: "graveyard"`, "from among cards in
  *   graveyards" — every player's, not only the holder's (Coram, the
  *   Undertaker). The card goes to its owner's graveyard or wherever as usual.
+ * - `anyLibrary`: with `from: "library-top"`, "from the top of **any
+ *   player's** library" — the holder's own and every other player's
+ *   (Windriddle Palaces). The card is its owner's still: it's played under
+ *   the holder's control, on their timing, for their land drop.
  * - `landAndSpell`: "you may play a land **and** cast a spell" (Coram): two
  *   allowances a turn, one land played and one spell cast, each spent apart
  *   (`GameObject.playUses`'s `land` and `spell`). With `play`. Another
@@ -293,6 +297,7 @@ export interface StaticPlay extends PlayTerms {
   readonly exiledByYou?: boolean;
   readonly linked?: boolean;
   readonly anyGraveyard?: true;
+  readonly anyLibrary?: true;
   readonly landAndSpell?: true;
   readonly eachPlayer?: true;
 }
