@@ -56,7 +56,7 @@ the bots win least with, watched; what each found, what was built for it, and th
 rank goal's last small keys go to `build-family`'s overnight lanes (one agent a part of the engine,
 `engine/data/lanes.json`), and the five majors the user approved, each with its design sketch.
 
-`planechase` (**planned, not started**, 2026-12-02): the Planechase variant (rule 901) as a room
+`planechase` (**in progress**: built and played by 2026-12-22, its room setting out of sight until the user has seen it): the Planechase variant (rule 901) as a room
 option on any format, with one communal planar deck (901.15a, the user's pick); the rules it
 follows, its shape in the engine (planes as data beside the snapshot, the planar die as a special
 action, planeswalk and chaos as effects), the client and bots, and the order of work.
