@@ -4,6 +4,7 @@ import { defineCard } from "../define.js";
 // token printing of it exists.
 export default defineCard({
   name: "Chef Role Token",
+  tokenName: "Chef",
   colors: [],
   types: ["enchantment"],
   subtypes: ["Aura", "Role"],

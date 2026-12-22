@@ -7,6 +7,7 @@ const DRAIN_TEXT = "When this token is put into a graveyard from the battlefield
 // triggers — including when a newer Role of its controller's replaces it.
 export default defineCard({
   name: "Wicked Role Token",
+  tokenName: "Wicked",
   art: "https://cards.scryfall.io/art_crop/front/a/9/a9b7040e-cd24-42cc-b043-9af8c557da6a.jpg",
   colors: [],
   types: ["enchantment"],

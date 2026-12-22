@@ -4,6 +4,7 @@ import { ward } from "../helpers.js";
 // Rule 111.10m: a colorless Aura Role enchantment token named Royal.
 export default defineCard({
   name: "Royal Role Token",
+  tokenName: "Royal",
   art: "https://cards.scryfall.io/art_crop/front/c/f/cff8ef48-2988-4d21-837e-01f1459e07c5.jpg",
   colors: [],
   types: ["enchantment"],

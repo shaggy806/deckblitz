@@ -7,7 +7,7 @@ const ENTERS =
   'When Ratatwotwo enters the battlefield, create a Chef Role token attached to up to one other target creature you control. (Enchanted creature gets +1/+1 and has "Whenever this creature attacks, create a Food token.")';
 const PUMP =
   "Whenever a creature you control enchanted by a Chef Role attacks or blocks, it gets +X/+X until end of turn, where X is Ratatwotwo's power.";
-const CHEF = { type: "creature", attachments: { filter: { name: "Chef Role Token" } } } as const;
+const CHEF = { type: "creature", attachments: { filter: { name: "Chef", subtype: "Role" } } } as const;
 const BOOST = {
   kind: "modify-pt",
   target: "trigger-object",

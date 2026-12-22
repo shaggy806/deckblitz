@@ -4,6 +4,7 @@ import { defineCard } from "../define.js";
 // is the Role's controller; it counts itself, an enchantment too.
 export default defineCard({
   name: "Virtuous Role Token",
+  tokenName: "Virtuous",
   art: "https://cards.scryfall.io/art_crop/back/2/7/27927100-2587-4e05-9957-eb183d46c1f0.jpg",
   colors: [],
   types: ["enchantment"],

@@ -7,6 +7,7 @@ const HERO_TEXT = "Whenever this creature attacks, if its toughness is 3 or less
 // as it resolves.
 export default defineCard({
   name: "Young Hero Role Token",
+  tokenName: "Young Hero",
   art: "https://cards.scryfall.io/art_crop/back/c/f/cff8ef48-2988-4d21-837e-01f1459e07c5.jpg",
   colors: [],
   types: ["enchantment"],

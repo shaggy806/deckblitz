@@ -4,6 +4,7 @@ import { defineCard } from "../define.js";
 // base P/T is set in layer 7b, so counters and pumps still apply on top.
 export default defineCard({
   name: "Cursed Role Token",
+  tokenName: "Cursed",
   art: "https://cards.scryfall.io/art_crop/back/a/9/a9b7040e-cd24-42cc-b043-9af8c557da6a.jpg",
   colors: [],
   types: ["enchantment"],

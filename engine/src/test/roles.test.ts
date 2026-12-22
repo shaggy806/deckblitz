@@ -7,9 +7,11 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { distinctNameOf } from "../filter.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, activate, enter, grant, graveyard, lands, life, pickTargets, pt, ref, settle, spawn, table, toStep, zone } from "./harness.js";
+import { nameOf } from "../state.js";
+import { A, B, activate, enter, grant, graveyard, lands, life, pickTargets, pt, ref, registryOf, settle, spawn, table, toStep, zone } from "./harness.js";
 
 const rolesOn = (game: Game, host: ObjectId): string[] =>
   game.state.zones.shared.battlefield
@@ -17,6 +19,19 @@ const rolesOn = (game: Game, host: ObjectId): string[] =>
     .map((id) => game.state.objects[id].cardName);
 
 describe("Role tokens", () => {
+  it("each is named for its Role alone (rules 111.10j–r), so two kinds are differently named; a Walker is named Walker (111.10d)", () => {
+    const { game } = table();
+    const names = ["Cursed", "Monster", "Royal", "Sorcerer", "Virtuous", "Wicked", "Young Hero", "Chef", "Huntsman"];
+    for (const name of names) {
+      const host = spawn(game, "Hill Giant");
+      game.debugApplyEffect(A, { kind: "create-token", token: `${name} Role Token`, count: 1, attachedTo: 0 }, [ref(host)]);
+    }
+    game.debugApplyEffect(A, { kind: "create-token", token: "Walker Token", count: 2 });
+    const tokens = game.battlefield.map((id) => game.state.objects[id]).filter((object) => object.isToken);
+    expect([...new Set(tokens.map(nameOf))].sort()).toEqual([...names, "Walker"].sort());
+    expect([...new Set(tokens.map((token) => distinctNameOf(registryOf(game), token)))].sort()).toEqual([...names, "Walker"].sort());
+  });
+
   it("Spiteful Hexmage: a Cursed Role created attached to the target makes it a 1/1", () => {
     const { game, a } = table();
     const giant = spawn(game, "Hill Giant");

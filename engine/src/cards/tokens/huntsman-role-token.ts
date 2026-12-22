@@ -4,6 +4,7 @@ import { defineCard } from "../define.js";
 // snapshot.
 export default defineCard({
   name: "Huntsman Role Token",
+  tokenName: "Huntsman",
   colors: [],
   types: ["enchantment"],
   subtypes: ["Aura", "Role"],
