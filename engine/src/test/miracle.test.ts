@@ -51,6 +51,69 @@ const draw = (game: Game, player: PlayerId, n = 1, then?: EffectSpec): void => {
   settle(game);
 };
 
+describe("miracle given for a card's mana cost less {4}, on a card with two faces to cast", () => {
+  /** What the seat is asked: the reveal's words, then each way's face name
+   * and miracle cost. It casts the one called `pick`, or nothing. */
+  const waysOffered = (seat: ScriptedController, pick?: string) => {
+    const seen = { reveal: [] as (string | undefined)[], ways: [] as string[] };
+    seat.revealMiracleFn = (_view, _card, cost) => (seen.reveal.push(cost), true);
+    seat.chooseCastNowFn = (_view, offer) => {
+      seen.ways = offer.casts.map((c) => `${c.cardName} ${offer.miracleByFace?.[c.face ?? 0]}`);
+      const way = offer.casts.find((c) => c.cardName === pick);
+      if (way === undefined) return null;
+      return {
+        type: "cast-spell",
+        player: seat.playerId,
+        card: way.card,
+        targets: [],
+        via: way.via,
+        ...(way.face !== undefined ? { face: way.face } : {}),
+      };
+    };
+    return seen;
+  };
+  const tapped = (game: Game, ids: readonly ObjectId[]): number => ids.filter((id) => game.state.objects[id].tapped).length;
+
+  it("Aminatou, Veil Piercer: either door of a Room for its own cost less {4} (rules 709.3a-b)", () => {
+    // {2}{B} and {3}{B}{B}.
+    for (const [door, paid] of [["Unholy Annex", 1], ["Ritual Chamber", 2]] as const) {
+      const { game, a } = table();
+      spawn(game, "Aminatou, Veil Piercer");
+      const swamps = lands(game, "Swamp", 5);
+      const room = toLibrary(game, "Unholy Annex // Ritual Chamber");
+      const seen = waysOffered(a, door);
+      draw(game, A);
+      expect(seen.reveal).toEqual(["{B} or {B}{B}"]);
+      expect(seen.ways).toEqual(["Unholy Annex {B}", "Ritual Chamber {B}{B}"]);
+      expect(zone(game, room)).toBe("battlefield");
+      expect(tapped(game, swamps)).toBe(paid);
+    }
+  });
+
+  it("offers only the door there's the mana for", () => {
+    const { game, a } = table();
+    spawn(game, "Aminatou, Veil Piercer");
+    lands(game, "Swamp", 1);
+    toLibrary(game, "Unholy Annex // Ritual Chamber");
+    const seen = waysOffered(a);
+    draw(game, A);
+    expect(seen.ways).toEqual(["Unholy Annex {B}"]);
+  });
+
+  it("Terminus: a modal double-faced card's back face for its own (rule 712.11c)", () => {
+    const { game, a } = table({ planarDeck: ["Terminus, End of the Line", "Tazeem"] });
+    const swamps = [...lands(game, "Swamp", 3), ...lands(game, "Mountain", 1)];
+    const valki = toLibrary(game, "Valki, God of Lies");
+    const seen = waysOffered(a, "Tibalt, Cosmic Impostor");
+    draw(game, A);
+    // {1}{B} and {5}{B}{R}.
+    expect(seen.reveal).toEqual(["{B} or {1}{B}{R}"]);
+    expect(seen.ways).toEqual(["Valki, God of Lies {B}", "Tibalt, Cosmic Impostor {1}{B}{R}"]);
+    expect(zone(game, valki)).toBe("battlefield");
+    expect(tapped(game, swamps)).toBe(3);
+  });
+});
+
 describe("miracle (rule 702.94)", () => {
   it("revealed as the first draw, it's cast for its miracle cost", () => {
     const { game, a } = table();

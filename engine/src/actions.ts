@@ -2470,7 +2470,8 @@ export type LegalAction =
     }
   | {
       /** A card with miracle was just drawn as its owner's first this turn —
-       * reveal it to cast it for `cost`? (rule 702.94a) With `by`, the
+       * reveal it to cast it for `cost`? (rule 702.94a; "{B} or {B}{B}" for a
+       * card whose faces have their own, `miracleByFace`) With `by`, the
        * first card drawn this turn, revealed for that permanent's ability
        * (God-Eternal Kefnet), and no `cost`. */
       readonly kind: "miracle-reveal";
@@ -2914,6 +2915,9 @@ export type LegalAction =
       readonly madness?: string;
       /** …for its miracle cost rather than its mana cost (rule 702.94a). */
       readonly miracle?: string;
+      /** With `miracle`: each face's own cost, by a cast's `face` (0 for
+       * none), where a card's faces have their own (`CastNowAsk.miracleByFace`). */
+      readonly miracleByFace?: Readonly<Record<number, string>>;
       /** …for each card's own suspend cost rather than its mana cost (The Face
        * of Boe); the `casts` read as the words for it. */
       readonly suspendCost?: true;

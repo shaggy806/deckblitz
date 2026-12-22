@@ -3827,6 +3827,12 @@ export interface CastNowAsk extends Omit<CastNowTerms, "free" | "exileAfter" | "
   readonly madness?: string;
   /** The miracle cost paid rather than the mana cost (rule 702.94a). */
   readonly miracle?: string;
+  /** With `miracle`, for a card with more than one face to cast whose
+   * miracle cost comes from its mana cost (Aminatou, Veil Piercer's "its
+   * mana cost reduced by {4}"): each face's own, by index. The spell is the
+   * face being cast alone, so "its mana cost" is that face's (rules 709.3a-b,
+   * 712.11c): either door of a Room for its own cost less {4}. */
+  readonly miracleByFace?: Readonly<Record<number, string>>;
   /** Each card's own suspend cost paid rather than its mana cost — the
    * `cast-now` effect's `suspendCost`. */
   readonly suspendCost?: true;

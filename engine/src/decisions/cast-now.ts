@@ -114,6 +114,7 @@ function offerOf(awaiting: Extract<AwaitingDecision, { kind: "cast-now" }>): Ext
     ...(awaiting.forcedCast !== undefined ? { forcedCast: awaiting.forcedCast } : {}),
     ...(awaiting.ask.madness !== undefined ? { madness: awaiting.ask.madness } : {}),
     ...(awaiting.ask.miracle !== undefined ? { miracle: awaiting.ask.miracle } : {}),
+    ...(awaiting.ask.miracleByFace !== undefined ? { miracleByFace: awaiting.ask.miracleByFace } : {}),
     ...(awaiting.ask.suspendCost === true ? { suspendCost: true as const } : {}),
     casts: [...awaiting.offers],
     ...(awaiting.lands !== undefined ? { lands: [...awaiting.lands] } : {}),

@@ -2676,6 +2676,12 @@ function castableFaces(def: CardDefinition): readonly (number | undefined)[] {
   return def.faces.flatMap((_n, i) => (def.split && i === 0 ? [] : [i]));
 }
 
+/** The miracle cost a cast of `face` pays under `offer`: that face's own where
+ * the card's faces have their own (rules 709.3a-b, 712.11c). */
+function miracleCostFor(offer: CastNowAsk | null, face: number | undefined): string | undefined {
+  return offer?.miracleByFace === undefined ? offer?.miracle : offer.miracleByFace[face ?? 0];
+}
+
 /** Whether an {X} cost string: an X spell says its reducing targets on its
  * `xCost` instead. */
 const xPlanCost = (cost: string | null): boolean => cost !== null && parseManaCost(cost).x > 0;
@@ -7292,7 +7298,7 @@ export class Game {
       // `byPaying`, as `castCostString` reads them: an {X} in one is
       // announced (107.3), so the offer carries its X (From Under the
       // Floorboards' {X}{B}{B}).
-      const offeredCost = altOffer?.madness ?? altOffer?.miracle ?? altOffer?.byPaying;
+      const offeredCost = altOffer?.madness ?? miracleCostFor(altOffer, face) ?? altOffer?.byPaying;
       const printedOrPrototype =
         altOffer?.suspendCost === true
           ? (def.suspend?.cost ?? null)
@@ -19082,6 +19088,31 @@ export class Game {
     return this.handKeywordCost(card, "miracle");
   }
 
+  /** The miracle cost of each face `card` could be cast as, by index — the
+   * whole card's at 0 — where a static gives it one worked out from its mana
+   * cost (`CastNowAsk.miracleByFace`); nothing for a card with one face to
+   * cast, or whose miracle cost is its own. */
+  private miracleCostsByFace(card: GameObject): Readonly<Record<number, string>> | undefined {
+    const def = this.registry.get(card.cardName);
+    const faces = castableFaces(def).filter((face) => face !== undefined);
+    if (def.miracle !== null || faces.length < 2) return undefined;
+    const costs: Record<number, string> = {};
+    for (const face of [0, ...faces]) {
+      const cost = this.handKeywordCost(card, "miracle", face);
+      if (cost !== null) costs[face] = cost;
+    }
+    return costs;
+  }
+
+  /** The cost a miracle's question names: each castable face's, where they
+   * have their own ("{B} or {B}{B}"). */
+  private miracleCostWords(card: GameObject): string | null {
+    const byFace = this.miracleCostsByFace(card);
+    if (byFace === undefined) return this.miracleCostOf(card);
+    const costs = castableFaces(this.registry.get(card.cardName)).flatMap((face) => byFace[face ?? 0] ?? []);
+    return costs.length === 0 ? null : [...new Set(costs)].join(" or ");
+  }
+
   /** A card's madness cost (rule 702.35a): its own, the one it was given as
    * it was discarded, or one a `grantsToHand` static gives it while it's in a
    * hand (Falkenrath Gorger). `null` for none. */
@@ -19121,9 +19152,10 @@ export class Game {
   }
 
   /** The first cost `grantsToHand` statics give `card` for `keyword`, read
-   * against its printed mana cost, or `null`. */
-  private handKeywordCost(card: GameObject, keyword: KeywordValueName): string | null {
-    const def = this.registry.get(card.cardName);
+   * against its printed mana cost — `face`'s, for one cast as a face of its
+   * own — or `null`. */
+  private handKeywordCost(card: GameObject, keyword: KeywordValueName, face = 0): string | null {
+    const def = face === 0 ? this.registry.get(card.cardName) : this.faceDef(card.id, face);
     for (const value of this.handKeywordValues(card, keyword)) {
       const cost = keywordCostString(value.cost, def);
       if (cost !== null) return cost;
@@ -24427,7 +24459,7 @@ export class Game {
     // than the mana cost.
     const altOffer = via === "effect" ? this.castNowOffer(caster ?? this.state.objects[cardId]?.owner, cardId) : null;
     // A `byPaying`'s fixed mana (Blue Mage's Cane's {3}) is one more.
-    const madnessCost = altOffer?.madness ?? altOffer?.miracle ?? altOffer?.byPaying ?? (altOffer?.suspendCost === true ? def.suspend?.cost : undefined);
+    const madnessCost = altOffer?.madness ?? miracleCostFor(altOffer, face) ?? altOffer?.byPaying ?? (altOffer?.suspendCost === true ? def.suspend?.cost : undefined);
     const base = freeCast
       ? "{0}"
       : madnessCost !== undefined
@@ -27717,6 +27749,7 @@ export class Game {
         ? (this.miracleCostOf(miracleCard) ?? undefined)
         : undefined;
     if (options.miracle === true && miracle === undefined) return;
+    const miracleByFace = miracle !== undefined && miracleCard !== undefined ? this.miracleCostsByFace(miracleCard) : undefined;
     const ask: CastNowAsk = {
       player,
       cards,
@@ -27730,6 +27763,7 @@ export class Game {
       ...(options.spendAs !== undefined ? { spendAs: options.spendAs } : {}),
       ...(madness !== undefined ? { madness } : {}),
       ...(miracle !== undefined ? { miracle } : {}),
+      ...(miracleByFace !== undefined ? { miracleByFace } : {}),
       ...(options.suspendCost === true ? { suspendCost: true as const } : {}),
       exileAfter: options.exileAfter,
       ...(options.bottomAfter === true ? { bottomAfter: true as const } : {}),
@@ -45263,7 +45297,7 @@ export class Game {
       const card = this.state.objects[trigger.sourceObjectId];
       const cost =
         card?.zone === "hand" && (card.zoneChangeCount ?? 0) === trigger.miracle?.stint
-          ? (this.miracleCostOf(card) ?? undefined)
+          ? (this.miracleCostWords(card) ?? undefined)
           : undefined;
       if (cost === undefined) {
         this.state.pendingTriggers.splice(index, 1);

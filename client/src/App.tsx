@@ -7271,9 +7271,17 @@ function Table({
     ) : (
       <div className="controls">
         <span>
-          {verb} {ways[0]?.cardName ?? landWays[0]?.cardName ?? game.nameOf(card)}
+          {verb}{' '}
+          {castNowAction.miracleByFace !== undefined
+            ? game.nameOf(card)
+            : (ways[0]?.cardName ?? landWays[0]?.cardName ?? game.nameOf(card))}
           {castNowAction.miracle !== undefined && ways.length > 0 ? (
-            <> for its miracle cost, <Symbols text={castNowAction.miracle} /></>
+            castNowAction.miracleByFace !== undefined ? (
+              // Each half's or face's own, on its button (Aminatou's Rooms).
+              ' for its miracle cost'
+            ) : (
+              <> for its miracle cost, <Symbols text={castNowAction.miracle} /></>
+            )
           ) : null}
           {castNowAction.suspendCost === true && ways.length > 0 ? ' for its suspend cost' : null}
           {castNowAction.madness !== undefined && ways.length > 0 ? (
@@ -7327,7 +7335,7 @@ function Table({
             ) : null}
             {c.costOptionText ? <> (<Symbols text={c.costOptionText} />)</> : null}
             {castNowAction.miracle !== undefined ? (
-              <> (miracle <Symbols text={castNowAction.miracle} />)</>
+              <> (miracle <Symbols text={castNowAction.miracleByFace?.[c.face ?? 0] ?? castNowAction.miracle} />)</>
             ) : null}
             {castNowAction.suspendCost === true ? ' (suspend cost)' : null}
             {castNowAction.madness !== undefined ? (

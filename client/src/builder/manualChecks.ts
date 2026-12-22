@@ -11925,6 +11925,17 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
     }),
   ),
   preset(
+    "Aminatou, Veil Piercer: a Room's doors each have their own miracle cost",
+    board({
+      you: {
+        bf: ['Aminatou, Veil Piercer', 'Island*3', 'Swamp*3'],
+        hand: ['Divination'],
+        lib: ['Unholy Annex // Ritual Chamber', 'Island'],
+      },
+      opp: { bf: [] },
+    }),
+  ),
+  preset(
     'Lorehold, the Historian: a drawn instant has miracle {2}',
     board({
       you: { bf: ['Lorehold, the Historian', 'Mountain*2'], lib: ['Lightning Bolt'] },

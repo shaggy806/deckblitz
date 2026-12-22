@@ -97,13 +97,20 @@ call, is larger than its worth today, or is reached by no pool card.
   the option would be recorded with each answer and carried out at release. Both change only
   the order of what's public anyway. Medium.
 - **A cost "reduced by {N}" doesn't reach {X}** (107.4b: {X} is generic mana; 118.7a). A cost
-  written from another one, "its evoke cost is equal to its mana cost reduced by {3}" (Flamekin
-  Village Square, Terminus, Singing Towers of Darillium), is a string `reduceGenericInCost`
-  (`mana.ts`, from `keywordCostString` in `keyword-values.ts`) takes the printed number off, and
-  what is left of the {3} is lost: Hydroid Krasis evoked for X = 5 costs {5}{G}{U}, where
-  {2}{G}{U} is right. What's left over would have to go with the cost to where X is known, as a
-  reduction does in the total cost (601.2f). Found 2026-12-22 by the planes' read; no ruling
-  looked at. Small.
+  written from another one, "its miracle cost is equal to its mana cost reduced by {4}" (Aminatou,
+  Veil Piercer; Dream Devourer's foretell; the planes Terminus, Flamekin Village Square and
+  Singing Towers of Darillium), is a string: `reduceGenericInCost` and `withGenericReducedBy`
+  (`mana.ts`, from `keywordCostString` in `keyword-values.ts`) take the printed number off, and
+  what is left of the {4} is lost. The Meathook Massacre as a miracle for X = 4 costs
+  {4}{B}{B}, where {B}{B} is right. What's left over would have to go with the cost to where X is
+  known, as a reduction does in the total cost (601.2f). Found 2026-12-22 by the planes' read; the
+  cards' rulings say only "generic mana". Small to medium.
+- **A granted foretell refuses a card with no mana cost** (702.143a, 118.6). "Each nonland card in
+  your hand without foretell has foretell" (Dream Devourer, Singing Towers of Darillium) reaches
+  Ancestral Vision too: it can be exiled for {2}, and only its foretell cost can't be paid, so
+  Singing Towers' chaos ability could cast it free. `Game.grantedForetellReduction` answers `null`
+  for one. A bot must not foretell a card it could never cast, so its candidate needs the check
+  the engine drops. Small; `planes-c.test.ts` pins today's answer.
 - **An object's own "instead" against an exile replacement**: asked for a dying permanent and a
   resolving spell (2026-11-30). Not: a Blightsteel Colossus or Wheel of Sun and Moon card milled
   or discarded beside Rest in Peace (the "instead" applies unasked), and a spell countered by

@@ -8359,6 +8359,10 @@ These boards start before the first turn (the builder's `openingHands`), with th
 - **Do:** Activate Dawnhand Dissident's second ability on Grizzly Bears in your graveyard, blighting Hill Giant. On your next turn, cast Grizzly Bears from exile.
 - **Expect:** With three counters among your creatures it's offered, on your turn only, and you choose which to remove as it's cast.
 
+### Aminatou, Veil Piercer: a Room's doors each have their own miracle cost
+- **Do:** Cast Divination and reveal Unholy Annex // Ritual Chamber. Cast Ritual Chamber.
+- **Expect:** The question says "{B} or {B}{B}". The offer has a button for each door, Unholy Annex (miracle {B}) and Ritual Chamber (miracle {B}{B}), and only two Swamps tap.
+
 ### Lorehold, the Historian: a drawn instant has miracle {2}
 - **Do:** Pass to your next turn.
 - **Expect:** With a Lightning Bolt as your first draw of the turn, you're asked whether to reveal it, and may cast it for {2}.
