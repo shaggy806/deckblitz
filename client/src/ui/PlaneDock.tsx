@@ -119,6 +119,45 @@ function PlaneTile({
 }
 
 /**
+ * The cards of the planar deck one player looks at before the table moves on
+ * (Susan Foreman), over the board as any other look at cards is. A click on
+ * one puts it on the bottom of the planar deck; the table goes to the other.
+ */
+export function PlanarLook({
+  title,
+  cards,
+  onPick,
+  onCollapse,
+}: {
+  readonly title: string
+  readonly cards: NonNullable<Planechase['looked']>
+  readonly onPick: (index: number) => void
+  readonly onCollapse: () => void
+}) {
+  return (
+    <div className="zone-viewer-overlay">
+      <div className="zone-viewer-box asking planar-look" role="dialog" aria-label={title}>
+        <div className="zone-viewer-head">
+          <h2>{title}</h2>
+          <span className="zone-viewer-head-actions">
+            <button type="button" onClick={onCollapse}>
+              View board
+            </button>
+          </span>
+        </div>
+        <div className="planar-look-cards">
+          {cards.map((plane, i) => (
+            <button key={plane.name} type="button" className="planar-look-card" title={`Put ${plane.name} on the bottom`} onClick={() => onPick(i)}>
+              <PlaneCard plane={plane} />
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
  * A plane or phenomenon card, sideways as it's printed: the art across the
  * top, its name and type line over it, and its text below, the chaos ability
  * beside the chaos symbol that sets it off (rule 311.7).

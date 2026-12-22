@@ -195,6 +195,38 @@
   --plane-w: min(clamp(360px, 36vw, 720px), 62vh, 46vw);
 }
 
+/* Two planes one player chooses between before the table moves on (Susan
+   Foreman): in the frame every look at cards has, each a button. */
+.zone-viewer-box.planar-look {
+  --plane-w: min(clamp(260px, 32vw, 620px), 60vh, 43vw);
+  max-width: 100%;
+}
+.planar-look-cards {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(8px, 1vw, 20px);
+  overflow-y: auto;
+  font-size: calc(var(--plane-w) * 0.0285);
+}
+.planar-look-card {
+  display: block;
+  width: var(--plane-w);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.planar-look-card .plane-card {
+  height: 100%;
+}
+.planar-look-card:is(:hover, :focus-visible) .plane-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-popover);
+}
+
 /* The card itself, over the board while the strip is hovered. */
 .plane-popover {
   --plane-w: min(clamp(420px, 38vw, 760px), 62vh, 94vw);
@@ -300,4 +332,13 @@
 }
 :root[data-touch] :is(.plane-popover, .plane-arrival) {
   --plane-w: min(calc(520px * var(--touch-k, 1)), 94vw, 108vh);
+}
+/* Upright, the two stand one over the other. */
+:root[data-touch='narrow'] .planar-look-cards {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+}
+:root[data-touch='narrow'] .zone-viewer-box.planar-look {
+  --plane-w: min(calc(420px * var(--touch-k, 1)), 84vw);
 }

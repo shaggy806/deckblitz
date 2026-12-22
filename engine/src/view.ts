@@ -568,6 +568,15 @@ export interface PlayerView {
     readonly deckSize: number;
     readonly controller: PlayerId;
     readonly rollCost: string;
+    /** The cards of the planar deck this viewer is looking at as they choose
+     * one to put on its bottom (Susan Foreman): mode i of the question puts
+     * the i-th there. Nobody else's view has it. */
+    readonly looked?: readonly {
+      readonly name: string;
+      readonly types: readonly string[];
+      readonly subtypes: readonly string[];
+      readonly text: string;
+    }[];
   };
   /** The delayed triggered abilities waiting to trigger (rule 603.7), public
    * as the spells and abilities that made them were: "return it at the
@@ -1530,6 +1539,15 @@ export function awaitedCardsShownTo(state: GameState, viewer: PlayerId): ObjectI
   return shown;
 }
 
+/** What a planar card says of itself, by name (rules 311, 312). */
+function planarCardFace(
+  registry: CardRegistry,
+  name: string,
+): { readonly name: string; readonly types: readonly string[]; readonly subtypes: readonly string[]; readonly text: string } {
+  const def = registry.has(name) ? registry.get(name) : undefined;
+  return { name, types: def?.types ?? [], subtypes: def?.subtypes ?? [], text: def?.text ?? "" };
+}
+
 function viewForUncached(
   state: GameState,
   registry: CardRegistry,
@@ -1814,15 +1832,10 @@ function viewForUncached(
       ? {
           planechase: {
             faceUp: state.planechase.faceUp.map(({ object }) => {
-              const name = state.objects[object]?.cardName ?? "";
-              const def = registry.has(name) ? registry.get(name) : undefined;
               const chosenBy = state.objects[object]?.chosenOnEnterBy;
               return {
                 object,
-                name,
-                types: def?.types ?? [],
-                subtypes: def?.subtypes ?? [],
-                text: def?.text ?? "",
+                ...planarCardFace(registry, state.objects[object]?.cardName ?? ""),
                 counters: { ...(state.objects[object]?.counters ?? {}) },
                 ...(chosenBy !== undefined ? { chosenBy } : {}),
               };
@@ -1830,6 +1843,9 @@ function viewForUncached(
             deckSize: state.planechase.deck.length,
             controller: state.planechase.controller,
             rollCost: planarRollCost(state),
+            ...(state.awaiting?.kind === "choose-modes" && state.awaiting.planarLook !== undefined && state.awaiting.player === viewer
+              ? { looked: state.awaiting.planarLook.cards.map((name) => planarCardFace(registry, name)) }
+              : {}),
           },
         }
       : {}),

@@ -903,13 +903,18 @@ describe("Susan Foreman", () => {
     spawn(game, "Susan Foreman");
     const offered: string[][] = [];
     let bobSees = "";
+    // The cards themselves, for the look to show (`PlayerView.planechase`).
+    const looked = (viewer: PlayerId) => viewFor(game.state, registryOf(game), viewer).planechase?.looked?.map((card) => [card.name, ...card.subtypes]);
+    const shown: unknown[] = [];
     a.chooseModesFn = (_view, _min, _max, texts) => {
       offered.push([...texts]);
       bobSees = JSON.stringify(viewFor(game.state, registryOf(game), B).awaiting);
+      shown.push(looked(A), looked(B));
       return [0];
     };
     roll(game, "planeswalker");
     expect(offered).toEqual([["Put Tazeem on the bottom", "Put Krosa on the bottom"]]);
+    expect([...shown, looked(A)]).toEqual([[["Tazeem", "Zendikar"], ["Krosa", "Dominaria"]], undefined, undefined]);
     expect(faceUpNames(game)).toEqual(["Krosa"]);
     expect(game.state.planechase?.deck).toEqual(["Paliano", "Tazeem", "Naar Isle"]);
     // Only she sees them.

@@ -163,7 +163,7 @@ import { ZoneViewer } from './ui/ZoneViewer.tsx'
 import { targetLabelFor, targetPhrase, withSeatNames } from './game/targetWording.ts'
 import { PileViewer } from './ui/PileViewer.tsx'
 import { DungeonViewer } from './ui/DungeonViewer.tsx'
-import { PlaneDock } from './ui/PlaneDock.tsx'
+import { PlanarLook, PlaneDock } from './ui/PlaneDock.tsx'
 import { emblemToVisible } from './ui/defToVisible.ts'
 import { delayedToVisible } from './ui/delayedTriggers.ts'
 import { lastingToVisible } from './ui/lastingEffects.ts'
@@ -3274,6 +3274,9 @@ function Table({
   // Rolling the planar die (Planechase, rule 901.9), offered while this seat
   // may: the button by the plane, not one of the priority bar's.
   const planarRoll = actions.find((a) => a.kind === 'roll-planar-die') ?? null
+  // The top of the planar deck, while this seat chooses which card of it goes
+  // to the bottom (Susan Foreman).
+  const planesLookedAt = view.planechase?.looked
   // Only the active player may skip the rest of their own turn — a defender
   // holding priority to respond during it shouldn't get this button.
   const canPassTurn = canPass && seat === view.activePlayer && lesson?.allows.passTurn !== false
@@ -6324,6 +6327,11 @@ function Table({
                 {modeLabel(i)}
               </button>
             ))}
+            {planesLookedAt !== undefined && decisionCollapsed ? (
+              <button type="button" onClick={() => setDecisionCollapsed(false)}>
+                Show cards
+              </button>
+            ) : null}
             {oneOrNone && (
               <button
                 type="button"
@@ -9376,6 +9384,16 @@ function Table({
               ? 'The planar die is rolled in your main phase, with nothing on the stack and its cost paid.'
               : `Only ${playerLabel(view.activePlayer, game.seats)} can roll the planar die this turn.`
           }
+        />
+      ) : null}
+      {/* The cards themselves, not just their names on the buttons below
+          (Susan Foreman's look at the planar deck). */}
+      {mode === 'choose-modes' && modesChoiceAction !== undefined && planesLookedAt !== undefined && !decisionCollapsed ? (
+        <PlanarLook
+          title={`${askerName(modesChoiceAction.source)} — choose the one to put on the bottom of the planar deck`}
+          cards={planesLookedAt}
+          onPick={(i) => game.dispatch({ type: 'choose-modes', player: seat, modes: [i] })}
+          onCollapse={() => setDecisionCollapsed(true)}
         />
       ) : null}
 
