@@ -4,7 +4,9 @@
  * `notCastFrom` (Heartwood Crafter), the `"kicked-spell"` purpose (Elfhame Druid,
  * Volshe Tideturner), `spell.hasAbilities` read of the spell as it's cast (Jasmine
  * Boreal of the Seven), `spendOnlyManaFrom` on the spell's card (Myr Superion,
- * Imperiosaur), and a menu of creature types as a land enters (Eclipsed Realms).
+ * Imperiosaur), and a menu of creature types as a land enters (Eclipsed Realms);
+ * and the payment planner reaching a source's second ability where that makes
+ * more mana, for some spells alone (Eldrazi Temple).
  */
 
 import { describe, expect, it } from "vitest";
@@ -162,6 +164,18 @@ describe("kicked spells", () => {
     expect(game.state.objects[titan].counters["+1/+1"]).toBe(3);
   });
 
+  it("two restricted mana from one tap pay a coloured pip and generic, beside an ability making one", () => {
+    const { game } = table();
+    // {1}{G} and the {2}{G} of the kicker: the Druid's {G}{G} and three Forests.
+    spawn(game, "Elfhame Druid");
+    lands(game, "Forest", 3);
+    const titan = toHand(game, "Kavu Titan");
+    expect(casts(game, titan).some((c) => c.kicked === true)).toBe(true);
+    cast(game, titan, { kicked: true });
+    expect(pool(game)).toBe(0);
+    expect(game.state.objects[titan].counters["+1/+1"]).toBe(3);
+  });
+
   it("Elfhame Druid's first ability is plain mana", () => {
     const { game } = table();
     spawn(game, "Elfhame Druid");
@@ -173,6 +187,41 @@ describe("kicked spells", () => {
     spawn(game, "Volshe Tideturner");
     expect(castable(game, toHand(game, "Opt"))).toBe(true);
     expect(castable(game, toHand(game, "Merfolk of the Pearl Trident"))).toBe(false);
+  });
+});
+
+describe("one ability making one mana for anything, another making two for some spells (rule 106.6)", () => {
+  it("Eldrazi Temple's {C}{C} pays Thought-Knot Seer's {3}{C} with two more lands", () => {
+    const { game } = table();
+    const temple = spawn(game, "Eldrazi Temple");
+    // Neither makes {C}: that pip is the Temple's too.
+    lands(game, "Forest", 2);
+    const seer = toHand(game, "Thought-Knot Seer");
+    expect(castable(game, seer)).toBe(true);
+    cast(game, seer);
+    expect(zone(game, seer)).toBe("battlefield");
+    expect(game.state.objects[temple].tapped).toBe(true);
+    expect(pool(game)).toBe(0);
+  });
+
+  it("two of them pay it alone, and neither pays two of a spell it can't be spent on", () => {
+    const { game } = table();
+    spawn(game, "Eldrazi Temple");
+    spawn(game, "Eldrazi Temple");
+    expect(castable(game, toHand(game, "Thought-Knot Seer"))).toBe(true);
+    expect(castable(game, toHand(game, "Mind Stone"))).toBe(true);
+    // {3}, no Eldrazi: a {C} from each and no more.
+    expect(castable(game, toHand(game, "Commander's Sphere"))).toBe(false);
+  });
+
+  it("with enough beside it, still makes only the one that's needed", () => {
+    const { game } = table();
+    spawn(game, "Eldrazi Temple");
+    lands(game, "Wastes", 2);
+    const reshaper = toHand(game, "Matter Reshaper");
+    cast(game, reshaper);
+    expect(zone(game, reshaper)).toBe("battlefield");
+    expect(pool(game)).toBe(0);
   });
 });
 

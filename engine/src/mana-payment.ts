@@ -1018,10 +1018,14 @@ function planManaPaymentPlain(
   // A plan takes the narrowest option that covers a pip and doesn't come back:
   // a Swamp with both {B} and an emblem's "{T}: Add {B}{B}{B}{B}" (Liliana of
   // the Dark Realms) would pay {B} and be spent, a cost of {2}{B} left unpaid.
-  // Failing that way, try again with only such a source's richer option.
+  // Failing that way, try again with only such a source's richer option — one
+  // making mana only some spells may be paid for with included, where this
+  // payment may use it (rule 106.6): Eldrazi Temple's {C}{C} on a
+  // Thought-Knot Seer's {3}{C}, not the {C} it makes for anything.
   let richer = false;
+  const usable = (o: ManaOption): boolean => o.tag?.restriction === undefined || view.canPay({ type: "C", ...o.tag });
   const sources = view.sources.map((source) => {
-    const options = source.options.filter((o) => !source.options.some((p) => isRicherOption(p, o)));
+    const options = source.options.filter((o) => !source.options.some((p) => isRicherOption(p, o) && usable(p)));
     if (options.length === source.options.length) return source;
     richer = true;
     return { ...source, options };
@@ -1099,12 +1103,13 @@ function matchPips(
   return bound;
 }
 
-/** `rich` makes all `poor` does and more, for the same price. */
+/** `rich` makes all `poor` does and more, for the same price — whatever its
+ * mana may be spent on, which is for the asker to weigh. */
 function isRicherOption(rich: ManaOption, poor: ManaOption): boolean {
   if (rich === poor || rich.fixed.length <= poor.fixed.length || rich.anyColor !== 0 || poor.anyColor !== 0) return false;
   if (rich.pain !== poor.pain || rich.lifeCost !== poor.lifeCost || rich.genericCost !== poor.genericCost) return false;
   if ((rich.hybridCost ?? []).length > 0 || (poor.hybridCost ?? []).length > 0) return false;
-  if (rich.tag !== undefined || poor.tag !== undefined || rich.counterCost !== undefined || poor.counterCost !== undefined) return false;
+  if (rich.counterCost !== undefined || poor.counterCost !== undefined) return false;
   const left = [...rich.fixed];
   return poor.fixed.every((m) => {
     const at = left.indexOf(m);
