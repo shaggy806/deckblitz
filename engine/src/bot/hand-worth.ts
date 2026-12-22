@@ -89,9 +89,7 @@ import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
 import { effectWorth } from "../effect-worth.js";
 import type { EffectSpec } from "../effects.js";
-import { countValue, staticConditionMet } from "../characteristics.js";
 import { matchesFilter } from "../filter.js";
-import type { CardFilter } from "../filter.js";
 import { manaSourcesToCome, pipsShort } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { Color } from "../mana.js";
@@ -101,6 +99,7 @@ import type { TargetSpec } from "../target.js";
 import { digOf, nameToDigFor, untilTakenQuality } from "./dig.js";
 import type { Dig } from "./dig.js";
 import { CASH_IN_SHARE, cashesIn } from "./cash-in.js";
+import { takenOffItself } from "./own-cost.js";
 
 /** The least and most a card's quality can be: half a card, a card and a half. */
 export const QUALITY_MIN = 0.5;
@@ -346,31 +345,10 @@ function cheapestManaValue(registry: CardRegistry, def: CardDefinition): number 
 }
 
 /** What the card `id` costs us at its cheapest on this board: its mana value
- * less what it takes off itself ("{1} less for each creature on the
- * battlefield"). Read at nine mana, Blasphemous Act was out of reach on five
- * lands with eight creatures out, where it costs {R}, and was the card
- * discarded (a person's turn played by the bot, NT8LV-1, 2026-12-17). */
+ * less what it takes off itself (`own-cost.ts`). */
 function costNow(reader: Reader, def: CardDefinition, id: ObjectId): number {
   const whole = cheapestManaValue(reader.registry, def);
-  const own = def.selfCostReduction;
-  const source = reader.state.objects[id];
-  if (own === null || own === undefined || source === undefined) return whole;
-  const parsed = parseManaCost(def.manaCost);
-  let off = 0;
-  for (const each of Array.isArray(own) ? own : [own]) {
-    const by = each.reduceGeneric;
-    if (by === undefined || !readsTheBoard(by)) continue;
-    if (each.condition !== undefined && !staticConditionMet(reader.state, reader.registry, source, each.condition)) continue;
-    off += typeof by === "number" ? by : countValue(by, reader.state, reader.registry, reader.player, id);
-  }
-  return Math.max(0, whole - Math.min(Math.max(0, off), parsed.generic));
-}
-
-/** A reduction this can count from the board: a number, or how many of
- * something there are. One read off the spell's targets or its own choices
- * isn't known while it is in hand. */
-function readsTheBoard(amount: unknown): amount is number | { readonly countOf: CardFilter } {
-  return typeof amount === "number" || (typeof amount === "object" && amount !== null && "countOf" in amount);
+  return Math.max(0, whole - takenOffItself(reader.state, reader.registry, reader.player, def, id));
 }
 
 /** The coloured symbols of `def`'s cost our sources can't pay, by its easiest

@@ -1,6 +1,7 @@
 /**
  * A bounced permanent isn't gone (`bot/coming-back.ts`): what returning an
- * opponent's permanent to hand is worth beside killing it.
+ * opponent's permanent to hand is worth beside killing it, and what killing a
+ * commander is worth beside killing another creature.
  */
 
 import { describe, expect, it } from "vitest";
@@ -44,6 +45,52 @@ describe("a permanent returned to its owner's hand", () => {
 
   it("is worth nearly a kill when they can't cast it again soon", () => {
     expect(worthOf("Unsummon", "Craw Wurm", 1)).toBeGreaterThan(worthOf("Unsummon", "Craw Wurm", 6) + 2);
+  });
+});
+
+describe("a commander killed", () => {
+  /** What Murder on Bob's `name` is worth to Alice, Bob on `lands` with
+   * `beside` out too: his commander, cast `casts` times, or, at `null`, a
+   * creature of his deck. */
+  function killing(name: string, casts: number | null, lands = 8, beside: readonly string[] = []): number {
+    const { game } = table({ players: 4, life: 40 });
+    for (const player of game.state.turnOrder) game.state.zones.perPlayer[player].hand = [];
+    for (let i = 0; i < lands; i++) spawn(game, "Forest", B);
+    for (const each of beside) spawn(game, each, B);
+    for (let i = 0; i < 3; i++) spawn(game, "Swamp", A);
+    const target = spawn(game, name, B);
+    if (casts !== null) {
+      game.state.objects[target].isCommander = true;
+      game.state.players[B].commanderCastCounts = { [name]: casts };
+    }
+    const before = score(game);
+    cast(game, game.debugSpawn("Murder", A, "hand"), { player: A, targets: [{ kind: "object", object: target }] });
+    settle(game);
+    expect(game.state.objects[target].zone).toBe(casts === null ? "graveyard" : "command");
+    return score(game) - before;
+  }
+
+  it("is worth less than killing the same creature of the deck, the more so the bigger it is", () => {
+    // 0.90, 0.78, 0.71 and 0.68 of it (2026-12-22), `commanderOnBoard` in it.
+    let last = 1;
+    for (const name of ["Grizzly Bears", "Serra Angel", "Craw Wurm", "Gigantosaurus"]) {
+      const share = killing(name, 1) / killing(name, null);
+      expect(share, name).toBeLessThan(last);
+      expect(share, name).toBeGreaterThan(0.5);
+      last = share;
+    }
+  });
+
+  it("is worth nearly a kill once the tax is past two turns of their mana", () => {
+    expect(killing("Craw Wurm", 6, 6)).toBeGreaterThan(killing("Craw Wurm", 1, 6) + 2);
+  });
+
+  it("is cast again for less when it takes something off its own cost", () => {
+    // Ghalta, Primal Hunger: {10}{G}{G} less the total power of its
+    // controller's creatures, so 14 on six lands alone and 8 beside a 6/4.
+    expect(killing("Ghalta, Primal Hunger", 1, 6, ["Craw Wurm"])).toBeLessThan(
+      killing("Ghalta, Primal Hunger", 1, 6) - 3,
+    );
   });
 });
 

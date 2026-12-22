@@ -13,12 +13,19 @@
  * Only as far as their mana goes: what two of their turns can't cast again
  * counts a quarter, so a whole board returned (Cyclonic Rift overloaded) is
  * still most of a wipe.
+ *
+ * A commander killed, exiled or returned is the same with {2} more on it
+ * (rules 903.8 and 903.9), since 2026-12-22: read as gone, Fire Covenant paid
+ * 12 life three times in one game for a Ghalta, Primal Hunger its owner cast
+ * again for next to nothing (YGDD4-1). One never cast yet is left out: it is
+ * there whatever we do, and would only have priced their mana.
  */
 
 import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
 import type { PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
+import { takenOffItself } from "./own-cost.js";
 import { publiclyKnown } from "./seat-memory.js";
 
 /** The turns of mana counted, and the share left for what they don't reach. */
@@ -42,8 +49,9 @@ function worthAgain(def: CardDefinition, manaValue: number, manaMade: number): n
   return body + 3 * manaMade + (enters ? 1.5 : 0);
 }
 
-/** The worth of the permanents `player`, an opponent, is known to hold, for
- * the `mana` they have a turn. `made` is the mana a permanent makes a turn. */
+/** The worth of the permanents `player`, an opponent, is known to hold, and of
+ * the commanders they have back in the command zone, for the `mana` they have
+ * a turn. `made` is the mana a permanent makes a turn. */
 export function comingBack(
   state: GameState,
   registry: CardRegistry,
@@ -61,6 +69,17 @@ export function comingBack(
     if (!def.types.some((type) => PERMANENT.has(type)) || def.types.includes("land")) continue;
     const cost = manaValueOf(def.name);
     known.push({ cost, worth: worthAgain(def, cost, made(def)) });
+  }
+  for (const id of state.zones.shared.command) {
+    const object = state.objects[id];
+    if (object === undefined || object.isCommander !== true || object.owner !== player || object.kind !== "card") continue;
+    const casts = state.players[player]?.commanderCastCounts[object.cardName] ?? 0;
+    if (casts === 0 || !registry.has(object.cardName)) continue;
+    const def = registry.get(object.cardName);
+    const printed = manaValueOf(def.name);
+    const tax = 2 * casts;
+    const cost = printed + tax - takenOffItself(state, registry, player, def, id, tax);
+    known.push({ cost, worth: worthAgain(def, printed, made(def)) });
   }
   let left = mana * TURNS_TO_RECAST;
   let total = 0;
