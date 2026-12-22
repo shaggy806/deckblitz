@@ -22,6 +22,12 @@
  * is never worse (the evoke rulings: a "for as long as" or "until it leaves"
  * effect would otherwise end before it began).
  *
+ * And a delayed ability that only takes away what was named as it was made
+ * ("sacrifice it at the beginning of the next end step": Sneak Attack,
+ * Kiki-Jiki, encore) resolves after what may still use it, and before what
+ * counts the dead or a graveyard: Industrial Advancement eats the token that
+ * is going anyway, not the creature that made it.
+ *
  * Pure, and read only off the ability definitions, so every machine in a
  * replicated room (`docs/plans/replicated-rooms.md`) comes out the same.
  */
@@ -53,6 +59,11 @@ export interface TriggerOrderFacts {
   readonly wantsLess: ReadonlySet<OrderResource>;
   /** It sacrifices its own source: resolve after its controller's others. */
   readonly last: boolean;
+  /** A delayed ability that only takes away what was named as it was made:
+   * resolve after its controller's others, but before one that `readsGone`. */
+  readonly expires: boolean;
+  /** It reads what has died or left this turn, or a graveyard. */
+  readonly readsGone: boolean;
   /** The filters of its choices of a card from the hand to put onto the
    * battlefield (Avengers Quinjet's Hero creature card): which card it'll be
    * is the player's, and can decide which order is better. */
@@ -64,10 +75,34 @@ const NONE: TriggerOrderFacts = {
   wantsMore: new Set(),
   wantsLess: new Set(),
   last: false,
+  expires: false,
+  readsGone: false,
   putsFromHand: [],
 };
 
 const cache = new WeakMap<object, TriggerOrderFacts>();
+
+/** The effects that do nothing but take their target off the battlefield. */
+const TAKES_AWAY: ReadonlySet<unknown> = new Set(["sacrifice-target", "exile", "destroy", "return-to-hand"]);
+
+/** The names, of a field or a value, that read what has died or left this
+ * turn, or a graveyard. Not read inside an ability's `targets`: those are
+ * chosen as it goes on the stack, before anything resolves. */
+const READS_GONE = /died-?this-?turn|left-?this-?turn|graveyard|^died|^dies|^left-battlefield/i;
+
+/** Whether `ability` is a delayed one (`DelayedTriggeredAbility`, the only
+ * kind that keeps its source's name) that does nothing but take away what was
+ * named as it was made. */
+function takesNamedAway(ability: object): boolean {
+  const { sourceName, effect } = ability as { readonly sourceName?: unknown; readonly effect?: unknown };
+  if (typeof sourceName !== "string" || effect === null || typeof effect !== "object") return false;
+  type Took = { readonly kind?: unknown; readonly from?: unknown };
+  const { kind, effect: each } = effect as Took & { readonly effect?: Took | null };
+  const took = kind === "for-each-target" ? each : (effect as Took);
+  // A card returned to hand from a graveyard (Liesa, Forgotten Archangel) is
+  // one gained.
+  return TAKES_AWAY.has(took?.kind) && (took?.from === undefined || took.from === "battlefield");
+}
 
 /** What one triggered ability's definition (its whole object) gives and reads. */
 export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
@@ -78,13 +113,14 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
   const wantsMore = new Set<OrderResource>();
   const wantsLess = new Set<OrderResource>();
   let last = false;
+  let readsGone = false;
   const putsFromHand: unknown[] = [];
   const seen = new Set<object>();
-  const walk = (node: unknown): void => {
+  const walk = (node: unknown, aimed: boolean): void => {
     if (node === null || typeof node !== "object" || seen.has(node)) return;
     seen.add(node);
     if (Array.isArray(node)) {
-      for (const item of node) walk(item);
+      for (const item of node) walk(item, aimed);
       return;
     }
     const obj = node as Record<string, unknown>;
@@ -175,6 +211,7 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
         break;
     }
     for (const [key, value] of Object.entries(obj)) {
+      if (!aimed && key !== "text" && (READS_GONE.test(key) || (typeof value === "string" && READS_GONE.test(value)))) readsGone = true;
       switch (key) {
         case "countOf":
         case "typeCountOf":
@@ -212,11 +249,19 @@ export function triggerOrderFacts(ability: unknown): TriggerOrderFacts {
         default:
           break;
       }
-      walk(value);
+      walk(value, aimed || key === "targets");
     }
   };
-  walk(ability);
-  const facts: TriggerOrderFacts = { gives, wantsMore, wantsLess, last, putsFromHand };
+  walk(ability, false);
+  const facts: TriggerOrderFacts = {
+    gives,
+    wantsMore,
+    wantsLess,
+    last,
+    expires: takesNamedAway(ability),
+    readsGone,
+    putsFromHand,
+  };
   cache.set(ability, facts);
   return facts;
 }
@@ -229,7 +274,9 @@ const overlap = (a: ReadonlySet<OrderResource>, b: ReadonlySet<OrderResource>): 
 
 /** How much `a` would rather resolve before `b`. */
 const pull = (a: TriggerOrderFacts, b: TriggerOrderFacts): number =>
-  overlap(a.gives, b.wantsMore) + overlap(a.wantsLess, b.gives);
+  overlap(a.gives, b.wantsMore) +
+  overlap(a.wantsLess, b.gives) +
+  ((a.expires && b.readsGone) || (b.expires && !a.expires && !a.readsGone) ? 1 : 0);
 
 /**
  * The order to put one player's triggers on the stack — the first placed

@@ -27,6 +27,9 @@ const SACRIFICE_SELF = ability({ kind: "sacrifice-source" });
 const GAIN_LIFE = ability({ kind: "gain-life", amount: 3 });
 const AT_FORTY = ability({ kind: "win-game" }, { if: { kind: "life-total", atLeast: 40 } });
 const PLAIN = ability({ kind: "tap", target: "source" });
+/** "Sacrifice it at the beginning of the next end step", as it is made. */
+const EXPIRES = { sourceName: "Sneak Attack", targets: [], effect: { kind: "sacrifice-target", target: 0 } };
+const EXPIRE_ALL = { ...EXPIRES, effect: { kind: "for-each-target", from: 0, effect: { kind: "exile", target: 0 } } };
 
 /** Resolution order — the top of the stack first — of `abilities`, given in
  * the order they triggered. */
@@ -51,6 +54,42 @@ describe("the engine's own trigger order", () => {
   it("scries before drawing, and draws before discarding", () => {
     expect(resolution([DRAW, SCRY])).toEqual([1, 0]);
     expect(resolution([DISCARD, DRAW, SCRY])).toEqual([2, 1, 0]);
+  });
+
+  it("takes away what was only there for the turn after the others have used it", () => {
+    const sacrifice = ability({ kind: "each-player-may", who: "you", options: [{ sacrifice: { type: "creature" } }] });
+    expect(resolution([EXPIRES, sacrifice])).toEqual([1, 0]);
+    expect(resolution([EXPIRE_ALL, PLAIN])).toEqual([1, 0]);
+    expect(resolution([EXPIRE_ALL, EXPIRES, DRAW])).toEqual([2, 1, 0]);
+  });
+
+  it("takes it away first for one that counts what died, or a graveyard", () => {
+    const perDeath = ability({ kind: "create-token", token: "Treasure", count: { creaturesDiedThisTurn: "you" } });
+    const threshold = ability({ kind: "draw", amount: 1 }, { if: { kind: "count", zone: "graveyard", atLeast: 7 } });
+    expect(resolution([EXPIRES, perDeath])).toEqual([0, 1]);
+    expect(resolution([threshold, EXPIRES])).toEqual([1, 0]);
+    // And what may use it goes ahead of both.
+    const sacrifice = ability({ kind: "each-player-may", who: "you", options: [{ sacrifice: { type: "creature" } }] });
+    expect(resolution([perDeath, EXPIRES, sacrifice])).toEqual([2, 1, 0]);
+    // Skeletal Swarming's "if a creature died this turn", read as it resolves.
+    const ifDied = ability({ kind: "create-token", token: "Skeleton Token", count: { ifCondition: { kind: "creature-died-this-turn" }, then: 2, else: 1 } });
+    expect(resolution([ifDied, EXPIRES])).toEqual([1, 0]);
+  });
+
+  it("isn't put first by a target in a graveyard, chosen before anything resolves", () => {
+    // Spirit-Sister's Call: a card in the graveyard for a permanent sacrificed.
+    const call = {
+      ...ability({ kind: "each-player-may", who: "you", options: [{ sacrifice: { sharesCardTypeWith: 0 } }] }),
+      targets: [{ kind: "card-in-graveyard", whose: "you" }],
+    };
+    expect(resolution([EXPIRES, call])).toEqual([1, 0]);
+  });
+
+  it("is nothing taken away where the card comes back from a graveyard", () => {
+    // Liesa, Forgotten Archangel: as things happened, whatever is beside it.
+    const back = { ...EXPIRES, effect: { kind: "return-to-hand", target: "trigger-object", from: "graveyard" } };
+    expect(resolution([back, PLAIN])).toEqual(resolution([PLAIN, PLAIN]));
+    expect(resolution([PLAIN, back])).toEqual(resolution([PLAIN, PLAIN]));
   });
 
   it("draws before choosing a creature card from the hand to put onto the battlefield", () => {
