@@ -2510,6 +2510,14 @@ function granterOfRef(ref: GrantedAbilityRef | undefined): LastKnownRefs["grante
     : undefined;
 }
 
+/** The refs of what a static that is no card's printed one on the battlefield
+ * grants — a plane's, an emblem's, one a `grant-static` gave `source`: each
+ * ability its own ref, naming whose grant it is. */
+function ownGrantRefs(source: GameObject, abilities: readonly ActivatedAbility[]): readonly GrantedAbilityRef[] {
+  const granterStint = source.zoneChangeCount ?? 0;
+  return abilities.map((ability) => ({ kind: "modifier-activated", ability, granter: source.id, granterStint }));
+}
+
 function withoutTriggerPlayer(trigger: PendingTrigger): PendingTrigger {
   const refs = trigger.lastKnownRefs;
   if (refs?.player === undefined) return trigger;
@@ -30276,7 +30284,7 @@ export class Game {
       for (const ability of grantedStatics(this.state, this.registry, source)) {
         if (ability.grantsActivated === undefined) continue;
         const abilities = ability.grantsActivated;
-        out.push({ source, ability, staticIndex: -1, abilities, refs: abilities.map((a) => ({ kind: "modifier-activated", ability: a })) });
+        out.push({ source, ability, staticIndex: -1, abilities, refs: ownGrantRefs(source, abilities) });
       }
     }
     // A card's static working only from its owner's graveyard (rule 113.6b),
@@ -30313,7 +30321,7 @@ export class Game {
     for (const { source, ability } of emblemStatics(this.state)) {
       if (ability.grantsActivated === undefined) continue;
       const abilities = ability.grantsActivated;
-      out.push({ source, ability, staticIndex: -1, abilities, refs: abilities.map((a) => ({ kind: "modifier-activated", ability: a })) });
+      out.push({ source, ability, staticIndex: -1, abilities, refs: ownGrantRefs(source, abilities) });
     }
     if (copies.length > 0) out.push(...this.copiedActivatedGrants(copies, out));
     return out;
@@ -30423,21 +30431,27 @@ export class Game {
   }
 
   /** The key `source`'s granted ability at `abilityIndex` keeps its limit under,
-   * when it has one apart from its index: an `onceEach` grant's. */
-  private onceEachKey(source: GameObject, abilityIndex: number): string | undefined {
+   * when it has one apart from its index: the card an `onceEach` grant read it
+   * from, or the static that grants it — the granting object in its stint (so
+   * one that has left and come back grants a new ability, rule 400.7) and
+   * which of its abilities. */
+  private grantUsageKey(source: GameObject, abilityIndex: number): string | undefined {
     const ref = this.activatedRefFor(source.id, abilityIndex);
-    return ref?.kind === "card-activated" && ref.from !== undefined ? `${ref.from}#${ref.index}` : undefined;
+    if (ref?.kind === "card-activated" && ref.from !== undefined) return `${ref.from}#${ref.index}`;
+    if ((ref?.kind !== "static" && ref?.kind !== "modifier-activated") || ref.granter === undefined) return undefined;
+    const which = ref.kind === "static" ? `${ref.staticIndex}:${ref.index}` : ref.ability.text;
+    return `${ref.granter}~${ref.granterStint ?? 0}#${which}`;
   }
 
   /** The key the journal keeps the activations of `source`'s ability
    * `abilityIndex` under, for its per-turn limit (rule 602.5b): the object in
    * the stint it's in now (a zone change makes a new object, 400.7) and which
-   * ability — a granted one by the card and index it was granted from, since
-   * its index among the source's abilities shifts as grants come and go. Not
-   * the timestamp: a change of control renews that, and the limit stays with
-   * the object (602.5b). */
+   * ability — a granted one by what it was granted from, since its index
+   * among the source's abilities shifts as grants come and go. Not the
+   * timestamp: a change of control renews that, and the limit stays with the
+   * object (602.5b). */
   private usageKey(source: GameObject, abilityIndex: number): string {
-    const granted = this.onceEachKey(source, abilityIndex);
+    const granted = this.grantUsageKey(source, abilityIndex);
     const which = granted !== undefined ? `granted:${granted}` : `activated:${abilityIndex}`;
     return `${source.id}~${source.zoneChangeCount ?? 0}#${which}`;
   }

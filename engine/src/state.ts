@@ -2424,8 +2424,16 @@ export type GrantedAbilityRef =
       readonly granterStint?: number;
     }
   | { readonly kind: "modifier"; readonly ability: TriggeredAbility }
-  /** An activated ability a modifier grants (`PtModifier.grantsActivated`). */
-  | { readonly kind: "modifier-activated"; readonly ability: ActivatedAbility }
+  /** An activated ability a modifier grants (`PtModifier.grantsActivated`) —
+   * or a static that is no card's printed one on the battlefield (a plane's,
+   * an emblem's, one a `grant-static` gave), whose object `granter` is and its
+   * stint: whose grant it is, for its per-turn limit (`Game.usageKey`). */
+  | {
+      readonly kind: "modifier-activated";
+      readonly ability: ActivatedAbility;
+      readonly granter?: ObjectId;
+      readonly granterStint?: number;
+    }
   /** A land's intrinsic mana ability from a basic land type it wasn't
    * printed with (rule 305.6 — `intrinsicManaColors`). */
   | { readonly kind: "intrinsic"; readonly color: Color }

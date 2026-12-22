@@ -5,11 +5,13 @@
  * rule 603.2h's "only once each turn" being the ability's own). Two Wombats
  * grant two abilities, each once a turn; a Wombat that leaves takes its
  * ability with it, and another Wombat's is a new one, fresh this turn, even
- * when it now sits where the old one did.
+ * when it now sits where the old one did. A granted activated ability's
+ * "activate only once each turn" (rule 602.5b) is kept the same way.
  */
 
 import { describe, expect, it } from "vitest";
 
+import { defineCard } from "../cards/define.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { A, activate, counters, lands, nextTurn, ref, settle, spawn, table } from "./harness.js";
@@ -91,5 +93,66 @@ describe("Cursed Wombat — permanents you control have an additional-counter tr
     game.debugMove(earlier, "graveyard");
     addCounter(game, bears);
     expect(counters(game, bears)).toBe(4);
+  });
+});
+
+describe("a granted activated ability, once each turn (rule 602.5b)", () => {
+  /** Alice's board with two permanents, each giving her creatures "{0}: Put a
+   * +1/+1 counter on this creature. Activate only once each turn." */
+  const banners = () => {
+    const t = table({ ownRegistry: true });
+    t.game.registry.register(
+      defineCard({
+        name: "Test Banner",
+        manaCost: "{0}",
+        colors: [],
+        types: ["artifact"],
+        text: "Creatures you control have \"{0}: Put a +1/+1 counter on this creature. Activate only once each turn.\"",
+        static: [
+          {
+            affects: { scope: "creatures-you-control" },
+            grantsActivated: [
+              {
+                cost: { mana: "{0}", tap: false },
+                targets: [],
+                effect: { kind: "add-counter", target: "source", counter: "+1/+1", amount: 1 },
+                resolve: null,
+                text: "{0}: Put a +1/+1 counter on this creature. Activate only once each turn.",
+                oncePerTurn: true,
+              },
+            ],
+            text: "Creatures you control have \"{0}: Put a +1/+1 counter on this creature. Activate only once each turn.\"",
+          },
+        ],
+      }),
+    );
+    const first = spawn(t.game, "Test Banner");
+    const second = spawn(t.game, "Test Banner");
+    return { ...t, first, second, bears: spawn(t.game, "Grizzly Bears") };
+  };
+  const may = (game: Game, id: ObjectId, abilityIndex: number): boolean =>
+    game.canDispatch({ type: "activate-ability", player: A, source: id, abilityIndex, targets: [] }) === null;
+
+  it("two grants are two abilities, and one that moves up as the other goes keeps what it has used", () => {
+    const { game, first, bears } = banners();
+    activate(game, bears, 1);
+    expect([0, 1].map((i) => may(game, bears, i))).toEqual([true, false]);
+    game.debugMove(first, "graveyard");
+    // The second's, now the first in the list.
+    expect(may(game, bears, 0)).toBe(false);
+    expect(counters(game, bears)).toBe(1);
+    nextTurn(game);
+    nextTurn(game);
+    expect(may(game, bears, 0)).toBe(true);
+  });
+
+  it("one not used yet stays usable in the place of one that was", () => {
+    const { game, first, bears } = banners();
+    activate(game, bears, 0);
+    game.debugMove(first, "graveyard");
+    expect(may(game, bears, 0)).toBe(true);
+    activate(game, bears, 0);
+    expect(counters(game, bears)).toBe(2);
+    expect(may(game, bears, 0)).toBe(false);
   });
 });

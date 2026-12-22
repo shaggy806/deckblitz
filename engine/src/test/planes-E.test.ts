@@ -91,7 +91,7 @@ describe("Bant", () => {
     const { game, a } = table({ planarDeck: ["Bant", "Tazeem"] });
     const bear = spawn(game, "Grizzly Bears");
     spawn(game, "Hill Giant");
-    // Exalted of its own beside the plane's: two instances (rule 702.83b).
+    // Exalted of its own beside the plane's: two instances.
     spawn(game, "Akrasan Squire");
     spawn(game, "Hill Giant", B);
     attack(game, a, [bear]);
@@ -154,6 +154,33 @@ describe("Besieged Viking Village", () => {
     nextTurn(game);
     nextTurn(game);
     expect(mayActivate(game, A, bear)).toBe(false);
+  });
+
+  it("counts the boast as used wherever it sits among the creature's abilities (rule 602.5b)", () => {
+    const { game, a } = table({ planarDeck: ["Besieged Viking Village", "Tazeem"] });
+    lands(game, "Wastes", 3);
+    const bear = spawn(game, "Grizzly Bears");
+    attack(game, a, [bear]);
+    activate(game, bear);
+    // An ability the bear itself gains is listed ahead of the plane's.
+    game.debugApplyEffect(
+      A,
+      {
+        kind: "grant-activated",
+        target: 0,
+        ability: {
+          cost: { mana: "{1}", tap: false },
+          targets: [],
+          effect: { kind: "gain-life", amount: 1, who: "you" },
+          resolve: null,
+          text: "{1}: You gain 1 life.",
+        },
+        duration: "end-of-turn",
+      },
+      [ref(bear)],
+    );
+    expect(mayActivate(game, A, bear, 0)).toBe(true);
+    expect(mayActivate(game, A, bear, 1)).toBe(false);
   });
 
   it("is the creature's controller's to activate, not the planar controller's", () => {
