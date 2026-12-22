@@ -42,7 +42,7 @@ come from new sets (`author-by-set`) and from refetching the EDHREC ranks.
 Detail: `docs/engine-gaps.md`.
 
 - **Scan each new `games:pull` for rules faults**: `node scripts/game-rules-scan.mjs games/<day>/*.json.gz`; `npm run rules:uncited -w engine`.
-- **Planechase, steps 3-4**: the client and room option, the bots' rolls, the other ~205 planes (`docs/plans/planechase.md`).
+- **Planechase**: the user to see the room option before players do; the other ~156 planes (`docs/plans/planechase.md`).
 - **Limited-duration control of a player: Word of Command** (a major, above).
 - **Face-down leftovers: Illusionary Mask** (a major, above).
 - **The 2026-11-30 run's leftovers** ("Larger than their worth today"): eight small gaps, each with its design.

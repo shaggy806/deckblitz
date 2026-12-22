@@ -1,7 +1,8 @@
 # Planechase (rule 901)
 
-Status: in progress — steps 1 (the engine core) and 2 (44 planes and phenomena) done 2026-12-02;
-steps 3-4 open (`BACKLOG.md` "Planechase, steps 3-4"). The user picked a **single communal planar deck**
+Status: in progress — steps 1 (the engine core) and 2 (44 planes and phenomena) done 2026-12-02; step 3
+(the client, the room setting, bots that roll) built 2026-12-22, the setting out of sight on the site until
+the user has seen it; step 4 (the rest of the planes) under way that night (`BACKLOG.md` "Planechase"). The user picked a **single communal planar deck**
 (901.15a) that day, over each player bringing their own: it needs no deck-building UI and works in a
 blitz game against bots on day one.
 
@@ -96,8 +97,9 @@ not a format of its own.
 
 ## Client
 
-- The face-up plane is a landscape card in one place every seat sees (beside the stack), large
-  enough to read at 1366×768 and on the touch view, with hover to enlarge like any card.
+- The face-up plane is a strip at the bottom left, across from the priority buttons, in the band the hand and
+  those buttons already keep clear (built 2026-12-22): its art, name and counters, the card itself on hover.
+  Beside the stack, as first planned, it covered a board whenever the stack was empty, which is most of the time.
 - A planar die button for the active player while it's legal, labelled with its cost ("Roll the
   planar die — {2}"), and the roll shown to everyone (face, then "Chaos ensues" / "Planeswalk").
 - The planar deck's size; the log line for each planeswalk; a room-setup toggle.
@@ -105,10 +107,10 @@ not a format of its own.
 
 ## Bots
 
-v2's rollouts already play out what a plane does; what's new is the decision to roll. First cut: a
-bot rolls when the cost is mana it would otherwise leave unspent this main phase (the first roll
-each turn is free), judged by its own one-ply search over the three outcomes' expected value only
-if that stays cheap. The bot gate gets a Planechase scenario or two.
+v2's rollouts already play out what a plane does; what's new is the decision to roll. A bot weighs a roll
+as the die falls (built 2026-12-22, `EvalBotController.overPlanarFaces`): one rollout for a blank, one for
+chaos, two for a planeswalk (the plane walked to is hidden from it), by their chances. One rollout alone
+showed it a single face, and it rolled only where that face was chaos.
 
 ## Order of work
 
@@ -119,10 +121,8 @@ if that stays cheap. The bot gate gets a Planechase scenario or two.
    (the four Paths, Missy, TARDIS, Start the TARDIS, Fractured Powerstone) and Path of the
    Ghosthunter authored; `test/planes.test.ts`; the fuzzer's `MTG_PLANECHASE=1`. Left from it:
    Susan Foreman's and Ichor Elixir's replacements (each a new player choice — they do nothing in
-   a Planechase game until built, so they block offering Planechase to players), "until a player
-   planeswalks" durations and "chaos ensues for" a revealed card (built with the first plane that
-   needs them), and the manual checks and scenario-builder boards (with the client, step 3: the
-   builder can't show a plane yet). A face-up plane's owner stays the player who turned it up;
+   a Planechase game until built, so they block offering Planechase to players). "Chaos ensues for"
+   a revealed card and two planes face up at once came 2026-12-22 (`reveal-planar-deck`). A face-up plane's owner stays the player who turned it up;
    only control follows the planar controller (901.15b makes them the same, and nothing the
    engine reads tells them apart for a plane).
 2. **Done 2026-12-02.** 34 more planes and phenomena, 44 in all (a legal deck for four players),
@@ -138,10 +138,10 @@ if that stays cheap. The bot gate gets a Planechase scenario or two.
    `addCounter`). Still skipped: Glen Elendra (an end-of-combat exchange whose second target is a
    creature of the player the first dealt combat damage to). The Unknown Event playtest planes
    (`ounk`, 96 of the 257) wait for step 4.
-3. Client (desktop, then touch view) and the room setting; bots roll.
-4. The other ~215 planes and phenomena through card-author agents, the odd ones (Interplanar
-   Tunnel, Stairs to Infinity, Pools of Becoming, Spatial Merging's two planes face up at once —
-   901.11c) as their own features.
+3. **Built 2026-12-22.** The client (`ui/PlaneDock.tsx`), the room setting (`RoomSettings.planechase`,
+   `offersPlanechase`), the scenario builder's planes, and bots that roll.
+4. **Under way 2026-12-22**, by agents in groups that share what they need from the engine: 52 so far
+   (101 in all), among them Interplanar Tunnel, Stairs to Infinity, Pools of Becoming and Spatial Merging.
 
 Cards waiting on this outside the planes: Path of the Ghosthunter, Minnea, Planar Tourist, Polis
 the Planeshifter, Interplanar Brushwagg, Seek Bolas's Counsel (each re-read before assuming
