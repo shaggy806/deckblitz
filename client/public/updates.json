@@ -8,7 +8,9 @@
       "Confusion in the Ranks no longer offers you your own permanents to trade for.",
       "A creature with blitz of its own can be cast for the blitz cost another card gives it, like Henzie Toolbox Torre's, or for its own. Only its own used to be offered.",
       "An ability you may use once each turn, given to a creature by another card, stays used for the turn when the creature gains another ability.",
-      "An extra combat phase from Relentless Assault or Aggravated Assault comes right after the main phase you made it in, even with Sphinx of the Second Sun's extra beginning phase waiting."
+      "An extra combat phase from Relentless Assault or Aggravated Assault comes right after the main phase you made it in, even with Sphinx of the Second Sun's extra beginning phase waiting.",
+      "Bots no longer sit on their mana all turn to keep a card like Aetherize ready for an attack that may never come. They weigh what it would save against what they could cast.",
+      "A bot whose attack would be stopped by one player's blockers looks at attacking another player instead of staying home."
     ]
   },
   {

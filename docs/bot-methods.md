@@ -76,6 +76,12 @@ things measured and left are in `docs/backlog-notes.md`.
   turns may not be alike before them (a planeswalker that dies at four loyalty or ten).
 - **A safety check that refuses a line refuses it however good it is**, so an error in its arithmetic costs
   whole games and shows nowhere: the score was right and never used. Print the check, not only the scores.
+- **A rule that keeps something back is a price, not a ban.** Dropping every move that spends a held card's mana is
+  right on the board it was written for and hides what it costs on all the others: no score is ever taken, so no
+  trace shows a better play. Work out what the thing kept is worth by playing out what it answers, and subtract that
+  (`answerPrice`, 2026-12-22: turns passed on nine mana for an Aetherize nobody attacked into).
+- **When a check refuses the best move, ask it of the next one like it**, not only of doing less: an attack one
+  player's blocks stop may be right at another.
 - **Cautious arithmetic is right for calling a board safe, and wrong for calling it lost.**
 - **A count made before the attacker's main phase is of a board still to be added to.** In another player's
   upkeep its swing is at its smallest. What could as well be done once the attack is declared (a crew, a

@@ -493,6 +493,23 @@ function playOutTurn(
   return taken;
 }
 
+/** `bot` with its attack declared where {@link playOutTurn} asks it for a
+ * move: the turn played out with its combat. */
+function attackingToo(bot: PlayerController, player: PlayerId): PlayerController {
+  return new Proxy(bot, {
+    get(target, name) {
+      if (name === "act") {
+        return (view: ControllerView): Action =>
+          view.state.awaiting?.kind === "attackers"
+            ? { type: "declare-attackers", player, attackers: target.declareAttackers(view) }
+            : target.act(view);
+      }
+      const member: unknown = Reflect.get(target, name, target);
+      return typeof member === "function" ? member.bind(target) : member;
+    },
+  });
+}
+
 /**
  * Play on from `player`'s turn until their next one begins, `bot` answering
  * everything they are asked in every player's turn and the engine's defaults
@@ -7801,6 +7818,79 @@ const SCENARIOS: readonly BotScenario[] = [
       };
     },
   }),
+  {
+    name: "sends the attack at the player who can't block it",
+    rule: "An attack the first player's real blocks would stop goes at another player: Bob's three Grizzly Bears would block Craw Wurm together and kill it, Carol has nothing.",
+    run(weights, registry, makeBot) {
+      // Kept games XTP2N-7 turn 22 and URAJ2-2 turn 19 (judged blind
+      // 2026-12-22): the block arithmetic picked the player with blockers,
+      // the real blocks stopped the attack, and only sending less of it was
+      // tried: nobody attacked, beside a player with nothing to block with.
+      const game = table(registry, [A, B, C], A);
+      for (const player of [A, B, C]) game.state.players[player].life = 24;
+      lands(game, "Forest", A, 4);
+      onBoard(game, "Craw Wurm", A);
+      for (let i = 0; i < 3; i += 1) onBoard(game, "Grizzly Bears", B);
+      lands(game, "Plains", C, 4);
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === A);
+      const attackers = makeBot(A, registry, weights).declareAttackers(viewOf(game, A));
+      return {
+        passed: attackers.length === 1 && attackers[0].defender === C,
+        detail: attackers.length === 0 ? "attacked nobody" : `attacked ${attackers.map((d) => String(d.defender)).join(", ")}`,
+      };
+    },
+  },
+  asked({
+    name: "casts Avacyn over Aetherize's mana at a table of four",
+    rule: "An instant wipe kept for the attack to come is a price on its mana, not a ban: with three players for Bob's four Craw Wurms to attack, an 8/8 is worth more than Aetherize held.",
+    position(registry) {
+      // Kept games NC5ZJ, U7XTV, RRFT7 (judged blind 2026-12-22): with
+      // Aetherize or Cloud's Limit Break in hand nothing that spent its mana
+      // was scored at all, and seats passed whole turns on eight mana.
+      const game = table(registry, [A, B, C, D], A);
+      for (const player of [A, B, C, D]) game.state.players[player].life = 40;
+      lands(game, "Island", A, 3);
+      lands(game, "Plains", A, 5);
+      for (let i = 0; i < 4; i += 1) onBoard(game, "Craw Wurm", B);
+      game.debugSpawn("Aetherize", A, "hand");
+      const avacyn = game.debugSpawn("Avacyn, Angel of Hope", A, "hand");
+      return {
+        game,
+        player: A,
+        judge: (action) => ({
+          passed: action.type === "cast-spell" && action.card === avacyn,
+          detail: `chose ${describeAction(action)}`,
+        }),
+      };
+    },
+  }),
+  {
+    name: "keeps its mana creature home for the wipe it holds until after the attack",
+    rule: "A wipe held for after combat keeps the mana it needs through the attack too: Avacyn's Pilgrim, its fourth source, stays home while Grizzly Bears attacks, and Day of Judgment is cast after.",
+    run(weights, registry, makeBot) {
+      // Kept game E95ZQ-1 turn 18 (judged blind 2026-12-22): Kindred
+      // Judgment, by 15 points the best play of the turn, waited for the
+      // attack of the creatures it would take, Avacyn's Pilgrim attacked for
+      // one, and the wipe was a mana short for the rest of the game.
+      const game = table(registry, [A, B, C], A);
+      for (const player of [A, B, C]) game.state.players[player].life = 40;
+      lands(game, "Plains", A, 3);
+      onBoard(game, "Avacyn's Pilgrim", A);
+      onBoard(game, "Grizzly Bears", A);
+      for (let i = 0; i < 4; i += 1) onBoard(game, "Craw Wurm", B);
+      const wipe = game.debugSpawn("Day of Judgment", A, "hand");
+      const before = game.state.players[C].life;
+      const taken = playOutTurn(game, attackingToo(makeBot(A, registry, weights), A), A, () => false);
+      const hit = game.state.players[C].life < before;
+      return {
+        passed: hit && taken.some((a) => a.type === "cast-spell" && a.card === wipe),
+        detail: `carol at ${game.state.players[C].life}; took ${taken
+          .filter((a) => a.type !== "pass-priority")
+          .map((a) => describeAction(a))
+          .join(", ")}`,
+      };
+    },
+  },
   asked({
     name: "keeps an overloaded Cyclonic Rift for Bob's turn",
     rule: "An instant wipe that answers the attack to come waits for that turn: overloaded in our own main phase, Cyclonic Rift sends four Craw Wurms back for Bob to cast again in his.",

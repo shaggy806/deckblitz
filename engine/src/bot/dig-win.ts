@@ -139,7 +139,8 @@ let searching = false;
  * answer to the name choice when the dig is already resolving, or the cast
  * of the dig itself, which then spends `cost` of the mana first. `usual` is
  * the name `dig.ts` would choose: where the turn is won with that card found
- * too, the win isn't this card's and nothing is gambled for it.
+ * too, the win isn't this card's and nothing is gambled for it. `more` says
+ * whether there is time for another card.
  */
 export function winningName(
   state: GameState,
@@ -149,11 +150,12 @@ export function winningName(
   start: (name: string) => Action,
   usual: string | null,
   cost = 0,
+  more: () => boolean = () => true,
 ): string | null {
   if (searching) return null;
   searching = true;
   try {
-    return winnerAmong(state, registry, me, dig, start, usual, cost);
+    return winnerAmong(state, registry, me, dig, start, usual, cost, more);
   } finally {
     searching = false;
   }
@@ -167,6 +169,7 @@ function winnerAmong(
   start: (name: string) => Action,
   usual: string | null,
   cost: number,
+  more: () => boolean,
 ): string | null {
   const mana = manaLeft(state, registry, me) - cost;
   const limit = midResolution(state) ? WIN_CANDIDATES : WIN_CANDIDATES_HELD;
@@ -183,7 +186,7 @@ function winnerAmong(
     );
     return after !== null && after.result.over && after.result.winner === me;
   };
-  const winner = candidates.find(({ name, card }) => wins(name, card));
+  const winner = candidates.find(({ name, card }) => more() && wins(name, card));
   if (winner === undefined || winner.name === usual) return winner?.name ?? null;
   const library = state.zones.perPlayer[me].library;
   const usually = library.find((id) => state.objects[id]?.cardName === usual);
@@ -222,10 +225,12 @@ function soughtByDig(
   start: Action,
   mana: number,
   exiled: readonly ObjectId[],
+  more: () => boolean = () => true,
 ): string | null {
   const limit = midResolution(state) ? WIN_CANDIDATES : WIN_CANDIDATES_HELD;
   for (const { name, card } of castable(registry, libraryNames(state, me), mana, limit)) {
     if (reachChance(state, me, exiled, name) < 1 - WIN_RISK_MAX) continue;
+    if (!more()) return null;
     if (winsTaking(found(state, me, card, 0), registry, me, start)) return name;
   }
   return null;
@@ -234,13 +239,20 @@ function soughtByDig(
 /**
  * Whether casting Tainted Pact with `cast`, for `cost` mana, digs to a card
  * that wins the game this turn and is likelier than not to come up — see
- * the module comment.
+ * the module comment. `more` says whether there is time for another card.
  */
-export function winsByDigging(state: GameState, registry: CardRegistry, me: PlayerId, cast: Action, cost: number): boolean {
+export function winsByDigging(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  cast: Action,
+  cost: number,
+  more?: () => boolean,
+): boolean {
   if (searching) return false;
   searching = true;
   try {
-    return soughtByDig(state, registry, me, cast, manaLeft(state, registry, me) - cost, []) !== null;
+    return soughtByDig(state, registry, me, cast, manaLeft(state, registry, me) - cost, [], more) !== null;
   } finally {
     searching = false;
   }

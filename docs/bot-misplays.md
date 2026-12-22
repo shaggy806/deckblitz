@@ -4,6 +4,25 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-22 — People's turns from every kept game, played by today's bot
+
+Status: **four causes fixed**; the rest read and left. All 799 turns people took in the kept games, played again: 151
+that differ and hadn't been judged before, four blind judges: the bot's the better in 80, the person's in 65, 6 even.
+
+- **Fixed: a turn passed to keep an instant wipe's mana** (NC5ZJ-1 turns 21, 25 and 37, U7XTV-1 turns 32, 36 and 41,
+  RRFT7-3 turn 36): Aetherize or Cloud's Limit Break in hand, six to nine mana unspent. `answerPrice`, `COMPLETED.md`.
+- **Fixed: an attack into blockers, or none, beside a player with nothing untapped** (XTP2N-7 turn 22, URAJ2-2 turn 19,
+  RRFT7-3 turn 28).
+- **Fixed: a mana creature sent to attack that the wipe held for after combat needed** (E95ZQ-1 turn 18).
+- **Fixed: a turn's thinking spent looking for a win by Demonic Consultation** (YGDD4-1 turn 39).
+- **Read and left:** Angel of Destiny not cast after Sunblast Angel, 22 points ahead by the search (U7XTV-1 turn 28):
+  paying taps three mana creatures, and the tap guard counts all three opponents' whole boards coming at once. Its
+  price in place of the refusal was measured for attacks and was worse (`docs/bot-methods.md`, "Tried"). A blocker
+  tapped by a sacrifice outlet's triggers for a kill (8WJ2A-1 turn 45). Which of two players to kill (63DN3-4 turn 16).
+  A lifelinker kept from a player whose two creatures could block it together and kill it (URAJ2-2 turn 16).
+- **Open:** a killed commander counts as gone. 12 life went three times to Fire Covenant on Ghalta, Primal Hunger, which
+  its owner cast again for next to nothing (YGDD4-1 turns 15, 27 and 31).
+
 ## 2026-12-21 — People's turns of 2026-12-20 and 21, played by today's bot
 
 Status: **five causes fixed**; the rest read and left. `npm run games:turns` over the eight new games a person played

@@ -40,7 +40,7 @@ import { matchesFilter, supertypesOf } from "../filter.js";
 import type { CardFilter } from "../filter.js";
 import { manaValue, parseManaCost, poolSize } from "../mana.js";
 import { delayedDeadlineToPay } from "./delayed-deadline.js";
-import { computeCharacteristics, invalidateComputedCache, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
+import { computeCharacteristics, hasManaAbility, invalidateComputedCache, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
 import { mustAttack, whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
@@ -864,6 +864,10 @@ const SELF_AIMED_MOST = 8;
 /** What each life an attack takes is worth beside what the evaluation has for
  * it, with no swing back to fear (`declareAttackers`). */
 const CHIP_DAMAGE = 0.15;
+
+/** The share of a decision's time a dig still in hand may take to look for a
+ * win (`digForTheWin`): the search of everything else comes after it. */
+const DIG_SHARE = 0.25;
 
 /** The share of each of our creatures an attack loses that the players left
  * out of the combat gain on us, at a table of `players` still in the game:
@@ -2114,6 +2118,56 @@ class AimedSwingController extends CombatRolloutController {
   }
 }
 
+/**
+ * Our own seat in an opponent's turn played out with an instant wipe kept for
+ * it (`EvalBotController.answerWorth`): v1's rollout stand-in, but the wipe is
+ * cast once their attackers are declared at us, at the attacking player where
+ * it takes a target.
+ */
+class AnsweringController extends CombatRolloutController {
+  private readonly pool: CardRegistry;
+  private readonly answer: Action;
+  private cast = false;
+
+  constructor(playerId: PlayerId, cards: CardRegistry, answer: Action) {
+    super(playerId, cards);
+    this.pool = cards;
+    this.answer = answer;
+  }
+
+  act(view: ControllerView): Action {
+    const state = view.state;
+    const held = this.answer;
+    const attacker = activePlayerOf(state);
+    if (
+      this.cast ||
+      held.type !== "cast-spell" ||
+      attacker === this.playerId ||
+      state.awaiting !== null ||
+      state.turn.step !== "declare-attackers" ||
+      state.zones.shared.stack.length > 0
+    ) {
+      return super.act(view);
+    }
+    const atUs = state.zones.shared.battlefield.some((id) => {
+      const at = state.objects[id]?.attacking;
+      return at != null && (at === this.playerId || state.objects[at as ObjectId]?.controller === this.playerId);
+    });
+    const offer = !atUs
+      ? undefined
+      : view
+          .legalActions()
+          .find((o) => o.kind === "cast-spell" && o.card === held.card && (o.overload === true) === (held.overload === true));
+    if (offer === undefined) return super.act(view);
+    const casts = candidateActions(aimOffer(state, this.pool, this.playerId, offer), this.playerId);
+    const at = casts.find(
+      (a) => a.type === "cast-spell" && (a.targets ?? []).some((t) => t?.kind === "player" && t.player === attacker),
+    );
+    this.cast = true;
+    return at ?? casts[0] ?? super.act(view);
+  }
+}
+
 /** `state` with `ids` tapped, for what a board would be with them spent: one
  * of a stack's tokens leaves the rest of the stack home. */
 function withTapped(state: GameState, cards: CardRegistry, ids: readonly ObjectId[]): GameState {
@@ -2387,6 +2441,14 @@ export class EvalBotController extends HeuristicBotController {
   private instantHeld: { readonly turn: number; readonly action: Action } | null = null;
   /** Whether `instantHeld` was on offer on a board, read once a board. */
   private instantOffered = new WeakMap<GameState, boolean>();
+  /** An instant wipe in hand for the attack it answers (`keepAnswerMana`), and
+   * the board this decision's pass ends our turn on with it still castable:
+   * what spends its mana is scored less what it is worth there
+   * (`answerPrice`). */
+  private answerKept: { readonly action: Action; end: GameState | null } | null = null;
+  /** What a kept answer was worth on a board (`answerWorth`), this turn's:
+   * the windows of a turn ask about much the same board. */
+  private answerWorths: { readonly turn: number; readonly by: Map<string, number> } = { turn: -1, by: new Map() };
   private readonly rolloutDecisions: boolean;
   private readonly maxSimulations: number;
   private readonly rolloutAttacks: "v1" | "v2" | "v2-when-v1-holds" | "v2-full" | "v2-for-setups";
@@ -3445,10 +3507,14 @@ export class EvalBotController extends HeuristicBotController {
     this.lastWaiting = [...waiting];
     // The same move paid around a creature of ours its payment would tap
     // (`paidAround`), listed after it, so the usual payment keeps every tie.
-    for (const action of [...candidates]) {
-      if (notNow.has(action) || mustKill.has(action)) continue;
-      const around = this.paidAround(view, action);
-      if (around !== null) candidates.splice(candidates.indexOf(action) + 1, 0, around);
+    const payable = this.creaturesThatPay(view);
+    if (payable.length > 0) {
+      const payments = new Map<string, readonly ObjectId[]>();
+      for (const action of [...candidates]) {
+        if (notNow.has(action) || mustKill.has(action)) continue;
+        const around = this.paidAround(view, action, payable, payments);
+        if (around !== null) candidates.splice(candidates.indexOf(action) + 1, 0, around);
+      }
     }
     let cantrip = listed.cantrip;
 
@@ -3936,7 +4002,8 @@ export class EvalBotController extends HeuristicBotController {
         }
         const swing = this.swingBack(result.state, budget);
         if (swing === null) continue;
-        const score = evaluateState(result.state, this.cards, this.playerId, this.weights) + swing;
+        const score =
+          evaluateState(result.state, this.cards, this.playerId, this.weights) + swing - this.answerPrice(result.state, budget);
         // The cost decides whether the batch is taken, and isn't kept in the
         // score: the turn plan's lines are compared with it after this, and
         // one a step cost had lowered lost to "activate once, then again".
@@ -3975,7 +4042,7 @@ export class EvalBotController extends HeuristicBotController {
       if (after === null) continue;
       const swing = this.swingBack(after, budget);
       if (swing === null) continue;
-      const score = evaluateState(after, this.cards, player, this.weights) + swing;
+      const score = evaluateState(after, this.cards, player, this.weights) + swing - this.answerPrice(after, budget);
       if (score <= bestScore) continue;
       bestScore = score;
       best = p.taps[0];
@@ -5922,7 +5989,8 @@ export class EvalBotController extends HeuristicBotController {
    * of the table is `diesSooner`'s, where the played-out swing (the others
    * at v1's attacks) would call nearly every board safe.
    */
-  private declareAttackersSearched(view: ControllerView): readonly AttackerDeclaration[] {
+  private declareAttackersSearched(asked: ControllerView): readonly AttackerDeclaration[] {
+    const view = this.keepingHeldMana(asked);
     const state = view.state;
     const me = this.playerId;
     const legal = view.legalActions().find((o): o is DeclareAttackersLegal => o.kind === "declare-attackers");
@@ -5945,6 +6013,65 @@ export class EvalBotController extends HeuristicBotController {
     if (after === null || after.result.over || this.survivesSwing(after) === true) return chosen;
     this.lastDecision = audit("attackers", null, "held for the swing");
     return [];
+  }
+
+  /**
+   * `view` without the attackers whose mana the play held for after combat
+   * this turn needs (`heldPlay`): a creature sent to attack is tapped, and
+   * its mana is gone from the second main phase. As few as pay for the play
+   * stay home, the weakest first; not one with vigilance, nor one that must
+   * attack. Our combat steps have kept that mana from every ability since
+   * 2026-10-07 (`spendsHeldMana`), but the attack itself took it: Kindred
+   * Judgment, 15 points the best play of its turn and waiting for the attack
+   * of the creatures it would destroy, needed Avacyn's Pilgrim's mana, the
+   * Pilgrim attacked for one, and the wipe was never castable (kept game
+   * E95ZQ-1 turn 18, judged 2026-12-22).
+   */
+  private keepingHeldMana(view: ControllerView): ControllerView {
+    const held = this.heldPlay;
+    const state = view.state;
+    const me = this.playerId;
+    if (held === null || held.turn !== state.turn.number) return view;
+    const legal = view.legalActions().find((o): o is DeclareAttackersLegal => o.kind === "declare-attackers");
+    if (legal === undefined) return view;
+    const sources = withComputedCache(() =>
+      legal.eligible
+        .flatMap((id) => {
+          const object = state.objects[id];
+          if (object === undefined || legal.mustAttack.includes(id) || !hasManaAbility(state, this.cards, object)) return [];
+          const c = computeCharacteristics(state, this.cards, id);
+          return c.keywords.has("vigilance") ? [] : [{ id, power: Math.max(0, c.power) }];
+        })
+        .sort((a, b) => a.power - b.power)
+        .map(({ id }) => id),
+    );
+    if (sources.length === 0) return view;
+    const castable = (attacking: readonly ObjectId[]): boolean =>
+      heldOnOffer(attacking.length === 0 ? state : withTapped(state, this.cards, attacking), this.cards, me, held.action);
+    if (castable(sources) || !castable([])) return view;
+    const home = new Set<ObjectId>();
+    for (const id of sources) {
+      home.add(id);
+      if (castable(sources.filter((s) => !home.has(s)))) break;
+    }
+    // One kept before the source that mattered was found may go after all.
+    for (const id of [...home].reverse()) {
+      if (home.size > 1 && castable(sources.filter((s) => s === id || !home.has(s)))) home.delete(id);
+    }
+    const stays = (id: ObjectId): boolean => home.has(id);
+    return {
+      ...view,
+      legalActions: () =>
+        view.legalActions().map((offer) =>
+          offer.kind !== "declare-attackers"
+            ? offer
+            : {
+                ...offer,
+                eligible: offer.eligible.filter((id) => !stays(id)),
+                defendersFor: Object.fromEntries(Object.entries(offer.defendersFor).filter(([id]) => !stays(id as ObjectId))),
+              },
+        ),
+    };
   }
 
   /**
@@ -6586,18 +6713,44 @@ export class EvalBotController extends HeuristicBotController {
     // each attacker left out, and no attack, are scored the same way, and the
     // best of them is declared. Only where a defender has something to block
     // with; `docs/plans/bot-next-steps.md`, step 1a.
+    //
+    // **And the same attack at each other player** (2026-12-22): what stops
+    // it is the blocks of the player it was sent at. Y'shtola went at a
+    // player with nine creatures to block with, whom v1's blocks let 15
+    // through to, and lost to one chump of them, beside a player with none
+    // untapped; a lifelinker carrying a sword stayed home for the double
+    // block one player had, beside another who had no good one. Then whoever
+    // was left home may join, on what v1's blocks say, if the attack is still
+    // the better for it against the real ones. (XTP2N-7 turn 22, URAJ2-2 turn
+    // 19: people's turns judged blind.)
     const blockable = picked.some((d) => blockersFor(defendingPlayer(d.defender)).length > 0);
     if (!this.lightAttacks && picked.length > 0 && blockable && Number.isFinite(pickedScore)) {
       const realPicked = real(picked);
       if (realPicked !== null && realPicked < pickedScore - REAL_BLOCK_SLACK) {
         let bestReal = realPicked;
-        const without = [...picked]
-          .sort((x, y) => estimate(x) - estimate(y))
-          .slice(0, REAL_BLOCK_VARIANTS)
-          .map((d) => picked.filter((x) => x !== d));
-        for (const variant of [[], ...without]) {
+        const first = picked;
+        const weakest = [...first].sort((x, y) => estimate(x) - estimate(y)).slice(0, REAL_BLOCK_VARIANTS);
+        const without = weakest.map((d) => first.filter((x) => x !== d));
+        const allowed = (d: AttackerDeclaration, to: PlayerId): boolean =>
+          d.defender !== to && (legal.defendersFor[d.attacker] ?? []).includes(to);
+        const elsewhere = others.flatMap((to) => {
+          const open = weakest.filter((d) => {
+            const attacker = mine.get(d.attacker);
+            return attacker !== undefined && allowed(d, to) && !blockersFor(to).some((b) => canBlock(b, attacker));
+          });
+          return [
+            ...(first.some((d) => allowed(d, to)) ? [first.map((d) => (allowed(d, to) ? { ...d, defender: to } : d))] : []),
+            ...(first.length > 1 ? open.map((d) => first.map((x) => (x === d ? { ...x, defender: to } : x))) : []),
+          ];
+        });
+        for (const variant of [[], ...without, ...elsewhere]) {
           const value = real(variant);
           if (value !== null && value > bestReal) [picked, bestReal] = [variant, value];
+        }
+        if (elsewhere.includes(picked as AttackerDeclaration[]) && !spent(budget)) {
+          const [joined] = hillClimb<AttackerDeclaration>(picked, additions, score, budget);
+          const value = joined.length > picked.length ? real(joined) : null;
+          if (value !== null && value > bestReal) [picked, bestReal] = [joined, value];
         }
       }
     }
@@ -7742,6 +7895,7 @@ export class EvalBotController extends HeuristicBotController {
       this.passOutcome,
     );
     if (action.type === "pass-priority") {
+      if (this.answerKept !== null) this.answerKept.end = after;
       this.passOutcome = outcome;
       this.passEndsOpen = this.tapGuard !== null && this.leavesOpen(after, this.tapGuard);
     }
@@ -7761,7 +7915,11 @@ export class EvalBotController extends HeuristicBotController {
     this.beforeSwing = scoreOutcome(outcome, this.weights) + luck;
     if (action.type === "pass-priority") this.passBefore = this.beforeSwing;
     const value =
-      scoreOutcome(outcome, this.weights) + luck + swing - this.blocksGivenUp(view.state, this.tapsOthers(view.state, action), budget);
+      scoreOutcome(outcome, this.weights) +
+      luck +
+      swing -
+      this.blocksGivenUp(view.state, this.tapsOthers(view.state, action), budget) -
+      this.answerPrice(after, budget);
     // The plan's own rollout of this move — it resolved, then our seat
     // passing through v1's combat to the end of the turn — and so its
     // one-step line (`lastEnds`). Not a kill that had to land, which no plan
@@ -7979,29 +8137,53 @@ export class EvalBotController extends HeuristicBotController {
    * attack or block. Only creatures with 2 power or 3 toughness: a Llanowar
    * Elves is tapped as before, and most casts get no second candidate.
    * `null` where nothing such is tapped, or the payment needs it.
+   *
+   * `payable` are those creatures (`creaturesThatPay`), and `payments` what
+   * each move seen so far taps of them: the same card's other targets are
+   * paid for alike, so the engine is asked once for each cast and not for
+   * every target. Asked of all of them, and with no creature that taps for
+   * mana out, it took a ninth of all the thinking on the kept games' turns,
+   * half of a decision with 112 candidates (2026-12-22).
    */
-  private paidAround(view: ControllerView, action: Action): Action | null {
+  private paidAround(
+    view: ControllerView,
+    action: Action,
+    payable: readonly ObjectId[],
+    payments: Map<string, readonly ObjectId[]>,
+  ): Action | null {
     if (action.type !== "cast-spell" && action.type !== "activate-ability") return null;
     if (action.keepUntapped !== undefined || view.viewAfter === undefined) return null;
-    const state = view.state;
-    const me = this.playerId;
-    const mine = withComputedCache(() =>
-      state.zones.shared.battlefield.filter((id) => {
-        const object = state.objects[id];
-        if (object === undefined || object.controller !== me || object.tapped) return false;
-        const c = computeCharacteristics(state, this.cards, id);
-        return c.types.includes("creature") && ((c.power ?? 0) >= 2 || (c.toughness ?? 0) >= 3);
-      }),
-    );
-    if (mine.length === 0) return null;
-    const usual = view.viewAfter(action);
-    if (usual === null) return null;
-    const tapped = mine.filter((id) => usual.state.objects[id]?.zone === "battlefield" && usual.state.objects[id]?.tapped === true);
+    const key = JSON.stringify({ ...action, targets: undefined, division: undefined });
+    let tapped = payments.get(key);
+    if (tapped === undefined) {
+      const usual = view.viewAfter(action);
+      tapped =
+        usual === null
+          ? []
+          : payable.filter((id) => usual.state.objects[id]?.zone === "battlefield" && usual.state.objects[id]?.tapped === true);
+      payments.set(key, tapped);
+    }
     if (tapped.length === 0) return null;
     const around = { ...action, keepUntapped: tapped };
     const other = view.viewAfter(around);
     if (other === null) return null;
     return tapped.some((id) => other.state.objects[id]?.tapped !== true) ? around : null;
+  }
+
+  /** Our untapped creatures worth keeping untapped (`paidAround`) that a
+   * payment could tap: those with a mana ability, granted ones too. */
+  private creaturesThatPay(view: ControllerView): ObjectId[] {
+    const state = view.state;
+    if (view.viewAfter === undefined) return [];
+    return withComputedCache(() =>
+      state.zones.shared.battlefield.filter((id) => {
+        const object = state.objects[id];
+        if (object === undefined || object.controller !== this.playerId || object.tapped) return false;
+        const c = computeCharacteristics(state, this.cards, id);
+        if (!c.types.includes("creature") || ((c.power ?? 0) < 2 && (c.toughness ?? 0) < 3)) return false;
+        return hasManaAbility(state, this.cards, object);
+      }),
+    );
   }
 
   /** The hooks `turn-plan.ts` plans with: the moves the search would list on
@@ -8012,7 +8194,7 @@ export class EvalBotController extends HeuristicBotController {
     // clock, the line is worth nothing.
     const swung = (end: GameState, value: number): number => {
       const swing = this.swingBack(end, budget);
-      return swing === null ? -Infinity : value + swing;
+      return swing === null ? -Infinity : value + swing - this.answerPrice(end, budget);
     };
     return {
       moves: (board) => {
@@ -9107,6 +9289,8 @@ export class EvalBotController extends HeuristicBotController {
     const asked = `${state.turn.number}:${hand.join(",")}`;
     if (this.digWinAsked === asked) return null;
     this.digWinAsked = asked;
+    const from = this.now();
+    const more = (): boolean => this.timeBudgetMs === Infinity || this.now() - from < this.allowed * DIG_SHARE;
     for (const card of hand) {
       const name = state.objects[card]?.cardName;
       if (name === undefined || !this.cards.has(name)) continue;
@@ -9117,11 +9301,11 @@ export class EvalBotController extends HeuristicBotController {
       const cast: Action = { type: "cast-spell", player: me, card, targets: [] };
       const cost = manaValue(parseManaCost(def.manaCost));
       if (dig.kind === "until-taken") {
-        if (winsByDigging(state, this.cards, me, cast, cost)) return cast;
+        if (winsByDigging(state, this.cards, me, cast, cost, more)) return cast;
         continue;
       }
       const usual = nameToDigFor(state, me, dig, this.wantedInHand(state))?.name ?? null;
-      if (winningName(state, this.cards, me, dig, () => cast, usual, cost) !== null) return cast;
+      if (winningName(state, this.cards, me, dig, () => cast, usual, cost, more) !== null) return cast;
     }
     return null;
   }
@@ -9165,22 +9349,115 @@ export class EvalBotController extends HeuristicBotController {
   }
 
   /**
-   * Keeps the mana of an instant wipe that answers the attack to come
-   * (`answersTheirAttack`), as an instant held back for its moment is
-   * (`instantHeld`): what would spend it isn't scored this turn. The
-   * rollouts never cast an instant in another player's turn, so to them the
-   * wipe was worth nothing kept, and Serra Angel was cast over Settle the
-   * Wreckage at Bob's four Craw Wurms (`bot:probe -- wipe-timing`).
+   * Prices the mana of an instant wipe that answers the attack to come
+   * (`answersTheirAttack`): what would spend it is scored less what the wipe
+   * is worth kept (`answerPrice`). The rollouts never cast an instant in
+   * another player's turn, so to them the wipe was worth nothing kept, and
+   * Serra Angel was cast over Settle the Wreckage at Bob's four Craw Wurms
+   * (`bot:probe -- wipe-timing`).
+   *
+   * A price since 2026-12-22. For two days nothing that spent its mana was
+   * scored at all, nor any plan for the turn, whatever it was worth: with
+   * Aetherize or Cloud's Limit Break in hand, seats of the kept games passed
+   * whole turns with six to nine mana, by up to 51 points of the bot's own
+   * scoring behind what the person did. In eleven such turns judged blind the
+   * person's was the better in six, the bot's in four.
    */
   private keepAnswerMana(view: ControllerView): void {
     const state = view.state;
-    if (this.instantHeld !== null && this.instantHeld.turn === state.turn.number) return;
+    this.answerKept = null;
     const offer = view.legalActions().find((o) => this.answersTheirAttack(state, o));
     if (offer === undefined) return;
     const action = candidateActions(aimOffer(state, this.cards, this.playerId, offer), this.playerId)[0];
-    if (action === undefined) return;
-    this.instantHeld = { turn: state.turn.number, action };
-    this.instantOffered = new WeakMap();
+    if (action !== undefined) this.answerKept = { action, end: null };
+  }
+
+  /**
+   * What `after`, the board a line of ours ends the turn on, gives up by
+   * having spent the mana of the wipe kept for the opponents' attack
+   * (`keepAnswerMana`): the wipe's worth (`answerWorth`) on the board passing
+   * leaves, or nothing while it can still be cast. Out of time to say, it is
+   * the price of a wipe that saves the game.
+   */
+  private answerPrice(after: GameState, budget?: SearchBudget): number {
+    const kept = this.answerKept;
+    if (kept === null || kept.end === null || after === kept.end || after.result.over) return 0;
+    const me = this.playerId;
+    if (heldOnOffer(after, this.cards, me, kept.action)) return 0;
+    const end = kept.end;
+    if (this.answerWorths.turn !== end.turn.number) this.answerWorths = { turn: end.turn.number, by: new Map() };
+    const key = `${kept.action.type === "cast-spell" ? kept.action.card : ""}|${swingBoardKey(end, this.cards)}`;
+    let worth = this.answerWorths.by.get(key);
+    if (worth === undefined) {
+      const found = this.answerWorth(end, kept.action, budget);
+      if (found === null) return SWING_DEAD;
+      worth = found;
+      this.answerWorths.by.set(key, worth);
+    }
+    return worth;
+  }
+
+  /**
+   * What the instant wipe `held` is worth kept for the opponents' turns from
+   * `end`, where our turn ends with it castable: the two opponents with the
+   * most power each played out attacking us, as v1 attacks a table of us
+   * alone, once with the wipe cast at their attackers and once without; what
+   * the evaluation makes of the difference, by the chance that they attack us
+   * and not another player (one in however many they could; certain where they
+   * are aimed at us already, `aimedAtUs`), and the better of the two.
+   * `null` when the clock stopped it.
+   */
+  private answerWorth(end: GameState, held: Action, budget?: SearchBudget): number | null {
+    const me = this.playerId;
+    if (!heldOnOffer(end, this.cards, me, held)) return 0;
+    const living = end.turnOrder.filter((p) => end.players[p]?.hasLost !== true);
+    const power = new Map<PlayerId, number>();
+    withComputedCache(() => {
+      for (const id of end.zones.shared.battlefield) {
+        const object = end.objects[id];
+        if (object === undefined || object.controller === me) continue;
+        const c = computeCharacteristics(end, this.cards, id);
+        if (!c.types.includes("creature")) continue;
+        power.set(object.controller, (power.get(object.controller) ?? 0) + Math.max(0, c.power) * (object.stackCount ?? 1));
+      }
+    });
+    const aimed = aimedAtUs(end, me);
+    const attackers = living
+      .filter((p) => p !== me && (power.get(p) ?? 0) > 0)
+      .sort((a, b) => (power.get(b) ?? 0) - (power.get(a) ?? 0))
+      .slice(0, 2);
+    let worth = 0;
+    for (const attacker of attackers) {
+      const played = (ours: PlayerController): GameState | null => {
+        const play = (): GameState | null =>
+          simulateSwingBack(
+            end,
+            this.cards,
+            me,
+            (player) =>
+              player === me
+                ? ours
+                : player === attacker
+                  ? new AimedSwingController(player, this.cards, me)
+                  : new DefendingRolloutController(player, this.cards),
+            new Set([attacker]),
+          );
+        return budget === undefined ? play() : timedOn(budget, play);
+      };
+      const without = played(new CombatRolloutController(me, this.cards));
+      const answered = without === null ? null : played(new AnsweringController(me, this.cards, held));
+      if (without === null || answered === null) {
+        if (rolloutAborted()) return null;
+        continue;
+      }
+      const worthOf = (board: GameState): number =>
+        board.players[me]?.hasLost === true || (board.result.over && board.result.winner !== me)
+          ? -SWING_DEAD
+          : readAsOf(end, () => evaluateState(board, this.cards, me, this.weights));
+      const chance = aimed.has(attacker) ? 1 : 1 / Math.max(1, living.length - 1);
+      worth = Math.max(worth, (worthOf(answered) - worthOf(without)) * chance);
+    }
+    return worth;
   }
 
   /**
