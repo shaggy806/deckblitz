@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { A, B, attack, hand, quiet, ref, settle, spawn, table } from "./harness.js";
+import { A, B, attack, cast, hand, lands, quiet, ref, settle, spawn, table, toHand } from "./harness.js";
 import type { Game } from "../game.js";
 import type { Step } from "../turn.js";
 
@@ -45,6 +45,25 @@ describe("additional beginning phase — Sphinx of the Second Sun", () => {
     expect(game.state.turn.number).toBe(1);
     expect(steps[0]).toBe("begin-combat");
     expect(steps.slice(steps.indexOf("end-combat"))).toEqual(["end-combat", "untap", "upkeep", "draw", "end"]);
+  });
+
+  it("waits for the combat and main phases Relentless Assault adds after the same main phase, made later (rule 500.8)", () => {
+    const { game } = table();
+    spawn(game, "Sphinx of the Second Sun");
+    lands(game, "Mountain", 4);
+    game.advanceUntil((s) => s.turn.step === "postcombat-main" && quiet(s) && s.priority.holder === A);
+    const steps = stepsOf(game, () => {
+      cast(game, toHand(game, "Relentless Assault"));
+      game.advanceUntil((s) => s.turn.step === "end" && s.priority.holder === A);
+    });
+    expect(game.state.turn.number).toBe(1);
+    // The combat and the main phase first; then that main phase's own beginning phase, and the one before it.
+    expect(steps).toEqual([
+      ...["begin-combat", "declare-attackers", "end-combat", "postcombat-main"],
+      ...["untap", "upkeep", "draw"],
+      ...["untap", "upkeep", "draw"],
+      "end",
+    ]);
   });
 
   it("does nothing on an opponent's turn", () => {

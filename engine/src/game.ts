@@ -52464,7 +52464,15 @@ controlledBy,
           this.emit({ type: "additional-combat-queued", player: controller });
           return mark;
         }
-        if (afterThisPhase === undefined) {
+        // Made in a postcombat main phase that has a phase queued after it
+        // already (Sphinx of the Second Sun's beginning phase): directly after
+        // that main phase, ahead of it, as one made "after this phase" is.
+        const directly: typeof afterThisPhase =
+          afterThisPhase ??
+          (this.state.turn.step === "postcombat-main" && (this.state.phasesAfterThisCombat?.length ?? 0) > 0
+            ? { withMain: true }
+            : undefined);
+        if (directly === undefined) {
           this.state.extraCombats += 1;
           if (mark !== undefined || this.state.extraCombatMarks !== undefined) {
             (this.state.extraCombatMarks ??= []).push(mark ?? null);
@@ -52473,11 +52481,11 @@ controlledBy,
         // Directly after this phase, so ahead of any added after it before
         // (rule 500.8).
         else {
-          const bound = afterThisPhase.forcedAttackers;
-          const only = afterThisPhase.onlyAttackers;
+          const bound = directly.forcedAttackers;
+          const only = directly.onlyAttackers;
           (this.state.phasesAfterThisCombat ??= []).unshift({
             kind: "combat",
-            withMain: afterThisPhase.withMain,
+            withMain: directly.withMain,
             ...(mark !== undefined ? { mark } : {}),
             ...(only !== undefined ? { onlyAttackers: { filter: only, you: controller } } : {}),
             ...(bound !== undefined
