@@ -1,0 +1,636 @@
+/**
+ * Planes about libraries, graveyards, counters on the plane itself and mana
+ * (`docs/plans/planechase.md`). Every ability is reached as a game reaches it: a planeswalk and
+ * chaos by rolling the planar die (rules 901.8, 311.7), an upkeep or a main phase by playing on
+ * to it, on bob's turn as on alice's, since "you" is whoever's turn it is (311.5).
+ */
+import { describe, expect, it } from "vitest";
+
+import type { Game } from "../game.js";
+import { poolCounts } from "../mana.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import type { PlanarFace } from "../random-results.js";
+
+import {
+  A,
+  B,
+  C,
+  cast,
+  counters,
+  destroy,
+  graveyard,
+  hand,
+  keywords,
+  lands,
+  life,
+  nextTurn,
+  pickFromZone,
+  pickModes,
+  pickPermanents,
+  pickTargets,
+  settle,
+  spawn,
+  table,
+  toGraveyard,
+  toHand,
+  toLibrary,
+  toStep,
+  tokensNamed,
+  watchTargets,
+  zone,
+  type Table,
+} from "./harness.js";
+
+const faceUpNames = (game: Game): string[] =>
+  (game.state.planechase?.faceUp ?? []).map(({ object }) => game.state.objects[object].cardName);
+
+const lastPlanarFace = (game: Game): PlanarFace | undefined => {
+  for (let i = game.state.eventLog.length - 1; i >= 0; i -= 1) {
+    const e = game.state.eventLog[i];
+    if (e.type === "dice-rolled" && e.planar !== undefined) return e.planar;
+  }
+  return undefined;
+};
+
+/** Alice rolls the planar die (901.9), and what came of it is played out. */
+function roll(game: Game, face: PlanarFace): void {
+  settle(game);
+  game.dispatch({ type: "roll-planar-die", player: A });
+  expect(lastPlanarFace(game)).toBe(face);
+  settle(game);
+}
+
+const seeds = new Map<string, number>();
+/** A Planechase table at alice's turn 1 main phase whose planar die comes up `faces`, one a roll:
+ * the seed is searched for (the die is the game's own random stream), the last one that did it
+ * tried first. A second roll costs {1} (901.9): the test brings the lands. */
+function tableRolling(
+  faces: readonly PlanarFace[],
+  planarDeck: readonly string[],
+  opts: Parameters<typeof table>[0] = {},
+): Table {
+  const key = faces.join();
+  const known = seeds.get(key);
+  for (const seed of [...(known === undefined ? [] : [known]), ...Array.from({ length: 600 }, (_, i) => i + 1)]) {
+    const probe = table({ ...opts, seed, planarDeck }).game;
+    lands(probe, "Wastes", 9);
+    const came = faces.every((face) => {
+      settle(probe);
+      probe.dispatch({ type: "roll-planar-die", player: A });
+      return lastPlanarFace(probe) === face;
+    });
+    if (came) {
+      seeds.set(key, seed);
+      return table({ ...opts, seed, planarDeck });
+    }
+  }
+  throw new Error(`no seed up to 600 rolls ${key}`);
+}
+
+/** On Krosa, alice's first roll about to planeswalk to `plane`. */
+const beforeWalkingTo = (plane: string, opts?: Parameters<typeof table>[0]): Table =>
+  tableRolling(["planeswalker"], ["Krosa", plane], opts);
+/** On `plane` since the game began, alice's first roll about to be chaos. */
+const beforeChaosOn = (plane: string, opts?: Parameters<typeof table>[0]): Table =>
+  tableRolling(["chaos"], [plane, "Krosa"], opts);
+/** On `plane` since the game began, on turn 1. */
+const on = (plane: string, opts: Parameters<typeof table>[0] = {}): Table => {
+  const t = table({ ...opts, planarDeck: [plane, "Krosa"] });
+  settle(t.game);
+  return t;
+};
+/** The next turn's upkeep, its triggers resolved. */
+const nextUpkeep = (game: Game): void => {
+  nextTurn(game, "upkeep");
+  settle(game);
+};
+
+const library = (game: Game, player: PlayerId = A): readonly ObjectId[] => game.state.zones.perPlayer[player].library;
+const exiled = (game: Game): readonly ObjectId[] => game.state.zones.shared.exile;
+const pool = (game: Game, player: PlayerId = A): number => poolCounts(game.state.players[player].manaPool).R;
+
+describe("Enigma Ridges", () => {
+  it("lets each player with fewer lands than the most search for up to the difference, and nobody else", () => {
+    const { game, a, b, c } = beforeWalkingTo("Enigma Ridges", { players: 3 });
+    lands(game, "Wastes", 5);
+    lands(game, "Wastes", 3, B);
+    lands(game, "Wastes", 1, C);
+    const tower = toLibrary(game, "Command Tower", B);
+    const forest = toLibrary(game, "Forest", B);
+    const asked: { who: PlayerId; min: number; max: number; tower: boolean }[] = [];
+    for (const [who, seat, take] of [
+      [A, a, 0],
+      [B, b, 1],
+      [C, c, 4],
+    ] as const) {
+      seat.chooseFromZoneFn = (_view, eligible, min, max) => {
+        asked.push({ who, min, max, tower: eligible.includes(tower) });
+        return who === B ? [forest] : eligible.slice(0, take);
+      };
+    }
+    const held = { a: hand(game, A).length, b: hand(game, B).length, c: hand(game, C).length };
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Enigma Ridges"]);
+    expect(asked).toEqual([
+      { who: B, min: 0, max: 2, tower: false },
+      { who: C, min: 0, max: 4, tower: false },
+    ]);
+    expect(zone(game, forest)).toBe("hand");
+    expect([hand(game, A).length, hand(game, B).length, hand(game, C).length]).toEqual([held.a, held.b + 1, held.c + 4]);
+  });
+
+  it("asks nobody when every player has as many lands as the most", () => {
+    const { game, a, b } = beforeWalkingTo("Enigma Ridges");
+    lands(game, "Wastes", 2);
+    lands(game, "Forest", 2, B);
+    let asked = 0;
+    for (const seat of [a, b]) {
+      seat.chooseFromZoneFn = (_view, eligible, min) => {
+        asked += 1;
+        return eligible.slice(0, min);
+      };
+    }
+    roll(game, "planeswalker");
+    expect(asked).toBe(0);
+  });
+
+  it("draws on chaos, then may put a land from your hand, the one drawn among them, onto the battlefield untapped", () => {
+    const { game, a } = beforeChaosOn("Enigma Ridges");
+    const forest = toLibrary(game, "Forest");
+    const bears = toHand(game, "Grizzly Bears");
+    const seen = pickFromZone(a, forest);
+    roll(game, "chaos");
+    expect(seen.offered).toContain(forest);
+    expect(seen.offered).not.toContain(bears);
+    expect(zone(game, forest)).toBe("battlefield");
+    expect(game.state.objects[forest].tapped).toBe(false);
+  });
+
+  it("leaves the land in hand if you don't", () => {
+    const { game, a } = beforeChaosOn("Enigma Ridges");
+    const forest = toLibrary(game, "Forest");
+    pickFromZone(a);
+    roll(game, "chaos");
+    expect(zone(game, forest)).toBe("hand");
+  });
+});
+
+describe("Fblthp: Completely, Utterly, Totally Lost", () => {
+  const FBLTHP = "Fblthp: Completely, Utterly, Totally Lost";
+
+  it("makes a Map as you planeswalk to it, and one for the player whose upkeep it is", () => {
+    const { game } = beforeWalkingTo(FBLTHP);
+    roll(game, "planeswalker");
+    expect([tokensNamed(game, "Map Token", A), tokensNamed(game, "Map Token", B)]).toEqual([1, 0]);
+    nextUpkeep(game);
+    expect([tokensNamed(game, "Map Token", A), tokensNamed(game, "Map Token", B)]).toEqual([1, 1]);
+    nextUpkeep(game);
+    expect([tokensNamed(game, "Map Token", A), tokensNamed(game, "Map Token", B)]).toEqual([2, 1]);
+  });
+
+  it("draws two, discards two and untaps up to three lands on chaos, whoever's they are", () => {
+    const { game, a } = beforeChaosOn(FBLTHP);
+    const tap = (id: ObjectId): ObjectId => {
+      game.state.objects[id].tapped = true;
+      return id;
+    };
+    const mine = lands(game, "Forest", 3).map(tap);
+    const theirs = tap(spawn(game, "Island", B));
+    const rock = tap(spawn(game, "Sol Ring"));
+    const top = [toLibrary(game, "Grizzly Bears"), toLibrary(game, "Lightning Bolt")];
+    a.chooseDiscardsFn = (_held, count) => {
+      expect(count).toBe(2);
+      return top;
+    };
+    const seen = pickPermanents(a, mine[0], theirs);
+    const held = hand(game).length;
+    roll(game, "chaos");
+    expect(top.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard"]);
+    expect(hand(game)).toHaveLength(held);
+    expect(seen.offered).not.toContain(rock);
+    expect([mine[0], theirs, mine[1], mine[2], rock].map((id) => game.state.objects[id].tapped)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+    ]);
+  });
+});
+
+describe("Furnace Layer", () => {
+  it("has a random player, you among them, discard a card, asking nobody for a target", () => {
+    const picked = new Set<PlayerId>();
+    for (let seed = 1; seed <= 120 && picked.size < 3; seed += 1) {
+      const { game, a, players } = table({ seed, players: 3, planarDeck: ["Krosa", "Furnace Layer"] });
+      const watched = watchTargets(a);
+      game.dispatch({ type: "roll-planar-die", player: A });
+      settle(game);
+      if (faceUpNames(game)[0] !== "Furnace Layer") continue;
+      expect(watched.asked).toBe(0);
+      const discarded = players.filter((p) => graveyard(game, p).length === 1);
+      expect(discarded).toHaveLength(1);
+      // A hand of nothing but lands: they lose 3 life.
+      expect(players.map((p) => life(game, p))).toEqual(players.map((p) => (p === discarded[0] ? 17 : 20)));
+      picked.add(discarded[0]);
+    }
+    expect([...picked].sort()).toEqual([A, B, C]);
+  });
+
+  it("costs no life when the card they chose to discard isn't a land", () => {
+    const { game, a, b } = beforeWalkingTo("Furnace Layer");
+    const bears = [toHand(game, "Grizzly Bears", A), toHand(game, "Grizzly Bears", B)];
+    for (const seat of [a, b]) {
+      seat.chooseDiscardsFn = (held) => held.filter((card) => bears.includes(card.id)).map((card) => card.id);
+    }
+    roll(game, "planeswalker");
+    expect(bears.filter((id) => zone(game, id) === "graveyard")).toHaveLength(1);
+    expect([life(game, A), life(game, B)]).toEqual([20, 20]);
+  });
+
+  it("does it again at the next player's upkeep", () => {
+    const { game } = on("Furnace Layer");
+    const discards = (): number => graveyard(game, A).length + graveyard(game, B).length;
+    expect(discards()).toBe(1);
+    nextUpkeep(game);
+    expect(discards()).toBe(2);
+    expect(life(game, A) + life(game, B)).toBe(34);
+  });
+
+  it("may destroy target nonland permanent on chaos", () => {
+    for (const yes of [true, false]) {
+      const { game, a } = beforeChaosOn("Furnace Layer");
+      const bears = spawn(game, "Grizzly Bears", B);
+      const ring = spawn(game, "Sol Ring");
+      spawn(game, "Forest", B);
+      const watched = watchTargets(a, () => [bears]);
+      pickModes(a, ...(yes ? [0] : []));
+      roll(game, "chaos");
+      expect([...watched.offered[0]].sort()).toEqual([bears, ring].sort());
+      expect(zone(game, bears)).toBe(yes ? "graveyard" : "battlefield");
+      expect(zone(game, ring)).toBe("battlefield");
+    }
+  });
+});
+
+describe("Grove of the Dreampods", () => {
+  it("puts the first creature card of your library onto the battlefield as you planeswalk to it, and at each upkeep", () => {
+    const { game } = beforeWalkingTo("Grove of the Dreampods");
+    const bears = toLibrary(game, "Grizzly Bears");
+    const bolt = toLibrary(game, "Lightning Bolt");
+    const size = library(game).length;
+    const elves = toLibrary(game, "Llanowar Elves", B);
+    roll(game, "planeswalker");
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(zone(game, bolt)).toBe("library");
+    expect(library(game)).toHaveLength(size - 1);
+    // The one other card revealed is on the bottom.
+    expect(library(game)[size - 2]).toBe(bolt);
+    expect(zone(game, elves)).toBe("library");
+    nextUpkeep(game);
+    expect(zone(game, elves)).toBe("battlefield");
+    expect(game.state.objects[elves].controller).toBe(B);
+  });
+
+  it("reveals a library with no creature card in it, and keeps all of it", () => {
+    const { game } = beforeWalkingTo("Grove of the Dreampods");
+    const size = library(game).length;
+    roll(game, "planeswalker");
+    expect(library(game)).toHaveLength(size);
+  });
+
+  it("returns target creature card from your own graveyard on chaos", () => {
+    const { game, a } = beforeChaosOn("Grove of the Dreampods");
+    const [bears, elves] = [toGraveyard(game, "Grizzly Bears"), toGraveyard(game, "Llanowar Elves")];
+    toGraveyard(game, "Lightning Bolt");
+    toGraveyard(game, "Llanowar Elves", B);
+    const watched = watchTargets(a, () => [bears]);
+    roll(game, "chaos");
+    expect([...watched.offered[0]].sort()).toEqual([bears, elves].sort());
+    expect([bears, elves].map((id) => zone(game, id))).toEqual(["battlefield", "graveyard"]);
+  });
+});
+
+describe("Hotel of Fears", () => {
+  it("exiles the top card at your upkeep, costs its mana value in life, and lets you play it that turn", () => {
+    const { game } = on("Hotel of Fears");
+    const bears = toLibrary(game, "Grizzly Bears", B);
+    lands(game, "Forest", 2, B);
+    nextUpkeep(game);
+    expect(zone(game, bears)).toBe("exile");
+    expect([life(game, A), life(game, B)]).toEqual([20, 18]);
+    toStep(game, "precombat-main", B);
+    cast(game, bears, { player: B, via: "impulse" });
+    expect(zone(game, bears)).toBe("battlefield");
+  });
+
+  it("lets you play a land it exiled, for no life, and nothing once the turn is over", () => {
+    const { game } = on("Hotel of Fears");
+    const forest = toLibrary(game, "Forest", B);
+    const bears = toLibrary(game, "Grizzly Bears");
+    nextUpkeep(game);
+    expect(life(game, B)).toBe(20);
+    toStep(game, "precombat-main", B);
+    game.dispatch({ type: "play-land", player: B, card: forest });
+    expect(zone(game, forest)).toBe("battlefield");
+    // Alice's upkeep exiles the Bears; by her turn after that, they're out of reach.
+    nextUpkeep(game);
+    expect(zone(game, bears)).toBe("exile");
+    lands(game, "Forest", 2);
+    const casting = { type: "cast-spell", player: A, card: bears, via: "impulse", targets: [] } as const;
+    toStep(game, "precombat-main");
+    expect(game.canDispatch(casting)).toBeNull();
+    toStep(game, "precombat-main");
+    expect(game.canDispatch(casting)).not.toBeNull();
+    expect(zone(game, bears)).toBe("exile");
+  });
+
+  it("does nothing as you planeswalk to it", () => {
+    const { game } = beforeWalkingTo("Hotel of Fears");
+    const size = library(game).length;
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Hotel of Fears"]);
+    expect([library(game).length, exiled(game).length]).toEqual([size, 0]);
+  });
+
+  it("grows the target by your devotion to the chosen color on chaos, then you sacrifice another creature", () => {
+    const { game, a } = beforeChaosOn("Hotel of Fears");
+    const target = spawn(game, "Grizzly Bears");
+    const other = spawn(game, "Grizzly Bears");
+    const elves = spawn(game, "Llanowar Elves");
+    spawn(game, "Llanowar Elves", B);
+    pickTargets(a, target);
+    a.chooseCreatureTypeFn = (_view, _source, options) => {
+      expect([...options].sort()).toEqual(["B", "G", "R", "U", "W"]);
+      return "G";
+    };
+    let offered: readonly ObjectId[] = [];
+    a.chooseSacrificesFn = (_view, eligible) => {
+      offered = eligible;
+      return [elves];
+    };
+    roll(game, "chaos");
+    expect(counters(game, target)).toBe(3);
+    expect([...offered].sort()).toEqual([other, elves].sort());
+    expect([target, other, elves].map((id) => zone(game, id))).toEqual(["battlefield", "battlefield", "graveyard"]);
+  });
+
+  it("puts no counters for a color you have no devotion to, and still has you sacrifice another", () => {
+    const { game, a } = beforeChaosOn("Hotel of Fears");
+    const target = spawn(game, "Grizzly Bears");
+    const other = spawn(game, "Grizzly Bears");
+    pickTargets(a, target);
+    a.chooseCreatureTypeFn = () => "U";
+    roll(game, "chaos");
+    expect(counters(game, target)).toBe(0);
+    expect([target, other].map((id) => zone(game, id))).toEqual(["battlefield", "graveyard"]);
+  });
+
+  it("sacrifices nothing when the target is the only creature you have, or is gone", () => {
+    const alone = beforeChaosOn("Hotel of Fears");
+    const only = spawn(alone.game, "Grizzly Bears");
+    pickTargets(alone.a, only);
+    alone.a.chooseCreatureTypeFn = () => "G";
+    roll(alone.game, "chaos");
+    expect([zone(alone.game, only), counters(alone.game, only)]).toEqual(["battlefield", 1]);
+
+    const { game, a } = beforeChaosOn("Hotel of Fears");
+    const target = spawn(game, "Grizzly Bears");
+    const other = spawn(game, "Grizzly Bears");
+    pickTargets(a, target);
+    game.dispatch({ type: "roll-planar-die", player: A });
+    game.advanceUntil((s) => s.zones.shared.stack.length === 1 && s.priority.holder === A);
+    destroy(game, target);
+    expect([target, other].map((id) => zone(game, id))).toEqual(["graveyard", "battlefield"]);
+  });
+});
+
+describe("Ketria", () => {
+  it("puts the counter you choose on target creature you control as you planeswalk to it", () => {
+    (["vigilance", "menace", "trample"] as const).forEach((keyword, mode) => {
+      const { game, a } = beforeWalkingTo("Ketria");
+      const [bears, elves] = [spawn(game, "Grizzly Bears"), spawn(game, "Llanowar Elves")];
+      spawn(game, "Grizzly Bears", B);
+      const watched = watchTargets(a, () => [bears]);
+      pickModes(a, mode);
+      roll(game, "planeswalker");
+      expect([...watched.offered[0]].sort()).toEqual([bears, elves].sort());
+      expect(game.state.objects[bears].counters).toEqual({ [keyword]: 1 });
+      expect(keywords(game, bears).has(keyword)).toBe(true);
+    });
+  });
+
+  it("does it at each player's upkeep, for a creature of theirs", () => {
+    const { game, b } = on("Ketria");
+    const theirs = spawn(game, "Grizzly Bears", B);
+    pickTargets(b, theirs);
+    pickModes(b, 1);
+    nextUpkeep(game);
+    expect(keywords(game, theirs).has("menace")).toBe(true);
+  });
+
+  it("exiles down to a nonland permanent card on chaos, onto the battlefield or into your hand", () => {
+    for (const enters of [true, false]) {
+      const { game, a } = beforeChaosOn("Ketria");
+      const bears = toLibrary(game, "Grizzly Bears");
+      const over = [toLibrary(game, "Lightning Bolt"), toLibrary(game, "Forest")];
+      pickModes(a, ...(enters ? [0] : []));
+      roll(game, "chaos");
+      expect(zone(game, bears)).toBe(enters ? "battlefield" : "hand");
+      expect(over.map((id) => zone(game, id))).toEqual(["exile", "exile"]);
+    }
+  });
+});
+
+describe("Kilnspire District", () => {
+  it("adds {R} for each charge counter on it, one more each time", () => {
+    const { game } = beforeWalkingTo("Kilnspire District");
+    roll(game, "planeswalker");
+    const plane = game.state.planechase!.faceUp[0].object;
+    expect([counters(game, plane, "charge"), pool(game)]).toEqual([1, 1]);
+    // Not on alice's second main phase; on bob's first, for bob.
+    toStep(game, "postcombat-main");
+    settle(game);
+    expect([counters(game, plane, "charge"), pool(game)]).toEqual([1, 0]);
+    nextTurn(game);
+    settle(game);
+    expect([counters(game, plane, "charge"), pool(game, A), pool(game, B)]).toEqual([2, 0, 2]);
+  });
+
+  it("deals the X you pay to any target on chaos, or nothing", () => {
+    for (const pays of [true, false]) {
+      const { game, a } = beforeChaosOn("Kilnspire District");
+      settle(game);
+      expect(pool(game)).toBe(1);
+      const mountains = lands(game, "Mountain", 2);
+      pickTargets(a, B);
+      pickModes(a, ...(pays ? [0] : []));
+      roll(game, "chaos");
+      expect(life(game, B)).toBe(pays ? 17 : 20);
+      expect(mountains.map((id) => game.state.objects[id].tapped)).toEqual([pays, pays]);
+    }
+  });
+});
+
+describe("Lair of the Ashen Idol", () => {
+  const LAIR = "Lair of the Ashen Idol";
+
+  it("has you sacrifice a creature at your upkeep, and planeswalks when you have none", () => {
+    const { game, b } = beforeWalkingTo(LAIR);
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual([LAIR]);
+    const mine = spawn(game, "Grizzly Bears");
+    const [first, second] = [spawn(game, "Grizzly Bears", B), spawn(game, "Grizzly Bears", B)];
+    b.chooseSacrificesFn = () => [second];
+    nextUpkeep(game);
+    expect([mine, first, second].map((id) => zone(game, id))).toEqual(["battlefield", "battlefield", "graveyard"]);
+    expect(faceUpNames(game)).toEqual([LAIR]);
+    destroy(game, mine);
+    nextUpkeep(game);
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    expect(zone(game, first)).toBe("battlefield");
+  });
+
+  it("gives each of the target players a Zombie on chaos: some, all or none", () => {
+    for (const picked of [[A, C], [A, B, C], []]) {
+      const { game, a } = tableRolling(["planeswalker", "chaos"], ["Krosa", LAIR], { players: 3 });
+      lands(game, "Wastes", 1);
+      roll(game, "planeswalker");
+      a.chooseTargetsFn = () => picked.map((player) => ({ kind: "player", player }) as const);
+      roll(game, "chaos");
+      expect([A, B, C].filter((p) => tokensNamed(game, "Zombie Token", p) === 1)).toEqual(picked);
+    }
+  });
+});
+
+describe("The Aether Flues", () => {
+  it("trades a creature you sacrifice for the first in your library, shuffling the rest back in", () => {
+    const { game, a } = beforeWalkingTo("The Aether Flues");
+    const elves = spawn(game, "Llanowar Elves");
+    const bears = toLibrary(game, "Grizzly Bears");
+    const bolt = toLibrary(game, "Lightning Bolt");
+    const size = library(game).length;
+    pickModes(a, 0);
+    roll(game, "planeswalker");
+    expect([elves, bears, bolt].map((id) => zone(game, id))).toEqual(["graveyard", "battlefield", "library"]);
+    expect(library(game)).toHaveLength(size - 1);
+  });
+
+  it("reveals nothing if you don't sacrifice one", () => {
+    const { game, a } = beforeWalkingTo("The Aether Flues");
+    const elves = spawn(game, "Llanowar Elves");
+    const bears = toLibrary(game, "Grizzly Bears");
+    pickModes(a);
+    roll(game, "planeswalker");
+    expect([elves, bears].map((id) => zone(game, id))).toEqual(["battlefield", "library"]);
+  });
+
+  it("asks at each player's upkeep, about a creature of theirs, and does nothing for one with none", () => {
+    const { game, a, b } = on("The Aether Flues");
+    pickModes(a, 0);
+    pickModes(b, 0);
+    const elves = spawn(game, "Llanowar Elves", B);
+    const bears = toLibrary(game, "Grizzly Bears", B);
+    const mine = toLibrary(game, "Grizzly Bears");
+    nextUpkeep(game);
+    expect([elves, bears].map((id) => zone(game, id))).toEqual(["graveyard", "battlefield"]);
+    nextUpkeep(game);
+    expect(zone(game, mine)).toBe("library");
+  });
+
+  it("may put a creature card from your hand onto the battlefield on chaos", () => {
+    for (const puts of [true, false]) {
+      const { game, a } = beforeChaosOn("The Aether Flues");
+      const bears = toHand(game, "Grizzly Bears");
+      const seen = pickFromZone(a, ...(puts ? [bears] : []));
+      roll(game, "chaos");
+      expect(seen.offered).toEqual([bears]);
+      expect(zone(game, bears)).toBe(puts ? "battlefield" : "hand");
+    }
+  });
+});
+
+describe("The Maelstrom", () => {
+  /** Walk to The Maelstrom with `card` on top of alice's library, answering its two questions. */
+  const walk = (card: string, ...answers: readonly boolean[]) => {
+    const { game, a } = beforeWalkingTo("The Maelstrom");
+    const top = toLibrary(game, card);
+    const left = [...answers];
+    a.chooseModesFn = () => (left.shift() === true ? [0] : []);
+    roll(game, "planeswalker");
+    const order = library(game);
+    const at = order[0] === top ? "top" : order[order.length - 1] === top ? "bottom" : zone(game, top);
+    return { at, left };
+  };
+
+  it("may put a revealed permanent card onto the battlefield, a land too", () => {
+    for (const card of ["Grizzly Bears", "Forest"]) {
+      expect(walk(card, true, true)).toEqual({ at: "battlefield", left: [] });
+    }
+  });
+
+  it("puts a revealed card it didn't put onto the battlefield on the bottom of your library", () => {
+    expect(walk("Grizzly Bears", true, false)).toEqual({ at: "bottom", left: [] });
+    // An instant is never offered the battlefield; an Aura is, and has nothing to enchant.
+    expect(walk("Lightning Bolt", true, true)).toEqual({ at: "bottom", left: [true] });
+    expect(walk("Pacifism", true, true)).toEqual({ at: "bottom", left: [] });
+    // One you don't reveal stays where it is.
+    expect(walk("Grizzly Bears", false, true)).toEqual({ at: "top", left: [true] });
+  });
+
+  it("asks at each player's upkeep, about their own library", () => {
+    const { game, b } = on("The Maelstrom");
+    const bears = toLibrary(game, "Grizzly Bears", B);
+    pickModes(b, 0);
+    nextUpkeep(game);
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(game.state.objects[bears].controller).toBe(B);
+  });
+
+  it("returns target permanent card from your graveyard on chaos, a land too", () => {
+    const { game, a } = beforeChaosOn("The Maelstrom");
+    const forest = toGraveyard(game, "Forest");
+    const ring = toGraveyard(game, "Sol Ring");
+    toGraveyard(game, "Lightning Bolt");
+    toGraveyard(game, "Grizzly Bears", B);
+    const watched = watchTargets(a, () => [forest]);
+    roll(game, "chaos");
+    expect([...watched.offered[0]].sort()).toEqual([forest, ring].sort());
+    expect(zone(game, forest)).toBe("battlefield");
+  });
+});
+
+describe("The Pyramid of Mars", () => {
+  it("surveils 2 as you planeswalk to it, and for each player at their upkeep", () => {
+    const { game, a, b } = beforeWalkingTo("The Pyramid of Mars");
+    const bolt = toLibrary(game, "Lightning Bolt");
+    const bears = toLibrary(game, "Grizzly Bears");
+    const seen: { mode: string; cards: string[] }[] = [];
+    for (const seat of [a, b]) {
+      seat.chooseScryFn = (view, cards, mode) => {
+        seen.push({ mode, cards: cards.map((id) => view.state.objects[id].cardName).sort() });
+        return cards.filter((id) => view.state.objects[id].cardName === "Lightning Bolt");
+      };
+    }
+    roll(game, "planeswalker");
+    expect(zone(game, bolt)).toBe("graveyard");
+    expect(zone(game, bears)).toBe("library");
+    const theirs = toLibrary(game, "Lightning Bolt", B);
+    nextUpkeep(game);
+    expect(zone(game, theirs)).toBe("graveyard");
+    expect(seen).toEqual([
+      { mode: "surveil", cards: ["Grizzly Bears", "Lightning Bolt"] },
+      { mode: "surveil", cards: ["Lightning Bolt", "Wastes"] },
+    ]);
+  });
+
+  it("returns target creature card from your graveyard to the battlefield on chaos", () => {
+    const { game, a } = beforeChaosOn("The Pyramid of Mars");
+    const [bears, elves] = [toGraveyard(game, "Grizzly Bears"), toGraveyard(game, "Llanowar Elves")];
+    toGraveyard(game, "Sol Ring");
+    const watched = watchTargets(a, () => [bears]);
+    roll(game, "chaos");
+    expect([...watched.offered[0]].sort()).toEqual([bears, elves].sort());
+    expect([bears, elves].map((id) => zone(game, id))).toEqual(["battlefield", "graveyard"]);
+  });
+});
