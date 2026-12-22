@@ -226,7 +226,8 @@ const NO_TOKEN_PRINTING = new Set([
   // Li'l Giri Saves the Day's own token (a Planechase plane).
   "Li'l Giri",
   // Playtest planes' tokens: Cat Café's Cat, the Performers of Circus of the
-  // Sun and Jalira's Show, That's Enough Slices' Pizza.
+  // Sun and Jalira's Show, That's Enough Slices' Pizza, Forbidden Peach
+  // Orchard's Worm, Fleem-for-All's Goblins.
   "X/X Red Cat Token (Haste)",
   "1/1 Red Performer Token (Flying, Haste)",
   "1/1 Red Performer Token (Flying)",
@@ -240,6 +241,8 @@ const NO_TOKEN_PRINTING = new Set([
   "Phantasmal Angel",
   // Preston's Stage's own token (a playtest plane).
   "Hat Token",
+  "0/0 Trample Worm Token",
+  "Follower of Fleem Token",
 ]);
 
 describe("token art", () => {

@@ -1,0 +1,342 @@
+/**
+ * Playtest planes (Unknown Event) that make creatures cheaper and hasty, blink a creature that was
+ * a face-down card, hand out Food and gather Goblins, each played for real: "when you planeswalk
+ * here" and "whenever chaos ensues" from the planar die (rule 901.9), the rest through the turn,
+ * combat and the stack. "You" is the planar controller, whoever's turn it is (311.5).
+ */
+import { describe, expect, it } from "vitest";
+
+import type { Game } from "../game.js";
+import { createRng, type ObjectId, type PlayerId, type Rng } from "../primitives.js";
+import { planarFace, type PlanarFace } from "../random-results.js";
+import { activePlayerOf } from "../state.js";
+
+import {
+  A,
+  B,
+  C,
+  activate,
+  attack,
+  blockOffer,
+  cast,
+  checkStateBased,
+  controller,
+  counters,
+  graveyard,
+  hand,
+  keywords,
+  lands,
+  life,
+  named,
+  nextTurn,
+  pickFromZone,
+  pickModes,
+  pickPermanents,
+  pickTargets,
+  pt,
+  ref,
+  settle,
+  spawn,
+  table,
+  toHand,
+  toLibrary,
+  toStep,
+  tokensNamed,
+  types,
+  zone,
+  type Table,
+} from "./harness.js";
+
+const faceUp = (game: Game): string => game.state.objects[game.state.planechase!.faceUp[0]!.object].cardName;
+
+/** Start the game's random stream again from `seed`. */
+function reseed(game: Game, seed: number): void {
+  const rng = createRng(seed);
+  (game as unknown as { rng: Rng }).rng = rng;
+  game.state.rngState = rng.seed;
+}
+
+/** The active player rolls the planar die (rule 901.9), the game's random stream set so it comes
+ * up `face`; then everything settles, unless `settle: false`. */
+function roll(game: Game, face: PlanarFace, opts: { settle?: boolean } = {}): void {
+  let seed = 1;
+  while (planarFace(1 + Math.floor(createRng(seed).next() * 6)) !== face) seed += 1;
+  reseed(game, seed);
+  game.dispatch({ type: "roll-planar-die", player: activePlayerOf(game.state) });
+  const rolled = game.state.eventLog.findLast((e) => e.type === "dice-rolled");
+  expect(rolled?.type === "dice-rolled" ? rolled.planar : undefined).toBe(face);
+  if (opts.settle !== false) settle(game);
+}
+
+/** Alice's turn 1 on Tazeem, `plane` next in the planar deck: `roll(game, "planeswalker")` goes
+ * there. */
+const nextTo = (plane: string, opts: { players?: 2 | 3 | 4 } = {}): Table =>
+  table({ planarDeck: ["Tazeem", plane, "Krosa"], ...opts });
+
+/** Alice's turn 1 with `plane` already face up (the starting plane: 901.5): she didn't planeswalk
+ * there, but its "at the beginning of your upkeep" has triggered once. */
+const on = (plane: string, opts: { players?: 2 | 3 | 4 } = {}): Table =>
+  table({ planarDeck: [plane, "Tazeem"], ...opts });
+
+/** Whether `player` could cast `card` right now, with these targets. */
+const castable = (game: Game, card: ObjectId, player: PlayerId = A, ...targets: readonly (ObjectId | PlayerId)[]): boolean =>
+  game.canDispatch({ type: "cast-spell", player, card, targets: targets.map(ref) }) === null;
+
+/** Alice passes with nothing on the stack, so Bob may act in her main phase. */
+function passTo(game: Game): void {
+  game.dispatch({ type: "pass-priority", player: A });
+}
+
+describe("Samut's Training Grounds", () => {
+  it("makes every player's creature spells cost {1} less, and nothing else, while it's face up", () => {
+    const { game } = on("Samut's Training Grounds");
+    lands(game, "Forest", 1);
+    lands(game, "Island", 1, B);
+    spawn(game, "Forest", B);
+    const bear = toHand(game, "Grizzly Bears");
+    const growth = toHand(game, "Rampant Growth");
+    const viper = toHand(game, "Ambush Viper", B);
+    // {1}{G}: a creature spell for one Forest, a sorcery not.
+    expect([castable(game, bear), castable(game, growth)]).toEqual([true, false]);
+    // Bob isn't the planar controller, and his cost {1} less too.
+    passTo(game);
+    cast(game, viper, { player: B });
+    expect(zone(game, viper)).toBe("battlefield");
+    expect(named(game, "Island", B).concat(named(game, "Forest", B)).filter((id) => game.state.objects[id].tapped)).toHaveLength(1);
+    roll(game, "planeswalker");
+    expect(faceUp(game)).toBe("Tazeem");
+    expect(castable(game, bear)).toBe(false);
+  });
+
+  it("gives the planar controller's creatures haste", () => {
+    const { game } = on("Samut's Training Grounds");
+    const mine = spawn(game, "Grizzly Bears", A, { sick: true });
+    const theirs = spawn(game, "Grizzly Bears", B);
+    expect([keywords(game, mine).has("haste"), keywords(game, theirs).has("haste")]).toEqual([true, false]);
+    nextTurn(game);
+    expect([keywords(game, mine).has("haste"), keywords(game, theirs).has("haste")]).toEqual([false, true]);
+    roll(game, "planeswalker");
+    expect(keywords(game, theirs).has("haste")).toBe(false);
+  });
+
+  it("chaos: only creatures with haste can block yours this turn, one that enters later among them", () => {
+    const { game, a } = on("Samut's Training Grounds");
+    const bear = spawn(game, "Grizzly Bears");
+    const wall = spawn(game, "Hill Giant", B);
+    const hasty = spawn(game, "Raging Goblin", B);
+    roll(game, "chaos");
+    const late = spawn(game, "Llanowar Elves");
+    const offer = blockOffer(game, a, [bear, late]);
+    const canBlock = (id: ObjectId): readonly ObjectId[] => offer.eligible.find((e) => e.blocker === id)?.canBlock ?? [];
+    expect(canBlock(wall)).toEqual([]);
+    expect([...canBlock(hasty)].sort()).toEqual([bear, late].sort());
+    // Gone with the turn: on Alice's next, Bob's Giant blocks again.
+    game.dispatch({ type: "declare-blockers", player: B, blocks: [] });
+    nextTurn(game);
+    nextTurn(game);
+    const again = blockOffer(game, a, [bear]);
+    expect(again.eligible.find((e) => e.blocker === wall)?.canBlock).toEqual([bear]);
+  });
+});
+
+describe("Pursued by Something", () => {
+  it("manifests dread in your second main phase, if you control a tapped creature", () => {
+    const { game, a } = on("Pursued by Something");
+    const bear = spawn(game, "Grizzly Bears");
+    const second = toLibrary(game, "Shock");
+    const top = toLibrary(game, "Hill Giant");
+    const seen = pickFromZone(a, top);
+    attack(game, a, [bear]);
+    settle(game);
+    expect([...seen.offered].sort()).toEqual([top, second].sort());
+    expect([zone(game, top), zone(game, second)]).toEqual(["battlefield", "graveyard"]);
+    expect(game.state.objects[top].faceDown?.kind).toBe("manifest");
+    expect(pt(game, top)).toEqual({ power: 2, toughness: 2 });
+  });
+
+  it("does nothing with every creature of yours untapped, or in the first main phase", () => {
+    const { game, a } = on("Pursued by Something");
+    const bear = spawn(game, "Grizzly Bears");
+    spawn(game, "Grizzly Bears", B, { tapped: true });
+    const before = game.state.zones.perPlayer[A].library.length;
+    toStep(game, "postcombat-main");
+    settle(game);
+    expect(game.state.zones.perPlayer[A].library).toHaveLength(before);
+    // Bob's turn: he is the planar controller, and his Bears untapped. On Alice's next turn hers
+    // is tapped before combat, and nothing happens until the second main phase.
+    nextTurn(game);
+    nextTurn(game);
+    game.state.objects[bear].tapped = true;
+    settle(game);
+    expect(named(game, "Grizzly Bears", A)).toEqual([bear]);
+    expect(game.battlefield.filter((id) => game.state.objects[id].faceDown !== undefined)).toHaveLength(0);
+    pickFromZone(a, game.state.zones.perPlayer[A].library[0]!);
+    toStep(game, "postcombat-main");
+    settle(game);
+    expect(game.battlefield.filter((id) => game.state.objects[id].faceDown !== undefined)).toHaveLength(1);
+  });
+
+  it("chaos: a creature leaves and comes back under its owner's control", () => {
+    const { game, a } = on("Pursued by Something");
+    const stolen = spawn(game, "Grizzly Bears", B);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(stolen)]);
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "+1/+1", amount: 2 }, [ref(stolen)]);
+    expect(controller(game, stolen)).toBe(A);
+    pickTargets(a, stolen);
+    roll(game, "chaos");
+    expect([zone(game, stolen), controller(game, stolen), counters(game, stolen)]).toEqual(["battlefield", B, 0]);
+  });
+
+  it("chaos: a face-down instant is cast by you without paying, whoever owns it", () => {
+    const { game, a } = on("Pursued by Something");
+    const bolt = toLibrary(game, "Lightning Bolt", B);
+    game.debugApplyEffect(B, { kind: "manifest", who: "you" });
+    expect(game.state.objects[bolt].faceDown?.kind).toBe("manifest");
+    pickTargets(a, bolt);
+    let asked = 0;
+    a.chooseCastNowFn = (_view, offer) => {
+      expect(offer.mustCast).toBe(true);
+      asked += 1;
+      return { type: "cast-spell", player: A, card: bolt, targets: [ref(B)], via: "effect", free: true };
+    };
+    roll(game, "chaos");
+    expect(asked).toBe(1);
+    expect(life(game, B)).toBe(17);
+    expect([zone(game, bolt), graveyard(game, B).includes(bolt)]).toEqual(["graveyard", true]);
+  });
+
+  it("chaos: an instant that can't be cast stays in exile, and a token doesn't come back", () => {
+    const { game, a } = on("Pursued by Something");
+    // Counterspell, with no spell to counter.
+    const counter = toLibrary(game, "Counterspell");
+    game.debugApplyEffect(A, { kind: "manifest", who: "you" });
+    pickTargets(a, counter);
+    roll(game, "chaos");
+    expect(zone(game, counter)).toBe("exile");
+    game.debugApplyEffect(A, { kind: "create-token", token: "Goblin Token", count: 1 });
+    const goblin = named(game, "Goblin Token")[0]!;
+    pickTargets(a, goblin);
+    lands(game, "Wastes", 1);
+    roll(game, "chaos");
+    expect(tokensNamed(game, "Goblin Token")).toBe(0);
+  });
+});
+
+describe("Forbidden Peach Orchard", () => {
+  it("each player draws as you planeswalk there, then may put a land onto the battlefield", () => {
+    const { game, a, b, c } = nextTo("Forbidden Peach Orchard", { players: 3 });
+    // The land each draws is one they may put: nobody had one in hand but Carol's.
+    const drawn = toLibrary(game, "Forest");
+    const bobs = toHand(game, "Island", B);
+    const carols = toHand(game, "Swamp", C);
+    const before = [A, B, C].map((p) => hand(game, p).length);
+    pickModes(a, 0);
+    pickModes(b, 0);
+    pickModes(c);
+    a.chooseFromZoneFn = (_view, eligible) => {
+      expect(eligible).toContain(drawn);
+      return [drawn];
+    };
+    b.chooseFromZoneFn = () => [bobs];
+    roll(game, "planeswalker");
+    expect(faceUp(game)).toBe("Forbidden Peach Orchard");
+    expect([zone(game, drawn), zone(game, bobs), zone(game, carols)]).toEqual(["battlefield", "battlefield", "hand"]);
+    expect([controller(game, drawn), controller(game, bobs)]).toEqual([A, B]);
+    // Each drew one; Alice and Bob put one down.
+    expect([A, B, C].map((p, i) => hand(game, p).length - before[i]!)).toEqual([0, 0, 1]);
+  });
+
+  it("gives each opponent a Food when you tap a nonbasic land for mana, not a basic", () => {
+    const { game } = on("Forbidden Peach Orchard", { players: 3 });
+    const forest = spawn(game, "Forest");
+    const citadel = spawn(game, "Darksteel Citadel");
+    activate(game, forest, 0);
+    expect(tokensNamed(game, "Food Token")).toBe(0);
+    activate(game, citadel, 0);
+    settle(game);
+    expect([A, B, C].map((p) => tokensNamed(game, "Food Token", p))).toEqual([0, 1, 1]);
+    // Bob's own nonbasic, on Alice's turn: she is "you", and didn't tap it.
+    const theirs = spawn(game, "Darksteel Citadel", B);
+    passTo(game);
+    activate(game, theirs, 0, { player: B });
+    settle(game);
+    expect([A, B, C].map((p) => tokensNamed(game, "Food Token", p))).toEqual([0, 1, 1]);
+  });
+
+  it("chaos: a trampling Worm with a +1/+1 counter for each Food on the battlefield", () => {
+    const { game } = on("Forbidden Peach Orchard");
+    game.debugApplyEffect(A, { kind: "create-token", token: "Food Token", count: 1 });
+    game.debugApplyEffect(B, { kind: "create-token", token: "Food Token", count: 2 });
+    roll(game, "chaos");
+    const worm = named(game, "0/0 Trample Worm Token")[0]!;
+    expect([pt(game, worm), counters(game, worm), keywords(game, worm).has("trample")]).toEqual([
+      { power: 3, toughness: 3 },
+      3,
+      true,
+    ]);
+  });
+
+  it("chaos: with no Food the Worm is 0/0 and dies", () => {
+    const { game } = on("Forbidden Peach Orchard");
+    roll(game, "chaos");
+    expect(named(game, "0/0 Trample Worm Token")).toEqual([]);
+  });
+});
+
+describe("Fleem-for-All", () => {
+  const FLEEM = "Fleem, Goben's Creation Token";
+
+  it("makes Fleem as you planeswalk there, and at each upkeep its planar controller takes and wakes it", () => {
+    const { game, a, b } = nextTo("Fleem-for-All");
+    roll(game, "planeswalker");
+    expect(faceUp(game)).toBe("Fleem-for-All");
+    const fleem = named(game, FLEEM)[0]!;
+    expect([controller(game, fleem), pt(game, fleem), keywords(game, fleem).has("haste"), keywords(game, fleem).has("flying")]).toEqual([
+      A,
+      { power: 3, toughness: 3 },
+      true,
+      true,
+    ]);
+    // It attacks at once, and Bob's upkeep takes it, untapped.
+    attack(game, a, [fleem]);
+    expect([life(game, B), game.state.objects[fleem].tapped]).toEqual([17, true]);
+    pickPermanents(b, fleem);
+    nextTurn(game, "draw");
+    expect([controller(game, fleem), game.state.objects[fleem].tapped, keywords(game, fleem).has("haste")]).toEqual([B, false, true]);
+    expect(named(game, FLEEM)).toHaveLength(1);
+    attack(game, b, [fleem], A);
+    expect(life(game, A)).toBe(17);
+  });
+
+  it("takes the real card, by either of its names, rather than making one; you choose which of several", () => {
+    const { game, a } = nextTo("Fleem-for-All", { players: 3 });
+    const bobs = spawn(game, "Green Goblin", B, { tapped: true });
+    const carols = spawn(game, "Green Goblin", C, { tapped: true });
+    spawn(game, "Grizzly Bears", B);
+    const seen = pickPermanents(a, carols);
+    roll(game, "planeswalker");
+    expect([...seen.offered].sort()).toEqual([bobs, carols].sort());
+    expect([controller(game, bobs), controller(game, carols)]).toEqual([B, A]);
+    expect([game.state.objects[bobs].tapped, game.state.objects[carols].tapped]).toEqual([true, false]);
+    expect(keywords(game, carols).has("haste")).toBe(true);
+    expect(named(game, FLEEM)).toHaveLength(0);
+  });
+
+  it("a Fleem token and the card are one legend (rule 201.3a)", () => {
+    const { game } = nextTo("Fleem-for-All");
+    roll(game, "planeswalker");
+    const fleem = named(game, FLEEM)[0]!;
+    const card = spawn(game, "Green Goblin");
+    checkStateBased(game);
+    settle(game);
+    expect([zone(game, fleem), zone(game, card)].filter((z) => z === "battlefield")).toHaveLength(1);
+  });
+
+  it("chaos: ten Followers of Fleem", () => {
+    const { game } = on("Fleem-for-All");
+    roll(game, "chaos");
+    expect(tokensNamed(game, "Follower of Fleem Token", A)).toBe(10);
+    const one = named(game, "Follower of Fleem Token")[0]!;
+    expect([pt(game, one), types(game, one)]).toEqual([{ power: 1, toughness: 1 }, ["creature"]]);
+  });
+});
