@@ -9210,7 +9210,8 @@ The `prevent-damage` family makes the same record.
   (rule 401.4), asked as the event ends (`arrangesLibrary`); a mill takes the
   top cards as it begins, so none goes round twice.
 - `{ event: "would-be-put-into-graveyard", instead: "exile", filter?, from? }`
-  — Rest in Peace / Anafenza. `from: "battlefield"` is the **dies-only** form
+  — Rest in Peace / Anafenza, and read off a plane or an emblem too (The
+  Doctor's Tomb). `from: "battlefield"` is the **dies-only** form
   ("if a creature an opponent controls would die, exile it instead"): it lets
   a discard, a mill or a countered spell through, and its `filter` reads the
   permanent's computed characteristics and current controller, since it's

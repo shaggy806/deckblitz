@@ -566,6 +566,80 @@ describe("Grand Ossuary", () => {
   });
 });
 
+describe("The Doctor's Tomb", () => {
+  const DECK = ["The Doctor's Tomb", "Tazeem"];
+
+  it("exiles a creature that would die, and its controller loses 2 life, whoever owns it", () => {
+    const { game } = table({ planarDeck: DECK, players: 3 });
+    const traveler = spawn(game, "Doomed Traveler", B);
+    destroy(game, traveler);
+    expect(zone(game, traveler)).toBe("exile");
+    // It never died: no Spirit.
+    expect(tokensNamed(game, "Spirit Token")).toBe(0);
+    expect([A, B, C].map((p) => life(game, p))).toEqual([20, 18, 20]);
+    const stolen = spawn(game, "Grizzly Bears", B);
+    game.debugApplyEffect(C, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(stolen)]);
+    destroy(game, stolen);
+    expect(zone(game, stolen)).toBe("exile");
+    expect([A, B, C].map((p) => life(game, p))).toEqual([20, 18, 18]);
+  });
+
+  it("does so once for each of several, tokens too, sacrificed or not", () => {
+    const { game } = table({ planarDeck: DECK });
+    game.debugApplyEffect(B, { kind: "create-token", token: "Saproling Token", count: 3 }, []);
+    spawn(game, "Grizzly Bears", B);
+    spawn(game, "Hill Giant", A);
+    game.debugApplyEffect(A, { kind: "destroy-all", filter: { type: "creature" } }, []);
+    settle(game);
+    expect(tokensNamed(game, "Saproling Token")).toBe(0);
+    expect([life(game, A), life(game, B)]).toEqual([18, 12]);
+    const pet = spawn(game, "Blood Pet", A);
+    activate(game, pet);
+    expect(zone(game, pet)).toBe("exile");
+    expect(life(game, A)).toBe(16);
+  });
+
+  it("leaves alone what isn't a creature dying", () => {
+    const { game } = table({ planarDeck: DECK });
+    const anthem = spawn(game, "Glorious Anthem", B);
+    destroy(game, anthem);
+    const bear = toLibrary(game, "Grizzly Bears", B);
+    game.debugApplyEffect(B, { kind: "mill", target: "you", amount: 1 }, []);
+    expect([zone(game, anthem), zone(game, bear)]).toEqual(["graveyard", "graveyard"]);
+    expect(life(game, B)).toBe(20);
+  });
+
+  it("stops once the plane is turned face down", () => {
+    const { game } = tableRolling("planeswalker", DECK);
+    const bear = spawn(game, "Grizzly Bears", B);
+    roll(game);
+    expect(faceUpNames(game)).toEqual(["Tazeem"]);
+    destroy(game, bear);
+    expect(zone(game, bear)).toBe("graveyard");
+    expect(life(game, B)).toBe(20);
+  });
+
+  it("gives way to another exile, its controller's choice, that costs them nothing (616.1)", () => {
+    const { game } = table({ planarDeck: DECK });
+    spawn(game, "Rest in Peace", A);
+    const bear = spawn(game, "Grizzly Bears", A);
+    destroy(game, bear);
+    expect(zone(game, bear)).toBe("exile");
+    expect(life(game, A)).toBe(20);
+  });
+
+  it("redistributes life totals on chaos", () => {
+    const { game, a } = tableRolling("chaos", DECK, { players: 3 });
+    game.debugApplyEffect(A, { kind: "lose-life", amount: 15, who: "you" }, []);
+    game.debugApplyEffect(C, { kind: "lose-life", amount: 8, who: "you" }, []);
+    a.chooseModesFn = (_view, _min, _max, texts) => [
+      Math.max(texts.indexOf(`${A} gets 20 life (has 5)`), texts.indexOf(`${B} gets 5 life (has 20)`)),
+    ];
+    roll(game);
+    expect([A, B, C].map((p) => life(game, p))).toEqual([20, 5, 12]);
+  });
+});
+
 /** The question Grand Ossuary doesn't ask, on an ordinary card's trigger. */
 describe("Quirion Beastcaller", () => {
   it("asks for targets only when it died with counters to distribute (601.2d)", () => {

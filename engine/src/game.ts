@@ -81856,6 +81856,18 @@ controlledBy,
         if (firstOnly) return found;
       }
     }
+    // A face-up plane's (rule 901.7) or an emblem's, which no permanent makes:
+    // The Doctor's Tomb's "if a creature would die, instead exile it and …".
+    for (const { source, ability } of emblemStatics(this.state)) {
+      const r = ability.replacement;
+      if (r?.event !== "would-be-put-into-graveyard" || r.instead !== "exile" || r.self === true) continue;
+      if (r.from === "battlefield" && !fromBattlefield) continue;
+      if (r.notCycled === true && this.cyclingDiscard === cardId) continue;
+      if (!this.staticActive(source, ability)) continue;
+      if (r.filter !== undefined && !matchesFilter(this.state, this.registry, cardId, r.filter, { you: source.controller, source: source.id })) continue;
+      found.push({ replacement: r, controller: source.controller, source: source.id });
+      if (firstOnly) return found;
+    }
     // Permanents leaving in one event leave together, so a replacement one
     // of them makes still applies to the others the engine happens to move
     // after it: a wrath that takes Vren, the Relentless with an opponent's
@@ -82491,7 +82503,9 @@ controlledBy,
     if (saying.length === 0) return undefined;
     if (!otherExile && saying.length === statics.length) return saying[0];
     const chooser = object.zone === "battlefield" || object.zone === "stack" ? object.controller : object.owner;
-    return saying.find((s) => s.controller === chooser);
+    // Never one that costs them life beside the exile (The Doctor's Tomb).
+    const costsThem = ({ replacement: { then } }: S): boolean => then?.kind === "lose-life" && then.who === "trigger-controller";
+    return saying.find((s) => s.controller === chooser && !costsThem(s));
   }
 
   /**

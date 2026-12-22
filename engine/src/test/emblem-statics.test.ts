@@ -320,6 +320,32 @@ describe("discard up to a number, chosen as it resolves", () => {
   });
 });
 
+describe("an emblem's \"exile it instead\"", () => {
+  it("replaces a creature dying, and does what else it says", () => {
+    const { game } = table();
+    const text = "If a creature an opponent controls would die, exile it instead and that player loses 2 life.";
+    emblem(game, [
+      {
+        affects: { scope: "self" },
+        replacement: {
+          event: "would-be-put-into-graveyard",
+          instead: "exile",
+          from: "battlefield",
+          filter: { type: "creature", controlledBy: "opponent" },
+          then: { kind: "lose-life", amount: 2, who: "trigger-controller" },
+        },
+        text,
+      },
+    ]);
+    const mine = spawn(game, "Grizzly Bears");
+    const theirs = spawn(game, "Grizzly Bears", B);
+    destroy(game, mine);
+    destroy(game, theirs);
+    expect([zone(game, mine), zone(game, theirs)]).toEqual(["graveyard", "exile"]);
+    expect([life(game), life(game, B)]).toEqual([20, 18]);
+  });
+});
+
 describe("a snapshot from before emblems' statics had an object", () => {
   it("an anthem and a hand size still work, and the object it's given is in no zone list", () => {
     const { game } = table();
@@ -449,6 +475,11 @@ describe("what is read off an emblem", () => {
     }
   };
 
+  /** "Exile it instead" of a graveyard (`Game.graveyardExileReplacements`);
+   * the other places it may go instead aren't read there. */
+  const exilesInstead = ({ replacement }: StaticAbility): boolean =>
+    replacement?.event === "would-be-put-into-graveyard" && replacement.instead === "exile";
+
   it("every static on every emblem in the pool uses only what a reader takes", () => {
     const unread: string[] = [];
     let seen = 0;
@@ -463,6 +494,7 @@ describe("what is read off an emblem", () => {
           for (const field of Object.keys(ability)) {
             if (!READ.has(field)) unread.push(`${card.name}: ${field}`);
           }
+          if (exilesInstead(ability)) continue;
           // Only a damage or a life-gain replacement is read off an emblem
           // (`playerEventReplacements` reads mill and life loss there too), and
           // since Selesnya Loft Gardens those of tokens made and counters put.
@@ -490,6 +522,7 @@ describe("what is read off an emblem", () => {
         for (const field of Object.keys(ability)) {
           if (!READ.has(field)) unread.push(`${plane.name}: ${field}`);
         }
+        if (exilesInstead(ability)) continue;
         const replacement = (ability as { replacement?: { event?: string } }).replacement;
         // How another permanent enters is read there ("creatures enter tapped" -
         // The Doctor's Childhood Barn), not what enters in its place.
