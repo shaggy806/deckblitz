@@ -2449,6 +2449,9 @@ export class EvalBotController extends HeuristicBotController {
   /** What a kept answer was worth on a board (`answerWorth`), this turn's:
    * the windows of a turn ask about much the same board. */
   private answerWorths: { readonly turn: number; readonly by: Map<string, number> } = { turn: -1, by: new Map() };
+  /** What each board this seat scored was marked down for having spent a kept
+   * answer's mana (`answerPrice`), for `scenario-fit.ts`' replay. */
+  readonly answerPrices = new WeakMap<GameState, number>();
   private readonly rolloutDecisions: boolean;
   private readonly maxSimulations: number;
   private readonly rolloutAttacks: "v1" | "v2" | "v2-when-v1-holds" | "v2-full" | "v2-for-setups";
@@ -9390,10 +9393,10 @@ export class EvalBotController extends HeuristicBotController {
     let worth = this.answerWorths.by.get(key);
     if (worth === undefined) {
       const found = this.answerWorth(end, kept.action, budget);
-      if (found === null) return SWING_DEAD;
-      worth = found;
-      this.answerWorths.by.set(key, worth);
+      if (found !== null) this.answerWorths.by.set(key, found);
+      worth = found ?? SWING_DEAD;
     }
+    this.answerPrices.set(after, worth);
     return worth;
   }
 

@@ -9,8 +9,9 @@
  * priority window's rollouts never read the weights — v1 plays every seat —
  * so from the record alone, the bot's choice under *any* vector is exact
  * arithmetic: the same `scoreOutcome` the bot runs, the first of any tie
- * played. A fit can then try thousands of vectors in the time one scenario
- * takes to play. A decision's rollouts can read the weights (a decision inside
+ * played. (All but the price of an instant wipe's mana, `RecordedAnswer.price`,
+ * which stays as it was recorded.) A fit can then try thousands of vectors in the
+ * time one scenario takes to play. A decision's rollouts can read the weights (a decision inside
  * one is searched with them), so a decision's replay is close rather than
  * exact, and every fit is checked by running the scenarios for real.
  *
@@ -25,6 +26,7 @@
 
 import type { Action } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
+import type { GameState } from "../state.js";
 import { EvalBotController, OPEN_ANSWER, TIE, UNSAFE } from "./eval-bot.js";
 import { normalizeWeights, outcomeOf, scoreOutcome } from "./evaluate.js";
 import type { EvalOutcome, EvalWeights } from "./evaluate.js";
@@ -38,6 +40,10 @@ export interface RecordedAnswer {
   readonly outcome: EvalOutcome | null;
   /** The scenario's judgement of this answer. */
   readonly right: boolean;
+  /** What the bot took off its score for spending the mana of an instant wipe
+   * kept for the opponents' attack (`EvalBotController.answerPrices`), as it
+   * read under the recording weights. */
+  readonly price?: number;
 }
 
 export interface ScenarioRecord {
@@ -102,12 +108,13 @@ export function recordScenario(
   // Each outcome is read as the trace sees it, inside the bot's decision, so
   // that track records come off the scenario's real board as they did for
   // the bot (`withTrackRecordEvidence`), not off the position a rollout reached.
-  const seen: { action: Action; outcome: EvalOutcome | null }[] = [];
+  const seen: { action: Action; after: GameState | null; outcome: EvalOutcome | null }[] = [];
   const bot = new EvalBotController(player, registry, {
     weights,
     trace: (action, after, scoredAs) =>
       seen.push({
         action,
+        after,
         outcome: after === null ? null : (scoredAs ?? outcomeOf(after, registry, player, weights.landCap)),
       }),
   });
@@ -116,10 +123,11 @@ export function recordScenario(
   return {
     name: scenario.name,
     kind: scenario.kind ?? "gate",
-    answers: seen.map(({ action, outcome }) => ({
+    answers: seen.map(({ action, after, outcome }) => ({
       action,
       outcome,
       right: position.judge(action).passed,
+      price: after === null ? 0 : (bot.answerPrices.get(after) ?? 0),
     })),
     chosen,
     chosenRight: position.judge(chosen).passed,
@@ -156,7 +164,8 @@ export function replayChoice(record: ScenarioRecord, weights: EvalWeights): numb
     // not played where it scored best (`waitsForItsMoment`).
     if (forTriggers.has(key(answer.action))) return;
     const score =
-      scoreOutcome(answer.outcome, w) +
+      scoreOutcome(answer.outcome, w) -
+      (answer.price ?? 0) +
       (unsafe.has(key(answer.action)) ? UNSAFE : 0) +
       (open.has(key(answer.action)) ? OPEN_ANSWER : 0) +
       // v1's answer, which another must beat by a margin (`bestDecision`).
@@ -185,7 +194,7 @@ export function replayChoice(record: ScenarioRecord, weights: EvalWeights): numb
       if (answer.outcome !== null && key(answer.action) === key(ahead.action)) at = i;
     });
     const moved = record.answers[at]?.outcome;
-    if (moved != null && (ahead.same || scoreOutcome(moved, w) >= bestScore - TIE)) best = at;
+    if (moved != null && (ahead.same || scoreOutcome(moved, w) - (record.answers[at]?.price ?? 0) >= bestScore - TIE)) best = at;
   }
   // A held wipe that scored best is played as a pass, and then no cantrip
   // spends its mana (`EvalBotController`'s priority search).
@@ -223,7 +232,7 @@ export function scenarioMargin(record: ScenarioRecord, weights: EvalWeights): nu
   let wrong = -Infinity;
   for (const answer of record.answers) {
     if (answer.outcome === null) continue;
-    const score = scoreOutcome(answer.outcome, w);
+    const score = scoreOutcome(answer.outcome, w) - (answer.price ?? 0);
     if (answer.right) right = Math.max(right, score);
     else wrong = Math.max(wrong, score);
   }
