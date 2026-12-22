@@ -4533,6 +4533,10 @@ export type EffectSpec =
        *   once it has left the battlefield;
        * - `{ who }` — "each creature you control deals damage equal to its
        *   power to **each opponent**" (Lukka, Coppercoat Outcast);
+       * - `{ each }` — every permanent matching that filter, a dealer among
+       *   them too: "they each deal 1 damage to **each creature and each
+       *   planeswalker**" (The Western Cloud's Treasures), read once with
+       *   who deals it;
        * - `"host"` — "each Aura attached to a creature deals 2 damage to **the
        *   creature it's attached to**" (Aura Barbs), each to its own, nothing
        *   for one attached to nothing.
@@ -4543,7 +4547,13 @@ export type EffectSpec =
       readonly kind: "each-deals-damage";
       readonly filter: CardFilter;
       readonly amount: EffectAmount | "its-power";
-      readonly to: "itself" | "host" | number | "trigger-object" | { readonly who: PlayerScope };
+      readonly to:
+        | "itself"
+        | "host"
+        | number
+        | "trigger-object"
+        | { readonly who: PlayerScope }
+        | { readonly each: CardFilter };
       /** Only permanents the player in this target slot controls — or that
        * permanent's controller: Alpha Brawl's "each of those creatures" (each
        * other creature **that player** controls). Nothing when that target
@@ -23732,7 +23742,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       let to: "itself" | "host" | readonly TargetRef[];
       if (spec.to === "itself" || spec.to === "host") to = spec.to;
       else if (typeof spec.to === "object") {
-        to = ctx.playersInScope(spec.to.who).map((player): TargetRef => ({ kind: "player", player }));
+        to =
+          "each" in spec.to
+            ? ctx.permanentsMatching(spec.to.each).map(({ object }): TargetRef => ({ kind: "object", object }))
+            : ctx.playersInScope(spec.to.who).map((player): TargetRef => ({ kind: "player", player }));
       } else {
         // A target gone illegal, or a trigger's object that has left, is
         // dealt nothing — and nothing deals it anything.

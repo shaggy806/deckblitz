@@ -1,7 +1,7 @@
 /**
  * Planes about combat: Bad Wolf Bay, Bowie Base One, Kharasha Foothills, Math is for Blockers
  * (Plane), New Argive, Prahv, The Golden City of Orazca (ascend off a plane, rules 702.131b and
- * 901.7), The Great Aerie, The Lux Foundation Library and Valor's Reach. Every
+ * 901.7), The Great Aerie, The Lux Foundation Library, The Western Cloud and Valor's Reach. Every
  * ability is played through the turn structure or the planar die; `planes.test.ts` pins the texts.
  * "You" is the planar controller, the active player (rule 901.6).
  */
@@ -22,6 +22,7 @@ import {
   cast,
   counters,
   destroy,
+  enter,
   hand,
   keywords,
   lands,
@@ -738,6 +739,70 @@ describe("The Lux Foundation Library", () => {
     b.declareAttackersFn = () => [{ attacker: giant, defender: A }];
     nextTurn(game, "postcombat-main");
     expect(life(game, A)).toBe(17);
+  });
+});
+
+describe("The Western Cloud", () => {
+  const damaged = (game: Game, ...ids: ObjectId[]): number[] => ids.map((id) => game.state.objects[id].damageMarked);
+
+  it("prevents damage to its controller's creatures and planeswalkers, not to anyone else's", () => {
+    const { game, a, b } = table({ planarDeck: ["The Western Cloud", QUIET] });
+    const mine = spawn(game, "Grizzly Bears");
+    const jace = enter(game, "Jace Beleren");
+    const wurm = spawn(game, "Craw Wurm", B);
+    const giant = spawn(game, "Hill Giant", B);
+    lands(game, "Mountain", 1);
+    expect(counters(game, jace, "loyalty")).toBe(3);
+    b.declareBlockersFn = () => [
+      { blocker: wurm, attacker: mine },
+      { blocker: giant, attacker: mine },
+    ];
+    attack(game, a, [mine]);
+    expect(zone(game, mine)).toBe("battlefield");
+    expect(damaged(game, mine)[0]).toBe(0);
+    expect(damaged(game, wurm, giant).reduce((n, d) => n + d, 0)).toBe(2);
+    cast(game, toHand(game, "Shock"), { targets: [ref(jace)] });
+    expect(counters(game, jace, "loyalty")).toBe(3);
+    // Bob's turn, his plane: alice's planeswalker and creatures are on their own, as she always was.
+    b.declareAttackersFn = () => [
+      { attacker: giant, defender: jace },
+      { attacker: wurm, defender: A },
+    ];
+    const guard = spawn(game, "Grizzly Bears");
+    a.declareBlockersFn = () => [{ blocker: guard, attacker: wurm }];
+    nextTurn(game, "postcombat-main");
+    expect([jace, guard].map((id) => zone(game, id))).toEqual(["graveyard", "graveyard"]);
+    expect(damaged(game, wurm)).toEqual([0]);
+  });
+
+  it("stops once it's turned face down", () => {
+    const { game } = tableRolling("planeswalker", ["The Western Cloud", QUIET]);
+    const wall = spawn(game, "Wall of Stone");
+    lands(game, "Mountain", 2);
+    cast(game, toHand(game, "Shock"), { targets: [ref(wall)] });
+    expect(damaged(game, wall)).toEqual([0]);
+    roll(game);
+    expect(faceUpNames(game)).toEqual([QUIET]);
+    cast(game, toHand(game, "Shock"), { targets: [ref(wall)] });
+    expect(damaged(game, wall)).toEqual([2]);
+  });
+
+  it("chaos: three tapped Treasures each deal 1 to every creature and planeswalker, but yours", () => {
+    const { game } = tableRolling("chaos", ["The Western Cloud", QUIET], { players: 3 });
+    const mine = spawn(game, "Grizzly Bears");
+    const giant = spawn(game, "Hill Giant", B);
+    const wall = spawn(game, "Wall of Stone", C);
+    const jace = enter(game, "Jace Beleren", B);
+    game.state.objects[jace].counters = { loyalty: 5 };
+    game.debugApplyEffect(A, { kind: "create-token", token: "Treasure Token", count: 2 });
+    roll(game);
+    expect(tokensNamed(game, "Treasure Token", A)).toBe(5);
+    const tapped = named(game, "Treasure Token", A).filter((id) => game.state.objects[id].tapped);
+    expect(tapped.reduce((n, id) => n + (game.state.objects[id].stackCount ?? 1), 0)).toBe(3);
+    expect(damaged(game, mine, wall)).toEqual([0, 3]);
+    expect(zone(game, giant)).toBe("graveyard");
+    expect(counters(game, jace, "loyalty")).toBe(2);
+    expect([A, B, C].map((p) => life(game, p))).toEqual([20, 20, 20]);
   });
 });
 

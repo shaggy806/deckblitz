@@ -5,13 +5,14 @@
  * who deals what read once (608.2h) and all of it dealt at once. Proved on
  * Solar Blaze and Wave of Reckoning (itself), Moonlight Hunt, Bartz and Boko
  * and Signature Slam (a target), and Alpha Brawl (that player's other
- * creatures, back at the target).
+ * creatures, back at the target). `to: { each }`, every permanent matching a
+ * filter, is The Western Cloud's, a plane (`planes-G.test.ts` plays it).
  */
 import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, C, cast, enter, graveyard, hand, lands, life, ref, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, C, cast, enter, graveyard, hand, lands, life, ref, settle, spawn, table, toHand, zone } from "./harness.js";
 
 function stackOf(game: Game, name: string, player: PlayerId, count: number): ObjectId {
   game.debugApplyEffect(player, { kind: "create-token", token: name, count });
@@ -185,6 +186,52 @@ describe("each creature deals damage to a target", () => {
       to: 0,
     }, [ref(wurm)]);
     expect(damage(game, wurm)).toBe(2);
+  });
+});
+
+describe("each deals damage to each permanent matching a filter", () => {
+  it("the tokens just made each deal 1 to every creature and planeswalker, as one event", () => {
+    const { game } = table();
+    // Already there, so not one of "they".
+    game.debugApplyEffect(A, { kind: "create-token", token: "Treasure Token", count: 2 });
+    const raptor = spawn(game, "Ripjaw Raptor", B); // 4/5, enrage: draw a card
+    const giant = spawn(game, "Hill Giant", A);
+    const crow = spawn(game, "Storm Crow", A);
+    const jace = enter(game, "Jace Beleren", B); // loyalty 3
+    const splitter = spawn(game, "Bonesplitter", B);
+    const cards = hand(game, B).length;
+    game.debugApplyEffect(A, {
+      kind: "sequence",
+      effects: [
+        { kind: "create-token", token: "Treasure Token", count: 2 },
+        {
+          kind: "each-deals-damage",
+          filter: { thisWay: "created" },
+          amount: 1,
+          to: { each: { typesAnyOf: ["creature", "planeswalker"] } },
+        },
+      ],
+    });
+    settle(game);
+    expect([raptor, giant, splitter].map((id) => damage(game, id))).toEqual([2, 2, 0]);
+    expect(zone(game, crow)).toBe("graveyard");
+    expect(game.state.objects[jace].counters?.["loyalty"]).toBe(1);
+    expect(hand(game, B).length).toBe(cards + 1);
+    expect([life(game, A), life(game, B)]).toEqual([20, 20]);
+  });
+
+  it("a dealer that matches is dealt damage too, by itself and the others", () => {
+    const { game } = table();
+    const wurm = spawn(game, "Craw Wurm", A); // 6/4
+    const wall = spawn(game, "Wall of Stone", A); // 0/8
+    const bears = spawn(game, "Grizzly Bears", B);
+    game.debugApplyEffect(A, {
+      kind: "each-deals-damage",
+      filter: { type: "creature", controlledBy: "you" },
+      amount: 1,
+      to: { each: { type: "creature" } },
+    });
+    expect([wurm, wall, bears].map((id) => damage(game, id))).toEqual([2, 2, 2]);
   });
 });
 
