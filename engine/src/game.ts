@@ -18861,10 +18861,9 @@ export class Game {
     const def = this.registry.get(card.cardName);
     if (def.mayhem !== null) return def.mayhem.cost ?? def.manaCost;
     if (card.zone !== "graveyard") return null;
-    for (const { ability } of this.activeStaticsOf(card.owner, "grantsToGraveyard", (a) => a.grantsToGraveyard?.mayhem !== undefined)) {
-      const grant = ability.grantsToGraveyard!;
-      if (!matchesFilter(this.state, this.registry, cardId, grant.filter, { you: card.owner })) continue;
-      const cost = grant.mayhem!.cost;
+    for (const { grant } of this.graveyardGrantsOn(card)) {
+      if (grant.mayhem === undefined) continue;
+      const cost = grant.mayhem.cost;
       return cost === "mana-cost" ? def.manaCost : cost;
     }
     return null;
@@ -18981,11 +18980,45 @@ export class Game {
     if (card === undefined || !this.registry.has(card.cardName)) return 0;
     const own = this.registry.get(card.cardName).dredge;
     if (own > 0 || card.zone !== "graveyard") return own;
-    for (const { ability } of this.activeStaticsOf(card.owner, "grantsToGraveyard", (a) => a.grantsToGraveyard?.dredge !== undefined)) {
-      const grant = ability.grantsToGraveyard!;
-      if (matchesFilter(this.state, this.registry, cardId, grant.filter, { you: card.owner })) return grant.dredge!;
+    for (const { grant } of this.graveyardGrantsOn(card)) {
+      if (grant.dredge !== undefined) return grant.dredge;
     }
     return 0;
+  }
+
+  /**
+   * The active `grantsToGraveyard` statics that reach `card` in its owner's
+   * graveyard, each with its source: those of what its owner controls (a
+   * permanent, an emblem or the face-up plane), and anyone's that say every
+   * graveyard (`eachPlayer`: Otaria's "cards in graveyards"). None once its
+   * owner has left the game. Whether a grant reaches the card is asked of the
+   * card as it is there, whichever part of it is being cast: a double-faced
+   * card has only its front face's characteristics (rule 712.8a), an
+   * adventurer card its normal ones (715.4), a split card its halves combined
+   * (709.4) — so a creature card with escape may be cast as its other face
+   * (Stormcage Containment Facility's ruling).
+   */
+  private graveyardGrantsOn(
+    card: GameObject,
+  ): readonly { readonly source: GameObject; readonly grant: NonNullable<StaticAbility["grantsToGraveyard"]> }[] {
+    const out: { source: GameObject; grant: NonNullable<StaticAbility["grantsToGraveyard"]> }[] = [];
+    const { owner } = card;
+    if (this.state.players[owner]?.hasLost !== false) return out;
+    const add = (source: GameObject, ability: StaticAbility): void => {
+      const grant = ability.grantsToGraveyard;
+      if (grant === undefined || (source.controller !== owner && grant.eachPlayer !== true)) return;
+      if (!this.staticActive(source, ability)) return;
+      const reached = this.withFace(card.id, 0, () => matchesFilter(this.state, this.registry, card.id, grant.filter, { you: owner }));
+      if (reached) out.push({ source, grant });
+    };
+    for (const id of this.bearing("grantsToGraveyard")) {
+      const source = this.state.objects[id];
+      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (this.state.players[source.controller]?.hasLost !== false) continue;
+      for (const ability of this.ownStatics(source)) add(source, ability);
+    }
+    for (const { source, ability } of emblemStatics(this.state)) add(source, ability);
+    return out;
   }
 
   /**
@@ -30649,18 +30682,8 @@ export class Game {
       out.push({ keyword, cost, ...(grantor !== undefined ? { grantor } : {}) });
     };
     for (const granted of card.grantedGraveyardKeywords ?? []) add(granted.keyword, granted.cost, granted.by);
-    const reach = (ability: StaticAbility, grantor?: ObjectId): void => {
-      const grant = ability.grantsToGraveyard;
-      if (grant?.keywords === undefined) return;
-      if (!matchesFilter(this.state, this.registry, card.id, grant.filter, { you: card.owner })) return;
-      for (const each of grant.keywords) add(each.keyword, this.graveyardKeywordCost(card, each), grantor);
-    };
-    for (const { source, ability } of this.activeStaticsOf(
-      card.owner,
-      "grantsToGraveyard",
-      (a) => a.grantsToGraveyard?.keywords !== undefined,
-    )) {
-      reach(ability, source.id);
+    for (const { source, grant } of this.graveyardGrantsOn(card)) {
+      for (const each of grant.keywords ?? []) add(each.keyword, this.graveyardKeywordCost(card, each), source.id);
     }
     return out;
   }
@@ -70360,14 +70383,9 @@ controlledBy,
     // A static's grant reaches a card in the graveyard — and one being cast
     // from there, on the stack as its costs are worked out (rule 601.2a-h).
     if (object.zone !== "graveyard" && !(object.zone === "stack" && object.castFrom === "graveyard")) return out;
-    for (const { source, ability } of this.activeStaticsOf(
-      object.owner,
-      "grantsToGraveyard",
-      (a) => a.grantsToGraveyard?.flashback !== undefined,
-    )) {
-      const grant = ability.grantsToGraveyard!;
-      if (!matchesFilter(this.state, this.registry, cardId, grant.filter, { you: object.owner })) continue;
-      const spec = grant.flashback!;
+    for (const { source, grant } of this.graveyardGrantsOn(object)) {
+      const spec = grant.flashback;
+      if (spec === undefined) continue;
       const cost = spec.cost === "mana-cost" ? ownManaCost() : spec.cost;
       if (cost === null) continue;
       add({
@@ -70426,14 +70444,9 @@ controlledBy,
       if (cost === null || out.some((e) => e.cost === cost && e.exileCount === exileCount && e.exileTypesAmong === undefined)) continue;
       out.push({ cost, exileCount, grantor: granted.by });
     }
-    for (const { source, ability } of this.activeStaticsOf(
-      card.owner,
-      "grantsToGraveyard",
-      (a) => a.grantsToGraveyard?.escape !== undefined,
-    )) {
-      const grant = ability.grantsToGraveyard!;
-      if (!matchesFilter(this.state, this.registry, cardId, grant.filter, { you: card.owner })) continue;
-      const spec = grant.escape!;
+    for (const { source, grant } of this.graveyardGrantsOn(card)) {
+      const spec = grant.escape;
+      if (spec === undefined) continue;
       const cost = spec.cost === "mana-cost" ? this.faceDef(cardId, face).manaCost : spec.cost;
       if (cost === null) continue;
       const exileCount = spec.exileCount ?? 0;

@@ -253,6 +253,66 @@ describe("Naktamun", () => {
   });
 });
 
+describe("Stormcage Containment Facility", () => {
+  const DECK = ["Stormcage Containment Facility", "Tazeem"];
+
+  it("gives each creature card in your graveyard escape: its mana cost and three other cards", () => {
+    const { game } = tableOn(DECK);
+    const forests = lands(game, "Forest", 3);
+    const bears = toGraveyard(game, "Grizzly Bears");
+    const others = [1, 2].map(() => toGraveyard(game, "Wastes"));
+    expect(castOffers(game, bears, A, "escape")).toEqual([]);
+    others.push(toGraveyard(game, "Lightning Bolt"));
+    expect(castOffers(game, bears, A, "escape")).toHaveLength(1);
+    expect(castOffers(game, others[2])).toEqual([]);
+    cast(game, bears, { via: "escape", escapeExile: others });
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(others.map((id) => zone(game, id))).toEqual(["exile", "exile", "exile"]);
+    expect(tapped(game, forests)).toBe(2);
+  });
+
+  it("a card with no mana cost can't escape, and a double-faced card pays for the face cast", () => {
+    const { game } = tableOn(DECK);
+    for (let i = 0; i < 6; i += 1) toGraveyard(game, "Wastes");
+    const forests = lands(game, "Forest", 6);
+    const arbor = toGraveyard(game, "Dryad Arbor");
+    const kolvori = toGraveyard(game, "Kolvori, God of Kinship");
+    expect(castOffers(game, arbor)).toEqual([]);
+    // Kolvori costs {2}{G}{G}, The Ringhart Crest {1}{G}: an artifact, but the card is a
+    // creature card in the graveyard (712.8a), so it has escape and either face may be cast.
+    expect(castOffers(game, kolvori, A, "escape").map((o) => [o.cardName, o.manaCost])).toEqual([
+      ["Kolvori, God of Kinship", "{2}{G}{G}"],
+      ["The Ringhart Crest", "{1}{G}"],
+    ]);
+    const escapeExile = graveyard(game).filter((id) => id !== kolvori).slice(0, 3);
+    cast(game, kolvori, { via: "escape", face: 1, escapeExile });
+    expect(zone(game, kolvori)).toBe("battlefield");
+    expect(tapped(game, forests)).toBe(2);
+    destroy(game, kolvori);
+    expect(castOffers(game, kolvori, A, "escape")).toHaveLength(2);
+    planeswalk(game);
+    expect(castOffers(game, kolvori)).toEqual([]);
+  });
+
+  it("chaos detains a creature an opponent controls until your next turn", () => {
+    const { game, a } = tableOn(DECK, "chaos", { players: 3 });
+    const mine = spawn(game, "Hill Giant");
+    const looter = spawn(game, "Merfolk Looter", B);
+    const other = spawn(game, "Merfolk Looter", B);
+    const carols = spawn(game, "Hill Giant", C);
+    const seen = watchTargets(a, () => [looter]);
+    roll(game);
+    expect(seen.offered[0]).not.toContain(mine);
+    expect(seen.offered[0]).toContain(carols);
+    holdsIn(game, B, B);
+    expect(abilities(game, looter, B)).toEqual([]);
+    expect(abilities(game, other, B)).toHaveLength(1);
+    holdsIn(game, A, A);
+    holdsIn(game, B, B);
+    expect(abilities(game, looter, B)).toHaveLength(1);
+  });
+});
+
 describe("The Cave of Skulls", () => {
   const DECK = ["The Cave of Skulls", "Tazeem"];
 
@@ -437,6 +497,75 @@ describe("The Caldaia", () => {
     // The one legal target is chosen without asking, or is all that's offered.
     if (seen.asked > 0) expect(seen.offered[0]).toEqual([bears]);
     expect(zone(game, bears)).toBe("hand");
+  });
+});
+
+describe("Otaria", () => {
+  const DECK = ["Otaria", "Tazeem"];
+
+  it("gives instants and sorceries in every graveyard flashback for their mana cost, for their owners", () => {
+    const { game } = tableOn(DECK, "chaos", { players: 3 });
+    lands(game, "Island", 3);
+    const [island] = lands(game, "Island", 1, B);
+    const mine = toGraveyard(game, "Divination");
+    const bobs = toGraveyard(game, "Opt", B);
+    expect(castOffers(game, mine, A, "flashback")).toHaveLength(1);
+    expect(castOffers(game, bobs, A)).toEqual([]);
+    expect(castOffers(game, toGraveyard(game, "Merfolk Looter"))).toEqual([]);
+    // Bob, on alice's turn: the plane is hers, his cards have it all the same.
+    game.dispatch({ type: "pass-priority", player: A });
+    expect(castOffers(game, bobs, B, "flashback")).toHaveLength(1);
+    cast(game, bobs, { player: B, via: "flashback" });
+    expect(game.state.objects[island].tapped).toBe(true);
+    expect(zone(game, bobs)).toBe("exile");
+    expect(graveyard(game, B)).toEqual([]);
+
+    // Bob's turn: he controls the plane now (901.6), and alice's have it still.
+    const opt = toGraveyard(game, "Opt");
+    holdsIn(game, A, B);
+    expect(castOffers(game, opt, A, "flashback")).toHaveLength(1);
+    game.debugApplyEffect(B, { kind: "planeswalk" });
+    settle(game);
+    expect(planeName(game)).toBe("Tazeem");
+    holdsIn(game, A, B, "end");
+    expect(castOffers(game, opt)).toEqual([]);
+  });
+
+  it("asks no mana cost of nothing: none for a card without one; {X} is chosen; a split card pays its half's", () => {
+    const { game } = tableOn(DECK);
+    const mountains = lands(game, "Mountain", 3);
+    lands(game, "Island", 2);
+    expect(castOffers(game, toGraveyard(game, "Ancestral Vision"))).toEqual([]);
+    const blaze = toGraveyard(game, "Blaze");
+    const split = toGraveyard(game, "Fire // Ice");
+    const halves = castOffers(game, split, A, "flashback");
+    expect(halves.map((o) => o.cardName).sort()).toEqual(["Fire", "Ice"]);
+    cast(game, blaze, { via: "flashback", x: 2, targets: [ref(B)] });
+    expect(life(game, B)).toBe(18);
+    expect(tapped(game, mountains)).toBe(3);
+    expect(zone(game, blaze)).toBe("exile");
+    // {1}{R} is no longer payable; {1}{U} is.
+    expect(castOffers(game, split, A, "flashback").map((o) => o.cardName)).toEqual(["Ice"]);
+  });
+
+  it("a card with flashback of its own may be cast for either", () => {
+    const { game } = tableOn(DECK);
+    const islands = lands(game, "Island", 3);
+    const think = toGraveyard(game, "Think Twice");
+    // Think Twice costs {1}{U}, its own flashback {2}{U}.
+    const offers = castOffers(game, think, A, "flashback");
+    expect(offers.map((o) => o.graveyardGrant?.source).sort()).toEqual([think, plane(game)].sort());
+    cast(game, think, { via: "flashback", graveyardGrant: { source: plane(game) } });
+    expect(tapped(game, islands)).toBe(2);
+  });
+
+  it("chaos takes an extra turn", () => {
+    const { game } = tableOn(DECK, "chaos", { players: 3 });
+    roll(game);
+    nextTurn(game);
+    expect(activePlayerOf(game.state)).toBe(A);
+    nextTurn(game);
+    expect(activePlayerOf(game.state)).toBe(B);
   });
 });
 

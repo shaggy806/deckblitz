@@ -6889,10 +6889,10 @@ export function hasAnyAbility(
   return false;
 }
 
-/** Whether a `grantsToGraveyard` static of a permanent `card`'s owner
- * controls gives it flashback or escape (see `Game.flashbacksOf` /
- * `escapesOf`): active, matching, and with a cost — a "mana cost" grant gives
- * a card with no mana cost nothing. */
+/** Whether a `grantsToGraveyard` static of something `card`'s owner controls,
+ * or one of anyone's that reaches every graveyard, gives it an ability (see
+ * `Game.graveyardGrantsOn`): active, matching, and with a cost — a
+ * "mana cost" grant gives a card with no mana cost nothing. */
 function graveyardGrantReaches(
   state: GameState,
   registry: CardRegistry,
@@ -6901,31 +6901,28 @@ function graveyardGrantReaches(
 ): boolean {
   const owner = card.owner;
   if (state.players[owner]?.hasLost !== false) return false;
+  const reaches = (source: GameObject, ability: StaticAbility): boolean => {
+    const grant = ability.grantsToGraveyard;
+    if (grant === undefined || (source.controller !== owner && grant.eachPlayer !== true)) return false;
+    const costs = [
+      grant.flashback?.cost,
+      grant.escape?.cost,
+      ...(grant.keywords ?? []).map((k) => (k.keyword === "retrace" ? "" : (k.cost ?? "mana-cost"))),
+    ].filter((c) => c !== undefined);
+    if (!costs.some((cost) => cost !== "mana-cost" || def.manaCost !== null)) return false;
+    if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) return false;
+    return matchesFilter(state, registry, card.id, grant.filter, { you: owner });
+  };
   for (const id of state.zones.shared.battlefield) {
     const source = state.objects[id];
-    if (source === undefined || source.controller !== owner || hasLostAbilities(state, registry, source)) continue;
-    for (const ability of registry.get(rulesTextName(source)).static) {
-      const grant = ability.grantsToGraveyard;
-      if (grant === undefined) continue;
-      const costs = [
-        grant.flashback?.cost,
-        grant.escape?.cost,
-        ...(grant.keywords ?? []).map((k) => (k.keyword === "retrace" ? "" : (k.cost ?? "mana-cost"))),
-      ].filter((c) => c !== undefined);
-      if (!costs.some((cost) => cost !== "mana-cost" || def.manaCost !== null)) continue;
-      if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) {
-        continue;
-      }
-      if (matchesFilter(state, registry, card.id, grant.filter, { you: owner })) return true;
-    }
+    if (source === undefined || state.players[source.controller]?.hasLost !== false) continue;
+    const { static: statics } = registry.get(rulesTextName(source));
+    if (!statics.some((ability) => ability.grantsToGraveyard !== undefined) || hasLostAbilities(state, registry, source)) continue;
+    if (statics.some((ability) => reaches(source, ability))) return true;
   }
-  // An emblem's works from the command zone (rule 113.6p).
-  for (const { ability } of emblemStatics(state, owner)) {
-    const grant = ability.grantsToGraveyard;
-    if ((grant?.keywords?.length ?? 0) === 0) continue;
-    if (matchesFilter(state, registry, card.id, grant!.filter, { you: owner })) return true;
-  }
-  return false;
+  // An emblem's and a face-up plane's work from the command zone (rules
+  // 113.6p, 901.7).
+  return emblemStatics(state).some(({ source, ability }) => reaches(source, ability));
 }
 
 interface AppliedEffect {

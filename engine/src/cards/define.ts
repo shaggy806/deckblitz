@@ -3534,9 +3534,15 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * card with none gets nothing; a card with a printed flashback or escape
    * keeps its own. The grant ends the moment this permanent leaves, but a
    * spell already cast with it is still exiled as it leaves the stack.
+   *
+   * `eachPlayer` reaches every player's graveyard, not only this permanent's
+   * controller's: "instant and sorcery cards **in graveyards** have
+   * flashback" (Otaria). Whoever owns the card is the one who may use what
+   * it's given, and the `filter`'s "you".
    */
   readonly grantsToGraveyard?: {
     readonly filter: CardFilter;
+    readonly eachPlayer?: true;
     /** With `keyword: "beam-me-up"` and `returnToHand`, beam me up (Scotty,
      * Miracle Worker: "each card in your graveyard has beam me up. The beam
      * me up cost is equal to that spell's mana cost. Scotty can't be beamed

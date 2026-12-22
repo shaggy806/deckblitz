@@ -6854,7 +6854,9 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   out is the card's mana cost, a card with none getting nothing), "… encore {X}, where X is its mana
   value" (Graywater's Fixer, `cost: "mana-value"`), "Merfolk and Druid cards in your graveyard have
   retrace" (Deeproot Historian; retrace has no cost of its own). A card with its own has both. An
-  emblem's static holds one too (Wrenn and Six). The same in a one-shot is `grant-graveyard-keyword`.
+  emblem's static holds one too (Wrenn and Six), and a face-up plane's (Grixis). The same in a one-shot is `grant-graveyard-keyword`.
+  `eachPlayer: true` reaches every graveyard, each card its owner's to use: Otaria's "instant and sorcery cards **in graveyards** have flashback".
+  The `filter` reads the card as it is in the graveyard (a double-faced card's front face, 712.8a), whichever face is then cast.
 - `castWithSneakFromGraveyard: { filter }` — Ninja Teen's "you may cast creature spells from your
   graveyard using their sneak abilities": a sneak of their own, or one `grantsToGraveyard` gives.
 - `selfOutsideBattlefield: { addTypes, addSubtypes, power, toughness }` — "as long as ~ isn't on the
