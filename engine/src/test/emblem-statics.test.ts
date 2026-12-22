@@ -425,6 +425,8 @@ describe("what is read off an emblem", () => {
     "grantsToHand",
     // `sightOf`: Windriddle Palaces' and Skybreen's revealed library tops.
     "visibility",
+    // `Game.revealsEachDraw`: Sea of Sand.
+    "revealsDraws",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {

@@ -781,3 +781,46 @@ describe("Skybreen", () => {
     expect([life(game, A), life(game, B), life(game, C)]).toEqual([20, 20 - theirs, 20]);
   });
 });
+
+describe("Sea of Sand", () => {
+  const DECK = ["Sea of Sand", "Tazeem"];
+  const revealed = (game: Game, id: ObjectId): boolean =>
+    game.eventsOfType("cards-revealed").some((e) => e.objects.includes(id));
+
+  it("reveals each card a player draws; a land gains them 3 life, another card costs them 3", () => {
+    const { game } = tableOn(DECK, "chaos", { players: 3 });
+    // Alice's first draw of the game was a land.
+    expect([life(game, A), life(game, B), life(game, C)]).toEqual([23, 20, 20]);
+    const land = topOf(game, B);
+    const opt = toLibrary(game, "Opt", B);
+    game.debugApplyEffect(B, { kind: "draw", amount: 1 });
+    settle(game);
+    expect(revealed(game, opt)).toBe(true);
+    expect([life(game, A), life(game, B), life(game, C)]).toEqual([23, 17, 20]);
+    game.debugApplyEffect(B, { kind: "draw", amount: 1 });
+    settle(game);
+    expect(revealed(game, land)).toBe(true);
+    expect(life(game, B)).toBe(20);
+    // Each card of several, and the planar controller's own.
+    const more = [toLibrary(game, "Opt"), toLibrary(game, "Opt")];
+    game.debugApplyEffect(A, { kind: "draw", amount: 3 });
+    settle(game);
+    expect(more.every((id) => revealed(game, id))).toBe(true);
+    expect(life(game, A)).toBe(20);
+    planeswalk(game);
+    const after = toLibrary(game, "Opt", C);
+    game.debugApplyEffect(C, { kind: "draw", amount: 1 });
+    settle(game);
+    expect([revealed(game, after), life(game, C)]).toEqual([false, 20]);
+  });
+
+  it("chaos puts a permanent on top of its owner's library", () => {
+    const { game, a } = tableOn(DECK, "chaos", { players: 3 });
+    const giant = enter(game, "Hill Giant", B);
+    const wastes = spawn(game, "Wastes", C);
+    const seen = watchTargets(a, () => [giant]);
+    roll(game);
+    expect([...seen.offered[0]].sort()).toEqual([giant, wastes].sort());
+    expect(topOf(game, B)).toBe(giant);
+  });
+});

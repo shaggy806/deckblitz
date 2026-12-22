@@ -6717,7 +6717,7 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
 - `revealsDraws: "chosen-player"` — Booby Trap's "The chosen player reveals
   each card they draw" (rule 701.20a): every card the permanent's
   `chosenPlayer` draws is shown to every player as it's drawn, whoever
-  controls the permanent.
+  controls the permanent. `"each-player"` is "**Players** reveal each card they draw" (Sea of Sand).
 - `drawsFromBottom: "you"` — River Song's "You draw cards from the bottom
   of your library rather than the top": every card its controller draws, by
   any draw, is the bottom card instead of the top one (rule 121.1). Otherwise

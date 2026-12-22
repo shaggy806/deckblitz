@@ -79754,17 +79754,21 @@ controlledBy,
     return false;
   }
 
-  /** Whether a permanent — anyone's — has `player` as its chosen player and
-   * makes them reveal each card they draw (`revealsDraws` — Booby Trap). */
+  /** Whether something — anyone's — makes `player` reveal each card they draw
+   * (`revealsDraws`): a permanent they're the chosen player of (Booby Trap),
+   * or a permanent, an emblem or a face-up plane that says every player does
+   * (Sea of Sand). */
   private revealsEachDraw(player: PlayerId): boolean {
-    for (const id of this.state.zones.shared.battlefield) {
+    const reveals = (source: GameObject, ability: StaticAbility): boolean =>
+      (ability.revealsDraws === "each-player" ||
+        (ability.revealsDraws === "chosen-player" && source.chosenPlayer === player)) &&
+      this.staticActive(source, ability);
+    for (const id of this.bearing("revealsDraws")) {
       const source = this.state.objects[id];
-      if (source?.chosenPlayer !== player || hasLostAbilities(this.state, this.registry, source)) continue;
-      for (const ability of this.ownStatics(source)) {
-        if (ability.revealsDraws === "chosen-player" && this.staticActive(source, ability)) return true;
-      }
+      if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
+      if (this.ownStatics(source).some((ability) => reveals(source, ability))) return true;
     }
-    return false;
+    return emblemStatics(this.state).some(({ source, ability }) => reveals(source, ability));
   }
 
   /**

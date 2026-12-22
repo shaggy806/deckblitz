@@ -4025,8 +4025,10 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * (`choosePlayerOnEnter`, `GameObject.chosenPlayer`) draws is shown to
    * every player as it's drawn, so a `draws` trigger on what it is ("when
    * the chosen player draws a card with the chosen name") reads a public
-   * card. Read off the battlefield, whoever controls it. */
-  readonly revealsDraws?: "chosen-player";
+   * card. Read off the battlefield, whoever controls it, and off the command
+   * zone. `"each-player"`: "**Players** reveal each card they draw" (Sea of
+   * Sand). */
+  readonly revealsDraws?: "chosen-player" | "each-player";
   /** "**You draw cards from the bottom of your library** rather than the
    * top" (River Song's Meet in Reverse): every card this permanent's
    * controller draws, by any draw — the draw step's, an effect's, a cost's —
