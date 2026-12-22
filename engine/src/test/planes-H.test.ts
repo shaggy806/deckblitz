@@ -38,6 +38,7 @@ import {
   settle,
   spawn,
   table,
+  toHand,
   toLibrary,
   toStep,
   tokensNamed,
@@ -431,6 +432,32 @@ describe("Immersturm", () => {
   });
 });
 
+/** A table whose rolls of the planar die, alice making each with everything
+ * the one before set off resolved and `between` done, come up `faces` in
+ * order. She has the mana for them (rule 901.9). */
+function tableRollingEach(
+  faces: readonly PlanarFace[],
+  planarDeck: readonly string[],
+  opts: TableOptions = {},
+  between: (game: Game) => void = () => undefined,
+) {
+  const start = (seed: number) => {
+    const t = table({ ...opts, seed, planarDeck });
+    lands(t.game, "Wastes", 3);
+    return t;
+  };
+  for (let seed = 1; seed < 2000; seed += 1) {
+    const { game } = start(seed);
+    const came = faces.every((face, i) => {
+      if (i > 0) between(game);
+      roll(game);
+      return lastPlanarFace(game) === face;
+    });
+    if (came) return start(seed);
+  }
+  throw new Error(`no seed under 2000 rolls ${faces.join(", ")}`);
+}
+
 describe("Grand Ossuary", () => {
   const DECK = ["Grand Ossuary", "Tazeem"];
 
@@ -637,6 +664,70 @@ describe("The Doctor's Tomb", () => {
     ];
     roll(game);
     expect([A, B, C].map((p) => life(game, p))).toEqual([20, 5, 12]);
+  });
+});
+
+describe("sAnS mERcY", () => {
+  it("has each player choose a nonblack creature of theirs, then destroys those creatures", () => {
+    const { game, a, b, c } = tableRolling("planeswalker", ["Tazeem", "sAnS mERcY"], { players: 3 });
+    const [bear, giant] = ["Grizzly Bears", "Hill Giant"].map((n) => spawn(game, n, A));
+    const [angel, bat] = ["Serra Angel", "Vampire Nighthawk"].map((n) => spawn(game, n, B));
+    const carols = spawn(game, "Vampire Nighthawk", C);
+    const order: string[] = [];
+    const alice = notePicks(a, "alice", order, () => [giant]);
+    const bob = notePicks(b, "bob", order, () => [angel]);
+    notePicks(c, "carol", order, () => [carols]);
+    roll(game);
+    // Carol has only a black one: she chooses nothing.
+    expect(order).toEqual(["alice", "bob"]);
+    expect([...alice.offered[0]].sort()).toEqual([bear, giant].sort());
+    expect(bob.offered[0]).toEqual([angel]);
+    expect([bear, giant, angel, bat, carols].map((id) => zone(game, id))).toEqual([
+      "battlefield",
+      "graveyard",
+      "graveyard",
+      "battlefield",
+      "battlefield",
+    ]);
+    expect(faceUpNames(game)).toEqual(["sAnS mERcY"]);
+  });
+
+  it("puts each opponent through it once for each roll of the planar die this turn, the chaos one included", () => {
+    const { game, a, b, c } = tableRollingEach(["blank", "chaos"], ["sAnS mERcY", "Tazeem"], { players: 3 });
+    a.chooseModesFn = () => {
+      throw new Error("alice is nobody's opponent here");
+    };
+    const giant = spawn(game, "Hill Giant", B);
+    const bolt = toHand(game, "Lightning Bolt", B);
+    // Bob sacrifices the first time and discards the second; carol does neither.
+    const bobs: string[] = [];
+    b.chooseModesFn = (_view, _min, _max, texts) => {
+      bobs.push(bobs.length === 0 ? "Sacrifice a nonland permanent" : "Discard a card");
+      return [texts.indexOf(bobs[bobs.length - 1])];
+    };
+    b.chooseSacrificesFn = () => [giant];
+    b.chooseDiscardsFn = () => [bolt];
+    pickModes(c);
+    roll(game);
+    expect([A, B, C].map((p) => life(game, p))).toEqual([20, 20, 20]);
+    roll(game);
+    expect(bobs).toHaveLength(2);
+    expect([zone(game, giant), zone(game, bolt)]).toEqual(["graveyard", "graveyard"]);
+    expect([A, B, C].map((p) => life(game, p))).toEqual([20, 20, 14]);
+  });
+
+  it("counts only this turn's rolls", () => {
+    const nextOfAlices = (game: Game): void => {
+      nextTurn(game);
+      nextTurn(game);
+    };
+    const { game, b } = tableRollingEach(["blank", "chaos"], ["sAnS mERcY", "Tazeem"], {}, nextOfAlices);
+    pickModes(b);
+    roll(game);
+    nextOfAlices(game);
+    roll(game);
+    expect(lastPlanarFace(game)).toBe("chaos");
+    expect(life(game, B)).toBe(17);
   });
 });
 
