@@ -222,6 +222,9 @@ export function nameInView(view: PlayerView | null, id: ObjectId): string {
   // (Tomb of Annihilation's Veils of Fear): the view names it.
   const source = view?.decisionSource
   if (source && source.object === id) return source.cardName
+  // A face-up plane, whose own abilities the planar controller is offered.
+  const plane = view?.planechase?.faceUp.find((p) => p.object === id)
+  if (plane) return plane.name
   // An emblem's object, whose activated abilities its owner is offered.
   const emblem = view?.emblems.find((e) => e.object === id)
   if (emblem) return emblem.source === null ? 'Emblem' : `Emblem — ${emblem.source}`

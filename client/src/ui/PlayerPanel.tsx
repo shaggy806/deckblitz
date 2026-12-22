@@ -224,6 +224,9 @@ export function PlayerPanel({
   const rad = info.counters.rad ?? 0
   const contract = info.counters.contract ?? 0
   const tickets = info.counters.ticket ?? 0
+  const points = info.counters.point ?? 0
+  const merch = info.counters['❖'] ?? 0
+  const orders = info.counters['@'] ?? 0
   const classes = [
     'player-panel',
     seatClass,
@@ -267,7 +270,15 @@ export function PlayerPanel({
         {/* Every counter the player has, beside the name — poison, energy,
             experience — rather than on a row of its own: they're read with
             the player, and a quadrant has no height to spare. */}
-        {poison > 0 || info.energy > 0 || experience > 0 || rad > 0 || contract > 0 || tickets > 0 ? (
+        {poison > 0 ||
+        info.energy > 0 ||
+        experience > 0 ||
+        rad > 0 ||
+        contract > 0 ||
+        tickets > 0 ||
+        points > 0 ||
+        merch > 0 ||
+        orders > 0 ? (
           <span className="pp-counters">
             {poison > 0 ? (
               <span className="pp-poison" title="Poison counters">
@@ -303,6 +314,22 @@ export function PlayerPanel({
             {tickets > 0 ? (
               <span className="pp-tickets" title="Ticket counters ({TK} — rule 107.17): spent on stickers' ticket costs (rule 123.3c)">
                 <MarkerIcon marker="ticket" /> {tickets}
+              </span>
+            ) : null}
+            {/* Kinds only a playtest plane gives. */}
+            {points > 0 ? (
+              <span className="pp-plane-counters" title="Point counters (Raiders' Allegiance)">
+                {points} {points === 1 ? 'point' : 'points'}
+              </span>
+            ) : null}
+            {merch > 0 ? (
+              <span className="pp-plane-counters" title="❖ counters: spent on The Merch Booth's abilities">
+                ❖ {merch}
+              </span>
+            ) : null}
+            {orders > 0 ? (
+              <span className="pp-plane-counters" title="@ counters: spent at Your Turn at the Merch Booth">
+                @ {orders}
               </span>
             ) : null}
           </span>

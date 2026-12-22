@@ -1,5 +1,6 @@
+import type { KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import type { PlayerId, PlayerView } from 'engine/client'
+import type { ObjectId, PlayerId, PlayerView } from 'engine/client'
 import { counterSummary } from './counterSummary.ts'
 import { PLANAR_GLYPH } from './planarDie.ts'
 import { Symbols } from './Symbols.tsx'
@@ -19,6 +20,12 @@ export interface PlaneDockProps {
   readonly onRoll: (() => void) | null
   /** Why it may not, for the button's tooltip. */
   readonly whyNot: string
+  /** The face-up planes with an ability this seat may activate now, and what a
+   * click on one does: it opens the menu a permanent's would. */
+  readonly usable: ReadonlySet<ObjectId>
+  readonly onUse: (plane: ObjectId) => void
+  /** The object whose menu is open, the plane or not. */
+  readonly selected: ObjectId | null
 }
 
 /** "Plane — Dominaria", "Phenomenon". */
@@ -33,7 +40,7 @@ const typeLine = ({ types, subtypes }: Pick<FaceUpPlane, 'types' | 'subtypes'>):
  * out sideways as it's printed. The same for everyone at the table, so nobody
  * has to look for whose it is.
  */
-export function PlaneDock({ planechase, labelOf, onRoll, whyNot }: PlaneDockProps) {
+export function PlaneDock({ planechase, labelOf, onRoll, whyNot, usable, onUse, selected }: PlaneDockProps) {
   const several = planechase.faceUp.length > 1
   return (
     <div className="plane-dock" data-plane-dock="">
@@ -41,7 +48,15 @@ export function PlaneDock({ planechase, labelOf, onRoll, whyNot }: PlaneDockProp
           in the same room. */}
       <div className={`plane-tiles${several ? ' several' : ''}`}>
         {planechase.faceUp.map((plane) => (
-          <PlaneTile key={plane.object} plane={plane} several={several} planechase={planechase} labelOf={labelOf} />
+          <PlaneTile
+            key={plane.object}
+            plane={plane}
+            several={several}
+            planechase={planechase}
+            labelOf={labelOf}
+            onUse={usable.has(plane.object) ? () => onUse(plane.object) : null}
+            selected={selected === plane.object}
+          />
         ))}
       </div>
       <button
@@ -67,17 +82,39 @@ function PlaneTile({
   several,
   planechase,
   labelOf,
+  onUse,
+  selected,
 }: {
   readonly plane: FaceUpPlane
   readonly several: boolean
   readonly planechase: Planechase
   readonly labelOf: (player: PlayerId) => string
+  /** Opens the menu of its abilities, where this seat may activate one. */
+  readonly onUse: (() => void) | null
+  readonly selected: boolean
 }) {
   const { wrapRef, popoverRef, open, handlers } = useHoverPopover<HTMLDivElement>(plane.object)
   const art = useCardArt(null, plane.name)
   const counters = counterSummary(Object.entries(plane.counters).filter(([, n]) => n > 0), 0)
   return (
-    <div className="plane-tile" ref={wrapRef} data-obj-id={plane.object} tabIndex={0} aria-label={`${plane.name}. ${plane.text}`} {...handlers}>
+    <div
+      className={`plane-tile${onUse === null ? '' : ' activatable'}${selected ? ' selected' : ''}`}
+      ref={wrapRef}
+      data-obj-id={plane.object}
+      tabIndex={0}
+      aria-label={`${plane.name}. ${plane.text}`}
+      {...handlers}
+      {...(onUse === null
+        ? {}
+        : {
+            role: 'button',
+            onClick: onUse,
+            onKeyDown: (e: KeyboardEvent) => {
+              // Space passes priority wherever the focus is.
+              if (e.key === 'Enter') onUse()
+            },
+          })}
+    >
       <span className="plane-tile-art">{art.ready ? <img src={art.src} alt="" onError={art.onError} /> : null}</span>
       <span className="plane-tile-words">
         {several ? null : (

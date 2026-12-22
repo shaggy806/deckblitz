@@ -14750,4 +14750,136 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       planarRoll: 'planeswalker',
     }),
   ),
+  preset(
+    "Waffle Hovel: the plane's own ability, from its tile",
+    board({
+      you: { bf: ['Forest*5', 'Hill Giant'] },
+      opp: { bf: ['Grizzly Bears'] },
+      planes: ['Waffle Hovel', 'Akoum'],
+    }),
+  ),
+  preset(
+    'Mysterious Planet: stationing the plane',
+    board({
+      you: { bf: ['Colossal Dreadmaw', 'Grizzly Bears'] },
+      planes: ['Mysterious Planet', 'Akoum'],
+    }),
+  ),
+  preset(
+    'No Way Out: the planeswalker symbol makes chaos',
+    board({
+      you: { bf: ['Mountain*3'] },
+      planes: ['No Way Out (Plane)', 'Akoum'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Fractured Realities: two planes at once, each triggering twice',
+    board({
+      you: { bf: ['Mountain*3'], hand: ['Forest', 'Plains'] },
+      planes: ['Akoum', 'Fractured Realities', "Samut's Training Grounds", 'Forbidden Peach Orchard', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Your Turn at the Merch Booth: spend a few, keep the rest',
+    board({
+      you: { bf: ['Mountain*3'] },
+      planes: ['Akoum', 'Your Turn at the Merch Booth', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Neon Graveyard: a two-colored card says which color it spends',
+    board({
+      you: { bf: ['Mountain*3', 'Plains*2'], gy: ['Lightning Helix', 'Shock'] },
+      planes: ['Neon Graveyard', 'Akoum'],
+    }),
+  ),
+  preset(
+    "Preston's Stage: flash for the cards in hand",
+    board({
+      you: { bf: ['Forest*4'], hand: ['Grizzly Bears'] },
+      planes: ["Preston's Stage", 'Akoum'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'Ikori-All-You-Can-Eat: a card that gained mutate',
+    board({
+      you: { bf: ['Mountain*5', 'Grizzly Bears'], lib: ['Shock', 'Hill Giant'] },
+      planes: ['Akoum', 'Ikori-All-You-Can-Eat', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'High and Dry Black Market: everyone chooses before anything is made',
+    board({
+      you: { bf: ['Mountain*3'] },
+      opp: [{}, {}],
+      planes: ['Akoum', 'High and Dry Black Market', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Crime Scene: two votes for you',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant', 'Grizzly Bears'] },
+      opp: { bf: ['Serra Angel', 'Llanowar Elves'] },
+      planes: ['Akoum', 'Crime Scene', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'The Command Zone: a commander put onto the battlefield',
+    board({
+      you: { bf: ['Mountain*3', { name: 'Krenko, Mob Boss', commander: true }] },
+      opp: { cmd: ["Atraxa, Praetors' Voice"] },
+      planes: ['Akoum', 'The Command Zone', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Clash Me Outside: a clash with each opponent',
+    board({
+      you: { bf: ['Mountain*3'] },
+      opp: [{}, {}],
+      planes: ['Akoum', 'Clash Me Outside', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Mad Labs: three words round the table',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      opp: [{ bf: ['Serra Angel'] }, { bf: ['Grizzly Bears'] }],
+      planes: ['Akoum', 'Mad Labs', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    "Jace's Bloomburrow: {3} more for a bite",
+    board({
+      you: { bf: ['Forest*5'], hand: ['Grizzly Bears'] },
+      opp: { bf: ['Llanowar Elves', 'Hill Giant'] },
+      planes: ["Jace's Bloomburrow", 'Akoum'],
+    }),
+  ),
+  preset(
+    "Jace's Thuuuuunder Junction: no crimes",
+    board({
+      you: { bf: ['Mountain*2', 'Grizzly Bears'], hand: ['Shock'] },
+      opp: { bf: ['Llanowar Elves'] },
+      planes: ["Jace's Thuuuuunder Junction", 'Akoum'],
+    }),
+  ),
+  preset(
+    'Georgia Technical Institute: names with a T',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant', 'Grizzly Bears'] },
+      opp: { bf: ['Serra Angel'] },
+      planes: ['Georgia Technical Institute', 'Akoum'],
+      planarRoll: 'chaos',
+    }),
+  ),
 ]

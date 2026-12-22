@@ -61,6 +61,17 @@
   border-color: var(--accent);
   outline: none;
 }
+/* An ability of its own to activate, or its menu open: as a permanent's. */
+.plane-tile.activatable {
+  border-color: var(--accent);
+  border-style: dashed;
+  cursor: pointer;
+}
+.plane-tile.selected {
+  border-color: var(--warn);
+  border-style: solid;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 35%, transparent);
+}
 /* A plane's art is wider than a card's. */
 .plane-tile-art {
   flex: none;

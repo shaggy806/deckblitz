@@ -25,7 +25,7 @@ export interface LatestChoice {
 }
 
 /** A colour chosen from a menu, recorded as its letter. */
-const COLOR_NAMES: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }
+export const COLOR_NAMES: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }
 
 /** How many turns a choice stays shown after the one it was made in. */
 const TURNS_SHOWN = 1

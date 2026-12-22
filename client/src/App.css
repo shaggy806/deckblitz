@@ -715,6 +715,10 @@
   font-size: var(--text-sm);
   color: #e8b86a;
 }
+.pp-plane-counters {
+  font-size: var(--text-sm);
+  color: #7fd0c3;
+}
 /* Speed (rule 702.179), beside the counters; brighter at max speed, which is
    what the cards ask about. */
 .pp-speed {

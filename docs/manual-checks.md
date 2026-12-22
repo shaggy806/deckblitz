@@ -174,6 +174,70 @@ engine terms. A second thing to check is a second test.
 - **Do:** Click the die button and enroll in Silverquill, then cast Shock and Raise the Alarm.
 - **Expect:** Shock does nothing more. Raise the Alarm, a white spell, puts a +1/+1 counter on up to one target creature.
 
+### Waffle Hovel: the plane's own ability, from its tile
+- **Do:** Click the plane and use its {5} ability on your Hill Giant and Bob's Grizzly Bears.
+- **Expect:** The plane's menu opens as a permanent's does. The two fight, and you get a Food for it.
+
+### Mysterious Planet: stationing the plane
+- **Do:** Click the plane and tap Colossal Dreadmaw to station it, then attack with Grizzly Bears.
+- **Expect:** The plane shows six charge counters, and the attack makes a Lander token.
+
+### No Way Out: the planeswalker symbol makes chaos
+- **Do:** Click the die button.
+- **Expect:** You manifest dread, stay on the plane, and chaos ensues instead: it goes from three dread counters to two.
+
+### Fractured Realities: two planes at once, each triggering twice
+- **Do:** Click the die button.
+- **Expect:** Samut's Training Grounds and Forbidden Peach Orchard are face up side by side. The Orchard's card and land come twice.
+
+### Your Turn at the Merch Booth: spend a few, keep the rest
+- **Do:** Click the die button, draw a card for two @, then stop.
+- **Expect:** You're asked again after the purchase, only about what you can still afford. The @ you kept shows beside your name.
+
+### Neon Graveyard: a two-colored card says which color it spends
+- **Do:** Cast Lightning Helix from your graveyard as a red spell.
+- **Expect:** It was offered as red and as white. It's exiled as it resolves, and Shock can't be cast from there this turn.
+
+### Preston's Stage: flash for the cards in hand
+- **Do:** Click the die button, end your turn, and cast Grizzly Bears on Bob's turn.
+- **Expect:** It can be cast then, and you get a Hat token for it.
+
+### Ikori-All-You-Can-Eat: a card that gained mutate
+- **Do:** Click the die button, then click the Hill Giant it puts in your hand.
+- **Expect:** It can be cast for mutate {4} as well as for its mana cost, and merged with your Grizzly Bears.
+
+### High and Dry Black Market: everyone chooses before anything is made
+- **Do:** Click the die button and pick a Treasure token and two cards.
+- **Expect:** No Treasure is made and no card drawn until the last player has chosen.
+
+### Crime Scene: two votes for you
+- **Do:** Click the die button and vote for Serra Angel, then for Hill Giant.
+- **Expect:** No vote shows until all are in. The creature with the most votes, or tied for the most, is destroyed; any other with a vote gets two +1/+1 counters.
+
+### The Command Zone: a commander put onto the battlefield
+- **Do:** Click the die button.
+- **Expect:** You draw a card. Bob may put Atraxa onto the battlefield without casting it.
+
+### Clash Me Outside: a clash with each opponent
+- **Do:** Click the die button.
+- **Expect:** You clash with Bob, then with Carol. Each clash has its own winner, who makes an Omenpath token; a tie makes none.
+
+### Mad Labs: three words round the table
+- **Do:** Click the die button and answer the last question.
+- **Expect:** No question says what its word is for. Then each player makes a token copy of a permanent of the type chosen, with the counters.
+
+### Jace's Bloomburrow: {3} more for a bite
+- **Do:** Cast Grizzly Bears, paying {3} more.
+- **Expect:** As it enters, it deals 2 damage to a creature Bob controls that you choose.
+
+### Jace's Thuuuuunder Junction: no crimes
+- **Do:** Cast Shock.
+- **Expect:** Only you and your own Grizzly Bears can be chosen.
+
+### Georgia Technical Institute: names with a T
+- **Do:** Click the die button and choose Serra Angel.
+- **Expect:** It takes 4 damage and you gain 4 life: a T in each Mountain and one in Hill Giant. The Giant has trample, and Grizzly Bears doesn't.
+
 ## A stop in declare blockers for a combat you could change (2026-12-19)
 
 ### Agent Phil Coulson: the game waits in declare blockers when you could add damage

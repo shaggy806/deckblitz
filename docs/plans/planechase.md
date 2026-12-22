@@ -2,7 +2,7 @@
 
 Status: in progress — steps 1 (the engine core) and 2 (44 planes and phenomena) done 2026-12-02; step 3
 (the client, the room setting, bots that roll) built 2026-12-22, the setting out of sight on the site until
-the user has seen it; step 4 (the rest of the planes) under way that night (`BACKLOG.md` "Planechase"). The user picked a **single communal planar deck**
+the user has seen it; step 4 (the rest of the planes) done that night, 227 of the 257 (`BACKLOG.md` "Planechase"). The user picked a **single communal planar deck**
 (901.15a) that day, over each player bringing their own: it needs no deck-building UI and works in a
 blitz game against bots on day one.
 
@@ -140,8 +140,9 @@ showed it a single face, and it rolled only where that face was chaos.
    (`ounk`, 96 of the 257) wait for step 4.
 3. **Built 2026-12-22.** The client (`ui/PlaneDock.tsx`), the room setting (`RoomSettings.planechase`,
    `offersPlanechase`), the scenario builder's planes, and bots that roll.
-4. **Under way 2026-12-22**, by agents in groups that share what they need from the engine: 52 so far
-   (101 in all), among them Interplanar Tunnel, Stairs to Infinity, Pools of Becoming and Spatial Merging.
+4. **Done 2026-12-22**, by agents in groups that share what they need from the engine: 178, so 227 in
+   all — 158 of the 161 official ones and 69 of the 96 playtest ones. Of the other 30, 23 playtest
+   planes ask about the world outside the game; `docs/engine-gaps.md` says what the last seven wait on.
 
 Cards waiting on this outside the planes: Path of the Ghosthunter, Minnea, Planar Tourist, Polis
 the Planeshifter, Interplanar Brushwagg, Seek Bolas's Counsel (each re-read before assuming

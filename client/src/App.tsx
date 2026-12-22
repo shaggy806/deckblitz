@@ -167,7 +167,7 @@ import { PlanarLook, PlaneDock } from './ui/PlaneDock.tsx'
 import { emblemToVisible } from './ui/defToVisible.ts'
 import { delayedToVisible } from './ui/delayedTriggers.ts'
 import { lastingToVisible } from './ui/lastingEffects.ts'
-import { latestChoices } from './ui/latestChoice.ts'
+import { COLOR_NAMES, latestChoices } from './ui/latestChoice.ts'
 import { CreatureTypePicker } from './ui/CreatureTypePicker.tsx'
 import { carryHover } from './ui/hoverCarry.ts'
 import { handPlacesBefore, slideHand } from './ui/handMotion.ts'
@@ -252,6 +252,7 @@ const boardFitKeys = new Map<PlayerId, string>()
 // `actions` prop while `useDelayedView` reports `busy` doesn't itself count
 // as a changed prop across re-renders.
 const EMPTY_ACTIONS: readonly LegalAction[] = []
+const NO_OBJECTS: ReadonlySet<ObjectId> = new Set()
 
 type CastAction = Extract<LegalAction, { kind: 'cast-spell' }>
 type ConvokeOffer = NonNullable<CastAction['convoke']>
@@ -270,6 +271,9 @@ function graveyardVariantLabel(
   const parts: string[] = []
   const grant = a.graveyardGrant
   if (grant?.asType !== undefined) parts.push(`as ${grant.asType}`)
+  // One spell of each color (Neon Graveyard): a two-colored card is offered
+  // once a color, and each row says which it spends.
+  if (grant?.asColor !== undefined) parts.push(`as a ${COLOR_NAMES[grant.asColor]} spell`)
   if (showSource && grant !== undefined && grant.source !== a.card) {
     const source = view.objects[grant.source]?.cardName
     if (source !== undefined) parts.push(`via ${source}`)
@@ -9384,6 +9388,9 @@ function Table({
               ? 'The planar die is rolled in your main phase, with nothing on the stack and its cost paid.'
               : `Only ${playerLabel(view.activePlayer, game.seats)} can roll the planar die this turn.`
           }
+          usable={mode === 'priority' ? new Set(abilitiesBySource.keys()) : NO_OBJECTS}
+          onUse={(plane) => clickPermanent([plane])}
+          selected={selectedSource}
         />
       ) : null}
       {/* The cards themselves, not just their names on the buttons below
