@@ -6476,6 +6476,12 @@ export type EffectSpec =
        * gains bloodthirst 3" (Bloodlord of Vaasgoth, rule 702.54a). `amount` is
        * fixed as this resolves. */
       readonly ifAsItEnters?: StaticCondition;
+      /** "It **gains devour 5**" (Jund, rule 702.82a): as it enters, its
+       * controller may sacrifice any number of creatures, and it enters with
+       * `amount` of them for each one. Asked apart from a devour of its own,
+       * and once for each time it gained it: a creature sacrificed for one
+       * counts for that one alone. */
+      readonly devour?: true;
     }
   | ({
       /**
@@ -15419,7 +15425,7 @@ export interface EffectApi {
     },
   ): void;
   /** See the `"enters-with-counters"` {@link EffectSpec}. */
-  entersWithCounters(target: TargetRef, counter: string, amount: number, condition?: StaticCondition): void;
+  entersWithCounters(target: TargetRef, counter: string, amount: number, condition?: StaticCondition, devour?: true): void;
   /** How many counters a `remove-counters` could take, in all, as a cost. */
   removableCounters(spec: Extract<EffectSpec, { kind: "remove-counters" }>): number;
   /** See the `"grant-play"` {@link EffectSpec}: each of `cards` still in
@@ -24868,7 +24874,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     }
     case "enters-with-counters": {
       const target = objectRefAct(spec.target, ctx);
-      if (target !== undefined) ctx.entersWithCounters(target, spec.counter, amountValue(spec.amount, ctx), spec.ifAsItEnters);
+      if (target !== undefined) ctx.entersWithCounters(target, spec.counter, amountValue(spec.amount, ctx), spec.ifAsItEnters, spec.devour);
       return;
     }
     case "cast-now":

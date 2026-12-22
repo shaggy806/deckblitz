@@ -17,6 +17,7 @@ import {
   C,
   cast,
   controller,
+  counters,
   graveyard,
   hand,
   lands,
@@ -37,6 +38,7 @@ import {
   toLibrary,
   toStep,
   tokensNamed,
+  types,
   watchTargets,
   zone,
   type Table,
@@ -702,5 +704,108 @@ describe("Glimmervoid Basin", () => {
     gone.game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [ref(elves)]);
     settle(gone.game);
     expect(tokensNamed(gone.game, "Llanowar Elves")).toBe(0);
+  });
+});
+
+describe("Jund", () => {
+  /** The seat gives up these permanents at each question in turn, recording
+   * what it was offered. */
+  const gives = (seat: ScriptedController, ...answers: (readonly ObjectId[])[]): (readonly ObjectId[])[] => {
+    const offers: (readonly ObjectId[])[] = [];
+    seat.choosePermanentsFn = (_view, eligible) => {
+      offers.push(eligible);
+      return answers[offers.length - 1] ?? [];
+    };
+    return offers;
+  };
+
+  it("gives devour 5 to any player's black, red or green creature spell", () => {
+    const { game, b } = table({ planarDeck: ["Jund", "Krosa"] });
+    const fodder = [spawn(game, "Llanowar Elves", B), spawn(game, "Llanowar Elves", B)];
+    const kept = spawn(game, "Serra Angel", B);
+    const mine = spawn(game, "Grizzly Bears");
+    lands(game, "Forest", 2, B);
+    const offers = gives(b, fodder);
+    game.dispatch({ type: "pass-priority", player: A });
+    const bear = toHand(game, "Ashcoat Bear", B);
+    cast(game, bear, { player: B });
+    expect(offers).toHaveLength(1);
+    expect([...offers[0]].sort()).toEqual([...fodder, kept].sort());
+    expect(offers[0]).not.toContain(mine);
+    expect(fodder.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard"]);
+    expect(counters(game, bear)).toBe(10);
+  });
+
+  it("lets it devour nothing, and gives none to a white creature or a red instant", () => {
+    const { game, a } = table({ planarDeck: ["Jund", "Krosa"] });
+    const elves = spawn(game, "Llanowar Elves");
+    lands(game, "Forest", 2);
+    lands(game, "Plains", 5);
+    lands(game, "Mountain", 1);
+    const offers = gives(a);
+    const bears = toHand(game, "Grizzly Bears");
+    cast(game, bears);
+    expect(offers).toHaveLength(1);
+    expect([counters(game, bears), zone(game, elves)]).toEqual([0, "battlefield"]);
+    cast(game, toHand(game, "Serra Angel"), { settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    settle(game);
+    cast(game, toHand(game, "Shock"), { targets: [ref(B)], settle: false });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    expect(offers).toHaveLength(1);
+  });
+
+  it("asks a creature's own devour and the gained one apart, each creature counting for one (its ruling)", () => {
+    const { game, a } = table({ planarDeck: ["Jund", "Krosa"] });
+    const one = spawn(game, "Grizzly Bears");
+    const two = spawn(game, "Llanowar Elves");
+    const three = spawn(game, "Hill Giant");
+    lands(game, "Forest", 5);
+    const offers = gives(a, [one], [two, three]);
+    const myco = toHand(game, "Mycoloth");
+    cast(game, myco);
+    expect(offers).toHaveLength(2);
+    expect(offers[1]).not.toContain(one);
+    // Devour 2 of its own, and devour 5.
+    expect(counters(game, myco)).toBe(2 + 10);
+  });
+
+  it("counts what the gained devour ate as devoured (rule 702.82b)", () => {
+    const { game, a } = table({ planarDeck: ["Jund", "Krosa"] });
+    const one = spawn(game, "Grizzly Bears");
+    const two = spawn(game, "Llanowar Elves");
+    lands(game, "Swamp", 4);
+    lands(game, "Forest", 1);
+    gives(a, [one], [two]);
+    const chomper = toHand(game, "Marrow Chomper");
+    cast(game, chomper);
+    expect(counters(game, chomper)).toBe(2 + 5);
+    // "You gain 2 life for each creature it devoured."
+    expect(life(game, A)).toBe(24);
+  });
+
+  it("keeps the devour once gained, whatever plane it is by the time it enters", () => {
+    const { game, a } = table({ planarDeck: ["Jund", "Krosa"] });
+    const elves = spawn(game, "Llanowar Elves");
+    lands(game, "Forest", 4);
+    gives(a, [elves]);
+    const bears = toHand(game, "Grizzly Bears");
+    cast(game, bears, { settle: false });
+    // Jund's trigger resolves; the Bears wait below it.
+    game.advanceUntil((s) => s.zones.shared.stack.length === 1 && s.priority.holder === A && s.awaiting === null);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(counters(game, bears)).toBe(5);
+    // The next one, cast after, has none.
+    const later = toHand(game, "Grizzly Bears");
+    cast(game, later);
+    expect([counters(game, later), zone(game, bears)]).toEqual([0, "battlefield"]);
+  });
+
+  it("on chaos, creates two 1/1 red Goblins", () => {
+    const { game } = rolling("chaos", ["Jund", "Krosa"]);
+    roll(game);
+    settle(game);
+    expect(tokensNamed(game, "Goblin Token", A)).toBe(2);
   });
 });

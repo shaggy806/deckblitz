@@ -19544,6 +19544,17 @@ export class Game {
     return options.filter((option) => typesOf.filter((types) => types.includes(option as CardType)).length >= 2);
   }
 
+  /** The next devour an effect gave `object` as a spell ("it gains devour 5"
+   * — Jund) that it hasn't been asked about, or `null`: each instance on its
+   * own (rule 702.82a), in the order it gained them. */
+  private nextGainedDevour(
+    object: GameObject,
+  ): { readonly kind: "devour"; readonly filter: CardFilter; readonly gained: number } | null {
+    const gained = (object.entersWithCounters ?? []).filter((c) => c.devour === true);
+    const next = gained[object.enterChoice?.gainedDevoured?.length ?? 0];
+    return next === undefined ? null : { kind: "devour", filter: { type: "creature" }, gained: next.amount };
+  }
+
   /**
    * The next "as this enters" choice the card `id` has to make on its way onto
    * the battlefield, or `null` once there's none left: a Clone's copy first
@@ -19583,7 +19594,7 @@ export class Game {
     | { readonly kind: "may-tapped"; readonly text: string }
     | { readonly kind: "tribute"; readonly amount: number }
     | { readonly kind: "exchange-text"; readonly filter: CardFilter }
-    | { readonly kind: "devour"; readonly filter: CardFilter; readonly notDevour?: true }
+    | { readonly kind: "devour"; readonly filter: CardFilter; readonly notDevour?: true; readonly gained?: number }
     | { readonly kind: "amplify"; readonly as: CardDefinition }
     | { readonly kind: "protector"; readonly siege: boolean }
     | { readonly kind: "name"; readonly spec: CardNameOnEnter; readonly second?: true }
@@ -19621,7 +19632,8 @@ export class Game {
       if (answered?.attachAmong !== undefined && answered.attachHost === undefined && !def.subtypes.includes("Aura")) {
         return { kind: "attach-host", filter: answered.attachAmong };
       }
-      return null;
+      // What it gained as a spell it has all the same (rule 400.7a).
+      return this.nextGainedDevour(object);
     }
     if (def.copyOnEnter !== null && answered?.copyOf === undefined) return { kind: "copy" };
     const becoming =
@@ -19799,6 +19811,8 @@ export class Game {
     if (answered?.devoured === undefined && becoming.sacrificeOnEnter !== undefined) {
       return { kind: "devour", filter: becoming.sacrificeOnEnter.filter, notDevour: true };
     }
+    const gainedDevour = this.nextGainedDevour(object);
+    if (gainedDevour !== null) return gainedDevour;
     // Amplify (rule 702.38a): "as this enters, reveal any number of cards
     // from your hand that share a creature type with it" — printed, or a
     // copy's.
@@ -20771,16 +20785,20 @@ export class Game {
             prompt:
               next.notDevour === true
                 ? `Sacrifice any number of them as ${nameOf(object)} enters`
-                : `Devour: sacrifice any number of them as ${nameOf(object)} enters`,
+                : `Devour${next.gained !== undefined ? ` ${next.gained}` : ""}: sacrifice any number of them as ${nameOf(object)} enters`,
             then: { kind: "sequence", effects: [] },
             source: id,
             x: 0,
             devour: true,
             ...(next.notDevour === true ? { notDevour: true as const } : {}),
+            ...(next.gained !== undefined ? { gainedDevour: true as const } : {}),
           };
           return true;
         }
-        object.enterChoice = { ...object.enterChoice, devoured: 0 };
+        object.enterChoice =
+          next.gained !== undefined
+            ? { ...object.enterChoice, gainedDevoured: [...(object.enterChoice?.gainedDevoured ?? []), { count: 0, what: [] }] }
+            : { ...object.enterChoice, devoured: 0 };
         continue;
       }
       if (next.kind === "amplify") {
@@ -37952,6 +37970,8 @@ export class Game {
     const dashed = object.castVia === "dash";
     // "That creature enters with two additional +1/+1 counters" (Yuna).
     const extraCounters = object.entersWithCounters;
+    // What each devour it gained as a spell ate (Jund), in the same order.
+    const gainedDevoured = [...(object.enterChoice?.gainedDevoured ?? [])];
     // Read before the move, which ends it with the stack.
     const offspringPaid = object.offspringGrantPaid === true;
     const evoked = object.evokePaid === true;
@@ -38047,7 +38067,9 @@ export class Game {
         const amount =
           c.amountAsItEnters !== undefined
             ? this.enteringCounterAmount(id, this.state.objects[id].controller, id, c.amountAsItEnters)
-            : c.amount;
+            : c.devour === true
+              ? c.amount * (gainedDevoured.shift()?.count ?? 0)
+              : c.amount;
         if (amount > 0) this.addCounter({ kind: "object", object: id }, kind, amount);
       }
     }
@@ -49343,7 +49365,7 @@ export class Game {
             ...extras,
           },
         ),
-      entersWithCounters: (target, counter, given, condition) => {
+      entersWithCounters: (target, counter, given, condition, devour) => {
         if (target.kind !== "object") return;
         const spell = this.state.objects[target.object];
         if (spell === undefined || spell.zone !== "stack" || spell.kind !== "card") return;
@@ -49356,7 +49378,7 @@ export class Game {
         if (amount <= 0) return;
         spell.entersWithCounters = [
           ...(spell.entersWithCounters ?? []),
-          { kind: counter, amount, ...(condition !== undefined ? { condition } : {}) },
+          { kind: counter, amount, ...(condition !== undefined ? { condition } : {}), ...(devour === true ? { devour } : {}) },
         ];
       },
       grantPlay: (cards, grant, to) => this.grantPlay(controller, source, cards, grant, to),
@@ -65516,7 +65538,13 @@ controlledBy,
           if (gone !== undefined) devouredWhat.push(gone);
         }
       });
-      entering.enterChoice = { ...entering.enterChoice, devoured, devouredWhat };
+      entering.enterChoice =
+        awaiting.gainedDevour === true
+          ? {
+              ...entering.enterChoice,
+              gainedDevoured: [...(entering.enterChoice?.gainedDevoured ?? []), { count: devoured, what: devouredWhat }],
+            }
+          : { ...entering.enterChoice, devoured, devouredWhat };
       this.state.awaiting = null;
       this.prepareForPriority(this.activePlayer);
       return;
@@ -84113,7 +84141,13 @@ controlledBy,
     else unset(object, "enteredProwl");
     unset(object, "tributeUnpaid");
     object.enteredTimesKicked = enteringTimesKicked;
-    object.enteredDevoured = to === "battlefield" ? enterChoice?.devouredWhat : undefined;
+    const gainedDevoured = enterChoice?.gainedDevoured?.flatMap(({ what }) => what);
+    object.enteredDevoured =
+      to !== "battlefield"
+        ? undefined
+        : gainedDevoured === undefined
+          ? enterChoice?.devouredWhat
+          : [...(enterChoice?.devouredWhat ?? []), ...gainedDevoured];
     // What it exiled as it entered is exiled with it, for this stint (rule 607.2a).
     if (to === "battlefield" && enterChoice?.asEntersExiled !== undefined) {
       this.linkExiledToSource(

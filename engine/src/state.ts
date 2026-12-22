@@ -1143,6 +1143,9 @@ export interface GameObject {
     /** What it devoured, each as it last existed on the battlefield: becomes
      * `enteredDevoured` as it enters. */
     readonly devouredWhat?: readonly LastKnownInfo[];
+    /** The same for each devour an effect gave the spell
+     * (`entersWithCounters`' `devour`), in the order it gained them. */
+    readonly gainedDevoured?: readonly { readonly count: number; readonly what: readonly LastKnownInfo[] }[];
     /** Whether what an `EnterInstead` asks of it was done as it was about to
      * enter: `false`, and it goes to its owner's graveyard instead
      * (`moveObject`). */
@@ -1734,6 +1737,9 @@ export interface GameObject {
     readonly amount: number;
     readonly condition?: StaticCondition;
     readonly amountAsItEnters?: EffectAmount;
+    /** `amount` for each creature it devours as it enters: a devour an
+     * effect gave the spell (rule 702.82a — Jund). */
+    readonly devour?: true;
   }[];
   /** A card's mana value as it last existed on the stack, {X} included (rule
    * 202.3e), set each time it leaves the stack. Read only through a target
@@ -5492,6 +5498,9 @@ export type AwaitingDecision =
        * (Wood Elemental), answered the same way — what's sacrificed is all
        * it gets, so a bot gives some. */
       readonly notDevour?: true;
+      /** With `devour`: the next devour an effect gave the spell, not its own
+       * (`GameObject.entersWithCounters`' `devour`). */
+      readonly gainedDevour?: true;
       /** Set when the choice is which permanents an entering permanent's
        * `EnterInstead` sacrifices: `source` is the permanent about to enter,
        * and what's picked is sacrificed now, as one event, before it enters.
