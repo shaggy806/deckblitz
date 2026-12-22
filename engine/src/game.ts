@@ -394,6 +394,7 @@ import type {
   LookAndChooseLeftoverIf,
   LookAndChooseZone,
   LibraryOrderStep,
+  PlanarRevealProgress,
   CopyExceptions,
   SpellCopyChange,
   ZoneSecondPick,
@@ -14569,12 +14570,14 @@ export class Game {
           ? chosen.filter((id) => this.state.objects[id]?.zone === "hand")
           : [];
       // A vote's pick (Custodi Squire) is told as the vote it casts.
-      if (awaiting.voteOf === undefined) {
+      if (awaiting.voteOf === undefined && !(awaiting.planar === true && awaiting.order === true)) {
         this.emit({
           type: "cards-chosen-from-zone",
           player,
           objects: chosen.filter((id) => !hidden.includes(id)),
-          ...(awaiting.acrossZones === true || awaiting.handKeep === true ? { chosenOnly: true as const } : {}),
+          ...(awaiting.acrossZones === true || awaiting.handKeep === true || awaiting.planar === true
+            ? { chosenOnly: true as const }
+            : {}),
           ...(hidden.length > 0 ? { fromHand: hidden.length } : {}),
         });
       }
@@ -40636,6 +40639,8 @@ export class Game {
       for (const { object } of planechase.faceUp) candidates.add(object);
       if (planechase.planarDie !== undefined) candidates.add(planechase.planarDie);
       if (event.type === "planeswalked") for (const id of event.from) candidates.add(id);
+      // Chaos ensuing for cards only revealed from the planar deck (311.7).
+      if (event.type === "chaos-ensued") for (const id of event.for ?? []) candidates.add(id);
     }
     // Eminence (an ability word, rule 207.2c): a card in the command zone
     // whose triggered ability says it functions there (rule 113.6b). Added to
@@ -42944,6 +42949,9 @@ export class Game {
     // named Psychic Battle."
     const unseenBy = triggerEventRow(spec.event).unseenBy?.(event as never);
     if (unseenBy !== undefined && nameOf(self) === unseenBy) return false;
+    // "Chaos ensues on that plane": no other plane's chaos ability triggers.
+    const onlyOf = triggerEventRow(spec.event).onlyOf?.(event as never);
+    if (onlyOf !== undefined && !onlyOf.includes(self.id)) return false;
     if (spec.by !== undefined) {
       const by = triggerEventRow(spec.event).by?.(event as never);
       if (by === undefined || !this.matchesWhoPlayer(spec.by, by, self)) return false;
@@ -51528,6 +51536,7 @@ controlledBy,
       rollPlanarDie: () => this.rollPlanarDie(controller),
       planeswalk: () => this.planeswalk(controller),
       chaosEnsues: () => this.chaosEnsues(controller),
+      revealPlanarDeck: (spec, answer) => this.revealPlanarDeck(controller, spec, answer),
       restartGame: (spec) => {
         // "All non-Aura permanent cards exiled with Karn" (rule 607.2a): the
         // linked cards, in the stint this ability refers to, read now.
@@ -69028,7 +69037,7 @@ controlledBy,
   private revealCards(
     player: PlayerId,
     ids: readonly ObjectId[],
-    from: "library" | "hand" | "graveyard" | "sideboard",
+    from: "library" | "hand" | "graveyard" | "sideboard" | "planar deck",
   ): void {
     const real = ids.filter((id) => this.state.objects[id] !== undefined);
     if (real.length === 0) return;
@@ -76312,13 +76321,21 @@ controlledBy,
    * which nothing in the engine tells apart from ownership for a plane. */
   private turnPlanarCardFaceUp(name: string): ObjectId {
     const planechase = this.state.planechase!;
-    const id = this.makeCardObject(name, planechase.controller, { zone: "command" });
-    const object = this.state.objects[id];
-    object.kind = "emblem";
-    object.timestamp = this.freshTimestamp();
+    const id = this.planarCardObject(name);
     planechase.faceUp.push({ object: id, statics: [...this.registry.get(name).static] });
     this.openStint(id);
     invalidateComputedCache();
+    return id;
+  }
+
+  /** An object for `name`, a card of the planar deck turned face up or
+   * revealed: the planar controller's (rule 901.6), in the command zone, its
+   * abilities scanned as an emblem's are. */
+  private planarCardObject(name: string): ObjectId {
+    const id = this.makeCardObject(name, this.state.planechase!.controller, { zone: "command" });
+    const object = this.state.objects[id];
+    object.kind = "emblem";
+    object.timestamp = this.freshTimestamp();
     return id;
   }
 
@@ -76441,12 +76458,13 @@ controlledBy,
     if (face === "chaos") this.chaosEnsues(player);
   }
 
-  /** Chaos ensues (rule 311.7): the face-up plane's chaos ability triggers,
-   * controlled by the planar controller. `player` rolled it or controls what
-   * said so. Nothing outside a Planechase game. */
-  private chaosEnsues(player: PlayerId): void {
-    if (this.state.planechase === undefined) return;
-    this.emit({ type: "chaos-ensued", player });
+  /** Chaos ensues (rule 311.7): the chaos ability of each face-up plane
+   * triggers, controlled by the planar controller — or, with `cards`, of those
+   * alone, which may be only revealed from the planar deck. `player` rolled
+   * it or controls what said so. Nothing outside a Planechase game. */
+  private chaosEnsues(player: PlayerId, cards?: readonly ObjectId[]): void {
+    if (this.state.planechase === undefined || cards?.length === 0) return;
+    this.emit({ type: "chaos-ensued", player, ...(cards !== undefined ? { for: [...cards] } : {}) });
   }
 
   /**
@@ -76457,17 +76475,123 @@ controlledBy,
    * as it was), then the top card is turned face up (701.31b). "When you
    * planeswalk to / away from" and "when you encounter" trigger on the
    * `planeswalked` event (701.31d, 312.5, 901.11).
+   *
+   * `to`: planeswalking to those cards of the planar deck instead of the top
+   * one, together if there are several (Spatial Merging), and with
+   * `keepingPlanes` away from no plane (Norn's Seedcore). Two planes face up
+   * are both left the next time (901.11c).
    */
-  private planeswalk(player: PlayerId): void {
+  private planeswalk(player: PlayerId, to?: readonly string[], keepingPlanes = false): void {
     const planechase = this.state.planechase;
     if (planechase === undefined || planechase.controller !== player) return;
-    const from = planechase.faceUp.map(({ object }) => object);
+    const stay = keepingPlanes ? planechase.faceUp.filter(({ object }) => !this.isPhenomenonObject(object)) : [];
+    const from = planechase.faceUp.filter((card) => !stay.includes(card)).map(({ object }) => object);
     for (const id of from) planechase.deck.push(this.state.objects[id].cardName);
-    planechase.faceUp = [];
-    const next = planechase.deck.shift();
-    const to = next === undefined ? [] : [this.turnPlanarCardFaceUp(next)];
+    planechase.faceUp = stay;
+    const next = to ?? planechase.deck.slice(0, 1);
+    planechase.deck = planechase.deck.filter((name) => !next.includes(name));
+    const arrived = next.map((name) => this.turnPlanarCardFaceUp(name));
     invalidateComputedCache();
-    this.emit({ type: "planeswalked", player, from, to });
+    this.emit({ type: "planeswalked", player, from, to: arrived });
+  }
+
+  /**
+   * One step of a `"reveal-planar-deck"` effect of `player`'s: the reveal and
+   * what its `then` says or, with `spec.progress`, what `answer` settled.
+   * What's left once it has asked a question, `undefined` once it's over. A
+   * card only revealed stays in the planar deck (rule 701.20b), shown as an
+   * object of its own — the source of its chaos ability if chaos ensues for it
+   * (311.7) — and one turned face up is another.
+   */
+  private revealPlanarDeck(
+    player: PlayerId,
+    spec: Extract<EffectSpec, { readonly kind: "reveal-planar-deck" }>,
+    answer: readonly ObjectId[],
+  ): PlanarRevealProgress | undefined {
+    const planechase = this.state.planechase;
+    if (planechase === undefined) return undefined;
+    const names = (cards: readonly ObjectId[]): string[] => cards.map((id) => this.state.objects[id].cardName);
+    const ask = (
+      cards: readonly ObjectId[],
+      asked: PlanarRevealProgress["asked"],
+      how: Pick<Extract<AwaitingDecision, { kind: "choose-from-zone" }>, "eligible" | "min" | "max" | "prompt" | "order" | "answerLabels">,
+    ): PlanarRevealProgress => {
+      this.state.awaiting = {
+        kind: "choose-from-zone",
+        player,
+        ids: [...cards],
+        destination: "stay",
+        leftover: "stay",
+        keepChoice: true,
+        planar: true,
+        ...how,
+      };
+      return { cards, asked };
+    };
+    // Those going on the bottom.
+    let rest: readonly ObjectId[];
+    const progress = spec.progress;
+    if (progress === undefined) {
+      const reveal = spec.reveal;
+      let count = typeof reveal === "number" ? reveal : 0;
+      if (typeof reveal !== "number") {
+        for (let planes = 0; planes < reveal.untilPlanes && count < planechase.deck.length; count += 1) {
+          if (this.registry.get(planechase.deck[count]).types.includes("plane")) planes += 1;
+        }
+      }
+      const cards = planechase.deck.slice(0, count).map((name) => this.planarCardObject(name));
+      if (cards.length === 0) return undefined;
+      this.revealCards(player, cards, "planar deck");
+      const found = typeof reveal === "number" ? cards : cards.filter((id) => !this.isPhenomenonObject(id));
+      rest = cards.filter((id) => !found.includes(id));
+      switch (spec.then) {
+        case "chaos-ensues":
+          this.chaosEnsues(player, found);
+          rest = cards;
+          break;
+        case "planeswalk":
+        case "planeswalk-keeping-planes":
+          if (found.length > 0) this.planeswalk(player, names(found), spec.then === "planeswalk-keeping-planes");
+          break;
+        case "one-on-top":
+          // The only one stays on top as the rest leave.
+          if (found.length > 1) {
+            return ask(cards, "top", {
+              eligible: found,
+              min: 1,
+              max: 1,
+              prompt: "Choose a plane to put on top of the planar deck: the other cards go on the bottom in a random order",
+            });
+          }
+          break;
+        case "may-bottom":
+          return ask(cards, "bottom", {
+            eligible: cards,
+            min: 0,
+            max: cards.length,
+            prompt: "You may put it on the bottom of the planar deck",
+            answerLabels: { take: "Put it on the bottom", decline: "Leave it on top" },
+          });
+      }
+    } else {
+      rest = progress.asked === "top" ? progress.cards.filter((id) => !answer.includes(id)) : answer;
+    }
+    if (spec.rest !== "random" && progress?.asked !== "order" && rest.length > 1) {
+      return ask(rest, "order", {
+        eligible: rest,
+        min: rest.length,
+        max: rest.length,
+        order: true,
+        prompt: "Put these on the bottom of the planar deck in the order you pick: the last you pick goes on the very bottom",
+      });
+    }
+    let bottom = names(rest);
+    if (spec.rest === "random") {
+      bottom = shuffle(bottom, this.rng);
+      this.state.rngState = this.rng.seed;
+    }
+    planechase.deck = [...planechase.deck.filter((name) => !bottom.includes(name)), ...bottom];
+    return undefined;
   }
 
   /** Rule 312.7, a state-based action: a face-up phenomenon that isn't the

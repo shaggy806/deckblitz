@@ -503,15 +503,21 @@ export type GameEvent =
   | (Base & {
       /** Chaos ensued (rule 311.7): a {CHAOS} roll of the planar die, or a
        * resolving spell or ability saying so. `player` is who rolled it, or
-       * controls what said so. Triggers the face-up plane's chaos ability. */
+       * controls what said so. Triggers the chaos ability of each face-up
+       * plane. */
       readonly type: "chaos-ensued";
       readonly player: PlayerId;
+      /** Chaos ensued for these cards alone ("chaos ensues on that plane"),
+       * whose chaos abilities trigger face up or only revealed from the planar
+       * deck (rule 311.7's last case). */
+      readonly for?: readonly ObjectId[];
     })
   | (Base & {
       /** `player` planeswalked (rules 701.31, 901.11): the cards in `from`
        * were turned face down (their objects as they were, now gone) and those
-       * in `to` turned face up. Starting the game's first plane isn't one
-       * (901.5). */
+       * in `to` turned face up — two at once for Spatial Merging, and with
+       * nothing in `from` for Norn's Seedcore. Starting the game's first plane
+       * isn't one (901.5). */
       readonly type: "planeswalked";
       readonly player: PlayerId;
       readonly from: readonly ObjectId[];
@@ -704,8 +710,9 @@ export type GameEvent =
       readonly player: PlayerId;
       readonly objects: readonly ObjectId[];
       /** Where they were revealed from — the caption reads better for it
-       * ("revealed from their library"). */
-      readonly from: "library" | "hand" | "graveyard" | "battlefield" | "sideboard";
+       * ("revealed from their library"). A planar deck's cards are planes and
+       * phenomena (`reveal-planar-deck`). */
+      readonly from: "library" | "hand" | "graveyard" | "battlefield" | "sideboard" | "planar deck";
     })
   | (Base & {
       readonly type: "cards-chosen-from-zone";

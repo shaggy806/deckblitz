@@ -2100,6 +2100,14 @@ export interface LibraryOrderStep {
   readonly position: "top" | "bottom" | { readonly fromTop: number };
 }
 
+/** A `reveal-planar-deck` waiting on a question about `cards`, revealed and
+ * still in the planar deck: which goes on top, which go on the bottom, or
+ * the order they go there in. */
+export interface PlanarRevealProgress {
+  readonly cards: readonly ObjectId[];
+  readonly asked: "top" | "bottom" | "order";
+}
+
 export interface EachPlayerMayProgress {
   /** The `eventSeq` it began at: a player's answer is the first
    * `modes-chosen` event by them for this source since. */
@@ -8923,6 +8931,41 @@ export type EffectSpec =
        * four "Path of the …" sorceries).
        */
       readonly kind: "chaos-ensues";
+    }
+  | {
+      /**
+       * "Reveal cards from the top of your planar deck until you reveal a
+       * plane card. …" — the planar deck is the one the game shares (rule
+       * 901.15c). `reveal` is how many: a number ("the top three cards"), or
+       * cards until `untilPlanes` plane cards are among them; with too few
+       * left, every card there. They're shown to everyone and stay in the
+       * planar deck (701.20b) until the effect puts them somewhere. Outside a
+       * Planechase game, nothing.
+       *
+       * `then` is what's done with the plane cards the reveal went on until —
+       * or, for a number, with every card revealed:
+       * - `"chaos-ensues"`: chaos ensues on each (rule 311.7: its chaos ability
+       *   triggers though it's only revealed), and it goes to the bottom with
+       *   the rest — The Fertile Lands of Saulvinia, and Pools of Becoming's
+       *   "each of the revealed cards' chaos abilities triggers".
+       * - `"planeswalk"`: planeswalk to all of them at once (Spatial Merging),
+       *   away from everything face up; `"planeswalk-keeping-planes"`: "except
+       *   don't planeswalk away from any plane" (Norn's Seedcore). Only the
+       *   planar controller may planeswalk (701.31a).
+       * - `"one-on-top"`: one of them, the controller's choice, goes on top of
+       *   the planar deck (Interplanar Tunnel).
+       * - `"may-bottom"`: the controller may put them on the bottom (Stairs to
+       *   Infinity, one card); otherwise they stay on top.
+       *
+       * The other cards revealed go on the bottom, in the order the
+       * controller picks, or in a random one (`rest: "random"`).
+       */
+      readonly kind: "reveal-planar-deck";
+      readonly reveal: number | { readonly untilPlanes: number };
+      readonly then: "chaos-ensues" | "planeswalk" | "planeswalk-keeping-planes" | "one-on-top" | "may-bottom";
+      readonly rest?: "random";
+      /** Internal: set when resuming after a question it asked. */
+      readonly progress?: PlanarRevealProgress;
     }
   | {
       /**
@@ -16539,6 +16582,14 @@ export interface EffectApi {
   planeswalk(): void;
   /** Chaos ensues — see the `"chaos-ensues"` {@link EffectSpec}. */
   chaosEnsues(): void;
+  /** One step of a `"reveal-planar-deck"` {@link EffectSpec}: the reveal and
+   * what its `then` says, or, resumed (`spec.progress`), what `answer`
+   * settled. What's still to do once it has asked a question, the answer
+   * waiting for `takeKept`; `undefined` once it's over. */
+  revealPlanarDeck(
+    spec: Extract<EffectSpec, { readonly kind: "reveal-planar-deck" }>,
+    answer: readonly ObjectId[],
+  ): PlanarRevealProgress | undefined;
   /** Whether the game has ended — once it has, nothing more of a resolution
    * happens (rule 104.1). */
   gameOver(): boolean;
@@ -25928,6 +25979,12 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     case "chaos-ensues":
       ctx.chaosEnsues();
       return;
+    case "reveal-planar-deck": {
+      const below = ctx.parkedCount();
+      const progress = ctx.revealPlanarDeck(spec, spec.progress === undefined ? [] : ctx.takeKept());
+      if (progress !== undefined) ctx.resumeAfterDecisions({ ...spec, progress }, below);
+      return;
+    }
     case "roll-dice": {
       // The planar die (rule 901.3a): none outside a Planechase game, where
       // the instruction is ignored (101.3).

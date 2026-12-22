@@ -6,8 +6,9 @@
 import { describe, expect, it } from "vitest";
 
 import { defineCard } from "../cards/define.js";
+import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
-import { createRng, type PlayerId, type Rng } from "../primitives.js";
+import { createRng, type ObjectId, type PlayerId, type Rng } from "../primitives.js";
 import { planarFace, type PlanarFace } from "../random-results.js";
 import { activePlayerOf } from "../state.js";
 
@@ -34,20 +35,29 @@ import {
   toHand,
   toLibrary,
   toStep,
+  tokensNamed,
   zone,
 } from "./harness.js";
 
 const faceUpNames = (game: Game): string[] =>
   (game.state.planechase?.faceUp ?? []).map(({ object }) => game.state.objects[object].cardName);
 
+/** The planar deck, top card first. */
+const planarDeck = (game: Game): readonly string[] => game.state.planechase!.deck;
+
+/** Start the game's random stream again from `seed`. */
+function reseed(game: Game, seed: number): void {
+  const rng = createRng(seed);
+  (game as unknown as { rng: Rng }).rng = rng;
+  game.state.rngState = rng.seed;
+}
+
 /** The active player rolls the planar die (rule 901.9), the game's random stream set so it comes
  * up `face`; then everything settles, unless `settle: false`. */
 function roll(game: Game, face: PlanarFace, opts: { settle?: boolean } = {}): void {
   let seed = 1;
   while (planarFace(1 + Math.floor(createRng(seed).next() * 6)) !== face) seed += 1;
-  const rng = createRng(seed);
-  (game as unknown as { rng: Rng }).rng = rng;
-  game.state.rngState = rng.seed;
+  reseed(game, seed);
   game.dispatch({ type: "roll-planar-die", player: activePlayerOf(game.state) });
   const rolled = game.state.eventLog.findLast((e) => e.type === "dice-rolled");
   expect(rolled?.type === "dice-rolled" ? rolled.planar : undefined).toBe(face);
@@ -67,6 +77,28 @@ const nextTurns = (game: Game, n: number): PlayerId[] =>
     nextTurn(game);
     return activePlayerOf(game.state);
   });
+
+/** `seat` answers its questions about revealed cards by name, one list a question (none left: as
+ * few as it may). Returns what each question offered. */
+function pickPlanar(game: Game, seat: ScriptedController, ...answers: readonly (readonly string[])[]): string[][] {
+  const offered: string[][] = [];
+  const nameOf = (id: ObjectId): string => game.state.objects[id].cardName;
+  seat.chooseFromZoneFn = (_view, eligible, min) => {
+    const answer = answers[offered.length];
+    offered.push(eligible.map(nameOf));
+    return answer === undefined ? eligible.slice(0, min) : answer.map((name) => eligible.find((id) => nameOf(id) === name)!);
+  };
+  return offered;
+}
+
+/** Alice orders her own triggers (rule 603.3b): the one whose text matches `first` resolves first. */
+function resolvesFirst(game: Game, seat: ScriptedController, first: RegExp): void {
+  game.setOrdersOwnTriggers(A, true);
+  seat.orderTriggersFn = (_view, triggers) => {
+    const at = triggers.findIndex((t) => first.test(t.text));
+    return [at, ...triggers.map((_, i) => i).filter((i) => i !== at)];
+  };
+}
 
 /** A {0} instant with `effect`, in `player`'s hand — a table with its own registry. */
 function testSpell(game: Game, name: string, effect: Parameters<typeof defineCard>[0]["effect"], player: PlayerId = A) {
@@ -172,16 +204,15 @@ describe("The Drum, Mining Facility", () => {
   it("ends the turn when chaos ensues, exiling what's on the stack with it (724.1)", () => {
     const { game, a } = table({ planarDeck: ["The Drum, Mining Facility", "Krosa"] });
     const mine = spawn(game, "Grizzly Bears");
-    // The roll's own trigger under the chaos ability: exiled unresolved.
-    a.orderTriggersFn = (_view, triggers) => {
-      const chaosFirst = triggers.map((t, i) => ({ i, chaos: /end the turn/.test(t.text) }));
-      return chaosFirst.sort((x, y) => Number(x.chaos) - Number(y.chaos)).map(({ i }) => i);
-    };
+    // The roll's own trigger is under the chaos ability.
+    resolvesFirst(game, a, /end the turn/);
     const steps = stepsOf(game, () => {
       roll(game, "chaos", { settle: false });
       game.advanceUntil((s) => s.turn.number === 2 && s.priority.holder === B);
     });
     expect(steps.slice(0, 2)).toEqual(["cleanup", "untap"]);
+    expect(game.state.eventLog.filter((e) => e.type === "ability-triggered")).toHaveLength(2);
+    expect(game.state.eventLog.some((e) => e.type === "pt-modified")).toBe(false);
     expect(pt(game, mine)).toEqual({ power: 2, toughness: 2 });
     expect(activePlayerOf(game.state)).toBe(B);
     expect(faceUpNames(game)).toEqual(["The Drum, Mining Facility"]);
@@ -260,5 +291,276 @@ describe("Pompeii", () => {
     expect(faceUpNames(game)).toEqual(["Pompeii"]);
     expect(eruptions(game)).toBe(1);
     expect(quiet(game.state)).toBe(true);
+  });
+});
+
+describe("Stairs to Infinity", () => {
+  it("leaves no player a maximum hand size while it's face up", () => {
+    const { game } = table({ planarDeck: ["Stairs to Infinity", "Krosa"] });
+    for (const player of [A, B]) {
+      game.state.players[player].maxHandSize = 7;
+      while (hand(game, player).length < 10) toHand(game, "Island", player);
+    }
+    nextTurn(game);
+    expect(hand(game, A)).toHaveLength(10);
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    nextTurn(game);
+    expect(hand(game, B)).toHaveLength(7);
+  });
+
+  it("draws a card for whoever rolls the planar die, whatever comes up", () => {
+    const { game } = table({ planarDeck: ["Stairs to Infinity", "Krosa"] });
+    lands(game, "Wastes", 1);
+    const [mine, theirs] = [hand(game, A).length, hand(game, B).length];
+    roll(game, "blank");
+    expect(hand(game, A)).toHaveLength(mine + 1);
+    roll(game, "chaos");
+    expect(hand(game, A)).toHaveLength(mine + 2);
+    expect(hand(game, B)).toHaveLength(theirs);
+  });
+
+  it("reveals the planar deck's top card on chaos, and puts it on the bottom only if you want", () => {
+    const { game, a } = table({ players: 3, planarDeck: ["Stairs to Infinity", "Time Distortion", "Krosa", "Tazeem"] });
+    lands(game, "Wastes", 1);
+    const offered = pickPlanar(game, a, [], ["Time Distortion"]);
+    const answer = a.chooseFromZoneFn;
+    a.chooseFromZoneFn = (view, eligible, min, max) => {
+      // Everyone sees it, and it's still in the planar deck (rule 701.20b).
+      for (const player of [A, B, C]) expect(game.viewFor(player).objects[eligible[0]]?.cardName).toBe("Time Distortion");
+      expect(planarDeck(game)).toEqual(["Time Distortion", "Krosa", "Tazeem"]);
+      expect([min, max]).toEqual([0, 1]);
+      return answer(view, eligible, min, max);
+    };
+    roll(game, "chaos");
+    expect(planarDeck(game)).toEqual(["Time Distortion", "Krosa", "Tazeem"]);
+    roll(game, "chaos");
+    expect(planarDeck(game)).toEqual(["Krosa", "Tazeem", "Time Distortion"]);
+    expect(offered).toEqual([["Time Distortion"], ["Time Distortion"]]);
+    // Revealing a phenomenon isn't encountering it.
+    expect(faceUpNames(game)).toEqual(["Stairs to Infinity"]);
+    expect(nextTurns(game, 1)).toEqual([B]);
+  });
+
+  it("reveals nothing when the planar deck is empty", () => {
+    const { game, a } = table({ planarDeck: ["Stairs to Infinity"] });
+    const offered = pickPlanar(game, a);
+    roll(game, "chaos");
+    expect(offered).toEqual([]);
+    expect(quiet(game.state)).toBe(true);
+  });
+});
+
+describe("Pools of Becoming", () => {
+  it("trades your hand for as many cards at your end step, put on the bottom in the order you pick", () => {
+    const { game, a } = table({ planarDeck: ["Pools of Becoming", "Krosa"] });
+    const mine = [...hand(game, A)];
+    const theirs = [...hand(game, B)];
+    expect(mine.length).toBeGreaterThan(2);
+    const next = game.state.zones.perPlayer[A].library.slice(0, mine.length);
+    a.chooseFromZoneFn = (_view, eligible, min) => {
+      expect(min).toBe(mine.length);
+      return [...eligible].reverse();
+    };
+    toStep(game, "end");
+    settle(game);
+    expect([...hand(game, A)].sort()).toEqual([...next].sort());
+    expect(game.state.zones.perPlayer[A].library.slice(-mine.length)).toEqual([...mine].reverse());
+    expect(hand(game, B)).toEqual(theirs);
+    // "Your" end step is the planar controller's: bob's, on his turn.
+    nextTurn(game);
+    const held = [...hand(game, B)];
+    toStep(game, "end", B);
+    settle(game);
+    expect(hand(game, B)).toHaveLength(held.length);
+    expect(hand(game, B).some((id) => held.includes(id))).toBe(false);
+  });
+
+  it("draws nothing for an empty hand", () => {
+    const { game } = table({ planarDeck: ["Pools of Becoming", "Krosa"] });
+    game.debugApplyEffect(A, { kind: "discard-hand", who: "you" });
+    settle(game);
+    toStep(game, "end");
+    settle(game);
+    expect(hand(game, A)).toHaveLength(0);
+  });
+
+  it("triggers the chaos ability of each of the three cards it reveals, its own only once, and puts them on the bottom in any order", () => {
+    const { game, a } = table({
+      planarDeck: ["Pools of Becoming", "Panopticon", "Time Distortion", "Megaflora Jungle", "Krosa", "Tazeem"],
+    });
+    const cards = hand(game, A).length;
+    const offered = pickPlanar(game, a, ["Megaflora Jungle", "Panopticon", "Time Distortion"]);
+    roll(game, "chaos");
+    expect(offered).toEqual([["Panopticon", "Time Distortion", "Megaflora Jungle"]]);
+    // Panopticon's draws a card, and Megaflora Jungle's makes a Butterfly: neither was planeswalked to.
+    expect(hand(game, A)).toHaveLength(cards + 1);
+    expect(tokensNamed(game, "Butterfly Token", A)).toBe(1);
+    expect(faceUpNames(game)).toEqual(["Pools of Becoming"]);
+    expect(planarDeck(game)).toEqual(["Krosa", "Tazeem", "Megaflora Jungle", "Panopticon", "Time Distortion"]);
+    expect(quiet(game.state)).toBe(true);
+  });
+
+  it("reveals what there is when the planar deck has fewer than three", () => {
+    const { game, a } = table({ planarDeck: ["Pools of Becoming", "Panopticon"] });
+    const cards = hand(game, A).length;
+    const offered = pickPlanar(game, a);
+    roll(game, "chaos");
+    expect(hand(game, A)).toHaveLength(cards + 1);
+    // One card has no order to choose.
+    expect(offered).toEqual([]);
+    expect(planarDeck(game)).toEqual(["Panopticon"]);
+  });
+});
+
+describe("Interplanar Tunnel", () => {
+  const DECK = [
+    ...["Krosa", "Interplanar Tunnel", "Tazeem", "Time Distortion", "Naya", "Akoum", "Shiv", "Mutual Epiphany", "Gavony"],
+    ...["Kessig", "Murasa"],
+  ];
+  const REVEALED = ["Tazeem", "Time Distortion", "Naya", "Akoum", "Shiv", "Mutual Epiphany", "Gavony"];
+
+  it("puts the plane you pick from the next five on top, and so planeswalks to it", () => {
+    const { game, a } = table({ planarDeck: DECK });
+    const offered = pickPlanar(game, a, ["Shiv"]);
+    roll(game, "planeswalker");
+    expect(offered).toEqual([["Tazeem", "Naya", "Akoum", "Shiv", "Gavony"]]);
+    expect(faceUpNames(game)).toEqual(["Shiv"]);
+    const deck = planarDeck(game);
+    expect(deck.slice(0, 3)).toEqual(["Kessig", "Murasa", "Krosa"]);
+    expect([...deck.slice(3, 9)].sort()).toEqual(REVEALED.filter((name) => name !== "Shiv").sort());
+    expect(deck.slice(9)).toEqual(["Interplanar Tunnel"]);
+  });
+
+  it("puts the rest on the bottom in a random order", () => {
+    const orders = [1, 2, 3, 4].map((seed) => {
+      const { game } = table({ planarDeck: DECK });
+      roll(game, "planeswalker", { settle: false });
+      reseed(game, seed);
+      settle(game);
+      return planarDeck(game).slice(3, 9).join();
+    });
+    expect(new Set(orders).size).toBeGreaterThan(1);
+  });
+
+  it("reveals the whole planar deck when it hasn't five planes, and doesn't ask about the only one", () => {
+    const few = table({ planarDeck: ["Krosa", "Interplanar Tunnel", "Time Distortion", "Tazeem"] });
+    const offered = pickPlanar(few.game, few.a, ["Krosa"]);
+    roll(few.game, "planeswalker");
+    expect(offered).toEqual([["Tazeem", "Krosa"]]);
+    expect(faceUpNames(few.game)).toEqual(["Krosa"]);
+
+    const one = table({ planarDeck: ["Krosa", "Interplanar Tunnel", "Time Distortion"] });
+    const asked = pickPlanar(one.game, one.a);
+    roll(one.game, "planeswalker");
+    expect(asked).toEqual([]);
+    expect(faceUpNames(one.game)).toEqual(["Krosa"]);
+    expect(planarDeck(one.game)).toEqual(["Time Distortion", "Interplanar Tunnel"]);
+  });
+});
+
+/** The last planeswalk: how many cards were left, and how many arrived at. */
+const lastWalk = (game: Game): readonly [number, number] => {
+  const event = game.state.eventLog.findLast((e) => e.type === "planeswalked");
+  return event?.type === "planeswalked" ? [event.from.length, event.to.length] : [0, 0];
+};
+
+describe("Spatial Merging", () => {
+  it("planeswalks to the next two planes at once: both arrivals trigger, and both planes' statics and chaos abilities work", () => {
+    const { game, a } = table({
+      planarDeck: ["Krosa", "Spatial Merging", "Time Distortion", "Panopticon", "Mutual Epiphany", "Megaflora Jungle", "Naya"],
+    });
+    lands(game, "Wastes", 3);
+    const bear = spawn(game, "Grizzly Bears");
+    const cards = hand(game, A).length;
+    const offered = pickPlanar(game, a, ["Mutual Epiphany", "Time Distortion"]);
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Panopticon", "Megaflora Jungle"]);
+    expect(lastWalk(game)).toEqual([1, 2]);
+    // "When you planeswalk to Panopticon, draw a card"; the phenomena on the way weren't encountered.
+    expect(hand(game, A)).toHaveLength(cards + 1);
+    expect(offered).toEqual([["Time Distortion", "Mutual Epiphany"]]);
+    expect(planarDeck(game)).toEqual(["Naya", "Krosa", "Spatial Merging", "Mutual Epiphany", "Time Distortion"]);
+    // Megaflora Jungle's +2/+2, and Krosa's no more.
+    expect(pt(game, bear)).toEqual({ power: 4, toughness: 4 });
+
+    roll(game, "chaos");
+    expect(hand(game, A)).toHaveLength(cards + 2);
+    expect(tokensNamed(game, "Butterfly Token", A)).toBe(1);
+
+    // Planeswalking leaves both (rule 901.11c).
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Naya"]);
+    expect(lastWalk(game)).toEqual([2, 1]);
+    expect(planarDeck(game).slice(-2)).toEqual(["Panopticon", "Megaflora Jungle"]);
+    expect(pt(game, bear)).toEqual({ power: 2, toughness: 2 });
+  });
+
+  it("goes on for the next planar controller, both planes theirs, and each triggers as it's left", () => {
+    const { game } = table({ players: 3, planarDeck: ["Krosa", "Spatial Merging", "Sanctum of Serra", "Panopticon", "Naya"] });
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Sanctum of Serra", "Panopticon"]);
+    // "At the beginning of your draw step, draw an additional card", on bob's turn.
+    const theirs = hand(game, B).length;
+    nextTurn(game);
+    expect(hand(game, B)).toHaveLength(theirs + 2);
+    const bear = spawn(game, "Grizzly Bears");
+    const [land] = lands(game, "Forest", 1);
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Naya"]);
+    // "When you planeswalk away from Sanctum of Serra, destroy all nonland permanents."
+    expect(zone(game, bear)).toBe("graveyard");
+    expect(zone(game, land)).toBe("battlefield");
+  });
+
+  it("planeswalks to the one plane left when there's only one", () => {
+    const { game } = table({ planarDeck: ["Krosa", "Spatial Merging", "Time Distortion"] });
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    expect(planarDeck(game)).toEqual(["Spatial Merging", "Time Distortion"]);
+  });
+});
+
+describe("Norn's Seedcore", () => {
+  it("has chaos ensue as it's planeswalked to, and each chaos adds the next plane beside those face up", () => {
+    const { game, a } = table({
+      planarDeck: ["Krosa", "Norn's Seedcore", "Time Distortion", "Mutual Epiphany", "Megaflora Jungle", "Panopticon", "Naya"],
+    });
+    lands(game, "Wastes", 3);
+    const cards = hand(game, A).length;
+    const offered = pickPlanar(game, a, ["Mutual Epiphany", "Time Distortion"]);
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Norn's Seedcore", "Megaflora Jungle"]);
+    expect(lastWalk(game)).toEqual([0, 1]);
+    expect(offered).toEqual([["Time Distortion", "Mutual Epiphany"]]);
+    expect(planarDeck(game)).toEqual(["Panopticon", "Naya", "Krosa", "Mutual Epiphany", "Time Distortion"]);
+    // Megaflora Jungle arrived after chaos had ensued.
+    expect(tokensNamed(game, "Butterfly Token", A)).toBe(0);
+
+    roll(game, "chaos");
+    expect(faceUpNames(game)).toEqual(["Norn's Seedcore", "Megaflora Jungle", "Panopticon"]);
+    expect(tokensNamed(game, "Butterfly Token", A)).toBe(1);
+    expect(hand(game, A)).toHaveLength(cards + 1);
+
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Naya"]);
+    expect(lastWalk(game)).toEqual([3, 1]);
+    expect(planarDeck(game)).toEqual([
+      ...["Krosa", "Mutual Epiphany", "Time Distortion"],
+      ...["Norn's Seedcore", "Megaflora Jungle", "Panopticon"],
+    ]);
+  });
+
+  it("does planeswalk away from a phenomenon face up as its chaos ability resolves", () => {
+    const { game, a } = table({ ownRegistry: true, planarDeck: ["Norn's Seedcore", "Mutual Epiphany", "Tazeem", "Naya"] });
+    const cards = hand(game, A).length;
+    // Its chaos ability and Mutual Epiphany's trigger together, its own to resolve first.
+    resolvesFirst(game, a, /reveal cards from the top/);
+    const both = { kind: "sequence", effects: [{ kind: "chaos-ensues" }, { kind: "planeswalk" }] } as const;
+    cast(game, testSpell(game, "Test Chaos and Planeswalk", both));
+    expect(faceUpNames(game)).toEqual(["Tazeem"]);
+    expect(planarDeck(game)).toEqual(["Naya", "Norn's Seedcore", "Mutual Epiphany"]);
+    // The encounter's ability still resolves.
+    expect(hand(game, A)).toHaveLength(cards + 4);
   });
 });

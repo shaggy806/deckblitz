@@ -2690,7 +2690,15 @@ controller does, 701.31a; "you may planeswalk" is a `may` under a
 `{ kind: "planar-controller" }` `conditional`, so no one else is asked) and
 `{ kind: "chaos-ensues" }`; Will of the Planeswalkers is a `vote` of
 `["planeswalk", "chaos"]` then a `conditional` on `vote-won` option 0, `then`
-planeswalk, `else` chaos (Path of the Ghosthunter). The trigger events
+planeswalk, `else` chaos (Path of the Ghosthunter). `{ kind:
+"reveal-planar-deck", reveal, then, rest? }` is "reveal cards from the top of
+your planar deck": `reveal` a number or `{ untilPlanes: N }`, `then` what's
+done with the planes that ends on (with a number, every card) —
+`"chaos-ensues"` ("on that plane", though it's only revealed),
+`"planeswalk"` (to them all), `"planeswalk-keeping-planes"`, `"one-on-top"`,
+`"may-bottom"` — and the others go on the bottom in any order, or `rest:
+"random"`. Two planes can be face up at once (Spatial Merging, Norn's
+Seedcore; 901.11c): each works, and planeswalking leaves both. The trigger events
 `rolls-planar-die`, `rolls-planar-blank` ("whenever you roll a blank on the
 planar die"), `chaos-ensues` (a plane's chaos ability, `who: "any"`),
 `planeswalks-to` / `planeswalks-away-from` (`who: "self"`; a phenomenon's

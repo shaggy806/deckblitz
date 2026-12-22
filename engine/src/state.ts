@@ -4478,6 +4478,11 @@ export type AwaitingDecision =
        * graveyard" — so a player who chooses how others vote answers it
        * (`player-control.ts`'s `isVoteQuestion`). */
       readonly voteOf?: ObjectId;
+      /** With `keepChoice`: the cards are revealed ones still in the planar
+       * deck (the `reveal-planar-deck` effect), so a pick is logged as a
+       * choice, not a move, and the `order` they go to the bottom in isn't
+       * logged at all. */
+      readonly planar?: true;
       /** Cards that go with the chosen ones whatever is picked — a
        * `search-library`'s `all`: the matches in a graveyard, a public zone,
        * which must be found (rule 701.23b), while the hidden zones' are

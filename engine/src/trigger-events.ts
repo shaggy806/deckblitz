@@ -61,6 +61,10 @@ export interface TriggerEventRow<T extends GameEvent["type"] = GameEvent["type"]
    * permanents named Psychic Battle". Read in `Game.eventTriggerMatches`
    * against the watching permanent's name. */
   unseenBy?(event: EventOf<T>): string | undefined;
+  /** The objects whose abilities it triggers, when it's for them alone:
+   * "chaos ensues on that plane" (rule 311.7). Absent, or without an answer,
+   * anything's. Read in `Game.eventTriggerMatches`. */
+  onlyOf?(event: EventOf<T>): readonly ObjectId[] | undefined;
   /** The objects "them" means, each in its stint — the `"trigger-batch"`
    * set of a trigger on it, one occurrence for them all: the cards manifest
    * dread put into a graveyard. */
@@ -152,8 +156,9 @@ export const TRIGGER_EVENTS = {
   /** "Whenever you roll a blank on the planar die" (Pompeii — rule 901.9a). */
   "rolls-planar-blank": row({ type: "dice-rolled", when: (e) => e.planar === "blank", player: (e) => e.player }),
   /** "Whenever chaos ensues" (rule 311.7): a plane's chaos ability, which
-   * any chaos triggers — a {CHAOS} roll, or a spell or ability saying so. */
-  "chaos-ensues": row({ type: "chaos-ensued", player: (e) => e.player }),
+   * any chaos triggers — a {CHAOS} roll, or a spell or ability saying so —
+   * but one that ensues for other cards alone ("on that plane"). */
+  "chaos-ensues": row({ type: "chaos-ensued", player: (e) => e.player, onlyOf: (e) => e.for }),
   /** "When you planeswalk to [this plane]" and a phenomenon's "when you
    * encounter [this]" (rules 701.31d, 312.5): `who: "self"` — each card
    * turned face up is a subject. */
