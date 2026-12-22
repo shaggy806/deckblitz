@@ -94,6 +94,10 @@ export interface TurnPlanHooks {
    * (`EvalBotController.overDeals`' reading, here). `null` for any other
    * move. */
   redeals?(state: GameState, move: Action): readonly GameState[] | null;
+  /** Whether `move` is worth nothing but what it opens: an untap of a tapped
+   * permanent of ours with a {T} ability, or haste for one that has just come
+   * (`EvalBotController.opensTapAbility`). */
+  opens?(state: GameState, move: Action): boolean;
 }
 
 export interface TurnPlanLimits {
@@ -314,6 +318,9 @@ interface Node {
   readonly found: ReadonlySet<ObjectId>;
   /** What the deals its moves came out on are short of the mean by. */
   readonly luck: number;
+  /** Its moves are only those the last one opened (`openedBy`), so it isn't
+   * taken through combat: that line starts from the node it was made from. */
+  readonly only?: true;
 }
 
 const NOTHING: ReadonlySet<ObjectId> = new Set();
@@ -321,6 +328,10 @@ const NOTHING: ReadonlySet<ObjectId> = new Set();
 /** The most moves a plan resolves a second time paid the other way
  * (`planTurn`'s `spared`). */
 const SPARED_TRIES = 4;
+
+/** The most moves a level that are gone on from for what they open, outside
+ * the beam (`TurnPlanHooks.opens`). */
+const OPENERS = 2;
 
 /** A first move the caller has already rolled out to the end of the turn
  * with our seat passing: where it ended, and that state's value. */
@@ -614,6 +625,22 @@ export function planTurn(
     const other = spared(root, move, rootBoard, child);
     if (other !== null) others.push(other);
   }
+  /**
+   * `child`, which `move` made of `node`, with only the moves `move` opened;
+   * `null` for a move that is worth something by itself, or opened nothing.
+   * The beam keeps the best few moves by what the turn comes to when nothing
+   * follows them, and an untap then is one of a dozen ties: no line began
+   * with Thousand-Year Elixir on Feldon of the Third Path, whose second
+   * Duplicant was the turn (9VZLY-1 turn 32, 2026-12-22). Offered with the
+   * casts the plan starts with whatever they score (`enablers`), the same
+   * moves took the simulations the beam needed, and it came out worse.
+   */
+  const openedBy = (node: Node, move: Action, child: Node | null): Node | null => {
+    if (child === null || hooks.opens?.(node.game.state, move) !== true) return null;
+    const usual = new Set(movesOf(node).map((m) => JSON.stringify(m)));
+    const opened = movesOf(child).filter((m) => !usual.has(JSON.stringify(m)));
+    return opened.length === 0 ? null : { ...child, moves: opened, only: true };
+  };
   let frontier = limits.depth > 1 ? keep(children) : [];
   const led = lead === undefined ? undefined : children.find((c) => c.node.steps[0] === lead)?.node;
   if (limits.depth > 1 && led !== undefined && !frontier.includes(led) && goesOn(led)) {
@@ -627,11 +654,22 @@ export function planTurn(
     // And a move paid the other way, whatever the beam: it is there only for
     // the move it opens.
     frontier.push(...others);
+    // And first of all what a move is made for (`openedBy`).
+    const openers: Node[] = [];
+    for (const move of starts) {
+      if (openers.length >= OPENERS || out()) break;
+      if (hooks.opens?.(state, move) !== true) continue;
+      const made = pending.find((n) => n.steps[0] === move) ?? settle(root, move, rootBoard);
+      const child = openedBy(root, move, made);
+      if (child !== null) openers.push(child);
+    }
+    frontier.unshift(...openers);
   }
 
   for (let depth = 1; depth < limits.depth && frontier.length > 0 && !out(); depth += 1) {
     const next: { node: Node; value: number }[] = [];
     const opening: Node[] = [];
+    const openers: Node[] = [];
     const paidUsually: { readonly node: Node; readonly move: Action; readonly board: string; readonly child: Node }[] = [];
     const score = (child: Node | null): void => {
       const line = child === null ? null : scoreLine(child);
@@ -643,15 +681,17 @@ export function planTurn(
         if (out()) break;
         const child = settle(node, move, board);
         score(child);
+        const opener = depth + 1 < limits.depth && openers.length < OPENERS ? openedBy(node, move, child) : null;
+        if (opener !== null) openers.push(opener);
         if (child !== null && depth + 1 < limits.depth && mightSpare(node, move)) paidUsually.push({ node, move, board, child });
       }
-      score(combat(node, board));
+      if (node.only !== true) score(combat(node, board));
     }
     for (const usual of paidUsually) {
       const other = spared(usual.node, usual.move, usual.board, usual.child);
       if (other !== null) opening.push(other);
     }
-    frontier = depth + 1 < limits.depth ? [...keep(next), ...opening] : [];
+    frontier = depth + 1 < limits.depth ? [...openers, ...keep(next), ...opening] : [];
   }
   return done();
 }

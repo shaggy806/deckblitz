@@ -38,6 +38,7 @@ import { activePlayerOf, printedCardName, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
 import { matchesFilter, supertypesOf } from "../filter.js";
 import type { CardFilter } from "../filter.js";
+import { journalTotal } from "../journal.js";
 import { manaValue, parseManaCost, poolSize } from "../mana.js";
 import { delayedDeadlineToPay } from "./delayed-deadline.js";
 import { computeCharacteristics, hasManaAbility, invalidateComputedCache, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
@@ -158,6 +159,7 @@ import { rankFinds } from "./find-card.js";
 import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
 import { makesManaByCounters } from "./live-mana.js";
 import { losesToNextDraw, standsBeforeTheDraw } from "./next-upkeep.js";
+import { doublesOnLand, opensTapAbility, untapsNothing } from "./opens.js";
 import type { EffectSpec } from "../effects.js";
 import {
   COMBO_SEARCH_LIMITS,
@@ -892,6 +894,28 @@ const MAX_SACRIFICE_CHOICES = 5;
  * (`lineSafe`) before the one-move answer stands: each check is a simulation
  * a step, paid only where a tap could be lethal. */
 const PLAN_SAFE_LINES = 6;
+
+/** The most abilities of a permanent a planned line casts that are tried for
+ * a draw (`toADraw`). */
+const DRAW_TRIES = 8;
+
+/** The most orders of a line tried with its draw put ahead (`drawFirst`):
+ * most are refused at the first step or two. */
+const DRAW_ORDERS = 7;
+
+/** Choices of none, one or two of the numbers below `n`, never all of them:
+ * the smallest first, and of one size the latest numbers first. With three
+ * numbers that is every choice there is, and with more it is past
+ * `DRAW_ORDERS` already. */
+function fewestFirst(n: number): readonly (readonly number[])[] {
+  const latest = Array.from({ length: n }, (_, i) => n - 1 - i);
+  const pairs = latest.flatMap((j) => latest.filter((i) => i < j).map((i) => [i, j]));
+  return [[], ...latest.map((i) => [i]), ...pairs].filter((few) => few.length < n);
+}
+
+/** The lines of a turn planned from the land on that `beforeTheLand` tries
+ * again with the land after their moves. */
+const LAND_TRIES = 6;
 
 /** A payoff and the line it leads (`payoffLed`, `payoffAhead`). */
 interface PayoffLine {
@@ -3734,7 +3758,10 @@ export class EvalBotController extends HeuristicBotController {
     };
     if (landfall === undefined) {
       const land = landRule();
-      if (land !== null) return land;
+      if (land !== null) {
+        const before = this.beforeTheLand(view, land);
+        return before === null ? land : this.settle(view, before);
+      }
     }
 
     // Passing is a candidate like any other, rolled out to the same horizon.
@@ -4532,6 +4559,13 @@ export class EvalBotController extends HeuristicBotController {
           if (this.equipsWhereItIs(view.state, action)) continue;
           // Nor off an attacker onto a smaller creature (`movesEquipmentDown`).
           if (this.movesEquipmentDown(view.state, action)) continue;
+          // Nor an untap of what isn't tapped (`untapsNothing`).
+          if (
+            action.type === "activate-ability" &&
+            untapsNothing(view.state, this.cards, this.playerId, action, this.activatedOn(view.state, action.source, action.abilityIndex, undefined))
+          ) {
+            continue;
+          }
           // Nor a crew of a Vehicle that is a creature already (`crewsForNothing`).
           if (action.type === "activate-ability" && this.crewsForNothing(view.state, action.source, action.abilityIndex)) continue;
           if (due && cantrip === null && aimedOnlyAt(action, player)) cantrip = action;
@@ -8248,6 +8282,9 @@ export class EvalBotController extends HeuristicBotController {
               withHiddenCards(state, this.cards, this.playerId, { memory: this.memory, ownLibraryDeal: i + 1 }),
             )
           : null,
+      opens: (state, move) =>
+        move.type === "activate-ability" &&
+        opensTapAbility(state, this.cards, this.playerId, move, this.activatedOn(state, move.source, move.abilityIndex, undefined)),
       mayAttack: (state) => {
         const me = this.playerId;
         const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost);
@@ -8261,6 +8298,91 @@ export class EvalBotController extends HeuristicBotController {
         );
       },
     };
+  }
+
+  /** Whether each move of `line` that was listed only for a player it could
+   * kill (`killOrNothing`) comes to that. */
+  private killsAsListed(line: PlannedLine): boolean {
+    return line.steps.every((step) => {
+      const victim = step === "combat" ? undefined : this.killOrNothing.get(step);
+      return victim === undefined || line.end.players[victim]?.hasLost === true;
+    });
+  }
+
+  /**
+   * What to do before `land` where a permanent of ours doubles something as a
+   * land enters (`doublesOnLand`: Tifa Lockhart's power): the turn is planned
+   * from the land on, and its best lines tried again with the land after
+   * their moves, as late before combat as they can still be paid for. `null`
+   * where the land may as well go first.
+   *
+   * The land is otherwise played before any move is weighed (`landRule`), so
+   * with Tifa out already Wrecking Ball Arm's 7 power was put on her after
+   * the Forest had doubled 1 (THSZZ-1 turn 17, 2026-12-22). Of those
+   * permanents alone: every land waiting for the search was worse as often
+   * as better, and the same asked of any landfall permanent only worse.
+   */
+  private beforeTheLand(view: ControllerView, land: Action): Action | null {
+    const state = view.state;
+    const me = this.playerId;
+    if (land.type !== "play-land" || this.planMode === null || state.zones.shared.stack.length > 0) return null;
+    // As for any plan (`planLines`): an instant kept back keeps its mana.
+    if (this.instantHeld !== null && this.instantHeld.turn === state.turn.number) return null;
+    if (!doublesOnLand(state, this.cards, me)) return null;
+    const budget = this.budget();
+    const hooks = this.planHooks(budget);
+    // These lines are valued plainly: there is no pass yet to hold an
+    // interaction against.
+    this.passOutcome = null;
+    const limits: TurnPlanLimits = {
+      ...this.planLimits(),
+      clock: { out: () => outOfTime(budget), timed: (simulate) => timed(budget, simulate) },
+    };
+    const unknown = unknownCards(state, this.cards, me, this.memory.placed[me]);
+    const played = timed(budget, () => simulateSettled(state, this.cards, me, land));
+    if (played === null || played.state.result.over) return null;
+    const firsts = hooks.moves(played.controllerView(me)).filter((a) => {
+      const id = a.type === "cast-spell" ? a.card : a.type === "activate-ability" ? a.source : undefined;
+      return id === undefined || !unknown.has(id);
+    });
+    if (firsts.length === 0) return null;
+    // What the turn comes to with the land first, whatever else is done in it,
+    // nothing included.
+    let least: number | null = null;
+    let best: PlannedLine | null = null;
+    let tried = 0;
+    const seen = new Set<string>();
+    for (const planned of planTurn(played.state, this.cards, me, firsts, hooks, limits, unknown)) {
+      if (!this.killsAsListed(planned)) continue;
+      const { steps, value, end } = planned;
+      // The best of them leaves us dead to the swing back: which way out there
+      // is, if any, is for the whole search and the attack's own to find, and
+      // they start from the land. B5YUH-2 turn 16 returned a land for a kicked
+      // Chocobo Kick, 4 points the better of two losing turns, where Tifa grown
+      // by two Forests killed the player it was dying to.
+      if (least === null && openToCrackback(end, this.cards, me, this.weights)) return null;
+      least ??= Math.max(value, timed(budget, () => passLine(played.state, this.cards, me, hooks))?.value ?? -Infinity);
+      const fight = steps.indexOf("combat");
+      const before = fight < 0 ? steps.length : fight;
+      if (before === 0) continue;
+      // The same moves in another order, or with something after combat.
+      const key = JSON.stringify(steps.slice(0, before).map((step) => JSON.stringify(step)).sort());
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (tried >= LAND_TRIES || outOfTime(budget)) break;
+      tried += 1;
+      for (let at = before; at > 0 && !outOfTime(budget); at -= 1) {
+        const order = [...steps.slice(0, at), land, ...steps.slice(at)];
+        const line = timed(budget, () => replayLine(state, this.cards, me, order, hooks));
+        if (line === null || !this.killsAsListed(line)) continue;
+        if (line.value > (best?.value ?? least) + TIE && this.lineSafe(line, budget)) best = line;
+        break;
+      }
+    }
+    const first = best?.steps[0];
+    if (first === undefined || first === "combat") return null;
+    this.lastDecision = audit("priority", budget, "before the land");
+    return first;
   }
 
   /**
@@ -8379,12 +8501,7 @@ export class EvalBotController extends HeuristicBotController {
       killFirsts,
     );
     // A line with a kill-or-nothing move in it is a line that kills.
-    const lines = planned.filter((line) =>
-      line.steps.every((step) => {
-        const victim = step === "combat" ? undefined : this.killOrNothing.get(step);
-        return victim === undefined || line.end.players[victim]?.hasLost === true;
-      }),
-    );
+    const lines = planned.filter((line) => this.killsAsListed(line));
     // Each line traced as an answer for its first move, so
     // `scenario-fit.ts`' replay weighs what the plan weighed.
     for (const line of lines) {
@@ -8421,11 +8538,17 @@ export class EvalBotController extends HeuristicBotController {
     // spent: no line chains, so each is one move it already weighed — unless,
     // under "next-turn", our next turn might tell the first moves apart:
     // there are two, it isn't already won, and some line leaves a card in
-    // hand for it (a second Bolt to come).
+    // hand for it (a second Bolt to come). Or unless the search read its
+    // moves with v1 playing our turn on after each (`"acting"`, a hand with a
+    // cast payoff): there a line of one move is another reading of it, the
+    // turn passed. Vindicate on Gwaihir with the Hero kept home was 14 better
+    // than the answer, and read 15 worse for v1's attack after it (68SG2-1
+    // turn 15, the clock having stopped the plan at its first moves).
     const leavesACard = close.some((line) => (line.end.zones.perPlayer[me]?.hand.length ?? 0) > 0);
     const nextTurn =
       this.planMode === "next-turn" && close.length > 1 && leavesACard && !chosen.end.result.over;
-    if (!chains && !nextTurn && lead === null) return null;
+    const single = !chains && !nextTurn && lead === null;
+    if (single && (asScored || wins || !(chosen.value > bestScore + TIE))) return null;
     if (nextTurn) {
       // The one-move answer is weighed first and keeps every tie: a line
       // replaces it only by playing our next turn strictly better.
@@ -8456,7 +8579,12 @@ export class EvalBotController extends HeuristicBotController {
       // plan, a land with its crack) has no such line and keeps its score,
       // as does one no line may begin with (a wipe held for combat).
       let bar = bestScore;
-      if (wins) {
+      if (single) {
+        // The answer's own better reading: the line's for its move, or with
+        // everything v1 does after it. Against the line's alone, Abstract
+        // Performance replaced a turn of four spells (E2PZB-1 turn 24).
+        bar = Math.max(bestScore, alone?.value ?? -Infinity);
+      } else if (wins) {
         // Only another win replaces one.
         bar = bestScore - 0.5;
       } else if (!asScored && scored.get(best) === bestScore) {
@@ -8614,19 +8742,8 @@ export class EvalBotController extends HeuristicBotController {
     // draws before the rest of it can use it; but a plan never knows what it
     // draws, so the two orders score the same and the bigger play went first.
     // Not ahead of combat, nor of a payoff just put in front.
-    const drawAt = chosen.steps.findIndex((step) => step === "combat" || this.drawsCards(state, step));
-    const draw = chosen.steps[drawAt];
-    if (drawAt > 0 && draw !== undefined && draw !== "combat" && this.lastPayoffAhead === null && !outOfTime(budget)) {
-      const steps = [draw, ...chosen.steps.slice(0, drawAt), ...chosen.steps.slice(drawAt + 1)];
-      const moved = timed(budget, () => replayLine(state, this.cards, me, steps, hooks));
-      if (
-        moved !== null &&
-        (sameKnownEnd(moved.end, chosen.end, me) || moved.value >= chosen.value - TIE) &&
-        this.lineSafe(moved, budget)
-      ) {
-        this.trace?.(draw, moved.end);
-        chosen = moved;
-      }
+    if (this.lastPayoffAhead === null && !outOfTime(budget)) {
+      chosen = this.drawFirst(state, this.toADraw(state, chosen, hooks, unknown, budget), hooks, budget);
     }
     const [first, ...rest] = chosen.steps;
     if (first === undefined) return null;
@@ -8651,6 +8768,85 @@ export class EvalBotController extends HeuristicBotController {
     const then = rest.find((step): step is Action => step !== "combat");
     if (then !== undefined) this.lastFollowUp = { action, score: chosen.value, then };
     return { action, score: Math.max(chosen.value, bestScore) };
+  }
+
+  /** How many cards we have drawn this turn, on `board`. */
+  private drawnOn(board: GameState): number {
+    return journalTotal(board, "card-drawn", this.playerId, "count");
+  }
+
+  /** The first step of `line` that draws us cards, by its text or as the line
+   * was played out (a creature killed under Skullclamp), or its step through
+   * combat where that comes first; -1 for none. */
+  private drawStep(state: GameState, line: PlannedLine): number {
+    const boards = line.last === undefined ? line.before : [...line.before, line.last];
+    return line.steps.findIndex((step, i) => {
+      if (step === "combat" || this.drawsCards(state, step)) return true;
+      const [before, after] = [boards[i], boards[i + 1]];
+      return before !== undefined && after !== undefined && this.drawnOn(after) > this.drawnOn(before);
+    });
+  }
+
+  /**
+   * `line` with one step more, where a permanent it casts has an ability that
+   * draws at once and the line is the better for it. The planner's count of
+   * simulations runs out among the second moves, so the line that won cast
+   * Skullclamp behind Locke and never got as far as putting it on a 1/1 for
+   * two cards: there was no draw to bring forward, and the three mana Locke
+   * took were what the wipe in hand needed (88ZKL-3 turn 23, 2026-12-22).
+   */
+  private toADraw(
+    state: GameState,
+    line: PlannedLine,
+    hooks: TurnPlanHooks,
+    unknown: ReadonlySet<ObjectId>,
+    budget: SearchBudget,
+  ): PlannedLine {
+    const me = this.playerId;
+    const last = line.last;
+    if (last === undefined || line.steps.includes("combat") || this.drawStep(state, line) >= 0) return line;
+    const cast = new Set(line.steps.flatMap((step) => (step !== "combat" && step.type === "cast-spell" ? [step.card] : [])));
+    if (cast.size === 0) return line;
+    const moves = hooks
+      .moves(Game.fromSnapshot(last, { registry: this.cards }).controllerView(me))
+      .filter((a) => a.type === "activate-ability" && cast.has(a.source) && !unknown.has(a.source));
+    let best = line;
+    for (const move of moves.slice(0, DRAW_TRIES)) {
+      if (outOfTime(budget)) break;
+      const made = timed(budget, () => simulateSettled(last, this.cards, me, move));
+      if (made === null || this.drawnOn(made.state) <= this.drawnOn(last)) continue;
+      const longer = timed(budget, () => replayLine(state, this.cards, me, [...line.steps, move], hooks));
+      if (longer !== null && longer.value > best.value + TIE && this.lineSafe(longer, budget)) {
+        best = { ...longer, last: made.state };
+      }
+    }
+    return best;
+  }
+
+  /** `line` with its first draw moved to the front, and with it the fewest of
+   * the steps before it that it can't be made without (Skullclamp cast, then
+   * put on a creature it kills), where the line comes out no worse. */
+  private drawFirst(state: GameState, line: PlannedLine, hooks: TurnPlanHooks, budget: SearchBudget): PlannedLine {
+    const at = this.drawStep(state, line);
+    const draw = line.steps[at];
+    if (at <= 0 || draw === undefined || draw === "combat") return line;
+    for (const needed of fewestFirst(at).slice(0, DRAW_ORDERS)) {
+      if (outOfTime(budget)) break;
+      const steps = [
+        ...line.steps.filter((_, i) => needed.includes(i)),
+        draw,
+        ...line.steps.filter((_, i) => i !== at && !needed.includes(i)),
+      ];
+      const moved = timed(budget, () => replayLine(state, this.cards, this.playerId, steps, hooks));
+      // Refused: a step left behind is one it needs.
+      if (moved === null) continue;
+      if (!sameKnownEnd(moved.end, line.end, this.playerId) && moved.value < line.value - TIE) continue;
+      if (!this.lineSafe(moved, budget)) continue;
+      const first = steps[0];
+      if (first !== undefined && first !== "combat") this.trace?.(first, moved.end);
+      return moved;
+    }
+    return line;
   }
 
   /** Whether `step` draws us cards as it resolves or enters: a Divination, a

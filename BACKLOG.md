@@ -82,6 +82,10 @@ Holding and timing
 - **The hold-for-value floors are hand-set and not measured**
 
 Evaluation and choices
+- **A loot's discard doesn't ask what the card would do this turn**
+- **A card drawn with the land drop or mana still to use is only a card in hand**
+- **An engine counts in full while its "if" isn't met**
+- **What a permanent has to run on is read only in part**
 - **Looting is worth a tie**
 - **A kill three casts deep**
 - **A gift to an opponent is priced as theirs**: Akroan Horse.

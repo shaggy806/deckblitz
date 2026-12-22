@@ -209,6 +209,9 @@ things measured and left are in `docs/backlog-notes.md`.
 
 | Weights moved toward what things measured as worth (life up, engines, creatures and removal down) | 27.1% ± 4.3, then 23.4% ± 5.8, even 25; broke 6-11 gate positions | `plans/bot-card-census.md`, "What things are worth" |
 | Opponents' life past 40 counted as little as ours past 30 | Two benches leant the wrong way with it in; taken out | here |
+| Every land drop left to the search, so that what should come before the land can | Of twelve turns with Tifa Lockhart six changed, three for the worse (2026-12-22). Asked for any landfall permanent (`beforeTheLand`), one turn got 21 points worse and none better; it is asked for those that double something | here |
+| A move worth only what it opens (an untap, haste) kept as a first move whatever it scores (`enablers`) | It took the simulations the beam needed: the turn it was for went from -29 to -61. Gone on from outside the beam (`TurnPlanHooks.opens`) it came to -18 (2026-12-22) | here |
+| One way of making each move tried before the second way of any, under a clock | 7 of 52 turns changed, two of them clearly worse (2026-12-22) | here |
 | Eternal Witness's and Regrowth's card played out as a tutor's is | The search already took the wipe, the land, the removal | here |
 
 The mulligan work (2026-11-28) has its patches in `.scratch/mulligan-experiments` on the main PC. Judge

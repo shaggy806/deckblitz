@@ -6,7 +6,7 @@ scenario passes and moves to the gate; then mark it `fixed` with the commit, or 
 
 ## 2026-12-22 — People's turns from every kept game, played by today's bot
 
-Status: **four causes fixed**; the rest read and left. All 799 turns people took in the kept games, played again: 151
+Status: **fourteen causes fixed**; the rest read and left. All 799 turns people took in the kept games, played again: 151
 that differ and hadn't been judged before, four blind judges: the bot's the better in 80, the person's in 65, 6 even.
 
 - **Fixed: a turn passed to keep an instant wipe's mana** (NC5ZJ-1 turns 21, 25 and 37, U7XTV-1 turns 32, 36 and 41,
@@ -15,13 +15,28 @@ that differ and hadn't been judged before, four blind judges: the bot's the bett
   RRFT7-3 turn 28).
 - **Fixed: a mana creature sent to attack that the wipe held for after combat needed** (E95ZQ-1 turn 18).
 - **Fixed: a turn's thinking spent looking for a win by Demonic Consultation** (YGDD4-1 turn 39).
+- **Fixed, traced from the fourteen clearest calls for the person** (`COMPLETED.md`): Skullclamp's cards drawn after the
+  mana was spent (88ZKL-3 turn 23); Thousand-Year Elixir not used for Feldon's second token (9VZLY-1 turn 32, 2M6ZR-1
+  turn 33); the land played before Tifa Lockhart was equipped (THSZZ-1 turn 17, B5YUH-3 turn 13); a hand stuck on two
+  lands spending its turn on removal (56NMD-1 turn 9); a plan dropped because the clock had cut it short (68SG2-1 turn
+  15); Beamtown Beatstick left beside Slicer (PGPXN-1 turn 15); Feldon cast with nothing to copy (Z79GU-1 turn 12); a
+  token about to be sacrificed gone before Industrial Advancement could eat it (NT8LV-1 turn 39).
+- **Fixed, found on the way:** a free land declined for the luck of the shuffle that came with it (RRFT7-3 turn 32,
+  Sword of the Animist, both times): a search is weighed on the same draws as no search now (`deal-order.ts`).
+- **Read, and not the bot's mistake:** RNTCX-3 turn 23 (the person's line came last of three in each deal played on) and
+  BWGSE-1 turn 13 (about even). 57PV3-1 turn 24 had been mended by the payoff order of 2026-12-21.
+- **Read and left:** the equip onto the creature that could attack (NHUCG-1 turn 16: the rollouts attack as v1 does, and
+  the other order cost another turn 24 points); Sword of Hearth and Home on an Assassin (2N8R6-1 turn 22: a blink counts
+  for nothing, and with that mended the attack guard kept the Assassin home).
 - **Read and left:** Angel of Destiny not cast after Sunblast Angel, 22 points ahead by the search (U7XTV-1 turn 28):
   paying taps three mana creatures, and the tap guard counts all three opponents' whole boards coming at once. Its
   price in place of the refusal was measured for attacks and was worse (`docs/bot-methods.md`, "Tried"). A blocker
   tapped by a sacrifice outlet's triggers for a kill (8WJ2A-1 turn 45). Which of two players to kill (63DN3-4 turn 16).
   A lifelinker kept from a player whose two creatures could block it together and kill it (URAJ2-2 turn 16).
-- **Open:** a killed commander counts as gone. 12 life went three times to Fire Covenant on Ghalta, Primal Hunger, which
-  its owner cast again for next to nothing (YGDD4-1 turns 15, 27 and 31).
+- **Fixed: a killed commander counted as gone** (YGDD4-1 turns 15, 27 and 31): 12 life went three times to Fire Covenant
+  on Ghalta, Primal Hunger, which its owner cast again for next to nothing. It counts as coming back now (`comingBack`,
+  `COMPLETED.md`), and Fire Covenant is still cast on those turns: at Ghalta alone on turn 27, about even by what followed,
+  and with Lathliss or two more beside it on turns 31 and 35, 6 and 12 points better.
 
 ## 2026-12-21 — People's turns of 2026-12-20 and 21, played by today's bot
 

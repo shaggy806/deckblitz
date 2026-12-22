@@ -37,6 +37,7 @@
  * feature is good for you.
  */
 
+import { ableNow } from "./able-now.js";
 import { broughtByAttack } from "./brings-in.js";
 import { CASH_IN_SHARE, cashesIn, cashesInRock } from "./cash-in.js";
 import { activatesFrom, costLosesSource, isManaAbility } from "../abilities.js";
@@ -2065,6 +2066,37 @@ function roamRate(damage: number, doubleStrike: boolean, opponents: number): num
   if (opponents < 2) return 0;
   return Math.min(VALUE_RATE_CAP, (Math.max(0, damage) * (doubleStrike ? 2 : 1) * opponents) / LIFE_PER_CARD);
 }
+
+/**
+ * And what `player`'s Equipment and Auras on such a creature, `id`, pay them a
+ * round, in cards under the same cap: "whenever equipped creature deals combat
+ * damage to a player" fires on every opponent's turn, twice with double
+ * strike. Those turns are past where a rollout ends, and {@link roamRate}
+ * reads damage alone, at its cap already for a bare Slicer: Beamtown Beatstick
+ * lay beside him unequipped, for a Smoke (PGPXN-1 turn 15, 2026-12-22).
+ */
+function roamHits(
+  state: GameState,
+  registry: CardRegistry,
+  id: ObjectId,
+  player: PlayerId,
+  doubleStrike: boolean,
+  opponents: number,
+): number {
+  if (opponents < 2) return 0;
+  let made = 0;
+  for (const worn of state.zones.shared.battlefield) {
+    const object = state.objects[worn];
+    if (object?.attachedTo !== id || object.controller !== player) continue;
+    const name = rulesTextName(object);
+    if (!registry.has(name)) continue;
+    for (const { trigger, effect } of registry.get(name).triggered) {
+      if (trigger.on !== "deals-combat-damage-to-player" || trigger.who !== "attached") continue;
+      made += drawsPerFiring(effect) + resourcesPerFiring(registry, effect) / RESOURCE_TOKENS_PER_CARD;
+    }
+  }
+  return Math.min(VALUE_RATE_CAP, made * (doubleStrike ? 2 : 1) * opponents);
+}
 /** What a vanilla creature scores over a noncreature permanent of the same
  * mana value before either does anything, less the mana value itself: on the
  * shared weights a creature of mana value N with N power and N toughness is
@@ -3038,9 +3070,11 @@ function playerFeaturesUncached(
         idlePower += damage * n;
       } else if (object.tapped) idlePower += damage * heldShare(state, registry, object) * n;
       // Ours wherever it is this turn (above), and attacking for us on every
-      // other player's turn: an engine by the life it takes (`roamRate`).
+      // other player's turn: an engine by the life it takes (`roamRate`), and
+      // by what it wears (`roamHits`).
       if (handedRound(registry, rulesTextName(object))) {
-        valueEngines += roamRate(damage, c.keywords.has("double-strike"), opponents) * n;
+        const twice = c.keywords.has("double-strike");
+        valueEngines += (roamRate(damage, twice, opponents) + roamHits(state, registry, id, player, twice, opponents)) * n;
       }
     }
     // A noncreature permanent with flash that its controller's next upkeep
@@ -3110,15 +3144,18 @@ function playerFeaturesUncached(
       if (object.tapped && made > 0) {
         stuckMana += made * (staysTapped(def) ? 1 - stuckManaShare(def, made) : heldShare(state, registry, object)) * n;
       }
-      drawEngines += drawRateOf(state, registry, id, def, opponents, arrivals) * n;
-      tokenEngines += tokenRate(registry, def, opponents, arrivals) * n;
-      valueEngines += valueRate(registry, def, opponents, arrivals) * n;
+      // Its abilities with something to run on (`ableNow`): Feldon with no
+      // creature card in a graveyard makes no tokens yet.
+      const able = ableNow(state, registry, id, def);
+      drawEngines += drawRateOf(state, registry, id, able, opponents, arrivals) * n;
+      tokenEngines += tokenRate(registry, able, opponents, arrivals) * n;
+      valueEngines += valueRate(registry, able, opponents, arrivals) * n;
       drawPunishing += drawPunished(def) * n;
       // In cards, as `cardsInReach` is weighed (2 points each).
       if (isMe && isCreature) broughtIn = Math.max(broughtIn, broughtByAttack(state, registry, player, def, { body: 2.5, stat: 0.5, mana: 0.5 }) / 2);
       if (winTriggersOf(def).length > 0) winAhead = Math.max(winAhead, winAheadOf(state, registry, object, def, p.life));
       if (!isCreature && !object.isToken && !fleeting) {
-        const worth = (standingWorth(registry, def, opponents, carrier) + CLASS_LEVEL * ((object.classLevel ?? 1) - 1)) * n;
+        const worth = (standingWorth(registry, able, opponents, carrier) + CLASS_LEVEL * ((object.classLevel ?? 1) - 1)) * n;
         if (multipliesEveryonesDamage(def)) symmetricWorth += worth;
         else standingEffects += worth;
       }
@@ -3519,8 +3556,13 @@ function playerFeaturesUncached(
     // Mana Vault speeds them up no more, and in full it outweighed their
     // other rocks threefold (kept game MDNZC). Ours stays counted, so that
     // tapping our own rock for a spell reads as no loss.
+    // A land short of one per drop counts the other way, for us alone: one
+    // that only caught us up earned nothing here, so with two lands and none
+    // in hand, killing an Ornithopter of Paradise outweighed the land Summon:
+    // Fenrir finds (56NMD-1 turn 9, 2026-12-22). Theirs stays at nothing, or a
+    // land of theirs destroyed would count twice.
     earlyMana:
-      (nonlandMana - (isMe ? 0 : stuckMana) + Math.max(0, landCount - landDropsHad(state, player))) *
+      (nonlandMana - (isMe ? 0 : stuckMana) + Math.max(isMe ? -Infinity : 0, landCount - landDropsHad(state, player))) *
       earlyManaShare(state),
     smallTokens,
     cardsInReach,

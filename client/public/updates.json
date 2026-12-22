@@ -16,7 +16,12 @@
       "A card with evoke can be cast for its evoke cost from the top of your library, with a card like Future Sight.",
       "Turning another player's creature face up with your own spell counts as you turning it face up, for a card like Growing Dread.",
       "Chorus of the Conclave's extra mana can be paid for a creature cast face down, and is no longer offered for an Adventure.",
-      "A spell with X targets, like Thrive, can be aimed at a creature that costs extra to target, like Boreal Elemental, when you have the mana for both."
+      "A spell with X targets, like Thrive, can be aimed at a creature that costs extra to target, like Boreal Elemental, when you have the mana for both.",
+      "A creature you have to give up at the end of the turn, like one from Sneak Attack, now stays until your other end-of-turn abilities have used it. Industrial Advancement can sacrifice that one instead of one you'd have kept.",
+      "Bots take a free land when they're offered one. One with Sword of the Animist sometimes turned it down.",
+      "Bots with Tifa Lockhart equip her, or cast her Limit Break, before they play a land, so the land doubles the bigger number.",
+      "Bots draw cards before they spend the rest of their mana, including the two from Skullclamp.",
+      "Bots expect a commander they kill to be cast again, and weigh killing it by that."
     ]
   },
   {
