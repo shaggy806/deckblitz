@@ -4,6 +4,7 @@ import { ScriptedController } from "../controller.js";
 import { Game } from "../game.js";
 import { asPlayerId } from "../primitives.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
+import { destroy, toLibrary } from "./harness.js";
 
 // Evoke (rule 702.74): "You may cast this spell by paying [cost] rather than
 // paying its mana cost" and "When this permanent enters, if its evoke cost
@@ -130,6 +131,29 @@ describe("evoke", () => {
     quiet(game);
     expect(game.state.objects[bears].zone).toBe("graveyard");
     expect(game.state.objects[maw].zone).toBe("graveyard");
+  });
+
+  it("works from the top of the library (702.74a), but not in place of the life Bolas's Citadel asks", () => {
+    const { game } = mkGame();
+    const sight = game.debugSpawn("Future Sight", A, "battlefield");
+    lands(game, "Island", 3);
+    const drifter = toLibrary(game, "Mulldrifter");
+    const [offer, ...rest] = castOffers(game, drifter);
+    expect(rest).toEqual([]);
+    expect(offer).toMatchObject({ via: "library-top", evoke: true, evokeCost: "{2}{U}" });
+    game.dispatch({ type: "cast-spell", player: A, card: drifter, targets: [], via: "library-top", evoke: true });
+    quiet(game);
+    expect(game.state.objects[drifter].zone).toBe("graveyard");
+    // "Pay life equal to its mana value rather than pay its mana cost" is the
+    // one alternative cost that permission allows (118.9a).
+    destroy(game, sight);
+    game.debugSpawn("Bolas's Citadel", A, "battlefield");
+    lands(game, "Island", 3);
+    const next = toLibrary(game, "Mulldrifter");
+    expect(castOffers(game, next).map((o) => o.kind === "cast-spell" && [o.altCost, o.evoke])).toEqual([[true, undefined]]);
+    expect(
+      game.canDispatch({ type: "cast-spell", player: A, card: next, targets: [], via: "library-top", evoke: true }),
+    ).toMatch(/only by paying life/);
   });
 
   it("a cast trigger still draws when it's evoked (Nulldrifter)", () => {

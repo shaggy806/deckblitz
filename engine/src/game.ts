@@ -71143,7 +71143,9 @@ controlledBy,
     via: CastVia | undefined,
     player: PlayerId | undefined,
   ): readonly string[] {
-    if (via !== undefined && via !== "impulse" && via !== "graveyard-permission" && via !== "adventure" && via !== "prepared" && via !== "other-hand") return [];
+    // It works in any zone the card can be cast from (702.74a), so under a
+    // permission from anywhere, the top of the library among them.
+    if (via !== undefined && !isPermissionCast(via) && via !== "adventure" && via !== "prepared") return [];
     // An evoke that exiles a card from the hand (Solitude) only with another
     // such card there to exile (rule 601.2h).
     const printedPayable = def.evoke !== null && (def.evoke.exileFromHand === undefined ||
