@@ -550,6 +550,24 @@ describe("The Command Zone", () => {
     expect(life(game, B)).toBe(5);
   });
 
+  it("a commander's chapter too, and the upkeep trigger of one suspended", () => {
+    const { game, a } = table({ planarDeck: ["The Command Zone", "Tazeem"] });
+    // Its first chapters destroy up to one permanent: none, here.
+    pickTargets(a, null);
+    const bahamut = commander(game, "Summon: Bahamut", A, "battlefield");
+    settle(game);
+    game.state.objects[bahamut].counters.lore = 2;
+    const giant = game.debugSpawn("Hill Giant", A, "exile");
+    Object.assign(game.state.objects[giant], { isCommander: true, suspended: true, counters: { time: 3 } });
+    toStep(game, "draw", A);
+    expect(counters(game, giant, "time")).toBe(1);
+    const before = hand(game, A).length;
+    // "III — Draw two cards."
+    toStep(game, "precombat-main", A);
+    settle(game);
+    expect(hand(game, A).length - before).toBe(4);
+  });
+
   it("chaos: every commander's casts from the command zone are forgotten, so the next is taxed nothing", () => {
     const { game } = table({ planarDeck: ["The Command Zone", "Tazeem"], commanders: ["Isamaru, Hound of Konda"] });
     const isamaru = named(game, "Isamaru, Hound of Konda")[0] ?? game.state.zones.shared.command[0];

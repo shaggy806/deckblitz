@@ -21556,7 +21556,7 @@ export class Game {
   private suspendTrigger(cardId: ObjectId, step: "remove" | "cast"): void {
     const object = this.state.objects[cardId];
     if (object === undefined) return;
-    this.state.pendingTriggers.push({
+    this.queueOwnTrigger({
       sourceObjectId: cardId,
       cardName: printedCardName(object),
       abilityIndex: 0,
@@ -21653,7 +21653,7 @@ export class Game {
       .sort((a, b) => b.n - a.n);
     const last = Math.max(0, ...chapters.flatMap((chapter) => chapter.at));
     for (const { index, n } of reached) {
-      this.state.pendingTriggers.push({
+      const times = this.queueOwnTrigger({
         sourceObjectId: sagaId,
         cardName: printedCardName(object),
         abilityIndex: index,
@@ -21664,8 +21664,9 @@ export class Game {
         lastKnownRefs: { source: object.zoneChangeCount ?? 0 },
       });
       // It triggered (rule 714.2b): "whenever the final chapter ability of a
-      // Saga you control triggers" (Historian's Boon) waits with it.
-      this.emit({ type: "chapter-triggered", saga: sagaId, final: n === last });
+      // Saga you control triggers" (Historian's Boon) waits with it, once for
+      // each time it did (603.2d).
+      for (let i = 0; i < times; i += 1) this.emit({ type: "chapter-triggered", saga: sagaId, final: n === last });
     }
   }
 
@@ -23568,6 +23569,22 @@ export class Game {
       }
     }
     return count;
+  }
+
+  /**
+   * Queue `trigger`, an ability of its source that isn't found by the event
+   * scan (a Saga's chapter, rule 714.2; a state trigger, 603.8; suspend's,
+   * 702.62a): once, and once more for each doubler of that object's
+   * abilities, whatever they trigger on (603.2d). Returns how many times.
+   */
+  private queueOwnTrigger(trigger: PendingTrigger): number {
+    const source = trigger.sourceObjectId;
+    const times =
+      1 +
+      this.triggerDoublersAnywhere(source, false) +
+      (this.state.objects[source]?.zone === "battlefield" ? this.sourceTriggerDoublers(trigger.controller, source, false) : 0);
+    for (let i = 0; i < times; i += 1) this.state.pendingTriggers.push(trigger);
+    return times;
   }
 
   /**
@@ -78317,7 +78334,7 @@ controlledBy,
         if (waiting) return;
         if (!this.interveningIfMet(ability.trigger.state, object)) return;
         if (!this.interveningIfMet(ability.condition, object)) return;
-        this.state.pendingTriggers.push({
+        this.queueOwnTrigger({
           sourceObjectId: id,
           cardName: printedCardName(object),
           abilityIndex: index,
@@ -78381,7 +78398,7 @@ controlledBy,
         });
       if (waiting) continue;
       if (!this.interveningIfMet(ability.condition, object, undefined, undefined, other)) continue;
-      this.state.pendingTriggers.push({
+      this.queueOwnTrigger({
         sourceObjectId: id,
         cardName: printedCardName(object),
         abilityIndex: index,
