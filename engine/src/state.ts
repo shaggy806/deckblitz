@@ -3222,8 +3222,8 @@ export interface ReflexiveTrigger {
 /** `"contract"`: Miss Highwater's ("they … get a contract counter"), which
  * does nothing of itself — her lasting effect reads it. `"ticket"`: {TK}
  * (rule 107.17), "you get {TK}", spent as a sticker's ticket cost (107.17a,
- * 123.3c). */
-export type PlayerCounterKind = "poison" | "experience" | "rad" | "contract" | "ticket";
+ * 123.3c). `"point"`: Raiders' Allegiance's, compared as it's left. */
+export type PlayerCounterKind = "poison" | "experience" | "rad" | "contract" | "ticket" | "point";
 
 /** A permanent that left the battlefield, and where to. */
 export interface LeftBattlefield {

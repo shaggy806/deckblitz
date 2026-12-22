@@ -23,6 +23,7 @@ import {
   destroy,
   graveyard,
   hand,
+  keywords,
   lands,
   life,
   named,
@@ -30,6 +31,7 @@ import {
   pickModes,
   pickPermanents,
   pickTargets,
+  pt,
   ref,
   settle,
   spawn,
@@ -711,5 +713,67 @@ describe("a plane is no emblem (rules 114.1, 311)", () => {
     settle(game);
     const times = game.state.eventLog.map((e) => (e.type === "ability-triggered" && e.source === planeOf(game) ? (e.copies ?? 1) : 0));
     expect(times.reduce<number>((sum, n) => sum + n, 0)).toBe(1);
+  });
+});
+
+describe("Raiders' Allegiance", () => {
+  const pirates = (game: Game, player: PlayerId): number => tokensNamed(game, "Pirate Token", player);
+
+  it("at your second main phase, a point counter and a Pirate for each player dealt combat damage", () => {
+    const { game, a, b } = on("Raiders' Allegiance", { players: 3 });
+    const mine = [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears")];
+    const theirs = spawn(game, "Grizzly Bears", B);
+    // Two at Bob, one at Carol: two players.
+    a.declareAttackersFn = () => mine.map((attacker, i) => ({ attacker, defender: i === 2 ? C : B }));
+    b.declareBlockersFn = () => [];
+    toStep(game, "postcombat-main");
+    settle(game);
+    expect([has(game, "point", A, B, C), pirates(game, A)]).toEqual([[2, 0, 0], 2]);
+    const [pirate] = named(game, "Pirate Token", A);
+    expect([pt(game, pirate), keywords(game, pirate).has("menace")]).toEqual([{ power: 2, toughness: 2 }, true]);
+    // Bob is the planar controller on his turn.
+    nextTurn(game);
+    a.declareBlockersFn = () => [];
+    attack(game, b, [theirs], A);
+    settle(game);
+    expect([has(game, "point", A, B, C), pirates(game, B)]).toEqual([[2, 1, 0], 1]);
+  });
+
+  it("does nothing with no combat damage dealt to a player", () => {
+    const { game } = on("Raiders' Allegiance");
+    game.debugApplyEffect(A, { kind: "damage", amount: 3, who: "each-opponent" });
+    toStep(game, "postcombat-main");
+    settle(game);
+    expect([has(game, "point", A, B), pirates(game, A)]).toEqual([[0, 0], 0]);
+  });
+
+  it("as you planeswalk away, pays everyone tied for the most point counters, then clears them", () => {
+    const { game } = on("Raiders' Allegiance", { players: 4 });
+    const points = (player: PlayerId, amount: number): void =>
+      game.debugApplyEffect(player, { kind: "add-player-counters", counter: "point", amount });
+    points(A, 1);
+    points(B, 3);
+    points(D, 3);
+    const held = [A, B, C, D].map((p) => hand(game, p).length);
+    planeswalk(game);
+    expect([A, B, C, D].map((p) => tokensNamed(game, "Treasure Token", p))).toEqual([0, 3, 0, 3]);
+    expect([A, B, C, D].map((p, i) => hand(game, p).length - held[i])).toEqual([0, 3, 0, 3]);
+    expect(has(game, "point", A, B, C, D)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("on chaos, proliferates once for each Pirate you control", () => {
+    const { game, a } = on("Raiders' Allegiance");
+    const bears = spawn(game, "Grizzly Bears");
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "+1/+1", amount: 1 }, [ref(bears)]);
+    game.debugApplyEffect(A, { kind: "add-player-counters", counter: "point", amount: 1 });
+    game.debugApplyEffect(A, { kind: "create-token", token: "Pirate Token", count: 2 });
+    game.debugApplyEffect(B, { kind: "create-token", token: "Pirate Token", count: 1 });
+    let asked = 0;
+    a.chooseProliferateFn = () => {
+      asked += 1;
+      return [ref(bears), ref(A)];
+    };
+    roll(game, "chaos");
+    expect([asked, counters(game, bears), has(game, "point", A)]).toEqual([2, 3, [3]]);
   });
 });

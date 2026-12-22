@@ -1431,6 +1431,8 @@ function evalStaticCondition(
             ? (state.zones.perPlayer[p]?.hand.length ?? 0)
             : stat === "speed"
             ? speedOf(state, p)
+            : "playerCounters" in stat
+            ? (state.players[p]?.counters[stat.playerCounters] ?? 0)
             : // The source counts on its controller's side, a static's too
               // (Hooded Horror is one of "the most creatures"): keep the
               // filter to type/subtype/colour clauses, as `countsSelf` does.
