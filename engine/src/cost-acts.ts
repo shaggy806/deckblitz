@@ -82,6 +82,14 @@ export const COST_ACTS = {
     payable: (spec, ctx) => ctx.energyOf(ctx.controller) >= amountValue(spec.amount, ctx),
     maxX: (_spec, ctx) => ctx.energyOf(ctx.controller),
   },
+  /** Counters the payer has, spent: The Merch Booth's "❖ ❖ —". */
+  "remove-player-counters": {
+    payable: (spec, ctx) =>
+      spec.counter === "every-kind" || spec.amount === "all"
+        ? mayBeDone(spec, ctx)
+        : ctx.playerCountersOf(ctx.controller, spec.counter) >= amountValue(spec.amount, ctx),
+    maxX: (spec, ctx) => (spec.counter === "every-kind" ? 0 : ctx.playerCountersOf(ctx.controller, spec.counter)),
+  },
   "roll-dice": { random: true },
   foraged: {},
   /** "Exile one or more other artifacts you control with total mana value X"

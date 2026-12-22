@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EvalBotController } from "../bot/eval-bot.js";
+import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
 import { createRng, type ObjectId, type PlayerId, type Rng } from "../primitives.js";
 import { planarFace, type PlanarFace } from "../random-results.js";
@@ -775,5 +776,123 @@ describe("Raiders' Allegiance", () => {
     };
     roll(game, "chaos");
     expect([asked, counters(game, bears), has(game, "point", A)]).toEqual([2, 3, [3]]);
+  });
+});
+
+describe("The Merch Booth", () => {
+  /** What Alice is offered of its three lines, by index. */
+  const lines = (game: Game, player: PlayerId = A): number[] =>
+    offers(game, planeOf(game), player).map((x) => x.abilityIndex).sort();
+  const give = (game: Game, player: PlayerId, amount: number): void =>
+    game.debugApplyEffect(player, { kind: "add-player-counters", counter: "❖", amount });
+
+  it("gives you ❖ as you planeswalk there, at your upkeep, and as you roll", () => {
+    const { game } = nextTo("The Merch Booth");
+    roll(game, "planeswalker");
+    // That roll was made on Tazeem.
+    expect(has(game, "❖", A, B)).toEqual([1, 0]);
+    lands(game, "Wastes", 1);
+    roll(game, "blank");
+    expect(has(game, "❖", A, B)).toEqual([2, 0]);
+    nextTurn(game);
+    expect(has(game, "❖", A, B)).toEqual([2, 1]);
+  });
+
+  it("sells a Food for one, a Toy named Fblthp for two and two cards for four", () => {
+    const { game } = on("The Merch Booth");
+    // The starting plane's upkeep trigger gave the first.
+    expect([has(game, "❖", A), lines(game)]).toEqual([[1], [0]]);
+    give(game, A, 6);
+    expect(lines(game)).toEqual([0, 1, 2]);
+    const held = hand(game).length;
+    activate(game, planeOf(game), 2, { settle: false });
+    // Paid as it's activated, and on the stack.
+    expect([has(game, "❖", A), game.state.zones.shared.stack.length, hand(game).length - held]).toEqual([[3], 1, 0]);
+    settle(game);
+    expect(hand(game).length - held).toBe(2);
+    expect(lines(game)).toEqual([0, 1]);
+    activate(game, planeOf(game), 1);
+    activate(game, planeOf(game), 0);
+    expect([has(game, "❖", A), lines(game)]).toEqual([[0], []]);
+    expect(tokensNamed(game, "Food Token", A)).toBe(1);
+    const [toy] = named(game, "Fblthp", A);
+    expect([types(game, toy), subtypes(game, toy), pt(game, toy)]).toEqual([["artifact", "creature"], ["Toy"], { power: 1, toughness: 1 }]);
+    expect(() => activate(game, planeOf(game), 0)).toThrow();
+  });
+
+  it("only during your turn, at any time in it; what you don't spend you keep", () => {
+    const { game } = on("The Merch Booth");
+    give(game, A, 3);
+    give(game, B, 3);
+    toStep(game, "end");
+    expect(lines(game)).toEqual([0, 1, 2]);
+    passTo(game, B);
+    expect(lines(game, B)).toEqual([]);
+    nextTurn(game);
+    expect([lines(game, A), lines(game, B)]).toEqual([[], [0, 1, 2]]);
+    expect(has(game, "❖", A, B)).toEqual([4, 4]);
+    game.debugApplyEffect(B, { kind: "planeswalk" });
+    settle(game);
+    expect([faceUp(game), has(game, "❖", A, B)]).toEqual([["Tazeem"], [4, 4]]);
+  });
+
+  it("not on another player's turn, even as its planar controller", () => {
+    // Bob leaves the game on his own turn: Carol is the planar controller for
+    // the rest of it (rule 311.5), and it's still not her turn.
+    const { game } = on("The Merch Booth", { players: 3 });
+    give(game, C, 4);
+    nextTurn(game);
+    expect(lines(game, B)).toEqual([0]);
+    game.concede(B);
+    expect([activePlayerOf(game.state), game.state.planechase!.controller]).toEqual([B, C]);
+    game.advanceUntil((s) => s.priority.holder === C);
+    expect(activePlayerOf(game.state)).toBe(B);
+    expect(lines(game, C)).toEqual([]);
+    nextTurn(game);
+    expect([activePlayerOf(game.state), lines(game, C)]).toEqual([C, [0, 1, 2]]);
+  });
+});
+
+describe("Your Turn at the Merch Booth", () => {
+  it("each player in turn spends their @ as they like, the rest kept", () => {
+    const { game, a, b, c } = nextTo("Your Turn at the Merch Booth", { players: 3 });
+    const order: string[] = [];
+    /** Answers each question with the mode whose text begins `answers`' next, or stops. */
+    const script = (seat: ScriptedController, name: string, ...answers: readonly string[]): void => {
+      let next = 0;
+      seat.chooseModesFn = (_view, _min, _max, modes) => {
+        const wanted = answers[next];
+        next += 1;
+        order.push(`${name}: ${modes.map((text) => text.split(" ")[0]).join(" or ")} -> ${wanted ?? "stop"}`);
+        const at = modes.findIndex((text) => text.startsWith(`${wanted} `));
+        return wanted === undefined ? [] : [at];
+      };
+    };
+    script(a, "a", "@@", "@");
+    script(b, "b", "@", "@", "@");
+    script(c, "c");
+    const held = [A, B, C].map((p) => hand(game, p).length);
+    roll(game, "planeswalker");
+    expect(order).toEqual([
+      "a: @@ or @ -> @@",
+      "a: @ -> @",
+      "b: @@ or @ -> @",
+      "b: @@ or @ -> @",
+      "b: @ -> @",
+      "c: @@ or @ -> stop",
+    ]);
+    expect([A, B, C].map((p, i) => hand(game, p).length - held[i])).toEqual([1, 0, 0]);
+    expect([A, B, C].map((p) => tokensNamed(game, "Fblthp", p))).toEqual([1, 3, 0]);
+    expect(has(game, "@", A, B, C)).toEqual([0, 0, 3]);
+    expect(faceUp(game)).toEqual(["Krosa"]);
+  });
+
+  it("is a bot's to answer: it spends what it has, and stops", () => {
+    const { game, a } = nextTo("Your Turn at the Merch Booth");
+    const bot = new EvalBotController(A, game.registry, { maxSimulations: 8 });
+    a.chooseModes = bot.chooseModes.bind(bot);
+    roll(game, "planeswalker");
+    expect(faceUp(game)).toEqual(["Krosa"]);
+    expect(has(game, "@", A)).toEqual([0]);
   });
 });

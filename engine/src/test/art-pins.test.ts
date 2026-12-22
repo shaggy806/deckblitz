@@ -231,6 +231,8 @@ const NO_TOKEN_PRINTING = new Set([
   // Omenpath Instability's two enchantments (a playtest phenomenon).
   "Entropy Token",
   "Omenpath Token",
+  // The Merch Booth's Toy (a playtest plane, and a phenomenon).
+  "Fblthp",
 ]);
 
 describe("token art", () => {
