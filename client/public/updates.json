@@ -2,7 +2,13 @@
   {
     "date": "2026-12-22",
     "notes": [
-      "Bots with a loop that makes creatures stop once they have plenty. One with Krenko, Mob Boss and Staff of Domination kept doubling its Goblins, and its turn never seemed to end."
+      "Bots with a loop that makes creatures stop once they have plenty. One with Krenko, Mob Boss and Staff of Domination kept doubling its Goblins, and its turn never seemed to end.",
+      "With Soulless Jailer out, a land in a graveyard can no longer be played with a card like Crucible of Worlds. It used to be offered, and playing it used up your land for the turn and left it in the graveyard.",
+      "A token copy of a card that does something as it enters does it once. One of Vedalken Squirrel-Whacker rolled six dice instead of two, and one of Thief of Blood came in without its counters.",
+      "Confusion in the Ranks no longer offers you your own permanents to trade for.",
+      "A creature with blitz of its own can be cast for the blitz cost another card gives it, like Henzie Toolbox Torre's, or for its own. Only its own used to be offered.",
+      "An ability you may use once each turn, given to a creature by another card, stays used for the turn when the creature gains another ability.",
+      "An extra combat phase from Relentless Assault or Aggravated Assault comes right after the main phase you made it in, even with Sphinx of the Second Sun's extra beginning phase waiting."
     ]
   },
   {

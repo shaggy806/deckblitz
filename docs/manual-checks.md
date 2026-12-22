@@ -110,6 +110,58 @@ engine terms. A second thing to check is a second test.
 - **Do:** Cast Lightning Bolt, then go to combat.
 - **Expect:** Hill Giant can't attack this turn. Next turn attack first: no spell can be cast after combat.
 
+### Glimmervoid Basin: a copy for each card in your graveyard
+- **Do:** Cast Regrowth on one of the three cards in your graveyard, and resolve everything.
+- **Expect:** You're asked, a copy at a time, which card that copy returns, from the cards in your graveyard. All three end up in your hand.
+
+### Jund: a creature's own devour, then Jund's
+- **Do:** Cast Mycoloth.
+- **Expect:** Two questions as it enters: its own devour 2, then Jund's devour 5. Each Goblin given to the second is worth five +1/+1 counters, to the first two.
+
+### Ood Sphere: a goaded creature can't be tapped
+- **Do:** Click the die button, choose Llanowar Elves, then use Icy Manipulator on it.
+- **Expect:** The Elves stay untapped, and Bob can't tap them for mana. On Bob's turn they have to attack, and tap as they do.
+
+### Mycosynthwave: any land pays for any color
+- **Do:** Cast Lightning Bolt with a Forest.
+- **Expect:** The Forests pay for it. Thought-Knot Seer in your hand can't be cast: it needs colorless mana, which they still don't make.
+
+### Besieged Viking Village: a creature that attacked boasts once
+- **Do:** Attack with Hill Giant, then click it after combat and use its boast twice.
+- **Expect:** It gets one +1/+1 counter and isn't offered the boast again this turn. Grizzly Bears, which stayed home, isn't offered one.
+
+### Stensia: one counter for a creature's first damage each turn
+- **Do:** Use Thrashing Wumpus's ability twice.
+- **Expect:** It gets one +1/+1 counter after the first use, though it hit two players, and none after the second.
+
+### Towashi: you divide the three counters
+- **Do:** Click the die button and choose Hill Giant and Grizzly Bears.
+- **Expect:** You're asked how to split three +1/+1 counters between the two, at least one each. Both have trample this turn, and draw you a card if they connect.
+
+### Elvish Impersonation Contest: each token rolls its own size
+- **Do:** Click the die button.
+- **Expect:** Anointed Procession makes two Elvish Impersonators, and each rolls its own two dice as it enters: two sizes in the log and on the board.
+
+### Circus of the Sun: one of the flyers comes back
+- **Do:** Attack Bob with everything.
+- **Expect:** One question after damage, offering Serra Angel and Storm Crow but not Hill Giant. Return the Angel and you draw four cards.
+
+### Jalira's Show: the reveal is an ability of its own
+- **Do:** Click the die button and choose Bob's Hill Giant.
+- **Expect:** The Giant is destroyed, and a second ability goes on the stack. When it resolves, Bob reveals down to a creature card, which enters.
+
+### Grand Ossuary: the dead creature's controller shares out its power
+- **Do:** Playing both seats, cast Doom Blade on Bob's Hill Giant.
+- **Expect:** Bob, not you, is asked: only his own creatures are offered, and he splits three +1/+1 counters among those he picks.
+
+### Happy Yargle Day!: a creature of yours becomes Yargle
+- **Do:** Go to your end step and pick Llanowar Elves.
+- **Expect:** It has a bargle counter and is a 9/3 Yargle, Glutton of Urborg that isn't legendary. On your next end step nothing is asked.
+
+### Human—Time Lord Meta-Crisis: the second creature is optional and never the first
+- **Do:** Click the die button and pick Serra Angel, then Hill Giant.
+- **Expect:** The second question offers only the other creatures and can be declined. You get a copy of the Angel with three +1/+1 counters, then planeswalk to Gavony.
+
 ## A stop in declare blockers for a combat you could change (2026-12-19)
 
 ### Agent Phil Coulson: the game waits in declare blockers when you could add damage

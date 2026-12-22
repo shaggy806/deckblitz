@@ -14624,4 +14624,104 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       planes: ['Prahv', 'Akoum'],
     }),
   ),
+  preset(
+    'Glimmervoid Basin: a copy for each card in your graveyard',
+    board({
+      you: { bf: ['Forest*4'], hand: ['Regrowth'], gy: ['Hill Giant', 'Grizzly Bears', 'Lightning Bolt'] },
+      planes: ['Glimmervoid Basin', 'Akoum'],
+    }),
+  ),
+  preset(
+    "Jund: a creature's own devour, then Jund's",
+    board({
+      you: { bf: ['Forest*5', 'Goblin Piker*3'], hand: ['Mycoloth'] },
+      planes: ['Jund', 'Akoum'],
+    }),
+  ),
+  preset(
+    "Ood Sphere: a goaded creature can't be tapped",
+    board({
+      you: { bf: ['Mountain*3', 'Icy Manipulator'] },
+      opp: { bf: ['Forest*2', 'Llanowar Elves'] },
+      planes: ['Ood Sphere', 'Akoum'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'Mycosynthwave: any land pays for any color',
+    board({
+      you: { bf: ['Forest*5'], hand: ['Lightning Bolt', 'Thought-Knot Seer'] },
+      planes: ['Mycosynthwave', 'Akoum'],
+    }),
+  ),
+  preset(
+    'Besieged Viking Village: a creature that attacked boasts once',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant', 'Grizzly Bears'] },
+      planes: ['Besieged Viking Village', 'Akoum'],
+    }),
+  ),
+  preset(
+    "Stensia: one counter for a creature's first damage each turn",
+    board({
+      you: { bf: ['Swamp*4', 'Thrashing Wumpus'] },
+      opp: [{}, {}],
+      planes: ['Stensia', 'Akoum'],
+    }),
+  ),
+  preset(
+    'Towashi: you divide the three counters',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant', 'Grizzly Bears', 'Serra Angel'] },
+      planes: ['Towashi', 'Akoum'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'Elvish Impersonation Contest: each token rolls its own size',
+    board({
+      you: { bf: ['Mountain*3', 'Anointed Procession'] },
+      planes: ['Akoum', 'Elvish Impersonation Contest', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Circus of the Sun: one of the flyers comes back',
+    board({
+      you: { bf: ['Island*3', 'Serra Angel', 'Storm Crow', 'Hill Giant'] },
+      planes: ['Circus of the Sun', 'Akoum'],
+    }),
+  ),
+  preset(
+    "Jalira's Show: the reveal is an ability of its own",
+    board({
+      you: { bf: ['Mountain*3'] },
+      opp: { bf: ['Hill Giant'], lib: ['Island', 'Swamp', 'Serra Angel', 'Island'] },
+      planes: ["Jalira's Show", 'Akoum'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    "Grand Ossuary: the dead creature's controller shares out its power",
+    board({
+      you: { bf: ['Swamp*2', 'Goblin Piker'], hand: ['Doom Blade'] },
+      opp: { bf: ['Hill Giant', 'Grizzly Bears', 'Llanowar Elves'] },
+      planes: ['Grand Ossuary', 'Akoum'],
+    }),
+  ),
+  preset(
+    'Happy Yargle Day!: a creature of yours becomes Yargle',
+    board({
+      you: { bf: ['Forest*3', 'Llanowar Elves', 'Grizzly Bears'] },
+      planes: ['Happy Yargle Day!', 'Akoum'],
+    }),
+  ),
+  preset(
+    'Human—Time Lord Meta-Crisis: the second creature is optional and never the first',
+    board({
+      you: { bf: ['Plains*3', 'Serra Angel', 'Hill Giant', 'Grizzly Bears'] },
+      planes: ['Akoum', 'Human—Time Lord Meta-Crisis', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
 ]
