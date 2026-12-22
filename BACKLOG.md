@@ -14,7 +14,7 @@ not here: they are in `docs/backlog-notes.md`.
 
 ## Questions for the user
 
-- **Which of the cards left as majors to build?** Spellweaver Volute, Word of Command, Raging River, Swirl the Mists, Rhystic Cave, Drought, Volrath's Shapeshifter, Yixlid Jailer, Illusionary Mask, Stone Calendar, Cryptic Spires, Command Performance (`docs/card-blockers.md`, "Open leads").
+- **Which of the cards left as majors to build?** Spellweaver Volute, Word of Command, Raging River, Swirl the Mists, Rhystic Cave, Drought, Volrath's Shapeshifter, Yixlid Jailer, Illusionary Mask, Stone Calendar, Cryptic Spires (`docs/card-blockers.md`, "Open leads").
 - **Four keys that change what an offer says**: Cunning Giant, Hollow Warrior, Brutal Suppression, Stand or Fall (same place).
 - **Engine**: replacement order at the sites that can't wait; the rest of leaving the game (`docs/engine-gaps.md`, "Waiting on the user's call").
 - **Client**: the cohesion audit's last calls (items 3, 16, 19, 20); which fix for the Pass bar (`docs/client-gaps.md`).
@@ -29,7 +29,7 @@ Nothing open: all 1000 are implemented. After a refetch of `top-commanders.txt`,
 Detail: `docs/card-blockers.md`, "Open leads". Every Commander-legal card is triaged; new cards
 come from new sets (`author-by-set`) and from refetching the EDHREC ranks.
 
-- **The last three sticker cards**: Wicker Picker, Pin Collection, Clandestine Chameleon (`B347.json`).
+- **Blocked cards whose missing feature is small** (Next: `author-top-cards`): Clandestine Chameleon and Pin Collection, the last two sticker cards; then Damping Engine, Volrath's Curse, Lost in Thought, Ice Cauldron, Extrapolate the Impossible, Tunnel of Love, Ferris Wheel, Drop Tower.
 - **New sets, once their previews are out**: Nauctis (NAU, 2027-02-05); All Good Things..., Hela and Magik wait on rulings.
 - **Cards banned in Commander for power: 2 left, each blocked**: Nadu, Trade Secrets.
 - **Cards manifest and cloak may have unblocked**: recheck each.

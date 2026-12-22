@@ -32874,6 +32874,7 @@ import _poolWickedReward from "./pool/wicked-reward.js";
 import _poolWickedSlumber from "./pool/wicked-slumber.js";
 import _poolWickedVisitor from "./pool/wicked-visitor.js";
 import _poolWickedWolf from "./pool/wicked-wolf.js";
+import _poolWickerPicker from "./pool/wicker-picker.js";
 import _poolWickerWarcrawler from "./pool/wicker-warcrawler.js";
 import _poolWickerWitch from "./pool/wicker-witch.js";
 import _poolWickerboughElder from "./pool/wickerbough-elder.js";
@@ -67515,6 +67516,7 @@ export const POOL_CARDS: readonly CardDefinition[] = [
   _poolWickedSlumber,
   _poolWickedVisitor,
   _poolWickedWolf,
+  _poolWickerPicker,
   _poolWickerWarcrawler,
   _poolWickerWitch,
   _poolWickerboughElder,
@@ -102169,6 +102171,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "pool/wicked-slumber": _poolWickedSlumber,
   "pool/wicked-visitor": _poolWickedVisitor,
   "pool/wicked-wolf": _poolWickedWolf,
+  "pool/wicker-picker": _poolWickerPicker,
   "pool/wicker-warcrawler": _poolWickerWarcrawler,
   "pool/wicker-witch": _poolWickerWitch,
   "pool/wickerbough-elder": _poolWickerboughElder,

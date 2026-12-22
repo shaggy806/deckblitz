@@ -118,6 +118,12 @@ with `letters` bounds), `stickerPtTotal`, `grantPtPerCount.stickersOnSource`, th
 `stickered` (123.4) and `hasSticker`, the `puts-sticker` trigger events by kind, and the
 `trigger-sticker` resolution condition ("if it's an art sticker, instead").
 
+**Sticker kicker** (702.33h, 2026-12-22 — Wicker Picker) puts the choice inside a cast, which is
+atomic here: the cast is held whole until its caster has chosen, as assist's is until its helper has,
+so nothing is paid or moved while they think and nothing has to be taken back. "You get the ticket
+counter and the sticker is put on the creature spell just before it's considered cast" (its ruling),
+so both happen in the payment, ahead of the cast event.
+
 ## What the bots do with it
 
 A plain controller (v1, and every scripted seat's default) puts the sticker with the most of what
@@ -128,12 +134,7 @@ anything on the board; the payoffs (mana, life, cards) are what the evaluation s
 
 ## What it leaves out
 
-- Four ability stickers (sheets 1, 5, 39 and 41), so those sheets aren't brought.
-- Sticker kicker (702.33h — Wicker Picker), granting a sticker's abilities to another object (Pin
-  Collection, Clandestine Chameleon), stickers on cards in a graveyard (Scampire, Roxi), distributing
-  stickers (Roxi), choosing a letter (_____ _____ Rocketship), a blank inside a word (_____-o-saurus)
-  and an enchantment becoming an Aura as it enters (Last Voyage of the _____): B346's
-  `stickers:*` keys, one card or two each.
+- Granting a sticker's abilities to another object (Pin Collection, Clandestine Chameleon).
 - The bots put the sticker a plain controller picks: by what the card counts, else the dearest it
   can pay for. Nothing weighs which ability sticker suits which creature.
 - Melded and merged permanents' stickers (123.5a–c): a sticker on a merged permanent stays with the

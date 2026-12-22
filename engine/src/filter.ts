@@ -4537,10 +4537,14 @@ export function matchesFilter(
   }
   if (filter.kicked !== undefined) {
     // Only a kicker (rule 702.33): a spell whose "kicker" is entwine, gift,
-    // bargain or another keyword paid that cost, but wasn't kicked.
+    // bargain or another keyword paid that cost, but wasn't kicked. Sticker
+    // kicker is a kicker (702.33h).
     const name = live !== undefined ? rulesTextName(live) : undefined;
     const kicker = name !== undefined && registry.has(name) ? registry.get(name).kicker : null;
-    const kicked = live !== undefined && live.zone === "stack" && live.kicked === true && kicker?.keyword === undefined;
+    const kicked =
+      live !== undefined &&
+      live.zone === "stack" &&
+      ((live.kicked === true && kicker?.keyword === undefined) || (live.stickerKicked ?? 0) > 0);
     if (kicked !== filter.kicked) return false;
   }
   if (filter.castUsing !== undefined) {

@@ -121,13 +121,17 @@ import {
 import {
   STICKER_SHEETS_IN_PLAY,
   availableStickers,
+  nameWithSticker,
   nameWordCount,
   putsStickers,
+  sameSticker,
   stickerCount,
   stickerPtTotal,
   stickerSheet,
   stickerTally,
+  type ChosenSticker,
   type StickerKind,
+  type StickerOption,
   type StickerRef,
 } from "./stickers.js";
 import { STICKER_ABILITIES, isPlayableSheet, playableStickerSheets, stickerAbilityModifier } from "./cards/sticker-abilities.js";
@@ -733,6 +737,7 @@ import type {
   MeldedInfo,
   PregameOptions,
   Sector,
+  StickerKickerAsk,
 } from "./state.js";
 import { EVERY_CREATURE_TYPE, LAND_TYPES, hasSubtype, isCreatureType, isPlaneswalkerType } from "./subtypes.js";
 import { isSideTaken, tookSide } from "./side-taken.js";
@@ -4212,6 +4217,13 @@ export class Game {
           this.withCastPicks(action.keywordCosts, action.emergeCost, () => this.dispatchOne(action));
           break;
         }
+        // Sticker kicker (rule 702.33h): its caster chooses the stickers
+        // first; the cast comes back through here with them. Before the two
+        // below, which hold the cast with the answers it has by then.
+        if (action.keywordCosts?.stickerKicker !== undefined && action.keywordCosts.stickerKicker.stickers === undefined) {
+          this.requestKickerStickers(action);
+          break;
+        }
         // "Of an opponent's choice" (rules 601.2c, 700.2e): the opponent
         // named answers first; the cast comes back through here, its targets
         // and modes whole, once they have.
@@ -7139,13 +7151,14 @@ export class Game {
       variants.push(...crossed);
     }
     // Offspring granted as it's cast (Zinnia, Valley's Voice): an additional
-    // cost of its own (rule 702.175), so every variant that pays a cost it
-    // can add to is castable with it paid too.
+    // cost of its own (rule 702.175), so beside whatever else is paid, an
+    // alternative cost or a free cast included (118.9d) — all but bestow's,
+    // which makes it an Aura spell and no creature spell (702.103b).
     const offspringCost = this.spellKeywordCosts(player, card, def, "offspring")[0] ?? null;
     if (offspringCost !== null) {
       variants.push(
         ...variants
-          .filter((v) => !v.free && !v.overload && v.altCost !== true)
+          .filter((v) => !(v.overload && def.overload?.keyword === "bestow"))
           .map((v) => ({ ...v, keywordCosts: { offspring: true as const } })),
       );
     }
@@ -7187,6 +7200,17 @@ export class Game {
         keywordCosts: { ...v.keywordCosts, optionalCost: true as const },
       })),
     );
+    // Sticker kicker (rule 702.33h — Wicker Picker), the same way: one more
+    // of each per number of those given that are paid.
+    const kickersGiven = this.stickerKickersOf(player, card, def).length;
+    if (kickersGiven > 0) {
+      const times = Array.from({ length: kickersGiven }, (_unused, i) => i + 1);
+      variants.push(
+        ...reachedBy((bestowed) => this.stickerKickersOf(player, card, def, bestowed).length > 0).flatMap((v) =>
+          times.map((n) => ({ ...v, keywordCosts: { ...v.keywordCosts, stickerKicker: { times: n } } })),
+        ),
+      );
+    }
     // Evoke (rule 702.74a), printed or granted (Ashling, the Limitless): an
     // alternative cost, so it takes the mana cost's place in each variant
     // that pays the mana cost — kicked, with an additional cost's branch or
@@ -7855,7 +7879,7 @@ export class Game {
                 this.withFace(card, face ?? 0, () => this.castingCostOf(player, card, def, 0, cost, pricedAt)),
                 undefined,
                 undefined,
-                { kind: "cast", card, face: face ?? 0, ...bestowPurpose(def, overload), ...castPaying(via, cost, kicked), ...this.altCostSpendOnly(def, altCost === true) },
+                { kind: "cast", card, face: face ?? 0, ...bestowPurpose(def, overload), ...castPaying(via, cost, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost === true) },
                 { last: candidates },
               );
               if (plan === null) return 0;
@@ -8330,7 +8354,7 @@ export class Game {
                       rest,
                       undefined,
                       undefined,
-                      { kind: "cast", card, face: face ?? 0, ...castPaying(via, variantCost, kicked), ...this.altCostSpendOnly(def, altCost === true) },
+                      { kind: "cast", card, face: face ?? 0, ...castPaying(via, variantCost, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost === true) },
                       withheld.size > 0 ? { withheld } : undefined,
                     ) !== null,
                   xPlan === null ? undefined : xPlan.maxX,
@@ -23478,8 +23502,15 @@ export class Game {
     if (clause.exceptOnCastersTurn === true && player === this.activePlayer) return false;
     if (clause.yourTurnOnly === true && player !== this.activePlayer) return false;
     // A kicked spell is one paying a plain kicker (rule 702.33d): a bargained
-    // or gifted cast prices as a kicked variant too, but isn't one.
-    if (clause.kicked === true && (this.kickedCast?.card !== cardId || !this.isPlainKicker(cardId))) return false;
+    // or gifted cast prices as a kicked variant too, but isn't one. A sticker
+    // kicker is one as well (702.33h).
+    if (
+      clause.kicked === true &&
+      (this.kickedCast?.card !== cardId || !this.isPlainKicker(cardId)) &&
+      this.keywordCostsPick?.stickerKicker === undefined
+    ) {
+      return false;
+    }
     // "Flashback costs you pay" (Catalyst Stone): only a cast paying one —
     // the card's own or a granted one, never jump-start's (702.133a).
     if (clause.via !== undefined) {
@@ -24788,6 +24819,9 @@ export class Game {
     // "Any amount of mana": generic in the total cost (rule 601.2f).
     if (paid.anyAmountOfMana !== undefined && paid.anyAmountOfMana > 0) out += `{${paid.anyAmountOfMana}}`;
     if (paid.optionalCost === true) out += this.optionalCostGrant(caster, cardId, def)?.given.mana ?? "";
+    if (paid.stickerKicker !== undefined) {
+      for (const { cost } of this.stickerKickersOf(caster, cardId, def).slice(0, paid.stickerKicker.times)) out += cost;
+    }
     return out;
   }
 
@@ -24816,6 +24850,20 @@ export class Game {
     bestowed: boolean | undefined,
     read: (grant: NonNullable<StaticAbility["grantsToSpells"]>) => T | undefined,
   ): { readonly source: GameObject; readonly given: T } | undefined {
+    return this.castGrantsFor(player, cardId, def, bestowed, read, true)[0];
+  }
+
+  /** {@link castGrantFor}, but what every such static gives, one entry each —
+   * or, with `firstOnly`, the first alone. */
+  private castGrantsFor<T>(
+    player: PlayerId,
+    cardId: ObjectId,
+    def: CardDefinition,
+    bestowed: boolean | undefined,
+    read: (grant: NonNullable<StaticAbility["grantsToSpells"]>) => T | undefined,
+    firstOnly = false,
+  ): readonly { readonly source: GameObject; readonly given: T }[] {
+    const out: { readonly source: GameObject; readonly given: T }[] = [];
     const face = Math.max(0, this.state.objects[cardId]?.faces?.indexOf(def.name) ?? 0);
     const giving = (source: GameObject, ability: StaticAbility): T | undefined => {
       const given = ability.grantsToSpells === undefined ? undefined : read(ability.grantsToSpells);
@@ -24832,14 +24880,18 @@ export class Game {
       if (source === undefined) continue;
       for (const ability of this.ownStatics(source)) {
         const given = giving(source, ability);
-        if (given !== undefined) return { source, given };
+        if (given === undefined) continue;
+        out.push({ source, given });
+        if (firstOnly) return out;
       }
     }
     for (const { source, ability } of emblemStatics(this.state)) {
       const given = giving(source, ability);
-      if (given !== undefined) return { source, given };
+      if (given === undefined) continue;
+      out.push({ source, given });
+      if (firstOnly) return out;
     }
-    return undefined;
+    return out;
   }
 
   /** The counter a `grantsToSpells.anyAmountOfMana` gives `cardId` as
@@ -24852,6 +24904,33 @@ export class Game {
    * (Jace's Bloomburrow), with the object that gives it — {@link castGrantFor}. */
   private optionalCostGrant(player: PlayerId, cardId: ObjectId, def: CardDefinition, bestowed?: boolean) {
     return this.castGrantFor(player, cardId, def, bestowed, (grant) => grant.optionalCost);
+  }
+
+  /** Each sticker kicker `player` may pay for `cardId` as they cast it (rule
+   * 702.33h), with the object that gives it: one per ability that does, a
+   * stack of tokens one each — every Wicker Picker's is payable, once (its
+   * ruling). */
+  private stickerKickersOf(
+    player: PlayerId,
+    cardId: ObjectId,
+    def: CardDefinition,
+    bestowed?: boolean,
+  ): readonly { readonly source: GameObject; readonly cost: string }[] {
+    return this.castGrantsFor(player, cardId, def, bestowed, (grant) => {
+      const value = grant.keywordValues?.find((v) => v.keyword === "sticker-kicker");
+      return value === undefined ? undefined : (keywordCostString(value.cost, def) ?? undefined);
+    }).flatMap(({ source, given }) => Array.from({ length: source.stackCount ?? 1 }, () => ({ source, cost: given })));
+  }
+
+  /** Whether the cast being judged or paid for is of a kicked spell (rule
+   * 702.33d): one paying a kicker of `def`'s own — `kicked`, a cost the
+   * kicker-shaped keywords (bargain, gift) pay too, which aren't kickers — or
+   * a sticker kicker (702.33h). */
+  private castIsKicked(def: CardDefinition, kicked: boolean | number | undefined): boolean {
+    return (
+      (kicked !== undefined && kicked !== false && kicked !== 0 && def.kicker?.keyword === undefined) ||
+      this.keywordCostsPick?.stickerKicker !== undefined
+    );
   }
 
   /** Each replicate `player` may pay for `cardId` as they cast it (rule
@@ -25750,7 +25829,9 @@ export class Game {
       if (def.kicker?.second === undefined || kicked > 3) return `${def.name}'s kicker can be paid only once`;
     }
     const paidKeywords = this.keywordCostsPick;
-    if (paidKeywords?.offspring === true && (free || overload || altCost || this.spellKeywordCosts(player, cardId, def, "offspring").length === 0)) {
+    // Bestowed, it's an Aura spell and no creature spell (rule 702.103b).
+    const asAura = overload && def.overload?.keyword === "bestow";
+    if (paidKeywords?.offspring === true && (asAura || this.spellKeywordCosts(player, cardId, def, "offspring").length === 0)) {
       return `${def.name} has no offspring to pay for this way`;
     }
     if (paidKeywords?.replicate !== undefined) {
@@ -25759,7 +25840,6 @@ export class Game {
         return `${def.name} has no replicate to pay that way`;
       }
     }
-    const asAura = overload && def.overload?.keyword === "bestow";
     if (paidKeywords?.anyAmountOfMana !== undefined) {
       const n = paidKeywords.anyAmountOfMana;
       if (!Number.isInteger(n) || n < 1 || n > Game.MAX_EFFECT_INSTANCES || this.anyAmountOfManaGrant(player, cardId, def, asAura) === undefined) {
@@ -25768,6 +25848,10 @@ export class Game {
     }
     if (paidKeywords?.optionalCost === true && this.optionalCostGrant(player, cardId, def, asAura) === undefined) {
       return `nothing gives ${def.name} an additional cost to pay`;
+    }
+    if (paidKeywords?.stickerKicker !== undefined) {
+      const stickerWhy = this.whyCannotStickerKick(player, cardId, def, face, via, paidKeywords.stickerKicker, asAura);
+      if (stickerWhy !== null) return stickerWhy;
     }
     // Evoke (rule 702.74a) is an alternative cost: only one applies (118.9a).
     if (evoke !== null) {
@@ -26000,7 +26084,7 @@ export class Game {
     if (def.cantSpendManaToCast === true && cheapestManaAmount(cost) > 0) {
       return `${def.name} can't be cast with mana: convoke and delve must pay its whole cost`;
     }
-    const purpose: ManaPurpose = { kind: "cast", card: cardId, face, ...bestowPurpose(def, overload), ...castPaying(via, costString, kicked), ...this.altCostSpendOnly(def, altCost) };
+    const purpose: ManaPurpose = { kind: "cast", card: cardId, face, ...bestowPurpose(def, overload), ...castPaying(via, costString, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost) };
     const alternativeTaps = this.spellTapCost(cardId, def, via, player, altCost, kicked, costOption, graveyardGrant, modes);
     if (alternativeTaps !== undefined) {
       // The tap half is checked against the same mana — see `tapCostOffer`.
@@ -26494,6 +26578,179 @@ export class Game {
       });
     } finally {
       this.castNowProbe = castNowBefore;
+    }
+  }
+
+  // --- sticker kicker (rule 702.33h) ---------------------------------------
+
+  /**
+   * What `player` may choose for the next sticker kicker they pay on
+   * `cardId`, after `chosen`: the stickers that may go on it (none on a card
+   * they don't own, 123.3b), the ticket counters they'd have by then — theirs
+   * and one from each kicker up to this one, as many as whatever changes the
+   * counters they get makes of it (`playerCounterSteps`), less what the
+   * stickers before it cost — and the name the spell has by then, that of
+   * `face`, or none face down (708.2).
+   */
+  private kickerStickerStep(
+    player: PlayerId,
+    cardId: ObjectId,
+    face: number,
+    via: CastVia | undefined,
+    chosen: readonly (ChosenSticker | null)[],
+  ): { readonly options: readonly StickerOption[]; readonly tickets: number; readonly name: string | null } {
+    const card = this.state.objects[cardId];
+    const free = availableStickers(this.state, player, ["name", "art", "ability", "pt"]);
+    let name = card === undefined || via === "face-down" ? null : this.withFace(cardId, face, () => nameIfAny(card));
+    let tickets = playerCountersHeld(this.state, player, "ticket") + (chosen.length + 1) * this.ticketsPerKicker(player);
+    for (const sticker of chosen) {
+      const option = sticker === null ? undefined : free.find((o) => sameSticker(o, sticker));
+      if (option === undefined || sticker === null) continue;
+      tickets -= option.cost;
+      if (option.kind === "name") name = nameWithSticker(name, option.text, sticker.position);
+    }
+    const options =
+      card?.owner !== player
+        ? []
+        : free.filter((o) => o.cost <= tickets && !chosen.some((s) => s !== null && sameSticker(o, s)));
+    return { options, tickets, name };
+  }
+
+  /** The ticket counters `player` gets for "you get {TK}". */
+  private ticketsPerKicker(player: PlayerId): number {
+    if (this.countersPrevented({ player }, "ticket")) return 0;
+    return counterTotalInBestOrder("ticket", 1, counterStepsTally(this.playerCounterSteps(player, "ticket", player)));
+  }
+
+  /** Why `player` can't cast `cardId` paying `paid` sticker kickers — more
+   * than they're given, or a sticker one of them couldn't put on it. */
+  private whyCannotStickerKick(
+    player: PlayerId,
+    cardId: ObjectId,
+    def: CardDefinition,
+    face: number,
+    via: CastVia | undefined,
+    paid: NonNullable<KeywordCostsPaid["stickerKicker"]>,
+    asAura: boolean,
+  ): string | null {
+    const given = this.stickerKickersOf(player, cardId, def, asAura).length;
+    if (!Number.isInteger(paid.times) || paid.times < 1 || paid.times > given) {
+      return `nothing gives ${def.name} ${paid.times === 1 ? "a sticker kicker" : `${paid.times} sticker kickers`} to pay`;
+    }
+    const { stickers } = paid;
+    if (stickers === undefined) return null;
+    if (stickers.length !== paid.times) return `each of ${def.name}'s sticker kickers takes one sticker, or none`;
+    for (const [i, sticker] of stickers.entries()) {
+      if (sticker === null) continue;
+      const { options, name } = this.kickerStickerStep(player, cardId, face, via, stickers.slice(0, i));
+      const option = options.find((o) => sameSticker(o, sticker));
+      if (option === undefined) return `${player} can't put that sticker on ${def.name}`;
+      const places = option.kind === "name" ? nameWordCount(name) + 1 : 1;
+      if (!Number.isInteger(sticker.position) || sticker.position < 0 || sticker.position >= places) {
+        return `that sticker has no such place on ${def.name}`;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * A cast paying sticker kickers (rule 702.33h: "As an additional cost to
+   * cast this spell, if it's kicked, you get a ticket counter and you may put
+   * a sticker on this spell") whose stickers aren't chosen: its caster is
+   * asked for each in turn, the cast held until they've answered as assist's
+   * is until its helper has (`requestAssist`), and then it goes on with
+   * `answered` whole. Nothing is paid before then. A kicker with no sticker to
+   * choose isn't asked about: a spell its caster doesn't own takes none
+   * (123.3b), nor does one of a player playing without stickers.
+   */
+  private requestKickerStickers(
+    action: Extract<Action, { type: "cast-spell" }>,
+    castNow?: CastNowAsk,
+    answered?: readonly (ChosenSticker | null)[],
+  ): void {
+    const paid = action.keywordCosts?.stickerKicker;
+    if (paid === undefined) return;
+    if (answered === undefined) {
+      const why = this.canDispatch(action);
+      if (why !== null) throw new Error(why);
+    }
+    const face = action.face ?? 0;
+    const chosen = [...(answered ?? [])];
+    while (chosen.length < paid.times) {
+      const { options, tickets, name } = this.kickerStickerStep(action.player, action.card, face, action.via, chosen);
+      if (options.length > 0) {
+        const givers = this.stickerKickersOf(action.player, action.card, this.faceDef(action.card, face));
+        this.state.awaiting = {
+          kind: "put-sticker",
+          player: action.player,
+          putter: action.player,
+          placer: action.player,
+          stage: "choose",
+          source: givers[chosen.length]?.source.id ?? action.card,
+          object: action.card,
+          stint: this.state.objects[action.card]?.zoneChangeCount ?? 0,
+          options,
+          optional: true,
+          kicker: { cast: action, chosen, name, tickets, ...(castNow !== undefined ? { castNow } : {}) },
+        };
+        if (castNow === undefined) this.afterPlayerAction(action.player);
+        return;
+      }
+      chosen.push(null);
+    }
+    const whole = {
+      ...action,
+      keywordCosts: { ...action.keywordCosts, stickerKicker: { times: paid.times, stickers: chosen } },
+    };
+    // A spell cast as something resolves goes on under the same `cast-now`
+    // offer, that question answered.
+    this.state.awaiting = null;
+    const castNowBefore = this.castNowProbe;
+    if (castNow !== undefined) this.castNowProbe = castNow;
+    try {
+      const why = this.canDispatch(whole);
+      if (why !== null) {
+        // Nothing happens between the question and here, so only a cast that
+        // was never legal comes to this: reversed, as assist's is (733.1).
+        this.emit({ type: "cast-reversed", player: action.player, object: action.card, reason: why });
+        this.prepareForPriority(castNow === undefined ? action.player : this.activePlayer);
+        return;
+      }
+      if (castNow === undefined) this.dispatchOne(whole);
+      else if (whole.otherChooser !== undefined) this.requestOtherChoice(whole, castNow);
+      else if (whole.assist !== undefined) this.requestAssist(whole, castNow);
+      else this.carryOutCastNow(whole);
+    } finally {
+      this.castNowProbe = castNowBefore;
+    }
+  }
+
+  /** The caster answered for one sticker kicker: on to the next, or the cast. */
+  private resumeStickerKicker(ask: StickerKickerAsk, sticker: ChosenSticker | null): void {
+    // The caster held priority as they began casting: theirs again for the
+    // rest of it.
+    if (ask.castNow === undefined) this.state.priority.holder = ask.cast.player;
+    this.requestKickerStickers(ask.cast, ask.castNow, [...ask.chosen, sticker]);
+  }
+
+  /** Pay a spell's sticker kickers as it's cast (rule 702.33h): for each, a
+   * ticket counter and then the sticker chosen for it, its own ticket cost
+   * paid (123.3c). The spell is on the stack and not yet cast (601.2i), so
+   * what triggers on its being cast sees it stickered (the ruling). */
+  private payStickerKickers(
+    player: PlayerId,
+    cardId: ObjectId,
+    paid: NonNullable<KeywordCostsPaid["stickerKicker"]>,
+  ): void {
+    const spell = this.state.objects[cardId];
+    spell.stickerKicked = paid.times;
+    for (let i = 0; i < paid.times; i += 1) {
+      this.changePlayerCounters(player, "ticket", 1, player);
+      const sticker = paid.stickers?.[i] ?? null;
+      if (sticker === null || spell.owner !== player) continue;
+      const option = availableStickers(this.state, player, [sticker.kind]).find((o) => sameSticker(o, sticker));
+      if (option === undefined || option.cost > playerCountersHeld(this.state, player, "ticket")) continue;
+      this.placeSticker(player, cardId, option, sticker.position, option.cost);
     }
   }
 
@@ -27938,6 +28195,14 @@ export class Game {
       this.prepareForPriority(this.activePlayer);
       return;
     }
+    // Sticker kicker (rule 702.33h): its stickers chosen first, under the
+    // same offer.
+    if (cast.keywordCosts?.stickerKicker !== undefined && cast.keywordCosts.stickerKicker.stickers === undefined) {
+      const offer = this.castNowOffer(player, cast.card);
+      if (offer === null) throw new Error("that card isn't being offered to cast now");
+      this.requestKickerStickers(cast, offer);
+      return;
+    }
     // "Of an opponent's choice" (rules 601.2c, 700.2e): the opponent named
     // answers first, under the same offer; the resolution waits on them too.
     if (cast.otherChooser !== undefined) {
@@ -27970,6 +28235,16 @@ export class Game {
    * answered, or once the opponent it named has chosen
    * (`resumeOtherChoice`). */
   private carryOutCastNow(cast: Extract<Action, { type: "cast-spell" }>): void {
+    // The keyword costs and the emerge it pays, as `dispatchOne` picks them
+    // for an ordinary cast: a creature cascaded into and cast with a granted
+    // offspring was offered it, then neither charged nor given it.
+    if (
+      (cast.keywordCosts !== undefined && this.keywordCostsPick !== cast.keywordCosts) ||
+      (cast.emergeCost !== undefined && this.emergeCostPick !== cast.emergeCost)
+    ) {
+      this.withCastPicks(cast.keywordCosts, cast.emergeCost, () => this.carryOutCastNow(cast));
+      return;
+    }
     this.withOptionalLifePick(cast.optionalLife, () => {
       this.withWaterbendChoice(cast.card, cast.waterbend, () =>
         this.castSpell(
@@ -28364,7 +28639,7 @@ export class Game {
       const offer = this.tapCostOffer(player, cardId, spec, named === undefined ? cost : named.cost, undefined, undefined, {
         kind: "cast",
         card: cardId,
-        ...castPaying(via, costString, kicked),
+        ...castPaying(via, costString, this.castIsKicked(def, kicked)),
       });
       if (offer === null) throw new Error(`${player} cannot pay the cost of ${def.name}`);
       tapPicked = this.tapCostPicks(def.name, offer, tap);
@@ -28404,7 +28679,7 @@ export class Game {
             cost,
             this.spellWaterbend(def, kicked, chosenX, alternativeCost),
             (rest, withheld) =>
-              this.payMana(player, rest, undefined, undefined, { kind: "cast", card: cardId, ...bestowPurpose(def, overload), ...castPaying(via, costString, kicked), ...this.altCostSpendOnly(def, altCost) }, withWaterbent(withheld)) !==
+              this.payMana(player, rest, undefined, undefined, { kind: "cast", card: cardId, ...bestowPurpose(def, overload), ...castPaying(via, costString, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost) }, withWaterbent(withheld)) !==
               null,
           );
     if (typeof waterbent === "string") throw new Error(waterbent);
@@ -28415,7 +28690,7 @@ export class Game {
         { ...manaToPay, generic: manaToPay.generic - waterbent.length },
         undefined,
         undefined,
-        { kind: "cast", card: cardId, ...bestowPurpose(def, overload), ...castPaying(via, costString, kicked), ...this.altCostSpendOnly(def, altCost) },
+        { kind: "cast", card: cardId, ...bestowPurpose(def, overload), ...castPaying(via, costString, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost) },
         manaArrangement,
       );
     // "For one spell this turn" (North Star): planned without it first, and
@@ -28918,6 +29193,9 @@ export class Game {
       // What the spell's "the sacrificed creature" reads (rule 608.2h): as
       // it was on the battlefield, in the stint it went to.
       this.recordPaid(object.id, "sacrificed", [victim], { [victim]: stint });
+    }
+    if (this.keywordCostsPick?.stickerKicker !== undefined) {
+      this.payStickerKickers(player, cardId, this.keywordCostsPick.stickerKicker);
     }
     // The costs are paid, so a target in a token stack can be peeled off it
     // (`lockInTargets`) without taking a token a cost above had named.
@@ -29631,6 +29909,10 @@ export class Game {
     if (paid.optionalCost === true) {
       const given = this.optionalCostGrant(player, cardId, def)?.given;
       if (given !== undefined) parts.push(`paying ${given.mana} more — ${given.whenEnters.text.replace(/\.$/, "")}`);
+    }
+    if (paid.stickerKicker !== undefined) {
+      const { times } = paid.stickerKicker;
+      parts.push(`sticker kicker ${this.stickerKickersOf(player, cardId, def)[0]?.cost ?? ""}`.trim() + (times > 1 ? ` ×${times}` : ""));
     }
     return parts.join(", ");
   }
@@ -52759,13 +53041,14 @@ controlledBy,
         // That spell as it is or last was on the stack (608.2h): a plain
         // kicker once, multikicker or both kickers their count (702.33c-d).
         // A spell whose kicker-shaped keyword (bargain, gift …) was paid
-        // wasn't kicked (the `kicked` filter's reading).
+        // wasn't kicked (the `kicked` filter's reading). Each sticker kicker
+        // paid is one more (702.33h).
         if (triggerObject === undefined || refs.triggerSpell === undefined) return 0;
         const spell = this.triggerSpellOf(triggerObject, refs.triggerSpell);
-        if (spell === null || spell.kicked !== true) return 0;
+        if (spell === null) return 0;
         const name = spell.cardName;
-        if (this.registry.has(name) && this.registry.get(name).kicker?.keyword !== undefined) return 0;
-        return spell.timesKicked ?? 1;
+        const own = !this.registry.has(name) || this.registry.get(name).kicker?.keyword === undefined;
+        return (spell.kicked === true && own ? (spell.timesKicked ?? 1) : 0) + (spell.stickerKicked ?? 0);
       },
       doubleTriggerSpellX: () => {
         // Only that spell, still on the stack (rule 400.7): one countered or
@@ -60302,6 +60585,7 @@ controlledBy,
       ...(object.prowlPaid === true ? { prowlPaid: true } : {}),
       ...(object.alternativeCostPaid !== undefined ? { alternativeCostPaid: object.alternativeCostPaid } : {}),
       ...(object.offspringGrantPaid === true ? { offspringGrantPaid: true } : {}),
+      ...(object.stickerKicked !== undefined ? { stickerKicked: object.stickerKicked } : {}),
       ...(object.giftTo !== undefined ? { giftTo: object.giftTo } : {}),
       ...(object.convokedBy !== undefined ? { convokedBy: [...object.convokedBy] } : {}),
       ...(object.lastKnownRefs?.sets?.paid !== undefined ? { paidCost: object.lastKnownRefs.sets.paid } : {}),
@@ -60407,6 +60691,9 @@ controlledBy,
       ...(spell.prowlPaid === true ? { prowlPaid: true } : {}),
       ...(spell.alternativeCostPaid !== undefined ? { alternativeCostPaid: spell.alternativeCostPaid } : {}),
       ...(spell.offspringGrantPaid === true ? { offspringGrantPaid: true } : {}),
+      // Kicked by a sticker kicker (rule 702.33h): a copy of a kicked spell is
+      // kicked too (707.10), and has no sticker (123.5).
+      ...(spell.stickerKicked !== undefined ? { stickerKicked: spell.stickerKicked } : {}),
       // "If you copy a spell for which the gift was promised, the gift was
       // also promised to the same opponent for the copy" (the ruling).
       ...(spell.giftTo !== undefined ? { giftTo: spell.giftTo } : {}),
@@ -65858,10 +66145,12 @@ controlledBy,
       throw new Error("unreachable: putSticker.whyCannot should have caught this");
     }
     this.state.awaiting = null;
-    const chosen =
-      sticker === null
-        ? undefined
-        : awaiting.options.find((o) => o.sheet === sticker.sheet && o.kind === sticker.kind && o.index === sticker.index);
+    // A sticker kicker's goes on with the cast it's paid for.
+    if (awaiting.kicker !== undefined) {
+      this.resumeStickerKicker(awaiting.kicker, sticker === null ? null : { ...sticker, position });
+      return;
+    }
+    const chosen = sticker === null ? undefined : awaiting.options.find((o) => sameSticker(o, sticker));
     const asked = this.state.objects[awaiting.object];
     const cost = chosen === undefined ? 0 : stickerCostHere(chosen, awaiting.free);
     if (
@@ -65880,39 +66169,47 @@ controlledBy,
       // One of a stack of tokens is singled out to have it (each is its own
       // object, rule 111.1).
       const id = (asked.stackCount ?? 1) > 1 ? this.splitOneFromStack(awaiting.object) : awaiting.object;
-      const target = this.state.objects[id] ?? asked;
-      if (cost > 0) this.changePlayerCounters(awaiting.putter, "ticket", -cost);
-      const timestamp = this.freshTimestamp();
-      const places = chosen.kind === "name" ? nameWordCount(nameIfAny(target)) + 1 : 1;
-      target.stickers = [
-        ...(target.stickers ?? []),
-        {
-          kind: chosen.kind,
-          sheet: chosen.sheet,
-          index: chosen.index,
-          text: chosen.text,
-          position: Math.min(position, places - 1),
-          timestamp,
-        },
-      ];
-      const modifier = this.stickerModifier(chosen, timestamp);
-      if (modifier !== null) target.modifiers = [...target.modifiers, modifier];
-      invalidateComputedCache();
-      this.emit({
-        type: "sticker-put",
-        player: awaiting.putter,
-        object: id,
-        kind: chosen.kind,
-        sticker: chosen.text,
-        paid: cost,
-        ...(chosen.kind === "name" ? { name: nameOf(target) } : {}),
-      });
-      if (awaiting.then !== undefined) {
+      this.placeSticker(awaiting.putter, id, chosen, position, cost);
+      if (awaiting.then !== undefined && awaiting.resume !== undefined) {
         const x = awaiting.count === undefined ? 0 : stickerCount(chosen.text, awaiting.count);
         this.resumeResolution(awaiting.then, awaiting.source, { ...awaiting.resume, x });
       }
     }
     if (this.state.awaiting === null) this.prepareForPriority(this.activePlayer);
+  }
+
+  /** Put `sticker` on `id`, `putter` paying `cost` ticket counters for it: on
+   * the object, with what it does from its timestamp on, its new name
+   * announced for a name sticker (rule 123.6b). */
+  private placeSticker(putter: PlayerId, id: ObjectId, sticker: StickerOption, position: number, cost: number): void {
+    const target = this.state.objects[id];
+    if (target === undefined) return;
+    if (cost > 0) this.changePlayerCounters(putter, "ticket", -cost);
+    const timestamp = this.freshTimestamp();
+    const places = sticker.kind === "name" ? nameWordCount(nameIfAny(target)) + 1 : 1;
+    target.stickers = [
+      ...(target.stickers ?? []),
+      {
+        kind: sticker.kind,
+        sheet: sticker.sheet,
+        index: sticker.index,
+        text: sticker.text,
+        position: Math.min(position, places - 1),
+        timestamp,
+      },
+    ];
+    const modifier = this.stickerModifier(sticker, timestamp);
+    if (modifier !== null) target.modifiers = [...target.modifiers, modifier];
+    invalidateComputedCache();
+    this.emit({
+      type: "sticker-put",
+      player: putter,
+      object: id,
+      kind: sticker.kind,
+      sticker: sticker.text,
+      paid: cost,
+      ...(sticker.kind === "name" ? { name: nameOf(target) } : {}),
+    });
   }
 
   /** What a sticker does as a modifier at `timestamp`, or `null` for a name
@@ -69375,6 +69672,7 @@ controlledBy,
     if (was.prowlPaid === true) spell.prowlPaid = true;
     if (was.alternativeCostPaid !== undefined) spell.alternativeCostPaid = was.alternativeCostPaid;
     if (was.offspringGrantPaid === true) spell.offspringGrantPaid = true;
+    if (was.stickerKicked !== undefined) spell.stickerKicked = was.stickerKicked;
     if (was.giftTo !== undefined) spell.giftTo = was.giftTo;
     if (was.convokedBy !== undefined) spell.convokedBy = [...was.convokedBy];
     if (was.paidCost !== undefined) spell.lastKnownRefs = { ...(spell.lastKnownRefs ?? {}), sets: { paid: was.paidCost } };
@@ -74201,7 +74499,10 @@ controlledBy,
         entry: { from: castFrom, cast: { by: caster, from: castFrom, ...(via !== undefined ? { via } : {}) } },
       },
       seq: this.state.eventSeq,
-      ...(this.state.objects[id]?.kicked === true && this.isPlainKicker(id) ? { kicked: true as const } : {}),
+      ...((this.state.objects[id]?.kicked === true && this.isPlainKicker(id)) ||
+      this.state.objects[id]?.stickerKicked !== undefined
+        ? { kicked: true as const }
+        : {}),
     };
   }
 
@@ -84799,6 +85100,7 @@ controlledBy,
     unset(object, "turnedFaceUpOnTurn");
     unset(object, "spliced");
     unset(object, "offspringGrantPaid");
+    unset(object, "stickerKicked");
     unset(object, "madnessCostGiven");
     unset(object, "giftTo");
     unset(object, "evokePaid");

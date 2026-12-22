@@ -1041,6 +1041,7 @@ import _poolWhiptailWurm from "../pool/whiptail-wurm.js";
 import _poolWhispersOfEmrakul from "../pool/whispers-of-emrakul.js";
 import _poolWhiteAuracite from "../pool/white-auracite.js";
 import _poolWhiteShieldCrusader from "../pool/white-shield-crusader.js";
+import _poolWickerPicker from "../pool/wicker-picker.js";
 import _poolWight from "../pool/wight.js";
 import _poolWildCelebrants from "../pool/wild-celebrants.js";
 import _poolWildElephant from "../pool/wild-elephant.js";
@@ -2128,6 +2129,7 @@ const shard: CardShard = {
     _poolWhispersOfEmrakul,
     _poolWhiteAuracite,
     _poolWhiteShieldCrusader,
+    _poolWickerPicker,
     _poolWight,
     _poolWildCelebrants,
     _poolWildElephant,

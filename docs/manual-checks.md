@@ -9038,6 +9038,16 @@ A board's player with a card that puts stickers plays with the first three of Un
 - **Do:** Cast Last Voyage of the _____. Pick the "Pirate" name sticker and its place, then Grizzly Bears in your graveyard.
 - **Expect:** It's "Last Voyage of the Pirate", now an Aura: Grizzly Bears returns with it attached, 4/2 (Pirate has six letters).
 
+## A sticker as part of casting (2026-12-22)
+
+### Wicker Picker: a sticker on a creature spell as you cast it
+- **Do:** Cast Grizzly Bears paying "sticker kicker {1}". Pick the "Trendy" name sticker and its place at the front.
+- **Expect:** The sticker popup, "Wicker Picker — a sticker on Grizzly Bears", opens before anything is paid: your lands are still untapped and the card is still in your hand. Then three Forests tap, your panel shows 1 ticket, and the creature arrives as "Trendy Grizzly Bears".
+
+### Wicker Picker: two of them at a four-player table
+- **Do:** In this 4-player game, cast Grizzly Bears paying "sticker kicker {1} ×2". Pick a name sticker, then "No sticker" the second time.
+- **Expect:** The popup opens twice, fresh the second time and with the first sticker marked as used. You end with 2 tickets and one sticker on Grizzly Bears.
+
 ## One creature type for another in a card's text (2026-11-16)
 
 ### New Blood: Bob's Goblin King becomes your Vampire lord

@@ -2945,9 +2945,15 @@ with a name sticker on it"). Triggers: `{ on: "event", event: "puts-sticker" | "
 enchantment", `filter` for "on a creature" — and the resolution condition `{ kind: "trigger-sticker",
 sticker: "art" }` for "If it's an art sticker, instead" (Wee Champion). The ability stickers
 themselves are `cards/sticker-abilities.ts`'s table, one entry per sheet; a sheet whose two aren't
-both authored isn't brought. Not yet (B346's keys): sticker kicker, granting a sticker's abilities,
-stickers on graveyard cards, distributing stickers, choosing a letter, a blank inside a word
-(_____-o-saurus), and an enchantment becoming an Aura as it enters.
+both authored isn't brought.
+
+**Sticker kicker** (rule 702.33h, 2026-12-22 — Wicker Picker): "Creature spells you cast have sticker
+kicker {1}" is `grantsToSpells: { filter: { type: "creature" }, keywordValues: [{ keyword:
+"sticker-kicker", cost: "{1}" }] }`. Each such ability is a kicker of its own, payable once a spell,
+beside any alternative cost (118.9d). Its caster gets the ticket counter and chooses the sticker as
+the cost is paid, so "whenever you cast" sees the spell with it on; the spell is kicked to
+everything but its own "if it was kicked" (702.33e). On a spell its caster doesn't own it gives the
+ticket counter alone.
 
 `become-monarch { who? }` (`who` a scope, or a target slot holding a player — Jared Carthalion's "target opponent becomes the monarch"), `get-energy { amount, who? }` (`amount` an amount: Aetherflux Conduit's
 "equal to the amount of mana spent to cast that spell" is `{ manaSpentOf: "trigger-object" }`),

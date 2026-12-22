@@ -37,9 +37,8 @@ lead when its cards land or turn out blocked on something else (record that in t
   window), Volrath's Shapeshifter (23484, a non-copiable whole-text change in layer 3), Yixlid
   Jailer (26058, graveyard cards losing all abilities across every graveyard reader), Illusionary
   Mask (25391, face-down casts and face-up replacements), Stone
-  Calendar (20630, declining its "up to {1} less" while casting), Cryptic Spires (10790, a
-  deck-construction choice of two colours), and B308's, B309's and B334's
-  (Command Performance).
+  Calendar (20630, declining its "up to {1} less" while casting) and Cryptic Spires (10790, a
+  deck-construction choice of two colours).
 - **Every Commander-legal card is triaged, and the small keys are built** (B345, 2026-12-02:
   `cards:needs -- --next 60` lists none untriaged, the laned small keys and the freed queue are
   done; `docs/card-blockers.md`, batch 345). What's left of the card backlog is the majors in
@@ -52,12 +51,32 @@ lead when its cards land or turn out blocked on something else (record that in t
   activated half too) and **Stand or Fall** (piles); Exchange of Words landed in B348. The next
   best-ranked major: Cryptic Spires (10790) — `cards:needs -- --by-rank`. New cards now come only from new sets (`author-by-set`) and from
   refetching the EDHREC ranks.
-- **The last three sticker cards** (B347, 2026-12-02: all 48 sheets play, five more sticker
-  cards landed): sticker kicker (Wicker Picker — a put-sticker decision inside casting, "just
-  before it's considered cast", per Wicker Picker) and granting other objects' sticker abilities
-  (Pin Collection, Clandestine Chameleon — a layer-6 grant; sticker abilities are modifiers read
-  straight from `object.modifiers`). `B347.json` has what each needs.
-  `docs/card-blockers.md`, batch 346.
+- **Blocked cards whose missing feature is small** (sorted 2026-12-22, when B354 built the first,
+  sticker kicker; best-ranked first). None of the leads below has been tried:
+  - **Clandestine Chameleon** (22604) and **Pin Collection** (27551),
+    `stickers:grants-sticker-abilities`: a static giving an object the abilities of the ability
+    stickers on others (Chameleon: other permanents you own and cards in your graveyard) or on its
+    source (Pin Collection, to the equipped creature). Sticker abilities are modifiers read
+    straight from `object.modifiers` at about 70 sites, so the way in is likely
+    `scanStaticGrantSources` (`characteristics.ts`), the one scan behind `grantsStatic`: expand such
+    a static there into self-scoped statics, made once a sticker from `STICKER_ABILITIES` so each
+    keeps its identity. Rulings: each sticker's is an instance of its own, and counts even where the
+    stickered object has lost it. Pin Collection's "ticket cost X or less … without paying" also
+    needs `put-sticker`'s `free` checked against a cap on the cost.
+  - **Damping Engine** (23083, `mechanic:special-action-sacrifice-to-ignore-effect`), **Volrath's
+    Curse** (26238, `mechanic:sacrifice-to-ignore-effect`) and **Lost in Thought** (28654,
+    `mechanic:special-action-exile-to-ignore-effect`): one feature, Leonin Arbiter's `prohibits:
+    [{ act, who, ignoreCost }]` with a permanent sacrificed or three graveyard cards exiled as the
+    cost. Damping Engine's rulings: any time they could cast an instant, only while they control
+    more permanents than each other player and haven't done it this turn.
+  - **Ice Cauldron** (25457, `mechanic:noted-mana-type-and-amount`): the mana spent on its first
+    ability noted, and added back by its second for the exiled card alone.
+  - **Extrapolate the Impossible** (27471, `decision:opponent-chooses-from-outside-the-game`): two
+    cards with different names revealed from outside the game, an opponent choosing which you get;
+    Turtles Forever's `search-library` (`outside`, `together: { distinctNames }`) is the closest.
+  - **Tunnel of Love**, **Ferris Wheel** and **Drop Tower** (32714-32723, `B327.json`): an opponent
+    then you choosing a creature; phased out until you roll 3 or less to visit; flying until end of
+    turn or until any player rolls a 1.
 - **New sets, once their previews are out**: every released and previewed set is whole but one
   card (the walk is in `COMPLETED.md`); Nauctis (NAU, out 2027-02-05) has no cards in the snapshot
   yet. Refresh the snapshot (`npm run gen:oracle -w engine`), then `cards:sets -- --sets` lists
@@ -744,6 +763,7 @@ one card a name.
   (`effect:random-cards-exiled-together`, authored and dropped in review). Two built keys'
   descriptions named cards they don't cover (collect-evidence-x, explore-replacement): each now
   says what it leaves out.
+- **Batch 354 (2026-12-22, `author-top-cards`)** — Wicker Picker (`B354.json`): `stickers:sticker-kicker`, a keyword value given to creature spells, its sticker chosen while the cast is held. No untriaged card was left by rank, so the batch took the blocked cards whose feature is small, and stopped after the first; the rest are in "Open leads" above. Found on the way: four faults in granted keyword costs, kicked-only mana and stickers off the battlefield, and the payment planner never reaching Eldrazi Temple's {C}{C} by itself (`COMPLETED.md`).
 - **Batch 353 (2026-12-11, majors the user asked for)** — Drain Power and Pygmy Hippo (`B353.json`): `effect:force-mana-abilities-take-mana` and `-lose-unspent`, one `activate-mana-of-each-land` effect asked as a `choose-modes` land by land, and `lose-unspent-mana`'s `addLostTo` and `then`.
 - **Batch 352 (2026-12-11, majors the user asked for)** — Vedalken Squirrel-Whacker (`B352.json`): `replacement:exchange-die-result-with-base-pt` built as one more option on Night Shift's `shiftRoll` question (`exchangesRoll`), with `basePtFromRolls` for its two enter rolls; its own exchange can't touch them (its ruling), another Whacker's can.
 - **Batch 351 (2026-12-11, majors the user asked for)** — The Toymaker's Trap (`B351.json`): `decision:secret-number-opponent-guesses` built as a secret `vote` of numbers, the chooser's `fresh` (never a number chosen for this object before) and the opponent's `guess`. Found on the way: v2 read another player's secret vote straight from the state, so its guess never missed; its search state now stands a number of its own in for a bounded secret number. A secret vote of another kind (Wheel of Misfortune's unbounded number, a secret council's permanent or option) is still read as cast: a `BACKLOG.md` Bots line.

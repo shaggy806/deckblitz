@@ -1534,6 +1534,13 @@ export function awaitedCardsShownTo(state: GameState, viewer: PlayerId): ObjectI
   ) {
     shown.push(state.awaiting.otherCast.action.card);
   }
+  // And one whose caster is choosing a sticker for its sticker kicker (rule
+  // 702.33h), unless it's cast face down: which card that is, nobody else
+  // may see (708.2).
+  if (state.awaiting?.kind === "put-sticker") {
+    const cast = state.awaiting.kicker?.cast;
+    if (cast !== undefined && cast.via !== "face-down") shown.push(cast.card);
+  }
   // And a hand looked at before naming a card (Sorcerous Spyglass).
   if (state.awaiting?.kind === "choose-card-name" && state.awaiting.player === viewer) {
     shown.push(...(state.awaiting.looked ?? []));

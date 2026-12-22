@@ -11,6 +11,7 @@
 import type { CardDefinition, KickerAlsoCost } from "./cards/define.js";
 import type { CardFilter } from "./filter.js";
 import { reduceGenericInCost } from "./mana.js";
+import type { ChosenSticker } from "./stickers.js";
 
 /**
  * A keyword's cost as a grant says it: a mana string; `"mana-cost"` ("the
@@ -36,7 +37,8 @@ export type KeywordValue =
         | "freerunning"
         | "web-slinging"
         | "prowl"
-        | "plot";
+        | "plot"
+        | "sticker-kicker";
       readonly cost: KeywordCost;
     }
   /** Cycling, or typecycling with `search` (702.29e). */
@@ -65,6 +67,12 @@ export interface KeywordCostsPaid {
   /** A granted "you may pay {3}" is paid (`grantsToSpells.optionalCost` —
    * Jace's Bloomburrow, rule 601.2b). */
   readonly optionalCost?: true;
+  /** The sticker kickers paid (rule 702.33h — Wicker Picker): `times` of
+   * those given, each payable once (`Game.stickerKickersOf`). `stickers` is
+   * the sticker each puts on the spell, `null` for none, chosen as the cost
+   * is paid: a cast without them is held while its caster is asked
+   * (`Game.requestKickerStickers`). */
+  readonly stickerKicker?: { readonly times: number; readonly stickers?: readonly (ChosenSticker | null)[] };
 }
 
 /**

@@ -10163,7 +10163,8 @@ function Table({
 
       {mode === 'put-sticker' && stickerAction && !decisionCollapsed ? (
         <StickerChoice
-          key={`${stickerAction.object}|${stickerAction.stage}`}
+          // Two sticker kickers ask about one spell in turn: a popup each.
+          key={`${stickerAction.source}|${stickerAction.object}|${stickerAction.stage}|${stickerAction.stickers.length}`}
           title={stickerTitle(stickerAction)}
           offer={stickerAction}
           sheets={view.players[seat]?.stickerSheets ?? []}

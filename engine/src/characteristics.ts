@@ -8272,6 +8272,14 @@ function computeCharacteristicsUncached(
     for (const modifier of object.modifiers) {
       if (modifier.copiable === true && modifier.setPt) [power, toughness] = modifier.setPt;
     }
+    // Then a power and toughness sticker, on a creature or Vehicle card in
+    // any zone (rule 123.8): a sticker-kicked creature spell, a card in a
+    // graveyard. The latest wins, and they're in that order.
+    if (types.includes("creature") || subtypes.includes("Vehicle")) {
+      for (const modifier of object.modifiers) {
+        if (modifier.sticker?.kind === "pt" && modifier.setPt) [power, toughness] = modifier.setPt;
+      }
+    }
   }
   // Base power and toughness: everything up to here (rule 613.4b), nothing
   // after.

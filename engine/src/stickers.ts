@@ -202,12 +202,14 @@ export const stickerSheet = (name: string): StickerSheet | undefined => SHEETS_B
 const STICKER_PUTTERS = new WeakMap<CardDefinition, boolean>();
 
 /** Whether a card's text puts a sticker on something — the `put-sticker`
- * effect anywhere in it — so that a deck with it plays with stickers (rule
- * 123.2a, `DeckList.stickerSheets`). Read from the definition's data, once. */
+ * effect anywhere in it, or sticker kicker given to spells (rule 702.33h) —
+ * so that a deck with it plays with stickers (rule 123.2a,
+ * `DeckList.stickerSheets`). Read from the definition's data, once. */
 export function putsStickers(def: CardDefinition): boolean {
   let puts = STICKER_PUTTERS.get(def);
   if (puts === undefined) {
-    puts = JSON.stringify(def).includes('"kind":"put-sticker"');
+    const text = JSON.stringify(def);
+    puts = text.includes('"kind":"put-sticker"') || text.includes('"keyword":"sticker-kicker"');
     STICKER_PUTTERS.set(def, puts);
   }
   return puts;
@@ -254,6 +256,12 @@ export interface StickerRef {
   readonly index: number;
 }
 
+/** A sticker chosen to go on an object: which, and for a name sticker after
+ * how many of the object's words (123.6b; 0 for any other kind). */
+export interface ChosenSticker extends StickerRef {
+  readonly position: number;
+}
+
 /** A sticker as offered: which it is, what's printed on it, its ticket
  * cost (123.3c; none on name and art stickers) and, on a name sticker, its
  * unique vowels (123.6e). A power and toughness sticker's text is its
@@ -298,6 +306,10 @@ export function stickersOn(sheet: StickerSheet): StickerOption[] {
 /** The key that tells two stickers apart (rule 123.3a). */
 export const stickerKey = (s: { readonly sheet: string; readonly kind: StickerKind; readonly index: number }): string =>
   `${s.sheet}\u0000${s.kind}\u0000${s.index}`;
+
+/** Whether `a` and `b` are the same sticker (rule 123.3a). */
+export const sameSticker = (a: StickerRef, b: StickerRef): boolean =>
+  a.sheet === b.sheet && a.kind === b.kind && a.index === b.index;
 
 /** The vowels, for the cards that count them (rule 123.6e). */
 const VOWELS = ["a", "e", "i", "o", "u", "y"] as const;

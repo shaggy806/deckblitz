@@ -56,7 +56,7 @@ import type { ResolvedTargets, TargetRef, TargetSpec } from "./target.js";
 import type { Step } from "./turn.js";
 import { gainedMutateKey, MERGED_PREFIX, MERGED_SEPARATOR } from "./cards/card-registry.js";
 import { textChangedKey, type TextChange } from "./text-change.js";
-import { nameWithStickers, type StickerCount, type StickerKind, type StickerOption } from "./stickers.js";
+import { nameWithStickers, type ChosenSticker, type StickerCount, type StickerKind, type StickerOption } from "./stickers.js";
 import type { ZoneChoiceTogether } from "./zone-choice-together.js";
 
 export type PrivateZone = "library" | "hand" | "graveyard";
@@ -1346,6 +1346,13 @@ export interface GameObject {
    * permanent it becomes gets offspring's trigger as it enters. Cleared on
    * any zone change after that. */
   offspringGrantPaid?: boolean;
+  /** How many sticker kickers were paid as this spell was cast (rule 702.33h
+   * — Wicker Picker). It was kicked that many times to anything that asks
+   * about another spell (`CardFilter.kicked`, `{ timesKicked: "trigger-spell"
+   * }`), and never to its own kicker's abilities, which are linked to that
+   * kicker alone (702.33e): so apart from `kicked` and `timesKicked`. A copy
+   * has it too (707.10); cleared on any zone change. */
+  stickerKicked?: number;
   /** The madness cost a `grantsToHand` static gave this card as it was
    * discarded (rule 702.35a): the keyword's trigger reads it in exile, where
    * the grant doesn't reach. Cleared on any zone change after that. */
@@ -2011,6 +2018,7 @@ export interface SpellSnapshot {
   readonly prowlPaid?: boolean;
   readonly alternativeCostPaid?: "printed" | "madness";
   readonly offspringGrantPaid?: boolean;
+  readonly stickerKicked?: number;
   /** Who its gift was promised to — a copy's is promised to them too. */
   readonly giftTo?: PlayerId;
   /** The creatures that convoked it (`GameObject.convokedBy`): a copy's
@@ -3875,6 +3883,24 @@ export interface AssistAsk {
 }
 
 /**
+ * A cast paying sticker kickers (rule 702.33h), held while its caster chooses
+ * the sticker each puts on the spell: `chosen` are the answers so far, in
+ * order, and the cast goes on once there is one for each paid. The object is
+ * still where it's cast from (as with {@link AssistAsk}, the cast itself
+ * happens all at once), so `name` is the name it has as the spell being cast
+ * — the face cast, no name face down — with the name stickers chosen so far,
+ * and `tickets` the ticket counters its caster has to pay with by then: each
+ * kicker paid gives one before its sticker is chosen.
+ */
+export interface StickerKickerAsk {
+  readonly cast: Extract<Action, { type: "cast-spell" }>;
+  readonly chosen: readonly (ChosenSticker | null)[];
+  readonly name: string | null;
+  readonly tickets: number;
+  readonly castNow?: CastNowAsk;
+}
+
+/**
  * A spell's casualty costs being offered as it's cast (rule 702.153a): its
  * caster may sacrifice a creature with power N or greater, asked as a
  * `choose-permanents` of up to one. Each instance of casualty is its own
@@ -5605,7 +5631,9 @@ export type AwaitingDecision =
        * they can pay (123.3c) — or, up to `free`, one they put without paying
        * (Pin Collection). `stint` is the object's `zoneChangeCount` when
        * asked. Once it's on, `then` carries on the resolution with X the
-       * sticker's `count` (`resume`).
+       * sticker's `count` (`resume`). With `kicker`, it's a sticker kicker's
+       * being paid (rule 702.33h): `object` is the card being cast, nothing
+       * is put yet, and the answer goes with the cast it holds.
        */
       readonly kind: "put-sticker";
       readonly player: PlayerId;
@@ -5620,7 +5648,8 @@ export type AwaitingDecision =
       readonly free?: number;
       readonly count?: StickerCount;
       readonly then?: EffectSpec;
-      readonly resume: ResolutionResume;
+      readonly resume?: ResolutionResume;
+      readonly kicker?: StickerKickerAsk;
     }
   | {
       /** A modal spell/ability is resolving (rule 700.2), or a "you may"

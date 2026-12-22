@@ -1,0 +1,15 @@
+{
+ "batch": 354,
+ "status": "done",
+ "ranks": "author-top-cards, 2026-12-22: no untriaged card was left by rank, so the blocked cards whose missing feature is small. The first of them: Wicker Picker, on `stickers:sticker-kicker` (rule 702.33h), a keyword value a static gives creature spells, whose sticker its caster chooses while the cast is held. The others are in docs/card-blockers.md, \"Open leads\".",
+ "authored": [
+  {
+   "name": "Wicker Picker",
+   "files": [
+    "engine/src/cards/pool/wicker-picker.ts"
+   ],
+   "tested": true
+  }
+ ],
+ "blocked": []
+}

@@ -12,7 +12,10 @@
  * (`stage: "place"`).
  *
  * The raise is `Game.putSticker`, reached from the effect; the answer is
- * `Game.applyPutSticker`. See docs/plans/stickers.md.
+ * `Game.applyPutSticker`. A sticker kicker's (rule 702.33h — Wicker Picker)
+ * is asked as the spell is cast, the cast held until it's answered
+ * (`Game.requestKickerStickers`, `StickerKickerAsk`). See
+ * docs/plans/stickers.md.
  */
 
 import type { Action, LegalAction } from "../actions.js";
@@ -24,14 +27,26 @@ import { defineDecision } from "./define.js";
 type Offer = Extract<LegalAction, { kind: "put-sticker" }>;
 type Asked = Extract<AwaitingDecision, { kind: "put-sticker" }>;
 
+/** The name of what's to have the sticker: a sticker kicker's is the spell
+ * being cast (`StickerKickerAsk`), whose card isn't on the stack yet. */
+function namedFor(state: Readonly<GameState>, awaiting: Asked): string | null {
+  if (awaiting.kicker !== undefined) return awaiting.kicker.name;
+  const object = state.objects[awaiting.object];
+  return object === undefined ? null : nameIfAny(object);
+}
+
+/** The ticket counters the putter pays with: a sticker kicker's gives one
+ * before its sticker is chosen (rule 702.33h). */
+const ticketsFor = (state: Readonly<GameState>, awaiting: Asked): number =>
+  awaiting.kicker !== undefined ? awaiting.kicker.tickets : playerCountersHeld(state, awaiting.putter, "ticket");
+
 /** How many places the one answering chooses among for a name sticker: one
  * when someone else places it, else the object's words and one (rule
  * 123.6b). Any other kind has one. */
 export function stickerPlaces(state: Readonly<GameState>, awaiting: Asked, kind: StickerOption["kind"] = "name"): number {
   if (kind !== "name") return 1;
   if (awaiting.stage === "choose" && awaiting.placer !== awaiting.putter) return 1;
-  const object = state.objects[awaiting.object];
-  return object === undefined ? 1 : nameWordCount(nameIfAny(object)) + 1;
+  return nameWordCount(namedFor(state, awaiting)) + 1;
 }
 
 /** The ticket cost a sticker costs its putter here: none up to `free`. */
@@ -44,8 +59,7 @@ export const putSticker = defineDecision({
   hasSource: true,
 
   legal: (ctx, awaiting): LegalAction[] => {
-    const object = ctx.state.objects[awaiting.object];
-    const name = object === undefined ? null : nameIfAny(object);
+    const name = namedFor(ctx.state, awaiting);
     const fill = blankSlot(name);
     const nameStickerPlaces = stickerPlaces(ctx.state, awaiting);
     return [
@@ -64,7 +78,7 @@ export const putSticker = defineDecision({
         ),
         optional: awaiting.stage === "choose" && awaiting.optional,
         fill: nameStickerPlaces === 1 ? 0 : fill,
-        tickets: playerCountersHeld(ctx.state, awaiting.putter, "ticket"),
+        tickets: ticketsFor(ctx.state, awaiting),
         ...(awaiting.free !== undefined ? { free: awaiting.free } : {}),
         ...(awaiting.count !== undefined ? { count: awaiting.count } : {}),
       },
@@ -82,7 +96,7 @@ export const putSticker = defineDecision({
     const chosen = action.sticker;
     const option = awaiting.options.find((o) => o.sheet === chosen.sheet && o.kind === chosen.kind && o.index === chosen.index);
     if (option === undefined) return `${player} can't put that sticker`;
-    if (awaiting.stage === "choose" && stickerCostHere(option, awaiting.free) > playerCountersHeld(ctx.state, awaiting.putter, "ticket")) {
+    if (awaiting.stage === "choose" && stickerCostHere(option, awaiting.free) > ticketsFor(ctx.state, awaiting)) {
       return `${player} can't pay that sticker's ticket cost`;
     }
     const places = stickerPlaces(ctx.state, awaiting, option.kind);

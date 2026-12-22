@@ -13137,6 +13137,20 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       you: { bf: ['Swamp*4'], hand: ['Last Voyage of the _____'], gy: ['Grizzly Bears'] },
     }),
   ),
+  // --- A sticker as part of casting (2026-12-22) -----------------------------
+  preset(
+    'Wicker Picker: a sticker on a creature spell as you cast it',
+    board({
+      you: { bf: ['Forest*3', 'Wicker Picker'], hand: ['Grizzly Bears'] },
+    }),
+  ),
+  preset(
+    'Wicker Picker: two of them at a four-player table',
+    board({
+      you: { bf: ['Forest*4', 'Wicker Picker*2'], hand: ['Grizzly Bears'] },
+      opp: [{}, {}, {}],
+    }),
+  ),
   // --- One creature type for another in a card's text (2026-11-16) -----------
   preset(
     "New Blood: Bob's Goblin King becomes your Vampire lord",
