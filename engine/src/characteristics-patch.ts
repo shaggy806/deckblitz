@@ -200,6 +200,13 @@ export function changesOnlyColors(patch: ResolvedPatch): boolean {
     : false;
 }
 
+/** Whether `patch` adds subtypes and does nothing else: such a patch also
+ * reaches a spell on the stack ("that commander becomes a Knight in addition
+ * to its other types", of one being cast: Game Knights Live). */
+export function addsOnlySubtypes(patch: ResolvedPatch): boolean {
+  return patch.addSubtypes !== undefined && Object.keys(patch).every((key) => key === "addSubtypes");
+}
+
 /** Whether `patch` changes a card type or a named subtype, what the log says. */
 export function changesTypes(patch: TypePatch): boolean {
   return (

@@ -70,6 +70,10 @@ export type DurationPlayer = Exclude<PlayerRef, "you">;
  *   encountered phenomenon (Agyrem, Celestine Reef).
  * - `"until-a-player-planeswalks-from-a-plane"`: "until a player planeswalks
  *   **away from a plane**" (Chaotic Aether) — not away from a phenomenon alone.
+ * - `"until-a-player-planeswalks-from-this-plane"`: "until a player planeswalks
+ *   away from **[this plane]**" (Game Knights Live) — the effect's source, in
+ *   this visit to it. With it already left as the effect would begin, the
+ *   effect does nothing.
  *
  * The source, in the stint the effect refers to — each does nothing if it
  * isn't true as the effect would begin (rule 611.2b), and ends for good the
@@ -127,6 +131,7 @@ export type Duration =
   | "until-end-of-next-turn"
   | "until-a-player-planeswalks"
   | "until-a-player-planeswalks-from-a-plane"
+  | "until-a-player-planeswalks-from-this-plane"
   | "while-source"
   | "while-source-tapped"
   | "while-you-control-source"
@@ -162,6 +167,7 @@ export type PermanentDuration = Extract<
   Duration,
   | "end-of-turn"
   | "permanent"
+  | "until-a-player-planeswalks-from-this-plane"
   | "until-source-cast"
   | { readonly untilSpellCast: CardFilter }
   | "until-your-next-turn"
@@ -305,8 +311,8 @@ export interface UntilCast {
  * - `next-turn-ends`: the cleanup step of the next turn to begin, whoever's
  *   it is ("this turn and next turn").
  * - `planeswalk`: the next time any player planeswalks (rule 901.11) — with
- *   `fromPlane`, away from a plane (`Game.planeswalk`). No turn's: it may
- *   come this one.
+ *   `fromPlane`, away from a plane, and with `from`, away from that one
+ *   (`Game.planeswalk`). No turn's: it may come this one.
  */
 export type UntilPoint =
   | { readonly point: "upkeep-begins" | "upkeep-ends" | "this-upkeep-ends" | "turn-ends" | "end-step-begins"; readonly player: PlayerId }
@@ -315,7 +321,7 @@ export type UntilPoint =
    * turn ends if it had none (Brazen Cannonade). */
   | { readonly point: "next-combat-ends"; readonly player: PlayerId; readonly afterTurn: number }
   | { readonly point: "controllers-untap-begins" }
-  | { readonly point: "planeswalk"; readonly fromPlane?: true };
+  | { readonly point: "planeswalk"; readonly fromPlane?: true; readonly from?: ObjectId };
 
 /** The source an effect lasts "for as long as": that permanent in that
  * stint, remaining on the battlefield — and, with `tapped`, remaining tapped

@@ -276,7 +276,7 @@ import {
   whoBinds,
   type Prohibition,
 } from "./prohibitions.js";
-import { changesOnlyColors, changesTypes, patchModifier, type ResolvedPatch } from "./characteristics-patch.js";
+import { addsOnlySubtypes, changesOnlyColors, changesTypes, patchModifier, type ResolvedPatch } from "./characteristics-patch.js";
 import { planTokenEvent } from "./token-replacements.js";
 import { triggerOrderConflict, triggerOrderFacts, triggerOrderSetting, triggerPlacementOrder } from "./trigger-order.js";
 import type { HandTriggerEvent, TriggerOrderSetting } from "./trigger-order.js";
@@ -3017,7 +3017,7 @@ function lasting(
     return { whileSource: source };
   }
   // Read off the effect's source (`lastingHere`) where it's known.
-  if (duration === "until-source-cast") return "permanent";
+  if (duration === "until-source-cast" || duration === "until-a-player-planeswalks-from-this-plane") return "permanent";
   if (typeof duration === "object" || duration === "end-of-turn" || duration === "permanent") return duration;
   if (duration === "until-end-of-combat") return { untilEndOfCombat: true };
   return duration === "until-your-next-turn" ? { untilTurnOf: you } : { untilPoint: untilPointOf(duration, you) };
@@ -46360,6 +46360,11 @@ export class Game {
       if (duration === "until-source-cast") {
         return { untilCast: { card: source, stint: this.state.objects[source]?.zoneChangeCount ?? 0 } };
       }
+      // Its plane left already, that point is past: nothing begins.
+      if (duration === "until-a-player-planeswalks-from-this-plane") {
+        const faceUp = this.state.planechase?.faceUp.some(({ object }) => object === source) === true;
+        return faceUp ? { untilPoint: { point: "planeswalk", from: source } } : { whileSource: null };
+      }
       let here: WhileSource | null = null;
       if (
         duration === "while-source" ||
@@ -63093,9 +63098,11 @@ controlledBy,
     const id = split ? this.splitOneFromStack(target.object) : target.object;
     const object = this.state.objects[id];
     if (object === undefined || !durationBegins(object, duration)) return;
-    // A permanent, or a spell whose colours alone change, which go with it
-    // onto the battlefield (rule 400.7a: a `castRider`).
-    const onStack = changesOnlyColors(patch) && object.zone === "stack" && object.kind === "card";
+    // A permanent, or a spell whose colours alone change or that gains
+    // subtypes alone, which go with it onto the battlefield (rule 400.7a: a
+    // `castRider`).
+    const onStack =
+      (changesOnlyColors(patch) || addsOnlySubtypes(patch)) && object.zone === "stack" && object.kind === "card";
     if (object.zone !== "battlefield" && !onStack) return;
     object.modifiers.push({
       // Ordered against type-granting and P/T-setting statics, and in layer 6
@@ -77167,7 +77174,11 @@ controlledBy,
     // "…away from a plane" (Chaotic Aether) isn't away from a phenomenon alone.
     const fromPlane = from.some((id) => !this.isPhenomenonObject(id));
     this.passUntilPoints((point) =>
-      point.point === "planeswalk" && (point.fromPlane !== true || fromPlane) ? "ends" : undefined,
+      point.point === "planeswalk" &&
+      (point.fromPlane !== true || fromPlane) &&
+      (point.from === undefined || from.includes(point.from))
+        ? "ends"
+        : undefined,
     );
     // "For as long as [this plane] remains face up" (rule 611.2b).
     this.endPhaseInHolds((held) => from.includes(held.id));

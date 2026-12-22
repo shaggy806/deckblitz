@@ -2732,7 +2732,10 @@ planar die"), `chaos-ensues` (a plane's chaos ability, `who: "any"`),
 (rule 901.11) is the duration `"until-a-player-planeswalks"` wherever an
 effect takes one — `modify-pt`, `restrict` (Agyrem), `prohibit` (Eloren
 Wilds), `gain-control`'s `until` — and `phase-out`'s `until` (Unyaro, 610.4);
-"…away from a plane" is `"until-a-player-planeswalks-from-a-plane"`. "If you
+"…away from a plane" is `"until-a-player-planeswalks-from-a-plane"`, and "…away
+from [this plane]" `"until-a-player-planeswalks-from-this-plane"`, on a permanent
+or a spell (Game Knights Live: `become` with `addSubtypes` alone reaches a spell
+on the stack, and the permanent it becomes keeps it). "If you
 planeswalked to [this] this turn" is `{ kind: "turn-history", what:
 "planeswalked-to", who: "you", selfOnly: true }`. "When a player planeswalks"
 is the trigger event `planeswalks` (`who: "any"`). "If a player would

@@ -900,7 +900,13 @@ function visible(
                 "next-combat-ends": " until the end of your next combat",
                 "controllers-untap-begins": " until its controller's next untap step",
                 "next-turn-ends": " until the end of next turn",
-                planeswalk: ` until a player planeswalks${"fromPlane" in m.untilPoint ? " away from a plane" : ""}`,
+                planeswalk: ` until a player planeswalks${
+                  "from" in m.untilPoint && m.untilPoint.from !== undefined
+                    ? ` away from ${state.objects[m.untilPoint.from]?.cardName ?? "this plane"}`
+                    : "fromPlane" in m.untilPoint
+                      ? " away from a plane"
+                      : ""
+                }`,
               }[m.untilPoint.point]
             : m.untilTurnOf !== undefined
               ? " until your next turn"

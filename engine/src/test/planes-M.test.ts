@@ -16,6 +16,8 @@ import {
   A,
   B,
   C,
+  attack,
+  blockOffer,
   cast,
   checkStateBased,
   controller,
@@ -35,6 +37,7 @@ import {
   registryOf,
   settle,
   spawn,
+  subtypes,
   table,
   toHand,
   toLibrary,
@@ -697,5 +700,106 @@ describe("Mad Labs", () => {
       [2, 1],
       [2, 1],
     ]);
+  });
+});
+
+describe("Game Knights Live", () => {
+  const isKnight = (game: Game, id: ObjectId): boolean => subtypes(game, id).includes("Knight");
+  const ISAMARU = "Isamaru, Hound of Konda";
+  /** A table on the plane with Isamaru alice's commander, and a Plains to cast it with. */
+  const withIsamaru = (...planarDeck: readonly string[]) => {
+    const t = table({ planarDeck: ["Game Knights Live", ...planarDeck], commanders: [ISAMARU] });
+    lands(t.game, "Plains", 1);
+    const isamaru = t.game.state.zones.shared.command.find((id) => t.game.state.objects[id].cardName === ISAMARU);
+    if (isamaru === undefined) throw new Error("no Isamaru in the command zone");
+    return { ...t, isamaru };
+  };
+
+  it("casting your commander: say the words and it's a Knight from the stack on, until a player planeswalks away", () => {
+    const { game, a, isamaru } = withIsamaru("Tazeem");
+    const said = answers(a, true);
+    cast(game, isamaru);
+    expect(said.asked).toBe(1);
+    expect(zone(game, isamaru)).toBe("battlefield");
+    expect(isKnight(game, isamaru)).toBe(true);
+    expect(subtypes(game, isamaru)).toContain("Dog");
+    expect((["double-strike", "trample"] as const).map((k) => keywords(game, isamaru).has(k))).toEqual([true, true]);
+    // Still one in bob's turn, when the plane's "you" is him.
+    toStep(game, "precombat-main", B);
+    expect(isKnight(game, isamaru)).toBe(true);
+    expect(keywords(game, isamaru).has("trample")).toBe(false);
+    roll(game, "planeswalker", B);
+    expect(isKnight(game, isamaru)).toBe(false);
+  });
+
+  it("Knights you control, and no one else's, have double strike and trample", () => {
+    const { game } = table({ planarDeck: ["Game Knights Live", "Tazeem"] });
+    const [knight, bears, theirs] = [
+      spawn(game, "White Knight", A),
+      spawn(game, "Grizzly Bears", A),
+      spawn(game, "White Knight", B),
+    ];
+    const has = (id: ObjectId): boolean[] => (["double-strike", "trample"] as const).map((k) => keywords(game, id).has(k));
+    expect([knight, bears, theirs].map(has)).toEqual([
+      [true, true],
+      [false, false],
+      [false, false],
+    ]);
+    roll(game, "planeswalker");
+    expect(has(knight)).toEqual([false, false]);
+  });
+
+  it("declined, or a spell that isn't their commander: no Knight", () => {
+    const { game, a, isamaru } = withIsamaru("Tazeem");
+    const said = answers(a, false);
+    cast(game, isamaru);
+    expect(said.asked).toBe(1);
+    expect(isKnight(game, isamaru)).toBe(false);
+    lands(game, "Plains", 1);
+    cast(game, toHand(game, "Soul Warden"));
+    expect(said.asked).toBe(1);
+  });
+
+  it("any player attacking with their commander, not with another's or a creature that isn't one", () => {
+    const { game, a, b } = table({ planarDeck: ["Game Knights Live", "Tazeem"] });
+    const asked = [answers(a, true), answers(b, true)];
+    const theirs = commander(game, "Krenko, Mob Boss", A, "battlefield");
+    take(game, theirs, B);
+    const own = commander(game, ISAMARU, B, "battlefield");
+    const bears = spawn(game, "Grizzly Bears", B);
+    attack(game, b, [theirs, own, bears], A);
+    expect(asked.map((x) => x.asked)).toEqual([0, 1]);
+    expect([theirs, own, bears].map((id) => isKnight(game, id))).toEqual([false, true, false]);
+    // Krenko's 3, the Bears' 2, and Isamaru's 2 twice: a Knight before blocks.
+    expect(life(game, A)).toBe(20 - 3 - 2 - 4);
+  });
+
+  it("with the plane left before the ability resolves, it does nothing", () => {
+    const { game, a, isamaru } = withIsamaru("Tazeem", "Krosa");
+    answers(a, true);
+    cast(game, isamaru, { settle: false });
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Tazeem"]);
+    expect(zone(game, isamaru)).toBe("battlefield");
+    expect(isKnight(game, isamaru)).toBe(false);
+  });
+
+  it("chaos: every commander you control can't be blocked and draws, whoever's it is, until end of turn", () => {
+    const { game, a } = table({ planarDeck: ["Game Knights Live", "Tazeem"] });
+    const own = commander(game, ISAMARU, A, "battlefield");
+    const taken = commander(game, "Krenko, Mob Boss", B, "battlefield");
+    take(game, taken, A);
+    toStep(game, "precombat-main", A); // Its summoning sickness over.
+    const bears = spawn(game, "Grizzly Bears", A);
+    const wall = spawn(game, "Wall of Omens", B);
+    roll(game, "chaos");
+    const before = hand(game).length;
+    const offer = blockOffer(game, a, [own, taken, bears]);
+    expect(offer.eligible.find((e) => e.blocker === wall)?.canBlock).toEqual([bears]);
+    toStep(game, "postcombat-main", A);
+    expect(hand(game).length - before).toBe(2);
+    toStep(game, "precombat-main", B);
+    expect(game.state.objects[own].modifiers).toEqual([]);
   });
 });
