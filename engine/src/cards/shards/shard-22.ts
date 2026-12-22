@@ -1097,6 +1097,7 @@ import _tokensIllusionToken33Artifact from "../tokens/illusion-token-3-3-artifac
 import _tokensLifelinkCatToken from "../tokens/lifelink-cat-token.js";
 import _tokensMercenaryToken from "../tokens/mercenary-token.js";
 import _tokensMurfToken from "../tokens/murf-token.js";
+import _tokensPerformerTokenRed11Flying from "../tokens/performer-token-red-1-1-flying.js";
 import _tokensPhobos from "../tokens/phobos.js";
 import _tokensRatTokenGenkuFutureShaper from "../tokens/rat-token-genku-future-shaper.js";
 import _tokensRedMinotaurTokenHaste from "../tokens/red-minotaur-token-haste.js";
@@ -2204,6 +2205,7 @@ const shard: CardShard = {
     _tokensLifelinkCatToken,
     _tokensMercenaryToken,
     _tokensMurfToken,
+    _tokensPerformerTokenRed11Flying,
     _tokensPhobos,
     _tokensRatTokenGenkuFutureShaper,
     _tokensRedMinotaurTokenHaste,

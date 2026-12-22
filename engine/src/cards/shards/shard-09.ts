@@ -1102,6 +1102,7 @@ import _tokensMerfolkWizardToken from "../tokens/merfolk-wizard-token.js";
 import _tokensMouseToken from "../tokens/mouse-token.js";
 import _tokensMowu from "../tokens/mowu.js";
 import _tokensNightmareTokenAshiok from "../tokens/nightmare-token-ashiok.js";
+import _tokensPerformerTokenRed11FlyingHaste from "../tokens/performer-token-red-1-1-flying-haste.js";
 import _tokensPhyrexianWurmTokenWurmcoilLarvaDeathtouch from "../tokens/phyrexian-wurm-token-wurmcoil-larva-deathtouch.js";
 import _tokensReflectionToken from "../tokens/reflection-token.js";
 import _tokensRobotTokenAutomatedAssemblyLine from "../tokens/robot-token-automated-assembly-line.js";
@@ -2217,6 +2218,7 @@ const shard: CardShard = {
     _tokensMouseToken,
     _tokensMowu,
     _tokensNightmareTokenAshiok,
+    _tokensPerformerTokenRed11FlyingHaste,
     _tokensPhyrexianWurmTokenWurmcoilLarvaDeathtouch,
     _tokensReflectionToken,
     _tokensRobotTokenAutomatedAssemblyLine,

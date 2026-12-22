@@ -33919,6 +33919,7 @@ import _tokensCatSoldierTokenVigilance from "./tokens/cat-soldier-token-vigilanc
 import _tokensCatTokenArahboTheFirstFang from "./tokens/cat-token-arahbo-the-first-fang.js";
 import _tokensCatTokenJolraelMwonvuliRecluse from "./tokens/cat-token-jolrael-mwonvuli-recluse.js";
 import _tokensCatTokenLoyaltyCounters from "./tokens/cat-token-loyalty-counters.js";
+import _tokensCatTokenXXRedHaste from "./tokens/cat-token-x-x-red-haste.js";
 import _tokensCatToken from "./tokens/cat-token.js";
 import _tokensCatWarriorTokenAjaniFellsTheGodsire from "./tokens/cat-warrior-token-ajani-fells-the-godsire.js";
 import _tokensCatWarriorToken from "./tokens/cat-warrior-token.js";
@@ -34034,6 +34035,7 @@ import _tokensElfToken from "./tokens/elf-token.js";
 import _tokensElfWarriorTokenRhysTheRedeemed from "./tokens/elf-warrior-token-rhys-the-redeemed.js";
 import _tokensElfWarriorToken from "./tokens/elf-warrior-token.js";
 import _tokensElkToken from "./tokens/elk-token.js";
+import _tokensElvishImpersonatorsToken from "./tokens/elvish-impersonators-token.js";
 import _tokensEtheriumCellToken from "./tokens/etherium-cell-token.js";
 import _tokensEverywhereToken from "./tokens/everywhere-token.js";
 import _tokensFaerieDragonToken from "./tokens/faerie-dragon-token.js";
@@ -34296,6 +34298,8 @@ import _tokensOxToken from "./tokens/ox-token.js";
 import _tokensPegasusToken22 from "./tokens/pegasus-token-2-2.js";
 import _tokensPegasusToken from "./tokens/pegasus-token.js";
 import _tokensPentaviteToken from "./tokens/pentavite-token.js";
+import _tokensPerformerTokenRed11FlyingHaste from "./tokens/performer-token-red-1-1-flying-haste.js";
+import _tokensPerformerTokenRed11Flying from "./tokens/performer-token-red-1-1-flying.js";
 import _tokensPerformerToken from "./tokens/performer-token.js";
 import _tokensPestTokenAttacks from "./tokens/pest-token-attacks.js";
 import _tokensPestTokenColorlessArtifact01 from "./tokens/pest-token-colorless-artifact-0-1.js";
@@ -34333,6 +34337,7 @@ import _tokensPirateTokenCantBlockCreaturesAttack from "./tokens/pirate-token-ca
 import _tokensPirateTokenDaringPiracy from "./tokens/pirate-token-daring-piracy.js";
 import _tokensPirateTokenNettlingNuisance from "./tokens/pirate-token-nettling-nuisance.js";
 import _tokensPirateToken from "./tokens/pirate-token.js";
+import _tokensPizzaToken from "./tokens/pizza-token.js";
 import _tokensPlaguebearerOfNurgle from "./tokens/plaguebearer-of-nurgle.js";
 import _tokensPlainKnightToken from "./tokens/plain-knight-token.js";
 import _tokensPlantTokenDefender from "./tokens/plant-token-defender.js";
@@ -68548,6 +68553,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokensCatTokenArahboTheFirstFang,
   _tokensCatTokenJolraelMwonvuliRecluse,
   _tokensCatTokenLoyaltyCounters,
+  _tokensCatTokenXXRedHaste,
   _tokensCatToken,
   _tokensCatWarriorTokenAjaniFellsTheGodsire,
   _tokensCatWarriorToken,
@@ -68663,6 +68669,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokensElfWarriorTokenRhysTheRedeemed,
   _tokensElfWarriorToken,
   _tokensElkToken,
+  _tokensElvishImpersonatorsToken,
   _tokensEtheriumCellToken,
   _tokensEverywhereToken,
   _tokensFaerieDragonToken,
@@ -68925,6 +68932,8 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokensPegasusToken22,
   _tokensPegasusToken,
   _tokensPentaviteToken,
+  _tokensPerformerTokenRed11FlyingHaste,
+  _tokensPerformerTokenRed11Flying,
   _tokensPerformerToken,
   _tokensPestTokenAttacks,
   _tokensPestTokenColorlessArtifact01,
@@ -68962,6 +68971,7 @@ export const TOKEN_CARDS: readonly CardDefinition[] = [
   _tokensPirateTokenDaringPiracy,
   _tokensPirateTokenNettlingNuisance,
   _tokensPirateToken,
+  _tokensPizzaToken,
   _tokensPlaguebearerOfNurgle,
   _tokensPlainKnightToken,
   _tokensPlantTokenDefender,
@@ -103178,6 +103188,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/cat-token-arahbo-the-first-fang": _tokensCatTokenArahboTheFirstFang,
   "tokens/cat-token-jolrael-mwonvuli-recluse": _tokensCatTokenJolraelMwonvuliRecluse,
   "tokens/cat-token-loyalty-counters": _tokensCatTokenLoyaltyCounters,
+  "tokens/cat-token-x-x-red-haste": _tokensCatTokenXXRedHaste,
   "tokens/cat-token": _tokensCatToken,
   "tokens/cat-warrior-token-ajani-fells-the-godsire": _tokensCatWarriorTokenAjaniFellsTheGodsire,
   "tokens/cat-warrior-token": _tokensCatWarriorToken,
@@ -103293,6 +103304,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/elf-warrior-token-rhys-the-redeemed": _tokensElfWarriorTokenRhysTheRedeemed,
   "tokens/elf-warrior-token": _tokensElfWarriorToken,
   "tokens/elk-token": _tokensElkToken,
+  "tokens/elvish-impersonators-token": _tokensElvishImpersonatorsToken,
   "tokens/etherium-cell-token": _tokensEtheriumCellToken,
   "tokens/everywhere-token": _tokensEverywhereToken,
   "tokens/faerie-dragon-token": _tokensFaerieDragonToken,
@@ -103555,6 +103567,8 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/pegasus-token-2-2": _tokensPegasusToken22,
   "tokens/pegasus-token": _tokensPegasusToken,
   "tokens/pentavite-token": _tokensPentaviteToken,
+  "tokens/performer-token-red-1-1-flying-haste": _tokensPerformerTokenRed11FlyingHaste,
+  "tokens/performer-token-red-1-1-flying": _tokensPerformerTokenRed11Flying,
   "tokens/performer-token": _tokensPerformerToken,
   "tokens/pest-token-attacks": _tokensPestTokenAttacks,
   "tokens/pest-token-colorless-artifact-0-1": _tokensPestTokenColorlessArtifact01,
@@ -103592,6 +103606,7 @@ export const CARD_FILES: Readonly<Record<string, CardDefinition>> = {
   "tokens/pirate-token-daring-piracy": _tokensPirateTokenDaringPiracy,
   "tokens/pirate-token-nettling-nuisance": _tokensPirateTokenNettlingNuisance,
   "tokens/pirate-token": _tokensPirateToken,
+  "tokens/pizza-token": _tokensPizzaToken,
   "tokens/plaguebearer-of-nurgle": _tokensPlaguebearerOfNurgle,
   "tokens/plain-knight-token": _tokensPlainKnightToken,
   "tokens/plant-token-defender": _tokensPlantTokenDefender,

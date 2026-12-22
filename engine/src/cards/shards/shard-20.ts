@@ -1126,6 +1126,7 @@ import _tokensIllusionTokenMinn from "../tokens/illusion-token-minn.js";
 import _tokensInsectTokenBlackGreen from "../tokens/insect-token-black-green.js";
 import _tokensKorSoldierToken from "../tokens/kor-soldier-token.js";
 import _tokensMaritLageToken from "../tokens/marit-lage-token.js";
+import _tokensPizzaToken from "../tokens/pizza-token.js";
 import _tokensRabbitToken from "../tokens/rabbit-token.js";
 import _tokensReliquaryDragon from "../tokens/reliquary-dragon.js";
 import _tokensSamuraiToken from "../tokens/samurai-token.js";
@@ -2264,6 +2265,7 @@ const shard: CardShard = {
     _tokensInsectTokenBlackGreen,
     _tokensKorSoldierToken,
     _tokensMaritLageToken,
+    _tokensPizzaToken,
     _tokensRabbitToken,
     _tokensReliquaryDragon,
     _tokensSamuraiToken,

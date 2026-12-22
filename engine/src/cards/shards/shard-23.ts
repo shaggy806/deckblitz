@@ -1085,6 +1085,7 @@ import _tokensBlueRedElementalToken44 from "../tokens/blue-red-elemental-token-4
 import _tokensConstructTokenMetallurgicSummonings from "../tokens/construct-token-metallurgic-summonings.js";
 import _tokensElementalToken88Vigilance from "../tokens/elemental-token-8-8-vigilance.js";
 import _tokensElephantTokenGraveyardCreatures from "../tokens/elephant-token-graveyard-creatures.js";
+import _tokensElvishImpersonatorsToken from "../tokens/elvish-impersonators-token.js";
 import _tokensPlainKnightToken from "../tokens/plain-knight-token.js";
 import _tokensRedElementalToken31Haste from "../tokens/red-elemental-token-3-1-haste.js";
 import _tokensRedElementalToken33 from "../tokens/red-elemental-token-3-3.js";
@@ -2180,6 +2181,7 @@ const shard: CardShard = {
     _tokensConstructTokenMetallurgicSummonings,
     _tokensElementalToken88Vigilance,
     _tokensElephantTokenGraveyardCreatures,
+    _tokensElvishImpersonatorsToken,
     _tokensPlainKnightToken,
     _tokensRedElementalToken31Haste,
     _tokensRedElementalToken33,
