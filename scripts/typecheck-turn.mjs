@@ -5,7 +5,7 @@
 // cards written by 22:25 and spent until 22:59 in OOM kills (exit 137) and
 // retries. The engine's tests typecheck (`tsc -p tsconfig.tests.json`) peaks
 // at ~6.3 GB (measured 2026-10-26; 6.2-6.6 GB resident again after it became
-// one pass, a lower heap limit or not), so slots are one per ~7 GB of RAM beyond
+// one pass, a lower heap limit or not), so slots are one per ~9 GB of RAM beyond
 // 3 GB, at least one: one on a cloud session.
 //
 // The slots are `machine-slots.mjs`'s, shared by every worktree on the

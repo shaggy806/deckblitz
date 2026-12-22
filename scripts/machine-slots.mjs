@@ -10,10 +10,13 @@
 // 164); on the PC several parallel set-walk sessions' agents and verifies at
 // once would. So:
 //
-// - Slots: one per ~7 GB of RAM beyond 3 GB, at least one — one on a cloud
-//   session, four on the PC. TYPECHECK_SLOTS=<n> overrides the count.
+// By 2026-12-22 (34,000 cards) a build or a tests typecheck peaks at 8.5-9 GB,
+// and three at once left the PC 0.5 GB: a slot counts 9 GB since.
+//
+// - Slots: one per ~9 GB of RAM beyond 3 GB, at least one — one on a cloud
+//   session, three on the PC. TYPECHECK_SLOTS=<n> overrides the count.
 // - A typecheck or build takes any free slot (`takeSlot`), and beside other
-//   slots only when there's ~7 GB available for it: the PC has other
+//   slots only when there's ~9 GB available for it: the PC has other
 //   programs open (15 GB of its 32 free at idle, 2026-10-26), and agents'
 //   test runs aren't gated.
 // - A verify takes the verify turn first (one verify at a time), which stops
@@ -37,7 +40,7 @@ const GB = 1024 ** 3;
 const ROOT = path.join(os.tmpdir(), "deckblitz-typecheck-slots");
 const VERIFY_TURN = "verify-turn";
 const POLL_MS = 2000;
-const SLOT_GB = 7;
+const SLOT_GB = 9;
 const GROW_MS = 40_000;
 
 export const slotCount = () => Number(process.env.TYPECHECK_SLOTS) || Math.max(1, Math.floor((os.totalmem() / GB - 3) / SLOT_GB));
@@ -95,7 +98,7 @@ export const release = (dirs) => {
 };
 
 /** Room for one more slot: the memory the OS calls available covers a
- * typecheck's ~7 GB for it and for each slot taken in the last 40 s (still
+ * typecheck's ~9 GB for it and for each slot taken in the last 40 s (still
  * growing, not yet counted as used). Always room while no other slot is held,
  * so a machine busy with other things still gets one at a time through. */
 function room(n) {

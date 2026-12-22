@@ -11,6 +11,10 @@
 // deck named exactly that, else a case-insensitive substring). Build first
 // (it plays `dist/`); it prints to stdout, a few hundred lines a game.
 //
+// `--planechase` plays it over a planar deck (rule 901), as a room with the
+// setting on does: each turn says which plane the table is on, and every roll,
+// planeswalk and chaos is a line of its own.
+//
 // `--count` plays on count budgets instead of the clock, so the seed is the
 // game `bot:outs` and `bot:judge` played; `--budget work` is the game
 // `bot:losses`, `bot:flags` and `bot:hunt` played (`bot-clock.mjs`). `--turns
@@ -52,6 +56,7 @@ const budget = flag("budget", "1000");
 const maxTurns = Number(flag("max-turns", "120"));
 const wanted = flag("decks", "The Ur-Dragon,Lathril,Ureni,Giada").split(",").map((s) => s.trim());
 const counted = args.includes("--count");
+const planechase = args.includes("--planechase");
 const [fromTurn, toTurn] = (() => {
   const text = flag("turns", null);
   if (text === null) return [0, Infinity];
@@ -146,6 +151,7 @@ game = Game.create({
   controllers,
   mulligans: true,
   rules: COMMANDER_RULES,
+  ...(planechase ? { planechase: { deck: E.communalPlanarDeck(seats.length, seed) } } : {}),
   decks: seats.map((player, i) => ({ player, cards: decks[i].cards, commanders: decks[i].commanders })),
 });
 let lastTurn = -1;
@@ -155,8 +161,15 @@ const started = Date.now();
 // to (`--turns`, `--snapshot-at`): a turn a unit. A whole game has no known
 // length, so it has no bar.
 const target = toTurn !== Infinity ? toTurn : snapshotAt;
+/** The planes face up, by name. */
+const planesUp = (s) => (s.planechase?.faceUp ?? []).map(({ object }) => s.objects[object]?.cardName).join(" and ");
+let planesSaid = "";
 const bar = target === null ? null : progress(`bot:watch to turn ${target}`, target);
 game.advanceUntil((s) => {
+  if (planechase && planesUp(s) !== planesSaid) {
+    planesSaid = planesUp(s);
+    if (shown(s.turn.number)) console.log(`  >>> the table is on ${planesSaid}`);
+  }
   if (s.turn.number !== lastTurn) {
     lastTurn = s.turn.number;
     bar?.to(s.turn.number - 1);
