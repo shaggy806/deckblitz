@@ -1,8 +1,9 @@
 /**
  * Planes about combat: Bad Wolf Bay, Bowie Base One, Kharasha Foothills, Math is for Blockers
- * (Plane), New Argive, Prahv, The Great Aerie, The Lux Foundation Library and Valor's Reach.
- * Every ability is played through the turn structure or the planar die; `planes.test.ts` pins the
- * texts. "You" is the planar controller, the active player (rule 901.6).
+ * (Plane), New Argive, Prahv, The Golden City of Orazca (ascend off a plane, rules 702.131b and
+ * 901.7), The Great Aerie, The Lux Foundation Library and Valor's Reach. Every
+ * ability is played through the turn structure or the planar die; `planes.test.ts` pins the texts.
+ * "You" is the planar controller, the active player (rule 901.6).
  */
 import { describe, expect, it } from "vitest";
 
@@ -27,6 +28,7 @@ import {
   life,
   named,
   nextTurn,
+  pickFromZone,
   pickModes,
   pickPermanents,
   pickTargets,
@@ -528,6 +530,91 @@ describe("Prahv", () => {
     roll(game);
     expect(life(game, A)).toBe(20 + held);
     expect(life(game, B)).toBe(20);
+  });
+});
+
+describe("The Golden City of Orazca", () => {
+  const PLANAR = ["The Golden City of Orazca", QUIET];
+  const blessed = (game: Game): PlayerId[] => [A, B, C].filter((p) => game.state.players[p]?.citysBlessing === true);
+
+  it("gives the city's blessing to its controller alone, any time they control ten permanents", () => {
+    const { game } = tableRolling("planeswalker", PLANAR);
+    lands(game, "Forest", 9);
+    lands(game, "Forest", 12, B);
+    toStep(game, "begin-combat");
+    expect(blessed(game)).toEqual([]);
+    toStep(game, "postcombat-main");
+    // The tenth, mid-resolution or not.
+    game.debugApplyEffect(A, { kind: "create-token", token: "Treasure Token", count: 1 });
+    expect(blessed(game)).toEqual([A]);
+    // Bob's turn, his plane.
+    nextTurn(game);
+    expect(blessed(game)).toEqual([A, B]);
+  });
+
+  it("gives it as the plane is turned up, kept once it's turned down", () => {
+    const { game } = tableRolling("planeswalker", [QUIET, "The Golden City of Orazca"]);
+    lands(game, "Forest", 10);
+    lands(game, "Forest", 10, B);
+    toStep(game, "postcombat-main");
+    expect(blessed(game)).toEqual([]);
+    roll(game);
+    expect(faceUpNames(game)).toEqual(["The Golden City of Orazca"]);
+    expect(blessed(game)).toEqual([A]);
+
+    const away = tableRolling("planeswalker", PLANAR);
+    const forests = lands(away.game, "Forest", 10);
+    lands(away.game, "Forest", 10, B);
+    toStep(away.game, "postcombat-main");
+    roll(away.game);
+    expect(faceUpNames(away.game)).toEqual([QUIET]);
+    for (const forest of forests) destroy(away.game, forest);
+    // Nobody's plane has ascend on bob's turn; alice keeps hers.
+    nextTurn(away.game);
+    expect(blessed(away.game)).toEqual([A]);
+  });
+
+  it("makes one Treasure for a player dealt damage, and draws only with the city's blessing", () => {
+    for (const forests of [6, 7]) {
+      const { game, a } = table({ planarDeck: PLANAR });
+      const bears = [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears")];
+      lands(game, "Forest", forests);
+      const held = hand(game, A).length;
+      attack(game, a, bears);
+      expect(tokensNamed(game, "Treasure Token", A)).toBe(1);
+      // With seven Forests and two Bears the Treasure is the tenth permanent.
+      expect(blessed(game)).toEqual(forests === 7 ? [A] : []);
+      expect(hand(game, A)).toHaveLength(held + (forests === 7 ? 1 : 0));
+    }
+  });
+
+  it("triggers for each player dealt combat damage", () => {
+    const { game, a } = table({ players: 3, planarDeck: PLANAR });
+    const [one, two] = [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears")];
+    a.declareAttackersFn = () => [
+      { attacker: one, defender: B },
+      { attacker: two, defender: C },
+    ];
+    toStep(game, "postcombat-main");
+    expect(tokensNamed(game, "Treasure Token", A)).toBe(2);
+  });
+
+  it("chaos: a permanent card from the hand, tapped, if you like", () => {
+    const { game, a } = tableRolling("chaos", PLANAR);
+    const giant = toHand(game, "Hill Giant");
+    const shock = toHand(game, "Shock");
+    const seen = pickFromZone(a, giant);
+    roll(game);
+    expect(seen.offered).toContain(giant);
+    expect(seen.offered).not.toContain(shock);
+    expect(zone(game, giant)).toBe("battlefield");
+    expect(game.state.objects[giant].tapped).toBe(true);
+
+    const no = tableRolling("chaos", PLANAR);
+    const kept = toHand(no.game, "Hill Giant");
+    pickFromZone(no.a);
+    roll(no.game);
+    expect(zone(no.game, kept)).toBe("hand");
   });
 });
 

@@ -497,4 +497,14 @@ describe("what is read off an emblem", () => {
     }
     expect(unread).toEqual([]);
   });
+
+  // Nor does a keyword on a plane do anything of itself: only ascend is read
+  // off one (`Game.grantCitysBlessings` — The Golden City of Orazca).
+  it("no plane or phenomenon has a keyword but one read off the command zone", () => {
+    const READ_KEYWORDS: ReadonlySet<string> = new Set(["ascend"]);
+    const unread = PLANE_DEFINITIONS.flatMap((plane) =>
+      plane.keywords.filter((k) => !READ_KEYWORDS.has(k)).map((k) => `${plane.name}: ${k}`),
+    );
+    expect(unread).toEqual([]);
+  });
 });

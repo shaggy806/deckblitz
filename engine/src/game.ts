@@ -85243,24 +85243,38 @@ controlledBy,
    * text or modifiers have ascend is skipped, which keeps both checks cheap:
    * no card's static grants it (`test/ascend.test.ts` holds the pool to
    * that), and reading every permanent's keywords in each state-based check
-   * was a third of a bot's turn on a wide board (2026-12-15). Whether anyone
-   * got it.
+   * was a third of a bot's turn on a wide board (2026-12-15). A face-up
+   * plane's ascend is its controller's (`ascendingPlanarController`). Whether
+   * anyone got it.
    */
   private grantCitysBlessings(onEvent = false): boolean {
     let granted = false;
+    const planar = this.ascendingPlanarController();
     for (const player of this.state.turnOrder) {
       const playerState = this.state.players[player];
       if (playerState === undefined || playerState.citysBlessing === true || playerState.hasLost) continue;
       const controlled = this.state.zones.shared.battlefield.filter((id) => this.state.objects[id].controller === player);
       if (permanentCount(this.state, controlled) < 10) continue;
-      const mayHave = controlled.filter((id) => this.ownKeyword(this.state.objects[id], "ascend"));
-      if (mayHave.length === 0) continue;
-      // Read as things stand after the event that ran this check.
-      if (onEvent) invalidateComputedCache();
-      if (!mayHave.some((id) => computeCharacteristics(this.state, this.registry, id).keywords.has("ascend"))) continue;
+      if (player !== planar) {
+        const mayHave = controlled.filter((id) => this.ownKeyword(this.state.objects[id], "ascend"));
+        if (mayHave.length === 0) continue;
+        // Read as things stand after the event that ran this check.
+        if (onEvent) invalidateComputedCache();
+        if (!mayHave.some((id) => computeCharacteristics(this.state, this.registry, id).keywords.has("ascend"))) continue;
+      }
       if (this.ascend(player)) granted = true;
     }
     return granted;
+  }
+
+  /** Who a face-up plane's ascend is for, if one has it: a plane's static
+   * abilities function from the command zone (rule 901.7), its "you" the
+   * planar controller (901.6) — The Golden City of Orazca. */
+  private ascendingPlanarController(): PlayerId | undefined {
+    const planechase = this.state.planechase;
+    if (planechase === undefined) return undefined;
+    const ascends = planechase.faceUp.some(({ object }) => this.ownKeyword(this.state.objects[object], "ascend"));
+    return ascends ? planechase.controller : undefined;
   }
 
   /**
@@ -85605,11 +85619,13 @@ controlledBy,
     // stack either: a card that was has its stint from the move.
     if (full.type === "spell-cast" && this.openStintOf(full.object) === undefined) this.openStint(full.object, seq);
     // Ascend on a permanent applies any time (rule 702.131b): a permanent
-    // that arrives or changes hands mid-resolution may be the tenth.
+    // that arrives or changes hands mid-resolution may be the tenth — or a
+    // plane with ascend be turned face up.
     if (
       full.type === "permanent-entered-battlefield" ||
       full.type === "control-changed" ||
-      full.type === "permanents-phased-in"
+      full.type === "permanents-phased-in" ||
+      full.type === "planeswalked"
     ) {
       this.grantCitysBlessings(true);
     }
