@@ -3613,9 +3613,10 @@ export class Game {
       pendingTriggerTargetSource: () => {
         const pending = this.state.pendingTargetedTrigger;
         if (pending === null) return undefined;
-        // Judged from the side of the player choosing them (`targetsChosenBy`).
+        // Judged from the side of the player choosing them (`targetsChosenBy`),
+        // its controller included.
         const awaiting = this.state.awaiting;
-        const chooser = awaiting?.kind === "choose-targets" && awaiting.player !== pending.controller ? awaiting.player : undefined;
+        const chooser = awaiting?.kind === "choose-targets" ? awaiting.player : undefined;
         return chooser === undefined ? this.abilityTargetSource(pending) : { ...this.abilityTargetSource(pending), chooser };
       },
       spellTargetSource: (spell) => this.cardSource(this.registry.get(this.state.objects[spell].cardName), spell),
@@ -39653,6 +39654,17 @@ export class Game {
     return text !== "" ? text : undefined;
   }
 
+  /** Whose side the targets of `object`, on the stack, are judged from
+   * (`FilterContext.chooser`): the other player who chose them, or its
+   * controller where its text has a player choose them who was its controller
+   * (`TriggeredAbility.targetsChosenBy`). Nothing, for an ability whose
+   * controller simply chooses its targets. */
+  private targetChooserOf(object: GameObject): { readonly chooser?: PlayerId } {
+    if (object.otherChooser !== undefined) return { chooser: object.otherChooser };
+    if (object.kind !== "ability" || (this.stackAbilityOf(object) as Partial<TriggeredAbility>).targetsChosenBy === undefined) return {};
+    return { chooser: object.controller };
+  }
+
   private stackAbilityOf(object: GameObject): StackAbility {
     // A delayed triggered ability isn't an ability of any card, so there is
     // nothing to look up by index — it carries its own effect (rule 603.7).
@@ -39787,9 +39799,7 @@ export class Game {
       object.controller,
       // The opponent who chose some of them (rule 601.2c): what "they
       // control" reads again now.
-      targetSource !== undefined && object.otherChooser !== undefined
-        ? { ...targetSource, chooser: object.otherChooser }
-        : targetSource,
+      targetSource !== undefined ? { ...targetSource, ...this.targetChooserOf(object) } : targetSource,
       object.autoTargetSlots,
       object.targetZones ?? [],
     );
@@ -45279,9 +45289,7 @@ export class Game {
     // whoever chooses them (`controlledBy: "chooser-opponent"`).
     const targetChooser = this.triggerTargetChooser(ability as TriggeredAbility, trigger);
     const triggerSource: TargetSource =
-      targetChooser === undefined || targetChooser === trigger.controller
-        ? this.abilityTargetSource(trigger)
-        : { ...this.abilityTargetSource(trigger), chooser: targetChooser };
+      targetChooser === undefined ? this.abilityTargetSource(trigger) : { ...this.abilityTargetSource(trigger), chooser: targetChooser };
     const abilityKind: "triggered" | "chapter" = trigger.chapter ? "chapter" : "triggered";
 
     // Resolve each slot: an event-determined `auto` target (a saboteur's
@@ -45297,6 +45305,7 @@ export class Game {
     const specs = this.triggerSpecsWithAmounts(trigger, triggerTargetSpecs(ability as TriggeredAbility, trigger.modes)).map(
       (spec) => this.emptySeatOptional(spec, trigger.controller, this.state.objects[trigger.sourceObjectId]),
     );
+    const nothingToDivide = this.triggerDivided(ability as TriggeredAbility, trigger)?.total === 0;
     for (let i = 0; i < specs.length; i += 1) {
       const spec = specs[i];
       if (auto[i] !== undefined) {
@@ -45311,7 +45320,13 @@ export class Game {
         slots.push({ auto: auto[i] });
         continue;
       }
-      const options = legalTargets(this.state, this.registry, spec, trigger.controller, triggerSource);
+      // Nothing to divide, and each target must get at least one (rule 601.2d):
+      // its group can only be empty, so nobody is asked (Grand Ossuary, for a
+      // creature that died with no power).
+      const options =
+        nothingToDivide && typeof spec === "object" && spec.kind === "any-number"
+          ? []
+          : legalTargets(this.state, this.registry, spec, trigger.controller, triggerSource);
       // "Two target lands you control" as one group (`any-number`, `min:
       // 2`) with one land to point at: no legal choice (rule 603.3d).
       if (targetUnits(options, stateTargetFacts(this.state, this.registry)) < groupBounds(spec).min) {
@@ -45407,7 +45422,7 @@ export class Game {
         trigger.copies ?? 1,
       );
       if (trigger.modes !== undefined) this.state.objects[abilityId].chosenModes = [...trigger.modes];
-      if (triggerSource.chooser !== undefined) this.state.objects[abilityId].otherChooser = triggerSource.chooser;
+      if (targetChooser !== undefined && targetChooser !== trigger.controller) this.state.objects[abilityId].otherChooser = targetChooser;
       // Miracle's trigger casts only the card as it was drawn (rule 400.7).
       if (trigger.miracle !== undefined && trigger.miracle.card === undefined) {
         this.state.objects[abilityId].sourceZoneChangeCount = trigger.miracle.stint;
@@ -60596,16 +60611,19 @@ controlledBy,
     if (slots.length === 0) return null;
     const specs = concreteTargetSpecs(triggerTargetSpecs(this.stackAbilityOf(ability), ability.chosenModes), targets);
     if (specs.length === 0) return null;
-    const source = this.abilityTargetSource({
-      sourceObjectId: ability.sourceObjectId ?? ability.id,
-      controller: ability.controller,
-      targets,
-      x: ability.xValue ?? 0,
-      triggerValue: ability.triggerValue ?? 0,
-      ...(ability.triggerObject !== undefined ? { triggerObject: ability.triggerObject } : {}),
-      ...(ability.targetZones !== undefined ? { targetZones: ability.targetZones } : {}),
-      ...(ability.lastKnownRefs !== undefined ? { lastKnownRefs: ability.lastKnownRefs } : {}),
-    });
+    const source: TargetSource = {
+      ...this.abilityTargetSource({
+        sourceObjectId: ability.sourceObjectId ?? ability.id,
+        controller: ability.controller,
+        targets,
+        x: ability.xValue ?? 0,
+        triggerValue: ability.triggerValue ?? 0,
+        ...(ability.triggerObject !== undefined ? { triggerObject: ability.triggerObject } : {}),
+        ...(ability.targetZones !== undefined ? { targetZones: ability.targetZones } : {}),
+        ...(ability.lastKnownRefs !== undefined ? { lastKnownRefs: ability.lastKnownRefs } : {}),
+      }),
+      ...this.targetChooserOf(ability),
+    };
     for (const i of slots) {
       const spec = specs[Math.min(i, specs.length - 1)];
       if (!isLegalTarget(this.state, this.registry, spec, to, ability.controller, source)) return null;
@@ -60765,19 +60783,22 @@ controlledBy,
     ).map(withoutAsChosen);
     if (specs.length === 0) return null;
     const auto = new Set(object.autoTargetSlots ?? []);
-    const source =
+    const source: TargetSource =
       object.kind === "ability"
-        ? this.abilityTargetSource({
-            sourceObjectId: object.sourceObjectId ?? id,
-            controller: object.controller,
-            activated: object.abilityKind === "activated",
-            targets,
-            x: object.xValue ?? 0,
-            triggerValue: object.triggerValue ?? 0,
-            ...(object.triggerObject !== undefined ? { triggerObject: object.triggerObject } : {}),
-            ...(object.targetZones !== undefined ? { targetZones: object.targetZones } : {}),
-            ...(object.lastKnownRefs !== undefined ? { lastKnownRefs: object.lastKnownRefs } : {}),
-          })
+        ? {
+            ...this.abilityTargetSource({
+              sourceObjectId: object.sourceObjectId ?? id,
+              controller: object.controller,
+              activated: object.abilityKind === "activated",
+              targets,
+              x: object.xValue ?? 0,
+              triggerValue: object.triggerValue ?? 0,
+              ...(object.triggerObject !== undefined ? { triggerObject: object.triggerObject } : {}),
+              ...(object.targetZones !== undefined ? { targetZones: object.targetZones } : {}),
+              ...(object.lastKnownRefs !== undefined ? { lastKnownRefs: object.lastKnownRefs } : {}),
+            }),
+            ...this.targetChooserOf(object),
+          }
         : this.cardSource(this.registry.get(object.cardName), id);
     const slots: number[] = [];
     const slotSpecs: TargetSpec[] = [];

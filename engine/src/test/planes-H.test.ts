@@ -18,6 +18,7 @@ import {
   A,
   B,
   C,
+  activate,
   controller,
   counters,
   destroy,
@@ -25,6 +26,7 @@ import {
   graveyard,
   hand,
   keywords,
+  lands,
   life,
   named,
   nextTurn,
@@ -426,5 +428,156 @@ describe("Immersturm", () => {
     roll(game);
     expect([zone(game, giant), controller(game, giant)]).toEqual(["battlefield", B]);
     expect(life(game, A)).toBe(17);
+  });
+});
+
+describe("Grand Ossuary", () => {
+  const DECK = ["Grand Ossuary", "Tazeem"];
+
+  /** Runs until a player is choosing a trigger's targets: who, among what,
+   * and how many counters they divide. */
+  const choosing = (game: Game) => {
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-targets");
+    const { awaiting } = game.state;
+    if (awaiting?.kind !== "choose-targets") throw new Error("nobody is choosing targets");
+    return {
+      player: awaiting.player,
+      total: awaiting.divide?.total,
+      offered: awaiting.options.flat().map((t) => (t.kind === "object" ? t.object : t.player)).sort(),
+    };
+  };
+  const dies = (game: Game, id: ObjectId): void => {
+    game.debugApplyEffect(C, { kind: "destroy", target: 0 }, [ref(id)]);
+  };
+
+  it("has the dead creature's controller divide its power in counters among creatures of theirs alone", () => {
+    const { game } = table({ planarDeck: DECK, players: 3 });
+    const giant = spawn(game, "Hill Giant", B);
+    const bear = spawn(game, "Grizzly Bears", B);
+    const elves = spawn(game, "Llanowar Elves", B);
+    const alices = spawn(game, "Serra Angel", A);
+    const carols = spawn(game, "Gray Ogre", C);
+    dies(game, giant);
+    expect(choosing(game)).toEqual({ player: B, total: 3, offered: [bear, elves].sort() });
+    // At least one each, and all of them (rule 601.2d); never another player's.
+    const answer = (targets: readonly ObjectId[], division: number[]) =>
+      ({ type: "choose-targets", player: B, targets: targets.map(ref), division }) as const;
+    expect(game.canDispatch(answer([bear, elves], [3, 0]))).not.toBeNull();
+    expect(game.canDispatch(answer([bear, elves], [1, 1]))).not.toBeNull();
+    expect(game.canDispatch(answer([alices], [3]))).not.toBeNull();
+    game.dispatch(answer([bear, elves], [2, 1]));
+    settle(game);
+    expect([bear, elves, alices, carols].map((id) => counters(game, id))).toEqual([2, 1, 0, 0]);
+  });
+
+  it("is the planar controller's to divide when the creature was theirs, its power as it last existed", () => {
+    const { game } = table({ planarDeck: DECK, players: 3 });
+    const elves = spawn(game, "Llanowar Elves", A);
+    const bear = spawn(game, "Grizzly Bears", A);
+    spawn(game, "Hill Giant", B);
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "+1/+1", amount: 3 }, [ref(elves)]);
+    dies(game, elves);
+    expect(choosing(game)).toEqual({ player: A, total: 4, offered: [bear] });
+    game.dispatch({ type: "choose-targets", player: A, targets: [ref(bear)], division: [4] });
+    settle(game);
+    expect(pt(game, bear)).toEqual({ power: 6, toughness: 6 });
+  });
+
+  it("puts the counters as that player's own doing", () => {
+    const { game, a, b } = table({ planarDeck: DECK });
+    spawn(game, "All Will Be One", A);
+    spawn(game, "All Will Be One", B);
+    const giant = spawn(game, "Hill Giant", B);
+    const bear = spawn(game, "Grizzly Bears", B);
+    const alice = watchTargets(a);
+    pickTargets(b, A);
+    dies(game, giant);
+    choosing(game);
+    game.dispatch({ type: "choose-targets", player: B, targets: [ref(bear)], division: [3] });
+    settle(game);
+    expect(counters(game, bear)).toBe(3);
+    // Bob put them, so his All Will Be One deals 3 to alice and hers nothing.
+    expect([life(game, A), life(game, B)]).toEqual([17, 20]);
+    expect(alice.asked).toBe(0);
+  });
+
+  it("gives no counter to a target that's gone, or no longer that player's, as it resolves", () => {
+    const { game } = table({ planarDeck: DECK });
+    const giant = spawn(game, "Hill Giant", B);
+    const [bear, elves, ogre] = ["Grizzly Bears", "Llanowar Elves", "Gray Ogre"].map((n) => spawn(game, n, B));
+    dies(game, giant);
+    choosing(game);
+    game.dispatch({ type: "choose-targets", player: B, targets: [bear, elves, ogre].map(ref), division: [1, 1, 1] });
+    game.debugApplyEffect(A, { kind: "exile", target: 0 }, [ref(elves)]);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(ogre)]);
+    settle(game);
+    expect(zone(game, elves)).toBe("exile");
+    expect([controller(game, ogre), counters(game, ogre), counters(game, bear)]).toEqual([A, 0, 1]);
+  });
+
+  it("asks nobody anything for a creature with no power, or with none left to put counters on", () => {
+    const { game, b } = table({ planarDeck: DECK });
+    const bob = watchTargets(b);
+    const thopter = spawn(game, "Ornithopter", B);
+    const bear = spawn(game, "Grizzly Bears", B);
+    dies(game, thopter);
+    settle(game);
+    expect(zone(game, thopter)).toBe("graveyard");
+    expect(counters(game, bear)).toBe(0);
+    dies(game, bear);
+    settle(game);
+    expect(zone(game, bear)).toBe("graveyard");
+    expect(bob.asked).toBe(0);
+  });
+
+  it("a copy of it may be given new targets, still among that player's creatures (707.10c)", () => {
+    const { game } = table({ planarDeck: DECK });
+    lands(game, "Wastes", 2);
+    const resonator = spawn(game, "Strionic Resonator", A);
+    const giant = spawn(game, "Hill Giant", A);
+    const [bear, elves] = ["Grizzly Bears", "Llanowar Elves"].map((n) => spawn(game, n, A));
+    spawn(game, "Serra Angel", B);
+    dies(game, giant);
+    choosing(game);
+    game.dispatch({ type: "choose-targets", player: A, targets: [ref(bear)], division: [3] });
+    game.advanceUntil((s) => s.zones.shared.stack.length === 1 && s.awaiting === null && s.priority.holder === A);
+    game.dispatch({
+      type: "activate-ability",
+      player: A,
+      source: resonator,
+      abilityIndex: 0,
+      targets: [ref(game.state.zones.shared.stack[0])],
+    });
+    expect(choosing(game)).toMatchObject({ player: A, offered: [bear, elves].sort() });
+    game.dispatch({ type: "choose-targets", player: A, targets: [ref(elves)] });
+    settle(game);
+    expect([counters(game, bear), counters(game, elves)]).toEqual([3, 3]);
+  });
+
+  it("exiles every creature on chaos, each player's total power in Saprolings, then planeswalks", () => {
+    const { game } = tableRolling("chaos", DECK, { players: 3 });
+    const mine = ["Grizzly Bears", "Llanowar Elves"].map((n) => spawn(game, n, A));
+    const angel = spawn(game, "Serra Angel", B);
+    game.debugApplyEffect(B, { kind: "add-counter", target: 0, counter: "+1/+1", amount: 1 }, [ref(angel)]);
+    roll(game);
+    expect([...mine, angel].map((id) => zone(game, id))).toEqual(["exile", "exile", "exile"]);
+    expect([A, B, C].map((p) => tokensNamed(game, "Saproling Token", p))).toEqual([3, 5, 0]);
+    expect(faceUpNames(game)).toEqual(["Tazeem"]);
+  });
+});
+
+/** The question Grand Ossuary doesn't ask, on an ordinary card's trigger. */
+describe("Quirion Beastcaller", () => {
+  it("asks for targets only when it died with counters to distribute (601.2d)", () => {
+    for (const had of [0, 1]) {
+      const { game, a } = table();
+      const bear = spawn(game, "Grizzly Bears", A);
+      const caller = spawn(game, "Quirion Beastcaller", A);
+      if (had > 0) game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "+1/+1", amount: had }, [ref(caller)]);
+      const seen = watchTargets(a, () => [bear]);
+      destroy(game, caller);
+      expect(zone(game, caller)).toBe("graveyard");
+      expect([seen.asked, counters(game, bear)]).toEqual([had, had]);
+    }
   });
 });

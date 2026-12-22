@@ -1187,8 +1187,11 @@ export interface CardFilter {
    * it is the same answer whoever is asking. `"chooser"`: the player
    * choosing the target this filter is on, when that isn't the filtering
    * player (rule 601.2c) — "target creature of an opponent's choice **they
-   * control**" (Evangelize, `CardDefinition.opponentChoosesTargets`); with
-   * no such chooser (`FilterContext.chooser`), nothing matches.
+   * control**" (Evangelize, `CardDefinition.opponentChoosesTargets`) — or a
+   * triggered ability's `targetsChosenBy` player, its controller included:
+   * Grand Ossuary's "its controller distributes … among any number of target
+   * creatures **they control**". With no such chooser
+   * (`FilterContext.chooser`), nothing matches.
    * `"chooser-opponent"`: controlled by an opponent of whoever chooses the
    * target — a triggered ability's `targetsChosenBy` player, Necrotic
    * Plague's "its controller chooses target creature **one of their
