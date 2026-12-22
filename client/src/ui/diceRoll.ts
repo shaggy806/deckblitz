@@ -10,6 +10,12 @@
  * Reduced motion sets the dice down in place with their results showing.
  */
 
+import { PLANAR_RESULT, planarFaceGlyph } from './planarDie.ts'
+
+type PlanarFace = keyof typeof PLANAR_RESULT
+/** The planar die's six faces, as the engine numbers them less one. */
+const PLANAR_FACES: readonly PlanarFace[] = ['planeswalker', 'chaos', 'blank', 'blank', 'blank', 'blank']
+
 /** Dice drawn at once; a bigger roll lists the rest in the caption. */
 export const MAX_DICE_SHOWN = 12
 
@@ -66,6 +72,9 @@ export interface DiceThrow {
   readonly seq: number
   readonly sides: number
   readonly results: readonly number[]
+  /** The planar die (rule 901.3a): one d6 whose faces are symbols, with no
+   * number in `results`, and the face it shows. */
+  readonly planar?: PlanarFace
   /** Who rolled, as the caption names them, and their seat colour class. */
   readonly who: string
   readonly seatClass: string
@@ -79,8 +88,13 @@ export interface DiceThrow {
 
 export function throwDice(roll: DiceThrow): void {
   const random = seeded(roll.seq * 7919 + roll.sides * 31 + roll.results.length)
-  const shown = roll.results.slice(0, MAX_DICE_SHOWN)
+  const planar = roll.planar
+  // The planar die is thrown as one die of six faces, its result the face.
+  const shown = planar !== undefined ? [PLANAR_FACES.indexOf(planar)] : roll.results.slice(0, MAX_DICE_SHOWN)
   const total = roll.results.reduce((n, r) => n + r, 0)
+  /** What a die shows for a result, and for a face it tumbles past. */
+  const faceOf = (n: number): string => (planar === undefined ? String(n) : planarFaceGlyph(PLANAR_FACES[n] ?? 'blank'))
+  const tumbled = (): number => (planar === undefined ? 1 : 0) + Math.floor(random() * roll.sides)
 
   const box = document.createElement('div')
   box.className = `dice-roll ${roll.seatClass}`
@@ -89,7 +103,7 @@ export function throwDice(roll: DiceThrow): void {
   box.style.setProperty('--die', `var(--${roll.seatClass})`)
   const caption = document.createElement('div')
   caption.className = 'dice-caption'
-  caption.textContent = `${roll.who} rolls ${rollName(roll.results.length, roll.sides)}`
+  caption.textContent = `${roll.who} rolls ${planar !== undefined ? 'the planar die' : rollName(roll.results.length, roll.sides)}`
   box.appendChild(caption)
 
   // Where they land: a loose cluster round the table's middle, one row of up
@@ -113,10 +127,10 @@ export function throwDice(roll: DiceThrow): void {
     wrap.style.left = `calc(50% + ${landX}px)`
     wrap.style.top = `calc(50% + ${landY}px)`
     const die = document.createElement('div')
-    die.className = `die ${shapeOf(roll.sides)}`
+    die.className = `die ${shapeOf(roll.sides)}${planar !== undefined ? ' planar' : ''}`
     const face = document.createElement('span')
     face.className = 'die-face'
-    face.textContent = String(roll.reduced ? result : 1 + Math.floor(random() * roll.sides))
+    face.textContent = faceOf(roll.reduced ? result : tumbled())
     die.appendChild(face)
     // The die rides above its shadow: the wrap follows the spot on the table
     // under it, the shadow stays there, and `lift` carries the die up off it.
@@ -196,8 +210,12 @@ export function throwDice(roll: DiceThrow): void {
   document.body.appendChild(box)
 
   const land = () => {
-    for (const { face, result } of faces) face.textContent = String(result)
+    for (const { face, result } of faces) face.textContent = faceOf(result)
     box.classList.add('landed')
+    if (planar !== undefined) {
+      caption.textContent = `${roll.who} rolls the planar die: ${PLANAR_RESULT[planar]}`
+      return
+    }
     const extra = roll.results.length > shown.length ? ` (+${roll.results.length - shown.length} more)` : ''
     caption.textContent =
       roll.results.length === 1
@@ -211,7 +229,7 @@ export function throwDice(roll: DiceThrow): void {
     // The faces tumble through numbers until the dice come to rest, then
     // show what was rolled.
     const tumble = window.setInterval(() => {
-      for (const { face } of faces) face.textContent = String(1 + Math.floor(random() * roll.sides))
+      for (const { face } of faces) face.textContent = faceOf(tumbled())
     }, 70)
     window.setTimeout(() => {
       window.clearInterval(tumble)

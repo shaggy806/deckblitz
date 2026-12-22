@@ -3,6 +3,7 @@ import type { PlayerId } from 'engine/client'
 import type { RoomSettings, SeatStatus } from 'protocol'
 import type { NetworkGame } from '../net/useNetworkGame.ts'
 import { BOT_SPEEDS } from '../ui/botSpeeds.ts'
+import { offersPlanechase } from '../ui/planechaseOption.ts'
 import { BOT_DECK_POOLS, randomBotDecks } from './randomBotDeck.ts'
 import { parseSeed } from './seed.ts'
 
@@ -194,6 +195,13 @@ const TAKE_BACK_OPTIONS: readonly (readonly [RoomSettings['takeBacks'], string])
   ['unlimited', 'On'],
 ]
 
+/** Planechase (rule 901), and which planes its deck holds. */
+const PLANECHASE_OPTIONS: readonly (readonly [RoomSettings['planechase'], string, string])[] = [
+  ['off', 'Off', 'No planes'],
+  ['official', 'On', 'The planes and phenomena of the printed Planechase cards'],
+  ['all', 'With playtest planes', 'Those and the Unknown Event playtest cards, which are legal nowhere'],
+]
+
 /**
  * The waiting room's house rules: ways this table plays that aren't the
  * game's own rules, off unless the host turns them on. Under the room
@@ -207,6 +215,8 @@ export function HouseRulesPanel({ game }: { readonly game: NetworkGame }) {
   // A count (a room made by an older page) reads as on.
   const takeBacks = (settings.takeBacks ?? 0) === 0 ? 0 : 'unlimited'
   const label = takeBacks === 0 ? 'Off' : 'On'
+  // An older server's settings don't say: off.
+  const planechase = settings.planechase ?? 'off'
   return (
     <section
       className={`room-settings house-rules${game.lobbyBusy === 'settings' ? ' pending' : ''}`}
@@ -239,6 +249,34 @@ export function HouseRulesPanel({ game }: { readonly game: NetworkGame }) {
             <span className="rs-value">{label}</span>
           )}
         </div>
+        {planechase !== 'off' || (game.isHost && offersPlanechase()) ? (
+          <div className="rs-field">
+            <span
+              className="rs-label"
+              title="The table shares a deck of planes and plays on the one turned up. On your turn you may roll the planar die: it can set off the plane's chaos ability, or move everyone on to the next plane."
+            >
+              Planechase
+            </span>
+            {game.isHost ? (
+              <div className="rs-options" role="group" aria-label="Planechase">
+                {PLANECHASE_OPTIONS.map(([value, text, title]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`seg-option${planechase === value ? ' active' : ''}`}
+                    title={title}
+                    aria-pressed={planechase === value}
+                    onClick={() => game.setRoomSettings({ planechase: value })}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="rs-value">{PLANECHASE_OPTIONS.find(([value]) => value === planechase)?.[1]}</span>
+            )}
+          </div>
+        ) : null}
       </div>
     </section>
   )

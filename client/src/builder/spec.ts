@@ -167,6 +167,19 @@ export function updateSeat(spec: ScenarioSpec, player: PlayerId, change: Partial
   return { ...spec, seats: spec.seats.map((s) => (s.player === player ? { ...s, ...change } : s)) }
 }
 
+/** The table's plane, and what's next in the planar deck (Planechase): the
+ * rest of a longer deck stays as it is. No plane: no Planechase. */
+export function setPlanes(spec: ScenarioSpec, faceUp: string | null, next: string | null): ScenarioSpec {
+  const { planes: before, planarRoll, ...rest } = spec
+  if (faceUp === null) return rest
+  const under = (before ?? []).slice(2).filter((name) => name !== faceUp && name !== next)
+  return {
+    ...rest,
+    planes: [faceUp, ...(next !== null && next !== faceUp ? [next] : []), ...under],
+    ...(planarRoll !== undefined ? { planarRoll } : {}),
+  }
+}
+
 /** The cards of one seat's zone, in order. */
 export function cardsIn(spec: ScenarioSpec, player: PlayerId, zone: ScenarioZone): readonly ScenarioCard[] {
   return spec.cards.filter((c) => c.owner === player && c.zone === zone)
@@ -188,5 +201,7 @@ export function parseScenario(text: string): ScenarioSpec {
     step: spec.step ?? 'precombat-main',
     ...(spec.turn !== undefined ? { turn: spec.turn } : {}),
     libraryFill: spec.libraryFill ?? 40,
+    ...(spec.planes !== undefined ? { planes: spec.planes } : {}),
+    ...(spec.planarRoll !== undefined ? { planarRoll: spec.planarRoll } : {}),
   }
 }

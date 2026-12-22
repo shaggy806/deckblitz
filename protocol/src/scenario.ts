@@ -116,6 +116,12 @@ export interface ScenarioSpec {
    * asked as a real game's start asks them (rules 103.5, 103.6). `active` is
    * the starting player; `step` and `turn` say nothing. */
   readonly openingHands?: true;
+  /** Planechase (rule 901): the planar deck, its first card the plane the
+   * table is on and the rest under it, top first. Absent: no Planechase. */
+  readonly planes?: readonly string[];
+  /** What the planar die shows if it's rolled before anything else random
+   * happens, for a board about one face. Absent: chance. */
+  readonly planarRoll?: "planeswalker" | "chaos" | "blank";
 }
 
 /** What a builder room adds to each `state` push. */

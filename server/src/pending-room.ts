@@ -24,6 +24,7 @@ import {
   colorIdentityOf,
   commandersIdentity,
   commandersOf,
+  communalPlanarDeck,
   settleCommanderColors,
   validateCommanderDeck,
 } from "engine/local";
@@ -321,6 +322,7 @@ export class PendingRoom {
       firstPlayer: "random",
       commanderLegalOnly: false,
       takeBacks: 0,
+      planechase: "off",
       seed: null,
     };
     this.host = new HostRole(hostToken ?? null);
@@ -418,6 +420,12 @@ export class PendingRoom {
         throw new Error(`take-backs must be a whole number from 0 to ${TAKE_BACKS_MAX}, or "unlimited"`);
       }
       next.takeBacks = count;
+    }
+    if (change.planechase !== undefined) {
+      if (!["off", "official", "all"].includes(change.planechase)) {
+        throw new Error('planechase must be "off", "official" or "all"');
+      }
+      next.planechase = change.planechase;
     }
     if (change.seed !== undefined) {
       const seed = change.seed;
@@ -796,7 +804,7 @@ export class PendingRoom {
           : {}),
       };
     });
-    const { startingLife, firstPlayer, takeBacks, seed } = this.settings;
+    const { startingLife, firstPlayer, takeBacks, planechase, seed } = this.settings;
     const startingPlayer =
       firstPlayer === "random" ? this.seats[Math.floor(Math.random() * this.seats.length)].player : firstPlayer;
     return {
@@ -807,6 +815,11 @@ export class PendingRoom {
       decks,
       startingPlayer,
       ...(takeBacks !== 0 ? { takeBacks } : {}),
+      // Named here rather than left to the engine's own default, so a record
+      // of the game still deals the same planes once more are written.
+      ...(planechase === "official" || planechase === "all"
+        ? { planechase: { deck: communalPlanarDeck(decks.length, seed ?? this.config.seed ?? 0, { playtest: planechase === "all" }) } }
+        : {}),
     };
   }
 

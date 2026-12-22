@@ -16,6 +16,8 @@ import {
   COMMANDER_RULES,
   DEFAULT_RULES,
   Game,
+  PHENOMENON_NAMES,
+  PLANE_NAMES,
   STICKER_SHEETS,
   asPlayerId,
   computeCharacteristics,
@@ -194,6 +196,22 @@ export function validateScenario(spec: ScenarioSpec, registry: CardRegistry = ca
       if (held > 7) throw new Error(`${player} is dealt seven cards, not ${held}`);
     }
   }
+  if (spec.planes !== undefined) {
+    if (!Array.isArray(spec.planes) || spec.planes.length === 0 || spec.planes.length > PLANE_NAMES.length) {
+      throw new Error("a planar deck has at least one card, and none twice");
+    }
+    for (const name of spec.planes) {
+      if (!PLANE_NAMES.includes(name)) throw new Error(`no plane or phenomenon named "${String(name)}"`);
+    }
+    if (new Set(spec.planes).size !== spec.planes.length) throw new Error("a planar deck has no card twice (rule 901.15a)");
+    if (PHENOMENON_NAMES.includes(spec.planes[0])) {
+      throw new Error(`${spec.planes[0]} is a phenomenon: the table starts on a plane (rule 901.5)`);
+    }
+  }
+  if (spec.planarRoll !== undefined) {
+    if (!["planeswalker", "chaos", "blank"].includes(spec.planarRoll)) throw new Error("the planar die has no such face");
+    if (spec.planes === undefined) throw new Error("there's no planar die without a planar deck");
+  }
   for (const card of spec.cards) {
     if (card.attachedTo === undefined) continue;
     const host = keys.get(card.attachedTo);
@@ -308,6 +326,7 @@ function layOutOpeningHands(spec: ScenarioSpec, registry: CardRegistry): LaidOut
       byKey.set(card.key, dealt[i]);
     });
   }
+  if (spec.planes !== undefined) game.debugSetPlanes(spec.planes, spec.planarRoll);
   return { game, objects, registry, byKey };
 }
 
@@ -526,6 +545,9 @@ function layOut(spec: ScenarioSpec, registry: CardRegistry): LaidOut {
   // would, so the board isn't left waiting on it.
   if (s.awaiting !== null) game.advanceUntil((st) => st.awaiting === null);
   game.state.pendingTriggers = [];
+  // The plane last, once the turn has been wound to its step: one with an
+  // upkeep trigger has done nothing yet.
+  if (spec.planes !== undefined) game.debugSetPlanes(spec.planes, spec.planarRoll);
   // A companion to reveal, asked as the board starts (rule 103.2b).
   const asked = spec.cards.filter((c) => c.companion === "ask");
   const [firstAsked] = asked;
@@ -684,6 +706,11 @@ export function snapshotScenario(game: Game, previous: ScenarioSpec): ScenarioSp
     step: scenarioStepOf(s.turn.step),
     ...(turn > 1 ? { turn } : {}),
     libraryFill: Math.max(0, fill),
+    // The plane the table is on, then the rest of the planar deck; a second
+    // face-up plane (Spatial Merging) is put next, as a scenario has one.
+    ...(s.planechase !== undefined && s.planechase.faceUp.length > 0
+      ? { planes: [...s.planechase.faceUp.map(({ object }) => s.objects[object].cardName), ...s.planechase.deck] }
+      : {}),
   };
   return withoutUnholdableDamage(spec, registry);
 }

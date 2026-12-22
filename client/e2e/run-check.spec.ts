@@ -390,6 +390,13 @@ async function runStep(page: Page, step: string): Promise<boolean> {
       }
       const onBoard = await findId(page, 'battlefield', arg, nth)
       if (onBoard === null) {
+        // The plane the table is on (Planechase): its card, off the dock.
+        const plane = page.locator('.plane-tile', { hasText: pattern(arg) })
+        if ((await plane.count()) > 0) {
+          await plane.first().hover({ timeout: 3_000 })
+          await page.waitForTimeout(700)
+          return true
+        }
         // A card shown on top of a library (Future Sight's): its hover card,
         // and the payment preview of casting it.
         const top = page.locator('.library-top', { has: page.locator('.ct-name', { hasText: pattern(arg) }) })
@@ -495,6 +502,17 @@ async function runStep(page: Page, step: string): Promise<boolean> {
       return visibleFirst(page.getByRole('button', { name: /^Pass/ }))
     case 'wait':
       return true
+    case 'snap': {
+      // "snap:Pass@.plane-arrival": a button, then a shot as soon as that's on
+      // screen — something that plays and is gone again before the board settles.
+      const at = arg.lastIndexOf('@')
+      const button = page.locator('button').filter({ hasText: pattern(arg.slice(0, at)) })
+      if (at < 0 || !(await visibleFirst(button))) return false
+      const shown = page.locator(arg.slice(at + 1)).first()
+      const there = await shown.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false)
+      await page.waitForTimeout(700)
+      return there
+    }
     case 'x': {
       // The choose-X box: its default is the most, which may leave no choice to see.
       const box = page.locator('.controls input[type="number"]').filter({ visible: true }).first()
@@ -596,8 +614,9 @@ test('run a manual check', async ({ page }) => {
     // Off the board, so a hover card doesn't cover the next target — but a
     // `hover:` step's shot is of the card under the pointer.
     if (!/^\s*hover\s*:/i.test(step)) await page.mouse.move(1, 1)
+    const during = /^\s*snap\s*:/i.test(step) ? await shoot(i + 1, step) : null
     const s = await settle(page, step.trim().toLowerCase() === 'wait', run.hold)
-    const shot = await shoot(i + 1, step)
+    const shot = during ?? (await shoot(i + 1, step))
     if (!found) {
       console.log(`FAILED step ${i + 1} "${step}": nothing to act on\n  banner: ${s.banner || '—'}\n  shot: ${shot}`)
       throw new Error(`step ${i + 1} found no target`)

@@ -6981,6 +6981,15 @@ body.board-dragging {
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
   font-variant-numeric: tabular-nums;
 }
+/* The planar die: symbols for numbers, white as the die in the box is. */
+.die.planar {
+  background: var(--text);
+}
+.die.planar .die-face {
+  font-family: 'Mana';
+  font-size: calc(var(--die-size) * 0.6);
+  text-shadow: none;
+}
 .dice-roll.landed .die-face {
   animation: die-land calc(320ms * var(--anim-scale, 1)) ease-out;
 }

@@ -19,6 +19,7 @@ import {
   FLIGHT_MIN_MS,
   HAND_DRAW_STEP_MS,
   MULLIGAN_RETURN_MS,
+  PLANE_STEP_MS,
   SHUFFLE_STEP_MS,
   STACK_EXIT_MS,
   TAP_STEP_MS,
@@ -453,6 +454,12 @@ describe('scheduleEvents', () => {
     expect(mill(3)).toBe(MILL_STEP_MS + 2 * MILL_STAGGER_MS)
     expect(mill(MAX_PEELED)).toBe(MILL_STEP_MS + (MAX_PEELED - 1) * MILL_STAGGER_MS)
     expect(mill(30)).toBe(mill(MAX_PEELED))
+  })
+
+  it('holds the game for the table arriving on a plane, and not for walking off the last one', () => {
+    const walked = (to: readonly string[]) => scheduleEvents([ev({ type: 'planeswalked', player: 'p1', from: ['o1'], to })], 'precombat-main')
+    expect(walked(['o2']).totalMs).toBe(PLANE_STEP_MS)
+    expect(walked([]).totalMs).toBe(0)
   })
 
   it('leaves a frame of banners and draws with nothing to wait on', () => {

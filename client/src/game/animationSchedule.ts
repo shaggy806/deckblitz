@@ -287,6 +287,11 @@ export function isModalChoice(ev: GameEvent): ev is Extract<GameEvent, { type: '
  * and bounce for the first 60%, then rest showing what was rolled, long
  * enough to read, before the roll's effects play. Paced: the game waits. */
 export const DICE_STEP_MS = 2400
+/** The table moving on to another plane, or meeting a phenomenon (Planechase):
+ * its card held up over the boards, long enough to take in, before anything
+ * it does. Paced; the card is there to read by the hand from then on
+ * (`ui/PlaneDock.tsx`). */
+export const PLANE_STEP_MS = 2200
 /** How far apart a run of draws in one frame is dealt out, so an opening
  * hand or a "draw three" arrives as cards rather than a single clump. Does
  * not hold the game up — see `PACED`. */
@@ -477,6 +482,7 @@ type SlotKind =
   | 'phase'
   | 'reveal'
   | 'dice'
+  | 'plane'
   | 'tap'
   | 'untap'
   | 'exit'
@@ -547,6 +553,7 @@ const AFTER: ReadonlySet<SlotKind> = new Set<SlotKind>(AFTER_ORDER)
 const PACED: ReadonlySet<SlotKind> = new Set<SlotKind>([
   'card',
   'dice',
+  'plane',
   'handDraw',
   'hit',
   'death',
@@ -783,6 +790,9 @@ function slotFor(ev: GameEvent, phase: { current: Phase }, reduced: boolean, hit
   }
   if (ev.type === 'dice-rolled') {
     return { event: ev, kind: 'dice', duration: DICE_STEP_MS }
+  }
+  if (ev.type === 'planeswalked') {
+    return ev.to.length === 0 ? null : { event: ev, kind: 'plane', duration: PLANE_STEP_MS }
   }
   // A declaration: the arrows it draws are the board's own (`ArrowLayer`),
   // drawing in as the new board mounts, and the frame waits for them. The

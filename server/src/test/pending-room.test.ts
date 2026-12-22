@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PendingRoom } from "../pending-room.js";
-import { STRONG_DECKS, createDefaultRegistry, validateCommanderDeck } from "engine";
+import { STRONG_DECKS, createDefaultRegistry, planarDeckProblems, validateCommanderDeck } from "engine";
 import { ALICE, BOB, SEATS } from "../decks.js";
 
 function pendingRoom(players = 2): PendingRoom {
@@ -44,6 +44,22 @@ describe("PendingRoom", () => {
     expect(room.toGameConfig().seed).toBe(0);
     room.setSettings({ seed: null });
     expect(room.toGameConfig().seed).toBe(1);
+  });
+
+  it("deals a Planechase game a legal planar deck, the same each time it's asked (rule 901.15a)", () => {
+    const room = pendingRoom();
+    room.claimSeat(ALICE, "alice-token", { send: () => {} });
+    room.claimSeat(BOB, "bob-token", { send: () => {} });
+    expect(room.settings.planechase).toBe("off");
+    expect(room.toGameConfig().planechase).toBeUndefined();
+    for (const planechase of ["official", "all"] as const) {
+      room.setSettings({ planechase });
+      const deck = room.toGameConfig().planechase?.deck ?? [];
+      expect(planarDeckProblems(deck, 2)).toEqual([]);
+      expect(room.toGameConfig().planechase?.deck).toEqual(deck);
+    }
+    room.setSettings({ planechase: "off" });
+    expect(room.toGameConfig().planechase).toBeUndefined();
   });
 
   it("claiming with a custom deck uses it instead of the positional default", () => {

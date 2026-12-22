@@ -197,6 +197,11 @@ export interface RoomSettings {
    * engine's `take-back.ts`). 0, the default, is off; a whole number up to
    * 99, or `"unlimited"`. */
   readonly takeBacks: number | "unlimited";
+  /** Planechase (rule 901): planes everyone plays on, turned up from one
+   * planar deck the table shares, and a planar die to roll. `"official"`
+   * deals the planes and phenomena of the printed Planechase cards, `"all"`
+   * the playtest ones too. `"off"` by default. */
+  readonly planechase: "off" | "official" | "all";
   /** The seed the game is dealt from (`GameConfig.seed`, which decides
    * every shuffle): `null`, the default, is a fresh random one as the game
    * starts; a whole number from 0 to 4294967295 — the "seed N" of a game

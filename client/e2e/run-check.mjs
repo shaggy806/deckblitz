@@ -21,7 +21,9 @@
 // permanent> (its menu of standing preferences), type:<text>
 // (a picker's search box — a card name — before clicking the name), hover:<card in
 // hand or on the board> (the pointer left on it for the step's shot: a hand card
-// raised, a permanent's hover card), pass, wait
+// raised, a permanent's hover card, the plane's card off its dock), pass,
+// snap:<button's text>@<CSS selector> (the button, then the shot as soon as that
+// is on screen: something that plays and is gone before the board settles), wait
 // (for the bots, up to 30 s: until a decision is yours, or a stack seen
 // has emptied), unfollow (stay in this seat while another of yours must act).
 // After every step the run passes priority while your own

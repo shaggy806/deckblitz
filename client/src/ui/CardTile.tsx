@@ -14,6 +14,7 @@ import { TaxBadge } from './TaxBadge.tsx'
 import { counterSummary } from './counterSummary.ts'
 import { useCardArt } from './useCardArt.ts'
 import { AttractionLights } from './AttractionLights.tsx'
+import { PLANAR_DIE_CARD, PLANAR_GLYPH } from './planarDie.ts'
 
 const TAP_ICON_URL = manaSymbolUrl('T')
 
@@ -431,6 +432,13 @@ export function CardTile({
             loading="lazy"
             onError={art.onError}
           />
+        ) : null}
+        {/* The planeswalking ability's own card (rule 901.8), which no card
+            prints: the die's face that set it off. */}
+        {face === PLANAR_DIE_CARD ? (
+          <span className="ct-planar" aria-hidden="true">
+            {PLANAR_GLYPH.planeswalker}
+          </span>
         ) : null}
         {artFirst && leftCostNode ? <span className="ct-cost-overlay left">{leftCostNode}</span> : null}
         {artFirst && costNode ? <span className="ct-cost-overlay">{costNode}</span> : null}

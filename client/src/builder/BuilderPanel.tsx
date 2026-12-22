@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { isCardFront, isTokenCard } from 'engine/client'
+import { PHENOMENON_NAMES, PLANE_NAMES, isCardFront, isTokenCard } from 'engine/client'
 import type { CardDefinition, ObjectId, PlayerId } from 'engine/client'
 import type { ScenarioCard, ScenarioSpec, ScenarioZone } from 'protocol'
 import type { NetworkGame } from '../net/useNetworkGame.ts'
@@ -19,6 +19,7 @@ import {
   removeCard,
   setCardCount,
   setCounter,
+  setPlanes,
   setSeatCount,
   setTurn,
   updateCard,
@@ -41,6 +42,8 @@ import './builder.css'
  */
 
 const SAVED_KEY = 'mtg.builder.saved'
+/** The planes a table can start on: a phenomenon can't (rule 901.5). */
+const STARTING_PLANES = PLANE_NAMES.filter((name) => !PHENOMENON_NAMES.includes(name))
 const COUNTER_KINDS = ['+1/+1', '-1/-1', 'loyalty', 'charge', 'time', 'lore', 'shield', 'stun']
 
 const label = (player: string): string => player.charAt(0).toUpperCase() + player.slice(1)
@@ -459,6 +462,52 @@ export default function BuilderPanel({ game }: { readonly game: NetworkGame }) {
               <label title="Basic lands under each library's listed cards">
                 Library fill <NumberField title="Library fill" value={spec.libraryFill} min={0} max={200} onCommit={(libraryFill) => send({ ...spec, libraryFill })} />
               </label>
+            </div>
+          ) : null}
+          {building ? (
+            <div className="bp-row">
+              <label title="Planechase: the plane the table is on">
+                Plane{' '}
+                <select value={spec.planes?.[0] ?? ''} onChange={(e) => send(setPlanes(spec, e.target.value || null, spec.planes?.[1] ?? null))}>
+                  <option value="">None</option>
+                  {STARTING_PLANES.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {spec.planes !== undefined ? (
+                <>
+                  <label title="The next card of the planar deck">
+                    Next{' '}
+                    <select value={spec.planes[1] ?? ''} onChange={(e) => send(setPlanes(spec, spec.planes?.[0] ?? null, e.target.value || null))}>
+                      <option value="">The same again</option>
+                      {PLANE_NAMES.filter((name) => name !== spec.planes?.[0]).map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label title="What the planar die shows, if it's rolled before anything else random happens">
+                    First roll{' '}
+                    <select
+                      value={spec.planarRoll ?? ''}
+                      onChange={(e) => {
+                        const { planarRoll: _, ...rest } = spec
+                        const face = e.target.value as NonNullable<ScenarioSpec['planarRoll']> | ''
+                        send(face === '' ? rest : { ...rest, planarRoll: face })
+                      }}
+                    >
+                      <option value="">Chance</option>
+                      <option value="chaos">Chaos</option>
+                      <option value="planeswalker">Planeswalk</option>
+                      <option value="blank">Blank</option>
+                    </select>
+                  </label>
+                </>
+              ) : null}
             </div>
           ) : null}
         </Section>

@@ -8,6 +8,7 @@ import {
   removeCard,
   setCardCount,
   setCounter,
+  setPlanes,
   setSeatCount,
   setTurn,
   updateCard,
@@ -90,6 +91,15 @@ describe('scenario edits', () => {
 
     expect(setTurn(empty, 5).turn).toBe(5)
     expect(setTurn(setTurn(empty, 5), 1)).toEqual(empty)
+  })
+
+  it('sets the plane and the next one, keeping the rest of the planar deck and dropping it all for none', () => {
+    const one = setPlanes(empty, 'Akoum', null)
+    expect(one.planes).toEqual(['Akoum'])
+    const long = { ...one, planes: ['Akoum', 'Gavony', 'Naya', 'Panopticon'], planarRoll: 'chaos' as const }
+    expect(setPlanes(long, 'Naya', 'Gavony')).toEqual({ ...empty, planes: ['Naya', 'Gavony', 'Panopticon'], planarRoll: 'chaos' })
+    expect(setPlanes(long, 'Akoum', 'Akoum').planes).toEqual(['Akoum', 'Naya', 'Panopticon'])
+    expect(setPlanes(long, null, 'Gavony')).toEqual(empty)
   })
 
   it('reads a pasted scenario, refusing what isn’t one', () => {

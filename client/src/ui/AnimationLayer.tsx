@@ -17,6 +17,8 @@ import { flyIntoHand, flyOutOfHand, liftFromHand, placeLiftedSpotlight } from '.
 import { closeStackGap } from './stackDepth.ts'
 import { revealGrid } from './revealLayout.ts'
 import { diceStrikeMs, throwDice } from './diceRoll.ts'
+import { PlaneCard } from './PlaneDock.tsx'
+import type { FaceUpPlane } from './PlaneDock.tsx'
 import { defToVisible } from './defToVisible.ts'
 import { loadCard, peekCard } from '../cards/cardData.ts'
 import { forYou, playerLabel, possessive, seatClassOf } from '../format.ts'
@@ -42,6 +44,7 @@ import {
   CARD_HOLD_MS,
   revealHoldMs,
   DICE_STEP_MS,
+  PLANE_STEP_MS,
   MULLIGAN_RETURN_MS,
   SHUFFLE_STEP_MS,
   STACK_EXIT_MS,
@@ -195,6 +198,14 @@ function RevealTray({ reveals }: { readonly reveals: readonly Reveal[] }) {
       ))}
     </div>
   )
+}
+
+/** The table arriving on a plane or phenomenon (Planechase, rule 701.31): its
+ * card held up for everyone, for `PLANE_STEP_MS`. */
+interface PlaneArrival {
+  readonly key: string
+  readonly caption: string
+  readonly planes: readonly FaceUpPlane[]
 }
 
 interface PlayedCard {
@@ -1626,6 +1637,9 @@ function soundFor(ev: GameEvent, seat: PlayerId, before: PlayerView | null = nul
         diceStrikeMs(scaled(DICE_STEP_MS), motionPrefs().reduced),
       )
       return
+    case 'planeswalked':
+      playSound('enter')
+      return
     case 'permanent-tapped':
       playSound('tap')
       return
@@ -2851,6 +2865,7 @@ export function AnimationLayer({
   readonly seats?: readonly SeatStatus[]
 }) {
   const [reveals, setReveals] = useState<readonly Reveal[]>([])
+  const [arrivals, setArrivals] = useState<readonly PlaneArrival[]>([])
   const [playedCards, setPlayedCards] = useState<readonly PlayedCard[]>([])
   const [drawnCards, setDrawnCards] = useState<readonly DrawnCard[]>([])
   const [activeBanner, setActiveBanner] = useState<Banner | null>(null)
@@ -2983,12 +2998,20 @@ export function AnimationLayer({
           seq: ev.seq,
           sides: ev.sides,
           results: ev.results,
+          ...(ev.planar !== undefined ? { planar: ev.planar } : {}),
           who: playerLabel(ev.player, seatsRef.current),
           seatClass: seatClassOf(seatingOf(view), ev.player),
           from: flyOrigin(ev.player, seatRef.current),
           durationMs: scaled(DICE_STEP_MS),
           reduced: motionPrefs().reduced,
         })
+      } else if (ev.type === 'planeswalked') {
+        const planes = (view.planechase?.faceUp ?? []).filter((p) => ev.to.includes(p.object))
+        if (planes.length === 0) return
+        const key = `planes-${ev.seq}`
+        const caption = `${playerLabel(ev.player, seatsRef.current)} planeswalks`
+        setArrivals((cur) => [...cur, { key, caption, planes }])
+        window.setTimeout(() => setArrivals((cur) => cur.filter((a) => a.key !== key)), scaled(PLANE_STEP_MS))
       } else if (ev.type === 'cards-revealed') {
         const cards = ev.objects
           .map((id) => view.objects[id])
@@ -3239,6 +3262,7 @@ export function AnimationLayer({
     playedCards.length === 0 &&
     drawnCards.length === 0 &&
     reveals.length === 0 &&
+    arrivals.length === 0 &&
     !activeBanner
   ) {
     return null
@@ -3273,7 +3297,7 @@ export function AnimationLayer({
           </div>,
           document.body,
         )
-  if (playedCards.length === 0 && reveals.length === 0 && !activeBanner) return draws
+  if (playedCards.length === 0 && reveals.length === 0 && arrivals.length === 0 && !activeBanner) return draws
 
   return (
     <>
@@ -3296,6 +3320,14 @@ export function AnimationLayer({
             </div>
           ))}
           {reveals.length > 0 ? <RevealTray reveals={reveals} /> : null}
+          {arrivals.map((a) => (
+            <div key={a.key} className="plane-arrival" style={{ '--reveal-ms': `${PLANE_STEP_MS}ms` } as CSSProperties}>
+              <div className="reveal-caption">{a.caption}</div>
+              {a.planes.map((plane) => (
+                <PlaneCard key={plane.object} plane={plane} />
+              ))}
+            </div>
+          ))}
           {activeBanner ? (
             <div
               key={activeBanner.key}

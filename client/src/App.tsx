@@ -163,6 +163,7 @@ import { ZoneViewer } from './ui/ZoneViewer.tsx'
 import { targetLabelFor, targetPhrase, withSeatNames } from './game/targetWording.ts'
 import { PileViewer } from './ui/PileViewer.tsx'
 import { DungeonViewer } from './ui/DungeonViewer.tsx'
+import { PlaneDock } from './ui/PlaneDock.tsx'
 import { emblemToVisible } from './ui/defToVisible.ts'
 import { delayedToVisible } from './ui/delayedTriggers.ts'
 import { lastingToVisible } from './ui/lastingEffects.ts'
@@ -3270,6 +3271,9 @@ function Table({
   const askerName = (id: ObjectId): string =>
     view.decisionSource?.object === id && askedBy !== null ? askedBy : game.nameOf(id)
   const canPass = actions.some((a) => a.kind === 'pass-priority')
+  // Rolling the planar die (Planechase, rule 901.9), offered while this seat
+  // may: the button by the plane, not one of the priority bar's.
+  const planarRoll = actions.find((a) => a.kind === 'roll-planar-die') ?? null
   // Only the active player may skip the rest of their own turn — a defender
   // holding priority to respond during it shouldn't get this button.
   const canPassTurn = canPass && seat === view.activePlayer && lesson?.allows.passTurn !== false
@@ -8985,7 +8989,7 @@ function Table({
         // band the board keeps for the tray.
         className={`hand-strip ${peekable ? 'peekable' : 'idle'} ${handRaised || handForcedOpen || lesson?.step?.showHand === true ? 'raised' : ''} ${
           handForcedOpen ? 'hand-decision' : ''
-        }`}
+        }${view.planechase !== undefined ? ' beside-plane' : ''}`}
         // By touch the tray's own button raises and lowers it (below): a
         // tap sends these too, as it lands and as the next one lands
         // elsewhere.
@@ -9361,6 +9365,19 @@ function Table({
       </main>
 
       {renderHandStrip()}
+
+      {view.planechase !== undefined && mode !== 'mulligan' ? (
+        <PlaneDock
+          planechase={view.planechase}
+          controller={playerLabel(view.planechase.controller, game.seats)}
+          onRoll={planarRoll === null ? null : () => game.dispatch({ type: 'roll-planar-die', player: seat })}
+          whyNot={
+            view.activePlayer === seat
+              ? 'The planar die is rolled in your main phase, with nothing on the stack and its cost paid.'
+              : `Only ${playerLabel(view.activePlayer, game.seats)} can roll the planar die this turn.`
+          }
+        />
+      ) : null}
 
       {/* A finger can't hover the tray open, and a tap on a lowered card
           played it (`docs/client-gaps.md`): by touch the lowered tray takes

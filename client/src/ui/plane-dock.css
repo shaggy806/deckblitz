@@ -1,0 +1,234 @@
+/* The plane the table is on (ui/PlaneDock.tsx, Planechase): a strip at the
+   bottom left of the board, level with the priority buttons across from it
+   and inside the band `.table.bottom-band` keeps clear, so it takes no room
+   from any board. Over the hand's tray (100), as those buttons are: a wide
+   hand's lowered cards pass under both. */
+.plane-dock {
+  position: fixed;
+  left: var(--plane-dock-left);
+  bottom: clamp(6px, 1vh, 12px);
+  width: var(--plane-dock-w);
+  height: calc(var(--bottom-band) - clamp(8px, 1.4vh, 16px));
+  z-index: 110;
+  display: flex;
+  align-items: stretch;
+  gap: clamp(6px, 0.6vw, 12px);
+}
+/* One width whatever the plane's name, so the hand beside it can keep clear
+   (below) and nothing moves as the plane changes. Set where both read it. */
+.app {
+  --plane-dock-left: clamp(10px, 1.4vw, 18px);
+  --plane-dock-w: clamp(236px, 19vw, 400px);
+}
+/* On a screen narrow enough for a full hand's fan to reach the dock, the fan
+   starts beside it instead: its cards sit a little closer together, and none
+   is under the plane. */
+.hand-strip.peekable.beside-plane .hand-strip-inner {
+  --hand-fan-w: min(88vw, calc(var(--card-w) * 7.2));
+  box-sizing: border-box;
+  padding-left: max(
+    0px,
+    calc(var(--plane-dock-left) + var(--plane-dock-w) + 24px - (100vw - var(--side-panel) - var(--hand-fan-w)) / 2)
+  );
+}
+.plane-tile {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 0.5vw, 10px);
+  padding-right: clamp(8px, 0.7vw, 14px);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-raised);
+  cursor: default;
+}
+.plane-tile:hover,
+.plane-tile:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+/* A plane's art is wider than a card's. */
+.plane-tile-art {
+  flex: none;
+  align-self: stretch;
+  aspect-ratio: 1.4;
+  background: var(--card-well);
+  overflow: hidden;
+}
+.plane-tile-art img,
+.plane-card-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.plane-tile-words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+.plane-tile-name {
+  font-weight: 700;
+  font-size: var(--text-md);
+  line-height: 1.1;
+  /* Two lines at most: "Hedron Fields of Agadeem". */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* "PLANE", as the rail labels its command zone and library, and any counters
+   on it. */
+.plane-tile-note {
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plane-tile-note b {
+  margin-left: 0.6em;
+  color: var(--accent);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.planar-die-button {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 0.4em;
+  box-shadow: var(--bevel), var(--shadow-raised);
+}
+@media (max-width: 1500px) {
+  .planar-die-label {
+    display: none;
+  }
+}
+.planar-die-button:active:not(:disabled) {
+  box-shadow: var(--bevel-pressed), var(--shadow-raised);
+}
+/* A small die, a symbol on its face. */
+.planar-die-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.45em;
+  height: 1.45em;
+  border-radius: 18%;
+  background: var(--text);
+  color: var(--on-accent);
+  font-family: 'Mana';
+  font-size: 0.95em;
+  line-height: 1;
+}
+
+/* The planeswalking ability on the stack: the symbol where a card's art is. */
+.ct-planar {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: Mana;
+  font-size: clamp(40px, 5vw, 96px);
+  line-height: 1;
+  color: var(--accent);
+}
+
+/* The table arriving on a new plane (AnimationLayer): its card over the
+   boards, fading in and out as a reveal does. */
+.plane-arrival {
+  --plane-w: min(clamp(460px, 42vw, 860px), 74vh, 94vw);
+  position: absolute;
+  top: 12vh;
+  width: var(--plane-w);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  font-size: calc(var(--plane-w) * 0.0285);
+  animation:
+    reveal-in calc(260ms * var(--anim-scale, 1)) ease-out both,
+    reveal-out calc(420ms * var(--anim-scale, 1)) ease-in calc((var(--reveal-ms) - 420ms) * var(--anim-scale, 1)) forwards;
+}
+.plane-arrival .reveal-caption {
+  text-align: center;
+}
+
+/* The card itself, over the board while the strip is hovered. */
+.plane-popover {
+  --plane-w: min(clamp(420px, 38vw, 760px), 62vh, 94vw);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: var(--plane-w);
+  font-size: calc(var(--plane-w) * 0.0285);
+}
+.plane-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--card-face);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-popover);
+}
+.plane-card-art {
+  aspect-ratio: 2.1;
+  background: var(--card-well);
+  overflow: hidden;
+}
+.plane-card-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.35em 0.8em;
+  background: var(--card-bar);
+}
+.plane-card-name {
+  font-weight: 700;
+  font-size: 1.25em;
+}
+.plane-card-type {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.plane-card-text {
+  padding: 0.65em 0.8em 0.75em;
+  line-height: 1.35;
+}
+.plane-card-text p {
+  margin: 0;
+}
+.plane-card-text p + p {
+  margin-top: 0.55em;
+}
+.plane-chaos {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+.plane-chaos-mark {
+  flex: none;
+  font-family: 'Mana';
+  font-size: 1.9em;
+  line-height: 1;
+  color: var(--accent);
+}
+.plane-facts {
+  display: flex;
+  gap: 1.6em;
+  padding: 0.45em 0.8em;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-top: none;
+  box-shadow: var(--shadow-popover);
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.plane-facts b {
+  color: var(--text);
+}

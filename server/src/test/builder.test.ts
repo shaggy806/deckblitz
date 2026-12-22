@@ -205,6 +205,27 @@ describe("buildScenario", () => {
     expect(back.turn).toBeUndefined();
     expect(back.cards.some((c) => c.damage !== undefined || c.casts !== undefined)).toBe(false);
   });
+
+  it("puts the table on a plane, its planar deck under it and the die's next face as asked, and reads them back (Planechase)", () => {
+    const spec: ScenarioSpec = { ...defaultScenario(), planes: ["Akoum", "Mutual Epiphany", "Gavony"], planarRoll: "chaos" };
+    const { game } = buildScenario(spec);
+    const planechase = game.state.planechase!;
+    expect(planechase.faceUp.map(({ object }) => game.state.objects[object].cardName)).toEqual(["Akoum"]);
+    expect(planechase.deck).toEqual(["Mutual Epiphany", "Gavony"]);
+    expect(planechase.controller).toBe(spec.active);
+    expect(snapshotScenario(game, spec).planes).toEqual(spec.planes);
+    game.dispatch({ type: "roll-planar-die", player: spec.active });
+    expect(game.state.eventLog.flatMap((e) => (e.type === "dice-rolled" ? [e.planar] : []))).toEqual(["chaos"]);
+
+    for (const [bad, why] of [
+      [{ planes: ["Mutual Epiphany"] }, /phenomenon/],
+      [{ planes: ["Nowhere"] }, /no plane or phenomenon named/],
+      [{ planes: ["Akoum", "Akoum"] }, /twice/],
+      [{ planarRoll: "chaos" }, /without a planar deck/],
+    ] as const) {
+      expect(() => validateScenario({ ...defaultScenario(), ...bad })).toThrow(why);
+    }
+  });
 });
 
 describe("Attraction decks and junkyards (rules 717.2, 717.6)", () => {

@@ -72,6 +72,10 @@ interface BoardOpts {
    * actions. Hands and libraries only; a hand of under seven is topped up from
    * the library. `turn` says who starts. */
   readonly openingHands?: true
+  /** Planechase: the plane the table is on, then the planar deck under it. */
+  readonly planes?: readonly string[]
+  /** What the planar die shows the first time it's rolled. */
+  readonly planarRoll?: 'planeswalker' | 'chaos' | 'blank'
 }
 
 export interface ManualCheckPreset {
@@ -164,6 +168,8 @@ export function board(opts: BoardOpts): ScenarioSpec {
     step: opts.step ?? 'precombat-main',
     libraryFill: opts.fill ?? 40,
     ...(opts.openingHands ? { openingHands: true as const } : {}),
+    ...(opts.planes !== undefined ? { planes: opts.planes } : {}),
+    ...(opts.planarRoll !== undefined ? { planarRoll: opts.planarRoll } : {}),
   }
 }
 
