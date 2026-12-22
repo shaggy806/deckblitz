@@ -1522,7 +1522,8 @@ export interface GameObject {
   /** True while this card is in exile because it was **airbended** (rule
    * 701.65a): for as long as it remains exiled, its *owner* — whoever
    * airbended it — may cast it by paying {2} rather than its mana cost (the
-   * `"airbend"` cast). Set only on a card (a token exiled has ceased to
+   * `"airbend"` cast) — or by an ability that says the same without the word
+   * (The Windy City). Set only on a card (a token exiled has ceased to
    * exist, rule 111.7); cleared on any zone change, which ends "for as long
    * as it remains exiled". */
   airbended?: boolean;

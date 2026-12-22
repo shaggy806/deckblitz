@@ -389,6 +389,68 @@ describe("Sky Deck", () => {
   });
 });
 
+describe("The Windy City", () => {
+  it("puts a flying counter on a nontoken creature of yours without flying, as you arrive and each upkeep", () => {
+    const { game, a, b } = beforeWalkingTo("The Windy City");
+    const bears = spawn(game, "Grizzly Bears");
+    const ogre = spawn(game, "Gray Ogre");
+    const drake = spawn(game, "Wind Drake");
+    const theirs = spawn(game, "Hill Giant", B);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Soldier Token", count: 1 });
+    const seen = watchTargets(a, () => [bears]);
+    roll(game, "planeswalker");
+    expect([...seen.offered[0]].sort()).toEqual([bears, ogre].sort());
+    expect([counters(game, bears, "flying"), keywords(game, bears).has("flying")]).toEqual([1, true]);
+    expect(keywords(game, drake).has("flying")).toBe(true);
+    pickTargets(b, theirs);
+    upkeepOf(game, B);
+    expect(keywords(game, theirs).has("flying")).toBe(true);
+  });
+
+  it("exiles a flyer on chaos, which its owner alone may cast for {2} while it's there — and nobody airbent", () => {
+    const { game, a } = beforeChaosOn("The Windy City");
+    const angel = spawn(game, "Serra Angel", B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    spawn(game, "Avatar Aang");
+    const seen = watchTargets(a, () => [angel]);
+    const held = hand(game).length;
+    roll(game, "chaos");
+    expect(seen.offered[0]).toContain(angel);
+    expect(seen.offered[0]).not.toContain(bears);
+    expect(zone(game, angel)).toBe("exile");
+    // Avatar Aang's "whenever you … airbend, draw a card" saw nothing (701.65b), as it does see airbending.
+    expect(hand(game)).toHaveLength(held);
+    game.debugApplyEffect(A, { kind: "exile", target: 0, airbend: true }, [ref(bears)]);
+    settle(game);
+    expect(hand(game)).toHaveLength(held + 1);
+    const offers = (player: PlayerId) => game.legalActions(player).filter((o) => o.kind === "cast-spell" && o.card === angel);
+    lands(game, "Wastes", 2);
+    expect(offers(A)).toEqual([]);
+    // "For as long as it remains exiled", which is longer than anyone stays here.
+    walkAway(game);
+    nextTurn(game);
+    expect(offers(B)).toEqual([]);
+    lands(game, "Wastes", 2, B);
+    expect(offers(B)).toHaveLength(1);
+    cast(game, angel, { player: B, via: "airbend" });
+    expect([zone(game, angel), controller(game, angel)]).toEqual(["battlefield", B]);
+    expect(game.state.zones.shared.battlefield.filter((id) => controller(game, id) === B && game.state.objects[id].tapped)).toHaveLength(2);
+  });
+
+  it("takes every flying counter off every creature as you planeswalk away", () => {
+    const { game } = on("The Windy City");
+    const bears = spawn(game, "Grizzly Bears");
+    const theirs = spawn(game, "Hill Giant", B);
+    const ring = spawn(game, "Sol Ring");
+    for (const id of [bears, theirs, theirs, ring]) setCounters(game, id, "flying", 1);
+    setCounters(game, bears, "+1/+1", 1);
+    walkAway(game);
+    expect([bears, theirs, ring].map((id) => counters(game, id, "flying"))).toEqual([0, 0, 1]);
+    expect(counters(game, bears)).toBe(1);
+    expect(keywords(game, theirs).has("flying")).toBe(false);
+  });
+});
+
 describe("Ureni's Lair", () => {
   it("makes one of the creatures entering in your turn a flying 5/5 Spirit Dragon as well, once a turn, for good", () => {
     const { game, a } = on("Ureni's Lair");

@@ -48611,9 +48611,10 @@ export class Game {
             if (!card.isToken) card.playPermission = this.cardPermissionFrom(mayPlay, controller, source, card.owner);
           }
         }
-        // Airbend (rule 701.65a): its owner may cast the card this exiled for
-        // {2} — a card, a token having ceased to exist (111.7).
-        if (airbend === true) {
+        // Airbend (rule 701.65a), or the same in other words: its owner may
+        // cast the card this exiled for {2} — a card, a token having ceased
+        // to exist (111.7).
+        if (airbend === true || airbend === "unnamed") {
           for (const card of exiledCards) if (!card.isToken) card.airbended = true;
         }
         // Warp's delayed exile (rule 702.185b): a warped card while it stays.

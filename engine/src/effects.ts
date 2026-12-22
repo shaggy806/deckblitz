@@ -5041,8 +5041,14 @@ export type EffectSpec =
        * mana cost (`GameObject.airbended`, the `"airbend"` cast). A token
        * exiled ceases to exist (111.7), so there's nothing to cast; a land
        * card can't be cast at all.
+       *
+       * `"unnamed"`: the ability says all that without the word — The Windy
+       * City's "exile target creature with flying. For as long as it remains
+       * exiled, its owner may cast it by paying {2} rather than paying its
+       * mana cost" — so nobody airbends, and "whenever you airbend" (701.65b)
+       * doesn't trigger.
        */
-      readonly airbend?: boolean;
+      readonly airbend?: boolean | "unnamed";
       /**
        * The exile warp's delayed triggered ability makes (rule 702.185a): the
        * card it exiles is a **warped** card while it stays there (702.185b —
@@ -15364,7 +15370,7 @@ export interface EffectApi {
     mayPlay?: PlayGrant,
     linked?: boolean,
     /** Airbend it (rule 701.65a) — see the `exile` effect's `airbend`. */
-    airbend?: boolean,
+    airbend?: boolean | "unnamed",
     /** See the `exile` effect's `until`, with its slot read. */
     until?: { readonly leaves: ObjectId } | "opponent-becomes-monarch",
     /** Warp's exile — see the `exile` effect's `warp`. */
@@ -24139,7 +24145,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
             ? undefined
             : { kind: spec.withCounters.kind, amount: Math.max(0, Math.floor(amountValue(spec.withCounters.amount, ctx))) };
         ctx.exileObject(one, spec.untilSourceLeaves === true, withCounters, spec.mayPlay, spec.linked === true,
-          spec.airbend === true, leaves?.kind === "object" ? { leaves: leaves.object } : spec.until === "opponent-becomes-monarch" ? spec.until : undefined,
+          spec.airbend, leaves?.kind === "object" ? { leaves: leaves.object } : spec.until === "opponent-becomes-monarch" ? spec.until : undefined,
           spec.warp === true);
         const haunted = spec.haunting === undefined ? undefined : ctx.targets[spec.haunting];
         if (haunted?.kind === "object" && one.kind === "object") ctx.markHaunting(one.object, haunted.object);
