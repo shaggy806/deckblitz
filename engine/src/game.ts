@@ -732,6 +732,7 @@ import type {
   Sector,
 } from "./state.js";
 import { EVERY_CREATURE_TYPE, LAND_TYPES, hasSubtype, isCreatureType, isPlaneswalkerType } from "./subtypes.js";
+import { isSideTaken, tookSide } from "./side-taken.js";
 import {
   anyNumberSlot,
   concatModeSpecs,
@@ -1093,7 +1094,7 @@ const RESOLUTION_SCOPES: ReadonlySet<PlayerScope> = new Set<PlayerScope>([
 ]);
 
 function onlyAResolutionReads(who: PlayerScope): boolean {
-  return typeof who === "object" || RESOLUTION_SCOPES.has(who);
+  return typeof who === "object" || RESOLUTION_SCOPES.has(who) || isSideTaken(who);
 }
 
 /** A target's id: the object's, or the player's (the two never collide). */
@@ -44635,6 +44636,12 @@ export class Game {
     // "The monarch" (rule 725): whoever is the monarch now; nobody when
     // there's no monarch.
     if (who === "monarch") return this.state.monarch === player;
+    // The side a player took, off a plane still face up or this permanent —
+    // as it last existed, if it has left.
+    if (isSideTaken(who)) {
+      const keepsThem = self.zone === "battlefield" || self.kind === "emblem";
+      return tookSide(who, player, self.controller, (keepsThem ? self : self.lastKnown)?.chosenOnEnterBy);
+    }
     return self.controller === player;
   }
 
@@ -46348,6 +46355,14 @@ export class Game {
     };
     const scoped = (who: PlayerScope): PlayerId[] => {
       if (typeof who === "object") return context.playersInScope(who) as PlayerId[];
+      if (isSideTaken(who)) {
+        // Off the source, as it last was once it has left the battlefield
+        // (608.2h); a plane turned face down keeps none, and then nobody is
+        // on a side.
+        const keeper = departedSource() ?? choiceKeeper();
+        if (keeper === undefined) return [];
+        return this.scopedPlayers(controller, "each-player").filter((p) => tookSide(who, p, controller, keeper.chosenOnEnterBy));
+      }
       if (who === "chosen-player") {
         // The source's chosen player, in the stint this refers to (608.2h).
         const departed = departedSource();

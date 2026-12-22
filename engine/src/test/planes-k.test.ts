@@ -7,10 +7,12 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { defineCard } from "../cards/define.js";
 import { computeCharacteristics } from "../characteristics.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { PlanarFace } from "../random-results.js";
+import { tookSide } from "../side-taken.js";
 import { activePlayerOf, printedCardName } from "../state.js";
 import { hasSubtype, isCreatureType, subtypeFitsTypes } from "../subtypes.js";
 import {
@@ -681,6 +683,210 @@ describe("New Coopenna", () => {
   });
 });
 
+describe("Goldengrave", () => {
+  const [ABZAN, JESKAI, SULTAI, , TEMUR] = [0, 1, 2, 3, 4];
+  /** Each seat's clan, in the order of the card's own list. */
+  const joining = (t: Table, ...clans: readonly number[]): void => {
+    [t.a, t.b, t.c].forEach((seat, i) => {
+      if (clans[i] !== undefined) pickModes(seat, clans[i]);
+    });
+  };
+
+  it("keeps each choice from the other players until all have chosen", () => {
+    // Two games alike but for alice's choice: what bob and carol see as they're asked is the same.
+    const seenWith = (clan: number): readonly string[] => {
+      const t = beforeWalkingTo("Goldengrave", { players: 3 });
+      const { game } = t;
+      const seen: string[] = [];
+      pickModes(t.a, clan);
+      for (const [seat, player, answer] of [[t.b, B, JESKAI], [t.c, C, ABZAN]] as const) {
+        seat.chooseModesFn = () => {
+          seen.push(JSON.stringify([game.viewFor(player), game.state.eventLog]));
+          expect(sides(game, player)).toEqual({});
+          return [answer];
+        };
+      }
+      roll(game, "planeswalker");
+      expect(sides(game)).toMatchObject({ bob: "Jeskai", carol: "Abzan" });
+      return seen;
+    };
+    const first = seenWith(ABZAN);
+    expect(first).toHaveLength(2);
+    expect(seenWith(TEMUR)).toEqual(first);
+  });
+
+  it("pumps the creatures attacking a player not in your clan, and no others", () => {
+    const t = beforeWalkingTo("Goldengrave", { players: 3 });
+    const { game, a } = t;
+    joining(t, ABZAN, JESKAI, ABZAN);
+    roll(game, "planeswalker");
+    expect(sides(game)).toEqual({ alice: "Abzan", bob: "Jeskai", carol: "Abzan" });
+    const atBob = [spawn(game, "Grizzly Bears"), spawn(game, "Hill Giant")];
+    const atCarol = spawn(game, "Grizzly Bears");
+    const home = spawn(game, "Grizzly Bears");
+    a.declareAttackersFn = () => [
+      ...atBob.map((attacker) => ({ attacker, defender: B })),
+      { attacker: atCarol, defender: C },
+    ];
+    toStep(game, "postcombat-main");
+    expect([...atBob, atCarol, home].map((id) => pt(game, id))).toEqual([
+      { power: 4, toughness: 2 },
+      { power: 5, toughness: 3 },
+      { power: 2, toughness: 2 },
+      { power: 2, toughness: 2 },
+    ]);
+    expect([life(game, B), life(game, C)]).toEqual([20 - 9, 20 - 2]);
+    nextTurn(game);
+    expect(pt(game, atBob[0])).toEqual({ power: 2, toughness: 2 });
+  });
+
+  it("pumps once for each player attacked, and not what attacks a planeswalker of theirs", () => {
+    const t = beforeWalkingTo("Goldengrave", { players: 3 });
+    const { game, a } = t;
+    joining(t, ABZAN, JESKAI, TEMUR);
+    roll(game, "planeswalker");
+    const jace = enter(game, "Jace Beleren", B);
+    const [atBob, atCarol, atJace] = [0, 1, 2].map(() => spawn(game, "Grizzly Bears"));
+    a.declareAttackersFn = () => [
+      { attacker: atBob, defender: B },
+      { attacker: atCarol, defender: C },
+      { attacker: atJace, defender: jace },
+    ];
+    toStep(game, "postcombat-main");
+    expect([atBob, atCarol, atJace].map((id) => pt(game, id).power)).toEqual([4, 4, 2]);
+  });
+
+  it("is about the clan of whoever's turn it is, and draws two and a Treasure for each in it on chaos", () => {
+    const t = tableRolling(["planeswalker", "chaos"], ["Krosa", "Goldengrave", "Tazeem"], { players: 3 });
+    const { game, b } = t;
+    lands(game, "Wastes", 1);
+    joining(t, SULTAI, JESKAI, SULTAI);
+    roll(game, "planeswalker");
+    const held = [A, B, C].map((player) => hand(game, player).length);
+    roll(game, "chaos");
+    expect([A, B, C].map((player, i) => hand(game, player).length - held[i])).toEqual([2, 0, 2]);
+    expect([A, B, C].map((player) => tokensNamed(game, "Treasure Token", player))).toEqual([1, 0, 1]);
+    // Bob's turn: he's Jeskai, so carol isn't in his clan.
+    nextTurn(game);
+    const bears = spawn(game, "Grizzly Bears", B);
+    attack(game, b, [bears], C);
+    expect(life(game, C)).toBe(20 - 4);
+  });
+
+  it("has nobody in a clan where the game began, so everyone is outside yours and chaos does nothing", () => {
+    const { game, a } = beforeChaosOn("Goldengrave");
+    const held = [hand(game).length, hand(game, B).length];
+    roll(game, "chaos");
+    expect([hand(game).length, hand(game, B).length]).toEqual(held);
+    expect([tokensNamed(game, "Treasure Token"), sides(game)]).toEqual([0, {}]);
+    const bears = spawn(game, "Grizzly Bears");
+    attack(game, a, [bears]);
+    expect(life(game, B)).toBe(20 - 4);
+  });
+
+  it("ends the clans as you planeswalk away, with chaos still on the stack", () => {
+    const t = tableRolling(["planeswalker", "chaos"], ["Krosa", "Goldengrave", "Tazeem"], { players: 3 });
+    const { game } = t;
+    lands(game, "Wastes", 1);
+    joining(t, ABZAN, ABZAN, ABZAN);
+    roll(game, "planeswalker");
+    const held = hand(game).length;
+    rollOnly(game, "chaos");
+    game.advanceUntil((s) => s.zones.shared.stack.length > 0 && s.awaiting === null);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Tazeem"]);
+    expect([hand(game).length, tokensNamed(game, "Treasure Token")]).toEqual([held, 0]);
+  });
+});
+
+describe("Showdown of the Supers", () => {
+  const [HERO, VILLAIN] = [0, 1];
+  const showdown = (...picks: readonly [number, number, number]): Table => {
+    const t = beforeWalkingTo("Showdown of the Supers", { players: 3 });
+    pickModes(t.a, picks[0]);
+    pickModes(t.b, picks[1]);
+    pickModes(t.c, picks[2]);
+    roll(t.game, "planeswalker");
+    return t;
+  };
+
+  it("tells nobody what another chose before all have", () => {
+    const seenWith = (pick: number): string => {
+      const t = beforeWalkingTo("Showdown of the Supers");
+      let seen = "";
+      pickModes(t.a, pick);
+      t.b.chooseModesFn = () => {
+        seen = JSON.stringify([t.game.viewFor(B), t.game.state.eventLog]);
+        return [VILLAIN];
+      };
+      roll(t.game, "planeswalker");
+      expect(sides(t.game)).toEqual({ alice: pick === HERO ? "Super Hero" : "Super Villain", bob: "Super Villain" });
+      return seen;
+    };
+    const first = seenWith(HERO);
+    expect(first).not.toBe("");
+    expect(seenWith(VILLAIN)).toBe(first);
+  });
+
+  it("gives a Super Hero's creature +2/+0 and first strike when it attacks a Super Villain, not another Hero", () => {
+    const { game, a } = showdown(HERO, VILLAIN, HERO);
+    const atVillain = spawn(game, "Grizzly Bears");
+    const atHero = spawn(game, "Grizzly Bears");
+    a.declareAttackersFn = () => [
+      { attacker: atVillain, defender: B },
+      { attacker: atHero, defender: C },
+    ];
+    toStep(game, "postcombat-main");
+    expect([atVillain, atHero].map((id) => [pt(game, id).power, keywords(game, id).has("first-strike")])).toEqual([
+      [4, true],
+      [2, false],
+    ]);
+    expect([life(game, B), life(game, C)]).toEqual([16, 18]);
+    nextTurn(game);
+    expect([pt(game, atVillain).power, keywords(game, atVillain).has("first-strike")]).toEqual([2, false]);
+  });
+
+  it("gives a Super Villain's creature nothing, nor one attacking a Villain's planeswalker", () => {
+    const { game, a, b } = showdown(HERO, VILLAIN, VILLAIN);
+    const jace = enter(game, "Jace Beleren", B);
+    const bears = spawn(game, "Grizzly Bears");
+    attack(game, a, [bears], jace);
+    expect(pt(game, bears).power).toBe(2);
+    nextTurn(game);
+    const theirs = spawn(game, "Hill Giant", B);
+    attack(game, b, [theirs], C);
+    expect(pt(game, theirs).power).toBe(3);
+    expect(life(game, C)).toBe(17);
+  });
+
+  it("has nobody a Hero or a Villain where the game began", () => {
+    const { game, a } = on("Showdown of the Supers");
+    const bears = spawn(game, "Grizzly Bears");
+    lands(game, "Mountain", 1);
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)] });
+    attack(game, a, [bears]);
+    expect([pt(game, bears).power, life(game), life(game, B), sides(game)]).toEqual([2, 20, 20 - 3 - 2, {}]);
+  });
+
+  it("costs each Super Hero 2 life when a Super Villain commits a crime, and nobody for a Hero's", () => {
+    const { game } = showdown(HERO, VILLAIN, HERO);
+    lands(game, "Mountain", 1);
+    lands(game, "Mountain", 1, B);
+    // Alice, a Hero, bolts bob: her crime.
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)] });
+    expect([A, B, C].map((player) => life(game, player))).toEqual([20, 17, 20]);
+    // Bob, a Villain, bolts carol: 3 for the Bolt, 2 for each Hero.
+    nextTurn(game);
+    cast(game, toHand(game, "Lightning Bolt", B), { player: B, targets: [ref(C)] });
+    expect([A, B, C].map((player) => life(game, player))).toEqual([18, 17, 15]);
+    // Aimed at himself it's no crime.
+    lands(game, "Mountain", 1, B);
+    cast(game, toHand(game, "Lightning Bolt", B), { player: B, targets: [ref(B)] });
+    expect([A, B, C].map((player) => life(game, player))).toEqual([18, 14, 15]);
+  });
+});
+
 describe("Strixhaven Rivalry", () => {
   const [LOREHOLD, PRISMARI, , SILVERQUILL] = [0, 1, 2, 3, 4];
 
@@ -760,6 +966,82 @@ describe("Strixhaven Rivalry", () => {
     a.chooseTargetsFn = () => [];
     roll(game, "chaos");
     expect(counters(game, bears)).toBe(4);
+  });
+});
+
+describe("a player by the side they took (side-taken.ts)", () => {
+  const choices = [
+    { player: A, option: "war" },
+    { player: B, option: "peace" },
+  ];
+
+  it("names whoever chose a word, whoever chose as you did, and everyone else", () => {
+    const named = (side: Parameters<typeof tookSide>[0], you: PlayerId) =>
+      [A, B, C].filter((player) => tookSide(side, player, you, choices));
+    expect(named("chose:war", B)).toEqual([A]);
+    expect(named("chose-as-you", A)).toEqual([A]);
+    expect(named("chose-otherwise", A)).toEqual([B, C]);
+    // One who chose nothing is on nobody's side, their own included.
+    expect(named("chose-as-you", C)).toEqual([]);
+    expect(named("chose-otherwise", C)).toEqual([A, B, C]);
+  });
+
+  it("is read off a permanent as well, as it last was once it has left (608.2h)", () => {
+    const { game, a, b } = table({ players: 3, ownRegistry: true });
+    game.registry.register(
+      defineCard({
+        name: "Test Standard",
+        manaCost: "{0}",
+        colors: [],
+        types: ["artifact"],
+        text: "",
+        triggered: [
+          {
+            trigger: { on: "enters-battlefield", who: "self" },
+            targets: [],
+            effect: {
+              kind: "each-player-may",
+              who: "each-player",
+              prompt: "War or peace",
+              choices: [
+                { text: "War", effect: { kind: "note", word: "war", by: "that-player" } },
+                { text: "Peace", effect: { kind: "note", word: "peace", by: "that-player" } },
+              ],
+            },
+            resolve: null,
+            text: "When this enters, each player chooses war or peace.",
+          },
+          {
+            trigger: { on: "gains-life", who: "chose:war" },
+            targets: [],
+            effect: { kind: "lose-life", amount: 1, who: "chose:peace" },
+            resolve: null,
+            text: "Whenever a player who chose war gains life, each player who chose peace loses 1 life.",
+          },
+        ],
+      }),
+    );
+    pickModes(a, 0);
+    pickModes(b, 1);
+    // Carol takes the first, war.
+    const standard = enter(game, "Test Standard");
+    const gain = (player: PlayerId): void => {
+      game.debugApplyEffect(player, { kind: "gain-life", amount: 3 });
+      settle(game);
+    };
+    gain(A);
+    expect([A, B, C].map((player) => life(game, player))).toEqual([23, 19, 20]);
+    gain(B);
+    expect([A, B, C].map((player) => life(game, player))).toEqual([23, 22, 20]);
+    // Gone in response, it still says who chose peace; then there's nothing to trigger.
+    game.debugApplyEffect(A, { kind: "gain-life", amount: 3 });
+    game.advanceUntil((s) => s.zones.shared.stack.length > 0 && s.awaiting === null);
+    destroy(game, standard);
+    settle(game);
+    expect(zone(game, standard)).toBe("graveyard");
+    expect([A, B, C].map((player) => life(game, player))).toEqual([26, 21, 20]);
+    gain(C);
+    expect([A, B, C].map((player) => life(game, player))).toEqual([26, 21, 23]);
   });
 });
 

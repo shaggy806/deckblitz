@@ -2709,7 +2709,15 @@ waterfall" (Two Streams Facility) is an `each-player-may` whose two `choices`
 each `note` a `word` `by: "that-player"`: the last one each chose, kept on the
 plane or permanent and read by `controllerChoseOnEnter` and
 `extraLandsForEachPlayer: { chose }`; `note`'s `swap: [a, b]` is "… and vice
-versa". "The first upkeep of the game" is `step-begins`' `firstOfGame: true`.
+versa". "Each player **secretly** chooses …, then the choices are revealed"
+(Goldengrave, Showdown of the Supers) is a `vote` with `choose` and `secret`
+over `options`, then a `for-each-vote` whose `note` has the word
+`CHOSEN_THIS_WAY` (from `effects.ts`). Players are named by the side they took
+as a trigger's `who`, `defender` or `attackedPlayer` and as an effect's `who`
+(`side-taken.ts`): `"chose:Super Villain"`, `"chose-as-you"` ("each player in
+your clan"), `"chose-otherwise"` ("a player not in your clan", anyone who chose
+nothing included). "The first upkeep of the game" is `step-begins`'
+`firstOfGame: true`.
 The trigger events
 `rolls-planar-die`, `rolls-planar-blank` ("whenever you roll a blank on the
 planar die"), `chaos-ensues` (a plane's chaos ability, `who: "any"`),

@@ -41,6 +41,7 @@ import { manaValueOfObject, matchesFilter, ownerOnly } from "./filter.js";
 import { damagedPlayersBy } from "./journal.js";
 import { manaValue, parseManaCost } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
+import { isSideTaken, tookSide } from "./side-taken.js";
 import type { GameObject, GameState } from "./state.js";
 import { activePlayerOf, seatingOf } from "./state.js";
 import type { ResolvedTargets, TargetSpec } from "./target.js";
@@ -273,6 +274,11 @@ function playersIn(scope: PlayerScope, ctx: WorthContext): readonly PlayerId[] |
     const object = refObjectNow(of, ctx);
     if (object === undefined) return null;
     return ["controllerOf" in scope ? object.controller : object.owner];
+  }
+  // By the side each took, as its source keeps it now (public, all of it).
+  if (isSideTaken(scope)) {
+    const choices = ctx.source !== undefined ? state.objects[ctx.source]?.chosenOnEnterBy : undefined;
+    return state.turnOrder.filter((p) => !state.players[p].hasLost && tookSide(scope, p, controller, choices));
   }
   switch (scope) {
     case "you":

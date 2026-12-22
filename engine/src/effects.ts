@@ -76,6 +76,7 @@ import type { JournalWindow } from "./journal.js";
 import { isCardSet, isObjectSetRef, memberCount, onlyMember, type ObjectSetRef, type RememberSpec, type SetMember } from "./object-sets.js";
 import type { BoundObject, EffectProhibition, Prohibition } from "./prohibitions.js";
 import type { ObjectRef, PlayerRef } from "./refs.js";
+import type { SideTaken } from "./side-taken.js";
 import type { StickerCount, StickerTally } from "./stickers.js";
 import type { ResolvedTargets, TargetRef, TargetSpec } from "./target.js";
 import { sameTargetRef } from "./target.js";
@@ -2669,6 +2670,13 @@ export type PlayerScope =
    * controller and that player, in turn order from the active player (rule
    * 101.4); only the controller when the player is gone or is them. */
   | { readonly youAnd: PlayerRef }
+  /** The players by the side each took, where the source had each choose one
+   * ({@link SideTaken}): "**each Super Hero** loses 2 life" (`"chose:Super
+   * Hero"`, Showdown of the Supers), "**each player in your clan** draws two
+   * cards" (`"chose-as-you"`, Goldengrave), in turn order from the active
+   * player. Read as the source last was if it has left the battlefield
+   * (608.2h); nobody once it was a plane, now turned face down. */
+  | SideTaken
   /** Each opponent of the effect's controller **other than** the
    * `"trigger-player"` — Kediss, Emberclaw Familiar's "it deals that much
    * damage to each other opponent". Every opponent when the trigger names

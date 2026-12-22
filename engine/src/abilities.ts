@@ -17,6 +17,7 @@ import type { GameState, ZoneType } from "./state.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import type { ObjectRef } from "./refs.js";
 import type { SetMember } from "./object-sets.js";
+import type { SideTaken } from "./side-taken.js";
 import type { CardFilter, SpellTargetsFilter } from "./filter.js";
 import { filterReadsX } from "./filter.js";
 import type { TargetSpec } from "./target.js";
@@ -1299,7 +1300,15 @@ export type TriggerWho =
    * the `"active-player"` (the ruling: they still draw if someone else
    * becomes the monarch before it resolves). With no monarch, nothing
    * matches. Where the subject is an object, nothing matches. */
-  | "monarch";
+  | "monarch"
+  /** A player by the side they took, where this object had each player choose
+   * one ({@link SideTaken}, read off its `chosenOnEnterBy`): "whenever **a
+   * Super Villain** commits a crime" (`"chose:Super Villain"`, Showdown of the
+   * Supers), "whenever you attack **a player not in your clan**"
+   * (`"chose-otherwise"`, Goldengrave). Where the subject is an object,
+   * nothing matches: "a creature a Super Hero controls" is a `filter`'s
+   * `controllerChoseOnEnter`. */
+  | SideTaken;
 
 /** The trigger event of a {@link TriggerSpec}, one member per kind. */
 export type TriggerKind =
