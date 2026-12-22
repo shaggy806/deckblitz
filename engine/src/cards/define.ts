@@ -4456,8 +4456,13 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * filter's "you" is this permanent's controller. `affects` is ignored. An
    * emblem's filter form is read too (Teferi, Who Slows the Sunset's "untap
    * all permanents you control during each opponent's untap step").
+   *
+   * `{ everyones }` is every permanent matching, whoever controls it: Horizon
+   * Boughs' "All permanents untap during each player's untap step" is
+   * `{ everyones: {} }`, read off the plane. One that doesn't untap during
+   * its controller's untap step still untaps during another player's.
    */
-  readonly untapsDuringOthersUntap?: "self" | CardFilter;
+  readonly untapsDuringOthersUntap?: "self" | CardFilter | { readonly everyones: CardFilter };
   /**
    * "You draw a card during each opponent's draw step" (Teferi, Who Slows the
    * Sunset's emblem): no trigger and no stack — as an opponent's draw step

@@ -1852,6 +1852,13 @@ interface CopiedEntries {
   readonly refs: readonly GrantedAbilityRef[];
 }
 
+/** An `untapsDuringOthersUntap` static in force that reaches other permanents
+ * than its own: whose it is, and which. */
+interface OthersUntapStatic {
+  readonly source: GameObject;
+  readonly what: Exclude<NonNullable<StaticAbility["untapsDuringOthersUntap"]>, "self">;
+}
+
 /** The `grantsTriggered` counterpart of {@link GrantSource}. */
 interface TriggeredGrantSource {
   readonly source: GameObject;
@@ -13877,12 +13884,13 @@ export class Game {
     // "Creatures don't untap during target player's next untap step"
     // (Blinding Beam) holds every creature, whoever controls it.
     const anySkips = this.state.players[active]?.untapSkipsAnyController ?? [];
+    const others = this.othersUntapStatics();
     for (const id of this.state.zones.shared.battlefield) {
       const object = this.state.objects[id];
       if (object === undefined || object.controller === active || !object.tapped) continue;
       if (this.state.players[object.controller]?.hasLost === true) continue;
       if (anySkips.some((filter) => matchesFilter(this.state, this.registry, id, filter, { you: active }))) continue;
-      if (object.exertedBy !== active && !heldThroughUntapStepOf(object, active) && this.untapsDuringOthersUntap(object)) {
+      if (object.exertedBy !== active && !heldThroughUntapStepOf(object, active) && this.untapsDuringOthersUntap(object, others)) {
         this.untapUnlessStunned(id, active);
       }
     }
@@ -14161,35 +14169,39 @@ export class Game {
     return this.ownStatics(object).some((ability) => test(ability) && this.staticActive(object, ability));
   }
 
+  /** The `untapsDuringOthersUntap` statics that reach more than the permanent
+   * they're on, each with its source: a permanent's, an emblem's (Teferi, Who
+   * Slows the Sunset) or a face-up plane's (Horizon Boughs). Found once an
+   * untap step, before any of what they reach untaps: it all untaps together
+   * (rule 502.3). */
+  private othersUntapStatics(): readonly OthersUntapStatic[] {
+    const out: OthersUntapStatic[] = [];
+    for (const id of this.state.zones.shared.battlefield) {
+      const source = this.state.objects[id];
+      if (source === undefined) continue;
+      for (const ability of this.ownStatics(source)) {
+        const what = ability.untapsDuringOthersUntap;
+        if (what === undefined || what === "self" || hasLostAbilities(this.state, this.registry, source)) continue;
+        if (this.staticActive(source, ability)) out.push({ source, what });
+      }
+    }
+    for (const { source, ability } of emblemStatics(this.state)) {
+      const what = ability.untapsDuringOthersUntap;
+      if (what !== undefined && what !== "self" && this.staticActive(source, ability)) out.push({ source, what });
+    }
+    return out;
+  }
+
   /** Whether a permanent untaps during a player's untap step other than its
-   * controller's — a `untapsDuringOthersUntap` static on itself (`"self"`) or
-   * on any permanent its controller controls whose filter it matches. */
-  private untapsDuringOthersUntap(object: GameObject): boolean {
+   * controller's — a `untapsDuringOthersUntap` static on itself (`"self"`), or
+   * one of `statics` whose filter it matches: its controller's, or one that
+   * reaches everyone's. */
+  private untapsDuringOthersUntap(object: GameObject, statics: readonly OthersUntapStatic[]): boolean {
     if (this.hasOwnStatic(object, (a) => a.untapsDuringOthersUntap === "self")) return true;
-    // An emblem of its controller's (Teferi, Who Slows the Sunset).
-    const byEmblem = emblemStatics(this.state, object.controller).some(({ source, ability }) => {
-      const filter = ability.untapsDuringOthersUntap;
-      return (
-        filter !== undefined &&
-        filter !== "self" &&
-        this.staticActive(source, ability) &&
-        matchesFilter(this.state, this.registry, object.id, filter, { you: source.controller })
-      );
-    });
-    if (byEmblem) return true;
-    return this.state.zones.shared.battlefield.some((id) => {
-      const granter = this.state.objects[id];
-      if (granter === undefined || granter.controller !== object.controller) return false;
-      if (hasLostAbilities(this.state, this.registry,granter)) return false;
-      return this.ownStatics(granter).some((ability) => {
-        const filter = ability.untapsDuringOthersUntap;
-        return (
-          filter !== undefined &&
-          filter !== "self" &&
-          this.staticActive(granter, ability) &&
-          matchesFilter(this.state, this.registry, object.id, filter, { you: granter.controller })
-        );
-      });
+    return statics.some(({ source, what }) => {
+      const matches = (filter: CardFilter): boolean =>
+        matchesFilter(this.state, this.registry, object.id, filter, { you: source.controller });
+      return "everyones" in what ? matches(what.everyones) : source.controller === object.controller && matches(what);
     });
   }
 

@@ -378,6 +378,91 @@ describe("Grove of the Dreampods", () => {
   });
 });
 
+describe("Horizon Boughs", () => {
+  const tapped = (game: Game, ids: readonly ObjectId[]): (boolean | undefined)[] => ids.map((id) => game.state.objects[id].tapped);
+
+  it("untaps every player's permanents during each player's untap step", () => {
+    const { game } = on("Horizon Boughs", { players: 3 });
+    const all = [
+      spawn(game, "Forest", A, { tapped: true }),
+      spawn(game, "Grizzly Bears", B, { tapped: true }),
+      spawn(game, "Sol Ring", C, { tapped: true }),
+    ];
+    const tapAll = (): void => {
+      for (const id of all) game.state.objects[id].tapped = true;
+    };
+    for (let turn = 0; turn < 3; turn += 1) {
+      nextUpkeep(game);
+      expect(tapped(game, all)).toEqual([false, false, false]);
+      tapAll();
+    }
+  });
+
+  it("untaps in another player's step what doesn't untap in its controller's own", () => {
+    const { game } = on("Horizon Boughs");
+    const monolith = spawn(game, "Basalt Monolith", A, { tapped: true });
+    nextUpkeep(game);
+    expect(tapped(game, [monolith])).toEqual([false]);
+    game.state.objects[monolith].tapped = true;
+    nextUpkeep(game);
+    expect(tapped(game, [monolith])).toEqual([true]);
+    nextUpkeep(game);
+    expect(tapped(game, [monolith])).toEqual([false]);
+  });
+
+  it("stops once the game planeswalks away", () => {
+    const { game } = table({ planarDeck: ["Krosa", "Horizon Boughs"] });
+    const mine = spawn(game, "Forest", A, { tapped: true });
+    // Still on Krosa: only bob's own untap.
+    nextUpkeep(game);
+    expect(tapped(game, [mine])).toEqual([true]);
+    game.debugApplyEffect(B, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Horizon Boughs"]);
+    const theirs = spawn(game, "Forest", B, { tapped: true });
+    nextUpkeep(game);
+    expect(tapped(game, [mine, theirs])).toEqual([false, false]);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    game.state.objects[mine].tapped = true;
+    nextUpkeep(game);
+    expect(tapped(game, [mine])).toEqual([true]);
+  });
+
+  it("leaves Seedborn Muse to its controller's permanents, and Unwinding Clock to their artifacts", () => {
+    const { game } = table({ players: 3 });
+    spawn(game, "Seedborn Muse");
+    spawn(game, "Unwinding Clock", C);
+    const mine = spawn(game, "Forest", A, { tapped: true });
+    const land = spawn(game, "Forest", C, { tapped: true });
+    const ring = spawn(game, "Sol Ring", C, { tapped: true });
+    nextTurn(game, "upkeep");
+    expect(tapped(game, [mine, land, ring])).toEqual([false, true, false]);
+  });
+
+  it("may search for up to three basic lands on chaos, and puts them in tapped", () => {
+    for (const searches of [true, false]) {
+      const { game, a } = beforeChaosOn("Horizon Boughs");
+      const tower = toLibrary(game, "Command Tower");
+      const found = [toLibrary(game, "Forest"), toLibrary(game, "Island")];
+      const size = library(game).length;
+      pickModes(a, ...(searches ? [0] : []));
+      let most = 0;
+      a.chooseFromZoneFn = (_view, eligible, _min, max) => {
+        expect(eligible).not.toContain(tower);
+        most = max;
+        return found;
+      };
+      roll(game, "chaos");
+      expect(most).toBe(searches ? 3 : 0);
+      expect(found.map((id) => zone(game, id))).toEqual(Array(2).fill(searches ? "battlefield" : "library"));
+      expect(library(game)).toHaveLength(searches ? size - 2 : size);
+      if (searches) expect(tapped(game, found)).toEqual([true, true]);
+    }
+  });
+});
+
 describe("Hotel of Fears", () => {
   it("exiles the top card at your upkeep, costs its mana value in life, and lets you play it that turn", () => {
     const { game } = on("Hotel of Fears");
