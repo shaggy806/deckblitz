@@ -16,6 +16,7 @@ import {
   A,
   B,
   C,
+  activate,
   attack,
   blockOffer,
   cast,
@@ -611,6 +612,103 @@ describe("Gravitational Capture", () => {
     expect(game.state.players[B].hasLost).toBe(true);
     roll(game, "planeswalker");
     expect([zone(game, giant), controller(game, giant)]).toEqual(["battlefield", C]);
+  });
+});
+
+/** Each clash so far as it ended: who clashed, and who won it. */
+const clashes = (game: Game): string[] => {
+  const each = game.state.eventLog.flatMap((e) => (e.type === "clashed" ? [`${e.player}${e.won ? " wins" : ""}`] : []));
+  return each.flatMap((one, i) => (i % 2 === 0 ? [`${one}, ${each[i + 1]}`] : []));
+};
+
+describe("Clash Me Outside", () => {
+  const OMENPATH = "Omenpath Token (Planeswalk or Chaos)";
+  /** Every seat puts each card it clashes with on the bottom. */
+  const bottoms = (...seats: readonly ScriptedController[]): void => {
+    for (const seat of seats) seat.chooseModesFn = (_view, _min, _max, texts) => [texts.findIndex((t) => t.includes("bottom"))];
+  };
+
+  it("one clash with each opponent, in turn order, and an Omenpath for whoever wins each", () => {
+    const { game, a, b, c } = table({ players: 3, planarDeck: ["Tazeem", "Clash Me Outside"] });
+    // Alice's Bears beat bob's land; carol's Giant beats alice's next card.
+    toLibrary(game, "Llanowar Elves", A);
+    toLibrary(game, "Grizzly Bears", A);
+    toLibrary(game, "Hill Giant", C);
+    bottoms(a, b, c);
+    roll(game, "planeswalker");
+    expect(clashes(game)).toEqual(["alice wins, bob", "alice, carol wins"]);
+    expect([A, B, C].map((p) => tokensNamed(game, OMENPATH, p))).toEqual([1, 0, 1]);
+  });
+
+  it("a tie has no winner, and nobody gets one", () => {
+    const { game } = table({ planarDeck: ["Tazeem", "Clash Me Outside"] });
+    toLibrary(game, "Grizzly Bears", A);
+    toLibrary(game, "Grizzly Bears", B);
+    roll(game, "planeswalker");
+    expect(clashes(game)).toEqual(["alice, bob"]);
+    expect(tokensNamed(game, OMENPATH)).toBe(0);
+  });
+
+  it("at your upkeep too, and the token planeswalks, on your own turn alone", () => {
+    const { game } = table({ planarDeck: ["Clash Me Outside", "Naar Isle", "Krosa"] });
+    toLibrary(game, "Hill Giant", A);
+    // Bob's upkeep: he clashes, and alice wins.
+    toStep(game, "precombat-main", B);
+    expect(clashes(game).at(-1)).toBe("bob, alice wins");
+    const [path] = named(game, OMENPATH, A);
+    const offered = (): boolean => game.legalActions(A).some((x) => x.kind === "activate-ability" && x.source === path);
+    expect(offered()).toBe(false);
+    toStep(game, "precombat-main", A);
+    expect(faceUpNames(game)).toEqual(["Clash Me Outside"]);
+    expect(offered()).toBe(true);
+    activate(game, path, 0, { modes: [0] });
+    expect(faceUpNames(game)).toEqual(["Naar Isle"]);
+  });
+
+  it("the token's other mode: chaos ensues", () => {
+    const { game } = table({ planarDeck: ["Tazeem", "Clash Me Outside"] });
+    const path = spawn(game, OMENPATH, A);
+    lands(game, "Wastes", 2);
+    const before = hand(game).length;
+    // Tazeem's: draw a card for each land you control.
+    activate(game, path, 0, { modes: [1] });
+    expect(hand(game).length - before).toBe(2);
+    expect(tokensNamed(game, OMENPATH, A)).toBe(0);
+    expect(faceUpNames(game)).toEqual(["Tazeem"]);
+  });
+
+  it("chaos: the winner of each may cast the card they revealed free, wherever they put it", () => {
+    const { game, a, b, c } = table({ players: 3, planarDeck: ["Clash Me Outside", "Tazeem"] });
+    const bears = toLibrary(game, "Grizzly Bears", A);
+    const giant = toLibrary(game, "Hill Giant", C);
+    bottoms(a, b, c);
+    const offers: string[] = [];
+    const taking = (seat: ScriptedController, player: PlayerId, card: ObjectId): void => {
+      seat.chooseCastNowFn = (_view, offer) => {
+        offers.push(`${player}: ${offer.cards.map((id) => game.state.objects[id].cardName).join()}`);
+        return { type: "cast-spell", player, card, targets: [], via: "effect", free: true };
+      };
+    };
+    taking(a, A, bears);
+    taking(c, C, giant);
+    b.chooseCastNowFn = () => {
+      throw new Error("bob won nothing");
+    };
+    roll(game, "chaos");
+    expect(offers).toEqual(["alice: Grizzly Bears", "carol: Hill Giant"]);
+    expect([bears, giant].map((id) => [zone(game, id), controller(game, id)])).toEqual([
+      ["battlefield", A],
+      ["battlefield", C],
+    ]);
+  });
+
+  it("chaos: declined, it stays where it was put", () => {
+    const { game, a, b } = table({ planarDeck: ["Clash Me Outside", "Tazeem"] });
+    const bears = toLibrary(game, "Grizzly Bears", A);
+    bottoms(a, b);
+    a.chooseCastNowFn = () => null;
+    roll(game, "chaos");
+    expect(game.state.zones.perPlayer[A].library.at(-1)).toBe(bears);
   });
 });
 

@@ -874,6 +874,7 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
     v.child(n.won);
     v.child(n.lost);
     v.child(n.repeat);
+    v.child(n.winner);
   },
   prohibit: (n, v) => {
     for (const p of n.prohibits) {

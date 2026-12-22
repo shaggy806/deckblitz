@@ -8884,6 +8884,12 @@ export type EffectSpec =
       readonly won?: EffectSpec;
       readonly lost?: EffectSpec;
       readonly repeat?: EffectSpec;
+      /** "**The winner** creates …" (Clash Me Outside), instead of the three
+       * above: applied as whichever of the two won (701.30d), "you" in it
+       * being them, once both cards have moved; a tied clash has no winner.
+       * Slot 0 is the card they revealed, wherever they put it ("the winner
+       * may cast the card they revealed": `cast-now` with `target: 0`). */
+      readonly winner?: EffectSpec;
       /** The opponent named instead of chosen: Marvo, Deep Operative's
        * "clash with defending player" (`{ defendingPlayerOf: "source" }`).
        * Nobody to clash with — they've left the game, or aren't an opponent —
@@ -8898,6 +8904,8 @@ export type EffectSpec =
         /** Whether the opponent won it: a card of greater mana value than
          * yours (701.30d — either player can win). */
         readonly theyWon?: boolean;
+        /** With `winner`: the card each revealed. */
+        readonly revealed?: readonly { readonly player: PlayerId; readonly card: ObjectId }[];
         readonly toAsk: readonly { readonly player: PlayerId; readonly card: ObjectId }[];
       };
       /** Engine-built: how many clashes `repeat` has already made. */
@@ -19545,10 +19553,12 @@ function applyClash(spec: Extract<EffectSpec, { kind: "clash" }>, ctx: Resolutio
     };
     const mine = valueOf(ctx.controller);
     const theirs = valueOf(spec.opponent);
+    const cards = revealed.flatMap((r) => (r.card === undefined ? [] : [{ player: r.player, card: r.card }]));
     progress = {
       won: mine !== undefined && (theirs === undefined || mine > theirs),
       theyWon: theirs !== undefined && (mine === undefined || theirs > mine),
-      toAsk: revealed.flatMap((r) => (r.card === undefined ? [] : [{ player: r.player, card: r.card }])),
+      ...(spec.winner !== undefined ? { revealed: cards } : {}),
+      toAsk: cards,
     };
   }
   let toAsk = progress.toAsk;
@@ -19580,6 +19590,16 @@ function applyClash(spec: Extract<EffectSpec, { kind: "clash" }>, ctx: Resolutio
     { player: ctx.controller, won: progress.won },
     { player: spec.opponent, won: progress.theyWon === true },
   ]);
+  if (spec.winner !== undefined) {
+    const winner = progress.won ? ctx.controller : progress.theyWon === true ? spec.opponent : undefined;
+    const card = progress.revealed?.find((r) => r.player === winner)?.card;
+    if (winner === undefined || card === undefined) return;
+    applyEffectSpec(
+      { kind: "about-player", player: winner, effect: { kind: "as-player", who: "that-player", effect: spec.winner } },
+      about.withTargets([{ kind: "object", object: card }]),
+    );
+    return;
+  }
   const branch = progress.won ? spec.won : spec.lost;
   // "Repeat this process": the rest of it, then a fresh clash — an opponent
   // chosen again, new cards revealed.

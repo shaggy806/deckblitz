@@ -47,6 +47,9 @@ const NO_TOKEN_PRINTING = new Set([
   "Warrior Token (Shy Town)",
   "Pigeon Token",
   "Fan Army Token",
+  // Clash Me Outside (a playtest plane)'s colorless Omenpath enchantment: no
+  // token printing in the Oracle snapshot.
+  "Omenpath Token (Planeswalk or Chaos)",
   // Tombstone Stairwell (MIR)'s 2/2 black Zombie with haste named Tombspawn: no
   // token printing in the Oracle snapshot.
   "Tombspawn",
