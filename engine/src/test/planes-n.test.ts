@@ -27,6 +27,7 @@ import {
   named,
   nextTurn,
   pickModes,
+  pickPermanents,
   pickTargets,
   ref,
   settle,
@@ -555,3 +556,73 @@ function planeswalk(game: Game): void {
   game.debugApplyEffect(A, { kind: "planeswalk" });
   settle(game);
 }
+
+const chaosEnsued = (game: Game): number => game.state.eventLog.filter((e) => e.type === "chaos-ensued").length;
+
+describe("No Way Out (Plane)", () => {
+  const NAME = "No Way Out (Plane)";
+  const dread = (game: Game): number => counters(game, planeOf(game), "dread");
+
+  it("enters with three dread counters, as the starting plane too", () => {
+    expect(dread(on(NAME).game)).toBe(3);
+    const { game } = nextTo(NAME);
+    roll(game, "planeswalker");
+    expect([faceUp(game), dread(game)]).toEqual([[NAME], 3]);
+  });
+
+  it("while it has dread counters any planeswalk is chaos instead, a counter a time; it comes back with three", () => {
+    const { game } = on(NAME);
+    // Off the die (rule 901.8), then by other effects.
+    roll(game, "planeswalker");
+    expect([faceUp(game), dread(game), chaosEnsued(game)]).toEqual([[NAME], 2, 1]);
+    planeswalk(game);
+    planeswalk(game);
+    expect([faceUp(game), dread(game), chaosEnsued(game)]).toEqual([[NAME], 0, 3]);
+    planeswalk(game);
+    expect([faceUp(game), chaosEnsued(game)]).toEqual([["Tazeem"], 3]);
+    planeswalk(game);
+    expect([faceUp(game), dread(game), chaosEnsued(game)]).toEqual([[NAME], 3, 3]);
+  });
+
+  it("loses one to chaos off the die as well, and none it doesn't have", () => {
+    const { game } = on(NAME);
+    for (let left = 3; left > 0; left -= 1) {
+      roll(game, "chaos");
+      expect(dread(game)).toBe(left - 1);
+      lands(game, "Wastes", 4);
+    }
+    roll(game, "chaos");
+    expect([dread(game), faceUp(game)]).toEqual([0, [NAME]]);
+  });
+
+  it("manifests dread for whoever rolls the planar die, whatever it shows", () => {
+    const { game } = on(NAME);
+    roll(game, "blank");
+    const down = (player: PlayerId): number =>
+      game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].controller === player && game.state.objects[id].faceDown !== undefined).length;
+    expect([down(A), graveyard(game, A).length, down(B)]).toEqual([1, 1, 0]);
+    nextTurn(game);
+    roll(game, "blank");
+    expect([down(A), down(B), graveyard(game, B).length]).toEqual([1, 1, 1]);
+  });
+
+  it("on chaos each player may turn one face-down permanent of theirs face up", () => {
+    const { game, a, b, c } = on(NAME, { players: 3 });
+    const faceDown = (name: string, player: PlayerId): ObjectId => {
+      const id = spawn(game, name, player);
+      game.debugApplyEffect(player, { kind: "turn-face-down", target: 0 }, [ref(id)]);
+      expect(game.state.objects[id].faceDown).toBeDefined();
+      return id;
+    };
+    const mine = [faceDown("Hill Giant", A), faceDown("Grizzly Bears", A)];
+    const theirs = faceDown("Hill Giant", B);
+    const hers = faceDown("Hill Giant", C);
+    spawn(game, "Llanowar Elves");
+    const asked = [pickPermanents(a, mine[1]), pickPermanents(b), pickPermanents(c, hers)];
+    game.debugApplyEffect(A, { kind: "chaos-ensues" });
+    settle(game);
+    expect(asked.map(({ offered }) => [...offered].sort())).toEqual([[...mine].sort(), [theirs], [hers]]);
+    const down = [...mine, theirs, hers].map((id) => game.state.objects[id].faceDown !== undefined);
+    expect(down).toEqual([true, false, true, false]);
+  });
+});

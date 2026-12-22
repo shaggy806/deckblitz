@@ -49,7 +49,7 @@ export const PLAYTEST_PLANE_NAMES: readonly string[] = [
   "Neon Graveyard",
   "New Coopenna",
   "New Player's Journey",
-  "No Way Out",
+  "No Way Out (Plane)",
   "Omega-Level Threat",
   "Omenpath Instability",
   "Oteclán",

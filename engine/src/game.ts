@@ -64165,7 +64165,8 @@ controlledBy,
    * `"all"` of them, and with `counter` `"any"` every kind it has (only with
    * `"all"`: which kind a number would take is a choice, the `remove-counters`
    * effect's). Only a permanent still on the battlefield loses any (counters
-   * on a card that left ceased to exist, rule 122.2). Each kind is one
+   * on a card that left ceased to exist, rule 122.2), a card in exile, or a
+   * plane while it's face up. Each kind is one
    * `counter-removed`. `split`: one token of a stack loses them (a targeted
    * removal); otherwise the whole stack does, together (`tokens`). Returns
    * how many counters came off in all (a stack's, token by token). `by` is
@@ -64176,7 +64177,8 @@ controlledBy,
     if (amount !== "all" && amount <= 0) return 0;
     if (counter === "any" && amount !== "all") return 0;
     const before = this.state.objects[id];
-    if (before === undefined || (before.zone !== "battlefield" && before.zone !== "exile")) return 0;
+    const plane = this.isFaceUpPlanar(id);
+    if (before === undefined || (before.zone !== "battlefield" && before.zone !== "exile" && !plane)) return 0;
     const kinds = (counter === "any" ? Object.keys(before.counters) : [counter]).filter(
       (k) => (before.counters[k] ?? 0) > 0 && !this.countersLocked(id, k),
     );
@@ -64187,8 +64189,9 @@ controlledBy,
     // that work in exile (`counters-removed` with `who: "self"`): Uvilda,
     // Dean of Perfection's "when the last refine counter is removed from this
     // card". A suspended card's time counter is `removeTimeCounter`'s, which
-    // the time-counter path above handles.
-    if (before.zone === "exile") {
+    // the time-counter path above handles. So a face-up plane's (No Way Out's
+    // dread counters), which is no permanent either.
+    if (before.zone === "exile" || plane) {
       let fromCard = 0;
       for (const kind of kinds) {
         const have = before.counters[kind] ?? 0;
@@ -76825,8 +76828,16 @@ controlledBy,
   private turnPlanarCardFaceUp(name: string): ObjectId {
     const planechase = this.state.planechase!;
     const id = this.planarCardObject(name);
-    planechase.faceUp.push({ object: id, statics: [...this.registry.get(name).static] });
+    const statics = [...this.registry.get(name).static];
+    planechase.faceUp.push({ object: id, statics });
     this.openStint(id);
+    // "Enters with three dread counters" (No Way Out): on it as it's turned
+    // face up, as rule 614.1c has it for a permanent.
+    for (const { replacement, affects } of statics) {
+      if (replacement?.event !== "enters-battlefield" || affects.scope !== "self") continue;
+      const { kind, amount } = replacement.counters ?? {};
+      if (kind !== undefined && typeof amount === "number") this.addCounter({ kind: "object", object: id }, kind, amount);
+    }
     invalidateComputedCache();
     return id;
   }

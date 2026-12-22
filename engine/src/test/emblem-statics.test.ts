@@ -535,6 +535,11 @@ describe("what is read off an emblem", () => {
         // How another permanent enters is read there ("creatures enter tapped" -
         // The Doctor's Childhood Barn), not what enters in its place.
         if (replacement?.event === "others-enter-battlefield" && Object.keys(replacement).every((k) => ["event", "filter", "tapped"].includes(k))) continue;
+        // `Game.turnPlanarCardFaceUp`: a number of counters it enters with (No
+        // Way Out). `Game.planeswalkStatics`: a planeswalk it replaces.
+        const enters = replacement as { event?: string; counters?: { amount: unknown } } | undefined;
+        if (enters?.event === "enters-battlefield" && Object.keys(enters).length === 2 && typeof enters.counters?.amount === "number") continue;
+        if (replacement?.event === "would-planeswalk") continue;
         if (replacement !== undefined && !["would-deal-damage", "would-gain-life", "would-lose-life", "would-mill", "would-untap-in-untap-step", "would-create-token", "would-add-counter"].includes(replacement.event ?? "")) {
           unread.push(`${plane.name}: replacement ${replacement.event}`);
         }
