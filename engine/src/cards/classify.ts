@@ -76,7 +76,7 @@ export function tokensCreatedBy(def: CardDefinition): readonly string[] {
     if (value === null || typeof value !== "object") return;
     const node = value as Record<string, unknown>;
     if (node.kind === "create-token" && typeof node.token === "string") add(node.token);
-    if (node.kind === "amass") add("Army Token");
+    if (node.kind === "amass") add(typeof node.token === "string" ? node.token : "Army Token");
     for (const child of Object.values(node)) walk(child);
   };
   walk(def);

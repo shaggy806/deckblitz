@@ -8021,6 +8021,10 @@ export type EffectSpec =
       readonly amount: EffectAmount;
       /** The creature type amass names; the Army gains it (701.47a). */
       readonly creatureType: string;
+      /** The token made when there's no Army, where the card's own reminder
+       * text makes another than 701.47a's black one: The Sphere's "create a
+       * 0/0 **red** Fan Army creature token first". */
+      readonly token?: string;
       /** Who amasses, when that isn't the effect's controller — Azog, Moria's
        * Ruin's "**its controller** amasses Goblins X" (`{ controllerOf:
        * 0 }`, as the creature last existed): their Army, their choice among
@@ -16485,7 +16489,7 @@ export interface EffectApi {
   populate(): void;
   /** See the `"amass"` {@link EffectSpec}. `onto`: the Army already
    * chosen. */
-  amass(amount: number, creatureType: string, onto?: ObjectId, player?: PlayerId, noToken?: boolean): void;
+  amass(amount: number, creatureType: string, onto?: ObjectId, player?: PlayerId, noToken?: boolean, token?: string): void;
   /** See the `"monstrosity"` {@link EffectSpec}. */
   monstrosity(amount: number): void;
   /** See the `"harness"` {@link EffectSpec}. */
@@ -25342,6 +25346,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         chosen?.kind === "object" ? chosen.object : undefined,
         player,
         spec.tokenReplaced === true,
+        spec.token,
       );
       return;
     }

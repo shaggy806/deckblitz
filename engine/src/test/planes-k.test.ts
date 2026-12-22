@@ -12,7 +12,7 @@ import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { PlanarFace } from "../random-results.js";
 import { activePlayerOf, printedCardName } from "../state.js";
-import { hasSubtype } from "../subtypes.js";
+import { hasSubtype, isCreatureType, subtypeFitsTypes } from "../subtypes.js";
 import {
   A,
   B,
@@ -22,11 +22,13 @@ import {
   cast,
   controller,
   counters,
+  destroy,
   enter,
   graveyard,
   hand,
   keywords,
   lands,
+  life,
   named,
   nextTurn,
   pickModes,
@@ -41,6 +43,7 @@ import {
   table,
   toHand,
   toLibrary,
+  toStep,
   tokensNamed,
   types,
   watchTargets,
@@ -204,6 +207,87 @@ describe("Bagel Valley", () => {
       ["Sol Ring", A],
     ]);
     expect(copies.map((id) => counters(game, id, "everything"))).toEqual([0, 0]);
+  });
+});
+
+describe("Grachtengordel", () => {
+  const BOAT = "Rondvaartboot Vehicle Token";
+  const crew = (game: Game, source: ObjectId, pilot: ObjectId): void => {
+    game.dispatch({ type: "activate-ability", player: A, source, abilityIndex: 0, targets: [], tap: [pilot] });
+    settle(game);
+  };
+
+  it("gives each player a 3/2 Rondvaartboot Vehicle with crew 1", () => {
+    const { game } = beforeWalkingTo("Grachtengordel", { players: 3 });
+    const pilot = spawn(game, "Elite Vanguard");
+    roll(game, "planeswalker");
+    expect([A, B, C].map((player) => tokensNamed(game, BOAT, player))).toEqual([1, 1, 1]);
+    const [boat] = named(game, BOAT, A);
+    expect([types(game, boat), subtypes(game, boat), colors(game, boat)]).toEqual([["artifact"], ["Rondvaartboot", "Vehicle"], []]);
+    crew(game, boat, pilot);
+    expect([types(game, boat).includes("creature"), pt(game, boat)]).toEqual([true, { power: 3, toughness: 2 }]);
+    expect(subtypes(game, boat)).toEqual(["Rondvaartboot", "Vehicle"]);
+  });
+
+  it("gives every Vehicle islandwalk and a card for its controller when it connects", () => {
+    const { game, a, b } = on("Grachtengordel");
+    const pilot = spawn(game, "Elite Vanguard");
+    const copter = spawn(game, "Smuggler's Copter");
+    const theirs = spawn(game, "Smuggler's Copter", B);
+    const bears = spawn(game, "Grizzly Bears");
+    expect([copter, theirs, bears].map((id) => keywords(game, id).has("islandwalk"))).toEqual([true, true, false]);
+    pickModes(a);
+    pickModes(b);
+    crew(game, copter, pilot);
+    const held = [hand(game).length, hand(game, B).length];
+    attack(game, a, [copter, bears]);
+    expect(life(game, B)).toBe(20 - 3 - 2);
+    // One for the Copter; the Bears are no Vehicle, and the Copter's own loot was declined.
+    expect([hand(game).length, hand(game, B).length]).toEqual([held[0] + 1, held[1]]);
+  });
+
+  it.each([["Island", false], ["Forest", true]])("has a Vehicle blockable by a player with only a %s: %s (702.14c)", (land, blockable) => {
+    const { game, a } = on("Grachtengordel");
+    const pilot = spawn(game, "Elite Vanguard");
+    const copter = spawn(game, "Smuggler's Copter");
+    const bears = spawn(game, "Grizzly Bears");
+    spawn(game, land, B);
+    const drake = spawn(game, "Wind Drake", B);
+    crew(game, copter, pilot);
+    const offer = blockOffer(game, a, [copter, bears]);
+    const canBlock = offer.eligible.find((e) => e.blocker === drake)?.canBlock ?? [];
+    expect([canBlock.includes(copter), canBlock.includes(bears)]).toEqual([blockable, true]);
+  });
+
+  it("floods a land, which is an Island for good, and draws for every flood counter there is", () => {
+    const { game, a } = tableRolling(["chaos", "chaos"], ["Grachtengordel", "Krosa"]);
+    lands(game, "Wastes", 1);
+    const forest = spawn(game, "Forest", B);
+    setCounters(game, spawn(game, "Sol Ring", B), "flood", 1);
+    pickTargets(a, forest);
+    const held = hand(game).length;
+    roll(game, "chaos");
+    expect([is(game, forest, "Island"), is(game, forest, "Forest"), counters(game, forest, "flood")]).toEqual([true, true, 1]);
+    expect(hand(game)).toHaveLength(held + 2);
+    roll(game, "chaos");
+    expect(hand(game)).toHaveLength(held + 2 + 3);
+    game.debugApplyEffect(A, { kind: "remove-counter-all", filter: {}, counter: "flood", amount: "all" });
+    nextTurn(game);
+    expect(is(game, forest, "Island")).toBe(true);
+  });
+
+  it("draws nothing if the land is gone (608.2b)", () => {
+    const { game, a } = beforeChaosOn("Grachtengordel");
+    const forest = spawn(game, "Forest", B);
+    setCounters(game, spawn(game, "Sol Ring"), "flood", 3);
+    pickTargets(a, forest);
+    const held = hand(game).length;
+    rollOnly(game, "chaos");
+    game.advanceUntil((s) => s.zones.shared.stack.length > 0 && s.awaiting === null);
+    game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(forest)]);
+    settle(game);
+    expect(zone(game, forest)).toBe("graveyard");
+    expect(hand(game)).toHaveLength(held);
   });
 });
 
@@ -418,6 +502,123 @@ describe("The Bean", () => {
   });
 });
 
+describe("The Sphere", () => {
+  /** Alice attacks with `attacker`, and bob blocks it with a wall that deals no damage. */
+  const blocked = ({ game, a, b }: Table, attacker: ObjectId): void => {
+    const wall = spawn(game, "Wall of Stone", B);
+    b.declareBlockersFn = () => [{ blocker: wall, attacker }];
+    a.declareAttackersFn = () => [{ attacker, defender: B }];
+    game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.priority.holder === A && s.zones.shared.stack.length === 0);
+  };
+
+  it.each([
+    ["Hill Giant", 3, 3, 5, 5],
+    ["Craw Wurm", 6, 4, 10, 5],
+    ["Rumbling Baloth", 4, 4, 5, 5],
+    ["Char-Rumbler", -1, 3, 0, 5],
+    ["Phyrexian Walker", 0, 3, 0, 5],
+  ])("rounds a blocked %s, %i/%i, up to %i/%i", (name, power, toughness, toPower, toToughness) => {
+    const t = on("The Sphere");
+    const attacker = spawn(t.game, name);
+    expect(pt(t.game, attacker)).toEqual({ power, toughness });
+    blocked(t, attacker);
+    expect(pt(t.game, attacker)).toEqual({ power: toPower, toughness: toToughness });
+  });
+
+  it("leaves 5 at 5, counts the counters on it, and lasts", () => {
+    const t = on("The Sphere");
+    const { game } = t;
+    const bears = spawn(game, "Grizzly Bears");
+    setCounters(game, bears, "+1/+1", 3);
+    blocked(t, bears);
+    expect(pt(game, bears)).toEqual({ power: 5, toughness: 5 });
+    setCounters(game, bears, "+1/+1", 1);
+    expect(pt(game, bears)).toEqual({ power: 6, toughness: 6 });
+  });
+
+  it("isn't for a creature nobody blocked, and the bonus outlasts the turn and the plane", () => {
+    const t = on("The Sphere");
+    const { game, a, b } = t;
+    const giant = spawn(game, "Hill Giant");
+    const other = spawn(game, "Hill Giant");
+    const wall = spawn(game, "Wall of Stone", B);
+    b.declareBlockersFn = () => [{ blocker: wall, attacker: giant }];
+    attack(game, a, [giant, other]);
+    expect([giant, other].map((id) => pt(game, id).power)).toEqual([5, 3]);
+    nextTurn(game);
+    expect(pt(game, giant)).toEqual({ power: 5, toughness: 5 });
+    walkAway(game);
+    expect(pt(game, giant)).toEqual({ power: 5 + 2, toughness: 5 + 2 }); // Krosa's +2/+2
+  });
+
+  it("amasses Fans 5 on chaos: a red Fan Army, which the next one grows", () => {
+    const { game } = tableRolling(["chaos", "chaos"], ["The Sphere", "Krosa"]);
+    lands(game, "Wastes", 1);
+    roll(game, "chaos");
+    const [army] = named(game, "Fan Army Token");
+    expect([counters(game, army), pt(game, army), colors(game, army), subtypes(game, army)]).toEqual([
+      5,
+      { power: 5, toughness: 5 },
+      ["R"],
+      ["Fan", "Army"],
+    ]);
+    roll(game, "chaos");
+    expect(tokensNamed(game, "Fan Army Token")).toBe(1);
+    expect(counters(game, army)).toBe(10);
+  });
+
+  it("makes an Army you already have a Fan, and no new one", () => {
+    const { game } = beforeChaosOn("The Sphere");
+    game.debugApplyEffect(A, { kind: "amass", amount: 2, creatureType: "Zombie" });
+    const [army] = named(game, "Army Token");
+    expect(colors(game, army)).toEqual(["B"]);
+    roll(game, "chaos");
+    expect([counters(game, army), is(game, army, "Fan"), is(game, army, "Zombie"), colors(game, army)]).toEqual([7, true, true, ["B"]]);
+    expect(tokensNamed(game, "Fan Army Token")).toBe(0);
+  });
+});
+
+describe("New Coopenna", () => {
+  it("makes three flying Pigeons as you arrive and at each upkeep, for whoever's turn it is", () => {
+    const { game } = beforeWalkingTo("New Coopenna");
+    roll(game, "planeswalker");
+    expect([tokensNamed(game, "Pigeon Token", A), tokensNamed(game, "Pigeon Token", B)]).toEqual([3, 0]);
+    const [pigeon] = named(game, "Pigeon Token", A);
+    expect([pt(game, pigeon), colors(game, pigeon), subtypes(game, pigeon), keywords(game, pigeon).has("flying")]).toEqual([
+      { power: 1, toughness: 1 },
+      ["W"],
+      ["Pigeon"],
+      true,
+    ]);
+    upkeepOf(game, B);
+    expect([tokensNamed(game, "Pigeon Token", A), tokensNamed(game, "Pigeon Token", B)]).toEqual([3, 3]);
+  });
+
+  it("gives your Pigeons annihilator 2 until end of turn on chaos", () => {
+    const { game, a, b } = beforeChaosOn("New Coopenna");
+    const pigeon = spawn(game, "Woodland Changeling");
+    const bears = spawn(game, "Grizzly Bears");
+    lands(game, "Wastes", 5, B);
+    roll(game, "chaos");
+    // A changeling is every creature type, Pigeon among them; Bears are none.
+    b.chooseSacrificesFn = (_view, eligible, count) => eligible.slice(0, count);
+    attack(game, a, [pigeon, bears]);
+    expect(graveyard(game, B)).toHaveLength(2);
+    // Alice's next turn: gone.
+    toStep(game, "precombat-main", A);
+    attack(game, a, [pigeon]);
+    expect(graveyard(game, B)).toHaveLength(2);
+  });
+
+  it("is a Kindred plane, a Pigeon itself, and no permanent", () => {
+    const { game } = on("New Coopenna");
+    const [{ object }] = game.state.planechase!.faceUp;
+    expect(registryOf(game).get("New Coopenna")).toMatchObject({ types: ["kindred", "plane"], subtypes: ["New Coopenna", "Pigeon"] });
+    expect(game.state.zones.shared.battlefield).not.toContain(object);
+    expect(faceUpNames(game)).toEqual(["New Coopenna"]);
+  });
+});
+
 describe("Strixhaven Rivalry", () => {
   const [LOREHOLD, PRISMARI, , SILVERQUILL] = [0, 1, 2, 3, 4];
 
@@ -497,5 +698,13 @@ describe("Strixhaven Rivalry", () => {
     a.chooseTargetsFn = () => [];
     roll(game, "chaos");
     expect(counters(game, bears)).toBe(4);
+  });
+});
+
+describe("a playtest card's own subtypes", () => {
+  it("are known for what they are, so they stay on a creature or an artifact and nothing else", () => {
+    expect(["Fan", "Pigeon", "Rondvaartboot"].map((type) => isCreatureType(type))).toEqual([true, true, false]);
+    expect([subtypeFitsTypes("Pigeon", ["creature"]), subtypeFitsTypes("Pigeon", ["artifact"])]).toEqual([true, false]);
+    expect([subtypeFitsTypes("Rondvaartboot", ["artifact"]), subtypeFitsTypes("Rondvaartboot", ["creature"])]).toEqual([true, false]);
   });
 });

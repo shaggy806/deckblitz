@@ -49922,8 +49922,8 @@ controlledBy,
         }
         this.addCounter(target, counter, amount, true, by ?? controller, keywordAct, upToTotal);
       },
-      amass: (amount, creatureType, onto, player, noToken) =>
-        this.amass(player ?? controller, amount, creatureType, source, x, onto, noToken),
+      amass: (amount, creatureType, onto, player, noToken, token) =>
+        this.amass(player ?? controller, amount, creatureType, source, x, onto, noToken, token),
       exert: (target, asItAttacks) => {
         if (target.kind !== "object") return;
         this.exertPermanent(target.object, controller, asItAttacks);
@@ -55367,6 +55367,8 @@ controlledBy,
     onto?: ObjectId,
     /** A would-create-token replacement took the Army token: none is made. */
     noToken?: boolean,
+    /** The token made where there's no Army, when it isn't the usual one. */
+    token = "Army Token",
   ): void {
     // Amass 0 still makes the Army and its type (rule 701.47a); only the
     // counters are none — and putting none is no event to replace.
@@ -55408,7 +55410,7 @@ controlledBy,
     if (army === undefined) {
       if (noToken === true) return;
       const before = new Set(this.state.zones.shared.battlefield);
-      this.createTokens(controller, "Army Token", 1);
+      this.createTokens(controller, token, 1);
       // "Choose an Army creature you control" (rule 701.47a): the token made,
       // if it is one — Divine Visitation's Angel made instead isn't.
       army = this.state.zones.shared.battlefield.find((id) => {

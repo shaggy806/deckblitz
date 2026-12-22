@@ -111,7 +111,14 @@ export function isPlaneswalkerType(subtype: string): boolean {
   return PLANESWALKER_TYPE_SET.has(subtype);
 }
 
-const CREATURE_TYPE_SET: ReadonlySet<string> = new Set(CREATURE_TYPES);
+/** Creature types only a playtest card gives a creature: The Sphere's Fan
+ * Army, New Coopenna's Pigeons. Known to be creature types, so they stay on a
+ * creature, and a changeling is one; but on no list of rule 205.3m's, so
+ * they're no answer to "choose a creature type" and count towards nothing
+ * that counts them all. */
+const PLAYTEST_CREATURE_TYPES: readonly string[] = ["Fan", "Pigeon"];
+
+const CREATURE_TYPE_SET: ReadonlySet<string> = new Set([...CREATURE_TYPES, ...PLAYTEST_CREATURE_TYPES]);
 const LAND_TYPE_SET: ReadonlySet<string> = new Set(LAND_TYPES);
 
 /** Whether `subtype` is a creature type (rule 205.3m). */
@@ -205,6 +212,8 @@ const ARTIFACT_TYPE_SET: ReadonlySet<string> = new Set([
   "Map",
   "Mutagen",
   "Powerstone",
+  // A playtest card's: Grachtengordel's Rondvaartboot Vehicle.
+  "Rondvaartboot",
   "Spacecraft",
   "Stone",
   "Treasure",

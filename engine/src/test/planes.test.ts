@@ -66,14 +66,16 @@ describe("Planechase", () => {
       const printed = byName.get(def.name);
       expect(printed, `${def.name} is in planes.json`).toBeDefined();
       expect(def.text).toBe(printed!.oracle_text);
-      const typeLine = def.types.includes("phenomenon") ? "Phenomenon" : `Plane — ${def.subtypes.join(" ")}`;
+      const kindred = def.types.includes("kindred") ? "Kindred " : "";
+      const typeLine = def.types.includes("phenomenon") ? "Phenomenon" : `${kindred}Plane — ${def.subtypes.join(" ")}`;
       // sAnS mERcY's is printed in the odd case of its name: the same words.
       const cased = (line: string): string => (def.name === "sAnS mERcY" ? line.toLowerCase() : line);
       expect(cased(typeLine), def.name).toBe(cased(printed!.type_line));
       // No mana cost, so colorless (202.2); no supertype; a plane or a
-      // phenomenon and nothing else (311.1, 312.1).
+      // phenomenon and nothing else (311.1, 312.1), but for the one Kindred
+      // plane, a playtest card (New Coopenna).
       expect([def.manaCost ?? null, def.colors, def.supertypes ?? []], def.name).toEqual([null, [], []]);
-      expect(def.types.length, def.name).toBe(1);
+      expect(def.types.filter((type) => type !== "kindred").length, def.name).toBe(1);
     }
   });
 
