@@ -41432,6 +41432,9 @@ export class Game {
           const entryDoublers = !permanentSource
             ? live.zone === "stack"
               ? this.sourceTriggerDoublers(object.controller, id, false)
+              : // A plane is neither a permanent nor an emblem.
+                this.isPlanarObject(live)
+                ? 0
               : // An emblem's: only a doubler that names emblems (The
                 // Masamune's "or an emblem you own").
                 live.kind === "emblem"

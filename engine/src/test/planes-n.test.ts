@@ -20,6 +20,7 @@ import {
   activate,
   attack,
   counters,
+  destroy,
   graveyard,
   hand,
   lands,
@@ -624,5 +625,20 @@ describe("No Way Out (Plane)", () => {
     expect(asked.map(({ offered }) => [...offered].sort())).toEqual([[...mine].sort(), [theirs], [hers]]);
     const down = [...mine, theirs, hers].map((id) => game.state.objects[id].faceDown !== undefined);
     expect(down).toEqual([true, false, true, false]);
+  });
+});
+
+describe("a plane is no emblem (rules 114.1, 311)", () => {
+  it("The Masamune's doubler leaves a plane's triggers alone", () => {
+    const { game } = on("Agyrem");
+    const host = spawn(game, "Grizzly Bears");
+    const sword = spawn(game, "The Masamune");
+    lands(game, "Wastes", 2);
+    activate(game, sword, 0, { targets: [ref(host)] });
+    expect(game.state.objects[sword].attachedTo).toBe(host);
+    destroy(game, spawn(game, "Savannah Lions"));
+    settle(game);
+    const times = game.state.eventLog.map((e) => (e.type === "ability-triggered" && e.source === planeOf(game) ? (e.copies ?? 1) : 0));
+    expect(times.reduce<number>((sum, n) => sum + n, 0)).toBe(1);
   });
 });
