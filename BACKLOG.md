@@ -145,6 +145,7 @@ Detail: `docs/client-gaps.md`; the animation follow-ups are in
 - **Server-side deck save and share**
 - **Save a game and load it later** (`docs/plans/replicated-rooms.md`, "Saving a game to play on later")
 - **The game page's own rendering on a slow laptop**
+- **A second target two relations don't narrow**: Glyph of Delusion and Glen Elendra.
 - **The lasting effects the effects list doesn't cover yet**
 
 ## Tooling / docs
