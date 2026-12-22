@@ -20,12 +20,20 @@
 //   free  — every seat plays at random for the rest of the turn and two more, so
 //           delayed triggers, "until your next turn" effects and attack and
 //           upkeep triggers fire.
+// A plane or a phenomenon (rules 311, 312) is never cast: the game is a
+// Planechase one, with the card face up from the start or next in the planar
+// deck. In the focus stage the planar controller planeswalks to it, chaos
+// ensues once or twice, and alice takes any act it offers; the free turns roll
+// the planar die as any seat may; and half the time someone then planeswalks
+// away from whatever is face up, and one more turn is played.
 // Each stage has a step cap: reaching it is a failure (a loop the engine
 // doesn't stop). After the focus and free stages the state is checked
 // (`checkInvariants`).
 
 import {
   Game,
+  PHENOMENON_NAMES,
+  PLANE_NAMES,
   POOL_CARDS,
   RandomController,
   TOKEN_CARDS,
@@ -90,8 +98,14 @@ const has = (name) => {
   }
 };
 
-/** Is `name` a card the fuzzer can test: a deckable pool card. */
-export const isTestable = (name) => byName.has(name);
+/** Every plane and phenomenon the engine plays. */
+export const PLANES = PLANE_NAMES;
+const planes = new Set(PLANE_NAMES);
+const phenomena = new Set(PHENOMENON_NAMES);
+
+/** Is `name` a card the fuzzer can test: a deckable pool card, or a plane or
+ * phenomenon the engine plays. */
+export const isTestable = (name) => byName.has(name) || planes.has(name);
 
 /** Where `def` does something from besides hand and battlefield: a
  * graveyard (flashback and its kin, abilities and triggers that work there)
@@ -371,6 +385,11 @@ export function checkInvariants(game, label) {
 
 // ------------------------------------------------------------------ scenario
 
+/** Where a plane starts: the starting plane, or the next card of the planar
+ * deck. */
+const FACE_UP = "face up";
+const NEXT_PLANE = "next in the planar deck";
+
 /**
  * Build and play scenario `seed` for `cardName`. `players` (2 or 4) is the
  * seed's own choice unless given. `onBoard(description)` is called once the
@@ -380,23 +399,25 @@ export function checkInvariants(game, label) {
  * `.stage` and `.description`.
  */
 export function runScenario(cardName, seed, { players: forcedPlayers = null, onBoard = () => {} } = {}) {
-  const def = byName.get(cardName);
-  if (def === undefined) throw new Error(`not a deckable pool card: ${cardName}`);
+  const planar = planes.has(cardName);
+  const def = planar ? registry.get(cardName) : byName.get(cardName);
+  if (def === undefined) throw new Error(`not a deckable pool card, a plane or a phenomenon: ${cardName}`);
   const d = dice(seed * 7919 + hashName(cardName));
   const players = forcedPlayers ?? (d.chance(0.5) ? 2 : 4);
   const seats = SEATS.slice(0, players);
-  const identity = [...colorIdentityOf(def, registry)];
+  const identity = planar ? Array.from({ length: d.int(1, 3) }, () => d.pick(COLORS)) : [...colorIdentityOf(def, registry)];
   const colorsOf = new Map(seats.map((p) => [p, p === A ? identity : Array.from({ length: d.int(1, 2) }, () => d.pick(COLORS))]));
 
   // Where the card starts. A commander (one that can command alone) now and
-  // then starts in the command zone, cast from there.
-  const zones = ["hand", "hand"];
+  // then starts in the command zone, cast from there. A phenomenon is never
+  // the starting plane (rule 901.5).
+  const zones = planar ? (phenomena.has(cardName) ? [NEXT_PLANE] : [NEXT_PLANE, FACE_UP]) : ["hand", "hand"];
   if (isPermanent(def)) zones.push("battlefield", "battlefield");
   zones.push(...extraZones(def));
   const asCommander = canCommandAlone(def) && d.chance(0.15);
   let startZone = asCommander ? "command" : d.pick(zones);
 
-  const scene = { card: cardName, stage: "setup", ticks: 0, actions: [] };
+  const scene = { card: cardName, stage: "setup", ticks: 0, actions: [], planar: 0 };
   const controllers = Object.fromEntries(
     seats.map((p, i) => {
       const rng = createRng(seed * 31 + i);
@@ -408,9 +429,20 @@ export function runScenario(cardName, seed, { players: forcedPlayers = null, onB
   const library = (p) => {
     const colors = colorsOf.get(p);
     const basics = Array.from({ length: 24 }, () => (colors.length === 0 ? "Wastes" : BASIC[d.pick(colors)]));
-    return [...basics, ...Array.from({ length: 6 }, () => d.pick(spells).name)];
+    const cards = [...basics, ...Array.from({ length: 6 }, () => d.pick(spells).name)];
+    return planar ? cards.map((name) => [d.r(), name]).sort((x, y) => x[0] - y[0]).map(([, name]) => name) : cards;
   };
   const commander = asCommander || players === 4;
+  // Ten cards or so, each another name (rule 901.15a), a plane on top where
+  // the card itself isn't.
+  const planarDeck = () => {
+    const others = new Set();
+    while (others.size < 9) others.add(d.pick(PLANE_NAMES));
+    others.delete(cardName);
+    const start = [...others].find((name) => !phenomena.has(name));
+    others.delete(start);
+    return startZone === FACE_UP ? [cardName, start, ...others] : [start, cardName, ...others];
+  };
   const game = Game.create({
     seed,
     registry,
@@ -418,6 +450,9 @@ export function runScenario(cardName, seed, { players: forcedPlayers = null, onB
     mulligans: false,
     controllers,
     rules: { openingHandSize: 0, startingLife: commander ? 40 : 20 },
+    // In the order given: a planar deck is shuffled with the libraries, which
+    // are random as they're built, but for their spells' place at the bottom.
+    ...(planar ? { planechase: { deck: planarDeck() }, shuffle: false } : {}),
     decks: seats.map((p) => ({
       player: p,
       cards: library(p),
@@ -563,15 +598,34 @@ export function runScenario(cardName, seed, { players: forcedPlayers = null, onB
     }
 
     // The card itself, last, so its entry sees the board.
-    if (startZone === "battlefield" && def.subtypes.includes("Aura")) {
+    if (planar) {
+      // Already where it starts: the planar deck was made with it.
+    } else if (startZone === "battlefield" && def.subtypes.includes("Aura")) {
       const id = auraOnto(cardName, A);
       if (id !== null) game.debugAnnounceEntry(id);
       else startZone = "graveyard";
     } else if (startZone === "battlefield") game.debugSpawn(cardName, A, "battlefield", { summoningSick: d.chance(0.3), announceEntry: true });
     else if (startZone !== "command") game.debugSpawn(cardName, A, startZone);
     settle();
-    description = describeBoard(game, `${cardName} in alice's ${startZone}; ${players} players; at ${moment}`);
+    description = describeBoard(game, `${cardName} ${planar ? startZone : `in alice's ${startZone}`}; ${players} players; at ${moment}`);
     onBoard(description);
+
+    // What makes a plane do something: the planar controller planeswalks to
+    // it, and chaos ensues, each as an effect would have it, so neither waits
+    // on the planar die.
+    const planarEvent = (kind) => {
+      if (game.state.result.over) return;
+      const by = game.state.planechase.controller;
+      scene.actions.push(`${by}: ${kind}`);
+      scene.planar += 1;
+      game.debugApplyEffect(by, { kind });
+      runStage(game, scene, "focus", quiet);
+    };
+    if (planar) {
+      if (startZone === NEXT_PLANE) planarEvent("planeswalk");
+      for (let k = d.int(1, 2); k > 0; k--) planarEvent("chaos-ensues");
+      if (!game.state.result.over) checkInvariants(game, "after chaos ensued");
+    }
 
     // Focus: alice acts with the card (up to three times), the stack spell's
     // caster casts it.
@@ -598,13 +652,23 @@ export function runScenario(cardName, seed, { players: forcedPlayers = null, onB
     const extra = 2;
     if (!game.state.result.over) runStage(game, scene, "free", (s) => s.turn.number > freeFrom + extra);
     checkInvariants(game, "after the free turns");
+    // Away from the plane, and a turn without it.
+    if (planar && d.chance(0.5)) {
+      planarEvent("planeswalk");
+      const left = game.state.turn.number;
+      if (!game.state.result.over) runStage(game, scene, "free", (s) => s.turn.number > left);
+      checkInvariants(game, "after planeswalking away");
+    }
   } catch (error) {
     if (error instanceof Error) {
       error.stage = scene.stage;
       // The board as laid out, or as it stood when the setup failed.
       let board = description;
       try {
-        board ??= describeBoard(game, `${cardName} on its way to alice's ${startZone}; ${players} players; the board when the setup failed`);
+        board ??= describeBoard(
+          game,
+          `${cardName} ${planar ? startZone : `on its way to alice's ${startZone}`}; ${players} players; the board when the setup failed`,
+        );
       } catch {
         board = "  (the board couldn't be described)";
       }
@@ -613,7 +677,7 @@ export function runScenario(cardName, seed, { players: forcedPlayers = null, onB
     }
     throw error;
   }
-  return { startZone, ticks: scene.ticks, acted: controllers[A].acted, actions: scene.actions, description };
+  return { startZone, ticks: scene.ticks, acted: controllers[A].acted + scene.planar, actions: scene.actions, description };
 }
 
 function hashName(name) {

@@ -11,6 +11,8 @@
 //   ... --timeout S          per scenario, seconds (default 30; five times that with the cache check)
 //   ... --cache-check-every N   check the computed-value cache in every Nth
 //                            scenario by seed (default 10; 1 = all, 0 = none)
+//   npm run play:situations -w engine -- --with "Krosa"              # a plane or phenomenon
+//   ... --planes             every plane and phenomenon the engine plays
 //
 // Why: a full random game runs 80-130 turns (random players rarely finish
 // anyone off) to play a new card a handful of times, and a card's bugs nearly
@@ -21,7 +23,9 @@
 // copy, varied life, 2 or 4 players, sometimes a spell on the stack — puts
 // the card in hand (with the lands to cast it), on the battlefield (its entry
 // announced), in the graveyard or exile when it does something from there,
-// or in the command zone; has its seat cast or activate it with every choice
+// or in the command zone (a plane is face up in a Planechase game, or next in
+// its planar deck, and is planeswalked to and has chaos ensue); has its seat
+// cast or activate it with every choice
 // a `RandomController`'s; plays two more turns at random; and checks the
 // state: no throw, no step cap reached, a plain state that survives a JSON
 // round trip with the same legal actions, every seat's view hiding hands and
@@ -38,10 +42,10 @@ import os from "node:os";
 import { readFileSync } from "node:fs";
 
 import { runPool } from "./worker-pool.mjs";
-import { isTestable } from "./situation-scenario.mjs";
+import { isTestable, PLANES } from "./situation-scenario.mjs";
 
 const args = process.argv.slice(2);
-const USAGE = `usage: node scripts/situation-fuzz.mjs --with "Card" [--with …] [--with-file F] [--scenarios N]
+const USAGE = `usage: node scripts/situation-fuzz.mjs --with "Card" [--with …] [--with-file F] [--planes] [--scenarios N]
                                      [--seed S] [--players 2|4] [--workers N] [--timeout S] [--cache-check-every N]`;
 const VALUED = new Set(["--with", "--with-file", "--scenarios", "--seed", "--players", "--workers", "--timeout", "--cache-check-every"]);
 const cards = [];
@@ -51,6 +55,8 @@ for (let i = 0; i < args.length; i++) {
   if (a === "--help" || a === "-h") {
     console.log(USAGE);
     process.exit(0);
+  } else if (a === "--planes") {
+    cards.push(...PLANES);
   } else if (VALUED.has(a) && args[i + 1] !== undefined) {
     const v = args[++i];
     if (a === "--with") cards.push(v);
@@ -63,12 +69,12 @@ for (let i = 0; i < args.length; i++) {
 }
 const names = [...new Set(cards)];
 if (names.length === 0) {
-  console.error(`situation-fuzz: no cards (--with or --with-file)\n${USAGE}`);
+  console.error(`situation-fuzz: no cards (--with, --with-file or --planes)\n${USAGE}`);
   process.exit(2);
 }
 const unknown = names.filter((n) => !isTestable(n));
 if (unknown.length > 0) {
-  console.error(`situation-fuzz: not a deckable pool card: ${unknown.join(", ")}`);
+  console.error(`situation-fuzz: not a deckable pool card, a plane or a phenomenon: ${unknown.join(", ")}`);
   process.exit(2);
 }
 const scenarios = opts.scenarios ?? 60;

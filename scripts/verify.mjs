@@ -9,7 +9,9 @@
 //      it — and, from here on, in the background beside
 //      everything below (they need only the build; the plain fuzzer at 2
 //      and 4 players starts later, when the engine suite ends, in several
-//      processes): for every card this change adds (or `--with` names), the
+//      processes): for every plane and phenomenon this change adds, the
+//      situation fuzzer and a few 4-player Planechase games on a planar deck
+//      of the new ones; for every card this change adds (or `--with` names), the
 //      situation fuzzer (`situation-fuzz.mjs`: each card cast or activated
 //      in small random boards, `SITUATIONS`) and a few 4-player games with
 //      them forced in (at most 10 a deck: `fuzzWithPlan`), stopped at turn
@@ -224,7 +226,7 @@ function stepStarted() {
 
 /** Run `cmd args` (a shell only for npm/npx, whose Windows shims need one),
  * logging to a temp file. Resolves to { ok, log, out }. */
-function run(name, cmd, cmdArgs, cwd = ROOT) {
+function run(name, cmd, cmdArgs, cwd = ROOT, extraEnv = {}) {
   const log = path.join(LOGS, `verify-${name}.txt`);
   const t = Date.now();
   stepStarted();
@@ -234,8 +236,8 @@ function run(name, cmd, cmdArgs, cwd = ROOT) {
   const line = [cmd, ...cmdArgs.map((a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))].join(" ");
   return new Promise((resolve) => {
     const child = useShell
-      ? spawn(line, { cwd, shell: true, env: process.env })
-      : spawn(cmd, cmdArgs, { cwd, env: process.env });
+      ? spawn(line, { cwd, shell: true, env: { ...process.env, ...extraEnv } })
+      : spawn(cmd, cmdArgs, { cwd, env: { ...process.env, ...extraEnv } });
     live.add(child);
     let out = "";
     child.stdout.on("data", (d) => (out += d));
@@ -288,10 +290,13 @@ const GIT_MAX_BUFFER = 256 * 1024 * 1024;
  * base (`baseRef`) — added in a commit since it, or not committed yet. Each
  * card's name, with every file read for it in `addedFiles`. */
 const addedFiles = [];
-function addedCards() {
+const addedCards = () => addedIn("engine/src/cards/pool");
+/** The planes and phenomena it adds: no deck can hold one, so they go to the
+ * situation fuzzer and to games on a planar deck of them. */
+const addedPlanes = () => addedIn("engine/src/cards/planes");
+function addedIn(pool) {
   const git = (...a) => spawnSync("git", a, { cwd: ROOT, encoding: "utf8", maxBuffer: GIT_MAX_BUFFER });
-  const pool = "engine/src/cards/pool";
-  const files = git("status", "--porcelain", "--", pool)
+  const files = git("status", "--porcelain", "--untracked-files=all", "--", pool)
     .stdout.split("\n")
     .filter((line) => /^(\?\?|A )/.test(line))
     .map((line) => line.slice(3).trim());
@@ -342,7 +347,7 @@ function changedFiles() {
 /** Engine code that isn't card data: everything under `engine/src` but the
  * pool, the tokens, the scaffolds, the generated barrel and shards, the
  * card lists, and tests — plus the fuzzer's own scripts. */
-const CARD_DATA = /^engine\/src\/(cards\/(pool|tokens|scaffold|shards)\/|cards\/generated[^/]*\.ts$|cards\/[^/]*\.(txt|json|md)$|test\/|sample-decks\.ts$)|\.test\.ts$/;
+const CARD_DATA = /^engine\/src\/(cards\/(pool|planes|tokens|scaffold|shards)\/|cards\/generated[^/]*\.ts$|cards\/[^/]*\.(txt|json|md)$|test\/|sample-decks\.ts$)|\.test\.ts$/;
 const isEngineCode = (f) =>
   (/^engine\/src\//.test(f) && !CARD_DATA.test(f)) || /^engine\/scripts\/(random-|fuzz-decks|situation-|worker-)/.test(f);
 
@@ -426,14 +431,15 @@ console.log(
 );
 
 const cards = [...new Set([...withNames, ...addedCards()])];
-if (fuzzNewOnly && cards.length === 0) {
+const planes = addedPlanes();
+if (fuzzNewOnly && cards.length + planes.length === 0) {
   console.error("verify --fuzz-new: no new cards (commit or write the batch's card files first, or name them with --with)");
   process.exit(2);
 }
 // The new-card checks already passed on these cards and this engine code
 // (`--fuzz-new`, earlier in this session): not again. Each step on its own:
 // a stamp from before the situation fuzzer has no `scenarios`.
-const key = cards.length > 0 ? fuzzKey(cards) : null;
+const key = cards.length + planes.length > 0 ? fuzzKey([...cards, ...planes]) : null;
 const stamped = [];
 if (!fuzzNewOnly && key !== null && existsSync(FUZZ_STAMP)) {
   const stamp = JSON.parse(readFileSync(FUZZ_STAMP, "utf8"));
@@ -444,6 +450,7 @@ if (!fuzzNewOnly && key !== null && existsSync(FUZZ_STAMP)) {
   }
 }
 console.log(`verify: ${cards.length ? `new/forced cards: ${cards.join(", ")}` : "no new cards"}${skip.size ? `; skipping ${[...skip].join(", ")}` : ""}`);
+if (planes.length > 0) console.log(`verify: new planes: ${planes.join(", ")}`);
 if (stamped.length > 0) console.log(`verify: ${stamped.join(" and ")} passed on these cards and this engine code earlier (--fuzz-new): not run again`);
 console.log("");
 
@@ -478,18 +485,20 @@ if (standIns !== null) {
 // 4-player run stays one process.
 const CORES = os.availableParallelism();
 const SMALL = CORES <= 4;
-const cardArgs = () => (cards.length > 40 ? ["--with-file", withFile(cards)] : cards.flatMap((c) => ["--with", c]));
+const cardArgs = (names = cards) => (names.length > 40 ? ["--with-file", withFile(names)] : names.flatMap((c) => ["--with", c]));
 
-/** The situation fuzzer over the new cards: `scenarios` each, on `workers`
- * threads. */
+/** The situation fuzzer over the new cards and planes: `scenarios` each, on
+ * `workers` threads. */
 const situationRun = (scenarios, workers) =>
-  run("situations", "node", ["scripts/situation-fuzz.mjs", ...cardArgs(), "--scenarios", String(scenarios), "--workers", String(workers)], ENGINE);
+  run("situations", "node", ["scripts/situation-fuzz.mjs", ...cardArgs([...cards, ...planes]), "--scenarios", String(scenarios), "--workers", String(workers)], ENGINE);
 
 /** The new-cards fuzzer's runs, each a thunk that starts it: `games` 4-player
  * games stopped at turn MAX_TURNS — as two processes over halves of its seeds
  * (`--start`) when `split`, the same games in about half the time — then
  * `uncapped` games played to the end, on the seeds after. */
 function fuzzWithRuns(games, uncapped, split) {
+  const walks = planes.length > 0 ? [planeRun(games)] : [];
+  if (cards.length === 0) return walks;
   const plan = fuzzWithPlan(cards, games);
   if (plan.total !== games) console.log(`verify: ${cards.length} new cards, at most ${PER_DECK} a deck: ${plan.total} capped games, each card in ${plan.perCard}`);
   const one = (name, start, n, extra) => () =>
@@ -503,8 +512,23 @@ function fuzzWithRuns(games, uncapped, split) {
     one(`fuzz with new cards${parts.length > 1 ? ` (${i + 1} of ${parts.length})` : ""}`, start, n, ["--max-turns", String(MAX_TURNS)]),
   );
   if (uncapped > 0) runs.push(one("fuzz with new cards, long", plan.total + 1, uncapped, []));
-  return runs;
+  return [...runs, ...walks];
 }
+/** `games` 4-player Planechase games on a planar deck of the new planes
+ * (`random-game-worker.mjs`'s `MTG_PLANECHASE`): random players roll the
+ * planar die for its first, free roll most turns, so a game walks through
+ * several of them. */
+const planeRun = (games) => () => {
+  const file = path.join(LOGS, "verify-new-planes.txt");
+  writeFileSync(file, planes.join("\n"));
+  return run(
+    "fuzz with new planes",
+    "node",
+    ["scripts/random-demo.mjs", "--games", String(games), "--players", "4", "--max-turns", String(MAX_TURNS)],
+    ENGINE,
+    { MTG_PLANECHASE: file },
+  );
+};
 const FUZZ_SUMMARY = /games —|avg turns|FAILED seed/;
 const SITUATION_SUMMARY = /scenarios, \d+ failed|^FAILED /;
 
@@ -512,7 +536,7 @@ if (fuzzNewOnly) {
   // Alone on the machine: everything at once, at what a full run plays
   // (which covers a quick run's too).
   const runs = await Promise.all([
-    ...(cards.length > 0 ? [situationRun(SITUATIONS, Math.max(1, Math.min(4, CORES - 1)))] : []),
+    situationRun(SITUATIONS, Math.max(1, Math.min(4, CORES - 1))),
     ...fuzzWithRuns(FUZZ_WITH.full, UNCAPPED, true).map((start) => start()),
   ]);
   for (const r of runs) report(r, grab(r.out, r.name === "situations" ? SITUATION_SUMMARY : FUZZ_SUMMARY));
@@ -579,10 +603,10 @@ if (!skip.has("fuzz")) {
 }
 // The situation fuzzer beside the suites at 4 workers (the engine suite takes
 // 8); on a small machine after them, on every core but one.
-if (!skip.has("situations") && cards.length > 0) {
+if (!skip.has("situations") && cards.length + planes.length > 0) {
   background(() => late.push(situationRun(SITUATIONS, SMALL ? Math.max(1, CORES - 1) : 4)));
 }
-if (!skip.has("fuzzwith") && cards.length > 0) {
+if (!skip.has("fuzzwith") && cards.length + planes.length > 0) {
   const runs = fuzzWithRuns(fuzzWithGames, mode === "full" ? UNCAPPED : 0, !SMALL);
   background(() => late.push(...runs.map((start) => start())));
 }

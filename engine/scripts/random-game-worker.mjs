@@ -7,10 +7,13 @@
 // `Game.advance`'s tick budget can't either (it only counts ticks that
 // return). `Worker.terminate()` stops the thread wherever it is.
 
+import { existsSync, readFileSync } from "node:fs";
 import { parentPort } from "node:worker_threads";
 
 import {
   Game,
+  PHENOMENON_NAMES,
+  PLANE_NAMES,
   RandomController,
   createRng,
   keepComputedValues,
@@ -52,8 +55,20 @@ const orderTriggers = Boolean(process.env.MTG_ORDER_TRIGGERS);
 // three times slower.
 const replicas = Boolean(process.env.MTG_REPLICA);
 // MTG_PLANECHASE=1: every game a Planechase game (rule 901), its communal planar
-// deck every plane the engine plays (`docs/plans/planechase.md`).
-const planechase = process.env.MTG_PLANECHASE ? { planechase: {} } : {};
+// deck every plane the engine plays (`docs/plans/planechase.md`). A file's name
+// instead of 1: the planes it lists, one a line (`verify`'s new ones), and
+// others, another few each game, where they don't make ten cards and five planes.
+const planarFile = process.env.MTG_PLANECHASE && existsSync(process.env.MTG_PLANECHASE) ? process.env.MTG_PLANECHASE : null;
+const listed = planarFile === null ? [] : readFileSync(planarFile, "utf8").split(/\r?\n/).filter(Boolean);
+function planechaseOf(seed) {
+  if (!process.env.MTG_PLANECHASE) return {};
+  if (planarFile === null) return { planechase: {} };
+  const rng = createRng(seed * 104729);
+  const deck = new Set(listed);
+  const walkable = () => [...deck].filter((name) => !PHENOMENON_NAMES.includes(name)).length;
+  while (deck.size < PLANE_NAMES.length && (deck.size < 10 || walkable() < 5)) deck.add(PLANE_NAMES[Math.floor(rng.next() * PLANE_NAMES.length)]);
+  return { planechase: { deck: [...deck] } };
+}
 
 /** A short picture of a game in progress: its turn and step, the stack, and
  * the battlefield's size with the names most repeated on it (a token stack
@@ -82,6 +97,7 @@ function snapshot(state, events) {
 parentPort.on("message", ({ seed, seats, maxTurns = null }) => {
   const startedAt = Date.now();
   try {
+    const planechase = planechaseOf(seed);
     const rng = createRng(seed * 7919);
     const pick = () => rng.next();
     const ordered = (g) => {
