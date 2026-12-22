@@ -212,6 +212,8 @@ const NO_TOKEN_PRINTING = new Set([
   "Wall Token (Basalt Golem)",
   // Splintering Wind's 1/1 Splinter: an Alliances card, with no token card.
   "Splinter Token",
+  // Li'l Giri Saves the Day's own token (a Planechase plane).
+  "Li'l Giri",
 ]);
 
 describe("token art", () => {
