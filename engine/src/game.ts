@@ -31437,6 +31437,15 @@ export class Game {
           }
         }
       }
+      // From the command zone: an emblem's or a face-up plane's (rules 114.4,
+      // 901.7), a resolved ability's "this turn" among them (a timed static —
+      // The Dining Car).
+      for (const { source, ability } of emblemStatics(this.state)) {
+        const mod = ability.abilityCostModification;
+        if (mod !== undefined && this.staticActive(source, ability)) {
+          out.push({ controller: source.controller, source: source.id, mod });
+        }
+      }
       return out;
     });
   }

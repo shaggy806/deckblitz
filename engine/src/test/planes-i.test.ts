@@ -6,6 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { defineCard } from "../cards/define.js";
+import { createDefaultRegistry } from "../cards/registry.js";
 import type { Game } from "../game.js";
 import { poolCounts } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -15,6 +17,7 @@ import {
   A,
   B,
   C,
+  activate,
   cast,
   counters,
   destroy,
@@ -23,6 +26,7 @@ import {
   keywords,
   lands,
   life,
+  named,
   nextTurn,
   pickFromZone,
   pickModes,
@@ -609,6 +613,116 @@ describe("The Aether Flues", () => {
       expect(seen.offered).toEqual([bears]);
       expect(zone(game, bears)).toBe(puts ? "battlefield" : "hand");
     }
+  });
+});
+
+describe("The Dining Car", () => {
+  const investigate = (game: Game, player: PlayerId): ObjectId => {
+    const had = named(game, "Clue Token", player);
+    game.debugApplyEffect(player, { kind: "create-token", token: "Clue Token", count: 1, investigate: true });
+    settle(game);
+    return named(game, "Clue Token", player).find((id) => !had.includes(id))!;
+  };
+  /** Whether `player` could activate `source`'s first ability now. */
+  const can = (game: Game, source: ObjectId, player = A): boolean =>
+    game.canDispatch({ type: "activate-ability", player, source, abilityIndex: 0, targets: [] }) === null;
+
+  it("gives each player a Food as you planeswalk to it, and none at an upkeep", () => {
+    const { game } = beforeWalkingTo("The Dining Car", { players: 3 });
+    const foods = (): number[] => [A, B, C].map((p) => tokensNamed(game, "Food Token", p));
+    roll(game, "planeswalker");
+    expect(foods()).toEqual([1, 1, 1]);
+    nextUpkeep(game);
+    expect(foods()).toEqual([1, 1, 1]);
+  });
+
+  it("takes one of your creatures with the least toughness at your upkeep, then investigates", () => {
+    const { game, b } = on("The Dining Car");
+    // Alice's own upkeep, on turn 1: no creature, and she investigated all the same.
+    expect(tokensNamed(game, "Clue Token", A)).toBe(1);
+    const elves = [spawn(game, "Llanowar Elves", B), spawn(game, "Llanowar Elves", B)];
+    const bears = spawn(game, "Grizzly Bears", B);
+    const mine = spawn(game, "Llanowar Elves");
+    let offered: readonly ObjectId[] = [];
+    b.chooseSacrificesFn = (_view, eligible) => {
+      offered = eligible;
+      return [elves[1]];
+    };
+    nextUpkeep(game);
+    expect([...offered].sort()).toEqual([...elves].sort());
+    expect([...elves, bears, mine].map((id) => zone(game, id))).toEqual([
+      "battlefield",
+      "graveyard",
+      "battlefield",
+      "battlefield",
+    ]);
+    expect([tokensNamed(game, "Clue Token", A), tokensNamed(game, "Clue Token", B)]).toEqual([1, 1]);
+  });
+
+  it("takes {2} off the abilities of your artifact tokens on chaos, one made later that turn too", () => {
+    const { game } = beforeChaosOn("The Dining Car");
+    settle(game);
+    const [clue] = named(game, "Clue Token", A);
+    expect(can(game, clue)).toBe(false);
+    roll(game, "chaos");
+    const held = hand(game).length;
+    activate(game, clue);
+    expect(hand(game)).toHaveLength(held + 1);
+    expect(can(game, investigate(game, A))).toBe(true);
+    // {4} less {2} would be payable: a nontoken artifact's ability isn't reduced.
+    lands(game, "Wastes", 2);
+    expect(can(game, spawn(game, "Jayemdae Tome"))).toBe(false);
+    // Nor an opponent's token's.
+    const theirs = investigate(game, B);
+    game.dispatch({ type: "pass-priority", player: A });
+    expect(game.state.priority.holder).toBe(B);
+    expect(can(game, theirs, B)).toBe(false);
+  });
+
+  it("keeps the discount as you planeswalk away, and only for that turn", () => {
+    const { game } = beforeChaosOn("The Dining Car");
+    roll(game, "chaos");
+    const [clue] = named(game, "Clue Token", A);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    expect(can(game, clue)).toBe(true);
+    game.advanceUntil((s) => s.turn.number === 2 && s.priority.holder === A);
+    expect(can(game, clue)).toBe(false);
+  });
+
+  it("reads such a discount off a face-up plane itself, for whoever's turn it is, until it's turned face down", () => {
+    const DEPOT = "Test Depot";
+    const text = "Activated abilities of artifacts you control cost {2} less to activate.";
+    const registry = createDefaultRegistry().register(
+      defineCard({
+        name: DEPOT,
+        colors: [],
+        types: ["plane"],
+        text,
+        static: [
+          {
+            affects: { scope: "self" },
+            abilityCostModification: { applies: { type: "artifact", controlledBy: "you" }, reduceGeneric: 2 },
+            text,
+          },
+        ],
+      }),
+    );
+    const { game } = table({ registry, planarDeck: [DEPOT, "Krosa"] });
+    const [mine, theirs] = [investigate(game, A), investigate(game, B)];
+    expect(can(game, mine)).toBe(true);
+    nextTurn(game);
+    expect(can(game, theirs, B)).toBe(true);
+    game.dispatch({ type: "pass-priority", player: B });
+    expect(game.state.priority.holder).toBe(A);
+    expect(can(game, mine)).toBe(false);
+    nextTurn(game);
+    expect(can(game, mine)).toBe(true);
+    game.debugApplyEffect(A, { kind: "planeswalk" });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    expect(can(game, mine)).toBe(false);
   });
 });
 

@@ -419,6 +419,8 @@ describe("what is read off an emblem", () => {
     "blockLimit",
     "setColors",
     "addColors",
+    // `Game.abilityCostModifiers` (The Dining Car's timed static).
+    "abilityCostModification",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {
@@ -465,7 +467,11 @@ describe("what is read off an emblem", () => {
   it("every static on every plane and phenomenon uses only what a reader takes", () => {
     const unread: string[] = [];
     for (const plane of PLANE_DEFINITIONS) {
-      for (const ability of plane.static) {
+      // Its own, and those its abilities make for a while (a timed static).
+      const made: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[] = [];
+      emblemsIn(plane.triggered, made);
+      const timed = made.flatMap((m) => [...(m.static !== undefined ? [m.static] : []), ...(m.moreStatics ?? [])]);
+      for (const ability of [...plane.static, ...timed]) {
         for (const field of Object.keys(ability)) {
           if (!READ.has(field)) unread.push(`${plane.name}: ${field}`);
         }
