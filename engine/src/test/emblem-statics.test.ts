@@ -435,6 +435,8 @@ describe("what is read off an emblem", () => {
     // `scanTypeGrantSources`, `scanOutsideTypeSources`.
     "addTypes",
     "outsideBattlefield",
+    // `scanTypeGrantSources` (Nyx, `planes-E.test.ts`).
+    "addTypes",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {
