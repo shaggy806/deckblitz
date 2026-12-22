@@ -39,6 +39,14 @@ describe("art pins", () => {
 // Tokens Scryfall has no printing of (checked 2026-10-18, a token search by
 // name): nothing to pin, so they draw as a text panel.
 const NO_TOKEN_PRINTING = new Set([
+  // The playtest planes' own (OUNK): Grachtengordel's Rondvaartboot Vehicle, Shy
+  // Town's 2/2 red Warrior with "Cowards can't block Warriors", New Coopenna's
+  // Pigeon and The Sphere's red Fan Army. No token printing in the Oracle
+  // snapshot.
+  "Rondvaartboot Vehicle Token",
+  "Warrior Token (Shy Town)",
+  "Pigeon Token",
+  "Fan Army Token",
   // Tombstone Stairwell (MIR)'s 2/2 black Zombie with haste named Tombspawn: no
   // token printing in the Oracle snapshot.
   "Tombspawn",
