@@ -1545,7 +1545,8 @@ export type GameEvent =
     })
   | (Base & {
       /** `player` turned the face-down permanent `object` face up (rule
-       * 701.40b), revealing it — no longer a face-down 2/2. */
+       * 701.40b), revealing it — no longer a face-down 2/2: its controller, or
+       * the controller of the effect that did (608.2c — Break Open). */
       readonly type: "permanent-turned-face-up";
       readonly player: PlayerId;
       readonly object: ObjectId;

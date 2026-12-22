@@ -11,7 +11,8 @@
  * - a land manifested is a land again;
  * - the card's own "when this is turned face up" triggers; a megamorph gets no
  *   counter (702.37b), an "as this is turned face up" does (Hooded Hydra);
- * - Break Open: only an opponent's; its controller turns it, as the event says;
+ * - Break Open: only an opponent's; the spell's controller is who turns it
+ *   (608.2c), as the event says, which Growing Dread asks;
  * - Skirk Alarmist: turned up, then sacrificed at the next end step;
  * - Showstopping Surprise: its power as it is after turning up, and a face-up
  *   target just deals the damage;
@@ -186,8 +187,26 @@ describe("Break Open", () => {
     cast(game, spell, { targets: [ref(theirs)] });
     expect(game.state.objects[theirs].faceDown).toBeUndefined();
     const event = game.state.eventLog.find((e) => e.type === "permanent-turned-face-up" && e.object === theirs);
-    expect(event).toMatchObject({ player: B });
+    // Alice's effect turns it, bob's creature though it is (rule 608.2c).
+    expect(event).toMatchObject({ player: A });
     expect(game.state.objects[mine].faceDown).toBeDefined();
+  });
+});
+
+describe("Growing Dread", () => {
+  it("counts a permanent your effect turns up, whoever controls it, and not yours turned by an opponent's", () => {
+    const { game } = table();
+    lands(game, "Mountain", 2);
+    lands(game, "Mountain", 2, B);
+    spawn(game, "Growing Dread");
+    const mine = faceDown(game, "Grizzly Bears");
+    const theirs = faceDown(game, "Hill Giant", B);
+    cast(game, toHand(game, "Break Open"), { targets: [ref(theirs)] });
+    expect(counters(game, theirs)).toBe(1);
+    game.advanceUntil((s) => s.priority.holder === B && s.zones.shared.stack.length === 0);
+    cast(game, toHand(game, "Break Open", B), { player: B, targets: [ref(mine)] });
+    expect(game.state.objects[mine].faceDown).toBeUndefined();
+    expect(counters(game, mine)).toBe(0);
   });
 });
 

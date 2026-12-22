@@ -1396,9 +1396,15 @@ export type TriggerKind =
        * from then on, so this one triggers. "Whenever a permanent you control
        * is turned face up" (Trail of Mystery) is `who: "you-control"`, its
        * trigger object the permanent; `filter` narrows it, as it is now.
+       *
+       * `by`: who turned it — "whenever **you turn** a permanent face up"
+       * (Growing Dread) is `who: "any", by: "you"`: whoever controls it, by
+       * its special action or an effect you control (rule 608.2c). They're
+       * the `"trigger-player"`.
        */
       readonly on: "turned-face-up";
       readonly who: TriggerWho;
+      readonly by?: TriggerWho;
       readonly filter?: CardFilter;
     }
   | {

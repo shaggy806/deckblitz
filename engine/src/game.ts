@@ -42210,6 +42210,9 @@ export class Game {
       // The player who activated it (Harsh Mentor: "deals 2 damage to that
       // player").
       player = event.player;
+    } else if (event.type === "permanent-turned-face-up") {
+      // Who turned it, whoever controls it (rule 608.2c).
+      player = event.player;
     } else if (
       event.type === "attacker-blocked" ||
       event.type === "attacked-alone" ||
@@ -43447,6 +43450,7 @@ export class Game {
         return (
           event.type === "permanent-turned-face-up" &&
           this.matchesWho(spec.who, event.object, self) &&
+          (spec.by === undefined || this.matchesWhoPlayer(spec.by, event.player, self)) &&
           this.triggerFilterOk(spec.filter, event.object, self)
         );
       case "ring-tempts":
@@ -53135,7 +53139,7 @@ controlledBy,
         );
       },
       turnFaceUp: (target) => {
-        if (target.kind === "object") this.turnFaceUpByEffect(target.object);
+        if (target.kind === "object") this.turnFaceUpByEffect(target.object, controller);
       },
       turnFaceDown: (target, as, textChanges) => {
         if (target.kind === "object") this.turnFaceDown(target.object, as, textChanges);
@@ -68864,7 +68868,9 @@ controlledBy,
 
   /** Face-down `id` has its own characteristics again, shown to everyone
    * (rule 708.8): both ways of turning it, its special action's cost paid or
-   * by an effect. `megamorphCounter`: turned up for its megamorph cost
+   * by an effect. `player`: who turns it — its controller, whose special
+   * action it is (116.2b), or the controller of the effect that says to
+   * (608.2c). `megamorphCounter`: turned up for its megamorph cost
    * (702.37b). `x`: the X paid in that cost, 0 by any other way.
    * `priorityTo`: the player whose special action this was, who has priority
    * again after any choice an "as this is turned face up" asks. */
@@ -68970,7 +68976,7 @@ controlledBy,
         typeof as.counters === "number"
           ? as.counters
           : Math.max(0, Math.floor(amountValue(as.counters, this.makeResolutionContext(id, object.controller, [], x))));
-      this.addCounter(ref, "+1/+1", n, false, player);
+      this.addCounter(ref, "+1/+1", n, false, object.controller);
     }
     // Anything else it says (Gift of Doom's "you may attach it to a
     // creature") is done the next time priority is looked at, ahead of the
@@ -68988,9 +68994,9 @@ controlledBy,
    * (the `turn-face-up` effect). Nothing happens to one that isn't face down
    * now or can't be turned face up. An instant or sorcery card can't be a
    * permanent (rule 110.4): it's revealed and left face down, and nothing
-   * triggers (701.40g, 701.58g). Its controller turns it, whoever's effect
-   * this is. */
-  private turnFaceUpByEffect(id: ObjectId): void {
+   * triggers (701.40g, 701.58g). `by`: the effect's controller, who turns it
+   * whoever controls it (608.2c). */
+  private turnFaceUpByEffect(id: ObjectId, by: PlayerId): void {
     const object = this.state.objects[id];
     if (object === undefined || object.zone !== "battlefield" || object.faceDown === undefined) return;
     if (restrictionsOf(this.state, this.registry, id).has("cant-turn-face-up")) return;
@@ -68999,7 +69005,7 @@ controlledBy,
       this.revealFaceDown(id);
       return;
     }
-    this.becomeFaceUp(id, object.controller, false);
+    this.becomeFaceUp(id, by, false);
   }
 
   private exileByEffect(target: TargetRef, exiledBy?: ObjectId, split = true): void {
