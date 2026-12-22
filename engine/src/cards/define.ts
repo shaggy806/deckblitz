@@ -1023,6 +1023,10 @@ export type TurnStat =
    * spell's or ability's modes (rule 700.2), as the `faces-dilemma` trigger
    * counts them. */
   | "dilemmas-faced"
+  /** Times the player has rolled the planar die this turn (Li'l Giri Saves
+   * the Day): the special action's rolls and an effect's alike, though only
+   * the first kind makes the next one cost more (rule 901.9). */
+  | "planar-die-rolls"
   /** The player's life total as this turn began (`JournalTurn.began`) —
    * Sengir, the Dark Baron's "that player's life total as the turn began".
    * Not a running total but a value fixed when the turn began, before its

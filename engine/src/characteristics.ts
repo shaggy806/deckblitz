@@ -2778,6 +2778,8 @@ const TURN_STAT_READS: { readonly [S in TurnStat]: (state: GameState, player: Pl
     PHASE_OF_STEP[state.turn.step] !== "combat" ? 0 : powerAttackedWith(state, player, state.turn.combatPhases ?? 1),
   "energy-paid-or-lost": (state, player) => journalTotal(state, "energy-lost", player, "amount"),
   "dilemmas-faced": (state, player) => journalTotal(state, "faced-dilemma", player, "count"),
+  "planar-die-rolls": (state, player) =>
+    entriesThisTurn(state, "rolled").filter((e) => e.player === player && e.roll?.planar !== undefined).length,
   "life-as-turn-began": (state, player) => asTurnBegan(state)?.seats[player]?.life ?? 0,
   "cards-in-hand-as-turn-began": (state, player) => asTurnBegan(state)?.seats[player]?.cardsInHand ?? 0,
   "untapped-lands-as-turn-began": (state, player) => asTurnBegan(state)?.seats[player]?.untappedLands ?? 0,

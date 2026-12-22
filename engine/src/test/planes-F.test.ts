@@ -18,6 +18,7 @@ import {
   attack,
   cast,
   counters,
+  destroy,
   graveyard,
   hand,
   keywords,
@@ -31,6 +32,7 @@ import {
   settle,
   spawn,
   subtypes,
+  supertypes,
   table,
   toGraveyard,
   toHand,
@@ -490,6 +492,92 @@ describe("Riptide Island", () => {
     nextTurn(game);
     expect(pt(game, changeling)).toEqual({ power: 2, toughness: 2 });
     expect(keywords(game, changeling).has("haste")).toBe(false);
+  });
+});
+
+describe("Li'l Giri Saves the Day", () => {
+  const SAVES = "Li'l Giri Saves the Day";
+  const guarded = (game: Game, id: ObjectId): boolean[] =>
+    (["hexproof", "indestructible"] as const).map((k) => keywords(game, id).has(k));
+
+  it("makes Li'l Giri as you planeswalk to it, safe while you're the one the plane speaks to", () => {
+    const { game } = tableRolling("planeswalker", ["Krosa", SAVES, "Tazeem"]);
+    roll(game);
+    expect(faceUp(game)).toBe(SAVES);
+    const [giri] = named(game, "Li'l Giri", A);
+    expect(tokensNamed(game, "Li'l Giri")).toBe(1);
+    expect(pt(game, giri!)).toEqual({ power: 1, toughness: 1 });
+    expect([...types(game, giri!)].sort()).toEqual(["artifact", "creature"]);
+    expect([...subtypes(game, giri!)].sort()).toEqual(["Food", "Warrior"]);
+    expect([...supertypes(game, giri!)]).toEqual(["legendary"]);
+    // It has what its text lists alone: no "{2}, {T}, Sacrifice" (111.9).
+    lands(game, "Wastes", 2);
+    expect(offers(game, giri!, /./)).toHaveLength(0);
+    expect(guarded(game, giri!)).toEqual([true, true]);
+    destroy(game, giri!, A);
+    expect(tokensNamed(game, "Li'l Giri", A)).toBe(1);
+    // On bob's turn "you" is bob (311.5), so alice's is as it is.
+    nextTurn(game);
+    expect(guarded(game, giri!)).toEqual([false, false]);
+    nextTurn(game);
+    expect(guarded(game, giri!)).toEqual([true, true]);
+  });
+
+  it("guards your legendary Food tokens alone, until you planeswalk away", () => {
+    const { game } = tableRolling("planeswalker", [SAVES, "Krosa"]);
+    // Neither a Food token that isn't legendary nor a legendary Food that isn't a token.
+    game.debugApplyEffect(A, { kind: "create-token", token: "Food Token", count: 1 });
+    const ginger = spawn(game, "Syr Ginger, the Meal Ender");
+    game.debugApplyEffect(A, { kind: "create-token", token: "Li'l Giri", count: 1 });
+    game.debugApplyEffect(B, { kind: "create-token", token: "Li'l Giri", count: 1 });
+    const guardedNow = (): boolean[][] =>
+      [
+        named(game, "Li'l Giri", A)[0]!,
+        named(game, "Li'l Giri", B)[0]!,
+        named(game, "Food Token", A)[0]!,
+        ginger,
+      ].map((id) => guarded(game, id));
+    expect(guardedNow()).toEqual([[true, true], [false, false], [false, false], [false, false]]);
+    roll(game);
+    expect(faceUp(game)).toBe("Krosa");
+    expect(guardedNow()).toEqual([[false, false], [false, false], [false, false], [false, false]]);
+  });
+
+  it("puts a counter for each time you've rolled the planar die this turn on chaos, blanks and all", () => {
+    const { game, a } = tableRolling(["blank", "chaos"], [SAVES, "Krosa"]);
+    lands(game, "Wastes", 1);
+    const ginger = spawn(game, "Syr Ginger, the Meal Ender");
+    const traxos = spawn(game, "Traxos, Scourge of Kroog");
+    // Neither a legendary creature that isn't an artifact nor bob's.
+    spawn(game, "Isamaru, Hound of Konda");
+    spawn(game, "Syr Ginger, the Meal Ender", B);
+    const seen = watchTargets(a, () => [ginger]);
+    roll(game);
+    expect(seen.asked).toBe(0);
+    roll(game);
+    expect([...seen.offered[0]!].sort()).toEqual([ginger, traxos].sort());
+    expect([counters(game, ginger), counters(game, traxos)]).toEqual([2, 0]);
+  });
+
+  it("counts a roll an effect had you make, and neither last turn's nor another player's", () => {
+    // Bob rolls on his turn, then alice has Fractured Powerstone roll on hers.
+    let found: Game | undefined;
+    for (let seed = 1; seed < 500 && found === undefined; seed += 1) {
+      const { game } = table({ seed, planarDeck: [SAVES, "Krosa"] });
+      const stone = spawn(game, "Fractured Powerstone");
+      spawn(game, "Traxos, Scourge of Kroog");
+      roll(game);
+      nextTurn(game);
+      game.dispatch({ type: "roll-planar-die", player: B });
+      settle(game);
+      nextTurn(game);
+      activate(game, stone, 1);
+      settle(game);
+      roll(game);
+      if (facesRolled(game).join() === "blank,blank,blank,chaos") found = game;
+    }
+    // Two this turn: the Powerstone's, and the roll that brought chaos.
+    expect(counters(found!, named(found!, "Traxos, Scourge of Kroog", A)[0]!)).toBe(2);
   });
 });
 

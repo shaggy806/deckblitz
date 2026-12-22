@@ -1219,6 +1219,7 @@ atLeast: 6 }`),
 as `faces-dilemma` counts them — Captain Benjamin Sisko's "for each dilemma you've faced this
 turn", The Caretaker's "if you faced a dilemma this turn" `{ stat: "dilemmas-faced", who:
 "you", atLeast: 1 }`),
+`"planar-die-rolls"` (times they've rolled the planar die, an effect's rolls too: Li'l Giri Saves the Day),
 `"cards-to-graveyard-from-hand-or-library"` (cards put into their graveyard
 from their hand or library — discarded, milled, surveilled, cycled; Welcome
 the Dead's X) or `"cards-left-graveyard"` (cards that left their graveyard,
