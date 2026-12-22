@@ -53,6 +53,32 @@ describe("Spells your opponents cast that target this creature cost {N} more", (
     expect(untappedLands(game)).toBe(0);
   });
 
+  it("Boreal Elemental: its {2} counts against the X that the number of targets needs", () => {
+    // Thrive, {X}{G}, "each of X target creatures": two of them is X = 2, all
+    // three lands. The random player picked Boreal Elemental and another, and
+    // the cast was refused (the situation fuzzer, 2026-12-22).
+    const board = (forests: number) => {
+      const { game } = table();
+      const boreal = spawn(game, "Boreal Elemental", B);
+      const bears = [spawn(game, "Grizzly Bears", B), spawn(game, "Grizzly Bears", B)];
+      lands(game, "Forest", forests);
+      const thrive = toHand(game, "Thrive");
+      return { game, boreal, bears, thrive, offer: castOffers(game, thrive)[0] };
+    };
+    const three = board(3);
+    expect(three.offer.xCost?.maxX).toBe(2);
+    expect(targetsWithinTaxes(three.offer, three.bears.map((id) => ref(id)))).toBe(true);
+    for (const picked of [[three.boreal, three.bears[0]], [three.boreal]]) {
+      expect(targetsWithinTaxes(three.offer, picked.map((id) => ref(id)))).toBe(false);
+      expect(() => cast(three.game, three.thrive, { targets: picked.map((id) => ref(id)), x: picked.length })).toThrow(/cannot pay/);
+    }
+    cast(three.game, three.thrive, { targets: three.bears.map((id) => ref(id)), x: 2 });
+    const four = board(4);
+    expect(targetsWithinTaxes(four.offer, [ref(four.boreal)])).toBe(true);
+    cast(four.game, four.thrive, { targets: [ref(four.boreal)], x: 1 });
+    expect(untappedLands(four.game)).toBe(0);
+  });
+
   it("Boreal Elemental: a target its caster can't afford isn't offered, and is refused", () => {
     const { game } = table();
     const boreal = spawn(game, "Boreal Elemental", B);

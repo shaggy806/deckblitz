@@ -27,13 +27,17 @@ describe("devour", () => {
     const two = spawn(game, "Llanowar Elves");
     const kept = spawn(game, "Hill Giant");
     let offered: readonly string[] = [];
-    a.choosePermanentsFn = (_view, eligible) => {
+    let asked: string | undefined;
+    a.choosePermanentsFn = (view, eligible) => {
       offered = eligible;
+      asked = view.state.awaiting?.kind === "choose-permanents" ? view.state.awaiting.prompt : undefined;
       return [one, two];
     };
     lands(game, "Forest", 5);
     const myco = toHand(game, "Mycoloth");
     cast(game, myco);
+    // By its number, which tells it from a devour it gained (Jund's).
+    expect(asked).toMatch(/^Devour 2: /);
     expect(offered).toContain(kept);
     expect(zone(game, one)).toBe("graveyard");
     expect(zone(game, two)).toBe("graveyard");

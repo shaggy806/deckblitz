@@ -1629,6 +1629,8 @@ export type LegalAction =
         readonly reducingTargets?: readonly (ObjectId | PlayerId)[];
         /** See `XCostOffer.targetTaxes`. */
         readonly targetTaxes?: readonly { readonly object: ObjectId; readonly x: number }[];
+        /** See `XCostOffer.payableX`. */
+        readonly payableX?: number;
       };
       /** Set when what the spell costs depends on how many targets it has — a
        * "for each target" cost modification reaches it (Hinata,

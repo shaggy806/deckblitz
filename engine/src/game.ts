@@ -8446,6 +8446,7 @@ export class Game {
                 xCost: {
                   ...offer.xCost,
                   targetTaxes: targetTax.taxes.map(({ object, generic }) => ({ object, x: Math.ceil(generic / xSymbols) })),
+                  ...(xGroup !== null && xPlan !== null ? { payableX: xPlan.maxX } : {}),
                 },
               }
             : offer,
@@ -19726,7 +19727,7 @@ export class Game {
     | { readonly kind: "may-tapped"; readonly text: string }
     | { readonly kind: "tribute"; readonly amount: number }
     | { readonly kind: "exchange-text"; readonly filter: CardFilter }
-    | { readonly kind: "devour"; readonly filter: CardFilter; readonly notDevour?: true; readonly gained?: number }
+    | { readonly kind: "devour"; readonly filter: CardFilter; readonly notDevour?: true; readonly gained?: number; readonly own?: number }
     | { readonly kind: "amplify"; readonly as: CardDefinition }
     | { readonly kind: "protector"; readonly siege: boolean }
     | { readonly kind: "name"; readonly spec: CardNameOnEnter; readonly second?: true }
@@ -19936,7 +19937,8 @@ export class Game {
     // Devour (rule 702.82a): "as this enters, you may sacrifice any number of
     // creatures" — printed, or a copy's.
     if (answered?.devoured === undefined && becoming.devour !== null) {
-      return { kind: "devour", filter: becoming.devour.filter };
+      const { filter, multiplier } = becoming.devour;
+      return { kind: "devour", filter, ...(typeof multiplier === "number" ? { own: multiplier } : {}) };
     }
     // "As this creature enters, sacrifice any number of untapped Forests"
     // (Wood Elemental): asked and sacrificed as devour is, not devour.
@@ -20917,7 +20919,7 @@ export class Game {
             prompt:
               next.notDevour === true
                 ? `Sacrifice any number of them as ${nameOf(object)} enters`
-                : `Devour${next.gained !== undefined ? ` ${next.gained}` : ""}: sacrifice any number of them as ${nameOf(object)} enters`,
+                : `Devour${next.gained !== undefined || next.own !== undefined ? ` ${next.gained ?? next.own}` : ""}: sacrifice any number of them as ${nameOf(object)} enters`,
             then: { kind: "sequence", effects: [] },
             source: id,
             x: 0,

@@ -232,6 +232,11 @@ export interface XCostOffer {
    * Boreal Elemental's "{2} more"), and how far each one lowers the most X
    * can be: `maxX` is what's left with none of them chosen. */
   readonly targetTaxes?: readonly { readonly object: ObjectId; readonly x: number }[];
+  /** With a number of targets tied to X (Thrive's "each of X target
+   * creatures") and a tax on some of them: the most X there is mana for,
+   * whatever their number. It is what a tax comes off, `maxXByTargetCount`
+   * being the X each number allows. */
+  readonly payableX?: number;
 }
 
 /** A part of a target's tax charged once however many chosen targets it
@@ -245,16 +250,25 @@ export interface TargetTaxShare {
 /** Whether `targets` leave the spell affordable by what the offer says they
  * add (`LegalAction` cast-spell's `targetTaxes`): false when a driver should
  * pick something else, since the cast would be refused. Each tax is counted
- * once for each target it's on, its shared part once in all. */
+ * once for each target it's on, its shared part once in all. And false where
+ * their number needs an X (Thrive's "each of X target creatures") that what
+ * they add leaves no mana for: `targetTaxes` is what is affordable at X = 0. */
 export function targetsWithinTaxes(
   legal: {
     readonly targetTaxes?: TargetTaxBudget;
     /** The evidence the targets cost (`targetEvidence`), a budget of its own. */
     readonly targetEvidence?: TargetTaxBudget;
+    readonly xCost?: XCostOffer;
+    readonly targetCount?: TargetCountRange;
   },
   targets: readonly (TargetRef | null)[],
 ): boolean {
-  return withinBudget(legal.targetTaxes, targets) && withinBudget(legal.targetEvidence, targets);
+  if (!withinBudget(legal.targetTaxes, targets) || !withinBudget(legal.targetEvidence, targets)) return false;
+  const { xCost, targetCount } = legal;
+  return (
+    xCost?.targetTaxes === undefined ||
+    minXForTargets(xCost, targetCount, targets) <= maxXForTargets(xCost, targetCount, targets)
+  );
 }
 
 /** What each target adds to one cost, and the most that can be paid. */
@@ -291,11 +305,11 @@ export function maxXForTargets(
     byCount === undefined || range === undefined
       ? xCost.maxX
       : (byCount[rangeTargetCount(targets, range) - range.min] ?? 0);
-  let max = untaxed;
+  let payable = xCost.payableX ?? untaxed;
   for (const tax of xCost.targetTaxes ?? []) {
-    if (targets.some((t) => t?.kind === "object" && t.object === tax.object)) max -= tax.x;
+    if (targets.some((t) => t?.kind === "object" && t.object === tax.object)) payable -= tax.x;
   }
-  max = Math.max(0, max);
+  const max = Math.max(0, Math.min(untaxed, payable));
   const reducing = xCost.reducingTargets;
   if (xCost.maxXUnreduced === undefined || reducing === undefined) return max;
   const earns = targets.some((t) => t != null && reducing.includes(t.kind === "object" ? t.object : t.player));
