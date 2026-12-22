@@ -1,0 +1,430 @@
+/**
+ * Planechase planes and phenomena about copies, votes and each player's
+ * choices, each played through the planar die or the turn structure: a
+ * phenomenon encountered as its table planeswalks (rule 312.5), a plane's
+ * "when you planeswalk to" and upkeep triggers, and its chaos ability (311.7).
+ * "You" is the planar controller (901.6). What "each player chooses" is chosen
+ * in turn order from the active player and then happens at once (101.4).
+ */
+import { describe, expect, it } from "vitest";
+
+import { defineCard } from "../cards/define.js";
+import type { ScriptedController } from "../controller.js";
+import type { Game } from "../game.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import type { PlanarFace } from "../random-results.js";
+
+import {
+  A,
+  B,
+  C,
+  controller,
+  counters,
+  destroy,
+  enter,
+  graveyard,
+  hand,
+  keywords,
+  life,
+  named,
+  nextTurn,
+  pickModes,
+  pickPermanents,
+  pickTargets,
+  pt,
+  ref,
+  settle,
+  spawn,
+  table,
+  toLibrary,
+  toStep,
+  tokensNamed,
+  watchTargets,
+  zone,
+} from "./harness.js";
+
+const faceUpNames = (game: Game): string[] =>
+  (game.state.planechase?.faceUp ?? []).map(({ object }) => game.state.objects[object].cardName);
+
+const lastPlanarFace = (game: Game): PlanarFace | undefined => {
+  for (let i = game.state.eventLog.length - 1; i >= 0; i -= 1) {
+    const e = game.state.eventLog[i];
+    if (e.type === "dice-rolled" && e.planar !== undefined) return e.planar;
+  }
+  return undefined;
+};
+
+type TableOptions = NonNullable<Parameters<typeof table>[0]>;
+
+/** Alice rolls the planar die, and everything it sets off resolves. */
+function roll(game: Game): void {
+  game.dispatch({ type: "roll-planar-die", player: A });
+  settle(game);
+}
+
+/** A Planechase table, alice's turn 1 main phase, whose first roll of the
+ * planar die comes up `face` (the die is the game's own random stream, so the
+ * seed is searched for). */
+function tableRolling(face: PlanarFace, planarDeck: readonly string[], opts: TableOptions = {}) {
+  for (let seed = 1; seed < 200; seed += 1) {
+    const probe = table({ ...opts, seed, planarDeck });
+    probe.game.dispatch({ type: "roll-planar-die", player: A });
+    if (lastPlanarFace(probe.game) === face) return table({ ...opts, seed, planarDeck });
+  }
+  throw new Error(`no seed under 200 rolls ${face}`);
+}
+
+/** Every time the seat is asked to pick permanents, `name` is noted in
+ * `order` and what it was offered in the record it gives back. */
+function notePicks(seat: ScriptedController, name: string, order: string[], pick: (offered: readonly ObjectId[]) => readonly ObjectId[]) {
+  const seen: { offered: readonly ObjectId[][] } = { offered: [] };
+  seat.choosePermanentsFn = (_view, eligible) => {
+    order.push(name);
+    seen.offered = [...seen.offered, [...eligible]];
+    return pick(eligible);
+  };
+  return seen;
+}
+
+const isToken = (game: Game, id: ObjectId): boolean => game.state.objects[id].isToken === true;
+const library = (game: Game, player: PlayerId = A): readonly ObjectId[] => game.state.zones.perPlayer[player].library;
+
+describe("Caught in a Parallel Universe", () => {
+  const DECK = ["Tazeem", "Caught in a Parallel Universe", "Panopticon"];
+
+  it("gives each player a token copy, with menace, of a creature of the player to their left", () => {
+    const { game, a, b, c } = tableRolling("planeswalker", DECK, { players: 3 });
+    const bear = spawn(game, "Grizzly Bears", A);
+    const elves = spawn(game, "Llanowar Elves", A);
+    const giant = spawn(game, "Hill Giant", B);
+    const orc = spawn(game, "Gray Ogre", B);
+    const dreadmaw = spawn(game, "Colossal Dreadmaw", C);
+    const angel = spawn(game, "Serra Angel", C);
+    const order: string[] = [];
+    const alice = notePicks(a, "alice", order, () => [giant]);
+    const bob = notePicks(b, "bob", order, () => [angel]);
+    const carol = notePicks(c, "carol", order, () => [bear]);
+    roll(game);
+    // In turn order from the active player, the last asked before any token is made.
+    expect(order).toEqual(["alice", "bob", "carol"]);
+    expect([...alice.offered[0]].sort()).toEqual([giant, orc].sort());
+    expect([...bob.offered[0]].sort()).toEqual([dreadmaw, angel].sort());
+    expect([...carol.offered[0]].sort()).toEqual([bear, elves].sort());
+    const copies: readonly [string, PlayerId][] = [["Hill Giant", A], ["Serra Angel", B], ["Grizzly Bears", C]];
+    for (const [name, player] of copies) {
+      expect(tokensNamed(game, name, player), name).toBe(1);
+      const token = named(game, name, player).find((id) => isToken(game, id))!;
+      expect(keywords(game, token).has("menace"), name).toBe(true);
+    }
+    expect(keywords(game, giant).has("menace")).toBe(false);
+    // The Angel's copy flies: the rest of what it copies is there too.
+    expect(keywords(game, named(game, "Serra Angel", B)[0]).has("flying")).toBe(true);
+    expect(faceUpNames(game)).toEqual(["Panopticon"]);
+  });
+
+  it("gives nothing to a player whose left has no creature", () => {
+    const { game } = tableRolling("planeswalker", DECK);
+    spawn(game, "Grizzly Bears", A);
+    roll(game);
+    expect(tokensNamed(game, "Grizzly Bears", B)).toBe(1);
+    expect(game.battlefield.filter((id) => isToken(game, id) && controller(game, id) === A)).toEqual([]);
+    expect(faceUpNames(game)).toEqual(["Panopticon"]);
+  });
+});
+
+describe("Prime Minister's Cabinet Room", () => {
+  const DECK = ["Prime Minister's Cabinet Room", "Tazeem"];
+
+  it("makes a creature of yours a copy of an opponent's at the beginning of your combat, for good", () => {
+    const { game, a } = table({ planarDeck: DECK });
+    const bear = spawn(game, "Grizzly Bears", A);
+    const angel = spawn(game, "Serra Angel", B);
+    const seen = watchTargets(a, () => [bear, angel]);
+    toStep(game, "begin-combat");
+    settle(game);
+    expect(seen.offered).toEqual([[bear], [angel]]);
+    expect(pt(game, bear)).toEqual({ power: 4, toughness: 4 });
+    expect(keywords(game, bear).has("flying")).toBe(true);
+    expect(controller(game, bear)).toBe(A);
+    // No duration: still the Angel next turn.
+    nextTurn(game);
+    expect(pt(game, bear)).toEqual({ power: 4, toughness: 4 });
+  });
+
+  it("may leave your own creature out", () => {
+    const { game, a } = table({ planarDeck: DECK });
+    const bear = spawn(game, "Grizzly Bears", A);
+    const angel = spawn(game, "Serra Angel", B);
+    pickTargets(a, null, angel);
+    toStep(game, "begin-combat");
+    settle(game);
+    expect(pt(game, bear)).toEqual({ power: 2, toughness: 2 });
+  });
+
+  it("does nothing if the creature to copy is gone by the time it resolves", () => {
+    const { game, a } = table({ planarDeck: DECK });
+    const bear = spawn(game, "Grizzly Bears", A);
+    const angel = spawn(game, "Serra Angel", B);
+    pickTargets(a, bear, angel);
+    toStep(game, "begin-combat");
+    game.advanceUntil((s) => s.zones.shared.stack.length > 0);
+    game.debugApplyEffect(B, { kind: "destroy", target: 0 }, [ref(angel)]);
+    settle(game);
+    expect(zone(game, angel)).toBe("graveyard");
+    expect(pt(game, bear)).toEqual({ power: 2, toughness: 2 });
+  });
+
+  it("exiles the creature with the most votes, starting with you, none of yours up for it", () => {
+    const { game, a, b, c } = tableRolling("chaos", DECK, { players: 3 });
+    const bear = spawn(game, "Grizzly Bears", A);
+    const giant = spawn(game, "Hill Giant", B);
+    const angel = spawn(game, "Serra Angel", C);
+    const order: string[] = [];
+    const alice = notePicks(a, "alice", order, () => [giant]);
+    const bob = notePicks(b, "bob", order, () => [angel]);
+    const carol = notePicks(c, "carol", order, () => [giant]);
+    roll(game);
+    expect(order).toEqual(["alice", "bob", "carol"]);
+    for (const seen of [alice, bob, carol]) expect([...seen.offered[0]].sort()).toEqual([giant, angel].sort());
+    expect([zone(game, bear), zone(game, giant), zone(game, angel)]).toEqual(["battlefield", "exile", "battlefield"]);
+  });
+
+  it("exiles every creature tied for the most votes", () => {
+    const { game, a, b } = tableRolling("chaos", DECK);
+    const giant = spawn(game, "Hill Giant", B);
+    const angel = spawn(game, "Serra Angel", B);
+    const elves = spawn(game, "Llanowar Elves", B);
+    pickPermanents(a, giant);
+    pickPermanents(b, angel);
+    roll(game);
+    expect([zone(game, giant), zone(game, angel), zone(game, elves)]).toEqual(["exile", "exile", "battlefield"]);
+  });
+});
+
+describe("Morphic Tide", () => {
+  const DECK = ["Tazeem", "Morphic Tide", "Krosa"];
+  const emptyLibraries = (game: Game, players: readonly PlayerId[] = [A, B]): void => {
+    for (const p of players) for (const id of [...library(game, p)]) game.debugMove(id, "exile");
+  };
+
+  it("shuffles each player's permanents in and puts down as many cards: planeswalkers too, then enchantments", () => {
+    const { game } = tableRolling("planeswalker", DECK, { players: 3 });
+    emptyLibraries(game, [A, B, C]);
+    const bear = spawn(game, "Grizzly Bears", A);
+    const ring = spawn(game, "Sol Ring", A);
+    const anthem = spawn(game, "Glorious Anthem", A);
+    // Bob's own creature, which alice controls: it's his to shuffle in.
+    const giant = spawn(game, "Hill Giant", B);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(giant)]);
+    expect(controller(game, giant)).toBe(A);
+    // Three permanents of alice's, a token of hers making a fourth card
+    // revealed: the planeswalker in her library.
+    game.debugApplyEffect(A, { kind: "create-token", token: "Soldier Token", count: 1 }, []);
+    const ajani = toLibrary(game, "Ajani Goldmane");
+    // Carol's creature and token are two: her library's land comes too.
+    const elves = spawn(game, "Llanowar Elves", C);
+    game.debugApplyEffect(C, { kind: "create-token", token: "Soldier Token", count: 1 }, []);
+    const forest = toLibrary(game, "Forest", C);
+    roll(game);
+    for (const id of [bear, ring, anthem, ajani, giant, elves, forest]) expect(zone(game, id)).toBe("battlefield");
+    expect([giant, elves, forest].map((id) => controller(game, id))).toEqual([B, C, C]);
+    expect(counters(game, ajani, "loyalty")).toBe(4);
+    expect(tokensNamed(game, "Soldier Token")).toBe(0);
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+  });
+
+  it("puts what isn't put onto the battlefield on the bottom of the library", () => {
+    const { game } = tableRolling("planeswalker", DECK);
+    emptyLibraries(game);
+    const shocks = [toLibrary(game, "Shock"), toLibrary(game, "Shock")];
+    game.debugApplyEffect(A, { kind: "create-token", token: "Soldier Token", count: 2 }, []);
+    roll(game);
+    expect([...library(game)].sort()).toEqual([...shocks].sort());
+    expect(game.battlefield).toEqual([]);
+  });
+});
+
+describe("The Pit", () => {
+  const DEMON = "6/6 Black Demon Token (Flying, Trample, Upkeep Sacrifice)";
+
+  it("has each player create an Angel or a Demon, their choice, all at once", () => {
+    const { game, a, b, c } = tableRolling("planeswalker", ["Tazeem", "The Pit"], { players: 3, ownRegistry: true });
+    game.registry.register(
+      defineCard({
+        name: "Test Token Watcher",
+        manaCost: "{0}",
+        colors: [],
+        types: ["enchantment"],
+        text: "Whenever one or more tokens enter, draw a card.",
+        triggered: [
+          {
+            trigger: { on: "enters-battlefield", who: "any", filter: { token: true }, batched: true },
+            targets: [],
+            effect: { kind: "draw", amount: 1 },
+            resolve: null,
+            text: "Whenever one or more tokens enter, draw a card.",
+          },
+        ],
+      }),
+    );
+    spawn(game, "Test Token Watcher");
+    const drawn = hand(game).length;
+    pickModes(a, 0);
+    pickModes(b, 1);
+    pickModes(c, 0);
+    roll(game);
+    expect([A, B, C].map((p) => tokensNamed(game, "3/3 White Angel Token", p))).toEqual([1, 0, 1]);
+    expect([A, B, C].map((p) => tokensNamed(game, DEMON, p))).toEqual([0, 1, 0]);
+    const demon = named(game, DEMON, B)[0];
+    expect(pt(game, demon)).toEqual({ power: 6, toughness: 6 });
+    // One event, so one trigger.
+    expect(hand(game).length).toBe(drawn + 1);
+  });
+
+  it("has the Demon sacrifice another creature each upkeep, or deal 6 damage to its controller", () => {
+    const { game, a, b } = tableRolling("planeswalker", ["Tazeem", "The Pit"]);
+    pickModes(a, 0);
+    pickModes(b, 1);
+    const bear = spawn(game, "Grizzly Bears", B);
+    roll(game);
+    nextTurn(game);
+    expect(zone(game, bear)).toBe("graveyard");
+    expect(life(game, B)).toBe(20);
+    nextTurn(game);
+    nextTurn(game);
+    expect(life(game, B)).toBe(14);
+  });
+
+  it("has each player sacrifice a nonartifact creature on chaos", () => {
+    const { game, b } = tableRolling("chaos", ["The Pit", "Tazeem"], { players: 3 });
+    const ornithopter = spawn(game, "Ornithopter", A);
+    const bear = spawn(game, "Grizzly Bears", A);
+    const giant = spawn(game, "Hill Giant", B);
+    const elves = spawn(game, "Llanowar Elves", B);
+    const thopter = spawn(game, "Ornithopter", C);
+    b.chooseSacrificesFn = () => [elves];
+    roll(game);
+    expect([ornithopter, bear, giant, elves, thopter].map((id) => zone(game, id))).toEqual([
+      "battlefield",
+      "graveyard",
+      "battlefield",
+      "graveyard",
+      "battlefield",
+    ]);
+  });
+});
+
+describe("The Wilds", () => {
+  it("creates a Food when you planeswalk to it and at the beginning of your upkeep", () => {
+    const { game } = tableRolling("planeswalker", ["Tazeem", "The Wilds"]);
+    roll(game);
+    expect(tokensNamed(game, "Food Token", A)).toBe(1);
+    // Bob's upkeep: he's the planar controller now.
+    nextTurn(game);
+    expect([tokensNamed(game, "Food Token", A), tokensNamed(game, "Food Token", B)]).toEqual([1, 1]);
+    nextTurn(game);
+    expect([tokensNamed(game, "Food Token", A), tokensNamed(game, "Food Token", B)]).toEqual([2, 1]);
+  });
+
+  /** Chaos ensues with bob the target: the Foods it made [alice, bob], the
+   * one the starting plane made in alice's first upkeep left out. */
+  const chaos = (setUp: (t: ReturnType<typeof table>) => ObjectId | undefined): number[] => {
+    const t = tableRolling("chaos", ["The Wilds", "Tazeem"]);
+    const sacrificed = setUp(t);
+    expect([A, B].map((p) => tokensNamed(t.game, "Food Token", p))).toEqual([1, 0]);
+    pickTargets(t.a, B);
+    roll(t.game);
+    if (sacrificed !== undefined) expect(zone(t.game, sacrificed)).toBe("graveyard");
+    return [tokensNamed(t.game, "Food Token", A) - 1, tokensNamed(t.game, "Food Token", B)];
+  };
+
+  it("has target player sacrifice a creature of their choice on chaos, for a Food of yours", () => {
+    const made = chaos(({ game, b }) => {
+      spawn(game, "Colossal Dreadmaw", B);
+      const bear = spawn(game, "Grizzly Bears", B);
+      b.chooseSacrificesFn = () => [bear];
+      return bear;
+    });
+    expect(made).toEqual([1, 0]);
+  });
+
+  it("makes two if its toughness was 4 or greater, counters and all", () => {
+    const made = chaos(({ game }) => {
+      const bear = spawn(game, "Grizzly Bears", B);
+      game.debugApplyEffect(B, { kind: "add-counter", target: 0, counter: "+1/+1", amount: 2 }, [ref(bear)]);
+      return bear;
+    });
+    expect(made).toEqual([2, 0]);
+  });
+
+  it("makes none if they sacrifice nothing", () => {
+    expect(chaos(() => undefined)).toEqual([0, 0]);
+  });
+});
+
+describe("Cliffside Market", () => {
+  it("may exchange your life total with target player's as you planeswalk to it and in your upkeep", () => {
+    const { game, a, b } = tableRolling("planeswalker", ["Tazeem", "Cliffside Market"]);
+    game.debugApplyEffect(A, { kind: "lose-life", amount: 15, who: "you" }, []);
+    pickTargets(a, B);
+    pickModes(a, 0);
+    roll(game);
+    expect([life(game, A), life(game, B)]).toEqual([20, 5]);
+    // Bob's upkeep is his to exchange in: he declines.
+    pickTargets(b, A);
+    pickModes(b);
+    nextTurn(game);
+    expect([life(game, A), life(game, B)]).toEqual([20, 5]);
+    nextTurn(game);
+    expect([life(game, A), life(game, B)]).toEqual([5, 20]);
+  });
+
+  it("exchanges control of two target permanents that share a card type on chaos", () => {
+    const { game, a } = tableRolling("chaos", ["Cliffside Market", "Tazeem"]);
+    const bear = spawn(game, "Grizzly Bears", A);
+    const anthem = spawn(game, "Glorious Anthem", A);
+    const thopter = spawn(game, "Ornithopter", B);
+    pickTargets(a, bear, thopter);
+    roll(game);
+    expect([controller(game, bear), controller(game, thopter), controller(game, anthem)]).toEqual([B, A, A]);
+  });
+
+  it("refuses two that share none", () => {
+    const { game, a } = tableRolling("chaos", ["Cliffside Market", "Tazeem"]);
+    const bear = spawn(game, "Grizzly Bears", A);
+    const anthem = spawn(game, "Glorious Anthem", B);
+    const seen = watchTargets(a, () => [bear, anthem]);
+    game.dispatch({ type: "roll-planar-die", player: A });
+    settle(game);
+    // Nothing legal to pair: the ability is removed (rule 603.3d), unasked.
+    expect(seen.asked).toBe(0);
+    expect([controller(game, bear), controller(game, anthem)]).toEqual([A, B]);
+  });
+});
+
+describe("Immersturm", () => {
+  it("has the entering creature's controller choose the target, and whether it's dealt", () => {
+    const { game, a, b } = table({ planarDeck: ["Immersturm", "Tazeem"] });
+    const alice = watchTargets(a);
+    pickTargets(b, A);
+    pickModes(b, 0);
+    enter(game, "Hill Giant", B);
+    expect(alice.asked).toBe(0);
+    expect(life(game, A)).toBe(17);
+    pickModes(b);
+    enter(game, "Hill Giant", B);
+    expect(life(game, A)).toBe(17);
+  });
+
+  it("blinks a creature back under its owner's control on chaos, which enters anew", () => {
+    const { game, a, b } = tableRolling("chaos", ["Immersturm", "Tazeem"]);
+    const giant = spawn(game, "Hill Giant", B);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(giant)]);
+    pickTargets(a, giant);
+    pickTargets(b, A);
+    pickModes(b, 0);
+    roll(game);
+    expect([zone(game, giant), controller(game, giant)]).toEqual(["battlefield", B]);
+    expect(life(game, A)).toBe(17);
+  });
+});
