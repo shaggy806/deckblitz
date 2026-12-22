@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { defineCard } from "../cards/define.js";
 import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
+import { poolCounts } from "../mana.js";
 import { createRng, type ObjectId, type PlayerId, type Rng } from "../primitives.js";
 import { planarFace, type PlanarFace } from "../random-results.js";
 import { activePlayerOf } from "../state.js";
@@ -17,6 +18,7 @@ import {
   B,
   C,
   D,
+  activate,
   cast,
   counters,
   graveyard,
@@ -410,6 +412,52 @@ describe("Pools of Becoming", () => {
     // One card has no order to choose.
     expect(offered).toEqual([]);
     expect(planarDeck(game)).toEqual(["Panopticon"]);
+  });
+});
+
+describe("The Fertile Lands of Saulvinia", () => {
+  const pool = (game: Game, player: PlayerId = A) => poolCounts(game.state.players[player].manaPool);
+
+  it("adds one more mana of the type a land made, for whoever tapped it", () => {
+    const { game } = table({ planarDeck: ["The Fertile Lands of Saulvinia", "Krosa"] });
+    const [forest, second] = lands(game, "Forest", 2);
+    const elves = spawn(game, "Llanowar Elves");
+    const [island] = lands(game, "Island", 1, B);
+    activate(game, forest);
+    expect(pool(game)).toMatchObject({ G: 2 });
+    // A creature is no land.
+    activate(game, elves);
+    expect(pool(game)).toMatchObject({ G: 3 });
+    game.dispatch({ type: "pass-priority", player: A });
+    activate(game, island, 0, { player: B, settle: false });
+    expect(pool(game, B)).toMatchObject({ U: 2 });
+    expect(pool(game)).toMatchObject({ G: 3 });
+    expect(game.state.objects[second].tapped).toBe(false);
+  });
+
+  it("counts toward what a spell can be paid with, and stops once it's turned face down", () => {
+    const { game } = table({ planarDeck: ["The Fertile Lands of Saulvinia", "Krosa"] });
+    const [first, second] = lands(game, "Forest", 2);
+    cast(game, toHand(game, "Grizzly Bears"));
+    expect([first, second].filter((id) => game.state.objects[id].tapped)).toHaveLength(1);
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    const third = lands(game, "Forest", 1)[0];
+    activate(game, third);
+    expect(pool(game)).toMatchObject({ G: 1 });
+  });
+
+  it("has chaos ensue on the next plane alone, which is only revealed, then puts it all on the bottom", () => {
+    const { game, a } = table({
+      planarDeck: ["The Fertile Lands of Saulvinia", "Time Distortion", "Megaflora Jungle", "Krosa", "Tazeem"],
+    });
+    const offered = pickPlanar(game, a, ["Megaflora Jungle", "Time Distortion"]);
+    roll(game, "chaos");
+    expect(tokensNamed(game, "Butterfly Token", A)).toBe(1);
+    expect(offered).toEqual([["Time Distortion", "Megaflora Jungle"]]);
+    expect(planarDeck(game)).toEqual(["Krosa", "Tazeem", "Megaflora Jungle", "Time Distortion"]);
+    expect(faceUpNames(game)).toEqual(["The Fertile Lands of Saulvinia"]);
+    expect(quiet(game.state)).toBe(true);
   });
 });
 

@@ -36349,18 +36349,21 @@ export class Game {
    */
   private tappedForManaExtras(tapped: GameObject, untapped = false): ManaExtra[] {
     const out: ManaExtra[] = [];
-    // Only the permanents with such a trigger are worth a look — read once
+    // Only the permanents with such a trigger are worth a look, and the
+    // face-up planes (rule 901.7 — The Fertile Lands of Saulvinia) — read once
     // per cache region, since every mana source and hand-activation offer
     // asks.
-    const holders = computedCacheMemo("tappedForManaHolders", () =>
-      this.state.zones.shared.battlefield.filter((id) => {
+    const holders = computedCacheMemo("tappedForManaHolders", () => {
+      const hasOne = (id: ObjectId): boolean => {
         const object = this.state.objects[id];
         return (
           object !== undefined &&
           this.registry.get(rulesTextName(object)).triggered.some((t) => t.trigger.on === "tapped-for-mana")
         );
-      }),
-    );
+      };
+      const planes = (this.state.planechase?.faceUp ?? []).map(({ object }) => object);
+      return [...this.state.zones.shared.battlefield.filter(hasOne), ...planes.filter(hasOne)];
+    });
     for (const id of holders) {
       const holder = this.state.objects[id];
       if (holder === undefined || hasLostAbilities(this.state, this.registry,holder)) continue;

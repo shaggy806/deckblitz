@@ -2698,7 +2698,9 @@ done with the planes that ends on (with a number, every card) —
 `"planeswalk"` (to them all), `"planeswalk-keeping-planes"`, `"one-on-top"`,
 `"may-bottom"` — and the others go on the bottom in any order, or `rest:
 "random"`. Two planes can be face up at once (Spatial Merging, Norn's
-Seedcore; 901.11c): each works, and planeswalking leaves both. The trigger events
+Seedcore; 901.11c): each works, and planeswalking leaves both. A plane's
+`tapped-for-mana` trigger that adds mana works as a permanent's does (The
+Fertile Lands of Saulvinia). The trigger events
 `rolls-planar-die`, `rolls-planar-blank` ("whenever you roll a blank on the
 planar die"), `chaos-ensues` (a plane's chaos ability, `who: "any"`),
 `planeswalks-to` / `planeswalks-away-from` (`who: "self"`; a phenomenon's
