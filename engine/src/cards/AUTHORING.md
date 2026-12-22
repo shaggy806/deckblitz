@@ -8832,7 +8832,8 @@ clause (section 9):
   six-sided die twice. Its base power becomes the first result and its base
   toughness becomes the second result" (Vedalken Squirrel-Whacker): two rolls
   of one die, each asked of any shift before the next, and a layer-7b setting
-  of its base power and toughness as it enters (print its P/T as 0/0).
+  of its base power and toughness as it enters (print its P/T as 0/0). A token
+  with either makes its own rolls (`create-token` of an Elvish Impersonators).
   `tapped` is unconditional; `tappedUnless: StaticCondition` is the check-land
   cycle (Rootbound Crag: `{ kind: "controls", filter: { subtypes: [...] },
   atLeast: 1 }`, via the `checkLandStatic`/`enterTappedUnlessLands` helpers),

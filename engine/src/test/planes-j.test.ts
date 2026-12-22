@@ -385,6 +385,65 @@ describe("Circus of the Sun", () => {
   });
 });
 
+/** The results of the six-sided dice rolled this game, two by two: each Elvish Impersonators'
+ * base power and toughness. */
+const elvishRolls = (game: Game) => {
+  const results = game.eventsOfType("dice-rolled").flatMap((e) => (e.planar === undefined ? e.results : []));
+  return Array.from({ length: results.length / 2 }, (_, i) => ({ power: results[2 * i], toughness: results[2 * i + 1] }));
+};
+const IMPERSONATORS = "Elvish Impersonators Token";
+
+describe("Elvish Impersonation Contest", () => {
+  it("makes an Elvish Impersonators as you planeswalk there and at your upkeep, each its own size", () => {
+    const { game } = nextTo("Elvish Impersonation Contest");
+    roll(game, "planeswalker");
+    const [first] = named(game, IMPERSONATORS, A);
+    expect(tokensNamed(game, IMPERSONATORS)).toBe(1);
+    expect([colors(game, first), types(game, first), subtypes(game, first)]).toEqual([["G"], ["creature"], ["Elf"]]);
+    expect(elvishRolls(game)).toHaveLength(1);
+    expect(pt(game, first)).toEqual(elvishRolls(game)[0]);
+    nextTurn(game);
+    const [second] = named(game, IMPERSONATORS, B);
+    expect(elvishRolls(game)).toHaveLength(2);
+    expect(pt(game, second)).toEqual(elvishRolls(game)[1]);
+    expect(pt(game, first)).toEqual(elvishRolls(game)[0]);
+  });
+
+  it("makes one a 6/6 for good on chaos, its controller getting a Treasure", () => {
+    const { game, a } = on("Elvish Impersonation Contest");
+    game.debugApplyEffect(B, { kind: "create-token", token: IMPERSONATORS, count: 1 });
+    settle(game);
+    // Alice's is from her upkeep.
+    const [mine] = named(game, IMPERSONATORS, A);
+    const [theirs] = named(game, IMPERSONATORS, B);
+    spawn(game, "Llanowar Elves");
+    const seen = watchTargets(a, () => [theirs]);
+    const size = pt(game, mine);
+    roll(game, "chaos");
+    expect(seen.offered.map((ids) => [...ids].sort())).toEqual([[mine, theirs].sort()]);
+    expect(pt(game, theirs)).toEqual({ power: 6, toughness: 6 });
+    expect(pt(game, mine)).toEqual(size);
+    expect([tokensNamed(game, "Treasure Token", A), tokensNamed(game, "Treasure Token", B)]).toEqual([0, 1]);
+    nextTurn(game);
+    expect(pt(game, theirs)).toEqual({ power: 6, toughness: 6 });
+  });
+});
+
+describe("Elvish Impersonation Contest (Phenomenon)", () => {
+  it("makes one for each player, each rolling for their own, and you the monarch", () => {
+    // (Krosa, `nextTo`'s next plane, would give them +2/+2.)
+    const planarDeck = ["Tazeem", "Elvish Impersonation Contest (Phenomenon)", "Academy at Tolaria West"];
+    const { game } = table({ planarDeck, players: 3 });
+    roll(game, "planeswalker");
+    expect([A, B, C].map((p) => tokensNamed(game, IMPERSONATORS, p))).toEqual([1, 1, 1]);
+    expect(game.eventsOfType("dice-rolled").flatMap((e) => (e.planar === undefined ? [e.player] : []))).toEqual([A, A, B, B, C, C]);
+    expect([A, B, C].map((p) => pt(game, named(game, IMPERSONATORS, p)[0]))).toEqual(elvishRolls(game));
+    expect(game.state.monarch).toBe(A);
+    // Then planeswalked away from (312.7).
+    expect(faceUp(game)).toBe("Academy at Tolaria West");
+  });
+});
+
 describe("Jace's Capenna", () => {
   const ANGEL = "3/3 White Angel Token";
 

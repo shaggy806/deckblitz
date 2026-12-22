@@ -2537,6 +2537,14 @@ const LOOK_BACK_TRIGGERS: ReadonlySet<TriggerSpec["on"]> = new Set<TriggerSpec["
   "loses-control",
 ]);
 
+/** Whether a permanent made as `def` rolls dice as it enters (rule 614.1c),
+ * for its counters or for its base power and toughness. */
+function rollsAsItEnters(def: CardDefinition): boolean {
+  return def.static.some(
+    ({ replacement: r }) => r?.event === "enters-battlefield" && (r.rollAsEnters !== undefined || r.basePtFromRolls !== undefined),
+  );
+}
+
 /** The modifier that gives a token being created `keywords` until end of
  * turn ("they gain haste until end of turn") — none for no keywords. */
 function untilEndOfTurnKeywords(keywords: readonly Keyword[]): PtModifier[] {
@@ -16935,8 +16943,8 @@ export class Game {
    * the dice (706.2a — `RollShift`) is asked first: then the roll returns
    * `undefined`, and `then` carries on with it once it's final
    * (`carryOnFromRoll`). Without one on offer, it's final at once — and with
-   * `then` null, a roll where nothing can wait (a token rolling as it
-   * enters, whose entry asks nothing first), nothing is asked.
+   * `then` null, a roll where nothing can wait (a permanent rolling as it
+   * enters some way that asks nothing first), nothing is asked.
    */
   private rollDice(
     player: PlayerId,
@@ -16947,8 +16955,8 @@ export class Game {
     keep: number | undefined,
     then: RollThen | null,
   ): number | undefined {
-    // A roll nothing can wait on (a token rolling as it enters) can't stop
-    // for a die to be chosen and ignored: that waits for a roll that can.
+    // A roll nothing can wait on can't stop for a die to be chosen and
+    // ignored: that waits for a roll that can.
     const { extra, ignoring, choosers } = this.extraDiceFor(
       player,
       (r) => r.planar !== true && (r.ignoreChosen !== true || then !== null),
@@ -58471,7 +58479,10 @@ controlledBy,
     // that will have riot (rule 702.136a: "you may have this permanent enter
     // with an additional +1/+1 counter on it"), its own or one a static
     // gives it as it enters (614.12; Spider-Punk's "Other Spiders you
-    // control have riot"), where its maker can wait for the answer.
+    // control have riot"), where its maker can wait for the answer. And one
+    // that rolls dice as it enters ("an Elvish Impersonators token"): each
+    // token makes its own rolls, each asked of any shift (706.2a) first, so
+    // it is never part of a stack that rolled once.
     const entering: PlannedTokenCopies = {
       controller,
       copyName: tokenName,
@@ -58494,9 +58505,12 @@ controlledBy,
     };
     if (
       total > 0 &&
-      (def.devour !== null || def.sacrificeOnEnter !== undefined || (followUp !== undefined && attachTo === undefined && this.createdTokenHasRiot(entering)))
+      (def.devour !== null ||
+        def.sacrificeOnEnter !== undefined ||
+        rollsAsItEnters(def) ||
+        (followUp !== undefined && attachTo === undefined && this.createdTokenHasRiot(entering)))
     ) {
-      this.carryOutTokenCopies([
+      const planned: PlannedTokenCopies =
         followUp === undefined
           ? entering
           : {
@@ -58516,8 +58530,11 @@ controlledBy,
                 : controller === creator
                   ? { attacking: followUp.attacking }
                   : { tapped: true }),
-            },
-      ]);
+            };
+      // "Each player creates …" is one instruction: every player's settle
+      // what they have to, then all of them enter (`withTokenCopyEvent`).
+      if (this.heldTokenCopies !== null) this.heldTokenCopies.push(planned);
+      else this.carryOutTokenCopies([planned]);
       return [];
     }
     // What the effect has its tokens enter with, and the counters it puts on
@@ -81019,8 +81036,9 @@ controlledBy,
       // 614.1c): rolled by its controller as it enters, part of the
       // replacement, so nothing can respond between. No dice, no roll.
       // Rolled just before it moved, among its "as this enters" choices, so a
-      // shift of the roll could be asked (`askEnterChoice`); a way in that
-      // asks none (a token) rolls here, with no shift to ask.
+      // shift of the roll could be asked (`askEnterChoice`) — a token's too
+      // (`createTokens`); a way in that asks none rolls here, with no shift
+      // to ask.
       let rolledAsEnters = 0;
       if (r.rollAsEnters !== undefined && rolledBefore !== undefined) {
         rolledAsEnters = rolledBefore;
