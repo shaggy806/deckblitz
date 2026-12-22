@@ -461,6 +461,10 @@ describe("what is read off an emblem", () => {
     // `scanTypeGrantSources`, `scanOutsideTypeSources`.
     "addTypes",
     "outsideBattlefield",
+    // `scanTypeGrantSources` and `staticAbilityLosses`: Event Horizon's
+    // nonbasic lands.
+    "loseLandTypes",
+    "loseAllAbilities",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {

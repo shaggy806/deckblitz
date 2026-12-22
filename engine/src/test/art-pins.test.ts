@@ -228,6 +228,9 @@ const NO_TOKEN_PRINTING = new Set([
   "1/1 Red Performer Token (Flying, Haste)",
   "1/1 Red Performer Token (Flying)",
   "Pizza Token",
+  // Omenpath Instability's two enchantments (a playtest phenomenon).
+  "Entropy Token",
+  "Omenpath Token",
 ]);
 
 describe("token art", () => {
