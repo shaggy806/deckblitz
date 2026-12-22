@@ -6924,6 +6924,7 @@ the mana is paid, so a land can tap for that first, and what paid with itself do
   Djinn Illuminatus, `cost: "mana-cost"`; `"{2}{U}"` for Hugh), `"emerge"`, `"blitz"`, `"evoke"`,
   `"offspring"`, `"prowl"`, `"freerunning"` or `"web-slinging"`. Judged as the card would be cast, and
   each is beside any printed one. `cost` is a mana string, `"mana-cost"`, or `{ manaCostLess: N }`.
+  Blitz: a creature with several blitz costs (a printed one under Henzie or The Caldaia) is offered for each, named by `graveyardGrant.source`.
 - `grantsToSpells: { filter, anyAmountOfMana: { counter: "+1/+1" } }` — "As an additional cost to cast
   creature spells, you may pay any amount of mana. If you do, that creature enters with that many
   additional +1/+1 counters on it" (Chorus of the Conclave): one cast offer per amount, generic mana.

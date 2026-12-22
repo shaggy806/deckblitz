@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { LegalAction } from "../actions.js";
 import { computeCharacteristics } from "../characteristics.js";
 import { matchesFilter } from "../filter.js";
 import type { Game } from "../game.js";
@@ -28,6 +29,7 @@ import {
   hand,
   keywords,
   lands,
+  life,
   named,
   nextTurn,
   pickFromZone,
@@ -41,12 +43,15 @@ import {
   table,
   toGraveyard,
   toHand,
+  toLibrary,
   toStep,
   tokensNamed,
   watchTargets,
   zone,
   type Table,
 } from "./harness.js";
+
+type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
 
 const lastPlanarFace = (game: Game): PlanarFace | undefined =>
   game.state.eventLog.flatMap((e) => (e.type === "dice-rolled" && e.planar !== undefined ? [e.planar] : [])).at(-1);
@@ -90,9 +95,16 @@ const abilities = (game: Game, card: ObjectId, player: PlayerId = A): string[] =
     .legalActions(player)
     .flatMap((a) => (a.kind === "activate-ability" && a.source === card ? [a.text.replace(/ \(.*\)$/, "")] : []));
 
+const castOffers = (game: Game, card: ObjectId, player: PlayerId = A, via?: string): CastOffer[] =>
+  game
+    .legalActions(player)
+    .filter((a): a is CastOffer => a.kind === "cast-spell" && a.card === card && (via === undefined || a.via === via));
+
 /** The index a grant's ability is at: after the card's own. */
 const grantedIndex = (game: Game, card: ObjectId): number =>
   registryOf(game).get(game.state.objects[card].cardName).activated.length;
+
+const tapped = (game: Game, ids: readonly ObjectId[]): number => ids.filter((id) => game.state.objects[id].tapped).length;
 
 /** Run to where `player` may act in `whose` turn's `step` with nothing on the stack. */
 const holdsIn = (game: Game, player: PlayerId, whose: PlayerId, step = "precombat-main"): void =>
@@ -345,5 +357,84 @@ describe("Amy's Home", () => {
     roll(game);
     expect([...offered].sort()).toEqual([bolt, knocks].sort());
     expect([bolt, knocks, theirs].map((id) => time(game, id))).toEqual([2, 3, 4]);
+  });
+});
+
+describe("The Caldaia", () => {
+  const DECK = ["The Caldaia", "Tazeem"];
+
+  it("gives creature spells you cast from your hand blitz {3}", () => {
+    const { game } = tableOn(DECK);
+    const three = lands(game, "Mountain", 3);
+    const maw = toHand(game, "Colossal Dreadmaw");
+    toLibrary(game, "Opt");
+    expect(castOffers(game, maw).map((o) => o.via)).toEqual(["blitz"]);
+    expect(castOffers(game, toHand(game, "Sign in Blood"), A, "blitz")).toEqual([]);
+    cast(game, maw, { via: "blitz" });
+    expect(tapped(game, three)).toBe(3);
+    expect(keywords(game, maw).has("haste")).toBe(true);
+    const before = hand(game).length;
+    toStep(game, "end");
+    settle(game);
+    expect(zone(game, maw)).toBe("graveyard");
+    expect(hand(game)).toHaveLength(before + 1);
+  });
+
+  it("not one cast from elsewhere, nor another player's, nor once face down", () => {
+    const { game } = tableOn(DECK);
+    spawn(game, "Future Sight");
+    lands(game, "Mountain", 6);
+    const giant = toLibrary(game, "Hill Giant");
+    const offers = castOffers(game, giant);
+    expect(offers.map((o) => [o.via, o.altCost ?? false])).toEqual([["library-top", false]]);
+    const inHand = toHand(game, "Hill Giant");
+    expect(castOffers(game, inHand, A, "blitz")).toHaveLength(1);
+    lands(game, "Mountain", 6, B);
+    const flash = toHand(game, "Ashcoat Bear", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    expect(castOffers(game, flash, B, "blitz")).toEqual([]);
+    settle(game);
+    holdsIn(game, A, A);
+    planeswalk(game);
+    expect(castOffers(game, inHand).map((o) => o.via ?? "hand")).not.toContain("blitz");
+  });
+
+  it("only as a creature spell: not a double-faced card's other face, nor an Adventure", () => {
+    const { game } = tableOn(DECK);
+    lands(game, "Mountain", 3);
+    const kolvori = toHand(game, "Kolvori, God of Kinship");
+    const borrower = toHand(game, "Brazen Borrower");
+    expect(castOffers(game, kolvori, A, "blitz").map((o) => o.cardName)).toEqual(["Kolvori, God of Kinship"]);
+    expect(castOffers(game, borrower, A, "blitz").map((o) => o.cardName)).toEqual(["Brazen Borrower"]);
+  });
+
+  it("a card with its own blitz may be cast for either, each with its own cost in full", () => {
+    const { game } = tableOn(DECK);
+    const swamps = lands(game, "Swamp", 5);
+    const rats = toHand(game, "Wave of Rats");
+    const underdog = toHand(game, "Tenacious Underdog");
+    const offers = castOffers(game, rats, A, "blitz");
+    expect(offers.map((o) => o.graveyardGrant?.source)).toEqual([rats, plane(game)]);
+    // Underdog's own is "{2}{B}{B}, Pay 2 life": the plane's {3} asks no life.
+    cast(game, underdog, { via: "blitz", graveyardGrant: { source: plane(game) } });
+    expect([tapped(game, swamps), life(game)]).toEqual([3, 20]);
+    expect(zone(game, underdog)).toBe("battlefield");
+    const again = toHand(game, "Tenacious Underdog");
+    const more = lands(game, "Swamp", 4);
+    cast(game, again, { via: "blitz", graveyardGrant: { source: again } });
+    expect(tapped(game, [...swamps, ...more])).toBe(7);
+    expect(life(game)).toBe(18);
+  });
+
+  it("chaos returns a creature card from your graveyard to your hand", () => {
+    const { game, a } = tableOn(DECK);
+    const bears = toGraveyard(game, "Grizzly Bears");
+    toGraveyard(game, "Lightning Bolt");
+    toGraveyard(game, "Hill Giant", B);
+    const seen = watchTargets(a, () => [bears]);
+    roll(game);
+    // The one legal target is chosen without asking, or is all that's offered.
+    if (seen.asked > 0) expect(seen.offered[0]).toEqual([bears]);
+    expect(zone(game, bears)).toBe("hand");
   });
 });

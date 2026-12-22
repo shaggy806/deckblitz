@@ -5020,14 +5020,17 @@ export class Game {
               }),
             );
           }
-          // Blitz (rule 702.152a) — from the hand, for its blitz cost.
-          const blitzCost = this.blitzCostOf(card, def, player);
-          if (blitzCost !== null) {
+          // Blitz (rule 702.152a) — from the hand, for its blitz cost: each it
+          // has, a way of its own where there are several (a card with blitz
+          // on The Caldaia), named by what gives it.
+          const blitzCosts = this.blitzCostsOf(card, def, player);
+          for (const { cost, grantor } of blitzCosts) {
             out.push(
               ...this.castSpellActions(player, card, cardName, def, {
                 ...faceProp,
                 via: "blitz",
-                costString: blitzCost,
+                costString: cost,
+                ...(blitzCosts.length > 1 ? { graveyardGrant: { source: grantor ?? card } } : {}),
               }),
             );
           }
@@ -18933,13 +18936,24 @@ export class Game {
     def: CardDefinition,
     keyword: KeywordValueName,
   ): readonly string[] {
-    const out: string[] = [];
+    return this.spellKeywordGrants(player, cardId, def, keyword).map(({ cost }) => cost);
+  }
+
+  /** {@link spellKeywordCosts}, each with the object whose static gives it:
+   * the first one at that cost. */
+  private spellKeywordGrants(
+    player: PlayerId,
+    cardId: ObjectId,
+    def: CardDefinition,
+    keyword: KeywordValueName,
+  ): readonly { readonly cost: string; readonly grantor: ObjectId }[] {
+    const out: { cost: string; grantor: ObjectId }[] = [];
     const add = (source: GameObject, ability: StaticAbility): void => {
       for (const value of ability.grantsToSpells?.keywordValues ?? []) {
         if (value.keyword !== keyword) continue;
         if (!castGrantReaches(this.state, this.registry, source, ability, cardId, player)) continue;
         const cost = keywordCostString(value.cost, def);
-        if (cost !== null && !out.includes(cost)) out.push(cost);
+        if (cost !== null && !out.some((granted) => granted.cost === cost)) out.push({ cost, grantor: source.id });
       }
     };
     for (const id of this.bearing("grantsToSpells")) {
@@ -24137,7 +24151,7 @@ export class Game {
             : via === "warp"
               ? this.warpCostOfCaster(cardId, def, caster)
               : via === "blitz"
-              ? this.blitzCostOf(cardId, def, caster ?? this.state.objects[cardId]?.owner ?? "")
+              ? this.blitzCostOf(cardId, def, caster ?? this.state.objects[cardId]?.owner ?? "", graveyardGrant)
               : via === "dash"
               ? this.dashCostOf(cardId, def, caster ?? this.state.objects[cardId]?.owner ?? "")
               : via === "impending"
@@ -25073,7 +25087,7 @@ export class Game {
           ? `${def.name} can't be cast from a graveyard for its blitz cost`
           : `${player} does not have that card in hand`;
       }
-      if (this.blitzCostOf(cardId, def, player) === null) return `${def.name} does not have blitz`;
+      if (this.blitzCostOf(cardId, def, player, graveyardGrant) === null) return `${def.name} does not have blitz`;
       if (overload || free || altCost) return `blitz is an alternative cost, and can't be combined with another`;
     } else if (via === "dash") {
       // Rule 702.109a — for its dash cost, from the hand or a commander from
@@ -25167,7 +25181,8 @@ export class Game {
       }
     }
     // It names the permission a graveyard-permission cast spends, or which of
-    // several escapes, flashbacks, harmonizes or sneaks such a cast uses — or
+    // several escapes, flashbacks, harmonizes, sneaks or blitz costs such a
+    // cast uses — or
     // the type an impulse cast spends of a `perType` group (Aminatou's Augury),
     // or which of several permissions a cast from exile, a library's top or
     // another hand is under (`playGrantChoices`).
@@ -25177,9 +25192,10 @@ export class Game {
       via !== "escape" &&
       via !== "flashback" &&
       via !== "harmonize" &&
-      via !== "sneak"
+      via !== "sneak" &&
+      via !== "blitz"
     ) {
-      return "a permission is named only by a permission, escape, flashback, harmonize or sneak cast";
+      return "a permission is named only by a permission, escape, flashback, harmonize, sneak or blitz cast";
     }
     if (escapeExile !== undefined && via !== "escape" && underVia !== "graveyard-permission") {
       return "only an escape cast, or a graveyard permission's, exiles cards from the graveyard to pay for it";
@@ -57262,7 +57278,8 @@ controlledBy,
     // Under a permission it's the first alternative cost of a card with none
     // of its own (`alternativeCostsOf`).
     const blitzAlso =
-      via === "blitz" || (altCost && isPermissionCast(via) && def.alternativeCost === null && (this.altCostPick ?? 0) === 0)
+      (via === "blitz" && (graveyardGrant === undefined || graveyardGrant.source === cardId)) ||
+      (altCost && isPermissionCast(via) && def.alternativeCost === null && (this.altCostPick ?? 0) === 0)
         ? def.blitz?.also
         : undefined;
     // A printed freerunning cost's part that isn't mana (Escape Detection's
@@ -70670,15 +70687,32 @@ controlledBy,
   }
 
   /**
-   * The blitz cost `player` may cast `cardId` for from their hand, or as a
-   * commander from the command zone (rule 702.152a): its own, or one a `grantsToSpells` static
-   * of a permanent they control gives it (Henzie "Toolbox" Torre's, its mana cost) —
-   * less {1} for each time they've cast a commander from the command zone
-   * when a `blitzCostReductionPerCommanderCast` static applies (Henzie).
-   * `null` when it has none, or isn't where it may be cast from that way.
+   * The blitz cost `player` may cast `cardId` for: the one of
+   * {@link blitzCostsOf} that `grant` names — the granting object, or the
+   * card itself for its own — or, unnamed, the first. `null` for none.
    */
-  private blitzCostOf(cardId: ObjectId, def: CardDefinition, player: PlayerId): string | null {
-    if (this.state.players[player] === undefined) return null;
+  private blitzCostOf(cardId: ObjectId, def: CardDefinition, player: PlayerId, grant?: GraveyardGrant): string | null {
+    const costs = this.blitzCostsOf(cardId, def, player);
+    return (grant === undefined ? costs[0] : costs.find((c) => (c.grantor ?? cardId) === grant.source))?.cost ?? null;
+  }
+
+  /**
+   * The blitz costs `player` may cast `cardId` for from their hand, or as a
+   * commander from the command zone (rule 702.152a): its own, then each a
+   * `grantsToSpells` static of theirs gives it (Henzie "Toolbox" Torre's, its
+   * mana cost; The Caldaia's {3}) — less {1} for each time they've cast a
+   * commander from the command zone when a
+   * `blitzCostReductionPerCommanderCast` static applies (Henzie). Which of
+   * several is the caster's choice (rule 601.2b), named by its `grantor`,
+   * absent for its own. Empty when it has none, or isn't where it may be cast
+   * from that way.
+   */
+  private blitzCostsOf(
+    cardId: ObjectId,
+    def: CardDefinition,
+    player: PlayerId,
+  ): readonly { readonly cost: string; readonly grantor?: ObjectId }[] {
+    if (this.state.players[player] === undefined) return [];
     // "You may cast this card from your graveyard using its blitz ability"
     // (Sabin, Master Monk): its own blitz cost, from its owner's graveyard.
     const fromGraveyard =
@@ -70686,23 +70720,33 @@ controlledBy,
     // Rule 702.152a — "you may cast this card by paying [cost]": from the
     // hand, or a commander from the command zone (its tax still added).
     if (!fromGraveyard && !this.state.zones.perPlayer[player].hand.includes(cardId) && !this.isCastableCommander(player, cardId)) {
-      return null;
+      return [];
     }
-    return this.blitzCostAnywhere(cardId, def, player);
+    return this.blitzCostsAnywhere(cardId, def, player);
   }
 
-  /** The blitz cost `player` would cast `cardId` for wherever it is: under a
+  /** The blitz costs `player` would cast `cardId` for wherever it is: under a
    * permission to cast it from another zone (an impulse exile, a graveyard
    * grant, the top of a library), blitz is one more alternative cost that
-   * cast may announce (rule 702.152a; `alternativeCostsOf`). */
-  private blitzCostAnywhere(cardId: ObjectId, def: CardDefinition, player: PlayerId): string | null {
-    if (this.state.players[player] === undefined) return null;
-    const cost = def.blitz?.cost ?? this.spellKeywordCosts(player, cardId, def, "blitz")[0] ?? null;
-    if (cost === null) return null;
+   * cast may announce (rule 702.152a; `alternativeCostsOf`). Its own first. */
+  private blitzCostsAnywhere(
+    cardId: ObjectId,
+    def: CardDefinition,
+    player: PlayerId,
+  ): readonly { readonly cost: string; readonly grantor?: ObjectId }[] {
+    if (this.state.players[player] === undefined) return [];
+    const own = def.blitz?.cost;
+    const costs: { cost: string; grantor?: ObjectId }[] = own === undefined ? [] : [{ cost: own }];
+    // A granted one is its mana alone, so it's a choice of its own beside a
+    // printed one that asks for more (Tenacious Underdog's "Pay 2 life").
+    for (const granted of this.spellKeywordGrants(player, cardId, def, "blitz")) {
+      if (granted.cost !== own || def.blitz?.also !== undefined) costs.push(granted);
+    }
+    if (costs.length === 0) return costs;
     const discounts = this.activeStaticsOf(player, "blitzCostReductionPerCommanderCast", (a) => a.blitzCostReductionPerCommanderCast === true).length;
-    if (discounts === 0) return cost;
+    if (discounts === 0) return costs;
     const casts = Object.values(this.state.players[player].commanderCastCounts).reduce((n, c) => n + c, 0);
-    return reduceGenericInCost(cost, casts * discounts);
+    return costs.map((each) => ({ ...each, cost: reduceGenericInCost(each.cost, casts * discounts) }));
   }
 
   /**
@@ -70878,8 +70922,7 @@ controlledBy,
         const converted = this.moreThanMeetsTheEyeCostOf(cardId);
         if (converted !== null) return [{ mana: converted, keyword: "more-than-meets-the-eye" }];
       }
-      const blitz = this.blitzCostAnywhere(cardId, def, caster);
-      if (blitz !== null) out.push({ mana: blitz, keyword: "blitz" });
+      for (const blitz of this.blitzCostsAnywhere(cardId, def, caster)) out.push({ mana: blitz.cost, keyword: "blitz" });
       if (def.dash !== null) out.push({ mana: def.dash.cost, keyword: "dash" });
       // Sneak (rule 702.190a) and web-slinging (702.188a) likewise, while
       // there's a creature to return for each.

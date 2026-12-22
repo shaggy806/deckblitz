@@ -223,6 +223,28 @@ describe('Henzie "Toolbox" Torre', () => {
     expect(game.state.objects[wurm].zone).toBe("graveyard");
   });
 
+  it("a creature with blitz of its own may be cast for either cost, each named by what gives it", () => {
+    const { game } = setUp();
+    const henzie = game.debugSpawn('Henzie "Toolbox" Torre', A, "battlefield");
+    // {3}{G}, blitz {2}{G}; Henzie's is its mana cost.
+    const guardian = game.debugSpawn("Caldaia Guardian", A, "hand");
+    lands(game, "Forest", 4);
+    expect(blitzOffers(game, guardian).map((o) => o.kind === "cast-spell" && o.graveyardGrant?.source)).toEqual([guardian, henzie]);
+    const tappedLands = (): number => game.battlefield.filter((id) => game.state.objects[id].tapped).length;
+    game.dispatch({ type: "cast-spell", player: A, card: guardian, targets: [], via: "blitz", graveyardGrant: { source: henzie } });
+    expect(tappedLands()).toBe(4);
+    game.advanceUntil(quiet);
+    expect(hasHaste(game, guardian)).toBe(true);
+    // Naming neither pays its own, and only what gives it blitz can be named.
+    const second = game.debugSpawn("Caldaia Guardian", A, "hand");
+    lands(game, "Forest", 4);
+    expect(game.canDispatch({ type: "cast-spell", player: A, card: second, targets: [], via: "blitz", graveyardGrant: { source: guardian } })).toMatch(
+      /does not have blitz/,
+    );
+    game.dispatch({ type: "cast-spell", player: A, card: second, targets: [], via: "blitz" });
+    expect(tappedLands()).toBe(7);
+  });
+
   it("takes {1} off every blitz cost for each commander cast from the command zone", () => {
     const { game } = setUp();
     game.debugSpawn('Henzie "Toolbox" Torre', A, "battlefield");
