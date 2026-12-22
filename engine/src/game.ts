@@ -8725,6 +8725,11 @@ export class Game {
     if (def.activated.length > 0) return false;
     // Each Saga counts its own lore and triggers its own chapters.
     if (def.chapters !== null) return false;
+    // One that takes counters off as it enters gets its own for those (Thief
+    // of Blood): the representative of a batch would have taken them.
+    if (def.static.some((s) => s.replacement?.event === "enters-battlefield" && s.replacement.removeAllCountersFrom !== undefined)) {
+      return false;
+    }
     return def.triggered.every(
       (t) => t.targets.length === 0 && t.effect !== null && isCountScalableEffect(t.effect),
     );
@@ -59096,6 +59101,11 @@ controlledBy,
    * it from there, keeping what it was made as. */
   private mintEnteringToken(planned: PlannedTokenCopies): ObjectId {
     this.mintingToEnter = true;
+    // What it does as it enters (dice rolled, counters taken off, a "next
+    // time" shield used up) waits for the entry itself: this token may only
+    // be looked at (`tokenCopySettlesAsItEnters`), and `moveObject` does it.
+    const probing = this.probingEnter;
+    this.probingEnter = true;
     let id: ObjectId;
     try {
       id = this.withTokenLink(planned.createdWith, () => this.mintFreshTokenObject(
@@ -59110,6 +59120,7 @@ controlledBy,
       ));
     } finally {
       this.mintingToEnter = false;
+      this.probingEnter = probing;
     }
     const token = this.state.objects[id];
     token.zone = "outside";
@@ -59121,8 +59132,9 @@ controlledBy,
   }
 
   /** Whether a token copy has anything to settle as it enters that minting
-   * doesn't: an "as this enters" choice, or a land's life or damage for
-   * entering untapped (rule 614.12). A copy of a Clone that copied something
+   * doesn't: an "as this enters" choice, a land's life or damage for
+   * entering untapped (rule 614.12), or an effect as it enters (Tibalt,
+   * Cosmic Impostor's emblem). A copy of a Clone that copied something
    * copies what it copied, so that card's are the ones asked of. */
   private tokenCopySettlesAsItEnters(planned: PlannedTokenCopies): boolean {
     if (planned.total <= 0) return false;
@@ -59136,7 +59148,9 @@ controlledBy,
       def.static.some(
         (s) =>
           s.replacement?.event === "enters-battlefield" &&
-          (s.replacement.mayPayLife !== undefined || s.replacement.painIfUntapped !== undefined),
+          (s.replacement.mayPayLife !== undefined ||
+            s.replacement.painIfUntapped !== undefined ||
+            s.replacement.asEntersEffect !== undefined),
       )
     );
   }
@@ -80309,7 +80323,8 @@ controlledBy,
    * says how it enters, and it's its controller's to choose. Asked before it
    * moves, with its other "as this enters" choices; says whether it asked. */
   /** Set while {@link enterTapOrderAsked} reads how a permanent would enter
-   * without entering it. */
+   * without entering it, and while {@link mintEnteringToken} makes a token
+   * that has still to. */
   private probingEnter = false;
 
   /**
