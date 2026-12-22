@@ -16940,7 +16940,7 @@ export class Game {
     const add = (r: DiceRollReplacement, added: number, chooser: { readonly player: PlayerId; readonly by: ObjectId }): void => {
       extra += added;
       if (r.ignoreLowest === true) ignoring += added;
-      if (r.ignoreChosen === true) choosers.push(chooser);
+      if (r.ignoreChosen !== undefined) choosers.push(r.ignoreChosen === "roller" ? { ...chooser, player } : chooser);
     };
     for (const { by, replacement } of this.staticReplacementsFor(player, "would-roll-dice")) {
       if (!applies(replacement)) continue;
@@ -16983,7 +16983,7 @@ export class Game {
     // ignored: that waits for a roll that can.
     const { extra, ignoring, choosers } = this.extraDiceFor(
       player,
-      (r) => r.planar !== true && (r.ignoreChosen !== true || then !== null),
+      (r) => r.planar !== true && (r.ignoreChosen === undefined || then !== null),
     );
     // Each die has `sides` equally likely outcomes, 1 to N (rule 706.1a).
     const rolled: number[] = [];

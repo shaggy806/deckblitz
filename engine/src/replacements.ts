@@ -231,8 +231,10 @@ export interface DiceRollReplacement {
    * replacement's controller chooses one die of the roll to ignore once the
    * dice are thrown, after any `ignoreLowest` (the same dice can be kept
    * either way), and before a reroll or a shift is asked (706.2a-b). What's
-   * ignored never happened (rule 706.6). All the dice alike, nobody chooses. */
-  readonly ignoreChosen?: true;
+   * ignored never happened (rule 706.6). All the dice alike, nobody chooses.
+   * `"roller"`: "instead **they** roll that many dice plus one and ignore one
+   * of the results" (Probability Flux) — whoever is rolling chooses. */
+  readonly ignoreChosen?: true | "roller";
 }
 
 /**

@@ -2742,7 +2742,8 @@ planar deck first), and "each blank roll of the planar die is a {CHAOS} roll"
 the static `planarDieAs: { blank: "chaos" }`, in a `timed-static` for a while
 (Chaotic Aether). "Roll that many planar dice plus one and ignore one" is a
 `would-roll-dice` replacement with `planar: true` and `ignoreChosen` (Ichor
-Elixir). A plane or phenomenon is a file
+Elixir); `ignoreChosen: "roller"` leaves that choice to whoever rolls, not the
+effect's controller (Probability Flux). A plane or phenomenon is a file
 in `cards/planes/`, not the pool (`gen:cards` collects it into
 `generated-planes.ts`): `types: ["plane"]` with its planar type as the one
 subtype (New Coopenna, a playtest Kindred plane, is `["kindred", "plane"]` with

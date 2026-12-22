@@ -388,6 +388,61 @@ describe("High and Dry Black Market", () => {
   });
 });
 
+describe("Probability Flux", () => {
+  const asks = (game: Game): { player: PlayerId; dice: readonly number[] } | undefined => {
+    const awaiting = game.state.awaiting;
+    return awaiting?.kind === "choose-modes" && awaiting.ignoreRoll !== undefined
+      ? { player: awaiting.player, dice: awaiting.ignoreRoll.dice }
+      : undefined;
+  };
+  const encountered = () => {
+    const t = table({ players: 3, planarDeck: ["Tazeem", "Probability Flux", "Naar Isle", "Krosa"] });
+    roll(t.game, "planeswalker");
+    expect(faceUpNames(t.game)).toEqual(["Naar Isle"]);
+    return t;
+  };
+  const d20 = (game: Game, player: PlayerId, ...comeUp: readonly number[]): void => {
+    nextRolls(game, comeUp.map((n) => die(20, n)));
+    game.debugApplyEffect(player, { kind: "roll-dice", sides: 20 });
+  };
+  const last = (game: Game) => game.state.eventLog.filter((e) => e.type === "dice-rolled").at(-1);
+
+  it("every player's roll takes one more die, and the one rolling chooses which to ignore", () => {
+    const { game } = encountered();
+    d20(game, B, 3, 17);
+    expect(asks(game)).toEqual({ player: B, dice: [3, 17] });
+    game.dispatch({ type: "choose-modes", player: B, modes: [1] });
+    expect(last(game)).toMatchObject({ player: B, results: [3], ignored: [17] });
+    // Alice, who encountered it, chooses only for her own.
+    d20(game, A, 2, 9);
+    expect(asks(game)?.player).toBe(A);
+    game.dispatch({ type: "choose-modes", player: A, modes: [0] });
+    expect(last(game)).toMatchObject({ player: A, results: [9], ignored: [2] });
+  });
+
+  it("the planar die too: the face ignored never came up", () => {
+    const { game } = encountered();
+    nextRolls(game, [face("planeswalker"), face("blank")]);
+    game.debugApplyEffect(A, { kind: "roll-dice", sides: "planar" });
+    expect(asks(game)?.player).toBe(A);
+    game.dispatch({ type: "choose-modes", player: A, modes: [0] });
+    settle(game);
+    expect(faceUpNames(game)).toEqual(["Naar Isle"]);
+  });
+
+  it("lasts until your next turn, through each other player's", () => {
+    const { game } = encountered();
+    toStep(game, "precombat-main", C);
+    d20(game, C, 5, 6);
+    expect(asks(game)?.player).toBe(C);
+    game.dispatch({ type: "choose-modes", player: C, modes: [0] });
+    toStep(game, "upkeep", A);
+    d20(game, A, 5);
+    expect(asks(game)).toBeUndefined();
+    expect(last(game)).toMatchObject({ player: A, results: [5] });
+  });
+});
+
 describe("Mad Labs", () => {
   const encountering = (players: 2 | 3) => table({ players, planarDeck: ["Tazeem", "Mad Labs", "Naar Isle"] });
   const answering = (asked: string[], seat: ScriptedController, who: string, start: string): void => {
