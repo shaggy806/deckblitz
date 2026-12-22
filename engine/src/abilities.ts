@@ -1406,6 +1406,9 @@ export type TriggerKind =
       readonly who: TriggerWho;
       readonly by?: TriggerWho;
       readonly filter?: CardFilter;
+      /** "A face-down **creature**" (Preston's Stage): it was one before it
+       * was turned (`filter` reads what it is now). */
+      readonly wasCreature?: true;
     }
   | {
       readonly on: "enters-battlefield";

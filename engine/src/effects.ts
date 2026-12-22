@@ -7535,6 +7535,14 @@ export type EffectSpec =
        * `destroy-all`'s: Reins of Power's "those creatures gain haste" for
        * the target opponent's side. Nothing once that target is illegal. */
       readonly controlledByTarget?: number;
+      /** Not permanents but the cards **in your hand** that match as it
+       * resolves (rule 611.2c: one drawn later isn't among them) — Preston's
+       * Stage's "creature cards in your hand have flash", for `duration`
+       * `"end-of-turn"` or `"until-your-next-turn"`. A card that leaves the
+       * hand loses it (400.7), but one cast keeps flash as the spell
+       * (400.7g). For a static ability's "cards in your hand have flash",
+       * see `StaticAbility.outsideBattlefield`. */
+      readonly inHand?: true;
     }
   | {
       /**
@@ -16105,6 +16113,8 @@ export interface EffectApi {
     exceptSource?: boolean,
     /** `filter` read from this player's side (`controlledByTarget`). */
     scopeTo?: PlayerId,
+    /** The cards in that player's hand instead (`inHand`). */
+    inHand?: boolean,
   ): void;
   /** See the `"double-pt-all"` {@link EffectSpec}. */
   doublePtAll(filter: CardFilter, duration: PermanentDuration, powerOnly: boolean, exceptSource: boolean): void;
@@ -25510,7 +25520,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       if (spec.controlledByTarget !== undefined && illegalSlot(spec.controlledByTarget, ctx)) return;
       const scopeTo = scopedController(spec.controlledByTarget, ctx);
       if (spec.controlledByTarget !== undefined && scopeTo === undefined) return;
-      ctx.grantKeywordAll(spec.filter, spec.keyword, spec.duration, spec.exceptSource === true, scopeTo);
+      ctx.grantKeywordAll(spec.filter, spec.keyword, spec.duration, spec.exceptSource === true, scopeTo, spec.inHand === true);
       return;
     }
     case "grant-toxic": {

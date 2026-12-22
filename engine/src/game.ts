@@ -12805,8 +12805,9 @@ export class Game {
         status.released = true;
       }
     }
-    // These durations run out while a permanent is phased out too (702.26f).
-    for (const id of [...this.state.zones.shared.battlefield, ...phasedOutIds(this.state)]) {
+    // These durations run out while a permanent is phased out too (702.26f),
+    // and on a card in a hand (`grant-keyword-all`'s `inHand`).
+    for (const id of [...this.state.zones.shared.battlefield, ...phasedOutIds(this.state), ...this.cardsInHands()]) {
       const object = this.state.objects[id];
       if (object !== undefined && object.modifiers.some((m) => m.untilTurnOf !== undefined)) {
         object.modifiers = object.modifiers.filter(
@@ -15946,6 +15947,13 @@ export class Game {
       }
       // So do the other keywords a one-shot effect gave a graveyard card.
       if (object.grantedGraveyardKeywords !== undefined) unset(object, "grantedGraveyardKeywords");
+    }
+    // And what one gave a card in a hand (`grant-keyword-all`'s `inHand`).
+    for (const id of this.cardsInHands()) {
+      const object = this.state.objects[id];
+      if (!object.modifiers.some((m) => m.untilEndOfTurn)) continue;
+      object.modifiers = object.modifiers.filter((m) => !m.untilEndOfTurn);
+      invalidateComputedCache();
     }
 
     const expired: ObjectId[] = [];
@@ -43451,6 +43459,7 @@ export class Game {
           event.type === "permanent-turned-face-up" &&
           this.matchesWho(spec.who, event.object, self) &&
           (spec.by === undefined || this.matchesWhoPlayer(spec.by, event.player, self)) &&
+          (spec.wasCreature !== true || event.wasCreature === true) &&
           this.triggerFilterOk(spec.filter, event.object, self)
         );
       case "ring-tempts":
@@ -50010,13 +50019,14 @@ controlledBy,
         }
         invalidateComputedCache();
       },
-      grantKeywordAll: (filter, keyword, duration, exceptSource, scopeTo) =>
+      grantKeywordAll: (filter, keyword, duration, exceptSource, scopeTo, inHand) =>
         this.grantKeywordAll(
           scopeTo ?? controller,
           filter,
           keyword,
           lastingHere(duration),
           exceptSource === true ? this.oneTokenSpared(source) : undefined,
+          inHand,
         ),
       doublePtAll: (filter, duration, powerOnly, exceptSource) =>
         this.doublePtAll(controller, filter, lastingHere(duration), powerOnly, exceptSource ? this.oneTokenSpared(source) : undefined),
@@ -63128,15 +63138,41 @@ controlledBy,
     });
   }
 
+  /** Every card in a hand, in turn order. */
+  private cardsInHands(): readonly ObjectId[] {
+    return this.state.turnOrder.flatMap((player) => this.state.zones.perPlayer[player].hand);
+  }
+
   private grantKeywordAll(
     you: PlayerId,
     filter: CardFilter,
     keyword: Keyword,
     duration: Expiry,
     except?: ObjectId,
+    inHand = false,
   ): void {
     // One effect, one timestamp (rule 613.7b), however many it reaches.
     const timestamp = this.freshTimestamp();
+    if (inHand) {
+      // No event: which cards of a hand it reached is that player's to know.
+      // Flash goes with a card cast (rule 400.7g), and then with the
+      // permanent the spell becomes (400.7a): a `castRider`.
+      const reached = this.state.zones.perPlayer[you].hand.filter((id) =>
+        matchesFilter(this.state, this.registry, id, filter, { you }),
+      );
+      for (const id of reached) {
+        this.state.objects[id].modifiers.push({
+          timestamp,
+          power: 0,
+          toughness: 0,
+          keywords: [keyword],
+          ...(keyword === "flash" ? { castRider: true as const } : {}),
+          ...durationFields(duration),
+        });
+      }
+      if (reached.length > 0) invalidateComputedCache();
+      return;
+    }
     for (const id of this.battlefieldMatching(you, filter)) {
       if (id === except) continue;
       this.grantKeyword({ kind: "object", object: id }, keyword, duration, false, timestamp);
@@ -68940,6 +68976,8 @@ controlledBy,
       }
       return;
     }
+    // "Turn a face-down creature face up" is about what it was face down.
+    const wasCreature = effectiveTypes(this.state, this.registry, object).includes("creature");
     unset(object, "faceDown");
     object.turnedFaceUpOnTurn = this.state.turn.number;
     // A new timestamp each time it turns face up (rule 613.7f): its own
@@ -68987,7 +69025,13 @@ controlledBy,
         { object: id, stint: object.zoneChangeCount ?? 0, x, ...(priorityTo !== undefined ? { priorityTo } : {}) },
       ];
     }
-    this.emit({ type: "permanent-turned-face-up", player, object: id, ...(x > 0 ? { x } : {}) });
+    this.emit({
+      type: "permanent-turned-face-up",
+      player,
+      object: id,
+      ...(x > 0 ? { x } : {}),
+      ...(wasCreature ? { wasCreature: true as const } : {}),
+    });
   }
 
   /** "Turn target face-down creature face up": by an effect, nothing paid
@@ -83995,8 +84039,11 @@ controlledBy,
             (m) =>
               m.prototype === true || m.castRider === true || m.perpetual === true || (object.isToken && m.copiable === true),
           )
-        : // A perpetual change goes with the card wherever it goes.
-          object.modifiers.filter((m) => m.perpetual === true);
+        : // A perpetual change goes with the card wherever it goes, and flash
+          // an effect gave a card in hand with it as it's cast (400.7g).
+          object.modifiers.filter(
+            (m) => m.perpetual === true || (m.castRider === true && object.zone === "hand" && to === "stack"),
+          );
     // Last-known information for a spell leaving the stack: its mana value
     // with X, read by "that spell's mana value" after it's gone (Mana Drain).
     // Deliberately not cleared by later moves: it's only ever read through a

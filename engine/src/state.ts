@@ -2355,7 +2355,9 @@ export interface PtModifier {
    * "if you cast a creature spell this way, it gains haste until end of
    * turn" — or that a spell or ability gave it on the stack (400.7a — a
    * spell copy's "the copy gains haste", `copy-spell`'s `gains`). Kept from
-   * the stack onto the battlefield like `prototype`. */
+   * the stack onto the battlefield like `prototype`. Flash an effect gave a
+   * card in hand is one too, kept from the hand onto the stack as the card is
+   * cast (400.7g — Preston's Stage). */
   castRider?: true;
   /** "Perpetually" — MTG Arena's, which the Comprehensive Rules don't have
    * (the user's call, 2026-11-12, for Pearl Collector): the change stays with

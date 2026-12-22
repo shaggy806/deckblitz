@@ -1553,6 +1553,8 @@ export type GameEvent =
       /** The X paid in its morph or disguise cost (rules 702.37f, 702.168e),
        * when more than 0: a "turned face up" trigger's `{ triggerValue: true }`. */
       readonly x?: number;
+      /** It was a creature while it was face down (not Yedora's Forest). */
+      readonly wasCreature?: true;
     })
   | (Base & {
       /** `object` fought `opponent` (rule 701.14a) — one event for each of

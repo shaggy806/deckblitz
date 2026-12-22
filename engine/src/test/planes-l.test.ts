@@ -43,6 +43,7 @@ import {
   toLibrary,
   toStep,
   tokensNamed,
+  types,
   watchTargets,
   zone,
 } from "./harness.js";
@@ -717,5 +718,118 @@ describe("Neon Graveyard", () => {
     expect(zone(game, wolf)).toBe("battlefield");
     castAs(game, bolt, "R", { targets: [B] });
     expect(life(game, B)).toBe(17);
+  });
+});
+
+describe("Preston's Stage", () => {
+  const DECK = ["Preston's Stage", "Tazeem"];
+  const hats = (game: Game): number[] => [A, B, C].map((p) => tokensNamed(game, "Hat Token", p));
+  /** `name` manifested from the top of `player`'s library. */
+  const faceDown = (game: Game, name: string, player: PlayerId = A): ObjectId => {
+    const card = toLibrary(game, name, player);
+    game.debugApplyEffect(player, { kind: "manifest", who: "you" });
+    settle(game);
+    expect(game.state.objects[card].faceDown).toBeDefined();
+    return card;
+  };
+
+  it("gives a Hat to whoever casts an instant or a spell with flash, and for no other spell", () => {
+    const { game } = table({ players: 3, planarDeck: DECK });
+    lands(game, "Forest", 8);
+    lands(game, "Island", 3);
+    lands(game, "Mountain", 1);
+    lands(game, "Mountain", 1, B);
+    cast(game, toHand(game, "Shock"), { targets: [ref(B)] });
+    expect(hats(game)).toEqual([1, 0, 0]);
+    cast(game, toHand(game, "Ambush Viper"));
+    expect(hats(game)).toEqual([2, 0, 0]);
+    cast(game, toHand(game, "Divination"));
+    cast(game, toHand(game, "Grizzly Bears"));
+    expect(hats(game)).toEqual([2, 0, 0]);
+    holdsIn(game, B, A);
+    cast(game, toHand(game, "Shock", B), { player: B, targets: [ref(C)] });
+    expect(hats(game)).toEqual([2, 1, 0]);
+  });
+
+  it("a Hat makes a 1/1 white Rabbit for {1}, a tap and itself", () => {
+    const { game } = table({ planarDeck: DECK });
+    lands(game, "Mountain", 2);
+    cast(game, toHand(game, "Shock"), { targets: [ref(B)] });
+    const [hat] = game.state.zones.shared.battlefield.filter((id) => nameOf(game, id) === "Hat Token");
+    expect(abilities(game, hat)).toEqual(["{1}, {T}, Sacrifice this artifact: Create a 1/1 white Rabbit creature token."]);
+    activate(game, hat);
+    expect(hats(game)).toEqual([0, 0, 0]);
+    expect(tokensNamed(game, "Rabbit Token", A)).toBe(1);
+  });
+
+  it("gives one to whoever turns a face-down creature face up, by its cost or by an effect of theirs", () => {
+    const { game } = table({ players: 3, planarDeck: DECK });
+    lands(game, "Plains", 7);
+    const angel = toHand(game, "Exalted Angel");
+    cast(game, angel, { via: "face-down" });
+    // Face down it's neither an instant nor a spell with flash.
+    expect(hats(game)).toEqual([0, 0, 0]);
+    game.dispatch({ type: "turn-face-up", player: A, permanent: angel, morph: true });
+    settle(game);
+    expect(game.state.objects[angel].faceDown).toBeUndefined();
+    expect(hats(game)).toEqual([1, 0, 0]);
+    // Alice's Break Open turns bob's: a Hat for the instant, and one for the turning.
+    lands(game, "Mountain", 2);
+    const theirs = faceDown(game, "Hill Giant", B);
+    cast(game, toHand(game, "Break Open"), { targets: [ref(theirs)] });
+    expect(game.state.objects[theirs].faceDown).toBeUndefined();
+    expect(hats(game)).toEqual([3, 0, 0]);
+  });
+
+  it("gives none for a face-down permanent that's no creature (Yedora's Forest)", () => {
+    const { game, a } = table({ planarDeck: DECK });
+    spawn(game, "Yedora, Grave Gardener");
+    const bears = spawn(game, "Grizzly Bears");
+    pickModes(a, 0);
+    destroy(game, bears);
+    settle(game);
+    expect(types(game, bears)).toEqual(["land"]);
+    game.debugApplyEffect(A, { kind: "turn-face-up", target: 0 }, [ref(bears)]);
+    settle(game);
+    expect(types(game, bears)).toEqual(["creature"]);
+    expect(hats(game)).toEqual([0, 0, 0]);
+  });
+
+  it("chaos gives the creature cards in your hand flash until your next turn, and each cast is a trick", () => {
+    const { game } = table({ planarDeck: DECK });
+    lands(game, "Forest", 6);
+    lands(game, "Forest", 6, B);
+    lands(game, "Island", 1, B);
+    const bears = toHand(game, "Grizzly Bears");
+    const kept = toHand(game, "Grizzly Bears");
+    const sorcery = toHand(game, "Rampant Growth");
+    const theirs = toHand(game, "Grizzly Bears", B);
+    roll(game, "chaos");
+    const drawn = toHand(game, "Grizzly Bears");
+    holdsIn(game, B, A, "end");
+    expect(castOffers(game, theirs, B)).toEqual([]);
+    holdsIn(game, A, B, "upkeep");
+    expect(castOffers(game, sorcery)).toEqual([]);
+    // One that came to the hand later isn't among them (rule 611.2c).
+    expect(castOffers(game, drawn)).toEqual([]);
+    expect(castOffers(game, kept)).toHaveLength(1);
+    // It's still a spell with flash (rule 400.7g).
+    cast(game, bears);
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(hats(game)).toEqual([1, 0, 0]);
+    // Back in the hand, it's a card the effect never reached (rule 400.7).
+    holdsIn(game, B, B);
+    cast(game, toHand(game, "Unsummon", B), { player: B, targets: [ref(bears)] });
+    expect(zone(game, bears)).toBe("hand");
+    holdsIn(game, A, B);
+    expect(castOffers(game, bears)).toEqual([]);
+    expect(castOffers(game, kept)).toHaveLength(1);
+    // Your next turn ends it.
+    holdsIn(game, A, A, "upkeep");
+    expect(castOffers(game, kept)).toEqual([]);
+    const tricks = hats(game);
+    holdsIn(game, A, A);
+    cast(game, kept);
+    expect(hats(game)).toEqual(tricks);
   });
 });

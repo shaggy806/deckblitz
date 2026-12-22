@@ -4660,13 +4660,17 @@ function scanOutsideTypeSources(state: GameState, registry: CardRegistry): reado
 
 /** Whether card or spell `id`, off the battlefield, has `keyword` from an
  * `outsideBattlefield` static ("creature cards you own that aren't on the
- * battlefield have flash" — Teferi, Mage of Zhalfir). What a cast's timing
+ * battlefield have flash" — Teferi, Mage of Zhalfir) or a resolved effect
+ * (`grant-keyword-all`'s `inHand` — Preston's Stage). What a cast's timing
  * asks beside the card's printed keywords; folds the card only when some
- * static on the battlefield grants that keyword. */
+ * static on the battlefield, or an effect on it, grants that keyword. */
 export function hasKeywordOffBattlefield(state: GameState, registry: CardRegistry, id: ObjectId, keyword: Keyword): boolean {
   const object = state.objects[id];
   if (object === undefined || object.kind !== "card" || object.zone === "battlefield") return false;
-  if (!outsideTypeSources(state, registry).some(({ ability }) => ability.outsideBattlefield!.keywords?.includes(keyword) === true)) {
+  if (
+    !object.modifiers.some((m) => m.keywords.includes(keyword)) &&
+    !outsideTypeSources(state, registry).some(({ ability }) => ability.outsideBattlefield!.keywords?.includes(keyword) === true)
+  ) {
     return false;
   }
   return computeCharacteristics(state, registry, id).keywords.has(keyword);

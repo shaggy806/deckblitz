@@ -238,6 +238,8 @@ const NO_TOKEN_PRINTING = new Set([
   "Fblthp",
   // Serra's Jace's Realm's own token (a playtest plane).
   "Phantasmal Angel",
+  // Preston's Stage's own token (a playtest plane).
+  "Hat Token",
 ]);
 
 describe("token art", () => {
