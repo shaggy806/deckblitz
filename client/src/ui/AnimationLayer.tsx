@@ -3321,11 +3321,17 @@ export function AnimationLayer({
           ))}
           {reveals.length > 0 ? <RevealTray reveals={reveals} /> : null}
           {arrivals.map((a) => (
-            <div key={a.key} className="plane-arrival" style={{ '--reveal-ms': `${PLANE_STEP_MS}ms` } as CSSProperties}>
+            <div
+              key={a.key}
+              className={`plane-arrival${a.planes.length > 1 ? ' several' : ''}`}
+              style={{ '--reveal-ms': `${PLANE_STEP_MS}ms` } as CSSProperties}
+            >
               <div className="reveal-caption">{a.caption}</div>
-              {a.planes.map((plane) => (
-                <PlaneCard key={plane.object} plane={plane} />
-              ))}
+              <div className="plane-arrival-cards">
+                {a.planes.map((plane) => (
+                  <PlaneCard key={plane.object} plane={plane} />
+                ))}
+              </div>
             </div>
           ))}
           {activeBanner ? (

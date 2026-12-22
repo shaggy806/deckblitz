@@ -307,7 +307,9 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
       return `${who(event.player)} completes ${event.dungeon}`
     // Planechase (rules 311.7, 701.31).
     case 'chaos-ensued':
-      return 'Chaos ensues'
+      // For those planes alone ("chaos ensues on each of them", Pools of
+      // Becoming), which may be only revealed.
+      return event.for === undefined ? 'Chaos ensues' : `Chaos ensues for ${event.for.map((id) => name(id)).join(', ')}`
     case 'planeswalked':
       return event.to.length === 0
         ? `${who(event.player)} planeswalks`

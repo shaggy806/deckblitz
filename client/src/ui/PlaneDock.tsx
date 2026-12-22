@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import type { PlayerView } from 'engine/client'
+import type { PlayerId, PlayerView } from 'engine/client'
 import { counterSummary } from './counterSummary.ts'
 import { PLANAR_GLYPH } from './planarDie.ts'
 import { Symbols } from './Symbols.tsx'
@@ -13,8 +13,8 @@ export type FaceUpPlane = Planechase['faceUp'][number]
 
 export interface PlaneDockProps {
   readonly planechase: Planechase
-  /** The planar controller (rule 311.5), as this viewer names them. */
-  readonly controller: string
+  /** A player, as this viewer names them. */
+  readonly labelOf: (player: PlayerId) => string
   /** Rolls the planar die, where this seat may now; `null` otherwise. */
   readonly onRoll: (() => void) | null
   /** Why it may not, for the button's tooltip. */
@@ -33,12 +33,17 @@ const typeLine = ({ types, subtypes }: Pick<FaceUpPlane, 'types' | 'subtypes'>):
  * out sideways as it's printed. The same for everyone at the table, so nobody
  * has to look for whose it is.
  */
-export function PlaneDock({ planechase, controller, onRoll, whyNot }: PlaneDockProps) {
+export function PlaneDock({ planechase, labelOf, onRoll, whyNot }: PlaneDockProps) {
+  const several = planechase.faceUp.length > 1
   return (
     <div className="plane-dock" data-plane-dock="">
-      {planechase.faceUp.map((plane) => (
-        <PlaneTile key={plane.object} plane={plane} deckSize={planechase.deckSize} controller={controller} />
-      ))}
+      {/* Two or more at once (Spatial Merging, Norn's Seedcore): a line each,
+          in the same room. */}
+      <div className={`plane-tiles${several ? ' several' : ''}`}>
+        {planechase.faceUp.map((plane) => (
+          <PlaneTile key={plane.object} plane={plane} several={several} planechase={planechase} labelOf={labelOf} />
+        ))}
+      </div>
       <button
         type="button"
         className="planar-die-button"
@@ -59,12 +64,14 @@ export function PlaneDock({ planechase, controller, onRoll, whyNot }: PlaneDockP
 
 function PlaneTile({
   plane,
-  deckSize,
-  controller,
+  several,
+  planechase,
+  labelOf,
 }: {
   readonly plane: FaceUpPlane
-  readonly deckSize: number
-  readonly controller: string
+  readonly several: boolean
+  readonly planechase: Planechase
+  readonly labelOf: (player: PlayerId) => string
 }) {
   const { wrapRef, popoverRef, open, handlers } = useHoverPopover<HTMLDivElement>(plane.object)
   const art = useCardArt(null, plane.name)
@@ -73,11 +80,16 @@ function PlaneTile({
     <div className="plane-tile" ref={wrapRef} data-obj-id={plane.object} tabIndex={0} aria-label={`${plane.name}. ${plane.text}`} {...handlers}>
       <span className="plane-tile-art">{art.ready ? <img src={art.src} alt="" onError={art.onError} /> : null}</span>
       <span className="plane-tile-words">
-        <span className="plane-tile-note">
-          {plane.types.includes('phenomenon') ? 'Phenomenon' : 'Plane'}
-          {counters !== '' ? <b>{counters}</b> : null}
+        {several ? null : (
+          <span className="plane-tile-note">
+            {plane.types.includes('phenomenon') ? 'Phenomenon' : 'Plane'}
+            {counters !== '' ? <b>{counters}</b> : null}
+          </span>
+        )}
+        <span className="plane-tile-name">
+          {plane.name}
+          {several && counters !== '' ? <b>{counters}</b> : null}
         </span>
-        <span className="plane-tile-name">{plane.name}</span>
       </span>
       {open
         ? createPortal(
@@ -85,11 +97,17 @@ function PlaneTile({
               <PlaneCard plane={plane} />
               <div className="plane-facts">
                 {counters !== '' ? <span>{counters}</span> : null}
+                {/* What each player last chose for it (Two Streams Facility). */}
+                {(plane.chosenBy ?? []).map(({ player, option }) => (
+                  <span key={player}>
+                    {labelOf(player)}: <b>{option}</b>
+                  </span>
+                ))}
                 <span>
-                  Planar controller: <b>{controller}</b>
+                  Planar controller: <b>{labelOf(planechase.controller)}</b>
                 </span>
                 <span>
-                  Planar deck: <b className="mono">{deckSize}</b>
+                  Planar deck: <b className="mono">{planechase.deckSize}</b>
                 </span>
               </div>
             </div>,

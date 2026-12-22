@@ -1830,7 +1830,7 @@
    hit or read is drawn that much larger, through the interface's own scale
    (`--ui`) and the text tokens hung off it: restated here, since a token is
    worked out where it is declared and these come down from `:root`. */
-:root[data-touch] :is(.hand-strip, .priority-actions, .decision-banner, .hand-toggle, .mini-tile-popover, .ability-menu) {
+:root[data-touch] :is(.hand-strip, .priority-actions, .decision-banner, .hand-toggle, .plane-dock, .mini-tile-popover, .ability-menu) {
   --ui: var(--touch-k, 1);
   --text-2xs: calc(10px * var(--ui));
   --text-xs: calc(11px * var(--ui));

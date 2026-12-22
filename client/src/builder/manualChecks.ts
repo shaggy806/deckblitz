@@ -14458,4 +14458,96 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       you: { bf: ['Plains*2', 'Monica Rambeau', 'Agent Phil Coulson'] },
     }),
   ),
+  // Planechase.
+  preset(
+    'The planar die: chaos sets off the plane you are on',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      opp: { bf: ['Forest*2', 'Grizzly Bears'] },
+      planes: ['Akoum', 'Gavony', 'Krosa'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'The planar die: the Planeswalker symbol brings a new plane',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      opp: { bf: ['Forest*2', 'Grizzly Bears'] },
+      planes: ['Akoum', 'Gavony', 'Krosa'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Spatial Merging: two planes at once',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      opp: { bf: ['Forest*2', 'Grizzly Bears'] },
+      planes: ['Akoum', 'Spatial Merging', 'Gavony', 'Krosa', 'Tazeem'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Pools of Becoming: the chaos abilities of three planes',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      opp: { bf: ['Forest*2', 'Grizzly Bears'] },
+      planes: ['Pools of Becoming', 'Akoum', 'Gavony', 'Krosa', 'Tazeem'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'Stairs to Infinity: see the next plane, and send it away if you like',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      planes: ['Stairs to Infinity', 'Akoum', 'Gavony'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'Interplanar Tunnel: you pick the next plane',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      planes: ['Akoum', 'Interplanar Tunnel', 'Gavony', 'Krosa', 'Tazeem', 'Naya', 'Lethe Lake', 'Panopticon'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Two Streams Facility: each player picks a side',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      opp: { bf: ['Forest*2', 'Grizzly Bears'] },
+      planes: ['Akoum', 'Two Streams Facility', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Talon Gates: suspend a card for nothing',
+    board({
+      you: { bf: ['Mountain'], hand: ['Hill Giant', 'Lightning Bolt'] },
+      planes: ['Talon Gates', 'Akoum'],
+    }),
+  ),
+  preset(
+    'The Maelstrom: two questions about your top card',
+    board({
+      you: { bf: ['Mountain*3'], lib: ['Hill Giant', 'Lightning Bolt'] },
+      planes: ['Akoum', 'The Maelstrom', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    "Windriddle Palaces: playing off another player's library",
+    board({
+      you: { bf: ['Mountain*2'], lib: ['Hill Giant'] },
+      opp: { bf: ['Forest'], lib: ['Forest', 'Grizzly Bears'] },
+      planes: ['Windriddle Palaces', 'Akoum'],
+    }),
+  ),
+  preset(
+    'The Caldaia: a second blitz cost',
+    board({
+      you: { bf: ['Swamp*6'], hand: ['Wave of Rats'] },
+      planes: ['The Caldaia', 'Akoum'],
+    }),
+  ),
 ]

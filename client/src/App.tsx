@@ -9369,7 +9369,7 @@ function Table({
       {view.planechase !== undefined && mode !== 'mulligan' ? (
         <PlaneDock
           planechase={view.planechase}
-          controller={playerLabel(view.planechase.controller, game.seats)}
+          labelOf={(player) => playerLabel(player, game.seats)}
           onRoll={planarRoll === null ? null : () => game.dispatch({ type: 'roll-planar-die', player: seat })}
           whyNot={
             view.activePlayer === seat
@@ -9904,6 +9904,9 @@ function Table({
             zoneChoiceAction.shuffledIn !== true
               ? { ordered: true }
               : {}),
+            // Cards of the planar deck put on its bottom in the order picked
+            // (Interplanar Tunnel's others): moved by the effect, not here.
+            ...(zoneChoiceAction.order === true ? { ordered: true } : {}),
           }}
           collapsed={decisionCollapsed}
           onCollapse={() => setDecisionCollapsed(true)}

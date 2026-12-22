@@ -587,14 +587,22 @@ export function PlayerPanel({
             key={pay.cardName + pay.text + i}
             type="button"
             className="pp-zone-link"
-            title={`Pay ${pay.cost} (${pay.cardName}): ${pay.text}`}
+            // What a card lets them do for nothing (Talon Gates) has no cost
+            // to name.
+            title={pay.cost === '{0}' ? `${pay.cardName}: ${pay.text}` : `Pay ${pay.cost} (${pay.cardName}): ${pay.text}`}
             data-any-time-pay={info.id}
             onClick={(e) => {
               e.stopPropagation()
               pay.onPay()
             }}
           >
-            {pay.cardName}: pay <Symbols text={pay.cost} />
+            {pay.cost === '{0}' ? (
+              `Use ${pay.cardName}`
+            ) : (
+              <>
+                {pay.cardName}: pay <Symbols text={pay.cost} />
+              </>
+            )}
           </button>
         ))}
         <span>

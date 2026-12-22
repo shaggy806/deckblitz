@@ -28,6 +28,52 @@ test, `manual-check-presets.test.ts`, builds every board and matches them to the
 thing per test, its own board with only the cards it needs, plain words — no rule numbers or
 engine terms. A second thing to check is a second test.
 
+## Planechase (2026-12-22)
+
+### The planar die: chaos sets off the plane you are on
+- **Do:** Click the die button at the bottom left, beside "Akoum". On this board it shows chaos.
+- **Expect:** The die is thrown for {0} and lands on the chaos symbol, then Akoum's ability asks for a creature to destroy. The button now costs {1}.
+
+### The planar die: the Planeswalker symbol brings a new plane
+- **Do:** Click the die button, then resolve the "Planar Die" ability on the stack.
+- **Expect:** Gavony is held up over the boards, then stands at the bottom left where Akoum was. Hovering it shows the whole card.
+
+### Spatial Merging: two planes at once
+- **Do:** Click the die button and resolve everything on the stack.
+- **Expect:** Gavony and Krosa come up together, two names at the bottom left. Your creatures have vigilance from one and +2/+2 from the other.
+
+### Pools of Becoming: the chaos abilities of three planes
+- **Do:** Click the die button and resolve what goes on the stack.
+- **Expect:** Akoum, Gavony and Krosa are shown to everyone, and each one's chaos ability goes on the stack under its own name. You number the three in the order they go to the bottom of the planar deck.
+
+### Stairs to Infinity: see the next plane, and send it away if you like
+- **Do:** Click the die button and resolve what goes on the stack.
+- **Expect:** You draw a card for the roll. Then you see Akoum with two buttons, "Put it on the bottom" and "Leave it on top".
+
+### Interplanar Tunnel: you pick the next plane
+- **Do:** Click the die button and resolve what goes on the stack.
+- **Expect:** Five planes are shown and you choose one. The table goes to that one next.
+
+### Two Streams Facility: each player picks a side
+- **Do:** Click the die button and resolve what goes on the stack, then pick "red waterfall".
+- **Expect:** Your Hill Giant is 5/3 and has haste. Hovering the plane says who picked what.
+
+### Talon Gates: suspend a card for nothing
+- **Do:** Press "Use Talon Gates" on your panel and pick Hill Giant.
+- **Expect:** It's exiled with four time counters. Nothing goes on the stack and it's still your move.
+
+### The Maelstrom: two questions about your top card
+- **Do:** Click the die button and resolve what goes on the stack. Say yes to revealing the card, then no.
+- **Expect:** You're asked to reveal it first, then, once it's seen, whether to put it onto the battlefield. Declined, Hill Giant goes to the bottom of your library.
+
+### Windriddle Palaces: playing off another player's library
+- **Do:** Click the Forest on top of bob's library.
+- **Expect:** Every library's top card is face up. The Forest comes in on your side and uses your land for the turn, and bob's next card is turned up.
+
+### The Caldaia: a second blitz cost
+- **Do:** Click Wave of Rats in your hand.
+- **Expect:** Its own blitz and The Caldaia's {3} one are two separate ways to cast it.
+
 ## A stop in declare blockers for a combat you could change (2026-12-19)
 
 ### Agent Phil Coulson: the game waits in declare blockers when you could add damage
