@@ -52367,14 +52367,23 @@ controlledBy,
         if (exile === "found") for (const id of found) this.moveObject(id, "exile");
         return { revealed, found };
       },
-      holdEntries: (owner, cards, tapped, shuffle, restLater) => {
+      holdEntries: (owner, cards, tapped, shuffle, restLater, under) => {
         const held = this.state.heldChoices;
         if (held === undefined) return;
         this.state.heldChoices = {
           ...held,
           entries: [
             ...(held.entries ?? []),
-            ...(cards.length === 0 ? [] : [{ player: owner, objects: [...cards], ...(tapped ? { tapped: true as const } : {}) }]),
+            ...(cards.length === 0
+              ? []
+              : [
+                  {
+                    player: owner,
+                    objects: [...cards],
+                    ...(under !== undefined ? { under, putThemselves: true as const } : {}),
+                    ...(tapped ? { tapped: true as const } : {}),
+                  },
+                ]),
           ],
           ...(shuffle ? { shuffles: [...(held.shuffles ?? []), owner] } : {}),
           ...(restLater !== undefined
@@ -52387,11 +52396,15 @@ controlledBy,
             : {}),
         };
       },
-      putOntoBattlefieldTogether: (cards, tapped) => {
+      putOntoBattlefieldTogether: (cards, tapped, as) => {
         const still = cards.filter((id) => this.state.objects[id] !== undefined);
-        if (still.some((id) => this.askEnterChoice(id, this.state.objects[id].owner))) return true;
+        if (still.some((id) => this.askEnterChoice(id, as?.under ?? this.state.objects[id].owner))) return true;
         this.withEnterBatch(() => {
           for (const id of still) {
+            if (as !== undefined) {
+              this.enterHeldEntry(id, as.under, undefined, undefined, tapped === true, as.putBy);
+              continue;
+            }
             if (this.moveObject(id, "battlefield", tapped === true ? { tapped: true } : {})) {
               this.emit({ type: "permanent-entered-battlefield", object: id });
             }
@@ -73499,7 +73512,7 @@ controlledBy,
     // the Mire), as the resolving controller's put is.
     const putBy: Record<string, PlayerId> = {};
     for (const entry of held.entries ?? []) {
-      if (entry.under === undefined) for (const id of entry.objects) putBy[id] = entry.player;
+      if (entry.under === undefined || entry.putThemselves === true) for (const id of entry.objects) putBy[id] = entry.player;
     }
     if (entering.length > 0 || held.shuffles !== undefined || held.restPlacements !== undefined) {
       this.enterHeldEntries(entering, under, {}, enterAs, tapped, held.shuffles ?? [], putBy, held.restPlacements ?? []);

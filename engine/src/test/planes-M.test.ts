@@ -17,6 +17,7 @@ import {
   B,
   C,
   cast,
+  checkStateBased,
   controller,
   counters,
   destroy,
@@ -559,6 +560,54 @@ describe("The Command Zone", () => {
     cast(game, isamaru);
     expect(zone(game, isamaru)).toBe("battlefield");
     expect(game.state.players[A].commanderCastCounts).toEqual({ "Isamaru, Hound of Konda": 1 });
+  });
+});
+
+describe("Gravitational Capture", () => {
+  const DECK = ["Tazeem", "Gravitational Capture", "Naar Isle"];
+  const library = (game: Game, player: PlayerId): readonly ObjectId[] => game.state.zones.perPlayer[player].library;
+
+  it("each player's first nonland permanent card of mana value 5 or less goes to the player on their left", () => {
+    const { game } = table({ players: 3, planarDeck: DECK });
+    const giant = toLibrary(game, "Hill Giant", A);
+    const wurm = toLibrary(game, "Craw Wurm", A); // mana value 6
+    const land = toLibrary(game, "Forest", A);
+    const bears = toLibrary(game, "Grizzly Bears", B);
+    const ring = toLibrary(game, "Sol Ring", C);
+    const bolt = toLibrary(game, "Lightning Bolt", C); // no permanent card
+    const seq = game.state.eventSeq;
+    roll(game, "planeswalker");
+    expect([giant, bears, ring].map((id) => [zone(game, id), game.state.objects[id].owner, controller(game, id)])).toEqual([
+      ["battlefield", A, B],
+      ["battlefield", B, C],
+      ["battlefield", C, A],
+    ]);
+    // One entry for all of them (rule 101.4).
+    const entered = game.state.eventLog.filter((e) => e.seq >= seq && e.type === "permanent-entered-battlefield").map((e) => e.seq);
+    expect(entered[2] - entered[0]).toBe(2);
+    // The others are on the bottom of their owner's library.
+    expect(new Set(library(game, A).slice(-2))).toEqual(new Set([wurm, land]));
+    expect(library(game, C).at(-1)).toBe(bolt);
+    expect(faceUpNames(game)).toEqual(["Naar Isle"]);
+  });
+
+  it("two players swap; one with nothing to find puts the whole library back", () => {
+    const { game } = table({ planarDeck: DECK });
+    const giant = toLibrary(game, "Hill Giant", A);
+    const size = library(game, B).length;
+    roll(game, "planeswalker");
+    expect([zone(game, giant), controller(game, giant)]).toEqual(["battlefield", B]);
+    expect(library(game, B)).toHaveLength(size);
+  });
+
+  it("past a player who has left the game, to the next one round the table", () => {
+    const { game } = table({ players: 3, planarDeck: DECK });
+    const giant = toLibrary(game, "Hill Giant", A);
+    game.state.players[B].life = 0;
+    checkStateBased(game);
+    expect(game.state.players[B].hasLost).toBe(true);
+    roll(game, "planeswalker");
+    expect([zone(game, giant), controller(game, giant)]).toEqual(["battlefield", C]);
   });
 });
 

@@ -5572,6 +5572,12 @@ export type EffectSpec =
       readonly exile?: boolean | "found";
       readonly put?: "battlefield" | "hand" | "graveyard" | "with-rest";
       readonly tapped?: boolean;
+      /** With `put: "battlefield"`: under this player's control, not each
+       * card's owner's — "each player puts that card onto the battlefield
+       * **under the control of the player on their left**" (Gravitational
+       * Capture: `"player-to-your-left"` in an `as-player` of each player).
+       * The player who revealed them is who puts them there. */
+      readonly under?: PlayerRef;
       /** With `put: "battlefield"`: "put **any number of** those permanent
        * cards onto the battlefield, then put the rest of the revealed cards
        * on the bottom of your library" (Aurora Awakener): the effect's
@@ -14863,11 +14869,19 @@ export interface EffectApi {
     tapped: boolean,
     shuffle: boolean,
     restLater?: { readonly cards: readonly ObjectId[]; readonly rest: RevealedCardsGo; readonly exiled: boolean },
+    /** Under this player's control instead of its owner's, `owner` still the
+     * one who puts it there (Gravitational Capture). */
+    under?: PlayerId,
   ): void;
   /** Put these cards onto the battlefield together, each under its owner's
    * control. `true` when it stopped first to ask an "as this enters"
    * choice (nothing has moved; do it again once that's answered). */
-  putOntoBattlefieldTogether(cards: readonly ObjectId[], tapped?: boolean): boolean;
+  putOntoBattlefieldTogether(
+    cards: readonly ObjectId[],
+    tapped?: boolean,
+    /** Under this player's control instead, `putBy` putting them there. */
+    as?: { readonly under: PlayerId; readonly putBy: PlayerId },
+  ): boolean;
   /** The permanents matching `filter` (from the effect's controller's
    * side, with the source as `FilterContext.source`), each with how many
    * tokens it stands for — a token stack is one
@@ -24471,6 +24485,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         // unless putting them away asks a question (an order), which the
         // release can't stop for.
         const restLater = !shuffleLater && spec.rest !== "bottom-any-order" && spec.rest !== "stay" && others.length > 0;
+        const under = spec.under === undefined ? undefined : resolvePlayerRef(spec.under, ctx);
         if (!shuffleLater && !restLater) ctx.placeRevealed(progress.owner, others, spec.rest, exiled);
         ctx.holdEntries(
           progress.owner,
@@ -24478,6 +24493,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           spec.tapped === true,
           shuffleLater,
           restLater ? { cards: others, rest: spec.rest, exiled } : undefined,
+          under,
         );
         return;
       }
@@ -24501,7 +24517,8 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       const entering = progress.chosen ?? progress.found;
       if (put === "battlefield") {
         const parked = ctx.parkedCount();
-        if (ctx.putOntoBattlefieldTogether(entering, spec.tapped === true)) {
+        const under = spec.under === undefined ? undefined : resolvePlayerRef(spec.under, ctx);
+        if (ctx.putOntoBattlefieldTogether(entering, spec.tapped === true, under === undefined ? undefined : { under, putBy: progress.owner })) {
           ctx.resumeAfterDecisions({ ...spec, progress }, parked);
           return;
         }

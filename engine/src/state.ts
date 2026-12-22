@@ -7900,6 +7900,11 @@ export interface GameState {
       readonly player: PlayerId;
       readonly objects: readonly ObjectId[];
       readonly under?: PlayerId;
+      /** With `under`: `player` still puts them there ("each player puts that
+       * card onto the battlefield under the control of the player on their
+       * left" — Gravitational Capture), not the resolving ability's
+       * controller. */
+      readonly putThemselves?: true;
       readonly enterAs?: EnterTypes;
       /** They enter tapped (New Frontiers). */
       readonly tapped?: true;
