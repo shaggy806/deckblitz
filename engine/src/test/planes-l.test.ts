@@ -833,3 +833,50 @@ describe("Preston's Stage", () => {
     expect(hats(game)).toEqual(tricks);
   });
 });
+
+describe("Ikori-All-You-Can-Eat", () => {
+  const PLANE = "Ikori-All-You-Can-Eat";
+  const mutateCosts = (game: Game, card: ObjectId): (string | undefined)[] =>
+    castOffers(game, card).flatMap((offer) => (offer.overloadKeyword === "mutate" ? [offer.overloadCost] : []));
+
+  it("at your upkeep, reveals down to a non-Human creature card, which has mutate {4} from then on", () => {
+    const { game, a } = table({ planarDeck: [PLANE, "Tazeem"] });
+    lands(game, "Forest", 4);
+    const giant = spawn(game, "Hill Giant");
+    const bears = toLibrary(game, "Grizzly Bears");
+    const vanguard = toLibrary(game, "Elite Vanguard");
+    const shock = toLibrary(game, "Shock");
+    holdsIn(game, A, A, "upkeep");
+    expect(zone(game, bears)).toBe("hand");
+    expect([...library(game, A).slice(-2)].sort()).toEqual([vanguard, shock].sort());
+    holdsIn(game, A, A);
+    expect(mutateCosts(game, bears)).toEqual(["{4}"]);
+    pickModes(a, 0);
+    cast(game, bears, { overload: true, targets: [ref(giant)] });
+    expect(pt(game, giant)).toEqual({ power: 2, toughness: 2 });
+    // Merged with it, not a creature of its own.
+    expect(game.state.objects[bears]).toBeUndefined();
+  });
+
+  it("does the same as you planeswalk to it, beside a mutate cost the card prints", () => {
+    const { game } = table({ planarDeck: ["Tazeem", PLANE] });
+    lands(game, "Forest", 4);
+    spawn(game, "Hill Giant");
+    const gemrazer = toLibrary(game, "Gemrazer");
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual([PLANE]);
+    expect(zone(game, gemrazer)).toBe("hand");
+    expect(mutateCosts(game, gemrazer)).toEqual(["{1}{G}{G}", "{4}"]);
+  });
+
+  it("chaos destroys every Human, and none of them regenerates", () => {
+    const { game } = table({ planarDeck: [PLANE, "Tazeem"] });
+    const mine = spawn(game, "Elite Vanguard");
+    const theirs = spawn(game, "Elite Vanguard", B);
+    const giant = spawn(game, "Hill Giant");
+    game.debugApplyEffect(A, { kind: "regenerate", target: 0 }, [ref(mine)]);
+    expect(game.state.objects[mine].regenerationShields).toBe(1);
+    roll(game);
+    expect([mine, theirs, giant].map((id) => zone(game, id))).toEqual(["graveyard", "graveyard", "battlefield"]);
+  });
+});

@@ -103,7 +103,7 @@ import {
   whyCannotAttack,
   whyCannotBlock,
 } from "./combat/eligibility.js";
-import { CardRegistry } from "./cards/card-registry.js";
+import { CardRegistry, gainedMutateKey } from "./cards/card-registry.js";
 import { defaultRegistry } from "./cards/default-registry.js";
 import { EMBLEM_CARD } from "./cards/emblem.js";
 import { embalmAbility, encoreAbility, ninjutsu, scavenge, unearth } from "./cards/helpers.js";
@@ -634,6 +634,7 @@ import {
   createPlayerState,
   doorsFace,
   faceDownCardName,
+  gainedMutateCosts,
   faceName,
   isTokenNow,
   manaCostOverride,
@@ -3021,6 +3022,15 @@ function lasting(
   if (typeof duration === "object" || duration === "end-of-turn" || duration === "permanent") return duration;
   if (duration === "until-end-of-combat") return { untilEndOfCombat: true };
   return duration === "until-your-next-turn" ? { untilTurnOf: you } : { untilPoint: untilPointOf(duration, you) };
+}
+
+/** The changes `object`'s card keeps for the rest of the game
+ * (`PtModifier.perpetual`), to go on with it once it's part of a permanent
+ * made of several cards, whose record of it is `MergedComponent`'s or
+ * `MeldedInfo`'s. */
+function perpetualChanges(object: GameObject): { readonly perpetual?: readonly PtModifier[] } {
+  const perpetual = object.modifiers.filter((m) => m.perpetual === true);
+  return perpetual.length === 0 ? {} : { perpetual };
 }
 
 /** A modifier's duration fields for `duration`. */
@@ -6904,6 +6914,7 @@ export class Game {
     },
   ): LegalAction[] {
     const offers = this.withKeywordReturns(player, card, def, opts.via, this.castSpellVariants(player, card, cardName, def, opts));
+    if (this.state.objects[card].modifiers.length > 0) offers.push(...this.gainedMutateOffers(player, card, cardName, opts));
     const offering = def.kicker?.offering;
     if (offering === undefined) return offers;
     for (const victim of this.eligibleSacrifices(player, offering)) {
@@ -18725,9 +18736,56 @@ export class Game {
     // abilities for it to resolve with.
     const down = this.state.objects[cardId]?.faceDown;
     if (down !== undefined) return this.registry.get(faceDownCardName(down));
-    const own = this.registry.get(this.state.objects[cardId].cardName);
+    const object = this.state.objects[cardId];
+    const own = this.registry.get(object.cardName);
     const faceName = own.faces?.[face];
-    return faceName !== undefined ? this.registry.get(faceName) : own;
+    const def = faceName !== undefined ? this.registry.get(faceName) : own;
+    const mutate = object.modifiers.length === 0 ? undefined : this.gainedMutatePicked(object, def);
+    return mutate === undefined ? def : this.registry.get(gainedMutateKey(faceName ?? object.cardName, mutate));
+  }
+
+  /**
+   * The mutate cost an effect gave `object`'s card ("it perpetually gains
+   * mutate {4}", rule 702.140a) that the cast being judged or made pays, if
+   * it's cast for one. A definition holds one such cost (`overload`), so each
+   * gained one is a definition of its own, and the pick says which this cast
+   * is about: the printed mutate or bestow first, then the gained ones in
+   * order. `undefined` for the printed one, or for a card with none. Only a
+   * creature spell can be a mutating one.
+   */
+  private gainedMutatePicked(object: GameObject, def: CardDefinition): string | undefined {
+    if (!def.types.includes("creature")) return undefined;
+    const pick = this.gainedMutatePick ?? this.altCostPick ?? 0;
+    return gainedMutateCosts(object)[pick - (def.overload !== null ? 1 : 0)];
+  }
+
+  /** The pick of {@link gainedMutatePicked} while a further mutate cost is
+   * being offered (`gainedMutateOffers`); a cast names it by `altCostIndex`. */
+  private gainedMutatePick: number | undefined;
+
+  /** The offers to cast `card` for a mutate cost an effect gave it, past the
+   * first keyword cost it may be cast for, which `castSpellVariants` offers. */
+  private gainedMutateOffers(
+    player: PlayerId,
+    card: ObjectId,
+    cardName: string,
+    opts: { via?: CastVia; face?: number; costString: string | null; graveyardGrant?: GraveyardGrant },
+  ): LegalAction[] {
+    const gained = gainedMutateCosts(this.state.objects[card]).length;
+    const out: LegalAction[] = [];
+    for (let pick = 1; pick <= gained; pick += 1) {
+      this.gainedMutatePick = pick;
+      try {
+        const def = this.faceDef(card, opts.face ?? 0);
+        if (def.overload?.keyword !== "mutate") continue;
+        for (const offer of this.castSpellVariants(player, card, cardName, def, opts)) {
+          if (offer.kind === "cast-spell" && offer.overload === true) out.push({ ...offer, altCostIndex: pick });
+        }
+      } finally {
+        this.gainedMutatePick = undefined;
+      }
+    }
+    return out;
   }
 
   /**
@@ -28026,7 +28084,10 @@ export class Game {
     // Set the face up front so `printedCardName` / characteristics resolve to
     // the chosen face for the rest of this method and while on the stack.
     if (object.faces !== undefined) object.face = face;
-    const def = this.registry.get(printedCardName(object));
+    const printed = this.registry.get(printedCardName(object));
+    // Cast for a mutate cost an effect gave it, with that ability (`faceDef`).
+    const mutate = overload && object.modifiers.length > 0 ? this.gainedMutatePicked(object, printed) : undefined;
+    const def = mutate === undefined ? printed : this.registry.get(gainedMutateKey(printedCardName(object), mutate));
     // Read before the move to the stack, which would make every cast look
     // like one a sorcery couldn't be.
     const flashSacrificeOwed = def.flashThenSacrifice && this.castsByOwnFlashOnly(player, cardId, def, via, face, kicked);
@@ -51458,6 +51519,9 @@ controlledBy,
       canBlight: (player) => this.canBlight(player),
       grantKeyword: (target, keyword, duration, perpetually) =>
         this.grantKeyword(target, keyword, lastingHere(duration), true, undefined, perpetually === true),
+      grantMutate: (target, cost) => {
+        if (target.kind === "object") this.grantMutatePerpetually(target.object, cost);
+      },
       incubate: (amount) => {
         // Each Incubator is its own object: one may transform without the rest.
         this.incubating = amount;
@@ -60120,7 +60184,11 @@ controlledBy,
       ...(object.giftTo !== undefined ? { giftTo: object.giftTo } : {}),
       ...(object.convokedBy !== undefined ? { convokedBy: [...object.convokedBy] } : {}),
       ...(object.lastKnownRefs?.sets?.paid !== undefined ? { paidCost: object.lastKnownRefs.sets.paid } : {}),
-      modifiers: object.modifiers.filter((m) => m.copiable === true).map((m) => ({ ...m })),
+      // A copy of a spell cast for its mutate cost is a mutating spell too
+      // (rule 707.10), whatever gave the card that cost.
+      modifiers: object.modifiers
+        .filter((m) => m.copiable === true || (object.overloaded === true && m.mutateCost !== undefined))
+        .map((m) => ({ ...m })),
       ...(object.withoutEpic === true ? { withoutEpic: true } : {}),
       ...(object.castVia !== undefined && object.castVia !== null ? { castVia: object.castVia } : {}),
     };
@@ -60412,7 +60480,11 @@ controlledBy,
     const auto = new Set(spell.autoTargetSlots ?? []);
     const slots = targets.flatMap((t, i) => (t !== undefined && !auto.has(i) ? [i] : []));
     if (slots.length === 0) return null;
-    const specs = this.castTargetSpecs(spell.cardName, spell, controller);
+    // Cast for a mutate cost its card gained, it has that ability's target
+    // (as `rulesTextName` says of the spell itself).
+    const [mutate] = spell.overloaded === true && spell.bestowed !== true ? gainedMutateCosts(spell) : [];
+    const textName = mutate === undefined ? spell.cardName : gainedMutateKey(spell.cardName, mutate);
+    const specs = this.castTargetSpecs(textName, spell, controller);
     if (specs.length === 0) return null;
     const source = this.cardSource(this.registry.get(spell.cardName), original);
     for (const i of slots) {
@@ -61903,6 +61975,23 @@ controlledBy,
       keyword,
       duration,
     });
+  }
+
+  /** See the `"grant-mutate"` {@link EffectSpec}: wherever the card is, and
+   * wherever it goes. */
+  private grantMutatePerpetually(id: ObjectId, cost: string): void {
+    const object = this.state.objects[id];
+    if (object === undefined || object.kind !== "card") return;
+    object.modifiers.push({
+      timestamp: this.freshTimestamp(),
+      power: 0,
+      toughness: 0,
+      keywords: [],
+      mutateCost: cost,
+      perpetual: true,
+      ...durationFields("permanent"),
+    });
+    invalidateComputedCache();
   }
 
   /** See the `"lose-keywords"` {@link EffectSpec}: a modifier that takes the
@@ -69255,7 +69344,7 @@ controlledBy,
     const [main, rest] = a.isCommander || (!b.isCommander && a.cardName === meldOf[0]) ? [a, b] : [b, a];
     if (
       !this.moveObject(main.id, "battlefield", {
-        melded: { into, with: [{ cardName: rest.cardName, owner: rest.owner }] },
+        melded: { into, with: [{ cardName: rest.cardName, owner: rest.owner, ...perpetualChanges(rest) }] },
         ...(entry?.tapped === true ? { tapped: true } : {}),
       })
     ) {
@@ -83384,7 +83473,7 @@ controlledBy,
       // each other card to the zone the permanent was headed for.
       const commander = component.commander === true;
       const at = this.commanderScatter === null ? zone : commander ? "command" : this.commanderScatter;
-      const card = this.placeComponentCard(component.cardName, component.owner, at, commander);
+      const card = this.placeComponentCard(component.cardName, component.owner, at, commander, component.perpetual);
       // The damage the merged permanent dealt as this commander goes with
       // the card (rule 903.10a; `mergeMutatingSpell`).
       if (commander && !ownIsCommander) this.moveCommanderDamage(id, card);
@@ -83426,7 +83515,7 @@ controlledBy,
     // (`meldPair` makes it the main card), so with a 903.9c move to the
     // command zone the other goes where the permanent was headed.
     const at = this.commanderScatter ?? zone;
-    const made = melded.with.map((card) => this.placeComponentCard(card.cardName, card.owner, at));
+    const made = melded.with.map((card) => this.placeComponentCard(card.cardName, card.owner, at, false, card.perpetual));
     invalidateComputedCache();
     return made;
   }
@@ -83434,9 +83523,17 @@ controlledBy,
   /** A card that was part of a permanent made of several (a merged or
    * melded one), put into `zone` as a new object of its own (rule 400.7) —
    * a commander card still its owner's commander (903.3c), offered the
-   * command zone from a graveyard or exile like any other (903.9a). */
-  private placeComponentCard(cardName: string, owner: PlayerId, zone: ZoneType, commander = false): ObjectId {
+   * command zone from a graveyard or exile like any other (903.9a), and with
+   * the `perpetual` changes it had. */
+  private placeComponentCard(
+    cardName: string,
+    owner: PlayerId,
+    zone: ZoneType,
+    commander = false,
+    perpetual: readonly PtModifier[] = [],
+  ): ObjectId {
     const id = this.makeCardObject(cardName, owner, { zone, ...(commander ? { isCommander: true } : {}) });
+    this.state.objects[id].modifiers.push(...perpetual.map((m) => ({ ...m })));
     this.zoneList(zone, owner).push(id);
     this.state.objects[id].zoneChangeCount = 1;
     // Public from the moment it arrives, like any card put into a public
@@ -83473,7 +83570,17 @@ controlledBy,
       token: spell.isCopy === true || spell.isToken,
       // A commander merging is still that card (rule 903.3c, 903.9c).
       ...(spell.isCommander && spell.isCopy !== true && !spell.isToken ? { commander: true as const } : {}),
+      ...perpetualChanges(spell),
     };
+    // It has every component's abilities (702.140e), a keyword one of the
+    // cards perpetually gained among them: the permanent's while they're
+    // merged, and that card's own after.
+    for (const change of component.perpetual ?? []) {
+      if (change.keywords.length === 0) continue;
+      const held = { ...change };
+      unset(held, "perpetual");
+      target.modifiers.push(held);
+    }
     const existing = target.merged?.components ?? [
       target.isCommander ? { self: true as const, commander: true as const } : { self: true as const },
     ];

@@ -2998,7 +2998,9 @@ const CARD_KEYWORD_READS = {
   convoke: (def) => def.convoke,
   cycling: (def) => def.cycling !== null,
   suspend: (def) => def.suspend !== null,
-  mutate: (def) => def.overload?.keyword === "mutate",
+  // Its own, or one an effect gave the card (`grant-mutate`).
+  mutate: (def, live) =>
+    def.overload?.keyword === "mutate" || live?.modifiers.some((m) => m.mutateCost !== undefined) === true,
   awaken: (def) => def.overload?.keyword === "awaken",
   disguise: (def) => def.morph?.keyword === "disguise",
   morph: (def) => def.morph !== null && def.morph.keyword !== "disguise",

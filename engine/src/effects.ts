@@ -8267,6 +8267,17 @@ export type EffectSpec =
       readonly perpetually?: true;
     }
   | {
+      /** "It **perpetually gains mutate** {4}" (Ikori-All-You-Can-Eat): one
+       * more cost the card may be cast for as a mutating creature spell (rule
+       * 702.140a), from wherever it may be cast, for the rest of the game —
+       * beside any mutate cost it prints. The target is a card wherever it
+       * is: `reveal-until`'s `then`, on the card it put into a hand. */
+      readonly kind: "grant-mutate";
+      readonly target: number;
+      readonly cost: string;
+      readonly perpetually: true;
+    }
+  | {
       /**
        * Incubate N (rule 701.53a): create an Incubator token (rule 111.10i —
        * a double-faced artifact token, "{2}: Transform this token.", whose
@@ -16630,6 +16641,8 @@ export interface EffectApi {
   /** See the `"enter-blocking"` {@link EffectSpec}. */
   enterBlocking(blocker: ObjectId, attacker: ObjectId): void;
   grantKeyword(target: TargetRef, keyword: Keyword, duration: PermanentDuration, perpetually?: boolean): void;
+  /** See the `"grant-mutate"` {@link EffectSpec}. */
+  grantMutate(target: TargetRef, cost: string): void;
   /** See the `"incubate"` {@link EffectSpec}. */
   incubate(amount: number): void;
   /** See the `"remove-from-combat"` {@link EffectSpec}. */
@@ -24697,6 +24710,11 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
     case "grant-flashback-all":
       ctx.grantFlashbackAll(spec.filter);
       return;
+    case "grant-mutate": {
+      const target = ctx.targets[spec.target];
+      if (target !== undefined) ctx.grantMutate(target, spec.cost);
+      return;
+    }
     case "grant-graveyard-keyword": {
       if (spec.target !== undefined) {
         const target = ctx.targets[spec.target];

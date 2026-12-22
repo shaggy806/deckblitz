@@ -911,6 +911,7 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
   },
   "grant-flashback":(n, v) => v.touch(n.target, "help", MAJOR),
   "grant-flashback-all": none,
+  "grant-mutate": (n, v) => v.touch(n.target, "help", MINOR),
   "grant-graveyard-keyword": (n, v) => {
     if (n.target !== undefined) v.touch(n.target, "help", MAJOR);
   },

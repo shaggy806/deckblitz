@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { isCardFront } from "../cards/classify.js";
 import { manaValueOfObject } from "../filter.js";
 import type { ObjectId } from "../primitives.js";
-import { printedCardName } from "../state.js";
+import { gainedMutateCosts, printedCardName } from "../state.js";
 import {
   A,
   B,
@@ -139,6 +139,19 @@ describe("a melded permanent leaving the battlefield (rule 712.21)", () => {
     expect(names).toEqual(["Graf Rats", "Midnight Scavengers"]);
     // Each front face up again (712.8a).
     for (const id of graveyard(game, A)) expect(game.state.objects[id].melded).toBeUndefined();
+  });
+
+  it("comes apart into cards that have what each perpetually gained", () => {
+    const { game } = table();
+    for (const name of ["Graf Rats", "Midnight Scavengers"]) {
+      const card = spawn(game, name);
+      game.debugApplyEffect(A, { kind: "grant-mutate", target: 0, cost: "{4}", perpetually: true }, [ref(card)]);
+    }
+    toStep(game, "begin-combat");
+    settle(game);
+    const [host] = showing(game, HOST);
+    destroy(game, host);
+    expect(graveyard(game, A).map((id) => gainedMutateCosts(game.state.objects[id]))).toEqual([["{4}"], ["{4}"]]);
   });
 
   it("returns to its owner's hand as two cards", () => {

@@ -54,7 +54,7 @@ export type { JournalOrigin, JournalWhat } from "./journal.js";
 import type { GameEvent, GameEventInput, Vote } from "./events.js";
 import type { ResolvedTargets, TargetRef, TargetSpec } from "./target.js";
 import type { Step } from "./turn.js";
-import { MERGED_PREFIX, MERGED_SEPARATOR } from "./cards/card-registry.js";
+import { gainedMutateKey, MERGED_PREFIX, MERGED_SEPARATOR } from "./cards/card-registry.js";
 import { textChangedKey, type TextChange } from "./text-change.js";
 import { nameWithStickers, type StickerCount, type StickerKind, type StickerOption } from "./stickers.js";
 import type { ZoneChoiceTogether } from "./zone-choice-together.js";
@@ -2364,6 +2364,11 @@ export interface PtModifier {
    * the card through every zone change for the rest of the game, kept by
    * `moveObject` where every other modifier ends. Not a copiable value. */
   perpetual?: true;
+  /** A mutate ability an effect gave the card (rule 702.140a — "it
+   * perpetually gains mutate {4}", the `grant-mutate` effect), by its cost:
+   * one more alternative cost to cast it for, from wherever it may be cast
+   * (`Game.faceDef`), beside any mutate or bestow it prints. */
+  mutateCost?: string;
   /** Layer 3 — a text-changing effect (rule 612.1): every instance of one
    * colour word or basic land type in its text becomes another (the
    * `change-text` effect — Sleight of Mind, Magical Hack). Read through
@@ -8826,7 +8831,7 @@ export const isTokenNow = (object: Pick<GameObject, "isToken" | "merged">): bool
  * back face it has, and the other card of its pair, by name and owner. */
 export interface MeldedInfo {
   readonly into: string;
-  readonly with: readonly { readonly cardName: string; readonly owner: PlayerId }[];
+  readonly with: readonly { readonly cardName: string; readonly owner: PlayerId; readonly perpetual?: readonly PtModifier[] }[];
 }
 
 /** One card or token of a merged permanent (`GameObject.merged`).
@@ -8836,7 +8841,15 @@ export interface MeldedInfo {
  * card's, which `isCommander` goes back to as the permanent comes apart. */
 export type MergedComponent =
   | { readonly self: true; readonly commander?: true }
-  | { readonly cardName: string; readonly owner: PlayerId; readonly token: boolean; readonly commander?: true };
+  | {
+      readonly cardName: string;
+      readonly owner: PlayerId;
+      readonly token: boolean;
+      readonly commander?: true;
+      /** The card's perpetual changes (`PtModifier.perpetual`), its own again
+       * as the permanent comes apart. */
+      readonly perpetual?: readonly PtModifier[];
+    };
 
 
 /** A merged permanent's combined definition's key: the components'
@@ -8858,8 +8871,17 @@ export const rulesTextName = (object: GameObject): string => {
   const box = latestTextBox(object);
   const base = box?.textBox ?? object.textFrom ?? mergedTextName(object) ?? printedCardName(object);
   const changes = textChangesOf(object, box?.timestamp);
-  return changes === undefined ? base : textChangedKey(base, changes);
+  const name = changes === undefined ? base : textChangedKey(base, changes);
+  // A spell cast for a mutate cost an effect gave its card: its text has that
+  // ability. One cast bestowed was cast for the cost it prints.
+  if (object.zone !== "stack" || object.overloaded !== true || object.bestowed === true) return name;
+  const [cost] = gainedMutateCosts(object);
+  return cost === undefined ? name : gainedMutateKey(name, cost);
 };
+
+/** The mutate costs effects gave `object`'s card (`PtModifier.mutateCost`). */
+export const gainedMutateCosts = (object: { readonly modifiers: readonly PtModifier[] }): readonly string[] =>
+  object.modifiers.flatMap((m) => (m.mutateCost === undefined ? [] : [m.mutateCost]));
 
 /** The newest `PtModifier.textBox` on `object` (rule 613.7: the latest
  * text-changing effect to replace its whole text). */

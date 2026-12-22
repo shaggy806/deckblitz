@@ -8,6 +8,7 @@
  */
 
 import { changeDefinitionText, parseTextChangedKey, TEXT_CHANGED_PREFIX, tokenNamedByTypes } from "../text-change.js";
+import { MUTATE_TARGET } from "./define.js";
 import type { CardDefinition } from "./define.js";
 
 /** The prefix of a merged permanent's combined definition's key (rule 730 —
@@ -16,6 +17,22 @@ import type { CardDefinition } from "./define.js";
 export const MERGED_PREFIX = "\u0001merged\u0001";
 /** What separates the component names in a merged key. */
 export const MERGED_SEPARATOR = "\u0001";
+
+const GAINED_MUTATE_PREFIX = "\u0003mutate\u0003";
+const GAINED_MUTATE_SEPARATOR = "\u0003";
+
+/** The key of `base`'s definition as cast for a mutate `cost` an effect gave
+ * the card (rule 702.140a — `PtModifier.mutateCost`), in place of any
+ * keyword cost it prints. `base` may be a merged or text-changed key. */
+export const gainedMutateKey = (base: string, cost: string): string =>
+  GAINED_MUTATE_PREFIX + cost + GAINED_MUTATE_SEPARATOR + base;
+
+/** A {@link gainedMutateKey}'s base name and cost. */
+function parseGainedMutateKey(key: string): { readonly base: string; readonly cost: string } {
+  const rest = key.slice(GAINED_MUTATE_PREFIX.length);
+  const at = rest.indexOf(GAINED_MUTATE_SEPARATOR);
+  return { base: rest.slice(at + 1), cost: rest.slice(0, at) };
+}
 
 /** How many names `CardRegistry` keeps at hand: more than a game has, so
  * only something that walks the pool ever empties them. */
@@ -31,6 +48,8 @@ export class CardRegistry {
   private readonly merged = new Map<string, CardDefinition>();
   /** Text-changed definitions already built, by key. */
   private readonly textChanged = new Map<string, CardDefinition>();
+  /** Definitions with a gained mutate cost already built, by key. */
+  private readonly gainedMutate = new Map<string, CardDefinition>();
 
   register(def: CardDefinition): this {
     if (this.byName.has(def.name)) {
@@ -44,6 +63,7 @@ export class CardRegistry {
     if (this.asked.has(name)) return true;
     if (name.startsWith(TEXT_CHANGED_PREFIX)) return this.has(parseTextChangedKey(name).base);
     if (name.startsWith(MERGED_PREFIX)) return this.mergedParts(name).every((part) => this.byName.has(part));
+    if (name.startsWith(GAINED_MUTATE_PREFIX)) return this.has(parseGainedMutateKey(name).base);
     return this.byName.has(name);
   }
 
@@ -60,7 +80,20 @@ export class CardRegistry {
     }
     if (name.startsWith(TEXT_CHANGED_PREFIX)) return this.textChangedDefinition(name);
     if (name.startsWith(MERGED_PREFIX)) return this.mergedDefinition(name);
+    if (name.startsWith(GAINED_MUTATE_PREFIX)) return this.gainedMutateDefinition(name);
     throw new Error(`unknown card: ${name}`);
+  }
+
+  private gainedMutateDefinition(key: string): CardDefinition {
+    const known = this.gainedMutate.get(key);
+    if (known !== undefined) return known;
+    const { base, cost } = parseGainedMutateKey(key);
+    const def: CardDefinition = {
+      ...this.get(base),
+      overload: { cost, keyword: "mutate", targets: [MUTATE_TARGET], effect: { kind: "sequence", effects: [] } },
+    };
+    this.gainedMutate.set(key, def);
+    return def;
   }
 
   /** Every definition registered, in registration order. */
