@@ -431,12 +431,10 @@ describe("what is read off an emblem", () => {
     "mayAnyTime",
     // `Game.planarFaceRolled` - Chaotic Aether's timed static.
     "planarDieAs",
-    // Types, and what reaches cards off the battlefield (Mycosynthwave):
+    // Types (Nyx), and what reaches cards off the battlefield (Mycosynthwave):
     // `scanTypeGrantSources`, `scanOutsideTypeSources`.
     "addTypes",
     "outsideBattlefield",
-    // `scanTypeGrantSources` (Nyx, `planes-E.test.ts`).
-    "addTypes",
   ]);
 
   const emblemsIn = (node: unknown, out: { static?: StaticAbility; moreStatics?: readonly StaticAbility[] }[]): void => {

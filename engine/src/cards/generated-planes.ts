@@ -12,6 +12,8 @@ import _planesAplanMortarium from "./planes/aplan-mortarium.js";
 import _planesAretopolis from "./planes/aretopolis.js";
 import _planesAstralArena from "./planes/astral-arena.js";
 import _planesBadWolfBay from "./planes/bad-wolf-bay.js";
+import _planesBant from "./planes/bant.js";
+import _planesBesiegedVikingVillage from "./planes/besieged-viking-village.js";
 import _planesBloodhillBastion from "./planes/bloodhill-bastion.js";
 import _planesBowieBaseOne from "./planes/bowie-base-one.js";
 import _planesCelestineReef from "./planes/celestine-reef.js";
@@ -22,6 +24,7 @@ import _planesDalekIntensiveCare from "./planes/dalek-intensive-care.js";
 import _planesEdgeOfMalacol from "./planes/edge-of-malacol.js";
 import _planesElorenWilds from "./planes/eloren-wilds.js";
 import _planesEnigmaRidges from "./planes/enigma-ridges.js";
+import _planesEsper from "./planes/esper.js";
 import _planesFblthpCompletelyUtterlyTotallyLost from "./planes/fblthp-completely-utterly-totally-lost.js";
 import _planesFeedingGrounds from "./planes/feeding-grounds.js";
 import _planesFieldsOfSummer from "./planes/fields-of-summer.js";
@@ -31,6 +34,7 @@ import _planesGardensOfTranquilRepose from "./planes/gardens-of-tranquil-repose.
 import _planesGavony from "./planes/gavony.js";
 import _planesGhirapur from "./planes/ghirapur.js";
 import _planesGlenElendra from "./planes/glen-elendra.js";
+import _planesGlimmervoidBasin from "./planes/glimmervoid-basin.js";
 import _planesGoldmeadow from "./planes/goldmeadow.js";
 import _planesGrixis from "./planes/grixis.js";
 import _planesGroveOfTheDreampods from "./planes/grove-of-the-dreampods.js";
@@ -40,6 +44,8 @@ import _planesHotelOfFears from "./planes/hotel-of-fears.js";
 import _planesInterplanarTunnel from "./planes/interplanar-tunnel.js";
 import _planesInysHaen from "./planes/inys-haen.js";
 import _planesIsleOfVesuva from "./planes/isle-of-vesuva.js";
+import _planesIzzetSteamMaze from "./planes/izzet-steam-maze.js";
+import _planesJund from "./planes/jund.js";
 import _planesKerblamWarehouse from "./planes/kerblam-warehouse.js";
 import _planesKessig from "./planes/kessig.js";
 import _planesKetria from "./planes/ketria.js";
@@ -47,6 +53,7 @@ import _planesKharashaFoothills from "./planes/kharasha-foothills.js";
 import _planesKilnspireDistrict from "./planes/kilnspire-district.js";
 import _planesKrosa from "./planes/krosa.js";
 import _planesLairOfTheAshenIdol from "./planes/lair-of-the-ashen-idol.js";
+import _planesLakeSilencio from "./planes/lake-silencio.js";
 import _planesLetheLake from "./planes/lethe-lake.js";
 import _planesLilGiriSavesTheDay from "./planes/lil-giri-saves-the-day.js";
 import _planesLittjara from "./planes/littjara.js";
@@ -54,9 +61,12 @@ import _planesLlanowar from "./planes/llanowar.js";
 import _planesMathIsForBlockersPlane from "./planes/math-is-for-blockers-plane.js";
 import _planesMegafloraJungle from "./planes/megaflora-jungle.js";
 import _planesMinamo from "./planes/minamo.js";
+import _planesMirroredDepths from "./planes/mirrored-depths.js";
+import _planesMondassianColonyShip from "./planes/mondassian-colony-ship.js";
 import _planesMountKeralia from "./planes/mount-keralia.js";
 import _planesMurasa from "./planes/murasa.js";
 import _planesMutualEpiphany from "./planes/mutual-epiphany.js";
+import _planesMycosynthwave from "./planes/mycosynthwave.js";
 import _planesNaarIsle from "./planes/naar-isle.js";
 import _planesNaktamun from "./planes/naktamun.js";
 import _planesNaya from "./planes/naya.js";
@@ -66,7 +76,9 @@ import _planesNewNewYork from "./planes/new-new-york.js";
 import _planesNornsDominion from "./planes/norns-dominion.js";
 import _planesNornsSeedcore from "./planes/norns-seedcore.js";
 import _planesNorthPoleResearchBase from "./planes/north-pole-research-base.js";
+import _planesNyx from "./planes/nyx.js";
 import _planesOnakkeCatacomb from "./planes/onakke-catacomb.js";
+import _planesOodSphere from "./planes/ood-sphere.js";
 import _planesOrochiColony from "./planes/orochi-colony.js";
 import _planesOrzhova from "./planes/orzhova.js";
 import _planesOtaria from "./planes/otaria.js";
@@ -76,6 +88,8 @@ import _planesPlanewideDisaster from "./planes/planewide-disaster.js";
 import _planesPompeii from "./planes/pompeii.js";
 import _planesPoolsOfBecoming from "./planes/pools-of-becoming.js";
 import _planesPrahv from "./planes/prahv.js";
+import _planesQuicksilverSea from "./planes/quicksilver-sea.js";
+import _planesRavensRun from "./planes/ravens-run.js";
 import _planesRealityShaping from "./planes/reality-shaping.js";
 import _planesRiptideIsland from "./planes/riptide-island.js";
 import _planesSanctumOfSerra from "./planes/sanctum-of-serra.js";
@@ -88,10 +102,13 @@ import _planesSokenzan from "./planes/sokenzan.js";
 import _planesSpatialMerging from "./planes/spatial-merging.js";
 import _planesSpectroxMines from "./planes/spectrox-mines.js";
 import _planesStairsToInfinity from "./planes/stairs-to-infinity.js";
+import _planesStensia from "./planes/stensia.js";
 import _planesStormcageContainmentFacility from "./planes/stormcage-containment-facility.js";
+import _planesStrixhaven from "./planes/strixhaven.js";
 import _planesStrongholdFurnace from "./planes/stronghold-furnace.js";
 import _planesTakenuma from "./planes/takenuma.js";
 import _planesTalonGates from "./planes/talon-gates.js";
+import _planesTardisBay from "./planes/tardis-bay.js";
 import _planesTazeem from "./planes/tazeem.js";
 import _planesTemberCity from "./planes/tember-city.js";
 import _planesTempleOfAtropos from "./planes/temple-of-atropos.js";
@@ -99,6 +116,7 @@ import _planesTenWizardsMountain from "./planes/ten-wizards-mountain.js";
 import _planesTheAetherFlues from "./planes/the-aether-flues.js";
 import _planesTheCaldaia from "./planes/the-caldaia.js";
 import _planesTheCaveOfSkulls from "./planes/the-cave-of-skulls.js";
+import _planesTheCheetahPlanet from "./planes/the-cheetah-planet.js";
 import _planesTheDarkBarony from "./planes/the-dark-barony.js";
 import _planesTheDiningCar from "./planes/the-dining-car.js";
 import _planesTheDoctorsChildhoodBarn from "./planes/the-doctors-childhood-barn.js";
@@ -113,10 +131,13 @@ import _planesTheHippodrome from "./planes/the-hippodrome.js";
 import _planesTheLuxFoundationLibrary from "./planes/the-lux-foundation-library.js";
 import _planesTheMaelstrom from "./planes/the-maelstrom.js";
 import _planesTheMatrixOfTime from "./planes/the-matrix-of-time.js";
+import _planesTheMoonbase from "./planes/the-moonbase.js";
 import _planesThePyramidOfMars from "./planes/the-pyramid-of-mars.js";
 import _planesTheWesternCloud from "./planes/the-western-cloud.js";
 import _planesTheZephyrMaze from "./planes/the-zephyr-maze.js";
 import _planesTimeDistortion from "./planes/time-distortion.js";
+import _planesTowashi from "./planes/towashi.js";
+import _planesTrailOfTheMageRings from "./planes/trail-of-the-mage-rings.js";
 import _planesTrugaJungle from "./planes/truga-jungle.js";
 import _planesTurriIsland from "./planes/turri-island.js";
 import _planesTwoStreamsFacility from "./planes/two-streams-facility.js";
@@ -125,6 +146,7 @@ import _planesUnitHeadquarters from "./planes/unit-headquarters.js";
 import _planesUnleashTheFlux from "./planes/unleash-the-flux.js";
 import _planesUnyaro from "./planes/unyaro.js";
 import _planesValorsReach from "./planes/valors-reach.js";
+import _planesVelisVel from "./planes/velis-vel.js";
 import _planesWeHopeYouLikeSquirrels from "./planes/we-hope-you-like-squirrels.js";
 import _planesWindriddlePalaces from "./planes/windriddle-palaces.js";
 
@@ -139,6 +161,8 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesAretopolis,
   _planesAstralArena,
   _planesBadWolfBay,
+  _planesBant,
+  _planesBesiegedVikingVillage,
   _planesBloodhillBastion,
   _planesBowieBaseOne,
   _planesCelestineReef,
@@ -149,6 +173,7 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesEdgeOfMalacol,
   _planesElorenWilds,
   _planesEnigmaRidges,
+  _planesEsper,
   _planesFblthpCompletelyUtterlyTotallyLost,
   _planesFeedingGrounds,
   _planesFieldsOfSummer,
@@ -158,6 +183,7 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesGavony,
   _planesGhirapur,
   _planesGlenElendra,
+  _planesGlimmervoidBasin,
   _planesGoldmeadow,
   _planesGrixis,
   _planesGroveOfTheDreampods,
@@ -167,6 +193,8 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesInterplanarTunnel,
   _planesInysHaen,
   _planesIsleOfVesuva,
+  _planesIzzetSteamMaze,
+  _planesJund,
   _planesKerblamWarehouse,
   _planesKessig,
   _planesKetria,
@@ -174,6 +202,7 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesKilnspireDistrict,
   _planesKrosa,
   _planesLairOfTheAshenIdol,
+  _planesLakeSilencio,
   _planesLetheLake,
   _planesLilGiriSavesTheDay,
   _planesLittjara,
@@ -181,9 +210,12 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesMathIsForBlockersPlane,
   _planesMegafloraJungle,
   _planesMinamo,
+  _planesMirroredDepths,
+  _planesMondassianColonyShip,
   _planesMountKeralia,
   _planesMurasa,
   _planesMutualEpiphany,
+  _planesMycosynthwave,
   _planesNaarIsle,
   _planesNaktamun,
   _planesNaya,
@@ -193,7 +225,9 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesNornsDominion,
   _planesNornsSeedcore,
   _planesNorthPoleResearchBase,
+  _planesNyx,
   _planesOnakkeCatacomb,
+  _planesOodSphere,
   _planesOrochiColony,
   _planesOrzhova,
   _planesOtaria,
@@ -203,6 +237,8 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesPompeii,
   _planesPoolsOfBecoming,
   _planesPrahv,
+  _planesQuicksilverSea,
+  _planesRavensRun,
   _planesRealityShaping,
   _planesRiptideIsland,
   _planesSanctumOfSerra,
@@ -215,10 +251,13 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesSpatialMerging,
   _planesSpectroxMines,
   _planesStairsToInfinity,
+  _planesStensia,
   _planesStormcageContainmentFacility,
+  _planesStrixhaven,
   _planesStrongholdFurnace,
   _planesTakenuma,
   _planesTalonGates,
+  _planesTardisBay,
   _planesTazeem,
   _planesTemberCity,
   _planesTempleOfAtropos,
@@ -226,6 +265,7 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesTheAetherFlues,
   _planesTheCaldaia,
   _planesTheCaveOfSkulls,
+  _planesTheCheetahPlanet,
   _planesTheDarkBarony,
   _planesTheDiningCar,
   _planesTheDoctorsChildhoodBarn,
@@ -240,10 +280,13 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesTheLuxFoundationLibrary,
   _planesTheMaelstrom,
   _planesTheMatrixOfTime,
+  _planesTheMoonbase,
   _planesThePyramidOfMars,
   _planesTheWesternCloud,
   _planesTheZephyrMaze,
   _planesTimeDistortion,
+  _planesTowashi,
+  _planesTrailOfTheMageRings,
   _planesTrugaJungle,
   _planesTurriIsland,
   _planesTwoStreamsFacility,
@@ -252,6 +295,7 @@ export const PLANE_DEFINITIONS: readonly CardDefinition[] = [
   _planesUnleashTheFlux,
   _planesUnyaro,
   _planesValorsReach,
+  _planesVelisVel,
   _planesWeHopeYouLikeSquirrels,
   _planesWindriddlePalaces,
 ];
