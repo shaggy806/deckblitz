@@ -74,6 +74,42 @@ engine terms. A second thing to check is a second test.
 - **Do:** Click Wave of Rats in your hand.
 - **Expect:** Its own blitz and The Caldaia's {3} one are two separate ways to cast it.
 
+### Susan Foreman: choose between the next two planes
+- **Do:** Click the die button and resolve the "Planar Die" ability on the stack.
+- **Expect:** You see Gavony and Krosa and put one of them on the bottom of the planar deck. The table goes to the other one.
+
+### Ichor Elixir: two planar dice, and you ignore one
+- **Do:** Click the die button and choose which die to ignore.
+- **Expect:** Two dice are thrown. Only the one you keep does anything, and the button costs {1} afterwards, as for one roll.
+
+### Unyaro: creatures gone until the table moves on
+- **Do:** Click the die button and resolve the "Planar Die" ability, then pass to your end step.
+- **Expect:** Every creature untaps and phases out. They stay away through everyone's untap steps and come back the next time a player planeswalks.
+
+### The Doctor's Childhood Barn: a permanent of each opponent, away together
+- **Do:** Click the die button and choose a permanent of each opponent's.
+- **Expect:** Both phase out together. They stay away through their untap steps and come back once a player planeswalks.
+
+### Glen Elendra: trade the creature that connected
+- **Do:** Attack each opponent with one creature, then accept the exchange at end of combat.
+- **Expect:** You choose one of the two that connected, then a creature of the player that one hit. The two change controllers for good.
+
+### Math is for Blockers: an attacker leaves and comes back attacking
+- **Do:** Attack with Hill Giant, then pass around to your next turn's combat.
+- **Expect:** It is exiled as it attacks and deals no damage. On your next turn it comes back tapped and attacking just after you declare attackers, even with none declared, and you pick what it attacks.
+
+### The Golden City of Orazca: the city's blessing from the plane
+- **Do:** Click the die button and resolve the "Planar Die" ability on the stack.
+- **Expect:** You have ten permanents, so you get the city's blessing as soon as the plane is turned up, and keep it after the table moves on.
+
+### Bad Wolf Bay: nothing comes back from exile this turn
+- **Do:** Go to combat and exile the Serra Angel, then after combat click the die button and pass to the end step.
+- **Expect:** The table moves on, and the Angel stays in exile for good.
+
+### Prahv: a spell or an attack, not both
+- **Do:** Cast Lightning Bolt, then go to combat.
+- **Expect:** Hill Giant can't attack this turn. Next turn attack first: no spell can be cast after combat.
+
 ## A stop in declare blockers for a combat you could change (2026-12-19)
 
 ### Agent Phil Coulson: the game waits in declare blockers when you could add damage

@@ -14550,4 +14550,78 @@ export const MANUAL_CHECK_PRESETS: readonly ManualCheckPreset[] = [
       planes: ['The Caldaia', 'Akoum'],
     }),
   ),
+  preset(
+    'Susan Foreman: choose between the next two planes',
+    board({
+      you: { bf: ['Mountain*3', 'Susan Foreman'] },
+      planes: ['Akoum', 'Gavony', 'Krosa', 'Tazeem'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Ichor Elixir: two planar dice, and you ignore one',
+    board({
+      you: { bf: ['Mountain*3', 'Ichor Elixir'] },
+      opp: { bf: ['Forest*2', 'Grizzly Bears'] },
+      planes: ['Akoum', 'Gavony', 'Krosa'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'Unyaro: creatures gone until the table moves on',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      opp: { bf: ['Forest*2', { name: 'Grizzly Bears', tapped: true }] },
+      planes: ['Akoum', 'Unyaro', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    "The Doctor's Childhood Barn: a permanent of each opponent, away together",
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      opp: [{ bf: ['Forest*2', 'Grizzly Bears'] }, { bf: ['Plains*2', 'Serra Angel'] }],
+      planes: ["The Doctor's Childhood Barn", 'Akoum', 'Gavony'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'Glen Elendra: trade the creature that connected',
+    board({
+      you: { bf: ['Hill Giant', 'Grizzly Bears'] },
+      opp: [{ bf: [{ name: 'Serra Angel', tapped: true }] }, { bf: [{ name: 'Shivan Dragon', tapped: true }] }],
+      planes: ['Glen Elendra', 'Akoum'],
+    }),
+  ),
+  preset(
+    'Math is for Blockers: an attacker leaves and comes back attacking',
+    board({
+      you: { bf: ['Hill Giant'] },
+      planes: ['Math is for Blockers (Plane)', 'Akoum'],
+    }),
+  ),
+  preset(
+    "The Golden City of Orazca: the city's blessing from the plane",
+    board({
+      you: { bf: ['Mountain*9', 'Hill Giant'] },
+      planes: ['Akoum', 'The Golden City of Orazca', 'Gavony'],
+      planarRoll: 'planeswalker',
+    }),
+  ),
+  preset(
+    'Bad Wolf Bay: nothing comes back from exile this turn',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'] },
+      opp: { bf: ['Serra Angel'] },
+      planes: ['Bad Wolf Bay', 'Akoum'],
+      planarRoll: 'chaos',
+    }),
+  ),
+  preset(
+    'Prahv: a spell or an attack, not both',
+    board({
+      you: { bf: ['Mountain*3', 'Hill Giant'], hand: ['Lightning Bolt*2'] },
+      planes: ['Prahv', 'Akoum'],
+    }),
+  ),
 ]

@@ -156,7 +156,9 @@ The engine departs from the rules here, but no pool card reaches it yet.
 - **`dealtDamageToSourceThisTurn` skips a token stack** (Giant Albatross, Brine Hag): a
   split-off token's record is keyed on the stack, and nothing records when it split. Stamp a
   split time on the token, or copy the stack's damage entries onto the new id in
-  `splitOneFromStack`; about 30 lines.
+  `splitOneFromStack`; about 30 lines. Glen Elendra (Planechase) has it too: over 100 tokens of
+  one stack attack as one counted object (`MAX_MATERIALIZED`), the token peeled off as its target
+  has no combat damage on record, and the exchange does nothing (150 Soldiers; 3 of 20 works).
 - **Two prevention shields made in one resolution share a share key** (`shieldShareKey`, source
   + `madeIn`); no pool card makes two covering one recipient.
 - **`spell-would-destroy` on a spell with its own resolver**, spliced cards or fused halves
@@ -168,4 +170,4 @@ The engine departs from the rules here, but no pool card reaches it yet.
 
 ## Planechase
 
-- **Planechase** (rule 901; `docs/plans/planechase.md`; the engine core and 49 planes 2026-12-02 and -04, the client, room setting, bots' rolls and 52 more 2026-12-22): the room setting is out of sight on the site until the user has seen it (`offersPlanechase`, `client/src/ui/planechaseOption.ts`). Susan Foreman's and Ichor Elixir's planar replacements work since 2026-12-22, so nothing in the engine keeps players from it. Left: the planes not built yet, and Susan Foreman's look at the next two planes, which asks by name in the ordinary mode panel (`awaiting.planarLook.cards` has them, for a panel that shows the cards).
+- **Planechase** (rule 901; `docs/plans/planechase.md`; the engine core and 49 planes 2026-12-02 and -04, the client, room setting, bots' rolls and 52 more 2026-12-22): the room setting is out of sight on the site until the user has seen it (`offersPlanechase`, `client/src/ui/planechaseOption.ts`). Susan Foreman's and Ichor Elixir's planar replacements work since 2026-12-22, so nothing in the engine keeps players from it. Left: the planes not built yet.
