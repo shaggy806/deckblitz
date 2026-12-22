@@ -21,15 +21,19 @@ import {
   activate,
   cast,
   counters,
+  destroy,
+  enter,
   graveyard,
   hand,
   keywords,
   lands,
   life,
   nextTurn,
+  pickModes,
   pickPermanents,
   pt,
   quiet,
+  ref,
   registryOf,
   settle,
   spawn,
@@ -610,5 +614,161 @@ describe("Norn's Seedcore", () => {
     expect(planarDeck(game)).toEqual(["Naya", "Norn's Seedcore", "Mutual Epiphany"]);
     // The encounter's ability still resolves.
     expect(hand(game, A)).toHaveLength(cards + 4);
+  });
+});
+
+describe("Two Streams Facility", () => {
+  const [GREEN, RED] = [0, 1];
+  const chosen = (game: Game): Record<string, string> =>
+    Object.fromEntries((game.viewFor(B).planechase?.faceUp[0].chosenBy ?? []).map(({ player, option }) => [player, option]));
+  /** The rules' one land a turn (the harness's table allows 99). */
+  const oneLand = (game: Game): void => {
+    game.state.rules = { ...game.state.rules, maxLandsPerTurn: 1 };
+  };
+  const landDrops = (game: Game, player: PlayerId): number | null => game.viewFor(player).players[player].maxLandsThisTurn;
+
+  it("asks each player, in turn order, at the first upkeep of the game, and at no upkeep after it", () => {
+    const { game, a, b, c } = table({ players: 3, step: "upkeep", planarDeck: ["Two Streams Facility", "Krosa"] });
+    const asked: PlayerId[] = [];
+    for (const [seat, player, mode] of [[a, A, GREEN], [b, B, RED], [c, C, GREEN]] as const) {
+      seat.chooseModesFn = () => {
+        asked.push(player);
+        return [mode];
+      };
+    }
+    settle(game);
+    expect(asked).toEqual([A, B, C]);
+    expect(chosen(game)).toEqual({ alice: "green anchor", bob: "red waterfall", carol: "green anchor" });
+    // A second upkeep the same turn, alice's extra turn before anyone else's, then the others'.
+    spawn(game, "Sphinx of the Second Sun");
+    lands(game, "Island", 5);
+    toStep(game, "precombat-main");
+    cast(game, toHand(game, "Time Warp"), { targets: [ref(A)] });
+    const steps = stepsOf(game, () => expect(nextTurns(game, 4)).toEqual([A, B, C, A]));
+    expect(steps.filter((step) => step === "upkeep").length).toBeGreaterThan(4);
+    expect(asked).toEqual([A, B, C]);
+  });
+
+  it("gives green anchor's players a second land drop and red waterfall's creatures +2/+0 and haste, swapped by chaos", () => {
+    const { game, a, b } = table({ players: 3, planarDeck: ["Krosa", "Two Streams Facility", "Tazeem"] });
+    oneLand(game);
+    lands(game, "Wastes", 1, B);
+    const mine = spawn(game, "Grizzly Bears", A, { sick: true });
+    const theirs = spawn(game, "Grizzly Bears", B);
+    const third = spawn(game, "Grizzly Bears", C);
+    pickModes(a, RED);
+    pickModes(b, GREEN);
+    // Carol's scripted seat takes the first, green anchor.
+    roll(game, "planeswalker");
+    expect(chosen(game)).toEqual({ alice: "red waterfall", bob: "green anchor", carol: "green anchor" });
+    expect(pt(game, mine)).toEqual({ power: 4, toughness: 2 });
+    expect(keywords(game, mine).has("haste")).toBe(true);
+    for (const other of [theirs, third]) {
+      expect(pt(game, other)).toEqual({ power: 2, toughness: 2 });
+      expect(keywords(game, other).has("haste")).toBe(false);
+    }
+    // "You" is alice, whose plane it is, and she chose red waterfall: no second land for her.
+    expect([A, B, C].map((player) => landDrops(game, player))).toEqual([1, 2, 2]);
+
+    nextTurn(game);
+    const play = (): void => {
+      game.dispatch({ type: "play-land", player: B, card: toHand(game, "Forest", B) });
+    };
+    play();
+    play();
+    expect(play).toThrow(/already played/);
+
+    roll(game, "chaos");
+    expect(chosen(game)).toEqual({ alice: "green anchor", bob: "red waterfall", carol: "red waterfall" });
+    expect([mine, theirs, third].map((id) => pt(game, id).power)).toEqual([2, 4, 4]);
+    expect([A, B, C].map((player) => landDrops(game, player))).toEqual([2, 1, 1]);
+    roll(game, "chaos");
+    expect(chosen(game)).toEqual({ alice: "red waterfall", bob: "green anchor", carol: "green anchor" });
+  });
+
+  it("forgets what was chosen once it's turned face down, and asks again the next time (901.7a)", () => {
+    const { game, a, b } = table({ planarDeck: ["Krosa", "Two Streams Facility"] });
+    oneLand(game);
+    lands(game, "Wastes", 3);
+    const bear = spawn(game, "Grizzly Bears");
+    pickModes(a, RED);
+    pickModes(b, GREEN);
+    roll(game, "planeswalker");
+    expect(pt(game, bear)).toEqual({ power: 4, toughness: 2 });
+    roll(game, "planeswalker");
+    expect(faceUpNames(game)).toEqual(["Krosa"]);
+    expect(pt(game, bear)).toEqual({ power: 4, toughness: 4 });
+    expect(keywords(game, bear).has("haste")).toBe(false);
+    expect(landDrops(game, B)).toBe(1);
+    // Back again: nobody has chosen for this one until its ability resolves.
+    pickModes(a, GREEN);
+    roll(game, "planeswalker", { settle: false });
+    game.advanceUntil((s) => s.planechase?.faceUp[0] !== undefined && faceUpNames(game)[0] === "Two Streams Facility");
+    expect(chosen(game)).toEqual({});
+    expect(pt(game, bear)).toEqual({ power: 2, toughness: 2 });
+    settle(game);
+    expect(chosen(game)).toEqual({ alice: "green anchor", bob: "green anchor" });
+    expect(landDrops(game, A)).toBe(2);
+  });
+
+  it("does nothing on chaos while it's only revealed, nobody having chosen for it", () => {
+    const { game } = table({ planarDeck: ["The Fertile Lands of Saulvinia", "Two Streams Facility", "Krosa"] });
+    const bear = spawn(game, "Grizzly Bears");
+    roll(game, "chaos");
+    expect(pt(game, bear)).toEqual({ power: 2, toughness: 2 });
+    expect(planarDeck(game)).toEqual(["Krosa", "Two Streams Facility"]);
+    expect(quiet(game.state)).toBe(true);
+  });
+});
+
+describe("a choice each player makes, noted on a permanent", () => {
+  it("is read by its statics, swapped, and gone with it", () => {
+    const { game, a, b } = table({ ownRegistry: true });
+    game.state.rules = { ...game.state.rules, maxLandsPerTurn: 1 };
+    const landDrops = (player: PlayerId): number | null => game.viewFor(player).players[player].maxLandsThisTurn;
+    const text = "test streams";
+    registryOf(game).register(
+      defineCard({
+        name: "Test Streams",
+        manaCost: "{0}",
+        colors: [],
+        types: ["enchantment"],
+        text,
+        static: [
+          { affects: { scope: "self" }, extraLandsPerTurn: 1, extraLandsForEachPlayer: { chose: "left" }, text },
+          { affects: { scope: "filter", filter: { type: "creature", controllerChoseOnEnter: "right" } }, grantPt: [2, 0], text },
+        ],
+        triggered: [
+          {
+            trigger: { on: "enters-battlefield", who: "self" },
+            targets: [],
+            effect: {
+              kind: "each-player-may",
+              who: "each-player",
+              choices: [
+                { text: "Left", effect: { kind: "note", word: "left", by: "that-player" } },
+                { text: "Right", effect: { kind: "note", word: "right", by: "that-player" } },
+              ],
+            },
+            resolve: null,
+            text,
+          },
+        ],
+        activated: [{ cost: { tap: false, mana: "{0}" }, targets: [], effect: { kind: "note", swap: ["left", "right"] }, resolve: null, text }],
+      }),
+    );
+    const mine = spawn(game, "Grizzly Bears");
+    const theirs = spawn(game, "Grizzly Bears", B);
+    pickModes(a, 0);
+    pickModes(b, 1);
+    const streams = enter(game, "Test Streams");
+    expect([mine, theirs].map((id) => pt(game, id).power)).toEqual([2, 4]);
+    expect([A, B].map(landDrops)).toEqual([2, 1]);
+    activate(game, streams);
+    expect([mine, theirs].map((id) => pt(game, id).power)).toEqual([4, 2]);
+    expect([A, B].map(landDrops)).toEqual([1, 2]);
+    destroy(game, streams);
+    expect([mine, theirs].map((id) => pt(game, id).power)).toEqual([2, 2]);
+    expect([A, B].map(landDrops)).toEqual([1, 1]);
   });
 });

@@ -19118,16 +19118,21 @@ export class Game {
 
   /** The base land-drop limit plus any `extraLandsPerTurn` statics `player`
    * controls (Azusa, Lost but Seeking, Icetill Explorer — needed-cards P16),
-   * and any anyone controls that reach each player (Rites of Flourishing). */
+   * and any anyone controls that reach each player (Rites of Flourishing), or
+   * each who chose its word (Two Streams Facility). */
   private maxLandsFor(player: PlayerId): number {
     let extra = 0;
+    const reaches = (source: GameObject, { extraLandsForEachPlayer: each }: StaticAbility): boolean =>
+      typeof each === "object"
+        ? source.chosenOnEnterBy?.some((choice) => choice.player === player && choice.option === each.chose) === true
+        : each === true || source.controller === player;
     for (const id of this.state.zones.shared.battlefield) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry,source)) continue;
       // Its own statics and those granted it (Nog, Ambitious Cadet's "gains
       // 'You may play an additional land on each of your turns'").
       for (const ability of this.staticsOfSource(source)) {
-        if (source.controller !== player && ability.extraLandsForEachPlayer !== true) continue;
+        if (!reaches(source, ability)) continue;
         if (ability.anyNumberOfLands === true && source.controller === player && this.staticActive(source, ability)) {
           return Infinity;
         }
@@ -19140,7 +19145,7 @@ export class Game {
     // any number of lands on each of your turns" is its planar controller's.
     if (hasCommandStatics(this.state)) {
       for (const { source, ability } of emblemStatics(this.state)) {
-        if (source.controller !== player && ability.extraLandsForEachPlayer !== true) continue;
+        if (!reaches(source, ability)) continue;
         if (ability.anyNumberOfLands === true && source.controller === player && this.staticActive(source, ability)) {
           return Infinity;
         }
@@ -43817,6 +43822,7 @@ export class Game {
         return (
           event.type === "step-began" &&
           event.step === spec.step &&
+          (spec.firstOfGame !== true || this.isFirstUpkeepOfGame()) &&
           (spec.who === "any" ||
             (spec.who === "you" && this.activePlayer === self.controller) ||
             // "Each opponent's end step" — the step belongs to an opponent,
@@ -46000,6 +46006,12 @@ export class Game {
         (refs.source === undefined || (src.zoneChangeCount ?? 0) === refs.source)
       );
     };
+    /** The source, if it still keeps the choices its other abilities read
+     * (rule 607.2d): the permanent this refers to, or a plane still face up. */
+    const choiceKeeper = (): GameObject | undefined =>
+      sourceStillOn() || this.state.planechase?.faceUp.some(({ object }) => object === source) === true
+        ? this.state.objects[source]
+        : undefined;
     const lastingHere = (duration: PermanentDuration): Expiry => {
       if (duration === "until-source-cast") {
         return { untilCast: { card: source, stint: this.state.objects[source]?.zoneChangeCount ?? 0 } };
@@ -52998,6 +53010,20 @@ controlledBy,
         // Only the permanent this ability refers to (rule 400.7).
         if (!sourceStillOn()) return;
         this.state.objects[source].chosenOnEnter = value;
+      },
+      noteChoiceOf: (player, word) => {
+        const keeper = choiceKeeper();
+        if (keeper === undefined) return;
+        const others = (keeper.chosenOnEnterBy ?? []).filter((choice) => choice.player !== player);
+        keeper.chosenOnEnterBy = [...others, { player, option: word }];
+      },
+      swapNotedChoices: ([one, other]) => {
+        const keeper = choiceKeeper();
+        if (keeper?.chosenOnEnterBy === undefined) return;
+        keeper.chosenOnEnterBy = keeper.chosenOnEnterBy.map(({ player, option }) => ({
+          player,
+          option: option === one ? other : option === other ? one : option,
+        }));
       },
       noteCopyOnSource: (of) => {
         // Only the permanent this ability refers to (rule 400.7).
@@ -76382,6 +76408,14 @@ controlledBy,
         ability.controller = next;
       }
     }
+  }
+
+  /** Whether the upkeep step under way is the first the game has had: no
+   * other player has had one, nor the active player before this. */
+  private isFirstUpkeepOfGame(): boolean {
+    return Object.values(this.state.players).every(
+      (player) => (player.id === this.activePlayer ? player.previousUpkeepSeq : player.lastUpkeepSeq) === undefined,
+    );
   }
 
   private isPhenomenonObject(id: ObjectId): boolean {

@@ -949,7 +949,9 @@ export interface GameObject {
   /** What each player chose as this permanent entered, for "as this enters,
    * **each player** chooses war or peace" (`CardDefinition.chooseOnEnterBy:
    * "each-player"` — Archangel of Strife), in the order they chose; read by
-   * `CardFilter.controllerChoseOnEnter`. Cleared with `chosenOnEnter`. */
+   * `CardFilter.controllerChoseOnEnter`. Or what each last chose for an
+   * ability of it, on a permanent or a face-up plane (the `note` effect's `by`
+   * — Two Streams Facility). Cleared with `chosenOnEnter`. */
   chosenOnEnterBy?: readonly { readonly player: PlayerId; readonly option: string }[];
   /**
    * The card names chosen for this permanent (rule 201.4), oldest first: one

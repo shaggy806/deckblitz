@@ -549,7 +549,9 @@ export interface PlayerView {
    * each time this turn). Absent in any other game. */
   readonly planechase?: {
     /** Each face-up plane or phenomenon, with the counters on it (Naar
-     * Isle's flame counters, rule 122.1). */
+     * Isle's flame counters, rule 122.1) and, once any has, what each player
+     * last chose for it (Two Streams Facility's green anchor or red
+     * waterfall), as a permanent's `chosenBy` is. */
     readonly faceUp: readonly {
       readonly object: ObjectId;
       readonly name: string;
@@ -560,6 +562,7 @@ export interface PlayerView {
       readonly subtypes: readonly string[];
       readonly text: string;
       readonly counters: Readonly<Record<string, number>>;
+      readonly chosenBy?: readonly { readonly player: PlayerId; readonly option: string }[];
     }[];
     readonly deckSize: number;
     readonly controller: PlayerId;
@@ -1800,6 +1803,7 @@ function viewForUncached(
             faceUp: state.planechase.faceUp.map(({ object }) => {
               const name = state.objects[object]?.cardName ?? "";
               const def = registry.has(name) ? registry.get(name) : undefined;
+              const chosenBy = state.objects[object]?.chosenOnEnterBy;
               return {
                 object,
                 name,
@@ -1807,6 +1811,7 @@ function viewForUncached(
                 subtypes: def?.subtypes ?? [],
                 text: def?.text ?? "",
                 counters: { ...(state.objects[object]?.counters ?? {}) },
+                ...(chosenBy !== undefined ? { chosenBy } : {}),
               };
             }),
             deckSize: state.planechase.deck.length,

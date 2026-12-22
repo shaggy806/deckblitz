@@ -4964,9 +4964,12 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * `affects` is ignored — folded into the controller's land-drop budget,
    * or with `extraLandsForEachPlayer` into every player's: Rites of
    * Flourishing's "each player may play an additional land on each of their
-   * turns". */
+   * turns". `{ chose }` is only the players who last chose that word, this
+   * permanent's controller among them only if they did ("each player **who
+   * last chose green anchor** may play an additional land during each of
+   * their turns" — Two Streams Facility; `GameObject.chosenOnEnterBy`). */
   readonly extraLandsPerTurn?: number;
-  readonly extraLandsForEachPlayer?: boolean;
+  readonly extraLandsForEachPlayer?: boolean | { readonly chose: string };
   /** "You may play any number of lands on each of your turns" (Naya,
    * Fastbond): no limit on this permanent's controller's land drops (rule
    * 305.2 — `Game.maxLandsFor` is `Infinity`, the view's

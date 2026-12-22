@@ -2700,7 +2700,13 @@ done with the planes that ends on (with a number, every card) —
 "random"`. Two planes can be face up at once (Spatial Merging, Norn's
 Seedcore; 901.11c): each works, and planeswalking leaves both. A plane's
 `tapped-for-mana` trigger that adds mana works as a permanent's does (The
-Fertile Lands of Saulvinia). The trigger events
+Fertile Lands of Saulvinia). "Each player chooses green anchor or red
+waterfall" (Two Streams Facility) is an `each-player-may` whose two `choices`
+each `note` a `word` `by: "that-player"`: the last one each chose, kept on the
+plane or permanent and read by `controllerChoseOnEnter` and
+`extraLandsForEachPlayer: { chose }`; `note`'s `swap: [a, b]` is "… and vice
+versa". "The first upkeep of the game" is `step-begins`' `firstOfGame: true`.
+The trigger events
 `rolls-planar-die`, `rolls-planar-blank` ("whenever you roll a blank on the
 planar die"), `chaos-ensues` (a plane's chaos ability, `who: "any"`),
 `planeswalks-to` / `planeswalks-away-from` (`who: "self"`; a phenomenon's

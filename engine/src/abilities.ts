@@ -2928,7 +2928,16 @@ export type TriggerKind =
        * tapping of an attack declaration (rule 508.1f). */
       readonly notAttacking?: true;
     }
-  | { readonly on: "step-begins"; readonly step: Step; readonly who: TriggerWho }
+  | {
+      readonly on: "step-begins";
+      readonly step: Step;
+      readonly who: TriggerWho;
+      /** With `step: "upkeep"`: only the first upkeep step the game has —
+       * "at the beginning of **the first upkeep of the game**" (Two Streams
+       * Facility), whosever it is (`who: "any"`). A second upkeep that turn
+       * isn't it. */
+      readonly firstOfGame?: true;
+    }
   | {
       /** A spell was cast. `who` is relative to the caster: `"you"` = this
        * permanent's controller cast it, `"opponent"` = anyone else did

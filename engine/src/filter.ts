@@ -1224,7 +1224,9 @@ export interface CardFilter {
    * Strife): its controller is a player whose answer, as the filter's source
    * entered, was this option (`CardDefinition.chooseOnEnterBy: "each-player"`,
    * the source's `chosenOnEnterBy`) — as the source last was if it has left
-   * (rule 608.2h). Nothing matches with no source or no such answer. */
+   * (rule 608.2h) — or the one they last chose for it (the `note` effect's
+   * `by` — Two Streams Facility). Nothing matches with no source or no such
+   * answer. */
   readonly controllerChoseOnEnter?: string;
   /** In a delayed ability's effect: controlled by this player **as the
    * delayed ability is set up**, whoever that is by the time it resolves —
@@ -4099,7 +4101,9 @@ export function matchesFilter(
   if (filter.controllerIn !== undefined && !filter.controllerIn.includes(controller)) return false;
   if (filter.controllerChoseOnEnter !== undefined) {
     const from = ctx.source === undefined ? undefined : state.objects[ctx.source];
-    const answers = from?.zone === "battlefield" ? from.chosenOnEnterBy : from?.lastKnown?.chosenOnEnterBy;
+    // A plane keeps them in the command zone (Two Streams Facility).
+    const keepsThem = from?.zone === "battlefield" || from?.kind === "emblem";
+    const answers = keepsThem ? from.chosenOnEnterBy : from?.lastKnown?.chosenOnEnterBy;
     const chose = answers?.find((answer) => answer.player === controller)?.option;
     if (chose !== filter.controllerChoseOnEnter) return false;
   }

@@ -11532,6 +11532,18 @@ export type EffectSpec =
        * by its `attackOnlyNearestOpponent` static as "the last chosen
        * direction", as an "as this enters" `chooseOnEnter` answer is.
        *
+       * With `by` beside `word`: the word this **player** last chose, kept
+       * for each player apart as an "as this enters, each player chooses"
+       * answer is (`GameObject.chosenOnEnterBy`, `chooseOnEnterBy`) and read
+       * the same way (`controllerChoseOnEnter`, `extraLandsForEachPlayer`'s
+       * `chose`). Two Streams Facility's "each player chooses green anchor or
+       * red waterfall" is an `each-player-may` whose two `choices` each note
+       * one `by: "that-player"`.
+       *
+       * With `swap` instead, two such words: "each player who last chose
+       * green anchor chooses red waterfall, and vice versa" (its chaos
+       * ability). A player who has chosen neither still hasn't.
+       *
        * With `copyOf` instead: the source keeps the copiable values (rule
        * 707.2) of what this names as **the last chosen** card, replacing the
        * one before — `GameObject.chosenCopy`, read by a static's
@@ -11546,6 +11558,8 @@ export type EffectSpec =
       readonly amount?: EffectAmount;
       readonly manaTypeSpent?: true;
       readonly word?: string;
+      readonly by?: PlayerRef;
+      readonly swap?: readonly [string, string];
       readonly copyOf?: ObjectRef;
     }
   | {
@@ -17029,6 +17043,12 @@ export interface EffectApi {
   /** The source permanent notes `value` (a number, or a mana type) — see the
    * `"note"` {@link EffectSpec}. */
   noteOnSource(value: string): void;
+  /** The source keeps `word` as what `player` last chose — see the `"note"`
+   * {@link EffectSpec}'s `by`. */
+  noteChoiceOf(player: PlayerId, word: string): void;
+  /** Each player who last chose either word has now chosen the other — see
+   * the `"note"` {@link EffectSpec}'s `swap`. */
+  swapNotedChoices(words: readonly [string, string]): void;
   /** The source permanent keeps card `of`'s copiable values as the last
    * chosen — see the `"note"` {@link EffectSpec}'s `copyOf`. */
   noteCopyOnSource(of: ObjectId): void;
@@ -27266,6 +27286,15 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       if (spec.copyOf !== undefined) {
         const of = objectRefRead(spec.copyOf, ctx);
         if (of?.kind === "object") ctx.noteCopyOnSource(of.object);
+        return;
+      }
+      if (spec.swap !== undefined) {
+        ctx.swapNotedChoices(spec.swap);
+        return;
+      }
+      if (spec.word !== undefined && spec.by !== undefined) {
+        const player = resolvePlayerRef(spec.by, ctx);
+        if (player !== undefined) ctx.noteChoiceOf(player, spec.word);
         return;
       }
       if (spec.word !== undefined) {
