@@ -12,8 +12,8 @@
  * `EvalBotController` bounds the whole decision.
  */
 
-import type { Action, ConvokePayment, LegalAction } from "../actions.js";
-import { convokeProofFor, delvePicks, fillModes, fitModeSet } from "../actions.js";
+import type { Action, LegalAction } from "../actions.js";
+import { convokeProofFor, delvePicks, echoedChoices, fillModes, fitModeSet } from "../actions.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { modeChoicesBetween } from "../decisions/shared/subsets.js";
 import { targetCombos } from "../decisions/shared/target-combos.js";
@@ -25,6 +25,7 @@ import type { TargetRef, TargetSpec } from "../target.js";
 // under `decisions/` may import from `bot/`.
 export { targetCombos };
 
+type CastSpell = Extract<Action, { type: "cast-spell" }>;
 type CastSpellLegal = Extract<LegalAction, { kind: "cast-spell" }>;
 type ActivateAbilityLegal = Extract<LegalAction, { kind: "activate-ability" }>;
 
@@ -41,49 +42,16 @@ export const MAX_TARGET_COMBOS = 8;
 
 
 /**
- * The cast-time extras beyond targets. `kicked` / `overload` / `free` / `altCost` are
- * echoed back (the engine enumerates each variant as its own `LegalAction`),
- * while a sacrifice cost is a real choice we settle deterministically.
+ * What a cast says beside its targets, its modes and its X: which offer it is
+ * (`echoedChoices`: the engine lists each variant as its own `LegalAction`)
+ * and what pays for it, a sacrifice being a real choice we settle
+ * deterministically.
  */
-function castExtras(legal: CastSpellLegal): {
-  kicked?: boolean;
-  kickCount?: number;
-  overload?: boolean;
-  free?: boolean;
-  altCost?: boolean;
-  altCostIndex?: number;
-  costOption?: number;
-  splice?: ObjectId[];
-  sacrifice?: ObjectId;
-  convoke?: ConvokePayment[];
-  prototype?: boolean;
-  tap?: ObjectId[];
-  webSlingingReturn?: ObjectId;
-} {
+function castExtras(legal: CastSpellLegal): Partial<CastSpell> {
   const sacrifice = legal.sacrifice;
   const convoke = legal.convoke;
   return {
-    ...(legal.kicked === true ? { kicked: true } : {}),
-    ...(legal.kickCount !== undefined ? { kickCount: legal.kickCount } : {}),
-    ...(legal.keywordCosts !== undefined ? { keywordCosts: legal.keywordCosts } : {}),
-    ...(legal.emergeCost !== undefined ? { emergeCost: legal.emergeCost } : {}),
-    ...(legal.optionalLife !== undefined ? { optionalLife: legal.optionalLife } : {}),
-    ...(legal.evoke === true ? { evoke: true, evokeCost: legal.evokeCost } : {}),
-    ...(legal.prototype === true ? { prototype: true } : {}),
-    ...(legal.overload === true ? { overload: true } : {}),
-    ...(legal.free === true ? { free: true } : {}),
-    ...(legal.altCost === true ? { altCost: true } : {}),
-    ...(legal.altCostIndex !== undefined ? { altCostIndex: legal.altCostIndex } : {}),
-    // Each branch of a choice of additional costs is its own variant, so the
-    // chosen one has to be echoed back or the cast is refused.
-    ...(legal.costOption !== undefined ? { costOption: legal.costOption } : {}),
-    // A splice variant (rule 702.47) names its spliced cards: echoed.
-    ...(legal.splice !== undefined ? { splice: legal.splice.map((s) => s.object) } : {}),
-    // A harmonize variant names the creature it taps (rule 702.180a): echoed.
-    ...(legal.harmonizeTap !== undefined ? { tap: [legal.harmonizeTap.object] } : {}),
-    // A web-slinging variant names the creature it returns (rule 702.188a):
-    // echoed, so each creature is its own candidate.
-    ...(legal.webSlingingReturn !== undefined ? { webSlingingReturn: legal.webSlingingReturn.object } : {}),
+    ...echoedChoices(legal),
     // The last choice rather than the first: `castSpellActions` may only be
     // offering this variant at all because the *most* expendable permanent
     // can pay, and the list is ordered oldest-first.
@@ -156,9 +124,6 @@ function castCommon(legal: CastSpellLegal, player: PlayerId) {
     type: "cast-spell" as const,
     player,
     card: legal.card,
-    ...(legal.via !== undefined ? { via: legal.via } : {}),
-    ...(legal.graveyardGrant !== undefined ? { graveyardGrant: legal.graveyardGrant } : {}),
-    ...(legal.face !== undefined ? { face: legal.face } : {}),
     ...castExtras(legal),
   };
 }

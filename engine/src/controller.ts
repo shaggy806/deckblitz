@@ -13,13 +13,12 @@ import type {
   AttackerDeclaration,
   BlockerDeclaration,
   ChosenTargets,
-  ConvokePayment,
   LegalAction,
   TapCostOffer,
 } from "./actions.js";
 import { abilityLifeCost, activatesFrom, costLosesSource, isEquipAbility, isManaAbility } from "./abilities.js";
 import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
-import { convokeProofFor, defaultTapPicks, delvePicks, fillModes, fitModeSet, tapCountForModes, tapPicksPower, tapShareChoices } from "./actions.js";
+import { convokeProofFor, defaultTapPicks, delvePicks, echoedChoices, fillModes, fitModeSet, tapCountForModes, tapPicksPower, tapShareChoices } from "./actions.js";
 import { attackIsFree, taxOn } from "./combat/attacking.js";
 import { obeyingLure } from "./combat/blocking.js";
 import { defendingPlayerOf, whyCannotAttack } from "./combat/eligibility.js";
@@ -2075,57 +2074,22 @@ function withReducingTarget(
   return out;
 }
 
+/**
+ * What a cast of `legal` says beside its targets, its modes and its X: which
+ * offer it is (`echoedChoices`) and what pays for it — a sacrifice picked by
+ * `pickIndex`, and the delve and convoke that go with `xValue`.
+ */
 function castExtras(
   legal: Extract<LegalAction, { kind: "cast-spell" }>,
   pickIndex: (n: number) => number,
   xValue = 0,
-): {
-  kicked?: boolean;
-  kickCount?: number;
-  overload?: boolean;
-  free?: boolean;
-  altCost?: boolean;
-  altCostIndex?: number;
-  costOption?: number;
-  splice?: ObjectId[];
-  sacrifice?: ObjectId;
-  convoke?: ConvokePayment[];
-  delve?: ObjectId[];
-  prototype?: boolean;
-  tap?: ObjectId[];
-  webSlingingReturn?: ObjectId;
-  assist?: PlayerId;
-} {
+): Partial<Extract<Action, { type: "cast-spell" }>> {
   const sac = legal.sacrifice;
   const convokeInfo = legal.convoke;
   // Delve as much as the cost at this X allows, oldest cards first.
   const delve = legal.delve === undefined ? undefined : delvePicks(legal.delve, xValue, "most");
   return {
-    ...(legal.kicked === true ? { kicked: true } : {}),
-    ...(legal.kickCount !== undefined ? { kickCount: legal.kickCount } : {}),
-    ...(legal.keywordCosts !== undefined ? { keywordCosts: legal.keywordCosts } : {}),
-    ...(legal.emergeCost !== undefined ? { emergeCost: legal.emergeCost } : {}),
-    ...(legal.optionalLife !== undefined ? { optionalLife: legal.optionalLife } : {}),
-    ...(legal.evoke === true ? { evoke: true, evokeCost: legal.evokeCost } : {}),
-    // Prototyped is a variant of its own, like kicked: echoed back.
-    ...(legal.prototype === true ? { prototype: true } : {}),
-    ...(legal.overload === true ? { overload: true } : {}),
-    ...(legal.free === true ? { free: true } : {}),
-    // Sephara's alternative cost is its own variant too. Dropping the flag
-    // turns it into a cast at the printed cost, which the variant was never
-    // offered as affordable at.
-    ...(legal.altCost === true ? { altCost: true } : {}),
-    ...(legal.altCostIndex !== undefined ? { altCostIndex: legal.altCostIndex } : {}),
-    // A chosen branch of a choice of additional costs. Echoed back like the
-    // flags above, and for the same reason: each branch is its own variant,
-    // and a cast that names none is refused outright.
-    ...(legal.costOption !== undefined ? { costOption: legal.costOption } : {}),
-    // A splice variant (rule 702.47) names its spliced cards: echoed.
-    ...(legal.splice !== undefined ? { splice: legal.splice.map((s) => s.object) } : {}),
-    // A harmonize variant names the creature it taps (rule 702.180a): echoed.
-    ...(legal.harmonizeTap !== undefined ? { tap: [legal.harmonizeTap.object] } : {}),
-    // A web-slinging variant names the creature it returns (rule 702.188a).
-    ...(legal.webSlingingReturn !== undefined ? { webSlingingReturn: legal.webSlingingReturn.object } : {}),
+    ...echoedChoices(legal),
     ...(sac !== undefined && sac.choices.length > 0
       ? { sacrifice: sac.choices[pickIndex(sac.choices.length)] }
       : {}),
@@ -2144,11 +2108,6 @@ function castExtras(
       const convoke = convokeProofFor(convokeInfo, xValue, undefined, delve?.length ?? 0);
       return convoke.length > 0 ? { convoke } : {};
     })(),
-    // An assist variant (rule 702.132a) names the player asked to help.
-    ...(legal.assist !== undefined ? { assist: legal.assist } : {}),
-    // The opponent named to choose some of its targets or its modes (rules
-    // 601.2c, 700.2e).
-    ...(legal.otherChooser !== undefined ? { otherChooser: legal.otherChooser } : {}),
   };
 }
 
@@ -2425,9 +2384,6 @@ export class RandomController extends AutomaticController {
             targets,
             modes,
             ...(modalX !== undefined ? { xValue: modalX } : {}),
-            ...(legal.via !== undefined ? { via: legal.via } : {}),
-            ...(legal.graveyardGrant !== undefined ? { graveyardGrant: legal.graveyardGrant } : {}),
-            ...(legal.face !== undefined ? { face: legal.face } : {}),
             ...castExtras(legal, (n) => this.pickIndex(n)),
             // Escalate's tap counts the modes beyond the first.
             ...(legal.tapCost !== undefined
@@ -2461,9 +2417,6 @@ export class RandomController extends AutomaticController {
           card: legal.card,
           targets,
           ...(xValue !== undefined ? { xValue } : {}),
-          ...(legal.via !== undefined ? { via: legal.via } : {}),
-          ...(legal.graveyardGrant !== undefined ? { graveyardGrant: legal.graveyardGrant } : {}),
-          ...(legal.face !== undefined ? { face: legal.face } : {}),
           ...castExtras(legal, (n) => this.pickIndex(n), xValue),
           ...(legal.tapCost !== undefined
             ? { tap: randomTapPicks(legal.tapCost, (n) => this.pickIndex(n)) }
@@ -4621,9 +4574,6 @@ export class HeuristicBotController extends AutomaticController {
         targets,
         modes,
         ...(modalX !== undefined ? { xValue: modalX } : {}),
-        ...(legal.via !== undefined ? { via: legal.via } : {}),
-        ...(legal.graveyardGrant !== undefined ? { graveyardGrant: legal.graveyardGrant } : {}),
-        ...(legal.face !== undefined ? { face: legal.face } : {}),
         ...castExtras(legal, pickLast, modalX),
       };
     }
@@ -4692,9 +4642,6 @@ export class HeuristicBotController extends AutomaticController {
         targets: inLife.targets,
         xValue: inLife.xValue,
         ...(inLife.division !== undefined ? { division: inLife.division } : {}),
-        ...(legal.via !== undefined ? { via: legal.via } : {}),
-        ...(legal.graveyardGrant !== undefined ? { graveyardGrant: legal.graveyardGrant } : {}),
-        ...(legal.face !== undefined ? { face: legal.face } : {}),
         ...castExtras(legal, pickLast, inLife.xValue),
       };
     }
@@ -4704,9 +4651,6 @@ export class HeuristicBotController extends AutomaticController {
       card: legal.card,
       targets,
       ...(xValue !== undefined ? { xValue } : {}),
-      ...(legal.via !== undefined ? { via: legal.via } : {}),
-      ...(legal.graveyardGrant !== undefined ? { graveyardGrant: legal.graveyardGrant } : {}),
-      ...(legal.face !== undefined ? { face: legal.face } : {}),
       ...castExtras(legal, pickLast, xValue),
     };
   }

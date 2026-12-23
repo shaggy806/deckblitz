@@ -2982,6 +2982,55 @@ export type LegalAction =
 
 /** A `cast-spell` offer — what a `cast-now` decision lists as its `casts`. */
 export type CastSpellOffer = Extract<LegalAction, { kind: "cast-spell" }>;
+
+/**
+ * What a cast of `offer` says to be taken as that offer: each way to cast a
+ * spell is an offer of its own (kicked, for its flashback cost, with this
+ * creature going back to its owner's hand for sneak), and a cast that leaves
+ * out what tells it apart is another of them, or refused. What is still open —
+ * targets, modes, X, a sacrifice, creatures to tap for convoke, cards to delve
+ * — is the driver's to add.
+ *
+ * One list for every driver in the engine. While each wrote its own, all three
+ * left out `sneakReturn`, so whichever offer a bot took, its oldest attacker
+ * went back; v2 left out `otherChooser` and had every cast of Fatal Lore it
+ * thought of refused; and the fuzzer's `cast-now` left out `splice`
+ * (2026-12-23).
+ */
+export function echoedChoices(offer: CastSpellOffer): Partial<Extract<Action, { type: "cast-spell" }>> {
+  return {
+    ...(offer.via !== undefined ? { via: offer.via } : {}),
+    ...(offer.graveyardGrant !== undefined ? { graveyardGrant: offer.graveyardGrant } : {}),
+    ...(offer.face !== undefined ? { face: offer.face } : {}),
+    ...(offer.kicked === true ? { kicked: true } : {}),
+    ...(offer.kickCount !== undefined ? { kickCount: offer.kickCount } : {}),
+    ...(offer.keywordCosts !== undefined ? { keywordCosts: offer.keywordCosts } : {}),
+    ...(offer.emergeCost !== undefined ? { emergeCost: offer.emergeCost } : {}),
+    ...(offer.optionalLife !== undefined ? { optionalLife: offer.optionalLife } : {}),
+    ...(offer.evoke === true ? { evoke: true, evokeCost: offer.evokeCost } : {}),
+    ...(offer.prototype === true ? { prototype: true } : {}),
+    ...(offer.overload === true ? { overload: true } : {}),
+    ...(offer.free === true ? { free: true } : {}),
+    // Sephara's alternative cost: without the flag it is a cast at the printed
+    // cost, which this offer never said could be paid.
+    ...(offer.altCost === true ? { altCost: true } : {}),
+    ...(offer.altCostIndex !== undefined ? { altCostIndex: offer.altCostIndex } : {}),
+    // A branch of a choice of additional costs: a cast that names none is refused.
+    ...(offer.costOption !== undefined ? { costOption: offer.costOption } : {}),
+    // The spliced cards (rule 702.47).
+    ...(offer.splice !== undefined ? { splice: offer.splice.map((s) => s.object) } : {}),
+    // The creature harmonize taps (rule 702.180a), and those web-slinging and
+    // sneak return (702.188a, 702.190a): an offer for each that could be.
+    ...(offer.harmonizeTap !== undefined ? { tap: [offer.harmonizeTap.object] } : {}),
+    ...(offer.webSlingingReturn !== undefined ? { webSlingingReturn: offer.webSlingingReturn.object } : {}),
+    ...(offer.sneakReturn !== undefined ? { sneakReturn: offer.sneakReturn.object } : {}),
+    // The player asked to help pay (assist, rule 702.132a), and the opponent
+    // named to choose some of its targets or its modes (601.2c, 700.2e).
+    ...(offer.assist !== undefined ? { assist: offer.assist } : {}),
+    ...(offer.otherChooser !== undefined ? { otherChooser: offer.otherChooser } : {}),
+  };
+}
+
 /** A `play-land` offer — what a `cast-now` decision that lets its player
  * *play* the card lists as its `lands`. */
 export type PlayLandOffer = Extract<LegalAction, { kind: "play-land" }>;

@@ -7,7 +7,7 @@
  */
 
 import type { Action, CastSpellOffer } from "../../actions.js";
-import { convokeProofFor, delvePicks, tapCountForModes, tapPicksPower } from "../../actions.js";
+import { convokeProofFor, delvePicks, echoedChoices, tapCountForModes, tapPicksPower } from "../../actions.js";
 import type { ObjectId, PlayerId } from "../../primitives.js";
 import type { TargetRef, TargetSpec } from "../../target.js";
 import { distinctTargetCount, fitTargetCount, maxXForTargets, minXForTargets, targetsWithinTaxes } from "../../target-count.js";
@@ -127,28 +127,10 @@ export function randomCast(
     targets,
     ...(modes !== undefined ? { modes } : {}),
     ...(xValue !== undefined ? { xValue } : {}),
-    ...(legal.via !== undefined ? { via: legal.via } : {}),
-    ...(legal.face !== undefined ? { face: legal.face } : {}),
-    ...(legal.graveyardGrant !== undefined ? { graveyardGrant: legal.graveyardGrant } : {}),
-    ...(legal.kicked === true ? { kicked: true } : {}),
-    ...(legal.kickCount !== undefined ? { kickCount: legal.kickCount } : {}),
-    ...(legal.keywordCosts !== undefined ? { keywordCosts: legal.keywordCosts } : {}),
-    ...(legal.emergeCost !== undefined ? { emergeCost: legal.emergeCost } : {}),
-    ...(legal.optionalLife !== undefined ? { optionalLife: legal.optionalLife } : {}),
-    ...(legal.evoke === true ? { evoke: true, evokeCost: legal.evokeCost } : {}),
-    ...(legal.prototype === true ? { prototype: true } : {}),
-    ...(legal.overload === true ? { overload: true } : {}),
-    ...(legal.free === true ? { free: true } : {}),
-    ...(legal.altCost === true ? { altCost: true } : {}),
-    ...(legal.altCostIndex !== undefined ? { altCostIndex: legal.altCostIndex } : {}),
-    ...(legal.costOption !== undefined ? { costOption: legal.costOption } : {}),
     ...(sac !== undefined && sac.choices.length > 0 ? { sacrifice: sac.choices[rng.pickIndex(sac.choices.length)] } : {}),
     ...(legal.tapCost !== undefined ? { tap } : {}),
-    ...(legal.harmonizeTap !== undefined ? { tap: [legal.harmonizeTap.object] } : {}),
-    ...(legal.webSlingingReturn !== undefined ? { webSlingingReturn: legal.webSlingingReturn.object } : {}),
+    ...echoedChoices(legal),
     ...(convoke.length > 0 ? { convoke } : {}),
-    ...(legal.assist !== undefined ? { assist: legal.assist } : {}),
-    ...(legal.otherChooser !== undefined ? { otherChooser: legal.otherChooser } : {}),
     ...(delve !== undefined ? { delve } : {}),
     ...(legal.escapeExile !== undefined
       ? { escapeExile: legal.escapeExile.choices.slice(legal.escapeExile.choices.length - legal.escapeExile.count) }

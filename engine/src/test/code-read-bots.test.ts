@@ -4,11 +4,14 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { LegalAction } from "../actions.js";
+import { candidateActions } from "../bot/candidates.js";
 import { aimOffer } from "../bot/eval-bot.js";
 import { DEFAULT_WEIGHTS } from "../bot/evaluate.js";
 import { playerFeatures } from "../bot/features.js";
 import { EvalBotController } from "../bot/index.js";
 import { HeuristicBotController } from "../controller.js";
+import { randomCast } from "../decisions/shared/random-cast.js";
 import { effectWorth, forcedLibraryLoss, pendingLibraryLoss } from "../effect-worth.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -239,5 +242,60 @@ describe("a stack of tokens, counted by the bots", () => {
     game.advanceUntil((s) => s.turn.number === 3 && s.zones.shared.stack.length > 0);
     expect(game.state.zones.shared.stack).toHaveLength(1);
     expect(pendingLibraryLoss(game.state, game.registry, A)).toBe(3);
+  });
+});
+
+describe("which way a spell is cast, said back by every driver", () => {
+  type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
+  const offersOf = (game: Game, card: ObjectId): CastOffer[] =>
+    game.legalActions(A).filter((o): o is CastOffer => o.kind === "cast-spell" && o.card === card);
+  /** `offer` as the bots' search casts it, and as the fuzzer's `cast-now` does. */
+  const castsOf = (offer: CastOffer) => [
+    ...candidateActions(offer, A),
+    randomCast(offer, A, { random: () => 0, pickIndex: () => 0, pickTargets: (options) => options.map((slot) => slot[0] ?? null) })!,
+  ];
+
+  it("sneak returns the creature the offer names, not the oldest attacker (rule 702.190a)", () => {
+    const { game } = table({ life: 40 });
+    game.state.turn.number += 20;
+    lands(game, "Mountain", 3);
+    const [dragon, cadet] = [spawn(game, "Shivan Dragon"), spawn(game, "Eager Cadet")];
+    const raphael = toHand(game, "Raphael, the Nightwatcher");
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    game.dispatch({ type: "declare-attackers", player: A, attackers: [dragon, cadet].map((attacker) => ({ attacker, defender: B })) });
+    game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.priority.holder === A && s.awaiting === null);
+    const offers = offersOf(game, raphael);
+    expect(offers.map((offer) => castsOf(offer).map((cast) => cast.type === "cast-spell" && cast.sneakReturn))).toEqual([
+      [dragon, dragon],
+      [cadet, cadet],
+    ]);
+    // The search weighed one cast twice, the Dragon going back, and made neither.
+    const action = new EvalBotController(A, game.registry).act(game.controllerView(A));
+    expect(action).toMatchObject({ type: "cast-spell", card: raphael, sneakReturn: cadet });
+  });
+
+  it.each(["Fatal Lore", "Misfortune", "Library of Lat-Nam", "Evangelize", "Volcanic Offering"])(
+    "%s names the opponent who chooses, or is refused (rules 601.2c, 700.2e)",
+    (name) => {
+      const { game } = table({ players: 3, life: 40 });
+      for (const land of ["Plains", "Island", "Swamp", "Mountain", "Forest"]) lands(game, land, 3);
+      for (const player of [B, C]) for (const theirs of ["Hill Giant", "Craw Wurm", "Command Tower"]) spawn(game, theirs, player);
+      const casts = offersOf(game, toHand(game, name)).flatMap(castsOf);
+      expect(casts.length).toBeGreaterThan(0);
+      expect(casts.map((cast) => game.canDispatch(cast)).filter((why) => why !== null)).toEqual([]);
+    },
+  );
+
+  it("a spliced spell names its spliced cards (rule 702.47)", () => {
+    const { game } = table();
+    lands(game, "Island", 1);
+    lands(game, "Mountain", 2);
+    const ray = toHand(game, "Glacial Ray");
+    const spliced = offersOf(game, toHand(game, "Reach Through Mists")).filter((offer) => offer.splice !== undefined);
+    expect(spliced).toHaveLength(1);
+    for (const cast of castsOf(spliced[0])) {
+      expect(cast).toMatchObject({ splice: [ray] });
+      expect(game.canDispatch(cast)).toBeNull();
+    }
   });
 });
