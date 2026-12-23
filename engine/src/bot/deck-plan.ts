@@ -26,6 +26,7 @@
 import type { CardRegistry } from "../cards/card-registry.js";
 import type { CardDefinition } from "../cards/define.js";
 import type { DeckBias } from "../deck-bias.js";
+import { usableFromGraveyard } from "../from-graveyard.js";
 
 /** Cards of a kind that make a plan: at least this many, and this share of the
  * deck's nonland cards; fewer with a commander that does it too. */
@@ -59,18 +60,12 @@ const parts = new WeakMap<CardDefinition, CardPart>();
 
 /** What a card has to do with libraries and graveyards, read off its
  * definition's effects and costs. */
-function partOf(def: CardDefinition): CardPart {
+function partOf(registry: CardRegistry, def: CardDefinition): CardPart {
   let part = parts.get(def);
   if (part !== undefined) return part;
   let millsOthers = false;
   let fills = def.dredge > 0;
-  let uses =
-    def.flashback !== null ||
-    def.escape !== null ||
-    def.disturb !== null ||
-    def.retrace === true ||
-    def.delve === true ||
-    def.mayPlaySelf?.from.includes("graveyard") === true;
+  let uses = def.delve || usableFromGraveyard(registry, def);
   const walk = (value: unknown): void => {
     if (value === null || typeof value !== "object") return;
     if (Array.isArray(value)) {
@@ -107,13 +102,13 @@ export function readDeckPlan(registry: CardRegistry, names: Iterable<string>, co
   for (const name of names) {
     if (!registry.has(name)) continue;
     const def = registry.get(name);
-    const part = partOf(def);
+    const part = partOf(registry, def);
     if (!def.types.includes("land")) nonland += 1;
     if (part.millsOthers) millers += 1;
     if (part.fills) fillers += 1;
     if (part.uses) users += 1;
   }
-  const led = commanders.some((name) => registry.has(name) && partOf(registry.get(name)).millsOthers);
+  const led = commanders.some((name) => registry.has(name) && partOf(registry, registry.get(name)).millsOthers);
   if (millers >= Math.max(MILLERS.least, MILLERS.share * nonland) || (led && millers >= MILLERS.withCommander)) return MILLS_THE_TABLE;
   if (fillers >= Math.max(FILLERS.least, FILLERS.share * nonland) && users >= Math.max(USERS.least, USERS.share * nonland)) {
     return FILLS_ITS_GRAVEYARD;

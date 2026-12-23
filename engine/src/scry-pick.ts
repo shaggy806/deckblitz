@@ -16,8 +16,8 @@
  *   than `TURNS_AWAY` lands beyond what the bot has (lands kept above it
  *   counted), two fewer if it needs a colour the bot can't make with no land
  *   coming for it — then it goes.
- * - **Surveil** also bins a card castable from the graveyard (flashback,
- *   escape, disturb, a graveyard ability): it's still in reach there.
+ * - **Surveil** also bins a card in reach from the graveyard
+ *   (`from-graveyard.ts`: flashback, escape, an ability that works there).
  *
  * Cards are judged top first, each knowing what was kept above it, since the
  * draws come in that order. Kept cards stay in their order (the engine's
@@ -26,13 +26,14 @@
 
 import type { CardRegistry } from "./cards.js";
 import { computeCharacteristics } from "./characteristics.js";
+import { usableFromGraveyard } from "./from-graveyard.js";
 import { missingColors } from "./land-colors.js";
 import { COLORS, manaValue, parseManaCost } from "./mana.js";
 import type { Color } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import type { GameState } from "./state.js";
 import { rulesTextName } from "./state.js";
-import { activatesFrom, isManaAbility } from "./abilities.js";
+import { isManaAbility } from "./abilities.js";
 
 /** Lands a Commander deck wants before more of them are flood. */
 const LANDS_WANTED = 7;
@@ -60,18 +61,6 @@ function landColors(registry: CardRegistry, name: string, identity: readonly Col
     else if ("all" in mana) mana.all.forEach((c) => (COLORS as readonly string[]).includes(c) && out.add(c as Color));
   }
   return out;
-}
-
-function castableFromGraveyard(registry: CardRegistry, name: string): boolean {
-  if (!registry.has(name)) return false;
-  const def = registry.get(name);
-  return (
-    def.flashback !== null ||
-    def.retrace ||
-    def.escape !== null ||
-    def.disturb !== null ||
-    (def.activated ?? []).some((a) => activatesFrom(a, "graveyard"))
-  );
 }
 
 /** The cards of `cards` (the top of `me`'s library, top first) to move away:
@@ -129,7 +118,7 @@ export function scryAway(
     // away: it waits for a fetch or a land draw first.
     const offColour = COLORS.some((c) => cost.colored[c] > 0 && missing.has(c));
     const far = manaValue(cost) > reach + TURNS_AWAY - (offColour ? 2 : 0);
-    if (far || (mode === "surveil" && castableFromGraveyard(registry, name))) {
+    if (far || (mode === "surveil" && usableFromGraveyard(registry, registry.get(name)))) {
       away.push(id);
     }
   }

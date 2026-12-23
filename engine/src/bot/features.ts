@@ -31,7 +31,7 @@
 import { ableNow } from "./able-now.js";
 import { broughtByAttack } from "./brings-in.js";
 import { CASH_IN_SHARE, cashesIn, cashesInRock } from "./cash-in.js";
-import { activatesFrom, costLosesSource, isManaAbility } from "../abilities.js";
+import { costLosesSource, isManaAbility } from "../abilities.js";
 import { journalTotal } from "../journal.js";
 import type { TriggeredAbility } from "../abilities.js";
 import {
@@ -50,6 +50,7 @@ import { entersToCounter, lowersToughness, takesASpell } from "../effect-worth.j
 import type { EffectAmount, EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
+import { usableFromGraveyard } from "../from-graveyard.js";
 import { handedRound } from "../handed-round.js";
 import { commanderReadiness, manaSourceColors, pipsShort } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
@@ -647,16 +648,7 @@ function waitsToReturn(state: GameState, registry: CardRegistry, player: PlayerI
 function castableFromGraveyard(registry: CardRegistry, object: GameObject): boolean {
   if (object.grantedFlashback) return true;
   if ((object.grantedGraveyardKeywords?.length ?? 0) > 0) return true;
-  if (!registry.has(object.cardName)) return false;
-  const def = registry.get(object.cardName);
-  return (
-    def.flashback !== null ||
-    def.retrace ||
-    def.escape !== null ||
-    def.disturb !== null ||
-    def.mayPlaySelf?.from.includes("graveyard") === true ||
-    (def.activated ?? []).some((a) => activatesFrom(a, "graveyard"))
-  );
+  return registry.has(object.cardName) && usableFromGraveyard(registry, registry.get(object.cardName));
 }
 
 /** What a card in exile its player may still cast is worth beside a card in

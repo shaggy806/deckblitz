@@ -7,9 +7,11 @@ import { describe, expect, it } from "vitest";
 
 import type { Action, LegalAction } from "../actions.js";
 import { asksForAnswer } from "../bot/asks-answer.js";
+import { readDeckPlan } from "../bot/deck-plan.js";
 import { aimOffer } from "../bot/eval-bot.js";
+import { DEFAULT_WEIGHTS } from "../bot/evaluate.js";
 import { worthLater } from "../bot/exiled-for-later.js";
-import { isRemoval, removalKinds } from "../bot/features.js";
+import { isRemoval, playerFeatures, removalKinds } from "../bot/features.js";
 import { aimedAt } from "../bot/interaction.js";
 import { relevantXs } from "../bot/relevant-x.js";
 import { castsWipe, sweepsOf } from "../bot/wipes.js";
@@ -19,9 +21,10 @@ import { readCard } from "../deck-reading.js";
 import { effectWorth, pendingLibraryLoss } from "../effect-worth.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
+import { scryAway } from "../scry-pick.js";
 import type { GameState } from "../state.js";
 import { damageOnStack, leavingByOurStack, offerPolarities, stackEffectOf } from "../target-polarity.js";
-import { A, B, C, cast, checkStateBased, lands, pickModes, pickTargets, ref, spawn, table, toGraveyard, toHand } from "./harness.js";
+import { A, B, C, cast, checkStateBased, lands, pickModes, pickTargets, ref, spawn, table, toGraveyard, toHand, toLibrary } from "./harness.js";
 
 type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
 type CastAction = Extract<Action, { type: "cast-spell" }>;
@@ -417,5 +420,49 @@ describe("what another player does by our effect is theirs", () => {
     expect(first("Athreos, God of Passage")).toMatchObject({ channel: "dies", size: 2 });
     // "Counter that spell unless you sacrifice a creature" is no gain.
     expect(first("Blood Funnel")).toMatchObject({ channel: "cast", size: 0, unpriced: true });
+  });
+});
+
+describe("a card still in reach from the graveyard", () => {
+  it.each([
+    ["Deep Analysis", "flashback"],
+    ["Nature's Rhythm", "harmonize"],
+    ["Commit // Memory", "an aftermath half"],
+    ["Tenacious Underdog", "its blitz cost"],
+    ["Gravecrawler", "its own permission"],
+    ["Reassembling Skeleton", "an ability"],
+  ])("%s, by %s, counts there and is what a surveil puts there", (name) => {
+    const { game } = table({ life: 40, openingHandSize: 0 });
+    lands(game, "Swamp", 6);
+    const castable = (): number => playerFeatures(game.state, game.registry, A, true, DEFAULT_WEIGHTS.landCap).graveyardCastable;
+    const none = castable();
+    toGraveyard(game, name);
+    expect(castable()).toBe(none + 1);
+    const top = toLibrary(game, name);
+    expect(scryAway(game.state, game.registry, A, [top], "surveil")).toEqual([top]);
+    expect(scryAway(game.state, game.registry, A, [top], "scry")).toEqual([]);
+  });
+
+  it("isn't one that only fills it", () => {
+    const { game } = table({ life: 40, openingHandSize: 0 });
+    lands(game, "Swamp", 6);
+    const top = toLibrary(game, "Stitcher's Supplier");
+    expect(scryAway(game.state, game.registry, A, [top], "surveil")).toEqual([]);
+  });
+
+  it("makes a graveyard deck of cards that unearth", () => {
+    const { registry } = table().game;
+    const fills = ["Stitcher's Supplier", "Undead Butler", "Aftermath Analyst", "Skull Prophet", "Blanchwood Prowler", "Glowspore Shaman"];
+    const unearths = [
+      "Dregscape Zombie",
+      "Hellspark Elemental",
+      "Extractor Demon",
+      "Anathemancer",
+      "Fatestitcher",
+      "Hell's Thunder",
+      "Cityscape Leveler",
+      "Mishra's Research Desk",
+    ];
+    expect(readDeckPlan(registry, [...fills, ...unearths], [])?.ownWeights?.graveyard).toBeGreaterThan(0);
   });
 });
