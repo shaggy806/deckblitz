@@ -6703,15 +6703,13 @@ export class EvalBotController extends HeuristicBotController {
     const [first, second, ...others] = opponentsByScore(state, this.cards, me, this.weights);
     if (first === undefined || second === undefined || others.length > 0) return usual;
     if (first.score - second.score < this.leaderFirst) return usual;
-    const atThem = (defender: PlayerId | ObjectId): boolean =>
-      (state.players[defender as PlayerId] !== undefined ? defender : state.objects[defender as ObjectId]?.controller) === first.player;
+    // A battle is its protector's to defend (rule 310.9d): one of the leader's
+    // that the weaker one protects isn't the leader to attack, and one of ours
+    // that the leader protects is flipped on the way.
+    const atThem = (defender: PlayerId | ObjectId): boolean => defendingPlayerOf(state, defender) === first.player;
     const power = ({ attacker, count }: AttackerDeclaration): number =>
       Math.max(0, assignedCombatDamage(state, this.cards, attacker)) * (count ?? state.objects[attacker]?.stackCount ?? 1);
-    // What goes at the weaker one, against what doesn't. A battle is its
-    // protector's to defend (rule 310.9d): one of ours that the leader protects
-    // isn't the weaker one's, though it isn't the leader's either.
-    const atSecond = (d: AttackerDeclaration): boolean => defendingPlayerOf(state, d.defender) === second.player;
-    const sent = withComputedCache(() => usual.reduce((sum, d) => sum + (atSecond(d) ? -power(d) : power(d)), 0));
+    const sent = withComputedCache(() => usual.reduce((sum, d) => sum + (atThem(d.defender) ? power(d) : -power(d)), 0));
     if (sent >= 0) return usual;
     const legal = view.legalActions().find((o): o is DeclareAttackersLegal => o.kind === "declare-attackers");
     if (legal === undefined) return usual;

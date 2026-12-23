@@ -361,23 +361,59 @@ describe("a battle, defended by the player who protects it (rule 310.9d)", () =>
     expect(blocks.filter((b) => b.endsWith("Enormous Baloth"))).toHaveLength(1);
   });
 
-  it("one of ours that the leader protects isn't an attack spent on the weaker of two", () => {
-    // Two Giants kill Carol, one takes the Siege's last counters and one goes at
-    // Bob, far ahead. Counted as three to one it was called off, for four at Bob.
+  /** Whom Alice attacks with `giants` Hill Giants, a Siege of `whose` out that
+   * the other of her two opponents protects. Bob is far ahead, with `home` to
+   * block with, and Carol, on `carol`, is there to be killed. */
+  const attacked = (giants: number, carol: number, home: string, whose: PlayerId): (PlayerId | "the Siege")[] => {
     const { game } = table({ players: 3, deck: "Forest" });
-    army(game, A, { "Hill Giant": 4 });
-    const siege = siegeOf(game, A, B);
+    army(game, A, { "Hill Giant": giants });
+    const siege = siegeOf(game, whose, whose === B ? C : B);
+    if (whose === B) game.state.objects[siege].counters.defense = 5;
     lands(game, "Forest", 4);
     lands(game, "Forest", 9, B);
     lands(game, "Forest", 3, C);
     for (let i = 0; i < 4; i += 1) spawn(game, "Craw Wurm", B, { tapped: true });
-    spawn(game, "Llanowar Elves", B);
+    spawn(game, home, B);
     game.state.players[A].life = 40;
     game.state.players[B].life = 30;
-    game.state.players[C].life = 3;
+    game.state.players[C].life = carol;
     game.advanceUntil((s) => s.awaiting?.kind === "attackers");
     const attacks = new EvalBotController(A, game.registry).declareAttackers(game.controllerView(A));
-    expect(attacks.map((a) => a.defender).sort()).toEqual([B, C, C, siege].sort());
+    return attacks.map((a) => (a.defender === siege ? "the Siege" : (a.defender as PlayerId))).sort();
+  };
+
+  it("one of ours that the leader protects isn't an attack spent on the weaker of two", () => {
+    // Two Giants kill Carol, one takes the Siege's last counters and one goes at
+    // Bob, far ahead. Counted as three to one it was called off, for four at Bob.
+    expect(attacked(4, 3, "Llanowar Elves", A)).toEqual([B, C, C, "the Siege"]);
+  });
+
+  it("one of ours that the leader protects is still flipped by an attack kept for the leader", () => {
+    // Three at Carol and one at the Siege, turned on Bob, were four at Bob.
+    expect(attacked(4, 6, "Llanowar Elves", A)).toEqual([B, B, B, "the Siege"]);
+  });
+
+  it("one of the leader's that the weaker one protects isn't an attack at the leader", () => {
+    // His Craw Wurm keeps the Giants off Bob. One went at his Siege, which only
+    // helps him flip it, and Carol, dead to two, was let live.
+    expect(attacked(3, 3, "Craw Wurm", B)).toEqual([C, C]);
+  });
+
+  it("one of ours that another player protects isn't what a fog is cast for", () => {
+    // Six damage is what flips it for us.
+    const answer = (atTheSiege: boolean): string => {
+      const { game } = table({ players: 3, life: 15, openingHandSize: 0 });
+      const siege = siegeOf(game, A, C);
+      const [wurm] = army(game, B, { "Craw Wurm": 1 });
+      lands(game, "Forest", 1);
+      toHand(game, "Fog");
+      toBobsAttack(game);
+      game.dispatch({ type: "declare-attackers", player: B, attackers: [{ attacker: wurm, defender: atTheSiege ? siege : A }] });
+      game.advanceUntil((s) => s.priority.holder === A && s.awaiting === null);
+      return new HeuristicBotController(A, game.registry).act(game.controllerView(A)).type;
+    };
+    expect(answer(false)).toBe("cast-spell");
+    expect(answer(true)).toBe("pass-priority");
   });
 
   it("isn't the attack a bounce goes off in, where it is ours and another player's to defend", () => {
