@@ -475,3 +475,19 @@ describe("a card's types off the battlefield are what they are now", () => {
     expect([zone(game, bears), tokensNamed(game, "2/2 Blue Bird Token", A)]).toEqual(["graveyard", 1]);
   });
 });
+
+it("a Role isn't created for a creature that can't be enchanted (Embereth Veteran, Anti-Magic Aura; rule 303.4i)", () => {
+  for (const shut of [false, true]) {
+    const { game } = table();
+    const veteran = spawn(game, "Embereth Veteran");
+    const bears = spawn(game, "Grizzly Bears");
+    spawn(game, "Eidolon of Blossoms");
+    if (shut) game.state.objects[spawn(game, "Anti-Magic Aura")].attachedTo = bears;
+    lands(game, "Wastes", 1);
+    const before = hand(game).length;
+    activate(game, veteran, 0, { targets: [ref(bears)] });
+    expect(named(game, "Young Hero Role Token").length).toBe(shut ? 0 : 1);
+    // "Whenever an enchantment you control enters, draw a card."
+    expect(hand(game).length).toBe(before + (shut ? 0 : 1));
+  }
+});

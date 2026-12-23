@@ -21311,15 +21311,6 @@ export class Game {
     return this.enterTapOrderAsked(id, chooser);
   }
 
-  /**
-   * Could the Aura `aura` — as `def`, controlled by `controller` — enchant
-   * the permanent `host` (rule 303.4)? Whatever its enchant ability allows,
-   * which is the slot its spell targets (303.4a), read without the targeting
-   * rules: enchanting isn't targeting, so hexproof and shroud don't stop it.
-   * Protection does (702.16c). Never itself, nothing out of the game, and
-   * nothing at all while the Aura is a creature (303.4d). A player is
-   * `canEnchantPlayer`'s question.
-   */
   /** See `ResolutionContext.couldEnterBattlefield`. */
   private couldEnterBattlefield(card: ObjectId, under?: PlayerId): boolean {
     const object = this.state.objects[card];
@@ -21355,11 +21346,21 @@ export class Game {
     return printed;
   }
 
-  private canEnchant(aura: ObjectId, host: ObjectId, controller: PlayerId, def: CardDefinition): boolean {
+  /**
+   * Could the Aura `aura` — as `def`, controlled by `controller` — enchant
+   * the permanent `host` (rule 303.4)? Whatever its enchant ability allows,
+   * which is the slot its spell targets (303.4a), read without the targeting
+   * rules: enchanting isn't targeting, so hexproof and shroud don't stop it.
+   * Protection does (702.16c), and "can't be enchanted". Never itself, nothing
+   * out of the game, and nothing at all while the Aura is a creature (303.4d).
+   * A player is `canEnchantPlayer`'s question. No `aura` for a token not yet
+   * made ({@link canCreateAttached}).
+   */
+  private canEnchant(aura: ObjectId | undefined, host: ObjectId, controller: PlayerId, def: CardDefinition): boolean {
     if (host === aura || this.attachProhibited("aura", aura, host)) return false;
     const target = this.state.objects[host];
     if (target === undefined || !this.inGame(target)) return false;
-    const auraObject = this.state.objects[aura];
+    const auraObject = aura === undefined ? undefined : this.state.objects[aura];
     const onBattlefield = auraObject?.zone === "battlefield";
     if (this.enteringAuraTypes(aura, def).includes("creature")) return false;
     const swap = onBattlefield ? auraObject.enchantSwap : undefined;
@@ -21389,7 +21390,7 @@ export class Game {
       // in a graveyard).
       if (target.zone === "graveyard") return true;
     }
-    const source = onBattlefield ? this.permanentSource(aura) : this.enteringSource(def, aura);
+    const source = onBattlefield ? this.permanentSource(auraObject.id) : this.enteringSource(def, aura);
     return !protectionBlocks(this.state, this.registry, host, source, aura, controller);
   }
 
@@ -21428,9 +21429,9 @@ export class Game {
    * battlefield; for a token copy about to enter, `def`'s under the copy's
    * exceptions ("except they're 3/3 Dragon creatures" — Astral Dragon's
    * ruling: a creature can enchant nothing, so no token); otherwise `def`'s. */
-  private enteringAuraTypes(aura: ObjectId, def: CardDefinition): readonly CardType[] {
-    const object = this.state.objects[aura];
-    if (object?.zone === "battlefield") return computeCharacteristics(this.state, this.registry, aura).types;
+  private enteringAuraTypes(aura: ObjectId | undefined, def: CardDefinition): readonly CardType[] {
+    const object = aura === undefined ? undefined : this.state.objects[aura];
+    if (object?.zone === "battlefield") return computeCharacteristics(this.state, this.registry, object.id).types;
     let types = def.types;
     if (object?.isToken === true && object.zone === "outside" && (object.enterChoice?.copyOf ?? null) === null) {
       for (const m of object.modifiers) {
@@ -21452,36 +21453,16 @@ export class Game {
   }
 
   /**
-   * Could a token of `def` be created attached to `host` for `controller` —
-   * the `canEnchant` question asked of a token not yet made ("create a
-   * Monster Role token attached to target creature"): an Aura's enchant
-   * ability allows `host`, not by targeting (hexproof doesn't stop it), and
-   * no protection stops it (the Role rulings: otherwise "the Role token
-   * isn't created"). Anything but an Aura can't be created attached.
+   * Could a token of `def` be created attached to `host` for `controller`
+   * ("create a Monster Role token attached to target creature")? An Aura that
+   * could enchant it; one that couldn't isn't created (rule 303.4i, the Role
+   * rulings). Anything but an Aura can't be created attached.
    */
   private canCreateAttached(def: CardDefinition, host: ObjectId | { readonly player: PlayerId }, controller: PlayerId): boolean {
-    if (typeof host === "object") {
-      // Enchanting a player (rule 303.4) — `canEnchantPlayer`'s questions,
-      // asked of the token before it exists.
-      const player = host.player;
-      if (this.state.players[player]?.hasLost !== false) return false;
-      if (!def.subtypes.includes("Aura") || def.types.includes("creature")) return false;
-      if (playerHasProtectionFromEverything(this.state, player)) return false;
-      const enchant = def.targets[0];
-      if (enchant === undefined) return false;
-      if (playerProtectionBlocks(this.state, this.registry, player, this.enteringSource(def), controller)) return false;
-      return isLegalTarget(this.state, this.registry, enchant, { kind: "player", player }, controller, undefined, {
-        notTargeted: true,
-      });
-    }
-    const target = this.state.objects[host];
-    if (target === undefined || target.zone !== "battlefield" || !this.inGame(target)) return false;
-    if (!def.subtypes.includes("Aura") || def.types.includes("creature")) return false;
-    const spec = def.targets[0];
-    if (spec === undefined) return false;
-    const ref: TargetRef = { kind: "object", object: host };
-    if (!isLegalTarget(this.state, this.registry, spec, ref, controller, undefined, { notTargeted: true })) return false;
-    return !protectionBlocks(this.state, this.registry, host, this.enteringSource(def), undefined, controller);
+    if (!def.subtypes.includes("Aura")) return false;
+    return typeof host === "object"
+      ? this.canEnchantPlayer(undefined, host.player, controller, def)
+      : this.canEnchant(undefined, host, controller, def);
   }
 
   /**
@@ -21490,15 +21471,16 @@ export class Game {
    * the Curses)? Its enchant ability is the slot its spell targets (303.4a),
    * read without the targeting rules, so a hexproof player can still be
    * enchanted by one that wasn't cast at them. Never a player who has left
-   * the game, nor while the Aura is a creature (303.4d).
+   * the game, nor while the Aura is a creature (303.4d). No `aura` as in
+   * {@link canEnchant}.
    */
-  private canEnchantPlayer(aura: ObjectId, player: PlayerId, controller: PlayerId, def: CardDefinition): boolean {
+  private canEnchantPlayer(aura: ObjectId | undefined, player: PlayerId, controller: PlayerId, def: CardDefinition): boolean {
     if (this.state.players[player]?.hasLost !== false) return false;
     // Protection from everything: no Aura at all (rule 702.16j).
     if (playerHasProtectionFromEverything(this.state, player)) return false;
     const spec = def.targets[0];
     if (spec === undefined) return false;
-    const onBattlefield = this.state.objects[aura]?.zone === "battlefield";
+    const onBattlefield = aura !== undefined && this.state.objects[aura]?.zone === "battlefield";
     // Protection from a quality the Aura has (rule 702.16c — a Curse of
     // Serra's Emissary's chosen "enchantment").
     if (
@@ -62693,8 +62675,8 @@ controlledBy,
 
   /** Whether `host` "can't be enchanted" or "can't be equipped"; `other`
    * spares the permanent that says so (Consecrate Land). */
-  private attachProhibited(attachment: "aura" | "equipment", id: ObjectId, host: ObjectId, arriving = false): boolean {
-    const attached = this.state.objects[id];
+  private attachProhibited(attachment: "aura" | "equipment", id: ObjectId | undefined, host: ObjectId, arriving = false): boolean {
+    const attached = id === undefined ? undefined : this.state.objects[id];
     const alreadyOn = !arriving && attached?.zone === "battlefield" && attached.attachedTo === host;
     return liveProhibitions(this.state, this.registry, "be-attached").some(
       (live) =>
