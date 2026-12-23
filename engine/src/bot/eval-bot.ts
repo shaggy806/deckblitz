@@ -65,6 +65,7 @@ import { onlyUntilEndOfTurn } from "../effect-worth.js";
 import { goadersOf } from "../goad.js";
 import { lentOut } from "../handed-round.js";
 import {
+  amountSign,
   lentOutRef,
   modalPolarities,
   offerDamage,
@@ -2203,6 +2204,56 @@ class RealAttacksController extends CombatRolloutController {
   }
 }
 
+/** {@link RealAttacksController} with the whole attack search, noting whether
+ * a creature with anything on it until end of turn attacked
+ * (`pumpsForNoAttack`). */
+class AskedAttacksController extends RealAttacksController {
+  sentHelped = false;
+
+  constructor(playerId: PlayerId, cards: CardRegistry, weights: EvalWeights) {
+    super(playerId, cards, weights, new Map(), false, true);
+  }
+
+  override declareAttackers(view: ControllerView): readonly AttackerDeclaration[] {
+    const sent = super.declareAttackers(view);
+    if (sent.some((d) => view.state.objects[d.attacker]?.modifiers.some((m) => m.untilEndOfTurn) === true)) this.sentHelped = true;
+    return sent;
+  }
+}
+
+/** Keywords no use to a creature but in a fight: what may ride a pump that is
+ * only for the attack to come (`onlyHelpsAttack`). Not haste, which lets a
+ * creature tap for something, nor indestructible, which outlives a wipe. */
+const ATTACK_KEYWORDS: ReadonlySet<string> = new Set([
+  "trample",
+  "lifelink",
+  "deathtouch",
+  "first-strike",
+  "double-strike",
+  "flying",
+  "menace",
+  "vigilance",
+  "fear",
+  "intimidate",
+  "shadow",
+]);
+
+/** Whether `effect` raises power or toughness until end of turn, by any amount,
+ * and does nothing else but give keywords for the same fight. */
+function onlyHelpsAttack(effect: EffectSpec | null | undefined): boolean {
+  if (effect === null || effect === undefined) return false;
+  if (effect.kind === "sequence") {
+    const rides = (part: EffectSpec): boolean =>
+      (part.kind === "grant-keyword" || part.kind === "grant-keyword-all") &&
+      part.duration === "end-of-turn" &&
+      ATTACK_KEYWORDS.has(part.keyword);
+    return effect.effects.some(onlyHelpsAttack) && effect.effects.every((part) => onlyHelpsAttack(part) || rides(part));
+  }
+  if ((effect.kind !== "modify-pt" && effect.kind !== "modify-pt-all") || effect.duration !== "end-of-turn") return false;
+  const [power, toughness] = [amountSign(effect.power), amountSign(effect.toughness)];
+  return power >= 0 && toughness >= 0 && power + toughness > 0;
+}
+
 /** What an attack declaration is decided on: each player's life, poison and
  * commander damage taken, and every creature as combat reads it (power,
  * toughness, damage, keywords, tapped, able to attack and block). Two boards
@@ -4311,6 +4362,24 @@ export class EvalBotController extends HeuristicBotController {
     // The removal chosen, aimed again among its own targets (`reaimed`): not
     // a batch's or an untap plan's first activation, which stand as scored.
     if (batch === null && plan === null) best = this.reaimed(view.state, best, scored);
+    // **A pump for an attack we won't make** (`pumpsForNoAttack`): the next best
+    // of what was scored instead, asked the same.
+    const unused = new Set<Action>();
+    while (plan === null && this.pumpsForNoAttack(view, best, batch?.times ?? 1, budget)) {
+      unused.add(best);
+      this.turnPlan = null;
+      batch = null;
+      best = pass;
+      bestScore = passScore;
+      for (const [action, score] of scored) {
+        if (action.type === "pass-priority" || unused.has(action) || notNow.has(action) || mustKill.has(action)) continue;
+        if (this.lastUnsafe.includes(action)) continue;
+        const tiesPass = best === pass && Math.abs(score - bestScore) <= TIE;
+        if (tiesPass ? !tiesAct || this.lastRefusedTies.includes(action) : !(score > bestScore)) continue;
+        best = action;
+        bestScore = score;
+      }
+    }
     // **An instant that can wait** (`instantsWait`): the best play is a
     // removal whose moment this window isn't. It stays in hand, and the
     // window goes to the best of what leaves its mana alone, or to a pass.
@@ -9924,7 +9993,41 @@ export class EvalBotController extends HeuristicBotController {
       this.turnPlan = null;
       return null;
     }
+    if (this.pumpsForNoAttack(view, step, 1, this.budget())) {
+      this.turnPlan = null;
+      return null;
+    }
     return step;
+  }
+
+  /**
+   * Whether `action`, made `times` times before our combat, only makes
+   * creatures bigger for the turn (`onlyHelpsAttack`) and none it helps would
+   * then attack: our own attack search is asked on the board it leaves.
+   *
+   * The rollouts attack as v1 does, with whatever connects and no thought for
+   * the swing back, so The Wandering Minstrel's {3}{W}{U}{B}{R}{G} "+X/+X" read
+   * as a player killed, 85 points; the attack step saw 33 power coming back
+   * and stayed home, two turns running, all its mana spent (a watched game,
+   * 2026-12-23). An instant-speed pump by fixed numbers waits for blocks
+   * instead (`wastedNow`); held so, these would never be counted by the
+   * attack they are for.
+   */
+  private pumpsForNoAttack(view: ControllerView, action: Action, times: number, budget: SearchBudget): boolean {
+    const state = view.state;
+    const me = this.playerId;
+    if (action.type !== "activate-ability" && action.type !== "cast-spell") return false;
+    if (state.turn.step !== "precombat-main" || state.turnOrder[state.turn.activePlayerIndex] !== me) return false;
+    if (state.awaiting !== null || state.zones.shared.stack.length > 0) return false;
+    const offer = view.legalActions().find((l) =>
+      action.type === "cast-spell"
+        ? l.kind === "cast-spell" && l.card === action.card
+        : l.kind === "activate-ability" && l.source === action.source && l.abilityIndex === action.abilityIndex,
+    );
+    if (offer === undefined || !onlyHelpsAttack(this.offerEffect(offer))) return false;
+    const seat = new AskedAttacksController(me, this.cards, this.weights);
+    const after = timed(budget, () => simulateRepeated(state, this.cards, action, "turn", this.rollout, seat, times));
+    return after !== null && !seat.sentHelped;
   }
 
   /**

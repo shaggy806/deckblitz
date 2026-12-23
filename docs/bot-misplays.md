@@ -4,6 +4,23 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-23 — Four games of average decks read by eye, and 15 pods of random ones
+
+Status: **two faults fixed, one recorded**. The user: "Test the idea, then hunt for more misplays". The random hunt
+(`random:337` to `random:396`, 15 pods, 47 minutes) flagged nine turns, all of them noise on reading. The faults came out
+of four games of EDHREC's average decks (the last four of `decks:average -- --pods 27`, seed 5, `--budget work`), a seat
+at a time.
+
+| Seen | Why | Now |
+|---|---|---|
+| The Wandering Minstrel's seat held Scapeshift from turn 22 to the end with Rampaging Baloths out and six lands: six 4/4s, and six cards once Aesi was there | "Sacrifice any number of lands" keeps seven (`LANDS_KEPT`), so each look-ahead gave up none and saw nothing. The probe for it had nine Forests | **Fixed** (`landsFetchedBack`): lands the spell fetches back aren't given up. The same turns now play the Minstrel, whose lands enter untapped, then Scapeshift |
+| The same seat paid eight mana for "+X/+X" on turns 38 and 41, then attacked with nothing | The look-ahead attacks as v1, with everything: it read as Thrasios's player dead, 85 points. The attack step saw 33 power coming back at 25 life | **Fixed** (`pumpsForNoAttack`): the attack step is asked before such a play is made |
+| Sephiroth's seat kept Jadar's decayed Zombie home beside Bastion of Remembrance | It counts as a whole creature, and an attack is scored once it is gone | Recorded, `docs/bot-gaps.md`: rare |
+
+Looked at and right: Braids, Arisen Nightmare's sacrifice turned down twice (probed on five boards, it is taken where it
+should be), and a free Craterhoof Behemoth with no attack after it (kept game 2N8R6-1 turn 33: Path to Exile answered it,
+and 19 trample damage into eight blockers left a lethal swing back).
+
 ## 2026-12-22 — Could the bots have stopped the user? (2MH9R-1, Hearthhull against three bots)
 
 Status: **fixed** (`bot/finishing.ts`; `bot-finishing.test.ts`). The user won on turn 24, their sixth: Nissa, Resurgent

@@ -89,6 +89,7 @@ Evaluation and choices
 - **A Vehicle its player could crew isn't a blocker**
 - **A loot's discard doesn't ask what the card would do this turn**
 - **A card drawn with the land drop or mana still to use is only a card in hand**
+- **A creature with decayed counts as a whole one**: it can't block and dies attacking, so it stays home.
 - **An engine counts in full while its "if" isn't met**
 - **What a permanent has to run on is read only in part**
 - **Looting is worth a tie**

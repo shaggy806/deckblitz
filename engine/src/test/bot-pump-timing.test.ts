@@ -18,6 +18,7 @@ import { Game } from "../game.js";
 import { asPlayerId } from "../primitives.js";
 import type { ObjectId } from "../primitives.js";
 import type { GameState } from "../state.js";
+import { afterLands, C, spawn, table } from "./harness.js";
 
 const A = asPlayerId("alice");
 const B = asPlayerId("bob");
@@ -237,5 +238,35 @@ describe("a pump of power and toughness alone", () => {
     game.advanceUntil((s) => s.priority.holder === A);
     expect(game.state.zones.shared.stack.length).toBeGreaterThan(0);
     expect(new Gate(A, registry).wasted(game.state, pumps(game)[0])).toBe(false);
+  });
+});
+
+describe("a pump for an attack we won't make", () => {
+  /** Alice's first main phase, three players: The Wandering Minstrel, the mana
+   * for its +X/+X with two Towns, and three creatures that then kill Bob, on
+   * 14 life behind two Bears. Carol has `bears` more. */
+  const board = (bears: number): { readonly game: Game; readonly minstrel: ObjectId } => {
+    const { game } = table({ players: 3, life: 25, openingHandSize: 0 });
+    for (const land of ["Crossroads Village", "Treno, Dark City", "Plains", "Island", "Swamp", "Mountain", "Forest", "Forest", "Forest", "Forest"]) {
+      spawn(game, land, A);
+    }
+    const minstrel = spawn(game, "The Wandering Minstrel", A);
+    for (const name of ["Rampaging Baloths", "Centaur Courser", "Hill Giant"]) spawn(game, name, A);
+    for (let i = 0; i < 2; i += 1) spawn(game, "Grizzly Bears", B);
+    for (let i = 0; i < bears; i += 1) spawn(game, "Grizzly Bears", C);
+    game.state.players[B]!.life = 14;
+    return { game, minstrel };
+  };
+
+  it("isn't made where the swing back keeps the attackers home", () => {
+    const { game, minstrel } = board(16);
+    const move = afterLands(game, new EvalBotController(A, registry));
+    expect(move).not.toMatchObject({ type: "activate-ability", source: minstrel });
+  });
+
+  it("is made where they attack", () => {
+    const { game, minstrel } = board(12);
+    const move = afterLands(game, new EvalBotController(A, registry));
+    expect(move).toMatchObject({ type: "activate-ability", source: minstrel });
   });
 });

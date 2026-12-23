@@ -139,7 +139,7 @@ export const HARMFUL_COUNTERS: ReadonlySet<string> = new Set(["-1/-1", "blight",
  * is written `{ product: ["x", -1] }` (Necropolis Fiend, Grim Hireling,
  * Defile), and read as a pump until that was handled, so those aimed their
  * shrink at their own creatures. */
-function amountSign(amount: EffectAmount): number {
+export function amountSign(amount: EffectAmount): number {
   if (typeof amount === "number") return Math.sign(amount);
   if (typeof amount === "object" && amount !== null && "product" in amount) {
     return amount.product.reduce<number>((sign, factor) => sign * amountSign(factor), 1);
