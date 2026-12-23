@@ -31,6 +31,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statS
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
+import { handlePost, jsonOf } from "./post-route.js";
+
 /** The events the client may report. */
 export const USAGE_KINDS = ["view", "game-start", "game-end", "import", "import-failed", "error"] as const;
 export type UsageKind = (typeof USAGE_KINDS)[number];
@@ -243,39 +245,10 @@ export function handleUsageRoute(
   ipOf: (req: IncomingMessage) => string,
   clientOrigin: string,
 ): boolean {
-  if (req.url !== "/usage") return false;
-  if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": clientOrigin,
-      "Access-Control-Allow-Methods": "POST",
-      "Access-Control-Allow-Headers": "Content-Type",
-    });
-    res.end();
-    return true;
-  }
-  if (req.method !== "POST") return false;
-  const done = (): void => {
-    if (res.headersSent) return;
-    res.writeHead(204, { "Access-Control-Allow-Origin": clientOrigin });
-    res.end();
-  };
-  const chunks: Buffer[] = [];
-  let size = 0;
-  req.on("data", (chunk: Buffer) => {
-    size += chunk.length;
-    if (size <= USAGE_BODY_LIMIT) chunks.push(chunk);
-  });
-  req.on("error", done);
-  req.on("end", () => {
-    done();
-    if (log === null || size > USAGE_BODY_LIMIT) return;
-    let body: unknown;
-    try {
-      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
-      return;
-    }
-    const event = cleanEvent(body);
+  return handlePost(req, res, { path: "/usage", limit: USAGE_BODY_LIMIT, clientOrigin }, (text, answer) => {
+    answer(204);
+    if (log === null || text === null) return;
+    const event = cleanEvent(jsonOf(text));
     if (event === null) return;
     const agent = req.headers["user-agent"];
     const country = countryOf(req);
@@ -284,7 +257,6 @@ export function handleUsageRoute(
       ...(country !== null ? { country } : {}),
     });
   });
-  return true;
 }
 
 // ---------------------------------------------------------------------------

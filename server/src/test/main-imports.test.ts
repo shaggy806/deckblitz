@@ -19,6 +19,7 @@ const MAIN_SIDE = [
   "room-code.ts",
   "status-server.ts",
   "import-route.ts",
+  "post-route.ts",
   "usage.ts",
   "game-store.ts",
   "problem-reports.ts",

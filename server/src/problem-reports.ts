@@ -29,6 +29,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
 import { PLAYER_TAG } from "./game-store.js";
+import { HourlyCount, handlePost, jsonOf } from "./post-route.js";
 import { countryOf, dayOf } from "./usage.js";
 
 /** A report's largest body, raw JSON. */
@@ -96,9 +97,7 @@ export class ReportStore {
   readonly dir: string;
   private readonly now: () => number;
   private readonly perHour: number;
-  /** Reports this hour, by address. Not kept anywhere else. */
-  private sent = new Map<string, number>();
-  private sentHour = -1;
+  private readonly sent = new HourlyCount();
 
   constructor(config: ReportStoreConfig) {
     this.dir = config.dir;
@@ -108,15 +107,7 @@ export class ReportStore {
 
   /** Whether `ip` may send another report this hour (and counts it). */
   admits(ip: string): boolean {
-    const hour = Math.floor(this.now() / 3_600_000);
-    if (hour !== this.sentHour) {
-      this.sentHour = hour;
-      this.sent = new Map();
-    }
-    const count = this.sent.get(ip) ?? 0;
-    if (count >= this.perHour) return false;
-    this.sent.set(ip, count + 1);
-    return true;
+    return this.sent.admits(ip, this.perHour, this.now());
   }
 
   /** Keeps `report`; returns the file's path under `dir`, or `null` if it
@@ -163,42 +154,10 @@ export function handleReportRoute(
   ipOf: (req: IncomingMessage) => string,
   clientOrigin: string,
 ): boolean {
-  if (req.url !== "/report") return false;
-  if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": clientOrigin,
-      "Access-Control-Allow-Methods": "POST",
-      "Access-Control-Allow-Headers": "Content-Type",
-    });
-    res.end();
-    return true;
-  }
-  if (req.method !== "POST") return false;
-  const done = (kept: boolean): void => {
-    if (res.headersSent) return;
-    res.writeHead(kept ? 200 : 204, { "Access-Control-Allow-Origin": clientOrigin });
-    res.end();
-  };
-  const chunks: Buffer[] = [];
-  let size = 0;
-  req.on("data", (chunk: Buffer) => {
-    size += chunk.length;
-    if (size <= REPORT_BODY_LIMIT) chunks.push(chunk);
-    else chunks.length = 0;
-  });
-  req.on("error", () => done(false));
-  req.on("end", () => {
-    if (store === null || size > REPORT_BODY_LIMIT) return done(false);
-    let body: unknown;
-    try {
-      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
-      return done(false);
-    }
-    const report = cleanReport(body);
-    if (report === null || !store.admits(ipOf(req))) return done(false);
+  return handlePost(req, res, { path: "/report", limit: REPORT_BODY_LIMIT, clientOrigin }, (text, answer) => {
+    const report = text === null ? null : cleanReport(jsonOf(text));
+    if (store === null || report === null || !store.admits(ipOf(req))) return answer(204);
     const country = countryOf(req);
-    done(store.take(report, country !== null ? { country } : {}) !== null);
+    answer(store.take(report, country !== null ? { country } : {}) !== null ? 200 : 204);
   });
-  return true;
 }

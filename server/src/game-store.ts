@@ -35,6 +35,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 
+import { HourlyCount, handlePost, jsonOf } from "./post-route.js";
 import { countryOf, dayOf } from "./usage.js";
 
 /** A posted record's largest body, raw JSON: a long four-player game is about
@@ -176,9 +177,7 @@ export class GameStore {
   private readonly now: () => number;
   /** What the folder holds, oldest first: read once, then kept in step. */
   private files: StoredFile[] | null = null;
-  /** Posts this hour, by address. Not kept anywhere else. */
-  private posts = new Map<string, number>();
-  private postsHour = -1;
+  private readonly posts = new HourlyCount();
 
   constructor(config: GameStoreConfig) {
     this.dir = config.dir;
@@ -200,15 +199,7 @@ export class GameStore {
 
   /** Whether `ip` may post another record this hour (and counts it). */
   admits(ip: string): boolean {
-    const hour = Math.floor(this.now() / 3_600_000);
-    if (hour !== this.postsHour) {
-      this.postsHour = hour;
-      this.posts = new Map();
-    }
-    const count = this.posts.get(ip) ?? 0;
-    if (count >= GAMES_PER_HOUR) return false;
-    this.posts.set(ip, count + 1);
-    return true;
+    return this.posts.admits(ip, GAMES_PER_HOUR, this.now());
   }
 
   private scan(): StoredFile[] {
@@ -495,48 +486,14 @@ export function handleGamesRoute(
   ipOf: (req: IncomingMessage) => string,
   clientOrigin: string,
 ): boolean {
-  if (req.url !== "/games") return false;
-  if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": clientOrigin,
-      "Access-Control-Allow-Methods": "POST",
-      "Access-Control-Allow-Headers": "Content-Type",
-    });
-    res.end();
-    return true;
-  }
-  if (req.method !== "POST") return false;
-  // 204: nothing to say (not a record, too many posts, records off). 200:
-  // how many of the game's inputs are kept now, which the page's worker
-  // sends on from (`GameRecorder.acked`).
-  const done = (have?: number): void => {
-    if (res.headersSent) return;
-    if (have === undefined) {
-      res.writeHead(204, { "Access-Control-Allow-Origin": clientOrigin });
-      res.end();
-      return;
-    }
-    res.writeHead(200, { "Access-Control-Allow-Origin": clientOrigin, "Content-Type": "application/json" });
-    res.end(JSON.stringify({ have }));
-  };
-  const chunks: Buffer[] = [];
-  let size = 0;
-  req.on("data", (chunk: Buffer) => {
-    size += chunk.length;
-    if (size <= GAME_BODY_LIMIT) chunks.push(chunk);
-    else chunks.length = 0;
-  });
-  req.on("error", () => done());
-  req.on("end", () => {
-    if (store === null || size > GAME_BODY_LIMIT || !store.admits(ipOf(req))) return done();
-    let body: unknown;
-    try {
-      body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    } catch {
-      return done();
-    }
+  return handlePost(req, res, { path: "/games", limit: GAME_BODY_LIMIT, clientOrigin }, (text, answer) => {
+    if (store === null || text === null || !store.admits(ipOf(req))) return answer(204);
     const country = countryOf(req);
-    done(store.take(body, country !== null ? { country } : {})?.have);
+    const taken = store.take(jsonOf(text), country !== null ? { country } : {});
+    // 204: nothing to say (not a record, too many posts, records off). 200:
+    // how many of the game's inputs are kept now, which the page's worker
+    // sends on from (`GameRecorder.acked`).
+    if (taken === null) answer(204);
+    else answer(200, { have: taken.have });
   });
-  return true;
 }
