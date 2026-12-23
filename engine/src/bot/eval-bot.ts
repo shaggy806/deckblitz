@@ -31,8 +31,9 @@ import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
 import { taxOn, withRequiredAttackers } from "../combat/attacking.js";
 import { isCardFlow } from "../card-flow.js";
+import { actionTexts } from "../cast-text.js";
 import { defaultRegistry } from "../cards/default-registry.js";
-import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, namesBasicLandType, payoffFirst, paysOffFor, sweepsOf } from"../controller.js";
+import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, namesBasicLandType, payoffFirst, paysOffFor } from "../controller.js";
 import type { ControllerView, LandReach, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { activePlayerOf, permanentCount, printedCardName, rulesTextName } from "../state.js";
@@ -92,6 +93,7 @@ import { aimPremium } from "./aim.js";
 import { withDivisions } from "./divisions.js";
 import { findUntapPlans } from "./untap-plans.js";
 import { collapseTwins } from "./twins.js";
+import { sweepsOf } from "./wipes.js";
 import type { TargetRef } from "../target.js";
 import type { Polarity } from "../target-polarity.js";
 import { decisionCandidates } from "./decisions.js";
@@ -1251,14 +1253,16 @@ function smallQuestion(state: GameState, me: PlayerId): boolean {
 /** A triggered ability on the stack as `holdPass`'s "the same trigger again"
  * compares it — its source, which ability, its controller and targets — or
  * `null` for anything else (a spell, an activation, a gone object). */
-/** Whether `effect` (or a step of its sequence) destroys every creature —
- * a `destroy-all` whose filter is creatures with nothing narrower. */
+/** Whether a sweep of `effect`'s destroys every creature: a `destroy-all`
+ * whose filter is creatures with nothing narrower. */
 function destroysAllCreatures(effect: EffectSpec | null | undefined): boolean {
-  if (effect === null || effect === undefined) return false;
-  if (effect.kind === "sequence") return effect.effects.some(destroysAllCreatures);
-  if (effect.kind !== "destroy-all" || effect.controlledByTarget !== undefined) return false;
-  const filter = effect.filter as Record<string, unknown>;
-  return filter.type === "creature" && Object.keys(filter).length === 1;
+  return sweepsOf(effect).some(
+    (sweep) =>
+      sweep.kind === "destroy-all" &&
+      sweep.controlledByTarget === undefined &&
+      sweep.filter.type === "creature" &&
+      Object.keys(sweep.filter).length === 1,
+  );
 }
 
 function triggerShape(state: GameState, id: ObjectId | undefined): string | null {
@@ -10693,8 +10697,7 @@ export class EvalBotController extends HeuristicBotController {
     const held = this.instantHeld?.action;
     if (held?.type !== "cast-spell") return false;
     if (held.overload === true || this.heldCreature(state)) return true;
-    const name = state.objects[held.card]?.cardName ?? "";
-    return this.cards.has(name) && sweepsOf(this.cards.get(name).effect).length > 0;
+    return actionTexts(state, this.cards, held).some(({ effect }) => sweepsOf(effect).length > 0);
   }
 
   /**

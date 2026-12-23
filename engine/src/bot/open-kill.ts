@@ -18,6 +18,7 @@
 import type { Action } from "../actions.js";
 import type { CardDefinition } from "../cards/define.js";
 import type { CardRegistry } from "../cards.js";
+import { actionTexts, definitionCast } from "../cast-text.js";
 import { withComputedCache } from "../characteristics.js";
 import { whyCannotAttack } from "../combat/eligibility.js";
 import { attackCaps } from "../combat/limits.js";
@@ -122,27 +123,18 @@ const rankOf = (text: string): number => OPENS.findIndex((words) => words.test(t
 
 const spellRanks = new WeakMap<CardDefinition, number>();
 
-/** What casting `def` as `action` does, for {@link OPENS} to read: a spell
- * cast by its modes the ones chosen (Akroma's Will, Rakdos Charm), an
- * overloaded one its overloaded text. */
-function castDoes(def: CardDefinition, action: Extract<Action, { readonly type: "cast-spell" }>): unknown {
-  if (def.castModal !== null) return (action.modes ?? []).map((i) => def.castModal?.modes[i]?.effect);
-  if (action.overload === true) return def.overload?.effect;
-  return [def.effect, def.static, def.triggered.map((t) => t.effect), def.keywords.filter((k) => k === "haste")];
-}
-
 /** How likely `action` is to open a kill (the index in {@link OPENS}, the
  * lower the better), or `null` for a play that does none of it. */
 export function opensAttack(state: GameState, registry: CardRegistry, action: Action): number | null {
   if (action.type === "cast-spell") {
-    const front = state.objects[action.card]?.cardName;
-    if (front === undefined || !registry.has(front)) return null;
-    const face = action.face === undefined ? undefined : registry.get(front).faces?.[action.face];
-    const def = registry.get(face !== undefined && registry.has(face) ? face : front);
-    const plain = def.castModal === null && action.overload !== true;
+    const def = definitionCast(registry, state.objects[action.card]?.cardName ?? "", action.face);
+    if (def === undefined) return null;
+    const plain = def.castModal === null && action.overload !== true && action.kicked !== true && action.splice === undefined;
     let rank = plain ? spellRanks.get(def) : undefined;
     if (rank === undefined) {
-      rank = rankOf(JSON.stringify(castDoes(def, action)) ?? "");
+      // What it says as it is cast, and what a permanent brings.
+      const does = actionTexts(state, registry, action).map((text) => text.effect);
+      rank = rankOf(JSON.stringify([does, def.static, def.triggered.map((t) => t.effect), def.keywords.filter((k) => k === "haste")]));
       if (plain) spellRanks.set(def, rank);
     }
     return rank < 0 ? null : rank;

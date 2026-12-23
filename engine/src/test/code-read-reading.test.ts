@@ -8,9 +8,12 @@ import { describe, expect, it } from "vitest";
 import type { Action, LegalAction } from "../actions.js";
 import { asksForAnswer } from "../bot/asks-answer.js";
 import { aimOffer } from "../bot/eval-bot.js";
+import { worthLater } from "../bot/exiled-for-later.js";
 import { isRemoval } from "../bot/features.js";
+import { aimedAt } from "../bot/interaction.js";
 import { relevantXs } from "../bot/relevant-x.js";
-import { HeuristicBotController, sweepsOf } from "../controller.js";
+import { castsWipe, sweepsOf } from "../bot/wipes.js";
+import { HeuristicBotController } from "../controller.js";
 import { pendingLibraryLoss } from "../effect-worth.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -41,7 +44,9 @@ function aimedFirst(game: Game, offer: LegalAction): string {
 
 /** v1's rules for holding and turning down a cast, which it keeps to itself. */
 class Asked extends HeuristicBotController {
+  readonly untilAfterCombat = (state: GameState, offer: LegalAction): boolean => this.holdsWipeForCombat(state, offer);
   readonly forMain = (state: GameState, offer: LegalAction): boolean => this.holdsManaForMain(state, offer);
+  readonly takesOurs = (state: GameState): boolean => this.ownWipeOnStack(state);
   readonly runsOut = (state: GameState, offer: LegalAction): boolean => this.runsLibraryOut(state, offer);
   readonly tooLittle = (state: GameState, offer: LegalAction, action: Action): boolean => this.removesTooLittle(state, offer, action);
   readonly casts = (state: GameState, offer: CastOffer): Action => this.toCastSpell(state, offer);
@@ -117,6 +122,86 @@ describe("a spell does what it says as it is cast", () => {
     for (let i = 0; i < 3; i += 1) spawn(game, "Grizzly Bears", B);
     const spasm = offerOf(game, toHand(game, "Street Spasm"), { overload: true });
     expect(relevantXs(game.state, game.registry, A, spasm, [])).toEqual([2]);
+  });
+});
+
+describe("a board wipe is one however it is cast and whatever it does to the board", () => {
+  /** Whom the cast of `name` the `way` says is aimed at. */
+  const aimed = (name: string, way: Partial<CastAction> = {}): unknown => {
+    const { game } = table({ players: 4 });
+    return aimedAt(game.state, game.registry, A, { type: "cast-spell", player: A, card: toHand(game, name), targets: [], ...way });
+  };
+
+  it.each<readonly [string, Partial<CastAction>]>([
+    ["Damnation", {}],
+    ["Toxic Deluge", {}],
+    ["Blasphemous Edict", {}],
+    ["Black Sun's Zenith", {}],
+    ["Single Combat", {}],
+    ["Cyclonic Rift", { overload: true }],
+    ["Damn", { overload: true }],
+    ["Dusk // Dawn", { face: 1 }],
+    ["Realm-Cloaked Giant", { face: 1 }],
+    ["Austere Command", { modes: [0, 1] }],
+  ])("%s %o is aimed at everyone, and scored on the board it takes the most from", (name, way) => {
+    expect(aimed(name, way)).toBe("all");
+  });
+
+  it.each<readonly [string, Partial<CastAction>]>([
+    ["Overrun", {}],
+    ["Dusk // Dawn", { face: 2 }],
+    ["Realm-Cloaked Giant", { face: 0 }],
+    ["Rakdos Charm", { modes: [0] }],
+  ])("%s %o isn't", (name, way) => {
+    expect(aimed(name, way)).toBeNull();
+  });
+
+  it("asked of a card, it is by any way it can be cast", () => {
+    const { registry } = table().game;
+    const wipes = ["Toxic Deluge", "Cyclonic Rift", "Damn", "Dusk // Dawn", "Realm-Cloaked Giant", "Single Combat", "Balance", "Austere Command"];
+    expect(wipes.filter((name) => !castsWipe(registry, name))).toEqual([]);
+    expect(["Overrun", "Lightning Bolt", "Diabolic Edict", "Craw Wurm", "Forest"].filter((name) => castsWipe(registry, name))).toEqual([]);
+  });
+
+  it("Dusk waits for our attackers to have attacked, as Wrath of God does", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Plains", 4);
+    spawn(game, "Craw Wurm");
+    const dusk = toHand(game, "Dusk // Dawn");
+    expect(asked(game).untilAfterCombat(game.state, offerOf(game, dusk, { face: 1 }))).toBe(true);
+  });
+
+  it("our own overloaded Damn on the stack takes our creatures", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Plains", 4);
+    spawn(game, "Yahenni, Undying Partisan");
+    cast(game, toHand(game, "Damn"), { overload: true, settle: false });
+    expect(asked(game).takesOurs(game.state)).toBe(true);
+  });
+
+  it("one hidden for later is little use in our own turn, whichever way it wipes", () => {
+    const { game } = table();
+    const worth = (name: string): number => worthLater(game.state, game.registry, toHand(game, name), "cast");
+    // Four mana and three, a quarter of each.
+    expect(worth("Damnation")).toBe(5 / 4);
+    expect(worth("Toxic Deluge")).toBe(4 / 4);
+    expect(worth("Austere Command")).toBe(7 / 4);
+    // One that leaves our own board alone is worth all it saves.
+    expect(worth("Plague Wind")).toBe(10);
+  });
+
+  it("a free one that takes more of ours than of theirs is turned down", () => {
+    const taken = (ours: number, theirs: number): boolean => {
+      const { game } = table({ life: 40 });
+      lands(game, "Swamp", 4);
+      for (let i = 0; i < ours; i += 1) spawn(game, "Hill Giant");
+      for (let i = 0; i < theirs; i += 1) spawn(game, "Hill Giant", B);
+      const languish = toHand(game, "Languish");
+      const offer = { kind: "cast-now", source: languish, cards: [languish], casts: offersOf(game, languish) };
+      return new HeuristicBotController(A, game.registry).chooseCastNow(game.controllerView(A), offer as never) !== null;
+    };
+    expect(taken(1, 4)).toBe(true);
+    expect(taken(4, 1)).toBe(false);
   });
 });
 

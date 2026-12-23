@@ -18,10 +18,13 @@
 
 import type { CardRegistry } from "../cards/card-registry.js";
 import type { CardDefinition } from "../cards/define.js";
+import { castTexts } from "../cast-text.js";
+import type { EffectSpec } from "../effects.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { ObjectId } from "../primitives.js";
 import { printedCardName, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
+import { refills, sweepsOf, takesEveryones } from "./wipes.js";
 
 /** What a source does with the card it exiled: casts it, or a copy of it,
  * for nothing; puts it onto the battlefield if it's a creature; makes tokens
@@ -76,14 +79,14 @@ export function exilesForLater(state: GameState, registry: CardRegistry): LaterU
   return registry.has(name) ? laterUse(registry.get(name)) : null;
 }
 
-/** An effect that needs something of an opponent's on the stack, or that
- * takes our own creatures with theirs: little use to be handed in our own
- * turn, when a hidden card is mostly played. */
-const ILL_TIMED: ReadonlySet<string> = new Set(["counter", "destroy-all", "damage-all", "exile-all"]);
-
-function illTimed(def: CardDefinition): boolean {
-  const parts = def.effect === null || def.effect === undefined ? [] : def.effect.kind === "sequence" ? def.effect.effects : [def.effect];
-  return parts.some((part) => ILL_TIMED.has(part.kind));
+/** Whether a spell needs something of an opponent's on the stack, or is a wipe
+ * of our own creatures with theirs, whichever of its modes is chosen: little
+ * use to be handed in our own turn, when a hidden card is mostly played. */
+function illTimed(registry: CardRegistry, def: CardDefinition): boolean {
+  const texts = castTexts(registry, def, {});
+  const counters = (effect: EffectSpec): boolean =>
+    effect.kind === "counter" || (effect.kind === "sequence" && effect.effects.some((part) => part.kind === "counter"));
+  return texts.length > 0 && texts.every(({ effect }) => counters(effect) || (takesEveryones(sweepsOf(effect)) && !refills(effect)));
 }
 
 /**
@@ -109,5 +112,5 @@ export function worthLater(state: GameState, registry: CardRegistry, id: ObjectI
   }
   const saved = 1 + manaValue(parseManaCost(def.manaCost));
   const fixed = def.manaCost?.includes("{X}") !== true;
-  return use === "cast" && (!fixed || illTimed(def)) ? saved / 4 : saved;
+  return use === "cast" && (!fixed || illTimed(registry, def)) ? saved / 4 : saved;
 }

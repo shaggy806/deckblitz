@@ -7,7 +7,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { LegalAction } from "../actions.js";
-import { HeuristicBotController, sweepsOf } from "../controller.js";
+import { sweepsOf } from "../bot/wipes.js";
+import { HeuristicBotController } from "../controller.js";
 import { onlyUntilEndOfTurn } from "../effect-worth.js";
 import type { GameState } from "../state.js";
 import { A, B, lands, spawn, table, toHand } from "./harness.js";
