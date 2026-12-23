@@ -1172,6 +1172,14 @@ function opponentsToAct(state: GameState, me: PlayerId): PlayerId[] {
  * through so far, and stops the count by returning `false`. An opponent
  * whose swing counts for nothing (no paranoia, no kill shot) is still told,
  * with the sum unchanged.
+ *
+ * Read in one computed-value cache region, as {@link swingFrom} and
+ * {@link opponentsLethalAlone} are: each asks of one board that nothing
+ * changes meanwhile, usually a look-ahead's that has ended, where no value is
+ * kept. Without one, "who has goaded this creature" looked through the whole
+ * battlefield for each creature that could swing, and each opponent's
+ * permanents were worked out again for its mana and its attackers
+ * (2026-12-23).
  */
 function crackbackByOpponent(
   state: GameState,
@@ -1192,66 +1200,68 @@ function crackbackByOpponent(
     });
     return;
   }
-  const home = swingBack(state, registry, me, lost);
-  const attackersOf = home.attackersOf;
-  let blockers = home.blockers;
-  const opponents = opponentsToAct(state, me);
-  const harmless = damageCantKill(state, registry, me);
+  withComputedCache(() => {
+    const home = swingBack(state, registry, me, lost);
+    const attackersOf = home.attackersOf;
+    let blockers = home.blockers;
+    const opponents = opponentsToAct(state, me);
+    const harmless = damageCantKill(state, registry, me);
 
-  let damage = 0;
-  let gained = 0;
-  let poison = 0;
-  const commanderDamage = new Map<ObjectId, number>();
-  const shared = Math.max(0, Math.min(1, paranoia));
-  const killWeight = Math.max(0, Math.min(1, killShot.weight));
-  // The one map throughout: `each` reads it as it stands, and the last
-  // record told is the whole sum.
-  const sofar = (): DamageThrough => ({
-    damage,
-    commanderDamage,
-    ...(gained > 0 ? { gained } : {}),
-    ...(poison > 0 ? { poison } : {}),
-  });
-  // A combat we can fog for nothing (Spore Frog) isn't counted: the worst.
-  const fogs = freeFogs(state, registry, me);
-  const fogged = new Set(
-    fogs === 0
-      ? []
-      : opponents
-          .map((opponent) => ({ opponent, hit: damageThrough(attackersOf(opponent), blockers).damage }))
-          .filter(({ hit }) => hit > 0)
-          .sort((a, b) => b.hit - a.hit)
-          .slice(0, fogs)
-          .map(({ opponent }) => opponent),
-  );
-  for (const [i, opponent] of opponents.entries()) {
-    if (!fogged.has(opponent) && !(i > 0 && shared === 0 && killWeight === 0)) {
-      const dying = cautious ? new Set<number>() : undefined;
-      const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers, dying), harmless);
-      // A later swing is a kill shot at the life the earlier ones leave, as
-      // they are counted: three swings in a row that kill only together
-      // still end with the last one lethal (a random-deck hunt, 2026-12-09:
-      // Numa's seat at 26 sent everything but Lotus Cobra at a player on 32,
-      // took 4 and 3, and Arno's 19 found it on 19).
-      const weight =
-        i === 0
-          ? 1
-          : killWeight > shared && isLethal(state, me, cautious ? addedTo(sofar(), through) : through, -killShot.margin)
-            ? killWeight
-            : shared;
-      if (weight !== 0) {
-        // A blocker that dies blocking this swing isn't home for the next.
-        if (dying !== undefined && dying.size > 0) blockers = blockers.filter((_, b) => !dying.has(b));
-        gained += (through.gained ?? 0) * weight;
-        damage += through.damage * weight;
-        poison += (through.poison ?? 0) * weight;
-        for (const [commander, amount] of through.commanderDamage) {
-          commanderDamage.set(commander, (commanderDamage.get(commander) ?? 0) + amount * weight);
+    let damage = 0;
+    let gained = 0;
+    let poison = 0;
+    const commanderDamage = new Map<ObjectId, number>();
+    const shared = Math.max(0, Math.min(1, paranoia));
+    const killWeight = Math.max(0, Math.min(1, killShot.weight));
+    // The one map throughout: `each` reads it as it stands, and the last
+    // record told is the whole sum.
+    const sofar = (): DamageThrough => ({
+      damage,
+      commanderDamage,
+      ...(gained > 0 ? { gained } : {}),
+      ...(poison > 0 ? { poison } : {}),
+    });
+    // A combat we can fog for nothing (Spore Frog) isn't counted: the worst.
+    const fogs = freeFogs(state, registry, me);
+    const fogged = new Set(
+      fogs === 0
+        ? []
+        : opponents
+            .map((opponent) => ({ opponent, hit: damageThrough(attackersOf(opponent), blockers).damage }))
+            .filter(({ hit }) => hit > 0)
+            .sort((a, b) => b.hit - a.hit)
+            .slice(0, fogs)
+            .map(({ opponent }) => opponent),
+    );
+    for (const [i, opponent] of opponents.entries()) {
+      if (!fogged.has(opponent) && !(i > 0 && shared === 0 && killWeight === 0)) {
+        const dying = cautious ? new Set<number>() : undefined;
+        const through = withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers, dying), harmless);
+        // A later swing is a kill shot at the life the earlier ones leave, as
+        // they are counted: three swings in a row that kill only together
+        // still end with the last one lethal (a random-deck hunt, 2026-12-09:
+        // Numa's seat at 26 sent everything but Lotus Cobra at a player on 32,
+        // took 4 and 3, and Arno's 19 found it on 19).
+        const weight =
+          i === 0
+            ? 1
+            : killWeight > shared && isLethal(state, me, cautious ? addedTo(sofar(), through) : through, -killShot.margin)
+              ? killWeight
+              : shared;
+        if (weight !== 0) {
+          // A blocker that dies blocking this swing isn't home for the next.
+          if (dying !== undefined && dying.size > 0) blockers = blockers.filter((_, b) => !dying.has(b));
+          gained += (through.gained ?? 0) * weight;
+          damage += through.damage * weight;
+          poison += (through.poison ?? 0) * weight;
+          for (const [commander, amount] of through.commanderDamage) {
+            commanderDamage.set(commander, (commanderDamage.get(commander) ?? 0) + amount * weight);
+          }
         }
       }
+      if (!each(opponent, sofar())) return;
     }
-    if (!each(opponent, sofar())) return;
-  }
+  }, state);
 }
 
 /** Whether an activated ability prevents all combat damage for nothing but
@@ -1511,8 +1521,10 @@ export function swingFrom(
   opponent: PlayerId,
   lost?: ReadonlySet<ObjectId> | "all",
 ): DamageThrough {
-  const { blockers, attackersOf } = swingBack(state, registry, me, lost);
-  return withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), damageCantKill(state, registry, me));
+  return withComputedCache(() => {
+    const { blockers, attackersOf } = swingBack(state, registry, me, lost);
+    return withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), damageCantKill(state, registry, me));
+  }, state);
 }
 
 /**
@@ -1533,11 +1545,13 @@ export function opponentsLethalAlone(
   lost?: ReadonlySet<ObjectId> | "all",
   margin = 0,
 ): PlayerId[] {
-  const { blockers, attackersOf } = swingBack(state, registry, me, lost);
-  const harmless = damageCantKill(state, registry, me);
-  return opponentsToAct(state, me).filter((opponent) =>
-    isLethal(state, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), harmless), margin),
-  );
+  return withComputedCache(() => {
+    const { blockers, attackersOf } = swingBack(state, registry, me, lost);
+    const harmless = damageCantKill(state, registry, me);
+    return opponentsToAct(state, me).filter((opponent) =>
+      isLethal(state, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), harmless), margin),
+    );
+  }, state);
 }
 
 /**
