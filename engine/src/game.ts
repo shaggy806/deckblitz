@@ -13480,8 +13480,10 @@ export class Game {
    * abilities on the stack — until nothing more happens. Then grant priority.
    * An SBA (a commander's 903.9a choice) or a replacement (903.9b) may raise
    * a decision along the way; that player gets priority to answer it.
+   * `justChecked`: the caller has only now checked state-based actions, so
+   * the first check here is made only if something has changed since.
    */
-  private prepareForPriority(player: PlayerId): void {
+  private prepareForPriority(player: PlayerId, justChecked = false): void {
     let guard = 0;
     for (;;) {
       guard += 1;
@@ -13527,7 +13529,7 @@ export class Game {
       this.lapsePermissionsOfLostControl();
       // Not partway through a resolution (rule 704.3): a spell that paused
       // to ask for a discard is still resolving until its last step is done.
-      if (this.state.suspendedResolutions.length === 0) this.runStateBasedActions();
+      if (this.state.suspendedResolutions.length === 0) this.runStateBasedActions(justChecked && guard === 1);
       if (this.state.result.over) return;
       // After the SBAs rather than before: several of them read a pending
       // decision as "my move was deferred".
@@ -38485,9 +38487,8 @@ export class Game {
       // left (Sanctuary Blade's color): `prepareForPriority` makes it, then
       // checks them — they're checked only as a player would get priority
       // (rule 704.3), and the choice is part of the attaching.
-      if (this.state.suspendedResolutions.length === 0 && this.state.pendingAsBecomesAttached === undefined) {
-        this.runStateBasedActions();
-      }
+      const checks = this.state.suspendedResolutions.length === 0 && this.state.pendingAsBecomesAttached === undefined;
+      if (checks) this.runStateBasedActions();
       if (this.state.result.over) {
         priority.active = false;
         priority.holder = null;
@@ -38499,7 +38500,7 @@ export class Game {
       // `resolveTopOfStack` above may have set `awaiting`, which TS's
       // narrowing from the `!== null` guard at the top doesn't see.)
       const pendingAfterResolve = this.state.awaiting as AwaitingDecision | null;
-      this.prepareForPriority(pendingAfterResolve?.player ?? this.activePlayer);
+      this.prepareForPriority(pendingAfterResolve?.player ?? this.activePlayer, checks);
     } else {
       priority.active = false;
       priority.holder = null;
@@ -57632,6 +57633,8 @@ controlledBy,
         source.controller !== expiry.whileSource.controller
       ) {
         unset(this.state.objects[id], "playPermission");
+        // Between two checks of state-based actions (`prepareForPriority`).
+        invalidateComputedCache();
       }
     }
   }
@@ -79108,8 +79111,13 @@ controlledBy,
 
   // --- state-based actions -----------------------------------
 
-  private runStateBasedActions(): void {
-    if (!computedValuesKept() || !this.isSettled()) this.sweepStateBasedActions();
+  /** Check state-based actions. `justChecked`: nothing outside this class has
+   * run since they were last checked, so where no change has been announced
+   * since (`isSettled`) that check still stands. Otherwise only a look-ahead
+   * takes an earlier check's word for it: a live game's state may have been
+   * written by hand in between. */
+  private runStateBasedActions(justChecked = false): void {
+    if (!(justChecked || computedValuesKept()) || !this.isSettled()) this.sweepStateBasedActions();
     else if (computedCacheChecked()) this.assertSettled();
   }
 

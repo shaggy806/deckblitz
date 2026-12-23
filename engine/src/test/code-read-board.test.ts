@@ -106,3 +106,49 @@ describe("an attack by a wide board", () => {
     expect(workedOut(() => expect(game.canDispatch(declared)).toBeNull())).toBeLessThan(2 * permanents);
   });
 });
+
+describe("state-based actions, checked as a resolution ends (rule 704.3)", () => {
+  /** How often `game` looks the whole board over for them. */
+  const checks = (game: Game, run: () => void): number => {
+    let n = 0;
+    const own = game as unknown as { sweepStateBasedActions: () => void };
+    const sweep = own.sweepStateBasedActions;
+    own.sweepStateBasedActions = () => {
+      n += 1;
+      sweep.call(game);
+    };
+    run();
+    own.sweepStateBasedActions = sweep;
+    return n;
+  };
+  const resolve = (game: Game): void => {
+    for (const player of [A, B]) game.dispatch({ type: "pass-priority", player });
+  };
+
+  it("are looked for once when nothing comes of the first look", () => {
+    const { game } = table();
+    lands(game, "Forest", 1);
+    cast(game, toHand(game, "Giant Growth"), { targets: [ref(spawn(game, "Grizzly Bears"))], settle: false });
+    expect(checks(game, () => resolve(game))).toBe(1);
+  });
+
+  it("are looked for again after what the first look brought", () => {
+    const { game } = table();
+    lands(game, "Mountain", 1);
+    spawn(game, "Zulaport Cutthroat");
+    const bear = spawn(game, "Grizzly Bears");
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(bear)], settle: false });
+    // The Bears die of the first, and the Cutthroat's ability goes on the
+    // stack: they are looked for again before anyone gets priority.
+    expect(checks(game, () => resolve(game))).toBeGreaterThan(1);
+    expect([zone(game, bear), game.state.zones.shared.stack.length]).toEqual(["graveyard", 1]);
+  });
+
+  it("see what was written by hand before they are asked for", () => {
+    const { game } = table({ players: 3 });
+    checkStateBased(game);
+    game.state.players[B].life = 0;
+    checkStateBased(game);
+    expect(game.state.players[B].hasLost).toBe(true);
+  });
+});
