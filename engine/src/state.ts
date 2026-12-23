@@ -2912,6 +2912,11 @@ export interface LastKnownRefs {
    * — Forced Fruition, Spellshock), still them once the spell is countered
    * and its card is in its owner's graveyard. */
   readonly triggerSpellController?: PlayerId;
+  /** While a player does part of another's spell or ability in their own name
+   * (`as-player` — "its controller sacrifices another land"): who controls it,
+   * and so causes what they do ("spells and abilities your opponents control
+   * can't cause you to sacrifice permanents"). */
+  readonly causedBy?: PlayerId;
   /** With `triggerSpell`: the objects that spell targeted as the ability
    * triggered, each in its stint then — what `{ targetsOf: "trigger-object" }`
    * reads, so "that creature" of "a spell that targets only a single

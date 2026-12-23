@@ -46991,6 +46991,8 @@ export class Game {
   ): ResolutionContext {
     const refs = this.withEnteredPaid(source, lastKnownRefs);
     const createRefs = refs;
+    // Whose spell or ability this is, whoever does this part of it.
+    const cause = refs.causedBy ?? controller;
     // Where "this way" starts: the resolution under way (every continuation
     // of it reads the same), or — outside one — this context's own start.
     const since = opts.since ?? this.state.resolutionSince ?? this.state.eventSeq;
@@ -48930,7 +48932,7 @@ export class Game {
         // A scope that names players by the triggering event ("that player
         // sacrifices a creature") is resolved here, where the event is known.
         if (typeof who === "object" || who === "you" || who === "each-player" || who === "each-opponent") {
-          this.sacrificeByEffect(controller, who, filter, count, exceptId, exploitedBy, andEach);
+          this.sacrificeByEffect(controller, who, filter, count, exceptId, exploitedBy, andEach, cause);
           return;
         }
         for (const player of scoped(who)) {
@@ -48940,7 +48942,9 @@ export class Game {
       // A source that's a new object since (a delayed trigger's "sacrifice
       // it", its source blinked — `sourceLost`, rule 400.7) isn't "it".
       sacrificeSource: () =>
-        opts.sourceLost === true ? false : this.sacrificeSourceByEffect(source, controller, refs.source),
+        opts.sourceLost === true || this.sacrificeProhibited(controller, cause)
+          ? false
+          : this.sacrificeSourceByEffect(source, controller, refs.source),
       rememberChosenPermanent: (chosen) => {
         const on = this.state.objects[chosen];
         if (on?.zone !== "battlefield") return;
@@ -49124,8 +49128,8 @@ export class Game {
         const found = target.kind === "object" ? this.state.objects[target.object] : undefined;
         return found?.zone === "battlefield" ? found.tapped : undefined;
       },
-      cantCauseDiscard: (player) => this.discardProhibited(player, controller),
-      couldSacrifice: (player, object) => this.couldSacrificeTo(controller, player, object),
+      cantCauseDiscard: (player) => this.discardProhibited(player, cause),
+      couldSacrifice: (player, object) => this.couldSacrificeTo(cause, player, object),
       asPlayer: (player) =>
         this.makeResolutionContext(
           source,
@@ -49137,7 +49141,7 @@ export class Game {
           stackMultiplier,
           resolutionCount,
           targetZones,
-          refs,
+          { ...refs, causedBy: cause },
           opts,
         ),
       stillOnBattlefield: (object, stint) => {
@@ -49272,7 +49276,7 @@ export class Game {
         // controls it then.
         if (byItsController !== true && this.state.objects[target.object]?.controller !== controller) return;
         // Nor where this effect can't cause that player to (Sigarda).
-        if (this.sacrificeProhibited(this.state.objects[target.object]?.controller, controller)) return;
+        if (this.sacrificeProhibited(this.state.objects[target.object]?.controller, cause)) return;
         const id = this.splitOneFromStack(target.object);
         const object = this.state.objects[id];
         if (object === undefined || object.zone !== "battlefield") return;
@@ -49882,7 +49886,7 @@ export class Game {
             object !== undefined &&
             players.includes(object.controller) &&
             matchesFilter(this.state, this.registry, id, filter, { you: object.controller, source }) &&
-            !this.sacrificeProhibited(object.controller, controller) &&
+            !this.sacrificeProhibited(object.controller, cause) &&
             this.canBeSacrificed(id)
           );
         });
@@ -51482,7 +51486,7 @@ controlledBy,
             !keep.has(id) &&
             players.includes(object.controller) &&
             matchesFilter(this.state, this.registry, id, filter, { you: object.controller }) &&
-            !this.sacrificeProhibited(object.controller, controller) &&
+            !this.sacrificeProhibited(object.controller, cause) &&
             this.canBeSacrificed(id)
           );
         });
@@ -56357,7 +56361,8 @@ controlledBy,
     }
 
     // Only offer what they can actually take.
-    const offer = this.optionModes(decide, controller, options, source, targets, x, isCumulativeUpkeepUnless(otherwise));
+    const by = known.lastKnownRefs.causedBy ?? controller;
+    const offer = this.optionModes(decide, by, options, source, targets, x, isCumulativeUpkeepUnless(otherwise));
     if (offer === null) {
       applyOtherwise();
       return;
@@ -56709,7 +56714,7 @@ controlledBy,
         ? // A life amount was read for this player before they were asked.
           this.optionModes(
             player,
-            controller,
+            lastKnownRefs.causedBy ?? controller,
             spec.options.filter((option): option is BoundUnlessOption => !("payLifeAmount" in option)),
             source,
             targets,
@@ -68107,6 +68112,9 @@ controlledBy,
     exceptId?: ObjectId,
     exploitedBy?: ObjectId,
     andEach?: readonly CardFilter[],
+    /** Who controls the spell or ability, where `controller` is a player doing
+     * part of another's (`LastKnownRefs.causedBy`). */
+    cause: PlayerId = controller,
   ): void {
     if (typeof count === "number" && count <= 0) return;
     // "That dealt combat damage to you": the effect's controller, not the
@@ -68143,7 +68151,7 @@ controlledBy,
     for (const player of players) {
       // "Spells and abilities your opponents control can't cause you to
       // sacrifice permanents" (Sigarda, Host of Herons).
-      if (this.sacrificeProhibited(player, controller)) continue;
+      if (this.sacrificeProhibited(player, cause)) continue;
       // A per-player count ("half the creatures they control") is read for
       // each player now, before anyone sacrifices (rule 608.2h).
       const theirs = typeof count === "number" ? count : count(player);

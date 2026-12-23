@@ -199,6 +199,25 @@ describe("what an opponent's spell or ability can't cause you to do", () => {
     // 5 from the ability and 3 from the attack.
     expect([zone(t.game, bears), life(t.game, B)]).toEqual(["battlefield", 12]);
   });
+
+  it("whoever is told to do it, the opponent's spell or ability causes it (Feast of Worms, Tariff, Soul Ransom)", () => {
+    const { game } = table();
+    const sigarda = spawn(game, SIGARDA, B);
+    const legend = spawn(game, "Yavimaya, Cradle of Growth", B);
+    const [plains] = lands(game, "Plains", 1, B);
+    lands(game, "Savannah", 7);
+    // "Its controller sacrifices another land of their choice."
+    cast(game, toHand(game, "Feast of Worms"), { targets: [ref(legend)] });
+    expect([zone(game, legend), zone(game, plains)]).toEqual(["graveyard", "battlefield"]);
+    cast(game, toHand(game, "Tariff"));
+    expect(zone(game, sigarda)).toBe("battlefield");
+    // Its controller draws two "even if you can't sacrifice Soul Ransom".
+    const ransom = spawn(game, "Soul Ransom", B);
+    game.state.objects[ransom].attachedTo = spawn(game, "Grizzly Bears");
+    const before = hand(game, B).length;
+    activate(game, ransom);
+    expect([zone(game, ransom), hand(game, B).length]).toEqual(["battlefield", before + 2]);
+  });
 });
 
 describe("a payment by sacrificing", () => {
