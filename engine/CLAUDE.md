@@ -259,8 +259,8 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
 - `bot:engines -- --pool blitz|strong-only|strong --games 96 [--parallel 6]` / `-- --report FILE`: which permanents come
   before a turn that brings far more than its board showed, and what the bots' removal takes. Logs each turn's board as
   it began beside what the turn brought, and each removal aimed with what else was there; the report sorts the cards by
-  salt score, EDHREC rank, the bots' `engineScore` and what the definition says the card does, and says which sorting
-  tells apart the cards worth answering (2026-11-15: not salt; the commander, then token makers).
+  EDHREC rank, the bots' `engineScore` and what the definition says the card does, and says which sorting
+  tells apart the cards worth answering (2026-11-15: the commander, then token makers).
 - `bot:removals -- --pools starter,upgraded,strong,casual --games 25 [--parallel 6] [--options JSON]` / `-- --report [FILE] [--examples 12]` (2026-12-19): what the bots
   spend removal on, over whole v2 games on the work clock. Every removal aimed at an opponent's permanent, with the caster's own turn, the
   target's worth (`targetValue`), what else was there, what the caster held, and the best thing an opponent put down in the two rounds

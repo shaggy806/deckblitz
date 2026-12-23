@@ -8,11 +8,11 @@
 //
 // The report ranks cards by **lift**: how much more a turn brings with the
 // card in play than the same deck's turns without it, at the same stage of
-// the game. Beside each: EDHREC's salt score and rank, and the bots' own
-// `engineScore`, with how well each of the three orders the cards the way
-// the lift does. It is the measurement behind "which permanents should a bot
-// answer" (`docs/plans/bot-next-steps.md`, step 7): a board that kills out of
-// a safe reading is an engine already in play, not a hand (step 6).
+// the game. Beside each: EDHREC's rank and the bots' own `engineScore`, with
+// how well each of the two orders the cards the way the lift does. It is the
+// measurement behind "which permanents should a bot answer"
+// (`docs/plans/bot-next-steps.md`, step 7): a board that kills out of a safe
+// reading is an engine already in play, not a hand (step 6).
 //
 //   npm run bot:engines -w engine -- --pool blitz --games 96        # play and log
 //   npm run bot:engines -w engine -- --report .scratch/engines-blitz.ndjson

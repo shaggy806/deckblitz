@@ -269,7 +269,7 @@ export interface EvalWeights {
    * everything on a board, a commander in play and then a token maker are
    * what come before a turn that brings far more than the board showed
    * (+7.4% and +5.6% to the chance of one on the strong decks, anything else
-   * under 2%), and salt, EDHREC rank and `engineScore` say nothing. */
+   * under 2%), and EDHREC rank and `engineScore` say nothing. */
   readonly opposingCommander: number;
   readonly opposingTokenEngines: number;
   /**

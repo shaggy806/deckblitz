@@ -1,6 +1,6 @@
 ---
 name: refresh-card-data
-description: Refresh the card pool's data from Scryfall and EDHREC — the Oracle snapshot, the alternate names cards are printed under (Secret Lair and Universes Beyond crossovers, so a decklist that uses one imports), EDHREC ranks, salt scores, release dates, original sets and creature types — then check the importer reads the new names, verify, and ship. Use when the user says to refresh or update the card pool or card data, a card with an alternate name (a Secret Lair one, a flavor name) won't import, a new set or Secret Lair drop is out, or the Oracle snapshot is old.
+description: Refresh the card pool's data from Scryfall and EDHREC — the Oracle snapshot, the alternate names cards are printed under (Secret Lair and Universes Beyond crossovers, so a decklist that uses one imports), EDHREC ranks, release dates, original sets and creature types — then check the importer reads the new names, verify, and ship. Use when the user says to refresh or update the card pool or card data, a card with an alternate name (a Secret Lair one, a flavor name) won't import, a new set or Secret Lair drop is out, or the Oracle snapshot is old.
 ---
 
 # Refresh the card data
@@ -29,7 +29,7 @@ Each writes a checked-in file. The snapshot first: the rest read it.
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-for s in gen:oracle gen:flavor-names gen:edhrec-rank gen:salt-score gen:release-dates gen:original-sets gen:creature-types; do
+for s in gen:oracle gen:flavor-names gen:edhrec-rank gen:release-dates gen:original-sets gen:creature-types; do
   npm run $s -w engine > "$TEMP/$s.log" 2>&1 || { echo "FAILED: $s"; tail -20 "$TEMP/$s.log"; break; }
   echo "$s: $(tail -1 "$TEMP/$s.log" | cut -c1-160)"
 done
@@ -40,7 +40,6 @@ done
 | `gen:oracle` | `engine/data/oracle/cards.jsonl`, `meta.json` | Scryfall bulk data (~30 MB, cached in `engine/.cache/scryfall/`) |
 | `gen:flavor-names` | `engine/src/cards/flavor-names.ts` | Scryfall's `has:flavorname`, mapped through the snapshot |
 | `gen:edhrec-rank` | `engine/src/cards/edhrec-rank.ts` | the snapshot |
-| `gen:salt-score` | `engine/src/cards/salt-score.ts` | the snapshot |
 | `gen:release-dates` | `engine/src/cards/release-date.ts` | Scryfall's `is:firstprint` (~200 pages, a few minutes) |
 | `gen:original-sets` | `engine/src/cards/original-set.ts` | `release-date.ts` |
 | `gen:creature-types` | `engine/src/creature-types.ts` | Scryfall's creature-type catalog |

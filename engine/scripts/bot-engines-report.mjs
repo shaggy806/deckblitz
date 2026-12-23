@@ -1,7 +1,7 @@
 // The report over a `bot:engines` log (`bot-engines.mjs` says what is logged).
 // Four readings of the same games, each asking whether a way of sorting cards
-// — EDHREC's salt score, its rank, the bots' own `engineScore`, or what the
-// card's definition says it does — tells apart the cards worth answering:
+// — EDHREC's rank, the bots' own `engineScore`, or what the card's definition
+// says it does — tells apart the cards worth answering:
 //
 // 1. card by card, the **lift**: what a turn brings past its board with the
 //    card in play, against the same deck's turns without it at the same stage;
@@ -18,7 +18,6 @@ import { readFileSync } from "node:fs";
 
 import { createDefaultRegistry } from "../dist/index.js";
 import { edhrecRankOf } from "../dist/cards/edhrec-rank.js";
-import { saltScoreOf } from "../dist/cards/salt-score.js";
 
 const CAP = 40;
 const BIG = 15;
@@ -127,7 +126,6 @@ export function report(file, { min = 20 } = {}) {
           abilities.includes('"add-counter') ||
           statics.some((st) => (st.grantPt !== undefined || (st.grantKeywords ?? []).length > 0) && st.affects?.scope !== "self" && st.affects?.scope !== "attached"),
         draws: abilities.includes('"draw"'),
-        salt: saltScoreOf(name),
         rank: edhrecRankOf(name) ?? 99999,
       };
       memo.set(name, c);
@@ -141,12 +139,6 @@ export function report(file, { min = 20 } = {}) {
   /** The ways of sorting a board's non-mana cards: bands, each a test of a card. */
   const SORTINGS = {
     "a card is a card": { "non-mana card": () => true },
-    "by salt": {
-      "salt up to 0.3": (c) => classOf(c.name).salt <= 0.3,
-      "salt 0.3 to 0.6": (c) => classOf(c.name).salt > 0.3 && classOf(c.name).salt <= 0.6,
-      "salt 0.6 to 1.0": (c) => classOf(c.name).salt > 0.6 && classOf(c.name).salt <= 1,
-      "salt over 1.0": (c) => classOf(c.name).salt > 1,
-    },
     "by EDHREC rank": {
       "rank 1-300": (c) => classOf(c.name).rank <= 300,
       "rank 301-1500": (c) => classOf(c.name).rank > 300 && classOf(c.name).rank <= 1500,
@@ -226,13 +218,13 @@ export function report(file, { min = 20 } = {}) {
   rows.sort((a, b) => b.lift - a.lift);
   const line = (r) =>
     `  ${r.name.slice(0, 32).padEnd(32)} ${r.deck.replace(" (Upgraded)", "").split(" by ")[0].slice(0, 20).padEnd(20)} ${String(r.n).padStart(4)}  lift ${r.lift.toFixed(1).padStart(5)}  ${BIG}+ turns ${pct(r.big, 4)} vs ${pct(r.bigWithout, 4)}` +
-    `  salt ${classOf(r.name).salt.toFixed(2)}  rank ${String(classOf(r.name).rank === 99999 ? "—" : classOf(r.name).rank).padStart(5)}  engine ${r.engine.toFixed(1)}  ${kindOf(r)}`;
+    `  rank ${String(classOf(r.name).rank === 99999 ? "—" : classOf(r.name).rank).padStart(5)}  engine ${r.engine.toFixed(1)}  ${kindOf(r)}`;
   console.log(`\n1. Card by card: ${rows.length} cards in play for ${min}+ of their deck's turns. The highest lift:`);
   for (const r of rows.slice(0, 20)) console.log(line(r));
   if (rows.length >= 10) {
     const lifts = rows.map((r) => r.lift);
     console.log(
-      `   how each number orders these cards against the lift (Spearman; 1 the same order, 0 none): salt ${spearman(rows.map((r) => classOf(r.name).salt), lifts).toFixed(2)}, ` +
+      `   how each number orders these cards against the lift (Spearman; 1 the same order, 0 none): ` +
         `EDHREC rank ${spearman(rows.map((r) => -classOf(r.name).rank), lifts).toFixed(2)}, engineScore ${spearman(rows.map((r) => r.engine), lifts).toFixed(2)}`,
     );
     const byKind = new Map();
@@ -283,8 +275,8 @@ export function report(file, { min = 20 } = {}) {
       `    ${k.padEnd(20)} taken ${String(taken[k]).padStart(4)} (${pct(taken[k] / Math.max(1, removals.length), 5)})   there ${String(there[k]).padStart(5)} (${pct(there[k] / Math.max(1, allThere), 5)})   taken per one there ${(there[k] === 0 ? 0 : taken[k] / there[k]).toFixed(2)}`,
     );
   }
-  const of3 = (value, valueOther) =>
-    `taken ${mean(removals.map(value)).toFixed(2)}, the most of its type there ${mean(removals.map((r) => Math.max(0, ...sameType(r).map(valueOther)))).toFixed(2)}, one of its type at random ${mean(removals.map((r) => mean(sameType(r).map(valueOther)))).toFixed(2)}`;
-  console.log(`   salt: ${of3((r) => saltScoreOf(r.target), (o) => saltScoreOf(o.name))}`);
-  console.log(`   engineScore: ${of3((r) => r.targetScore, (o) => o.score)}`);
+  const scoresThere = (r) => sameType(r).map((o) => o.score);
+  console.log(
+    `   engineScore: taken ${mean(removals.map((r) => r.targetScore)).toFixed(2)}, the most of its type there ${mean(removals.map((r) => Math.max(0, ...scoresThere(r)))).toFixed(2)}, one of its type at random ${mean(removals.map((r) => mean(scoresThere(r)))).toFixed(2)}`,
+  );
 }
