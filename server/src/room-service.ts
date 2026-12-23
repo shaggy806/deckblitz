@@ -863,6 +863,12 @@ export class RoomService {
         connection.send({ type: "room-created", roomId: room.id });
         return;
       }
+      // A table is asked first (`Tables.message`): one that gets here has been
+      // dropped, or its server restarted. Said nothing, the page stayed on
+      // "Reconnecting…" until it was reloaded.
+      case "table-join":
+      case "table-rematch":
+        throw new Error(`no such room: ${message.roomId}`);
       case "join-room": {
         const room = this.requireRoom(message.roomId);
         this.bind(conn, connection, room);

@@ -293,6 +293,12 @@ describe("room server (end to end over WebSocket)", () => {
     expect(reply).toEqual({ type: "error", message: "no such room: NOPE1" });
   });
 
+  it("and for a table that is gone, dropped or restarted with its server", async () => {
+    const ws = await openSocket();
+    ws.send(JSON.stringify({ type: "table-join", roomId: "NOPE1", clientToken: "t" }));
+    expect(await nextMessage(ws)).toEqual({ type: "error", message: "no such room: NOPE1" });
+  });
+
   it("omitting players still creates a 2-seat room", async () => {
     const ws = await openSocket();
     ws.send(JSON.stringify({ type: "create-room" }));

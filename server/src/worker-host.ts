@@ -134,6 +134,10 @@ const SILENT_MESSAGES = new Set(["ack", "resync"]);
 const ROOM_MESSAGES = new Set([
   "join-room",
   "spectate-room",
+  // A table is asked first (`Tables.message`): one that isn't there has been
+  // dropped, or its server restarted.
+  "table-join",
+  "table-rematch",
   "set-pass-settings",
   "set-permanent-preference",
   "pay-preview",

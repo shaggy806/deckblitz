@@ -199,6 +199,9 @@ describe("rooms on two shards (loopback)", () => {
     expect(await c.next()).toEqual({ type: "error", message: "room ZZZZZ isn't a tutorial" });
     c.send({ type: "leave-room" });
     expect(await c.next()).toEqual({ type: "error", message: "no such room: undefined" });
+    // A table dropped while everyone at it was offline, or with its server.
+    c.send({ type: "table-join", roomId: "ZZZZZ" });
+    expect(await c.next()).toEqual({ type: "error", message: "no such room: ZZZZZ" });
     await settle();
     expect(c.pending()).toEqual([]);
   });
