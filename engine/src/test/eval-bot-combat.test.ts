@@ -81,7 +81,7 @@ describe("combat-math", () => {
     game.state.players[B].commanderDamageTaken = { [commander.id]: 17 } as never;
     const through = damageThrough([commander], []);
     expect(through.damage).toBeLessThan(game.state.players[B].life);
-    expect(isLethal(game.state, B, through)).toBe(true);
+    expect(isLethal(game.state, game.registry, B, through)).toBe(true);
   });
 
   it("counts the life lifelink blockers gain against what gets through", () => {
@@ -95,12 +95,12 @@ describe("combat-math", () => {
     const through = damageThrough(attackers, soldiers);
     expect(through.damage).toBe(14);
     expect(through.gained).toBe(10);
-    expect(isLethal(game.state, B, through)).toBe(false);
+    expect(isLethal(game.state, game.registry, B, through)).toBe(false);
     // The same ten without lifelink are dead, and so are two with it.
     const plain = damageThrough(attackers, Array.from({ length: 10 }, () => creature(1, 1)));
     expect(plain.gained).toBeUndefined();
-    expect(isLethal(game.state, B, plain)).toBe(true);
-    expect(isLethal(game.state, B, damageThrough(attackers, soldiers.slice(0, 2)))).toBe(true);
+    expect(isLethal(game.state, game.registry, B, plain)).toBe(true);
+    expect(isLethal(game.state, game.registry, B, damageThrough(attackers, soldiers.slice(0, 2)))).toBe(true);
   });
 
   it("has a spare lifelink blocker join a block for its life", () => {

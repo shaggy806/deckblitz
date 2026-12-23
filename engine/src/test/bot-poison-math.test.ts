@@ -25,15 +25,15 @@ describe("poison in the combat arithmetic", () => {
     // Two blocked; ten 1/1s through are 10 damage at 40 life, and ten poison.
     expect(through().damage).toBe(10);
     expect(through().poison).toBe(10);
-    expect(isLethal(game.state, A, through())).toBe(true);
+    expect(isLethal(game.state, game.registry, A, through())).toBe(true);
   });
 
   it("nine counters are not ten, and the ones a player has count", () => {
     const { game, through } = board(3, 12);
     expect(through().poison).toBe(9);
-    expect(isLethal(game.state, A, through())).toBe(false);
+    expect(isLethal(game.state, game.registry, A, through())).toBe(false);
     game.state.players[A].counters = { ...game.state.players[A].counters, poison: 1 };
-    expect(isLethal(game.state, A, through())).toBe(true);
+    expect(isLethal(game.state, game.registry, A, through())).toBe(true);
   });
 
   it("infect is poison in place of the life (rule 702.90b)", () => {
@@ -44,9 +44,9 @@ describe("poison in the combat arithmetic", () => {
     expect(through.damage).toBe(0);
     expect(through.poison).toBe(1);
     // One point from dead on life, and an infect 1/1 doesn't take it.
-    expect(isLethal(game.state, A, through)).toBe(false);
+    expect(isLethal(game.state, game.registry, A, through)).toBe(false);
     game.state.players[A].counters = { ...game.state.players[A].counters, poison: 9 };
-    expect(isLethal(game.state, A, through)).toBe(true);
+    expect(isLethal(game.state, game.registry, A, through)).toBe(true);
   });
 
   it("the poison count blocks against poison, the damage count against damage", () => {
@@ -75,7 +75,7 @@ describe("poison in the combat arithmetic", () => {
     game.state.players[A].life = 199;
     const back = crackback(game.state, game.registry, A, 0.5, undefined, { weight: 1, margin: 2 });
     expect(back.poison).toBe(10);
-    expect(isLethal(game.state, A, back, -2)).toBe(true);
+    expect(isLethal(game.state, game.registry, A, back, -2)).toBe(true);
     expect(opponentsLethalAlone(game.state, game.registry, A)).toEqual([B]);
     // With two more blockers home it is eight counters, and not.
     spawn(game, "Grizzly Bears");

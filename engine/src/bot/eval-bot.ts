@@ -1371,7 +1371,7 @@ function answersToKeep(
     const c = computeCharacteristics(state, cards, id);
     return c.types.includes("creature") && c.power > 0 && (taken[id] ?? 0) + c.power >= COMMANDER_DAMAGE_LETHAL;
   });
-  if (!commanderOneHitAway && !isLethal(state, me, crackback(state, cards, me, weights.crackbackParanoia))) return new Set();
+  if (!commanderOneHitAway && !isLethal(state, cards, me, crackback(state, cards, me, weights.crackbackParanoia))) return new Set();
   return new Set(answers);
 }
 
@@ -1443,7 +1443,7 @@ function openToCrackback(state: GameState, cards: CardRegistry, me: PlayerId, we
     weight: weights.crackbackKillShot,
     margin: weights.crackbackMargin,
   });
-  return isLethal(state, me, through, -weights.crackbackMargin);
+  return isLethal(state, cards, me, through, -weights.crackbackMargin);
 }
 
 /** The riot word `action` answers, where the pending decision is our riot
@@ -8226,7 +8226,7 @@ export class EvalBotController extends HeuristicBotController {
             commanderDamage: new Map([...through.commanderDamage].map(([c, n]) => [c, n * scale] as const)),
             ...(through.poison !== undefined ? { poison: through.poison * scale } : {}),
           };
-    return isLethal(state, this.playerId, scaled, -reserve);
+    return isLethal(state, this.cards, this.playerId, scaled, -reserve);
   }
 
   /** `null` when the engine refused this concrete filling of a legal shape. */
@@ -10932,7 +10932,7 @@ export class EvalBotController extends HeuristicBotController {
     return state.turnOrder.filter((player) => {
       if (player === me || state.players[player]?.hasLost === true) return false;
       const attackers = combatCreatures(state, this.cards, player, false).filter((c) => c.canAttack);
-      return isLethal(state, me, damageThrough(attackers, blockers));
+      return isLethal(state, this.cards, me, damageThrough(attackers, blockers));
     });
   }
 

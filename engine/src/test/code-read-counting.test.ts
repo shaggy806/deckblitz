@@ -351,4 +351,13 @@ describe("the poison an attack gives, counted with the blocks its damage is", ()
     expect(swing(["Tyrranax Rex"], many(2, "Hill Giant"), 6)).toEqual({ kills: true, poison: 4 });
     expect(swing(["Tyrranax Rex"], many(3, "Hill Giant"), 6)).toEqual({ kills: false, poison: 0 });
   });
+
+  it("kills nobody who can't get poison counters: Solemnity, Melira", () => {
+    const chorus = many(12, "Crawling Chorus");
+    expect(swing(chorus, []).kills).toBe(true);
+    expect(swing(chorus, ["Solemnity"]).kills).toBe(false);
+    // One blocks: eleven more.
+    expect(swing(chorus, ["Grizzly Bears"]).kills).toBe(true);
+    expect(swing(chorus, ["Melira, Sylvok Outcast"]).kills).toBe(false);
+  });
 });

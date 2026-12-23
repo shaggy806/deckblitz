@@ -71,7 +71,7 @@ describe("the swing back's damage", () => {
       for (let i = 0; i < 4; i += 1) enter(game, "Serra Angel", B);
       if (guard !== null) enter(game, guard, A);
       game.state.players[A]!.life = 1;
-      return isLethal(game.state, A, crackback(game.state, game.registry, A, 1), -2);
+      return isLethal(game.state, game.registry, A, crackback(game.state, game.registry, A, 1), -2);
     };
     expect(lethal("Grizzly Bears")).toBe(true);
     expect(lethal("Platinum Emperion")).toBe(false);

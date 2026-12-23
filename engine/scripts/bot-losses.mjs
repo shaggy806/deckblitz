@@ -367,7 +367,7 @@ for (const seat of seats) {
         const through = damageThrough(theirs, home);
         record.swingBack[opponent] = {
           through: Math.round(through.damage - (through.gained ?? 0)),
-          lethal: isLethal(s, seat, through),
+          lethal: isLethal(s, registry, seat, through),
           life: s.players[seat].life,
           creatures: theirs.length,
           power: theirs.reduce((sum, c) => sum + Math.max(0, c.damage), 0),
@@ -431,7 +431,7 @@ function attackOn(s, by, defender, attackers, when) {
     lifeThen !== undefined && fromAttack.some((c) => c.keywords.has("lifelink"))
       ? Math.max(0, s.players[defender].life - lifeThen)
       : 0;
-  const lethalWith = (blockers, margin = 0) => isLethal(s, defender, damageThrough(attackers, blockers), margin);
+  const lethalWith = (blockers, margin = 0) => isLethal(s, registry, defender, damageThrough(attackers, blockers), margin);
   const through = damageThrough(attackers, theirs);
   const names = (list) => tallyNames(list.map((c) => s.objects[c.id]?.cardName ?? "?"));
   return {
@@ -443,7 +443,7 @@ function attackOn(s, by, defender, attackers, when) {
     power: attackers.reduce((sum, c) => sum + Math.max(0, c.damage) * (c.keywords.has("double-strike") ? 2 : 1), 0),
     blockers: theirs.filter((c) => c.canBlock).length,
     through: Math.round(through.damage - (through.gained ?? 0)),
-    lethal: isLethal(s, defender, through),
+    lethal: isLethal(s, registry, defender, through),
     other: names(other),
     fromAttack: names(fromAttack),
     lethalWithOther: other.length > 0 ? lethalWith(home(other)) : null,

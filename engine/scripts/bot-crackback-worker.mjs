@@ -57,9 +57,9 @@ function threat(state, me, blockers, weights) {
     nextThrough: per[0]?.damage ?? 0,
     allThrough: per.reduce((s, t) => s + t.damage, 0),
     botThrough: bot.damage,
-    lethalNext: per.length > 0 && isLethal(state, me, per[0]),
-    lethalAll: isLethal(state, me, sum(() => 1)),
-    lethalBot: isLethal(state, me, bot, -weights.crackbackMargin),
+    lethalNext: per.length > 0 && isLethal(state, registry, me, per[0]),
+    lethalAll: isLethal(state, registry, me, sum(() => 1)),
+    lethalBot: isLethal(state, registry, me, bot, -weights.crackbackMargin),
   };
 }
 

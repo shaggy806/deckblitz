@@ -26,7 +26,7 @@ describe("the opponents a seat lives through", () => {
     // Bob gets 3 through three blockers; Carol's three unblocked Wurms kill.
     expect(opponentsOutlived(game.state, game.registry, A, 0.5, undefined, KILL_SHOT, -2)).toEqual([B]);
     // The whole crackback is what `deadAnyway` reads: lethal.
-    expect(isLethal(game.state, A, crackback(game.state, game.registry, A, 0.5, undefined, KILL_SHOT), -2)).toBe(true);
+    expect(isLethal(game.state, game.registry, A, crackback(game.state, game.registry, A, 0.5, undefined, KILL_SHOT), -2)).toBe(true);
   });
 
   it("is nobody when the next swing kills with the blockers gone", () => {

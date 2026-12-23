@@ -280,7 +280,7 @@ while (!game.state.result.over && game.state.turn.number <= maxTurns) {
     if (opponent === active || s.players[opponent].hasLost) continue;
     const attackers = combatCreatures(s, registry, opponent, false).filter((c) => c.canAttack);
     const through = damageThrough(attackers, everything);
-    if (isLethal(s, active, through)) {
+    if (isLethal(s, registry, active, through)) {
       threats.push({ seat: opponent, creatures: attackers.length, through: Math.round(through.damage - (through.gained ?? 0)), attackedIt: false });
     }
   }
