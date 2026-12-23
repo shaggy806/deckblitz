@@ -301,6 +301,23 @@ function withReachAgainst(set: ReadonlySet<ObjectId> | undefined): { readonly re
   return set === undefined ? {} : { reachAgainst: set };
 }
 
+/**
+ * What the permanent `id` hits for as an attacker: the combat damage it
+ * assigns (rule 510.1a, `combatDamageOf`), every token of a stack counted;
+ * nothing for a defender that stays home, or for no creature. What a board is
+ * sized by, for the danger or the clock it is. By power, six Walls of Stone
+ * behind Arcades, the Strategist were none: Wrath of God was held at 40 life
+ * in front of 51 damage a turn (2026-12-23).
+ */
+export function hitsFor(state: GameState, registry: CardRegistry, id: ObjectId): number {
+  const object = state.objects[id];
+  if (object === undefined) return 0;
+  const c = computeCharacteristics(state, registry, id);
+  if (!c.types.includes("creature")) return 0;
+  if (object.attacking === null && c.keywords.has("defender") && !c.canAttackAsThoughNoDefender) return 0;
+  return Math.max(0, combatDamageOf(c)) * (object.stackCount ?? 1);
+}
+
 /** Can `blocker` legally block `attacker`, menace aside? */
 export function canBlock(blocker: CombatCreature, attacker: CombatCreature): boolean {
   if (!blocker.canBlock) return false;

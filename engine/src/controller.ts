@@ -63,7 +63,7 @@ import { qualityIfAdded } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import {
-  ATTACK_TO_COME, asAttacker, attackCantKill, attackKills, canBlock, combatCreatures, crackbackLethal, damageThrough, dealsCounters, isLethal, killsAlone,
+  ATTACK_TO_COME, asAttacker, attackCantKill, attackKills, canBlock, combatCreatures, crackbackLethal, damageThrough, dealsCounters, hitsFor, isLethal, killsAlone,
 } from "./bot/combat-math.js";
 import type { CombatCreature } from "./bot/combat-math.js";
 import { damageProof, damageToKill } from "./bot/damage-proof.js";
@@ -3649,7 +3649,7 @@ export class HeuristicBotController extends AutomaticController {
 
   /**
    * The life we would pay for something lasting, a card or a body: a third
-   * of what we have above the opponents' creatures' power together, or
+   * of what we have above what the opponents' creatures hit for together, or
    * above {@link SPENT_LIFE_FLOOR} if that is more. 10 of 40 with nothing
    * against us, 4 of 20.
    */
@@ -3659,8 +3659,7 @@ export class HeuristicBotController extends AutomaticController {
     for (const id of state.zones.shared.battlefield) {
       const object = state.objects[id];
       if (object === undefined || object.controller === me || state.players[object.controller]?.hasLost !== false) continue;
-      const c = computeCharacteristics(state, this.registry, id);
-      if (c.types.includes("creature")) danger += Math.max(0, c.power) * (object.stackCount ?? 1);
+      danger += hitsFor(state, this.registry, id);
     }
     const life = state.players[me]?.life ?? 0;
     return Math.max(0, Math.floor((life - Math.max(SPENT_LIFE_FLOOR, danger)) / 3));
@@ -5618,7 +5617,7 @@ export class HeuristicBotController extends AutomaticController {
     return state.zones.shared.battlefield.reduce((sum, id) => {
       const object = state.objects[id];
       if (object === undefined || object.controller === this.playerId || !this.attackCostsUs(state, id)) return sum;
-      return sum + assignedCombatDamage(state, this.registry, id) * (object.stackCount ?? 1);
+      return sum + hitsFor(state, this.registry, id);
     }, 0);
   }
 
@@ -5987,8 +5986,8 @@ export class HeuristicBotController extends AutomaticController {
   /**
    * Whether `offer` casts mass land destruction (Armageddon, Ravages of War:
    * a `destroy-all` of lands) that takes our own lands with nothing on our
-   * battlefield to win the game it leaves: our creatures under
-   * {@link LAND_WIPE_POWER} power together, or no more than some opponent's.
+   * battlefield to win the game it leaves: our creatures hitting for less
+   * than {@link LAND_WIPE_POWER} together, or no more than some opponent's.
    * One our lands survive (Avacyn's indestructible) is never held.
    *
    * The evaluation is "mine less theirs", and three opponents losing their
@@ -6013,10 +6012,7 @@ export class HeuristicBotController extends AutomaticController {
     const power = (player: PlayerId): number => {
       let total = 0;
       for (const id of state.zones.shared.battlefield) {
-        const object = state.objects[id];
-        if (object === undefined || object.controller !== player) continue;
-        const c = computeCharacteristics(state, this.registry, id);
-        if (c.types.includes("creature")) total += Math.max(0, c.power) * (object.stackCount ?? 1);
+        if (state.objects[id]?.controller === player) total += hitsFor(state, this.registry, id);
       }
       return total;
     };
@@ -6200,8 +6196,8 @@ export class HeuristicBotController extends AutomaticController {
    * into it. One that takes every player's creatures by its wording
    * (`takesEveryones`), cast in our own main phase, is held while what it
    * would take from the opponents is no danger to us yet: their creatures it
-   * takes have less power together than a quarter of our life against one
-   * opponent, half in a game of four ({@link WIPE_DANGER}), and it takes
+   * takes hit for less together (`hitsFor`) than a quarter of our life against
+   * one opponent, half in a game of four ({@link WIPE_DANGER}), and it takes
    * more of our own creatures' power than it spares, or spares none. One
    * that leaves us more than it takes from us is one-sided on this board
    * (Crux of Fate's non-Dragons beside our Dragon, Anger of the Gods
@@ -6247,7 +6243,7 @@ export class HeuristicBotController extends AutomaticController {
       let spared = 0;
       for (const id of creatures) {
         const object = state.objects[id]!;
-        const power = Math.max(0, computeCharacteristics(state, this.registry, id).power) * (object.stackCount ?? 1);
+        const power = hitsFor(state, this.registry, id);
         const swept = this.sweptAway(state, sweeps, id, x, dealer);
         if (object.controller !== me) {
           if (swept) taken += power;
@@ -6288,12 +6284,11 @@ export class HeuristicBotController extends AutomaticController {
     for (const id of state.zones.shared.battlefield) {
       const object = state.objects[id];
       if (object === undefined) continue;
-      const c = computeCharacteristics(state, this.registry, id);
-      if (!c.types.includes("creature")) continue;
-      const power = Math.max(0, c.power) * (object.stackCount ?? 1);
+      const power = hitsFor(state, this.registry, id);
+      if (power === 0) continue;
       if (object.controller === me) {
         if (this.sweptAway(state, sweeps, id, undefined, undefined)) lost += power;
-      } else if (opponents.includes(object.controller) && !c.keywords.has("defender")) {
+      } else if (opponents.includes(object.controller)) {
         if (this.sweptAway(state, sweeps, id, undefined, undefined, true)) {
           takenFrom.set(object.controller, (takenFrom.get(object.controller) ?? 0) + power);
         }
@@ -6310,7 +6305,8 @@ export class HeuristicBotController extends AutomaticController {
    * before its moment. That is the end of the turn before ours: nothing sent
    * back is cast again before we untap and attack, the hand it overfills is
    * discarded from at once, and what the others cast in the meantime goes too.
-   * Or an attack on us that would take a quarter of our life, or all of it.
+   * Or an attack on us that would take a quarter of our life, or all of it
+   * (`attackComing`).
    *
    * Three of the four overloaded Rifts in twelve games read by eye
    * (2026-12-22) went off in our own main phase or in another player's upkeep,
@@ -6324,14 +6320,7 @@ export class HeuristicBotController extends AutomaticController {
     const sweeps = this.wipeEffectsOf(offer).flatMap(sweepsOf);
     if (sweeps.length === 0 || !sweeps.every((sweep) => sweep.kind === "return-to-hand-all")) return false;
     if (this.isEndOfTurnBeforeOurs(state)) return false;
-    const me = this.playerId;
-    let coming = 0;
-    for (const id of state.zones.shared.battlefield) {
-      const object = state.objects[id];
-      if (object?.attacking !== me) continue;
-      coming += Math.max(0, computeCharacteristics(state, this.registry, id).power) * (object.stackCount ?? 1);
-    }
-    return 4 * coming < (state.players[me]?.life ?? 0);
+    return 4 * this.attackComing(state) < (state.players[this.playerId]?.life ?? 0);
   }
 
   /**
@@ -6534,7 +6523,7 @@ export class HeuristicBotController extends AutomaticController {
       if (!c.types.includes("creature")) continue;
       if (object.summoningSick === true && !c.keywords.has("haste")) continue;
       if (this.sweptAway(state, sweeps, id, x, dealer)) continue;
-      power += Math.max(0, c.power) * (object.stackCount ?? 1);
+      power += hitsFor(state, this.registry, id);
     }
     for (const id of state.zones.perPlayer[me]?.hand ?? []) {
       const name = state.objects[id]?.cardName;
@@ -10740,10 +10729,10 @@ const HAND_MANA_MOST = 3;
 /** The most mana value a creature card has to be sacrificed for mana by hand
  * (`sacrificesFodderForMana`): about what the mana is worth. */
 const FODDER_MANA_VALUE = 1;
-/** The power our creatures need together before mass land destruction is
- * ours to cast (`holdsLandWipe`): a clock that ends the game it leaves. */
+/** What our creatures hit for together before mass land destruction is ours
+ * to cast (`holdsLandWipe`): a clock that ends the game it leaves. */
 const LAND_WIPE_POWER = 6;
-/** The power of the opponents' creatures a wipe takes before it is cast
+/** What the opponents' creatures a wipe takes hit for before it is cast
  * (`holdsWipeForMore`) is our life times one more than the opponents, over
  * this: a quarter of our life against one opponent, four rounds from our
  * death, and half in a game of four, where each opponent's creatures have
@@ -10769,8 +10758,8 @@ const USUAL_SPELL_COSTS: readonly (readonly [number, number])[] = [
   [3, 1],
 ];
 
-/** The life `lifeToSpend` keeps whatever the board: the opponents'
- * creatures' power together, or this if it is more. */
+/** The life `lifeToSpend` keeps whatever the board: what the opponents'
+ * creatures hit for together, or this if it is more. */
 const SPENT_LIFE_FLOOR = 8;
 /** The most lines of by-hand mana one question looks down (`byHandLines`):
  * a Gemstone Mine alone is five, a colour each. */

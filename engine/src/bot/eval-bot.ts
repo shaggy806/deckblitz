@@ -43,7 +43,7 @@ import type { CardFilter } from "../filter.js";
 import { journalTotal } from "../journal.js";
 import { manaValue, parseManaCost, poolSize } from "../mana.js";
 import { delayedDeadlineToPay } from "./delayed-deadline.js";
-import { computeCharacteristics, hasManaAbility, invalidateComputedCache, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
+import { assignedCombatDamage, computeCharacteristics, hasManaAbility, invalidateComputedCache, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
 import { defendingPlayerOf, mustAttack, whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
@@ -105,6 +105,7 @@ import {
   crackback,
   crackbackLethal,
   damageThrough,
+  hitsFor,
   isLethal,
   killsAlone,
   opponentsLethalAlone,
@@ -1369,8 +1370,8 @@ function answersToKeep(
   const commanderOneHitAway = state.zones.shared.battlefield.some((id) => {
     const object = state.objects[id];
     if (object === undefined || !object.isCommander || object.controller === me) return false;
-    const c = computeCharacteristics(state, cards, id);
-    return c.types.includes("creature") && c.power > 0 && (taken[id] ?? 0) + c.power >= COMMANDER_DAMAGE_LETHAL;
+    const hit = hitsFor(state, cards, id);
+    return hit > 0 && (taken[id] ?? 0) + hit >= COMMANDER_DAMAGE_LETHAL;
   });
   if (!commanderOneHitAway && !crackbackLethal(state, cards, me, weights)) return new Set();
   return new Set(answers);
@@ -1897,8 +1898,8 @@ function isEngineNow(state: GameState, cards: CardRegistry, ref: TargetRef): boo
 }
 
 /** Whether `ref`, a creature, takes `me` out of the game with one hit: its
- * power is our life or more, or it is a commander that far from 21 damage to
- * us. An instant doesn't wait for such a creature to attack: one protection
+ * combat damage is our life or more, or it is a commander that far from 21
+ * damage to us. An instant doesn't wait for such a creature to attack: one protection
  * spell before the attack and there is nothing left to aim at (the gate's
  * "kills the commander one hit from lethal commander damage"). */
 function endsUsInOneHit(state: GameState, cards: CardRegistry, me: PlayerId, ref: TargetRef): boolean {
@@ -1906,10 +1907,10 @@ function endsUsInOneHit(state: GameState, cards: CardRegistry, me: PlayerId, ref
   const object = state.objects[ref.object];
   const player = state.players[me];
   if (object === undefined || player === undefined) return false;
-  const power = computeCharacteristics(state, cards, ref.object).power ?? 0;
-  if (power <= 0) return false;
-  if (power >= player.life) return true;
-  return object.isCommander === true && (player.commanderDamageTaken[ref.object] ?? 0) + power >= COMMANDER_DAMAGE_LETHAL;
+  const hit = assignedCombatDamage(state, cards, ref.object);
+  if (hit <= 0) return false;
+  if (hit >= player.life) return true;
+  return object.isCommander === true && (player.commanderDamageTaken[ref.object] ?? 0) + hit >= COMMANDER_DAMAGE_LETHAL;
 }
 
 /**
@@ -6708,7 +6709,7 @@ export class EvalBotController extends HeuristicBotController {
     const atThem = (defender: PlayerId | ObjectId): boolean =>
       (state.players[defender as PlayerId] !== undefined ? defender : state.objects[defender as ObjectId]?.controller) === first.player;
     const power = ({ attacker, count }: AttackerDeclaration): number =>
-      Math.max(0, computeCharacteristics(state, this.cards, attacker).power) * (count ?? state.objects[attacker]?.stackCount ?? 1);
+      Math.max(0, assignedCombatDamage(state, this.cards, attacker)) * (count ?? state.objects[attacker]?.stackCount ?? 1);
     const sent = withComputedCache(() => usual.reduce((sum, d) => sum + (atThem(d.defender) ? power(d) : -power(d)), 0));
     if (sent >= 0) return usual;
     const legal = view.legalActions().find((o): o is DeclareAttackersLegal => o.kind === "declare-attackers");
@@ -8372,7 +8373,7 @@ export class EvalBotController extends HeuristicBotController {
       const c = computeCharacteristics(state, this.cards, id);
       if (!c.types.includes("creature")) continue;
       if (object.summoningSick === true && !c.keywords.has("haste")) continue;
-      power += Math.max(0, c.power) * (object.stackCount ?? 1);
+      power += hitsFor(state, this.cards, id);
     }
     return power >= (state.players[victim]?.life ?? Infinity) ? victim : null;
   }
@@ -10556,9 +10557,7 @@ export class EvalBotController extends HeuristicBotController {
       for (const id of end.zones.shared.battlefield) {
         const object = end.objects[id];
         if (object === undefined || object.controller === me) continue;
-        const c = computeCharacteristics(end, this.cards, id);
-        if (!c.types.includes("creature")) continue;
-        power.set(object.controller, (power.get(object.controller) ?? 0) + Math.max(0, c.power) * (object.stackCount ?? 1));
+        power.set(object.controller, (power.get(object.controller) ?? 0) + hitsFor(end, this.cards, id));
       }
     });
     const aimed = aimedAtUs(end, me);

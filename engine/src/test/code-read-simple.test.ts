@@ -5,12 +5,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { Action } from "../actions.js";
+import type { Action, LegalAction } from "../actions.js";
 import { EvalBotController } from "../bot/index.js";
 import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, afterLands, B, C, lands, spawn, table, toHand } from "./harness.js";
+import type { GameState } from "../state.js";
+import { A, afterLands, B, C, cast, D, lands, ref, spawn, table, toHand } from "./harness.js";
 
 /** `n` of each creature named, for `player`. */
 function army(game: Game, player: PlayerId, creatures: Readonly<Record<string, number>>): ObjectId[] {
@@ -100,5 +101,176 @@ describe("the swing back, read the same way wherever it is asked", () => {
     };
     expect(did({})).toEqual(["Dramatic Reversal", "Shamanic Revelation"]);
     expect(did({ "Craw Wurm": 3 })).toEqual([]);
+  });
+});
+
+/** What the bots keep to themselves, asked outright. */
+class Asked extends EvalBotController {
+  wipeKeptForAttack(state: GameState, offer: LegalAction): boolean {
+    return this.answersTheirAttack(state, offer);
+  }
+  bounceKept(state: GameState, offer: LegalAction): boolean {
+    return this.bounceWaits(state, offer);
+  }
+  clearedBy(state: GameState, offer: LegalAction): PlayerId | null {
+    return this.wipeClearsTheWay(state, offer);
+  }
+}
+type Hidden = {
+  clearsTheWayToKill(state: GameState, action: Action): PlayerId | null;
+  answerWorth(end: GameState, held: Action): number | null;
+};
+
+/** Alice's offer to cast `card`, overloaded or not. */
+function offerOf(game: Game, card: ObjectId, overload = false): LegalAction {
+  const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === card && (o.overload === true) === overload);
+  if (offer === undefined) throw new Error(`${game.state.objects[card].cardName} isn't on offer`);
+  return offer;
+}
+
+describe("how hard creatures hit: the combat damage they assign, not their power (rule 510.1a)", () => {
+  // Behind Arcades, the Strategist, 3/5, each Wall of Stone, 0/8, hits for
+  // eight and can attack; High Alert does the same with no creature of its own.
+  const table4 = (life = 40): Game => table({ players: 4, life, openingHandSize: 0 }).game;
+
+  it("is what a Wrath of God is held against", () => {
+    const answer = (theirs: Readonly<Record<string, number>>, Bot: typeof HeuristicBotController): string => {
+      const game = table4();
+      army(game, B, theirs);
+      lands(game, "Plains", 4);
+      toHand(game, "Wrath of God");
+      return afterLands(game, new Bot(A, game.registry)).type;
+    };
+    for (const Bot of [HeuristicBotController, EvalBotController]) {
+      expect(answer({ "Wall of Stone": 6 }, Bot)).toBe("pass-priority");
+      expect(answer({ "Wall of Stone": 6, "Arcades, the Strategist": 1 }, Bot)).toBe("cast-spell");
+    }
+  });
+
+  it("is what life is kept against, as Minion of the Wastes enters", () => {
+    const paid = (theirs: Readonly<Record<string, number>>): number | undefined => {
+      const game = table4();
+      army(game, B, theirs);
+      lands(game, "Swamp", 6);
+      cast(game, toHand(game, "Minion of the Wastes"), { settle: false });
+      game.advanceUntil((s) => s.awaiting?.kind === "choose-number");
+      const answer = new HeuristicBotController(A, game.registry).act(game.controllerView(A));
+      return answer.type === "choose-number" ? answer.number : undefined;
+    };
+    expect(paid({ "Wall of Stone": 3 })).toBe(10);
+    // 27 across the table: a third of the 13 above it.
+    expect(paid({ "Wall of Stone": 3, "Arcades, the Strategist": 1 })).toBe(4);
+  });
+
+  it("is the clock an Armageddon leaves, ours and theirs", () => {
+    const walls = { "Arcades, the Strategist": 1, "Wall of Stone": 2 };
+    for (const Bot of [HeuristicBotController, EvalBotController]) {
+      const answer = (ours: Readonly<Record<string, number>>, theirs: Readonly<Record<string, number>>): string => {
+        const game = table4();
+        army(game, A, ours);
+        army(game, B, theirs);
+        for (const player of [B, C, D]) lands(game, "Forest", 6, player);
+        lands(game, "Plains", 4);
+        toHand(game, "Armageddon");
+        return afterLands(game, new Bot(A, game.registry)).type;
+      };
+      expect(answer(walls, { "Craw Wurm": 1 })).toBe("cast-spell");
+      expect(answer({ "Craw Wurm": 2 }, walls)).toBe("pass-priority");
+    }
+  });
+
+  it("is the attack an instant wipe is kept for, and a bounce goes off in", () => {
+    const game = table4(30);
+    const walls = army(game, B, { "Wall of Stone": 2 });
+    lands(game, "Plains", 7);
+    lands(game, "Island", 7);
+    const settle = toHand(game, "Settle the Wreckage");
+    const rift = toHand(game, "Cyclonic Rift");
+    const bot = new Asked(A, game.registry);
+    // Without Arcades they stay home, whatever their toughness.
+    expect(bot.wipeKeptForAttack(game.state, offerOf(game, settle))).toBe(false);
+    army(game, B, { "Arcades, the Strategist": 1 });
+    expect(bot.wipeKeptForAttack(game.state, offerOf(game, settle))).toBe(true);
+
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === B);
+    game.dispatch({ type: "declare-attackers", player: B, attackers: walls.map((attacker) => ({ attacker, defender: A })) });
+    game.advanceUntil((s) => s.priority.holder === A && s.awaiting === null);
+    expect(bot.bounceKept(game.state, offerOf(game, rift, true))).toBe(false);
+  });
+
+  it("is what a clear board lets us kill with", () => {
+    const game = table4();
+    game.state.players[B].life = 19;
+    army(game, A, { "Arcades, the Strategist": 1, "Wall of Stone": 2 });
+    const [bear] = army(game, B, { "Grizzly Bears": 3 });
+    lands(game, "Mountain", 3);
+    lands(game, "Swamp", 3);
+    const bot = new Asked(A, game.registry);
+    expect(bot.clearedBy(game.state, offerOf(game, toHand(game, "Pyroclasm")))).toBe(B);
+    const murder: Action = { type: "cast-spell", player: A, card: toHand(game, "Murder"), targets: [ref(bear)] };
+    expect((bot as unknown as Hidden).clearsTheWayToKill(game.state, murder)).toBe(B);
+  });
+
+  it("is what the opponents an instant wipe is priced by would swing", () => {
+    const game = table4();
+    army(game, B, { "High Alert": 1, "Wall of Stone": 3 });
+    lands(game, "Plains", 4);
+    const settle = toHand(game, "Settle the Wreckage");
+    const held: Action = { type: "cast-spell", player: A, card: settle, targets: [{ kind: "player", player: B }] };
+    expect((new Asked(A, game.registry) as unknown as Hidden).answerWorth(game.state, held)).toBeGreaterThan(0);
+  });
+
+  describe("and what a commander is short of 21 by", () => {
+    /** Bosh, Iron Golem, 6/7, Bob's commander with 14 of ours to his name,
+     * behind High Alert or not: a hit is seven, or six. */
+    const bosh = (alert: boolean): Game => {
+      const { game } = table({ players: 3, life: 40, openingHandSize: 0 });
+      const [golem] = army(game, B, { "Bosh, Iron Golem": 1, ...(alert ? { "High Alert": 1 } : {}) });
+      game.state.objects[golem].isCommander = true;
+      game.state.players[A].commanderDamageTaken = { [golem]: 14 };
+      // A blocker that holds him, so nothing else says we are dead.
+      spawn(game, "Wall of Stone");
+      return game;
+    };
+
+    it("where a discard keeps the answer to him", () => {
+      const discarded = (alert: boolean): string => {
+        const game = bosh(alert);
+        lands(game, "Mountain", 5);
+        for (const card of ["Shatter", "Shivan Dragon", "Terror of the Peaks", "Goldspan Dragon"]) toHand(game, card);
+        game.debugApplyEffect(B, { kind: "discard", target: 0, amount: 1 }, [{ kind: "player", player: A }]);
+        const action = new EvalBotController(A, game.registry).act(game.controllerView(A));
+        return action.type === "discard" ? action.cards.map((id) => game.state.objects[id].cardName).join() : action.type;
+      };
+      expect(discarded(false)).toBe("Shatter");
+      expect(discarded(true)).not.toBe("Shatter");
+    });
+
+    it("where Murder doesn't wait for him to attack", () => {
+      const answer = (alert: boolean): string => {
+        const game = bosh(alert);
+        lands(game, "Swamp", 3);
+        toHand(game, "Murder");
+        return afterLands(game, new EvalBotController(A, game.registry)).type;
+      };
+      expect(answer(false)).toBe("pass-priority");
+      expect(answer(true)).toBe("cast-spell");
+    });
+  });
+
+  it("is what an attack sends at the weaker of two opponents, the other well ahead", () => {
+    // The three walls that kill Carol go at Bob, with nine Forests and four
+    // Wurms tapped. Sized by power, nothing was sent at her.
+    const { game } = table({ players: 3, life: 40, deck: "Forest" });
+    army(game, A, { "High Alert": 1, "Wall of Stone": 3 });
+    lands(game, "Forest", 4);
+    lands(game, "Forest", 9, B);
+    for (let i = 0; i < 4; i += 1) spawn(game, "Craw Wurm", B, { tapped: true });
+    spawn(game, "Llanowar Elves", B);
+    lands(game, "Forest", 3, C);
+    game.state.players[C].life = 20;
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    const attacks = new EvalBotController(A, game.registry).declareAttackers(game.controllerView(A));
+    expect(attacks.map((a) => a.defender)).toEqual([B, B, B]);
   });
 });
