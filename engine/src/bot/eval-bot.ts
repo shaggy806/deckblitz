@@ -43,7 +43,7 @@ import { journalTotal } from "../journal.js";
 import { manaValue, parseManaCost, poolSize } from "../mana.js";
 import { delayedDeadlineToPay } from "./delayed-deadline.js";
 import { computeCharacteristics, hasManaAbility, invalidateComputedCache, lethalDamageLeft, playerProtectedFrom, withComputedCache } from "../characteristics.js";
-import { mustAttack, whyCannotAttack } from "../combat/eligibility.js";
+import { defendingPlayerOf, mustAttack, whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
 import { asksHowMany, withCountsBetween } from "./how-many.js";
@@ -7063,10 +7063,7 @@ export class EvalBotController extends HeuristicBotController {
     // As they attack (`asAttacker`): with what their own attack triggers add.
     const mine = new Map(combatCreatures(state, this.cards, me, false, false, true).map((c) => [c.id, asAttacker(c)]));
     const blockersOf = new Map<PlayerId, CombatCreature[]>();
-    const defendingPlayer = (defender: PlayerId | ObjectId): PlayerId =>
-      state.players[defender as PlayerId] !== undefined
-        ? (defender as PlayerId)
-        : state.objects[defender as ObjectId].controller;
+    const defendingPlayer = (defender: PlayerId | ObjectId): PlayerId => defendingPlayerOf(state, defender);
     const blockersFor = (player: PlayerId): CombatCreature[] => {
       let list = blockersOf.get(player);
       if (list === undefined) {
@@ -7125,15 +7122,16 @@ export class EvalBotController extends HeuristicBotController {
         count >= size ? { attacker, defender } : { attacker, defender, count },
       ];
     };
-    // Tokens of `attacker` it takes to finish off planeswalker `defender`,
-    // counting the damage already sent at it; Infinity at a player.
+    // Tokens of `attacker` it takes to finish off `defender`, a planeswalker
+    // or a battle, counting the damage already sent at it; Infinity at a
+    // player.
     const toFinish = (current: readonly AttackerDeclaration[], attacker: ObjectId, defender: PlayerId | ObjectId): number => {
       if (state.players[defender as PlayerId] !== undefined) return Infinity;
-      const loyalty = state.objects[defender as ObjectId]?.counters.loyalty ?? 0;
+      const counters = this.defenderValue(state, defender);
       const sent = current
         .filter((d) => d.defender === defender)
         .reduce((n, d) => n + (mine.get(d.attacker)?.damage ?? 0) * (d.count ?? stackSize(d.attacker)), 0);
-      return Math.max(1, Math.ceil((loyalty - sent) / (mine.get(attacker)?.damage ?? 1)));
+      return Math.max(1, Math.ceil((counters - sent) / (mine.get(attacker)?.damage ?? 1)));
     };
 
     // An attacker already sent, sent at another opponent instead: the climb
@@ -8285,11 +8283,8 @@ export class EvalBotController extends HeuristicBotController {
         if (lent) continue;
         return "drop";
       }
-      const defender =
-        state.players[attacking as PlayerId] !== undefined
-          ? (attacking as PlayerId)
-          : state.objects[attacking as ObjectId]?.controller;
-      if (defender === undefined || defender === me) return "drop";
+      const defender = defendingPlayerOf(state, attacking);
+      if (defender === me || state.players[defender] === undefined) return "drop";
       if (lent) continue;
       if (goadersOf(state, this.cards, target.object).includes(me)) continue;
       if (onlyUntilEndOfTurn(this.offerEffect(legal))) continue;

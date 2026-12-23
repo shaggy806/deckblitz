@@ -9956,7 +9956,7 @@ export class HeuristicBotController extends AutomaticController {
   /** The value (life, a planeswalker's loyalty or a battle's defense) of
    * attacking `defender` down to zero — used to aim attacks at whoever's
    * closest to losing. */
-  private defenderValue(state: GameState, defender: PlayerId | ObjectId): number {
+  protected defenderValue(state: GameState, defender: PlayerId | ObjectId): number {
     const asPlayer = state.players[defender as PlayerId];
     if (asPlayer !== undefined) return asPlayer.life;
     const counters = state.objects[defender as ObjectId]?.counters;
