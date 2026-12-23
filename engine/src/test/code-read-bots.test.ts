@@ -422,9 +422,11 @@ describe("which way a spell is cast, said back by every driver", () => {
       [dragon, dragon],
       [cadet, cadet],
     ]);
-    // The search weighed one cast twice, the Dragon going back, and made neither.
-    const action = new EvalBotController(A, game.registry).act(game.controllerView(A));
-    expect(action).toMatchObject({ type: "cast-spell", card: raphael, sneakReturn: cadet });
+    // The search weighed one cast twice, the Dragon going back, and made neither;
+    // v1 took the first offer.
+    for (const bot of [new EvalBotController(A, game.registry), new HeuristicBotController(A, game.registry)]) {
+      expect(bot.act(game.controllerView(A))).toMatchObject({ type: "cast-spell", card: raphael, sneakReturn: cadet });
+    }
   });
 
   it.each(["Fatal Lore", "Misfortune", "Library of Lat-Nam", "Evangelize", "Volcanic Offering"])(

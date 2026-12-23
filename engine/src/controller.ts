@@ -9613,8 +9613,15 @@ export class HeuristicBotController extends AutomaticController {
         o.kind === "cast-spell" && this.wouldCast(view.state, o) && !this.holdsForNextSpell(o, options),
     );
     if (spells.length > 0) {
+      // The dearest, the first of a tie; of a card's sneak offers the one that
+      // takes back the attacker worth least (rule 702.190a).
+      const takesBackLess = (b: CastSpellLegal, a: CastSpellLegal): boolean =>
+        a.card === b.card &&
+        a.sneakReturn !== undefined &&
+        b.sneakReturn !== undefined &&
+        blockWorth(view.state, this.registry, b.sneakReturn.object) < blockWorth(view.state, this.registry, a.sneakReturn.object);
       const best = spells.reduce((a, b) =>
-        this.manaValueOf(b.cardName) > this.manaValueOf(a.cardName) ? b : a,
+        this.manaValueOf(b.cardName) > this.manaValueOf(a.cardName) || takesBackLess(b, a) ? b : a,
       );
       const cast = this.toCastSpell(view.state, best);
       // A "dies" payoff for what the wipe takes goes first (`payoffBeforeWipe`).
