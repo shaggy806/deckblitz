@@ -1492,7 +1492,7 @@ type ManaExtraOutput = {
   readonly tag?: Omit<ManaUnit, "type">;
 } & (
   | { readonly units: readonly ManaType[]; readonly may?: true }
-  | { readonly amount: number; readonly choices: readonly ManaType[]; readonly combination?: true }
+  | { readonly amount: number; readonly choices: readonly ManaType[] }
 );
 
 /** A pick declining a "may add" of `units` — see `Game.standaloneManaVariants`. */
@@ -3063,9 +3063,6 @@ type ManaExtra = {
   readonly tag?: Omit<ManaUnit, "type">;
   /** "May add" (`add-mana`'s `mayAdd`). */
   readonly may?: true;
-  /** A further unit of one "N mana in any combination" — one `ManaExtra` a
-   * unit, each its own pick, and the order of the picks decides nothing. */
-  readonly combination?: true;
 };
 
 
@@ -37293,32 +37290,38 @@ export class Game {
     for (const variant of base) {
       const made = variant.makes.flatMap((t) => Array<ManaType>(multiplier).fill(t));
       let combos: StandaloneManaVariant[] = [{ manaColors: variant.picks, makes: made, ...withSplit(variant.split) }];
+      // Picks that are alike — for as much mana, from the same choices, off the
+      // same kind of source (a snow Aura's mana is snow mana) — are offered in
+      // one order only: {W} and {U} is {U} and {W}, whether they're two units
+      // of Market Festival's or two Auras' one each. Where the last of each
+      // kind is among the picks.
+      const alike = new Map<string, number>();
       for (const extra of this.extraManaOutputs(object, made, player, !ability.cost.tap)) {
-        combos =
-          "units" in extra
-            ? extra.may === true
+        if ("units" in extra) {
+          combos =
+            extra.may === true
               ? // "May add" (Snowfall): one offer taking it, one not. Its pick is
                 // its type to take it, any other to decline it.
                 combos.flatMap((c) => [
                   { ...c, manaColors: [...c.manaColors, extra.units[0]], makes: [...c.makes, ...extra.units] },
                   { ...c, manaColors: [...c.manaColors, declineManaPick(extra.units)] },
                 ])
-              : combos.map((c) => ({ ...c, makes: [...c.makes, ...extra.units] }))
-            : combos.flatMap((c) =>
-                extra.choices
-                  // A further unit of one combination: {W}{U} is {U}{W}, so
-                  // its picks are offered in one order only.
-                  .filter(
-                    (t) =>
-                      extra.combination !== true ||
-                      extra.choices.indexOf(t) >= extra.choices.indexOf(c.manaColors[c.manaColors.length - 1]),
-                  )
-                  .map((t) => ({
-                    ...c,
-                    manaColors: [...c.manaColors, t],
-                    makes: [...c.makes, ...Array<ManaType>(extra.amount).fill(t)],
-                  })),
-              );
+              : combos.map((c) => ({ ...c, makes: [...c.makes, ...extra.units] }));
+          continue;
+        }
+        const from = this.manaOriginOf(extra.holder);
+        const kind = JSON.stringify([extra.amount, extra.choices, extra.tag, from?.types, from?.subtypes, from?.supertypes]);
+        const last = alike.get(kind);
+        alike.set(kind, combos[0].manaColors.length);
+        combos = combos.flatMap((c) =>
+          extra.choices
+            .filter((t) => last === undefined || extra.choices.indexOf(t) >= extra.choices.indexOf(c.manaColors[last]))
+            .map((t) => ({
+              ...c,
+              manaColors: [...c.manaColors, t],
+              makes: [...c.makes, ...Array<ManaType>(extra.amount).fill(t)],
+            })),
+        );
       }
       out.push(...combos);
     }
@@ -37395,7 +37398,6 @@ export class Game {
             amount: extra.amount,
             choices,
             ...tag,
-            ...(extra.combination === true ? { combination: true as const } : {}),
           });
         }
       };
@@ -37501,7 +37503,6 @@ export class Game {
               ...(producing !== undefined ? { producing } : {}),
               ...(unit === 0 && effect.also !== undefined ? { also: effect.also } : {}),
               ...(tag !== undefined ? { tag } : {}),
-              ...(unit > 0 ? { combination: true as const } : {}),
             });
           }
           continue;
@@ -37527,7 +37528,6 @@ export class Game {
               ...(producing !== undefined ? { producing } : {}),
               ...(unit === 0 && effect.also !== undefined ? { also: effect.also } : {}),
               ...(tag !== undefined ? { tag } : {}),
-              ...(unit > 0 ? { combination: true as const } : {}),
             });
           }
           continue;
