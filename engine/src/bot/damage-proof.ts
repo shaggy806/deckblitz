@@ -22,7 +22,7 @@
  * prevented (rule 615.12) isn't read: rare, and the engine's combat is exact
  * whatever this says.
  */
-import { hasLostAbilities } from "../characteristics.js";
+import { computedCacheMemo, hasLostAbilities, staticsBearing } from "../characteristics.js";
 import type { CardRegistry } from "../cards/card-registry.js";
 import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
@@ -97,8 +97,14 @@ function reaches(
   }
 }
 
-/** Whether all damage that would be dealt to `id` is prevented. */
+/** Whether all damage that would be dealt to `id` is prevented. Kept with a
+ * cache region's other reads: a combat declared by v1 asks it of each blocker
+ * for each attacker, and of each pair of them. */
 export function damageProof(state: GameState, registry: CardRegistry, id: ObjectId): boolean {
+  return computedCacheMemo(`damage-proof:${id}`, () => damageProofUnkept(state, registry, id));
+}
+
+function damageProofUnkept(state: GameState, registry: CardRegistry, id: ObjectId): boolean {
   const object = state.objects[id];
   if (object === undefined || object.zone !== "battlefield") return false;
   for (const active of state.activeReplacements ?? []) {
@@ -125,7 +131,7 @@ export function damageProof(state: GameState, registry: CardRegistry, id: Object
     const stint = (active as { readonly zoneChangeCount?: number }).zoneChangeCount;
     if (stint === undefined || stint === (object.zoneChangeCount ?? 0)) return true;
   }
-  for (const sourceId of state.zones.shared.battlefield) {
+  for (const sourceId of staticsBearing(state, registry, "replacement")) {
     const source = state.objects[sourceId];
     if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
     const name = rulesTextName(source);
