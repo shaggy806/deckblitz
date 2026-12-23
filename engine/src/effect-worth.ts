@@ -1086,9 +1086,10 @@ export function costWorth(
 }
 
 /** Whether a P/T change's `toughness` can be below zero: a negative number,
- * or an amount with a minus sign in it (Toxic Deluge's X times -1). */
+ * or an amount with one in it (Toxic Deluge's X times -1). Not a hyphen in its
+ * words: Accelerated Mutation's "mana-value" is a pump. */
 export function lowersToughness(toughness: EffectAmount): boolean {
-  return typeof toughness === "number" ? toughness < 0 : JSON.stringify(toughness).includes("-");
+  return typeof toughness === "number" ? toughness < 0 : /-\d/.test(JSON.stringify(toughness));
 }
 
 /** Whether every part of `effect` lasts only until end of turn — a pump, a

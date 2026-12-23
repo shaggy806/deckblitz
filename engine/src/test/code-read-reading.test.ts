@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 
 import type { Action, LegalAction } from "../actions.js";
 import { aimOffer } from "../bot/eval-bot.js";
-import { HeuristicBotController } from "../controller.js";
+import { isRemoval } from "../bot/features.js";
+import { HeuristicBotController, sweepsOf } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import type { GameState } from "../state.js";
@@ -39,6 +40,17 @@ class Asked extends HeuristicBotController {
   readonly casts = (state: GameState, offer: CastOffer): Action => this.toCastSpell(state, offer);
 }
 const asked = (game: Game): Asked => new Asked(A, game.registry);
+
+describe("a pump counted by an amount with a hyphen in its words", () => {
+  it("lowers nothing: no removal, and no board wipe", () => {
+    const { registry } = table().game;
+    // "mana-value", "life-gained" and "returned-to-hand" had the minus.
+    for (const name of ["Accelerated Mutation", "Fortifying Draught", "Plow Through Reito"]) expect(isRemoval(registry.get(name)), name).toBe(false);
+    expect(sweepsOf(registry.get("Charge Across the Araba").effect)).toEqual([]);
+    for (const name of ["Dismember", "Death Wind"]) expect(isRemoval(registry.get(name)), name).toBe(true);
+    expect(sweepsOf(registry.get("Toxic Deluge").effect)).toHaveLength(1);
+  });
+});
 
 describe("a creature card taken from a graveyard and helped", () => {
   it("is the best there: Fated Return's gains indestructible as it comes", () => {

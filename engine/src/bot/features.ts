@@ -46,8 +46,8 @@ import {
 import type { Characteristics } from "../characteristics.js";
 import type { CardRegistry } from "../cards.js";
 import type { CardDefinition, Keyword, StaticCondition } from "../cards/define.js";
-import { entersToCounter, takesASpell } from "../effect-worth.js";
-import type { EffectSpec } from "../effects.js";
+import { entersToCounter, lowersToughness, takesASpell } from "../effect-worth.js";
+import type { EffectAmount, EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
 import { handedRound } from "../handed-round.js";
@@ -1085,8 +1085,8 @@ function aimsAtCreatures(specs: readonly unknown[]): boolean {
  * or more, or by an X (Dismember's -5/-5, Grasp of Darkness' -4/-4). */
 function shrinksToDeath(node: { readonly kind?: unknown; readonly toughness?: unknown }): boolean {
   if (node.kind !== "modify-pt") return false;
-  const t = node.toughness;
-  return typeof t === "number" ? t <= -2 : t !== undefined && JSON.stringify(t).includes("-");
+  const t = node.toughness as EffectAmount | undefined;
+  return typeof t === "number" ? t <= -2 : t !== undefined && lowersToughness(t);
 }
 
 const removalMemo = new WeakMap<CardDefinition, boolean>();
