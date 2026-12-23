@@ -86,6 +86,8 @@ Holding and timing
 
 Evaluation and choices
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
+- **A kill on the weaker of two opponents, with the other 20 to 30 points ahead**: the user's call.
+- **The death of the weaker of two opponents is priced as though the table were level**
 - **A Vehicle its player could crew isn't a blocker**
 - **A loot's discard doesn't ask what the card would do this turn**
 - **A card drawn with the land drop or mana still to use is only a card in hand**

@@ -2,6 +2,7 @@
   {
     "date": "2026-12-23",
     "notes": [
+      "With two opponents left, bots no longer spend their attack finishing off the weaker one while the other runs away with the game. They go for the leader, and the kill waits a turn.",
       "A bot's turn no longer stops the game when its tokens copy each other by the hundred, as Nesting Dovehawk and Exalted Sunborn do in the upgraded Family Matters deck."
     ]
   },

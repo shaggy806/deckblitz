@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Action } from "../actions.js";
 import { EvalBotController } from "../bot/eval-bot.js";
+import type { EvalBotOptions } from "../bot/eval-bot.js";
 import { finish } from "../bot/finishing.js";
 import type { Game } from "../game.js";
 import type { PlayerId } from "../primitives.js";
@@ -44,8 +45,8 @@ function aimedAt(game: Game, action: Action): string {
 
 /** Alice's bot at every question of hers until the turn ends, the others
  * blocking as bots do. */
-function playedOut(game: Game): { readonly first: string; readonly dead: readonly PlayerId[] } {
-  const bot = new EvalBotController(A, game.registry);
+function playedOut(game: Game, options: EvalBotOptions = {}): { readonly first: string; readonly dead: readonly PlayerId[] } {
+  const bot = new EvalBotController(A, game.registry, options);
   const others = new Map([B, C].map((p) => [p, new EvalBotController(p, game.registry)]));
   const turn = game.state.turn.number;
   let first: string | null = null;
@@ -80,7 +81,9 @@ describe("a kill made by this turn's triggers and its attack together", () => {
   });
 
   it("spends nothing on a player who dies to the attack anyway", () => {
-    const { first, dead } = playedOut(sixToAim(12));
+    // With Carol well ahead the attack would go at her and leave Bob for
+    // next turn (`leaderFirst`); here it is his death that's asked about.
+    const { first, dead } = playedOut(sixToAim(12), { leaderFirst: Infinity });
     expect(first).not.toBe(B);
     expect(dead).toEqual([B]);
   });

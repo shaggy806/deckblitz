@@ -111,7 +111,16 @@ import { blocksBySums, blocksWorth, everyBlock } from "./block-order.js";
 import type { BlockBoard } from "./block-order.js";
 import { exilesForLater } from "./exiled-for-later.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
-import { DEFAULT_WEIGHTS, aimedOutcome, evaluateState, normalizeWeights, outcomeOf, scoreOutcome, wonThisTurn } from "./evaluate.js";
+import {
+  DEFAULT_WEIGHTS,
+  aimedOutcome,
+  evaluateState,
+  normalizeWeights,
+  opponentsByScore,
+  outcomeOf,
+  scoreOutcome,
+  wonThisTurn,
+} from "./evaluate.js";
 import type { EvalOutcome } from "./evaluate.js";
 import { aimedAt, aimedByLine } from "./interaction.js";
 import type { Aimed } from "./interaction.js";
@@ -333,6 +342,12 @@ export interface EvalBotOptions {
    * (`docs/plans/deck-knowledge-survey.md`, step 3).
    */
   readonly dangerHold?: boolean;
+  /**
+   * With two opponents left, how many points ahead of the other one has to be
+   * for an attack that would kill the other to be looked for at them instead
+   * (`atTheLeader`): `LEADER_FIRST` by default, and `Infinity` never.
+   */
+  readonly leaderFirst?: number;
   /**
    * The points an attack pays when the board it leaves is dead to the swing
    * back only by the cautious count, or as scaled up for what opponents may
@@ -897,6 +912,18 @@ const REAL_BLOCK_VARIANTS = 4;
  * tipping it by a fraction (capture HB5MR t20) — and loses to a real
  * difference, damage that puts a player in danger or a blow at the leader. */
 const SPREAD_BONUS = 1;
+
+/** How many points ahead one of the two opponents left has to be for the kill
+ * on the other to wait (`atTheLeader`), by the score of each as we see it.
+ * Played on to the end over the same deals, v2 in every seat (2026-12-23), the
+ * best attack at the leader won 10 ± 4 points of win chance more than the kill
+ * at 89 of them in fresh games and 11 ± 6 at 27 in kept ones, no less where we
+ * were far ahead ourselves. With less than 20 between the two the kill is
+ * right (8 ± 7, 20 kills). Between 20 and 30 it wasn't (26 ± 9, 15 kills), but
+ * a position the user judged lies there and has the kill (capture WAMFR turn
+ * 48): theirs to say. An attack at the one behind that doesn't kill them
+ * stays: at 44, going at the leader instead was 4.5 ± 3.0 worse. */
+const LEADER_FIRST = 30;
 
 /** The life and the library an exploit for cards is taken above, unsearched
  * (`exploitsForCards`): the payoffs cost up to 2 life and draw two. */
@@ -2627,6 +2654,7 @@ export class EvalBotController extends HeuristicBotController {
   private readonly rolloutSwingBack: boolean;
   private readonly payoffReading: boolean;
   private readonly dangerHold: boolean;
+  private readonly leaderFirst: number;
   private readonly growthPrice: number | null;
   /** The moves the last priority search scored whose rollout put out a player
    * the pass's didn't. */
@@ -2896,6 +2924,7 @@ export class EvalBotController extends HeuristicBotController {
     this.rolloutSwingBack = options.rolloutSwingBack ?? true;
     this.payoffReading = options.payoffReading ?? true;
     this.dangerHold = options.dangerHold ?? false;
+    this.leaderFirst = options.leaderFirst ?? LEADER_FIRST;
     this.growthPrice = options.growthPrice ?? null;
     this.openPrice = options.openPrice ?? null;
     this.sharedPlan = options.sharedPlan ?? false;
@@ -6565,7 +6594,7 @@ export class EvalBotController extends HeuristicBotController {
    * search it spent the climb's budget before attackers were spread out.
    */
   private attackersSearched(view: ControllerView): readonly AttackerDeclaration[] {
-    const found = this.attackClimbed(view);
+    const found = this.atTheLeader(view, this.attackClimbed(view));
     if (found.length > 0 || this.lightAttacks) return found;
     const state = view.state;
     const open = withComputedCache(() =>
@@ -6586,6 +6615,63 @@ export class EvalBotController extends HeuristicBotController {
     } finally {
       this.chipping = false;
     }
+  }
+
+  /**
+   * `usual`, the attack found, unless it kills the weaker of two opponents
+   * left while the other is well ahead of them (`leaderFirst` points): then
+   * the attack searched for at that one alone, where there is a good one.
+   *
+   * A player that close to death is no less so next turn, and until then has
+   * the leader to share with us; the turn is worth more against the one who
+   * can still win. The evaluation has it the other way round: the kill that
+   * leaves one opponent counts for fifty points and half their board whatever
+   * the other one has (`LEAVES_ONE`), and `alphaStrike` takes a kill before
+   * any other attack is looked at.
+   */
+  private atTheLeader(view: ControllerView, usual: readonly AttackerDeclaration[]): readonly AttackerDeclaration[] {
+    if (this.leaderFirst === Infinity || this.lightAttacks || usual.length === 0) return usual;
+    const state = view.state;
+    const me = this.playerId;
+    const [first, second, ...others] = opponentsByScore(state, this.cards, me, this.weights);
+    if (first === undefined || second === undefined || others.length > 0) return usual;
+    if (first.score - second.score < this.leaderFirst) return usual;
+    const atThem = (defender: PlayerId | ObjectId): boolean =>
+      (state.players[defender as PlayerId] !== undefined ? defender : state.objects[defender as ObjectId]?.controller) === first.player;
+    const power = ({ attacker, count }: AttackerDeclaration): number =>
+      Math.max(0, computeCharacteristics(state, this.cards, attacker).power) * (count ?? state.objects[attacker]?.stackCount ?? 1);
+    const sent = withComputedCache(() => usual.reduce((sum, d) => sum + (atThem(d.defender) ? power(d) : -power(d)), 0));
+    if (sent >= 0) return usual;
+    const legal = view.legalActions().find((o): o is DeclareAttackersLegal => o.kind === "declare-attackers");
+    if (legal === undefined) return usual;
+    const after = simulateCombat(state, this.cards, {
+      type: "declare-attackers",
+      player: me,
+      attackers: withRequiredAttackers(usual, legal),
+    });
+    // Not one that wins the game.
+    if (after === null || after.result.over || after.players[second.player]?.hasLost !== true) return usual;
+    const found = this.attackClimbed({
+      ...view,
+      legalActions: () =>
+        view.legalActions().map((offer) =>
+          offer.kind !== "declare-attackers"
+            ? offer
+            : {
+                ...offer,
+                defenders: offer.defenders.filter(atThem),
+                // One that must attack and may not go at the leader (goaded
+                // by them) goes where it can.
+                defendersFor: Object.fromEntries(
+                  Object.entries(offer.defendersFor).map(([id, defenders]) => {
+                    const at = defenders.filter(atThem);
+                    return [id, at.length === 0 && offer.mustAttack.includes(id as ObjectId) ? defenders : at];
+                  }),
+                ),
+              },
+        ),
+    });
+    return found.some((d) => atThem(d.defender)) ? found : usual;
   }
 
   private attackClimbed(view: ControllerView): readonly AttackerDeclaration[] {

@@ -34,6 +34,14 @@ things measured and left are in `docs/backlog-notes.md`.
   through every turn a person took in a kept game; agents read the two turns without knowing whose is whose. It sees
   what the bots misvalue, which their own playouts can't, for no playouts at all. Its strong calls are leads: about one
   in ten was a fault (2026-12-17). Play out only what stands up to reading.
+- **Count what people and bots do in the same spot, over every kept game.** A record's `end` names the winner, so
+  what people win is read in seconds: 30 of the 46 games they finished against three bots in December 2026, where an
+  even seat wins one in four. A bot in the same seat with the same deck won 34% ± 4 of 198 games at 62 of those
+  tables, so the decks are the smaller part of it. Then one spot at a time, off the replays: with two opponents left
+  and 50 points between them, people attacked the one behind in two attacks of ten and the bots in six (2026-12-23).
+  A difference is a place to look and not the fault: a quarter of those attacks were creatures that had to attack
+  and couldn't go at the leader, most of the rest were worth no less than people's, and what was wrong was the kill
+  among them. And people's games were against the bots of their day.
 - **Look for the outcome itself, exhaustively, and count what the bot missed.** `bot:kills` tries every line of three plays
   on the kept games' turns until someone dies, whatever the bot would list, hold or have time for, and then has the bot play
   the turn. The misses came in kinds, each a few lines to mend: spells cast by mode never read, one ability's thirty targets
@@ -183,6 +191,13 @@ things measured and left are in `docs/backlog-notes.md`.
   give about ±4 points and twenty have been six points out. `bot:ab`'s games are the same kind.
   Two builds benched on the same tables can be compared table by table, which is closer still.
 - **Bench a deck in more than one seat**: one won 18 of 24 seated first and 12 of 24 seated last.
+- **Force the other answer and play both to the end, before building a rule** (2026-12-23). Offer the bot's own search
+  only the other choice (the leader alone to attack), and play what it finds and today's answer on over the same
+  deals, v2 in every seat. **Then split the result by what today's answer does.** Over 133 attacks the leader was
+  5.2 ± 2.7 of win chance better, enough to ship; an old test failed on it, and the split it asked for put all of the
+  gain in the 89 that killed the weaker player (10.1 ± 3.7) and a loss in the other 44 (4.5 ± 3.0). A third set, over
+  every gap between the two, then said where the rule begins: the kill is right with less than 20 points. Have the
+  positions saved by a run that plays anyway: the re-measure of the upgraded decks left 550.
 - **Progress over time**: a head-to-head plays on today's engine, so it can't reach back past the last
   change to the shape of the game's state. 2026-11-16: 50 wins of 158 (31.8%, even 25%) against
   the bot of 2026-11-09.
@@ -259,6 +274,10 @@ things measured and left are in `docs/backlog-notes.md`.
 | A cache of playouts | 5 and 8% of two games' simulating repeated a rollout already made in the decision or earlier in the turn | here |
 | A tutor playing thirty of its finds on to the end of the turn, for six | 43 of 186 searches find another card, 3.4 points better by the bot's score; 21 of them played on, 10 ± 11 points of win chance worse (5 better, 8 worse) | here |
 | v1's blocks in the look-aheads replaced by the ones the sums pick | The sums' pick is 4.0 points short of the best block where v1's is 10.5, but people block as v1 does: of 166 blocks people declared, v1 makes the same one 66% of the time, the sums and v2 61% | here |
+| With two opponents left, the one behind counted for less the further behind it is: its board, a removal at it, its death (`raceSpan`) | 12% of 913 attacks changed, and 111 of those played on came to +1.3 ± 2.1 of win chance (2026-12-23). A kill was still taken before any other attack was looked at, and that is where the gain was (`atTheLeader`) | here |
+| No attack, for one at the weaker of two opponents with the other 50 points ahead | 0.1 ± 2.7 over 75 attacks: they are worth nothing, and cost nothing (2026-12-23) | here |
+| The attack at the leader, for one at the weaker that doesn't kill them | 44 attacks of fresh games, 4.5 ± 3.0 worse; 22 of kept ones, 2.9 ± 4.2 better (2026-12-23) | here |
+| The whole attack at the leader, where it went mostly there already | 62 attacks, 3 ± 3 worse (2026-12-23) | here |
 | Two attackers at once where the attack climb sends nobody | Nearly all of the quarter point an attack leaves by the climb's own score, and the defenders' own blocks refuse most of them | here |
 
 The mulligan work (2026-11-28) has its patches in `.scratch/mulligan-experiments` on the main PC. Judge

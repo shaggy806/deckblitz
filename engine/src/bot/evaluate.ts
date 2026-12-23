@@ -956,6 +956,21 @@ export function scoreOutcome(outcome: EvalOutcome, weights: EvalWeights): number
   return mine - weights.opponent * strongest - weights.otherOpponents * others + kills + hit;
 }
 
+/** `me`'s opponents still in the game and what each one's position scores by
+ * itself, the best first: who is winning, as `me` can see it. */
+export function opponentsByScore(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  weights: EvalWeights = DEFAULT_WEIGHTS,
+): readonly { readonly player: PlayerId; readonly score: number }[] {
+  const { theirs, players, theirWeights } = outcomeOf(state, registry, me, weights.landCap);
+  const against = ownWeightsOf(weights, theirWeights);
+  return (players ?? [])
+    .map((player, i) => ({ player, score: scoreFeatures(theirs[i], against) }))
+    .sort((a, b) => b.score - a.score);
+}
+
 /** Score `state` from `me`'s seat — see {@link scoreOutcome}. */
 export function evaluateState(
   state: GameState,
