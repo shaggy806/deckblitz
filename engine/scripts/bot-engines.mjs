@@ -40,6 +40,8 @@ import {
   combatCreatures,
   createDefaultRegistry,
   engineScore,
+  removalKinds,
+  textsOf,
 } from "../dist/index.js";
 import { report } from "./bot-engines-report.mjs";
 import { progress } from "./progress.mjs";
@@ -165,22 +167,13 @@ if (!args.includes("--one")) {
       .reduce((sum, c) => sum + Math.max(0, c.damage) * (c.keywords.has("double-strike") ? 2 : 1), 0);
 
   // What a source does to a permanent it targets, read off its definition.
-  const REMOVES = new Set(["destroy", "exile", "return-to-hand", "gain-control", "damage", "sacrifice", "put-on-library", "shuffle-into-library"]);
-  const walk = (node, found) => {
-    if (node === null || typeof node !== "object") return;
-    if (Array.isArray(node)) return node.forEach((n) => walk(n, found));
-    if (typeof node.kind === "string" && REMOVES.has(node.kind) && typeof node.target === "number") found.add(node.kind);
-    for (const v of Object.values(node)) walk(v, found);
-  };
-  const removalKinds = new Map();
+  const kindsMemo = new Map();
   const removesWith = (name) => {
-    let kinds = removalKinds.get(name);
+    let kinds = kindsMemo.get(name);
     if (kinds === undefined) {
-      const found = new Set();
       const def = defOf(name);
-      if (def !== undefined) walk([def.effect, def.castModal, def.triggered, def.activated], found);
-      kinds = [...found];
-      removalKinds.set(name, kinds);
+      kinds = [...removalKinds([textsOf(registry, name).map((text) => text.effect), def?.triggered, def?.activated])];
+      kindsMemo.set(name, kinds);
     }
     return kinds;
   };

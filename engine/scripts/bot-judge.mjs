@@ -91,8 +91,8 @@
 // is past 1.5 standard errors. Two of a game's remainders a deal: 2 x 8 a
 // disagreement at --deals 8, so pair it with --about.
 // --about wipes | "Card A,Card B" judges only the disagreements where either
-// answer casts a board wipe (as the bots read one: `sweepsOf` over the
-// spell, its overload and its modes) or one of the cards named; the others
+// answer casts a board wipe (as the bots read one: `isWipe` of what that cast
+// does, overloaded, a half or its modes) or one of the cards named; the others
 // are listed and counted, not played on. --holding "Card A,Card B" judges
 // those where the deciding seat holds one of the cards named, for a rule
 // that keeps a card back: its disagreements cast neither (Settle the
@@ -121,12 +121,15 @@ import {
   DEFAULT_WEIGHTS,
   EvalBotController,
   Game,
+  actionTexts,
   asPlayerId,
   createDefaultRegistry,
   describeMove,
   evaluateState,
-  sweepsOf,
+  isWipe,
   jsonKeepingBlanks,
+  removalKinds,
+  textsOf,
 } from "../dist/index.js";
 import { ROOT, baselineDist, importBuild } from "./baseline-build.mjs";
 import { serveJudgePage } from "./judge-page.mjs";
@@ -396,29 +399,14 @@ const livesOf = (s) => seats.map((p) => (s.players[p].hasLost ? "out" : s.player
 // --- `--about`: which disagreements are judged. -----------------------------
 
 const aboutNames = about === null || about === "wipes" ? null : new Set(about.split(",").map((name) => name.trim()));
-const wipeMemo = new Map();
-/** A board wipe as the bots read one: `sweepsOf` over the spell, its
- * overloaded text and its modes (`wipeEffectsOf`, and `bot:tags`). */
-const isWipe = (name) => {
-  if (!registry.has(name)) return false;
-  let found = wipeMemo.get(name);
-  if (found === undefined) {
-    const def = registry.get(name);
-    found = [def.effect, def.overload?.effect, ...(def.castModal?.modes ?? []).map((mode) => mode.effect)].some(
-      (effect) => sweepsOf(effect).length > 0,
-    );
-    wipeMemo.set(name, found);
-  }
-  return found;
-};
 const holdingNames = holding === null ? null : new Set(holding.split(",").map((name) => name.trim()));
 /** Whether `seat` holds a card `--holding` names. */
 const holdsNamed = (s, seat) =>
   holdingNames !== null && s.zones.perPlayer[seat].hand.some((id) => holdingNames.has(s.objects[id]?.cardName));
-/** Whether a move is what `--about` asks after: a cast of a wipe, or of a card named. */
+/** Whether a move is what `--about` asks after: a cast that wipes the board, or of a card named. */
 const isAbout = (s, x) => {
-  const name = x?.type === "cast-spell" ? s.objects[x.card]?.cardName : undefined;
-  return name !== undefined && (aboutNames === null ? isWipe(name) : aboutNames.has(name));
+  if (x?.type !== "cast-spell") return false;
+  return aboutNames === null ? actionTexts(s, registry, x).some(({ effect }) => isWipe(effect)) : aboutNames.has(s.objects[x.card]?.cardName);
 };
 
 // --- `--deals`: each answer over many deals, to the end. ---------------------
@@ -706,22 +694,14 @@ const landsOf = (s, seat) =>
     return o?.controller === seat && registry.has(o.cardName) && registry.get(o.cardName).types.includes("land");
   }).length;
 // Whether a card removes a permanent it targets, read off its definition
-// (its spell, a mode, a trigger or an ability): destroy, exile, bounce,
-// damage, steal, or put it into a library.
-const REMOVES = new Set(["destroy", "exile", "return-to-hand", "gain-control", "damage", "put-on-library", "shuffle-into-library"]);
+// (its spell by any way it can be cast, a trigger or an ability).
 const removing = new Map();
 const removes = (name) => {
   if (name === undefined || !registry.has(name)) return false;
   let found = removing.get(name);
   if (found === undefined) {
-    const def = registry.get(name);
-    const walk = (node) =>
-      node !== null &&
-      typeof node === "object" &&
-      (Array.isArray(node)
-        ? node.some(walk)
-        : (typeof node.kind === "string" && REMOVES.has(node.kind) && typeof node.target === "number") || Object.values(node).some(walk));
-    found = walk([def.effect, def.castModal, def.triggered, def.activated]);
+    const { triggered, activated } = registry.get(name);
+    found = removalKinds([textsOf(registry, name).map((text) => text.effect), triggered, activated]).size > 0;
     removing.set(name, found);
   }
   return found;

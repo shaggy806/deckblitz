@@ -1047,20 +1047,43 @@ const REMOVES_TARGET: ReadonlySet<unknown> = new Set([
   "put-on-library",
 ]);
 
-/** Whether `effect` takes a target away (`REMOVES_TARGET`). */
+/** Whether `node` itself takes its target away: `REMOVES_TARGET`, or a -N/-N
+ * that kills (`shrinksToDeath`). */
+function takesAway(node: { readonly kind?: unknown; readonly target?: unknown; readonly toughness?: unknown }): boolean {
+  return typeof node.target === "number" && (REMOVES_TARGET.has(node.kind) || shrinksToDeath(node));
+}
+
+/** Whether `effect` takes a target away (`takesAway`). */
 function removes(effect: unknown): boolean {
   if (effect === null || typeof effect !== "object") return false;
   if (Array.isArray(effect)) return effect.some(removes);
-  const node = effect as { readonly kind?: unknown; readonly target?: unknown };
-  if ((REMOVES_TARGET.has(node.kind) || shrinksToDeath(node)) && typeof node.target === "number") {
-    return true;
-  }
+  if (takesAway(effect)) return true;
   return Object.values(effect).some((value) => value !== null && typeof value === "object" && removes(value));
 }
 
 /** Whether a target spec, written out, can only name something of ours. */
 const oursAlone = (text: string): boolean =>
   text.includes("you-control") || text.includes('"whose":"you"') || text.includes('"ownedBy":"you"');
+
+/** What else takes a target permanent off its controller's board. */
+const ALSO_TAKES: ReadonlySet<unknown> = new Set(["return-to-hand", "gain-control", "sacrifice-target"]);
+
+/** The kinds of effect in `node`'s tree that take a permanent they target off
+ * its controller's board: what `isRemoval` reads (`takesAway`), and a return to
+ * hand, a theft, a sacrifice and a fight beside it. For the tools that log and
+ * judge what the bots' removal is spent on (`bot:judge`, `bot:removals`,
+ * `bot:engines`, `bot:losses`): each had its own list, and none a -N/-N. */
+export function removalKinds(node: unknown, found: Set<string> = new Set()): Set<string> {
+  if (node === null || typeof node !== "object") return found;
+  const { kind, target, a, b } = node as { readonly kind?: unknown; readonly target?: unknown; readonly a?: unknown; readonly b?: unknown };
+  const takes =
+    takesAway(node) ||
+    (ALSO_TAKES.has(kind) && typeof target === "number") ||
+    (kind === "fight" && (typeof a === "number" || typeof b === "number"));
+  if (takes) found.add(String(kind));
+  for (const value of Object.values(node)) removalKinds(value, found);
+  return found;
+}
 
 /** Target specs that can name an opponent's creature: one that says
  * creature, any target, or a permanent of no type named (Beast Within's

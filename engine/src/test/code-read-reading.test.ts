@@ -9,10 +9,11 @@ import type { Action, LegalAction } from "../actions.js";
 import { asksForAnswer } from "../bot/asks-answer.js";
 import { aimOffer } from "../bot/eval-bot.js";
 import { worthLater } from "../bot/exiled-for-later.js";
-import { isRemoval } from "../bot/features.js";
+import { isRemoval, removalKinds } from "../bot/features.js";
 import { aimedAt } from "../bot/interaction.js";
 import { relevantXs } from "../bot/relevant-x.js";
 import { castsWipe, sweepsOf } from "../bot/wipes.js";
+import { textsOf } from "../cast-text.js";
 import { HeuristicBotController } from "../controller.js";
 import { pendingLibraryLoss } from "../effect-worth.js";
 import type { Game } from "../game.js";
@@ -202,6 +203,28 @@ describe("a board wipe is one however it is cast and whatever it does to the boa
     };
     expect(taken(1, 4)).toBe(true);
     expect(taken(4, 1)).toBe(false);
+  });
+});
+
+describe("what the bots' screens count as removal", () => {
+  const kinds = (name: string): string[] => {
+    const { registry } = table().game;
+    return [...removalKinds(textsOf(registry, name).map((text) => text.effect))].sort();
+  };
+
+  it("is whatever takes a target off its controller's board, by any text of the card", () => {
+    // Dismember was no removal to the tools that log and judge it, nor any
+    // half or Adventure, and only one of the four knew a fight.
+    expect(kinds("Dismember")).toEqual(["modify-pt"]);
+    expect(kinds("Prey Upon")).toEqual(["fight"]);
+    expect(kinds("Chaos Warp")).toEqual(["shuffle-into-library"]);
+    expect(kinds("Assault // Battery")).toEqual(["damage"]);
+    expect(kinds("Brazen Borrower")).toEqual(["return-to-hand"]);
+    expect(kinds("Into the Roil")).toEqual(["return-to-hand"]);
+  });
+
+  it("isn't what takes nothing it aims at", () => {
+    for (const name of ["Giant Growth", "Accelerated Mutation", "Heat Shimmer", "Wrath of God", "Counterspell"]) expect(kinds(name), name).toEqual([]);
   });
 });
 

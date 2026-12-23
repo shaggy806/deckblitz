@@ -61,14 +61,9 @@ const CHECKS = [
     tags: ["sweeper"],
     not: ["sweeper-graveyard"],
     scope: spell,
-    // As the wipe rules read a cast (`offerEffect`): the spell's own effect,
-    // not a mode's (a modal cast is read as nothing) or an overload's.
-    // The text a cast can resolve with, as `wipeEffectsOf` reads it: the
-    // overloaded text (Cyclonic Rift) and a modal cast's modes (Austere Command).
-    reads: (def) =>
-      [def.effect, def.overload?.effect, ...(def.castModal?.modes ?? []).map((m) => m.effect)].some(
-        (effect) => E.sweepsOf(effect).length > 0,
-      ),
+    // Any text a cast of it can have, as `wipeEffectsOf` reads the one on offer:
+    // overloaded (Cyclonic Rift), a mode (Austere Command), a half (Dusk // Dawn).
+    reads: (def) => E.textsOf(registry, def.name).some(({ effect }) => E.sweepsOf(effect).length > 0),
     detail: ["sweeper-one-sided", "removal-destroy", "removal-exile", "removal-bounce", "removal-burn", "removal-toughness", "removal-sacrifice", "removal-tuck"],
   },
   {

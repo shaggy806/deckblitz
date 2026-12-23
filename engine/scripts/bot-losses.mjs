@@ -57,7 +57,11 @@ import {
   damageThrough,
   describeMove,
   isLethal,
+  isWipe,
   jsonKeepingBlanks,
+  offerTexts,
+  removalKinds,
+  textsOf,
 } from "../dist/index.js";
 import { budgetWords, clockOf, surveyBudget } from "./bot-clock.mjs";
 import { forwardHeartbeats, heartbeat } from "./hunt-heartbeat.mjs";
@@ -182,29 +186,24 @@ const label = Object.fromEntries(seats.map((seat, i) => [seat, decks[i].name.spl
 const registry = createDefaultRegistry();
 const tally = newTally();
 
-// What a card held back could have answered with, read off its effect tree
-// (a mode of a modal spell counts): a reason to read, so loose is fine.
-const MASS = new Set(["destroy-all", "exile-all", "damage-all", "return-to-hand-all", "sacrifice-all", "sacrifice-all-but"]);
-const AIMED = new Set(["destroy", "exile", "damage", "return-to-hand", "fight", "tap", "gain-control"]);
+// What a cast could have answered with, read off the texts it can have
+// (`cast-text.ts`: each mode of a modal one): a reason to read, so loose is
+// fine.
 const has = (effect, test) =>
   effect !== null && typeof effect === "object" && (Array.isArray(effect) ? effect.some((e) => has(e, test)) : test(effect) || Object.values(effect).some((v) => has(v, test)));
-const kindMemo = new Map();
-function answerKind(name) {
-  let found = kindMemo.get(name);
-  if (found === undefined) {
-    found = null;
-    const def = registry.has(name) ? registry.get(name) : undefined;
-    if (def !== undefined && !def.types.includes("land")) {
-      const ways = [def.effect, ...(def.castModal?.modes ?? []).map((mode) => mode.effect)];
-      const any = (test) => ways.some((effect) => has(effect, test));
-      const spell = def.types.includes("instant") || def.types.includes("sorcery");
-      if (any((e) => MASS.has(e.kind))) found = "wipe";
-      else if (any((e) => e.kind === "counter")) found = "counterspell";
-      else if (any((e) => typeof e.kind === "string" && e.kind.startsWith("prevent"))) found = "prevention";
-      else if (spell && any((e) => AIMED.has(e.kind) && typeof e.target === "number")) found = "removal";
-    }
-    kindMemo.set(name, found);
-  }
+function answerIn(texts) {
+  const effects = texts.map((text) => text.effect);
+  if (effects.some(isWipe)) return "wipe";
+  if (has(effects, (e) => e.kind === "counter")) return "counterspell";
+  if (has(effects, (e) => typeof e.kind === "string" && e.kind.startsWith("prevent"))) return "prevention";
+  if (removalKinds(effects).size > 0 || has(effects, (e) => e.kind === "tap" && typeof e.target === "number")) return "removal";
+  return null;
+}
+const answerMemo = new Map();
+/** Whether a card held could answer something, by any way it can be cast. */
+function couldAnswer(name) {
+  let found = answerMemo.get(name);
+  if (found === undefined) answerMemo.set(name, (found = answerIn(textsOf(registry, name)) !== null));
   return found;
 }
 
@@ -319,13 +318,16 @@ for (const seat of seats) {
     // The answers it could cast right now. Asked only with one in hand, at
     // priority: `legalActions` is a pure read.
     if (s.awaiting === undefined || s.awaiting === null) {
-      const held = hand.filter((n) => answerKind(n) !== null);
-      if (held.length > 0) {
+      if (hand.some(couldAnswer)) {
         for (const offer of view.legalActions()) {
-          if (offer.kind !== "cast-spell" || answerKind(offer.cardName) === null) continue;
+          // As it would be cast (Cyclonic Rift is a wipe only overloaded), by
+          // the name of the card held, which a half's own isn't.
+          const kind = offer.kind === "cast-spell" ? answerIn(offerTexts(registry, offer)) : null;
+          const name = s.objects[offer.card]?.cardName;
+          if (kind === null || name === undefined) continue;
           if (mine) {
-            if (answerKind(offer.cardName) === "wipe") last[seat]?.wipesOffered.add(offer.cardName);
-          } else if (!now[seat].offered.has(offer.cardName)) now[seat].offered.set(offer.cardName, s.turn.step);
+            if (kind === "wipe") last[seat]?.wipesOffered.add(name);
+          } else if (!now[seat].offered.has(name)) now[seat].offered.set(name, { kind, step: s.turn.step });
         }
       }
     }
@@ -514,11 +516,11 @@ function report(seat, s, turn, active, reason, lifeNow) {
   // counterspell answers no attack: it counts only for a loss outside combat.
   const held = [...seen.hand];
   const unplayed = [];
-  for (const [name, step] of seen.offered) {
+  for (const [name, { kind, step }] of seen.offered) {
     const at = held.indexOf(name);
-    if (at < 0 || (byCombat && answerKind(name) === "counterspell")) continue;
+    if (at < 0 || (byCombat && kind === "counterspell")) continue;
     held.splice(at, 1);
-    unplayed.push(`${name} (${answerKind(name)}, castable from ${step})`);
+    unplayed.push(`${name} (${kind}, castable from ${step})`);
   }
   if (unplayed.length > 0) {
     flags.push("answer held");

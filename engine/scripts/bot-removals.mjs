@@ -102,22 +102,13 @@ if (args.includes("--report")) {
   const ownTurns = (s, p) => { const seatsN = s.turnOrder.length; const round = Math.ceil(s.turn.number / seatsN); const offset = (s.turnOrder.indexOf(p) - s.turn.activePlayerIndex + seatsN) % seatsN; if (offset === 0) return round; return ((s.turn.number - 1) % seatsN) + offset >= seatsN ? round : Math.max(0, round - 1); };
 
   // What a source does to a permanent it targets, read off its definition.
-  const REMOVES = new Set(["destroy", "exile", "return-to-hand", "gain-control", "damage", "sacrifice-target", "put-on-library", "shuffle-into-library", "fight"]);
-  const walk = (node, found) => {
-    if (node === null || typeof node !== "object") return;
-    if (Array.isArray(node)) return node.forEach((n) => walk(n, found));
-    if (typeof node.kind === "string" && REMOVES.has(node.kind)) found.add(node.kind);
-    for (const v of Object.values(node)) walk(v, found);
-  };
   const kindsMemo = new Map();
   const removesWith = (name, part) => {
     const key = `${name}|${part}`;
     let kinds = kindsMemo.get(key);
     if (kinds === undefined) {
-      const found = new Set();
       const def = defOf(name);
-      if (def !== undefined) walk(part === "spell" ? [def.effect, def.castModal] : part === "ability" ? [def.activated] : [def.triggered], found);
-      kinds = [...found];
+      kinds = [...E.removalKinds(part === "spell" ? E.textsOf(registry, name).map((text) => text.effect) : part === "ability" ? def?.activated : def?.triggered)];
       kindsMemo.set(key, kinds);
     }
     return kinds;

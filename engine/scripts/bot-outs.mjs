@@ -32,6 +32,7 @@ import {
   EvalBotController,
   Game,
   asPlayerId,
+  castsWipe,
   combatCreatures,
   createDefaultRegistry,
   damageThrough,
@@ -153,22 +154,7 @@ const registry = createDefaultRegistry();
 const tally = newTally();
 
 const isCreature = (name) => registry.has(name) && registry.get(name).types.includes("creature");
-/** A card that sweeps the board: a mass removal effect anywhere in what it
- * does as a spell (`bot/interaction.ts` reads a wipe the same way). */
-const MASS = new Set(["destroy-all", "exile-all", "damage-all", "return-to-hand-all", "sacrifice-all", "sacrifice-all-but"]);
-const sweeps = (effect) =>
-  effect !== null && typeof effect === "object" && (Array.isArray(effect) ? effect.some(sweeps) : MASS.has(effect.kind) || Object.values(effect).some(sweeps));
-const wipeMemo = new Map();
-const isWipe = (name) => {
-  let found = wipeMemo.get(name);
-  if (found === undefined) {
-    const def = registry.has(name) ? registry.get(name) : undefined;
-    found = def !== undefined && (sweeps(def.effect) || (def.castModal?.modes ?? []).some((mode) => sweeps(mode.effect)));
-    wipeMemo.set(name, found);
-  }
-  return found;
-};
-const wipesHeld = (s, seat) => s.zones.perPlayer[seat].hand.map((id) => s.objects[id]?.cardName).filter((name) => name !== undefined && isWipe(name));
+const wipesHeld = (s, seat) => s.zones.perPlayer[seat].hand.map((id) => s.objects[id]?.cardName).filter((name) => name !== undefined && castsWipe(registry, name));
 const landsOf = (s, seat) =>
   s.zones.shared.battlefield.filter((id) => {
     const o = s.objects[id];
