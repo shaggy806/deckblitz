@@ -94,8 +94,10 @@ export function goneAtOwnUpkeep(registry: CardRegistry, name: string): boolean {
 }
 
 /** The effects of a delayed ability that take the permanent they name off
- * the battlefield. */
-const REMOVES = new Set(["sacrifice-target", "exile", "destroy", "return-to-hand"]);
+ * the battlefield. The command zone too: read as there to stay, the commander
+ * Hellkite Courser lends for a turn made it the best card in the deck to find,
+ * from one land (kept game DLFAG-1 turn 5, 2026-12-22). */
+const REMOVES = new Set(["sacrifice-target", "exile", "destroy", "return-to-hand", "put-in-command-zone"]);
 
 /**
  * Whether `object`, on the battlefield, is gone at the end step of the turn

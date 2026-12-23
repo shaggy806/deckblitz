@@ -1,7 +1,7 @@
 // What a resource is worth in win chance: a position from a real mid-game, one
 // seat given one thing (a card, a land, a 3/3, life, an extra turn, an
-// opponent's creature dead), and both versions played out by the same fast
-// bots from the same shuffles. Beside it, the points the evaluation gave the
+// opponent's creature dead, an opponent out of the game), and both versions
+// played out by the same fast bots from the same shuffles. Beside it, the points the evaluation gave the
 // same thing: how the two compare is what the weights should look like
 // (`docs/plans/bot-card-census.md`, "What things are worth").
 //
@@ -56,6 +56,12 @@ const GIFTS = {
   arena2: (g, me) => { put(g, me, "Phyrexian Arena"); put(g, me, "Phyrexian Arena"); },
   turns2: (g, me) => g.state.extraTurns.push(me, me),
   leaderCards3: (g, me, x) => draw(g, x.leader, 3),
+  // Someone out of the game (with two opponents or more), and a wide board: a
+  // kill turned down is mostly turned down for one (2026-12-22).
+  foeOut: (g, me, x) => { if (foes(g, me).length > 1) g.concede(x.trailer); },
+  leaderOut: (g, me, x) => { if (foes(g, me).length > 1) g.concede(x.leader); },
+  bodies6: (g, me) => { for (let i = 0; i < 6; i++) put(g, me, "Grizzly Bears"); },
+  bodies12: (g, me) => { for (let i = 0; i < 12; i++) put(g, me, "Grizzly Bears"); },
 };
 const foes = (g, me) => g.state.turnOrder.filter((p) => p !== me && !g.state.players[p].hasLost);
 const draw = (g, me, n) => { const z = g.state.zones.perPlayer[me]; for (let i = 0; i < n; i++) { const id = z.library.shift(); if (id) { g.state.objects[id].zone = "hand"; z.hand.push(id); } } };
@@ -77,7 +83,9 @@ else await main();
 function report(files) {
   const rows = files.split(",").flatMap((f) => readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-  const groups = { all: rows }; for (const r of rows) (groups[`round ${r.round}`] ??= []).push(r);
+  const groups = { all: rows };
+  for (const r of rows) (groups[`round ${r.round}`] ??= []).push(r);
+  for (const r of [...rows].sort((a, b) => b.living - a.living)) (groups[`${r.living - 1} opponents left`] ??= []).push(r);
   for (const [name, rs] of Object.entries(groups)) {
     const gifts = Object.keys(rs[0].results);
     const base = mean(rs.flatMap((r) => r.results.control.filter((x) => x !== null)));

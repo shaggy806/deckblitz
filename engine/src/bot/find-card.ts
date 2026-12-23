@@ -19,6 +19,15 @@
  *   full, one that waits for our next untap {@link WAITS} of it, and one our
  *   lands can't cast even then is played with the mana given to it and loses
  *   as much again for each land it is short.
+ * - **What it does for the hand.** A mana source is worth, besides itself, the
+ *   turns sooner it casts the best card in hand our lands can't.
+ * - **The turn it is cast in.** The best few are scored again with that turn
+ *   played to its end, our seat spending the mana left as v1 does: what haste
+ *   or a commander lent for the turn does in combat, and what the card leaves
+ *   for the hand. Judged on the 100 of 209 searches of the kept games it finds
+ *   another card for, each played on over twelve deals: the seat stood 1.7 ±
+ *   2.1 points of win chance better two of its turns on, and 2.4 ± 2.5 after
+ *   four (2026-12-22).
  * - **What saves us first.** Dead on the board to the swing back, a card
  *   castable now that leaves us alive comes before any that doesn't
  *   (`safe`, the caller's own reading).
@@ -40,16 +49,21 @@ import { landsToFind } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
+import { manaPerTurn } from "../target-polarity.js";
 import { candidateActions } from "./candidates.js";
+import { manaPayableNow } from "./enough-x.js";
 import { PlayingRolloutController, simulateAction, withoutLog } from "./simulate.js";
 
-/** The most cards one search plays out, the dearest first. */
+/** The most cards one search plays out, the dearest first after what makes
+ * mana. */
 const CARDS_TRIED = 40;
 /** The ways each card is cast that are tried: its best-aimed filling under
  * each offer the engine makes for it (a face, a kicker, a mode). */
 const WAYS_TRIED = 3;
 /** The most cards played to the end of the turn for a win. */
 const WINS_TRIED = 8;
+/** The best finds played on to the end of the turn they are cast in. */
+const PLAYED_ON = 6;
 /** What waiting for our next turn leaves of a card's worth. */
 const WAITS = 0.75;
 /** The most X a card is cast for with mana it was given: the lands it waits
@@ -57,6 +71,9 @@ const WAITS = 0.75;
 const GIVEN_X = 2;
 /** The most lands short a card is counted: past it, it loses no more. */
 const SHORT_MOST = 5;
+/** The land drops a turn brings once the lands in hand are played: about two
+ * draws in five. */
+const LAND_A_TURN = 0.45;
 /** What a land is worth beyond the land it is to a seat with none to play and
  * this many or fewer out: a mana every turn from now on, where the evaluation
  * counts a land once. A land measured as worth half again a 3/3 in win chance
@@ -116,6 +133,15 @@ function onOurTurn(
     // A turn of its own, so this turn's land drop and once-a-turn uses, which
     // are read off the turn's number, aren't next turn's.
     copy.turn.number += copy.turnOrder.length;
+    // What each player has cast is kept apart from it, and a turn begins with
+    // none: under our own Rule of Law the search itself was the turn's one
+    // spell, so nothing could be cast on this board and every card read as
+    // worth nothing (kept game Z7A95-1 turn 15).
+    copy.spellsCastThisTurn = 0;
+    for (const player of copy.turnOrder) {
+      copy.players[player].spellsCastThisTurn = 0;
+      copy.players[player].spellsCastThisTurnAs = [];
+    }
     copy.players[me].manaPool = when === "next" ? [] : COLORS.flatMap((type) => [{ type }, { type }]);
   }
   invalidateComputedCache();
@@ -220,29 +246,80 @@ export function rankFinds(
     const landsOut = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === me && isLand(id)).length;
     const short = landsOut <= SHORT_OF_LAND && land === undefined;
     const dead = ourMain && hooks.dead(state);
+    // What makes mana goes ahead of the rest while there is little: only what
+    // has been played out when the time or the count is up can be found, and
+    // dearest first, the forty tried of a library's sixty names never came to
+    // Sol Ring. It was there in 66 of the kept games' 198 searches and found
+    // in none (2026-12-22).
+    const makesMana = (id: ObjectId): boolean => {
+      const name = state.objects[id]?.cardName;
+      return isLand(id) ? land === undefined : name !== undefined && registry.has(name) && manaPerTurn(registry.get(name)) > 0;
+    };
+    /** The turns until the lands a card is short of are there. */
+    const spare = Math.max(0, landsHeld.length - 1);
+    const turnsFor = (lands: number): number => (lands <= spare ? Math.max(0, lands) : spare + (lands - spare) / LAND_A_TURN);
+    // What a mana source does for the hand: the cards in it our lands can't
+    // cast next turn, each by what it does once cast. Two lands and a hand of
+    // five- and seven-drops found one more six-drop (kept game 34MXE-1 turn
+    // 11).
+    const nextBoard = onOurTurn(ahead, registry, me, [], "next");
+    const mana = manaPayableNow(nextBoard, registry, me);
+    const spells = new Set(state.zones.perPlayer[me].hand.filter((id) => !isLand(id) && cost(id) > mana));
+    const outOfReach: { readonly cost: number; readonly worth: number }[] = [];
+    if (spells.size > 0 && each.some((id) => makesMana(id))) {
+      for (const id of waysToPlay(nextBoard, registry, me, spells, hooks).keys()) spells.delete(id);
+      const given = onOurTurn(ahead, registry, me, [], "later");
+      for (const [id, [way]] of spells.size === 0 ? [] : waysToPlay(given, registry, me, spells, hooks, GIVEN_X)) {
+        if (way === undefined || hooks.spent()) break;
+        const after = hooks.timed(() => simulateAction(given, registry, way, "stack", "combat"));
+        const worth = after === null || after.players[me]?.hasLost === true ? 0 : hooks.value(after) - base;
+        if (worth > 0) outOfReach.push({ cost: cost(id), worth });
+      }
+    }
+    /** What the mana `id` makes adds to the hand: the card in it gaining most
+     * by the turns sooner it is cast. */
+    const sooner = (id: ObjectId): number => {
+      if (outOfReach.length === 0 || !makesMana(id)) return 0;
+      const def = registry.get(state.objects[id]!.cardName);
+      const made = isLand(id) ? 1 : manaPerTurn(def);
+      const sick = def.types.includes("creature") && !def.keywords.includes("haste");
+      const left = isLand(id) ? mana + 1 : mana - cost(id) + (sick ? 0 : made);
+      return outOfReach.reduce((most, card) => {
+        const turns = card.cost <= left ? 1 : Math.max(2, 1 + turnsFor(card.cost - mana - made));
+        return Math.max(most, card.worth * (WAITS ** turns - WAITS ** (1 + turnsFor(card.cost - mana))));
+      }, 0);
+    };
+    const wanted = (id: ObjectId): boolean =>
+      makesMana(id) && (now.has(id) || next.has(id)) && (sources <= SHORT_OF_LAND || outOfReach.length > 0);
+    const order = [...each.filter(wanted), ...each.filter((id) => !wanted(id))];
     const ranked: { id: ObjectId; worth: number }[] = [];
+    const bestWay = new Map<ObjectId, { readonly held: GameState; readonly way: Action; readonly share: number }>();
     let tried = 0;
-    for (const id of each) {
+    for (const id of order) {
       const secondLand = land !== undefined && isLand(id);
       const soon = now.has(id) && !secondLand;
       const ways = now.get(id) ?? next.get(id) ?? later.get(id);
-      if (ways === undefined || tried >= CARDS_TRIED || hooks.spent()) {
+      if (ways === undefined || (tried >= CARDS_TRIED && !wanted(id)) || hooks.spent()) {
         // Nothing to do with it, or no time to see: less than anything that
         // does something.
         ranked.push({ id, worth: -1 });
         continue;
       }
-      tried += 1;
+      if (!wanted(id)) tried += 1;
       const lacking = secondLand ? 1 : soon || next.has(id) ? 0 : Math.min(SHORT_MOST, Math.max(1, cost(id) - sources));
       const held = onOurTurn(ahead, registry, me, [id], lacking > 0 ? "later" : "next");
       let best = -Infinity;
       for (const way of ways) {
         if (hooks.spent()) break;
         const after = hooks.timed(() => simulateAction(held, registry, way, "stack", "combat"));
-        if (after !== null && after.players[me]?.hasLost !== true) best = Math.max(best, hooks.value(after) - base);
+        const value = after === null || after.players[me]?.hasLost === true ? -Infinity : hooks.value(after) - base;
+        if (value <= best) continue;
+        best = value;
+        if (lacking === 0) bestWay.set(id, { held, way, share: soon ? 1 : WAITS });
       }
       if (short && isLand(id)) best += SHORT_LAND_WORTH;
       let worth = best <= 0 ? best : best * (soon ? 1 : WAITS ** (1 + lacking));
+      if (lacking === 0 && best > -Infinity) worth += sooner(id);
       if (dead && soon && !hooks.spent()) {
         const here = onOurTurn(state, registry, me, [id], "now");
         const after = hooks.timed(() => simulateAction(here, registry, ways[0]!, "stack", "combat"));
@@ -250,7 +327,24 @@ export function rankFinds(
       }
       ranked.push({ id, worth: worth === -Infinity ? -1 : worth });
     }
-    return ranked.sort((a, b) => b.worth - a.worth);
+    ranked.sort((a, b) => b.worth - a.worth);
+    // The best of them again, the turn each is cast in played on to its end:
+    // what a haste creature's attack does, or a commander lent for the turn,
+    // and what the mana left does with the hand.
+    const pass: Action = { type: "pass-priority", player: me };
+    const idle = hooks.spent() ? null : hooks.timed(() => simulateAction(nextBoard, registry, pass, "turn", "acting-lightly"));
+    if (idle !== null && !idle.result.over) {
+      const from = hooks.value(idle);
+      for (const find of ranked.slice(0, PLAYED_ON)) {
+        const cast = bestWay.get(find.id);
+        if (cast === undefined || find.worth >= SAVES_US || hooks.spent()) continue;
+        const end = hooks.timed(() => simulateAction(cast.held, registry, cast.way, "turn", "acting-lightly"));
+        if (end === null || end.players[me]?.hasLost === true) continue;
+        find.worth = Math.max((hooks.value(end) - from) * cast.share, wanted(find.id) ? find.worth : -Infinity);
+      }
+      ranked.sort((a, b) => b.worth - a.worth);
+    }
+    return ranked;
   } catch {
     // A what-if the engine wouldn't take: the caller's own search answers.
     return null;

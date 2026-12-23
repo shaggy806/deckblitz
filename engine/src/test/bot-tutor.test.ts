@@ -10,6 +10,7 @@ import { EvalBotController } from "../bot/eval-bot.js";
 import { DEFAULT_WEIGHTS, evaluateState } from "../bot/evaluate.js";
 import { rankFinds } from "../bot/find-card.js";
 import { createDefaultRegistry } from "../cards.js";
+import { POOL_CARDS } from "../cards/generated.js";
 import { HeuristicBotController } from "../controller.js";
 import { Game } from "../game.js";
 import { asPlayerId } from "../primitives.js";
@@ -133,5 +134,59 @@ describe("what v2 plays out to find a card", () => {
 
   it("finds the land a hand without one is short of", () => {
     expect(ranked(["Bog Wraith"], ["Swamp", "Walking Corpse"])[0]).toBe("Swamp");
+  });
+
+  it("comes to a cheap card however many dear ones the library holds", () => {
+    // Forty were tried, the dearest first, of a library's sixty names: in the
+    // kept games Sol Ring was there in 66 searches of 198 and found in none.
+    const dear = POOL_CARDS.filter((d) => d.types.join() === "creature" && d.manaCost === "{5}{G}{G}").slice(0, 12);
+    const dearer = POOL_CARDS.filter((d) => d.types.join() === "creature" && d.manaCost === "{4}{G}{G}").slice(0, 60);
+    const library = [...dear, ...dearer].map((d) => d.name);
+    expect(library.length).toBeGreaterThan(45);
+    expect(ranked(["Swamp", "Craw Wurm"], [...library, "Sol Ring"])[0]).toBe("Sol Ring");
+  });
+
+  it("finds the mana a hand of dear cards is short of", () => {
+    // Four lands next turn cast Bog Wraith and not the Dreadmaws: worth more
+    // than a third creature is what casts them a turn or two sooner.
+    expect(ranked(["Swamp", "Colossal Dreadmaw", "Colossal Dreadmaw"], ["Bog Wraith", "Worn Powerstone"])[0]).toBe("Worn Powerstone");
+  });
+
+  it("scores the best finds at the end of the turn they are cast in", () => {
+    // Gone at the end step, Ball Lightning is worth nothing on the board it is
+    // cast on; next turn it is the game.
+    const game = boardWithLands(0);
+    for (let i = 0; i < 4; i += 1) game.state.objects[game.debugSpawn("Mountain", A, "battlefield")].tapped = true;
+    game.state.players[B].life = 6;
+    game.state.zones.perPlayer[A].hand = [];
+    const cards = ["Hill Giant", "Ball Lightning"].map((name) => game.debugSpawn(name, A, "library"));
+    const finds = rankFinds(game.state, registry, A, cards, {
+      value: (state) => evaluateState(state, registry, A, DEFAULT_WEIGHTS),
+      aim: (_state, offer) => offer,
+      dead: () => false,
+      spent: () => false,
+      timed: (simulate) => simulate(),
+    });
+    expect(game.state.objects[finds![0]!.id]!.cardName).toBe("Ball Lightning");
+  });
+
+  it("casts a card on a turn of its own under our Rule of Law", () => {
+    // The search had been the turn's one spell, so the board our next turn is
+    // read on let nothing be cast and every find read as worth nothing.
+    const game = boardWithLands(0);
+    for (let i = 0; i < 4; i += 1) game.debugSpawn("Swamp", A, "battlefield");
+    game.debugSpawn("Rule of Law", A, "battlefield");
+    game.state.zones.perPlayer[A].hand = [];
+    game.dispatch({ type: "cast-spell", player: A, card: game.debugSpawn("Sol Ring", A, "hand"), targets: [] });
+    game.advanceUntil((s) => s.zones.shared.stack.length === 0);
+    const card = game.debugSpawn("Bog Wraith", A, "library");
+    const finds = rankFinds(game.state, registry, A, [card], {
+      value: (state) => evaluateState(state, registry, A, DEFAULT_WEIGHTS),
+      aim: (_state, offer) => offer,
+      dead: () => false,
+      spent: () => false,
+      timed: (simulate) => simulate(),
+    });
+    expect(finds?.[0]?.worth).toBeGreaterThan(0);
   });
 });

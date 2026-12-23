@@ -38,8 +38,12 @@ things measured and left are in `docs/backlog-notes.md`.
   on the kept games' turns until someone dies, whatever the bot would list, hold or have time for, and then has the bot play
   the turn. The misses came in kinds, each a few lines to mend: spells cast by mode never read, one ability's thirty targets
   taking every try, an Equipment and its equip two moves apart, double strike left out of v1's arithmetic (2026-12-22). It
-  also says when to stop: 2 of the 109 kills that win the game are missed now. The other outcome worth the same is a turn
-  the seat lives through (`.scratch/read/live-scan.mjs` on the main PC, written and not run).
+  also says when to stop: 2 of the 109 kills that win the game are missed now. The other outcome worth the same, a turn the
+  seat lives through, was counted the same way over 148 games: 25 turns ended dead on the board, two plays of any kind found
+  a way out on 3 of them, and those lived 5 deals in 12 where the bot's own turn lived 2. Nothing to build there.
+- **Count a lead before building it.** A play seen once in a game read by eye is a lead, not a rate. Ten left over from
+  sixteen games were counted over the 564 kept ones in an afternoon (2026-12-22), and most dissolved: the bot did it
+  rightly nearly every time, or the right play won no more often ("Tried", below).
 - **After a fix, replay the same seed.** A simplified scenario tests the cause that was guessed; the
   replay tests the game. A watched loss had four causes, and the scenario went green after the first.
 
@@ -117,6 +121,12 @@ things measured and left are in `docs/backlog-notes.md`.
 - **To tune an order of search, score everything once and try the orders offline.** Every set on 49 boards
   took ten minutes; after that each order took milliseconds, and the weights could be read on boards
   they weren't tuned on. The first weights, guessed, had hidden that the table was worth having.
+- **A decision about building is judged by where the seat stands two and four of its turns on**, over the same
+  deals, each position first squashed to a rough win chance (a logistic, 25 points a step). Which card a tutor should
+  find (2026-12-22) couldn't be told by who won (the seats short of mana won 0 to 17% either way), nor by raw points
+  (one swing from lost to won hides ten small ones), nor with stand-in players in every seat (they attack more than they
+  build). One real bot in the seat, stand-ins in the rest and twelve deals a card did it: a hundred searches in forty
+  minutes, to ± 2.5 points.
 - **A play that reads like a blunder may rest on something face up elsewhere.** Play both moves on over
   a couple of dozen shuffles before calling it one: Chatterfang given up to his own ability looked like
   the worst play of twelve games, and a suspended removal spell was about to take him anyway (2026-12-16).
@@ -221,6 +231,11 @@ things measured and left are in `docs/backlog-notes.md`.
 | Eternal Witness's and Regrowth's card played out as a tutor's is | The search already took the wipe, the land, the removal | here |
 | Under a cast payoff, the plan's best lines played on as the one-move answer was, and compared on that scale (`linesPlayedOn`) | By the bot's own score the older way was 6 to 11 points behind in four decisions of one game. Judged alone (2026-12-22, base self) and each disagreement played on over eight deals, thirteen came out level and one 46 ± 15 points against it: the score that called it better is the one being changed | here |
 | More thinking time, or a much wider turn plan | 1,419 moments of the kept games from turn 12 on, asked again (2026-12-22). Six times the time changes 7 of 725 main-phase answers, 0.03 points each; eight starts, six moves deep and 2,000 simulations against 3, 5 and 48 change 15 of 347, 0.18 points each. At a third of a second (a slow laptop) it is 0.35 points, half of it a move never reached. The search finds nearly all its own evaluation can see: look for what the look-aheads can't show instead (`bot/open-kill.ts`) | here |
+| An attack tax paid before anything is cast, where every opponent left has one (2026-12-22) | The 39 kept turns like it, the seat's whole game played on both ways over the same deals. Always: 25 wins against 27 of 46, since most such attacks are blocked. Only where what the mana sends kills someone within five turns: 30 against 30 of 37, 7 lost either way, the wins two or three turns sooner | here |
+| Removal that knows what hurts our own deck (Winter Moon, Torpor Orb, Rest in Peace, Sheoldred, the Apocalypse) | An opponent has such a permanent out on 1,882 of the kept games' 13,830 turns, but only 65 removals in 564 games could have hit one: 26 did, and most of the rest went at something bigger. About ten were poor (2026-12-22) | here |
+| Fewer attackers at a planeswalker | v2 sent one it didn't need in 1 of 156 kept attacks asked again, with a blocker allowed for each creature that could block (2026-12-22). v1 did in 31 of 271, and its look-aheads with it: that is fixed (`sentAtPermanents`) | here |
+| A blocker kept home by the monarch, whose attack leaves none | 11 of 1,236 kept attacks asked again; played on both ways, the bot's own attack won 11 deals of 15 and the best blocker kept home 5 (2026-12-22) | here |
+| No attack into a blocker that kills for nothing while another player is open | 9 of the same 1,236, most of them 1/1 tokens (menace and double strike look like more of them until they are counted) | here |
 
 The mulligan work (2026-11-28) has its patches in `.scratch/mulligan-experiments` on the main PC. Judge
 a mulligan by the seat's position after its 4th and 6th turns, both arms from the same deal; whole games

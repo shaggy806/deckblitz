@@ -1109,11 +1109,13 @@ const MOST_ENABLERS = 2;
 const ROCK_FEEDS = 4;
 
 /** The most plays tried for a kill they open (`killOpened`), the likeliest
- * first; how many of one card's or ability's targets; and the share of a
- * decision's time they may take. */
+ * first; how many of one card's or ability's targets; the share of a
+ * decision's time they may take; and the simulations the rest of the turn
+ * after a found one is planned with (`withTheRest`). */
 const KILL_OPENERS = 16;
 const KILL_TARGETS = 3;
 const KILL_SHARE = 0.35;
+const KILL_REST = 24;
 
 /** Whether `def` is an artifact that gives back its cost in mana the turn it
  * is cast: untapped as it enters, and no creature, which would wait a turn. */
@@ -9359,16 +9361,15 @@ export class EvalBotController extends HeuristicBotController {
   /**
    * The one play after which our attack, as the board then stands and with
    * the mana then open, kills a player it doesn't kill now (`open-kill.ts`):
-   * the best such play by the turn it makes, played out to its end with
-   * nothing else cast. `null` for none, or where nobody is in reach.
+   * the best such play by the turn it makes, and what the mana it leaves does
+   * then (`withTheRest`). `null` for none, or where nobody is in reach.
    *
    * Asked before the ordinary moves are scored. They are each a whole
    * rollout, on a board with a kill on it the most expensive there are, and
    * under `"acting"` v1 casts the rest of the hand before it attacks, which is
    * the attack tax's mana gone: Rogue's Passage on a 50/48 Cloud, Midgar
    * Mercenary was the game twice over and was never scored (the kept game
-   * 745Q7-1 turn 28). The turn passed out is the least such a play comes to,
-   * so it stands against scores that play on.
+   * 745Q7-1 turn 28).
    */
   private killOpened(
     state: GameState,
@@ -9404,7 +9405,7 @@ export class EvalBotController extends HeuristicBotController {
     const more = (): boolean =>
       !outOfTime(budget) && (this.timeBudgetMs === Infinity || this.now() - from < this.allowed * KILL_SHARE);
     const hooks = this.planHooks(budget);
-    let best: { readonly action: Action; readonly value: number } | null = null;
+    let best: { readonly action: Action; readonly value: number; readonly board?: GameState } | null = null;
     const won = (): boolean => best !== null && wonThisTurn(best.value, state.turn.number);
     /** Where `step` leaves the board, and the line it ends kept if a player
      * who wasn't dying is dead by the end of it. */
@@ -9433,7 +9434,7 @@ export class EvalBotController extends HeuristicBotController {
       if (!state.turnOrder.some((p) => dies(p, line.end)) || !this.lineSafe(line, budget)) return made.state;
       this.trace?.(first!, line.end);
       this.onScore?.(first!, line.value);
-      best = { action: first!, value: line.value };
+      best = { action: first!, value: line.value, board: made.state };
       return made.state;
     };
     const cast: { readonly action: Extract<Action, { type: "cast-spell" }>; readonly board: GameState }[] = [];
@@ -9457,7 +9458,35 @@ export class EvalBotController extends HeuristicBotController {
         tryStep([action, second], board);
       }
     }
-    return best;
+    return this.withTheRest(state, best, hooks, budget);
+  }
+
+  /**
+   * A found kill worth the turn it leaves, the mana left over spent: the
+   * better of its own line passed out and the best the planner finds from the
+   * board it makes. Passed out, it stood against turns that spend everything:
+   * with fifteen mana White Sun's Zenith for twelve was taken over Overrun,
+   * which kills a player and leaves ten of it for a Zenith of seven (the kept
+   * game 8G96K-3 turn 37: the seat won 1 of 6 deals its own way, and all six
+   * with Overrun first, 2026-12-22).
+   */
+  private withTheRest(
+    state: GameState,
+    kill: { readonly action: Action; readonly value: number; readonly board?: GameState } | null,
+    hooks: TurnPlanHooks,
+    budget: SearchBudget,
+  ): { readonly action: Action; readonly value: number } | null {
+    if (kill?.board === undefined || outOfTime(budget) || wonThisTurn(kill.value, state.turn.number)) return kill;
+    const limits = {
+      ...this.planLimits(),
+      simulations: Math.min(this.planSimulations, KILL_REST),
+      clock: { out: () => outOfTime(budget), timed: <T>(simulate: () => T): T => timed(budget, simulate) },
+    };
+    const unknown = unknownCards(state, this.cards, this.playerId, this.memory.placed[this.playerId]);
+    const rest = restOfTurnValue(kill.board, this.cards, this.playerId, hooks, limits, unknown);
+    if (rest === null || rest <= kill.value) return kill;
+    this.onScore?.(kill.action, rest);
+    return { action: kill.action, value: rest };
   }
 
   /**

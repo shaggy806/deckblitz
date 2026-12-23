@@ -116,6 +116,24 @@ describe("the kill is looked for first", () => {
   it("and only where there is one", () => {
     expect(move(blocked(40), 4)).not.toContain("Rogue's Passage");
   });
+
+  it("and weighed with what the mana left over does", () => {
+    // Overrun kills bob and leaves ten of the fifteen for a Zenith of seven.
+    // Scored with nothing cast after it, it lost to a Zenith for twelve (kept
+    // game 8G96K-3 turn 37: 1 deal of 6 won that way, 6 of 6 the other).
+    const { game } = table({ players: 3, deck: "Forest", life: 40 });
+    game.state.players[B].life = 22;
+    spawn(game, "Hill Giant", B);
+    for (let i = 0; i < 2; i += 1) spawn(game, "Craw Wurm", B, { tapped: true });
+    spawn(game, "Craw Wurm", C);
+    for (let i = 0; i < 7; i += 1) spawn(game, "Grizzly Bears");
+    lands(game, "Savannah", 15);
+    game.state.zones.perPlayer[A].hand = [];
+    toHand(game, "White Sun's Zenith");
+    toHand(game, "Overrun");
+    game.state.turn.round = 10;
+    expect(move(game)).toBe("Overrun");
+  });
 });
 
 describe("removal at what stops the attack", () => {

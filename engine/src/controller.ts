@@ -22,7 +22,7 @@ import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
 import { convokeProofFor, defaultTapPicks, delvePicks, fillModes, fitModeSet, tapCountForModes, tapPicksPower, tapShareChoices } from "./actions.js";
 import { taxOn } from "./combat/attacking.js";
 import { obeyingLure } from "./combat/blocking.js";
-import { whyCannotAttack } from "./combat/eligibility.js";
+import { defendingPlayerOf, whyCannotAttack } from "./combat/eligibility.js";
 import { defaultAssignment } from "./combat/damage.js";
 import { deckBias, polarityBias } from "./deck-bias.js";
 import { manaValueOfObject, matchesFilter, supertypesOf } from "./filter.js";
@@ -9874,12 +9874,14 @@ export class HeuristicBotController extends AutomaticController {
     return [...found.values()];
   }
 
-  /** The value (life, or a planeswalker's loyalty) of attacking `defender`
-   * down to zero — used to aim attacks at whoever's closest to losing. */
+  /** The value (life, a planeswalker's loyalty or a battle's defense) of
+   * attacking `defender` down to zero — used to aim attacks at whoever's
+   * closest to losing. */
   private defenderValue(state: GameState, defender: PlayerId | ObjectId): number {
     const asPlayer = state.players[defender as PlayerId];
     if (asPlayer !== undefined) return asPlayer.life;
-    return state.objects[defender as ObjectId]?.counters.loyalty ?? 0;
+    const counters = state.objects[defender as ObjectId]?.counters;
+    return counters?.loyalty ?? counters?.defense ?? 0;
   }
 
   /** v1's attack, read inside a computed-value cache region: it reads every
@@ -9926,17 +9928,106 @@ export class HeuristicBotController extends AutomaticController {
         .filter(reachable)
         .sort(byValue)
         .filter((d) => !this.wouldDieAttacking(state, attacker, d));
-    const declared = able.flatMap((attacker) => {
-      const killing = lethal?.get(attacker);
-      if (killing !== undefined && (legal.defendersFor[attacker] ?? []).includes(killing) && reachable(killing)) {
-        return [{ attacker, defender: killing as PlayerId | ObjectId }];
-      }
+    const killing = (attacker: ObjectId): PlayerId | undefined => {
+      const player = lethal?.get(attacker);
+      return player !== undefined && (legal.defendersFor[attacker] ?? []).includes(player) && reachable(player) ? player : undefined;
+    };
+    const atPermanents = this.sentAtPermanents(state, legal, able.filter((a) => killing(a) === undefined), safeOf);
+    const declared = able.flatMap((attacker): AttackerDeclaration[] => {
+      const player = killing(attacker);
+      if (player !== undefined) return [{ attacker, defender: player }];
+      const sent = atPermanents.get(attacker) ?? [];
+      const size = state.objects[attacker]?.stackCount ?? 1;
+      const left = size - sent.reduce((n, d) => n + (d.count ?? size), 0);
       // Everyone can kill it: attacking anyway just hands over a creature,
       // so this one stays home — v1 used to swing regardless.
-      return safeOf(attacker).slice(0, 1).map((defender) => ({ attacker, defender }));
+      const defender = left > 0 ? safeOf(attacker).find((d) => state.players[d as PlayerId] !== undefined) : undefined;
+      if (defender === undefined) return [...sent];
+      return [...sent, left === size ? { attacker, defender } : { attacker, defender, count: left }];
     });
     const limited = legal.attackTax !== undefined || legal.company?.caps !== undefined;
     return limited ? this.withinTheLimits(state, legal, declared, lethal, safeOf) : declared;
+  }
+
+  /**
+   * What goes at each planeswalker or battle, of the attackers that would
+   * sooner go there than at a player: as few as take its last counter
+   * ({@link fewestFor}), or all of them where all of them don't.
+   *
+   * Each went at whoever was "closest to losing", with loyalty read as life:
+   * one planeswalker on 1 took the whole team, in v1's play and in every
+   * look-ahead, and its player took nothing. Of 271 attacks in the kept games
+   * with a planeswalker to go at, all of v1's went at it in 112, more than it
+   * took in 31 (2026-12-22).
+   */
+  private sentAtPermanents(
+    state: GameState,
+    legal: DeclareAttackersLegal,
+    able: readonly ObjectId[],
+    safeOf: (attacker: ObjectId) => readonly (PlayerId | ObjectId)[],
+  ): ReadonlyMap<ObjectId, readonly AttackerDeclaration[]> {
+    const out = new Map<ObjectId, AttackerDeclaration[]>();
+    const isPlayer = (d: PlayerId | ObjectId): boolean => state.players[d as PlayerId] !== undefined;
+    const permanents = legal.defenders.filter((d): d is ObjectId => !isPlayer(d));
+    if (permanents.length === 0) return out;
+    const choices = new Map(able.map((a) => [a, safeOf(a)] as const));
+    const left = new Map(able.map((a) => [a, state.objects[a]?.stackCount ?? 1] as const));
+    const done = new Set<PlayerId | ObjectId>();
+    for (const target of permanents.sort((a, b) => this.defenderValue(state, a) - this.defenderValue(state, b))) {
+      const pool = new Map(
+        [...left].filter(([a, tokens]) => tokens > 0 && choices.get(a)!.find((d) => isPlayer(d) || !done.has(d)) === target),
+      );
+      if (pool.size === 0) continue;
+      done.add(target);
+      for (const [attacker, tokens] of this.fewestFor(state, target, pool) ?? pool) {
+        left.set(attacker, left.get(attacker)! - tokens);
+        const whole = tokens === (state.objects[attacker]?.stackCount ?? 1);
+        out.set(attacker, [...(out.get(attacker) ?? []), whole ? { attacker, defender: target } : { attacker, defender: target, count: tokens }]);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * As few of `pool` (each attacker with its tokens) as take the last counter
+   * off `target`, though every untapped creature of the player defending it
+   * blocks the biggest of them it can. `null` when all of them don't.
+   */
+  private fewestFor(state: GameState, target: ObjectId, pool: ReadonlyMap<ObjectId, number>): ReadonlyMap<ObjectId, number> | null {
+    const { open, blockers } = this.lethalCheck(state, defendingPlayerOf(state, target));
+    const sent = new Map<ObjectId, number>();
+    let needed = this.defenderValue(state, target);
+    const hitters = [...pool]
+      .map(([id, tokens]) => ({ id, tokens, each: assignedCombatDamage(state, this.registry, id), open: open(id) }))
+      .sort((a, b) => b.each - a.each);
+    const send = (h: (typeof hitters)[number], tokens: number): void => {
+      h.tokens -= tokens;
+      sent.set(h.id, (sent.get(h.id) ?? 0) + tokens);
+    };
+    // The biggest first, and last the smallest that finishes it.
+    const cover = (from: typeof hitters): void => {
+      while (needed > 0) {
+        const there = from.filter((h) => h.tokens > 0);
+        if (there.length === 0) return;
+        const last = there.filter((h) => h.each >= needed).at(-1);
+        const h = last ?? there[0];
+        const tokens = last !== undefined ? 1 : Math.min(h.tokens, Math.floor(needed / h.each));
+        send(h, tokens);
+        needed -= tokens * h.each;
+      }
+    };
+    cover(hitters.filter((h) => h.open));
+    if (needed <= 0) return sent;
+    const blockable = hitters.filter((h) => !h.open);
+    let blocks = blockers;
+    for (const h of blockable) {
+      const stopped = Math.min(blocks, h.tokens);
+      if (stopped <= 0) break;
+      send(h, stopped);
+      blocks -= stopped;
+    }
+    cover(blockable);
+    return needed > 0 ? null : sent;
   }
 
   /**
@@ -10087,7 +10178,11 @@ export class HeuristicBotController extends AutomaticController {
   private lethalCheck(
     state: GameState,
     player: PlayerId,
-  ): { readonly lethal: (attackers: ReadonlyMap<ObjectId, number>) => boolean; readonly open: (attacker: ObjectId) => boolean } {
+  ): {
+    readonly lethal: (attackers: ReadonlyMap<ObjectId, number>) => boolean;
+    readonly open: (attacker: ObjectId) => boolean;
+    readonly blockers: number;
+  } {
     const blockers = state.zones.shared.battlefield.filter((id) => {
       const object = state.objects[id];
       if (object === undefined || object.controller !== player || object.tapped) return false;
@@ -10172,6 +10267,7 @@ export class HeuristicBotController extends AutomaticController {
       return most >= state.players[player].life && isLethal(state, player, damageThrough(sent, sides().theirs));
     };
     return {
+      blockers: blockerCount,
       lethal: (attackers) => lethal(attackers) || exact(attackers),
       open: (attacker) => {
         if (blockerCount === 0 || unblocked(attacker)) return true;
@@ -10199,12 +10295,10 @@ export class HeuristicBotController extends AutomaticController {
   ): boolean {
     const me = computeCharacteristics(state, this.registry, attacker);
     if (me.keywords.has("unblockable")) return false;
-    // A planeswalker doesn't block; its controller's creatures do.
-    const defendingPlayer =
-      state.players[defender as PlayerId] !== undefined
-        ? (defender as PlayerId)
-        : state.objects[defender as ObjectId]?.controller;
-    if (defendingPlayer === undefined) return false;
+    // A planeswalker doesn't block; its controller's creatures do, and for a
+    // battle its protector's (rule 310.9d), not our own.
+    if (state.players[defender as PlayerId] === undefined && state.objects[defender as ObjectId] === undefined) return false;
+    const defendingPlayer = defendingPlayerOf(state, defender);
     // The untapped creatures that could block it: a flyer only by flying or
     // reach (v1's dragon decks used to stay home behind any big ground
     // creature, and v2's rollouts with them).

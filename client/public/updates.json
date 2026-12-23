@@ -2,6 +2,8 @@
   {
     "date": "2026-12-22",
     "notes": [
+      "Bots search their library for the card that does the most on the turn they cast it. One with a single land in play could look up a six-mana Dragon while a Sol Ring sat in the library.",
+      "Bots count what the rest of their mana can still do when they could finish off a player. One made twelve Cats when it had the mana to kill a player with Overrun and still make seven.",
       "Jiang Yanggu, Alone and Yuriko, Blade of the Mighty trigger for each player you attack with just one creature. They used to trigger only when one creature attacked in all.",
       "Bots look for a winning attack before anything else. On a crowded board, one could cast ten cards and never try the ability that made its biggest creature unblockable.",
       "Bots facing Ghostly Prison or Propaganda pay for their best attackers, and send the rest at someone else. They used to pay for whichever creatures had been out longest.",

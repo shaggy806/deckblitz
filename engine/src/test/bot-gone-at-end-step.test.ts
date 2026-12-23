@@ -9,8 +9,9 @@ import { describe, expect, it } from "vitest";
 
 import { goneAtEndStep } from "../bot/gone-at-end-step.js";
 import type { Game } from "../game.js";
+import { commanderReadiness } from "../land-colors.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, activate, lands, nextTurn, pickFromZone, ref, registryOf, settle, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, activate, cast, lands, nextTurn, pickFromZone, ref, registryOf, settle, spawn, table, toHand, zone } from "./harness.js";
 
 const gone = (game: Game, id: ObjectId): boolean => goneAtEndStep(game.state, registryOf(game), game.state.objects[id]);
 
@@ -55,5 +56,23 @@ describe("goneAtEndStep", () => {
     expect(game.state.objects[token]?.cardName).toBe("Craw Wurm");
     expect(gone(game, token)).toBe(true);
     expect(gone(game, feldon)).toBe(false);
+  });
+
+  // It counted as there to stay, and as a commander out: the best card in the
+  // deck to find, from one land (kept game DLFAG-1 turn 5, 2026-12-22).
+  it("the commander Hellkite Courser lends for the turn is, and reads as waiting to be cast", () => {
+    const { game, a } = table({ commanders: ["Craw Wurm"] });
+    const wurm = game.state.zones.shared.command.find((id) => game.state.objects[id].cardName === "Craw Wurm")!;
+    const waiting = commanderReadiness(game.state, registryOf(game), A);
+    lands(game, "Mountain", 6);
+    pickFromZone(a, wurm);
+    cast(game, toHand(game, "Hellkite Courser"));
+    settle(game);
+    expect(zone(game, wurm)).toBe("battlefield");
+    expect(gone(game, wurm)).toBe(true);
+    const ready = commanderReadiness(game.state, registryOf(game), A);
+    // Six Mountains pay part of {4}{G}{G}: nearer than with none, and not out.
+    expect(ready).toBeGreaterThanOrEqual(waiting);
+    expect(ready).toBeLessThan(6);
   });
 });

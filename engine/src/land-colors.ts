@@ -17,6 +17,7 @@
  * only has to order a handful of lands. Pure over the state; no `bot/` import.
  */
 
+import { goneAtEndStep } from "./bot/gone-at-end-step.js";
 import type { CardRegistry } from "./cards.js";
 import type { CardDefinition } from "./cards/define.js";
 import { intrinsicManaColors, staticConditionMet } from "./characteristics.js";
@@ -505,7 +506,8 @@ const PARTLY_READY = 0.25;
  * source), and otherwise {@link PARTLY_READY} of the share of its symbols
  * they pay; one in our hand the same, with no tax (rule 903.8 taxes only a
  * cast from the command zone); for one cast or on the battlefield, 1, so
- * casting it gives nothing up; and for one in a graveyard, exile or a
+ * casting it gives nothing up (one that leaves at the end step reads as
+ * waiting); and for one in a graveyard, exile or a
  * library, 0: it can't be cast from there. Summed over our commanders, each
  * times its mana value: a five-drop a round late is a bigger loss than a
  * two-drop.
@@ -550,8 +552,10 @@ export function commanderReadiness(state: GameState, registry: CardRegistry, me:
       const object = state.objects[id];
       if (object === undefined || object.owner !== me || object.isCommander !== true || object.kind !== "card") continue;
       names.add(object.cardName);
-      if (zone === state.zones.shared.command) waiting.set(object.cardName, id);
-      else if (zone === state.zones.perPlayer[me]?.hand) {
+      // One lent for the turn (Hellkite Courser) is as good as back already.
+      if (zone === state.zones.shared.command || (zone === state.zones.shared.battlefield && goneAtEndStep(state, registry, object))) {
+        waiting.set(object.cardName, id);
+      } else if (zone === state.zones.perPlayer[me]?.hand) {
         waiting.set(object.cardName, id);
         inHand.add(object.cardName);
       } else if (zone !== state.zones.shared.battlefield && zone !== state.zones.shared.stack) gone.add(object.cardName);
