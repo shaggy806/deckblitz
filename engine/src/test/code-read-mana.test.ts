@@ -9,7 +9,7 @@ import type { Game } from "../game.js";
 import { poolCounts } from "../mana.js";
 import type { ManaType } from "../mana.js";
 import type { ObjectId } from "../primitives.js";
-import { A, activate, B, cast, lands, life, spawn, table, toHand, zone } from "./harness.js";
+import { A, activate, B, cast, lands, life, ref, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
 
 /** Alice's mana, the types she has some of. */
 const pool = (game: Game): Partial<Record<ManaType, number>> =>
@@ -111,5 +111,44 @@ describe("what a land with any-color Auras on it can be tapped for", () => {
     const forest = spawn(game, "Forest");
     for (const aura of ["Fertile Ground", "Glittering Frost"]) game.state.objects[spawn(game, aura)].attachedTo = forest;
     expect(offered(game, forest)).toHaveLength(25);
+  });
+});
+
+describe("what an action can be paid for is asked at the price it will have", () => {
+  const tapForMana = (game: Game, land: ObjectId): void =>
+    void game.dispatch({ type: "activate-ability", player: A, source: land, abilityIndex: 0, targets: [] });
+
+  it("Crypt Rats at X = 2 isn't paid by the one Swamp untapped, {B}{B} floating left alone", () => {
+    const { game } = table();
+    const rats = spawn(game, "Crypt Rats");
+    const swamps = lands(game, "Swamp", 3);
+    for (const swamp of swamps.slice(0, 2)) tapForMana(game, swamp);
+    const action = { type: "activate-ability" as const, player: A, source: rats, abilityIndex: 0, targets: [], xValue: 2 };
+    expect(game.sparesPool(action)).toBe(false);
+    // Marked to spare it, it is paid as it would be unmarked.
+    game.dispatch({ ...action, sparePool: true });
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    expect(pool(game)).toEqual({});
+    expect(game.canDispatch({ ...action, xValue: 1 })).toBeNull();
+    expect(game.canDispatch(action)).toMatch(/cannot pay/);
+  });
+
+  it("a harmonized spell is priced by what it targets, the creature tapped for it counted", () => {
+    const { game } = table();
+    lands(game, "Island", 2);
+    const angel = spawn(game, "Serra Angel", A);
+    const regent = spawn(game, "Icefall Regent", B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    const rebuff = toGraveyard(game, "Ureni's Rebuff");
+    const at = (target: ObjectId) =>
+      ({ type: "cast-spell", player: A, card: rebuff, via: "harmonize", tap: [angel], targets: [ref(target)] }) as const;
+    // {5}{U} less the Angel's 4 is {1}{U}, and {2} more to target the Regent.
+    expect(game.canDispatch(at(bears))).toBeNull();
+    expect(game.canDispatch(at(regent))).toMatch(/cannot pay/);
+    expect(() => game.dispatch(at(regent))).toThrow(/cannot pay/);
+    lands(game, "Island", 2);
+    expect(game.canDispatch(at(regent))).toBeNull();
+    cast(game, rebuff, { via: "harmonize", tap: [angel], targets: [ref(regent)] });
+    expect(zone(game, regent)).toBe("hand");
   });
 });

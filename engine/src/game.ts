@@ -25602,7 +25602,8 @@ export class Game {
         if (!this.harmonizeProbed) {
           return this.withHarmonizeTap(tapped, () =>
             this.whyCannotCastSpell(player, cardId, via, face, modes, kicked, sacrifice, overload, free, convoke,
-              altCost, costOption, tap, graveyardGrant, xValue, targetCount, escapeExile, prototype, evoke, delve),
+              altCost, costOption, tap, graveyardGrant, xValue, targetCount, escapeExile, prototype, evoke, delve,
+              targets),
           );
         }
       }
@@ -32807,10 +32808,13 @@ export class Game {
     } else if (
       this.payMana(
         player,
-        this.activatedAbilityManaCost(player, sourceId, ability, 0, targets).cost,
-        undefined,
-        // Matches `activateAbility`'s own payment below: a source being tapped
-        // to pay `{T}` isn't available to pay the mana half as well.
+        // At the X it's activated with, or the least it may have.
+        this.activatedAbilityManaCost(player, sourceId, ability, x ?? ability.minX ?? 0, targets).cost,
+        // Matches `activateAbility`'s own payment below: its source last, for
+        // an X (the most X offered was found so — `maxAffordableAbilityX`), and
+        // a source being tapped to pay `{T}` isn't available to pay the mana
+        // half as well.
+        (x ?? ability.minX ?? 0) > 0 && !ability.cost.tap && ability.zone === undefined ? sourceId : undefined,
         ability.cost.tap ? sourceId : undefined,
         { kind: "ability", source: sourceId, ability },
       ) === null
