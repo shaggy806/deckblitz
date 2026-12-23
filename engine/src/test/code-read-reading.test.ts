@@ -19,7 +19,7 @@ import { pendingLibraryLoss } from "../effect-worth.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
-import { damageOnStack, offerPolarities, stackEffectOf } from "../target-polarity.js";
+import { damageOnStack, leavingByOurStack, offerPolarities, stackEffectOf } from "../target-polarity.js";
 import { A, B, C, cast, checkStateBased, lands, pickModes, pickTargets, ref, spawn, table, toGraveyard, toHand } from "./harness.js";
 
 type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
@@ -311,6 +311,53 @@ describe("what a thing on the stack will do", () => {
     game.dispatch({ type: "cycle", player: A, card: toHand(game, "Tranquil Thicket") });
     const [cycling] = game.state.zones.shared.stack;
     expect(stackEffectOf(game.registry, game.state.objects[cycling])).toBeUndefined();
+  });
+
+  /** Alice's removal waiting on the stack at Bob's Shivan Dragon, and where v2
+   * and v1 aim the Murder cast after it, a Hill Giant beside it. */
+  const second = (first: (game: Game, dragon: ObjectId, seat: ReturnType<typeof table>["a"]) => void): string[] => {
+    const { game, a } = table({ life: 40 });
+    const dragon = spawn(game, "Shivan Dragon", B);
+    spawn(game, "Hill Giant", B);
+    first(game, dragon, a);
+    expect(game.state.zones.shared.stack.length).toBeGreaterThan(0);
+    lands(game, "Swamp", 3);
+    const offer = offerOf(game, toHand(game, "Murder"));
+    const action = asked(game).casts(game.state, offer);
+    const target = action.type === "cast-spell" ? action.targets?.[0] : undefined;
+    return [aimedFirst(game, offer), target?.kind === "object" ? game.state.objects[target.object].cardName : "nobody"];
+  };
+
+  it("a Saga's chapter takes its target too", () => {
+    const aims = second((game, dragon, a) => {
+      pickTargets(a, dragon);
+      lands(game, "Forest", 9);
+      cast(game, toHand(game, "Summon: Bahamut"), { settle: false });
+      game.advanceUntil((s) => s.zones.shared.stack.some((id) => s.objects[id].abilityKind === "chapter") && s.priority.holder === A);
+    });
+    expect(aims).toEqual(["Hill Giant", "Hill Giant"]);
+  });
+
+  it("a spell with several targets takes them all", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Swamp", 6);
+    const taken = ["Hill Giant", "Serra Angel"].map((name) => spawn(game, name, B));
+    cast(game, toHand(game, "Reckless Spite"), { targets: taken.map(ref), settle: false });
+    expect([...leavingByOurStack(game.state, game.registry, A)]).toEqual(taken);
+  });
+
+  it("so does damage that kills it, and a bounce", () => {
+    const bolted = second((game, dragon) => {
+      lands(game, "Mountain", 5);
+      game.state.objects[dragon].damageMarked = 1;
+      cast(game, toHand(game, "Burst Lightning"), { targets: [ref(dragon)], kicked: true, settle: false });
+    });
+    expect(bolted).toEqual(["Hill Giant", "Hill Giant"]);
+    const bounced = second((game, dragon) => {
+      lands(game, "Island", 2);
+      cast(game, toHand(game, "Cyclonic Rift"), { targets: [ref(dragon)], settle: false });
+    });
+    expect(bounced).toEqual(["Hill Giant", "Hill Giant"]);
   });
 });
 

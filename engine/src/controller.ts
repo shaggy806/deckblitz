@@ -152,7 +152,6 @@ import { fitModalXGroup, fitTargetCount, maxXForTargets, minXForTargets, targets
 import {
   auraPolarity,
   damageLands,
-  damageOnStack,
   modalPolarities,
   effectTargetDamage,
   offerCopySlots,
@@ -2668,45 +2667,6 @@ export function isLandfallPermanent(registry: CardRegistry, name: string): boole
     const filter = trigger.filter;
     return filter?.type === "land" || (Array.isArray(filter?.types) && filter.types.includes("land"));
   });
-}
-
-/**
- * The permanents a spell or ability of `me`'s on the stack is destroying or
- * exiling: an object target of a `destroy` or `exile` it does outright (at
- * its top level or in a `sequence`) — what a second removal at it would
- * waste itself on. Read off the card: a delayed or reflexive trigger, or a
- * granted ability, isn't counted. And any permanent the damage already on
- * the stack kills (`damageOnStack`): a third Terror of the Peaks trigger
- * doesn't join two that already kill the creature (the user, 2026-10-07).
- */
-function doomedByOurStack(state: GameState, registry: CardRegistry, me: PlayerId): Set<ObjectId> {
-  const doomed = new Set<ObjectId>();
-  for (const id of state.zones.shared.stack) {
-    const object = state.objects[id];
-    if (object === undefined || object.controller !== me || object.targets === null) continue;
-    if (object.delayedTrigger !== undefined || object.reflexiveTrigger !== undefined) continue;
-    const effect = stackEffectOf(registry, object);
-    if (effect === undefined) continue;
-    for (const slot of removedSlots(effect)) {
-      const target = object.targets[slot];
-      if (target?.kind === "object") doomed.add(target.object);
-    }
-  }
-  for (const [id, damage] of damageOnStack(state, registry)) {
-    if (state.objects[id]?.zone === "battlefield" && damageLands(state, registry, { kind: "object", object: id }, damage)) {
-      doomed.add(id);
-    }
-  }
-  return doomed;
-}
-
-/** The target slots `effect` destroys or exiles outright. */
-function removedSlots(effect: EffectSpec): number[] {
-  if (effect.kind === "sequence") return effect.effects.flatMap(removedSlots);
-  if ((effect.kind === "destroy" || effect.kind === "exile") && typeof effect.target === "number") {
-    return [effect.target];
-  }
-  return [];
 }
 
 /** Whether two targets name the same player or object. */
@@ -6947,18 +6907,9 @@ export class HeuristicBotController extends AutomaticController {
   ): ChosenTargets {
     if (polarities === null) return firstOfEach(legalOptions, specs, stateTargetFacts(state, this.registry));
     const picked: (TargetRef | null)[] = [];
-    const doomed = polarities.includes("harm") ? doomedByOurStack(state, this.registry, this.playerId) : null;
     for (let i = 0; i < legalOptions.length; i += 1) {
       const polarity = polarities[i] ?? "either";
-      let fillable = fillableOptions(specs, legalOptions, picked.length, picked, stateTargetFacts(state, this.registry));
-      // A permanent our own destroy or exile on the stack is already taking
-      // isn't worth a second: a harmful slot goes at something else on the
-      // opponents' side while there is something (a live misplay,
-      // 2026-10-07: two Summon: Bahamut chapter triggers at one Serra Angel).
-      if (polarity === "harm" && doomed !== null && doomed.size > 0) {
-        const spared = fillable.filter((ref) => ref.kind !== "object" || !doomed.has(ref.object));
-        if (spared.some((ref) => sideOf(state, ref, this.playerId) === "opponent")) fillable = spared;
-      }
+      const fillable = fillableOptions(specs, legalOptions, picked.length, picked, stateTargetFacts(state, this.registry));
       const ranked = rankTargets(state, this.registry, this.playerId, fillable, polarity, value, damages[i], () =>
         openForWard(state, this.registry, this.playerId, spent),
       );

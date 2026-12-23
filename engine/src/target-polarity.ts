@@ -2352,9 +2352,12 @@ export function rankTargets(
     const coming = comingAt(ref.player);
     return coming < life && life <= damage + coming;
   };
-  // And a permanent our own removal on the stack already takes
-  // (`leavingByOurStack`) is no target for more harm while another is.
-  const leaving = polarity === "harm" && state.zones.shared.stack.length > 0 ? leavingByOurStack(state, registry, me) : null;
+  // And a permanent the stack already takes (`leavingByOurStack`) is no
+  // target for more harm while another is.
+  const leaving =
+    polarity === "harm" && state.zones.shared.stack.length > 0
+      ? leavingByOurStack(state, registry, me, (pending ??= damageOnStack(state, registry)))
+      : null;
   const scored = options.map((ref, index) => ({
     ref,
     index,
@@ -2786,47 +2789,38 @@ export function damageOnStackAtPlayers(state: GameState, registry: CardRegistry)
   return out;
 }
 
-/** A stack object's effect with the target slots it was written for: a
- * spell's, or the activated or triggered ability it is. Not a modal spell
- * or a Saga chapter, whose slots turn on what was chosen. */
-function stackSlotsOf(
-  registry: CardRegistry,
-  object: GameObject,
-): { readonly effect: EffectSpec; readonly targets: readonly TargetSpec[] } | null {
-  if (!registry.has(object.cardName)) return null;
-  const def = registry.get(object.cardName);
-  if (object.kind === "card") return def.effect === null ? null : { effect: def.effect, targets: def.targets ?? [] };
-  if (object.sourceObjectId === null || object.abilityIndex === null) return null;
-  const ability =
-    object.abilityKind === "activated"
-      ? def.activated[object.abilityIndex]
-      : object.abilityKind === "triggered"
-        ? def.triggered[object.abilityIndex]
-        : undefined;
-  return ability === undefined || ability.effect === null ? null : { effect: ability.effect, targets: ability.targets ?? [] };
-}
-
 /**
- * The permanents a spell or ability of `me`'s already on the stack takes off
- * the battlefield: the targets of its decisive harm (`slotStrengths`: a
- * destroy, an exile). One more removal at such a permanent is a card for
- * nothing, and, resolving first, makes the one under it a spell with no
- * target (rule 608.2b): Swords to Plowshares was on the stack at Ms.
- * Bumbleflower when Special Move's damage went at her too (an EDHREC average
- * deck, 2026-12-19). As {@link damageOnStack} is for damage.
+ * The permanents the stack is already taking off the battlefield: the targets
+ * of what a spell or ability of `me`'s there does for good or for now
+ * (`slotStrengths`' decisive harm: a destroy, an exile, a bounce), a Saga
+ * chapter's and a "when you do"'s among them, and any the damage there kills,
+ * whoever's it is ({@link damageOnStack}). One more removal at such a
+ * permanent is a card for nothing, and, resolving first, makes the one under
+ * it a spell with no target (rule 608.2b): Swords to Plowshares was on the
+ * stack at Ms. Bumbleflower when Special Move's damage went at her too (an
+ * EDHREC average deck, 2026-12-19), and two Summon: Bahamut chapters went at
+ * one Serra Angel (a live misplay, 2026-10-07). v1 and v2 asked this of two
+ * lists until 2026-12-23: one had no bounce, the other no chapter and no damage.
  */
-export function leavingByOurStack(state: GameState, registry: CardRegistry, me: PlayerId): Set<ObjectId> {
+export function leavingByOurStack(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  damages: ReadonlyMap<ObjectId, number> = damageOnStack(state, registry),
+): Set<ObjectId> {
   const out = new Set<ObjectId>();
   for (const id of state.zones.shared.stack) {
     const object = state.objects[id];
     if (object === undefined || object.controller !== me || object.targets === null) continue;
-    if (object.delayedTrigger !== undefined || object.reflexiveTrigger !== undefined) continue;
-    const slots = stackSlotsOf(registry, object);
-    if (slots === null) continue;
-    slotStrengths(slots.effect, slots.targets.length, undefined, slots.targets).forEach((strength, slot) => {
-      const target = object.targets?.[slot];
-      if (strength !== null && strength.polarity === "harm" && strength.weight === 2 && target?.kind === "object") out.add(target.object);
-    });
+    for (const { effect, targets, chosen } of aimedTexts(registry, object)) {
+      slotStrengths(effect, chosen.length, undefined, targets).forEach((strength, slot) => {
+        const target = chosen[slot];
+        if (strength?.polarity === "harm" && strength.weight === 2 && target?.kind === "object") out.add(target.object);
+      });
+    }
+  }
+  for (const [id, damage] of damages) {
+    if (state.objects[id]?.zone === "battlefield" && damageLands(state, registry, { kind: "object", object: id }, damage)) out.add(id);
   }
   return out;
 }
