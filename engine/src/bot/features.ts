@@ -909,8 +909,9 @@ function manaPerTurnOf(state: GameState, registry: CardRegistry, id: ObjectId, d
  * passing to the last digit at the end of the turn before the bot's own,
  * three lands spare, and Basalt Monolith stayed tapped from turn 20 to the
  * end. Half, not none: it is still one activation from a mana rock, and what
- * is taken off is what tapping it for a spell now costs — 0.75 for the
- * Monolith at `nonlandMana` 0.5, under what any spell is worth. `earlyMana`
+ * is taken off is what tapping it for a spell now costs — 1.5 for the
+ * Monolith at `nonlandMana` 1, under what three mana mostly casts (a vanilla
+ * 3/3 is worth 5 over the card in hand, a Mind Stone 2). `earlyMana`
  * keeps the full count for the player evaluating: at its 6 a mana, tapping
  * the rock on turn four would read as nine points lost. (An opponent's is
  * taken off there too; and a rock that costs more to untap than it makes
@@ -2153,8 +2154,11 @@ const CLASS_LEVEL = 2.5;
 /** What the engine terms already score a permanent, in points a unit of each
  * rate: the shipped weights of `drawEngines`, `valueEngines`, `tokenEngines`
  * and `nonlandMana`. Constants, not the live weights: a feature is a count,
- * and this one is the points those terms leave short. */
-const PRICED = { draw: 4, value: 4, token: 2, mana: 0.5 } as const;
+ * and this one is the points those terms leave short. A test holds them to
+ * `DEFAULT_WEIGHTS`: `nonlandMana` went from 0.5 to 1 on 2026-12-11 and its
+ * copy here stayed, so until 2026-12-23 Urza's Incubator was a point over a
+ * creature of its cost, and Jet Medallion and Thought Vessel half of one. */
+export const PRICED = { draw: 4, value: 4, token: 2, mana: 1 } as const;
 
 /**
  * What a passive permanent is worth beyond what the engine terms price, in

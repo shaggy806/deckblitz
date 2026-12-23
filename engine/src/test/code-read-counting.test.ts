@@ -8,7 +8,7 @@ import type { LegalAction } from "../actions.js";
 import { blockersInHand, combatCreatures, crackback, damageThrough, opponentsLethalAlone } from "../bot/combat-math.js";
 import { manaPayableNow } from "../bot/enough-x.js";
 import { DEFAULT_WEIGHTS, evaluateState } from "../bot/evaluate.js";
-import { worthKeeping } from "../bot/features.js";
+import { PRICED, playerFeatures, worthKeeping } from "../bot/features.js";
 import { rankFinds } from "../bot/find-card.js";
 import { handCardQuality, mostWorthKeepingFirst } from "../bot/hand-worth.js";
 import { EvalBotController } from "../bot/index.js";
@@ -359,5 +359,36 @@ describe("the poison an attack gives, counted with the blocks its damage is", ()
     // One blocks: eleven more.
     expect(swing(chorus, ["Grizzly Bears"]).kills).toBe(true);
     expect(swing(chorus, ["Melira, Sylvok Outcast"]).kills).toBe(false);
+  });
+});
+
+describe("a permanent that keeps working is worth a creature of its cost", () => {
+  it("less what the engine terms score it, at the weights they score it at", () => {
+    expect(PRICED).toEqual({
+      draw: DEFAULT_WEIGHTS.drawEngines,
+      value: DEFAULT_WEIGHTS.valueEngines,
+      token: DEFAULT_WEIGHTS.tokenEngines,
+      mana: DEFAULT_WEIGHTS.nonlandMana,
+    });
+  });
+
+  it("so one that saves or makes mana is worth no more than another", () => {
+    /** The points `name` has past a bare permanent of its cost. */
+    const past = (name: string): number => {
+      const game = emptyHanded();
+      const read = (): number => {
+        const f = playerFeatures(game.state, game.registry, A, true, DEFAULT_WEIGHTS.landCap);
+        return f.standingEffects * DEFAULT_WEIGHTS.standingEffects + f.nonlandMana * DEFAULT_WEIGHTS.nonlandMana;
+      };
+      const before = read();
+      spawn(game, name);
+      return read() - before;
+    };
+    // Its mana value and a point and a half, as Parallel Lives, whose doubling
+    // no engine term scores.
+    expect(past("Parallel Lives")).toBe(5.5);
+    expect(past("Urza's Incubator")).toBe(4.5);
+    expect(past("Jet Medallion")).toBe(3.5);
+    expect(past("Thought Vessel")).toBe(3.5);
   });
 });
