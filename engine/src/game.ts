@@ -45611,6 +45611,7 @@ export class Game {
     return triggerOrderConflict(
       theirs.map((t) => ({
         name: t.delayed?.sourceName ?? t.cardName,
+        ability: this.triggerAbilityKey(t),
         facts: triggerOrderFacts(this.pendingTriggerAbility(t)),
         first: t.stackFirst === true,
         level: this.triggerResolutionPriority(t),

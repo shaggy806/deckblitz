@@ -127,7 +127,7 @@ describe("the engine's own trigger order", () => {
 });
 
 describe("when the order is the player's to choose (`triggerOrderConflict`)", () => {
-  const item = (name: string, a: object) => ({ name, facts: triggerOrderFacts(a), first: false });
+  const item = (name: string, a: object) => ({ name, ability: name, facts: triggerOrderFacts(a), first: false });
   const noHand = () => [];
   const PROLIFERATE = ability({ kind: "proliferate" });
 
@@ -146,6 +146,29 @@ describe("when the order is the player's to choose (`triggerOrderConflict`)", ()
     expect(
       triggerOrderConflict([{ ...item("Proliferator", PROLIFERATE), first: true }, item("Doubler", DOUBLE_COUNTERS)], noHand),
     ).toBeNull();
+  });
+
+  it("finds none between two copies of one ability, though each gives what the other reads", () => {
+    const twice = [item("Proliferator", PROLIFERATE), item("Lifegain", GAIN_LIFE), item("Proliferator", PROLIFERATE)];
+    expect(triggerOrderConflict(twice, noHand)).toBeNull();
+    // A third ability that does conflict with them is still named.
+    expect(triggerOrderConflict([...twice, item("Doubler", DOUBLE_COUNTERS)], noHand)).toMatch(/^Proliferator and Doubler each/);
+  });
+
+  it("asks nothing of two copies that put a card from the hand onto the battlefield (two Quinjets)", () => {
+    const put = item("Quinjet", ability({ kind: "look-and-choose", zone: "hand", destination: "battlefield", filter: { type: "creature" } }));
+    // The card in hand triggers on a permanent entering, which each of them causes.
+    const seesEntries = () => [{ name: "Champion", on: new Set(["enters" as const]) }];
+    expect(triggerOrderConflict([put, put], seesEntries)).toBeNull();
+    expect(triggerOrderConflict([put, item("Token maker", TOKEN)], seesEntries)).toMatch(/^Champion in your hand/);
+  });
+
+  it("looks through twenty thousand triggers of two abilities at once", () => {
+    const many = Array.from({ length: 20_000 }, (_, i) =>
+      i % 2 === 0 ? item("Proliferator", PROLIFERATE) : item("Lifegain", GAIN_LIFE),
+    );
+    // One with one, 400 million comparisons.
+    expect(triggerOrderConflict(many, noHand)).toBeNull();
   });
 });
 

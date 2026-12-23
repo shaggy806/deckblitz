@@ -354,6 +354,9 @@ const EVENT_OF: Partial<Record<OrderResource, { readonly event: HandTriggerEvent
 export interface TriggerOrderItem {
   /** The card it's from, for the question. */
   readonly name: string;
+  /** Which ability it is, the same for its copies from different sources (two
+   * Evolution Sages'). */
+  readonly ability: string;
   readonly facts: TriggerOrderFacts;
   /** Placed first by the engine whatever else waits (`stackFirst`). */
   readonly first: boolean;
@@ -369,7 +372,9 @@ export interface TriggerOrderItem {
  *
  * - Two triggers each change what the other reads (proliferate beside a
  *   doubling of counters): which goes first changes the result, and neither
- *   way is better on the abilities alone.
+ *   way is better on the abilities alone. Not two of one ability (two
+ *   Evolution Sages' proliferate), which go in either order to the same
+ *   effect however much each reads what the other gives.
  * - One puts a card from the hand onto the battlefield and another adds to
  *   something a card it could put triggers on (Avengers Quinjet and Kindred
  *   Discovery's draw, with Iron Man, Armored Avenger in hand: put first, Iron
@@ -382,10 +387,20 @@ export function triggerOrderConflict(
   handTriggers: (index: number, filter: unknown) => readonly { readonly name: string; readonly on: ReadonlySet<HandTriggerEvent> }[],
 ): string | null {
   const open = items.map((t, i) => (t.first || t.facts.last ? -1 : i)).filter((i) => i >= 0);
-  // Two the player's resolution priorities already order aren't asked about.
-  const settled = (i: number, j: number): boolean => (items[i].level ?? 0) !== (items[j].level ?? 0);
+  // Two the player's resolution priorities already order aren't asked about,
+  // nor two copies of one ability.
+  const settled = (i: number, j: number): boolean =>
+    (items[i].level ?? 0) !== (items[j].level ?? 0) || items[i].ability === items[j].ability;
+  // The first of each kind, one ability at one priority, stands for them all:
+  // compared one with one, thousands of triggers are millions of pairs.
+  const firsts = new Map<string, number>();
   for (const i of open) {
-    for (const j of open) {
+    const kind = `${items[i].level ?? 0}|${items[i].ability}`;
+    if (!firsts.has(kind)) firsts.set(kind, i);
+  }
+  const kinds = [...firsts.values()];
+  for (const i of kinds) {
+    for (const j of kinds) {
       if (settled(i, j)) continue;
       if (i < j && pull(items[i].facts, items[j].facts) > 0 && pull(items[j].facts, items[i].facts) > 0) {
         return `${items[i].name} and ${items[j].name} each change what the other uses, so the order changes the result.`;
@@ -396,8 +411,8 @@ export function triggerOrderConflict(
     for (const filter of items[i].facts.putsFromHand) {
       const cards = handTriggers(i, filter);
       if (cards.length === 0) continue;
-      for (const j of open) {
-        if (j === i || settled(i, j)) continue;
+      for (const j of kinds) {
+        if (settled(i, j)) continue;
         for (const r of items[j].facts.gives) {
           const what = EVENT_OF[r];
           if (what === undefined) continue;
