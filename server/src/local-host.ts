@@ -3,9 +3,10 @@
  * played in a Web Worker instead of on the server (`docs/plans/local-rooms.md`).
  * The same `RoomService` over the same `RoomManager` the server runs, with one
  * connection — the page — and nothing Node-side: no capture, no admission
- * caps (one player, their own machine), no reaper, no deck import (that stays a
- * request to the server, `POST /import-deck`). The worker hands over its card
- * registry (`provideCardRegistry`) before constructing this.
+ * caps (one player, their own machine), no reaper (a game goes as the page
+ * leaves it), no deck import (that stays a request to the server, `POST
+ * /import-deck`). The worker hands over its card registry
+ * (`provideCardRegistry`) before constructing this.
  *
  * And this device's copies of **tables** (`docs/plans/replicated-rooms.md`,
  * step 4): a multiplayer game played on its players' own devices. A copy
@@ -85,6 +86,12 @@ export class LocalRoomHost {
   /** The tables asked for from the place their copy holds (`serverUp`): the
    * next `table-start` for one is the answer, the log's tail for that copy. */
   private readonly resuming = new Set<string>();
+  /** The saved games the page hasn't come back to since this host started:
+   * each waits as it was saved (`restore`). */
+  private readonly asleep = new Set<string>();
+  /** The games this host has a hand in the saves of: each that `save` has
+   * returned, or that was picked up from a save. */
+  private readonly saves = new Set<string>();
   private readonly toServer: (message: ClientMessage) => void;
   private readonly tableRoom: TableCopyOptions["room"];
 
@@ -291,6 +298,18 @@ export class LocalRoomHost {
     // The page walking away from a game may be the last this hears of it.
     if (message.type === "leave-room") this.handOverRecords(message.roomId);
     this.service.handle(PAGE, message);
+    if (!("roomId" in message)) return;
+    const room = this.service.manager.get(message.roomId);
+    if (!(room instanceof Room) || room.isCopy) return;
+    if (message.type === "leave-room") {
+      // For good ("Blitz again"): the page has forgotten what held its seat,
+      // and there is no reaper here to find the game empty.
+      this.asleep.delete(room.id);
+      this.service.manager.remove(room.id);
+    } else if (this.asleep.delete(room.id)) {
+      this.saves.add(room.id);
+      room.resume();
+    }
   }
 
   /** What hasn't been handed over of each game's record, to wherever records
@@ -327,7 +346,9 @@ export class LocalRoomHost {
   /**
    * Every game worth picking up after a reload: a running game (a blitz, or a
    * table the player seated with bots) that isn't over. Not a waiting room,
-   * nor a lesson — a lesson is short, and starts again.
+   * nor a lesson — a lesson is short, and starts again — nor a saved game the
+   * page hasn't come back to: one the player left keeps the date it was left
+   * on, and goes by it, and one another tab is playing is that tab's to save.
    */
   save(): SavedLocalRoom[] {
     const manager = this.service.manager;
@@ -338,7 +359,8 @@ export class LocalRoomHost {
       if (room.isCopy) continue;
       const kind = manager.kindOf(room.id);
       if (kind !== "lobby" && kind !== "adopted") continue;
-      if (room.game.state.result.over) continue;
+      if (room.game.state.result.over || this.asleep.has(room.id)) continue;
+      this.saves.add(room.id);
       out.push({
         id: room.id,
         gameNumber: room.gameNumber,
@@ -355,10 +377,23 @@ export class LocalRoomHost {
     return out;
   }
 
+  /** The games saved from here, or picked up from a save, that are over or
+   * were left for good: their saves can go. Each is told once. */
+  ended(): string[] {
+    const ended = [...this.saves].filter((id) => {
+      const room = this.service.manager.get(id);
+      return !(room instanceof Room) || room.game.state.result.over;
+    });
+    for (const id of ended) this.saves.delete(id);
+    return ended;
+  }
+
   /**
    * Seats the saved games again, each under its own code, before the page's
    * first message: the page then rejoins and reclaims its seat by its token,
-   * as after any reconnect. A save that won't load is skipped, not fatal.
+   * as after any reconnect. Until it does, a game waits as it was saved: its
+   * bots don't play on with nobody there. A save that won't load is skipped,
+   * not fatal.
    */
   restore(saved: readonly SavedLocalRoom[]): string[] {
     const manager = this.service.manager;
@@ -374,7 +409,9 @@ export class LocalRoomHost {
           firstPlayerChosen: s.firstPlayerChosen,
           ...(s.recipe !== null ? { recipe: s.recipe } : {}),
           ...(s.record != null ? { dealt: s.record } : {}),
+          guide: { holds: () => this.asleep.has(s.id), offers: (_room, _player, legal) => legal, refuses: () => null },
         });
+        this.asleep.add(s.id);
         for (const human of s.humans) room.reserveSeat(human.player, human.clientToken, human.displayName);
         manager.adopt(room);
         // As a rematch seats them: bots last, once every human is bound.

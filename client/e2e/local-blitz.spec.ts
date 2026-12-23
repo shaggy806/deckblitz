@@ -51,6 +51,58 @@ function serverTraffic(page: Page): string[] {
   return sent
 }
 
+/** A game the page's worker has saved (`src/local/savedRooms.ts`): when, and
+ * how it was dealt. */
+interface Saved {
+  readonly savedAt: number
+  readonly firstPlayer: string
+  readonly life: readonly number[]
+  readonly sideboards: Readonly<Record<string, readonly string[] | undefined>>
+}
+
+/** The saved games by their rooms' codes. Only once a game has been played
+ * here: the worker makes the store. */
+function savedGames(page: Page): Promise<Record<string, Saved>> {
+  return page.evaluate(
+    () =>
+      new Promise<Record<string, Saved>>((resolve, reject) => {
+        interface Row {
+          id: string
+          savedAt: number
+          room: {
+            recipe: { firstPlayer: string; config: { decks: { player: string; sideboard?: string[] }[] } }
+            state: { players: Record<string, { life: number }> }
+          }
+        }
+        const opening = indexedDB.open('mtg-local-rooms')
+        opening.onerror = () => reject(opening.error)
+        opening.onsuccess = () => {
+          const all = opening.result.transaction('rooms').objectStore('rooms').getAll()
+          all.onerror = () => reject(all.error)
+          all.onsuccess = () => {
+            opening.result.close()
+            resolve(
+              Object.fromEntries(
+                (all.result as Row[]).map(({ id, savedAt, room }) => [
+                  id,
+                  {
+                    savedAt,
+                    firstPlayer: room.recipe.firstPlayer,
+                    life: Object.values(room.state.players).map((p) => p.life),
+                    sideboards: Object.fromEntries(room.recipe.config.decks.map((d) => [d.player, d.sideboard])),
+                  },
+                ]),
+              ),
+            )
+          }
+        }
+      }),
+  )
+}
+
+const roomIn = (page: Page): Promise<string> =>
+  page.evaluate(() => new URL(window.location.href).searchParams.get('room')!)
+
 /**
  * Alice passes her turns (Auto-pass stops at her own, so Pass turn there)
  * until a bot's permanent is on the board. When she is the one who goes
@@ -186,6 +238,43 @@ test('a local game picks up again after a reload, where it was', async ({ page, 
   await expect.poll(() => page.locator('.board-entry').count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(before)
   await expect(page.getByRole('button', { name: /^(Pass|Pass turn|Auto-pass|Keep.*|Discard)/ }).first()).toBeVisible()
   expect(sent.some((s) => s.includes(roomId!))).toBe(false)
+})
+
+test("a local game left for another keeps its save as it was left, and the browser's Back returns to it", async ({ page, context }) => {
+  test.setTimeout(180_000)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await stubImport(page)
+  const savedAt = async (roomId: string): Promise<number> => (await savedGames(page))[roomId]?.savedAt ?? 0
+  const blitz = async (): Promise<string> => {
+    await page.evaluate((text) => navigator.clipboard.writeText(text), LIST)
+    await page.getByRole('button', { name: 'Blitz against Bracket 3' }).click()
+    await expect(page.getByRole('button', { name: 'History' })).toBeVisible({ timeout: 60_000 })
+    return roomIn(page)
+  }
+
+  await page.goto('/?local=1')
+  const left = await blitz()
+  // Let a save land (at most a second after a frame), then leave.
+  await page.waitForTimeout(2_500)
+  await page.getByRole('button', { name: 'Game', exact: true }).click()
+  await page.getByRole('button', { name: 'Leave the room…' }).click()
+  await page.getByRole('button', { name: 'Leave', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Blitz against Bracket 3' })).toBeVisible({ timeout: 20_000 })
+  const leftAt = await savedAt(left)
+  expect(leftAt).toBeGreaterThan(0)
+
+  // Another game, in a new worker: only its own save is written.
+  const other = await blitz()
+  await expect.poll(() => savedAt(other), { timeout: 20_000 }).toBeGreaterThan(leftAt)
+  expect(await savedAt(left)).toBe(leftAt)
+
+  // Back: the first game, the player in their seat, and it is kept again.
+  await page.goBack()
+  await expect(page.getByRole('button', { name: 'History' })).toBeVisible({ timeout: 60_000 })
+  expect(await roomIn(page)).toBe(left)
+  await expect(page.locator('[data-player-id]')).toHaveCount(4)
+  await expect(page.getByRole('button', { name: /^(Pass|Pass turn|Auto-pass|Keep.*|Discard)/ }).first()).toBeVisible()
+  await expect.poll(() => savedAt(left), { timeout: 20_000 }).toBeGreaterThan(leftAt)
 })
 
 test('a lesson opens in the page too, and its Next is answered there', async ({ page }) => {

@@ -58,7 +58,8 @@ export async function loadSavedRooms(now: number = Date.now()): Promise<SavedLoc
   }
 }
 
-/** Writes `rooms` and deletes the saves of `ended` (games over, or gone). */
+/** Writes `rooms`, dated now, and deletes the saves of `ended` (games over, or
+ * left for good). Any other save stays as it is, its date with it (`KEEP_MS`). */
 export async function saveRooms(rooms: readonly SavedLocalRoom[], ended: readonly string[]): Promise<void> {
   try {
     const db = await open()

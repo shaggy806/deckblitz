@@ -365,9 +365,10 @@ const realTimers: RoomTimers = {
 };
 
 /**
- * What a tutorial may say about the game in its room. Asked from `settle()` and
- * from a seat's requests, so like `onPublish` it may read the game and the room
- * but not start another settle.
+ * What a tutorial may say about the game in its room; a saved game waits for
+ * its page to come back by `holds` too (`LocalRoomHost.restore`). Asked from
+ * `settle()` and from a seat's requests, so like `onPublish` it may read the
+ * game and the room but not start another settle.
  */
 export interface RoomGuide {
   /** Nothing moves on while this is true: a card the player is reading.

@@ -131,9 +131,10 @@ export class RoomService {
    * identity. */
   private readonly connections = new Map<ConnId, Connection>();
 
-  /** The room each connection last joined, claimed a seat in or started —
-   * what its closing disconnects from. */
-  private readonly boundRoom = new Map<ConnId, Room | PendingRoom>();
+  /** The code of the room each connection last joined, claimed a seat in or
+   * started — what its closing disconnects from. The code, not the room: a
+   * room replaced under it, or gone, isn't kept alive by it. */
+  private readonly boundRoom = new Map<ConnId, string>();
 
   /**
    * The connections that said they keep the event log themselves
@@ -204,6 +205,8 @@ export class RoomService {
     };
     manager.onRoomRemoved = (id, kind) => {
       this.stages.delete(id);
+      // What each connection had of its log holds the room itself.
+      for (const connection of this.connections.values()) this.forgetSentEvents(connection, id);
       this.outbox.roomChanged?.({ id, kind, stage: "gone", bots: 0 });
     };
     const { reapIdleMs, reapIntervalMs } = options;
@@ -279,7 +282,7 @@ export class RoomService {
     this.stopSpectating(connection);
     const bound = this.boundRoom.get(conn);
     this.boundRoom.delete(conn);
-    if (bound !== undefined) this.walkOut(connection, bound.id);
+    if (bound !== undefined) this.walkOut(connection, bound);
   }
 
   /**
@@ -292,8 +295,8 @@ export class RoomService {
    */
   private bind(conn: ConnId, connection: Connection, room: Room | PendingRoom): void {
     const was = this.boundRoom.get(conn);
-    this.boundRoom.set(conn, room);
-    if (was !== undefined && was.id !== room.id) this.walkOut(connection, was.id);
+    this.boundRoom.set(conn, room.id);
+    if (was !== undefined && was !== room.id) this.walkOut(connection, was);
     // Nor does it go on watching another room from this one (it watches one
     // at a time, so whatever it watches elsewhere is all it watches).
     for (const [id, watching] of this.spectators) {
@@ -496,7 +499,7 @@ export class RoomService {
     }
     const out: Connection[] = [];
     for (const [conn, bound] of this.boundRoom) {
-      if (bound.id !== room.id) continue;
+      if (bound !== room.id) continue;
       const connection = this.connections.get(conn);
       if (connection !== undefined && !placed.has(connection)) out.push(connection);
     }
@@ -624,7 +627,7 @@ export class RoomService {
     return (
       room.seatOf(connection) !== null ||
       room.unseatedHost() === connection ||
-      this.boundRoom.get(conn)?.id === room.id ||
+      this.boundRoom.get(conn) === room.id ||
       (this.spectators.get(room.id)?.has(connection) ?? false)
     );
   }
@@ -769,7 +772,7 @@ export class RoomService {
       return;
     }
     const activeRoom = this.tryPromote(connection, room);
-    if (activeRoom !== null) this.boundRoom.set(conn, activeRoom);
+    if (activeRoom !== null) this.boundRoom.set(conn, activeRoom.id);
   }
 
   /**
@@ -1073,7 +1076,7 @@ export class RoomService {
           // gone from it as a closed tab is, the seat held for its token.
           // Refused instead (before 2026-12-10), the connection stayed in
           // the seat, "online" long after its socket closed.
-          if (this.boundRoom.get(conn)?.id === leaving.id) this.boundRoom.delete(conn);
+          if (this.boundRoom.get(conn) === leaving.id) this.boundRoom.delete(conn);
           this.walkOut(connection, leaving.id);
           return;
         }
@@ -1111,7 +1114,7 @@ export class RoomService {
         const room = this.requireActiveRoom(message.roomId);
         requireHost(room, connection, message.restart === true ? "restart the game" : "start a rematch");
         // Deals the new game and publishes its opening frame to every seat.
-        this.boundRoom.set(conn, manager.rematch(room.id, { restart: message.restart === true }));
+        this.boundRoom.set(conn, manager.rematch(room.id, { restart: message.restart === true }).id);
         return;
       }
       case "set-bot-speed": {

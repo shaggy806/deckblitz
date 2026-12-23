@@ -4,18 +4,41 @@
  * the same `RoomService`, with one connection and no Node-side host.
  */
 
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import type { ServerMessage } from "protocol";
 import { ALICE } from "../decks.js";
 import { LocalRoomHost } from "../local-host.js";
+import { Room } from "../room.js";
 
 /** A page's worth of messages: what it was sent, and a way to wait for one. */
-function page() {
+function page(pacing: "immediate" | "realtime" = "immediate") {
   const received: ServerMessage[] = [];
-  const host = new LocalRoomHost((message) => received.push(structuredClone(message)), { pacing: "immediate" });
+  const host = new LocalRoomHost((message) => received.push(structuredClone(message)), { pacing });
   const last = <T extends ServerMessage["type"]>(type: T) =>
     received.filter((m): m is Extract<ServerMessage, { type: T }> => m.type === type).at(-1);
-  return { host, received, last };
+  /** Starts a game against one bot as a blitz does, and says its code. */
+  const blitz = (): string => {
+    host.message({ type: "create-room", players: 2, hostToken: "host-1" });
+    const { roomId } = last("room-created")!;
+    host.message({ type: "join-room", roomId, hostToken: "host-1" });
+    host.message({ type: "claim-seat", roomId, seat: ALICE, clientToken: "me", ready: true });
+    host.message({ type: "add-bot", roomId, seat: "bob" as never });
+    host.message({ type: "start-game", roomId });
+    return roomId;
+  };
+  /** Ends a game just dealt: Alice keeps her hand and concedes to the bot. */
+  const lose = (roomId: string): void => {
+    host.message({ type: "dispatch", roomId, action: { type: "mulligan", player: ALICE, keep: true } });
+    host.message({ type: "concede", roomId });
+  };
+  const roomOf = (roomId: string): Room => {
+    const room = host.service.manager.get(roomId);
+    if (!(room instanceof Room)) throw new Error(`${roomId} is no game here`);
+    return room;
+  };
+  return { host, received, last, blitz, lose, roomOf };
 }
 
 describe("a local room host", () => {
@@ -85,6 +108,100 @@ describe("a local room host", () => {
     // Another player's token doesn't get the seat.
     second.host.message({ type: "claim-seat", roomId, seat: "alice" as never, clientToken: "someone-else" });
     expect(second.last("error")).toBeDefined();
+  });
+
+  // A left game stays saved for the way back to it (the browser's Back) until
+  // it is a day old. Every worker started since seated it again, played its
+  // bots on and saved it every second with that day's date, so it never was.
+  it("leaves a saved game the page hasn't come back to as it was saved", async () => {
+    const first = page("realtime");
+    const left = first.blitz();
+    first.host.message({ type: "set-bot-speed", roomId: left, speed: "fast" });
+    // Saved with the bot to move: Alice keeps her hand and passes.
+    first.host.message({ type: "dispatch", roomId: left, action: { type: "mulligan", player: ALICE, keep: true } });
+    const botsMove = (): boolean => {
+      const { priority, awaiting } = first.roomOf(left).game.state;
+      return awaiting === null && priority.holder !== null && priority.holder !== ALICE;
+    };
+    for (let i = 0; i < 100 && !botsMove(); i += 1) {
+      if (first.roomOf(left).game.state.priority.holder === ALICE) first.host.message({ type: "pass-turn", roomId: left });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(botsMove()).toBe(true);
+    const saved = structuredClone(first.host.save());
+    first.host.service.manager.remove(left);
+
+    // The next worker: another blitz is played, the first game left alone.
+    const second = page("realtime");
+    expect(second.host.restore(saved)).toEqual([left]);
+    const other = second.blitz();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(second.roomOf(left).game.state.eventSeq).toBe(saved[0].state.eventSeq);
+    // Only the game being played is written, and the other's save not dropped.
+    expect(second.host.save().map((s) => s.id)).toEqual([other]);
+    expect(second.host.ended()).toEqual([]);
+
+    // Back to it: it plays on from there, and is kept again.
+    second.host.message({ type: "join-room", roomId: left });
+    second.host.message({ type: "claim-seat", roomId: left, seat: ALICE, clientToken: "me" });
+    expect(second.received.filter((m) => m.type === "error")).toEqual([]);
+    expect(second.last("state")).toMatchObject({ roomId: left, seat: ALICE });
+    for (let i = 0; i < 100 && second.roomOf(left).game.state.eventSeq === saved[0].state.eventSeq; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(second.roomOf(left).game.state.eventSeq).toBeGreaterThan(saved[0].state.eventSeq);
+    expect(second.host.save().map((s) => s.id)).toContain(left);
+    for (const id of [left, other]) second.host.service.manager.remove(id);
+  }, 20_000);
+
+  it("says whose saves can go: a game that is over, one picked up from its save too, and one left for good", () => {
+    const { host, blitz, lose, last } = page();
+    const over = blitz();
+    expect(host.save().map((s) => s.id)).toEqual([over]);
+    expect(host.ended()).toEqual([]);
+    const saved = structuredClone(host.save());
+    lose(over);
+    expect(last("state")?.view.result.over).toBe(true);
+    expect(host.save()).toEqual([]);
+    expect(host.ended()).toEqual([over]);
+    // Told once.
+    expect(host.ended()).toEqual([]);
+
+    const next = page();
+    next.host.restore(saved);
+    next.host.message({ type: "join-room", roomId: over });
+    next.host.message({ type: "claim-seat", roomId: over, seat: ALICE, clientToken: "me" });
+    next.lose(over);
+    expect(next.host.save()).toEqual([]);
+    expect(next.host.ended()).toEqual([over]);
+
+    const left = next.blitz();
+    expect(next.host.save().map((s) => s.id)).toEqual([left]);
+    next.host.message({ type: "leave-room", roomId: left });
+    expect(next.host.save()).toEqual([]);
+    expect(next.host.ended()).toEqual([left]);
+  });
+
+  // "Blitz again" leaves the game before it: with no reaper here, every game
+  // blitzed in a tab stayed in its worker, log and all, for as long as the tab.
+  it("lets go of a game the page has left", async () => {
+    setFlagsFromString("--expose-gc");
+    const gc = runInNewContext("gc") as () => void;
+    const { host, blitz, lose, roomOf, received } = page();
+    let left = "";
+    const game = ((): WeakRef<Room> => {
+      left = blitz();
+      lose(left);
+      return new WeakRef(roomOf(left));
+    })();
+    host.message({ type: "leave-room", roomId: left });
+    expect(host.service.manager.get(left)).toBeUndefined();
+    const next = blitz();
+    expect(received.filter((m) => m.type === "error")).toEqual([]);
+    expect(host.service.manager.all().map((room) => room.id)).toEqual([next]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    gc();
+    expect(game.deref()).toBeUndefined();
   });
 
   it("restores nothing it can't load, and skips a code already taken", () => {

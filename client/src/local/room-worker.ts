@@ -19,7 +19,9 @@
  * Its games outlive a reload: they're kept in IndexedDB (`savedRooms.ts`) as
  * they're played — at most once a second, whenever there's a new frame — and
  * seated again before the first message is handled, for the page to rejoin
- * by its room code and seat token.
+ * by its room code and seat token. One it doesn't rejoin (a game left, or
+ * another tab's: every tab's worker reads the same saves) waits there as it
+ * was, and its save is left alone.
  *
  * The one place the client runs a game, so the one place it imports
  * `engine/local` rather than `engine/client`: Vite resolves the engine's
@@ -149,17 +151,11 @@ function stats(): LocalStats {
   }
 }
 let saveTimer: ReturnType<typeof setTimeout> | null = null
-/** The rooms last written, so a game that's ended has its save deleted. */
-let saved = new Set<string>()
 
 function save(): void {
   saveTimer = null
   if (host === null) return
-  const rooms = host.save()
-  const now = new Set(rooms.map((r) => r.id))
-  const ended = [...saved].filter((id) => !now.has(id))
-  saved = now
-  void saveRooms(rooms, ended)
+  void saveRooms(host.save(), host.ended())
   // And what the room server hasn't of each game's record, for the page to
   // send itself if its tab closes: this worker goes with the tab, before it
   // could send anything (`localSocket.ts`, `sendTailsNow`).
@@ -193,7 +189,7 @@ const ready: Promise<void> = (async () => {
     return null
   })
   host = new LocalRoomHost(deliver, { toServer: (message) => post({ kind: 'server', data: JSON.stringify(message) }) })
-  saved = new Set(host.restore(rooms))
+  host.restore(rooms)
   readyMs = Math.round(performance.now() - started)
 })()
 

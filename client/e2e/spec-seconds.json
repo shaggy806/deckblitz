@@ -15,7 +15,7 @@
   "library-top-hover.spec.ts": 6,
   "lobby-seats.spec.ts": 90,
   "lobby-spectate.spec.ts": 50,
-  "local-blitz.spec.ts": 69,
+  "local-blitz.spec.ts": 99,
   "opening-hands.spec.ts": 4,
   "pool-progress.spec.ts": 36,
   "precon-last-cards.spec.ts": 21,
