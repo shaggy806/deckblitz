@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { LegalAction } from 'engine/client'
 
-import { needsOwnButton } from './castWay.ts'
+import { castNowLabel, castWayLabel, castWayRow, needsOwnButton, wayLabel } from './castWay.ts'
+import type { WayNames } from './castWay.ts'
 
 describe('needsOwnButton', () => {
   it('a cast that sacrifices a permanent, or asks for help paying, has a button of its own', () => {
@@ -17,5 +19,79 @@ describe('needsOwnButton', () => {
   it('a plain cast, or a land, is a click on the card', () => {
     expect(needsOwnButton({ kind: 'cast-spell' })).toBe(false)
     expect(needsOwnButton({ kind: 'play-land' })).toBe(false)
+  })
+})
+
+type Cast = Extract<LegalAction, { kind: 'cast-spell' }>
+type CastNow = Extract<LegalAction, { kind: 'cast-now' }>
+
+const names = {
+  view: { objects: { 'obj-1': { zone: 'exile', owner: 'alice' }, 'obj-7': { cardName: 'Courser of Kruphix' } } },
+  seats: [{ player: 'alice' }, { player: 'bob', displayName: 'Robin' }, { player: 'carol' }],
+  seat: 'alice',
+} as unknown as WayNames
+
+const way = (more: Partial<Cast>): Cast =>
+  ({ kind: 'cast-spell', card: 'obj-1', cardName: 'Grizzly Bears', manaCost: '{1}{G}', ...more }) as unknown as Cast
+
+describe('what a way to play a card is called', () => {
+  it('names the card, what tells the way apart, and its cost', () => {
+    expect(castWayLabel(way({}), names)).toBe('Cast Grizzly Bears')
+    expect(castWayRow(way({ kicked: true, kickerCost: '{4}' }), names)).toBe('Cast Grizzly Bears (kicked {4}) — {1}{G}')
+    expect(castWayRow(way({ via: 'blitz', manaCost: '{3}{R}' }), names)).toBe('Cast Grizzly Bears (blitz) — {3}{R}')
+  })
+
+  it('leaves the card out beside the card itself, and names a permission only when told to', () => {
+    const land = { kind: 'play-land', card: 'obj-1', cardName: 'Forest', graveyardGrant: { source: 'obj-7' } } as unknown as Extract<
+      LegalAction,
+      { kind: 'play-land' }
+    >
+    expect(wayLabel(land, names, false)).toBe('Play')
+    expect(wayLabel(land, names, true)).toBe('Play via Courser of Kruphix')
+    expect(castWayLabel(land, names)).toBe('Play Forest (via Courser of Kruphix)')
+  })
+
+  it('names a player as the table does', () => {
+    expect(castWayLabel(way({ otherChooser: 'bob' as Cast['otherChooser'] }), names)).toBe('Cast Grizzly Bears (Robin chooses)')
+    expect(castWayLabel(way({ assist: 'bob' as Cast['assist'], assistMax: 3 }), names)).toBe(
+      'Cast Grizzly Bears (assist: Robin may pay up to 3)',
+    )
+  })
+})
+
+describe('a button of a cast-now offer', () => {
+  const offer = (more: Partial<CastNow> = {}): CastNow => ({ kind: 'cast-now', free: true, casts: [], cards: [], ...more }) as unknown as CastNow
+  const label = (a: Partial<Cast>, o: Partial<CastNow> = {}): string => castNowLabel(way({ via: 'effect', ...a }), offer(o), names)
+
+  it('tells apart two ways that only the menu used to', () => {
+    // A cascade into a green creature under Defiler of Vigor.
+    expect(label({ free: true })).toBe('Cast Grizzly Bears (free)')
+    expect(label({ free: true, optionalLifeText: 'paying 2 life for Defiler of Vigor' })).toBe(
+      'Cast Grizzly Bears (free, paying 2 life for Defiler of Vigor)',
+    )
+    // Evangelize's opponent of your choice.
+    expect(label({ free: true, otherChooser: 'bob' as Cast['otherChooser'] })).toBe('Cast Grizzly Bears (free, Robin chooses)')
+    expect(label({ free: true, otherChooser: 'carol' as Cast['otherChooser'] })).toBe('Cast Grizzly Bears (free, Carol chooses)')
+    // And where it's paid for: an overload, an alternative cost.
+    expect(label({ overload: true, overloadCost: '{6}{U}', manaCost: '{6}{U}' }, { free: false })).toBe(
+      'Cast Grizzly Bears (overload {6}{U}) {6}{U}',
+    )
+  })
+
+  it('says how the offer has it paid for, and the mana only where that is the cost', () => {
+    expect(label({}, { free: false })).toBe('Cast Grizzly Bears {1}{G}')
+    expect(label({}, { free: false, madness: '{R}' })).toBe('Cast Grizzly Bears (madness {R})')
+    expect(label({}, { free: false, byPayingEnergy: true })).toBe('Cast Grizzly Bears (pay {E} × its mana value)')
+    expect(label({}, { free: false, alsoPaying: '{R}{R}' })).toBe('Cast Grizzly Bears (and {R}{R})')
+    expect(label({ free: true }, { byPaying: '{3}', anyMana: true })).toBe('Cast Grizzly Bears (pay {3}, mana of any type)')
+    expect(label({ kicked: true, kickerCost: '{4}', manaCost: '{5}{G}' }, { free: false })).toBe('Cast Grizzly Bears (kicked {4}) {5}{G}')
+  })
+
+  it('says where the card is when that is a graveyard', () => {
+    const buried = (owner: string): WayNames =>
+      ({ ...names, view: { objects: { 'obj-1': { zone: 'graveyard', owner } } } }) as unknown as WayNames
+    const of = way({ via: 'effect', free: true })
+    expect(castNowLabel(of, offer(), buried('alice'))).toBe('Cast Grizzly Bears from your graveyard (free)')
+    expect(castNowLabel(of, offer(), buried('bob'))).toBe("Cast Grizzly Bears from Robin's graveyard (free)")
   })
 })
