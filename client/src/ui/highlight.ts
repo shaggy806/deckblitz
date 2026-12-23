@@ -1,4 +1,5 @@
 import type { GameEvent, ObjectId, PlayerId } from 'engine/client'
+import { boardTileOf } from './boardTile.ts'
 
 /**
  * What a history entry was about, as the ids drawn on the board: the objects
@@ -62,7 +63,7 @@ function pointOut(objects: readonly ObjectId[], players: readonly PlayerId[], lo
   for (const id of objects) {
     const esc = CSS.escape(id)
     const el =
-      document.querySelector<HTMLElement>(`.board [data-obj-id="${esc}"] .mini-tile`) ??
+      boardTileOf(id)?.querySelector<HTMLElement>('.mini-tile') ??
       document.querySelector<HTMLElement>(`.stack-entry[data-stack-id="${esc}"] .card-tile`) ??
       document.querySelector<HTMLElement>(`.hand-cards [data-obj-id="${esc}"]`)
     if (el) els.push(el)

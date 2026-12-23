@@ -7,8 +7,13 @@ import { useMotionPrefs } from '../game/motionPrefs.ts'
 import { arrowSources, shownTargets } from '../game/resolveAims.ts'
 import type { ResolveState } from '../game/resolveAims.ts'
 import { between, stackLoop } from './arrowGeometry.ts'
+import { boardTiles } from './boardTile.ts'
 import { restingRect } from './tileShift.ts'
 import type { Course } from './arrowGeometry.ts'
+
+/** What a line is drawn from or to: a permanent's tile, or what a selector
+ * finds (a stack entry, a player's life total). */
+type End = { readonly permanent: ObjectId } | string
 
 /** One line to draw: what it joins, by key, and how it should look. */
 interface ArrowSpec {
@@ -18,8 +23,8 @@ interface ArrowSpec {
   /** `resolve` is a spell or ability pointing at its targets as it resolves
    * (see `ResolveAims`); `target` is one waiting on the stack. */
   readonly kind: 'target' | 'resolve' | 'attack' | 'block'
-  readonly from: string
-  readonly to: string
+  readonly from: End
+  readonly to: End
   /** The seat colour of whoever's arrow it is: the attacker's controller, or
    * the controller of the spell or ability doing the targeting. */
   readonly seat: SeatClass | null
@@ -41,17 +46,6 @@ interface Drawn extends ArrowSpec, Course {
   readonly isNew: boolean
 }
 
-const objSel = (id: ObjectId): string => `.board [data-obj-id="${CSS.escape(id)}"]`
-
-/** What `sel` points at on screen. A permanent not drawn itself is one of a
- * folded tile's members (`data-obj-ids` lists them all), and points from that
- * tile: two hundred Soldier tokens blocking a hundred Zombies are one tile
- * each side, every member's line between those two (drawn once, below). */
-function find(sel: string): HTMLElement | null {
-  const found = document.querySelector<HTMLElement>(sel)
-  if (found !== null || !sel.startsWith('.board [data-obj-id=')) return found
-  return document.querySelector<HTMLElement>(sel.replace('[data-obj-id=', '[data-obj-ids~='))
-}
 const stackSel = (id: ObjectId): string => `.stack-entry[data-stack-id="${CSS.escape(id)}"] .card-tile`
 /** A player is pointed at by their life total — what an attack or a burn
  * spell threatens — rather than their whole panel, whose middle (a header
@@ -60,9 +54,9 @@ const playerSel = (id: string): string => `[data-player-id="${CSS.escape(id)}"] 
 
 /** Where a target is drawn: a spell on the stack, a permanent, or a player's
  * panel. */
-function targetSel(view: PlayerView, ref: TargetRef): string {
+function targetEnd(view: PlayerView, ref: TargetRef): End {
   if (ref.kind === 'player') return playerSel(ref.player)
-  return view.zones.stack.includes(ref.object) ? stackSel(ref.object) : objSel(ref.object)
+  return view.zones.stack.includes(ref.object) ? stackSel(ref.object) : { permanent: ref.object }
 }
 
 const NOTHING_RESOLVING: ResolveState = { resolving: [], gone: [] }
@@ -92,7 +86,7 @@ function arrowsFor(
         key: `${kind === 'resolve' ? 'r' : 't'}:${id}->${toKey}`,
         kind,
         from: stackSel(id),
-        to: targetSel(view, t),
+        to: targetEnd(view, t),
         seat: seatClassOf(seatingOf(view), entry.controller),
         ...(kind === 'resolve' && t.kind === 'object' ? { reach: STRIKE_REACH } : {}),
         ...(t.kind === 'object' && view.zones.stack.includes(t.object) ? { loop: true } : {}),
@@ -116,8 +110,8 @@ function arrowsFor(
       out.push({
         key: `a:${id}->${defender}`,
         kind: 'attack',
-        from: objSel(id),
-        to: player !== undefined ? playerSel(player) : objSel(defender as ObjectId),
+        from: { permanent: id },
+        to: player !== undefined ? playerSel(player) : { permanent: defender as ObjectId },
         seat: seatClassOf(seatingOf(view), obj.controller),
       })
     }
@@ -125,8 +119,8 @@ function arrowsFor(
       out.push({
         key: `b:${id}->${obj.blocking}`,
         kind: 'block',
-        from: objSel(id),
-        to: objSel(obj.blocking),
+        from: { permanent: id },
+        to: { permanent: obj.blocking },
         seat: seatClassOf(seatingOf(view), obj.controller),
       })
       // The rest of a band it blocks (rule 702.22h).
@@ -134,8 +128,8 @@ function arrowsFor(
         out.push({
           key: `b:${id}->${also}`,
           kind: 'block',
-          from: objSel(id),
-          to: objSel(also),
+          from: { permanent: id },
+          to: { permanent: also },
           seat: seatClassOf(seatingOf(view), obj.controller),
         })
       }
@@ -191,12 +185,17 @@ export function ArrowLayer({
     const measure = (): void => {
       const seen = new Set<string>()
       const next: Drawn[] = []
+      // A permanent folded into another's tile points from that tile: two
+      // hundred Soldier tokens blocking a hundred Zombies are one tile each
+      // side, every member's line between those two (drawn once, below). All
+      // of them read off the page at once, not one search an end.
+      const tiles = boardTiles()
+      const find = (end: End): HTMLElement | null =>
+        typeof end === 'string' ? document.querySelector<HTMLElement>(end) : (tiles.get(end.permanent) ?? null)
       // Each element on screen, numbered: a folded tile is found through any
       // of its members, so a pair of them is told by the elements found.
       const numbers = new Map<HTMLElement, number>()
-      const numberOf = (found: HTMLElement): number => {
-        // A tile's own permanent and a member found through it are one tile.
-        const el = found.closest<HTMLElement>('[data-obj-ids]') ?? found
+      const numberOf = (el: HTMLElement): number => {
         let n = numbers.get(el)
         if (n === undefined) numbers.set(el, (n = numbers.size))
         return n

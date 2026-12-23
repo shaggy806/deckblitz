@@ -12,6 +12,7 @@ import type {
   VisibleObject,
 } from 'engine/client'
 import { publicNameAt, seatingOf } from 'engine/client'
+import { boardTileOf } from './boardTile.ts'
 import { CardTile } from './CardTile.tsx'
 import { flyIntoHand, flyOutOfHand, liftFromHand, placeLiftedSpotlight } from './handMotion.ts'
 import { closeStackGap } from './stackDepth.ts'
@@ -1385,7 +1386,7 @@ function afterLanding(flight: Animation, fn: () => void): void {
  */
 function flyAbilityIn(object: ObjectId, source: ObjectId, delay: number, duration: number): Animation | null {
   if (motionPrefs().reduced) return null
-  const tile = document.querySelector<HTMLElement>(`[data-obj-id="${CSS.escape(source)}"] .mini-tile`)
+  const tile = boardTileOf(source)?.querySelector<HTMLElement>('.mini-tile')
   if (!tile || !inView(tile)) return null
   const spot = stackSpotOf(object)
   if (!spot) return null
@@ -1494,7 +1495,7 @@ function captureGoneSources(cue: AnimationCue): void {
     if (ev.seq <= last) break
     if (ev.type !== 'ability-triggered' || goneSources.has(ev.source)) continue
     if (view.objects[ev.source]?.zone === 'battlefield') continue
-    const tile = document.querySelector<HTMLElement>(`[data-obj-id="${CSS.escape(ev.source)}"] .mini-tile`)
+    const tile = boardTileOf(ev.source)?.querySelector<HTMLElement>('.mini-tile')
     const rect = tile?.getBoundingClientRect()
     if (!tile || !rect || rect.width === 0) continue
     const box = document.createElement('div')
@@ -1516,9 +1517,7 @@ function captureGoneSources(cue: AnimationCue): void {
 }
 
 function runPulse(source: ObjectId, delay: number): void {
-  const tile = document.querySelector<HTMLElement>(
-    `[data-obj-id="${CSS.escape(source)}"] .mini-tile`,
-  )
+  const tile = boardTileOf(source)?.querySelector<HTMLElement>('.mini-tile')
   if (!tile) {
     // Gone from the board (its own death triggered it): its snapshot comes
     // back where it stood, pulses, and fades.
@@ -1657,18 +1656,6 @@ function soundFor(ev: GameEvent, seat: PlayerId, before: PlayerView | null = nul
     default:
       return
   }
-}
-
-/** A permanent's tile on the battlefield — its outer `data-obj-id` box (the
- * hand and the stack carry the id too, so this looks only on a board). */
-function boardTileOf(object: ObjectId): HTMLElement | null {
-  const id = CSS.escape(object)
-  // A permanent the board folded into another's tile (two Soldiers from
-  // Raise the Alarm) is drawn by that tile, which lists it in `data-obj-ids`.
-  return (
-    document.querySelector<HTMLElement>(`.board [data-obj-id="${id}"]`) ??
-    document.querySelector<HTMLElement>(`.board [data-obj-ids~="${id}"] [data-obj-id]`)
-  )
 }
 
 /**

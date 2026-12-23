@@ -7,7 +7,8 @@ import { join } from 'node:path'
 // (`data-obj-id`) and lists them all (`data-obj-ids`), and a decision's
 // picks used to count only that first one: two of three tapped Islands
 // picked for Snap showed no count, and a time counter could only ever go on
-// the first (the read of the code, 2026-12-23).
+// the first (the read of the code, 2026-12-23). So did what looks a permanent
+// up on the page: the History, a trigger's flight, a stack's menu.
 //
 // The boards are the LANDS and LAND4 dev rooms with cards of their own put on
 // them. With E2E_SHOTS_DIR set, each step is saved as a screenshot at
@@ -169,4 +170,117 @@ test('LAND4: a player picked on their panel answers for the identical triggers t
   // Both triggers done with the one click: neither is asked about again.
   await expect.poll(async () => (await control<{ stack: string[] }>(request, { op: 'state', room })).stack, paced).toEqual([])
   await expect(banner).toHaveCount(0)
+})
+
+/** Makes tokens of what `spawn` put on the board, which are cards to the
+ * engine whatever they're called: only tokens and lands share a tile. */
+const tokens = (request: APIRequestContext, room: string, ids: readonly string[], more = ''): Promise<unknown> =>
+  control(request, {
+    op: 'eval',
+    room,
+    js: `for (const id of ${JSON.stringify(ids)}) game.state.objects[id].isToken = true; ${more} return 0`,
+  })
+
+/** Whether `el` is lit as the History points a card out (`ui/highlight.ts`'s
+ * two pulses, 1.6 s in all). */
+const pointedOut = (el: Locator): Promise<boolean> =>
+  el.evaluate((node) => node.getAnimations().some((a) => a.effect?.getTiming().duration === 1600))
+
+test("LAND4: the History points out a land folded into another's tile", async ({ page, request }) => {
+  const room = 'LAND4'
+  // The Elves keep the client from passing alice on into her next turn.
+  const { battlefield, hand } = await board(request, room, { battlefield: ['Forest'], hand: ['Forest', 'Llanowar Elves'] })
+  await open(page, room)
+  await cast(page, hand[0])
+  const tile = tileOf(page, hand[0])
+  await expect(tile.locator('.card-stack')).toHaveText('×2', paced)
+  // Drawn as the Forest that was there already.
+  await expect(page.locator(`.board [data-obj-id="${hand[0]}"]`)).toHaveCount(0)
+  await expect(page.locator(`.board [data-obj-id="${battlefield[0]}"]`)).toHaveCount(1)
+
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await page.locator('.event-log li', { hasText: 'Alice plays Forest' }).locator('.ev-card').click()
+  expect(await pointedOut(tile)).toBe(true)
+  expect(await pointedOut(page.locator('[data-player-id="alice"]').first())).toBe(false)
+})
+
+test('LAND4: a trigger flies to the stack from a token folded into another\'s tile', async ({ page, request }) => {
+  const room = 'LAND4'
+  const { battlefield, hand } = await board(request, room, {
+    battlefield: ['Mountain', 'Monk Token', 'Monk Token'],
+    hand: ['Lightning Bolt'],
+  })
+  await tokens(request, room, battlefield.slice(1))
+  const [bears] = await control<string[]>(request, { op: 'spawn', room, player: 'bob', cards: ['Grizzly Bears'] })
+  await open(page, room)
+  await expect(tileOf(page, battlefield[2]).locator('.card-stack')).toHaveText('×2', paced)
+  // The copies of the stack's entries that fly in from what triggered.
+  await page.evaluate(() => {
+    const seen = ((window as Window & { flown?: string[] }).flown = [] as string[])
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap((c) => [...c.addedNodes])) {
+        if (node instanceof HTMLElement && node.dataset.trigger !== undefined) seen.push(node.dataset.trigger)
+      }
+    }).observe(document.body, { childList: true })
+  })
+  await cast(page, hand[0], bears)
+  // Both prowess triggers are one entry on the stack, the second token's.
+  await expect(page.locator('.stack-entry', { hasText: 'Monk' }).first()).toBeVisible(paced)
+  await expect.poll(() => page.evaluate(() => (window as Window & { flown?: string[] }).flown?.length ?? 0), paced).toBeGreaterThan(0)
+})
+
+test("LAND4: a token stack's \"how many?\" menu opens beside the tile it's folded into", async ({ page, request }) => {
+  const room = 'LAND4'
+  const { battlefield, hand } = await board(request, room, {
+    battlefield: ['Swamp', 'Swamp', 'Swamp', 'Swamp', 'Soldier Token', 'Soldier Token'],
+    hand: ['Barter in Blood'],
+  })
+  const [loose, stack] = battlefield.slice(4)
+  // One of the engine's own stacks after a loose token, on one tile.
+  await tokens(request, room, [loose, stack], `game.state.objects[${JSON.stringify(stack)}].stackCount = 9;`)
+  await open(page, room)
+  await cast(page, hand[0])
+  const banner = await untilAsked(page, /Sacrifice 2/)
+  const tile = tileOf(page, loose)
+  await expect(tile.locator('.card-stack')).toHaveText('×10')
+  await tile.click()
+  await expect(banner).toContainText('1/2 chosen')
+  await tile.click()
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeVisible()
+  const [at, by] = [await tile.boundingBox(), await menu.boundingBox()]
+  if (at === null || by === null) throw new Error('not on screen')
+  const gap = Math.max(by.x - (at.x + at.width), at.x - (by.x + by.width))
+  expect(gap).toBeGreaterThan(0)
+  expect(gap).toBeLessThan(24)
+  await shots(page, `${room}-stack-menu`)
+  // A click on the tile again closes it, as on a tile of its own.
+  await tile.click()
+  await expect(menu).toHaveCount(0)
+})
+
+test('LAND4: a spell points at each of its targets, an Equipment and an Aura on another of them too', async ({ page, request }) => {
+  const room = 'LAND4'
+  const { hand } = await board(request, room, { battlefield: ['Mountain', 'Forest', 'Forest', 'Forest'], hand: ['Decimate'] })
+  const [bears, sword, aura, land] = await control<string[]>(request, {
+    op: 'spawn',
+    room,
+    player: 'bob',
+    cards: ['Grizzly Bears', 'Short Sword', 'Holy Strength', 'Wastes'],
+  })
+  await control(request, {
+    op: 'eval',
+    room,
+    js: `for (const id of ${JSON.stringify([sword, aura])}) game.state.objects[id].attachedTo = ${JSON.stringify(bears)}; return 0`,
+  })
+  await open(page, room)
+  await expect(page.getByRole('button', { name: 'Pass (space)' })).toBeEnabled(paced)
+  await page.locator(`.hand-card[data-obj-id="${hand[0]}"] .card-tile`).dispatchEvent('click')
+  for (const target of [sword, bears, aura, land]) {
+    await expect(page.locator('.decision-banner')).toContainText('target', paced)
+    await page.locator(`.board [data-obj-id="${target}"] .mini-tile.highlight`).dispatchEvent('click')
+  }
+  await expect(page.locator(`.stack-entry[data-stack-id="${hand[0]}"]`)).toBeVisible(paced)
+  await expect(page.locator(`.arrow[data-arrow^="t:${hand[0]}"]`)).toHaveCount(4)
+  await shots(page, `${room}-decimate`)
 })

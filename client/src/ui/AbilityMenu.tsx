@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { ObjectId } from 'engine/client'
+import { boardTileOf } from './boardTile.ts'
 import { Symbols } from './Symbols.tsx'
 
 /** Breathing room between the tile and the menu, and between the menu and
@@ -41,8 +42,10 @@ export interface AbilityMenuItem {
  *
  * The anchor is found in the live DOM by `data-obj-id`, the same attribute
  * `AnimationLayer` uses to aim an attack lunge — every battlefield tile is a
- * `MiniTile`, which carries it. A source that isn't on screen falls back to
- * the middle of the viewport rather than rendering somewhere arbitrary.
+ * `MiniTile`, which carries it — or, for a permanent folded into another's
+ * tile (a token stack beside a loose token), that tile (`boardTileOf`). A
+ * source that isn't on screen falls back to the middle of the viewport rather
+ * than rendering somewhere arbitrary.
  */
 export function AbilityMenu({
   source,
@@ -77,7 +80,8 @@ export function AbilityMenu({
       // A hand card is drawn twice while the "All cards" grid is open over
       // the fan: the menu belongs to the one in the grid, on top.
       const tile = `[data-obj-id="${CSS.escape(source)}"]`
-      const anchor = document.querySelector(`.hand-grid-overlay ${tile}`) ?? document.querySelector(tile)
+      const anchor =
+        document.querySelector(`.hand-grid-overlay ${tile}`) ?? document.querySelector(tile) ?? boardTileOf(source)
       const m = menu.getBoundingClientRect()
       if (anchor === null) {
         menu.style.left = `${Math.max(GAP, (window.innerWidth - m.width) / 2)}px`
@@ -145,7 +149,9 @@ export function AbilityMenu({
       if (ref.current?.contains(e.target as Node)) return
       // A press on the tile itself is its own toggle — closing here too
       // would fire twice and immediately reopen it.
-      if ((e.target as Element | null)?.closest?.(`[data-obj-id="${CSS.escape(source)}"]`)) return
+      const pressed = e.target as Element | null
+      if (pressed?.closest?.(`[data-obj-id="${CSS.escape(source)}"]`)) return
+      if (boardTileOf(source)?.contains(pressed)) return
       onClose()
     }
     window.addEventListener('keydown', onKey)
