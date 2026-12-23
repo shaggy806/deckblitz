@@ -12,6 +12,7 @@ import { aimOffer } from "../bot/eval-bot.js";
 import { DEFAULT_WEIGHTS } from "../bot/evaluate.js";
 import { worthLater } from "../bot/exiled-for-later.js";
 import { isRemoval, playerFeatures, removalKinds } from "../bot/features.js";
+import { EvalBotController } from "../bot/index.js";
 import { aimedAt } from "../bot/interaction.js";
 import { relevantXs } from "../bot/relevant-x.js";
 import { castsWipe, sweepsOf } from "../bot/wipes.js";
@@ -22,9 +23,27 @@ import { effectWorth, pendingLibraryLoss } from "../effect-worth.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { scryAway } from "../scry-pick.js";
+import { rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
 import { damageOnStack, leavingByOurStack, offerPolarities, stackEffectOf } from "../target-polarity.js";
-import { A, B, C, cast, checkStateBased, lands, pickModes, pickTargets, ref, spawn, table, toGraveyard, toHand, toLibrary } from "./harness.js";
+import {
+  A,
+  B,
+  C,
+  cast,
+  checkStateBased,
+  lands,
+  pickModes,
+  pickPermanents,
+  pickTargets,
+  ref,
+  settle,
+  spawn,
+  table,
+  toGraveyard,
+  toHand,
+  toLibrary,
+} from "./harness.js";
 
 type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
 type CastAction = Extract<Action, { type: "cast-spell" }>;
@@ -54,8 +73,11 @@ class Asked extends HeuristicBotController {
   readonly takesOurs = (state: GameState): boolean => this.ownWipeOnStack(state);
   readonly runsOut = (state: GameState, offer: LegalAction): boolean => this.runsLibraryOut(state, offer);
   readonly tooLittle = (state: GameState, offer: LegalAction, action: Action): boolean => this.removesTooLittle(state, offer, action);
+  readonly needed = (state: GameState, offer: LegalAction): boolean => this.cyclesNeededLand(state, offer);
   readonly casts = (state: GameState, offer: CastOffer): Action => this.toCastSpell(state, offer);
   readonly forMore = (state: GameState, offer: LegalAction): boolean => this.holdsWipeForMore(state, offer);
+  readonly keepsElder = (state: GameState, offer: LegalAction): boolean => this.holdsCreatureFetch(state, offer);
+  readonly freeFetch = (state: GameState, source: ObjectId): boolean => this.isFreeFetch(state, source, 0);
 }
 const asked = (game: Game): Asked => new Asked(A, game.registry);
 
@@ -464,5 +486,60 @@ describe("a card still in reach from the graveyard", () => {
       "Mishra's Research Desk",
     ];
     expect(readDeckPlan(registry, [...fills, ...unearths], [])?.ownWeights?.graveyard).toBeGreaterThan(0);
+  });
+});
+
+describe("a permanent is what it is now, not its card's front", () => {
+  it("a land played by a card's back is a land", () => {
+    // Five out and the turn's Wastes in hand: six, one short of enough.
+    const { game } = table({ life: 40, openingHandSize: 0 });
+    lands(game, "Forest", 5);
+    const cycling = toHand(game, "Tranquil Thicket");
+    const offer = (): LegalAction => game.legalActions(A).find((o) => o.kind === "cycle" && o.card === cycling)!;
+    expect(asked(game).needed(game.state, offer())).toBe(true);
+    game.dispatch({ type: "play-land", player: A, card: toHand(game, "Kazandu Mammoth"), face: 1 });
+    expect(asked(game).needed(game.state, offer())).toBe(false);
+  });
+
+  it("and has no landfall: Sakura-Tribe Elder is kept to block", () => {
+    const { game } = table({ life: 40, openingHandSize: 0 });
+    const elder = spawn(game, "Sakura-Tribe Elder");
+    const kept = (): boolean => asked(game).keepsElder(game.state, game.legalActions(A).find((o) => o.kind === "activate-ability" && o.source === elder)!);
+    game.dispatch({ type: "play-land", player: A, card: toHand(game, "Kazandu Mammoth"), face: 1 });
+    expect(kept()).toBe(true);
+    // The front has it.
+    spawn(game, "Kazandu Mammoth");
+    expect(kept()).toBe(false);
+  });
+
+  it("a land that is a copy of a fetch land is one", () => {
+    const { game, a } = table({ life: 40, openingHandSize: 0 });
+    const passage = spawn(game, "Fabled Passage", B);
+    pickPermanents(a, passage);
+    const vesuva = toHand(game, "Vesuva");
+    game.dispatch({ type: "play-land", player: A, card: vesuva });
+    settle(game);
+    expect(rulesTextName(game.state.objects[vesuva])).toBe("Fabled Passage");
+    expect(asked(game).freeFetch(game.state, vesuva)).toBe(true);
+  });
+
+  it("a copy of Young Pyromancer is a reason to cast our spells", () => {
+    // v2 plays our own turn on in its rollouts while something of ours pays
+    // off for casting (`castPayoff`), or the first cheap spell scores nothing.
+    const playsOn = (copied: string): boolean => {
+      const { game } = table({ life: 40, openingHandSize: 0 });
+      lands(game, "Mountain", 3);
+      lands(game, "Island", 2);
+      spawn(game, copied, B);
+      const image = toHand(game, "Phantasmal Image");
+      cast(game, image);
+      expect(rulesTextName(game.state.objects[image])).toBe(copied);
+      toHand(game, "Lightning Bolt");
+      const bot = new EvalBotController(A, game.registry);
+      bot.act(game.controllerView(A));
+      return (bot as unknown as { readonly decisionRollout: string }).decisionRollout === "acting";
+    };
+    expect(playsOn("Young Pyromancer")).toBe(true);
+    expect(playsOn("Grizzly Bears")).toBe(false);
   });
 });

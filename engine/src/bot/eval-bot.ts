@@ -93,6 +93,7 @@ import { aimPremium } from "./aim.js";
 import { withDivisions } from "./divisions.js";
 import { findUntapPlans } from "./untap-plans.js";
 import { collapseTwins } from "./twins.js";
+import { landsOut, textOf } from "./permanents.js";
 import { sweepsOf } from "./wipes.js";
 import type { TargetRef } from "../target.js";
 import type { Polarity } from "../target-polarity.js";
@@ -1322,15 +1323,7 @@ function keepFirstInHand(
 ): ObjectId[] {
   const hand = new Set(state.zones.perPlayer[me]?.hand ?? []);
   if (!ids.every((id) => hand.has(id))) return ids;
-  const lands = state.zones.shared.battlefield.filter((id) => {
-    const object = state.objects[id];
-    return (
-      object !== undefined &&
-      object.controller === me &&
-      cards.has(object.cardName) &&
-      cards.get(object.cardName).types.includes("land")
-    );
-  }).length;
+  const lands = landsOut(state, cards, me);
   const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost).length;
   const ordered = mostWorthKeepingFirst(state, cards, me, ids, lands, weights.landCap, (def) =>
     worthKeeping(cards, def, opponents),
@@ -3251,9 +3244,7 @@ export class EvalBotController extends HeuristicBotController {
    * (`makesACopy`), and only the last copy to resolve stands. */
   private replacesItself(state: GameState, action: Action): boolean {
     if (action.type !== "activate-ability") return false;
-    const name = state.objects[action.source]?.cardName;
-    if (name === undefined || !this.cards.has(name)) return false;
-    return makesACopy(this.cards.get(name).activated?.[action.abilityIndex]?.effect);
+    return makesACopy(textOf(this.cards, state.objects[action.source])?.activated[action.abilityIndex]?.effect);
   }
 
   /**
@@ -3274,10 +3265,7 @@ export class EvalBotController extends HeuristicBotController {
    * gained from another permanent (Marvin, Murderous Mimic has Krenko's) and
    * so found by its `text` on the one that has it printed. */
   private activatedOn(state: GameState, source: ObjectId, abilityIndex: number, text: string | undefined): ActivatedAbility | undefined {
-    const printedOn = (id: ObjectId): readonly ActivatedAbility[] => {
-      const name = state.objects[id]?.cardName;
-      return name !== undefined && this.cards.has(name) ? this.cards.get(name).activated : [];
-    };
+    const printedOn = (id: ObjectId): readonly ActivatedAbility[] => textOf(this.cards, state.objects[id])?.activated ?? [];
     const printed = printedOn(source)[abilityIndex];
     if (printed !== undefined || text === undefined) return printed;
     for (const id of state.zones.shared.battlefield) {
@@ -5168,9 +5156,7 @@ export class EvalBotController extends HeuristicBotController {
       return [...actions];
     }
     const choices = this.tapChoices(state, offer.choices);
-    const name = state.objects[legal.source]?.cardName;
-    const station =
-      name !== undefined && this.cards.has(name) && this.cards.get(name).activated?.[legal.abilityIndex]?.station === true;
+    const station = textOf(this.cards, state.objects[legal.source])?.activated[legal.abilityIndex]?.station === true;
     const picked = station
       ? [this.stationPick(state, legal.source, choices)]
       : [...choices].sort((a, b) => Number(b.spent) - Number(a.spent) || a.size - b.size).slice(0, offer.count);
@@ -5254,9 +5240,10 @@ export class EvalBotController extends HeuristicBotController {
    * station symbol; `Infinity` with every one on. */
   private chargeShort(state: GameState, source: ObjectId): number {
     const object = state.objects[source];
-    if (object === undefined || !this.cards.has(object.cardName)) return Infinity;
+    const def = textOf(this.cards, object);
+    if (object === undefined || def === undefined) return Infinity;
     const charge = object.counters.charge ?? 0;
-    const next = thresholdsOf(this.cards.get(object.cardName)).find((n) => n > charge);
+    const next = thresholdsOf(def).find((n) => n > charge);
     return next === undefined ? Infinity : next - charge;
   }
 
@@ -5271,8 +5258,7 @@ export class EvalBotController extends HeuristicBotController {
   private holdsStationForCombat(state: GameState, legal: LegalAction): boolean {
     if (legal.kind !== "activate-ability" || legal.tapCost === undefined) return false;
     if (state.turn.step !== "precombat-main" || state.turnOrder[state.turn.activePlayerIndex] !== this.playerId) return false;
-    const name = state.objects[legal.source]?.cardName;
-    if (name === undefined || !this.cards.has(name) || this.cards.get(name).activated?.[legal.abilityIndex]?.station !== true) return false;
+    if (textOf(this.cards, state.objects[legal.source])?.activated[legal.abilityIndex]?.station !== true) return false;
     const choices = this.tapChoices(state, legal.tapCost.choices);
     const picked = choices.length === 1 ? choices[0] : this.stationPick(state, legal.source, choices);
     if (picked === undefined || picked.spent) return false;
@@ -8410,8 +8396,8 @@ export class EvalBotController extends HeuristicBotController {
 
   /**
    * `moves` with one cast kept of each kind: casts of cards of one name at
-   * permanents that are alike (name, controller, tapped, damage, counters,
-   * what is attached) are one move to a plan, which has a fixed count of
+   * permanents that are alike (card, what it is a copy of, controller, tapped,
+   * damage, counters, what is attached) are one move to a plan, which has a fixed count of
    * simulations. Three Murders at three Serra Angels were nine first moves,
    * and the line that casts all three was never reached. The one kept is the
    * first, or with `prefer` the first that has a score there.
@@ -8423,7 +8409,7 @@ export class EvalBotController extends HeuristicBotController {
       const o = state.objects[ref.object];
       if (o === undefined || o.zone !== "battlefield") return `o:${ref.object}`;
       const attached = state.zones.shared.battlefield.filter((id) => state.objects[id]?.attachedTo === ref.object).length;
-      return `${o.cardName}|${o.controller}|${o.tapped}|${o.damageMarked}|${JSON.stringify(o.counters)}|${attached}|${o.summoningSick === true}`;
+      return `${o.cardName}|${rulesTextName(o)}|${o.controller}|${o.tapped}|${o.damageMarked}|${JSON.stringify(o.counters)}|${attached}|${o.summoningSick === true}`;
     };
     const kept = new Map<string, Action>();
     const out: Action[] = [];
@@ -8705,11 +8691,13 @@ export class EvalBotController extends HeuristicBotController {
    */
   private leftToChance(state: GameState, action: Action): boolean {
     if (this.libraryOrder === "real") return false;
-    if (action.type !== "activate-ability" && action.type !== "cast-spell") return false;
-    const name = state.objects[action.type === "cast-spell" ? action.card : action.source]?.cardName;
+    if (action.type === "activate-ability") {
+      return leftToChance(textOf(this.cards, state.objects[action.source])?.activated[action.abilityIndex]?.effect);
+    }
+    if (action.type !== "cast-spell") return false;
+    const name = state.objects[action.card]?.cardName;
     if (name === undefined || !this.cards.has(name)) return false;
     const def = this.cards.get(name);
-    if (action.type === "activate-ability") return leftToChance(def.activated?.[action.abilityIndex]?.effect);
     const now = (on: string): boolean =>
       on === "enters-battlefield" || on === "this-cast" || on === "cast" || (on === "attacks" && def.keywords.includes("haste"));
     return (
@@ -9638,11 +9626,12 @@ export class EvalBotController extends HeuristicBotController {
   /** Whether `step` draws us cards as it resolves or enters: a Divination, a
    * Mulldrifter, a Mind Stone cracked. */
   private drawsCards(state: GameState, step: Action): boolean {
-    const id = step.type === "cast-spell" ? step.card : step.type === "activate-ability" ? step.source : undefined;
-    const name = id === undefined ? undefined : state.objects[id]?.cardName;
+    if (step.type === "activate-ability") {
+      return drawsPerFiring(textOf(this.cards, state.objects[step.source])?.activated[step.abilityIndex]?.effect) > 0;
+    }
+    const name = step.type === "cast-spell" ? state.objects[step.card]?.cardName : undefined;
     if (name === undefined || !this.cards.has(name)) return false;
     const def = this.cards.get(name);
-    if (step.type === "activate-ability") return drawsPerFiring(def.activated[step.abilityIndex]?.effect) > 0;
     if (def.types.includes("instant") || def.types.includes("sorcery")) return drawsPerFiring(def.effect) > 0;
     return def.triggered.some((ability) => {
       const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown };
@@ -10191,9 +10180,7 @@ export class EvalBotController extends HeuristicBotController {
    */
   private tapsOthers(state: GameState, action: Action): readonly ObjectId[] {
     if (action.type !== "activate-ability") return [];
-    const name = state.objects[action.source]?.cardName;
-    if (name === undefined || !this.cards.has(name)) return [];
-    const cost = this.cards.get(name).activated?.[action.abilityIndex]?.cost.tapOthers;
+    const cost = textOf(this.cards, state.objects[action.source])?.activated[action.abilityIndex]?.cost.tapOthers;
     if (cost === undefined || cost.totalPower !== undefined) return [];
     const ready = (id: ObjectId): boolean => {
       const object = state.objects[id];
@@ -11021,14 +11008,11 @@ function castPayoff(view: ControllerView, cards: CardRegistry, player: PlayerId)
   ];
   const held = [...own.hand, ...state.zones.shared.command.filter((id) => state.objects[id]?.owner === player)];
   /** The filters of `id`'s "whenever you cast" triggers (`undefined`: any spell). */
-  const filtersOf = (id: ObjectId): readonly (CardFilter | undefined)[] => {
-    const object = state.objects[id];
-    if (object === undefined || !cards.has(object.cardName)) return [];
-    return cards.get(object.cardName).triggered.flatMap((ability) => {
+  const filtersOf = (id: ObjectId): readonly (CardFilter | undefined)[] =>
+    (textOf(cards, state.objects[id])?.triggered ?? []).flatMap((ability) => {
       const trigger = ability.trigger as { readonly on?: unknown; readonly who?: unknown; readonly filter?: CardFilter };
       return trigger.on === "cast-spell" && trigger.who === "you" ? [trigger.filter] : [];
     });
-  };
   if (![...inPlay, ...held].some((id) => filtersOf(id).length > 0)) return false;
   // The spells castable now: a payoff with nothing to pay off (a commander
   // with such a trigger and an empty hand, a hand of lands) changes nothing

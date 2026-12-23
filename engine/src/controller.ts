@@ -74,6 +74,7 @@ import type { PlayFrom } from "./play-permission.js";
 import { exilesForLater, worthLater } from "./bot/exiled-for-later.js";
 import { refills, sweepsOf, takesEveryones } from "./bot/wipes.js";
 import type { Sweep } from "./bot/wipes.js";
+import { landsOut, textOf } from "./bot/permanents.js";
 import { printedAbilityOf, printedEffectOf } from "./bot/printed-ability.js";
 import { DEFAULT_WEIGHTS, scoreFeatures } from "./bot/evaluate.js";
 import { engineWorthDeployed, playerFeatures } from "./bot/features.js";
@@ -2724,7 +2725,7 @@ function spellCountPayoffWaiting(state: GameState, registry: CardRegistry, playe
   return state.zones.shared.battlefield.some((id) => {
     const object = state.objects[id];
     if (object === undefined || object.controller !== player) return false;
-    return spellCountPayoff(registry, object.cardName) === cast + 1;
+    return spellCountPayoff(registry, rulesTextName(object)) === cast + 1;
   });
 }
 
@@ -3165,7 +3166,7 @@ export class HeuristicBotController extends AutomaticController {
 
     const landfallOut = state.zones.shared.battlefield.some((id) => {
       const object = state.objects[id];
-      return object?.controller === me && isLandfallPermanent(this.registry, object.cardName);
+      return object?.controller === me && isLandfallPermanent(this.registry, rulesTextName(object));
     });
 
     let best = lands[0];
@@ -4687,11 +4688,8 @@ export class HeuristicBotController extends AutomaticController {
    */
   protected isFreeFetch(state: GameState, source: ObjectId, abilityIndex: number): boolean {
     const object = state.objects[source];
-    if (object === undefined || object.zone !== "battlefield" || !this.registry.has(object.cardName)) {
-      return false;
-    }
-    const def = this.registry.get(object.cardName);
-    if (!def.types.includes("land")) return false;
+    const def = textOf(this.registry, object);
+    if (object?.zone !== "battlefield" || def === undefined || !def.types.includes("land")) return false;
     const abilities = def.activated ?? [];
     const ability = abilities[abilityIndex];
     if (ability === undefined || ability.cost.sacrifice !== "self" || ability.cost.mana !== null) return false;
@@ -4944,10 +4942,8 @@ export class HeuristicBotController extends AutomaticController {
     if (!def.types.includes("creature") || typeof def.toughness !== "number") return false;
     if (["hexproof", "shroud", "indestructible"].some((k) => (def.keywords as readonly string[]).includes(k))) return false;
     const toughness = def.toughness;
-    const battlefield = state.zones.shared.battlefield;
-    const landsOf = (player: PlayerId): number =>
-      battlefield.filter((id) => state.objects[id]?.controller === player && this.registry.has(state.objects[id].cardName) && this.registry.get(state.objects[id].cardName).types.includes("land")).length;
-    for (const id of battlefield) {
+    const landsOf = (player: PlayerId): number => landsOut(state, this.registry, player);
+    for (const id of state.zones.shared.battlefield) {
       const object = state.objects[id];
       if (object === undefined || object.controller === me || state.players[object.controller]?.hasLost === true) continue;
       const name = rulesTextName(object);
@@ -5023,11 +5019,8 @@ export class HeuristicBotController extends AutomaticController {
    * this: put a land onto the battlefield" (Sakura-Tribe Elder). */
   private isCreatureFetch(state: GameState, source: ObjectId, abilityIndex: number): boolean {
     const object = state.objects[source];
-    if (object === undefined || object.zone !== "battlefield" || !this.registry.has(object.cardName)) {
-      return false;
-    }
-    const def = this.registry.get(object.cardName);
-    if (!def.types.includes("creature") || def.types.includes("land")) return false;
+    const def = textOf(this.registry, object);
+    if (object?.zone !== "battlefield" || def === undefined || !def.types.includes("creature") || def.types.includes("land")) return false;
     const ability = def.activated?.[abilityIndex];
     if (ability === undefined || ability.cost.sacrifice !== "self" || ability.cost.mana !== null) return false;
     const effect = JSON.stringify(ability.effect ?? null);
@@ -5057,7 +5050,7 @@ export class HeuristicBotController extends AutomaticController {
     if (activePlayerOf(state) !== this.playerId) return true;
     return !state.zones.shared.battlefield.some((id) => {
       const object = state.objects[id];
-      return object?.controller === this.playerId && isLandfallPermanent(this.registry, object.cardName);
+      return object?.controller === this.playerId && isLandfallPermanent(this.registry, rulesTextName(object));
     });
   }
 
@@ -5074,11 +5067,8 @@ export class HeuristicBotController extends AutomaticController {
    */
   protected isManaLandFetch(state: GameState, source: ObjectId, abilityIndex: number): boolean {
     const object = state.objects[source];
-    if (object === undefined || object.zone !== "battlefield" || !this.registry.has(object.cardName)) {
-      return false;
-    }
-    const def = this.registry.get(object.cardName);
-    if (!def.types.includes("land")) return false;
+    const def = textOf(this.registry, object);
+    if (object?.zone !== "battlefield" || def === undefined || !def.types.includes("land")) return false;
     const abilities = def.activated ?? [];
     const ability = abilities[abilityIndex];
     if (ability === undefined || ability.cost.sacrifice !== "self" || ability.cost.mana !== null) return false;
@@ -5185,9 +5175,7 @@ export class HeuristicBotController extends AutomaticController {
   /** Whether `source`'s ability `abilityIndex` only searches our library, and
    * nothing it could find is left there (`findsNothing`). */
   private abilityFindsNothing(state: GameState, source: ObjectId, abilityIndex: number): boolean {
-    const name = state.objects[source]?.cardName;
-    if (name === undefined || !this.registry.has(name)) return false;
-    return findsNothing(state, this.registry, this.playerId, this.registry.get(name).activated?.[abilityIndex]?.effect);
+    return findsNothing(state, this.registry, this.playerId, textOf(this.registry, state.objects[source])?.activated[abilityIndex]?.effect);
   }
 
   /** A mana land's fetch at any other moment: held — see `isManaLandFetch`. */
@@ -6574,10 +6562,7 @@ export class HeuristicBotController extends AutomaticController {
     const isLand = (n: string): boolean => this.registry.has(n) && this.registry.get(n).types.includes("land");
     if (!def.types.includes("land") && !(def.faces ?? []).some(isLand)) return false;
     const me = this.playerId;
-    const out = state.zones.shared.battlefield.filter((id) => {
-      const object = state.objects[id];
-      return object !== undefined && object.controller === me && isLand(object.cardName);
-    }).length;
+    const out = landsOut(state, this.registry, me);
     const inHand = (state.zones.perPlayer[me]?.hand ?? []).filter((id) => id !== offer.card && isLand(state.objects[id]?.cardName ?? "")).length;
     return out + inHand < LANDS_WANTED;
   }
