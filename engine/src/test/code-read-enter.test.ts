@@ -387,3 +387,42 @@ describe("'each creature deals 1 damage to its controller' is one event (rule 12
     expect(pt(game, spitfire).power).toBe(4);
   });
 });
+
+describe("a harmonized spell is exiled any time it would leave the stack (rule 702.180a)", () => {
+  it("whatever would send it to a hand or a library (Remand, Unsubstantiate, Memory Lapse)", () => {
+    for (const answer of ["Remand", "Unsubstantiate", "Memory Lapse"]) {
+      const { game } = table();
+      lands(game, "Forest", 4);
+      lands(game, "Island", 2, B);
+      const rhythm = toGraveyard(game, "Nature's Rhythm", A);
+      cast(game, rhythm, { via: "harmonize", x: 0, settle: false });
+      game.advanceUntil((s) => s.priority.holder === B);
+      cast(game, toHand(game, answer, B), { player: B, targets: [ref(rhythm)] });
+      expect(`${answer}: ${zone(game, rhythm)}`).toBe(`${answer}: exile`);
+    }
+  });
+
+  it("bought back too (Songcrafter Mage and Capsize)", () => {
+    const { game, a } = table();
+    lands(game, "Island", 6);
+    const bears = spawn(game, "Grizzly Bears", B);
+    const capsize = toGraveyard(game, "Capsize", A);
+    pickTargets(a, capsize);
+    enter(game, "Songcrafter Mage", A);
+    cast(game, capsize, { via: "harmonize", kicked: true, targets: [ref(bears)] });
+    expect(zone(game, bears)).toBe("hand");
+    expect(zone(game, capsize)).toBe("exile");
+  });
+
+  it("so nothing is asked where a library would have it instead of the graveyard (Wheel of Sun and Moon)", () => {
+    const { game, a } = table();
+    lands(game, "Forest", 6);
+    const rhythm = toGraveyard(game, "Nature's Rhythm", A);
+    cast(game, toHand(game, "Wheel of Sun and Moon"), { targets: [ref(A)] });
+    let asked = 0;
+    a.chooseModesFn = () => ((asked += 1), [0]);
+    cast(game, rhythm, { via: "harmonize", x: 0 });
+    expect(asked).toBe(0);
+    expect(zone(game, rhythm)).toBe("exile");
+  });
+});

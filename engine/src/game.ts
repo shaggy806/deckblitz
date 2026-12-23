@@ -39520,9 +39520,7 @@ export class Game {
       const competing =
         adventure ||
         (object.exileAsItResolves !== undefined && object.exileAsItResolves.player === object.owner) ||
-        object.castVia === "flashback" ||
-        object.castVia === "harmonize" ||
-        this.aftermathExiles(object) ||
+        this.exiledOffStack(object) ||
         this.rebounds(object) ||
         this.exilesItselfInstead(object) ||
         object.exileIfWouldGoToGraveyard === true ||
@@ -39564,9 +39562,7 @@ export class Game {
     ) {
       const competing =
         adventure ||
-        object.castVia === "flashback" ||
-        object.castVia === "harmonize" ||
-        this.aftermathExiles(object) ||
+        this.exiledOffStack(object) ||
         this.rebounds(object) ||
         this.exilesItselfInstead(object) ||
         object.exileIfWouldGoToGraveyard === true ||
@@ -39723,7 +39719,7 @@ export class Game {
     const answers = `leave-stack:${id}`;
     if (this.state.replacementAnswers?.[answers] !== undefined || this.state.awaiting !== null) return false;
     const object = this.state.objects[id];
-    if (object.castVia === "flashback") return false;
+    if (this.exiledOffStack(object)) return false;
     const exile = this.graveyardExileReplacements(id, false, true)[0];
     if (exile === undefined) return false;
     const by = exile.source === undefined ? undefined : this.state.objects[exile.source];
@@ -39828,9 +39824,7 @@ export class Game {
    * permission's. */
   private exileReplacesSpellGraveyardMove(object: GameObject): boolean {
     return (
-      object.castVia === "flashback" ||
-      object.castVia === "harmonize" ||
-      this.aftermathExiles(object) ||
+      this.exiledOffStack(object) ||
       this.exilesItselfInstead(object) ||
       object.exileIfWouldGoToGraveyard === true ||
       this.graveyardIsReplacedWithExile(object.id, false)
@@ -39856,10 +39850,11 @@ export class Game {
     // The same choice for a mandatory "instead" of the spell's own (Nexus of
     // Fate's shuffle) or another permanent's on it (Wheel of Sun and Moon's
     // library bottom): `finishExiledAsItResolves` tells them apart by the
-    // spell having no `bottomIfWouldGoToGraveyard`. Flashback's exile takes it
-    // from the library too, so it's exiled either way: nothing to ask.
+    // spell having no `bottomIfWouldGoToGraveyard`. Flashback's exile and its
+    // like take it from the library too, so it's exiled either way: nothing
+    // to ask.
     const quintorius = object.bottomIfWouldGoToGraveyard === true;
-    const instead = quintorius || object.castVia === "flashback" ? undefined : this.spellGraveyardInstead(object);
+    const instead = quintorius || this.exiledOffStack(object) ? undefined : this.spellGraveyardInstead(object);
     if (!quintorius && instead === undefined) return false;
     if (!this.exileReplacesSpellGraveyardMove(object)) return false;
     this.beginModesChoice(id, object.controller, 0, 1, 1, [
@@ -83300,6 +83295,14 @@ controlledBy,
     this.emit({ type: "permanent-exerted", object: id, player: by, asItAttacks });
   }
 
+  /** Whether the spell `object` is exiled "instead of putting it anywhere else
+   * any time it would leave the stack": cast with flashback (rule 702.34a) or
+   * harmonize (702.180a), or an aftermath half cast from a graveyard
+   * (702.127a). */
+  private exiledOffStack(object: GameObject): boolean {
+    return object.castVia === "flashback" || object.castVia === "harmonize" || this.aftermathExiles(object);
+  }
+
   /** Aftermath's "if this spell was cast from a graveyard, exile it instead
    * of putting it anywhere else any time it would leave the stack" (rule
    * 702.127a): an aftermath half on the stack that was cast from a graveyard
@@ -84423,9 +84426,7 @@ controlledBy,
           object,
           replaced,
           finality ||
-            object.castVia === "flashback" ||
-            object.castVia === "harmonize" ||
-            this.aftermathExiles(object) ||
+            this.exiledOffStack(object) ||
             (exilesItself && ownWithCounters === undefined) ||
             object.exileIfWouldGoToGraveyard === true,
         );
@@ -84464,13 +84465,7 @@ controlledBy,
     // counter) or the battlefield. `castVia` rides on the object (kept across
     // the stack→battlefield move). A disturb back face's "exile it instead"
     // is the face's own ability (`exilesItselfInstead`), not the cast's.
-    if (
-      (object.castVia === "flashback" ||
-        object.castVia === "harmonize" ||
-        exilesItself ||
-        this.aftermathExiles(object)) &&
-      to === "graveyard"
-    ) {
+    if ((this.exiledOffStack(object) || exilesItself) && to === "graveyard") {
       to = "exile";
       this.emit({ type: "graveyard-replaced-with-exile", object: id });
     }
@@ -84480,16 +84475,11 @@ controlledBy,
       to = "exile";
       this.emit({ type: "graveyard-replaced-with-exile", object: id });
     }
-    // Flashback's "exile this card instead of putting it anywhere else any
-    // time it would leave the stack" (rule 702.34a) covers more than a
-    // graveyard: a flashed-back spell countered into its owner's hand
-    // (Remand) or returned there (Unsubstantiate) is exiled too — and so is
-    // an aftermath half cast from a graveyard (rule 702.127a, the same words).
-    if (
-      (object.castVia === "flashback" || this.aftermathExiles(object)) &&
-      object.zone === "stack" &&
-      (to === "hand" || to === "library")
-    ) {
+    // "Exile this card instead of putting it anywhere else any time it would
+    // leave the stack" covers more than a graveyard: a flashed-back or
+    // harmonized spell countered into its owner's hand (Remand) or returned
+    // there (Unsubstantiate) is exiled too.
+    if (this.exiledOffStack(object) && object.zone === "stack" && (to === "hand" || to === "library")) {
       this.emit({ type: "leave-replaced-with-exile", object: id, intendedZone: to });
       to = "exile";
     }
