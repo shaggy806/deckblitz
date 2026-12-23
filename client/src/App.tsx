@@ -81,6 +81,8 @@ import { useEscape } from './ui/useEscape.ts'
 import { useTouch } from './ui/touch.ts'
 import { computeBoardEntries } from './game/board.ts'
 import { applyBoardOrder } from './game/boardOrder.ts'
+import { brushTile, clickTile, pickedOnTile, timeBadge } from './game/boardPicks.ts'
+import type { BoardPicks, TimePicks } from './game/boardPicks.ts'
 import { useBoardDrag, type BoardDragControls } from './game/useBoardDrag.ts'
 import { aimedEntry, useResolveState } from './game/resolveAims.ts'
 import type { ResolveAims } from './game/resolveAims.ts'
@@ -742,10 +744,6 @@ function zoneChoiceTitleInFull(
   }
   return title
 }
-
-/** Whether one board permanent is a legal proliferate choice right now. */
-const eligibleToProliferate = (action: ProliferateAction, id: ObjectId): boolean =>
-  action.eligible.some((t) => t.kind === 'object' && t.object === id)
 
 interface Targeting {
   readonly kind: 'cast' | 'activate' | 'choose-targets'
@@ -2762,7 +2760,7 @@ function Table({
   const [pendingManaSplit, setPendingManaSplit] = useState<AbilityAction | null>(null)
   // Time travel's answer as it's built: +1 or -1 per object, absent = neither;
   // and which way a click on a permanent goes.
-  const [timeTravelPicks, setTimeTravelPicks] = useState<Readonly<Record<string, 1 | -1>>>({})
+  const [timeTravelPicks, setTimeTravelPicks] = useState<TimePicks>({})
   const [timeTravelBrush, setTimeTravelBrush] = useState<1 | -1>(1)
   // How many of each kind come off each object, keyed `${object}|${kind}`.
   const [counterPicks, setCounterPicks] = useState<Readonly<Record<string, number>>>({})
@@ -4235,6 +4233,108 @@ function Table({
     [touch, mode, handPick, clickHandCard, playFacesByCard, setHandPick, setHandRaised, handExtraWays],
   )
 
+  /** The decision that picks several permanents off the board, as one record
+   * (game/boardPicks.ts): what a tile's click, its count and its light, and a
+   * token stack's "how many of these?" menu (`renderStackCountMenu`) all read.
+   * `mark` leads the tile's count, `verb` the menu's rows. */
+  const boardPicks = useMemo(():
+    | (BoardPicks & {
+        readonly set: (picks: readonly ObjectId[]) => void
+        readonly mark: '☠' | '↷' | '✓'
+        readonly verb: string
+      })
+    | null => {
+    if (mode === 'sacrifice' && sacrificeAction) {
+      const { eligible: offered, copies, count: most } = sacrificeAction
+      return { offered, copies, most, picks: sacrificePicks, set: setSacrificePicks, mark: '☠', verb: 'Sacrifice' }
+    }
+    if (mode === 'choose-permanents' && choosePermanentsAction) {
+      const { eligible, copies, max: most, maxTotalPower: cap, powers, together } = choosePermanentsAction
+      return {
+        // Under a total-power cap (Slaughter the Strong's 4), one whose power
+        // alone is past it can never be kept. (One that only doesn't fit
+        // beside what's picked can be picked: that shows the total over the
+        // cap, and Confirm off, which the player can then undo.)
+        offered: cap === undefined ? eligible : eligible.filter((id) => (powers?.[id] ?? 0) <= cap),
+        copies,
+        most,
+        picks: permanentPicks,
+        set: setPermanentPicks,
+        mark: '✓',
+        verb: 'Choose',
+        ...(together !== undefined
+          ? {
+              beside: (picks: readonly ObjectId[], id: ObjectId) => {
+                // Under a set rule ("with different powers"), a click swaps out
+                // whichever pick it can't sit beside.
+                let kept = picks.filter((x) => fitsSoFar(together, [x, id]))
+                // One of each: the oldest pick gives way to one that can't join them all.
+                while (kept.length > 0 && !fitsSoFar(together, [...kept, id])) kept = kept.slice(1)
+                return kept
+              },
+            }
+          : {}),
+      }
+    }
+    if (mode === 'proliferate' && proliferateAction) {
+      const objects = (refs: readonly TargetRef[]) => refs.flatMap((t) => (t.kind === 'object' ? [t.object] : []))
+      return {
+        offered: objects(proliferateAction.eligible),
+        copies: proliferateAction.copies,
+        // "Any number".
+        most: Number.POSITIVE_INFINITY,
+        picks: objects(proliferatePicks),
+        set: (next) =>
+          setProliferatePicks((cur) => [
+            ...cur.filter((t) => t.kind === 'player'),
+            ...next.map((object): TargetRef => ({ kind: 'object', object })),
+          ]),
+        mark: '✓',
+        verb: 'Proliferate',
+      }
+    }
+    if (mode === 'choose-tap' && pendingTap) {
+      const { offer, picks } = pendingTap
+      return {
+        offered: offer.choices,
+        copies: offer.copies,
+        // Crew has no count: every creature on offer could be tapped.
+        most: offer.totalPower !== undefined || offer.anyNumber === true ? allTapChoices(offer).length : offer.count,
+        picks,
+        set: (next) => setPendingTap((cur) => (cur === null ? cur : { ...cur, picks: next })),
+        mark: '↷',
+        verb: 'Tap',
+      }
+    }
+    if (mode === 'choose-convoke' && pendingConvoke) {
+      const { offer, picks } = pendingConvoke
+      return {
+        offered: offer.candidates,
+        copies: offer.copies,
+        most: offer.maxCreatures,
+        capped: true,
+        picks,
+        set: (next) => setPendingConvoke((cur) => (cur === null ? cur : { ...cur, picks: next })),
+        mark: '↷',
+        verb: offer.improvise === true ? 'Improvise' : 'Convoke',
+      }
+    }
+    if (mode === 'choose-waterbend' && pendingWaterbend) {
+      const { offer, max: most, picks } = pendingWaterbend
+      return {
+        offered: offer.choices,
+        copies: offer.copies,
+        most,
+        capped: true,
+        picks,
+        set: (next) => setPendingWaterbend((cur) => (cur === null ? cur : { ...cur, picks: next })),
+        mark: '↷',
+        verb: offer.creaturesOnly === true ? 'Tap' : 'Waterbend',
+      }
+    }
+    return null
+  }, [mode, sacrificeAction, sacrificePicks, choosePermanentsAction, permanentPicks, proliferateAction, proliferatePicks, pendingTap, pendingConvoke, pendingWaterbend])
+
   /** Which id a click on a (possibly stacked) tile should act on. */
   const pickIdForClick = useCallback(
     (ids: readonly ObjectId[]): ObjectId => {
@@ -4268,41 +4368,22 @@ function Table({
         const found = ids.find((i) => permanentOrPlayerAction.eligible.some((t) => t.kind === 'object' && t.object === i))
         if (found) return found
       }
-      // A sacrifice of several: each member of a folded tile is its own pick
-      // (Wildfire's four lands out of six Mountains in one tile) — an
-      // eligible one not yet picked, or, once all are, one to un-pick.
-      if (mode === 'sacrifice' && sacrificeAction) {
-        const found =
-          ids.find((i) => sacrificeAction.eligible.includes(i) && !sacrificePicks.includes(i)) ??
-          ids.find((i) => sacrificePicks.includes(i))
-        if (found !== undefined) return found
-      }
-      // A tile standing for several identical permanents: take a member not
-      // already picked, so a second click picks the next one rather than
-      // un-picking the first.
-      const picking =
-        mode === 'choose-tap'
-          ? pendingTap
-          : mode === 'choose-convoke'
-            ? pendingConvoke
-            : mode === 'choose-waterbend'
-              ? pendingWaterbend
-            : mode === 'choose-permanents'
-              ? { picks: permanentPicks }
-              : mode === 'proliferate'
-                ? { picks: proliferatePicks.flatMap((t) => (t.kind === 'object' ? [t.object] : [])) }
-                : null
-      if (picking) {
-        const fresh = ids.find((i) => !picking.picks.includes(i))
-        if (fresh !== undefined) return fresh
-      }
       return ids[0]
     },
-    [mode, activeTargeting, pendingSac, copyChoiceAction, permanentOrPlayerAction, separatePilesAction, pileIndexOf, lastPile, pileBrush, pendingTap, pendingConvoke, pendingWaterbend, permanentPicks, proliferatePicks, sacrificeAction, sacrificePicks],
+    [mode, activeTargeting, pendingSac, copyChoiceAction, permanentOrPlayerAction, separatePilesAction, pileIndexOf, lastPile, pileBrush],
   )
 
   const clickPermanent = useCallback(
     (ids: readonly ObjectId[]) => {
+      if (boardPicks !== null) {
+        const click = clickTile(boardPicks, ids)
+        if (click === null) return
+        // A compacted token stack is one id standing for several tokens, so
+        // how many of it to pick is a choice, not a toggle: the count menu.
+        if ('stack' in click) setStackMenu((cur) => (cur === click.stack ? null : click.stack))
+        else boardPicks.set(click.picks)
+        return
+      }
       const id = pickIdForClick(ids)
       if (mode === 'choose-sacrifice' && pendingSac?.sacrifice !== undefined) {
         // One click is the whole answer: the cost names one permanent.
@@ -4393,70 +4474,6 @@ function Table({
         }
         return
       }
-      if (mode === 'choose-tap' && pendingTap) {
-        const { offer } = pendingTap
-        if (!offer.choices.includes(id)) return
-        if ((offer.copies?.[id] ?? 1) > 1) {
-          setStackMenu((cur) => (cur === id ? null : id))
-          return
-        }
-        setPendingTap((cur) =>
-          cur === null
-            ? cur
-            : {
-                ...cur,
-                picks: cur.picks.includes(id)
-                  ? cur.picks.filter((x) => x !== id)
-                  : // Crew taps any number; a count-based cost swaps out its oldest pick.
-                    offer.totalPower === undefined && offer.anyNumber !== true && cur.picks.length >= offer.count
-                    ? [...cur.picks.slice(1), id]
-                    : [...cur.picks, id],
-              },
-        )
-        return
-      }
-      if (mode === 'choose-convoke' && pendingConvoke) {
-        const { offer } = pendingConvoke
-        if (!offer.candidates.includes(id)) return
-        if ((offer.copies?.[id] ?? 1) > 1) {
-          setStackMenu((cur) => (cur === id ? null : id))
-          return
-        }
-        setPendingConvoke((cur) =>
-          cur === null
-            ? cur
-            : {
-                ...cur,
-                picks: cur.picks.includes(id)
-                  ? cur.picks.filter((x) => x !== id)
-                  : cur.picks.length >= offer.maxCreatures
-                    ? cur.picks
-                    : [...cur.picks, id],
-              },
-        )
-        return
-      }
-      if (mode === 'choose-waterbend' && pendingWaterbend) {
-        const { offer } = pendingWaterbend
-        if (!offer.choices.includes(id)) return
-        if ((offer.copies?.[id] ?? 1) > 1) {
-          setStackMenu((cur) => (cur === id ? null : id))
-          return
-        }
-        setPendingWaterbend((cur) =>
-          cur === null
-            ? cur
-            : {
-                ...cur,
-                picks: cur.picks.includes(id)
-                  ? cur.picks.filter((x) => x !== id)
-                  : cur.picks.length >= cur.max
-                    ? cur.picks
-                    : [...cur.picks, id],
-              },
-        )
-        return
-      }
       if (mode === 'choose-enchant' && enchantAction) {
         if (enchantAction.options.includes(id)) {
           game.dispatch({ type: 'choose-enchant', player: seat, enchant: id })
@@ -4481,44 +4498,6 @@ function Table({
         }
         return
       }
-      if (mode === 'sacrifice' && sacrificeAction) {
-        if (!sacrificeAction.eligible.includes(id)) return
-        // A compacted token stack is one tile standing for several tokens, so
-        // how many of it to give up is a choice, not a toggle — it gets the
-        // count menu instead.
-        if ((sacrificeAction.copies?.[id] ?? 1) > 1) {
-          setStackMenu((cur) => (cur === id ? null : id))
-          return
-        }
-        setSacrificePicks((cur) =>
-          cur.includes(id)
-            ? cur.filter((x) => x !== id)
-            : cur.length >= sacrificeAction.count
-              ? [...cur.slice(1), id]
-              : [...cur, id],
-        )
-        return
-      }
-      if (mode === 'choose-permanents' && choosePermanentsAction) {
-        if (!choosePermanentsAction.eligible.includes(id)) return
-        // A token stack is one tile for several tokens: how many of it is a
-        // count, as for a sacrifice.
-        if ((choosePermanentsAction.copies?.[id] ?? 1) > 1) {
-          setStackMenu((cur) => (cur === id ? null : id))
-          return
-        }
-        setPermanentPicks((cur) => {
-          if (cur.includes(id)) return cur.filter((x) => x !== id)
-          // Under a set rule ("with different powers"), a click swaps out
-          // whichever pick it can't sit beside.
-          const together = choosePermanentsAction.together
-          let kept = together ? cur.filter((x) => fitsSoFar(together, [x, id])) : cur
-          // One of each: the oldest pick gives way to one that can't join them all.
-          if (together) while (kept.length > 0 && !fitsSoFar(together, [...kept, id])) kept = kept.slice(1)
-          return kept.length >= choosePermanentsAction.max ? [...kept.slice(1), id] : [...kept, id]
-        })
-        return
-      }
       if (mode === 'remove-counters' && removeCountersAction) {
         setCounterPicks((cur) => nextCounterPick(removeCountersAction, cur, id))
         return
@@ -4537,33 +4516,10 @@ function Table({
         return
       }
       if (mode === 'time-travel' && timeTravelAction) {
-        if (!timeTravelAction.eligible.includes(id)) return
-        // The brush says which way a click goes; clicking the same way again
-        // leaves it be.
-        setTimeTravelPicks((cur) => {
-          const next = { ...cur }
-          if (next[id] === timeTravelBrush) delete next[id]
-          else next[id] = timeTravelBrush
-          return next
-        })
-        return
-      }
-      if (mode === 'proliferate' && proliferateAction) {
-        if (!eligibleToProliferate(proliferateAction, id)) return
-        // A token stack is one tile for several tokens: how many of it is a
-        // count, as for a sacrifice.
-        if ((proliferateAction.copies?.[id] ?? 1) > 1) {
-          setStackMenu((cur) => (cur === id ? null : id))
-          return
-        }
-        // A plain toggle, with no cap: "any number" has no count to enforce,
-        // which is the one thing that makes this different from every other
-        // multi-select decision on the board.
-        setProliferatePicks((cur) =>
-          cur.some((t) => t.kind === 'object' && t.object === id)
-            ? cur.filter((t) => !(t.kind === 'object' && t.object === id))
-            : [...cur, { kind: 'object', object: id }],
-        )
+        // The brush says which way a click goes, one permanent of the tile at
+        // a time.
+        const members = ids.filter((i) => timeTravelAction.eligible.includes(i))
+        setTimeTravelPicks((cur) => brushTile(cur, members, timeTravelBrush))
         return
       }
       if (mode === 'blockers' && blockAction) {
@@ -4708,11 +4664,10 @@ function Table({
       stackMembers,
       tileOf,
       mode,
+      boardPicks,
       pickIdForClick,
       pickTarget,
       unpickTarget,
-      sacrificeAction,
-      choosePermanentsAction,
       separatePilesAction,
       pilesOnBoard,
       lastPile,
@@ -4720,10 +4675,6 @@ function Table({
       pendingSac,
       startCast,
       startAbility,
-      pendingTap,
-      pendingConvoke,
-      pendingWaterbend,
-      proliferateAction,
       timeTravelAction,
       timeTravelBrush,
       removeCountersAction,
@@ -4738,11 +4689,40 @@ function Table({
     ],
   )
 
+  // "Unless you waterbend {2}" (rule 701.67a): a yes asks which artifacts
+  // and creatures tap first, starting from the offer's proof.
+  const sendModes = useCallback(
+    (offer: ModesChoiceAction, action: Extract<Action, { type: 'choose-modes' }>): void => {
+      const bend = offer.waterbend
+      if (bend !== undefined && action.modes.length > 0 && bend.max > 0) {
+        setPendingWaterbend({ action, offer: bend, max: bend.max, least: bend.proof.length, picks: [...bend.proof] })
+      } else game.dispatch(action)
+    },
+    [game],
+  )
+
+  /** Mode `i` of a choice of one, for its identical triggers too while "Same
+   * for all" is ticked: what its button in the banner does, and the panel of
+   * the player it names. */
+  const pickMode = useCallback(
+    (offer: ModesChoiceAction, i: number): void =>
+      askLifeThen(offer, (life) =>
+        sendModes(offer, {
+          type: 'choose-modes',
+          player: seat,
+          modes: [i],
+          ...(offer.sameForAll !== undefined && modesForAll ? { forAll: true } : {}),
+          ...life,
+        }),
+      ),
+    [modesForAll, seat, sendModes],
+  )
+
   const clickPlayerTarget = useCallback(
     (pid: PlayerId) => {
       const playerMode = modePlayerIndex(modesChoiceAction, mode, pid)
-      if (playerMode !== null) {
-        game.dispatch({ type: 'choose-modes', player: seat, modes: [playerMode] })
+      if (modesChoiceAction !== undefined && playerMode !== null) {
+        pickMode(modesChoiceAction, playerMode)
         return
       }
       if (mode === 'choose-enchant' && enchantAction) {
@@ -4778,7 +4758,7 @@ function Table({
         unpickTarget({ kind: 'player', player: pid })
       }
     },
-    [attackAction, mode, pickTarget, unpickTarget, activeTargeting, sendPicksAt, proliferateAction, enchantAction, permanentOrPlayerAction, modesChoiceAction, game, seat],
+    [attackAction, mode, pickTarget, unpickTarget, activeTargeting, sendPicksAt, proliferateAction, enchantAction, permanentOrPlayerAction, modesChoiceAction, pickMode, game, seat],
   )
 
   const confirmAttackers = useCallback(() => {
@@ -5082,32 +5062,14 @@ function Table({
     } else if (mode === 'choose-sacrifice' && pendingSac?.sacrifice !== undefined) {
       const choices = pendingSac.sacrifice.choices
       highlight = ids.some((i) => choices.includes(i))
-    } else if (mode === 'choose-tap' && pendingTap) {
+    } else if (boardPicks !== null) {
       // Over every permanent the tile stands for: several identical ones
-      // folded together, or one of the engine's token stacks.
-      const { offer, picks } = pendingTap
-      const members = ids.filter((i) => offer.choices.includes(i))
-      const taken = picks.filter((x) => members.includes(x)).length
-      const of = members.reduce((n, i) => n + (offer.copies?.[i] ?? 1), 0)
-      highlight = of > taken
+      // folded together, or one of the engine's token stacks. "Selected"
+      // alone can't tell three of nine from nine of nine, so it says how many.
+      const { of, taken, open } = pickedOnTile(boardPicks, ids)
+      highlight = open
       selected = taken > 0
-      if (of > 1 && taken > 0) badge = `↷ ${taken}/${of}`
-    } else if (mode === 'choose-convoke' && pendingConvoke) {
-      const { offer, picks } = pendingConvoke
-      const members = ids.filter((i) => offer.candidates.includes(i))
-      const taken = picks.filter((x) => members.includes(x)).length
-      const of = members.reduce((n, i) => n + (offer.copies?.[i] ?? 1), 0)
-      highlight = of > taken && picks.length < offer.maxCreatures
-      selected = taken > 0
-      if (of > 1 && taken > 0) badge = `↷ ${taken}/${of}`
-    } else if (mode === 'choose-waterbend' && pendingWaterbend) {
-      const { offer, picks, max } = pendingWaterbend
-      const members = ids.filter((i) => offer.choices.includes(i))
-      const taken = picks.filter((x) => members.includes(x)).length
-      const of = members.reduce((n, i) => n + (offer.copies?.[i] ?? 1), 0)
-      highlight = of > taken && picks.length < max
-      selected = taken > 0
-      if (of > 1 && taken > 0) badge = `↷ ${taken}/${of}`
+      if (of > 1 && taken > 0) badge = `${boardPicks.mark} ${taken}/${of}`
     } else if (mode === 'choose-enchant' && enchantAction) {
       highlight = enchantAction.options.includes(id)
     } else if (mode === 'choose-permanent-or-player' && permanentOrPlayerAction) {
@@ -5116,18 +5078,6 @@ function Table({
       highlight = ids.some((i) => copyChoiceAction.options.includes(i))
     } else if (mode === 'legend-rule' && legendAction) {
       highlight = legendAction.options.includes(id)
-    } else if (mode === 'sacrifice' && sacrificeAction) {
-      // A tile can stand for several: identical permanents folded on the
-      // board (each its own pick) and a token stack the engine keeps as one
-      // (`copies`). Count what's taken against all the tile holds.
-      const members = ids.filter((i) => sacrificeAction.eligible.includes(i))
-      const taken = sacrificePicks.filter((x) => members.includes(x)).length
-      const of = members.reduce((n, i) => n + (sacrificeAction.copies?.[i] ?? 1), 0)
-      highlight = of > taken
-      selected = taken > 0
-      // A stack gives up some of itself, so the tile has to say how many —
-      // "selected" alone can't tell three of nine from nine of nine.
-      if (of > 1 && taken > 0) badge = `☠ ${taken}/${of}`
     } else if (mode === 'separate-piles' && separatePilesAction && pilesOnBoard) {
       const members = ids.filter((i) => separatePilesAction.objects.includes(i))
       const counts = Array.from({ length: pileCount }, (_, k) => members.filter((i) => pileIndexOf(i) === k).length)
@@ -5149,18 +5099,6 @@ function Table({
       highlight = shown.length > 0
       if (shown.length > 1) badge = shown.map((k) => `Pile ${k + 1}: ${counts[k]}`).join(' · ')
       else if (shown.length === 1) badge = `Pile ${shown[0] + 1}`
-    } else if (mode === 'choose-permanents' && choosePermanentsAction) {
-      const taken = permanentPicks.filter((x) => x === id).length
-      const of = choosePermanentsAction.copies?.[id] ?? 1
-      // Under a total-power cap (Slaughter the Strong's 4), one whose power
-      // alone is past it can never be kept: not lit. (One that only doesn't
-      // fit beside what's picked stays lit: picking it shows the total over
-      // the cap, and Confirm off, which the player can then undo.)
-      const cap = choosePermanentsAction.maxTotalPower
-      const fits = cap === undefined || (choosePermanentsAction.powers?.[id] ?? 0) <= cap
-      highlight = choosePermanentsAction.eligible.includes(id) && taken === 0 && fits
-      selected = taken > 0
-      if (of > 1 && taken > 0) badge = `✓ ${taken}/${of}`
     } else if (mode === 'remove-counters' && removeCountersAction) {
       const entry = removeCountersAction.eligible.find((e) => e.object === id)
       const taken = Object.entries(counterPicks)
@@ -5170,20 +5108,13 @@ function Table({
       selected = taken > 0
       if (taken > 0) badge = `−${taken}`
     } else if (mode === 'time-travel' && timeTravelAction) {
-      const pick = timeTravelPicks[id]
-      highlight = timeTravelAction.eligible.includes(id) && pick === undefined
-      selected = pick !== undefined
-      if (pick !== undefined) badge = pick === 1 ? '+1 time' : '−1 time'
-    } else if (mode === 'proliferate' && proliferateAction) {
-      // Every member of a folded tile (identical tokens with the same
-      // counters), each a pick of its own; a compacted stack's count is
-      // chosen from its menu.
-      const members = ids.filter((i) => eligibleToProliferate(proliferateAction, i))
-      const taken = proliferatePicks.filter((t) => t.kind === 'object' && members.includes(t.object)).length
-      const of = members.reduce((n, i) => n + (proliferateAction.copies?.[i] ?? 1), 0)
-      highlight = members.length > 0 && taken === 0
-      selected = taken > 0
-      if (of > 1 && taken > 0) badge = `✓ ${taken}/${of}`
+      // Each permanent the tile stands for is its own choice.
+      const members = ids.filter((i) => timeTravelAction.eligible.includes(i))
+      const adding = members.filter((i) => timeTravelPicks[i] === 1).length
+      const removing = members.filter((i) => timeTravelPicks[i] === -1).length
+      highlight = members.length > adding + removing
+      selected = adding + removing > 0
+      badge = timeBadge(adding, removing, members.length) ?? badge
     } else if (mode === 'choose-modes') {
       // Asked to pay for a choice: the payer's mana abilities, to pay by
       // hand (`clickPermanent`).
@@ -6127,14 +6058,6 @@ function Table({
     const xMax = xCost?.maxX ?? 0
     const xPaid = Math.max(xMin, Math.min(xMax, modeX ?? xMax))
     const withX = xCost !== undefined ? { xValue: xPaid } : {}
-    // "Unless you waterbend {2}" (rule 701.67a): a yes asks which artifacts
-    // and creatures tap first, starting from the offer's proof.
-    const sendModes = (action: Extract<Action, { type: 'choose-modes' }>) => {
-      const bend = modesChoiceAction.waterbend
-      if (bend !== undefined && action.modes.length > 0 && bend.max > 0) {
-        setPendingWaterbend({ action, offer: bend, max: bend.max, least: bend.proof.length, picks: [...bend.proof] })
-      } else game.dispatch(action)
-    }
     // A choice among players (Tasigur's "you choose an opponent") reads with
     // their names; the engine's own text names the seat. So does a mode
     // naming seats that isn't about one of them (Reverse the Sands' "p2 gets
@@ -6251,7 +6174,7 @@ function Table({
               onClick={() => {
                 setModeX(null)
                 askLifeThen(modesChoiceAction,(life) =>
-                  sendModes({ type: 'choose-modes', player: seat, modes: [0], ...withX, ...life }),
+                  sendModes(modesChoiceAction, { type: 'choose-modes', player: seat, modes: [0], ...withX, ...life }),
                 )
               }}
             >
@@ -6276,7 +6199,7 @@ function Table({
                   onClick={() => {
                     setModeX(null)
                     askLifeThen(modesChoiceAction,(life) =>
-                      sendModes({ type: 'choose-modes', player: seat, modes: [0], forAll: true, ...withX, ...life }),
+                      sendModes(modesChoiceAction, { type: 'choose-modes', player: seat, modes: [0], forAll: true, ...withX, ...life }),
                     )
                   }}
                 >
@@ -6298,15 +6221,7 @@ function Table({
         ) : single ? (
           <>
             {modeTexts.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() =>
-                  askLifeThen(modesChoiceAction,(life) =>
-                    sendModes({ type: 'choose-modes', player: seat, modes: [i], ...forAll, ...life }),
-                  )
-                }
-              >
+              <button key={i} type="button" onClick={() => pickMode(modesChoiceAction, i)}>
                 {modeLabel(i)}
               </button>
             ))}
@@ -6343,7 +6258,7 @@ function Table({
               disabled={modePicks.length < minModes || modePicks.length > maxModes}
               onClick={() =>
                 askLifeThen(modesChoiceAction,(life) =>
-                  sendModes({ type: 'choose-modes', player: seat, modes: [...modePicks], ...forAll, ...life }),
+                  sendModes(modesChoiceAction, { type: 'choose-modes', player: seat, modes: [...modePicks], ...forAll, ...life }),
                 )
               }
             >
@@ -8692,18 +8607,8 @@ function Table({
    */
   const renderStackCountMenu = () => {
     if (stackMenu === null) return null
-    // The same menu answers two questions: how many of a stack to sacrifice,
-    // and how many of it to tap for a cost.
     const pick =
-      mode === 'sacrifice' && sacrificeAction
-        ? {
-            verb: 'Sacrifice',
-            count: sacrificeAction.count,
-            of: sacrificeAction.copies?.[stackMenu] ?? 1,
-            picks: sacrificePicks,
-            set: (next: readonly ObjectId[]) => setSacrificePicks(next),
-          }
-        : mode === 'targeting' && activeTargeting && inTargetGroup(activeTargeting)
+      mode === 'targeting' && activeTargeting && inTargetGroup(activeTargeting)
         ? ((t: Targeting) => {
             const group = groupStartOf(t)
             const objects = t.picked.slice(group).flatMap((r) => (r?.kind === 'object' ? [r.object] : []))
@@ -8711,7 +8616,7 @@ function Table({
             const others = objects.filter((x) => x !== stackMenu).length
             return {
               verb: 'Target',
-              count: others + mostOfStackInGroup(t, stackMenu, of),
+              most: others + mostOfStackInGroup(t, stackMenu, of),
               of,
               picks: objects,
               set: (next: readonly ObjectId[]) => {
@@ -8726,64 +8631,14 @@ function Table({
               },
             }
           })(activeTargeting)
-        : mode === 'proliferate' && proliferateAction
-        ? {
-            verb: 'Proliferate',
-            // "Any number": the stack's own size is the only cap.
-            count: Number.POSITIVE_INFINITY,
-            of: proliferateAction.copies?.[stackMenu] ?? 1,
-            picks: proliferatePicks.flatMap((t) => (t.kind === 'object' ? [t.object] : [])),
-            set: (next: readonly ObjectId[]) =>
-              setProliferatePicks((cur) => [
-                ...cur.filter((t) => t.kind === 'player'),
-                ...next.map((object): TargetRef => ({ kind: 'object', object })),
-              ]),
-          }
-        : mode === 'choose-permanents' && choosePermanentsAction
-          ? {
-              verb: 'Choose',
-              count: choosePermanentsAction.max,
-              of: choosePermanentsAction.copies?.[stackMenu] ?? 1,
-              picks: permanentPicks,
-              set: (next: readonly ObjectId[]) => setPermanentPicks(next),
-            }
-        : mode === 'choose-tap' && pendingTap
-          ? {
-              verb: 'Tap',
-              // Crew has no count: every token on offer could be tapped.
-              count:
-                pendingTap.offer.totalPower !== undefined || pendingTap.offer.anyNumber === true
-                  ? allTapChoices(pendingTap.offer).length
-                  : pendingTap.offer.count,
-              of: pendingTap.offer.copies?.[stackMenu] ?? 1,
-              picks: pendingTap.picks,
-              set: (next: readonly ObjectId[]) =>
-                setPendingTap((cur) => (cur === null ? cur : { ...cur, picks: next })),
-            }
-          : mode === 'choose-convoke' && pendingConvoke
-            ? {
-                verb: pendingConvoke.offer.improvise === true ? 'Improvise' : 'Convoke',
-                count: pendingConvoke.offer.maxCreatures,
-                of: pendingConvoke.offer.copies?.[stackMenu] ?? 1,
-                picks: pendingConvoke.picks,
-                set: (next: readonly ObjectId[]) =>
-                  setPendingConvoke((cur) => (cur === null ? cur : { ...cur, picks: next })),
-              }
-            : mode === 'choose-waterbend' && pendingWaterbend
-              ? {
-                  verb: pendingWaterbend.offer.creaturesOnly === true ? 'Tap' : 'Waterbend',
-                  count: pendingWaterbend.max,
-                  of: pendingWaterbend.offer.copies?.[stackMenu] ?? 1,
-                  picks: pendingWaterbend.picks,
-                  set: (next: readonly ObjectId[]) =>
-                    setPendingWaterbend((cur) => (cur === null ? cur : { ...cur, picks: next })),
-                }
-              : null
+        : boardPicks === null
+          ? null
+          : { ...boardPicks, of: boardPicks.copies?.[stackMenu] ?? 1 }
     if (pick === null) return null
     const taken = pick.picks.filter((x) => x === stackMenu).length
     // What this stack could be raised to: everything not already promised to
     // some *other* entry, capped at the stack's own size.
-    const most = Math.min(pick.of, pick.count - (pick.picks.length - taken))
+    const most = Math.min(pick.of, pick.most - (pick.picks.length - taken))
     const setTo = (n: number) => {
       pick.set([...pick.picks.filter((x) => x !== stackMenu), ...Array<ObjectId>(n).fill(stackMenu)])
       setStackMenu(null)

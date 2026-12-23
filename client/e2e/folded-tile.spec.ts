@@ -1,0 +1,172 @@
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+// One board tile can stand for several permanents: identical lands or tokens
+// the board folds together. The tile is drawn as its first permanent
+// (`data-obj-id`) and lists them all (`data-obj-ids`), and a decision's
+// picks used to count only that first one: two of three tapped Islands
+// picked for Snap showed no count, and a time counter could only ever go on
+// the first (the read of the code, 2026-12-23).
+//
+// The boards are the LANDS and LAND4 dev rooms with cards of their own put on
+// them. With E2E_SHOTS_DIR set, each step is saved as a screenshot at
+// 1366x768, 1920x1080 and 2560x1440.
+
+const CONTROL = `http://127.0.0.1:${process.env.E2E_CONTROL_PORT ?? 4099}`
+const SHOTS = process.env.E2E_SHOTS_DIR
+const SIZES = [
+  { width: 1366, height: 768 },
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
+] as const
+const paced = { timeout: 20_000 }
+
+async function control<T>(request: APIRequestContext, body: object): Promise<T> {
+  const response = await request.post(CONTROL, { data: body })
+  expect(response.ok()).toBe(true)
+  return (await response.json()) as T
+}
+
+async function shots(page: Page, name: string): Promise<void> {
+  if (SHOTS === undefined) return
+  mkdirSync(SHOTS, { recursive: true })
+  for (const size of SIZES) {
+    await page.setViewportSize(size)
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: join(SHOTS, `${name}-${size.width}x${size.height}.png`) })
+  }
+  await page.setViewportSize(SIZES[0])
+}
+
+/** `room` afresh, alice's own lands and hand gone, holding what `mine` puts there. */
+async function board(
+  request: APIRequestContext,
+  room: string,
+  mine: { readonly battlefield: readonly string[]; readonly tapped?: readonly string[]; readonly hand?: readonly string[] },
+): Promise<{ readonly battlefield: string[]; readonly tapped: string[]; readonly hand: string[] }> {
+  await control(request, { op: 'reset', room })
+  await control(request, { op: 'move', room, names: ['Forest', 'Island', 'Llanowar Elves'], player: 'alice', to: 'exile' })
+  const spawn = (cards: readonly string[], more: object = {}) =>
+    control<string[]>(request, { op: 'spawn', room, player: 'alice', cards, ...more })
+  return {
+    battlefield: await spawn(mine.battlefield),
+    tapped: await spawn(mine.tapped ?? [], { tapped: true }),
+    hand: await spawn(mine.hand ?? [], { zone: 'hand' }),
+  }
+}
+
+async function open(page: Page, room: string): Promise<void> {
+  await page.goto(`/?room=${room}`)
+  await expect(page.getByText(`room ${room}`)).toBeVisible()
+}
+
+/** The tile standing for `id`, whichever of its permanents that is. */
+const tileOf = (page: Page, id: string): Locator => page.locator(`.board [data-obj-ids~="${id}"] .mini-tile`).first()
+
+/** Casts the card from hand, at `target` on the board if it has one. */
+async function cast(page: Page, card: string, target?: string): Promise<void> {
+  await expect(page.getByRole('button', { name: 'Pass (space)' })).toBeEnabled(paced)
+  await page.locator(`.hand-card[data-obj-id="${card}"] .card-tile`).dispatchEvent('click')
+  if (target !== undefined) {
+    await expect(page.locator('.decision-banner')).toContainText('target', paced)
+    await page.locator(`.board [data-obj-id="${target}"]`).first().click()
+  }
+}
+
+/** Passes priority until `prompt` is asked in this seat's banner. */
+async function untilAsked(page: Page, prompt: RegExp): Promise<Locator> {
+  const banner = page.locator('.decision-banner', { hasText: prompt })
+  await expect(async () => {
+    if (await banner.isVisible()) return
+    const pass = page.getByRole('button', { name: 'Pass (space)' })
+    if (await pass.isEnabled({ timeout: 1000 })) await pass.click({ timeout: 1000 })
+    await expect(banner).toBeVisible({ timeout: 1500 })
+  }).toPass(paced)
+  return banner
+}
+
+const badge = (tile: Locator): Locator => tile.locator('.mt-badge')
+
+for (const room of ['LANDS', 'LAND4']) {
+  test(`${room}: "untap up to two lands" counts the picks on a tile of five, and a third click takes them back`, async ({ page, request }) => {
+    const { tapped, hand } = await board(request, room, {
+      battlefield: ['Island', 'Island'],
+      tapped: ['Island', 'Island', 'Island'],
+      hand: ['Snap'],
+    })
+    const [bears] = await control<string[]>(request, { op: 'spawn', room, player: 'bob', cards: ['Grizzly Bears'] })
+    await open(page, room)
+    await cast(page, hand[0], bears)
+    const banner = await untilAsked(page, /Untap up to two lands/)
+
+    // The two that paid for it joined the three: one tile of five.
+    const tile = tileOf(page, tapped[0])
+    await expect(tile.locator('.card-stack')).toHaveText('×5')
+    await tile.click()
+    await expect(banner).toContainText('1/2 chosen')
+    await expect(badge(tile)).toHaveText('✓ 1/5')
+    await tile.click()
+    await expect(banner).toContainText('2/2 chosen')
+    await expect(badge(tile)).toHaveText('✓ 2/5')
+    await shots(page, `${room}-snap-two-of-five`)
+    await tile.click()
+    await expect(banner).toContainText('0/2 chosen')
+    await expect(badge(tile)).toHaveCount(0)
+
+    await tile.click()
+    await tile.click()
+    await banner.getByRole('button', { name: 'Confirm' }).click()
+    const untapped = async () =>
+      (await control<{ zone: string; tapped: boolean }[]>(request, { op: 'objects', room, names: ['Island'], player: 'alice' })).filter(
+        (o) => o.zone === 'battlefield' && !o.tapped,
+      ).length
+    await expect.poll(untapped, paced).toBe(2)
+  })
+}
+
+test('LAND4: each permanent of a folded tile can take a time counter or lose one', async ({ page, request }) => {
+  const room = 'LAND4'
+  const { battlefield, hand } = await board(request, room, {
+    battlefield: ['Island', 'Island', 'Plains', 'Plains', 'Plains'],
+    hand: ['Wibbly-wobbly, Timey-wimey'],
+  })
+  const plains = battlefield.slice(2)
+  await control(request, {
+    op: 'eval',
+    room,
+    js: `for (const id of ${JSON.stringify(plains)}) game.state.objects[id].counters = { time: 2 }; return 0`,
+  })
+  await open(page, room)
+  await cast(page, hand[0])
+  const banner = await untilAsked(page, /Time travel/)
+
+  const tile = tileOf(page, plains[1])
+  await tile.click()
+  await expect(badge(tile)).toHaveText('+1 time 1/3')
+  await tile.click()
+  await expect(banner).toContainText('+2 / −0')
+  await expect(badge(tile)).toHaveText('+1 time 2/3')
+  await banner.getByRole('button', { name: 'Remove a counter' }).click()
+  await tile.click()
+  await expect(banner).toContainText('+2 / −1')
+  await expect(badge(tile)).toHaveText('+1: 2 · −1: 1')
+  await shots(page, `${room}-time-travel`)
+  await banner.getByRole('button', { name: 'Confirm' }).click()
+  const counters = async () =>
+    (await control<{ counters: Record<string, number> }[]>(request, { op: 'objects', room, ids: plains })).map((o) => o.counters.time).sort()
+  await expect.poll(counters, paced).toEqual([1, 3, 3])
+})
+
+test('LAND4: a player picked on their panel answers for the identical triggers too, as the button does', async ({ page, request }) => {
+  const room = 'LAND4'
+  await board(request, room, { battlefield: ["Beckoning Will-o'-Wisp", "Beckoning Will-o'-Wisp"] })
+  await open(page, room)
+  const banner = await untilAsked(page, /choose an opponent/)
+  await banner.getByRole('checkbox').check()
+  await shots(page, `${room}-same-for-all`)
+  await page.locator('[data-player-id="bob"]').first().click()
+  // Both triggers done with the one click: neither is asked about again.
+  await expect.poll(async () => (await control<{ stack: string[] }>(request, { op: 'state', room })).stack, paced).toEqual([])
+  await expect(banner).toHaveCount(0)
+})
