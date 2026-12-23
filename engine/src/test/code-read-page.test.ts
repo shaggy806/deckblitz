@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { A, spawn, table, toHand } from "./harness.js";
+import { invalidateComputedCache } from "../characteristics.js";
+import { A, B, spawn, table, toHand } from "./harness.js";
 
 describe("ordering your triggers only when it matters (rule 603.3b)", () => {
   /** Alice plays a Forest under `mine`, asked only when the order matters:
@@ -26,5 +27,85 @@ describe("ordering your triggers only when it matters (rule 603.3b)", () => {
 
   it("doesn't ask which of two copies of one ability goes first (two Evolution Sages)", () => {
     expect(landfall(["Evolution Sage", "Evolution Sage", "Courser of Kruphix"])).toEqual([]);
+  });
+});
+
+/**
+ * The declare-blockers window a room keeps for a player with something to do
+ * in the combat (`Game.canChangeCombat`): Boros Charm in hand was passed over
+ * where a plain "target creature gains double strike" was kept.
+ */
+describe("whether a player could change a combat", () => {
+  /** Alice's main phase with `mine` untapped on her side, `hand` in her hand
+   * and `theirs` on bob's side: whether she could. */
+  const could = (mine: readonly string[], hand: readonly string[] = [], theirs: readonly string[] = ["Grizzly Bears"]): boolean => {
+    const { game } = table({ openingHandSize: 0 });
+    for (const name of mine) spawn(game, name);
+    for (const name of theirs) spawn(game, name, B);
+    for (const name of hand) toHand(game, name);
+    invalidateComputedCache();
+    return game.canChangeCombat(A);
+  };
+
+  it("counts a modal spell by the modes it could be cast with", () => {
+    expect(could(["Mountain", "Plains"], ["Boros Charm"])).toBe(true);
+    expect(could(["Island", "Island", "Island", "Island"], ["Cryptic Command"])).toBe(true);
+    expect(could(["Mountain", "Swamp", "Swamp"], ["Kolaghan's Command"])).toBe(true);
+    expect(could(["Mountain", "Mountain"], ["Abrade"])).toBe(true);
+  });
+
+  it("counts a spree spell by the modes there is mana for (rule 702.172a, Great Train Heist)", () => {
+    // {R} and its {R} mode, a Treasure for each creature that connects; its {2} mode pumps.
+    expect(could(["Mountain", "Mountain"], ["Great Train Heist"])).toBe(false);
+    expect(could(["Mountain", "Mountain", "Mountain"], ["Great Train Heist"])).toBe(true);
+  });
+
+  it("doesn't count one whose only mode for a combat has nothing to aim at (Izzet Charm's 2 damage)", () => {
+    expect(could(["Island", "Mountain"], ["Izzet Charm"])).toBe(true);
+    expect(could(["Island", "Mountain"], ["Izzet Charm"], [])).toBe(false);
+  });
+
+  it("counts a half or an Adventure by its own text, the one it's offered as", () => {
+    // Dispersal returns a permanent of each opponent's; Discovery only surveils.
+    expect(could(["Island", "Island", "Island", "Swamp", "Swamp"], ["Discovery // Dispersal"])).toBe(true);
+    expect(could(["Island", "Swamp"], ["Discovery // Dispersal"])).toBe(false);
+    // Revel in Silence, where there's no mana for Flamescroll Celebrant.
+    expect(could(["Plains", "Plains"], ["Flamescroll Celebrant"])).toBe(true);
+  });
+
+  it("counts every way of preventing combat damage", () => {
+    expect(could(["Plains", "Swamp", "Swamp", "Swamp", "Swamp"], ["Inkshield"])).toBe(true);
+    expect(could(["Forest", "Forest", "Forest"], ["Obscuring Haze"])).toBe(true);
+    expect(could(["Plains"], ["Ethereal Haze"])).toBe(true);
+    expect(could(["Swamp"], ["Darkness"])).toBe(true);
+    // And ending the turn, with no combat damage step at all (rule 724.1).
+    expect(could(Array<string>(6).fill("Island"), ["Time Stop"])).toBe(true);
+  });
+
+  it("counts creatures made another size, and one that adapts or trades its power for life", () => {
+    expect(could(["Island", "Island", "Island"], ["Flatline"])).toBe(true);
+    // "Each creature target player controls … becomes a blue Frog": the target is a player.
+    expect(could(["Island", "Island", "Island"], ["Polymorphist's Jest"])).toBe(true);
+    expect(could(["Mirror Entity", "Plains", "Plains"])).toBe(true);
+    expect(could(["Aeromunculus", "Forest", "Island", "Island", "Island"])).toBe(true);
+    expect(could(["Evra, Halcyon Witness", "Plains", "Plains", "Plains", "Plains"])).toBe(true);
+  });
+
+  it("counts a creature becoming something bigger only while it fights: no crew, no land at home", () => {
+    expect(could(["Mutavault", "Forest"])).toBe(false);
+    expect(could(["Smuggler's Copter", "Grizzly Bears"])).toBe(false);
+    expect(could(["Figure of Destiny", "Mountain"])).toBe(false);
+    // Attacking, Figure of Destiny's "becomes a 2/2" is one more damage.
+    const { game, a } = table({ openingHandSize: 0 });
+    const figure = spawn(game, "Figure of Destiny");
+    spawn(game, "Mountain");
+    spawn(game, "Mutavault");
+    a.declareAttackersFn = () => [{ attacker: figure, defender: B }];
+    game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.priority.holder === A);
+    expect(game.canChangeCombat(A)).toBe(true);
+    // Its colour alone is nothing to a combat, nor a keyword taken away.
+    expect(could(["Ancient Kavu", "Forest", "Forest"])).toBe(false);
+    expect(could(["Shadowspear", "Forest"])).toBe(false);
+    expect(could(["Arcane Lighthouse", "Forest"])).toBe(false);
   });
 });

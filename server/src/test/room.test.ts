@@ -1576,10 +1576,11 @@ describe("Room: passing preferences and stops", () => {
     // damage less than she could have.
     const SKIP_MANA = { ...NONE, skipManaOnly: true } as const;
 
-    /** The active player attacks with Monica Rambeau, `others` beside her,
-     * under `settings`; the other player skips their mana-only windows. Left
-     * wherever the room first stops after the attack is declared. */
-    const attack = (settings: PassSettings, others: readonly string[]) => {
+    /** The active player attacks with Monica Rambeau, `others` beside her and
+     * `hand` in hand, under `settings`; the other player skips their mana-only
+     * windows. Left wherever the room first stops after the attack is
+     * declared. */
+    const attack = (settings: PassSettings, others: readonly string[], hand: readonly string[] = []) => {
       const t = table();
       const { room, active, activeConn, other, otherConn } = t;
       const hero = room.game.debugSpawn("Monica Rambeau", active, "battlefield", { summoningSick: false });
@@ -1588,6 +1589,7 @@ describe("Room: passing preferences and stops", () => {
         room.game.state.objects[id].tapped = false;
         return id;
       });
+      for (const name of hand) room.game.debugSpawn(name, active, "hand");
       room.setPassSettings(otherConn, SKIP_MANA);
       room.setPassSettings(activeConn, settings);
       for (let i = 0; i < 8 && room.game.state.awaiting?.kind !== "attackers"; i += 1) {
@@ -1608,6 +1610,19 @@ describe("Room: passing preferences and stops", () => {
     it("keeps it under pass through combat too", () => {
       const { room, active } = attack({ ...SKIP_MANA, passThroughCombat: true }, ["Agent Phil Coulson"]);
       expect(at(room)).toEqual({ holder: active, step: "declare-blockers", active });
+    });
+
+    it("keeps it for a mode of a modal spell, and for a Fog that says which damage it prevents", () => {
+      // Boros Charm: "Target creature gains double strike until end of turn."
+      // Its targets are its modes', so nothing about the spell itself gave it
+      // away, and the window went by with the charm and its mana unused.
+      for (const [card, lands] of [
+        ["Boros Charm", ["Mountain", "Plains"]],
+        ["Commencement of Festivities", ["Forest", "Forest"]],
+      ] as const) {
+        const { room, active } = attack({ ...SKIP_MANA, passThroughCombat: true }, lands, [card]);
+        expect(at(room), card).toEqual({ holder: active, step: "declare-blockers", active });
+      }
     });
 
     it("passes it where the ability is a land's search", () => {

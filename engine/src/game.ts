@@ -6644,7 +6644,8 @@ export class Game {
    * abilities aside, bears on a combat: it could change how much combat
    * damage is dealt, or what another player has on the battlefield
    * (`combat/bears-on-combat.ts`) — by the kind of its effect, or by a target
-   * it may take on the battlefield. A room keeps the declare-blockers window
+   * it may take on the battlefield; a targeted modal spell by either in a mode
+   * it can be cast with (Boros Charm). A room keeps the declare-blockers window
    * for it whatever the seat's passing settings (the user, 2026-12-19: an
    * unblocked Monica Rambeau went in one damage short, the window passed with
    * Agent Phil Coulson's counter unused).
@@ -6659,11 +6660,31 @@ export class Game {
       if (action.kind === "activate-ability") {
         const ability = this.effectiveActivated(action.source)[action.abilityIndex];
         if (ability === undefined || isManaAbility(ability)) return false;
-        return bearsOnCombat(ability.effect) || aimsAtBoard(action.targetOptions);
+        const source = this.state.objects[action.source];
+        const fights = (which: "source" | "attached"): boolean => {
+          const id = which === "source" ? action.source : source?.attachedTo;
+          const object = id == null ? undefined : this.state.objects[id];
+          return object !== undefined && (object.attacking !== null || object.blocking !== null);
+        };
+        return bearsOnCombat(ability.effect, fights) || aimsAtBoard(action.targetOptions);
       }
       if (action.kind === "cast-spell") {
         if (aimsAtBoard(action.targetOptions)) return true;
-        return this.registry.has(action.cardName) && castBearsOnCombat(this.registry.get(action.cardName));
+        if (!this.registry.has(action.cardName)) return false;
+        const def = this.registry.get(action.cardName);
+        if (castBearsOnCombat(def)) return true;
+        // A targeted modal spell keeps its effects and its targets under its
+        // modes: one with a target for each slot, and mana for it (spree).
+        const modal = action.castModal;
+        return (
+          modal !== undefined &&
+          modal.modes.some(
+            ({ targetOptions }, mode) =>
+              targetOptions.every((refs) => refs.length > 0) &&
+              (modal.modeSets === undefined || modal.modeSets.some((set) => set.includes(mode))) &&
+              (aimsAtBoard(targetOptions) || bearsOnCombat(def.castModal?.modes[mode]?.effect)),
+          )
+        );
       }
       return false;
     });

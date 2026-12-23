@@ -36,6 +36,7 @@ const BEARS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
   "prevent-damage-to-you",
   "prevent-damage-from-chosen-source",
   "prevent-all-combat-damage",
+  "damage-rule",
   "replacement-effect",
   "heal",
   "regenerate",
@@ -46,6 +47,7 @@ const BEARS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
   "modify-pt-all",
   "switch-pt",
   "double-pt-all",
+  "exchange-life-stat",
   "add-counter",
   "add-counter-all",
   "remove-counter",
@@ -63,6 +65,7 @@ const BEARS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
   "blight",
   "amass",
   "monstrosity",
+  "adapt",
   "connive",
   "explore",
   "grant-keyword",
@@ -123,17 +126,50 @@ const BEARS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
   "reselect-attack",
   "assign-as-though-unblocked",
   "assigns-no-combat-damage",
+  "end-the-turn",
   "ninjutsu",
 ]);
 
-/** Whether anything in `value` (an effect, or a list of them) is of a kind
- * that bears on a combat: every nested effect is looked at. */
-export function bearsOnCombat(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(bearsOnCombat);
+type Become = Extract<EffectSpec, { readonly kind: "become" }>;
+
+/** The parts of a "becomes" that change how a creature fights: its size and
+ * the abilities it has. Its colours and types change nothing once blockers are
+ * declared. Keywords taken away are left out: over a whole side that opens
+ * the way for a spell (Shadowspear, Arcane Lighthouse), and it would keep the
+ * window in every combat at the table. */
+const HOW_IT_FIGHTS = [
+  "power",
+  "toughness",
+  "keywords",
+  "loseAbilities",
+  "loseStatics",
+  "static",
+  "triggered",
+] as const satisfies readonly (keyof Become)[];
+
+/**
+ * Whether anything in `value` (an effect, or a list of them) is of a kind
+ * that bears on a combat: every nested effect is looked at.
+ *
+ * A "becomes" counts by what it changes (`HOW_IT_FIGHTS`), and on the
+ * ability's own permanent, or the one that is attached to, only while that
+ * one is attacking or blocking (`fights`): a land that turns into a creature,
+ * or a Vehicle crewed, is too late for a combat already declared.
+ */
+export function bearsOnCombat(
+  value: unknown,
+  fights: (which: "source" | "attached") => boolean = () => false,
+): boolean {
+  if (Array.isArray(value)) return value.some((each) => bearsOnCombat(each, fights));
   if (value === null || typeof value !== "object") return false;
   const kind = (value as { readonly kind?: unknown }).kind;
   if (typeof kind === "string" && (BEARS as ReadonlySet<string>).has(kind)) return true;
-  return Object.values(value).some(bearsOnCombat);
+  if (kind === "become") {
+    const become = value as Become;
+    if (!HOW_IT_FIGHTS.some((part) => become[part] !== undefined)) return false;
+    return become.target === "source" || become.target === "attached" ? fights(become.target) : true;
+  }
+  return Object.values(value).some((each) => bearsOnCombat(each, fights));
 }
 
 /**
