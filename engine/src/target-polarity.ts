@@ -442,7 +442,6 @@ const RULES: { readonly [K in Kind]: Rule<K> } = {
     // creature type with it" (a slot number; other references touch none).
     v.touch(n.filter.sharesCreatureTypeWith, "harm", MAJOR);
   },
-  "creatures-damage-controllers": none,
   // "Each creature you control deals damage equal to its power to target
   // creature you don't control" (Moonlight Hunt): the target is the victim.
   // Alpha Brawl's "each other creature that player controls … to that

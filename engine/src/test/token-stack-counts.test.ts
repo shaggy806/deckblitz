@@ -278,9 +278,10 @@ describe("an effect on each permanent reaches every token in a stack", () => {
     const game = table();
     stackOf(game, "Goblin Token", B, 9);
     game.debugApplyEffect(A, {
-      kind: "creatures-damage-controllers",
+      kind: "each-deals-damage",
       filter: { type: "creature" },
       amount: 1,
+      to: "its-controller",
     });
     expect(game.state.players[B].life).toBe(20 - 9);
   });

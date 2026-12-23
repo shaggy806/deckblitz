@@ -26,7 +26,7 @@ export default defineCard({
       },
       {
         text: "Each creature deals 1 damage to its controller.",
-        effect: { kind: "creatures-damage-controllers", filter: { type: "creature" }, amount: 1 },
+        effect: { kind: "each-deals-damage", filter: { type: "creature" }, amount: 1, to: "its-controller" },
       },
     ],
   },

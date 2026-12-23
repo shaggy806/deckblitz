@@ -114,7 +114,7 @@ export function attackStoppers(state: GameState, registry: CardRegistry, me: Pla
  * play does. */
 const OPENS: readonly RegExp[] = [
   /"(?:unblockable|cant-be-blocked|cant-block|flying|menace|shadow|intimidate|fear|skulk|horsemanship|landwalk)"/,
-  /"kind":"(?:destroy|exile|return-to-hand|tap|damage|creatures-damage|each-deals-damage|lose-life|fight|gain-control)/,
+  /"kind":"(?:destroy|exile|return-to-hand|tap|damage|each-deals-damage|lose-life|fight|gain-control)/,
   /"kind":"(?:modify-pt|switch-pt|become(?:-copy)?"|add-counter|counters-d|double-)|"grantPt|"(?:trample|double-strike|haste)"/,
 ];
 

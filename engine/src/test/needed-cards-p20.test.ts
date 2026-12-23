@@ -1,6 +1,6 @@
 /**
  * needed-cards P20 — two more cards found while continuing the P18/P19
- * follow-up: Rakdos Charm (a new `"creatures-damage-controllers"` effect for
+ * follow-up: Rakdos Charm (an `"each-deals-damage"` to `"its-controller"` for
  * its third mode — its other two were already expressible via `castModal`
  * once P17 added the "artifact" TargetSpec) and Orcish Lumberjack (a new
  * `add-mana` `{ oneOf }` mana form — "any combination" of a small fixed set

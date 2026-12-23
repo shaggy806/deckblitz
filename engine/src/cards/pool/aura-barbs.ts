@@ -12,7 +12,7 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "creatures-damage-controllers", filter: { type: "enchantment" }, amount: 2 },
+      { kind: "each-deals-damage", filter: { type: "enchantment" }, amount: 2, to: "its-controller" },
       { kind: "each-deals-damage", filter: { subtype: "Aura", attachedTo: { type: "creature" } }, amount: 2, to: "host" },
     ],
   },

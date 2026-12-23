@@ -30,7 +30,6 @@ const TAKES: ReadonlySet<string> = new Set([
   "bottom-of-library",
   "control-player",
   "counter",
-  "creatures-damage-controllers",
   "damage",
   "damage-all",
   "damage-by-toughness",

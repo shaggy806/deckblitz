@@ -25,6 +25,7 @@ import {
   pickFromZone,
   pickModes,
   pickTargets,
+  pt,
   quiet,
   ref,
   settle,
@@ -346,5 +347,43 @@ describe("a delayed 'whenever that creature deals damage' is one trigger for all
     expect(life(game, B)).toBe(16);
     expect(life(game, A)).toBe(26);
     expect(counters(game, pridemate)).toBe(1);
+  });
+});
+
+describe("'each creature deals 1 damage to its controller' is one event (rule 120.1; Rakdos Charm)", () => {
+  /** Alice casts the Charm's third mode with bob controlling three creatures. */
+  const charm = (game: Game): void => {
+    lands(game, "Swamp", 1);
+    lands(game, "Mountain", 1);
+    for (let i = 0; i < 3; i += 1) spawn(game, "Grizzly Bears", B);
+    cast(game, toHand(game, "Rakdos Charm"), { modes: [2] });
+  };
+
+  it("bob lost 3 at once, never exactly 1 (Ob Nixilis, Captive Kingpin)", () => {
+    const { game } = table();
+    const nixilis = spawn(game, "Ob Nixilis, Captive Kingpin", A);
+    charm(game);
+    expect([life(game, A), life(game, B)]).toEqual([19, 17]);
+    expect(counters(game, nixilis)).toBe(0);
+  });
+
+  it("he was dealt damage once (Grievous Wound, Chandra's Spitfire)", () => {
+    const { game } = table();
+    lands(game, "Swamp", 5);
+    cast(game, toHand(game, "Grievous Wound"), { targets: [ref(B)] });
+    const spitfire = spawn(game, "Chandra's Spitfire", A);
+    charm(game);
+    expect(life(game, B)).toBe(8); // 20, 17, then half of 17 rounded up
+    expect(pt(game, spitfire).power).toBe(4);
+  });
+
+  it("nor three times by his three enchantments (Aura Barbs)", () => {
+    const { game } = table();
+    lands(game, "Mountain", 3);
+    for (let i = 0; i < 3; i += 1) spawn(game, "Glorious Anthem", B);
+    const spitfire = spawn(game, "Chandra's Spitfire", A);
+    cast(game, toHand(game, "Aura Barbs"));
+    expect(life(game, B)).toBe(14);
+    expect(pt(game, spitfire).power).toBe(4);
   });
 });

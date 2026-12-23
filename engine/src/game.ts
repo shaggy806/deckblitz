@@ -48811,8 +48811,6 @@ export class Game {
         if (by === undefined) return;
         this.damageAllByEffect(by.id, controller, filter, amount, exceptSource === true, by.lastKnown, whose, except);
       },
-      creaturesDamageControllers: (filter, amount) =>
-        this.creaturesDamageControllersByEffect(controller, filter, amount),
       eachDealsDamage: (dealers, amount, to) => this.eachDealsDamageByEffect(source, controller, dealers, amount, to),
       sacrificePermanents: (who, filter, count, exceptId, exploit, andEach) => {
         // An exploit ability's sacrifice: its source exploits what's
@@ -67881,38 +67879,15 @@ controlledBy,
     });
   }
 
-  /** Every battlefield permanent matching `filter` deals `amount` damage to
-   * its own controller (Rakdos Charm — needed-cards P20). Each permanent is
-   * its own damage source; snapshot the battlefield first since dealing
-   * damage can trigger SBAs mid-loop. */
-  private creaturesDamageControllersByEffect(
-    you: PlayerId,
-    filter: CardFilter,
-    amount: number,
-  ): void {
-    if (amount <= 0) return;
-    for (const id of [...this.state.zones.shared.battlefield]) {
-      if (matchesFilter(this.state, this.registry, id, filter, { you })) {
-        const controller = this.state.objects[id]?.controller;
-        if (controller === undefined) continue;
-        // Each creature is its own source (lifelink, prevention), so a token
-        // stack deals its damage once per token in it.
-        const sources = Math.min(this.state.objects[id].stackCount ?? 1, Game.MAX_EFFECT_INSTANCES);
-        for (let i = 0; i < sources; i += 1) {
-          this.dealDamage(id, { kind: "player", player: controller }, amount);
-        }
-      }
-    }
-  }
-
   /** See the `"each-deals-damage"` {@link EffectSpec}: every battlefield
    * permanent matching the dealers' filter deals `amount` (or its own power)
-   * damage to itself or to each of `to`, each permanent its own source (rule
-   * 120.1). Who deals what is read first, once (608.2h), then all of it is
-   * dealt as one damage event (`withDamageBatch`): a wither creature's -1/-1
-   * counters don't shrink a later dealer's power, a lifelinker's life is its
-   * own gain (702.15e), and a creature dealt damage by several is dealt
-   * damage once. A source that would deal 0 deals nothing (120.8). */
+   * damage to itself, what it's attached to, its controller or each of `to`,
+   * each permanent its own source (rule 120.1). Who deals what is read first,
+   * once (608.2h), then all of it is dealt as one damage event
+   * (`withDamageBatch`): a wither creature's -1/-1 counters don't shrink a
+   * later dealer's power, a lifelinker's life is its own gain (702.15e), and a
+   * creature or player dealt damage by several is dealt damage once. A source
+   * that would deal 0 deals nothing (120.8). */
   private eachDealsDamageByEffect(
     source: ObjectId,
     you: PlayerId,
@@ -67923,10 +67898,10 @@ controlledBy,
       readonly whose?: PlayerId;
     },
     amount: number | "its-power",
-    to: "itself" | "host" | readonly TargetRef[],
+    to: "itself" | "host" | "its-controller" | readonly TargetRef[],
   ): void {
     if (amount !== "its-power" && amount <= 0) return;
-    if (to !== "itself" && to !== "host" && to.length === 0) return;
+    if (typeof to !== "string" && to.length === 0) return;
     const dealing: { readonly id: ObjectId; readonly amount: number }[] = [];
     const sparedSource = dealers.exceptSource ? this.oneTokenSpared(source) : undefined;
     for (const id of this.state.zones.shared.battlefield) {
@@ -67957,16 +67932,18 @@ controlledBy,
           }
           continue;
         }
+        const recipients: readonly TargetRef[] =
+          to === "its-controller" ? [{ kind: "player", player: this.state.objects[id].controller }] : to;
         // A permanent whose death reads each source's damage alone (Ogre
         // Enforcer): wake the stack, so each token is its own source and a
         // shield shared among them is shared as the recipient chooses
         // (615.7), not as an even share.
         if (
           tokens > 1 &&
-          to.some((r) => r.kind === "object" && this.damageReadPerSource(r.object))
+          recipients.some((r) => r.kind === "object" && this.damageReadPerSource(r.object))
         ) {
           for (const token of this.materializeStack(id, undefined, Game.MAX_EFFECT_INSTANCES)) {
-            for (const recipient of to) {
+            for (const recipient of recipients) {
               if (recipient.kind === "object" && this.state.objects[recipient.object]?.zone !== "battlefield") continue;
               this.dealDamage(token, recipient, dealt);
             }
@@ -67976,7 +67953,7 @@ controlledBy,
         // To anything else, a stack's tokens are that many identical
         // sources dealing it at once (`dealDamage`'s `sources`).
         const sources = Math.min(tokens, Game.MAX_EFFECT_INSTANCES);
-        for (const recipient of to) {
+        for (const recipient of recipients) {
           if (recipient.kind === "object" && this.state.objects[recipient.object]?.zone !== "battlefield") continue;
           this.dealDamage(id, recipient, dealt, false, undefined, sources);
         }

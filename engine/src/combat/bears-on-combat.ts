@@ -27,7 +27,6 @@ const BEARS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
   "damage-divided",
   "damage-divided-evenly",
   "each-deals-damage",
-  "creatures-damage-controllers",
   "damage-by-toughness",
   "damage-cant-be-prevented",
   "fight",

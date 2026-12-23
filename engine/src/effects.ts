@@ -4518,17 +4518,6 @@ export type EffectSpec =
       readonly except?: ObjectRef;
     }
   | {
-      /** Every permanent matching `filter` deals `amount` damage to its own
-       * controller (Rakdos Charm: "each creature deals 1 damage to its
-       * controller") — the reverse direction from `damage-all` (which deals
-       * damage FROM the effect's source TO matching permanents; here each
-       * matching permanent is its own damage source, and the target is
-       * always its controller, never the effect's caster). needed-cards P20. */
-      readonly kind: "creatures-damage-controllers";
-      readonly filter: CardFilter;
-      readonly amount: EffectAmount;
-    }
-  | {
       /** Each battlefield permanent matching `filter` deals damage — its own
        * power (`"its-power"`), or a fixed amount — to `to`, each permanent a
        * source of its own (rule 120.1): its lifelink, deathtouch, infect and
@@ -4557,7 +4546,10 @@ export type EffectSpec =
        *   who deals it;
        * - `"host"` — "each Aura attached to a creature deals 2 damage to **the
        *   creature it's attached to**" (Aura Barbs), each to its own, nothing
-       *   for one attached to nothing.
+       *   for one attached to nothing;
+       * - `"its-controller"` — "each creature deals 1 damage to **its
+       *   controller**" (Rakdos Charm): a player who controls three is dealt 3
+       *   at once.
        *
        * A token stack deals its damage once per token: to itself, each
        * token to itself; to anything else, as that many identical sources
@@ -4568,6 +4560,7 @@ export type EffectSpec =
       readonly to:
         | "itself"
         | "host"
+        | "its-controller"
         | number
         | "trigger-object"
         | { readonly who: PlayerScope }
@@ -15266,14 +15259,10 @@ export interface EffectApi {
     /** The permanent `except` names, spared. */
     except?: ObjectId,
   ): void;
-  /** Every battlefield permanent matching `filter` deals `amount` damage to
-   * its own controller — see the `"creatures-damage-controllers"`
-   * {@link EffectSpec}. */
-  creaturesDamageControllers(filter: CardFilter, amount: number): void;
   /** Every battlefield permanent matching `filter` (`whose` controls it, not
    * the effect's source with `exceptSource`, not `except`) deals `amount` —
-   * or its own power — damage to itself or to each of `to`, all at once —
-   * see the `"each-deals-damage"` {@link EffectSpec}. */
+   * or its own power — damage to itself, its host, its controller or each of
+   * `to`, all at once — see the `"each-deals-damage"` {@link EffectSpec}. */
   eachDealsDamage(
     dealers: {
       readonly filter: CardFilter;
@@ -15282,7 +15271,7 @@ export interface EffectApi {
       readonly whose?: PlayerId;
     },
     amount: number | "its-power",
-    to: "itself" | "host" | readonly TargetRef[],
+    to: "itself" | "host" | "its-controller" | readonly TargetRef[],
   ): void;
   /** Each of `who` (a scope, or `{ player }` for a targeted edict) sacrifices
    * `count` permanents matching `filter`. */
@@ -23926,9 +23915,6 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       );
       return;
     }
-    case "creatures-damage-controllers":
-      ctx.creaturesDamageControllers(spec.filter, amountValue(spec.amount, ctx));
-      return;
     case "each-deals-damage": {
       // "Each of those creatures … that player controls": nothing once that
       // target has gone illegal (rule 608.2b — its slot is blank).
@@ -23937,8 +23923,8 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         whose = scopedController(spec.controlledByTarget, ctx);
         if (whose === undefined) return;
       }
-      let to: "itself" | "host" | readonly TargetRef[];
-      if (spec.to === "itself" || spec.to === "host") to = spec.to;
+      let to: "itself" | "host" | "its-controller" | readonly TargetRef[];
+      if (spec.to === "itself" || spec.to === "host" || spec.to === "its-controller") to = spec.to;
       else if (typeof spec.to === "object") {
         to =
           "each" in spec.to
