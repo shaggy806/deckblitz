@@ -274,3 +274,46 @@ describe("how hard creatures hit: the combat damage they assign, not their power
     expect(attacks.map((a) => a.defender)).toEqual([B, B, B]);
   });
 });
+
+describe("a copy of a legend of ours that both stay beside (rule 704.5j)", () => {
+  const KRENKO = "Krenko, Mob Boss";
+
+  /** What v1's `card` enters as a copy of, or what its spell copies, with
+   * `ours` on its side. */
+  const copied = (card: string, ours: readonly string[] = []): string | undefined => {
+    const { game } = table({ life: 40, openingHandSize: 0 });
+    for (const name of [KRENKO, "Llanowar Elves", ...ours]) spawn(game, name);
+    lands(game, "Island", 8);
+    toHand(game, card);
+    const bot = new HeuristicBotController(A, game.registry);
+    const nameOf = (id: ObjectId | null | undefined): string | undefined => (id == null ? undefined : game.state.objects[id]?.cardName);
+    const action = afterLands(game, bot);
+    if (action.type !== "cast-spell") return action.type;
+    const [target] = action.targets ?? [];
+    if (target?.kind === "object") return nameOf(target.object);
+    game.dispatch(action);
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-copy");
+    const answer = bot.act(game.controllerView(A));
+    return answer.type === "choose-copy" ? nameOf(answer.copy) : answer.type;
+  };
+
+  it("isn't legendary: Spark Double, and three spells that say so (rule 707.9b)", () => {
+    for (const card of ["Spark Double", "Irenicus's Vile Duplication", "Multiversal Recruitment", "Quantum Misalignment"]) {
+      expect(copied(card), card).toBe(KRENKO);
+    }
+  });
+
+  it("brings the exemption with it, or another name", () => {
+    expect(copied("Sakashima of a Thousand Faces")).toBe(KRENKO);
+    expect(copied("Sakashima the Impostor")).toBe(KRENKO);
+  });
+
+  it("is spared by what is on the battlefield", () => {
+    for (const card of ["Clone", "Cackling Counterpart"]) {
+      expect(copied(card), card).toBe("Llanowar Elves");
+      for (const spares of ["Mirror Gallery", "Sakashima of a Thousand Faces"]) {
+        expect(copied(card, [spares]), `${card} beside ${spares}`).toBe(KRENKO);
+      }
+    }
+  });
+});

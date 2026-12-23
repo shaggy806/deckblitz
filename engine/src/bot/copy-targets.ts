@@ -14,11 +14,21 @@
  * handle a 3-4 x dopplegang on a complex board", 2026-12-16).
  */
 
+import type { CardRegistry } from "../cards/card-registry.js";
 import type { CardDefinition } from "../cards/define.js";
+import type { CopyExceptions } from "../characteristics-patch.js";
+import { exemptFromLegendRule } from "../characteristics.js";
 import type { EffectSpec } from "../effects.js";
+import { supertypesOf } from "../filter.js";
+import type { ObjectId } from "../primitives.js";
+import { printedCardName } from "../state.js";
+import type { GameState } from "../state.js";
+
+/** What a copy effect's "except …" says of the legend rule. */
+type LegendExceptions = Pick<CopyExceptions<unknown>, "name" | "removeSupertypes" | "legendRuleOff">;
 
 /** The first "create a token that's a copy of target …" in an effect. */
-function copyMade(effect: unknown): { readonly count?: unknown; readonly exceptions?: { readonly removeSupertypes?: readonly string[] } } | null {
+function copyMade(effect: unknown): { readonly count?: unknown; readonly exceptions?: LegendExceptions } | null {
   if (effect === null || typeof effect !== "object") return null;
   if (Array.isArray(effect)) {
     for (const each of effect) {
@@ -44,7 +54,31 @@ export function copiesOfEach(effect: EffectSpec | null | undefined, n: number): 
   return typeof count === "number" ? count : n;
 }
 
-/** Whether the copies aren't legendary, whatever is copied. */
-export function copiesUnlegend(effect: EffectSpec | null | undefined): boolean {
-  return copyMade(effect)?.exceptions?.removeSupertypes?.includes("legendary") === true;
+/** What the copies an effect makes of its targets are "except …". */
+export function copyExceptions(effect: EffectSpec | null | undefined): LegendExceptions | undefined {
+  return copyMade(effect)?.exceptions;
+}
+
+/**
+ * Whether the legend rule (704.5j) lets only one of the permanent `id` and a
+ * copy of it stay with a player: it is legendary, as it is and not as printed
+ * (a Sakashima the Impostor copying a 2/10 is, rule 707.9b, and so is a copy
+ * of it), and neither the copy's `exceptions` (Spark Double isn't legendary,
+ * Sakashima the Impostor keeps its own name) nor anything on the battlefield
+ * (Mirror Gallery, Sakashima of a Thousand Faces) says otherwise. v1 asked the
+ * first half alone, and Spark Double copied a Llanowar Elves beside our
+ * Krenko, Mob Boss (2026-12-23).
+ */
+export function legendWouldGo(
+  state: GameState,
+  registry: CardRegistry,
+  id: ObjectId,
+  exceptions?: LegendExceptions,
+): boolean {
+  const object = state.objects[id];
+  if (object === undefined || !registry.has(printedCardName(object))) return false;
+  if (!supertypesOf(registry, object).includes("legendary")) return false;
+  if (exceptions?.removeSupertypes?.includes("legendary") === true) return false;
+  if (exceptions?.name !== undefined || exceptions?.legendRuleOff !== undefined) return false;
+  return !exemptFromLegendRule(state, registry, id);
 }

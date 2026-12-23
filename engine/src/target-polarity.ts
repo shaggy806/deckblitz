@@ -42,6 +42,7 @@ import { bestowedDefinition, enchantsGraveyardCard, licidDefinition } from "./ca
 import { castTexts, definitionCast, offerTexts } from "./cast-text.js";
 import type { CastText } from "./cast-text.js";
 import { computeCharacteristics, lethalDamageLeft, staticConditionMet } from "./characteristics.js";
+import type { CopyExceptions } from "./characteristics-patch.js";
 import { playerCantLoseGame, playerCantLoseLife } from "./prohibitions.js";
 import { matchesFilter, weightedMatches } from "./filter.js";
 import type { CardFilter } from "./filter.js";
@@ -2469,13 +2470,18 @@ export function effectTargetDamage(effect: EffectSpec | null | undefined): numbe
  * next untap step"). Read as {@link offerDamage} reads the definition.
  */
 export function offerTapSlots(registry: CardRegistry, offer: CastOffer | ActivateOffer): ReadonlySet<number> {
-  return slotsNamed(registry, offer, "tap", "target");
+  return new Set(slotsNamed(registry, offer, "tap", "target").keys());
 }
 
 /** The target slots of `offer` that an effect of `kind` in it names as its
- * `field`, wherever it stands. */
-function slotsNamed(registry: CardRegistry, offer: CastOffer | ActivateOffer, kind: Kind, field: string): ReadonlySet<number> {
-  const slots = new Set<number>();
+ * `field`, wherever it stands, each with that effect. */
+function slotsNamed(
+  registry: CardRegistry,
+  offer: CastOffer | ActivateOffer,
+  kind: Kind,
+  field: string,
+): ReadonlyMap<number, Readonly<Record<string, unknown>>> {
+  const slots = new Map<number, Readonly<Record<string, unknown>>>();
   const walk = (node: unknown, at: number): void => {
     if (node === null || typeof node !== "object") return;
     if (Array.isArray(node)) {
@@ -2483,7 +2489,7 @@ function slotsNamed(registry: CardRegistry, offer: CastOffer | ActivateOffer, ki
       return;
     }
     const record = node as Readonly<Record<string, unknown>>;
-    if (record.kind === kind && typeof record[field] === "number") slots.add(at + record[field]);
+    if (record.kind === kind && typeof record[field] === "number") slots.set(at + record[field], record);
     for (const value of Object.values(node)) walk(value, at);
   };
   for (const { effect, at } of offerParts(registry, offer)) walk(effect, at);
@@ -2516,11 +2522,13 @@ export function tapSlotValue(
 
 /**
  * The target slots a cast's effect makes a token copy of (`create-token-copy`'s
- * `of`): a copy of a legend of ours meets the legend rule (rule 704.5j) and
- * one of the two goes at once. A modal spell's slots aren't read.
+ * `of`), with what each copy is "except …": a copy of a legend of ours may meet
+ * the legend rule (`bot/copy-targets.ts`'s `legendWouldGo`), and one of the two
+ * goes at once. A modal spell's slots aren't read.
  */
-export function offerCopySlots(registry: CardRegistry, offer: CastOffer): ReadonlySet<number> {
-  return slotsNamed(registry, offer, "create-token-copy", "of");
+export function offerCopySlots(registry: CardRegistry, offer: CastOffer): ReadonlyMap<number, CopyExceptions<unknown> | undefined> {
+  const copies = slotsNamed(registry, offer, "create-token-copy", "of");
+  return new Map([...copies].map(([slot, effect]) => [slot, effect.exceptions as CopyExceptions<unknown> | undefined]));
 }
 
 /** The pairs of an effect's parts of which only one happens: "if … ,

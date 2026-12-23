@@ -24,7 +24,7 @@ import { obeyingLure } from "./combat/blocking.js";
 import { defendingPlayerOf, whyCannotAttack } from "./combat/eligibility.js";
 import { defaultAssignment } from "./combat/damage.js";
 import { deckBias, polarityBias } from "./deck-bias.js";
-import { manaValueOfObject, matchesFilter, supertypesOf } from "./filter.js";
+import { manaValueOfObject, matchesFilter } from "./filter.js";
 import type { CardFilter } from "./filter.js";
 import type { CardDefinition, Keyword, StaticCondition } from "./cards/define.js";
 import { actionTexts, offerTexts } from "./cast-text.js";
@@ -80,6 +80,7 @@ import { DEFAULT_WEIGHTS, scoreFeatures } from "./bot/evaluate.js";
 import { engineWorthDeployed, playerFeatures } from "./bot/features.js";
 import { lethalDamageTo, killsForDivision } from "./bot/divisions.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
+import { legendWouldGo } from "./bot/copy-targets.js";
 import { allColors, cardManaColors, castGain, colorToName, landFaces, landsToFind, manaSourceColors, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
 import { drawToll } from "./draw-toll.js";
@@ -4548,21 +4549,12 @@ export class HeuristicBotController extends AutomaticController {
     // Symposium's free copy made a Sakashima the Impostor every turn for
     // sixty turns, each gone at once (kept game G9TFZ, 2026-11-25).
     const copies = offerCopySlots(this.registry, legal);
-    const ownLegend = (ref: TargetRef): boolean => {
-      const object = ref.kind === "object" ? state.objects[ref.object] : undefined;
-      return (
-        object !== undefined &&
-        object.controller === player &&
-        this.registry.has(printedCardName(object)) &&
-        supertypesOf(this.registry, object).includes("legendary")
-      );
-    };
     const castOptions =
       copies.size === 0
         ? legal.targetOptions
         : legal.targetOptions.map((slot, i) => {
             if (!copies.has(i)) return slot;
-            const others = slot.filter((ref) => !ownLegend(ref));
+            const others = slot.filter((ref) => ref.kind !== "object" || !this.copyGoesAtOnce(state, ref.object, copies.get(i)));
             return others.length > 0 ? others : slot;
           });
     const targets = fitCastTargets(
@@ -8216,21 +8208,23 @@ export class HeuristicBotController extends AutomaticController {
     return options[0] ?? players[0];
   }
 
+  /** Whether a copy of `id` made for us, "except …" as `exceptions` say, meets
+   * the legend rule with it (`legendWouldGo`): a legend of ours. */
+  private copyGoesAtOnce(state: GameState, id: ObjectId, exceptions: Parameters<typeof legendWouldGo>[3]): boolean {
+    return state.objects[id]?.controller === this.playerId && legendWouldGo(state, this.registry, id, exceptions);
+  }
+
   /**
    * What a Clone copies: the most valuable creature on the battlefield,
    * whoever's it is — except a legendary one we already control, which the
    * legend rule would make us choose between (rule 704.5j). The first option
    * used to be the oldest creature, very often a mana dork.
    */
-  chooseCopy(view: ControllerView, _source: ObjectId, options: readonly ObjectId[]): ObjectId | null {
+  chooseCopy(view: ControllerView, source: ObjectId, options: readonly ObjectId[]): ObjectId | null {
     const state = view.state;
-    const ownLegend = (id: ObjectId): boolean => {
-      const object = state.objects[id];
-      if (object === undefined || object.controller !== this.playerId) return false;
-      // As it is, not as printed: a Sakashima the Impostor copying a 2/10
-      // is legendary (rule 707.9b), and so is a copy of it.
-      return this.registry.has(printedCardName(object)) && supertypesOf(this.registry, object).includes("legendary");
-    };
+    const entering = state.objects[source] === undefined ? "" : rulesTextName(state.objects[source]);
+    const exceptions = this.registry.has(entering) ? this.registry.get(entering).copyOnEnter?.except : undefined;
+    const ownLegend = (id: ObjectId): boolean => this.copyGoesAtOnce(state, id, exceptions);
     const worth = options.filter((id) => !ownLegend(id));
     const best = rankTargets(
       state,

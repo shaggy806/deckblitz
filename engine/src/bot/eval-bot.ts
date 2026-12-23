@@ -38,7 +38,7 @@ import type { ControllerView, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { activePlayerOf, permanentCount, printedCardName, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
-import { matchesFilter, supertypesOf } from "../filter.js";
+import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
 import { journalTotal } from "../journal.js";
 import { manaValue, parseManaCost, poolSize } from "../mana.js";
@@ -87,7 +87,7 @@ import {
   targetValue, slotStrengths } from "../target-polarity.js";
 import { ActivationCap, creaturesToSpare, isFreeCost } from "./activation-cap.js";
 import { candidateActions, castAt } from "./candidates.js";
-import { copiesATarget, copiesOfEach, copiesUnlegend } from "./copy-targets.js";
+import { copiesATarget, copiesOfEach, copyExceptions, legendWouldGo } from "./copy-targets.js";
 import { chooseTogether } from "./enter-together.js";
 import { aimPremium } from "./aim.js";
 import { withDivisions } from "./divisions.js";
@@ -4672,10 +4672,7 @@ export class EvalBotController extends HeuristicBotController {
         options,
         most,
         copies: (n) => copiesOfEach(effect, n),
-        onlyOne: (ref) => {
-          const object = ref.kind === "object" ? state.objects[ref.object] : undefined;
-          return object !== undefined && supertypesOf(this.cards, object).includes("legendary") && !copiesUnlegend(effect);
-        },
+        onlyOne: (ref) => ref.kind === "object" && legendWouldGo(state, this.cards, ref.object, copyExceptions(effect)),
         // Its worth as a target, less what a commander's is raised by: a copy
         // isn't one. And its entering, where that does something.
         likely: (ref) => {
