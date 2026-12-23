@@ -4,14 +4,16 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { aimOffer } from "../bot/eval-bot.js";
 import { DEFAULT_WEIGHTS } from "../bot/evaluate.js";
 import { playerFeatures } from "../bot/features.js";
 import { EvalBotController } from "../bot/index.js";
 import { HeuristicBotController } from "../controller.js";
-import { effectWorth } from "../effect-worth.js";
+import { effectWorth, forcedLibraryLoss, pendingLibraryLoss } from "../effect-worth.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, afterLands, B, C, D, lands, spawn, table, toHand } from "./harness.js";
+import { damageOnStack, effectSlotDamage } from "../target-polarity.js";
+import { A, afterLands, B, C, cast, D, lands, ref, spawn, table, toHand } from "./harness.js";
 
 /** What `bot` declares for Alice as attackers are asked for: `name→defender`,
  * a stack's tokens counted, sorted. */
@@ -179,5 +181,63 @@ describe("whether damage kills a creature, asked by v1 of every attack and block
     };
     expect(holding("Craw Wurm")).toBe(1);
     expect(holding("Ulamog, the Ceaseless Hunger")).toBe(0);
+  });
+});
+
+describe("an effect of which only one half happens", () => {
+  /** Alice with Galvanic Blast (2 damage, or 4 instead with three artifacts)
+   * and Bob's creatures: whom it is aimed at first. */
+  const aimedAt = (artifacts: number, theirs: readonly string[]): string => {
+    const { game } = table({ life: 40 });
+    lands(game, "Mountain", 1);
+    for (let i = 0; i < artifacts; i += 1) spawn(game, "Ornithopter");
+    for (const name of theirs) spawn(game, name, B);
+    const blast = toHand(game, "Galvanic Blast");
+    const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === blast);
+    const aimed = aimOffer(game.state, game.registry, A, offer!);
+    const first = aimed.kind === "cast-spell" ? aimed.targetOptions[0][0] : undefined;
+    return first?.kind === "object" ? game.state.objects[first.object].cardName : String(first?.player);
+  };
+
+  it("deals the one, and the one the board says where it can say", () => {
+    // Read as 6, four and two, it killed a 5/5.
+    expect(aimedAt(0, ["Shivan Dragon", "Grizzly Bears"])).toBe("Grizzly Bears");
+    expect(aimedAt(3, ["Shivan Dragon", "Air Elemental"])).toBe("Air Elemental");
+  });
+
+  it("is on its way as the one too", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Mountain", 1);
+    const dragon = spawn(game, "Shivan Dragon", B);
+    cast(game, toHand(game, "Galvanic Blast"), { targets: [ref(dragon)], settle: false });
+    expect(damageOnStack(game.state, game.registry).get(dragon)).toBe(2);
+  });
+
+  it("takes the larger number of cards, not both", () => {
+    const { game } = table();
+    // Draw two, or three instead if a land entered this turn.
+    expect(forcedLibraryLoss(game.registry.get("Mysteries of the Deep").effect)).toBe(3);
+  });
+});
+
+describe("a stack of tokens, counted by the bots", () => {
+  it("is each Dragon of it to Scourge of Valkas", () => {
+    const { game } = table();
+    const scourge = spawn(game, "Scourge of Valkas");
+    game.state.objects[spawn(game, "Dragon Token")].stackCount = 5;
+    const board = { state: game.state, registry: game.registry, you: A };
+    expect(effectSlotDamage(game.registry.get("Scourge of Valkas").triggered[0].effect, 0, board, scourge)).toEqual([6]);
+    // "That player controls" turns on who it is aimed at: not our own lands.
+    lands(game, "Command Tower", 6);
+    expect(effectSlotDamage(game.registry.get("Anathemancer").triggered[0].effect, 0, board, scourge)).toEqual([]);
+  });
+
+  it("draws for each of its identical triggers", () => {
+    const { game } = table({ life: 40 });
+    const arena = spawn(game, "Phyrexian Arena");
+    Object.assign(game.state.objects[arena], { isToken: true, stackCount: 3 });
+    game.advanceUntil((s) => s.turn.number === 3 && s.zones.shared.stack.length > 0);
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    expect(pendingLibraryLoss(game.state, game.registry, A)).toBe(3);
   });
 });

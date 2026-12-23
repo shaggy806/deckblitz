@@ -2003,7 +2003,7 @@ function aimTargets(state: GameState, cards: CardRegistry, me: PlayerId, legal: 
   if (legal.targetOptions.length === 0) return legal;
   const polarities = offerPolarities(cards, legal, bias);
   // What each slot's damage comes to, so what it kills is tried first.
-  const damages = offerDamage(cards, legal);
+  const damages = offerDamage(cards, legal, state, me);
   // An Aura that gives only a {T} ability: the search scores every creature
   // of ours alike (its rollouts attack with each the same way), so the order
   // is the answer, and it goes least worth first (`tapGrantValue`).

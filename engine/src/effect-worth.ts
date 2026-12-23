@@ -46,7 +46,7 @@ import { isSideTaken, tookSide } from "./side-taken.js";
 import type { GameObject, GameState } from "./state.js";
 import { activePlayerOf, seatingOf } from "./state.js";
 import type { ResolvedTargets, TargetSpec } from "./target.js";
-import { sideOf, slotStrengths, stackEffectOf } from "./target-polarity.js";
+import { alternativesIn, sideOf, slotStrengths, stackEffectOf } from "./target-polarity.js";
 import { legalTargets, permanentSource, protectionQualitiesMatch } from "./targeting.js";
 import { isCardSet, isObjectSetRef } from "./object-sets.js";
 
@@ -1143,7 +1143,9 @@ export function onlyUntilEndOfTurn(effect: EffectSpec | null | undefined): boole
  * isn't a "may", with a plain number for N. A read of the definition, for
  * asking whether a play would run the library out (`entersLibraryLoss`,
  * `HeuristicBotController.runsLibraryOut`); anything it can't read counts 0.
- * With `drawsOnly`, the draws alone (`drawsTooDear`).
+ * Of parts of which only one happens (`alternativesIn`: "draw two, or three
+ * if …"), the one that takes the most. With `drawsOnly`, the draws alone
+ * (`drawsTooDear`).
  */
 export function forcedLibraryLoss(effect: unknown, drawsOnly = false): number {
   if (effect === null || typeof effect !== "object") return 0;
@@ -1155,9 +1157,11 @@ export function forcedLibraryLoss(effect: unknown, drawsOnly = false): number {
     return node.amount;
   }
   if (node.kind === "mill" && typeof node.amount === "number" && mine(node.target)) return drawsOnly ? 0 : node.amount;
+  const either = alternativesIn(node);
   let total = 0;
+  for (const parts of either.groups) total += Math.max(...parts.map((part) => forcedLibraryLoss(part, drawsOnly)));
   for (const [key, value] of Object.entries(node)) {
-    if (key === "filter" || key === "condition") continue;
+    if (key === "filter" || key === "condition" || either.keys.has(key)) continue;
     if (value !== null && typeof value === "object") total += forcedLibraryLoss(value, drawsOnly);
   }
   return total;
@@ -1165,8 +1169,9 @@ export function forcedLibraryLoss(effect: unknown, drawsOnly = false): number {
 
 /**
  * The cards the spells and abilities of `me`'s already on the stack will take
- * off its library as they resolve (`forcedLibraryLoss`; a permanent spell's
- * own "when this enters" too). What is left of a library is less these: a
+ * off its library as they resolve (`forcedLibraryLoss`, once for each of the
+ * identical triggers one stands for; a permanent spell's own "when this
+ * enters" too). What is left of a library is less these: a
  * Bello, Bard of the Brambles deck with Eidolon of Blossoms, Garruk's
  * Uprising and Guardian Project out put permanent after permanent in with
  * Kodama of the East Tree, each one three more draws on the stack, and
@@ -1179,7 +1184,7 @@ export function pendingLibraryLoss(state: GameState, registry: CardRegistry, me:
   for (const id of state.zones.shared.stack) {
     const object = state.objects[id];
     if (object === undefined || object.controller !== me) continue;
-    loss += forcedLibraryLoss(stackEffectOf(registry, object));
+    loss += forcedLibraryLoss(stackEffectOf(registry, object)) * (object.stackCount ?? 1);
     if (object.kind !== "card" || !registry.has(object.cardName)) continue;
     const def = registry.get(object.cardName);
     if (!def.types.includes("instant") && !def.types.includes("sorcery")) loss += entersLibraryLoss(def);

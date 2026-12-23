@@ -37,11 +37,11 @@ import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
 import { costLosesSource, isManaAbility } from "./abilities.js";
 import type { LegalAction } from "./actions.js";
 import type { CardRegistry } from "./cards.js";
-import type { CardDefinition, StaticAbility } from "./cards/define.js";
+import type { CardDefinition, StaticAbility, StaticCondition } from "./cards/define.js";
 import { bestowedDefinition, enchantsGraveyardCard, licidDefinition } from "./cards/define.js";
-import { computeCharacteristics, lethalDamageLeft } from "./characteristics.js";
+import { computeCharacteristics, lethalDamageLeft, staticConditionMet } from "./characteristics.js";
 import { playerCantLoseGame, playerCantLoseLife } from "./prohibitions.js";
-import { matchesFilter } from "./filter.js";
+import { matchesFilter, weightedMatches } from "./filter.js";
 import type { CardFilter } from "./filter.js";
 import type { EffectAmount, EffectSpec, PlayerScope } from "./effects.js";
 import type { ObjectRef } from "./refs.js";
@@ -2407,11 +2407,13 @@ export function damageLands(state: GameState, registry: CardRegistry, ref: Targe
  * a `damage` effect aimed at that slot, at a fixed amount or X at the most
  * the offer can pay — or `undefined` where there's no telling (a live
  * amount, divided damage, no damage at all). Read as `offerPolarities` reads
- * the definition.
+ * the definition; an "if … instead" in it as `you` stand on `state` now.
  */
 export function offerDamage(
   registry: CardRegistry,
   offer: CastOffer | ActivateOffer,
+  state: GameState,
+  you: PlayerId,
 ): readonly (number | undefined)[] {
   if (!registry.has(offer.cardName)) return [];
   const def = registry.get(offer.cardName);
@@ -2423,13 +2425,14 @@ export function offerDamage(
     const face = offer.face !== undefined ? def.faces?.[offer.face] : undefined;
     effect = face !== undefined && face !== def.name ? (registry.has(face) ? registry.get(face).effect : null) : def.effect;
   }
-  return slotDamage(effect, { x: offer.xCost?.maxX });
+  const source = state.objects[offer.kind === "activate-ability" ? offer.source : offer.card];
+  return slotDamage(effect, { x: offer.xCost?.maxX, asked: askedOf(state, registry, source, you) });
 }
 
 /** The most damage `effect` deals to one of its targets, where it can be
  * told from the definition alone (a fixed amount), or `undefined`. */
 export function effectTargetDamage(effect: EffectSpec | null | undefined): number | undefined {
-  const amounts = slotDamage(effect, {}).filter((d): d is number => d !== undefined);
+  const amounts = slotDamage(effect, {}, "most").filter((d): d is number => d !== undefined);
   return amounts.length === 0 ? undefined : Math.max(...amounts);
 }
 
@@ -2513,6 +2516,37 @@ export function offerCopySlots(registry: CardRegistry, offer: CastOffer): Readon
   return slots;
 }
 
+/** The pairs of an effect's parts of which only one happens: "if … ,
+ * otherwise …", a coin's two sides, a guess right or wrong, "if you did … if
+ * you didn't". */
+const ONE_OF_TWO = [
+  ["then", "else"],
+  ["then", "otherwise"],
+  ["won", "lost"],
+  ["heads", "tails"],
+  ["ifRight", "ifWrong"],
+  ["ifDid", "ifDidnt"],
+] as const;
+const NO_ALTERNATIVES: { readonly groups: readonly (readonly unknown[])[]; readonly keys: ReadonlySet<string> } = { groups: [], keys: new Set() };
+
+/**
+ * The parts of the effect `node` of which only one happens, in groups (a pair
+ * of {@link ONE_OF_TWO}, the rows of a die roll's table, the modes of a
+ * "choose one"), and the keys they are under. What adds an effect up takes one
+ * of each: walked like any other part, Galvanic Blast's 4 or 2 damage was 6,
+ * and Mysteries of the Deep's 3 or 2 cards were 5 (2026-12-23).
+ */
+export function alternativesIn(node: Readonly<Record<string, unknown>>): typeof NO_ALTERNATIVES {
+  const found: { readonly parts: readonly unknown[]; readonly keys: readonly string[] }[] = [];
+  for (const pair of ONE_OF_TWO) {
+    if (node[pair[0]] !== undefined && node[pair[1]] !== undefined) found.push({ parts: [node[pair[0]], node[pair[1]]], keys: pair });
+  }
+  if (Array.isArray(node.table)) found.push({ parts: node.table, keys: ["table"] });
+  if (Array.isArray(node.modes) && node.maxModes === 1) found.push({ parts: node.modes, keys: ["modes"] });
+  if (found.length === 0) return NO_ALTERNATIVES;
+  return { groups: found.map(({ parts }) => parts), keys: new Set(found.flatMap(({ keys }) => keys)) };
+}
+
 /** What a damage amount reads that can be told without resolving it. */
 interface DamageContext {
   readonly x?: number;
@@ -2520,58 +2554,119 @@ interface DamageContext {
   readonly triggerValue?: number;
   /** For a `countOf` amount: the board, and whose "you" it counts from. */
   readonly board?: { readonly state: GameState; readonly registry: CardRegistry; readonly you: PlayerId };
+  /** For an "if … instead": the board to ask, and the spell or permanent the
+   * condition is of ({@link askedOf}), with what set a trigger off. */
+  readonly asked?: {
+    readonly state: GameState;
+    readonly registry: CardRegistry;
+    readonly source: GameObject;
+    readonly triggerObject?: ObjectId;
+  };
+}
+
+/** `source`'s conditions asked on `state` as `you` control it: a card in
+ * another player's graveyard we may cast asks about our board. */
+function askedOf(
+  state: GameState,
+  registry: CardRegistry,
+  source: GameObject | undefined,
+  you: PlayerId,
+  triggerObject?: ObjectId,
+): DamageContext["asked"] {
+  if (source === undefined) return undefined;
+  return { state, registry, source: source.controller === you ? source : { ...source, controller: you }, triggerObject };
 }
 
 /** A damage amount, where it can be told: a fixed number, X, a trigger's
  * snapshotted value (Terror of the Peaks: the entering creature's power), or
- * a count of permanents (Scourge of Valkas: the Dragons you control, counted
- * now; it's counted again as it resolves). */
+ * a count of permanents (Scourge of Valkas: the Dragons you control, each
+ * token of a stack one, counted now; it's counted again as it resolves). Not
+ * a count that turns on what it is aimed at (Anathemancer's "nonbasic lands
+ * that player controls"). */
 function knownAmount(amount: unknown, ctx: DamageContext): number | undefined {
   if (typeof amount === "number") return amount;
   if (amount === "x") return ctx.x;
   if (amount === null || typeof amount !== "object") return undefined;
-  const live = amount as { readonly triggerValue?: unknown; readonly countOf?: CardFilter };
+  const live = amount as { readonly triggerValue?: unknown; readonly countOf?: CardFilter; readonly times?: number };
   if (live.triggerValue === true) return ctx.triggerValue;
   if (live.countOf !== undefined && ctx.board !== undefined) {
+    if (Object.keys(live).some((key) => key !== "countOf" && key !== "times")) return undefined;
     const { state, registry, you } = ctx.board;
     const filter = live.countOf;
-    return state.zones.shared.battlefield.filter((id) => matchesFilter(state, registry, id, filter, { you })).length;
+    const found = weightedMatches(state, state.zones.shared.battlefield, (id) => matchesFilter(state, registry, id, filter, { you }));
+    return (live.times ?? 1) * found.reduce((n, { weight }) => n + weight, 0);
   }
   return undefined;
 }
 
-/** The damage each target slot of `effect` is dealt (a `damage` effect aimed
- * at that slot, not divided), or `undefined` where there's no telling. */
-function slotDamage(effect: unknown, ctx: DamageContext): (number | undefined)[] {
+/** Whether `condition` holds as the board stands: false where only a
+ * resolution can answer it ("if that creature has toxic"). */
+function holds(condition: StaticCondition, { asked, x }: DamageContext): boolean {
+  if (asked === undefined) return false;
+  const { state, registry, source, triggerObject } = asked;
+  return staticConditionMet(state, registry, source, condition, { includeSelf: true, outsideFold: true, x, triggerObject });
+}
+
+/**
+ * The damage each target slot of `effect` is dealt (a `damage` effect aimed
+ * at that slot, not divided), or `undefined` where there's no telling.
+ *
+ * Of parts of which only one happens ({@link alternativesIn}), an "if …
+ * instead" whose condition holds as the board stands is what it says, and
+ * otherwise the least of those that deal the slot any: a kill counted on has
+ * to happen. With `take` `"most"`, the most of them: what it could do.
+ */
+function slotDamage(effect: unknown, ctx: DamageContext, take: "least" | "most" = "least"): (number | undefined)[] {
   const out: (number | undefined)[] = [];
+  const add = (slot: number, amount: number): void => {
+    out[slot] = (out[slot] ?? 0) + amount;
+  };
   const visit = (node: unknown): void => {
     if (Array.isArray(node)) {
       for (const child of node) visit(child);
       return;
     }
     if (node === null || typeof node !== "object") return;
-    const spec = node as { kind?: unknown; target?: unknown; amount?: unknown; divided?: unknown };
+    const spec = node as { kind?: unknown; target?: unknown; amount?: unknown; divided?: unknown; condition?: StaticCondition; then?: unknown };
     if (spec.kind === "damage" && typeof spec.target === "number" && spec.divided === undefined) {
       const amount = knownAmount(spec.amount, ctx);
-      if (amount !== undefined) out[spec.target] = (out[spec.target] ?? 0) + amount;
+      if (amount !== undefined) add(spec.target, amount);
     }
-    for (const child of Object.values(node)) visit(child);
+    const either = alternativesIn(node as Readonly<Record<string, unknown>>);
+    if (either.groups.length > 0 && spec.kind === "conditional" && spec.condition !== undefined && holds(spec.condition, ctx)) visit(spec.then);
+    else {
+      for (const parts of either.groups) {
+        const each = parts.map((part) => slotDamage(part, ctx, take));
+        for (let slot = 0; slot < Math.max(...each.map((dealt) => dealt.length)); slot += 1) {
+          const amounts = each.flatMap((dealt) => dealt[slot] ?? []);
+          if (amounts.length > 0) add(slot, take === "most" ? Math.max(...amounts) : Math.min(...amounts));
+        }
+      }
+    }
+    for (const [key, child] of Object.entries(node)) if (!either.keys.has(key)) visit(child);
   };
   visit(effect);
   return out;
 }
 
-/** The damage `effect` deals each of its target slots when cast with `x`
- * ({@link slotDamage}: a `damage` aimed at the slot, by an amount that can
- * be told before it resolves), for a spell still in hand: whether its burn
- * would kill what it is aimed at (`removesTooLittle`). */
+/** The damage `effect`, `card`'s, deals each of its target slots when cast
+ * with `x` ({@link slotDamage}: a `damage` aimed at the slot, by an amount
+ * that can be told before it resolves), for a spell still in hand: whether its
+ * burn would kill what it is aimed at (`removesTooLittle`). */
 export function effectSlotDamage(
   effect: EffectSpec | null | undefined,
   x: number,
   board: { readonly state: GameState; readonly registry: CardRegistry; readonly you: PlayerId },
+  card: ObjectId,
 ): readonly (number | undefined)[] {
-  return effect === null || effect === undefined ? [] : slotDamage(effect, { x, board });
+  if (effect === null || effect === undefined) return [];
+  return slotDamage(effect, { x, board, asked: askedOf(board.state, board.registry, board.state.objects[card], board.you) });
 }
+
+/** What a stack object is of, for its conditions: the spell itself, or the
+ * permanent whose ability it is. */
+const stackSource = (state: GameState, object: GameObject): GameObject | undefined =>
+  object.kind === "card" || object.sourceObjectId === null ? object : state.objects[object.sourceObjectId];
 
 /** What a stack object does, read off its card: a spell's effect, or the
  * activated, triggered or chapter ability it is. */
@@ -2622,6 +2717,7 @@ export function damageOnStack(state: GameState, registry: CardRegistry): Map<Obj
       x: object.xValue ?? 0,
       triggerValue: object.triggerValue,
       board: { state, registry, you: object.controller },
+      asked: askedOf(state, registry, stackSource(state, object), object.controller, object.triggerObject),
     });
     damages.forEach((amount, slot) => {
       const target = object.targets?.[slot];
@@ -2651,6 +2747,7 @@ export function damageOnStackAtPlayers(state: GameState, registry: CardRegistry)
       x: object.xValue ?? 0,
       triggerValue: object.triggerValue,
       board: { state, registry, you: object.controller },
+      asked: askedOf(state, registry, stackSource(state, object), object.controller, object.triggerObject),
     });
     damages.forEach((amount, slot) => {
       const target = object.targets?.[slot];
@@ -2823,6 +2920,7 @@ export function waitingTriggerDamage(state: GameState, registry: CardRegistry, c
       x: trigger.x ?? 0,
       triggerValue: trigger.triggerValue,
       board: { state, registry, you: controller },
+      asked: askedOf(state, registry, state.objects[trigger.sourceObjectId], controller, trigger.triggerObject),
     })[0];
     if (amount !== undefined && amount > 0) out.push(amount);
   }
@@ -2955,6 +3053,7 @@ export function pendingTargetDamage(state: GameState, registry: CardRegistry): r
     x: pending.x ?? 0,
     triggerValue: pending.triggerValue,
     board: { state, registry, you: pending.controller },
+    asked: askedOf(state, registry, state.objects[pending.sourceObjectId], pending.controller, pending.triggerObject),
   });
   const asked: (number | undefined)[] = [];
   pending.slots.forEach((slot, index) => {

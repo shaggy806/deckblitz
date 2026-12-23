@@ -4656,7 +4656,7 @@ export class HeuristicBotController extends AutomaticController {
         castOptions,
         legal.targetSpecs,
         offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
-        offerDamage(this.registry, legal),
+        offerDamage(this.registry, legal, state, this.playerId),
         // An Aura giving only a {T} ability goes on the creature whose tap
         // costs least (`tapGrantValue`).
         tapGrantAura(state, this.registry, legal.card) ? tapGrantValue() : targetValue,
@@ -5326,7 +5326,7 @@ export class HeuristicBotController extends AutomaticController {
         legal.targetOptions,
         legal.targetSpecs,
         offerPolarities(this.registry, legal, polarityBias(state, this.playerId)),
-        offerDamage(this.registry, legal),
+        offerDamage(this.registry, legal, state, this.playerId),
         targetValue,
         offerMana(this.registry, legal),
       ),
@@ -5405,7 +5405,7 @@ export class HeuristicBotController extends AutomaticController {
     for (const offer of view.targetedActivations?.() ?? view.legalActions()) {
       if (offer.kind !== "activate-ability" || offer.manaAbility === true || offer.targetOptions.length !== 1) continue;
       if (offer.xCost !== undefined || offer.modes !== undefined) continue;
-      const damage = offerDamage(this.registry, offer)[0];
+      const damage = offerDamage(this.registry, offer, state, me)[0];
       const polarity = offerPolarities(this.registry, offer, polarityBias(state, me))?.[0];
       if (damage === undefined || polarity !== "harm") continue;
       if ((this.activations.get(`${offer.source}:${offer.abilityIndex}`) ?? 0) >= this.activationsATurn) continue;
@@ -6928,7 +6928,7 @@ export class HeuristicBotController extends AutomaticController {
     const ability = printedAbilityOf(this.registry, legal);
     if (ability === undefined) return 0;
     const polarities = offerPolarities(this.registry, legal, polarityBias(state, this.playerId));
-    const damages = offerDamage(this.registry, legal);
+    const damages = offerDamage(this.registry, legal, state, this.playerId);
     const targets = withMustTarget(
       legal,
       this.aimedTargets(state, legal.targetOptions, legal.targetSpecs, polarities, damages, targetValue, offerMana(this.registry, legal)),
@@ -7617,7 +7617,7 @@ export class HeuristicBotController extends AutomaticController {
     let before = 0;
     const slots = parts.flatMap((part) => {
       const strengths = slotStrengths(part.effect, part.specs.length, undefined, part.specs);
-      const dealt = effectSlotDamage(part.effect, action.xValue ?? 0, board);
+      const dealt = effectSlotDamage(part.effect, action.xValue ?? 0, board, action.card);
       for (const fight of fightsIn(part.effect)) bitten.set(before + fight.b, { by: before + fight.a, bonus: fight.bonus });
       before += part.specs.length;
       return part.specs.map((spec, i) => ({ spec, strength: strengths[i] ?? null, dealt: dealt[i] }));
