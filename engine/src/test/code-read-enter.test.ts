@@ -6,19 +6,24 @@
 import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
-import type { ObjectId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import {
   A,
   B,
   activate,
+  attack,
   cast,
   controller,
+  counters,
+  enter,
   hand,
   lands,
   loyalty,
   named,
   nextTurn,
   pickFromZone,
+  pickModes,
+  pickTargets,
   quiet,
   ref,
   settle,
@@ -30,6 +35,8 @@ import {
   tokensNamed,
   zone,
 } from "./harness.js";
+
+const nameOf = (game: Game, id: ObjectId): string => game.state.objects[id].copyOf ?? game.state.objects[id].cardName;
 
 describe("cascade is for less than the spell's mana value as it is on the stack (rule 702.85a)", () => {
   it("an X spell's counts the X chosen (202.3e), countered in response to the cascade or not (Imoti)", () => {
@@ -183,5 +190,129 @@ describe("a permanent that enters under another player's control changed no hand
     cast(game, toHand(game, "Beacon of Unrest"), { targets: [ref(kharn)] });
     expect(controller(game, kharn)).toBe(A);
     expect(hand(game, B).length).toBe(before);
+  });
+});
+
+describe("the player a permanent enters under makes its choices as it enters (rules 110.2a, 614.12a)", () => {
+  it("Drana, the Last Bloodchief: the defending player picks your Clone, you what it copies, and the counter is yours", () => {
+    const { game, a, b } = table();
+    const drana = spawn(game, "Drana, the Last Bloodchief", A);
+    spawn(game, "Vorinclex, Monstrous Raider", A);
+    const angel = spawn(game, "Baneslayer Angel", B);
+    const elves = spawn(game, "Llanowar Elves", B);
+    const clone = toGraveyard(game, "Clone", A);
+    pickFromZone(b, clone);
+    a.chooseCopyFn = () => angel;
+    b.chooseCopyFn = () => elves;
+    attack(game, a, [drana]);
+    expect(nameOf(game, clone)).toBe("Baneslayer Angel");
+    expect(controller(game, clone)).toBe(A);
+    // Vorinclex doubles what its controller puts (rule 122.6a).
+    expect(counters(game, clone)).toBe(2);
+  });
+
+  it("Scrounge: the opponent picks their Sculpting Steel, you what it copies", () => {
+    const { game, a, b } = table();
+    lands(game, "Swamp", 3);
+    const ring = spawn(game, "Sol Ring", A);
+    const orb = spawn(game, "Torpor Orb", B);
+    const steel = toGraveyard(game, "Sculpting Steel", B);
+    pickFromZone(b, steel);
+    a.chooseCopyFn = () => ring;
+    b.chooseCopyFn = () => orb;
+    cast(game, toHand(game, "Scrounge"), { targets: [ref(B)] });
+    expect(controller(game, steel)).toBe(A);
+    expect(nameOf(game, steel)).toBe("Sol Ring");
+  });
+
+  it("Yavimaya Dryad: you find Murmuring Bosk, the player it enters under may reveal their Treefolk", () => {
+    const { game, a, b } = table();
+    const bosk = toLibrary(game, "Murmuring Bosk", A);
+    toHand(game, "Treefolk Harbinger", A);
+    toHand(game, "Treefolk Harbinger", B);
+    const asked: PlayerId[] = [];
+    a.revealForUntappedFn = (_view, _source, options) => (asked.push(A), options[0]);
+    b.revealForUntappedFn = (_view, _source, options) => (asked.push(B), options[0]);
+    pickTargets(a, B);
+    pickModes(a, 0);
+    pickFromZone(a, bosk);
+    enter(game, "Yavimaya Dryad", A);
+    expect(controller(game, bosk)).toBe(B);
+    expect(asked).toEqual([B]);
+  });
+
+  it("Elemental Teachings: what the opponent leaves you is yours to choose for (Cavern of Souls)", () => {
+    const { game, a, b } = table();
+    lands(game, "Forest", 5);
+    const cavern = toLibrary(game, "Cavern of Souls");
+    const others = ["Island", "Swamp", "Mountain"].map((name) => toLibrary(game, name));
+    pickFromZone(a, cavern, ...others);
+    pickFromZone(b, others[0], others[1]);
+    a.chooseCreatureTypeFn = () => "Elf";
+    b.chooseCreatureTypeFn = () => "Goblin";
+    cast(game, toHand(game, "Elemental Teachings"));
+    expect(others.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard", "battlefield"]);
+    expect(controller(game, cavern)).toBe(A);
+    expect(game.state.objects[cavern].chosenOnEnter).toBe("Elf");
+  });
+
+  it("Rinoa, Angel Wing: an opponent's creature returned under its owner's control asks its owner, who puts the counter", () => {
+    const { game, a, b } = table();
+    spawn(game, "Rinoa, Angel Wing", A);
+    spawn(game, "Vorinclex, Monstrous Raider", A);
+    const automaton = spawn(game, "Adaptive Automaton", B);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(automaton)]);
+    game.state.objects[automaton].summoningSick = false;
+    const wall = spawn(game, "Hill Giant", B);
+    b.declareBlockersFn = () => [{ blocker: wall, attacker: automaton }];
+    a.chooseCreatureTypeFn = () => "Goblin";
+    b.chooseCreatureTypeFn = () => "Elf";
+    pickModes(a, 0);
+    attack(game, a, [automaton]);
+    expect(zone(game, automaton)).toBe("battlefield");
+    expect(controller(game, automaton)).toBe(B);
+    expect(game.state.objects[automaton].chosenOnEnter).toBe("Elf");
+    // Alice's Vorinclex halves what an opponent puts: half of one is none.
+    expect(counters(game, automaton, "flying")).toBe(0);
+  });
+
+  it("Death or Glory: a Clone in the pile that returns copies something, the other pile exiled first", () => {
+    const { game, a, b } = table();
+    lands(game, "Plains", 5);
+    const angel = spawn(game, "Baneslayer Angel", B);
+    const clone = toGraveyard(game, "Clone", A);
+    const double = toGraveyard(game, "Body Double", A);
+    const giant = toGraveyard(game, "Hill Giant", A);
+    const wurm = toGraveyard(game, "Craw Wurm", B);
+    a.separatePilesFn = () => [[clone, double], [giant]];
+    b.choosePileFn = () => 1;
+    a.chooseCopyFn = () => angel;
+    // Body Double copies a card in a graveyard, where the Giant no longer is.
+    const body = pickFromZone(a, wurm);
+    cast(game, toHand(game, "Death or Glory"));
+    expect(zone(game, giant)).toBe("exile");
+    expect([clone, double].map((id) => nameOf(game, id))).toEqual(["Baneslayer Angel", "Craw Wurm"]);
+    expect(body.offered).toContain(wurm);
+    expect(body.offered).not.toContain(giant);
+  });
+
+  it("Boneyard Parley: you choose for an opponent's Clone, and the rest goes to graveyards once it's in", () => {
+    const { game, a, b } = table();
+    lands(game, "Swamp", 7);
+    const angel = spawn(game, "Baneslayer Angel", B);
+    const elves = spawn(game, "Llanowar Elves", B);
+    const clone = toGraveyard(game, "Clone", B);
+    const giant = toGraveyard(game, "Hill Giant", A);
+    b.separatePilesFn = () => [[clone], [giant]];
+    a.choosePileFn = () => 0;
+    a.chooseCopyFn = () => {
+      expect(zone(game, giant)).toBe("exile");
+      return angel;
+    };
+    b.chooseCopyFn = () => elves;
+    cast(game, toHand(game, "Boneyard Parley"), { targets: [ref(clone), ref(giant)] });
+    expect(nameOf(game, clone)).toBe("Baneslayer Angel");
+    expect(controller(game, clone)).toBe(A);
+    expect(zone(game, giant)).toBe("graveyard");
   });
 });

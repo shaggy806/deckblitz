@@ -15082,8 +15082,11 @@ export class Game {
       awaiting.searchRest?.destination === "battlefield" ? awaiting.ids.filter((id) => !chosen.includes(id)) : [];
     // What enters with the finds, whatever was found: still where it was.
     const along = (awaiting.enterAlong ?? []).filter((id) => this.state.objects[id]?.zone === "exile");
+    // Each one's choices are for the player it enters under (rules 110.2a,
+    // 614.12a), who needn't be the one who picked: its owner, where nothing
+    // says otherwise. What goes along enters under the one who searched.
     for (const id of [...restEntering, ...along]) {
-      if (this.askEnterChoice(id, player)) {
+      if (this.askEnterChoice(id, along.includes(id) ? player : this.state.objects[id].owner)) {
         this.state.suspendedResolutions.push({ effect: null, enter: entry });
         return;
       }
@@ -15096,9 +15099,10 @@ export class Game {
       // for isn't asked one (rule 303.4f), and one that can't go there stays
       // without asking anything (303.4i).
       const host = awaiting.enterAttachedTo;
-      if (host !== undefined && !this.readyToEnterAttached(id, host, awaiting.enterUnder ?? player)) continue;
+      const under = awaiting.enterUnder ?? this.state.objects[id].owner;
+      if (host !== undefined && !this.readyToEnterAttached(id, host, under)) continue;
       this.markEnteringWithoutAbilities(id, awaiting.enterAs);
-      if (this.askEnterChoice(id, player)) {
+      if (this.askEnterChoice(id, under)) {
         this.state.suspendedResolutions.push({ effect: null, enter: entry });
         return;
       }
@@ -15644,7 +15648,7 @@ export class Game {
       // "Onto the battlefield attached to Light-Paws": an Aura that can't
       // be attached to it stays where it is (rule 303.4i, the ruling).
       const host = to === "battlefield" && !isRest ? awaiting.enterAttachedTo : undefined;
-      if (host !== undefined && !this.readyToEnterAttached(id, host, awaiting.enterUnder ?? player)) return;
+      if (host !== undefined && !this.readyToEnterAttached(id, host, awaiting.enterUnder ?? this.state.objects[id].owner)) return;
       const under = to === "battlefield" && !isRest ? awaiting.enterUnder : undefined;
       const enterAs = to === "battlefield" && !isRest ? awaiting.enterAs : undefined;
       const moved = this.moveObject(id, to, {
@@ -49775,13 +49779,12 @@ export class Game {
           };
           return false;
         }
-        if (still.some((id) => this.askEnterChoice(id, controller))) return true;
+        const under = (id: ObjectId): PlayerId => (spec.underOwner === true ? this.state.objects[id].owner : controller);
+        if (still.some((id) => this.askEnterChoice(id, under(id)))) return true;
         this.withGraveyardLeaveBatch(() =>
           this.withEnterBatch(() => {
             for (const id of still) {
-              const under =
-                spec.underOwner === true || this.state.objects[id]?.owner === controller ? {} : { under: controller };
-              if (this.moveObject(id, "battlefield", { ...under, ...(spec.enterTapped === true ? { tapped: true } : {}) })) {
+              if (this.moveObject(id, "battlefield", { under: under(id), ...(spec.enterTapped === true ? { tapped: true } : {}) })) {
                 this.enterWithCounters(id, spec.withCounters, controller);
                 this.emit({ type: "permanent-entered-battlefield", object: id });
               }
@@ -50762,27 +50765,30 @@ controlledBy,
         }
         invalidateComputedCache();
       },
-      finishPiles: (chosenPile, otherPile, chosenFate, restFate) => {
+      finishPiles: (piles, chosenFate, restFate) => {
         // Only what's still where it was separated (rule 400.7) — the
         // objects never left their zone meanwhile (700.3c).
         const zones = new Map<ObjectId, ZoneType>();
-        for (const id of [...chosenPile, ...otherPile]) {
+        for (const id of [...(piles.chosen ?? []), ...piles.other]) {
           const zone = this.state.objects[id]?.zone;
           if (zone !== undefined) zones.set(id, zone);
         }
-        const carryOut = (pile: readonly ObjectId[], fate: PileFate | undefined): void => {
-          if (fate === undefined) return;
+        /** Whether the pile waits, an "as this enters" choice of one of its
+         * cards asked first (rule 614.12a). */
+        const carryOut = (pile: readonly ObjectId[], fate: PileFate | undefined): boolean => {
+          if (fate === undefined) return false;
           const still = pile.filter((id) => this.state.objects[id]?.zone === zones.get(id));
           // An empty pile has no fate — unless it's one over the rest of the
           // pile's side as well (Fight or Flight's `always`).
-          if (still.length === 0 && !pileFateAlways(fate)) return;
+          if (still.length === 0 && !pileFateAlways(fate)) return false;
+          if (fate === "battlefield" && still.some((id) => this.askEnterChoice(id, controller))) return true;
           // One effect over the whole pile (Abstract Performance's cast).
           if (typeof fate === "object" && "together" in fate) {
             applyEffectSpec(
               fate.together,
               this.makeResolutionContext(source, controller, still.map((object) => ({ kind: "object", object })), x),
             );
-            return;
+            return false;
           }
           // "The other on the bottom of your library in any order" (Jace,
           // Architect of Thought): one library's cards still in it are ordered
@@ -50793,13 +50799,13 @@ controlledBy,
             const owner = this.state.objects[still[0]]?.owner;
             if (owners.size === 1 && owner !== undefined && still.every((id) => this.state.objects[id]?.zone === "library")) {
               this.beginLibraryOrder(owner, still, "bottom");
-              return;
+              return false;
             }
             applyEffectSpec(
               { kind: "put-on-libraries", what: { targetsFrom: 0 }, position: "bottom" },
               this.makeResolutionContext(source, controller, still.map((object) => ({ kind: "object", object })), x),
             );
-            return;
+            return false;
           }
           // Each pile's fate is one instruction: everything in it at once.
           this.withLeaveBatch(() =>
@@ -50828,9 +50834,10 @@ controlledBy,
               }),
             ),
           );
+          return false;
         };
-        carryOut(chosenPile, chosenFate);
-        carryOut(otherPile, restFate);
+        if (piles.chosen !== undefined && carryOut(piles.chosen, chosenFate)) return piles;
+        return carryOut(piles.other, restFate) ? { other: piles.other } : undefined;
       },
       askKeep: (player, filter, keep, upTo, rest, fromHand) => {
         if (fromHand === true) {
@@ -68604,10 +68611,9 @@ controlledBy,
       });
       invalidateComputedCache();
     }
-    // Put there, counters and all, by whoever puts it onto the battlefield —
-    // every kind it names (Perennation). "If a creature enters this way, it
-    // enters with …" (an `ifType`): what it is on the battlefield, every
-    // effect applying (rule 614.12).
+    // Every kind of counter it names (Perennation). "If a creature enters
+    // this way, it enters with …" (an `ifType`): what it is on the
+    // battlefield, every effect applying (rule 614.12).
     this.enterWithCounters(target.object, withCounters, under ?? controller);
     // "…tapped and attacking" (rule 508.4): as it enters, before anything
     // sees it arrive.
@@ -73677,8 +73683,9 @@ controlledBy,
   }
 
   /** Put `withCounters` on `id`, just put onto the battlefield by `player`'s
-   * effect — "with a finality counter on it". Before its entry is announced,
-   * so its enters triggers see them. */
+   * effect — "with a finality counter on it". Its controller puts them,
+   * whoever's effect it is (rule 122.6a). Before its entry is announced, so
+   * its enters triggers see them. */
   private enterWithCounters(id: ObjectId, withCounters: EnterCounters | undefined, player: PlayerId): void {
     if (withCounters === undefined || this.state.objects[id]?.zone !== "battlefield") return;
     const each: readonly EnterCounter[] = Array.isArray(withCounters) ? withCounters : [withCounters as EnterCounter];
@@ -73687,7 +73694,7 @@ controlledBy,
       if (c.ifType !== undefined && !effectiveTypes(this.state, this.registry, this.state.objects[id]).includes(c.ifType)) continue;
       if (c.ifSubtype !== undefined && !hasSubtype(effectiveSubtypes(this.state, this.registry, this.state.objects[id]), c.ifSubtype)) continue;
       if (c.ifMatches !== undefined && !matchesFilter(this.state, this.registry, id, c.ifMatches, { you: player })) continue;
-      this.addCounter({ kind: "object", object: id }, c.kind, c.amount, true, player);
+      this.addCounter({ kind: "object", object: id }, c.kind, c.amount);
     }
   }
 

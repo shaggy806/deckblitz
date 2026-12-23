@@ -13224,6 +13224,7 @@ export type EffectSpec =
           readonly asked?: "separate" | "choose";
         };
       };
+      readonly pilesLeft?: PilesLeft;
     }
   | {
       /**
@@ -13255,6 +13256,7 @@ export type EffectSpec =
         readonly piles: readonly (readonly ObjectId[])[];
         readonly step: "turning" | "chooser" | "choosing";
       };
+      readonly pilesLeft?: PilesLeft;
     }
   | {
       /**
@@ -13292,6 +13294,7 @@ export type EffectSpec =
       readonly prompt?: string;
       /** Set only by the engine, while the choice is asked. */
       readonly progress?: { readonly objects: readonly ObjectId[] };
+      readonly pilesLeft?: PilesLeft;
     }
   | {
       /**
@@ -14433,6 +14436,16 @@ export type PileFate =
   | { readonly effect: EffectSpec }
   | { readonly together: EffectSpec; readonly word: PileFateWord; readonly always?: true };
 
+/** The piles whose fates are still to carry out: `chosen`'s first, absent once
+ * it's done, then `other`'s. On an effect it's set only by the engine, where
+ * one of them puts a card onto the battlefield that had an "as this enters"
+ * choice to make first (rule 614.12a — Death or Glory's Clone): the effect
+ * runs again with it once that's answered (`finishPiles`). */
+export interface PilesLeft {
+  readonly chosen?: readonly ObjectId[];
+  readonly other: readonly ObjectId[];
+}
+
 /** One pile of an `exile-into-piles`: the top `libraryTop` cards, face down
  * unless `faceUp`. */
 export interface ExilePileSpec {
@@ -14534,6 +14547,17 @@ function pileShape(
     ...(spec.pileCount !== undefined ? { pileCount: spec.pileCount } : {}),
     ...(spec.atRandom === true ? { atRandom: true as const } : {}),
   };
+}
+
+/** Carry out two piles' fates, or what's left of them ({@link PilesLeft}). */
+function finishPiles(
+  spec: Extract<EffectSpec, { kind: "separate-into-piles" | "exile-into-piles" | "choose-among-targets" }>,
+  ctx: ResolutionContext,
+  piles: PilesLeft,
+): void {
+  const below = ctx.parkedCount();
+  const pilesLeft = ctx.finishPiles(piles, spec.chosen, spec.rest);
+  if (pilesLeft !== undefined) ctx.resumeAfterDecisions({ ...spec, pilesLeft }, below);
 }
 
 /** `count` piles (two when absent), every object in the last and the rest
@@ -16250,8 +16274,10 @@ export interface EffectApi {
   turnExiledCardsFaceUp(cards: readonly ObjectId[]): void;
   /** Carry out the piles' fates: `chosen`'s on the chosen pile, then
    * `rest`'s on the other — each as one instruction, still only on objects
-   * where they were separated (rule 400.7). */
-  finishPiles(chosenPile: readonly ObjectId[], otherPile: readonly ObjectId[], chosen: PileFate | undefined, rest: PileFate | undefined): void;
+   * where they were separated (rule 400.7). What's left of them, where it
+   * stopped to ask an "as this enters" choice of one going onto the
+   * battlefield. */
+  finishPiles(piles: PilesLeft, chosen: PileFate | undefined, rest: PileFate | undefined): PilesLeft | undefined;
   /** See the `"choose-among-targets"` {@link EffectSpec}: ask `chooser` to
    * pick exactly `count` of `objects` (more than `count` of them, all
    * targets still legal), the answer waiting for `takeKept`. `false` when
@@ -28164,6 +28190,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     }
     case "separate-into-piles": {
+      if (spec.pilesLeft !== undefined) {
+        finishPiles(spec, ctx, spec.pilesLeft);
+        return;
+      }
       // Separated first, then chosen (rule 700.3), each answered before the
       // next is asked; the piles' fates wait for both.
       const below = ctx.parkedCount();
@@ -28264,12 +28294,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         }
         // "Each opponent sacrifices the creatures in their chosen pile": one
         // instruction over every chosen pile, so one simultaneous event.
-        ctx.finishPiles(
-          made.flatMap(({ piles }, i) => piles[chosen[i]] ?? []),
-          made.flatMap(({ piles }, i) => piles.flatMap((pile, k) => (k === chosen[i] ? [] : pile))),
-          spec.chosen,
-          spec.rest,
-        );
+        finishPiles(spec, ctx, {
+          chosen: made.flatMap(({ piles }, i) => piles[chosen[i]] ?? []),
+          other: made.flatMap(({ piles }, i) => piles.flatMap((pile, k) => (k === chosen[i] ? [] : pile))),
+        });
         return;
       }
       if (progress === undefined) {
@@ -28295,7 +28323,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         // (Fight or Flight's "only creatures in the chosen pile can attack").
         if (begun.objects.length === 0) {
           if (pileFateAlways(spec.chosen) || (spec.rest !== undefined && pileFateAlways(spec.rest))) {
-            ctx.finishPiles([], [], spec.chosen, spec.rest);
+            finishPiles(spec, ctx, { chosen: [], other: [] });
           }
           return;
         }
@@ -28338,12 +28366,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       }
       if (spec.atRandom === true) {
         const chosen = piles.every((pile) => pile.length === 0) ? 0 : ctx.choosePileAtRandom(progress.separator, piles);
-        ctx.finishPiles(
-          piles[chosen] ?? [],
-          piles.flatMap((pile, i) => (i === chosen ? [] : pile)),
-          spec.chosen,
-          spec.rest,
-        );
+        finishPiles(spec, ctx, { chosen: piles[chosen] ?? [], other: piles.flatMap((pile, i) => (i === chosen ? [] : pile)) });
         return;
       }
       if (progress.chooser === undefined) {
@@ -28366,15 +28389,14 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       }
       const chosen = ctx.takeChosenPile();
       if (chosen === undefined) return;
-      ctx.finishPiles(
-        piles[chosen] ?? [],
-        piles.flatMap((pile, i) => (i === chosen ? [] : pile)),
-        spec.chosen,
-        spec.rest,
-      );
+      finishPiles(spec, ctx, { chosen: piles[chosen] ?? [], other: piles.flatMap((pile, i) => (i === chosen ? [] : pile)) });
       return;
     }
     case "exile-into-piles": {
+      if (spec.pilesLeft !== undefined) {
+        finishPiles(spec, ctx, spec.pilesLeft);
+        return;
+      }
       const below = ctx.parkedCount();
       const fates = { chosen: pileFateWord(spec.chosen), ...(spec.rest !== undefined ? { rest: pileFateWord(spec.rest) } : {}) };
       const looked = spec.turnOneFaceUp === true ? [ctx.controller] : [];
@@ -28422,12 +28444,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       }
       const chosen = ctx.takeChosenPile();
       if (chosen === undefined) return;
-      ctx.finishPiles(
-        progress.piles[chosen] ?? [],
-        progress.piles.flatMap((pile, i) => (i === chosen ? [] : pile)),
-        spec.chosen,
-        spec.rest,
-      );
+      finishPiles(spec, ctx, {
+        chosen: progress.piles[chosen] ?? [],
+        other: progress.piles.flatMap((pile, i) => (i === chosen ? [] : pile)),
+      });
       return;
     }
     case "exile-from-zones": {
@@ -28457,6 +28477,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       return;
     }
     case "choose-among-targets": {
+      if (spec.pilesLeft !== undefined) {
+        finishPiles(spec, ctx, spec.pilesLeft);
+        return;
+      }
       // Among the targets still legal (rule 608.2b): an illegal one is
       // blanked in `ctx.targets`, and isn't there to be chosen.
       const below = ctx.parkedCount();
@@ -28477,12 +28501,10 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       // With `count` or fewer, every one is chosen, unasked.
       const picked = spec.progress === undefined ? objects : ctx.takeKept();
       const chosen = new Set(picked);
-      ctx.finishPiles(
-        objects.filter((id) => chosen.has(id)),
-        objects.filter((id) => !chosen.has(id)),
-        spec.chosen,
-        spec.rest,
-      );
+      finishPiles(spec, ctx, {
+        chosen: objects.filter((id) => chosen.has(id)),
+        other: objects.filter((id) => !chosen.has(id)),
+      });
       return;
     }
     case "encore": {
