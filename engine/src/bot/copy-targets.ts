@@ -20,7 +20,7 @@ import type { CopyExceptions } from "../characteristics-patch.js";
 import { exemptFromLegendRule } from "../characteristics.js";
 import type { EffectSpec } from "../effects.js";
 import { supertypesOf } from "../filter.js";
-import type { ObjectId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import { printedCardName } from "../state.js";
 import type { GameState } from "../state.js";
 
@@ -61,17 +61,20 @@ export function copyExceptions(effect: EffectSpec | null | undefined): LegendExc
 
 /**
  * Whether the legend rule (704.5j) lets only one of the permanent `id` and a
- * copy of it stay with a player: it is legendary, as it is and not as printed
- * (a Sakashima the Impostor copying a 2/10 is, rule 707.9b, and so is a copy
- * of it), and neither the copy's `exceptions` (Spark Double isn't legendary,
- * Sakashima the Impostor keeps its own name) nor anything on the battlefield
- * (Mirror Gallery, Sakashima of a Thousand Faces) says otherwise. v1 asked the
- * first half alone, and Spark Double copied a Llanowar Elves beside our
- * Krenko, Mob Boss (2026-12-23).
+ * copy of it stay with `me`, or one of two copies: it is legendary, as it is
+ * and not as printed (a Sakashima the Impostor copying a 2/10 is, rule 707.9b,
+ * and so is a copy of it), and neither the copy's `exceptions` (Spark Double
+ * isn't legendary, Sakashima the Impostor keeps its own name) nor anything on
+ * the battlefield (Mirror Gallery, Sakashima of a Thousand Faces) says
+ * otherwise. That last is asked of a permanent of ours alone: another player's
+ * may be spared on their side and our copy of it not. v1 asked only whether it
+ * is legendary, and Spark Double copied a Llanowar Elves beside our Krenko,
+ * Mob Boss (2026-12-23).
  */
 export function legendWouldGo(
   state: GameState,
   registry: CardRegistry,
+  me: PlayerId,
   id: ObjectId,
   exceptions?: LegendExceptions,
 ): boolean {
@@ -80,5 +83,5 @@ export function legendWouldGo(
   if (!supertypesOf(registry, object).includes("legendary")) return false;
   if (exceptions?.removeSupertypes?.includes("legendary") === true) return false;
   if (exceptions?.name !== undefined || exceptions?.legendRuleOff !== undefined) return false;
-  return !exemptFromLegendRule(state, registry, id);
+  return object.controller !== me || !exemptFromLegendRule(state, registry, id);
 }

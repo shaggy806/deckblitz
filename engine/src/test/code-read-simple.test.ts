@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Action, LegalAction } from "../actions.js";
+import { legendWouldGo } from "../bot/copy-targets.js";
 import { EvalBotController } from "../bot/index.js";
 import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
@@ -315,6 +316,17 @@ describe("a copy of a legend of ours that both stay beside (rule 704.5j)", () =>
         expect(copied(card, [spares]), `${card} beside ${spares}`).toBe(KRENKO);
       }
     }
+  });
+
+  it("isn't spared by what spares another player's, for the copies we make of theirs", () => {
+    // Doppelgang's copies of Bob's Krenko are ours, and his Mirror Box is his.
+    const { game } = table({ openingHandSize: 0 });
+    const [theirs] = army(game, B, { [KRENKO]: 1, "Mirror Box": 1 });
+    const [ours] = army(game, A, { [KRENKO]: 1 });
+    expect(legendWouldGo(game.state, game.registry, A, theirs)).toBe(true);
+    expect(legendWouldGo(game.state, game.registry, A, ours)).toBe(true);
+    spawn(game, "Mirror Box");
+    expect(legendWouldGo(game.state, game.registry, A, ours)).toBe(false);
   });
 });
 

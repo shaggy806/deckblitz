@@ -4672,7 +4672,7 @@ export class EvalBotController extends HeuristicBotController {
         options,
         most,
         copies: (n) => copiesOfEach(effect, n),
-        onlyOne: (ref) => ref.kind === "object" && legendWouldGo(state, this.cards, ref.object, copyExceptions(effect)),
+        onlyOne: (ref) => ref.kind === "object" && legendWouldGo(state, this.cards, me, ref.object, copyExceptions(effect)),
         // Its worth as a target, less what a commander's is raised by: a copy
         // isn't one. And its entering, where that does something.
         likely: (ref) => {

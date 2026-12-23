@@ -8229,8 +8229,9 @@ export class HeuristicBotController extends AutomaticController {
 
   /** Whether a copy of `id` made for us, "except …" as `exceptions` say, meets
    * the legend rule with it (`legendWouldGo`): a legend of ours. */
-  private copyGoesAtOnce(state: GameState, id: ObjectId, exceptions: Parameters<typeof legendWouldGo>[3]): boolean {
-    return state.objects[id]?.controller === this.playerId && legendWouldGo(state, this.registry, id, exceptions);
+  private copyGoesAtOnce(state: GameState, id: ObjectId, exceptions: Parameters<typeof legendWouldGo>[4]): boolean {
+    const me = this.playerId;
+    return state.objects[id]?.controller === me && legendWouldGo(state, this.registry, me, id, exceptions);
   }
 
   /**
