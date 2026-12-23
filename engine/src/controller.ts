@@ -5602,8 +5602,9 @@ export class HeuristicBotController extends AutomaticController {
     });
   }
 
-  /** The damage creatures attacking us or a planeswalker of ours are about to
-   * deal, unblocked; 0 outside a combat, and once it has been dealt. */
+  /** The damage creatures attacking us, a planeswalker of ours or a battle we
+   * protect (rule 310.9d) are about to deal, unblocked; 0 outside a combat, and
+   * once it has been dealt. */
   private attackComing(state: GameState): number {
     if (!BEFORE_DAMAGE.has(state.turn.step)) return 0;
     return state.zones.shared.battlefield.reduce((sum, id) => {
@@ -10312,9 +10313,9 @@ export class HeuristicBotController extends AutomaticController {
       .reduce((sum, b) => sum + b.damage * tokens(b), 0);
     if (forNothing >= lethal) return true;
     // A gang block `declareBlockers` would make: two that kill it together,
-    // for less than it's worth.
+    // for less than it's worth. Two tokens of one stack are two as well.
     for (let i = 0; i < hitters.length; i += 1) {
-      for (let j = i + 1; j < hitters.length; j += 1) {
+      for (let j = tokens(hitters[i]) > 1 ? i : i + 1; j < hitters.length; j += 1) {
         const x = hitters[i];
         const y = hitters[j];
         if (x.damage + y.damage < lethal) continue;
@@ -10348,12 +10349,14 @@ export class HeuristicBotController extends AutomaticController {
     // 2026-11-30); without the second, a 14/14 indestructible Hero token was
     // passed over for the free block on a 33/31 double striker and Cid chumped
     // it instead, so every line that cast Cid read as losing it, and the deck
-    // held four Cids on seven mana (kept game 745Q7-1 t25). Less what is
-    // marked on it already (rule 120.6): a 6/5 that took 4 in an earlier
-    // combat of the turn read as living through another 4 (the user's Liliana
-    // game, 352VY-1 turn 30, 2026-12-15).
-    const lethal = (id: ObjectId): number => damageToKill(state, this.registry, id);
-    const damageProofHere = (id: ObjectId): boolean => lethal(id) === Infinity;
+    // held four Cids on seven mana (kept game 745Q7-1 t25). But it dies to the
+    // -1/-1 counters that `by`'s damage is with wither or infect, like any
+    // other. Less what is marked on it already (rule 120.6): a 6/5 that took 4
+    // in an earlier combat of the turn read as living through another 4 (the
+    // user's Liliana game, 352VY-1 turn 30, 2026-12-15).
+    const lethal = (id: ObjectId, by: ObjectId): number =>
+      damageToKill(state, this.registry, id, { asCounters: dealsCounters(computeCharacteristics(state, this.registry, by)) });
+    const damageProofHere = (id: ObjectId): boolean => damageToKill(state, this.registry, id) === Infinity;
 
     // The blockers on offer, one unit a creature. A compacted token stack is
     // one entry standing for `copies` creatures (rule 509.1a: each token
@@ -10403,8 +10406,8 @@ export class HeuristicBotController extends AutomaticController {
           // 702.111b), and taken here it was dropped at the end, the blocker
           // spent on nothing. The gang blocks below pair it up.
           !legal.menaceAttackers.includes(a) &&
-          power(entry.blocker) >= lethal(a) &&
-          lethal(entry.blocker) > power(a) &&
+          power(entry.blocker) >= lethal(a, entry.blocker) &&
+          lethal(entry.blocker, a) > power(a) &&
           (firstStrike ||
             damageProofHere(entry.blocker) ||
             !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch")),
@@ -10423,7 +10426,7 @@ export class HeuristicBotController extends AutomaticController {
     // A creature's worth is `blockWorth`.
     const worth = (id: ObjectId): number => blockWorth(state, this.registry, id);
     const deathtouch = (id: ObjectId) => computeCharacteristics(state, this.registry, id).keywords.has("deathtouch");
-    const kills = (x: ObjectId, y: ObjectId) => power(x) >= lethal(y) || (deathtouch(x) && !damageProofHere(y));
+    const kills = (x: ObjectId, y: ObjectId) => power(x) >= lethal(y, x) || (deathtouch(x) && !damageProofHere(y));
     const blocked = () => new Set(chosen.values());
     // A blocker that kills the attacker and dies to it, for an attacker
     // worth clearly more (`tradeMargin`).
@@ -10468,7 +10471,8 @@ export class HeuristicBotController extends AutomaticController {
           const pairing = `${x}|${y}`;
           if (tried.has(pairing)) continue;
           tried.add(pairing);
-          if (power(x) + power(y) < lethal(attacker) && !kills(x, attacker) && !kills(y, attacker)) continue;
+          const needed = Math.max(lethal(attacker, x), lethal(attacker, y));
+          if (power(x) + power(y) < needed && !kills(x, attacker) && !kills(y, attacker)) continue;
           const loss = gangLoss(state, this.registry, attacker, x, y);
           if (worth(attacker) > loss + 1 && (best === null || loss < best.loss)) best = { pair: [able[i], able[j]], loss };
         }
@@ -10497,7 +10501,7 @@ export class HeuristicBotController extends AutomaticController {
             !taken.has(a) &&
             !legal.menaceAttackers.includes(a) &&
             power(a) > 0 &&
-            lethal(entry.blocker) > power(a) &&
+            lethal(entry.blocker, a) > power(a) &&
             (damageProofHere(entry.blocker) || !computeCharacteristics(state, this.registry, a).keywords.has("deathtouch")),
         )
         .sort((a, b) => power(b) - power(a))[0];

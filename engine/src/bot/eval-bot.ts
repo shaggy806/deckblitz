@@ -6707,7 +6707,11 @@ export class EvalBotController extends HeuristicBotController {
       (state.players[defender as PlayerId] !== undefined ? defender : state.objects[defender as ObjectId]?.controller) === first.player;
     const power = ({ attacker, count }: AttackerDeclaration): number =>
       Math.max(0, assignedCombatDamage(state, this.cards, attacker)) * (count ?? state.objects[attacker]?.stackCount ?? 1);
-    const sent = withComputedCache(() => usual.reduce((sum, d) => sum + (atThem(d.defender) ? power(d) : -power(d)), 0));
+    // What goes at the weaker one, against what doesn't. A battle is its
+    // protector's to defend (rule 310.9d): one of ours that the leader protects
+    // isn't the weaker one's, though it isn't the leader's either.
+    const atSecond = (d: AttackerDeclaration): boolean => defendingPlayerOf(state, d.defender) === second.player;
+    const sent = withComputedCache(() => usual.reduce((sum, d) => sum + (atSecond(d) ? -power(d) : power(d)), 0));
     if (sent >= 0) return usual;
     const legal = view.legalActions().find((o): o is DeclareAttackersLegal => o.kind === "declare-attackers");
     if (legal === undefined) return usual;

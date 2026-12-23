@@ -317,3 +317,100 @@ describe("a copy of a legend of ours that both stay beside (rule 704.5j)", () =>
     }
   });
 });
+
+/** An Invasion of Zendikar of `player`'s that `protector` defends, with three
+ * defense counters. */
+function siegeOf(game: Game, player: PlayerId, protector: PlayerId): ObjectId {
+  const siege = spawn(game, "Invasion of Zendikar", player);
+  Object.assign(game.state.objects[siege], { protector, counters: { defense: 3 } });
+  return siege;
+}
+
+/** What a bot of Alice's blocks with as Bob attacks: `at` is whom each of his
+ * attackers goes at. */
+function blocked(game: Game, Bot: typeof HeuristicBotController, at: ReadonlyMap<ObjectId, PlayerId | ObjectId>): string[] {
+  game.dispatch({ type: "declare-attackers", player: B, attackers: [...at].map(([attacker, defender]) => ({ attacker, defender })) });
+  game.advanceUntil((s) => s.awaiting?.kind === "blockers");
+  const nameOf = (id: ObjectId): string => game.state.objects[id].cardName;
+  return new Bot(A, game.registry).declareBlockers(game.controllerView(A)).map((b) => `${nameOf(b.blocker)}→${nameOf(b.attacker)}`).sort();
+}
+const toBobsAttack = (game: Game): void => game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === B);
+
+describe("a battle, defended by the player who protects it (rule 310.9d)", () => {
+  it("a Siege of Bob's that we protect is worth a block", () => {
+    // Read as nothing to us, what the Baloth deals it wasn't counted, and the
+    // blocks that stop it came after the fifteen that are played out.
+    const { game } = table({ players: 3, life: 5, openingHandSize: 0 });
+    const siege = siegeOf(game, B, A);
+    army(game, A, { "Glory Seeker": 1, "Grizzly Bears": 2, "Llanowar Elves": 1 });
+    const [baloth, ...bears] = army(game, B, { "Enormous Baloth": 1, "Grizzly Bears": 2 });
+    toBobsAttack(game);
+    const blocks = blocked(game, EvalBotController, new Map<ObjectId, PlayerId | ObjectId>([[baloth, siege], ...bears.map((bear): [ObjectId, PlayerId] => [bear, A])]));
+    expect(blocks.filter((b) => b.endsWith("Enormous Baloth"))).toHaveLength(1);
+  });
+
+  it("one of ours that the leader protects isn't an attack spent on the weaker of two", () => {
+    // Two Giants kill Carol, one takes the Siege's last counters and one goes at
+    // Bob, far ahead. Counted as three to one it was called off, for four at Bob.
+    const { game } = table({ players: 3, deck: "Forest" });
+    army(game, A, { "Hill Giant": 4 });
+    const siege = siegeOf(game, A, B);
+    lands(game, "Forest", 4);
+    lands(game, "Forest", 9, B);
+    lands(game, "Forest", 3, C);
+    for (let i = 0; i < 4; i += 1) spawn(game, "Craw Wurm", B, { tapped: true });
+    spawn(game, "Llanowar Elves", B);
+    game.state.players[A].life = 40;
+    game.state.players[B].life = 30;
+    game.state.players[C].life = 3;
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    const attacks = new EvalBotController(A, game.registry).declareAttackers(game.controllerView(A));
+    expect(attacks.map((a) => a.defender).sort()).toEqual([B, C, C, siege].sort());
+  });
+
+  it("isn't the attack a bounce goes off in, where it is ours and another player's to defend", () => {
+    const { game } = table({ players: 3, life: 20, openingHandSize: 0 });
+    const siege = siegeOf(game, A, C);
+    const [wurm] = army(game, B, { "Craw Wurm": 1 });
+    lands(game, "Island", 7);
+    const rift = toHand(game, "Cyclonic Rift");
+    toBobsAttack(game);
+    game.dispatch({ type: "declare-attackers", player: B, attackers: [{ attacker: wurm, defender: siege }] });
+    game.advanceUntil((s) => s.priority.holder === A && s.awaiting === null);
+    expect(new Asked(A, game.registry).bounceKept(game.state, offerOf(game, rift, true))).toBe(true);
+  });
+});
+
+describe("v1's attack and its blocks count alike", () => {
+  it("two tokens of a stack gang up as two creatures do", () => {
+    // Two 3/3s kill a 5/4 and it kills one of them. One stack is both.
+    const sent = (stack: boolean): number => {
+      const { game } = table({ life: 40, openingHandSize: 0 });
+      spawn(game, "Spined Wurm");
+      const beasts = army(game, B, { "3/3 Beast Token": stack ? 1 : 2 });
+      if (stack) Object.assign(game.state.objects[beasts[0]], { isToken: true, stackCount: 2 });
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+      return new HeuristicBotController(A, game.registry).declareAttackers(game.controllerView(A)).length;
+    };
+    expect(sent(false)).toBe(0);
+    expect(sent(true)).toBe(0);
+  });
+
+  it("an indestructible creature dies to -1/-1 counters, whichever side it is on (rules 120.3d, 704.5f)", () => {
+    const block = (ours: string, theirs: string, behind: Readonly<Record<string, number>> = {}): string[] => {
+      const { game } = table({ life: 40, openingHandSize: 0 });
+      spawn(game, ours);
+      const attacker = spawn(game, theirs, B);
+      army(game, B, behind);
+      toBobsAttack(game);
+      return blocked(game, HeuristicBotController, new Map([[attacker, A]]));
+    };
+    // Five damage is five counters on a 0/1 that no other damage kills.
+    expect(block("Darksteel Myr", "Enormous Baloth")).toEqual(["Darksteel Myr→Enormous Baloth"]);
+    expect(block("Darksteel Myr", "Phyrexian Juggernaut")).toEqual([]);
+    // And one kills a 4/1 that nothing else would.
+    const avacyn = { "Avacyn, Angel of Hope": 1 };
+    expect(block("Eager Cadet", "Lightning Elemental", avacyn)).toEqual([]);
+    expect(block("Glistener Elf", "Lightning Elemental", avacyn)).toEqual(["Glistener Elf→Lightning Elemental"]);
+  });
+});
