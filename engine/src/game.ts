@@ -23643,8 +23643,14 @@ export class Game {
 
   /** How many `doubleTriggers` statics `controller` has that this event
    * causes (rule 603.2): each makes a trigger it causes fire once more.
-   * `sourceId` is whose ability it is, for a static's `source`. */
-  private causeTriggerDoublers(controller: PlayerId, event: GameEvent, sourceId: ObjectId): number {
+   * `sourceId` is whose ability it is, for a static's `source`. `entered` is
+   * every permanent whose entering caused it, for a "one or more … enter". */
+  private causeTriggerDoublers(
+    controller: PlayerId,
+    event: GameEvent,
+    sourceId: ObjectId,
+    entered?: readonly ObjectId[],
+  ): number {
     type Doubler = NonNullable<StaticAbility["doubleTriggers"]>;
     type Cause = Exclude<Doubler["cause"], readonly unknown[]>;
     /** What `cause` says this event was about: objects to test a filter on,
@@ -23653,7 +23659,7 @@ export class Game {
     const subjects = (cause: Cause): readonly ObjectId[] | null | undefined => {
       switch (cause) {
         case "enters":
-          return event.type === "permanent-entered-battlefield" ? [event.object] : undefined;
+          return event.type === "permanent-entered-battlefield" ? (entered ?? [event.object]) : undefined;
         case "leaves":
           if (event.type === "permanent-left-battlefield") return [event.object];
           return event.type === "permanents-left" ? event.left.map((left) => left.object) : undefined;
@@ -41914,16 +41920,20 @@ export class Game {
                 }
               : refsNow;
           // "For each of them": which permanents the batched entry brought.
-          const lastKnownRefs =
+          const enteredTogether =
             ability.trigger.on === "enters-battlefield" &&
             ability.trigger.batched === true &&
             event.type === "permanent-entered-battlefield"
+              ? this.enterBatchMatching(ability.trigger, event, object)
+              : undefined;
+          const lastKnownRefs =
+            enteredTogether !== undefined
               ? {
                   ...(atTrigger ?? {}),
                   sets: addToSet(
                     atTrigger?.sets,
                     "batch",
-                    this.enterBatchMatching(ability.trigger, event, object).map(({ object: id, zoneChangeCount, count }) => ({
+                    enteredTogether.map(({ object: id, zoneChangeCount, count }) => ({
                       object: id,
                       stint: zoneChangeCount,
                       count,
@@ -42112,6 +42122,9 @@ export class Game {
                   ? { ...event, died: this.diedBatchMatching(ability.trigger, event, object) }
                   : event,
                 id,
+                // And every entry that did, whichever was announced first
+                // (Gandalf the White) — not one that can't (Torpor Orb).
+                enteredTogether?.flatMap((e) => (this.entryTriggersSuppressed(object.controller, e.object) ? [] : [e.object])),
               ) +
               this.sourceTriggerDoublers(object.controller, id, lastSeen !== undefined, event));
           // "Triggers only once each turn": this firing is the one, whatever

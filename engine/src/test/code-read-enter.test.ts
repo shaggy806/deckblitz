@@ -35,6 +35,7 @@ import {
   toHand,
   toLibrary,
   tokensNamed,
+  turnTotal,
   zone,
 } from "./harness.js";
 
@@ -424,5 +425,35 @@ describe("a harmonized spell is exiled any time it would leave the stack (rule 7
     cast(game, rhythm, { via: "harmonize", x: 0 });
     expect(asked).toBe(0);
     expect(zone(game, rhythm)).toBe("exile");
+  });
+});
+
+describe("'whenever one or more … enter' is caused by every one of them (rule 603.2d)", () => {
+  it("Gandalf the White doubles it for the Food, though the Human was announced first (Vault 101, Marneus Calgar)", () => {
+    const { game } = table();
+    lands(game, "Plains", 4);
+    spawn(game, "Gandalf the White", A);
+    spawn(game, "Marneus Calgar", A);
+    const drawn = turnTotal(game.state, A, "card-drawn");
+    cast(game, toHand(game, "Vault 101: Birthday Party"));
+    expect([tokensNamed(game, "Human Soldier Token"), tokensNamed(game, "Food Token")]).toEqual([1, 1]);
+    expect(turnTotal(game.state, A, "card-drawn") - drawn).toBe(2);
+  });
+
+  it("but not for one that causes nothing to trigger: a legendary creature under Torpor Orb", () => {
+    for (const orb of [false, true]) {
+      const { game } = table();
+      spawn(game, "Gandalf the White", A);
+      spawn(game, "Marneus Calgar", A);
+      if (orb) spawn(game, "Torpor Orb", B);
+      const drawn = turnTotal(game.state, A, "card-drawn");
+      game.debugApplyEffect(A, {
+        kind: "sequence",
+        simultaneous: true,
+        effects: (["Shard Token", "Marit Lage Token"] as const).map((token) => ({ kind: "create-token", token, count: 1 })),
+      });
+      settle(game);
+      expect(turnTotal(game.state, A, "card-drawn") - drawn).toBe(orb ? 1 : 2);
+    }
   });
 });
