@@ -284,3 +284,36 @@ test('LAND4: a spell points at each of its targets, an Equipment and an Aura on 
   await expect(page.locator(`.arrow[data-arrow^="t:${hand[0]}"]`)).toHaveCount(4)
   await shots(page, `${room}-decimate`)
 })
+
+test('LAND4: counters come off each token of a folded tile in turn', async ({ page, request }) => {
+  const room = 'LAND4'
+  const { battlefield } = await board(request, room, {
+    battlefield: ['Forest', 'Forest', 'Ooze Flux', 'Saproling Token', 'Saproling Token', 'Saproling Token'],
+  })
+  const saprolings = battlefield.slice(3)
+  await tokens(request, room, saprolings, `for (const id of ${JSON.stringify(saprolings)}) game.state.objects[id].counters = { '+1/+1': 1 };`)
+  await open(page, room)
+  await expect(page.getByRole('button', { name: 'Pass (space)' })).toBeEnabled(paced)
+  await page.locator(`.board [data-obj-id="${battlefield[2]}"] .mini-tile`).click()
+  await page.getByRole('menuitem', { name: /Remove one or more/ }).click()
+  await page.locator('.controls input[type="number"]').fill('2')
+  await page.locator('.controls').getByRole('button', { name: 'Confirm' }).click()
+  await untilAsked(page, /0\/2/)
+  const tile = tileOf(page, saprolings[0])
+  await expect(tile.locator('.card-stack')).toHaveText('×3')
+  await tile.click()
+  await expect(badge(tile)).toHaveText('−1')
+  await tile.click()
+  await expect(badge(tile)).toHaveText('−2')
+  await shots(page, `${room}-remove-counters`)
+  await tile.click()
+  await expect(badge(tile)).toHaveCount(0)
+  await tile.click()
+  await tile.click()
+  await page.locator('.decision-banner').getByRole('button', { name: 'Remove', exact: true }).click()
+  const left = async () =>
+    (await control<{ counters: Record<string, number> }[]>(request, { op: 'objects', room, ids: saprolings }))
+      .map((o) => o.counters['+1/+1'] ?? 0)
+      .sort()
+  await expect.poll(left, paced).toEqual([0, 0, 1])
+})

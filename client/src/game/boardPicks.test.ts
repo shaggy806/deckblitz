@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { ObjectId } from 'engine/client'
-import { brushTile, clickTile, pickedOnTile, timeBadge } from './boardPicks.ts'
-import type { BoardPicks, TimePicks } from './boardPicks.ts'
+import type { LegalAction, ObjectId } from 'engine/client'
+import { brushTile, clickCounters, clickTile, countersOff, pickedOnTile, timeBadge } from './boardPicks.ts'
+import type { BoardPicks, CounterPicks, TimePicks } from './boardPicks.ts'
 
 const id = (n: number) => `obj-${n}` as ObjectId
 
@@ -119,5 +119,53 @@ describe('time counters put on and taken off a tile standing for several permane
     expect(timeBadge(0, 1, 1)).toBe('−1 time')
     expect(timeBadge(2, 0, 3)).toBe('+1 time 2/3')
     expect(timeBadge(1, 2, 3)).toBe('+1: 1 · −1: 2')
+  })
+})
+
+describe('counters taken off a tile standing for several permanents', () => {
+  type Offer = Extract<LegalAction, { kind: 'remove-counters' }>
+  const offer = (counters: Record<string, number>, more: Partial<Offer> = {}): Offer =>
+    ({
+      kind: 'remove-counters',
+      prompt: 'Remove counters',
+      eligible: [...islands, forest].map((object) => ({ object, counters, controller: 'alice' })),
+      min: 1,
+      max: 3,
+      ...more,
+    }) as unknown as Offer
+  /** How many are off the Islands' tile after each of `clicks` clicks on it. */
+  const clicking = (of: Offer, clicks: number, from: CounterPicks = {}): number[] => {
+    let picks = from
+    return Array.from({ length: clicks }, () => {
+      picks = clickCounters(of, picks, islands)
+      return countersOff(picks, islands)
+    })
+  }
+
+  it('goes on to the next permanent once one has none left, then takes them all back', () => {
+    expect(clicking(offer({ '+1/+1': 1 }), 5)).toEqual([1, 2, 3, 0, 1])
+    expect(clicking(offer({ '+1/+1': 1 }, { max: 2 }), 3)).toEqual([1, 2, 0])
+  })
+
+  it('takes several off one before the next, every kind it has', () => {
+    const twoKinds = offer({ '+1/+1': 1, charge: 1 }, { max: 6 })
+    expect(clickCounters(twoKinds, { [`${id(1)}|+1/+1`]: 1 }, islands)).toEqual({ [`${id(1)}|+1/+1`]: 1, [`${id(1)}|charge`]: 1 })
+    expect(clicking(twoKinds, 7)).toEqual([1, 2, 3, 4, 5, 6, 0])
+  })
+
+  it('keeps to one permanent where they must all come from one, its own picks giving way to another tile', () => {
+    const single = offer({ charge: 2 }, { single: true })
+    expect(clicking(single, 3)).toEqual([1, 2, 0])
+    expect(clickCounters(single, { [`${id(1)}|charge`]: 2 }, [forest])).toEqual({ [`${forest}|charge`]: 1 })
+  })
+
+  it('takes no more off each than the offer lets it', () => {
+    expect(clicking(offer({ loyalty: 4 }, { perObject: 1, max: 9 }), 4)).toEqual([1, 2, 3, 0])
+  })
+
+  it('leaves another tile\'s alone, and has no room past the most', () => {
+    const others = { [`${forest}|+1/+1`]: 3 }
+    expect(clickCounters(offer({ '+1/+1': 3 }), others, islands)).toEqual(others)
+    expect(clicking(offer({ '+1/+1': 3 }, { max: 4 }), 2, others)).toEqual([1, 0])
   })
 })

@@ -81,8 +81,8 @@ import { useEscape } from './ui/useEscape.ts'
 import { useTouch } from './ui/touch.ts'
 import { computeBoardEntries } from './game/board.ts'
 import { applyBoardOrder } from './game/boardOrder.ts'
-import { brushTile, clickTile, pickedOnTile, timeBadge } from './game/boardPicks.ts'
-import type { BoardPicks, TimePicks } from './game/boardPicks.ts'
+import { brushTile, clickCounters, clickTile, countersOff, pickedOnTile, timeBadge } from './game/boardPicks.ts'
+import type { BoardPicks, CounterPicks, TimePicks } from './game/boardPicks.ts'
 import { useBoardDrag, type BoardDragControls } from './game/useBoardDrag.ts'
 import { aimedEntry, useResolveState } from './game/resolveAims.ts'
 import type { ResolveAims } from './game/resolveAims.ts'
@@ -506,34 +506,6 @@ type SplitManaAction = Extract<LegalAction, { kind: 'split-mana' }>
 type TimeTravelAction = Extract<LegalAction, { kind: 'time-travel' }>
 type RemoveCountersAction = Extract<LegalAction, { kind: 'remove-counters' }>
 
-/**
- * A click on a permanent while choosing counters to remove: one more of its
- * first kind with room left, within the offer's `max`, its `perObject` and,
- * for `single`, only this permanent's (another's picks give way). With no
- * room left on it, its picks are cleared — a second click undoes.
- */
-function nextCounterPick(
-  offer: RemoveCountersAction,
-  picks: Readonly<Record<string, number>>,
-  id: string,
-): Readonly<Record<string, number>> {
-  const entry = offer.eligible.find((e) => e.object === id)
-  if (entry === undefined) return picks
-  const mine = (key: string): boolean => key.startsWith(`${id}|`)
-  const base =
-    offer.single === true ? Object.fromEntries(Object.entries(picks).filter(([key]) => mine(key))) : { ...picks }
-  const sum = Object.values(base).reduce((n, c) => n + c, 0)
-  const share = Object.entries(base)
-    .filter(([key]) => mine(key))
-    .reduce((n, [, c]) => n + c, 0)
-  const kind = Object.entries(entry.counters).find(
-    ([k, has]) => (base[`${id}|${k}`] ?? 0) < has,
-  )?.[0]
-  if (kind === undefined || sum >= offer.max || (offer.perObject !== undefined && share >= offer.perObject)) {
-    return Object.fromEntries(Object.entries(base).filter(([key]) => !mine(key)))
-  }
-  return { ...base, [`${id}|${kind}`]: (base[`${id}|${kind}`] ?? 0) + 1 }
-}
 type VentureAction = Extract<LegalAction, { kind: 'venture' }>
 type ChoosePermanentsAction = Extract<LegalAction, { kind: 'choose-permanents' }>
 type SeparatePilesAction = Extract<LegalAction, { kind: 'separate-piles' }>
@@ -2763,7 +2735,7 @@ function Table({
   const [timeTravelPicks, setTimeTravelPicks] = useState<TimePicks>({})
   const [timeTravelBrush, setTimeTravelBrush] = useState<1 | -1>(1)
   // How many of each kind come off each object, keyed `${object}|${kind}`.
-  const [counterPicks, setCounterPicks] = useState<Readonly<Record<string, number>>>({})
+  const [counterPicks, setCounterPicks] = useState<CounterPicks>({})
   // Whose dungeon map is open (their progress chip), or nobody's.
   const { of: dungeonViewOf, set: setDungeonViewOf } = dungeonView
   const { of: openZoneOf, set: setZoneView } = zoneBrowse
@@ -4499,7 +4471,7 @@ function Table({
         return
       }
       if (mode === 'remove-counters' && removeCountersAction) {
-        setCounterPicks((cur) => nextCounterPick(removeCountersAction, cur, id))
+        setCounterPicks((cur) => clickCounters(removeCountersAction, cur, ids))
         return
       }
       // Separating permanents (rule 700.3): a click moves one between the
@@ -5100,11 +5072,8 @@ function Table({
       if (shown.length > 1) badge = shown.map((k) => `Pile ${k + 1}: ${counts[k]}`).join(' · ')
       else if (shown.length === 1) badge = `Pile ${shown[0] + 1}`
     } else if (mode === 'remove-counters' && removeCountersAction) {
-      const entry = removeCountersAction.eligible.find((e) => e.object === id)
-      const taken = Object.entries(counterPicks)
-        .filter(([key]) => key.startsWith(`${id}|`))
-        .reduce((n, [, count]) => n + count, 0)
-      highlight = entry !== undefined && taken === 0
+      const taken = countersOff(counterPicks, ids)
+      highlight = taken === 0 && removeCountersAction.eligible.some((e) => ids.includes(e.object))
       selected = taken > 0
       if (taken > 0) badge = `−${taken}`
     } else if (mode === 'time-travel' && timeTravelAction) {

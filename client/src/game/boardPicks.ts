@@ -8,7 +8,7 @@
  * record, so none of them can count only the tile's first permanent.
  */
 
-import type { ObjectId } from 'engine/client'
+import type { LegalAction, ObjectId } from 'engine/client'
 import { clickFolded } from '../ui/zoneFold.ts'
 
 export interface BoardPicks {
@@ -85,4 +85,46 @@ export function timeBadge(adding: number, removing: number, of: number): string 
   if (adding + removing === 0) return null
   const way = adding > 0 ? '+1 time' : '−1 time'
   return of === 1 ? way : `${way} ${adding + removing}/${of}`
+}
+
+type RemoveCountersOffer = Extract<LegalAction, { kind: 'remove-counters' }>
+
+/** Counters picked to come off, how many of each kind by object: keyed
+ * `${object}|${kind}`. */
+export type CounterPicks = Readonly<Record<string, number>>
+
+const sumOf = (picks: CounterPicks): number => Object.values(picks).reduce((n, c) => n + c, 0)
+/** The picks off `ids`, or, not `on` them, the rest. */
+const picksOn = (picks: CounterPicks, ids: readonly ObjectId[], on = true): CounterPicks =>
+  Object.fromEntries(Object.entries(picks).filter(([key]) => ids.some((id) => key.startsWith(`${id}|`)) === on))
+
+/** How many counters come off the permanents a tile stands for (`ids`). */
+export const countersOff = (picks: CounterPicks, ids: readonly ObjectId[]): number => sumOf(picksOn(picks, ids))
+
+/** One more counter off `id`, of its first kind with room left: within the
+ * offer's `max`, its `perObject` and, for `single`, only this permanent's
+ * (another's picks give way). `null` with no room on it. */
+function oneMoreOff(offer: RemoveCountersOffer, picks: CounterPicks, id: ObjectId): CounterPicks | null {
+  const entry = offer.eligible.find((e) => e.object === id)
+  if (entry === undefined) return null
+  const base = offer.single === true ? picksOn(picks, [id]) : picks
+  const kind = Object.entries(entry.counters).find(([k, has]) => (base[`${id}|${k}`] ?? 0) < has)?.[0]
+  if (kind === undefined || sumOf(base) >= offer.max) return null
+  if (offer.perObject !== undefined && countersOff(base, [id]) >= offer.perObject) return null
+  return { ...base, [`${id}|${kind}`]: (base[`${id}|${kind}`] ?? 0) + 1 }
+}
+
+/**
+ * A click on a tile while choosing counters to remove: one more comes off it,
+ * from the first of its permanents with room. With no room left on any, the
+ * tile's picks are cleared, so a last click undoes.
+ */
+export function clickCounters(offer: RemoveCountersOffer, picks: CounterPicks, ids: readonly ObjectId[]): CounterPicks {
+  const before = countersOff(picks, ids)
+  for (const id of ids) {
+    const more = oneMoreOff(offer, picks, id)
+    // All from one permanent: moving on to the tile's next is no more.
+    if (more !== null && countersOff(more, ids) > before) return more
+  }
+  return picksOn(picks, ids, false)
 }
