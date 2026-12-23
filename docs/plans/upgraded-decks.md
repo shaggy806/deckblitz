@@ -194,7 +194,11 @@ of a table's four rotations; it tells 5% from 15%.
   and 3%. In 166 of the games played again, a seat was put out mostly by fliers 39% of the time, by
   others 45%, by no attack 16%; Abzan and Jeskai 37% by fliers. **Grave Danger is the exception**: 54%,
   with nothing that could block a flier 12 times of 13, and 38% of its games won with no flying deck at
-  the table against 6% with one. It has one creature with flying and none with reach.
+  the table against 6% with one. **Six fliers in its list didn't help** (Hordewing Skaab, Overcharged
+  Amalgam, Boneyard Scourge, Crow of Dark Tidings, Baleful Strix and Skywarp Skaab for Havengul Lich,
+  Undermine, Vengeful Dead, Archghoul of Thraben, Vizier of the Scorpion and Rooftop Storm): 15% either
+  way over 203 pairs of games at the same tables and shuffles (0.0 ± 2.4), put out by fliers 48% of the
+  time instead of 60% and by something else the rest. The list stays.
 
 ## The four weakest decks, diagnosed
 
