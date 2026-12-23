@@ -43,3 +43,26 @@ export const noteWork = (microseconds: number): void => {
 /** The work done so far in this process, in the milliseconds it would have
  * taken the development PC. */
 export const workClock = (): number => (work[0] ?? 0) / 1000;
+
+let interrupt: (() => void) | null = null;
+
+/**
+ * Has `check` called at every event while the engine works through a step, and
+ * says what was called before (hand it back when done). It may throw, and
+ * the step is then left half done: only a simulation may set one, which
+ * plays a copy it throws away (`rollout`, `bot/simulate.ts`).
+ *
+ * One step can be the whole of a bot's thinking time and more. Four Nesting
+ * Dovehawks and three Exalted Sunborns made a thousand Dovehawks of one
+ * populate, each seeing all the others enter: a look-ahead tested between
+ * steps was still in that one after 25 minutes (2026-12-23).
+ */
+export function interruptWith(check: (() => void) | null): (() => void) | null {
+  const before = interrupt;
+  interrupt = check;
+  return before;
+}
+
+/** Called as each event is looked through for triggers: a fifth of a second
+ * apiece where a thousand creatures hear it. */
+export const mayInterrupt = (): void => interrupt?.();

@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-23",
+    "notes": [
+      "A bot's turn no longer stops the game when its tokens copy each other by the hundred, as Nesting Dovehawk and Exalted Sunborn do in the upgraded Family Matters deck."
+    ]
+  },
+  {
     "date": "2026-12-22",
     "notes": [
       "Bots see when the turn's triggers and their attack could kill a player between them. One with The Ur-Dragon, Terror of the Peaks and Roaming Throne aimed 38 damage at creatures with an opponent on 23 life.",

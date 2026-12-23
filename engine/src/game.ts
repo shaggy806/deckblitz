@@ -430,7 +430,7 @@ import type {
   ZoneChoiceSplitCase,
   TokenThenCounters,
 } from "./effects.js";
-import { WORK, noteWork } from "./work-meter.js";
+import { WORK, mayInterrupt, noteWork } from "./work-meter.js";
 import { EVERY_CARD_TYPE, largestDistinct, largestOneEach, oneOfEachSlots, type ZoneChoiceTogether } from "./zone-choice-together.js";
 import {
   aggregateMatches,
@@ -41362,6 +41362,7 @@ export class Game {
 
   private detectTriggersUncached(event: GameEvent): void {
     noteWork(WORK.event);
+    mayInterrupt();
     // Computed once per event rather than per candidate — `effectiveTriggered`
     // would otherwise rescan the battlefield for every permanent on it.
     const triggerGrantors = this.triggeredGrantSources();

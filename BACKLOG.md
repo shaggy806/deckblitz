@@ -59,6 +59,7 @@ Speed and budgets
 - **The combo search's nodes cost ~24 ms on a wide board**
 - **A Krenko loop's stack still takes minutes at the live clock**: a bot proposing the 732.2a shortcut.
 - **One v2 simulation can take 3-9 s on a huge board, past any decision budget**
+- **A thousand tokens that each hear the others enter**: a person's Family Matters turn can still stop the game.
 - **Play with the bots' simulation budget**: count-only budgets against the clock.
 - **Deeper lookahead**: make a horizon cheap enough to bench.
 - **A decision overruns its second, what's left**

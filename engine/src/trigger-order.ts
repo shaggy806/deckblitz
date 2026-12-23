@@ -288,33 +288,54 @@ export function triggerPlacementOrder(
   facts: readonly TriggerOrderFacts[],
   first: readonly boolean[] = [],
 ): number[] {
-  const n = facts.length;
   const early = facts.map((f, i) => first[i] === true || f.last);
-  const rest: number[] = [];
-  for (let i = 0; i < n; i += 1) if (!early[i]) rest.push(i);
-  // `mustFollow[j]`: the triggers placed before j — those j resolves before.
-  const mustFollow = new Map<number, number[]>(rest.map((j) => [j, []]));
-  for (const i of rest) {
-    for (const j of rest) {
-      if (i !== j && pull(facts[j], facts[i]) > pull(facts[i], facts[j])) mustFollow.get(j)!.push(i);
-    }
-  }
   // Between triggers with no tie the model can read, what only reads is
   // placed first and what only adds last, so an adder still resolves before
   // a reader the walk can't see; then the order they triggered.
   const tier = (f: TriggerOrderFacts): number =>
     f.gives.size === 0 && f.wantsMore.size + f.wantsLess.size > 0 ? 0 : f.gives.size > 0 && f.wantsMore.size + f.wantsLess.size === 0 ? 2 : 1;
-  const byTier = [...rest].sort((a, b) => tier(facts[a]) - tier(facts[b]) || a - b);
-  const placed = new Set<number>();
+  // **By kind, not by trigger.** Triggers of one ability share their facts
+  // (`triggerOrderFacts` keeps them), and nothing but the facts and the order
+  // they triggered in is asked, so each kind stands in line once however many
+  // it has. Compared one with one, 17,000 triggers of 132 Nesting Dovehawks
+  // took 11 of the 14 seconds the populate that made them did (2026-12-23).
+  interface Kind {
+    readonly facts: TriggerOrderFacts;
+    readonly tier: number;
+    /** Its triggers, in the order they triggered, and how many are placed. */
+    readonly triggers: number[];
+    placed: number;
+    /** The kinds placed before it: those it resolves before. */
+    readonly mustFollow: Kind[];
+  }
+  const kinds = new Map<TriggerOrderFacts, Kind>();
+  facts.forEach((f, i) => {
+    if (early[i]) return;
+    const kind = kinds.get(f);
+    if (kind === undefined) kinds.set(f, { facts: f, tier: tier(f), triggers: [i], placed: 0, mustFollow: [] });
+    else kind.triggers.push(i);
+  });
+  let left = [...kinds.values()];
+  for (const a of left) {
+    for (const b of left) if (a !== b && pull(a.facts, b.facts) > pull(b.facts, a.facts)) a.mustFollow.push(b);
+  }
+  const next = (kind: Kind): number => kind.triggers[kind.placed];
+  const leads = (a: Kind, b: Kind): boolean => a.tier < b.tier || (a.tier === b.tier && next(a) < next(b));
   const out: number[] = [];
-  while (out.length < rest.length) {
-    const ready =
-      byTier.find((j) => !placed.has(j) && mustFollow.get(j)!.every((i) => placed.has(i))) ??
-      // A cycle (three triggers each wanting to precede the next): the
-      // first left goes, as it would with no ties at all.
-      byTier.find((j) => !placed.has(j))!;
-    placed.add(ready);
-    out.push(ready);
+  while (left.length > 0) {
+    const ready = left.filter((kind) => kind.mustFollow.every((before) => before.placed === before.triggers.length));
+    // A cycle (three triggers each wanting to precede the next): the first
+    // left goes, as it would with no ties at all.
+    const kind = (ready.length > 0 ? ready : left).reduce((best, other) => (leads(other, best) ? other : best));
+    // Its triggers go one after another until another kind's comes first,
+    // which only one just freed or triggered between them can.
+    const rivals = (ready.length > 0 ? ready : left).filter((other) => other !== kind && other.tier === kind.tier);
+    const until = rivals.reduce((least, other) => Math.min(least, next(other)), Infinity);
+    do {
+      out.push(next(kind));
+      kind.placed += 1;
+    } while (ready.length > 0 && kind.placed < kind.triggers.length && next(kind) < until);
+    if (kind.placed === kind.triggers.length) left = left.filter((other) => other !== kind);
   }
   return [...early.flatMap((e, i) => (e ? [i] : [])), ...out];
 }

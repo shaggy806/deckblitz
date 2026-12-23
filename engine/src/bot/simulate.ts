@@ -32,6 +32,7 @@ import { HeuristicBotController } from "../controller.js";
 import type { ControllerView, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
+import { interruptWith } from "../work-meter.js";
 import { resolveToPriority } from "./untap-plans.js";
 
 /**
@@ -124,6 +125,15 @@ export function untilDeadline(test: (s: GameState) => boolean): (s: GameState) =
  * the deadline stopped it (`rolloutAborted`). */
 export function rollout<T>(run: () => T | null): T | null {
   const kept = keepComputedValues(true);
+  // Inside a step too, for the one that would outlast the decision by itself.
+  const limit = deadline;
+  const before = interruptWith(
+    limit === null
+      ? null
+      : () => {
+          if (limit.now() >= limit.until) throw ABORTED;
+        },
+  );
   try {
     const result = run();
     aborted = false;
@@ -132,6 +142,7 @@ export function rollout<T>(run: () => T | null): T | null {
     aborted = error === ABORTED;
     return null;
   } finally {
+    interruptWith(before);
     // A simulation plays a copy of the state whose objects have the same ids,
     // and a caller may be inside a computed-cache region over the real one
     // (`listCandidates`): what the copy's last reads left there would answer

@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { triggerOrderConflict, triggerOrderFacts, triggerPlacementOrder } from "../trigger-order.js";
+import type { OrderResource, TriggerOrderFacts } from "../trigger-order.js";
 
 /** Abilities shaped as the pool authors them, reduced to what's read. */
 const ability = (effect: object, extra: object = {}) => ({ trigger: { on: "x" }, targets: [], effect, ...extra });
@@ -145,5 +146,68 @@ describe("when the order is the player's to choose (`triggerOrderConflict`)", ()
     expect(
       triggerOrderConflict([{ ...item("Proliferator", PROLIFERATE), first: true }, item("Doubler", DOUBLE_COUNTERS)], noHand),
     ).toBeNull();
+  });
+});
+
+/**
+ * The order worked out trigger by trigger, as it was until 2026-12-23. Kept
+ * games are replayed from their inputs, so the order by kinds has to come out
+ * the same to the last trigger.
+ */
+function oneByOne(facts: readonly TriggerOrderFacts[], first: readonly boolean[]): number[] {
+  const shared = (a: ReadonlySet<OrderResource>, b: ReadonlySet<OrderResource>): number => [...a].filter((r) => b.has(r)).length;
+  const pull = (a: TriggerOrderFacts, b: TriggerOrderFacts): number =>
+    shared(a.gives, b.wantsMore) +
+    shared(a.wantsLess, b.gives) +
+    ((a.expires && b.readsGone) || (b.expires && !a.expires && !a.readsGone) ? 1 : 0);
+  const early = facts.map((f, i) => first[i] === true || f.last);
+  const rest = facts.flatMap((_, i) => (early[i] ? [] : [i]));
+  const follows = new Map(rest.map((j) => [j, rest.filter((i) => i !== j && pull(facts[j], facts[i]) > pull(facts[i], facts[j]))]));
+  const reads = (f: TriggerOrderFacts): number => f.wantsMore.size + f.wantsLess.size;
+  const tier = (f: TriggerOrderFacts): number => (f.gives.size === 0 && reads(f) > 0 ? 0 : f.gives.size > 0 && reads(f) === 0 ? 2 : 1);
+  const byTier = [...rest].sort((a, b) => tier(facts[a]) - tier(facts[b]) || a - b);
+  const placed = new Set<number>();
+  const out: number[] = [];
+  while (out.length < rest.length) {
+    const ready = byTier.find((j) => !placed.has(j) && follows.get(j)!.every((i) => placed.has(i))) ?? byTier.find((j) => !placed.has(j))!;
+    placed.add(ready);
+    out.push(ready);
+  }
+  return [...early.flatMap((e, i) => (e ? [i] : [])), ...out];
+}
+
+describe("the order worked out by kinds of trigger", () => {
+  let seed = 41;
+  const roll = (n: number): number => {
+    seed = (seed * 48271) % 2147483647;
+    return seed % n;
+  };
+  const RESOURCES: readonly OrderResource[] = ["board", "pt", "counters", "hand", "library", "graveyard", "life"];
+  const some = (): Set<OrderResource> => new Set(RESOURCES.filter(() => roll(5) === 0));
+  const madeUp = (): TriggerOrderFacts => ({
+    gives: some(),
+    wantsMore: some(),
+    wantsLess: some(),
+    last: roll(12) === 0,
+    expires: roll(8) === 0,
+    readsGone: roll(6) === 0,
+    putsFromHand: [],
+  });
+
+  it("is the order worked out one by one", () => {
+    for (let game = 0; game < 600; game += 1) {
+      const kinds = Array.from({ length: 1 + roll(6) }, madeUp);
+      const facts = Array.from({ length: roll(24) }, () => kinds[roll(kinds.length)]);
+      const first = facts.map(() => roll(15) === 0);
+      expect(triggerPlacementOrder(facts, first)).toEqual(oneByOne(facts, first));
+    }
+  });
+
+  it("orders twenty thousand triggers of two abilities at once", () => {
+    const many = Array.from({ length: 20_000 }, (_, i) => triggerOrderFacts(i % 2 === 0 ? ADD_COUNTER : DOUBLE_COUNTERS));
+    const order = triggerPlacementOrder(many);
+    // One with one, 400 million comparisons.
+    expect(order).toHaveLength(20_000);
+    expect(new Set(order).size).toBe(20_000);
   });
 });
