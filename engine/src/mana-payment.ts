@@ -783,77 +783,6 @@ export function manaCombinations(colors: readonly ManaType[], amount: number): M
   return out;
 }
 /**
- * {@link resolveHybridCost} for a cost carrying a `twobridReduction` — a
- * generic reduction that outran the generic part and is left for the `{2}`
- * halves of twobrid pips paid generically (the Spectral Procession ruling).
- *
- * Every pip is first offered its colour, as usual, and the pips that can't
- * be paid that way go generic with the reduction taken off. Colour first is
- * what keeps the answer "can this be paid at all" right: the reduction only
- * ever helps a generic half, so it's best kept for the pips that have to be
- * paid generically. Then any reduction still spare pays a colour-paid pip's
- * generic half outright, handing its land back. A separate path, rather than
- * a branch in the ordinary loop, so costs with no such reduction are
- * resolved exactly as they always were.
- */
-function resolveReducedTwobrid(
-  view: ManaPlanningView,
-  cost: ManaCost,
-  start: ManaCost,
-  reduction: number,
-  avoid?: ObjectId,
-  exclude?: ObjectId,
-): { concrete: ManaCost; life: number } | null {
-  let concrete = start;
-  let spare = reduction;
-  let life = 0;
-  const genericHalf = (pip: HybridPip): number | undefined =>
-    pip.find((o): o is Extract<HybridOption, { kind: "generic" }> => o.kind === "generic")?.amount;
-  const inColour: { pip: HybridPip; color: Color }[] = [];
-  const rest: HybridPip[] = [];
-  for (const pip of cost.hybrid) {
-    let paid = false;
-    for (const option of pip) {
-      const trial = withOptionPaid(concrete, option);
-      if (trial === null) continue;
-      if (planManaPayment(view, trial, avoid, exclude) !== null) {
-        concrete = trial;
-        if (option.kind === "color") inColour.push({ pip, color: option.color });
-        paid = true;
-        break;
-      }
-    }
-    if (!paid) rest.push(pip);
-  }
-  for (const pip of rest) {
-    const half = genericHalf(pip);
-    if (half !== undefined) {
-      const off = Math.min(half, spare);
-      const trial: ManaCost = { ...concrete, generic: concrete.generic + half - off };
-      if (planManaPayment(view, trial, avoid, exclude) !== null) {
-        concrete = trial;
-        spare -= off;
-        continue;
-      }
-    }
-    if (pip.some((o) => o.kind === "phyrexian") && view.cantPayLifeForPips !== true && view.cantPayLife !== true && view.life - life - 2 >= 1) {
-      life += 2;
-      continue;
-    }
-    return null;
-  }
-  for (const { pip, color } of inColour) {
-    const half = genericHalf(pip);
-    if (half === undefined || half > spare) continue;
-    const colored = { ...concrete.colored };
-    colored[color] -= 1;
-    concrete = { ...concrete, colored };
-    spare -= half;
-  }
-  return { concrete, life };
-}
-
-/**
  * Resolve every hybrid / twobrid / Phyrexian pip in `cost` to a concrete
  * payment, returning the pip-free cost plus the life owed for Phyrexian pips
  * (or `null` if a pip can't be paid at all). Greedy and auto-pilot: for each
@@ -863,6 +792,16 @@ function resolveReducedTwobrid(
  * {@link planManaPayment}; since that planner is itself greedy, a cost that
  * needs genuine cross-pip coordination (`{W/U}{W/U}` off one W source and one
  * U source) can still misresolve, but ordinary hybrid costs are fine.
+ *
+ * A cost carrying a `twobridReduction` — a generic reduction that outran the
+ * generic part and is left for the `{2}` halves of twobrid pips paid
+ * generically (the Spectral Procession ruling) — has every pip offered its
+ * colour first, and the ones that can't be paid that way go generic after them
+ * all, the reduction taken off. That is what keeps the answer "can this be
+ * paid at all" right: the reduction only ever helps a generic half, so it's
+ * best kept for the pips that have to be paid generically. Then any reduction
+ * still spare pays a colour-paid pip's generic half outright, handing its land
+ * back.
  */
 export function resolveHybridCost(
   view: ManaPlanningView,
@@ -883,12 +822,37 @@ export function resolveHybridCost(
   let life = 0;
   const startingLife = view.life;
 
-  const spare = cost.twobridReduction ?? 0;
-  if (spare > 0) return resolveReducedTwobrid(view, cost, concrete, spare, avoid, exclude);
+  // What's left of the reduction for the pips' generic halves.
+  let spare = cost.twobridReduction ?? 0;
+  const reduced = spare > 0;
+  const genericHalf = (pip: HybridPip): number | undefined =>
+    pip.find((o): o is Extract<HybridOption, { kind: "generic" }> => o.kind === "generic")?.amount;
+  const inColour: { readonly pip: HybridPip; readonly color: Color }[] = [];
+  const notInColour: HybridPip[] = [];
 
   let lifeFirst = view.phyrexianLife ?? 0;
   let lifeRather = 0;
   const rather = (pip: HybridPip): boolean => pip.some((o) => o.kind === "phyrexian" && o.rather === true);
+  // A pip no colour pays: its generic half, less what's left of the reduction,
+  // else 2 life. Whether either could.
+  const payOtherwise = (pip: HybridPip): boolean => {
+    const half = genericHalf(pip);
+    if (half !== undefined) {
+      const off = Math.min(half, spare);
+      const trial: ManaCost = { ...concrete, generic: concrete.generic + half - off };
+      if (planManaPayment(view, trial, avoid, exclude) !== null) {
+        concrete = trial;
+        spare -= off;
+        return true;
+      }
+    }
+    if (pip.some((o) => o.kind === "phyrexian") && view.cantPayLifeForPips !== true && view.cantPayLife !== true && startingLife - life - 2 >= 1) {
+      life += 2;
+      if (rather(pip)) lifeRather += 2;
+      return true;
+    }
+    return false;
+  };
   // Life by choice goes first on what mana couldn't pay anyway, so choosing
   // to pay some in life doesn't leave a pip of a colour they lack to take more.
   const noManaFor = (pip: HybridPip): boolean =>
@@ -919,37 +883,31 @@ export function resolveHybridCost(
       lifeFirst -= 1;
       continue;
     }
-    let chosen: ManaCost | null = null;
+    let paid = false;
     for (const option of pip) {
       if (distinctPip && option.kind === "color" && distinctUsed.has(option.color)) continue;
       const trial = withOptionPaid(concrete, option);
       if (trial === null) continue;
       if (planManaPayment(view, trial, avoid, exclude) !== null) {
-        chosen = trial;
-        if (distinctPip && option.kind === "color") distinctUsed.add(option.color);
+        concrete = trial;
+        if (option.kind === "color") {
+          inColour.push({ pip, color: option.color });
+          if (distinctPip) distinctUsed.add(option.color);
+        }
+        paid = true;
         break;
       }
     }
-    if (chosen === null) {
-      for (const option of pip) {
-        if (option.kind !== "generic") continue;
-        const trial: ManaCost = { ...concrete, generic: concrete.generic + option.amount };
-        if (planManaPayment(view, trial, avoid, exclude) !== null) {
-          chosen = trial;
-          break;
-        }
-      }
-    }
-    if (chosen !== null) {
-      concrete = chosen;
-      continue;
-    }
-    if (pip.some((o) => o.kind === "phyrexian") && view.cantPayLifeForPips !== true && view.cantPayLife !== true && startingLife - life - 2 >= 1) {
-      life += 2;
-      if (rather(pip)) lifeRather += 2;
-      continue;
-    }
-    return null;
+    if (paid) continue;
+    if (reduced) notInColour.push(pip);
+    else if (!payOtherwise(pip)) return null;
+  }
+  for (const pip of notInColour) if (!payOtherwise(pip)) return null;
+  for (const { pip, color } of inColour) {
+    const half = genericHalf(pip);
+    if (half === undefined || half > spare) continue;
+    concrete = { ...concrete, colored: { ...concrete.colored, [color]: concrete.colored[color] - 1 } };
+    spare -= half;
   }
   return { concrete, life, ...(lifeRather > 0 ? { lifeRather } : {}) };
 }

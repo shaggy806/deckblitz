@@ -152,3 +152,36 @@ describe("what an action can be paid for is asked at the price it will have", ()
     expect(zone(game, regent)).toBe("hand");
   });
 });
+
+describe("pips paid with life by choice, under a discount past the generic mana", () => {
+  const tapped = (game: Game, ids: readonly ObjectId[]): number => ids.filter((id) => game.state.objects[id].tapped).length;
+  const beseeched = (phyrexianLife: number | undefined): { game: Game; swamps: ObjectId[] } => {
+    const { game } = table();
+    spawn(game, "K'rrik, Son of Yawgmoth");
+    spawn(game, "Jet Medallion");
+    const swamps = lands(game, "Swamp", 3);
+    const beseech = toHand(game, "Beseech the Queen");
+    const offer = game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === beseech);
+    expect(offer).toMatchObject({ phyrexianPips: 3 });
+    cast(game, beseech, { settle: false, ...(phyrexianLife !== undefined ? { phyrexianLife } : {}) });
+    return { game, swamps };
+  };
+
+  it("K'rrik and Jet Medallion: Beseech the Queen's three {2/B} for 6 life, and no land", () => {
+    const { game, swamps } = beseeched(3);
+    expect(life(game)).toBe(14);
+    expect(tapped(game, swamps)).toBe(0);
+  });
+
+  it("one of them for 2 life, and the other two from the Swamps", () => {
+    const { game, swamps } = beseeched(1);
+    expect(life(game)).toBe(18);
+    expect(tapped(game, swamps)).toBe(2);
+  });
+
+  it("and none unless the player says so, while mana pays", () => {
+    const { game, swamps } = beseeched(undefined);
+    expect(life(game)).toBe(20);
+    expect(tapped(game, swamps)).toBe(3);
+  });
+});
