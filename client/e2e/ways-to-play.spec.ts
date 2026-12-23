@@ -124,3 +124,20 @@ test('LANDS: a click on a card that can be cast or plotted still casts it', asyn
   await clickInHand(page, outcaster)
   await expect.poll(() => zoneOf(request, 'LANDS', outcaster), paced).toMatch(/stack|battlefield/)
 })
+
+for (const room of ['LANDS', 'LAND4']) {
+  test(`${room}: the buttons beside a library's top card say which cast is kicked`, async ({ page, request }) => {
+    await open(page, request, room, {
+      battlefield: ['Future Sight', 'Mountain', 'Mountain', 'Mountain', 'Mountain', 'Mountain'],
+      hand: 'Llanowar Elves',
+      top: 'Burst Lightning',
+    })
+    const buttons = page.locator('.library-top-actions button')
+    await expect(buttons).toHaveCount(2)
+    await expect(buttons.nth(0)).toHaveText('Cast Burst Lightning')
+    // The cost is a mana symbol, its number in the image's name.
+    await expect(buttons.nth(1)).toHaveText('Cast Burst Lightning (kicked )')
+    await expect(buttons.nth(1).locator('img[alt="{4}"]')).toHaveCount(1)
+    await shots(page, `${room}-library-top`)
+  })
+}

@@ -51,6 +51,13 @@ describe('what a way to play a card is called', () => {
     expect(castWayLabel(land, names)).toBe('Play Forest (via Courser of Kruphix)')
   })
 
+  it("leaves out a permission that where the list is already says (a library's top card)", () => {
+    expect(castWayLabel(way({ via: 'library-top' }), names)).toBe('Cast Grizzly Bears')
+    expect(castWayLabel(way({ via: 'library-top', kicked: true, kickerCost: '{4}' }), names)).toBe('Cast Grizzly Bears (kicked {4})')
+    expect(wayLabel(way({ via: 'graveyard-permission' }), names, false)).toBe('Cast')
+    expect(wayLabel(way({ via: 'escape' }), names, false)).toBe('Cast escape')
+  })
+
   it('names a player as the table does', () => {
     expect(castWayLabel(way({ otherChooser: 'bob' as Cast['otherChooser'] }), names)).toBe('Cast Grizzly Bears (Robin chooses)')
     expect(castWayLabel(way({ assist: 'bob' as Cast['assist'], assistMax: 3 }), names)).toBe(

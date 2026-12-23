@@ -42,6 +42,10 @@ export interface WayNames {
   readonly seat: PlayerId
 }
 
+/** Permissions a list says by where it is: a graveyard's popup, the buttons
+ * beside a library's top card, a `cast-now` offer's own banner. */
+const SAID_BY_THE_LIST: ReadonlySet<CastAction['via']> = new Set(['graveyard-permission', 'library-top', 'effect'])
+
 /** What tells one way of playing a card apart from the others, a phrase each:
  * the permanent type a Muldrotha-style allowance spends, a kicker paid, what
  * it sacrifices, who chooses its targets, and — when more than one permanent
@@ -69,8 +73,7 @@ export function wayParts(
     // A split card's whole, offered beside its halves, is the fused split
     // spell (rule 702.102a): its row read "Cast Alive // Well" and no more.
     if (a.face === 0 && a.cardName.includes(' // ')) parts.push('fused')
-    // (`effect` is every cast of a `cast-now` offer, whose banner says so.)
-    if (a.via !== undefined && a.via !== 'graveyard-permission' && a.via !== 'effect') parts.push((a.via === 'flashback' || a.via === 'foretell-given') && a.altCostText !== undefined ? a.altCostText : a.via === 'more-than-meets-the-eye' ? 'More Than Meets the Eye' : a.via === 'face-down' ? 'face down, a 2/2' : a.via)
+    if (a.via !== undefined && !SAID_BY_THE_LIST.has(a.via)) parts.push((a.via === 'flashback' || a.via === 'foretell-given') && a.altCostText !== undefined ? a.altCostText : a.via === 'more-than-meets-the-eye' ? 'More Than Meets the Eye' : a.via === 'face-down' ? 'face down, a 2/2' : a.via)
     if (a.overload) parts.push(`${a.overloadKeyword ?? 'overload'} ${a.overloadCost ?? ''}`.trim())
     parts.push(...paid)
     if (a.via === 'emerge' && a.emergeSacrifice) parts.push(`sacrificing ${a.emergeSacrifice.cardName}: −${a.emergeSacrifice.manaValue}`)
@@ -111,8 +114,10 @@ export function wayLabel(a: CastAction | LandAction, names: WayNames, showSource
 /** A menu item or button for one way of playing a card, naming the card too:
  * "Cast Patron of the Akki (offering sacrificing Goblin Piker: -{1}{R})". */
 export function castWayLabel(a: CastAction | LandAction, names: WayNames): string {
-  // A way naming another permanent's permission (another player's hand under
-  // two permissions) says whose: only offers with a choice name one.
+  // A way naming another permanent's permission says whose, since only offers
+  // with a choice name one: another player's hand under two permissions, a
+  // library's top card under two (The Fourth Doctor's once-a-turn play beside
+  // Courser of Kruphix's).
   const parts = wayParts(a, names, true)
   return `${verbOf(a)} ${a.cardName}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`
 }

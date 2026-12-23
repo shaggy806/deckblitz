@@ -265,17 +265,6 @@ type ConvokeOffer = NonNullable<CastAction['convoke']>
  * that, so the card names in it keep their capitals. */
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
 
-/** " (via Courser of Kruphix)" for a way that names another permanent's
- * permission to play the card — the engine offers one per permission when
- * several reach a card on top of a library (The Fourth Doctor's once-a-turn
- * play beside Courser's), so the buttons tell them apart. Nothing otherwise. */
-function permissionSourceSuffix(a: CastAction | LandAction, view: PlayerView): string {
-  const source = a.graveyardGrant?.source
-  if (source === undefined || source === a.card) return ''
-  const name = view.objects[source]?.cardName
-  return name === undefined ? '' : ` (via ${name})`
-}
-
 /** The X an ability offer fixes (`minX === maxX`), when it fixes one: an
  * ability offered once per X (Bargaining Table's opponents' hand sizes,
  * "target Saga card with mana value X") has a menu row per X, each keyed by
@@ -5409,14 +5398,7 @@ function Table({
           <div className="library-top-actions">
             {faceOpts.map((a, i) => (
               <button key={i} type="button" onClick={() => playFace(a)}>
-                {needsOwnButton(a) ? (
-                  <Symbols text={castWayLabel(a, wayNames)} />
-                ) : (
-                  <>
-                    {a.kind === 'play-land' ? 'Play' : 'Cast'} {a.cardName}
-                    {permissionSourceSuffix(a, view)}
-                  </>
-                )}
+                <Symbols text={castWayLabel(a, wayNames)} />
               </button>
             ))}
           </div>
