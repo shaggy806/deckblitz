@@ -34,7 +34,7 @@ import { isCardFlow } from "../card-flow.js";
 import { actionTexts } from "../cast-text.js";
 import { defaultRegistry } from "../cards/default-registry.js";
 import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, namesBasicLandType, payoffFirst, paysOffFor } from "../controller.js";
-import type { ControllerView, LandReach, PlayerController } from "../controller.js";
+import type { ControllerView, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { activePlayerOf, permanentCount, printedCardName, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
@@ -3926,23 +3926,16 @@ export class EvalBotController extends HeuristicBotController {
       // Mountain over the Forest that cast Sakura-Tribe Elder beside Temur
       // Battlecrier).
       //
-      // One look and one search per land *name*: two Forests in hand reach the
-      // same spells and score the same, and each look is several board clones
-      // and a simulation one spell deep, run outside the search budget — with a
-      // few basics in hand, most of a land decision's time (~380 ms on the live
-      // box, 2026-10-13; `docs/plans/scaling-rooms.md`).
+      // One look and one search for the lands alike (`landDropKey`): two
+      // Forests in hand reach the same spells and score the same, and each look
+      // is several board clones and a simulation one spell deep, run outside the
+      // search budget — with a few basics in hand, most of a land decision's
+      // time (~380 ms on the live box, 2026-10-13; `docs/plans/scaling-rooms.md`).
+      // Not alike by name alone: a Forest in exile to be played this turn or
+      // never was dropped for the one in hand (2026-12-23).
       const nameOf = (land: Action): string =>
         land.type === "play-land" ? (view.state.objects[land.card]?.cardName ?? land.card) : "";
-      const reachByName = new Map<string, LandReach>();
-      const reach = lands.map((land) => {
-        const name = nameOf(land);
-        let landReach = reachByName.get(name);
-        if (landReach === undefined) {
-          landReach = this.castableAfterPlay(view, land);
-          reachByName.set(name, landReach);
-        }
-        return { land, reach: landReach };
-      });
+      const reach = lands.map((land) => ({ land, reach: this.castableAfterPlay(view, land) }));
       const most = reach.reduce((a, b) => (compareReach(b.reach, a.reach) > 0 ? b : a)).reach;
       const reaching = reach.filter((r) => compareReach(r.reach, most) === 0).map((r) => r.land);
       // Nor is a land that gives no mana searched against one that does
@@ -3957,9 +3950,9 @@ export class EvalBotController extends HeuristicBotController {
         ...fits.filter((l) => sameLand(l, inherited)),
         ...fits.filter((l) => !sameLand(l, inherited)),
       ].filter((l) => {
-        const name = nameOf(l);
-        if (seen.has(name)) return false;
-        seen.add(name);
+        const key = l.type === "play-land" ? this.landDropKey(view.state, l) : "";
+        if (seen.has(key)) return false;
+        seen.add(key);
         return true;
       });
       // v1's land, first, is the one baseline: the rest are compared with it.

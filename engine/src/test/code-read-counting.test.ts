@@ -20,7 +20,7 @@ import { commanderReadiness, manaSourceColors } from "../land-colors.js";
 import type { ObjectId } from "../primitives.js";
 import { scryAway } from "../scry-pick.js";
 import type { GameState } from "../state.js";
-import { A, B, cast, lands, ref, spawn, table, toHand, toLibrary, zone } from "./harness.js";
+import { A, B, cast, lands, ref, spawn, table, toGraveyard, toHand, toLibrary, zone } from "./harness.js";
 
 /** Alice's main phase with nothing in her hand. */
 function emptyHanded(opts: Parameters<typeof table>[0] = {}): Game {
@@ -390,5 +390,32 @@ describe("a permanent that keeps working is worth a creature of its cost", () =>
     expect(past("Urza's Incubator")).toBe(4.5);
     expect(past("Jet Medallion")).toBe(3.5);
     expect(past("Thought Vessel")).toBe(3.5);
+  });
+});
+
+describe("v2's land search tells two lands of one name apart by where they lie", () => {
+  /** The land v2 plays, one a turn. */
+  const plays = (game: Game): ObjectId | string => {
+    game.state.rules = { ...game.state.rules, maxLandsPerTurn: 1 };
+    const action = new EvalBotController(A, game.registry).act(game.controllerView(A));
+    return action.type === "play-land" ? action.card : action.type;
+  };
+
+  it("a Forest exiled until end of turn goes down before the one in hand", () => {
+    const game = emptyHanded();
+    lands(game, "Mountain", 3);
+    for (const name of ["Craw Wurm", "Craw Wurm", "Forest"]) toLibrary(game, name);
+    cast(game, toHand(game, "Act on Impulse"));
+    toHand(game, "Forest");
+    const exiled = game.state.zones.shared.exile.find((id) => game.state.objects[id].cardName === "Forest");
+    expect(plays(game)).toBe(exiled);
+  });
+
+  it("and one in the graveyard under Crucible of Worlds", () => {
+    const game = emptyHanded();
+    spawn(game, "Crucible of Worlds");
+    toHand(game, "Forest");
+    const dead = toGraveyard(game, "Forest");
+    expect(plays(game)).toBe(dead);
   });
 });

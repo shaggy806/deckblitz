@@ -4238,23 +4238,26 @@ export class HeuristicBotController extends AutomaticController {
   protected castableAfterPlay(view: ControllerView, play: Action): LandReach {
     if (play.type !== "play-land") return this.lookAfterPlay(view, play);
     const memo = this.reachMemoOf(view);
-    // By name, owner and zone, not by card: two Forests in the same zone
-    // reach the same spells, and Ramunap Excavator offered 26 lands from a
-    // graveyard holding six Forests and four Swamps, each look ~75ms on a
-    // wide board — 1.9s for v1's land pick alone (2026-10-18). The zone
-    // counts (a land played from the graveyard leaves the hand whole), and so
-    // does the face: a modal double-faced card is a different land either
-    // way up.
-    const object = view.state.objects[play.card];
-    const key =
-      object === undefined
-        ? `${play.card}:${play.face ?? ""}`
-        : `${object.cardName}:${object.owner}:${object.zone}:${play.face ?? ""}`;
+    const key = this.landDropKey(view.state, play);
     const known = memo.byCard.get(key);
     if (known !== undefined) return known;
     const reach = this.lookAfterPlay(view, play);
     memo.byCard.set(key, reach);
     return reach;
+  }
+
+  /** What tells one land drop from another on one board. By name, owner and
+   * zone, not by card: two Forests in the same zone reach the same spells, and
+   * Ramunap Excavator offered 26 lands from a graveyard holding six Forests and
+   * four Swamps, each look ~75ms on a wide board — 1.9s for v1's land pick
+   * alone (2026-10-18). The zone counts (a land played from the graveyard
+   * leaves the hand whole), and so does the face: a modal double-faced card is
+   * a different land either way up. */
+  protected landDropKey(state: GameState, play: Extract<Action, { type: "play-land" }>): string {
+    const object = state.objects[play.card];
+    return object === undefined
+      ? `${play.card}:${play.face ?? ""}`
+      : `${object.cardName}:${object.owner}:${object.zone}:${play.face ?? ""}`;
   }
 
   private reachMemoOf(view: ControllerView): NonNullable<HeuristicBotController["reachMemo"]> {
