@@ -48,6 +48,10 @@ that file.
   bots, set bot decks and speed, start the game, and deal a rematch once it's over
   (`requireHost` in `room-service.ts`). A rematch is a new `Room` under the same code
   (`RoomManager.rematch`), its frames carrying the next `game` number.
+- **A new `Room` under an old code inherits what was set in the old one** (`Room.inheritFrom`: a
+  rematch, a lesson's retry, a table's copy dealt again). A page sends a setting once and takes the
+  room to keep it, so one a `Room` holds outside the game goes in there, or it is lost with the page
+  still showing it on.
 - **A seat is its token's, and a connection sits in one place** (2026-12-10). A connection is
   in one room (`RoomService.bind` walks it out of the last one, as its closing would) and in one
   seat (`claimSeat` and `takeSeat` take it out of any other): a seat left "online" by a

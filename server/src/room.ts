@@ -1419,6 +1419,40 @@ export class Room {
   }
 
   /**
+   * Inherits what was set in `old`, the room this one replaces under the same
+   * code: the bots' speed, whose seat another device took over
+   * ({@link takeOverSeat}) and, while the page counts it as the same game
+   * (`gameNumber`), how each person passes. Called once their claims are
+   * across and before anything more is played.
+   *
+   * A page sends its passing settings as a game opens on it and as they
+   * change. So it sends them for a rematch, without the stops, which are one
+   * game's; but not for a lesson begun again or a table's copy dealt again,
+   * and there they were lost until one was touched, the page showing them on.
+   *
+   * `sameGame`: this room goes on with the very game `old` held (a copy dealt
+   * again) and doesn't begin one, so a seat its player had handed to a bot is
+   * still the bot's, and bots the host had paused are still paused. An armed
+   * auto-pass or resolve-all isn't inherited even then: each reads the log
+   * from a place in the old room's.
+   */
+  inheritFrom(old: Room, sameGame = false): void {
+    this.botSpeed = old.botSpeed;
+    for (const [token, player] of old.takenFrom) this.takenFrom.set(token, player);
+    if (old.gameNumber !== this.gameNumber) return;
+    for (const seat of this.seats) {
+      const was = seat.clientToken === null ? undefined : old.seats.find((s) => s.clientToken === seat.clientToken);
+      if (was === undefined) continue;
+      this.passBy(seat, was.pass);
+      if (sameGame && old.bots.has(was.player) && !old.standIns.has(was.player)) {
+        this.bots.set(seat.player, this.makeBot(seat.player));
+      }
+    }
+    // Not on a device that no longer hosts: only a host can lift it.
+    if (sameGame && this.copy?.isHost?.() !== false) this.botsPaused = old.botsPaused;
+  }
+
+  /**
    * Moves `connection` from its seat to `player`'s, leaving the old seat
    * unclaimed — a scenario builder's developer acting for every side in
    * turn. Refused for a seat a bot plays or someone else holds.
@@ -1663,23 +1697,28 @@ export class Room {
     if (player === null) throw new Error("claim a seat before acting");
     const steps = (list: unknown): Step[] =>
       Array.isArray(list) ? list.filter((s): s is Step => STOPPABLE_STEPS.has(s as Step)) : [];
-    const orderTriggers: TriggerOrderSetting =
-      settings?.orderTriggers === true ? true : settings?.orderTriggers === "when-it-matters" ? "when-it-matters" : false;
-    this.seatFor(player).pass = {
+    this.passBy(this.seatFor(player), {
       passToMain: settings?.passToMain === true,
       passThroughCombat: settings?.passThroughCombat === true,
-      orderTriggers,
+      orderTriggers:
+        settings?.orderTriggers === true ? true : settings?.orderTriggers === "when-it-matters" ? "when-it-matters" : false,
       skipManaOnly: settings?.skipManaOnly !== false,
       skipAbilityOnly: settings?.skipAbilityOnly !== false,
       stops: { mine: steps(settings?.stops?.mine), theirs: steps(settings?.stops?.theirs) },
-    };
+    });
+    this.settle();
+  }
+
+  /** `seat` passes by `pass` from here on. */
+  private passBy(seat: Seat, pass: PassSettings): void {
+    seat.pass = pass;
     // The engine asks; a bot standing in for the seat answers with the
     // engine's own order. The one setting here the game itself reads, so the
     // one that is an input: sent only when it changes anything.
-    if (triggerOrderSetting(this.game.state, player) !== orderTriggers) {
-      this.act({ kind: "orders-own-triggers", player, on: orderTriggers }, "person");
+    const on: TriggerOrderSetting = pass.orderTriggers ?? false;
+    if (triggerOrderSetting(this.game.state, seat.player) !== on) {
+      this.act({ kind: "orders-own-triggers", player: seat.player, on }, "person");
     }
-    this.settle();
   }
 
   /**

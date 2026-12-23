@@ -15,7 +15,7 @@
 import { describe, expect, it } from "vitest";
 import { AutomaticController, COMMANDER_RULES, HeuristicBotController, answeringPlayer, stateDigest } from "engine";
 import type { PlayerId } from "engine";
-import type { ClientMessage, ServerMessage, TableRecipe } from "protocol";
+import type { ClientMessage, PassSettings, ServerMessage, TableRecipe } from "protocol";
 import { cardRegistry } from "../card-registry.js";
 import { SEATS } from "../decks.js";
 import { LocalRoomHost } from "../local-host.js";
@@ -321,6 +321,22 @@ describe("a table in a page's worker", () => {
     expect(new Set(t.digests()).size).toBe(1);
   }, PLAYS);
 
+  it("deals a rematch at the bot speed the host set during the game, not the waiting room's", () => {
+    const t = table(["person", "bot", "person"]);
+    const [alice] = t.devices;
+    t.open();
+    t.playTo();
+    expect(t.frames(alice).at(-1)?.botSpeed).toBe("fast");
+    alice.host.message({ type: "set-bot-speed", roomId: ROOM, speed: "slow" });
+    expect(t.frames(alice).at(-1)?.botSpeed).toBe("slow");
+
+    t.tables.message(alice.conn, { type: "table-rematch", roomId: ROOM });
+    t.rest();
+    expect(t.frames(alice).at(-1)).toMatchObject({ game: 2, isHost: true, botSpeed: "slow" });
+    expect(t.roomOf(alice).botSpeed).toBe("slow");
+    for (const d of t.devices) expect(errors(d)).toEqual([]);
+  }, PLAYS);
+
   it("deals a rematch with a person gone: a stand-in bot plays their seat until they're back", () => {
     const t = table(["person", "person", "person"]);
     const [alice, bob, carol] = t.devices;
@@ -543,6 +559,144 @@ describe("a table in a page's worker", () => {
     t.rest();
     expect(new Set(t.digests()).size).toBe(1);
   }, PLAYS);
+
+  // A page sends its passing settings as a game opens and as they change: a
+  // copy dealt again within a game was left without them, the page still
+  // showing them on.
+  describe("a copy dealt again within a game", () => {
+    /** Throws `d`'s copy out of step, so that it is dealt afresh. */
+    const dealAgain = (t: ReturnType<typeof table>, d: Device): void => {
+      const old = t.roomOf(d);
+      const [other] = t.devices.filter((each) => each !== d);
+      d.host.tableMessage({
+        type: "table-input",
+        roomId: ROOM,
+        index: 9_999,
+        from: other.player as PlayerId,
+        input: { kind: "concede", player: other.player as PlayerId },
+      });
+      t.rest();
+      expect(t.roomOf(d)).not.toBe(old);
+      expect(t.roomOf(d).gameNumber).toBe(old.gameNumber);
+      expect(errors(d)).toEqual([]);
+    };
+    const settings = (over: Partial<PassSettings>): PassSettings => ({
+      passToMain: false,
+      passThroughCombat: false,
+      skipManaOnly: false,
+      skipAbilityOnly: false,
+      stops: { mine: [], theirs: [] },
+      ...over,
+    });
+
+    it("still stops its person where they set a stop", () => {
+      const t = table(["person", "person"]);
+      const [alice, bob] = t.devices;
+      const him = bob.player as PlayerId;
+      t.open();
+      t.playTo();
+      bob.host.message({ type: "set-pass-settings", roomId: ROOM, settings: settings({ stops: { mine: [], theirs: ["upkeep"] } }) });
+      t.rest();
+      dealAgain(t, bob);
+
+      // On his turn he plays a land and presses Auto-pass: Alice's upkeep
+      // comes next, with his land to tap, and he is asked there.
+      const played = (): boolean =>
+        t.roomOf(bob).game.state.zones.shared.battlefield.some((id) => t.roomOf(bob).game.state.objects[id].controller === him);
+      for (let i = 0; i < 200 && !t.roomOf(bob).isAutoPassing(him); i += 1) {
+        t.rest();
+        const waiting = t.waitingOn();
+        if (waiting === null) break;
+        const offer = waiting === bob ? t.roomOf(bob).actionsFor(him).find((a) => a.kind === "play-land") : undefined;
+        if (offer?.kind === "play-land") {
+          bob.host.message({ type: "dispatch", roomId: ROOM, action: { type: "play-land", player: him, card: offer.card } });
+        } else if (waiting === bob && played()) bob.host.message({ type: "auto-pass", roomId: ROOM });
+        else t.move(waiting);
+      }
+      expect(t.roomOf(bob).isAutoPassing(him)).toBe(true);
+      const asked = (): boolean => {
+        const { turn, turnOrder, priority } = t.roomOf(bob).game.state;
+        return turn.step === "upkeep" && turnOrder[turn.activePlayerIndex] === alice.player && priority.holder === him;
+      };
+      const turn = t.roomOf(bob).game.state.turn.number;
+      for (let i = 0; i < 40 && !asked() && t.roomOf(bob).game.state.turn.number < turn + 2; i += 1) {
+        t.rest();
+        const waiting = t.waitingOn();
+        if (waiting !== null && !asked()) t.move(waiting);
+      }
+      expect(asked()).toBe(true);
+      expect(new Set(t.digests()).size).toBe(1);
+    }, PLAYS);
+
+    it("still passes what its person skips", () => {
+      const t = table(["person", "person"]);
+      const [alice] = t.devices;
+      t.open();
+      t.playTo();
+      alice.host.message({ type: "set-pass-settings", roomId: ROOM, settings: settings({ skipManaOnly: true }) });
+      t.rest();
+      dealAgain(t, alice);
+      expect(t.roomOf(alice).isSkippingManaOnly(alice.player as PlayerId)).toBe(true);
+    }, PLAYS);
+
+    it("keeps the host's bot speed and pause", () => {
+      const t = table(["person", "bot", "person"]);
+      const [alice] = t.devices;
+      t.open();
+      t.playTo();
+      alice.host.message({ type: "set-bot-speed", roomId: ROOM, speed: "slow" });
+      alice.host.message({ type: "set-bots-paused", roomId: ROOM, paused: true });
+      dealAgain(t, alice);
+      expect(t.frames(alice).at(-1)).toMatchObject({ isHost: true, botSpeed: "slow", botsPaused: true });
+    }, PLAYS);
+
+    it("drops a pause with the host role, which is what could lift it", () => {
+      const t = table(["person", "bot", "person"]);
+      const [alice, carol] = t.devices;
+      t.open();
+      t.playTo();
+      // Alice's tab closes: Carol hosts, and pauses the bots.
+      t.tables.close(alice.conn);
+      t.devices.splice(t.devices.indexOf(alice), 1);
+      t.rest();
+      carol.host.message({ type: "set-bots-paused", roomId: ROOM, paused: true });
+      expect(t.frames(carol).at(-1)).toMatchObject({ isHost: true, botsPaused: true });
+      // Alice is back, and the host again.
+      const back = t.device(60, alice.player, alice.token);
+      back.join = { type: "join-room", roomId: ROOM };
+      t.tables.message(back.conn, { type: "table-join", roomId: ROOM, clientToken: alice.token as string });
+      t.rest();
+      dealAgain(t, carol);
+      expect(t.frames(carol).at(-1)).toMatchObject({ isHost: false, botsPaused: false });
+    }, PLAYS);
+
+    it("leaves a seat its player handed to a bot with the bot", () => {
+      const t = table(["person", "person", "person"]);
+      const [alice, bob, carol] = t.devices;
+      t.open();
+      t.playTo();
+      carol.host.message({ type: "bot-takeover", roomId: ROOM, on: true });
+      t.rest();
+      dealAgain(t, carol);
+      expect(t.roomOf(carol).isBotSeat(carol.player as PlayerId)).toBe(true);
+      expect(t.frames(carol).at(-1)?.seats.find((s) => s.player === carol.player)).toMatchObject({ claimed: true, online: true, isBot: true });
+      // The bot plays on for her: the game never waits on Carol.
+      const turn = t.roomOf(alice).game.state.turn.number;
+      for (let i = 0; i < 300 && t.roomOf(alice).game.state.turn.number < turn + 4; i += 1) {
+        t.rest();
+        const waiting = t.waitingOn();
+        if (waiting === null) break;
+        expect(waiting).not.toBe(carol);
+        t.move(waiting);
+      }
+      t.rest();
+      expect(new Set(t.digests()).size).toBe(1);
+      // And it is hers to take back.
+      carol.host.message({ type: "bot-takeover", roomId: ROOM, on: false });
+      expect(t.roomOf(carol).isBotSeat(carol.player as PlayerId)).toBe(false);
+      for (const d of [alice, bob, carol]) expect(errors(d)).toEqual([]);
+    }, PLAYS);
+  });
 
   it("puts a copy that holds another game right from the host's state, at the next place they compare", () => {
     const t = table(["person", "person", "person"]);

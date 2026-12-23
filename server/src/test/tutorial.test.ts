@@ -9,7 +9,7 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
-import { asPlayerId } from "engine";
+import { asPlayerId, triggerOrderSetting } from "engine";
 import type { GameEvent, GameState, ObjectId } from "engine";
 import type { ServerMessage, TutorialInfo } from "protocol";
 import type { Connection } from "../room.js";
@@ -661,6 +661,39 @@ describe("a tutorial room", () => {
     nextUntil("done");
     session.next("done");
     expect(info()).toMatchObject({ complete: true, step: null });
+  });
+
+  // The page sends these as its game screen opens and as they change, and a
+  // retry is neither: it went on showing them on, with the room without them.
+  it("keeps how the player passes, and the bot speed, through a retry", () => {
+    const { session, info } = openLesson("board-tour");
+    session.room.setPassSettings(connection, {
+      passToMain: true,
+      passThroughCombat: true,
+      orderTriggers: true,
+      skipManaOnly: true,
+      skipAbilityOnly: true,
+      stops: { mine: ["end"], theirs: [] },
+    });
+    session.room.setBotSpeed("fast");
+    session.next("welcome");
+    session.retry();
+    expect(info().step?.id).toBe("welcome");
+    expect(session.room.botSpeed).toBe("fast");
+    expect(session.room.isSkippingManaOnly(ALICE)).toBe(true);
+    expect(triggerOrderSetting(session.room.game.state, ALICE)).toBe(true);
+
+    // On to the first card that leaves the game to run, and Pass turn still
+    // stops at the end step, with Think Twice there to cast.
+    for (const step of BOARD_TOUR.chapters[0].steps.slice(0, 5)) session.next(step.id);
+    expect(info().step).toMatchObject({ id: "cast-from-hand", advance: "goal" });
+    session.room.requestPassTurn(connection);
+    const { turn, turnOrder, priority } = session.room.game.state;
+    expect({ step: turn.step, active: turnOrder[turn.activePlayerIndex], holder: priority.holder }).toEqual({
+      step: "end",
+      active: ALICE,
+      holder: ALICE,
+    });
   });
 });
 

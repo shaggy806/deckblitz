@@ -328,6 +328,7 @@ export class TutorialSession {
         room.reserveSeat(claim.player, claim.clientToken, claim.displayName);
       }
     }
+    room.inheritFrom(old);
     this.current = room;
     this.env.install(room);
     this.seatOpponents(room);

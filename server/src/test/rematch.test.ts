@@ -279,6 +279,34 @@ describe("rematch", () => {
     expect(second.seatStatuses().find((s) => s.player === ALICE)).toMatchObject({ online: true, isBot: false });
   });
 
+  it("still tells a device whose seat was taken over where it went, a rematch later", async () => {
+    const { alice, bob, roomId } = await startRoom();
+    await keepHands(alice, bob, roomId);
+
+    // Bob's phone dies; he takes his seat over on a laptop and plays on there.
+    const laptop = await connect();
+    laptop.send({ type: "join-room", roomId });
+    await laptop.next((m) => m.type === "room-joined");
+    bob.ws.close();
+    await laptop.next((m) => m.type === "room-joined" && m.seats.some((s) => s.player === BOB && !s.online));
+    laptop.send({ type: "claim-seat", roomId, seat: BOB, clientToken: "bob-laptop", takeover: true });
+    await laptop.next((m) => isState(m) && m.seat === BOB);
+
+    laptop.send({ type: "concede", roomId });
+    alice.send({ type: "concede", roomId });
+    await alice.next((m) => isState(m) && m.view.result.over);
+    alice.send({ type: "rematch", roomId });
+    await laptop.next((m) => isState(m) && m.game === 2);
+
+    // The phone comes back with the token it had: not "already claimed",
+    // which reads as a stranger in his seat.
+    const phone = await connect();
+    phone.send({ type: "join-room", roomId });
+    await phone.next((m) => m.type === "room-joined");
+    phone.send({ type: "claim-seat", roomId, seat: BOB, clientToken: "bob-token" });
+    expect(await phone.next(isError)).toEqual({ type: "error", message: "This seat is being played on another device now." });
+  });
+
   it("restarts a game still in progress when the host asks to, and only the host", async () => {
     const { alice, bob, roomId, room: first } = await startRoom();
     await keepHands(alice, bob, roomId);

@@ -177,6 +177,12 @@ export class LocalRoomHost {
     if (seat !== null) {
       copy.room.reserveSeat(seat, token, start.recipe.seats.find((s) => s.player === seat)?.name ?? null);
     }
+    if (before !== undefined) {
+      // What this device had set, over what the recipe says: the copy settles
+      // again by it (a window to pass, a move for the seat's bot).
+      copy.room.inheritFrom(before.room, before.game === copy.game);
+      copy.room.answersChanged();
+    }
     manager.adopt(copy.room);
     if (seating.join !== null) this.message(seating.join);
     else if (seat !== null) this.message({ type: "claim-seat", roomId, seat, clientToken: token });

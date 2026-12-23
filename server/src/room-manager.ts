@@ -184,8 +184,10 @@ export class RoomManager {
    * (seats' auto-passes and acks, the frame gate, the bots' own memory, the
    * capture log) belongs to one game, and starting over from the
    * constructor clears all of it at once, where resetting it field by field
-   * would leave whatever the next field added behind. Frames count on from
-   * the old room's, and `gameNumber` tells a client this is a new game.
+   * would leave whatever the next field added behind. What was set in the room
+   * and isn't one game's comes across by name (`Room.inheritFrom`). Frames
+   * count on from the old room's, and `gameNumber` tells a client this is a
+   * new game.
    *
    * Every human comes along: a connected one bound to the same seat, so they
    * land in the new game with no seat board in between; one who has dropped
@@ -216,7 +218,6 @@ export class RoomManager {
     const room = new Room(id, game, {
       onUpdate: (r) => this.onRoomUpdate(r),
       host: old.host,
-      botSpeed: old.botSpeed,
       firstPlayerChosen: old.firstPlayerChosen,
       recipe,
       dealt,
@@ -231,6 +232,7 @@ export class RoomManager {
         room.reserveSeat(claim.player, claim.clientToken, claim.displayName);
       }
     }
+    room.inheritFrom(old);
     this.rooms.set(id, room);
     // As in `promote`: bots last, once every human is bound.
     for (const { player, displayName } of old.botSeats()) {
