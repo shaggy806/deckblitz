@@ -11327,13 +11327,32 @@ function revealsToHand(effect: EffectSpec): boolean {
   return effect.kind === "reveal-until" && effect.put === "hand";
 }
 
+/** The words of a filter that name a target slot. */
+const BY_TARGET: ReadonlySet<string> = new Set([
+  "sameNameWith",
+  "sharesColorWith",
+  "sharesCreatureTypeWith",
+  "attachedToObject",
+  "powerOf",
+  "manaValueOf",
+  "of",
+]);
+
+/** Whether `filter` turns on what the spell is aimed at. */
+const readsTarget = (filter: unknown): boolean =>
+  typeof filter === "object" &&
+  filter !== null &&
+  Object.entries(filter).some(([key, value]) => (typeof value === "number" && BY_TARGET.has(key)) || readsTarget(value));
+
 /** Whether one of `sweeps` takes every player's creatures by its wording,
  * ours with theirs (Wrath of God, Toxic Deluge, Blasphemous Edict): not
- * "you don't control", one player's (Flame Wave), the opponents' alone, or
- * a sacrifice only they make. */
+ * "you don't control", one player's (Flame Wave), the opponents' alone, a
+ * sacrifice only they make, or what goes with a target (the others of its name,
+ * the Equipment on it). Maelstrom Pulse, read as one that takes nothing yet,
+ * was kept in hand from a Shivan Dragon for a fuller board (2026-12-23). */
 function takesEveryones(sweeps: readonly Sweep[]): boolean {
   return sweeps.some((sweep) => {
-    if ("controlledByTarget" in sweep && sweep.controlledByTarget !== undefined) return false;
+    if (("controlledByTarget" in sweep && sweep.controlledByTarget !== undefined) || readsTarget(sweep.filter)) return false;
     if (sweep.filter.controlledBy !== undefined || sweep.filter.controllerIn !== undefined) return false;
     if (sweep.kind === "damage-all") return sweep.whose === undefined || sweep.whose === "each-player";
     if (sweep.kind === "sacrifice-all" || sweep.kind === "sacrifice") return sweep.who === "each-player";

@@ -13,7 +13,7 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { offerPolarities } from "../target-polarity.js";
-import { A, B, lands, table, toGraveyard, toHand } from "./harness.js";
+import { A, B, lands, spawn, table, toGraveyard, toHand } from "./harness.js";
 
 type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
 
@@ -38,8 +38,22 @@ function aimedFirst(game: Game, offer: LegalAction): string {
 /** v1's rules for holding and turning down a cast, which it keeps to itself. */
 class Asked extends HeuristicBotController {
   readonly casts = (state: GameState, offer: CastOffer): Action => this.toCastSpell(state, offer);
+  readonly forMore = (state: GameState, offer: LegalAction): boolean => this.holdsWipeForMore(state, offer);
 }
 const asked = (game: Game): Asked => new Asked(A, game.registry);
+
+describe("a sweep that goes with a target", () => {
+  it("isn't held for a fuller board: Maelstrom Pulse is cast at the Dragon", () => {
+    // Aimed at nothing yet it takes nobody's, and an empty board of ours is
+    // no creature spared: read as Wrath of God, it was kept.
+    const { game } = table({ life: 40, openingHandSize: 0 });
+    for (const land of ["Swamp", "Swamp", "Forest", "Plains", "Plains"]) spawn(game, land);
+    spawn(game, "Shivan Dragon", B);
+    const [pulse, wrath] = ["Maelstrom Pulse", "Wrath of God"].map((name) => toHand(game, name));
+    expect(asked(game).forMore(game.state, offerOf(game, wrath))).toBe(true);
+    expect(asked(game).forMore(game.state, offerOf(game, pulse))).toBe(false);
+  });
+});
 
 describe("a pump counted by an amount with a hyphen in its words", () => {
   it("lowers nothing: no removal, and no board wipe", () => {
