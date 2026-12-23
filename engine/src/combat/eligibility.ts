@@ -283,9 +283,16 @@ export function landwalkStopsBlocksBy(
 
 /** {@link legalDefendersUncached} inside a computed-value cache region (a pure read
  * of the board: its characteristics reads share one cache — see
- * `withComputedCache`). */
-export function legalDefenders(...args: Parameters<typeof legalDefendersUncached>): (PlayerId | ObjectId)[] {
-  return withComputedCache(() => legalDefendersUncached(...args), args[0]);
+ * `withComputedCache`), and once a region: every attacker is asked against it. */
+export function legalDefenders(
+  state: GameState,
+  registry: CardRegistry,
+  attacker: PlayerId,
+): readonly (PlayerId | ObjectId)[] {
+  return withComputedCache(
+    () => computedCacheMemo(`legal-defenders ${attacker}`, () => legalDefendersUncached(state, registry, attacker)),
+    state,
+  );
 }
 
 /** Everything the active player's attackers may be declared against: each
@@ -775,9 +782,18 @@ function whyThisCannotBlock(
  * table (`seatingOf`: the way play first went), right is back — skipping
  * players who have lost. Every one applies
  * at once, so two that disagree, with three or more players left, leave
- * nobody to attack (the Pramikon ruling) and this is empty.
+ * nobody to attack (the Pramikon ruling) and this is empty. Memoized per
+ * cache region: every attacker is asked against it.
  */
 export function nearestOpponentRule(
+  state: GameState,
+  registry: CardRegistry,
+  player: PlayerId,
+): readonly PlayerId[] | null {
+  return computedCacheMemo(`nearest-opponent ${player}`, () => nearestOpponentRuleUncached(state, registry, player));
+}
+
+function nearestOpponentRuleUncached(
   state: GameState,
   registry: CardRegistry,
   player: PlayerId,

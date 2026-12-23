@@ -16371,7 +16371,7 @@ export class Game {
 
   /** Everything the active player's attackers may be declared against (rule
    * 508.1). Delegates to `combat/eligibility.ts`. */
-  private legalDefenders(attacker: PlayerId): (PlayerId | ObjectId)[] {
+  private legalDefenders(attacker: PlayerId): readonly (PlayerId | ObjectId)[] {
     return legalDefenders(this.state, this.registry, attacker);
   }
 
@@ -16579,24 +16579,7 @@ export class Game {
    */
   private declareAttackersStep(): void {
     if (this.activeHasLeft()) return;
-    const defenders = this.legalDefenders(this.activePlayer);
-    const eligible = this.state.zones.shared.battlefield.filter((id) =>
-      defenders.some((defender) => this.whyCannotAttack(this.activePlayer, id, defender) === null),
-    );
-    // A lone Mogg Flunkies has nothing to declare (rule 508.1c, `combat/company.ts`),
-    // nor an Okk with nothing of greater power, nor a Scarred Puma with
-    // nothing black or green.
-    const able = ableInCompany(
-      eligible.map((id) => {
-        const company = attackCompanyFor(this.state, this.registry, id, eligible);
-        return {
-          id,
-          tokens: this.state.objects[id].stackCount ?? 1,
-          company: company === null ? undefined : company,
-        };
-      }),
-      attackCaps(this.state, this.registry)?.most,
-    );
+    const able = withComputedCache(() => this.ableToAttack(), this.state);
     if (able.length === 0) return;
     // Each one that could have attacked (Season of the Witch's "except for
     // creatures that couldn't attack"), as the declaration begins.
@@ -16612,6 +16595,30 @@ export class Game {
       });
     }
     this.state.awaiting = { kind: "attackers", player: this.activePlayer };
+  }
+
+  /** The active player's creatures that could be declared as attackers now. */
+  private ableToAttack(): readonly ObjectId[] {
+    const defenders = this.legalDefenders(this.activePlayer);
+    const eligible = this.state.zones.shared.battlefield.filter(
+      (id) =>
+        this.state.objects[id]?.controller === this.activePlayer &&
+        defenders.some((defender) => this.whyCannotAttack(this.activePlayer, id, defender) === null),
+    );
+    // A lone Mogg Flunkies has nothing to declare (rule 508.1c, `combat/company.ts`),
+    // nor an Okk with nothing of greater power, nor a Scarred Puma with
+    // nothing black or green.
+    return ableInCompany(
+      eligible.map((id) => {
+        const company = attackCompanyFor(this.state, this.registry, id, eligible);
+        return {
+          id,
+          tokens: this.state.objects[id].stackCount ?? 1,
+          company: company === null ? undefined : company,
+        };
+      }),
+      attackCaps(this.state, this.registry)?.most,
+    );
   }
 
   /**
@@ -16858,7 +16865,10 @@ export class Game {
     // of the board before any of them attacks: "if that creature had to attack
     // this combat" (Firkraag, Cunning Instigator's ruling — a requirement on
     // the creature itself, not one on its controller).
-    const required = new Set(declarations.filter((d) => mustAttack(this.state, this.registry, d.attacker)).map((d) => d.attacker));
+    const required = withComputedCache(
+      () => new Set(declarations.filter((d) => mustAttack(this.state, this.registry, d.attacker)).map((d) => d.attacker)),
+      this.state,
+    );
     // Whether declaring each one taps it (rule 508.1f) is asked of the board
     // before any of them taps: they become tapped at once.
     const taps = this.attackingTaps();
@@ -66499,7 +66509,7 @@ controlledBy,
     let options: (PlayerId | ObjectId)[];
     let chooser = controller;
     if (how === "choose") {
-      options = defenders;
+      options = [...defenders];
     } else if ("amongAttacked" in how) {
       // "Choose a player or planeswalker that opponent is attacking"
       // (Tahngarth, First Mate): what another creature is attacking now — a

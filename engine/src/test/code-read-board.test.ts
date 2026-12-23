@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { attachedIds, setComputedCacheCheck } from "../characteristics.js";
 import { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, activate, cast, checkStateBased, counters, destroy, enter, grant, lands, ref, registryOf, settle, spawn, table, toHand, zone } from "./harness.js";
+import { WORK, workClock } from "../work-meter.js";
+import { A, activate, B, cast, checkStateBased, counters, destroy, enter, grant, lands, ref, registryOf, settle, spawn, table, toHand, zone } from "./harness.js";
 
 describe("what is attached to a permanent, found once a mutation", () => {
   beforeEach(() => setComputedCacheCheck(true));
@@ -82,5 +83,26 @@ describe("what a state-based check looks for on a whole board", () => {
     expect(again.state.objects[copy]?.zone).toBe("exile");
     destroy(again, singer);
     expect([again.state.objects[copy], again.state.zones.shared.exile]).toEqual([undefined, []]);
+  });
+});
+
+describe("an attack by a wide board", () => {
+  /** What `run` made the engine work out, in permanents worked out afresh. */
+  const workedOut = (run: () => void): number => {
+    const before = workClock();
+    run();
+    return ((workClock() - before) * 1000) / WORK.stats;
+  };
+
+  // Each attacker used to have every permanent worked out for it: 40 times 80.
+  it("is judged off one reading of the board, however many attack", () => {
+    const { game } = table();
+    const bears = Array.from({ length: 40 }, () => spawn(game, "Grizzly Bears"));
+    for (let i = 0; i < 40; i += 1) spawn(game, "Hill Giant", B);
+    const permanents = game.state.zones.shared.battlefield.length;
+    expect(workedOut(() => game.advanceUntil((s) => s.awaiting?.kind === "attackers"))).toBeLessThan(10 * permanents);
+    const attackers = bears.map((attacker) => ({ attacker, defender: B }));
+    const declared = { type: "declare-attackers", player: A, attackers } as const;
+    expect(workedOut(() => expect(game.canDispatch(declared)).toBeNull())).toBeLessThan(2 * permanents);
   });
 });

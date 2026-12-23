@@ -27,6 +27,7 @@ import {
   withRequiredAttackers,
 } from "../combat/attacking.js";
 import type { AttackOffer, AttackUnit } from "../combat/attacking.js";
+import { withComputedCache } from "../characteristics.js";
 import { ableInCompany } from "../combat/company.js";
 import { attackCaps } from "../combat/limits.js";
 import type { CombatCompany } from "../combat/company.js";
@@ -70,6 +71,8 @@ function attackersOffer(ctx: DecisionReadCtx, player: PlayerId): AttackOffer {
   const defenders = legalDefenders(ctx.state, ctx.registry, player).filter((d) => canBeAttacked(ctx.state, ctx.registry, d));
   const defendersFor: Record<ObjectId, readonly (PlayerId | ObjectId)[]> = {};
   for (const id of ctx.state.zones.shared.battlefield) {
+    // Only the player's own creatures attack, so nothing else is asked.
+    if (ctx.state.objects[id]?.controller !== player) continue;
     if (sending !== undefined && !sending.includes(id)) continue;
     if (naming && ctx.state.attackChoiceRefused?.includes(id) === true) continue;
     const legal = defendersForAttacker(ctx.state, ctx.registry, player, id);
@@ -265,6 +268,118 @@ function boundByDeclaration(
     .map((rule) => rule.attacker);
 }
 
+/** Why the rules refuse `declarations` (rules 508.1b-d, 702.22c-d), or `null`:
+ * everything but whether what they cost can be paid. */
+function whyDeclarationInvalid(
+  ctx: DecisionReadCtx,
+  player: PlayerId,
+  declarations: readonly AttackerDeclaration[],
+): string | null {
+  // A token stack may be named more than once, each entry with how many of
+  // it go where (`combat/stack-counts.ts`); anything else only once.
+  const tokensIn = (id: ObjectId): number => ctx.state.objects[id]?.stackCount ?? 1;
+  const entries = declarations.map((d) => ({ id: d.attacker, count: d.count }));
+  const badCounts = whyCountsInvalid(
+    entries,
+    tokensIn,
+    (id) => nameOf(ctx, id),
+    (id) => `${id} was declared as an attacker twice`,
+  );
+  if (badCounts !== null) return badCounts;
+  const declared = declaredTokens(entries, tokensIn);
+  const { naming, sending } = declarationStep(ctx, player);
+  for (const { attacker, defender, band } of declarations) {
+    if (sending !== undefined && !sending.includes(attacker)) {
+      return `${nameOf(ctx, attacker)} wasn't chosen to attack`;
+    }
+    if (naming && ctx.state.attackChoiceRefused?.includes(attacker) === true) {
+      return `${nameOf(ctx, attacker)}'s controller won't pay for it to attack`;
+    }
+    if (naming && band !== undefined) return "bands are the active player's to declare";
+    const why = whyCannotAttack(ctx.state, ctx.registry, player, attacker, defender);
+    if (why !== null) return why;
+    // Rule 508.1d — as many of its requirements obeyed as can be: goad's
+    // "attacks a player other than you if able" (701.15b), encore's
+    // "attacks that opponent if able". One that can't be obeyed (only the
+    // goader left to attack) rules nothing out.
+    // (Past a full capped defender, the offer widened it: `aimed`.)
+    if (
+      attackRequirementsForbid(ctx.state, ctx.registry, player, attacker, defender) &&
+      !(attackCaps(ctx.state, ctx.registry)?.perDefender !== undefined && attackersOffer(ctx, player).defendersFor[attacker]?.includes(defender) === true)
+    ) {
+      return attackRequirementsReason(ctx.state, ctx.registry, attacker);
+    }
+  }
+  // A restriction keyed to the other attackers (rules 508.1c, 508.1d) needs
+  // the whole declaration against the whole offer. Not otherwise, as below.
+  const inCompany =
+    attackCaps(ctx.state, ctx.registry) !== null ||
+    ctx.state.zones.shared.battlefield.some(
+      (id) =>
+        ctx.state.objects[id]?.controller === player &&
+        attackCompanyFor(ctx.state, ctx.registry, id, []) !== null,
+    ) ||
+    attackGroupRequirements(
+      ctx.state,
+      ctx.registry,
+      player,
+      ctx.state.zones.shared.battlefield.filter((id) => ctx.state.objects[id]?.controller === player),
+    ).length > 0;
+  if (inCompany) {
+    const offer = attackersOffer(ctx, player);
+    const left = attackingViolations(declarations, offer)[0];
+    if (left !== undefined) return `${nameOf(ctx, left.attacker)} must attack if able`;
+    const broken = attackCompanyViolations(declarations, offer)[0];
+    if (broken !== undefined) {
+      if (broken.kind === "attack-with-one") {
+        const named = (broken.defenders ?? []).map((d) =>
+          ctx.state.objects[d as ObjectId] !== undefined ? nameOf(ctx, d as ObjectId) : d,
+        );
+        return named.length === 0
+          ? "At least one creature must attack each combat if able"
+          : `At least one creature must attack ${named.join(" or ")} each combat if able`;
+      }
+      if (broken.kind === "too-many") {
+        const creatures = broken.most === 1 ? "one creature" : `${broken.most} creatures`;
+        if (broken.defender === undefined) return `No more than ${creatures} can attack each combat`;
+        const named = ctx.state.objects[broken.defender as ObjectId] !== undefined ? nameOf(ctx, broken.defender as ObjectId) : broken.defender;
+        return `No more than ${creatures} can attack ${named} each combat`;
+      }
+      if (broken.kind === "needs-companion") {
+        return `${nameOf(ctx, broken.attacker)} can't attack unless ${broken.companion} also attacks`;
+      }
+      return broken.kind === "attacks-alone"
+        ? `${nameOf(ctx, broken.attacker)} can only attack alone`
+        : broken.kind === "fewer-requirements"
+          ? `Only ${broken.obeyed} of the ${broken.possible} attackers that must attack if able would`
+          : broken.others === 1
+            ? `${nameOf(ctx, broken.attacker)} can't attack alone`
+            : `${nameOf(ctx, broken.attacker)} can't attack unless at least ${broken.others} other creatures attack`;
+    }
+  }
+  // Rule 508.1d: every creature that must attack and can is declared. The
+  // offer's `mustAttack` asked only of the ones left out, rather than
+  // building the whole offer again (`attackingViolations` is that check
+  // against the offer, for the client). A token stack that must attack
+  // attacks whole: a count holding some of it back leaves those out.
+  // "If a creature you control attacks, this creature also attacks if able"
+  // has to see who's declared, so it does ask the offer.
+  const bound = inCompany ? [] : boundByDeclaration(ctx, player, declarations);
+  const missing = inCompany ? [] : ctx.state.zones.shared.battlefield.filter(
+    (id) =>
+      (declared.get(id) ?? 0) < tokensIn(id) &&
+      ctx.state.objects[id]?.controller === player &&
+      (sending?.includes(id) === true || bound.includes(id) || mustAttack(ctx.state, ctx.registry, id)) &&
+      // Not one it could attack only by paying for it (rule 508.1d).
+      defendersForAttacker(ctx.state, ctx.registry, player, id).some((d) => attackIsFree(ctx.state, ctx.registry, id, d)),
+  );
+  if (missing.length > 0) {
+    return `${missing.map((id) => nameOf(ctx, id)).join(", ")} must attack if able`;
+  }
+  // Rule 702.22c-d: each band is one a band may be, at one defender.
+  return whyBandsInvalid(ctx.state, ctx.registry, declarations, tokensIn, MAX_MATERIALIZED, (id) => nameOf(ctx, id));
+}
+
 export const attackers = defineDecision({
   kind: "attackers",
 
@@ -281,114 +396,15 @@ export const attackers = defineDecision({
     if (awaiting === null || awaiting.kind !== "attackers" || awaiting.player !== player) {
       return `${player} is not being asked to declare attackers`;
     }
-    // A token stack may be named more than once, each entry with how many of
-    // it go where (`combat/stack-counts.ts`); anything else only once.
-    const tokensIn = (id: ObjectId): number => ctx.state.objects[id]?.stackCount ?? 1;
-    const entries = action.attackers.map((d) => ({ id: d.attacker, count: d.count }));
-    const badCounts = whyCountsInvalid(
-      entries,
-      tokensIn,
-      (id) => nameOf(ctx, id),
-      (id) => `${id} was declared as an attacker twice`,
-    );
-    if (badCounts !== null) return badCounts;
-    const declared = declaredTokens(entries, tokensIn);
-    const { naming, sending } = declarationStep(ctx, player);
-    for (const { attacker, defender, band } of action.attackers) {
-      if (sending !== undefined && !sending.includes(attacker)) {
-        return `${nameOf(ctx, attacker)} wasn't chosen to attack`;
-      }
-      if (naming && ctx.state.attackChoiceRefused?.includes(attacker) === true) {
-        return `${nameOf(ctx, attacker)}'s controller won't pay for it to attack`;
-      }
-      if (naming && band !== undefined) return "bands are the active player's to declare";
-      const why = whyCannotAttack(ctx.state, ctx.registry, player, attacker, defender);
-      if (why !== null) return why;
-      // Rule 508.1d — as many of its requirements obeyed as can be: goad's
-      // "attacks a player other than you if able" (701.15b), encore's
-      // "attacks that opponent if able". One that can't be obeyed (only the
-      // goader left to attack) rules nothing out.
-      // (Past a full capped defender, the offer widened it: `aimed`.)
-      if (
-        attackRequirementsForbid(ctx.state, ctx.registry, player, attacker, defender) &&
-        !(attackCaps(ctx.state, ctx.registry)?.perDefender !== undefined && attackersOffer(ctx, player).defendersFor[attacker]?.includes(defender) === true)
-      ) {
-        return attackRequirementsReason(ctx.state, ctx.registry, attacker);
-      }
-    }
-    // A restriction keyed to the other attackers (rules 508.1c, 508.1d) needs
-    // the whole declaration against the whole offer. Not otherwise, as below.
-    const inCompany =
-      attackCaps(ctx.state, ctx.registry) !== null ||
-      ctx.state.zones.shared.battlefield.some(
-        (id) =>
-          ctx.state.objects[id]?.controller === player &&
-          attackCompanyFor(ctx.state, ctx.registry, id, []) !== null,
-      ) ||
-      attackGroupRequirements(
-        ctx.state,
-        ctx.registry,
-        player,
-        ctx.state.zones.shared.battlefield.filter((id) => ctx.state.objects[id]?.controller === player),
-      ).length > 0;
-    if (inCompany) {
-      const offer = attackersOffer(ctx, player);
-      const left = attackingViolations(action.attackers, offer)[0];
-      if (left !== undefined) return `${nameOf(ctx, left.attacker)} must attack if able`;
-      const broken = attackCompanyViolations(action.attackers, offer)[0];
-      if (broken !== undefined) {
-        if (broken.kind === "attack-with-one") {
-          const named = (broken.defenders ?? []).map((d) =>
-            ctx.state.objects[d as ObjectId] !== undefined ? nameOf(ctx, d as ObjectId) : d,
-          );
-          return named.length === 0
-            ? "At least one creature must attack each combat if able"
-            : `At least one creature must attack ${named.join(" or ")} each combat if able`;
-        }
-        if (broken.kind === "too-many") {
-          const creatures = broken.most === 1 ? "one creature" : `${broken.most} creatures`;
-          if (broken.defender === undefined) return `No more than ${creatures} can attack each combat`;
-          const named = ctx.state.objects[broken.defender as ObjectId] !== undefined ? nameOf(ctx, broken.defender as ObjectId) : broken.defender;
-          return `No more than ${creatures} can attack ${named} each combat`;
-        }
-        if (broken.kind === "needs-companion") {
-          return `${nameOf(ctx, broken.attacker)} can't attack unless ${broken.companion} also attacks`;
-        }
-        return broken.kind === "attacks-alone"
-          ? `${nameOf(ctx, broken.attacker)} can only attack alone`
-          : broken.kind === "fewer-requirements"
-            ? `Only ${broken.obeyed} of the ${broken.possible} attackers that must attack if able would`
-            : broken.others === 1
-              ? `${nameOf(ctx, broken.attacker)} can't attack alone`
-              : `${nameOf(ctx, broken.attacker)} can't attack unless at least ${broken.others} other creatures attack`;
-      }
-    }
-    // Rule 508.1d: every creature that must attack and can is declared. The
-    // offer's `mustAttack` asked only of the ones left out, rather than
-    // building the whole offer again (`attackingViolations` is that check
-    // against the offer, for the client). A token stack that must attack
-    // attacks whole: a count holding some of it back leaves those out.
-    // "If a creature you control attacks, this creature also attacks if able"
-    // has to see who's declared, so it does ask the offer.
-    const bound = inCompany ? [] : boundByDeclaration(ctx, player, action.attackers);
-    const missing = inCompany ? [] : ctx.state.zones.shared.battlefield.filter(
-      (id) =>
-        (declared.get(id) ?? 0) < tokensIn(id) &&
-        ctx.state.objects[id]?.controller === player &&
-        (sending?.includes(id) === true || bound.includes(id) || mustAttack(ctx.state, ctx.registry, id)) &&
-        // Not one it could attack only by paying for it (rule 508.1d).
-        defendersForAttacker(ctx.state, ctx.registry, player, id).some((d) => attackIsFree(ctx.state, ctx.registry, id, d)),
-    );
-    if (missing.length > 0) {
-      return `${missing.map((id) => nameOf(ctx, id)).join(", ")} must attack if able`;
-    }
-    // Rule 702.22c-d: each band is one a band may be, at one defender.
-    const badBands = whyBandsInvalid(ctx.state, ctx.registry, action.attackers, tokensIn, MAX_MATERIALIZED, (id) =>
-      nameOf(ctx, id),
-    );
-    if (badBands !== null) return badBands;
-    // The second step pays, once it's been said who goes where.
-    return naming ? null : ctx.whyCannotPayAttackTax(player, action.attackers, action.phyrexianLife);
+    // One region for the whole declaration, a pure read of the board: a live
+    // game keeps nothing it works out outside one, and every attacker is
+    // judged against every permanent there is.
+    const invalid = withComputedCache(() => whyDeclarationInvalid(ctx, player, action.attackers), ctx.state);
+    if (invalid !== null) return invalid;
+    // The second step pays, once it's been said who goes where. Outside the
+    // region, since payments are planned for it.
+    if (declarationStep(ctx, player).naming) return null;
+    return ctx.whyCannotPayAttackTax(player, action.attackers, action.phyrexianLife);
   },
 
   apply: (host, action): void => {
