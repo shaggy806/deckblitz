@@ -29,7 +29,7 @@ import { stickerTally } from "./stickers.js";
 import type { KeywordAbilityName } from "./characteristics-patch.js";
 import type { StaticPt } from "./characteristics-patch.js";
 import { isManaAbility, isTriggeredManaAbility } from "./abilities.js";
-import type { ActivatedAbility } from "./abilities.js";
+import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
 import type {
   AffectSpec,
   CardDefinition,
@@ -7131,11 +7131,11 @@ function checkIndex(state: GameState, registry: CardRegistry, index: BoardIndex)
   }
 }
 
-/** Add `id` to the list under `key`. */
+/** Add `id` to the list under `key`, once however often it's said of it. */
 function listUnder<K>(lists: Map<K, ObjectId[]>, key: K, id: ObjectId): void {
   const ids = lists.get(key);
   if (ids === undefined) lists.set(key, [id]);
-  else ids.push(id);
+  else if (ids[ids.length - 1] !== id) ids.push(id);
 }
 
 /** The walk behind {@link boardIndex}. */
@@ -7151,8 +7151,13 @@ function walkBoard(state: GameState, registry: CardRegistry): BoardIndex {
     const object = state.objects[id];
     if (object === undefined) continue;
     if (object.attachedTo !== null && object.attachedTo !== undefined) listUnder(attachments, object.attachedTo, id);
-    const given = object.modifiers.some((m) => m.grantsStatic !== undefined);
-    if (given) granted = true;
+    let given = false;
+    for (const m of object.modifiers) {
+      if (m.grantsStatic !== undefined) given = granted = true;
+      if (m.grantsTriggered?.some(isStateTrigger) === true) listUnder(noted, "state-trigger", id);
+      if (m.keywords.length === 0) continue;
+      for (const keyword of GIVEN_KEYWORDS_NOTED) if (m.keywords.includes(keyword)) listUnder(noted, keyword, id);
+    }
     const text = rulesTextName(object);
     const info = infos.get(text) ?? staticsInfo(registry, text);
     // A card the registry doesn't know is for the scan to refuse.
@@ -7219,16 +7224,38 @@ export function attachedIds(state: GameState, registry: CardRegistry, host: Obje
   return ids;
 }
 
-/** What {@link permanentsNoted} finds a permanent by. `"asks-greatest"`: a
- * trigger of its text asks whether what its event names is the greatest its
- * controller has (Kraven the Hunter). */
-export type BoardNote = "asks-greatest";
+/** What {@link permanentsNoted} finds a permanent by. */
+export type BoardNote =
+  /** A trigger of its text asks whether what its event names is the greatest
+   * its controller has (Kraven the Hunter). */
+  | "asks-greatest"
+  /** It has a state trigger (rule 603.8), its text's or one an effect gave it. */
+  | "state-trigger"
+  /** Its text has the keyword — or, for {@link GIVEN_KEYWORDS_NOTED}, an effect
+   * gave it — which a state-based check asks of every permanent. */
+  | "storied"
+  | "ascend"
+  | "start-your-engines"
+  | "space-sculptor"
+  /** A static of its text names what it's attached to (Witness Protection). */
+  | "names-its-host";
+
+/** The keywords noted that an effect can give; no card's gives the others. */
+const GIVEN_KEYWORDS_NOTED = ["ascend", "start-your-engines"] as const;
+const isStateTrigger = (ability: TriggeredAbility): boolean => ability.trigger.on === "state";
 
 /** What `def`'s text has of the {@link BoardNote}s. */
 function notesOf(def: CardDefinition): readonly BoardNote[] {
   const notes: BoardNote[] = [];
   if (def.triggered.some(({ trigger }) => "filter" in trigger && trigger.filter?.greatestAmongItsController !== undefined)) {
     notes.push("asks-greatest");
+  }
+  if (def.triggered.some(isStateTrigger)) notes.push("state-trigger");
+  for (const keyword of ["storied", "ascend", "start-your-engines", "space-sculptor"] as const) {
+    if (def.keywords.includes(keyword)) notes.push(keyword);
+  }
+  if (def.static.some((a) => a.addsAllNames !== undefined || a.setName !== undefined || a.setsChosenName === true)) {
+    notes.push("names-its-host");
   }
   return notes;
 }

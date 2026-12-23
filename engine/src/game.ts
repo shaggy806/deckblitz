@@ -263,7 +263,7 @@ import {
   sharedKeywordsAmong,
   blockLimitOf,
 } from "./characteristics.js";
-import type { Characteristics } from "./characteristics.js";
+import type { BoardNote, Characteristics } from "./characteristics.js";
 import { ANY_CHANGE, CHANGE, EVENT_CHANGES, UNSETTLING } from "./change-kinds.js";
 import { gameObjectOf, unset } from "./state-shape.js";
 import {
@@ -3683,6 +3683,15 @@ export class Game {
    * cards are asked about — the trigger scan asks of every graveyard card on
    * every event. Not game state: it only caches the registry. */
   private readonly graveyardTriggerNames = new Map<string, boolean>();
+  /**
+   * The copies of cards and spells anywhere but the stack and the battlefield,
+   * for the check that ends them (rule 704.5e — `removeStrayCardCopies`), or
+   * `null` before the first check of this `Game`, which looks through every
+   * zone for them. From then on whatever makes one or moves one there notes
+   * it, where every check used to read every library for them. Not game
+   * state: it only says where to look.
+   */
+  private strayCopies: Set<ObjectId> | null = null;
   /** The `greatestAmongItsController` clauses each printed card's look-back
    * triggers ask of a permanent that leaves (`greatestClausesMet`), by name,
    * filled in as cards are asked about. Not game state: it only caches the
@@ -10789,20 +10798,15 @@ export class Game {
   private checkSectors(): boolean {
     const battlefield = this.state.zones.shared.battlefield;
     const sculptors = new Set<PlayerId>();
-    let anySector = false;
-    for (const id of battlefield) {
+    // Only one card prints it, and nothing grants it.
+    for (const id of this.noted("space-sculptor")) {
       const object = this.state.objects[id];
-      if (object === undefined) continue;
-      if (object.sector !== undefined) anySector = true;
-      // Only one card prints it, and nothing grants it: its text is read
-      // first, so a check with none on the board costs a lookup a permanent.
-      if (!(this.registry.get(rulesTextName(object)).keywords ?? []).includes("space-sculptor")) continue;
       if (!this.inGame(object)) continue;
       if (computeCharacteristics(this.state, this.registry, id).keywords.has("space-sculptor")) {
         sculptors.add(object.controller);
       }
     }
-    if (sculptors.size === 0 && !anySector) return false;
+    if (sculptors.size === 0 && !battlefield.some((id) => this.state.objects[id]?.sector !== undefined)) return false;
     if (sculptors.size === 0) {
       const abilityKeeps = this.state.zones.shared.stack.some((id) => {
         const ability = this.state.objects[id];
@@ -53266,6 +53270,7 @@ controlledBy,
             const copy = this.makeCardObject(card.cardName, controller, { zone });
             this.state.objects[copy].isCopy = true;
             this.zoneList(zone, controller).push(copy);
+            this.strayCopies?.add(copy);
             made.push(copy);
           }
         }
@@ -53288,6 +53293,7 @@ controlledBy,
         const copy = this.makeCardObject(name, controller, { zone });
         this.state.objects[copy].isCopy = true;
         this.zoneList(zone, controller).push(copy);
+        this.strayCopies?.add(copy);
         return [copy];
       },
       libraryTop: (player, count, reveal) => {
@@ -72287,6 +72293,12 @@ controlledBy,
     return staticsBearing(this.state, this.registry, field);
   }
 
+  /** The permanents with `note`, in battlefield order (`permanentsNoted`):
+   * where a state-based check looks for what hardly any board has. */
+  private noted(note: BoardNote): readonly ObjectId[] {
+    return permanentsNoted(this.state, this.registry, note);
+  }
+
   /** The permanents with a static that has either field, each once, in
    * battlefield order: every one while any may have been given a static. */
   private sourcesOfEither(field: keyof StaticAbility, other: keyof StaticAbility): readonly ObjectId[] {
@@ -79160,13 +79172,12 @@ controlledBy,
    * to it and hasn't lost its abilities, so a legend rule or "named" read by
    * anyone next sees it. */
   private refreshStaticNames(): void {
-    const battlefield = this.state.zones.shared.battlefield;
     let names: Map<ObjectId, { readonly name: string; readonly timestamp: number }> | null = null;
     // Spy Kit's "all names of nonlegendary creature cards in addition to its
     // name" (`addsAllNames`): one filter a permanent — two Kits give the same
     // names, and no printed card adds a different set yet.
     let allNames: Map<ObjectId, CardNameFilter> | null = null;
-    for (const id of battlefield) {
+    for (const id of this.noted("names-its-host")) {
       const object = this.state.objects[id];
       if (object.attachedTo === null) continue;
       const def = this.registry.get(rulesTextName(object));
@@ -79183,10 +79194,10 @@ controlledBy,
         (names ??= new Map()).set(object.attachedTo, { name, timestamp: object.timestamp });
       }
     }
-    for (const id of battlefield) {
+    for (const id of this.state.zones.shared.battlefield) {
       const object = this.state.objects[id];
       const all = allNames?.get(id);
-      if (JSON.stringify(object.allNames?.filter) !== JSON.stringify(all)) {
+      if ((object.allNames !== undefined || all !== undefined) && JSON.stringify(object.allNames?.filter) !== JSON.stringify(all)) {
         if (all === undefined) unset(object, "allNames");
         else object.allNames = { filter: all };
         invalidateComputedCache();
@@ -79216,7 +79227,7 @@ controlledBy,
    */
   private refreshStaticCopies(): void {
     let changed = false;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("copyOfChosen")) {
       if (this.refreshStaticCopyOf(id)) changed = true;
     }
     if (changed) invalidateComputedCache();
@@ -79599,7 +79610,7 @@ controlledBy,
    * 901.7 — Aretopolis).
    */
   private checkStateTriggers(): void {
-    const permanents = this.state.zones.shared.battlefield;
+    const permanents = this.noted("state-trigger");
     const planes = this.state.planechase?.faceUp;
     for (const id of planes === undefined ? permanents : [...permanents, ...planes.map(({ object }) => object)]) {
       const object = this.state.objects[id];
@@ -85375,6 +85386,7 @@ controlledBy,
     // Enchanted River's Grasp destroyed beside Skeleton Ship).
     invalidateComputedCache();
     if (object.isToken && to !== "battlefield") (this.state.tokensLeftBattlefield ??= []).push(id);
+    if (this.isStrayCopy(object)) this.strayCopies?.add(id);
     // A merged permanent comes apart as it leaves (rule 730.3), so 903.3c no
     // longer makes this card a commander: it is one only if it is its own
     // (the commander card among the rest is put where it goes, below).
@@ -86815,33 +86827,52 @@ controlledBy,
    * graveyard, a library, exile or the command zone is removed. Whether
    * one was. */
   private removeStrayCardCopies(): boolean {
+    if (computedCacheChecked()) this.assertStrayCopies();
+    const strays = (this.strayCopies ??= this.findStrayCopies());
     let removed = false;
-    const sweep = (list: ObjectId[]): void => {
-      for (let i = list.length - 1; i >= 0; i -= 1) {
-        const object = this.state.objects[list[i]];
-        if (object?.isCopy !== true) continue;
-        // A prepare spell's copy stays while its permanent is still on the
-        // battlefield and prepared (rule 722.3c — the exception to 704.5e).
-        if (object.zone === "exile" && this.preparedCopyHolds(list[i])) continue;
-        delete this.state.objects[list[i]];
-        list.splice(i, 1);
-        removed = true;
+    for (const id of strays) {
+      const object = this.state.objects[id];
+      if (object === undefined || !this.isStrayCopy(object)) {
+        strays.delete(id);
+        continue;
       }
-    };
-    for (const player of this.state.turnOrder) {
-      const zones = this.state.zones.perPlayer[player];
-      sweep(zones.hand);
-      sweep(zones.graveyard);
-      sweep(zones.library);
+      // A prepare spell's copy stays while its permanent is still on the
+      // battlefield and prepared (rule 722.3c — the exception to 704.5e).
+      if (object.zone === "exile" && this.preparedCopyHolds(id)) continue;
+      const list = this.zoneList(object.zone, object.owner);
+      const at = list.indexOf(id);
+      if (at < 0) continue;
+      delete this.state.objects[id];
+      list.splice(at, 1);
+      strays.delete(id);
+      removed = true;
     }
-    sweep(this.state.zones.shared.exile);
-    sweep(this.state.zones.shared.command);
-    // One made outside the game to be cast (rule 707.13 — Garth One-Eye) and
-    // not cast: nothing can bring it in afterwards, so it's dropped with the
-    // rest, never left in its owner's sideboard.
-    for (const list of Object.values(this.state.outside ?? {})) sweep(list);
     if (removed) invalidateComputedCache();
     return removed;
+  }
+
+  /** Whether `object` is a copy of a card or a spell anywhere rule 704.5e
+   * doesn't leave one. One made outside the game to be cast (rule 707.13 —
+   * Garth One-Eye) and not cast counts: nothing can bring it in afterwards, so
+   * it's never left in its owner's sideboard. */
+  private isStrayCopy(object: GameObject): boolean {
+    return object.isCopy === true && object.zone !== "stack" && object.zone !== "battlefield";
+  }
+
+  /** Every stray copy in the game (`strayCopies`), looked for in every zone. */
+  private findStrayCopies(): Set<ObjectId> {
+    const found = new Set<ObjectId>();
+    for (const id in this.state.objects) {
+      if (this.isStrayCopy(this.state.objects[id as ObjectId])) found.add(id as ObjectId);
+    }
+    return found;
+  }
+
+  /** `MTG_CACHE_CHECK=1`: throws where a stray copy isn't among `strayCopies`. */
+  private assertStrayCopies(): void {
+    for (const id of this.strayCopies === null ? [] : this.findStrayCopies()) {
+      if (!this.strayCopies!.has(id)) throw new Error(`the copy ${id} came to ${this.state.objects[id].zone} without a note of it`);
+    }
   }
 
   /** Whether `copyId`, a prepare spell's copy in exile, still belongs to a
@@ -86879,6 +86910,7 @@ controlledBy,
     made.isCopy = true;
     made.preparedFor = { permanent: id, stint: object.zoneChangeCount ?? 0 };
     this.state.zones.shared.exile.push(copy);
+    this.strayCopies?.add(copy);
     object.prepared = { copy };
     invalidateComputedCache();
     this.emit({ type: "became-prepared", object: id, copy, player });
@@ -86893,30 +86925,25 @@ controlledBy,
    * looks for what triggered (702.195c) and before any player gets priority
    * again. Whether anyone got one.
    *
-   * Cheap on the usual board, as it runs in every sweep: a player who has one
-   * is never looked at again, and one controlling no permanent whose own text
-   * has storied is skipped before any layer fold — no card grants storied
+   * Cheap on the usual board, as it runs in every sweep: with no permanent
+   * whose own text has storied there's nothing to ask — no card grants it
    * (`storied.test.ts` checks the pool), so none has it. Only then is it read
    * after layers (a storied permanent that lost its abilities tells nothing)
-   * and the story counted. It folded every permanent of every player before,
-   * every sweep, but the sweep's other checks need most of those folds
-   * anyway (its cache hands them on), so the gate saved only ~1-2% of the
-   * situation fuzzer's time (2026-10-31), not the ~15% a profile laid on it.
+   * and the story counted.
    */
   private grantEnduringStories(): boolean {
+    const storied = this.noted("storied");
+    if (storied.length === 0) return false;
     let granted = false;
     for (const player of this.state.turnOrder) {
       const playerState = this.state.players[player];
       if (playerState === undefined || playerState.enduringStory === true || playerState.hasLost) continue;
-      const controlled = this.state.zones.shared.battlefield.filter((id) => this.state.objects[id].controller === player);
-      const printed = controlled.filter((id) =>
-        (this.registry.get(rulesTextName(this.state.objects[id])).keywords ?? []).includes("storied"),
-      );
-      if (printed.length === 0) continue;
+      const printed = storied.filter((id) => this.state.objects[id].controller === player);
       if (!printed.some((id) => computeCharacteristics(this.state, this.registry, id).keywords.has("storied"))) continue;
       let story = 0;
-      for (const id of controlled) {
+      for (const id of this.state.zones.shared.battlefield) {
         const object = this.state.objects[id];
+        if (object.controller !== player) continue;
         const c = computeCharacteristics(this.state, this.registry, id);
         if (
           c.types.includes("artifact") ||
@@ -86943,23 +86970,25 @@ controlledBy,
    * the rest of its resolution asks for it (Ocelot Pride's ruling), and in
    * each state-based check, before the game looks for what triggered
    * (702.131d), for anything else. A player without a permanent whose own
-   * text or modifiers have ascend is skipped, which keeps both checks cheap:
-   * no card's static grants it (`test/ascend.test.ts` holds the pool to
-   * that), and reading every permanent's keywords in each state-based check
-   * was a third of a bot's turn on a wide board (2026-12-15). A face-up
+   * text or modifiers have ascend is skipped (`noted`), which keeps both
+   * checks cheap: no card's static grants it (`test/ascend.test.ts` holds the
+   * pool to that), and reading every permanent's keywords in each state-based
+   * check was a third of a bot's turn on a wide board (2026-12-15). A face-up
    * plane's ascend is its controller's (`ascendingPlanarController`). Whether
    * anyone got it.
    */
   private grantCitysBlessings(onEvent = false): boolean {
-    let granted = false;
     const planar = this.ascendingPlanarController();
+    const ascending = this.noted("ascend");
+    if (ascending.length === 0 && planar === undefined) return false;
+    let granted = false;
     for (const player of this.state.turnOrder) {
       const playerState = this.state.players[player];
       if (playerState === undefined || playerState.citysBlessing === true || playerState.hasLost) continue;
       const controlled = this.state.zones.shared.battlefield.filter((id) => this.state.objects[id].controller === player);
       if (permanentCount(this.state, controlled) < 10) continue;
       if (player !== planar) {
-        const mayHave = controlled.filter((id) => this.ownKeyword(this.state.objects[id], "ascend"));
+        const mayHave = ascending.filter((id) => this.state.objects[id].controller === player);
         if (mayHave.length === 0) continue;
         // Read as things stand after the event that ran this check.
         if (onEvent) invalidateComputedCache();
@@ -86983,8 +87012,8 @@ controlledBy,
   /**
    * Whether `object`'s own text or modifiers have `keyword`, lost since or
    * not: the cheap question before the layer fold, for a keyword no static
-   * grants (ascend and start your engines!; `test/ascend.test.ts` holds the
-   * pool to it). The state-based check asks it of every permanent.
+   * grants (ascend; `test/ascend.test.ts` holds the pool to it). For the
+   * permanents, `noted` finds them all at once.
    */
   private ownKeyword(object: GameObject, keyword: Keyword): boolean {
     return (
@@ -87017,17 +87046,17 @@ controlledBy,
    * one that lost its abilities starts nothing. Whether anyone's started.
    */
   private startEngines(): boolean {
+    const engines = this.noted("start-your-engines");
+    if (engines.length === 0) return false;
     let started = false;
     for (const player of this.state.turnOrder) {
       const playerState = this.state.players[player];
       if (playerState === undefined || playerState.speed !== undefined || playerState.hasLost) continue;
-      const engines = this.state.zones.shared.battlefield.some(
+      const has = engines.some(
         (id) =>
-          this.state.objects[id]?.controller === player &&
-          this.ownKeyword(this.state.objects[id], "start-your-engines") &&
-          objHasKeyword(this.state, this.registry, id, "start-your-engines"),
+          this.state.objects[id]?.controller === player && objHasKeyword(this.state, this.registry, id, "start-your-engines"),
       );
-      if (!engines) continue;
+      if (!has) continue;
       this.setSpeed(player, 1);
       started = true;
     }

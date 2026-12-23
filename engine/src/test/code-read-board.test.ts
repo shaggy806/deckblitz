@@ -7,9 +7,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { attachedIds, setComputedCacheCheck } from "../characteristics.js";
-import type { Game } from "../game.js";
+import { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, activate, cast, counters, destroy, lands, ref, registryOf, spawn, table, toHand, zone } from "./harness.js";
+import { A, activate, cast, checkStateBased, counters, destroy, enter, grant, lands, ref, registryOf, settle, spawn, table, toHand, zone } from "./harness.js";
 
 describe("what is attached to a permanent, found once a mutation", () => {
   beforeEach(() => setComputedCacheCheck(true));
@@ -53,5 +53,34 @@ describe("what is attached to a permanent, found once a mutation", () => {
     expect([counters(game, bear), counters(game, elk)]).toEqual([1, 0]);
     const put = game.state.journal!.entries.filter((e) => e.kind === "counters-put");
     expect(put.map((e) => [e.object, e.was?.equipped, e.was?.attachments?.map((a) => a.object)])).toEqual([[bear, true, [axe]]]);
+  });
+});
+
+describe("what a state-based check looks for on a whole board", () => {
+  beforeEach(() => setComputedCacheCheck(true));
+  afterEach(() => setComputedCacheCheck(false));
+
+  // Rule 702.131b, its ascend given by an effect: no text on the board has it.
+  it("finds a keyword an effect gave (ascend)", () => {
+    const { game } = table();
+    lands(game, "Forest", 9);
+    const bear = spawn(game, "Grizzly Bears");
+    settle(game);
+    expect(game.state.players[A].citysBlessing).not.toBe(true);
+    grant(game, bear, "ascend");
+    enter(game, "Grizzly Bears");
+    expect(game.state.players[A].citysBlessing).toBe(true);
+  });
+
+  // Rules 722.3b, 704.5e. The copy was made before the game was saved.
+  it("ends a prepare spell's copy made before the game was restored", () => {
+    const { game } = table();
+    const singer = spawn(game, "Blazing Firesinger");
+    const copy = game.state.objects[singer].prepared!.copy;
+    const again = Game.fromSnapshot(game.snapshot(), { registry: registryOf(game) });
+    checkStateBased(again);
+    expect(again.state.objects[copy]?.zone).toBe("exile");
+    destroy(again, singer);
+    expect([again.state.objects[copy], again.state.zones.shared.exile]).toEqual([undefined, []]);
   });
 });
