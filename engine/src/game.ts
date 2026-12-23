@@ -38308,14 +38308,16 @@ export class Game {
    * Run `resolve` with `state.decisionSource` pointing at whatever is
    * resolving, so a decision raised anywhere inside it can say what caused it
    * (see {@link GameState.decisionSource}). A resolution that ends with
-   * nothing awaiting leaves no source behind.
+   * nothing awaiting leaves no source behind. `by` controls an ability of
+   * `source`, which another player may control by now: a creature taken and
+   * then dead is its owner's card again, and its dies ability its thief's.
    */
-  private withDecisionSource(source: ObjectId, resolve: () => void): void {
+  private withDecisionSource(source: ObjectId, resolve: () => void, by?: PlayerId): void {
     const object = this.state.objects[source];
     this.state.decisionSource =
       object === undefined
         ? null
-        : { object: source, cardName: printedCardName(object), controller: object.controller };
+        : { object: source, cardName: printedCardName(object), controller: by ?? object.controller };
     try {
       resolve();
     } finally {
@@ -40546,7 +40548,7 @@ export class Game {
           const named = object.namedPlayer;
           applyEffectSpec(ability.effect, named !== undefined ? context.aboutPlayer(named) : context);
         }
-      });
+      }, object.controller);
     } finally {
       this.resolvingSourceStint = outerSourceStint;
       this.resolvingTrigger = outerTrigger;
@@ -73945,9 +73947,19 @@ controlledBy,
    * made now: what's resolving causes it, and nothing causes a cost's. */
   private discardProhibited(
     player: PlayerId,
-    by: PlayerId | undefined = this.costDiscardFor === null ? this.state.decisionSource?.controller : undefined,
+    by: PlayerId | undefined = this.costDiscardFor === null ? this.discardCause() : undefined,
   ): boolean {
     return causeProhibited(this.state, this.registry, "discard", player, by);
+  }
+
+  /** Who causes the discard being made now (`cards-discarded`'s `cause`):
+   * whoever controls the spell or ability resolving, its source still there to
+   * name or not (a token's dies ability); of a cost's, whoever pays it, though
+   * the ability is of an opponent's permanent (Soul Ransom). Nobody at cleanup
+   * (rule 514.1). */
+  private discardCause(): PlayerId | undefined {
+    if (this.costDiscardFor !== null) return this.state.objects[this.costDiscardFor]?.controller;
+    return this.state.decisionSource?.controller ?? this.state.resolvingController;
   }
 
   /**
@@ -73957,9 +73969,7 @@ controlledBy,
    */
   private discardCards(player: PlayerId, ids: readonly ObjectId[]): void {
     if (ids.length === 0) return;
-    // What's resolving (or paying a cost) caused it — its controller is the
-    // discard's cause (Psychic Purge). Nothing is at cleanup (rule 514.1).
-    const cause = this.state.decisionSource?.controller;
+    const cause = this.discardCause();
     if (this.discardProhibited(player)) return;
     if (
       this.costDiscardFor === null &&
@@ -74206,7 +74216,7 @@ controlledBy,
   private holdDiscard(player: PlayerId, cards: readonly ObjectId[]): void {
     const held = this.state.heldChoices;
     if (held === undefined || cards.length === 0 || this.discardProhibited(player)) return;
-    const cause = this.state.decisionSource?.controller;
+    const cause = this.discardCause();
     // One player's cards held one at a time (Sirocco) are one discard.
     const same = held.discards.findIndex((d) => d.player === player && d.cause === cause);
     this.state.heldChoices = {

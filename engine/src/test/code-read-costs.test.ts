@@ -220,6 +220,38 @@ describe("what an opponent's spell or ability can't cause you to do", () => {
   });
 });
 
+describe("a discard is caused by whoever controls the ability, or pays the cost", () => {
+  it("a creature taken and then dead: its owner has Tamiyo, and keeps their hand (Elvish Doomsayer)", () => {
+    const { game } = table();
+    spawn(game, TAMIYO, B);
+    const doomsayer = spawn(game, "Elvish Doomsayer", B);
+    lands(game, "Mountain", 4);
+    cast(game, toHand(game, "Act of Treason"), { targets: [ref(doomsayer)] });
+    const before = hand(game, B).length;
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(doomsayer)] });
+    expect([zone(game, doomsayer), hand(game, B).length]).toEqual(["graveyard", before]);
+  });
+
+  it("a token, which is no more by then: Obstinate Baloth is put onto the battlefield", () => {
+    const { game } = table({ openingHandSize: 0 });
+    lands(game, "Mountain", 1);
+    game.debugApplyEffect(A, { kind: "create-token", token: "Elvish Doomsayer", count: 1 });
+    const baloth = toHand(game, "Obstinate Baloth", B);
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(named(game, "Elvish Doomsayer")[0])] });
+    expect(zone(game, baloth)).toBe("battlefield");
+  });
+
+  it("the cost of an ability of an opponent's permanent: no opponent causes it (Soul Ransom, Obstinate Baloth)", () => {
+    const { game, a } = table();
+    const ransom = spawn(game, "Soul Ransom", B);
+    game.state.objects[ransom].attachedTo = spawn(game, "Grizzly Bears");
+    const baloth = toHand(game, "Obstinate Baloth");
+    a.chooseDiscardsFn = (cards) => [baloth, cards.find((card) => card.id !== baloth)!.id];
+    activate(game, ransom);
+    expect([zone(game, ransom), zone(game, baloth)]).toEqual(["graveyard", "graveyard"]);
+  });
+});
+
 describe("a payment by sacrificing", () => {
   /** `count` tokens named `name` made at once: one stack. */
   function stackOf(game: Game, name: string, count: number, player: PlayerId = A): ObjectId {
