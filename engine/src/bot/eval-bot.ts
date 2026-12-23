@@ -106,6 +106,8 @@ import {
   asAttacker,
 } from "./combat-math.js";
 import type { CombatCreature } from "./combat-math.js";
+import { blocksBySums, blocksWorth, everyBlock } from "./block-order.js";
+import type { BlockBoard } from "./block-order.js";
 import { exilesForLater } from "./exiled-for-later.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
 import { DEFAULT_WEIGHTS, aimedOutcome, evaluateState, normalizeWeights, outcomeOf, scoreOutcome, wonThisTurn } from "./evaluate.js";
@@ -114,6 +116,7 @@ import { aimedAt, aimedByLine } from "./interaction.js";
 import type { Aimed } from "./interaction.js";
 import {
   answersAPermanent,
+  commanderDamageCost,
   drawsPerFiring,
   engineScore,
   isAnswer,
@@ -853,6 +856,13 @@ const MOVES_PER_ROUND = 8;
  * (`declareBlockers`), and what puts them ahead of the rest. */
 const FRESH_BLOCKS = 4;
 const TRIED_FIRST = 1e3;
+
+/** The most ways to block a board may have for all of them to be added up
+ * and the likeliest played out (`block-order.ts`), and how many of those are,
+ * beside v1's: on 427 kept boards the best of sixteen came 0.01 points short
+ * of the best there was, of twelve 0.03 and of eight 0.23. */
+const EVERY_BLOCK = 256;
+const BLOCKS_TRIED = 15;
 
 /** Simulations each defender's own block search gets where a wide attack is
  * checked against it (`declareAttackersSearched`): enough for its climb from
@@ -7380,6 +7390,9 @@ export class EvalBotController extends HeuristicBotController {
         const beside = current.filter((b) => b !== was && b.attacker === was.attacker);
         const now = estimate([was, ...beside]);
         const others = current.filter((b) => b !== was);
+        // And one of several taken off the attacker they share, the rest
+        // staying: a double block could only be called off whole.
+        if (beside.length > 0) out.push({ next: others, estimate: estimate(beside) - now });
         for (const entry of free) {
           if (entry.blocker === was.blocker || !entry.canBlock.includes(was.attacker)) continue;
           const instead = one(entry.blocker, was.attacker);
@@ -7387,9 +7400,12 @@ export class EvalBotController extends HeuristicBotController {
         }
         if (legal.menaceAttackers.includes(was.attacker)) continue;
         for (const attacker of legal.eligible.find((e) => e.blocker === was.blocker)?.canBlock ?? []) {
-          if (attacker === was.attacker || blockedNow.has(attacker) || legal.menaceAttackers.includes(attacker)) continue;
+          if (attacker === was.attacker || single.has(attacker)) continue;
+          const there = others.filter((b) => b.attacker === attacker);
+          if (there.length === 0 && legal.menaceAttackers.includes(attacker)) continue;
           const moved = one(was.blocker, attacker);
-          out.push({ next: [...others, moved], estimate: estimate([moved]) + (beside.length > 0 ? estimate(beside) : 0) - now });
+          const joined = estimate([moved, ...there]) - (there.length > 0 ? estimate(there) : 0);
+          out.push({ next: [...others, moved], estimate: joined + (beside.length > 0 ? estimate(beside) : 0) - now });
         }
       }
       // One move for each shape (`shapeOf`), the likeliest of those alike.
@@ -7402,12 +7418,68 @@ export class EvalBotController extends HeuristicBotController {
       return [...distinct.values()];
     };
 
-    // Starting from v1's blocks matters: v1 already chump-blocks when facing
-    // lethal, a position a one-blocker-at-a-time climb from nothing can't get
-    // out of when no single chump is enough by itself. They're its one
-    // baseline.
     const budget = this.budget(this.maxSimulations, 1);
-    const [built, builtScore] = hillClimb(fallback, neighbours, score, budget);
+    // **Every way to block, where there are few of them.** Added up first
+    // (`blocksWorth`), and the likeliest dozen or so played out after v1's,
+    // which is the search's one baseline.
+    const taken = state.players[me].commanderDamageTaken;
+    const board: BlockBoard = {
+      creatures,
+      isToken: (id) => state.objects[id]?.isToken === true,
+      lasts,
+      bodyWorth: (c) => creatureValue(c, w),
+      incoming,
+      taking,
+      commanderCost: (attacker, damage) =>
+        creatures.get(attacker)?.isCommander === true ? commanderDamageCost(taken, attacker, damage, w) : 0,
+    };
+    const every = everyBlock(legal, one, shapeOf, EVERY_BLOCK);
+    if (every !== null) {
+      const first = shapeOf(fallback);
+      const ranked = every
+        .filter(({ shape }) => shape !== first)
+        .map(({ blocks }) => ({ blocks, worth: blocksWorth(board, blocks) }))
+        .sort((a, b) => b.worth - a.worth)
+        .slice(0, BLOCKS_TRIED);
+      budget.left -= 1;
+      let found: readonly BlockerDeclaration[] = fallback;
+      let foundScore = timed(budget, () => score(fallback)) ?? -Infinity;
+      for (const { blocks } of ranked) {
+        if (spent(budget)) break;
+        budget.left -= 1;
+        const value = timed(budget, () => score(blocks));
+        if (value !== null && value > foundScore + TIE) [found, foundScore] = [blocks, value];
+      }
+      this.lastDecision = audit("blockers", budget);
+      return found;
+    }
+
+    // Past that, built a step at a time, from the best of a few places to
+    // start: v1's blocks, the baseline, which already chump when facing lethal
+    // (a position a one-blocker-at-a-time climb from nothing can't get out of
+    // when no single chump is enough by itself), and those the sums alone
+    // build from v1's, from none and from the widest (`blocksBySums`).
+    let from: readonly BlockerDeclaration[] = fallback;
+    budget.left -= 1;
+    let fromScore = timed(budget, () => score(fallback)) ?? -Infinity;
+    const begun = new Set([shapeOf(fallback)]);
+    for (const start of [fallback, [], this.wideBlock(legal, creatures, w)]) {
+      if (spent(budget)) break;
+      const blocks = blocksBySums(board, legal, one, alike, start);
+      const shape = shapeOf(blocks);
+      if (begun.has(shape)) continue;
+      begun.add(shape);
+      budget.left -= 1;
+      const value = timed(budget, () => score(blocks));
+      if (value !== null && value > fromScore + TIE) [from, fromScore] = [blocks, value];
+    }
+    let [built, builtScore] = hillClimb(from, neighbours, score, budget);
+    // The climb ends where no one step helps, so v1's own blocks are climbed
+    // from too.
+    if (from !== fallback && !spent(budget)) {
+      const [other, otherScore] = hillClimb(fallback, neighbours, score, budget);
+      if (otherScore > builtScore + TIE) [built, builtScore] = [other, otherScore];
+    }
     // The wide block, when the blocks built one at a time still lose the
     // game: every attacker a blocker can take, taken. One block more leaves
     // us just as dead until enough are made, so the climb never gets there —

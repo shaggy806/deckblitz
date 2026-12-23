@@ -256,6 +256,29 @@ const LIBRARY_DANGER_AT = 15;
  * 21 and a hit weighs more the nearer the loss. */
 const commanderDamageCurve = (taken: number): number => (taken * taken) / COMMANDER_DAMAGE_LETHAL;
 
+/** What a hit that loses the game costs to an arithmetic that only ranks:
+ * over anything else a combat does. */
+const LOSES_THE_GAME = 1000;
+
+/**
+ * What `damage` more from the commander `from` adds to a seat's
+ * `commanderDamage` cost, given what each has dealt it (`taken`): the worst
+ * of them is what counts. For the same arithmetic as {@link lifeCost}, which
+ * ranks blocks before any is simulated: without it, chumping a commander at
+ * 32 life came to nothing but the token lost (2026-12-22).
+ */
+export function commanderDamageCost(
+  taken: Readonly<Record<ObjectId, number>>,
+  from: ObjectId,
+  damage: number,
+  w: { readonly commanderDamage: number },
+): number {
+  const worst = Math.max(0, ...Object.values(taken));
+  const after = (taken[from] ?? 0) + damage;
+  if (after >= COMMANDER_DAMAGE_LETHAL) return LOSES_THE_GAME;
+  return w.commanderDamage * (commanderDamageCurve(Math.max(worst, after)) - commanderDamageCurve(worst));
+}
+
 /** The opponents' average hand size at which a counterspell in hand is
  * worth exactly `answers`' weight. */
 const ANSWER_HAND = 3;
