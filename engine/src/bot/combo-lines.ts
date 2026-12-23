@@ -116,12 +116,30 @@ export function isDecisive(combo: SpellbookCombo): boolean {
   return combo.decisive ?? combo.produces.some((feature) => DECISIVE.test(feature));
 }
 
+/**
+ * What the game may call the card Spellbook calls `name`: the whole name, a
+ * split card's and a Room's, or the front face's alone, which is all another
+ * card with two faces goes by (`GameObject.cardName`). Never the back's: it is
+ * often a card of its own, and a deck with Brainstorm has no Harmonized Trio //
+ * Brainstorm. Everything here that asks whether a card is a piece asks this;
+ * for a while some of it wanted the whole name and a deck had to hold both
+ * faces, so in a room no combo with a two-faced card was ever known, a quarter
+ * of them decisive (1,990 of 8,113, 2026-12-23).
+ */
+export function pieceNames(name: string): readonly string[] {
+  const front = name.split(" // ")[0]!;
+  return front === name ? [name] : [name, front];
+}
+
+/** Whether a card Spellbook calls `name` is among `cards`, the game's names. */
+const isAmong = (name: string, cards: ReadonlySet<string>): boolean => pieceNames(name).some((known) => cards.has(known));
+
 /** The combos each name is a piece of, by every name a card goes by. */
 function indexBy<T>(entries: readonly T[], namesOf: (entry: T) => readonly string[]): Map<string, T[]> {
   const index = new Map<string, T[]>();
   for (const entry of entries) {
     for (const full of namesOf(entry)) {
-      for (const name of new Set([full, ...full.split(" // ")])) {
+      for (const name of pieceNames(full)) {
         const list = index.get(name);
         if (list === undefined) index.set(name, [entry]);
         else if (list[list.length - 1] !== entry) list.push(entry);
@@ -146,7 +164,7 @@ function combosByCard(combos: readonly SpellbookCombo[]): Map<string, SpellbookC
 const tableIndexes = new WeakMap<ComboTable, Map<string, (readonly (number | string)[])[]>>();
 
 /** The combos of `table` all of whose cards are among `cards` (a deck's
- * names, each face of a double-faced card counting), most popular first. */
+ * names), most popular first. */
 export function deckCombos(table: ComboTable, cards: Iterable<string>): SpellbookCombo[] {
   let index = tableIndexes.get(table);
   if (index === undefined) {
@@ -157,9 +175,7 @@ export function deckCombos(table: ComboTable, cards: Iterable<string>): Spellboo
     });
     tableIndexes.set(table, index);
   }
-  const deck = new Set<string>();
-  for (const card of cards) for (const name of [card, ...card.split(" // ")]) deck.add(name);
-  const has = (name: string): boolean => deck.has(name) || name.split(" // ").every((face) => deck.has(face));
+  const deck = new Set(cards);
   const seen = new Set<readonly (number | string)[]>();
   const out: SpellbookCombo[] = [];
   for (const name of deck) {
@@ -168,7 +184,7 @@ export function deckCombos(table: ComboTable, cards: Iterable<string>): Spellboo
       seen.add(row);
       const cards: { name: string; zones: string }[] = [];
       for (let i = 2; i < row.length; i += 2) cards.push({ name: table.names[row[i] as number] ?? "", zones: String(row[i + 1]) });
-      if (!cards.every((card) => has(card.name))) continue;
+      if (!cards.every((card) => isAmong(card.name, deck))) continue;
       // A card named twice is one entry asking for two.
       const merged: { name: string; zones: string; quantity?: number }[] = [];
       for (const card of cards) {
@@ -191,10 +207,6 @@ export function ownedCardNames(state: GameState, me: PlayerId): Set<string> {
   }
   return names;
 }
-
-/** Whether `object` goes by `name`, a double-faced card by either face. */
-const goesBy = (objectName: string, name: string): boolean =>
-  objectName === name || name.split(" // ").includes(objectName);
 
 /** Our cards we could use now, by zone: our battlefield, hand, graveyard,
  * exile and command zone. Not the library, whose order we don't know. */
@@ -257,7 +269,7 @@ export function comboPieces(combo: SpellbookCombo): readonly ComboPiece[] {
   let pieces = piecesByCombo.get(combo);
   if (pieces === undefined) {
     pieces = combo.cards.map((card) => ({
-      names: [card.name, ...card.name.split(" // ")],
+      names: pieceNames(card.name),
       zones: new Set([...card.zones].flatMap((z) => ZONE_OF[z] ?? [])),
     }));
     piecesByCombo.set(combo, pieces);
@@ -271,7 +283,8 @@ function pieceReady(
   piece: SpellbookCombo["cards"][number],
 ): boolean {
   const zones = pieceZones(piece);
-  return usable.filter((u) => goesBy(u.name, piece.name) && zones.includes(u.zone)).length >= (piece.quantity ?? 1);
+  const names = pieceNames(piece.name);
+  return usable.filter((u) => names.includes(u.name) && zones.includes(u.zone)).length >= (piece.quantity ?? 1);
 }
 
 /**
@@ -305,7 +318,7 @@ export function oneShort(
 export function piecesInReach(state: GameState, me: PlayerId, combos: readonly SpellbookCombo[] = SPELLBOOK_COMBOS): Set<string> {
   const out = new Set<string>();
   for (const combo of [...readyCombos(state, me, combos).filter(isDecisive), ...oneShort(state, me, combos).map((c) => c.combo)]) {
-    for (const piece of combo.cards) out.add(piece.name);
+    for (const piece of combo.cards) for (const name of pieceNames(piece.name)) out.add(name);
   }
   return out;
 }
@@ -328,8 +341,8 @@ export function assembledThreats(
     const names = new Set(theirs.map((id) => state.objects[id]!.cardName));
     for (const combo of combosOf(names)) {
       if (!isDecisive(combo)) continue;
-      const pieces = new Set(combo.cards.map((c) => c.name));
-      if (!combo.cards.every((c) => names.has(c.name) && c.zones.includes("B"))) continue;
+      const pieces = new Set(combo.cards.flatMap((c) => pieceNames(c.name)));
+      if (!combo.cards.every((c) => isAmong(c.name, names) && c.zones.includes("B"))) continue;
       for (const id of theirs) if (pieces.has(state.objects[id]!.cardName) && !out.includes(id)) out.push(id);
     }
   }
@@ -345,7 +358,7 @@ export function combosAmong(combos: readonly SpellbookCombo[], names: ReadonlySe
     for (const combo of index.get(name) ?? []) {
       if (seen.has(combo)) continue;
       seen.add(combo);
-      if (combo.cards.every((c) => names.has(c.name) || c.name.split(" // ").some((face) => names.has(face)))) out.push(combo);
+      if (combo.cards.every((c) => isAmong(c.name, names))) out.push(combo);
     }
   }
   return out;
@@ -578,6 +591,9 @@ export function searchCombos(
   let cycles = 0;
 
   const hunts = combos.map((combo): Hunt => {
+    // Here every name on the card: the copy a prepared creature's controller
+    // casts is called by its back (rule 722.3c), and either face's colours are
+    // what the search makes mana of (`colorsWanted`).
     const pieces = new Set(combo.cards.flatMap((c) => [c.name, ...c.name.split(" // ")]));
     const game = Game.fromSnapshot(state, { registry });
     const here = mark(game.state, registry, me, pieces, 0);

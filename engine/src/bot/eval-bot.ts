@@ -188,6 +188,7 @@ import {
   isDecisive,
   oneShort,
   ownedCardNames,
+  pieceNames,
   piecesInReach,
   readyCombos,
   searchCombos,
@@ -730,9 +731,6 @@ function stillHeld(state: GameState, me: PlayerId, action: Action): boolean {
   const zone = state.objects[action.card]?.zone;
   return zone !== undefined && zone !== "library" && (zone !== "hand" || state.zones.perPlayer[me].hand.includes(action.card));
 }
-
-/** Whether a card goes by `name`, a double-faced card by either face. */
-const goesByName = (cardName: string, name: string): boolean => cardName === name || name.split(" // ").includes(cardName);
 
 /** The moves a search for such a line may simulate (`COMBO_SEARCH_LIMITS`'s
  * `nodes`), after the search for a win found none. */
@@ -3467,7 +3465,8 @@ export class EvalBotController extends HeuristicBotController {
       const piece = combo.cards.find((c) => c.name === missing);
       // A card put on top of the library is drawn next: as good as in hand.
       if (piece === undefined || !(piece.zones.includes(where) || (where === "H" && piece.zones.includes("B")))) continue;
-      const found = fromLibrary.find((id) => goesByName(state.objects[id]!.cardName, missing));
+      const names = pieceNames(missing);
+      const found = fromLibrary.find((id) => names.includes(state.objects[id]!.cardName));
       if (found !== undefined) return { type: "choose-from-zone", player: me, chosen: [found] };
     }
     return null;
@@ -10500,7 +10499,10 @@ export class EvalBotController extends HeuristicBotController {
     if (this.comboLines) {
       const safe = new Set(namesWithinRisk(view.state, me, dig, RISK_MAX).map((named) => named.name));
       for (const { missing } of oneShort(view.state, me, this.combosOfDeck(view.state))) {
-        if (safe.has(missing) && isNameableAs(this.cards, missing, awaiting.filter)) return missing;
+        // A split card is there by its whole name, and called by a half's (rule 709.4a).
+        const names = pieceNames(missing);
+        const called = names.some((name) => safe.has(name)) ? names.find((name) => isNameableAs(this.cards, name, awaiting.filter)) : undefined;
+        if (called !== undefined) return called;
       }
     }
     return usual;

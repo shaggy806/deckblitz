@@ -30,6 +30,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGunzip } from "node:zlib";
 
+import { pieceNames } from "../dist/bot/combo-lines.js";
 import { POOL_CARDS } from "../dist/cards/generated.js";
 import { BRACKET2_PLAYER_DECKS, STARTER_DECKS, STRONG_DECKS } from "../dist/sample-decks.js";
 
@@ -55,12 +56,12 @@ if (from === null) {
 }
 if (!existsSync(from)) throw new Error(`gen-combos: no file at ${from}`);
 
-// Every deck a bot is dealt, as the set of its card names (faces too).
+// Every deck a bot is dealt, as the set of its card names.
 const decks = [...STARTER_DECKS, ...STRONG_DECKS, ...BRACKET2_PLAYER_DECKS].map((d) => ({ name: d.name, cards: [...d.commanders, ...d.cards] }));
 const tooling = JSON.parse(readFileSync(join(here, "..", "data", "tooling-precons.json"), "utf8"));
 for (const d of tooling) decks.push({ name: d.name, cards: [...d.commanders, ...d.cards] });
 const deckSets = decks.map((d) => new Set(d.cards));
-const inDeck = (set, name) => set.has(name) || name.split(" // ").some((face) => set.has(face));
+const inDeck = (set, name) => pieceNames(name).some((known) => set.has(known));
 const pool = new Set(POOL_CARDS.map((d) => d.name));
 
 // The whole table, for any deck a player brings (`data/spellbook-combos.json`,

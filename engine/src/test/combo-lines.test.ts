@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COMBO_SEARCH_LIMITS, deckCombos, findComboLine, readyCombos } from "../bot/combo-lines.js";
+import { COMBO_SEARCH_LIMITS, combosAmong, deckCombos, findComboLine, readyCombos } from "../bot/combo-lines.js";
 import type { ComboTable } from "../bot/combo-lines.js";
 import { comboWorth, withOwnCombos } from "../bot/combo-worth.js";
 import { EvalBotController } from "../bot/eval-bot.js";
@@ -176,6 +176,36 @@ describe("combo lines", () => {
     ]);
   });
 
+  it("knows a piece with two faces by its front, as the game does, and not by its back", () => {
+    // Spellbook names it whole, so in a room no such combo was ever known. The
+    // back is as often another card: a deck with Brainstorm was given
+    // Harmonized Trio's combos.
+    const spellbook: ComboTable = {
+      names: ["Kefka, Court Mage // Kefka, Ruler of Ruin", "Psychosis Crawler", "Harmonized Trio // Brainstorm", "Sevinne, the Chronoclasm", "Refuse // Cooperate"],
+      combos: [
+        [30, 1, 0, "B", 1, "B"],
+        [20, 1, 1, "B", 2, "B"],
+        [10, 0, 3, "B", 4, "H"],
+      ],
+    };
+    const held = (...cards: readonly string[]) => deckCombos(spellbook, cards).map((c) => c.cards.map((card) => card.name));
+    expect(held("Kefka, Court Mage", "Psychosis Crawler")).toEqual([["Kefka, Court Mage // Kefka, Ruler of Ruin", "Psychosis Crawler"]]);
+    expect(held("Harmonized Trio", "Psychosis Crawler")).toEqual([["Psychosis Crawler", "Harmonized Trio // Brainstorm"]]);
+    expect(held("Brainstorm", "Psychosis Crawler")).toEqual([]);
+    // A split card goes by its whole name in the game too.
+    expect(held("Sevinne, the Chronoclasm", "Refuse // Cooperate")).toEqual([["Sevinne, the Chronoclasm", "Refuse // Cooperate"]]);
+
+    const trio = deckCombos(spellbook, ["Harmonized Trio", "Psychosis Crawler"]);
+    expect(combosAmong(trio, new Set(["Harmonized Trio", "Psychosis Crawler"]))).toEqual(trio);
+    expect(combosAmong(trio, new Set(["Brainstorm", "Psychosis Crawler"]))).toEqual([]);
+    const game = table();
+    on(game, "Psychosis Crawler");
+    on(game, "Brainstorm", "hand");
+    expect(readyCombos(game.state, A, trio)).toEqual([]);
+    on(game, "Harmonized Trio", "hand");
+    expect(readyCombos(game.state, A, trio)).toEqual(trio);
+  });
+
   it("plays a combo of a deck the bots don't have once handed the whole table", () => {
     // Kiki-Jiki and Pestermite are in none of the bots' decks: a player's
     // imported deck, its seat handed to a bot ("Let a bot play for me").
@@ -231,16 +261,27 @@ describe("combo lines", () => {
   });
 
   // Kiki-Jiki and Pestermite: a decisive combo none of the bots' decks hold,
-  // so each of these is the whole-table path an imported deck takes.
-  const kikiTable: ComboTable = { names: ["Kiki-Jiki, Mirror Breaker", "Pestermite"], combos: [[1, 1, 0, "B", 1, "B"]] };
-  const withTable = (player = A) => new EvalBotController(player, registry, { comboTable: kikiTable });
+  // so each of these is the whole-table path an imported deck takes. And one
+  // with a piece of two faces, which Spellbook names by both.
+  const pairs: ComboTable = {
+    names: ["Kiki-Jiki, Mirror Breaker", "Pestermite", "Stuffy Doll", "Ill-Tempered Loner // Howlpack Avenger"],
+    combos: [
+      [2, 1, 0, "B", 1, "B"],
+      [1, 1, 2, "B", 3, "B"],
+    ],
+  };
+  const withTable = (player = A) => new EvalBotController(player, registry, { comboTable: pairs });
+  const PAIRS = [
+    ["Kiki-Jiki, Mirror Breaker", "Pestermite"],
+    ["Stuffy Doll", "Ill-Tempered Loner"],
+  ] as const;
 
-  it("tutors for the one piece a decisive combo waits on", () => {
+  it.each(PAIRS)("tutors for the one piece a decisive combo waits on (%s: %s)", (held, missing) => {
     const game = table();
     game.state.turn.number += 16;
     for (let i = 0; i < 4; i += 1) on(game, "Swamp");
-    on(game, "Kiki-Jiki, Mirror Breaker");
-    game.debugSpawn("Pestermite", A, "library");
+    on(game, held);
+    game.debugSpawn(missing, A, "library");
     game.debugSpawn("Craw Wurm", A, "library");
     const tutor = on(game, "Demonic Tutor", "hand");
     game.dispatch({ type: "cast-spell", player: A, card: tutor });
@@ -249,43 +290,43 @@ describe("combo lines", () => {
     const answer = withTable().act(game.controllerView(A));
     expect(answer.type).toBe("choose-from-zone");
     const chosen = answer.type === "choose-from-zone" ? answer.chosen : [];
-    expect(chosen.map((id) => game.state.objects[id]?.cardName)).toEqual(["Pestermite"]);
+    expect(chosen.map((id) => game.state.objects[id]?.cardName)).toEqual([missing]);
   });
 
-  it("discards something else than a piece of a combo in reach", () => {
+  it.each(PAIRS)("discards something else than a piece of a combo in reach (%s: %s)", (held, missing) => {
     const game = table();
-    on(game, "Kiki-Jiki, Mirror Breaker");
-    const pestermite = on(game, "Pestermite", "hand");
-    for (let i = 0; i < 7; i += 1) on(game, "Wastes", "hand");
-    on(game, "Craw Wurm", "hand");
+    on(game, held);
+    for (let i = 0; i < 4; i += 1) on(game, "Swamp");
+    const piece = on(game, missing, "hand");
+    for (let i = 0; i < 8; i += 1) on(game, "Murder", "hand");
     game.advanceUntil((s) => s.awaiting?.kind === "discard" || s.turn.step === "cleanup" && s.awaiting !== null);
     expect(game.state.awaiting?.kind).toBe("discard");
     const answer = withTable().act(game.controllerView(A));
-    expect(answer.type === "discard" && answer.cards.includes(pestermite)).toBe(false);
+    expect(answer.type === "discard" && answer.cards.includes(piece)).toBe(false);
   });
 
-  it("names the missing piece for Demonic Consultation", () => {
+  it.each(PAIRS)("names the missing piece for Demonic Consultation (%s: %s)", (held, missing) => {
     const game = table();
     game.state.turn.number += 16;
     for (let i = 0; i < 4; i += 1) on(game, "Swamp");
-    on(game, "Kiki-Jiki, Mirror Breaker");
+    on(game, held);
     // A library deep enough that the dig is safe for one copy.
-    game.debugSpawn("Pestermite", A, "library");
-    game.debugSpawn("Craw Wurm", A, "library");
+    game.debugSpawn(missing, A, "library");
+    game.debugSpawn("Sheoldred, the Apocalypse", A, "library");
     for (let i = 0; i < 60; i += 1) game.debugSpawn("Wastes", A, "library");
     const dig = on(game, "Demonic Consultation", "hand");
     game.dispatch({ type: "cast-spell", player: A, card: dig });
     game.advanceUntil((s) => s.awaiting?.kind === "choose-card-name" || s.zones.shared.stack.length === 0);
     expect(game.state.awaiting?.kind).toBe("choose-card-name");
     const answer = withTable().act(game.controllerView(A));
-    expect(answer.type === "choose-card-name" ? answer.name : answer.type).toBe("Pestermite");
+    expect(answer.type === "choose-card-name" ? answer.name : answer.type).toBe(missing);
   });
 
-  it("keeps a piece of a combo in reach when made to sacrifice a creature", () => {
+  it.each(PAIRS)("keeps a piece of a combo in reach when made to sacrifice a creature (%s: %s)", (held, missing) => {
     const game = table();
-    on(game, "Kiki-Jiki, Mirror Breaker");
-    const pestermite = on(game, "Pestermite");
-    on(game, "Craw Wurm");
+    on(game, held);
+    on(game, missing);
+    on(game, "Griselbrand");
     for (let i = 0; i < 2; i += 1) game.debugSpawn("Swamp", B, "battlefield", { summoningSick: false });
     const edict = game.debugSpawn("Diabolic Edict", B, "hand");
     // Bob's Edict at Alice, on Alice's turn: Bob holds priority once she passes.
@@ -296,23 +337,22 @@ describe("combo lines", () => {
     const answer = withTable().act(game.controllerView(A));
     expect(answer.type).toBe("sacrifice");
     const chosen = answer.type === "sacrifice" ? answer.permanents : [];
-    expect(chosen).not.toContain(pestermite);
-    expect(chosen.map((id) => game.state.objects[id]?.cardName)).not.toContain("Kiki-Jiki, Mirror Breaker");
+    expect(chosen.map((id) => game.state.objects[id]?.cardName)).toEqual(["Griselbrand"]);
   });
 
-  it("aims its removal at an opponent's assembled combo before a bigger creature", () => {
+  it.each(PAIRS)("aims its removal at an opponent's assembled combo before a bigger creature (%s: %s)", (held, missing) => {
     const game = table();
     game.state.turn.number += 16;
     for (let i = 0; i < 4; i += 1) on(game, "Swamp");
     on(game, "Murder", "hand");
-    for (const name of ["Kiki-Jiki, Mirror Breaker", "Pestermite", "Craw Wurm"]) {
+    for (const name of [held, missing, "Griselbrand"]) {
       game.debugSpawn(name, B, "battlefield", { summoningSick: false });
     }
     const answer = withTable().act(game.controllerView(A));
     expect(answer.type).toBe("cast-spell");
     const target = answer.type === "cast-spell" ? answer.targets?.[0] : undefined;
     const name = target?.kind === "object" ? game.state.objects[target.object]?.cardName : undefined;
-    expect(["Kiki-Jiki, Mirror Breaker", "Pestermite"]).toContain(name);
+    expect([held, missing]).toContain(name);
   });
 
   it("finds nothing where the loop wins nothing: infinite mana with nowhere to spend it", () => {
