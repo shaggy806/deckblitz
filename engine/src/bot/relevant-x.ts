@@ -36,7 +36,7 @@
 
 import type { LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
-import { computeCharacteristics, lethalDamageLeft } from "../characteristics.js";
+import { computeCharacteristics } from "../characteristics.js";
 import { filterReadsX, manaValueOfObject, matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -45,7 +45,7 @@ import { rulesTextName } from "../state.js";
 import type { TargetRef } from "../target.js";
 import { targetValue } from "../target-polarity.js";
 import type { XsFor } from "./candidates.js";
-import { damageProof } from "./damage-proof.js";
+import { damageToKill } from "./damage-proof.js";
 import { printedAbilityOf } from "./printed-ability.js";
 
 type XOffer = Extract<LegalAction, { kind: "cast-spell" | "activate-ability" }>;
@@ -142,11 +142,13 @@ function damageKills(ask: Asked, id: ObjectId, amount: unknown): number | undefi
   let need: number | undefined;
   if (c.types.includes("planeswalker")) need = object.counters.loyalty ?? 0;
   else if (c.types.includes("battle")) need = object.counters.defense ?? 0;
-  if (c.types.includes("creature") && !c.keywords.has("indestructible") && !damageProof(ask.state, ask.registry, id)) {
+  // A spell's or an ability's, not combat's: a Fog Bank dies to it.
+  const toKill = c.types.includes("creature") ? damageToKill(ask.state, ask.registry, id, { combat: false }) : Infinity;
+  if (toKill !== Infinity) {
     const source = ask.state.objects[ask.source];
     const deathtouch =
       source?.zone === "battlefield" && computeCharacteristics(ask.state, ask.registry, ask.source).keywords.has("deathtouch");
-    const lethal = deathtouch ? 1 : Math.max(1, lethalDamageLeft(c, object.damageMarked));
+    const lethal = deathtouch ? 1 : toKill;
     need = need === undefined ? lethal : Math.min(need, lethal);
   }
   return need === undefined ? undefined : leastX(ask.low, ask.high, (x) => (amountAt(amount, x) ?? 0) >= need);

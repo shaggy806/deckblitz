@@ -175,6 +175,16 @@ describe("whether damage kills a creature, asked by v1 of every attack and block
     expect(act(board(true))).toBe("cast-spell");
   });
 
+  it("a Fog Bank dies to Chandra Nalaar's two damage: its shield is against combat's", () => {
+    const { game } = table({ life: 40 });
+    const chandra = spawn(game, "Chandra Nalaar");
+    game.state.objects[chandra].counters.loyalty = 6;
+    const bank = spawn(game, "Fog Bank", B);
+    // Read as proof against any, it took all the X there was: five of her six.
+    const action = afterLands(game, new HeuristicBotController(A, game.registry));
+    expect(action).toMatchObject({ type: "activate-ability", source: chandra, xValue: 2, targets: [{ kind: "object", object: bank }] });
+  });
+
   it("one that can't kill an attacker or live through it holds nothing off", () => {
     const holding = (attacker: string): number => {
       const { game } = table({ life: 40 });
