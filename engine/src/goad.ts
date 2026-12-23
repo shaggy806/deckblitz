@@ -32,6 +32,7 @@ import {
   sourceAmount,
   staticConditionMet,
   staticReaches,
+  staticsBearing,
 } from "./characteristics.js";
 import type { TargetView } from "./characteristics.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
@@ -54,7 +55,7 @@ interface GoadingStatic {
 function goadingStatics(state: GameState, registry: CardRegistry): readonly GoadingStatic[] {
   return computedCacheMemo("goading-statics", () => {
     const out: GoadingStatic[] = [];
-    for (const id of state.zones.shared.battlefield) {
+    for (const id of staticsBearing(state, registry, "goads", true)) {
       const source = state.objects[id];
       if (source === undefined || state.players[source.controller]?.hasLost === true) continue;
       if (!hasLostAbilities(state, registry, source)) {

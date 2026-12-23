@@ -6034,37 +6034,16 @@ export function countValue(
   }
 }
 
-/** The hone counters on the Equipment attached to each permanent (rule
- * 122.1j), by host; `null` with none on the battlefield. Kept per mutation
- * epoch as the board scans are ({@link boardScan}), since every P/T read asks. */
-let honeMemo: {
-  readonly state: GameState;
-  readonly registry: CardRegistry;
-  readonly epoch: number;
-  readonly value: ReadonlyMap<ObjectId, number> | null;
-} | null = null;
-
-function scanHoneCounters(state: GameState, registry: CardRegistry): ReadonlyMap<ObjectId, number> | null {
-  let out: Map<ObjectId, number> | null = null;
-  for (const id of state.zones.shared.battlefield) {
-    const equipment = state.objects[id];
-    const hone = equipment?.counters.hone ?? 0;
-    if (hone <= 0 || equipment.attachedTo === null || equipment.attachedTo === undefined) continue;
-    if (!effectiveSubtypes(state, registry, equipment).includes("Equipment")) continue;
-    out ??= new Map();
-    out.set(equipment.attachedTo, (out.get(equipment.attachedTo) ?? 0) + hone);
-  }
-  return out;
-}
-
 /** The +1/+0 a hone counter on an Equipment attached to `id` gives it, for
  * each one (rule 122.1j — Dwalin, Weaponmaster). */
 function honeBonus(state: GameState, registry: CardRegistry, id: ObjectId): number {
-  if (guardActive()) return scanHoneCounters(state, registry)?.get(id) ?? 0;
-  if (honeMemo === null || honeMemo.state !== state || honeMemo.registry !== registry || honeMemo.epoch !== mutationEpoch) {
-    honeMemo = { state, registry, epoch: mutationEpoch, value: keepsReads(() => scanHoneCounters(state, registry)) };
+  let bonus = 0;
+  for (const other of attachedIds(state, registry, id)) {
+    const equipment = state.objects[other];
+    const hone = equipment.counters.hone ?? 0;
+    if (hone > 0 && effectiveSubtypes(state, registry, equipment).includes("Equipment")) bonus += hone;
   }
-  return honeMemo.value?.get(id) ?? 0;
+  return bonus;
 }
 
 /** What one counter named `counter` adds to power and toughness: a +X/+Y or
@@ -7035,23 +7014,32 @@ interface StaticsInfo {
   readonly borne: boolean;
   /** Every field its statics have, each once ({@link staticsBearing}). */
   readonly fields: readonly string[];
+  /** What else of its text is looked for ({@link permanentsNoted}). */
+  readonly notes: readonly BoardNote[];
 }
 
 const staticsInfoByRegistry = new WeakMap<CardRegistry, Map<string, StaticsInfo>>();
 
-/** {@link StaticsInfo} for the card `name`, `null` when `registry` doesn't
- * know it (not remembered: a registry may yet learn it). */
-function staticsInfo(registry: CardRegistry, name: string): StaticsInfo | null {
+/** What {@link staticsInfo} has worked out so far, by name. */
+function staticsInfosOf(registry: CardRegistry): Map<string, StaticsInfo> {
   let byName = staticsInfoByRegistry.get(registry);
   if (byName === undefined) {
     byName = new Map();
     staticsInfoByRegistry.set(registry, byName);
   }
+  return byName;
+}
+
+/** {@link StaticsInfo} for the card `name`, `null` when `registry` doesn't
+ * know it (not remembered: a registry may yet learn it). */
+function staticsInfo(registry: CardRegistry, name: string): StaticsInfo | null {
+  const byName = staticsInfosOf(registry);
   const known = byName.get(name);
   if (known !== undefined) return known;
   if (!registry.has(name)) return null;
-  const statics = registry.get(name).static;
-  const info: Omit<StaticsInfo, "borne" | "fields"> = {
+  const def = registry.get(name);
+  const statics = def.static;
+  const info: Omit<StaticsInfo, "borne" | "fields" | "notes"> = {
     contributing: statics.filter((a) => a.fromGraveyard !== true && a.onStack !== true && contributesToCharacteristics(a)),
     fromGraveyard: statics.filter((a) => a.fromGraveyard === true && contributesToCharacteristics(a)),
     layer4: statics.filter(hasLayerFourPart),
@@ -7082,18 +7070,101 @@ function staticsInfo(registry: CardRegistry, name: string): StaticsInfo | null {
   for (const ability of statics) {
     for (const [field, value] of Object.entries(ability)) if (value !== undefined) fields.add(field);
   }
-  const whole: StaticsInfo = { ...info, borne: taken.some((list) => list.length > 0), fields: [...fields] };
+  const whole: StaticsInfo = { ...info, borne: taken.some((list) => list.length > 0), fields: [...fields], notes: notesOf(def) };
   byName.set(name, whole);
   return whole;
 }
 
-/** The last {@link staticBearers} answer, and what it was for. */
-let bearersMemo: {
-  readonly state: GameState;
-  readonly registry: CardRegistry;
-  readonly epoch: number;
-  readonly ids: readonly ObjectId[];
-} | null = null;
+/** What one walk of the battlefield finds, each list in battlefield order. */
+interface BoardIndex {
+  /** What {@link staticBearers} answers. */
+  readonly bearers: readonly ObjectId[];
+  /** Field → the permanents whose own text has a static with it. */
+  readonly byField: ReadonlyMap<string, readonly ObjectId[]>;
+  /** Whether any permanent may have a static from elsewhere than its text. */
+  readonly granted: boolean;
+  /** Permanent → what is attached to it. */
+  readonly attachments: ReadonlyMap<ObjectId, readonly ObjectId[]>;
+  /** What {@link permanentsNoted} answers. */
+  readonly noted: ReadonlyMap<BoardNote, readonly ObjectId[]>;
+}
+
+/** The last {@link boardIndex} answer, and what it was for; `hits` counts its
+ * servings under the cache check. */
+let boardIndexMemo:
+  | (BoardIndex & { readonly state: GameState; readonly registry: CardRegistry; readonly epoch: number; hits: number })
+  | null = null;
+const NO_IDS: readonly ObjectId[] = [];
+
+/**
+ * What is looked for on the battlefield over and over and only a handful of
+ * permanents have, found in one walk and kept until the next mutation. It
+ * holds only what no small change touches (`change-kinds.ts`): which
+ * permanents are there, what their text is, what effects gave them and what
+ * they are attached to.
+ */
+function boardIndex(state: GameState, registry: CardRegistry): BoardIndex {
+  const memo = boardIndexMemo;
+  if (memo !== null && memo.state === state && memo.registry === registry && memo.epoch === mutationEpoch) {
+    if (cacheCheck && (memo.hits += 1) % BOARD_SCAN_CHECK_EVERY === 1) checkIndex(state, registry, memo);
+    return memo;
+  }
+  boardIndexMemo = { state, registry, epoch: mutationEpoch, hits: 0, ...walkBoard(state, registry) };
+  return boardIndexMemo;
+}
+
+/** Under the cache check: throws where `index` is not what a walk finds now. */
+function checkIndex(state: GameState, registry: CardRegistry, index: BoardIndex): void {
+  const fresh = walkBoard(state, registry);
+  const lists = (from: BoardIndex): ReadonlyMap<string, readonly ObjectId[]> =>
+    new Map([
+      ["static bearers", from.bearers],
+      ...[...from.byField].map(([field, ids]) => [`statics with ${field}`, ids] as const),
+      ...[...from.attachments].map(([host, ids]) => [`what is attached to ${host}`, ids] as const),
+      ...[...from.noted].map(([note, ids]) => [`permanents noted ${note}`, ids] as const),
+    ]);
+  const [kept, found] = [lists(index), lists(fresh)];
+  let parted = [...kept.keys(), ...found.keys()].find((what) => (kept.get(what) ?? NO_IDS).join() !== (found.get(what) ?? NO_IDS).join());
+  if (parted === undefined && index.granted !== fresh.granted) parted = "granted statics";
+  if (parted !== undefined) {
+    throw new Error(`computed-cache divergence (${parted}): a mutation is missing an invalidateComputedCache() call`);
+  }
+}
+
+/** Add `id` to the list under `key`. */
+function listUnder<K>(lists: Map<K, ObjectId[]>, key: K, id: ObjectId): void {
+  const ids = lists.get(key);
+  if (ids === undefined) lists.set(key, [id]);
+  else ids.push(id);
+}
+
+/** The walk behind {@link boardIndex}. */
+function walkBoard(state: GameState, registry: CardRegistry): BoardIndex {
+  const battlefield = state.zones.shared.battlefield;
+  const bearers: ObjectId[] = [];
+  const byField = new Map<string, ObjectId[]>();
+  const attachments = new Map<ObjectId, ObjectId[]>();
+  const noted = new Map<BoardNote, ObjectId[]>();
+  const infos = staticsInfosOf(registry);
+  let granted = false;
+  for (const id of battlefield) {
+    const object = state.objects[id];
+    if (object === undefined) continue;
+    if (object.attachedTo !== null && object.attachedTo !== undefined) listUnder(attachments, object.attachedTo, id);
+    const given = object.modifiers.some((m) => m.grantsStatic !== undefined);
+    if (given) granted = true;
+    const text = rulesTextName(object);
+    const info = infos.get(text) ?? staticsInfo(registry, text);
+    // A card the registry doesn't know is for the scan to refuse.
+    if (info === null || info.borne || given) bearers.push(id);
+    if (info === null) continue;
+    for (const field of info.fields) listUnder(byField, field, id);
+    for (const note of info.notes) listUnder(noted, note, id);
+  }
+  // While a static gives others statics, any may have one.
+  const grants = byField.has("grantsStatic");
+  return { bearers: grants ? [...battlefield] : bearers, byField, granted: granted || grants, attachments, noted };
+}
 
 /**
  * The permanents whose statics the battlefield scans below have any use for,
@@ -7101,33 +7172,15 @@ let bearersMemo: {
  * an effect, and every permanent while a static gives others statics
  * (`grantsStatic`). Each of the eight scans walked the whole battlefield after
  * every change, on boards where a handful of permanents have any; this is
- * found once per mutation, as they are.
+ * found once per mutation, as they are ({@link boardIndex}).
  */
 function staticBearers(state: GameState, registry: CardRegistry): readonly ObjectId[] {
-  const memo = bearersMemo;
-  if (memo !== null && memo.state === state && memo.registry === registry && memo.epoch === mutationEpoch) {
-    if (cacheCheck && findStaticBearers(state, registry).join() !== memo.ids.join()) {
-      throw new Error("computed-cache divergence (static bearers): a mutation is missing an invalidateComputedCache() call");
-    }
-    return memo.ids;
+  const { bearers } = boardIndex(state, registry);
+  if (cacheCheck && walkBoard(state, registry).bearers.join() !== bearers.join()) {
+    throw new Error("computed-cache divergence (static bearers): a mutation is missing an invalidateComputedCache() call");
   }
-  const ids = findStaticBearers(state, registry);
-  bearersMemo = { state, registry, epoch: mutationEpoch, ids };
-  return ids;
+  return bearers;
 }
-
-/** The last {@link staticsBearing} answer, and what it was for. */
-let bearingMemo: {
-  readonly state: GameState;
-  readonly registry: CardRegistry;
-  readonly epoch: number;
-  /** Field → the permanents whose own text has a static with it. */
-  readonly byField: ReadonlyMap<string, readonly ObjectId[]>;
-  /** Whether any permanent may have a static from elsewhere than its text. */
-  readonly granted: boolean;
-  hits: number;
-} | null = null;
-const NO_IDS: readonly ObjectId[] = [];
 
 /**
  * The permanents whose own text has a static with `field` set, in battlefield
@@ -7136,9 +7189,9 @@ const NO_IDS: readonly ObjectId[] = [];
  * them. What a scan for one kind of static walks: nearly every one finds
  * nothing, and a list of legal actions makes dozens of them for each card in
  * hand, so a wide board was walked thousands of times to list one player's
- * options (2026-12-15). Found for every field at once, per mutation. It says
- * only where to look: whether the static is active, or lost, is still the
- * scan's to ask.
+ * options (2026-12-15). Found for every field at once, per mutation
+ * ({@link boardIndex}). It says only where to look: whether the static is
+ * active, or lost, is still the scan's to ask.
  */
 export function staticsBearing(
   state: GameState,
@@ -7146,51 +7199,44 @@ export function staticsBearing(
   field: keyof StaticAbility,
   granted = false,
 ): readonly ObjectId[] {
-  let memo = bearingMemo;
-  if (memo === null || memo.state !== state || memo.registry !== registry || memo.epoch !== mutationEpoch) {
-    memo = bearingMemo = { state, registry, epoch: mutationEpoch, hits: 0, ...findStaticsBearing(state, registry) };
-  } else if (cacheCheck && (memo.hits += 1) % BOARD_SCAN_CHECK_EVERY === 1) {
-    const fresh = findStaticsBearing(state, registry);
-    if (fresh.granted !== memo.granted || (fresh.byField.get(field) ?? NO_IDS).join() !== (memo.byField.get(field) ?? NO_IDS).join()) {
-      throw new Error(`computed-cache divergence (statics with ${field}): a mutation is missing an invalidateComputedCache() call`);
-    }
-  }
-  if (granted && memo.granted) return state.zones.shared.battlefield;
-  return memo.byField.get(field) ?? NO_IDS;
+  const index = boardIndex(state, registry);
+  if (granted && index.granted) return state.zones.shared.battlefield;
+  return index.byField.get(field) ?? NO_IDS;
 }
 
-/** The walk behind {@link staticsBearing}. */
-function findStaticsBearing(
-  state: GameState,
-  registry: CardRegistry,
-): { readonly byField: ReadonlyMap<string, readonly ObjectId[]>; readonly granted: boolean } {
-  const byField = new Map<string, ObjectId[]>();
-  let granted = false;
-  for (const id of state.zones.shared.battlefield) {
-    const object = state.objects[id];
-    if (object === undefined) continue;
-    if (!granted && object.modifiers.some((m) => m.grantsStatic !== undefined)) granted = true;
-    for (const field of staticsInfo(registry, rulesTextName(object))?.fields ?? []) {
-      const ids = byField.get(field);
-      if (ids === undefined) byField.set(field, [id]);
-      else ids.push(id);
-    }
-  }
-  return { byField, granted: granted || byField.has("grantsStatic") };
-}
-
-/** The walk behind {@link staticBearers}. */
-function findStaticBearers(state: GameState, registry: CardRegistry): readonly ObjectId[] {
-  const ids: ObjectId[] = [];
-  for (const id of state.zones.shared.battlefield) {
-    const object = state.objects[id];
-    if (object === undefined) continue;
-    const info = staticsInfo(registry, rulesTextName(object));
-    if (info !== null && info.grantsStatic.length > 0) return [...state.zones.shared.battlefield];
-    // A card the registry doesn't know is for the scan to refuse.
-    if (info === null || info.borne || object.modifiers.some((m) => m.grantsStatic !== undefined)) ids.push(id);
+/**
+ * What is attached to the permanent `host` on the battlefield, in battlefield
+ * order ({@link boardIndex}). Whatever attaches a permanent or takes it off
+ * moves the epoch before anything is read: a snapshot asks this twice, and an
+ * "equipped", "enchanted" or "modified" of a filter once for each permanent it
+ * is asked of, and each used to walk the battlefield for it (2026-12-23).
+ */
+export function attachedIds(state: GameState, registry: CardRegistry, host: ObjectId): readonly ObjectId[] {
+  const ids = boardIndex(state, registry).attachments.get(host) ?? NO_IDS;
+  if (cacheCheck && ids.join() !== state.zones.shared.battlefield.filter((id) => state.objects[id]?.attachedTo === host).join()) {
+    throw new Error(`computed-cache divergence (what is attached to ${host}): a mutation is missing an invalidateComputedCache() call`);
   }
   return ids;
+}
+
+/** What {@link permanentsNoted} finds a permanent by. `"asks-greatest"`: a
+ * trigger of its text asks whether what its event names is the greatest its
+ * controller has (Kraven the Hunter). */
+export type BoardNote = "asks-greatest";
+
+/** What `def`'s text has of the {@link BoardNote}s. */
+function notesOf(def: CardDefinition): readonly BoardNote[] {
+  const notes: BoardNote[] = [];
+  if (def.triggered.some(({ trigger }) => "filter" in trigger && trigger.filter?.greatestAmongItsController !== undefined)) {
+    notes.push("asks-greatest");
+  }
+  return notes;
+}
+
+/** The permanents with `note`, in battlefield order ({@link boardIndex}): where
+ * to look for what hardly any board has, never whether it still holds. */
+export function permanentsNoted(state: GameState, registry: CardRegistry, note: BoardNote): readonly ObjectId[] {
+  return boardIndex(state, registry).noted.get(note) ?? NO_IDS;
 }
 
 /** {@link staticsInfo} for a card that must be known — throwing as

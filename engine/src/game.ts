@@ -240,6 +240,8 @@ import {
   computedValuesKept,
   currentMutationEpoch,
   keepsReads,
+  attachedIds,
+  permanentsNoted,
   staticsBearing,
   computedCacheChecked,
   staticConditionMet,
@@ -83998,24 +84000,14 @@ controlledBy,
     return saying.find((s) => s.controller === chooser && !costsThem(s));
   }
 
-  /**
-   * `id` as it exists on the battlefield right now, as plain data — its
-   * {@link LastKnownInfo}. Computed characteristics (copy effects, layers,
-   * anthems, counters) plus the state a leaves-the-battlefield trigger or a
-   * resolving ability may ask about once it has gone. Runs once per
-   * departure, and per victim of a simultaneous event: never over the whole
-   * battlefield.
-   */
   /** The permanents attached to `id` on the battlefield now, each in its
    * stint (`LastKnownInfo.attachments`). */
   private attachedNow(id: ObjectId): AttachmentRecord[] {
     if (this.state.objects[id]?.zone !== "battlefield") return [];
-    const out: AttachmentRecord[] = [];
-    for (const other of this.state.zones.shared.battlefield) {
-      const o = this.state.objects[other];
-      if (o !== undefined && o.attachedTo === id) out.push({ object: other, stint: o.zoneChangeCount ?? 0 });
-    }
-    return out;
+    return attachedIds(this.state, this.registry, id).map((other) => ({
+      object: other,
+      stint: this.state.objects[other].zoneChangeCount ?? 0,
+    }));
   }
 
   /**
@@ -84032,10 +84024,8 @@ controlledBy,
     const object = this.state.objects[id];
     if (object?.zone !== "battlefield") return [];
     let clauses: GreatestAmongItsController[] | undefined;
-    for (const other of this.state.zones.shared.battlefield) {
-      const watcher = this.state.objects[other];
-      if (watcher === undefined) continue;
-      const name = rulesTextName(watcher);
+    for (const other of permanentsNoted(this.state, this.registry, "asks-greatest")) {
+      const name = rulesTextName(this.state.objects[other]);
       let asked = this.lookBackGreatestClauses.get(name);
       if (asked === undefined) {
         asked = this.registry.get(name).triggered.flatMap(({ trigger }) => {
@@ -84087,6 +84077,16 @@ controlledBy,
     return counts;
   }
 
+  /**
+   * `id` as it exists on the battlefield right now, as plain data — its
+   * {@link LastKnownInfo}. Computed characteristics (copy effects, layers,
+   * anthems, counters) plus the state a leaves-the-battlefield trigger or a
+   * resolving ability may ask about once it has gone. Taken as it departs, and
+   * by the journal at each entry, counter, attack, block and hit: so what is
+   * attached to it, which statics goad and which triggers ask for the greatest
+   * are found for the whole battlefield in one walk a mutation
+   * (`characteristics.ts`'s `boardIndex`), never by a walk for each snapshot.
+   */
   private takeLastKnown(id: ObjectId): LastKnownInfo {
     const object = this.state.objects[id];
     const name = printedCardName(object);

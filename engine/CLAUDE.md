@@ -71,7 +71,8 @@ Read a file's entry before changing that file; you don't need the rest.
 - **Computed-value cache** (`characteristics.ts`): wrap new read-only hot paths in
   `withComputedCache`, and never let a region span a mutation without `invalidateComputedCache()`.
   `MTG_CACHE_CHECK=1` on the fuzzer verifies it. A few lists are also kept *outside* a region,
-  per mutation epoch (`boardScan`, `staticAbilityLosses`): the epoch moves in
+  per mutation epoch (`boardScan`, `staticAbilityLosses`, and `boardIndex`: which permanents have a
+  given static, a note or something attached, all in one walk): the epoch moves in
   `invalidateComputedCache`, and through `noteStateMutation` after every effect instruction and
   dispatched action, so a write `Game` makes anywhere else (and any a test makes by hand) must
   call one of them before the next read. `emit` skips the trigger scan for the two priority

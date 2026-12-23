@@ -26,6 +26,7 @@ import {
   type JournalWindow,
 } from "./journal.js";
 import {
+  attachedIds,
   computeCharacteristics,
   effectiveColors,
   effectiveSubtypes,
@@ -2658,9 +2659,8 @@ export function attachmentsOf(
   };
   const host = state.objects[id];
   if (host === undefined || host.zone !== "battlefield") return out;
-  for (const other of state.zones.shared.battlefield) {
+  for (const other of attachedIds(state, registry, id)) {
     const o = state.objects[other];
-    if (o === undefined || o.attachedTo !== id) continue;
     const subtypes = effectiveSubtypes(state, registry, o);
     if (subtypes.includes("Equipment")) {
       out.equipped = true;
@@ -4578,8 +4578,7 @@ export function matchesFilter(
     const { filter: of, atLeast = 1, atMost, otherThanSource } = filter.attachments;
     const { snapshot: _snapshot, lastKnown: _lastKnown, layered: _layered, ...attachedCtx } = ctx;
     let attached = 0;
-    for (const other of state.zones.shared.battlefield) {
-      if (state.objects[other].attachedTo !== live.id) continue;
+    for (const other of attachedIds(state, registry, live.id)) {
       if (otherThanSource === true && other === ctx.source) continue;
       if (of === undefined || matchesFilter(state, registry, other, of, attachedCtx)) attached += 1;
     }
