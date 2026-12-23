@@ -684,11 +684,7 @@ export class RoomService {
     const claims = room.claims();
     const people = statuses.filter((s) => !s.isBot);
     if (people.length === 0 || people.some((s) => !s.claimed || !s.online) || claims.length !== people.length) return null;
-    const unseated = room.unseatedHost();
-    // A page with no seat watches the table it was looking at: left out, it
-    // sat on a waiting room that no longer exists.
-    const watching = [...this.spectatorsOf(room.id), ...(unseated !== null ? [unseated] : []), ...this.bystanders(room)];
-    const members = [...claims.map((c) => c.connection), ...watching];
+    const members = this.membersOf(room);
     const builds = members.map((c) => this.copyBuilds.get(c));
     if (builds.some((b) => b === undefined || b !== builds[0])) return null;
     const ids = members.map((c) => this.connIds.get(c));
@@ -715,21 +711,23 @@ export class RoomService {
         })),
       },
       people: claims.map((c) => ({ player: c.player, token: c.clientToken, conn: idOf(c.connection) })),
-      watchers: [...new Set(watching.map(idOf))],
+      // A page with no seat watches the table it was looking at: left out, it
+      // sat on a waiting room that no longer exists.
+      watchers: [...new Set(this.seatlessIn(room).map(idOf))],
       creator: claims.find((c) => room.isHost(c.connection))?.player ?? null,
     };
   }
 
-  /** Every connection in `room`: the people seated, anyone watching, a host
-   * who hasn't sat down, a page with no seat. */
+  /** Every connection in `room`: the people seated, and those who aren't. */
   private membersOf(room: PendingRoom): Connection[] {
+    return [...room.claims().map((c) => c.connection), ...this.seatlessIn(room)];
+  }
+
+  /** The connections in `room` with no seat: anyone watching, a host who
+   * hasn't sat down, a page looking at the table. */
+  private seatlessIn(room: PendingRoom): Connection[] {
     const unseated = room.unseatedHost();
-    return [
-      ...room.claims().map((c) => c.connection),
-      ...this.spectatorsOf(room.id),
-      ...(unseated !== null ? [unseated] : []),
-      ...this.bystanders(room),
-    ];
+    return [...this.spectatorsOf(room.id), ...(unseated !== null ? [unseated] : []), ...this.bystanders(room)];
   }
 
   /**
@@ -949,16 +947,8 @@ export class RoomService {
       }
       case "add-bot": {
         const room = this.requireRoom(message.roomId);
-        try {
-          requireHost(room, connection, "add bots");
-          room.addBot(message.seat, message.deck, message.displayName);
-        } catch (err) {
-          connection.send({
-            type: "error",
-            message: err instanceof Error ? err.message : String(err),
-          });
-          return;
-        }
+        requireHost(room, connection, "add bots");
+        room.addBot(message.seat, message.deck, message.displayName);
         // An active room already published a frame from inside `addBot`
         // (it settles), so only a pending one needs a push here.
         if (room instanceof PendingRoom) this.broadcastPending(room);
@@ -973,24 +963,15 @@ export class RoomService {
       }
       case "set-bot-deck": {
         const room = this.requireRoom(message.roomId);
-        try {
-          requireHost(room, connection, "choose a bot's deck");
-          room.setBotDeck(message.seat, message.deck);
-        } catch (err) {
-          connection.send({
-            type: "error",
-            message: err instanceof Error ? err.message : String(err),
-          });
-          return;
-        }
+        requireHost(room, connection, "choose a bot's deck");
+        room.setBotDeck(message.seat, message.deck);
         // `setBotDeck` throws outright on an active room, so this is only
         // ever the pending case.
-        if (room instanceof PendingRoom) this.broadcastPending(room);
+        if (!(room instanceof PendingRoom)) return;
+        this.broadcastPending(room);
         // Same as `add-bot` above — a caller still on the seat picker
         // isn't in `connectedSeats()`, so refresh them directly.
-        if (room instanceof PendingRoom ? !this.hearsLobby(conn, connection, room) : room.seatOf(connection) === null) {
-          connection.send(this.joined(room, connection));
-        }
+        if (!this.hearsLobby(conn, connection, room)) connection.send(this.joined(room, connection));
         return;
       }
       case "add-seat":
@@ -998,17 +979,9 @@ export class RoomService {
         // Sizing the table is a waiting-room decision by construction —
         // once there's a `Game`, its turn order is dealt and fixed.
         const room = this.requirePendingRoom(message.roomId);
-        try {
-          requireHost(room, connection, "change the table size");
-          if (message.type === "add-seat") room.addSeat();
-          else room.removeSeat(message.seat);
-        } catch (err) {
-          connection.send({
-            type: "error",
-            message: err instanceof Error ? err.message : String(err),
-          });
-          return;
-        }
+        requireHost(room, connection, "change the table size");
+        if (message.type === "add-seat") room.addSeat();
+        else room.removeSeat(message.seat);
         this.broadcastPending(room);
         // Same as `add-bot` above: whoever resized the table may not hold a
         // seat here yet, so they aren't in `connectedSeats()` and the
@@ -1020,16 +993,8 @@ export class RoomService {
         // A waiting room's by construction, like sizing the table: it adds
         // seats as well as filling them.
         const room = this.requirePendingRoom(message.roomId);
-        try {
-          requireHost(room, connection, "add bots");
-          room.fillWithBots(message.decks);
-        } catch (err) {
-          connection.send({
-            type: "error",
-            message: err instanceof Error ? err.message : String(err),
-          });
-          return;
-        }
+        requireHost(room, connection, "add bots");
+        room.fillWithBots(message.decks);
         this.broadcastPending(room);
         // Same as `add-bot` above: a host who holds no seat isn't in
         // `connectedSeats()`, so the broadcast never reaches them.
@@ -1038,15 +1003,7 @@ export class RoomService {
       }
       case "set-ready": {
         const room = this.requirePendingRoom(message.roomId);
-        try {
-          room.setReady(connection, message.ready);
-        } catch (err) {
-          connection.send({
-            type: "error",
-            message: err instanceof Error ? err.message : String(err),
-          });
-          return;
-        }
+        room.setReady(connection, message.ready);
         this.broadcastPending(room);
         return;
       }

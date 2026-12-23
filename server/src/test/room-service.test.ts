@@ -6,13 +6,13 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Game } from "engine";
-import type { ServerMessage } from "protocol";
+import type { ClientMessage, ServerMessage } from "protocol";
 import { RoomManager } from "../room-manager.js";
 import { RoomService } from "../room-service.js";
 import type { RoomEvent } from "../room-host.js";
 import { Room } from "../room.js";
 import { LEARN_COMMANDER } from "../tutorials/learn-commander.js";
-import { ALICE, BOB, CAROL } from "../decks.js";
+import { ALICE, BOB, CAROL, SEATS } from "../decks.js";
 
 function serviceWith(manager: RoomManager, options: ConstructorParameters<typeof RoomService>[2] = {}) {
   const events: RoomEvent[] = [];
@@ -231,6 +231,36 @@ describe("RoomService seats, watchers and the pages with neither", () => {
     // No frame of a game it has no seat in: the seat screen of a game under way.
     expect(sent.filter((s) => s.conn === 3).map((s) => s.message.type)).toEqual(["room-joined"]);
     expect(boards(3)[0]).toMatchObject({ pending: false, seat: null });
+  });
+
+  it("answers a change to the table it refuses with one error, to whoever asked, and changes nothing", () => {
+    const { manager, service, sent, id } = lobby();
+    service.handle(1, { type: "add-seat", roomId: id });
+    service.handle(2, { type: "take-seat", roomId: id, clientToken: "t2" });
+    service.handle(1, { type: "add-bot", roomId: id, seat: CAROL });
+    const table = JSON.stringify(manager.get(id)?.seatStatuses());
+    const deck = { cards: SEATS[3].cards, commanders: SEATS[3].commanders };
+    const refused = (conn: number, message: ClientMessage, why: string): void => {
+      sent.length = 0;
+      service.handle(conn, message);
+      expect(sent, `${message.type} from ${conn}`).toEqual([{ conn, message: { type: "error", message: why } }]);
+    };
+    refused(2, { type: "add-bot", roomId: id, seat: CAROL }, "only the host can add bots");
+    refused(1, { type: "add-bot", roomId: id, seat: CAROL }, "seat carol already has a bot");
+    refused(2, { type: "set-bot-deck", roomId: id, seat: CAROL, deck }, "only the host can choose a bot's deck");
+    refused(1, { type: "set-bot-deck", roomId: id, seat: BOB, deck }, "seat bob isn't played by a bot");
+    refused(2, { type: "add-seat", roomId: id }, "only the host can change the table size");
+    refused(1, { type: "remove-seat", roomId: id, seat: ALICE }, "seat alice is claimed by a player");
+    refused(2, { type: "fill-bots", roomId: id }, "only the host can add bots");
+    // A page with no seat has nothing to ready.
+    refused(3, { type: "set-ready", roomId: id, ready: true }, "claim a seat before readying up");
+    expect(JSON.stringify(manager.get(id)?.seatStatuses())).toBe(table);
+
+    for (const conn of [1, 2]) service.handle(conn, { type: "set-ready", roomId: id, ready: true });
+    service.handle(1, { type: "start-game", roomId: id });
+    expect(manager.get(id)).toBeInstanceOf(Room);
+    refused(1, { type: "set-bot-deck", roomId: id, seat: CAROL, deck }, "the game has already started — decks can't change now");
+    refused(1, { type: "add-seat", roomId: id }, `room ${id} has already started`);
   });
 
   it("stops counting a watcher who sits down as watching, and sends them the table once", () => {
