@@ -23,6 +23,11 @@ export interface LocalStart {
   /** The bots' names there, in the same order as `bots`, so they keep them. */
   readonly botNames: readonly (string | null)[]
   readonly settings: RoomSettings | null
+  /** The place at the table of whoever the host picked to go first, or null
+   * for the highroll. By place, as `settings`' seat can't be: the room here
+   * seats its table from the first name on, so in a lobby that had a seat
+   * taken out (alice and carol) the second is bob's there. */
+  readonly firstIndex: number | null
   readonly botSpeed: BotSpeed
 }
 
@@ -63,6 +68,7 @@ export function localStart(lobby: LobbyState): LocalStartVerdict {
     if (deck === null) return { server: `no list for ${status.player}'s deck` }
     decks.push(deck)
   }
+  const firstIndex = lobby.seats.findIndex((s) => s.player === lobby.settings?.firstPlayer)
   return {
     local: {
       deck: decks[seatIndex],
@@ -71,6 +77,7 @@ export function localStart(lobby: LobbyState): LocalStartVerdict {
       name: lobby.seats[seatIndex].displayName,
       botNames: others.map((s) => s.displayName),
       settings: lobby.settings,
+      firstIndex: firstIndex < 0 ? null : firstIndex,
       botSpeed: lobby.botSpeed,
     },
   }

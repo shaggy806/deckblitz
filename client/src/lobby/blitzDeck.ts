@@ -69,15 +69,16 @@ export function blitzReady(
 }
 
 /**
- * What a blitz sends for `deck`, a saved one or a list just imported: its
+ * What a room is sent for `deck`, a saved one or a list just imported: its
  * cards, commanders, chosen colours, printings, Attraction deck and its
  * sideboard — which in a Commander game is how a companion comes to the
- * table (rules 702.139a, 903.5e: the game keeps only the companions). Both
- * ways into a blitz build it here, so neither leaves a part behind (both
- * once left the sideboard, and with it the companion: a bug report,
- * 2026-11-30).
+ * table (rules 702.139a, 903.5e: the game keeps only the companions). Every
+ * way there builds it here (a blitz, a lobby's seats, a lobby's game moved
+ * into this tab), so none leaves a part behind: written out apart, both ways
+ * into a blitz left the sideboard, and with it the companion (a bug report,
+ * 2026-11-30), and so did a lobby's saved decks after a reload.
  */
-export function blitzWireDeck(deck: DeckContents): WireDeck {
+export function wireDeck(deck: DeckContents): WireDeck {
   const sideboard = playableSideboard(deck)
   return {
     cards: deck.cards,

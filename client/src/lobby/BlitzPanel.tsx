@@ -6,7 +6,7 @@ import { CommanderPicker } from '../deck-builder/CommanderPicker.tsx'
 import { CommanderColorAsk } from '../deck-builder/CommanderColorAsk.tsx'
 import { importDecklist, looksLikeDecklist, resolveImport } from '../deck-builder/importDeck.ts'
 import type { ImportProgress } from '../deck-builder/importDeck.ts'
-import { DEFAULT_BLITZ_POOL, blitzReady, blitzWireDeck } from './blitzDeck.ts'
+import { DEFAULT_BLITZ_POOL, blitzReady, wireDeck } from './blitzDeck.ts'
 import { BOT_DECK_POOLS, poolLabel } from './randomBotDeck.ts'
 import type { BotDeckPool } from './randomBotDeck.ts'
 
@@ -118,7 +118,7 @@ export function BlitzPanel({ game }: { readonly game: NetworkGame }) {
         // Nothing is saved here: the result screen offers to keep the deck.
         const chosen = format?.commanderColors ?? {}
         const ready = blitzReady(
-          blitzWireDeck({ ...resolved, commanderColors: chosen }),
+          wireDeck({ ...resolved, commanderColors: chosen }),
           'list',
           resolved.report,
         )

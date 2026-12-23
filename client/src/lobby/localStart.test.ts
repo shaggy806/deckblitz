@@ -37,6 +37,18 @@ describe('localStart', () => {
     expect(verdict.local.botSpeed).toBe('fast')
   })
 
+  // The room here seats its table alice, bob, carol, dave from the first on:
+  // named by the lobby's seat, whoever goes first may be no one there.
+  it('keeps who goes first by their place, in a lobby that had a seat taken out', () => {
+    const seats = [seatOf('alice', 'My Deck', false), seatOf('carol', carol.name, true)]
+    const settings = { ...lobby().settings!, firstPlayer: 'carol' as PlayerId }
+    const verdict = localStart(lobby({ seats, settings }))
+    if (!('local' in verdict)) throw new Error(verdict.server)
+    expect(verdict.local.firstIndex).toBe(1)
+    const highroll = localStart(lobby({ seats, settings: { ...settings, firstPlayer: 'random' } }))
+    expect('local' in highroll && highroll.local.firstIndex).toBeNull()
+  })
+
   it('keeps the host in their own seat', () => {
     const verdict = localStart(
       lobby({

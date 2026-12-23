@@ -46,7 +46,7 @@ import { recordFrame } from '../replay/recorder.ts'
 import { randomBotDecks } from '../lobby/randomBotDeck.ts'
 import { isBotDeckPool } from '../lobby/randomBotDeck.ts'
 import type { BotDeckPool } from '../lobby/randomBotDeck.ts'
-import { BLITZ_PARAM, BLITZ_POOL_PARAM, DEFAULT_BLITZ_POOL, blitzReady, blitzWireDeck } from '../lobby/blitzDeck.ts'
+import { BLITZ_PARAM, BLITZ_POOL_PARAM, DEFAULT_BLITZ_POOL, blitzReady, wireDeck } from '../lobby/blitzDeck.ts'
 import { isRematch } from './rematch.ts'
 import { stopsBelongTo } from '../game/passSettings.ts'
 import { notePrintings } from '../game/seenPrintings.ts'
@@ -286,7 +286,7 @@ function takeBlitzFromUrl(): { readonly deck: WireDeck; readonly against: BotDec
   const found = listPickableDecks().find((d) => d.key === key)
   if (found === undefined) return null
   return {
-    deck: blitzWireDeck(found),
+    deck: wireDeck(found),
     against: isBotDeckPool(pool) ? pool : DEFAULT_BLITZ_POOL,
   }
 }
@@ -655,6 +655,8 @@ export function useNetworkGame(): NetworkGame {
     bots: readonly WireDeck[]
     sent: boolean
     seatIndex?: number
+    /** A lobby's game moved here: the place of whoever goes first, or null. */
+    firstIndex?: number | null
     /** A lobby's game moved here (`startGameNow`), not a blitz: its room
      * is no blitz room, so it offers no "Blitz again". */
     fromLobby?: true
@@ -1058,7 +1060,13 @@ export function useNetworkGame(): NetworkGame {
               const at = Math.min(blitz.seatIndex ?? 0, message.seats.length - 1)
               const mine = message.seats[at]
               const others = message.seats.filter((_, i) => i !== at)
-              if (blitz.settings) send({ type: 'set-room-settings', roomId: message.roomId, settings: blitz.settings })
+              if (blitz.settings) {
+                // Who goes first by their place: this room's seats have
+                // names of their own, and one it lacks has it refuse the lot.
+                const first = blitz.firstIndex == null ? undefined : message.seats[blitz.firstIndex]
+                const settings: RoomSettings = { ...blitz.settings, firstPlayer: first?.player ?? 'random' }
+                send({ type: 'set-room-settings', roomId: message.roomId, settings })
+              }
               // A blitz has no waiting room to set house rules in, and
               // nobody else at the table: take-backs without limit, always,
               // whatever a waiting room last set (the user, 2026-11-21 and
@@ -1999,13 +2007,7 @@ export function useNetworkGame(): NetworkGame {
           settings: roomSettings,
           botSpeed,
           sent: sentDecksRef.current.roomId === id ? sentDecksRef.current.decks : new Map(),
-          saved: listDecks().map((d) => ({
-            cards: d.cards,
-            commanders: d.commanders,
-            ...(d.commanderColors !== undefined ? { commanderColors: d.commanderColors } : {}),
-            name: d.name,
-            ...(d.printings !== undefined ? { printings: d.printings } : {}),
-          })),
+          saved: listDecks().map(wireDeck),
         })
       : null
     if (verdict === null || !('local' in verdict)) {
@@ -2028,6 +2030,7 @@ export function useNetworkGame(): NetworkGame {
       sent: false,
       fromLobby: true,
       seatIndex: plan.seatIndex,
+      firstIndex: plan.firstIndex,
       settings: plan.settings,
       botSpeed: plan.botSpeed,
       name: plan.name,

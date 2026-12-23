@@ -335,6 +335,50 @@ test('a lobby game with only bots across the table moves into the page as it sta
   await expect(result.getByRole('button', { name: /Blitz again/ })).toHaveCount(0)
 })
 
+test("a lobby reloaded, with a seat taken out, moves into the page whole: its settings, and a bot's companion", async ({ page }) => {
+  test.setTimeout(120_000)
+  // A deck saved in this browser, for the bot. Its companion comes to a game
+  // in the deck's sideboard (rule 702.139a).
+  const deck = {
+    id: 'e2e-companion',
+    name: 'Keruga waits',
+    commanders: ['Aesi, Tyrant of Gyre Strait'],
+    cards: Array.from({ length: 99 }, () => 'Forest'),
+    sideboard: ['Keruga, the Macrosage'],
+  }
+  await page.addInitScript((d) => window.localStorage.setItem('mtg-engine:decks', JSON.stringify([d])), deck)
+  await page.goto('/?local=1')
+  await page.getByRole('button', { name: 'Create a game' }).click()
+  // The bot in the third seat and the second taken out: the table is the
+  // first and third seats, where the room in the page has a first and second.
+  const seats = page.locator('.seat-board-grid .seat-panel')
+  await page.getByRole('button', { name: /Add player/ }).first().click()
+  await seats.nth(2).locator('.seat-deck-slot').click()
+  const picker = page.locator('.deck-picker-box')
+  await picker.getByRole('tab', { name: 'My decks' }).click()
+  await picker.locator('.deck-picker-row', { hasText: deck.name }).click()
+  await page.getByRole('button', { name: 'Remove seat 2' }).click()
+  await expect(seats).toHaveCount(2)
+  await page.getByLabel('First player').selectOption({ index: 2 })
+  await expect(page.getByLabel('First player')).toHaveValue('carol')
+  await page.getByLabel('Another starting life total').fill('33')
+  await page.getByLabel('Another starting life total').press('Enter')
+  await expect(page.getByRole('group', { name: 'Starting life' }).getByRole('button', { name: '40' })).toHaveAttribute('aria-pressed', 'false')
+
+  // Reloaded, the page has no longer got the lists it sent: the bot's is
+  // found among the decks saved here.
+  await page.reload()
+  await expect(page.getByLabel('Another starting life total')).toHaveValue('33', { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Ready', exact: true }).click()
+  await page.getByRole('button', { name: 'Start game' }).click()
+  await expect(page.getByRole('button', { name: 'History' })).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => (await savedGames(page))[await roomIn(page)], { timeout: 20_000 }).toMatchObject({
+    firstPlayer: 'bob',
+    life: [33, 33],
+    sideboards: { bob: deck.sideboard },
+  })
+})
+
 test('local mode stays on for the tab, and ?local=0 turns it off', async ({ page }) => {
   await page.goto('/?local=1')
   expect(await page.evaluate(() => sessionStorage.getItem('mtg.local'))).toBe('1')

@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { PlayerId } from 'engine/client'
 import type { NetworkGame } from '../net/useNetworkGame.ts'
-import type { SeatCommander, WireDeck } from 'protocol'
+import type { SeatCommander } from 'protocol'
 import { playerLabel, SEAT_CLASSES } from '../format.ts'
-import { commanderPrintings, deckLabel, getActiveDeck, playableSideboard, setActive } from '../deck-builder/decks.ts'
+import { commanderPrintings, deckLabel, getActiveDeck, setActive } from '../deck-builder/decks.ts'
 import type { DeckContents, PickableDeck } from '../deck-builder/decks.ts'
+import { wireDeck } from './blitzDeck.ts'
 import { CommanderArt } from './CommanderArt.tsx'
 import { DeckPickerModal } from './DeckPickerModal.tsx'
 import { HouseRulesPanel, RoomSettingsPanel } from './RoomSettingsPanel.tsx'
@@ -19,19 +20,6 @@ const MAX_SEATS = 4
 /** A phone's double-tap may not count its second tap as a double-click
  * (2026-12-11): a "Take it" this soon after the question is that tap. */
 const TAKE_IT_GRACE_MS = 500
-
-const toWire = (d: DeckContents): WireDeck => {
-  const sideboard = playableSideboard(d)
-  return {
-    cards: d.cards,
-    commanders: d.commanders,
-    ...(d.commanderColors !== undefined ? { commanderColors: d.commanderColors } : {}),
-    name: d.name,
-    printings: d.printings,
-    ...(sideboard !== undefined ? { sideboard } : {}),
-    ...(d.attractions !== undefined && d.attractions.length > 0 ? { attractions: d.attractions } : {}),
-  }
-}
 
 /**
  * The seat-picker/waiting-room board: one panel per seat, side by side, each
@@ -112,7 +100,7 @@ export function SeatBoard({
   useEffect(() => {
     if (joined || !roomPending || spectating || tookSeat.current) return
     tookSeat.current = true
-    takeSeat(undefined, myDeck ? toWire(myDeck) : undefined)
+    takeSeat(undefined, myDeck ? wireDeck(myDeck) : undefined)
   }, [joined, roomPending, spectating, takeSeat, myDeck])
 
   const readyUp = () => {
@@ -126,7 +114,7 @@ export function SeatBoard({
       game.claimSeat(
         mySeatPlayer,
         name.trim() || `Player ${nextSeatIndex + 1}`,
-        myDeck ? toWire(myDeck) : undefined,
+        myDeck ? wireDeck(myDeck) : undefined,
         true,
       )
     } else {
@@ -143,7 +131,7 @@ export function SeatBoard({
   const roomToSit = nextSeat !== null || game.seats.length < MAX_SEATS
   const sitDown = () => {
     if (!roomToSit) return
-    takeSeat(name.trim() || undefined, myDeck ? toWire(myDeck) : undefined, true)
+    takeSeat(name.trim() || undefined, myDeck ? wireDeck(myDeck) : undefined, true)
   }
 
   const pickingForMySeat = pickerSeat !== null && pickerSeat === mySeatPlayer
@@ -155,9 +143,9 @@ export function SeatBoard({
       if (deck.ref) setActive(deck.ref)
       // Already claimed (editing while un-ready) — push the change now
       // rather than waiting for a "Ready" click that might resend it.
-      if (joined) game.claimSeat(pickerSeat, undefined, toWire(deck))
+      if (joined) game.claimSeat(pickerSeat, undefined, wireDeck(deck))
     } else {
-      const wire = toWire(deck)
+      const wire = wireDeck(deck)
       const status = game.seats.find((s) => s.player === pickerSeat)
       if (status?.isBot) game.setBotDeck(pickerSeat, wire)
       else game.addBot(pickerSeat, wire)
