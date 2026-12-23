@@ -430,8 +430,9 @@ function exiledToHandCount(filter: CardFilter, ctx: WorthContext): number {
  * text decides alone: a sweep narrowed by a target, by who its source damaged
  * or to one player's side, or dealing an amount read off the game, is 0 —
  * unknown, as the module comment has it. An indestructible permanent survives
- * a destroy (rule 702.12b), a creature damage short of lethal (its toughness,
- * or its power under Zilortha — `lethalDamageLeft`).
+ * a destroy and a creature with it any damage (rule 702.12b), another creature
+ * damage short of lethal (its toughness, or its power under Zilortha —
+ * `lethalDamageLeft`).
  */
 function sweepWorth(effect: Sweep, ctx: WorthContext): number {
   const cards = ctx.cards;
@@ -464,7 +465,7 @@ function sweepWorth(effect: Sweep, ctx: WorthContext): number {
     if (object === undefined || (sparesSource && id === ctx.source)) continue;
     if (!matchesFilter(state, cards, id, effect.filter, { you: ctx.controller })) continue;
     const c = computeCharacteristics(state, cards, id);
-    if (effect.kind === "destroy-all" && c.keywords.has("indestructible")) continue;
+    if ((effect.kind === "destroy-all" || effect.kind === "damage-all") && c.keywords.has("indestructible")) continue;
     if (effect.kind === "damage-all" || effect.kind === "modify-pt-all") {
       if (!c.types.includes("creature") || damage < lethalDamageLeft(c, object.damageMarked ?? 0)) continue;
     }

@@ -315,6 +315,20 @@ export function canBlock(blocker: CombatCreature, attacker: CombatCreature): boo
   return true;
 }
 
+/** Its damage to a creature is that many -1/-1 counters: wither and infect
+ * (rule 120.3d). */
+export const dealsCounters = (creature: { readonly keywords: ReadonlySet<Keyword> }): boolean =>
+  creature.keywords.has("wither") || creature.keywords.has("infect");
+
+/** Whether `one`'s combat damage alone kills `other`: lethal to it, or any of
+ * it from a source with deathtouch (rule 704.5h). Neither destroys an
+ * indestructible creature (702.12b), which dies only to -1/-1 counters for
+ * all its toughness (704.5f). */
+export const killsAlone = (one: CombatCreature, other: CombatCreature): boolean =>
+  other.keywords.has("indestructible")
+    ? dealsCounters(one) && one.damage >= other.toughness
+    : one.damage >= other.lethal || one.keywords.has("deathtouch");
+
 /** Damage an attacker deals if nothing blocks it. */
 const unblockedDamage = (attacker: CombatCreature): number =>
   Math.max(0, attacker.damage) * (attacker.keywords.has("double-strike") ? 2 : 1);
@@ -356,6 +370,23 @@ export interface DamageThrough {
   readonly gained?: number;
 }
 
+/** What `attackers` deal a player with nothing in their way: the most
+ * {@link damageThrough} can come to, for a caller to ask first, since most
+ * attacks haven't the damage at all. */
+export function unblockedThrough(attackers: readonly CombatCreature[]): DamageThrough {
+  let damage = 0;
+  let poison = 0;
+  const commanderDamage = new Map<ObjectId, number>();
+  for (const given of attackers) {
+    const attacker = asAttacker(given);
+    const full = unblockedDamage(attacker);
+    damage += lifeLost(attacker, full);
+    poison += poisonGiven(attacker, full);
+    if (attacker.isCommander) commanderDamage.set(attacker.id, (commanderDamage.get(attacker.id) ?? 0) + full);
+  }
+  return { damage, commanderDamage, poison };
+}
+
 /** Deals its combat damage in the first combat damage step (rule 510.4). */
 const strikesFirst = (c: CombatCreature): boolean =>
   c.keywords.has("first-strike") || c.keywords.has("double-strike");
@@ -365,11 +396,7 @@ const strikesFirst = (c: CombatCreature): boolean =>
  * before it deals any. */
 function lifelinkGain(blocker: CombatCreature, attacker: CombatCreature): number {
   if (!blocker.keywords.has("lifelink") || blocker.damage <= 0) return 0;
-  const diesFirst =
-    strikesFirst(attacker) &&
-    !strikesFirst(blocker) &&
-    attacker.damage > 0 &&
-    (attacker.damage >= blocker.lethal || attacker.keywords.has("deathtouch"));
+  const diesFirst = strikesFirst(attacker) && !strikesFirst(blocker) && attacker.damage > 0 && killsAlone(attacker, blocker);
   return diesFirst ? 0 : blocker.damage;
 }
 

@@ -4,14 +4,18 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_WEIGHTS } from "../bot/evaluate.js";
+import { playerFeatures } from "../bot/features.js";
 import { EvalBotController } from "../bot/index.js";
+import { HeuristicBotController } from "../controller.js";
+import { effectWorth } from "../effect-worth.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, C, D, lands, spawn, table, toHand } from "./harness.js";
+import { A, afterLands, B, C, D, lands, spawn, table, toHand } from "./harness.js";
 
 /** What `bot` declares for Alice as attackers are asked for: `name→defender`,
  * a stack's tokens counted, sorted. */
-function attackOf(game: Game, bot: { declareAttackers: EvalBotController["declareAttackers"] }): string[] {
+function attackOf(game: Game, bot: HeuristicBotController): string[] {
   game.advanceUntil((s) => s.awaiting?.kind === "attackers");
   const nameOf = (id: PlayerId | ObjectId): string => game.state.objects[id as ObjectId]?.cardName ?? id;
   return bot
@@ -72,5 +76,108 @@ describe("a Siege of ours, blocked for by the opponent who protects it (rule 310
     game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.priority.holder === A && s.awaiting === null);
     const action = new EvalBotController(A, game.registry).act(game.controllerView(A));
     expect(action).toMatchObject({ type: "cast-spell", targets: [{ kind: "object", object: bears }] });
+  });
+});
+
+describe("whether damage kills a creature, asked by v1 of every attack and block", () => {
+  /** What v1 sends at Bob, on 40 unless `life` says otherwise. */
+  const sent = (setup: (game: Game) => void, life = 40): string[] => {
+    const { game } = table({ life: 40 });
+    game.state.players[B].life = life;
+    setup(game);
+    return attackOf(game, new HeuristicBotController(A, game.registry));
+  };
+  const avacynBehind = (game: Game, player: PlayerId): ObjectId => spawn(game, "Avacyn, Angel of Hope", player, { tapped: true });
+
+  it.each([
+    ["is indestructible (rule 702.12b)", "Ulamog, the Ceaseless Hunger", "Typhoid Rats"],
+    ["has shadow (702.28b)", "Dauthi Voidwalker", "Grizzly Bears"],
+    ["has protection from the blocker's color (702.16f)", "Silver Knight", "Hill Giant"],
+    ["walks past the defender's Swamp (702.14c)", "Bog Wraith", "Craw Wurm"],
+  ])("one that %s goes: %s at a %s", (_why, attacker, blocker) => {
+    const attack = sent((game) => {
+      spawn(game, attacker);
+      spawn(game, blocker, B);
+      spawn(game, "Swamp", B);
+    });
+    expect(attack).toEqual([`${attacker}→bob`]);
+  });
+
+  it("an indestructible one still dies to infect's -1/-1 counters", () => {
+    const attack = sent((game) => {
+      spawn(game, "Darksteel Colossus");
+      spawn(game, "Blightsteel Colossus", B);
+    });
+    expect(attack).toEqual([]);
+  });
+
+  it("two indestructible blockers kill a 6/6 for nothing, and are put in front of it", () => {
+    const giants = (game: Game, player: PlayerId): void => {
+      for (let i = 0; i < 2; i += 1) spawn(game, "Hill Giant", player);
+    };
+    const attack = (lasting: boolean): string[] =>
+      sent((game) => {
+        spawn(game, "Colossal Dreadmaw");
+        giants(game, B);
+        if (lasting) avacynBehind(game, B);
+      });
+    expect(attack(false)).toEqual(["Colossal Dreadmaw→bob"]);
+    expect(attack(true)).toEqual([]);
+
+    const blocks = (lasting: boolean): number => {
+      const { game } = table({ life: 40 });
+      giants(game, A);
+      const dreadmaw = spawn(game, "Colossal Dreadmaw", B);
+      game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === B);
+      if (lasting) avacynBehind(game, A);
+      game.dispatch({ type: "declare-attackers", player: B, attackers: [{ attacker: dreadmaw, defender: A }] });
+      game.advanceUntil((s) => s.awaiting?.kind === "blockers");
+      return new HeuristicBotController(A, game.registry).declareBlockers(game.controllerView(A)).length;
+    };
+    expect(blocks(false)).toBe(0);
+    expect(blocks(true)).toBe(2);
+  });
+
+  it("infect kills by ten poison counters, whatever the life (702.90b, 704.5c)", () => {
+    const elves = (n: number, life: number): number =>
+      sent((game) => {
+        for (let i = 0; i < n; i += 1) spawn(game, "Glistener Elf");
+        for (let i = 0; i < 2; i += 1) spawn(game, "Grizzly Bears", B);
+      }, life).length;
+    // Two are blocked: eight get through, no kill on 8 life, and ten are one on 40.
+    expect(elves(10, 8)).toBe(0);
+    expect(elves(12, 40)).toBe(12);
+  });
+
+  it("Blasphemous Act leaves the creatures our Avacyn stands by", () => {
+    const board = (lasting: boolean): Game => {
+      const { game } = table({ life: 40, openingHandSize: 0 });
+      if (lasting) spawn(game, "Avacyn, Angel of Hope");
+      for (let i = 0; i < 3; i += 1) spawn(game, "Hill Giant");
+      for (let i = 0; i < 6; i += 1) spawn(game, "Grizzly Bears", B);
+      lands(game, "Mountain", 9);
+      toHand(game, "Blasphemous Act");
+      return game;
+    };
+    const worth = (game: Game): number =>
+      effectWorth(
+        { kind: "damage-all", amount: 13, filter: { type: "creature" } },
+        { state: game.state, me: A, controller: A, targets: [], cards: game.registry },
+      );
+    expect(worth(board(true))).toBeGreaterThan(worth(board(false)));
+    const act = (game: Game): string => afterLands(game, new HeuristicBotController(A, game.registry)).type;
+    expect(act(board(false))).toBe("pass-priority");
+    expect(act(board(true))).toBe("cast-spell");
+  });
+
+  it("one that can't kill an attacker or live through it holds nothing off", () => {
+    const holding = (attacker: string): number => {
+      const { game } = table({ life: 40 });
+      spawn(game, "Typhoid Rats");
+      spawn(game, attacker, B);
+      return playerFeatures(game.state, game.registry, A, true, DEFAULT_WEIGHTS.landCap).untappedCreatures;
+    };
+    expect(holding("Craw Wurm")).toBe(1);
+    expect(holding("Ulamog, the Ceaseless Hunger")).toBe(0);
   });
 });

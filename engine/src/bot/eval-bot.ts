@@ -102,6 +102,7 @@ import {
   crackback,
   damageThrough,
   isLethal,
+  killsAlone,
   opponentsLethalAlone,
   noncombatReach,
   swingFrom,
@@ -7081,9 +7082,7 @@ export class EvalBotController extends HeuristicBotController {
       const attacker = mine.get(d.attacker);
       if (attacker === undefined) return -Infinity;
       const blockers = blockersFor(defendingPlayer(d.defender)).filter((b) => canBlock(b, attacker));
-      const dies = blockers.some(
-        (b) => b.damage >= attacker.lethal || b.keywords.has("deathtouch"),
-      );
+      const dies = blockers.some((b) => killsAlone(b, attacker));
       const player = state.players[d.defender as PlayerId];
       const unblocked =
         blockers.length > 0
@@ -7394,8 +7393,6 @@ export class EvalBotController extends HeuristicBotController {
     }
     // No damage destroys an indestructible creature (rule 702.12b).
     const lasts = (c: CombatCreature): boolean => c.keywords.has("indestructible");
-    const kills = (x: CombatCreature, y: CombatCreature): boolean =>
-      !lasts(y) && (x.damage >= y.lethal || x.keywords.has("deathtouch"));
 
     // Everything attacking us or our planeswalkers, as if unblocked — what a
     // block's stopped damage comes off the end of.
@@ -7584,7 +7581,7 @@ export class EvalBotController extends HeuristicBotController {
         if (target === undefined) continue;
         const able = free.filter((e) => {
           const b = creatures.get(e.blocker);
-          return e.canBlock.includes(attacker) && b !== undefined && !kills(b, target);
+          return e.canBlock.includes(attacker) && b !== undefined && !killsAlone(b, target);
         });
         let pairs = 0;
         for (let i = 0; i < able.length && pairs < MAX_GANG_PAIRS; i += 1) {

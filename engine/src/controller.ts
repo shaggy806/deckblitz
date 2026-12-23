@@ -40,6 +40,7 @@ import {
   assignedCombatDamage,
   combatDamageOf,
   computeCharacteristics,
+  computedCacheMemo,
   effectiveSubtypes,
   invalidateComputedCache,
   lethalDamageLeft,
@@ -60,9 +61,11 @@ import { maxHandSize } from "./max-hand-size.js";
 import { handCardQuality } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
-import { ATTACK_TO_COME, canBlock, combatCreatures, crackback, damageThrough, isLethal, asAttacker } from "./bot/combat-math.js";
+import {
+  ATTACK_TO_COME, asAttacker, canBlock, combatCreatures, crackback, damageThrough, dealsCounters, isLethal, killsAlone, unblockedThrough,
+} from "./bot/combat-math.js";
 import type { CombatCreature } from "./bot/combat-math.js";
-import { damageProof } from "./bot/damage-proof.js";
+import { damageProof, damageToKill } from "./bot/damage-proof.js";
 import { findsNothing } from "./bot/empty-search.js";
 import { aimsAtTheirStack, asksForAnswer, ownSpellSweeps } from "./bot/asks-answer.js";
 import { endsThisTurn } from "./duration.js";
@@ -6271,7 +6274,9 @@ export class HeuristicBotController extends AutomaticController {
             : dealtByTarget(sweep) && dealer !== undefined && typeof sweep.amount === "object" && "powerOf" in sweep.amount
               ? computeCharacteristics(state, this.registry, dealer).power
               : undefined;
-        return amount === undefined || amount >= lethalDamageLeft(c, state.objects[id]?.damageMarked ?? 0);
+        // One not known is taken to reach whatever damage can kill.
+        const needed = damageToKill(state, this.registry, id, { combat: false });
+        return needed !== Infinity && (amount === undefined || amount >= needed);
       }
       // A sacrifice is made by the players it names: ours only where it
       // names each player, and indestructible saves nothing (rule 701.21a).
@@ -10308,8 +10313,10 @@ export class HeuristicBotController extends AutomaticController {
             (taken[attacker] ?? 0) + damage >= COMMANDER_DAMAGE_LETHAL) {
           commanderKill = true;
         }
-        if (past) unblockable += damage * tokens;
-        else blockable.push({ damage, tokens });
+        // Infect's is poison and no life lost (rule 702.90b): `exact`'s to count.
+        const lost = computeCharacteristics(state, this.registry, attacker).keywords.has("infect") ? 0 : damage;
+        if (past) unblockable += lost * tokens;
+        else blockable.push({ damage: lost, tokens });
       }
       if (commanderKill) return true;
       // Each blocker stops the biggest hit left: what gets through is the
@@ -10325,35 +10332,44 @@ export class HeuristicBotController extends AutomaticController {
       return through >= life && through > 0;
     };
     // And by the block arithmetic v2 attacks by (`damageThrough`), where the
-    // attackers have the damage at all: the count above leaves out double
-    // strike, trample, and what protection or a landwalk gets past them. A
-    // team given double strike by Akroma's Will or True Conviction had a
-    // player dead, and in every look-ahead stayed home (2026-12-22).
-    let units: { readonly theirs: readonly CombatCreature[]; readonly ours: readonly CombatCreature[] } | undefined;
-    const sides = () =>
-      (units ??= {
-        theirs: combatCreatures(state, this.registry, player, true, false, true).filter((c) => c.canBlock),
-        ours: combatCreatures(state, this.registry, this.playerId, false, true, true),
-      });
+    // attackers would kill with nothing in their way: the count above leaves
+    // out double strike, trample, poison, and what protection or a landwalk
+    // gets past them. A team given double strike by Akroma's Will or True
+    // Conviction had a player dead, and in every look-ahead stayed home
+    // (2026-12-22), as ten infect power did from a player on 40, whose life
+    // it was measured against (2026-12-23).
+    const theirs = (): readonly CombatCreature[] => this.combatants(state, player, "blocking");
+    const ours = (): readonly CombatCreature[] => this.combatants(state, this.playerId, "attacking");
     const exact = (attackers: ReadonlyMap<ObjectId, number>): boolean => {
       const left = new Map(attackers);
-      const sent = sides().ours.filter((c) => {
+      const sent = ours().filter((c) => {
         const tokens = left.get(c.id) ?? 0;
         if (tokens > 0) left.set(c.id, tokens - 1);
         return tokens > 0;
       });
-      const most = sent.reduce((sum, c) => sum + c.damage * (c.keywords.has("double-strike") ? 2 : 1), 0);
-      return most >= state.players[player].life && isLethal(state, player, damageThrough(sent, sides().theirs));
+      return isLethal(state, player, unblockedThrough(sent)) && isLethal(state, player, damageThrough(sent, theirs()));
     };
     return {
       blockers: blockerCount,
       lethal: (attackers) => lethal(attackers) || exact(attackers),
       open: (attacker) => {
         if (blockerCount === 0 || unblocked(attacker)) return true;
-        const it = sides().ours.find((c) => c.id === attacker);
-        return it !== undefined && !sides().theirs.some((b) => canBlock(b, it));
+        const it = ours().find((c) => c.id === attacker);
+        return it !== undefined && !theirs().some((b) => canBlock(b, it));
       },
     };
+  }
+
+  /** `player`'s creatures as `combat-math.ts` reads them for a combat now,
+   * one for each token of a stack: all of them, or those that could block.
+   * Kept with the declaration's other reads: it is asked of each attacker and
+   * each player it could go at. */
+  private combatants(state: GameState, player: PlayerId, side: "attacking" | "blocking"): readonly CombatCreature[] {
+    return computedCacheMemo(`v1-combatants:${player}:${side}`, () =>
+      side === "attacking"
+        ? combatCreatures(state, this.registry, player, false, true, true)
+        : combatCreatures(state, this.registry, player, true, false, true).filter((c) => c.canBlock),
+    );
   }
 
   /**
@@ -10361,71 +10377,60 @@ export class HeuristicBotController extends AutomaticController {
    * blocks with whatever kills it?
    *
    * Deliberately crude — it asks only whether *some* untapped creature the
-   * defending player controls can deal lethal damage to the attacker, and
-   * ignores evasion, multi-blocks and trades the defender might not want.
-   * v2's `combat-math.ts` does the real arithmetic; this exists so that v1,
-   * which is also v2's fallback and the first candidate v2 scores, stops
-   * making the obviously losing attack.
+   * defending player controls that can block the attacker (`canBlock`), or two
+   * of them, can kill it, and ignores first strike and trades the defender
+   * might not want. v2's `combat-math.ts` does the real arithmetic; this
+   * exists so that v1, which is also v2's fallback and the first candidate v2
+   * scores, stops making the obviously losing attack.
    */
   private wouldDieAttacking(
     state: GameState,
     attacker: ObjectId,
     defender: PlayerId | ObjectId,
   ): boolean {
-    const me = computeCharacteristics(state, this.registry, attacker);
-    if (me.keywords.has("unblockable")) return false;
+    const me = this.combatants(state, state.objects[attacker]!.controller, "attacking").find((c) => c.id === attacker);
+    if (me === undefined || damageProof(state, this.registry, attacker)) return false;
     // A planeswalker doesn't block; its controller's creatures do, and for a
     // battle its protector's (rule 310.9d), not our own.
     if (state.players[defender as PlayerId] === undefined && state.objects[defender as ObjectId] === undefined) return false;
-    const defendingPlayer = defendingPlayerOf(state, defender);
-    // The untapped creatures that could block it: a flyer only by flying or
-    // reach (v1's dragon decks used to stay home behind any big ground
-    // creature, and v2's rollouts with them).
-    const blockers = state.zones.shared.battlefield.filter((id) => {
-      const object = state.objects[id];
-      if (object === undefined || object.controller !== defendingPlayer || object.tapped) {
-        return false;
-      }
-      const it = computeCharacteristics(state, this.registry, id);
-      if (!it.types.includes("creature")) return false;
-      if (it.restrictions.has("cant-block")) return false;
-      return !me.keywords.has("flying") || it.keywords.has("flying") || it.keywords.has("reach");
-    });
+    const theirs = this.combatants(state, defendingPlayerOf(state, defender), "blocking");
+    // The untapped creatures that could block it, a stack's tokens (one after
+    // another there) once: v1's dragon decks used to stay home behind any big
+    // ground creature, and v2's rollouts with them. Flying alone was read then,
+    // so a Dauthi Voidwalker stayed home from a Grizzly Bears, and a creature
+    // with Sword of Feast and Famine from a green one (2026-12-23).
+    const blockers = theirs.filter((b, i) => b !== theirs[i - 1] && canBlock(b, me));
+    const tokens = (b: CombatCreature): number => state.objects[b.id]?.stackCount ?? 1;
     // Menace (rule 702.111b): one creature can't block it alone, so a lone
     // blocker, however big, kills nothing. v1 kept a menace Slicer at 20
     // commander damage home from a lone Etali for five turns (kept game
     // A2TMG-1, 2026-11-27), and v2's plans, which attack as v1 does, never
     // equipped the Beatstick that gave it menace. A token stack is as many
     // blockers as it holds.
-    if (me.keywords.has("menace") && blockers.reduce((n, id) => n + (state.objects[id].stackCount ?? 1), 0) < 2) {
-      return false;
-    }
-    const deals = (id: ObjectId) => combatDamageOf(computeCharacteristics(state, this.registry, id));
-    const deathtouch = (id: ObjectId) => computeCharacteristics(state, this.registry, id).keywords.has("deathtouch");
-    // What kills it: its toughness, or its power under Zilortha, less the
-    // damage already on it this turn.
-    const lethal = Math.max(1, lethalDamageLeft(me, state.objects[attacker]?.damageMarked ?? 0));
-    if (blockers.some((id) => deals(id) >= lethal || deathtouch(id))) return true;
-    // Blockers no damage reaches (`damageProof`) block it together for
-    // nothing: when what they deal kills it, it dies to them however many it
-    // takes. Prossh's bot attacked Multani into five creatures under Vigor
-    // (kept game Y9RMC, 2026-11-30), and the v1 seats in Alice's rollouts
-    // attacked as surely, so her shields on Vigor read as a trap that works.
-    const proofDamage = blockers
-      .filter((id) => damageProof(state, this.registry, id))
-      .reduce((sum, id) => sum + deals(id) * (state.objects[id].stackCount ?? 1), 0);
-    if (proofDamage >= lethal) return true;
+    if (me.keywords.has("menace") && blockers.reduce((n, b) => n + tokens(b), 0) < 2) return false;
+    if (blockers.some((b) => killsAlone(b, me))) return true;
+    // What several deal it together. An indestructible attacker dies to
+    // nothing but the -1/-1 counters of wither and infect.
+    const lasts = me.keywords.has("indestructible");
+    const hitters = lasts ? blockers.filter(dealsCounters) : blockers;
+    const lethal = Math.max(1, lasts ? me.toughness : me.lethal);
+    // Blockers it can't kill (`damageToKill`) block it together for nothing:
+    // when what they deal kills it, it dies to them however many it takes.
+    // Prossh's bot attacked Multani into five creatures under Vigor (kept game
+    // Y9RMC, 2026-11-30), and the v1 seats in Alice's rollouts attacked as
+    // surely, so her shields on Vigor read as a trap that works.
+    const forNothing = hitters
+      .filter((b) => damageToKill(state, this.registry, b.id, { asCounters: dealsCounters(me) }) === Infinity)
+      .reduce((sum, b) => sum + b.damage * tokens(b), 0);
+    if (forNothing >= lethal) return true;
     // A gang block `declareBlockers` would make: two that kill it together,
     // for less than it's worth.
-    const damage = combatDamageOf(me);
-    for (let i = 0; i < blockers.length; i += 1) {
-      for (let j = i + 1; j < blockers.length; j += 1) {
-        const x = blockers[i];
-        const y = blockers[j];
-        if (deals(x) + deals(y) < lethal) continue;
-        if (blockWorth(state, this.registry, attacker) > gangLoss(state, this.registry, damage, me.keywords.has("deathtouch"), x, y) + 1) {
-          return true;
-        }
+    for (let i = 0; i < hitters.length; i += 1) {
+      for (let j = i + 1; j < hitters.length; j += 1) {
+        const x = hitters[i];
+        const y = hitters[j];
+        if (x.damage + y.damage < lethal) continue;
+        if (blockWorth(state, this.registry, attacker) > gangLoss(state, this.registry, attacker, x.id, y.id) + 1) return true;
       }
     }
     return false;
@@ -10447,35 +10452,20 @@ export class HeuristicBotController extends AutomaticController {
     const power = (id: ObjectId) => assignedCombatDamage(state, this.registry, id);
     // The damage that kills each (its toughness, or its power under
     // Zilortha, Strength Incarnate) — the only "toughness" a block is judged
-    // on. None does when all damage to it is prevented (`damageProof`: Vigor
-    // over the rest of its controller's creatures, a shield on it), which
-    // deathtouch can't get past either: a block it makes costs nothing. Read
-    // as Infinity, Prossh's bot sent Multani at five such blockers expecting
-    // none (kept game Y9RMC, 2026-11-30). Nor does any kill an indestructible
-    // creature, which lethal damage and deathtouch don't destroy (rules
-    // 702.12b, 704.5g, 704.5h): read as dying to its toughness, a 14/14
-    // indestructible Hero token was passed over for the free block on a 33/31
-    // double striker and Cid chumped it instead, so every line that cast Cid
-    // read as losing it, and the deck held four Cids on seven mana (kept game
-    // 745Q7-1 t25).
-    const proof = new Map<ObjectId, boolean>();
-    const damageProofHere = (id: ObjectId): boolean => {
-      let known = proof.get(id);
-      if (known === undefined) {
-        known =
-          damageProof(state, this.registry, id) ||
-          computeCharacteristics(state, this.registry, id).keywords.has("indestructible");
-        proof.set(id, known);
-      }
-      return known;
-    };
-    // Less what is marked on it already (rule 120.6): a 6/5 that took 4 in an
-    // earlier combat of the turn read as living through another 4 (the user's
-    // Liliana game, 352VY-1 turn 30, 2026-12-15).
-    const lethal = (id: ObjectId) =>
-      damageProofHere(id)
-        ? Infinity
-        : lethalDamageLeft(computeCharacteristics(state, this.registry, id), state.objects[id]?.damageMarked ?? 0);
+    // on. None does (`damageToKill`'s Infinity) when all damage to it is
+    // prevented (Vigor over the rest of its controller's creatures, a shield
+    // on it), or it is indestructible, which deathtouch can't get past either:
+    // a block it makes costs nothing. Read without the first, Prossh's bot
+    // sent Multani at five such blockers expecting none (kept game Y9RMC,
+    // 2026-11-30); without the second, a 14/14 indestructible Hero token was
+    // passed over for the free block on a 33/31 double striker and Cid chumped
+    // it instead, so every line that cast Cid read as losing it, and the deck
+    // held four Cids on seven mana (kept game 745Q7-1 t25). Less what is
+    // marked on it already (rule 120.6): a 6/5 that took 4 in an earlier
+    // combat of the turn read as living through another 4 (the user's Liliana
+    // game, 352VY-1 turn 30, 2026-12-15).
+    const lethal = (id: ObjectId): number => damageToKill(state, this.registry, id);
+    const damageProofHere = (id: ObjectId): boolean => lethal(id) === Infinity;
 
     // The blockers on offer, one unit a creature. A compacted token stack is
     // one entry standing for `copies` creatures (rule 509.1a: each token
@@ -10591,7 +10581,7 @@ export class HeuristicBotController extends AutomaticController {
           if (tried.has(pairing)) continue;
           tried.add(pairing);
           if (power(x) + power(y) < lethal(attacker) && !kills(x, attacker) && !kills(y, attacker)) continue;
-          const loss = gangLoss(state, this.registry, power(attacker), deathtouch(attacker), x, y);
+          const loss = gangLoss(state, this.registry, attacker, x, y);
           if (worth(attacker) > loss + 1 && (best === null || loss < best.loss)) best = { pair: [able[i], able[j]], loss };
         }
       }
@@ -10802,27 +10792,20 @@ function worthiestKills(state: GameState, registry: CardRegistry, a: DamageAssig
   return amounts;
 }
 
-/** What an attacker dealing `damage` takes back from the gang block of `x`
- * and `y`: the most it can kill of them — the defender's worst case. */
-function gangLoss(
-  state: GameState,
-  registry: CardRegistry,
-  damage: number,
-  deathtouch: boolean,
-  x: ObjectId,
-  y: ObjectId,
-): number {
-  // A blocker no damage reaches (`damageProof`) is lost to nothing.
-  const needs = (b: ObjectId) =>
-    damageProof(state, registry, b)
-      ? Infinity
-      : deathtouch
-        ? 1
-        : lethalDamageLeft(computeCharacteristics(state, registry, b), state.objects[b]?.damageMarked ?? 0);
+/** What `attacker` takes back from the gang block of `x` and `y`: the most it
+ * can kill of them — the defender's worst case. */
+function gangLoss(state: GameState, registry: CardRegistry, attacker: ObjectId, x: ObjectId, y: ObjectId): number {
+  const it = computeCharacteristics(state, registry, attacker);
+  const damage = combatDamageOf(it);
+  // One no damage kills (`damageToKill`) is lost to nothing; deathtouch
+  // makes 1 enough for any other.
+  const needs = (b: ObjectId): number =>
+    it.keywords.has("deathtouch") && damageToKill(state, registry, b) !== Infinity
+      ? 1
+      : damageToKill(state, registry, b, { asCounters: dealsCounters(it) });
+  const [forX, forY] = [needs(x), needs(y)];
   const worth = (b: ObjectId) => blockWorth(state, registry, b);
-  return needs(x) + needs(y) <= damage
-    ? worth(x) + worth(y)
-    : Math.max(needs(x) <= damage ? worth(x) : 0, needs(y) <= damage ? worth(y) : 0);
+  return forX + forY <= damage ? worth(x) + worth(y) : Math.max(forX <= damage ? worth(x) : 0, forY <= damage ? worth(y) : 0);
 }
 
 type Sweep = Extract<

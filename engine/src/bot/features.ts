@@ -68,7 +68,7 @@ import { playerCantWinGame, playerLifeCantChange } from "../prohibitions.js";
 import { POISON_LETHAL, printedCardName, rulesTextName, settledTally } from "../state.js";
 import { HARMFUL_COUNTERS, manaPerTurn, turnTriggerMana } from "../target-polarity.js";
 import { playersAttackableNextTurn, readyToBlock } from "../combat/eligibility.js";
-import { attackTaxAt, canBlock, combatCreatures, manaToAttackWith } from "./combat-math.js";
+import { attackTaxAt, canBlock, combatCreatures, killsAlone, manaToAttackWith } from "./combat-math.js";
 import { handCardQuality, handQuality as handQualityOf } from "./hand-worth.js";
 import type { KeepWorth } from "./hand-worth.js";
 import type { CombatCreature } from "./combat-math.js";
@@ -2923,11 +2923,7 @@ function deterringBlockers(state: GameState, registry: CardRegistry, player: Pla
   const small: CombatCreature[] = [];
   for (const blocker of mine) {
     const holds = attackers.some(
-      (attacker) =>
-        canBlock(blocker, attacker) &&
-        (blocker.damage >= attacker.lethal ||
-          blocker.keywords.has("deathtouch") ||
-          (attacker.damage < blocker.lethal && !attacker.keywords.has("deathtouch"))),
+      (attacker) => canBlock(blocker, attacker) && (killsAlone(blocker, attacker) || !killsAlone(attacker, blocker)),
     );
     if (holds) deter(blocker);
     else if (blocker.damage > 0) small.push(blocker);
@@ -2938,6 +2934,8 @@ function deterringBlockers(state: GameState, registry: CardRegistry, player: Pla
     const left = [...small];
     const taken: CombatCreature[] = [];
     for (const attacker of [...opponent].sort((a, b) => a.lethal - b.lethal)) {
+      // No gang's damage kills one that is indestructible.
+      if (attacker.keywords.has("indestructible")) continue;
       const gang: CombatCreature[] = [];
       let damage = 0;
       for (const blocker of left) {

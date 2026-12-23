@@ -102,9 +102,10 @@ describe("v1's kill", () => {
   it("counts what tramples over a blocker, and what a blocker can't block", () => {
     expect(kill(["Colossal Dreadmaw"], 5, "Typhoid Rats")).toEqual(["Colossal Dreadmaw→bob"]);
     expect(kill(["Colossal Dreadmaw"], 6, "Typhoid Rats")).toEqual([]);
-    // Protection from red.
+    // Protection from red: nothing there can block it, so it goes, a kill or
+    // not (it stayed home from the player on 3 until 2026-12-23).
     expect(kill(["Silver Knight"], 2, "Hill Giant")).toEqual(["Silver Knight→bob"]);
-    expect(kill(["Silver Knight"], 3, "Hill Giant")).toEqual([]);
+    expect(kill(["Silver Knight"], 3, "Hill Giant")).toEqual(["Silver Knight→bob"]);
   });
 });
 

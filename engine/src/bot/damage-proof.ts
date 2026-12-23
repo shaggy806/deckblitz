@@ -21,8 +21,17 @@
  * answer can only miss prevention, never invent it. Damage that can't be
  * prevented (rule 615.12) isn't read: rare, and the engine's combat is exact
  * whatever this says.
+ *
+ * {@link damageToKill} is the question the bots ask with it: how much damage
+ * kills this creature, if any does.
  */
-import { computedCacheMemo, hasLostAbilities, staticsBearing } from "../characteristics.js";
+import {
+  computeCharacteristics,
+  computedCacheMemo,
+  hasLostAbilities,
+  lethalDamageLeft,
+  staticsBearing,
+} from "../characteristics.js";
 import type { CardRegistry } from "../cards/card-registry.js";
 import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
@@ -49,15 +58,16 @@ interface DamageRule {
   readonly may?: true;
 }
 
-/** Whether `rule` prevents all of any combat damage, from anything. */
-function preventsAll(rule: DamageRule | undefined): rule is DamageRule {
+/** Whether `rule` prevents all of any combat damage, from anything, or with
+ * `combat` false all of any other. */
+function preventsAll(rule: DamageRule | undefined, combat: boolean): rule is DamageRule {
   if (rule === undefined || rule.event !== "would-deal-damage") return false;
   const instead = rule.instead as { readonly prevent?: unknown; readonly perSourceTo?: unknown } | undefined;
   return (
     instead !== undefined &&
     instead.prevent === true &&
     instead.perSourceTo === undefined &&
-    rule.combat !== false &&
+    (rule.combat === undefined || rule.combat === combat) &&
     rule.source === undefined &&
     rule.fromSelf !== true &&
     rule.fromOther !== true &&
@@ -97,19 +107,20 @@ function reaches(
   }
 }
 
-/** Whether all damage that would be dealt to `id` is prevented. Kept with a
- * cache region's other reads: a combat declared by v1 asks it of each blocker
- * for each attacker, and of each pair of them. */
-export function damageProof(state: GameState, registry: CardRegistry, id: ObjectId): boolean {
-  return computedCacheMemo(`damage-proof:${id}`, () => damageProofUnkept(state, registry, id));
+/** Whether all combat damage that would be dealt to `id` is prevented, or with
+ * `combat` false all other damage (a Fog Bank dies to a Blasphemous Act).
+ * Kept with a cache region's other reads: a combat declared by v1 asks it of
+ * each blocker for each attacker, and of each pair of them. */
+export function damageProof(state: GameState, registry: CardRegistry, id: ObjectId, combat = true): boolean {
+  return computedCacheMemo(`damage-proof:${id}:${combat}`, () => damageProofUnkept(state, registry, id, combat));
 }
 
-function damageProofUnkept(state: GameState, registry: CardRegistry, id: ObjectId): boolean {
+function damageProofUnkept(state: GameState, registry: CardRegistry, id: ObjectId, combat: boolean): boolean {
   const object = state.objects[id];
   if (object === undefined || object.zone !== "battlefield") return false;
   for (const active of state.activeReplacements ?? []) {
     const rule = active.replacement as DamageRule | undefined;
-    if (!preventsAll(rule)) continue;
+    if (!preventsAll(rule, combat)) continue;
     // Not a shield with a limit or a condition of its own: the next N damage
     // (`next`), one source's (`from`, `byFilter`), redirected rather than
     // prevented, players only, a set of recipients.
@@ -137,13 +148,40 @@ function damageProofUnkept(state: GameState, registry: CardRegistry, id: ObjectI
     const name = rulesTextName(source);
     if (!registry.has(name)) continue;
     const statics = registry.get(name).static;
-    if (!statics.some((s) => preventsAll(s.replacement as DamageRule | undefined))) continue;
+    if (!statics.some((s) => preventsAll(s.replacement as DamageRule | undefined, combat))) continue;
     if (hasLostAbilities(state, registry, source)) continue;
     for (const ability of statics) {
       const rule = ability.replacement as DamageRule | undefined;
-      if (!preventsAll(rule) || ability.condition !== undefined) continue;
+      if (!preventsAll(rule, combat) || ability.condition !== undefined) continue;
       if (reaches(state, registry, rule, source, object)) return true;
     }
   }
   return false;
+}
+
+/**
+ * The damage it takes to kill the creature `id` this turn: what is lethal to
+ * it (its toughness, or its power under Zilortha), less what is marked on it.
+ * `Infinity` where none does, deathtouch's included: all of it is prevented
+ * ({@link damageProof}, of `combat` damage or of the rest), or the creature is
+ * indestructible (rules 702.12b, 704.5g). Not of what comes as -1/-1 counters
+ * (`asCounters`, from a source with wither or infect), which shrink an
+ * indestructible creature to nothing like any other (rules 120.3d, 704.5f).
+ *
+ * Asked everywhere a bot asks whether damage kills. Block declarations learned
+ * about indestructible on 2026-12-08, and the attacks and gang blocks beside
+ * them didn't: an Ulamog stayed home from a Typhoid Rats, a 6/6 went into two
+ * indestructible 3/3s that kill it for nothing, and a Blasphemous Act over our
+ * own Avacyn counted as the death of our team (2026-12-23).
+ */
+export function damageToKill(
+  state: GameState,
+  registry: CardRegistry,
+  id: ObjectId,
+  { combat = true, asCounters = false }: { readonly combat?: boolean; readonly asCounters?: boolean } = {},
+): number {
+  if (damageProof(state, registry, id, combat)) return Infinity;
+  const c = computeCharacteristics(state, registry, id);
+  if (!c.keywords.has("indestructible")) return Math.max(1, lethalDamageLeft(c, state.objects[id]?.damageMarked ?? 0));
+  return asCounters ? Math.max(1, c.toughness) : Infinity;
 }
