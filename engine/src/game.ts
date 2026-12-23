@@ -729,6 +729,7 @@ import type {
   StandingModeAnswer,
   ReflexiveTrigger,
   PtModifier,
+  SpellGrantThisTurn,
   SpellSnapshot,
   TargetedBy,
   ZoneType,
@@ -7039,6 +7040,14 @@ export class Game {
     },
   ): LegalAction[] {
     const { via, face, costString, graveyardGrant } = opts;
+    /** What this cast costs at `x`, paying `cost`: the price of the face being
+     * cast, which a reduction reading the spell reads (rules 712.11c, 715.3a). */
+    const priceAt = (
+      x: number,
+      cost: string | null,
+      targetCount: number,
+      targets?: readonly (TargetRef | null | undefined)[],
+    ): ManaCost => this.withFace(card, face ?? 0, () => this.castingCostOf(player, card, def, x, cost, targetCount, targets));
     const out: LegalAction[] = [];
     const variants: {
       kicked: boolean;
@@ -7425,17 +7434,13 @@ export class Game {
        * or with the most delve can do at that X. */
       const castsAtX = (x: number): boolean => {
         if (castsWith(0, undefined, x)) return true;
-        const generic = this.withFace(card, face ?? 0, () => this.castingCostOf(player, card, def, x, variantCost, 0)).generic;
-        const most = this.delveReach(delvePool, generic, def);
+        const most = this.delveReach(delvePool, priceAt(x, variantCost, 0).generic, def);
         return most > 0 && castsWith(0, delvePool.slice(0, most), x);
       };
       /** The fewest cards delve must exile for this variant to be castable
        * with `targetCount` targets, or `null` if no number of them does. */
       const fewestDelved = (targetCount: number): number | null => {
-        const generic = this.withFace(card, face ?? 0, () =>
-          this.castingCostOf(player, card, def, 0, variantCost, targetCount),
-        ).generic;
-        const most = this.delveReach(delvePool, generic, def);
+        const most = this.delveReach(delvePool, priceAt(0, variantCost, targetCount).generic, def);
         if (most === 0 || !castsWith(targetCount, delvePool.slice(0, most))) return null;
         let fewest = most;
         while (fewest > 1 && castsWith(targetCount, delvePool.slice(0, fewest - 1))) fewest -= 1;
@@ -7451,12 +7456,9 @@ export class Game {
         const delve = delved > 0 ? delvePool.slice(0, delved) : undefined;
         if (castsWith(targetCount, delve)) return [];
         if (!this.tapsToPay(def, card, player)) return null;
-        const total = this.withFace(card, face ?? 0, () =>
-          this.castingCostOf(player, card, def, xFloor, variantCost, targetCount),
-        );
         const proof = this.maxConvokeFor(
           this.convokeCandidates(player, def, card),
-          this.reduceCostByDelve(total, delve, def),
+          this.reduceCostByDelve(priceAt(xFloor, variantCost, targetCount), delve, def),
           def,
           card,
           player,
@@ -7493,9 +7495,7 @@ export class Game {
        * card hasn't both. */
       const delvingConvoking = (targetCount: number): { delved: number; proof: PaidConvoke[] }[] => {
         if (delvePool.length === 0 || !this.tapsToPay(def, card, player)) return [];
-        const generic = this.withFace(card, face ?? 0, () =>
-          this.castingCostOf(player, card, def, xFloor, variantCost, targetCount),
-        ).generic;
+        const { generic } = priceAt(xFloor, variantCost, targetCount);
         const out: { delved: number; proof: PaidConvoke[] }[] = [];
         for (let delved = 0; delved <= this.delveReach(delvePool, generic, def); delved += 1) {
           const proof = convokeAfterDelve(targetCount, delved);
@@ -7590,9 +7590,7 @@ export class Game {
         // Both together, creatures paying what the cards leave (Hogaak): if
         // anything does, the most delve can exile does.
         if (!castable && delvePool.length > 0 && this.tapsToPay(def, card, player)) {
-          const generic = this.withFace(card, face ?? 0, () =>
-            this.castingCostOf(player, card, def, xFloor, variantCost, targetCount),
-          ).generic;
+          const { generic } = priceAt(xFloor, variantCost, targetCount);
           if (convokeAfterDelve(targetCount, this.delveReach(delvePool, generic, def)) !== null) castable = true;
         }
         return { castable, manaAffordable };
@@ -7606,18 +7604,20 @@ export class Game {
       let targetCount: TargetCountRange | undefined;
       let pricedAt = 0;
       let manaAffordable: boolean;
-      const variantCost = this.castCostString(
-        card,
-        via,
-        face,
-        kicked,
-        overload,
-        free,
-        altCost === true,
-        costOption,
-        player,
-        graveyardGrant,
-        evoke ?? null,
+      const variantCost = this.withFace(card, face ?? 0, () =>
+        this.castCostString(
+          card,
+          via,
+          face,
+          kicked,
+          overload,
+          free,
+          altCost === true,
+          costOption,
+          player,
+          graveyardGrant,
+          evoke ?? null,
+        ),
       );
       // Cast from the top of the library, a permission's filter can read X
       // (Glarb's "mana value 4 or greater" on an X spell needs an X that gets
@@ -7722,8 +7722,7 @@ export class Game {
           max: affordable[affordable.length - 1],
           ...(bounds.copies !== undefined ? { copies: bounds.copies } : {}),
         };
-        const weight = (k: number) =>
-          cheapestManaAmount(this.withFace(card, face ?? 0, () => this.castingCostOf(player, card, def, 0, variantCost, k)));
+        const weight = (k: number) => cheapestManaAmount(priceAt(0, variantCost, k));
         pricedAt = weight(targetCount.max) > weight(targetCount.min) ? targetCount.max : targetCount.min;
         manaAffordable = castableAt(pricedAt).manaAffordable;
       } else if (xFilter) {
@@ -7796,9 +7795,7 @@ export class Game {
               graveyardGrant, evoke ?? null, modesK),
           );
           if (withModes === null) continue;
-          const total = this.withFace(card, face ?? 0, () =>
-            this.castingCostOf(player, card, def, 0, withModes, pricedAt),
-          );
+          const total = priceAt(0, withModes, pricedAt);
           const purpose: ManaPurpose = { kind: "cast", card, face: face ?? 0, ...bestowPurpose(def, overload), ...castPaying(via, withModes), ...this.altCostSpendOnly(def, altCost === true) };
           if (modal.alsoPerExtraMode !== undefined) {
             const also = this.castAlsoCosts(card, def, kicked, altCost === true, costOption, via, graveyardGrant, modesK);
@@ -7860,7 +7857,7 @@ export class Game {
         reducingTargets === undefined || xPlanCost(variantCost)
           ? undefined
           : this.earnersNeeded(player, reducingTargets, options.length, (targets) =>
-              this.withFace(card, face ?? 0, () => this.castingCostOf(player, card, def, 0, variantCost, pricedAt, targets)),
+              priceAt(0, variantCost, pricedAt, targets),
             );
       // Rule 601.2c — a spell can't be cast without a legal target for every
       // slot that demands one. An *optional* slot ("up to one target
@@ -7937,7 +7934,7 @@ export class Game {
               const candidates = this.costSacrificeCandidates(player, [{ filter: sacrificeXFilter }], undefined);
               const plan = this.payMana(
                 player,
-                this.withFace(card, face ?? 0, () => this.castingCostOf(player, card, def, 0, cost, pricedAt)),
+                priceAt(0, cost, pricedAt),
                 undefined,
                 undefined,
                 { kind: "cast", card, face: face ?? 0, ...bestowPurpose(def, overload), ...castPaying(via, cost, this.castIsKicked(def, kicked)), ...this.altCostSpendOnly(def, altCost === true) },
@@ -8294,7 +8291,7 @@ export class Game {
           ? (() => {
               // The total cost (702.66a): a chosen additional cost's mana
               // too (Bayou Groff's "or pay {3}"), as `fewestDelved` prices it.
-              const generic = this.castingCostOf(player, card, def, 0, variantCost, pricedAt).generic;
+              const { generic } = priceAt(0, variantCost, pricedAt);
               const maxCards = this.delveMaxCards(delvePool, generic, def);
               // An {X} spell may have nothing generic at X=0 ({X}{R}) and
               // still delve for X: its ranges per X decide.
@@ -8319,11 +8316,7 @@ export class Game {
               const byX: { minCards: number; maxCards: number; generic?: number; needed?: number }[] = [];
               let fewest = minCards;
               for (let x = 0; x <= xPlan.maxX; x += 1) {
-                const most = this.delveMaxCards(
-                  delvePool,
-                  this.castingCostOf(player, card, def, x, variantCost, pricedAt).generic,
-                  def,
-                );
+                const most = this.delveMaxCards(delvePool, priceAt(x, variantCost, pricedAt).generic, def);
                 // Below a permission's least X (Glarb) nothing is castable:
                 // that X isn't on offer, so it mustn't raise the count.
                 if (x < xFloor) {
@@ -8340,10 +8333,9 @@ export class Game {
         ...(this.tapsToPay(def, card, player)
           ? (() => {
               const candidates = this.convokeCandidates(player, def, card);
-              const full = this.castingCostOf(player, card, def, 0, cost, pricedAt);
+              const full = priceAt(0, cost, pricedAt);
               // As many creatures as the largest X on offer could use.
-              const atMaxX =
-                xPlan === null ? full : this.castingCostOf(player, card, def, xPlan.maxX, cost, pricedAt);
+              const atMaxX = xPlan === null ? full : priceAt(xPlan.maxX, cost, pricedAt);
               const copies: Record<ObjectId, number> = {};
               for (const id of candidates) {
                 const n = this.state.objects[id].stackCount ?? 1;
@@ -8367,7 +8359,7 @@ export class Game {
                         proofByTargetCount: Object.fromEntries(
                           Array.from({ length: targetCount.max - targetCount.min + 1 }, (_unused, i) => targetCount!.min + i).map((n) => [
                             n,
-                            this.maxConvokeFor(candidates, this.castingCostOf(player, card, def, 0, cost, n), def, card, player),
+                            this.maxConvokeFor(candidates, priceAt(0, cost, n), def, card, player),
                           ]),
                         ),
                       }
@@ -8736,44 +8728,22 @@ export class Game {
   }
 
   /** Whether `card` (as `def`) has convoke (rule 702.51) and improvise
-   * (702.126) as `player` casts it: printed, or given by a `grantsToSpells`
-   * static that reaches it as it's cast (Chief Engineer, Inspiring
-   * Statuary — `castGrantReaches`, where the card is now). */
+   * (702.126) as `player` casts it: printed, given by a `grantsToSpells`
+   * static (Chief Engineer, Inspiring Statuary — {@link castGrantsFor}), or by
+   * "the next spell you cast this turn has convoke" (Wand of the Worldsoul) or
+   * "… has improvise" (Archway of Innovation), unused, that this spell would
+   * use up as it's cast. */
   private tapPayKinds(def: CardDefinition, card: ObjectId, player: PlayerId): { convoke: boolean; improvise: boolean } {
-    let convoke = def.convoke;
-    let improvise = def.improvise;
-    if (!convoke || !improvise) {
-      for (const id of this.bearing("grantsToSpells")) {
-        const source = this.state.objects[id];
-        if (source === undefined) continue;
-        for (const ability of this.ownStatics(source)) {
-          const grant = ability.grantsToSpells;
-          if (grant === undefined || (grant.convoke !== true && grant.improvise !== true)) continue;
-          if ((convoke || grant.convoke !== true) && (improvise || grant.improvise !== true)) continue;
-          if (!castGrantReaches(this.state, this.registry, source, ability, card, player)) continue;
-          if (grant.convoke === true) convoke = true;
-          if (grant.improvise === true) improvise = true;
-        }
-      }
-      for (const { source, ability } of emblemStatics(this.state)) {
-        const grant = ability.grantsToSpells;
-        if (grant === undefined || !castGrantReaches(this.state, this.registry, source, ability, card, player)) continue;
-        if (grant.convoke === true) convoke = true;
-        if (grant.improvise === true) improvise = true;
-      }
-    }
-    // "The next spell you cast this turn has convoke" (Wand of the
-    // Worldsoul), "… has improvise" (Archway of Innovation): an unused grant
-    // this spell would use up as it's cast.
-    if (!convoke || !improvise) {
-      const object = this.state.objects[card];
-      const from = object?.zone === "stack" ? (object.castFrom ?? undefined) : object?.zone;
-      for (const grant of this.state.spellGrantsThisTurn ?? []) {
-        if ((convoke || grant.convoke !== true) && (improvise || grant.improvise !== true)) continue;
-        if (!turnCastGrantReaches(this.state, this.registry, grant, card, player, from)) continue;
-        if (grant.convoke === true) convoke = true;
-        if (grant.improvise === true) improvise = true;
-      }
+    let { convoke, improvise } = def;
+    if (convoke && improvise) return { convoke, improvise };
+    const gives = (grant: { readonly convoke?: boolean; readonly improvise?: boolean }): boolean =>
+      grant.convoke === true || grant.improvise === true;
+    for (const grant of [
+      ...this.castGrantsFor(player, card, def, false, (given) => (gives(given) ? given : undefined)).map(({ given }) => given),
+      ...this.turnGrantsFor(player, card, def, gives),
+    ]) {
+      if (grant.convoke === true) convoke = true;
+      if (grant.improvise === true) improvise = true;
     }
     return { convoke, improvise };
   }
@@ -19324,7 +19294,7 @@ export class Game {
 
   /**
    * The costs `keyword` has for `cardId` as `player` would cast it, every
-   * `grantsToSpells` static's that reaches it (`castGrantReaches`, rule
+   * `grantsToSpells` static's that reaches it ({@link castGrantsFor}, rule
    * 601.2b), read against the face being cast: `def`'s mana cost for "equal to
    * its mana cost" (Djinn Illuminatus). One cost once.
    */
@@ -19346,23 +19316,14 @@ export class Game {
     keyword: KeywordValueName,
   ): readonly { readonly cost: string; readonly grantor: ObjectId }[] {
     const out: { cost: string; grantor: ObjectId }[] = [];
-    const add = (source: GameObject, ability: StaticAbility): void => {
-      for (const value of ability.grantsToSpells?.keywordValues ?? []) {
-        if (value.keyword !== keyword) continue;
-        if (!castGrantReaches(this.state, this.registry, source, ability, cardId, player)) continue;
+    for (const { source, given } of this.castGrantsFor(player, cardId, def, false, (grant) => {
+      const values = grant.keywordValues?.filter((value) => value.keyword === keyword) ?? [];
+      return values.length > 0 ? values : undefined;
+    })) {
+      for (const value of given) {
         const cost = keywordCostString(value.cost, def);
         if (cost !== null && !out.some((granted) => granted.cost === cost)) out.push({ cost, grantor: source.id });
       }
-    };
-    for (const id of this.bearing("grantsToSpells")) {
-      const source = this.state.objects[id];
-      if (source === undefined) continue;
-      for (const ability of this.ownStatics(source)) {
-        if (ability.grantsToSpells?.keywordValues !== undefined) add(source, ability);
-      }
-    }
-    for (const { source, ability } of emblemStatics(this.state)) {
-      if (ability.grantsToSpells?.keywordValues !== undefined) add(source, ability);
     }
     return out;
   }
@@ -25042,6 +25003,24 @@ export class Game {
       if (firstOnly) return out;
     }
     return out;
+  }
+
+  /** The turn's `grant-spells-this-turn` grants that `gives` picks and that
+   * reach `cardId` as `player` would cast it (`turnCastGrantReaches`), judged
+   * as {@link castGrantsFor} judges a static's: with `def`'s face up. */
+  private turnGrantsFor(
+    player: PlayerId,
+    cardId: ObjectId,
+    def: CardDefinition,
+    gives: (grant: SpellGrantThisTurn) => boolean,
+  ): readonly SpellGrantThisTurn[] {
+    const grants = (this.state.spellGrantsThisTurn ?? []).filter(gives);
+    const card = this.state.objects[cardId];
+    if (grants.length === 0 || card === undefined) return [];
+    const from = card.zone === "stack" ? (card.castFrom ?? undefined) : card.zone;
+    return this.withFace(cardId, Math.max(0, card.faces?.indexOf(def.name) ?? 0), () =>
+      grants.filter((grant) => turnCastGrantReaches(this.state, this.registry, grant, cardId, player, from)),
+    );
   }
 
   /** The counter a `grantsToSpells.anyAmountOfMana` gives `cardId` as
@@ -72353,18 +72332,13 @@ controlledBy,
     // "Rather than pay the mana cost of the next spell you cast this turn,
     // you may pay life equal to that spell's mana value" (Marshland
     // Bloodcaster's `grant-spells-this-turn`).
-    const from = card?.zone === "stack" ? (card.castFrom ?? undefined) : card?.zone;
-    if ((this.state.spellGrantsThisTurn ?? []).some((g) =>
-      g.payLifeManaValue === true && turnCastGrantReaches(this.state, this.registry, g, cardId, caster, from))) {
+    if (this.turnGrantsFor(caster, cardId, def, (g) => g.payLifeManaValue === true).length > 0) {
       out.push({ mana: "{0}", payLifeManaValue: true });
     }
     // "The next … spell you cast this turn can be cast without paying its
     // mana cost" (World War Hulk): the next-spell grant's, an alternative cost
     // (118.9), so a printed one can't go with it.
-    if ((this.state.spellGrantsThisTurn ?? []).some((g) =>
-      g.free === true && turnCastGrantReaches(this.state, this.registry, g, cardId, caster, from))) {
-      out.push({ mana: "{0}" });
-    }
+    if (this.turnGrantsFor(caster, cardId, def, (g) => g.free === true).length > 0) out.push({ mana: "{0}" });
     if (staticLife === "may") out.push({ mana: "{0}", payLifeManaValue: true });
     if (staticWaterbend === "may" && waterbending !== null) out.push(waterbending);
     // Bolas's Citadel beside Future Sight: cast under the Citadel's

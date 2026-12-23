@@ -5,10 +5,12 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
   A,
+  activate,
   attack,
   B,
   C,
@@ -27,6 +29,7 @@ import {
   toGraveyard,
   toHand,
   tokensNamed,
+  types,
   zone,
   type Table,
 } from "./harness.js";
@@ -244,5 +247,105 @@ describe("a payment by sacrificing", () => {
     nextTurn(t.game);
     expect(asked).toEqual([]);
     expect([zone(t.game, thopter), life(t.game, B)]).toEqual(["battlefield", 18]);
+  });
+});
+
+type Cast = Extract<LegalAction, { kind: "cast-spell" }>;
+
+/** The ways A is offered to cast `card`, as its face `face` (0, its front). */
+const casts = (game: Game, card: ObjectId, face: number): Cast[] =>
+  game.legalActions(A).filter((l): l is Cast => l.kind === "cast-spell" && l.card === card && (l.face ?? 0) === face);
+
+describe("what a static gives a spell it gives the face being cast (rules 712.11c, 715.3a)", () => {
+  it("convoke: an artifact has it, its Adventure hasn't (Chief Engineer, Monster Manual)", () => {
+    const { game } = table();
+    spawn(game, "Chief Engineer");
+    const bears = lands(game, "Grizzly Bears", 4);
+    lands(game, "Forest", 2);
+    const manual = toHand(game, "Monster Manual");
+    expect([casts(game, manual, 0).length, casts(game, manual, 1).length]).toEqual([1, 0]);
+    expect(() => cast(game, manual, { face: 1, convoke: [{ creature: bears[0], pays: "generic" }] })).toThrow(/convoke/);
+    cast(game, manual, { convoke: casts(game, manual, 0)[0].convoke!.proof });
+    expect(zone(game, manual)).toBe("battlefield");
+  });
+
+  it("convoke: an artifact behind a creature has it (Halvar, God of Battle, cast as Sword of the Realms)", () => {
+    const { game } = table();
+    spawn(game, "Chief Engineer");
+    lands(game, "Savannah Lions", 3);
+    const halvar = toHand(game, "Halvar, God of Battle");
+    expect(casts(game, halvar, 0)).toEqual([]);
+    const [sword] = casts(game, halvar, 1);
+    cast(game, halvar, { face: 1, convoke: sword.convoke!.proof });
+    expect(types(game, halvar)).toEqual(["artifact"]);
+  });
+
+  it("the next spell's convoke too, and its price is the face's (Wand of the Worldsoul, Stomp)", () => {
+    const { game } = table();
+    // {2} off the Giant, which would leave it nothing generic to convoke for.
+    const goreclaw = spawn(game, "Goreclaw, Terror of Qal Sisma");
+    const wand = spawn(game, "Wand of the Worldsoul");
+    game.state.objects[wand].tapped = false;
+    activate(game, wand, 1);
+    lands(game, "Mountain", 1);
+    const [stomp] = casts(game, toHand(game, "Bonecrusher Giant"), 1);
+    expect(stomp.convoke).toMatchObject({ maxGeneric: 1, maxCreatures: 2, proof: [{ creature: goreclaw, pays: "generic" }] });
+    cast(game, stomp.card, { face: 1, targets: [ref(B)], convoke: stomp.convoke!.proof });
+    expect(life(game, B)).toBe(18);
+  });
+
+  it("replicate: an instant has it though the card is a creature (Djinn Illuminatus, Stomp)", () => {
+    const { game } = table();
+    spawn(game, "Djinn Illuminatus");
+    lands(game, "Mountain", 4);
+    const giant = toHand(game, "Bonecrusher Giant");
+    expect(casts(game, giant, 0).filter((c) => c.keywordCosts?.replicate !== undefined)).toEqual([]);
+    expect(casts(game, giant, 1).map((c) => c.keywordCosts?.replicate)).toEqual([undefined, [1]]);
+    cast(game, giant, { face: 1, targets: [ref(B)], keywordCosts: { replicate: [1] } });
+    expect(life(game, B)).toBe(16);
+  });
+
+  it("offspring: a creature has it, its Adventure hasn't (Zinnia, Valley's Voice, Bonecrusher Giant)", () => {
+    const { game } = table();
+    spawn(game, "Zinnia, Valley's Voice");
+    lands(game, "Mountain", 5);
+    const giant = toHand(game, "Bonecrusher Giant");
+    const offspring = (face: number): (true | undefined)[] => casts(game, giant, face).map((c) => c.keywordCosts?.offspring);
+    expect([offspring(0), offspring(1)]).toEqual([[undefined, true], [undefined]]);
+  });
+
+  it("a creature spell without paying its mana cost is no Adventure (World War Hulk, Bonecrusher Giant)", () => {
+    const { game } = table();
+    enter(game, "World War Hulk");
+    lands(game, "Mountain", 2);
+    const giant = toHand(game, "Bonecrusher Giant");
+    expect([casts(game, giant, 0).map((c) => c.altCost), casts(game, giant, 1).map((c) => c.altCost)]).toEqual([[true], [undefined]]);
+    cast(game, giant, { altCost: true });
+    expect(zone(game, giant)).toBe("battlefield");
+  });
+});
+
+describe("the cards a cast may delve are counted from the face's price (Teval, Arbiter of Virtue)", () => {
+  it("Stomp's one generic, though Goreclaw leaves the Giant none", () => {
+    const { game } = table();
+    spawn(game, "Teval, Arbiter of Virtue");
+    spawn(game, "Goreclaw, Terror of Qal Sisma");
+    lands(game, "Mountain", 1);
+    const card = toGraveyard(game, "Wastes");
+    const giant = toHand(game, "Bonecrusher Giant");
+    const [stomp] = casts(game, giant, 1);
+    expect(stomp.delve).toEqual({ choices: [card], minCards: 1, maxCards: 1 });
+    cast(game, giant, { face: 1, targets: [ref(B)], delve: stomp.delve!.choices });
+    expect([life(game, B), zone(game, card)]).toEqual([18, "exile"]);
+  });
+
+  it("none of Stomp's {R}, though the Giant has two generic (Goblin Electromancer)", () => {
+    const { game } = table();
+    spawn(game, "Teval, Arbiter of Virtue");
+    spawn(game, "Goblin Electromancer");
+    lands(game, "Mountain", 3);
+    toGraveyard(game, "Wastes");
+    const giant = toHand(game, "Bonecrusher Giant");
+    expect([casts(game, giant, 0)[0].delve?.maxCards, casts(game, giant, 1)[0].delve]).toEqual([1, undefined]);
   });
 });
