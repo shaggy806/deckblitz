@@ -4255,9 +4255,11 @@ function grantedStaticsTimed(
   registry: CardRegistry,
   object: GameObject,
   wanted?: (granted: StaticAbility) => boolean,
+  /** {@link staticGrantSources}, from a caller asking about many objects. */
+  sources?: readonly ContributingStatic[],
 ): readonly GrantedStatic[] {
   const fromModifiers = object.modifiers.some((m) => m.grantsStatic !== undefined);
-  const granting = object.zone === "battlefield" ? staticGrantSources(state, registry) : NO_STATICS;
+  const granting = object.zone === "battlefield" ? (sources ?? staticGrantSources(state, registry)) : NO_STATICS;
   if (!fromModifiers && granting.length === 0) return [];
   const lostAt = abilitiesLostAt(state, registry, object);
   const out: GrantedStatic[] = [];
@@ -7294,6 +7296,12 @@ function contributingStaticSources(
 
 function scanContributingStaticSources(state: GameState, registry: CardRegistry): readonly ContributingStatic[] {
   const out: ContributingStatic[] = [];
+  // Which statics grant others is one answer for the whole pass. Asked of each
+  // permanent, it was a scan of the battlefield apiece wherever this runs
+  // inside a guard, where nothing is kept (`boardScan`): 70% of a bot's turn
+  // on 86 permanents with one such static among them (kept game 42YBK-2 turn
+  // 46, 0.7 s a look-ahead, 2026-12-22).
+  let granting: readonly ContributingStatic[] | undefined;
   for (const sourceId of staticBearers(state, registry)) {
     const source = state.objects[sourceId];
     // Only P/T-bonus / keyword-grant / restriction statics contribute here,
@@ -7305,7 +7313,7 @@ function scanContributingStaticSources(state: GameState, registry: CardRegistry)
     if (
       contributing.length === 0 &&
       !source.modifiers.some((m) => m.grantsStatic !== undefined) &&
-      staticGrantSources(state, registry).length === 0
+      (granting ??= staticGrantSources(state, registry)).length === 0
     ) {
       continue;
     }
@@ -7332,7 +7340,8 @@ function scanContributingStaticSources(state: GameState, registry: CardRegistry)
     // +2/+2'"), timestamped by the later of it and the grant (613.7a).
     const contributes = (ability: StaticAbility): boolean =>
       contributesToCharacteristics(ability) && !hasLayerFourPart(ability);
-    for (const { ability, timestamp } of grantedStaticsTimed(state, registry, source, contributes)) {
+    granting ??= staticGrantSources(state, registry);
+    for (const { ability, timestamp } of grantedStaticsTimed(state, registry, source, contributes, granting)) {
       if (contributes(ability)) out.push({ source, ability, timestamp });
     }
   }
