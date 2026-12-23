@@ -8,6 +8,7 @@ import {
   runImportJob,
   settleCommanders,
 } from "../import-deck.js";
+import { createCardData } from "../card-data.js";
 import { chosenCommandersOf, commandersJobText, suggestJobText } from "../import-route.js";
 import type { CommanderCandidate, DeckFormatReport, ImportedCardReport } from "protocol";
 
@@ -1065,6 +1066,57 @@ describe("runImportJob", () => {
       commanders: ["Krenko, Mob Boss"],
     });
     expect(chosenCommandersOf("1 Forest")).toEqual({ text: "1 Forest", commanders: [] });
+  });
+
+  // The stand-ins had a reading of their own of who leads, and could be
+  // chosen for another commander than the one the report names.
+  describe("chooses stand-ins in the colours of the commander it reports", () => {
+    // Made up, so the pool never comes to have it.
+    const cardData = createCardData([
+      {
+        name: "Unauthored Pathfinder",
+        commander: "legal",
+        mana_cost: "{2}{G}",
+        type_line: "Creature — Human Scout",
+        power: "3",
+        toughness: "2",
+        color_identity: ["G"],
+      },
+    ]);
+    /** The commanders reported for `lines`, and every colour among the
+     * stand-ins offered for the card the pool lacks. */
+    const read = async (...lines: string[]) => {
+      const { out, sink } = recorder();
+      await runImportJob(lines.join("\n"), { registry, tags: () => null, cardData: () => cardData }, sink);
+      const { cards, sideboard, format } = out.lines.at(-1) as {
+        cards: ImportedCardReport[];
+        sideboard?: ImportedCardReport[];
+        format: DeckFormatReport;
+      };
+      const lacked = [...cards, ...(sideboard ?? [])].find((c) => c.name === "Unauthored Pathfinder");
+      const options = lacked?.replacements ?? [];
+      expect(options.length).toBeGreaterThan(0);
+      const colours = new Set(options.flatMap((o) => [...colorIdentityOf(registry.get(o.name), registry)]));
+      return { commanders: format.commanders, colours: [...colours].sort() };
+    };
+
+    it("the first of a last block that can't be a pair, and not both", async () => {
+      const deck = await read("1 Sol Ring", "1 Mountain", "1 Unauthored Pathfinder", "", "1 Krenko, Mob Boss", "1 Atraxa, Praetors' Voice");
+      expect(deck.commanders).toEqual(["Krenko, Mob Boss"]);
+      expect(deck.colours.filter((c) => c !== "R")).toEqual([]);
+    });
+
+    it("the list's one legend, and not a last line that can't lead", async () => {
+      const deck = await read("1 Atraxa, Praetors' Voice", "1 Forest", "1 Unauthored Pathfinder", "", "1 Sol Ring");
+      expect(deck.commanders).toEqual(["Atraxa, Praetors' Voice"]);
+      expect(deck.colours).toContain("G");
+    });
+
+    it("the deck's, for its sideboard, and not a legend of the sideboard's", async () => {
+      const deck = await read("1 Krenko, Mob Boss", "1 Mountain", "1 Sol Ring", "", "Sideboard", "1 Atraxa, Praetors' Voice", "1 Unauthored Pathfinder");
+      expect(deck.commanders).toEqual(["Krenko, Mob Boss"]);
+      expect(deck.colours.filter((c) => c !== "R")).toEqual([]);
+    });
   });
 
   it("reports a Sideboard section's rows apart, counted in the progress", async () => {

@@ -761,8 +761,9 @@ export type EvaluateProgress = (progress: {
  * reviewed, and matched against the pool for a stand-in the deck builder's
  * import flow can use. */
 export interface EvaluateOptions {
-  /** The pasted list's "Commander" section, if it had one — otherwise the
-   * commander is guessed the same way `formatCheck` does. */
+  /** Who leads the deck, as `formatCheck` settled it from the list: the
+   * stand-ins keep to their colours, and one for a commander is a card that
+   * can be one. None, and a stand-in may be any colour. */
   readonly commanders?: readonly string[];
   /** Oracle tags for matching stand-ins on role (`loadOracleTagIndex`).
    * Without them, stand-ins are matched on type, cost and body only. */
@@ -833,20 +834,6 @@ export async function evaluateDecklist(
   });
 }
 
-/** The pasted list's commanders: its "Commander" section when it had one,
- * otherwise the first implemented card that can command alone. */
-function commandersOf(
-  entries: readonly DecklistEntry[],
-  registry: CardRegistry,
-  explicit: readonly string[],
-): readonly string[] {
-  if (explicit.length > 0) return explicit;
-  return guessCommanders(
-    entries.map((e) => e.name),
-    registry,
-  );
-}
-
 /**
  * The commander(s) of a list that doesn't say which: the first implemented
  * card that can command alone, and with it a second card it can be paired
@@ -885,7 +872,7 @@ function chooseReplacements(
   scryfallByName: ReadonlyMap<string, ScryfallCardSummary | null>,
   options: EvaluateOptions,
 ): Map<string, readonly ReplacementOption[]> {
-  const commanders = commandersOf(entries, registry, options.commanders ?? []);
+  const commanders = options.commanders ?? [];
   // The deck's identity, when every commander's is known — otherwise no
   // colour filter, rather than a wrong one.
   let identity: Set<Color> | null = commanders.length > 0 ? new Set() : null;
@@ -1426,24 +1413,25 @@ export async function runImportJob(text: string, deps: ImportDeps, sink: ImportS
     const parsed = parseDecklistText(asked.text, deps.registry);
     const { entries, sideboard, attractions } = parsed;
     const chosen = asked.commanders.filter((name) => entries.some((e) => e.name === name));
-    let commanders = chosen.length > 0 ? chosen : parsed.commanders;
-    let commanderSource = chosen.length > 0 ? "section" : parsed.commanderSource;
+    const named = chosen.length > 0 ? chosen : parsed.commanders;
     streaming = true;
     const total = entries.length + sideboard.length;
     sink.line({ type: "progress", done: 0, total, name: null });
-    let evaluate = { commanders, tags: deps.tags(), cardData: deps.cardData() };
+    // Who leads is settled first, and once: the stand-ins, the sideboard's
+    // too, are chosen for the commander the report names.
+    let checked = formatCheck(entries, deps.registry, named, chosen.length > 0 ? "section" : parsed.commanderSource);
+    let evaluate = { commanders: checked.commanders, tags: deps.tags(), cardData: deps.cardData() };
     let cards = await evaluateDecklist(
       entries,
       deps.registry,
       (p) => sink.line({ type: "progress", ...p, total }),
       evaluate,
     );
-    let checked = formatCheck(entries, deps.registry, commanders, commanderSource);
     // A list that names no commander has its guessed: when more than one of
     // its cards could be it, the report says which, for the client to ask.
     // (`formatCheck` guesses when it trusts none of the list's own: there
     // were none, or a trailing line's card can't be a commander.)
-    const guessed = !commanders.some((name) => checked.commanders.includes(name));
+    const guessed = !named.some((name) => checked.commanders.includes(name));
     let candidates = guessed
       ? commanderCandidates(cards, deps.registry, (name) => evaluate.cardData?.(name)?.keywords ?? [])
       : [];
@@ -1472,11 +1460,9 @@ export async function runImportJob(text: string, deps: ImportDeps, sink: ImportS
         // names its commander, as it is after the player's answer, so the
         // stand-ins are chosen for the right colours.
         if (said.length !== checked.commanders.length || said.some((name) => !checked.commanders.includes(name))) {
-          commanders = said;
-          commanderSource = "section";
-          evaluate = { ...evaluate, commanders };
+          checked = formatCheck(entries, deps.registry, said, "section");
+          evaluate = { ...evaluate, commanders: checked.commanders };
           cards = await evaluateDecklist(entries, deps.registry, undefined, evaluate);
-          checked = formatCheck(entries, deps.registry, commanders, commanderSource);
         }
       } else {
         candidates = [...settled.candidates];
