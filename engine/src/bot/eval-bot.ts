@@ -103,6 +103,7 @@ import {
   canBlock,
   combatCreatures,
   crackback,
+  crackbackLethal,
   damageThrough,
   isLethal,
   killsAlone,
@@ -1371,7 +1372,7 @@ function answersToKeep(
     const c = computeCharacteristics(state, cards, id);
     return c.types.includes("creature") && c.power > 0 && (taken[id] ?? 0) + c.power >= COMMANDER_DAMAGE_LETHAL;
   });
-  if (!commanderOneHitAway && !isLethal(state, cards, me, crackback(state, cards, me, weights.crackbackParanoia))) return new Set();
+  if (!commanderOneHitAway && !crackbackLethal(state, cards, me, weights)) return new Set();
   return new Set(answers);
 }
 
@@ -1439,11 +1440,7 @@ export const ESCAPES = 5e5;
 function openToCrackback(state: GameState, cards: CardRegistry, me: PlayerId, weights: EvalWeights): boolean {
   if (state.result.over || state.players[me]?.hasLost !== false) return false;
   if (state.turnOrder[state.turn.activePlayerIndex] === me) return false;
-  const through = crackback(state, cards, me, weights.crackbackParanoia, undefined, {
-    weight: weights.crackbackKillShot,
-    margin: weights.crackbackMargin,
-  });
-  return isLethal(state, cards, me, through, -weights.crackbackMargin);
+  return crackbackLethal(state, cards, me, weights);
 }
 
 /** The riot word `action` answers, where the pending decision is our riot
@@ -4311,6 +4308,8 @@ export class EvalBotController extends HeuristicBotController {
     for (const p of won() ? [] : findUntapPlans(view.state, this.cards, player, view.legalActions())) {
       if (won() || spent(budget)) break;
       budget.left -= 1;
+      // The plan's spell, and the board it is cast from.
+      const last: { board?: GameState; cast?: Action } = {};
       const after = timed(budget, () =>
         simulatePlan(
           view.state,
@@ -4319,9 +4318,10 @@ export class EvalBotController extends HeuristicBotController {
           [...p.taps, p.untap],
           (game) => {
             const offer = game.legalActions(player).find((l) => l.kind === "cast-spell" && l.card === p.cast.card);
-            return offer === undefined
-              ? null
-              : (candidateActions(aimOffer(game.state, this.cards, player, offer), player)[0] ?? null);
+            const cast =
+              offer === undefined ? null : (candidateActions(aimOffer(game.state, this.cards, player, offer), player)[0] ?? null);
+            if (cast !== null && this.tapGuard !== null) Object.assign(last, { board: game.snapshot(), cast });
+            return cast;
           },
           this.horizon,
           this.decisionRollout,
@@ -4329,10 +4329,17 @@ export class EvalBotController extends HeuristicBotController {
         ),
       );
       if (after === null) continue;
+      // Not one we don't live through, as of a batch.
+      if (after.players[player]?.hasLost === true) continue;
       const swing = this.swingBack(after, budget);
       if (swing === null) continue;
       const score = evaluateState(after, this.cards, player, this.weights) + swing - this.answerPrice(after, budget);
       if (score <= bestScore) continue;
+      // Nor one whose spell taps what the swing back needs home, asked on the
+      // board it is cast from as every cast is: Dramatic Reversal's mana can be
+      // mana creatures tapped twice, and those our only blockers.
+      const { board, cast } = last;
+      if (!after.result.over && board !== undefined && cast !== undefined && this.tapsIntoCrackback(board, cast, budget)) continue;
       bestScore = score;
       best = p.taps[0];
       batch = null;
@@ -8200,26 +8207,7 @@ export class EvalBotController extends HeuristicBotController {
     reserve: number = this.weights.crackbackMargin,
     cautious = true,
   ): boolean {
-    const through = crackback(
-      state,
-      this.cards,
-      this.playerId,
-      this.weights.crackbackParanoia,
-      lost,
-      { weight: this.weights.crackbackKillShot, margin: this.weights.crackbackMargin },
-      cautious,
-    );
-    const scale = grown ? 1 + this.weights.crackbackGrowth : 1;
-    const scaled =
-      scale === 1
-        ? through
-        : {
-            ...through,
-            damage: through.damage * scale,
-            commanderDamage: new Map([...through.commanderDamage].map(([c, n]) => [c, n * scale] as const)),
-            ...(through.poison !== undefined ? { poison: through.poison * scale } : {}),
-          };
-    return isLethal(state, this.cards, this.playerId, scaled, -reserve);
+    return crackbackLethal(state, this.cards, this.playerId, this.weights, { grown, lost, reserve, cautious });
   }
 
   /** `null` when the engine refused this concrete filling of a legal shape. */
@@ -10777,7 +10765,7 @@ export class EvalBotController extends HeuristicBotController {
         grown: false,
         cautious: false,
         outs: true,
-        swingers: this.swingers(state),
+        swingers: opponentsLethalAlone(state, this.cards, this.playerId),
         passEnd: evaluateState(end, this.cards, this.playerId, this.weights),
       };
     }
@@ -10917,27 +10905,16 @@ export class EvalBotController extends HeuristicBotController {
     return after === null ? null : after.players[this.playerId]?.hasLost !== true;
   }
 
-  /** The opponents whose creatures alone have us dead on `state`, whatever
-   * we block with: who {@link swingEnd} seats as attacking us with everything. */
-  private swingers(state: GameState): PlayerId[] {
-    const me = this.playerId;
-    const blockers = combatCreatures(state, this.cards, me, true);
-    return state.turnOrder.filter((player) => {
-      if (player === me || state.players[player]?.hasLost === true) return false;
-      const attackers = combatCreatures(state, this.cards, player, false).filter((c) => c.canAttack);
-      return isLethal(state, this.cards, me, damageThrough(attackers, blockers));
-    });
-  }
-
   /** {@link survivesSwing}'s simulation: the state as our next turn begins
    * (or where we lost), once per state a decision. `swingers` are the
    * opponents to seat as attacking with everything, where that isn't to be
-   * read from `state` itself: a play that makes one of them short of lethal
-   * is compared with the pass under the same attack. */
+   * read from `state` itself (`opponentsLethalAlone`, as the guard reads it):
+   * a play that makes one of them short of lethal is compared with the pass
+   * under the same attack. */
   private swingEnd(state: GameState, swingers?: readonly PlayerId[]): GameState | null {
     if (this.swings.has(state)) return this.swings.get(state) ?? null;
     const me = this.playerId;
-    const swinging = swingers ?? this.swingers(state);
+    const swinging = swingers ?? opponentsLethalAlone(state, this.cards, me);
     const seatFor = (player: PlayerId): PlayerController => {
       if (player === me) return new AnsweringSeat(me, this.cards, this.weights);
       return swinging.includes(player) ? new SwingAtController(player, this.cards, me) : new CombatRolloutController(player, this.cards);

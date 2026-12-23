@@ -59,6 +59,7 @@ import { goneAtEndStep } from "./gone-at-end-step.js";
 import { skipsNextCombat, untapsMissed } from "./held-tapped.js";
 import { manaOnBoard } from "./live-mana.js";
 import { goneByNextCombat } from "./running-out.js";
+import type { EvalWeights } from "./evaluate.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
 
 /** A creature as combat arithmetic sees it. */
@@ -1394,6 +1395,53 @@ export function crackback(
     return true;
   });
   return through;
+}
+
+/**
+ * Whether the swing back kills `me`: the {@link crackback} by `weights`, the
+ * later opponents' share and the kill shot, against our life less `reserve`
+ * (`crackbackMargin`). What every "dead to the swing back" asks, v1's too: a
+ * discard and v1's taps read it without the kill shot, so removal was thrown
+ * away on a board the search it was part of called lost, and an only blocker
+ * was tapped for a card with a player to come who had enough alone
+ * (2026-12-23).
+ *
+ * `grown` scales what comes through up by `crackbackGrowth`, and `gained` is
+ * life the play asked about gives us on the way. `lost` and `cautious` are
+ * {@link crackback}'s.
+ */
+export function crackbackLethal(
+  state: GameState,
+  registry: CardRegistry,
+  me: PlayerId,
+  weights: EvalWeights,
+  {
+    grown = false,
+    lost,
+    reserve = weights.crackbackMargin,
+    cautious = true,
+    gained = 0,
+  }: {
+    readonly grown?: boolean;
+    readonly lost?: ReadonlySet<ObjectId> | "all";
+    readonly reserve?: number;
+    readonly cautious?: boolean;
+    readonly gained?: number;
+  } = {},
+): boolean {
+  const killShot = { weight: weights.crackbackKillShot, margin: weights.crackbackMargin - gained };
+  const through = crackback(state, registry, me, weights.crackbackParanoia, lost, killShot, cautious);
+  const scale = grown ? 1 + weights.crackbackGrowth : 1;
+  const scaled =
+    scale === 1
+      ? through
+      : {
+          ...through,
+          damage: through.damage * scale,
+          commanderDamage: new Map([...through.commanderDamage].map(([c, n]) => [c, n * scale] as const)),
+          ...(through.poison !== undefined ? { poison: through.poison * scale } : {}),
+        };
+  return isLethal(state, registry, me, scaled, gained - reserve);
 }
 
 /**

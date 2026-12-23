@@ -63,7 +63,7 @@ import { qualityIfAdded } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import {
-  ATTACK_TO_COME, asAttacker, attackCantKill, attackKills, canBlock, combatCreatures, crackback, damageThrough, dealsCounters, isLethal, killsAlone,
+  ATTACK_TO_COME, asAttacker, attackCantKill, attackKills, canBlock, combatCreatures, crackbackLethal, damageThrough, dealsCounters, isLethal, killsAlone,
 } from "./bot/combat-math.js";
 import type { CombatCreature } from "./bot/combat-math.js";
 import { damageProof, damageToKill } from "./bot/damage-proof.js";
@@ -6743,9 +6743,10 @@ export class HeuristicBotController extends AutomaticController {
    * "tap N untapped creatures" cost taps, a sacrificed creature. Each is a
    * blocker gone until our next untap step, as an attacker is (the user,
    * 2026-10-07: World Shaper stationed Hearthhull with practically every
-   * creature it had). v2's `combat-math.ts` arithmetic at v2's default
-   * thresholds, read off the cost rather than a simulation; v2 checks its own
-   * candidates by playing them out (`EvalBotController.tapsIntoCrackback`).
+   * creature it had). v2's own count at v2's default weights
+   * (`crackbackLethal`), read off the cost rather than a simulation; v2 checks
+   * its own candidates by playing them out
+   * (`EvalBotController.tapsIntoCrackback`).
    */
   private activationTapsIntoCrackback(state: GameState, legal: ActivateAbilityLegal): boolean {
     if (state.turnOrder[state.turn.activePlayerIndex] !== this.playerId) return false;
@@ -6776,16 +6777,16 @@ export class HeuristicBotController extends AutomaticController {
     // The life the activation itself sets or gains counts on its side of the
     // check: Tree of Redemption's exchange takes our life to its toughness.
     const effect = printedEffectOf(this.registry, legal);
-    const delta = effect !== undefined ? lifeDelta(state, this.registry, effect, legal.source, this.playerId) : 0;
-    const lethal = (gone?: ReadonlySet<ObjectId>, gained = 0): boolean =>
-      isLethal(
-        state,
-        this.registry,
-        this.playerId,
-        crackback(state, this.registry, this.playerId, DEFAULT_WEIGHTS.crackbackParanoia, gone),
-        -DEFAULT_WEIGHTS.crackbackMargin + gained,
-      );
-    return !lethal() && lethal(lost, delta);
+    const gained = effect !== undefined ? lifeDelta(state, this.registry, effect, legal.source, this.playerId) : 0;
+    const dead = (weights: typeof DEFAULT_WEIGHTS, without: { readonly lost?: ReadonlySet<ObjectId>; readonly gained?: number } = {}): boolean =>
+      crackbackLethal(state, this.registry, this.playerId, weights, without);
+    if (!dead(DEFAULT_WEIGHTS, { lost, gained })) return false;
+    if (!dead(DEFAULT_WEIGHTS)) return true;
+    // Dead with them home too, but only to an opponent taken to attack us for
+    // having enough alone: one with other players to attack as well, so
+    // by the opponents' shares the blockers may still be what we live by.
+    const shares = { ...DEFAULT_WEIGHTS, crackbackKillShot: 0 };
+    return !dead(shares) && dead(shares, { lost, gained });
   }
 
   /**
