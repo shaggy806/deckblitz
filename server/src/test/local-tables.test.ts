@@ -650,7 +650,12 @@ describe("a table in a page's worker", () => {
       expect(t.frames(alice).at(-1)).toMatchObject({ isHost: true, botSpeed: "slow", botsPaused: true });
     }, PLAYS);
 
-    it("drops a pause with the host role, which is what could lift it", () => {
+    // The role went while her connection was down, so her device hears of it
+    // only as its copy is taken up again, whichever way that goes.
+    it.each([
+      ["carried on from where it stood", false],
+      ["dealt again", true],
+    ])("drops a pause with the host role, which is what could lift it: a copy %s", (_how, lost) => {
       const t = table(["person", "bot", "person"]);
       const [alice, carol] = t.devices;
       t.open();
@@ -661,13 +666,33 @@ describe("a table in a page's worker", () => {
       t.rest();
       carol.host.message({ type: "set-bots-paused", roomId: ROOM, paused: true });
       expect(t.frames(carol).at(-1)).toMatchObject({ isHost: true, botsPaused: true });
-      // Alice is back, and the host again.
+      const held = t.roomOf(carol);
+      // Her connection drops, and Alice is back, the host again.
+      t.tables.close(carol.conn);
+      carol.host.serverDown();
+      if (lost) {
+        // And her copy had lost its place.
+        carol.host.tableMessage({
+          type: "table-input",
+          roomId: ROOM,
+          index: 9_999,
+          from: alice.player as PlayerId,
+          input: { kind: "concede", player: alice.player as PlayerId },
+        });
+      }
+      carol.up.length = 0;
       const back = t.device(60, alice.player, alice.token);
       back.join = { type: "join-room", roomId: ROOM };
       t.tables.message(back.conn, { type: "table-join", roomId: ROOM, clientToken: alice.token as string });
       t.rest();
-      dealAgain(t, carol);
+      expect(held.botsPaused).toBe(true);
+
+      carol.host.serverUp();
+      t.rest();
+      expect(t.roomOf(carol) !== held).toBe(lost);
       expect(t.frames(carol).at(-1)).toMatchObject({ isHost: false, botsPaused: false });
+      expect(errors(carol)).toEqual([]);
+      expect(new Set(t.digests()).size).toBe(1);
     }, PLAYS);
 
     it("leaves a seat its player handed to a bot with the bot", () => {
