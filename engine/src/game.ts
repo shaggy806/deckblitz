@@ -357,8 +357,8 @@ import {
   applyEffectSpec,
   isCountScalableEffect,
   linksToSource,
-  mayBeDone,
   opponentsVoting,
+  optionOpen,
   pileFateAlways,
   protectionLabel,
   substituteChosen,
@@ -49160,6 +49160,8 @@ export class Game {
         const found = target.kind === "object" ? this.state.objects[target.object] : undefined;
         return found?.zone === "battlefield" ? found.tapped : undefined;
       },
+      cantCauseDiscard: (player) => this.discardProhibited(player, controller),
+      couldSacrifice: (player, object) => this.couldSacrificeTo(controller, player, object),
       asPlayer: (player) =>
         this.makeResolutionContext(
           source,
@@ -56391,7 +56393,7 @@ controlledBy,
     }
 
     // Only offer what they can actually take.
-    const offer = this.optionModes(decide, options, source, targets, x, isCumulativeUpkeepUnless(otherwise));
+    const offer = this.optionModes(decide, controller, options, source, targets, x, isCumulativeUpkeepUnless(otherwise));
     if (offer === null) {
       applyOtherwise();
       return;
@@ -56428,10 +56430,14 @@ controlledBy,
    * a `choose-modes` decision, with the one mana option's cost — on the
    * decision itself when it's the only option, else on its own mode — or
    * `null` when there's none: a cost can be paid only in full (rule
-   * 118.3), and life only with at least that much (rule 119.4).
+   * 118.3), and life only with at least that much (rule 119.4). `by` controls
+   * the spell or ability asking: "if [it] gives you the option to sacrifice a
+   * permanent or to discard a card" and can't cause you to, "you can't take
+   * that option" (Tamiyo, Collector of Tales's rulings).
    */
   private optionModes(
     player: PlayerId,
+    by: PlayerId,
     options: readonly BoundUnlessOption[],
     source: ObjectId,
     targets: ResolvedTargets,
@@ -56484,12 +56490,12 @@ controlledBy,
               : ref?.kind === "object"
                 ? ref.object
                 : undefined;
-        const object = id === undefined ? undefined : this.state.objects[id];
-        // Only a permanent they control can be sacrificed (rule 701.21a).
-        return object?.zone === "battlefield" && object.controller === player;
+        return id !== undefined && this.couldSacrificeTo(by, player, id);
       }
       if ("discard" in option) {
-        return this.discardCandidates(player, option.filter).length >= option.discard;
+        return (
+          !this.discardProhibited(player, by) && this.discardCandidates(player, option.filter).length >= option.discard
+        );
       }
       if ("putFromHand" in option) {
         return this.state.zones.perPlayer[player].hand.some((id) =>
@@ -56500,7 +56506,8 @@ controlledBy,
         return this.state.zones.perPlayer[player].graveyard.length >= option.exileFromGraveyard;
       }
       if ("takeDamage" in option) return true;
-      if ("doing" in option) return mayBeDone(option.doing, this.makeResolutionContext(source, player, targets, x));
+      if ("doing" in option) return optionOpen(option.doing, player, this.makeResolutionContext(source, by, targets, x));
+      if (this.sacrificeProhibited(player, by)) return false;
       if (option.totalPowerAtLeast !== undefined) {
         // What it can reach: every creature with power, none that takes away.
         const reach = this.eligibleSacrifices(player, option.sacrifice).reduce((n, id) => {
@@ -56513,13 +56520,12 @@ controlledBy,
       const chosen = new Set(
         this.state.pendingSacrificeVictims.filter((v) => v.player === player).map((v) => v.object),
       );
-      return (
-        this.eligibleSacrifices(
-          player,
-          option.sacrifice,
-          option.exceptSource === true ? source : spared(option.exceptTarget),
-        ).filter((id) => !chosen.has(id)).length >= (option.count ?? 1)
-      );
+      const eligible = this.eligibleSacrifices(
+        player,
+        option.sacrifice,
+        option.exceptSource === true ? source : spared(option.exceptTarget),
+      ).filter((id) => !chosen.has(id));
+      return permanentCount(this.state, eligible) >= (option.count ?? 1);
     };
     const available = options.filter(payable);
     if (available.length === 0) return null;
@@ -56739,6 +56745,7 @@ controlledBy,
         ? // A life amount was read for this player before they were asked.
           this.optionModes(
             player,
+            controller,
             spec.options.filter((option): option is BoundUnlessOption => !("payLifeAmount" in option)),
             source,
             targets,
@@ -58473,7 +58480,7 @@ controlledBy,
       }
     }
     for (const { filter, count } of countsByFilter(costs.flatMap((also) => also.sacrifice ?? []))) {
-      if (this.costSacrificeEligible(player, filter as CardFilter, undefined).length < count) {
+      if (permanentCount(this.state, this.costSacrificeEligible(player, filter as CardFilter, undefined)) < count) {
         return `${player} has too few permanents to sacrifice for ${def.name}'s ${keyword} cost`;
       }
     }
@@ -58544,7 +58551,8 @@ controlledBy,
       also.sacrifice === undefined
         ? Infinity
         : Math.floor(
-            this.costSacrificeEligible(player, also.sacrifice.filter, undefined).length / Math.max(1, also.sacrifice.count),
+            permanentCount(this.state, this.costSacrificeEligible(player, also.sacrifice.filter, undefined)) /
+              Math.max(1, also.sacrifice.count),
           ),
       also.returnToHand === undefined
         ? Infinity
@@ -68201,6 +68209,19 @@ controlledBy,
     return player !== undefined && causeProhibited(this.state, this.registry, "sacrifice", player, by);
   }
 
+  /** Whether an effect `by` controls could have `player` sacrifice `id`: a
+   * permanent they control (rule 701.21a) that can be sacrificed, and nothing
+   * that keeps the effect from causing it. */
+  private couldSacrificeTo(by: PlayerId, player: PlayerId, id: ObjectId): boolean {
+    const object = this.state.objects[id];
+    return (
+      object?.zone === "battlefield" &&
+      object.controller === player &&
+      this.canBeSacrificed(id) &&
+      !this.sacrificeProhibited(player, by)
+    );
+  }
+
   /**
    * The permanents that may pay one part of a sacrifice of several ("a
    * creature, an artifact, and a land" — the `sacrifice` effect's `andEach`):
@@ -73009,14 +73030,14 @@ controlledBy,
     // paid only if that one is chosen; declining them all counters.
     if (cost.or !== undefined) {
       const { or, ...first } = cost;
-      const payable = [first, ...or].filter((alt) => this.canPayWardCost(payer, alt));
+      const payable = [first, ...or].filter((alt) => this.canPayWardCost(payer, alt, controller));
       if (payable.length > 1) {
         this.beginWardAlternatives(warded, controller, targetedBy, payable);
         return;
       }
       cost = payable[0] ?? first;
     }
-    if (!this.canPayWardCost(payer, cost)) {
+    if (!this.canPayWardCost(payer, cost, controller)) {
       this.emit({ type: "ward-unpaid", object: warded, player: payer, spell: targetedBy.object });
       // The ward ability's own effect (Guile reads whose it is).
       applyEffectSpec({ kind: "counter", target: 0 }, this.makeResolutionContext(warded, controller, [spellRef]));
@@ -73152,8 +73173,12 @@ controlledBy,
    * other parts were counting on. Those are taken off before the rest is
    * checked, so a cost that can only be paid by spending one thing twice
    * isn't offered.
+   *
+   * `by` controls the ward: like any "unless", it can't be paid with a
+   * discard or a sacrifice that player's abilities can't cause (Tamiyo,
+   * Collector of Tales).
    */
-  private canPayWardCost(player: PlayerId, cost: WardCost): boolean {
+  private canPayWardCost(player: PlayerId, cost: WardCost, by: PlayerId): boolean {
     const state = this.state.players[player];
     if (state === undefined || state.hasLost) return false;
     let lifeLeft = state.life;
@@ -73174,6 +73199,7 @@ controlledBy,
       return false;
     }
     if (cost.sacrifice !== undefined) {
+      if (this.sacrificeProhibited(player, by)) return false;
       const eligible = this.eligibleSacrifices(player, cost.sacrifice.filter).reduce(
         (n, id) =>
           n + Math.max(0, (this.state.objects[id].stackCount ?? 1) - (spent.get(id) ?? 0)),
@@ -73191,6 +73217,7 @@ controlledBy,
       );
       if (creatures < 1) return false;
     }
+    if (cost.discard !== undefined && this.discardProhibited(player, by)) return false;
     if (
       cost.discard !== undefined &&
       // "Discard an enchantment, instant, or sorcery card": only those count.
@@ -73886,6 +73913,8 @@ controlledBy,
     if (target.kind !== "player") return;
     const player = target.player;
     if (this.state.players[player] === undefined) return;
+    // Nothing to ask, or to pick at random, of a player it can't make discard.
+    if (this.discardProhibited(player)) return;
     if (upTo) {
       if (this.discardCandidates(player, filter).length === 0) return;
       if (this.state.awaiting !== null || this.state.pendingDiscards.length > 0) {
@@ -73943,6 +73972,17 @@ controlledBy,
     this.discardNow(player, amount, filter, unlessOne, false, differentNames);
   }
 
+  /** Whether a spell or ability `by` controls can't cause `player` to discard
+   * ("can't cause you to discard cards": Tamiyo, Collector of Tales), as
+   * {@link sacrificeProhibited} of a sacrifice. Without `by`, the discard being
+   * made now: what's resolving causes it, and nothing causes a cost's. */
+  private discardProhibited(
+    player: PlayerId,
+    by: PlayerId | undefined = this.costDiscardFor === null ? this.state.decisionSource?.controller : undefined,
+  ): boolean {
+    return causeProhibited(this.state, this.registry, "discard", player, by);
+  }
+
   /**
    * `player` discards `ids` from their hand (rule 701.9a): into the
    * graveyard as one batch, then one `cards-discarded` event — the single
@@ -73953,7 +73993,7 @@ controlledBy,
     // What's resolving (or paying a cost) caused it — its controller is the
     // discard's cause (Psychic Purge). Nothing is at cleanup (rule 514.1).
     const cause = this.state.decisionSource?.controller;
-    if (this.costDiscardFor === null && causeProhibited(this.state, this.registry, "discard", player, cause)) return;
+    if (this.discardProhibited(player)) return;
     if (
       this.costDiscardFor === null &&
       (this.discardToLibraryReplacement(player, cause) !== null || this.discardEntersCompeting(player, ids, cause) !== null)
@@ -74198,7 +74238,7 @@ controlledBy,
    * (`GameState.heldChoices`): the cards stay in hand until the release. */
   private holdDiscard(player: PlayerId, cards: readonly ObjectId[]): void {
     const held = this.state.heldChoices;
-    if (held === undefined || cards.length === 0) return;
+    if (held === undefined || cards.length === 0 || this.discardProhibited(player)) return;
     const cause = this.state.decisionSource?.controller;
     // One player's cards held one at a time (Sirocco) are one discard.
     const same = held.discards.findIndex((d) => d.player === player && d.cause === cause);

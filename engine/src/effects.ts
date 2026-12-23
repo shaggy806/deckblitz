@@ -15314,6 +15314,13 @@ export interface EffectApi {
   /** Whether `target` is tapped as this resolves; `undefined` when it isn't a
    * permanent on the battlefield (`mayBeDone`'s "may tap"). */
   tappedNow(target: TargetRef): boolean | undefined;
+  /** Whether this spell or ability can't cause `player` to discard cards
+   * (Tamiyo, Collector of Tales — `causeProhibited`). */
+  cantCauseDiscard(player: PlayerId): boolean;
+  /** Whether it could have `player` sacrifice `object`: a permanent they
+   * control that can be sacrificed, and nothing that says it can't cause them
+   * to (Sigarda, Host of Herons). */
+  couldSacrifice(player: PlayerId, object: ObjectId): boolean;
   /** This context with `player` as its controller — see `as-player`. */
   asPlayer(player: PlayerId): ResolutionContext;
   /** This context with `card`, which the resolution found rather than
@@ -18624,8 +18631,8 @@ function applyEachPlayerMay(
     // Nor what they couldn't do in full, as a `may` of their own isn't
     // offered: "they may tap that permanent. If they don't, …" with it
     // already tapped or gone counts as their not doing it (rule 701.26a;
-    // Charismatic Conqueror's ruling).
-    if (spec.effect !== undefined && !mayBeDone(spec.effect, ctx.asPlayer(player))) continue;
+    // Charismatic Conqueror's ruling). Nor what this can't cause them to do.
+    if (spec.effect !== undefined && !optionOpen(spec.effect, player, ctx)) continue;
     const parked = ctx.parkedCount();
     const pendingBefore = ctx.decisionPending();
     // "Half their life": a life amount is the asked player's own, read now
@@ -22618,6 +22625,27 @@ export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext): boolean {
     if (from === undefined || to === undefined || ctx.countersHere(to) === undefined) return false;
     if (from.kind === "object" && to.kind === "object" && from.object === to.object) return false;
     return kindsHere(ctx, from, action.counter).length > 0;
+  }
+  return true;
+}
+
+/**
+ * Whether `player` could choose to do `effect`, an option `ctx`'s spell or
+ * ability gives them: all of it ({@link mayBeDone}), and nothing it can't cause
+ * them to do. "If that spell or ability gives you the option to sacrifice a
+ * permanent or to discard a card, you can't take that option" (Tamiyo,
+ * Collector of Tales's ruling); a hand of no cards can still be discarded, no
+ * card being (Will of the Jeskai's).
+ */
+export function optionOpen(effect: EffectSpec, player: PlayerId, ctx: ResolutionContext): boolean {
+  if (!mayBeDone(effect, ctx.asPlayer(player))) return false;
+  const action = effect.kind === "sequence" ? effect.effects[0] : effect;
+  if ((action?.kind === "discard" && action.target === "you") || (action?.kind === "discard-hand" && action.who === "you")) {
+    return !ctx.cantCauseDiscard(player) || ctx.handSizeOf(player) === 0;
+  }
+  if (action?.kind === "sacrifice-target") {
+    const target = objectRefAct(action.target, ctx);
+    return target?.kind === "object" && ctx.couldSacrifice(player, target.object);
   }
   return true;
 }
