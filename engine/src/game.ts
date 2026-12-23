@@ -6669,7 +6669,9 @@ export class Game {
         return bearsOnCombat(ability.effect, fights) || aimsAtBoard(action.targetOptions);
       }
       if (action.kind === "cast-spell") {
-        if (aimsAtBoard(action.targetOptions)) return true;
+        // A cast for sneak is only ever made in this step, and returns an
+        // unblocked attacker for it; a creature takes its place (702.190a-b).
+        if (action.sneakReturn !== undefined || aimsAtBoard(action.targetOptions)) return true;
         if (!this.registry.has(action.cardName)) return false;
         const def = this.registry.get(action.cardName);
         if (castBearsOnCombat(def)) return true;

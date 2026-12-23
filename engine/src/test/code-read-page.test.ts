@@ -73,6 +73,24 @@ describe("whether a player could change a combat", () => {
     expect(could(["Plains", "Plains"], ["Flamescroll Celebrant"])).toBe(true);
   });
 
+  it("counts a cast for sneak, which can only be made there (rule 702.190a, Kitsune's Technique)", () => {
+    /** Alice's Grizzly Bears attack, with mana for the technique's sneak cost
+     * alone. Blocked, they can't be returned to pay it. */
+    const sneaking = (blocked: boolean): boolean => {
+      const { game, a, b } = table({ openingHandSize: 0 });
+      const attacker = spawn(game, "Grizzly Bears");
+      const blocker = spawn(game, "Wall of Omens", B);
+      for (const name of ["Island", "Island"]) spawn(game, name);
+      toHand(game, "Kitsune's Technique");
+      a.declareAttackersFn = () => [{ attacker, defender: B }];
+      if (blocked) b.declareBlockersFn = () => [{ blocker, attacker }];
+      game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.priority.holder === A);
+      return game.canChangeCombat(A);
+    };
+    expect(sneaking(false)).toBe(true);
+    expect(sneaking(true)).toBe(false);
+  });
+
   it("counts every way of preventing combat damage", () => {
     expect(could(["Plains", "Swamp", "Swamp", "Swamp", "Swamp"], ["Inkshield"])).toBe(true);
     expect(could(["Forest", "Forest", "Forest"], ["Obscuring Haze"])).toBe(true);
