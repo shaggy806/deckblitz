@@ -156,6 +156,39 @@ their run-3 rates, well inside the noise, and Jeskai Striker is still last (its 
 3.25 of 4) with Elsha cast in every game. The rest of the field landed where run 3 had it (Temur
 Roar first at 50%). A full 12-round run would tell a 10-point change from noise; this one can't.
 
+**5. Six weeks of bot changes later** (2026-12-23): `--pool upgrades --rounds 24 --budget work`, 336
+games, 96 a deck at 24 tables, all finished. The error is by table, since a deck often wins several
+of a table's four rotations; it tells 5% from 15%.
+
+| Deck (Upgraded) | Run 3 | Run 5 |
+|---|---|---|
+| Sultai Arisen | 37.5% | 43.8% ± 4.3 |
+| Family Matters | 22.9% | 34.4% ± 5.8 |
+| Token Triumph | 35.4% | 33.3% ± 5.1 |
+| Tramplesaurus Rex | 29.2% | 32.3% ± 4.6 |
+| First Flight (Kangee since) | 31.3% | 32.3% ± 5.1 |
+| Chaos Incarnate | 14.6% | 30.2% ± 5.2 |
+| Reign of Dragons | 16.7% | 30.2% ± 4.3 |
+| Draconic Destruction | 31.3% | 24.0% ± 4.6 |
+| Temur Roar (Eshki since) | 54.2% | 22.9% ± 4.0 |
+| Mardu Surge | 20.8% | 20.8% ± 4.4 |
+| Grave Danger | 16.7% | 16.7% ± 3.6 |
+| World Shaper (Szarel since) | 20.8% | 15.6% ± 3.3 |
+| Abzan Armor | 14.6% | 9.4% ± 2.9 |
+| Jeskai Striker (Elsha since) | 4.2% | 4.2% ± 1.9 |
+
+- **The field is flatter**: nothing wins twice an even share, and Chaos Incarnate and Reign of
+  Dragons, at 15-17% in run 3, are above one. Grave Danger, 0 of 20 on 2026-11-15, is back at 17%.
+- **Abzan Armor is at the 10% line**: 9 wins of 96, out first in 35 of the games. Two losses read
+  turn by turn (`bot:watch`, seeds 95 and 233): one stuck on three lands from round 3 to round 6 in
+  front of twelve Dragons, one played well (Felothar's ability on a 2/10 for ten cards) and
+  outgrown. No fault of the bot's in either.
+- **Jeskai Striker is no better for the bot having lost the habits it was kept out for**: Ponder is
+  cast in 11 of the 15 games it can be, Consider in 12 of 16, and neither of the two losses read
+  (seeds 21 and 47) had a sweep of its own board or a wasted card. It runs out of cards by round six
+  with 1/1s and 2/2s out, and is left alone or outgrown: out first in 32 games, third in 26, and
+  the winner in 4. The list, then, not the bots.
+
 ## The four weakest decks, diagnosed
 
 After run 2, ten losses of each of Abzan Armor, Jeskai Striker, Grave Danger and Chaos Incarnate
@@ -191,17 +224,12 @@ budgets, so they are other games of the same pods, not the clocked games themsel
 
 ## Open
 
-- **Reign of Dragons' drop** between runs 2 and 3, left as it is (the user's call, 2026-11-11:
-  the field plays more evenly and no bot is noticeably weak, so the risk is low). A `bot:ab` of
-  the bot with `standingEffects` against the one before it was started and stopped: 39 of its
-  first 40 games ran out of worker memory (`BACKLOG.md`, Tooling). If the deck looks weak in
-  play, `deck-autopsy.mjs` on its losses is the next step.
-- **Three decks sit at 15-17%** (Grave Danger, Abzan Armor, Chaos Incarnate), above the roughly
-  10% at which a deck comes out of the pool and inside the noise of 20%. What's left for them is
-  in the bots (`BACKLOG.md`: a commander recast over a threat, graveyard casts the evaluation
-  doesn't count, chip attacks with the only blockers).
-- **Jeskai Striker** comes back into the pool when the bots stop holding loot spells, sweeping
-  their own board and wasting Shiko's copy.
+- **Abzan Armor, at the 10% line** (run 5: 9.4% ± 2.9): the user's call. Out of the bots' pool
+  under the allowance, or kept with another pass over its list; nothing was found for the bots to do
+  better with it.
+- **Jeskai Striker stays out**, now for its list: 4.2% in run 5, with the bots over the habits it
+  was kept out for. Another list, or leave it to players.
+- Reign of Dragons' drop between runs 2 and 3 was noise or has been made up since (30.2% in run 5).
 - **Temur Roar** still wins twice its share: a board of big fliers is what v2 plays best.
   Cutting it back would even the field from the list side; not done, since the ask was stronger
   decks. **Done 2026-11-15, from the commander's side** (the user's call): Ureni of the

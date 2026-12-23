@@ -111,26 +111,29 @@ short line each; when one lands, delete it here and move its `BACKLOG.md` line t
 
 - **A plan for the strong decks with no guide** (2026-11-24; the user: "the same treatment to the other strong decks as we gave to my friend's"; the decks changed 2026-11-25, when the eight Archidekt decks came out for EDHREC's averages, `docs/plans/strong-bot-decks.md`): the eleven averages (Krenko, Edgar Markov, The Ur-Dragon, Y'shtola, Lathril, Giada, Pantlaza; Grand Arbiter Augustin, Etali, Zur, Liesa from 2026-11-26) and Ureni. Only The First Sliver is built from its builder's guide (`deck-biases.md`); Giada's and Edgar Markov's entries, from the guides of two decks no longer here, went with them. An average has no builder to write one, so the sources left are two of the user's three: he gleans a strategy from playing the deck himself, or the bots' games are watched and a guide written from what wins and loses them (a primer for another player's deck of the same commander needs that player's word first). Then as before: the guide tried on boards, an entry in `deck-bias.ts` for what the bot gets wrong, gate scenarios that fail without each part, and a clocked bench with and without it. Krenko's, Lathril's and Etali's averages are the lowest (6 of 24 each against three Bracket 3 decks).
 - **Atraxa has no Bracket 4 deck** (2026-11-25): EDHREC's average Atraxa, Praetors' Voice list won 4 of 24 against three Bracket 3 decks where the other seven averages won 6 to 13, so it stayed out when they went in (the user: "add all except atraxa"). Every card of it is in the pool (`gen-strong-decks.mjs`'s `DECKS` takes `["Atraxa", "atraxa-praetors-voice"]`). Its games ran longest (37 turns on average), a proliferate and planeswalker deck the bots may simply play slowly: read its losses (`bot:losses`, `bot:watch`) before adding it.
-- **Re-measure the upgraded pool's weakest decks on today's bot** (`deck-winrates.mjs --pool blitz`, `docs/plans/upgraded-decks.md`, "Open"): Grave Danger won 0 of 20 and Abzan Armor 1 of 20 on 2026-11-15 (the attack check of that day sends fewer attackers, and Grave Danger wins by swarming), and Reign of Dragons fell from 40% to 17% between two runs of 2026-11-11 with its list unchanged. Twenty games can't tell 0% from 15%, and the bots have changed a great deal since; a deck below about 10% comes out of the bots' pool (the user's allowance).
+- **Abzan Armor (Upgraded) is at the line where a deck comes out of the bots' pool** (2026-12-23, `docs/plans/upgraded-decks.md`, run 5: 9 of 96, 9.4% ± 2.9; the user's allowance is about 10%): the user's call, out or another list. Two losses read turn by turn had no fault of the bot's in them.
 - **What the four weak upgraded decks' autopsies found in the bots** (2026-11-11; ten replayed
-  losses each, `docs/plans/upgraded-decks.md`, "The four weakest decks"). None is fixed:
+  losses each, `docs/plans/upgraded-decks.md`, "The four weakest decks"). None was fixed for itself; what
+  run 5 (2026-12-23, 336 games) says of each is after it:
   - `graveyardCastable` counts a static `mayPlay`'s cards since 2026-11-17 (`COMPLETED.md`), by
     its filter and its per-turn cap; left: `scry-pick.ts`'s own `castableFromGraveyard` (a
     surveil choice) still reads only a card's own flashback, escape or `mayPlaySelf`, and the
     count doesn't read `yourTurnOnly` or a permission already used this turn.
   - A commander is recast in preference to a castable five- to seven-drop (Kardur in six of ten
-    Chaos Incarnate replays; Felothar five times in one Abzan game, about 40 mana).
+    Chaos Incarnate replays; Felothar five times in one Abzan game, about 40 mana). Not looked at in run
+    5, where Chaos Incarnate won 30%, twice what it did.
   - Sweepers into its own best board (Jeskai: Vanquish the Horde at 47:T23 and 8:T32), and
     Pongify on its own Soldier token with no opposing creature (8:T12).
   - A draw spell loses to a same-cost creature as a passive permanent did before
     `standingEffects` (Read the Bones cast in 5 of 15 games castable, Faithless Looting and
-    Frantic Search held from the opening hand while stuck on three lands).
+    Frantic Search held from the opening hand while stuck on three lands). Mostly gone: Read the Bones in
+    17 of 27, Night's Whisper 21 of 37, Ponder 11 of 15, Brainstorm 17 of 18; Harmonize is still cast in
+    only 27 of 59.
   - With Shiko out, the second spell of a turn was one she copies in 4 of 12 two-spell turns.
   - Walls sent for chip damage with no vigilance, leaving no blockers (Abzan 144:T29, 44:T20).
 - **Jeskai Striker (Upgraded) is kept from the bots** (2026-11-11, `SampleDeck.bots: false`): 2
-  wins in 48 games after its list fix. Back in the pool when the bot habits its autopsy found
-  (the item above) are fixed. Grave Danger, Abzan Armor and Chaos Incarnate sit at 15-17%, above
-  the roughly 10% at which a deck comes out (the user's allowance).
+  wins in 48 games after its list fix, and 4 in 96 on 2026-12-23, with the habits it was kept out for
+  mostly gone. It needs another list, or stays the players'.
 
 ## Training scenarios
 

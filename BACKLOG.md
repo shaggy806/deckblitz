@@ -128,9 +128,9 @@ Combos
 Decks
 - **A plan for the strong decks with no guide**
 - **Atraxa has no Bracket 4 deck**: read its losses first.
-- **Re-measure the upgraded pool's weakest decks on today's bot**
+- **Abzan Armor (Upgraded) is at the line where a deck comes out of the bots' pool**: the user's call.
 - **What the four weak upgraded decks' autopsies found in the bots**: six habits.
-- **Jeskai Striker (Upgraded) is kept from the bots** until those habits are fixed.
+- **Jeskai Striker (Upgraded) is kept from the bots** until it has a better list.
 
 Training scenarios
 - **More training scenarios.**
