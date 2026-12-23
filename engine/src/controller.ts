@@ -3067,6 +3067,12 @@ export class HeuristicBotController extends AutomaticController {
     /** The board with a land just played (`afterPlaying`), by the play. */
     readonly landed: Map<string, ControllerView | null>;
   } | null = null;
+  /** The casts on offer as `toCastSpell` has built them on one board: the
+   * picks that go ahead of the turn's spells, the holds that ask where a spell
+   * would be aimed and the cast itself each built every one of them again,
+   * three times a cast on average, and each ranks every legal target
+   * (2026-12-23). Dropped as each `propose` starts, as `reachMemo` is. */
+  private castMemo: { readonly state: GameState; readonly casts: Map<CastSpellLegal, Action> } | null = null;
   /** How much more an attacker must be worth than the blocker that trades
    * with it before v1 takes the trade (`blockWorth`). The combat
    * simulation's stand-in takes even trades (`CombatRolloutController`). */
@@ -4502,7 +4508,19 @@ export class HeuristicBotController extends AutomaticController {
     };
   }
 
+  /** `given` built into this bot's cast of it: its targets, modes, X and what
+   * it is paid with. Each is built once a `propose` (`castMemo`). */
   protected toCastSpell(state: GameState, given: CastSpellLegal): Action {
+    const memo = this.castMemo?.state === state ? this.castMemo.casts : null;
+    let cast = memo?.get(given);
+    if (cast === undefined) {
+      cast = this.buildCast(state, given);
+      memo?.set(given, cast);
+    }
+    return cast;
+  }
+
+  private buildCast(state: GameState, given: CastSpellLegal): Action {
     const legal = this.retargetableOnly(state, given);
     const player = this.playerId;
     // An additional cost's sacrifice gives up the cheapest permanent it may.
@@ -9486,6 +9504,7 @@ export class HeuristicBotController extends AutomaticController {
   protected propose(view: ControllerView): Action {
     this.proposedActivation = null;
     this.reachMemo = null;
+    this.castMemo = { state: view.state, casts: new Map() };
     const awaited = answerAwaited(this, view);
     if (awaited !== null) return awaited;
 
@@ -9530,18 +9549,14 @@ export class HeuristicBotController extends AutomaticController {
     );
     if (payoff !== null) return payoff;
     // A cost reducer that lets a second spell fit this turn (`reducerFirst`).
+    const would = options.filter((o): o is CastSpellLegal => o.kind === "cast-spell" && this.wouldCast(view.state, o));
     const reducer = this.reducerFirst(
       view,
-      options
-        .filter((o): o is CastSpellLegal => o.kind === "cast-spell" && this.wouldCast(view.state, o))
-        .map((o) => this.toCastSpell(view.state, o)),
+      would.map((o) => this.toCastSpell(view.state, o)),
     );
     if (reducer !== null) return reducer;
 
-    const spells = options.filter(
-      (o): o is CastSpellLegal =>
-        o.kind === "cast-spell" && this.wouldCast(view.state, o) && !this.holdsForNextSpell(o, options),
-    );
+    const spells = would.filter((o) => !this.holdsForNextSpell(o, options));
     if (spells.length > 0) {
       // The dearest, the first of a tie; of a card's sneak offers the one that
       // takes back the attacker worth least (rule 702.190a).
