@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
+import { poolSize } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
   A,
@@ -24,6 +25,7 @@ import {
   nextTurn,
   pickTargets,
   ref,
+  settle,
   spawn,
   table,
   toGraveyard,
@@ -348,4 +350,32 @@ describe("the cards a cast may delve are counted from the face's price (Teval, A
     const giant = toHand(game, "Bonecrusher Giant");
     expect([casts(game, giant, 0)[0].delve?.maxCards, casts(game, giant, 1)[0].delve]).toEqual([1, undefined]);
   });
+});
+
+it("mana for activating abilities pays for cycling, one of them (The Enigma Jewel, rule 702.29a)", () => {
+  const { game } = table();
+  const jewel = spawn(game, "The Enigma Jewel");
+  game.state.objects[jewel].tapped = false;
+  const card = toHand(game, "Miscalculation");
+  const before = hand(game).length;
+  expect(game.canDispatch({ type: "cycle", player: A, card })).toBeNull();
+  game.dispatch({ type: "cycle", player: A, card });
+  settle(game);
+  expect([zone(game, card), hand(game).length, game.state.objects[jewel].tapped]).toEqual(["graveyard", before, true]);
+});
+
+it("what mana does for abilities of creatures it doesn't for a creature card in hand, which is none (rule 109.2)", () => {
+  const { game } = table();
+  lands(game, "Forest", 5);
+  // "Spend this mana only to … activate abilities of creatures", and its ruling.
+  const castle = spawn(game, "Castle Garenbrig");
+  game.state.objects[castle].tapped = false;
+  activate(game, castle, 1);
+  expect(poolSize(game.state.players[A].manaPool)).toBe(6);
+  const cycles = (name: string): string | null => game.canDispatch({ type: "cycle", player: A, card: toHand(game, name) });
+  expect(cycles("Barkhide Mauler")).toMatch(/cannot pay/);
+  // "As though it were mana of any color to activate abilities of creatures you
+  // control": cycling {R} off the Forest left.
+  spawn(game, "Agatha's Soul Cauldron");
+  expect(cycles("Desert Cerodon")).toMatch(/cannot pay/);
 });

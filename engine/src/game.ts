@@ -21666,19 +21666,22 @@ export class Game {
     if (this.abilitiesProhibited(player, this.state.objects[cardId], false, false, false, true)) {
       return `${player} can't activate ${def.name}'s abilities`;
     }
-    if (this.payMana(player, this.cyclingCost(player, cardId)) === null) {
+    if (this.cyclingPayment(player, cardId) === null) {
       return `${player} cannot pay the cycling cost of ${def.name}`;
     }
     return null;
   }
 
-  /** What cycling `cardId` costs `player`: an activated ability's cost
-   * (rule 702.29a), so a tax on abilities of sources in every zone reaches it
-   * (602.2b — Skyseer's Chariot naming the card); one on permanents' doesn't. */
-  private cyclingCost(player: PlayerId, cardId: ObjectId): ManaCost {
+  /** The payment of what cycling `cardId` costs `player`, or `null`: an
+   * activated ability's cost (rule 702.29a), so a tax on abilities of sources
+   * in every zone reaches it (602.2b — Skyseer's Chariot naming the card), one
+   * on permanents' doesn't, and mana to be spent only on activating abilities
+   * (The Enigma Jewel) pays for it. */
+  private cyclingPayment(player: PlayerId, cardId: ObjectId): ManaPayment | null {
     const ability = this.cyclingAbilityOf(this.state.objects[cardId].cardName);
-    if (ability === undefined) return parseManaCost(null);
-    return this.activatedAbilityManaCost(player, cardId, ability).cost;
+    if (ability === undefined) return null;
+    const { cost } = this.activatedAbilityManaCost(player, cardId, ability);
+    return this.payMana(player, cost, undefined, undefined, { kind: "ability", source: cardId, ability });
   }
 
   /** A card's cycling ability as it resolves (rule 702.29a): "Draw a card",
@@ -21713,7 +21716,7 @@ export class Game {
     const cycling = def.cycling;
     if (cycling === null) throw new Error(`${def.name} does not have cycling`);
 
-    const payment = this.payMana(player, this.cyclingCost(player, cardId));
+    const payment = this.cyclingPayment(player, cardId);
     if (payment === null) throw new Error(`${player} cannot pay the cycling cost of ${def.name}`);
     const cyclingManaSpent = this.executePayment(player, payment);
     // Cycling's cost discards the card (rule 702.29a: "[Cost], Discard this
@@ -36575,9 +36578,12 @@ export class Game {
           if (!granted) continue;
         }
       }
+      // "Abilities of creatures you control": permanents (rule 109.2), as for mana
+      // restricted to them (`manaUnitCanPay`), so not a card cycled from a hand.
       if (rule.activatingOf !== undefined) {
         if (
           purpose?.kind !== "ability" ||
+          this.state.objects[purpose.source]?.zone !== "battlefield" ||
           !matchesFilter(this.state, this.registry, purpose.source, rule.activatingOf, { you: player })
         ) {
           continue;
