@@ -7,7 +7,7 @@ import { TargetedMark } from './TargetedMark.tsx'
 import { BadgeText, MarkerIcon } from './MarkerIcon.tsx'
 import { stripReminders } from './textKeywords.ts'
 import { CardFlags } from './CardFlags.tsx'
-import type { ChosenAnswer, Goader } from './CardFlags.tsx'
+import type { Goader } from './CardFlags.tsx'
 import { faceDownArtClass, faceDownLabel } from './faceDown.ts'
 import { ArtCredit } from './ArtCredit.tsx'
 import { TaxBadge } from './TaxBadge.tsx'
@@ -46,13 +46,6 @@ export interface CardTileProps {
   /** The whole commander tax, when cost reductions paid some of it
    * (`TaxBadge`). */
   readonly taxReducedFrom?: number
-  /** How many identical permanents this tile stands in for (a land stack). */
-  readonly stackCount?: number | null
-  /** The seat-colour class of whoever this permanent is attacking, or null.
-   * The tile is outlined in it, because the `⚔ <name>` badge is small,
-   * overlaid on art and regularly unreadable — colour survives at tile size
-   * where four characters of text do not. */
-  readonly attackSeat?: string | null
   /** What on the stack targets this card (a spell a counterspell is aimed
    * at), or null: a red frame and a reticle over the art. */
   readonly aimedBy?: string | null
@@ -60,12 +53,6 @@ export interface CardTileProps {
   readonly goaders?: readonly Goader[]
   /** The player this Aura is attached to (a Curse), drawn as a flag. */
   readonly enchanting?: Goader | null
-  /** This battle's protector (rule 310.9), or null. */
-  readonly protectedBy?: Goader | null
-  /** The player chosen for this permanent, or null. */
-  readonly chosenPlayer?: Goader | null
-  /** What each player chose as it entered (Archangel of Strife). */
-  readonly chosenBy?: readonly ChosenAnswer[]
   /** Its owner when someone else controls it, or null (`CardFlags`). */
   readonly ownedBy?: Goader | null
   /** Its controller when it's attached to another player's permanent, or
@@ -187,14 +174,9 @@ export function CardTile({
   badge = null,
   extraGenericCost = 0,
   taxReducedFrom,
-  stackCount = null,
-  attackSeat = null,
   aimedBy = null,
   goaders = [],
   enchanting = null,
-  protectedBy = null,
-  chosenPlayer = null,
-  chosenBy = [],
   ownedBy = null,
   controlledBy = null,
   layout = 'title',
@@ -404,7 +386,6 @@ export function CardTile({
     selected ? 'selected' : '',
     activatable ? 'activatable' : '',
     dimmed ? 'dimmed' : '',
-    attackSeat ? `attacking-at ${attackSeat}` : '',
     aimedBy !== null ? 'aimed' : '',
     clickable ? 'clickable' : '',
   ]
@@ -554,18 +535,12 @@ export function CardTile({
         {obj.loyalty !== null ? <LoyaltyCounter value={obj.loyalty} /> : null}
       </span>
 
-      {stackCount !== null && stackCount > 1 ? (
-        <span className="card-stack">×{stackCount}</span>
-      ) : null}
       {obj.lights !== undefined && faceDown === null ? <AttractionLights lights={obj.lights} /> : null}
       {notesAside ? null : (
         <CardFlags
           obj={obj}
           goaders={goaders}
           enchanting={enchanting}
-          protectedBy={protectedBy}
-          chosenPlayer={chosenPlayer}
-          chosenBy={chosenBy}
           ownedBy={ownedBy}
           controlledBy={controlledBy}
           compact={false}

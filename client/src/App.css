@@ -6844,24 +6844,19 @@
    replacement for it. `outline` rather than `border`, so no tile changes
    size when an attack is declared, and it wins over .selected's own ring by
    sitting outside it. */
-.card-tile.attacking-at,
 .mini-tile.attacking-at {
   outline: 2px solid var(--attack-seat);
   outline-offset: 1px;
 }
-.card-tile.attacking-at.seat-a,
 .mini-tile.attacking-at.seat-a {
   --attack-seat: var(--seat-a);
 }
-.card-tile.attacking-at.seat-b,
 .mini-tile.attacking-at.seat-b {
   --attack-seat: var(--seat-b);
 }
-.card-tile.attacking-at.seat-c,
 .mini-tile.attacking-at.seat-c {
   --attack-seat: var(--seat-c);
 }
-.card-tile.attacking-at.seat-d,
 .mini-tile.attacking-at.seat-d {
   --attack-seat: var(--seat-d);
 }
@@ -6871,7 +6866,6 @@
    anywhere yet" looked the same -- only the badge told them apart. The
    seat colour takes over the whole ring instead, so gold only ever means
    "waiting to be sent". */
-.card-tile.attacking-at.selected,
 .mini-tile.attacking-at.selected {
   border-color: var(--attack-seat);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--attack-seat) 35%, transparent);
@@ -6883,7 +6877,6 @@
 .mini-tile.attacking-at.clickable:focus-visible {
   outline: 2px solid var(--attack-seat);
 }
-.card-tile.attacking-at.selected.clickable:hover,
 .mini-tile.attacking-at.selected.clickable:hover,
 .mini-tile.attacking-at.selected.clickable:focus-visible {
   border-color: var(--attack-seat);

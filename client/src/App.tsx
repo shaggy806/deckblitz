@@ -4923,7 +4923,7 @@ function Table({
   const tileFor = (
     obj: VisibleObject,
     ids: readonly ObjectId[] = [obj.id],
-    opts: { stackCount?: number; mini?: boolean } = {},
+    stackCount: number | null = null,
   ) => {
     const id = obj.id
     let highlight = false
@@ -5175,45 +5175,16 @@ function Table({
       onBattlefield && host !== undefined && host.controller !== obj.controller ? seatOf(obj.controller) : null
     // A face-down permanent wears its owner's card back.
     const backSeat = view.turnOrder.includes(obj.owner) ? seatClassOf(seatingOf(view), obj.owner) : null
-    if (opts.mini) {
-      return (
-        <MiniTile
-          key={id}
-          obj={obj}
-          highlight={highlight}
-          selected={selected}
-          activatable={activatable}
-          badge={badge}
-          stackCount={opts.stackCount ?? null}
-          blockedCount={blockedCount}
-          attackSeat={attackSeat}
-          aimedBy={aimedBy}
-          goaders={goaders}
-          enchanting={enchanting}
-          protectedBy={protectedBy}
-          chosenPlayer={chosenPlayer}
-          chosenBy={chosenBy}
-          ownedBy={ownedBy}
-          controlledBy={controlledBy}
-          held={(obj.holding ?? []).map((h) => ({ id: h, obj: view.objects[h] ?? null }))}
-          ownerSeat={backSeat}
-          controllerSpeed={view.players[obj.controller]?.speed ?? null}
-          onClick={onTileClick}
-          payMark={payMark}
-          prefs={prefs}
-          {...(mine && !touch ? { onContextMenu: () => prefMenu.setOf(ids) } : {})}
-        />
-      )
-    }
     return (
-      <CardTile
+      <MiniTile
         key={id}
         obj={obj}
         highlight={highlight}
         selected={selected}
         activatable={activatable}
         badge={badge}
-        stackCount={opts.stackCount ?? null}
+        stackCount={stackCount}
+        blockedCount={blockedCount}
         attackSeat={attackSeat}
         aimedBy={aimedBy}
         goaders={goaders}
@@ -5223,8 +5194,13 @@ function Table({
         chosenBy={chosenBy}
         ownedBy={ownedBy}
         controlledBy={controlledBy}
+        held={(obj.holding ?? []).map((h) => ({ id: h, obj: view.objects[h] ?? null }))}
         ownerSeat={backSeat}
+        controllerSpeed={view.players[obj.controller]?.speed ?? null}
         onClick={onTileClick}
+        payMark={payMark}
+        prefs={prefs}
+        {...(mine && !touch ? { onContextMenu: () => prefMenu.setOf(ids) } : {})}
       />
     )
   }
@@ -5277,13 +5253,10 @@ function Table({
             // cancels the pointer stream this drag runs on.
             onDragStart={own ? (e) => e.preventDefault() : undefined}
           >
-            {tileFor(entry.sample, entry.ids, {
-              // Identical permanents folded here in the client, each of which
-              // may itself be one of the engine's compacted token stacks —
-              // see `BoardEntry.count`.
-              stackCount: entry.count,
-              mini: true,
-            })}
+            {/* Identical permanents folded here in the client, each of which
+                may itself be one of the engine's compacted token stacks —
+                see `BoardEntry.count`. */}
+            {tileFor(entry.sample, entry.ids, entry.count)}
             {entry.attachments.length > 0 ? (
               <div className="attachments">
                 {entry.attachments.map((a, i) => (
@@ -5299,7 +5272,7 @@ function Table({
                       { '--att-z': entry.attachments.length - i } as CSSProperties
                     }
                   >
-                    {tileFor(a, [a.id], { mini: true })}
+                    {tileFor(a)}
                   </div>
                 ))}
               </div>

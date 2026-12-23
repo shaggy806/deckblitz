@@ -100,9 +100,9 @@ export interface HeldCard {
  * the full `CardTile` in a popover anchored to the tile itself. Everywhere
  * else a
  * card needs to be read directly (hand, the stack, library) — that's still
- * `CardTile`, unchanged; this is battlefield-only (see `tileFor`'s `mini`
- * option in `App.tsx`). `CommanderTile` gives the command zone the same
- * treatment in a text-only shape.
+ * `CardTile`, unchanged; this is battlefield-only (`tileFor` in `App.tsx`).
+ * `CommanderTile` gives the command zone the same treatment in a text-only
+ * shape.
  *
  * The popover is portalled to `document.body` and placed from JS — see
  * `useHoverPopover` for why it can't just be a CSS-revealed child.
