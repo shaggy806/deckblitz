@@ -255,8 +255,8 @@ export interface GameObject {
   enteredDevoured?: readonly LastKnownInfo[];
   /** The player it entered under instead of the one it would have this
    * stint (Gather Specimens — `OthersEnterReplacement.underYou`, rule
-   * 614.1a): the control effect the effect putting it there would make for
-   * that other player never starts. Gone as it leaves the battlefield. */
+   * 614.1a): what gave a player control of the spell it was doesn't go on
+   * to it (`Game.keepSpellControl`). Gone as it leaves the battlefield. */
   enteredUnderInstead?: PlayerId;
   /** Which of its two kicker costs its spell was kicked with (`kickedWith`),
    * carried across the stack-to-battlefield move the way `enteredTimesKicked`

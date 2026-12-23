@@ -15657,13 +15657,7 @@ export class Game {
         ...enterTypesEntry(enterAs),
         ...faceDownEntry(enterAs),
       });
-      // Kept there by a control effect, as a reanimation "under your
-      // control" is (see `putOntoBattlefieldByEffect`).
       const entered = this.state.objects[id];
-      if (moved && under !== undefined && entered?.zone === "battlefield" && entered.controller !== under) {
-        this.gainControlByEffect(under, { kind: "object", object: id }, false, true);
-        entered.summoningSick = true;
-      }
       if (moved && to === "battlefield") {
         // "If those Auras would leave the battlefield, exile them instead"
         // (Storm Herald): set after the move, which clears it.
@@ -19735,9 +19729,6 @@ export class Game {
       ...(under !== undefined ? { under } : {}),
       ...(entry.tapped === true ? { tapped: true } : {}),
     });
-    if (under !== undefined && this.state.objects[cardId]?.zone === "battlefield" && this.state.objects[cardId].controller !== under) {
-      this.gainControlByEffect(under, { kind: "object", object: cardId }, false, true, { split: false });
-    }
     // "If you do, it gains '…'" (Serra Paragon): the land, from the moment
     // it's on the battlefield, for as long as it's that object (rule 400.7).
     if (entered && entry.gainsTriggered !== undefined && this.state.objects[cardId]?.zone === "battlefield") {
@@ -38578,8 +38569,10 @@ export class Game {
       putOnStackBy !== undefined && putOnStackBy !== object.owner
         ? [{ controller: putOnStackBy, timestamp: 0, untilEndOfTurn: false, entered: true as const }]
         : [];
-    object.controlEffects = [...(object.controlEffects ?? []), ...byDefault, ...effects];
     const latest = effects[effects.length - 1];
+    // The move took the player it entered under for its default controller.
+    const others = (object.controlEffects ?? []).filter((e) => e.controller !== latest.controller);
+    object.controlEffects = [...others, ...byDefault, ...effects];
     if (object.controller === latest.controller) return;
     object.controller = latest.controller;
     object.summoningSick = true;
@@ -38663,9 +38656,6 @@ export class Game {
     // theirs: the spell's control effects end with the stack.
     if (spellControl !== undefined && this.state.objects[id]?.zone === "battlefield" && this.state.objects[id].enteredUnderInstead === undefined) {
       this.keepSpellControl(id, spellControl, putOnStackBy);
-    } else if (under !== undefined && this.state.objects[id]?.zone === "battlefield" && this.state.objects[id].controller !== under) {
-      this.gainControlByEffect(under, { kind: "object", object: id }, false, true, { split: false });
-      this.state.objects[id].summoningSick = true;
     }
     // Its granted offspring was paid (Zinnia): the permanent it becomes has
     // offspring's "when this permanent enters, if its offspring cost was
@@ -49670,13 +49660,6 @@ export class Game {
                 ...(options?.enterTapped === true ? { tapped: true } : {}),
               })
             ) {
-              // Kept there by a control effect, as a reanimation "under your
-              // control" is (see `putOntoBattlefieldByEffect`).
-              const entered = this.state.objects[id];
-              if (entered?.zone === "battlefield" && entered.controller !== under) {
-                this.gainControlByEffect(under, { kind: "object", object: id }, false, true);
-                entered.summoningSick = true;
-              }
               this.emit({ type: "permanent-entered-battlefield", object: id });
             }
           }
@@ -50837,15 +50820,9 @@ controlledBy,
                     continue;
                   }
                   // "Return the other to the battlefield" — under the effect's
-                  // controller's control, kept there by a control effect as a
-                  // reanimation "under your control" is.
+                  // controller's control.
                   const moved = this.moveObject(id, "battlefield", { under: controller });
-                  const entered = this.state.objects[id];
-                  if (!moved || entered?.zone !== "battlefield") continue;
-                  if (entered.controller !== controller) {
-                    this.gainControlByEffect(controller, { kind: "object", object: id }, false, true);
-                    entered.summoningSick = true;
-                  }
+                  if (!moved || this.state.objects[id]?.zone !== "battlefield") continue;
                   this.emit({ type: "permanent-entered-battlefield", object: id });
                 }
               }),
@@ -68534,9 +68511,9 @@ controlledBy,
    * whoever owned it, and goes back to *their* graveyard when it dies,
    * which is why owner and controller have to diverge here rather than the
    * object simply changing hands. `runStateBasedActions` recomputes control
-   * (layer 2) afterwards, and the control effect recorded here is what keeps
-   * it there. Nothing is put under a player who has left the game (rule
-   * 800.4b).
+   * (layer 2) afterwards, and the control effect its entry records
+   * (`moveObjectUncached`) is what keeps it there. Nothing is put under a
+   * player who has left the game (rule 800.4b).
    */
   /** A card an effect puts onto the battlefield saying it "has no abilities"
    * (`EnterTypes.loseAbilities` — Xu-Ifit, Osteoharmonist): marked before its
@@ -68609,13 +68586,6 @@ controlledBy,
     });
     const entered = this.state.objects[target.object];
     if (entered === undefined || entered.zone !== "battlefield") return false;
-    if (under !== undefined && entered.controller !== under) {
-      // Layer 2 recomputes control every SBA pass and reverts to the owner
-      // unless a control *effect* says otherwise, so this has to go through
-      // the same path `gain-control` uses rather than just assigning.
-      this.gainControlByEffect(under, { kind: "object", object: target.object }, false, true);
-      entered.summoningSick = true;
-    }
     // Set after the move, which clears it: this is the permanent it follows.
     if (exileIfItWouldLeave === true) entered.exileIfItWouldLeave = true;
     // "Note the name of target … card … and put it onto the battlefield"
@@ -68833,12 +68803,7 @@ controlledBy,
       ...(object.owner !== player ? { under: player } : {}),
       ...(options.tapped === true ? { tapped: true } : {}),
     });
-    const entered = this.state.objects[id];
-    if (entered === undefined || entered.zone !== "battlefield") return;
-    if (entered.controller !== player) {
-      this.gainControlByEffect(player, { kind: "object", object: id }, false, true);
-      entered.summoningSick = true;
-    }
+    if (this.state.objects[id]?.zone !== "battlefield") return;
     this.emit({ type: "card-manifested", player, object: id, kind, ...(options.library !== undefined ? { library: options.library } : {}) });
     this.emit({ type: "permanent-entered-battlefield", object: id });
   }
@@ -70188,15 +70153,7 @@ controlledBy,
           ...(tapped ? { tapped: true } : {}),
           ...(faceDown ? { faceDown: "effect" as const } : {}),
         });
-        const object = this.state.objects[id];
-        if (object?.zone !== "battlefield") continue;
-        if (returnUnder !== undefined && object.controller !== returnUnder) {
-          // Layer 2 is recomputed every SBA pass, so this goes through the
-          // control-effect path, as `putOntoBattlefieldByEffect` does.
-          this.gainControlByEffect(returnUnder, { kind: "object", object: id }, false, true);
-          object.summoningSick = true;
-        }
-        entered.push(id);
+        if (this.state.objects[id]?.zone === "battlefield") entered.push(id);
       }
     });
     // Announced once every one of them is back: they return simultaneously,
@@ -72447,8 +72404,9 @@ controlledBy,
     player: PlayerId,
     target: TargetRef,
     untilEndOfTurn: boolean,
-    /** "Put it onto the battlefield under your control" — see
-     * `ControlEffect.entered`. */
+    /** What keeps a permanent with the player it entered under — see
+     * `ControlEffect.entered`: as it enters (`moveObjectUncached`, or a
+     * token made there), that player already its controller. */
     entered = false,
     opts: {
       readonly split?: boolean;
@@ -72485,20 +72443,6 @@ controlledBy,
     // "Other players can't gain control of them" (Guardian Beast): no new
     // control effect for them (rule 101.2: "can't" beats "can").
     if (!entered && this.controlGainProhibited(player, id)) return;
-    // Put onto the battlefield "under your control", but it enters under the
-    // control of an opponent of your choice instead (rule 614.1d), and already
-    // has: the effect that put it there has nothing to add.
-    if (
-      entered &&
-      object.chosenPlayer !== undefined &&
-      object.chosenPlayer !== player &&
-      this.registry.get(rulesTextName(object)).entersUnderChosenPlayer === true
-    ) {
-      return;
-    }
-    // So with one that entered under another player's control instead
-    // (Gather Specimens, rule 614.1a): it's already theirs.
-    if (entered && object.enteredUnderInstead !== undefined && object.enteredUnderInstead !== player) return;
     let timestamp = opts.timestamp;
     if (timestamp === undefined) {
       this.state.timestampSeq += 1;
@@ -73648,8 +73592,7 @@ controlledBy,
             const host = destination === "battlefield" ? opts.attachTo : undefined;
             if (host !== undefined && !this.readyToEnterAttached(id, host, player)) continue;
             // A card someone else owns enters under this player's control
-            // ("under your control"), kept there by a control effect as a
-            // reanimation's is (`putOntoBattlefieldByEffect`).
+            // ("under your control").
             const under =
               destination === "battlefield" && opts.underOwners !== true && this.state.objects[id]?.owner !== player
                 ? player
@@ -73661,10 +73604,6 @@ controlledBy,
               ...faceDownEntry(enterAs),
             });
             const entered = this.state.objects[id];
-            if (moved && under !== undefined && entered?.zone === "battlefield" && entered.controller !== under) {
-              this.gainControlByEffect(under, { kind: "object", object: id }, false, true);
-              entered.summoningSick = true;
-            }
             if (moved && destination === "battlefield") {
               // Set after the move, which clears it (as `putOntoBattlefieldByEffect`).
               if (opts.exileIfItWouldLeave === true && entered?.zone === "battlefield") {
@@ -74331,13 +74270,7 @@ controlledBy,
     ) {
       return;
     }
-    // Kept there by a control effect, as a reanimation "under your control"
-    // is (see `putOntoBattlefieldByEffect`).
     const entered = this.state.objects[id];
-    if (under !== undefined && entered?.zone === "battlefield" && entered.controller !== under) {
-      this.gainControlByEffect(under, { kind: "object", object: id }, false, true);
-      entered.summoningSick = true;
-    }
     if (counters !== undefined && entered?.zone === "battlefield") {
       this.addCounter({ kind: "object", object: id }, counters.kind, counters.amount, true, to ?? entered.owner);
     }
@@ -79437,14 +79370,7 @@ controlledBy,
     unset(this.state, "restartHeld");
     this.withEnterBatch(() => {
       for (const id of entering) {
-        const under = player !== this.state.objects[id].owner ? player : undefined;
-        if (!this.moveObject(id, "battlefield", under !== undefined ? { under } : {})) continue;
-        const entered = this.state.objects[id];
-        // Kept there by a control effect, as a reanimation "under your
-        // control" is (see `putOntoBattlefieldByEffect`).
-        if (under !== undefined && entered?.zone === "battlefield" && entered.controller !== under) {
-          this.gainControlByEffect(under, { kind: "object", object: id }, false, true);
-        }
+        if (!this.moveObject(id, "battlefield", { under: player })) continue;
         this.emit({ type: "permanent-entered-battlefield", object: id });
       }
     });
@@ -85341,15 +85267,12 @@ controlledBy,
       object.timestamp = this.state.timestampSeq;
       object.controlSinceSeq = this.state.timestampSeq;
       // Who it enters under: its owner, unless the effect puts it onto the
-      // battlefield under someone else's control. The control effect that
-      // keeps it there is the caller's to create, after the move (layer 2
-      // would hand it straight back otherwise), so it is put back under its
-      // owner at the end of this branch — but for the length of the entry it
-      // is that player's. Its replacements judge it as theirs (rule 614.12),
-      // and so does every trigger the entry sets off: Shalai and Hallar sees
-      // the counters Giada puts on an Angel reanimated under your control.
-      // "Enters under the control of an opponent of your choice" replaces all
-      // of that: the player chosen as it was about to enter (rule 614.12).
+      // battlefield under someone else's control. Its replacements judge it
+      // as theirs (rule 614.12), and so does every trigger the entry sets
+      // off: Shalai and Hallar sees the counters Giada puts on an Angel
+      // reanimated under your control. "Enters under the control of an
+      // opponent of your choice" replaces all of that: the player chosen as
+      // it was about to enter (rule 614.12).
       const chosenUnder =
         enterChoice?.chosenPlayer != null &&
         this.registry.get(rulesTextName(object)).entersUnderChosenPlayer === true &&
@@ -85574,21 +85497,14 @@ controlledBy,
       if (door !== null) {
         this.emit({ type: "door-unlocked", object: id, door, player: enteringController, fully: false });
       }
-      object.controller = object.owner;
-      if (redirectedUnder !== undefined) {
-        // It entered under another player's control instead (Gather
-        // Specimens): kept there by a control effect if that isn't its owner,
-        // and the one the effect putting it there would make for the player
-        // it would have entered under never starts (`enteredUnderInstead`).
-        object.enteredUnderInstead = redirectedUnder;
-        object.controller = redirectedUnder;
-        if (redirectedUnder !== object.owner) {
-          this.gainControlByEffect(redirectedUnder, { kind: "object", object: id }, false, true, { split: false });
-        }
-      } else if (chosenUnder !== undefined) {
-        // It entered theirs: nothing changed hands, so no `control-changed`.
-        object.controller = chosenUnder;
-        this.gainControlByEffect(chosenUnder, { kind: "object", object: id }, false, true, { split: false });
+      if (redirectedUnder !== undefined) object.enteredUnderInstead = redirectedUnder;
+      // The player it entered under controls it by default (rule 110.2). Layer
+      // 2 gives a permanent to its owner where no effect says otherwise, so
+      // one keeps it with anybody else — and as it entered theirs, nothing
+      // changed hands: no `control-changed`.
+      object.controller = enteringController;
+      if (enteringController !== object.owner) {
+        this.gainControlByEffect(enteringController, { kind: "object", object: id }, false, true, { split: false });
       }
     } else {
       object.tapped = false;
