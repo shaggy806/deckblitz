@@ -3223,7 +3223,7 @@ export class Game {
       string,
       { ability: TriggeredAbility | null; spec: TriggerSpec; trigger: PendingTrigger; multiplier: number }
     >;
-    /** Delayed `dealt-damage` watches that trigger once (rule 603.7b) and
+    /** Delayed watches on the damage that trigger once (rule 603.7b) and
      * triggered in this event: used up once it's settled. */
     readonly onceUsed: DelayedTrigger[];
     /** `deals-damage-batch` triggers owed, per watcher ability and — unless
@@ -3238,11 +3238,12 @@ export class Game {
       { ability: TriggeredAbility; trigger: PendingTrigger; multiplier: number }
     >;
     /** Unqualified `deals-damage` triggers owed, once per watcher ability and
-     * source for the whole event ({@link dealsDamageOncePerEvent}). `exactlyHit`:
-     * some recipient was dealt exactly its `anyRecipientExactly`. */
+     * source for the whole event ({@link dealsDamageOncePerEvent}); a delayed
+     * one's `ability` is null, as `dealtDamage`'s is. `exactlyHit`: some
+     * recipient was dealt exactly its `anyRecipientExactly`. */
     readonly dealsDamage: Map<
       string,
-      { ability: TriggeredAbility; trigger: PendingTrigger; multiplier: number; exactlyHit?: boolean }
+      { ability: TriggeredAbility | null; spec: TriggerSpec; trigger: PendingTrigger; multiplier: number; exactlyHit?: boolean }
     >;
     /** `deals-damage` triggers whose `toFilter` asks whether the recipient
      * was dealt excess damage this turn: asked as the batch settles, once
@@ -41134,6 +41135,39 @@ export class Game {
     }
   }
 
+  /** Add `event`'s damage to what a `deals-damage` trigger that names no
+   * recipient is owed for the damage event under way: one entry per watcher
+   * and source, its "that much" everything that source dealt
+   * ({@link dealsDamageOncePerEvent}). `ability` is null for a delayed one. */
+  private oweDealsDamage(
+    batch: NonNullable<Game["damageBatch"]>,
+    watcher: string,
+    ability: TriggeredAbility | null,
+    spec: TriggerSpec,
+    trigger: PendingTrigger,
+    multiplier: number,
+    event: Extract<GameEvent, { type: "damage-dealt" }>,
+  ): void {
+    const key = `${watcher}@${event.source}`;
+    const amount =
+      event.target.kind === "object" ? event.amount * (this.state.objects[event.target.object]?.stackCount ?? 1) : event.amount;
+    const owed = batch.dealsDamage.get(key);
+    const exactly = spec.on === "deals-damage" ? spec.anyRecipientExactly : undefined;
+    const hit = exactly !== undefined && event.amount / (event.sources ?? 1) === exactly;
+    if (owed === undefined) {
+      batch.dealsDamage.set(key, {
+        ability,
+        spec,
+        trigger: { ...withoutTriggerPlayer(trigger), triggerValue: amount },
+        multiplier,
+        exactlyHit: hit,
+      });
+    } else {
+      owed.trigger = { ...owed.trigger, triggerValue: (owed.trigger.triggerValue ?? 0) + amount };
+      if (hit) owed.exactlyHit = true;
+    }
+  }
+
   /** The delayed "whenever" abilities `happened` answers. `deathBars` is what
    * bars its deaths from causing abilities to trigger (`deathSuppressors`),
    * these like any other. */
@@ -41286,6 +41320,18 @@ export class Game {
         }
         continue;
       }
+      // A "when" (rule 603.7b) is used up by the whole simultaneous damage
+      // event, not its first part: it stays watching until the event is
+      // settled, so all of it is "that much" (603.2c). Another occurrence in
+      // the same event (`counted` false) is one it could have triggered on
+      // instead, and the first is kept.
+      const usedOnAnother = (batch: NonNullable<Game["damageBatch"]>, counted: boolean): boolean => {
+        if (at.once !== true) return false;
+        usedUp.splice(usedUp.lastIndexOf(trigger), 1);
+        if (batch.onceUsed.includes(trigger)) return !counted;
+        batch.onceUsed.push(trigger);
+        return false;
+      };
       // "Whenever that creature is dealt damage by an attacking creature this
       // turn" (Glyph of Life): once per permanent for the simultaneous damage
       // event, "that much" all the matching sources dealt it, as a printed
@@ -41294,17 +41340,7 @@ export class Game {
         const key = `delayed:${trigger.id}${at.whenever.batched === true ? "" : `@${event.target.object}`}`;
         const owed = this.damageBatch.dealtDamage.get(key);
         const amount = triggerValue ?? 0;
-        // A "when" (rule 603.7b) is used up by the whole simultaneous event,
-        // not its first source's part: it stays watching until the event is
-        // settled, so every source's damage to that permanent is "that much"
-        // (603.2c). Another permanent dealt damage in the same event is
-        // another event it could have triggered on, and the first is kept.
-        if (at.once === true) {
-          usedUp.splice(usedUp.lastIndexOf(trigger), 1);
-          const batch = this.damageBatch;
-          if (!batch.onceUsed.includes(trigger)) batch.onceUsed.push(trigger);
-          else if (owed === undefined) continue;
-        }
+        if (usedOnAnother(this.damageBatch, owed !== undefined)) continue;
         if (owed === undefined) {
           this.damageBatch.dealtDamage.set(key, { ability: null, spec: at.whenever, trigger: { ...pending, triggerValue: amount }, multiplier: 1 });
         } else {
@@ -41315,6 +41351,15 @@ export class Game {
       // A token stack in the event is a permanent per token (rule 603.2).
       const times =
         at.once === true ? 1 : Math.min(this.eventMultiplier(at.whenever, event, trigger.source), Game.MAX_EFFECT_INSTANCES);
+      // "Whenever either of those creatures deals combat damage" (Tamiyo,
+      // Field Researcher): once for each source, however many things it hit
+      // at once, as a printed one (rule 603.2c).
+      if (dealsDamageOncePerEvent(at.whenever) && event.type === "damage-dealt" && this.damageBatch !== null) {
+        const watcher = `delayed:${trigger.id}`;
+        if (usedOnAnother(this.damageBatch, this.damageBatch.dealsDamage.has(`${watcher}@${event.source}`))) continue;
+        this.oweDealsDamage(this.damageBatch, watcher, null, at.whenever, pending, times, event);
+        continue;
+      }
       for (let i = 0; i < times; i += 1) this.state.pendingTriggers.push(pending);
     }
     if (usedUp.length > 0) {
@@ -42362,23 +42407,7 @@ export class Game {
           // per simultaneous damage event, however many things it hit (rule
           // 603.2c — Armadillo Cloak's ruling), "that much" the total.
           if (dealsDamageOncePerEvent(ability.trigger) && event.type === "damage-dealt" && damageBatch !== null) {
-            const key = `${id}#${index}@${event.source}`;
-            const amount =
-              event.target.kind === "object" ? event.amount * (this.state.objects[event.target.object]?.stackCount ?? 1) : event.amount;
-            const owed = damageBatch.dealsDamage.get(key);
-            const exactly = ability.trigger.on === "deals-damage" ? ability.trigger.anyRecipientExactly : undefined;
-            const hit = exactly !== undefined && event.amount / (event.sources ?? 1) === exactly;
-            if (owed === undefined) {
-              damageBatch.dealsDamage.set(key, {
-                ability,
-                trigger: { ...withoutTriggerPlayer(base), triggerValue: amount },
-                multiplier,
-                exactlyHit: hit,
-              });
-            } else {
-              owed.trigger = { ...owed.trigger, triggerValue: (owed.trigger.triggerValue ?? 0) + amount };
-              if (hit) owed.exactlyHit = true;
-            }
+            this.oweDealsDamage(damageBatch, `${id}#${index}`, ability, ability.trigger, base, multiplier, event);
             return;
           }
           if (
@@ -76800,7 +76829,7 @@ controlledBy,
       >(),
       dealsDamage: new Map<
         string,
-        { ability: TriggeredAbility; trigger: PendingTrigger; multiplier: number; exactlyHit?: boolean }
+        { ability: TriggeredAbility | null; spec: TriggerSpec; trigger: PendingTrigger; multiplier: number; exactlyHit?: boolean }
       >(),
       excessChecks: [] as NonNullable<Game["damageBatch"]>["excessChecks"],
     };
@@ -76829,11 +76858,8 @@ controlledBy,
       this.state.activeReplacements = this.state.activeReplacements.filter((s) => !batch.nextTimeSpent.includes(s));
     }
     // "N or more" reads what the whole event came to, known only now.
-    const enough = (ability: TriggeredAbility, trigger: PendingTrigger): boolean => {
-      const atLeast =
-        ability.trigger.on === "dealt-damage" || ability.trigger.on === "deals-damage"
-          ? ability.trigger.atLeast
-          : undefined;
+    const enough = (spec: TriggerSpec, trigger: PendingTrigger): boolean => {
+      const atLeast = spec.on === "dealt-damage" || spec.on === "deals-damage" ? spec.atLeast : undefined;
       return atLeast === undefined || (trigger.triggerValue ?? 0) >= atLeast;
     };
     // Each in the order it was dealt, now every source has dealt its part.
@@ -76850,10 +76876,12 @@ controlledBy,
     for (const { ability, trigger, multiplier } of batch.countersRemoved.values()) {
       this.queueTrigger(ability, trigger, multiplier);
     }
-    for (const { ability, trigger, multiplier, exactlyHit } of batch.dealsDamage.values()) {
-      const exactly = ability.trigger.on === "deals-damage" ? ability.trigger.anyRecipientExactly : undefined;
+    for (const { ability, spec, trigger, multiplier, exactlyHit } of batch.dealsDamage.values()) {
+      const exactly = spec.on === "deals-damage" ? spec.anyRecipientExactly : undefined;
       if (exactly !== undefined && exactlyHit !== true) continue;
-      if (enough(ability, trigger)) this.queueTrigger(ability, trigger, multiplier);
+      if (!enough(spec, trigger)) continue;
+      if (ability !== null) this.queueTrigger(ability, trigger, multiplier);
+      else for (let i = 0; i < multiplier; i += 1) this.state.pendingTriggers.push(trigger);
     }
     for (const owed of batch.damageTo.values()) {
       const settled: PendingTrigger = {

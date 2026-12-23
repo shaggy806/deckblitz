@@ -18,6 +18,7 @@ import {
   enter,
   hand,
   lands,
+  life,
   loyalty,
   named,
   nextTurn,
@@ -314,5 +315,36 @@ describe("the player a permanent enters under makes its choices as it enters (ru
     expect(nameOf(game, clone)).toBe("Baneslayer Angel");
     expect(controller(game, clone)).toBe(A);
     expect(zone(game, giant)).toBe("graveyard");
+  });
+});
+
+describe("a delayed 'whenever that creature deals damage' is one trigger for all it hits at once (rule 603.2c)", () => {
+  it("Tamiyo, Field Researcher: one card for a creature blocked by two, and one for each creature", () => {
+    const { game, a, b } = table();
+    const tamiyo = spawn(game, "Tamiyo, Field Researcher", A);
+    const wurm = spawn(game, "Craw Wurm", A);
+    const giant = spawn(game, "Hill Giant", A);
+    const blockers = [spawn(game, "Grizzly Bears", B), spawn(game, "Grizzly Bears", B)];
+    loyalty(game, tamiyo, 1, { targets: [ref(wurm), ref(giant)] });
+    b.declareBlockersFn = () => blockers.map((blocker) => ({ blocker, attacker: wurm }));
+    const before = hand(game).length;
+    attack(game, a, [wurm, giant]);
+    expect(blockers.map((id) => zone(game, id))).toEqual(["graveyard", "graveyard"]);
+    expect(hand(game).length).toBe(before + 2);
+  });
+
+  it("Vigorous Charge: a blocked trampler's whole damage is one gain", () => {
+    const { game, a, b } = table();
+    lands(game, "Forest", 1);
+    lands(game, "Plains", 1);
+    const wurm = spawn(game, "Craw Wurm", A);
+    const pridemate = spawn(game, "Ajani's Pridemate", A);
+    const bears = spawn(game, "Grizzly Bears", B);
+    cast(game, toHand(game, "Vigorous Charge"), { targets: [ref(wurm)], kicked: true });
+    b.declareBlockersFn = () => [{ blocker: bears, attacker: wurm }];
+    attack(game, a, [wurm]);
+    expect(life(game, B)).toBe(16);
+    expect(life(game, A)).toBe(26);
+    expect(counters(game, pridemate)).toBe(1);
   });
 });
