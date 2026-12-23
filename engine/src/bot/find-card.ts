@@ -40,7 +40,6 @@
  * reaches.
  */
 
-import { isManaAbility } from "../abilities.js";
 import type { Action, LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
 import { invalidateComputedCache } from "../characteristics.js";
@@ -227,10 +226,6 @@ export function rankFinds(
     const rest = new Set(each.filter((id) => !now.has(id) && !next.has(id)));
     const later =
       rest.size === 0 ? new Map<ObjectId, Action[]>() : waysToPlay(onOurTurn(ahead, registry, me, [...rest], "later"), registry, me, rest, hooks, GIVEN_X);
-    const sources = ahead.zones.shared.battlefield.filter((id) => {
-      const object = ahead.objects[id];
-      return object?.controller === me && registry.has(object.cardName) && registry.get(object.cardName).activated.some(isManaAbility);
-    }).length;
 
     // A card that wins the turn, the dearest first.
     for (const id of each.filter((card) => now.has(card)).slice(0, WINS_TRIED)) {
@@ -290,7 +285,7 @@ export function rankFinds(
       }, 0);
     };
     const wanted = (id: ObjectId): boolean =>
-      makesMana(id) && (now.has(id) || next.has(id)) && (sources <= SHORT_OF_LAND || outOfReach.length > 0);
+      makesMana(id) && (now.has(id) || next.has(id)) && (mana <= SHORT_OF_LAND || outOfReach.length > 0);
     const order = [...each.filter(wanted), ...each.filter((id) => !wanted(id))];
     const ranked: { id: ObjectId; worth: number }[] = [];
     const bestWay = new Map<ObjectId, { readonly held: GameState; readonly way: Action; readonly share: number }>();
@@ -306,7 +301,7 @@ export function rankFinds(
         continue;
       }
       if (!wanted(id)) tried += 1;
-      const lacking = secondLand ? 1 : soon || next.has(id) ? 0 : Math.min(SHORT_MOST, Math.max(1, cost(id) - sources));
+      const lacking = secondLand ? 1 : soon || next.has(id) ? 0 : Math.min(SHORT_MOST, Math.max(1, cost(id) - mana));
       const held = onOurTurn(ahead, registry, me, [id], lacking > 0 ? "later" : "next");
       let best = -Infinity;
       for (const way of ways) {

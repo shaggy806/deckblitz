@@ -2160,7 +2160,7 @@ export function targetValue(state: GameState, registry: CardRegistry, ref: Targe
 /** Mana one activation of an `add-mana` effect makes: Sol Ring's `{C}` twice
  * is 2, a Signet's `{W}{U}` is 2. A live amount (Gaea's Cradle) counts 1 —
  * enough to say it makes mana without guessing how much. */
-function manaMade(effect: EffectSpec | null | undefined): number {
+export function manaMade(effect: EffectSpec | null | undefined): number {
   if (effect === null || effect === undefined) return 0;
   if (effect.kind === "sequence") return effect.effects.reduce((sum, e) => sum + manaMade(e), 0);
   if (effect.kind !== "add-mana") return 0;

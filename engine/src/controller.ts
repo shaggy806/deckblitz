@@ -54,7 +54,7 @@ import { CardRegistry } from "./cards/card-registry.js";
 import { defaultRegistry } from "./cards/default-registry.js";
 import { isNameableAs } from "./card-names.js";
 import { namedDigIn, nameToDigFor, offeredByDig, pressesOn, takesOffered } from "./bot/dig.js";
-import { enoughX, manaPayableNow, xIsAPayment } from "./bot/enough-x.js";
+import { enoughX, manaPayableNow, openForWard, xIsAPayment } from "./bot/enough-x.js";
 import { massWorthAt, relevantXs } from "./bot/relevant-x.js";
 import { withoutRunawayCopies } from "./bot/runaway-copies.js";
 import { journalTotal } from "./journal.js";
@@ -84,7 +84,7 @@ import { allColors, cardManaColors, castGain, colorToName, landsToFind, manaSour
 import { scryAway } from "./scry-pick.js";
 import { drawToll } from "./draw-toll.js";
 import { phaseOfStep } from "./turn.js";
-import { offerMana, openForWard } from "./ward-price.js";
+import { offerMana } from "./ward-price.js";
 import { manaValue, parseManaCost, unitCount } from "./mana.js";
 import { CARD_TYPE_CHOICES, CHOSEN_CREATURE_TYPE, substituteChosenCreatureType } from "./effects.js";
 import type { EffectSpec } from "./effects.js";

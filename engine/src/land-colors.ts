@@ -20,32 +20,35 @@
 import { goneAtEndStep } from "./bot/gone-at-end-step.js";
 import type { CardRegistry } from "./cards.js";
 import type { CardDefinition } from "./cards/define.js";
-import { intrinsicManaColors, staticConditionMet } from "./characteristics.js";
+import { effectiveTypes, intrinsicManaColors, staticConditionMet } from "./characteristics.js";
 import { matchesFilter } from "./filter.js";
 import type { CardFilter } from "./filter.js";
 import type { EffectSpec } from "./effects.js";
 import { COLORS, manaValue, parseManaCost } from "./mana.js";
 import type { Color } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
+import { rulesTextName } from "./state.js";
 import type { GameObject, GameState } from "./state.js";
 
 const isColor = (m: string): m is Color => (COLORS as readonly string[]).includes(m);
 
 /** The colours one `add-mana` effect can make, for a player whose commander
  * identity is `identity`, on a permanent that named `chosen` as it entered
- * (Valgavoth's Lair) — any colour while it hasn't. */
+ * (Valgavoth's Lair) — any colour while it hasn't. `forCreature`: for a
+ * creature spell, with what only those may be cast with. */
 function addManaColors(
   effect: EffectSpec | null | undefined,
   identity: readonly Color[],
   chosen: Color | null,
+  forCreature = false,
 ): Color[] {
   if (effect === null || effect === undefined) return [];
-  if (effect.kind === "sequence") return effect.effects.flatMap((e) => addManaColors(e, identity, chosen));
+  if (effect.kind === "sequence") return effect.effects.flatMap((e) => addManaColors(e, identity, chosen, forCreature));
   if (effect.kind !== "add-mana") return [];
   // Mana for some spells only (Great Hall of the Citadel's, for legendary
   // ones) makes no colour the hand can count on: counted, it left nothing
   // "missing" and the fetch that cast Farseek looked like any other land.
-  if (effect.spendOnly !== undefined) return [];
+  if (effect.spendOnly !== undefined && !(forCreature && effect.spendOnly.spell?.type === "creature")) return [];
   const mana = effect.mana;
   if (typeof mana === "string") {
     if (mana === "chosen" && chosen !== null) return [chosen];
@@ -60,12 +63,12 @@ function addManaColors(
 
 /** The colours a card would make mana of from a hand, read off its
  * definition alone (the opening-hand policy, `bot/mulligan.ts`): its printed
- * mana abilities, and a basic land type's colour. A fetch land, a land that
- * makes the commander's colours and one that makes a colour chosen as it
- * enters count as every colour, the deck deciding which. */
-export function cardManaColors(def: CardDefinition): Set<Color> {
+ * mana abilities, and a basic land type's colour. A fetch land and one that
+ * makes a colour chosen as it enters count as every colour, the deck deciding
+ * which, as one that makes the commander's does with no `identity` given. */
+export function cardManaColors(def: CardDefinition, identity: readonly Color[] = COLORS): Set<Color> {
   const BASIC: Readonly<Record<string, Color>> = { Plains: "W", Island: "U", Swamp: "B", Mountain: "R", Forest: "G" };
-  const out = new Set<Color>(printedManaColors(def, COLORS, null));
+  const out = new Set<Color>(printedManaColors(def, identity, null));
   for (const subtype of def.subtypes ?? []) if (BASIC[subtype] !== undefined) out.add(BASIC[subtype]);
   if (!def.types.includes("land")) return out;
   // A land that fetches: the colours of the basic land types its search
@@ -97,27 +100,45 @@ export function cardManaColors(def: CardDefinition): Set<Color> {
 }
 
 /** The colours `def`'s printed mana abilities make. */
-function printedManaColors(def: CardDefinition, identity: readonly Color[], chosen: Color | null): Color[] {
-  return (def.activated ?? []).flatMap((ability) => addManaColors(ability.effect, identity, chosen));
+function printedManaColors(
+  def: CardDefinition,
+  identity: readonly Color[],
+  chosen: Color | null,
+  forCreature = false,
+): Color[] {
+  return (def.activated ?? []).flatMap((ability) => addManaColors(ability.effect, identity, chosen, forCreature));
 }
 
-/** The colours permanent or card `id` could make mana of. */
+/** The colours permanent or card `id` could make mana of: by the text it has
+ * now, a Pathway's played as its other side or a copy's. By its card's own
+ * name Tidechannel Pathway made {G}, and Fell Mire, the land behind Fell the
+ * Profane, was no source at all (2026-12-23). */
 function colorsOf(
   state: GameState,
   registry: CardRegistry,
   id: ObjectId,
   identity: readonly Color[],
+  forCreature = false,
 ): Set<Color> {
   const object = state.objects[id];
-  if (object === undefined || !registry.has(object.cardName)) return new Set();
+  const name = object === undefined ? undefined : rulesTextName(object);
+  if (object === undefined || name === undefined || !registry.has(name)) return new Set();
   return new Set([
     ...intrinsicManaColors(state, registry, object),
     ...printedManaColors(
-      registry.get(object.cardName),
+      registry.get(name),
       identity,
       object.chosenOnEnter != null && isColor(object.chosenOnEnter) ? object.chosenOnEnter : null,
+      forCreature,
     ),
   ]);
+}
+
+/** The colours permanent `id` could make mana of to cast a creature with,
+ * Ancient Ziggurat's and Cavern of Souls' among them. */
+export function creatureManaColors(state: GameState, registry: CardRegistry, id: ObjectId): Set<Color> {
+  const controller = state.objects[id]?.controller;
+  return colorsOf(state, registry, id, controller === undefined ? [] : (state.players[controller]?.commanderIdentity ?? []), true);
 }
 
 /** The colours permanents `me` controls can make mana of. */
@@ -304,9 +325,9 @@ export function manaSourceColors(
   const sources: Set<Color>[] = [];
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
-    if (object?.controller !== me || !registry.has(object.cardName) || (untappedOnly && object.tapped)) continue;
+    if (object?.controller !== me || (untappedOnly && object.tapped)) continue;
     const colors = colorsOf(state, registry, id, identity);
-    if (colors.size > 0 || registry.get(object.cardName).types.includes("land")) sources.push(colors);
+    if (colors.size > 0 || effectiveTypes(state, registry, object).includes("land")) sources.push(colors);
   }
   return sources;
 }

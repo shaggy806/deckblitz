@@ -11,19 +11,29 @@
  *
  * Only a `{T}` ability whose amount is one of the four kinds read here: for
  * any other the text's one mana stands.
+ *
+ * **What a player can pay with** is added up here too ({@link manaOnBoard}),
+ * for a ward, an attack tax or an {X}. Each of those had a count of its own,
+ * and in most of them Sol Ring was one mana: a ward {2} read as more than two
+ * Swamps and a Sol Ring could pay beside Go for the Throat, so the creature that
+ * had it was aimed at last (2026-12-23).
  */
 
 import { isManaAbility } from "../abilities.js";
 import type { ActivatedAbility } from "../abilities.js";
-import { computeCharacteristics, devotionOf } from "../characteristics.js";
+import { computeCharacteristics, devotionOf, effectiveTypes, intrinsicManaColors, manaAbilitiesLostAt } from "../characteristics.js";
 import type { CardRegistry } from "../cards.js";
 import type { CardDefinition } from "../cards/define.js";
+import { hasSummoningSickness } from "../combat/eligibility.js";
 import type { CardFilter } from "../filter.js";
 import { matchesFilter } from "../filter.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { Color } from "../mana.js";
-import type { ObjectId } from "../primitives.js";
-import type { GameState } from "../state.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
+import { rulesTextName } from "../state.js";
+import type { GameObject, GameState } from "../state.js";
+import { manaMade } from "../target-polarity.js";
+import { untapsMissed } from "./held-tapped.js";
 
 /** The most mana one permanent is counted for: past it there is seldom
  * anything to spend it on. */
@@ -77,30 +87,137 @@ function liveManaOf(def: CardDefinition): LiveMana | null {
   return found;
 }
 
+/** What `counts` comes to for the permanent `object` on this board. */
+function counted(state: GameState, registry: CardRegistry, object: GameObject, counts: Counts): number {
+  const you = object.controller;
+  if (counts.kind === "counters") {
+    return counts.counter === null ? Object.values(object.counters).reduce((n: number, c) => n + (c ?? 0), 0) : (object.counters[counts.counter] ?? 0);
+  }
+  if (counts.kind === "power") return Math.max(0, computeCharacteristics(state, registry, object.id).power);
+  if (counts.kind === "devotion") return Math.max(...counts.colors.map((color) => devotionOf(state, registry, you, [color])));
+  let made = 0;
+  for (const other of state.zones.shared.battlefield) {
+    if (matchesFilter(state, registry, other, counts.filter, { you })) made += state.objects[other]?.stackCount ?? 1;
+  }
+  return made;
+}
+
 /** The mana `id`, a permanent of `def`, makes a turn by counting something on
  * this board; `null` for one that counts nothing this reads. */
 export function liveMana(state: GameState, registry: CardRegistry, id: ObjectId, def: CardDefinition): number | null {
   const live = liveManaOf(def);
   const object = state.objects[id];
   if (live === null || object === undefined) return null;
-  const you = object.controller;
   let most = live.fixed;
-  for (const counts of live.counts) {
-    let made = 0;
-    if (counts.kind === "counters") {
-      made = counts.counter === null ? Object.values(object.counters).reduce((n: number, c) => n + (c ?? 0), 0) : (object.counters[counts.counter] ?? 0);
-    } else if (counts.kind === "power") {
-      made = Math.max(0, computeCharacteristics(state, registry, id).power);
-    } else if (counts.kind === "devotion") {
-      made = Math.max(...counts.colors.map((color) => devotionOf(state, registry, you, [color])));
-    } else {
-      for (const other of state.zones.shared.battlefield) {
-        if (matchesFilter(state, registry, other, counts.filter, { you })) made += state.objects[other]?.stackCount ?? 1;
-      }
-    }
-    most = Math.max(most, made - counts.cost);
-  }
+  for (const counts of live.counts) most = Math.max(most, counted(state, registry, object, counts) - counts.cost);
   return Math.min(MOST, most);
+}
+
+/** One mana ability a permanent has on the battlefield: the mana it costs,
+ * and what it makes or counts. */
+interface ManaUse {
+  readonly cost: number;
+  readonly makes: number | Counts;
+  readonly taps: boolean;
+  /** Nothing is given up but the permanent itself, and what it makes pays for
+   * more than some spells or abilities: what a payment uses by itself. Not an
+   * Ashnod's Altar, nor Castle Garenbrig's six for creatures. */
+  readonly byItself: boolean;
+}
+
+const usesByDef = new WeakMap<CardDefinition, readonly ManaUse[]>();
+
+function manaUsesOf(def: CardDefinition): readonly ManaUse[] {
+  let found = usesByDef.get(def);
+  if (found === undefined) {
+    // One that works from another zone isn't here: a Spirit Guide's.
+    found = def.activated.flatMap((ability): ManaUse[] => {
+      const { cost: asked, effect } = ability;
+      if (ability.zone !== undefined || effect === null || !isManaAbility(ability)) return [];
+      const cost = manaValue(parseManaCost(asked.mana ?? null));
+      // An amount this can't read is one more than it costs.
+      const live = effect.kind === "add-mana" && typeof effect.amount !== "number";
+      const only = effect.kind === "add-mana" ? effect.spendOnly : undefined;
+      return [
+        {
+          cost,
+          makes: countsOf(ability) ?? (live ? cost + 1 : manaMade(effect)),
+          taps: asked.tap === true,
+          byItself:
+            asked.tap === true &&
+            (asked.sacrifice === undefined || asked.sacrifice === "self") &&
+            (only === undefined || only.notSpell !== undefined || only.notCastFrom !== undefined),
+        },
+      ];
+    });
+    usesByDef.set(def, found);
+  }
+  return found;
+}
+
+/** "This permanent doesn't untap during your untap step", said by itself with
+ * no condition: Basalt Monolith, Grim Monolith, Mana Vault. Not the lands
+ * that stay down only while they hold a depletion counter. */
+export function staysTapped(def: CardDefinition): boolean {
+  return def.static.some((a) => a.doesntUntap === true && a.affects.scope === "self" && a.condition === undefined);
+}
+
+/**
+ * The mana `player` could pay with: `floating`, and what each of their
+ * permanents makes used once as the board stands, by the text it has now and
+ * what that counts. Of the untapped ones, or with `nextTurn` of all their next
+ * turn finds untapped. One that costs mana to use (a Signet, Nykthos) is worth
+ * what it adds where the rest pays for it.
+ *
+ * What a payment would find by itself, or with `most` the most it could come
+ * to: whatever a mana ability gives up is given, and a land is one at least (a
+ * fetch land finds one).
+ */
+export function manaOnBoard(
+  state: GameState,
+  registry: CardRegistry,
+  player: PlayerId,
+  { floating = 0, nextTurn = false, most = false }: { readonly floating?: number; readonly nextTurn?: boolean; readonly most?: boolean } = {},
+): number {
+  let mana = floating;
+  // The permanents worth paying to use: what must be there, and what that adds.
+  const paid: { readonly needs: number; readonly adds: number }[] = [];
+  for (const id of state.zones.shared.battlefield) {
+    const object = state.objects[id];
+    if (object === undefined || object.controller !== player || (object.tapped && !nextTurn)) continue;
+    const name = rulesTextName(object);
+    if (!registry.has(name)) continue;
+    const def = registry.get(name);
+    if (object.tapped && (staysTapped(def) || untapsMissed(state, registry, object) > 0)) continue;
+    // One for a basic land type (rule 305.6), its text's own gone or not: a
+    // Gaea's Cradle under Blood Moon is a Mountain (305.7).
+    let free = intrinsicManaColors(state, registry, object).length > 0 ? 1 : 0;
+    let best: { readonly cost: number; readonly made: number } | undefined;
+    let sick: boolean | undefined;
+    for (const use of manaAbilitiesLostAt(state, registry, object) === null ? manaUsesOf(def) : []) {
+      if (!most && !use.byItself) continue;
+      if (use.taps && !nextTurn && (sick ??= summoningSick(state, registry, object))) continue;
+      const made = typeof use.makes === "number" ? use.makes : counted(state, registry, object, use.makes);
+      if (use.cost === 0) free = Math.max(free, made);
+      else if (best === undefined || made - use.cost > best.made - best.cost) best = { cost: use.cost, made };
+    }
+    if (most && free === 0 && effectiveTypes(state, registry, object).includes("land")) free = 1;
+    const copies = object.stackCount ?? 1;
+    mana += free * copies;
+    // Used so, it isn't used for nothing.
+    if (best !== undefined && best.made - best.cost > free) {
+      paid.push({ needs: best.cost + free, adds: (best.made - best.cost - free) * copies });
+    }
+  }
+  for (const { needs, adds } of paid.sort((a, b) => a.needs - b.needs)) if (mana >= needs) mana += adds;
+  return mana;
+}
+
+/** Whether `object` is a creature whose {T} abilities wait a turn (rule 302.6). */
+function summoningSick(state: GameState, registry: CardRegistry, object: GameObject): boolean {
+  if (!hasSummoningSickness(object)) return false;
+  const c = computeCharacteristics(state, registry, object.id);
+  return c.types.includes("creature") && !c.keywords.has("haste");
 }
 
 /** Whether `def` makes mana only as its counters say, so that it makes none

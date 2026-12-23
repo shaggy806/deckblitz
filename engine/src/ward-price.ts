@@ -12,7 +12,6 @@
  * Printed wards only: one another permanent grants isn't on the card.
  */
 
-import { isManaAbility } from "./abilities.js";
 import type { LegalAction } from "./actions.js";
 import type { CardRegistry } from "./cards.js";
 import { computeCharacteristics } from "./characteristics.js";
@@ -93,20 +92,6 @@ export function wardPrice(
     if (cost.collectEvidence !== undefined || cost.blight !== undefined || cost.poisonCounters !== undefined) price += OTHER;
     return price;
   }
-}
-
-/** The mana `me` has open for a ward: a mana for each untapped permanent with
- * a {T} mana ability, with what floats, less `spent` on what is being aimed. */
-export function openForWard(state: GameState, registry: CardRegistry, me: PlayerId, spent = 0): number {
-  let open = 0;
-  for (const id of state.zones.shared.battlefield) {
-    const object = state.objects[id];
-    if (object === undefined || object.controller !== me || object.tapped) continue;
-    const name = rulesTextName(object);
-    if (!registry.has(name)) continue;
-    if (registry.get(name).activated.some((ability) => ability.cost.tap === true && isManaAbility(ability))) open += object.stackCount ?? 1;
-  }
-  return Math.max(0, open - spent);
 }
 
 /** The mana a cast or activation takes before any ward is paid, as its card

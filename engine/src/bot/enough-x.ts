@@ -19,15 +19,14 @@
  * caster's life (2026-12-11).
  */
 
-import { isManaAbility } from "../abilities.js";
 import type { LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
 import { offerTexts } from "../cast-text.js";
-import { computeCharacteristics } from "../characteristics.js";
 import type { EffectSpec } from "../effects.js";
 import { poolSize } from "../mana.js";
 import type { PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
+import { manaOnBoard } from "./live-mana.js";
 
 type CastSpellLegal = Extract<LegalAction, { kind: "cast-spell" }>;
 
@@ -54,34 +53,17 @@ export function xIsAPayment(effect: EffectSpec | null | undefined): boolean {
   return payerSlot(effect) !== undefined;
 }
 
-/** Mana one activation of an `add-mana` effect makes, as `features.ts` counts
- * it: Sol Ring 2, a live amount 1. */
-function manaMade(effect: EffectSpec | null | undefined): number {
-  if (effect === null || effect === undefined) return 0;
-  if (effect.kind === "sequence") return effect.effects.reduce((sum, e) => sum + manaMade(e), 0);
-  if (effect.kind !== "add-mana") return 0;
-  const units = typeof effect.amount === "number" ? effect.amount : 1;
-  const mana = effect.mana;
-  return units * (typeof mana === "object" && "all" in mana ? mana.all.length : 1);
+/** The mana `player` could pay with now, counted generously: what is in the
+ * pool, and the most its untapped permanents come to (`manaOnBoard`). */
+export function manaPayableNow(state: GameState, registry: CardRegistry, player: PlayerId): number {
+  return manaOnBoard(state, registry, player, { floating: poolSize(state.players[player]?.manaPool ?? []), most: true });
 }
 
-/** The mana `player` could pay with now, counted generously: what is in the
- * pool, and for each untapped land or permanent with a mana ability the most
- * one of its abilities makes (at least one). */
-export function manaPayableNow(state: GameState, registry: CardRegistry, player: PlayerId): number {
-  let mana = poolSize(state.players[player]?.manaPool ?? []);
-  for (const id of state.zones.shared.battlefield) {
-    const object = state.objects[id];
-    if (object === undefined || object.controller !== player || object.tapped) continue;
-    let most = computeCharacteristics(state, registry, id).types.includes("land") ? 1 : 0;
-    if (registry.has(object.cardName)) {
-      for (const ability of registry.get(object.cardName).activated) {
-        if (isManaAbility(ability)) most = Math.max(most, 1, manaMade(ability.effect));
-      }
-    }
-    mana += most * (object.stackCount ?? 1);
-  }
-  return mana;
+/** The mana `me` has open for a ward (`ward-price.ts`): what floats and what
+ * its untapped permanents make by themselves, less `spent` on what is being
+ * aimed. Not the generous count: aimed at a ward we can't pay, it is countered. */
+export function openForWard(state: GameState, registry: CardRegistry, me: PlayerId, spent = 0): number {
+  return Math.max(0, manaOnBoard(state, registry, me, { floating: poolSize(state.players[me]?.manaPool ?? []) }) - spent);
 }
 
 /**

@@ -7,12 +7,13 @@
 
 import { describe, expect, it } from "vitest";
 
+import { openForWard } from "../bot/enough-x.js";
 import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import type { TargetRef } from "../target.js";
 import { rankTargets, targetValue } from "../target-polarity.js";
-import { openForWard, wardPrice } from "../ward-price.js";
+import { wardPrice } from "../ward-price.js";
 import { A, B, cast, lands, spawn, table, toHand } from "./harness.js";
 
 const object = (id: ObjectId): TargetRef => ({ kind: "object", object: id });

@@ -27,9 +27,8 @@
 import type { CardRegistry } from "./cards.js";
 import { computeCharacteristics } from "./characteristics.js";
 import { usableFromGraveyard } from "./from-graveyard.js";
-import { missingColors } from "./land-colors.js";
+import { cardManaColors, missingColors } from "./land-colors.js";
 import { COLORS, manaValue, parseManaCost } from "./mana.js";
-import type { Color } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import type { GameState } from "./state.js";
 import { rulesTextName } from "./state.js";
@@ -40,28 +39,6 @@ const LANDS_WANTED = 7;
 /** A spell more than this many mana beyond the bot's reach is a card it
  * won't cast for turns: scry it away. */
 const TURNS_AWAY = 3;
-
-/** The colours `name`'s printed mana abilities and basic land types make,
- * coarsely: enough to say whether a land fixes a missing colour. */
-function landColors(registry: CardRegistry, name: string, identity: readonly Color[]): Set<Color> {
-  const out = new Set<Color>();
-  if (!registry.has(name)) return out;
-  const def = registry.get(name);
-  const basic: Record<string, Color> = { Plains: "W", Island: "U", Swamp: "B", Mountain: "R", Forest: "G" };
-  for (const subtype of def.subtypes ?? []) if (basic[subtype] !== undefined) out.add(basic[subtype]);
-  for (const ability of def.activated ?? []) {
-    const effect = ability.effect;
-    if (effect?.kind !== "add-mana") continue;
-    const mana = effect.mana;
-    if (mana === "any-color" || mana === "chosen") COLORS.forEach((c) => out.add(c));
-    else if (mana === "commander-identity") identity.forEach((c) => out.add(c));
-    else if (typeof mana === "string") {
-      if ((COLORS as readonly string[]).includes(mana)) out.add(mana as Color);
-    } else if ("oneOf" in mana) mana.oneOf.forEach((c) => (COLORS as readonly string[]).includes(c) && out.add(c as Color));
-    else if ("all" in mana) mana.all.forEach((c) => (COLORS as readonly string[]).includes(c) && out.add(c as Color));
-  }
-  return out;
-}
 
 /** The cards of `cards` (the top of `me`'s library, top first) to move away:
  * to the bottom for a scry, to the graveyard for a surveil. */
@@ -95,7 +72,7 @@ export function scryAway(
     const name = state.objects[id]?.cardName;
     if (name === undefined || !isLand(name)) continue;
     lands += 1;
-    for (const c of landColors(registry, name, identity)) missing.delete(c);
+    for (const c of cardManaColors(registry.get(name), identity)) missing.delete(c);
   }
 
   const away: ObjectId[] = [];
@@ -103,10 +80,10 @@ export function scryAway(
     const name = state.objects[id]?.cardName;
     if (name === undefined || !registry.has(name)) continue;
     if (isLand(name)) {
-      const fixes = [...landColors(registry, name, identity)].some((c) => missing.has(c));
-      if (lands < LANDS_WANTED || fixes) {
+      const colors = [...cardManaColors(registry.get(name), identity)];
+      if (lands < LANDS_WANTED || colors.some((c) => missing.has(c))) {
         lands += 1;
-        for (const c of landColors(registry, name, identity)) missing.delete(c);
+        for (const c of colors) missing.delete(c);
       } else {
         away.push(id);
       }

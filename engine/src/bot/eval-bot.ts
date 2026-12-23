@@ -201,12 +201,12 @@ import {
 } from "./combo-lines.js";
 import { SPELLBOOK_COMBOS } from "./combos.generated.js";
 import type { ComboStep, ComboTable, SpellbookCombo } from "./combo-lines.js";
-import { manaPayableNow, withEnoughX } from "./enough-x.js";
+import { manaPayableNow, openForWard, withEnoughX } from "./enough-x.js";
 import { aimsAtTheirStack } from "./asks-answer.js";
 import { NOT_PAID, bodyWorth, entranceRow, paidFor } from "./entrance-table.js";
 import { relevantXsOn } from "./relevant-x.js";
 import { attackStoppers, killInReach, killsByAttack, opensAttack } from "./open-kill.js";
-import { offerMana, openForWard } from "../ward-price.js";
+import { offerMana } from "../ward-price.js";
 import { isNameableAs } from "../card-names.js";
 import {
   boardKey,

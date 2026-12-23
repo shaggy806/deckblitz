@@ -30,15 +30,15 @@
  * runs inside another.
  */
 
-import { isManaAbility } from "../abilities.js";
 import type { Action } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
-import { manaValue, parseManaCost, poolSize } from "../mana.js";
+import { manaValue, parseManaCost } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import type { ControllerView } from "../controller.js";
 import { WIN_RISK_MAX, namesWithinRisk, offeredByDig, reachChance } from "./dig.js";
 import type { Dig } from "./dig.js";
+import { manaPayableNow } from "./enough-x.js";
 import { PlayingRolloutController, simulateAction } from "./simulate.js";
 
 /** The most cards one dig plays out as it resolves, dearest first: each
@@ -101,18 +101,6 @@ function castable<T extends { readonly name: string }>(
     .map(({ each }) => each);
 }
 
-/** The mana `me` could still make this turn, counted roughly: what is in
- * the pool, and one for each untapped permanent with a mana ability. */
-function manaLeft(state: GameState, registry: CardRegistry, me: PlayerId): number {
-  let mana = poolSize(state.players[me]?.manaPool ?? []);
-  for (const id of state.zones.shared.battlefield) {
-    const object = state.objects[id];
-    if (object === undefined || object.controller !== me || object.tapped) continue;
-    if (registry.has(object.cardName) && registry.get(object.cardName).activated.some(isManaAbility)) mana += 1;
-  }
-  return mana;
-}
-
 /** `state` with `card` lying where a dig that exiles `exiledFirst` cards
  * first finds it at once. */
 function found(state: GameState, me: PlayerId, card: ObjectId, exiledFirst: number): GameState {
@@ -171,7 +159,7 @@ function winnerAmong(
   cost: number,
   more: () => boolean,
 ): string | null {
-  const mana = manaLeft(state, registry, me) - cost;
+  const mana = manaPayableNow(state, registry, me) - cost;
   const limit = midResolution(state) ? WIN_CANDIDATES : WIN_CANDIDATES_HELD;
   const candidates = castable(registry, namesWithinRisk(state, me, dig, WIN_RISK_MAX), mana, limit);
   const wins = (name: string, card: ObjectId): boolean => {
@@ -252,7 +240,7 @@ export function winsByDigging(
   if (searching) return false;
   searching = true;
   try {
-    return soughtByDig(state, registry, me, cast, manaLeft(state, registry, me) - cost, [], more) !== null;
+    return soughtByDig(state, registry, me, cast, manaPayableNow(state, registry, me) - cost, [], more) !== null;
   } finally {
     searching = false;
   }
@@ -284,7 +272,7 @@ export function winningOffer(
   if (searching) return { answer: null, sought: sought ?? null };
   searching = true;
   try {
-    const mana = manaLeft(state, registry, me);
+    const mana = manaPayableNow(state, registry, me);
     const take: Action = { type: "choose-modes", player: me, modes: [0] };
     const name = state.objects[dug.offered]?.cardName;
     if (name !== undefined && castable(registry, [{ name }], mana, 1).length > 0) {

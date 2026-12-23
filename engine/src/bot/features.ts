@@ -72,7 +72,7 @@ import { comingBack } from "./coming-back.js";
 import { ONCE_A_ROUND, arrivalsUnder, type ArrivalsOf } from "./creature-flow.js";
 import { landsReturned } from "./lands-back.js";
 import { hasColouredLinkedCard, manaOnlyFromLinkedCards } from "./linked-mana.js";
-import { liveMana, makesManaByCounters } from "./live-mana.js";
+import { liveMana, makesManaByCounters, staysTapped } from "./live-mana.js";
 import { owedNextUpkeep } from "./upkeep-bill.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
 import type { GameObject, GameState } from "../state.js";
@@ -917,13 +917,6 @@ function manaPerTurnOf(state: GameState, registry: CardRegistry, id: ObjectId, d
  * counts none of it, `stuckManaShare`.)
  */
 const STUCK_MANA_SHARE = 0.5;
-
-/** "This permanent doesn't untap during your untap step", said by itself with
- * no condition: Basalt Monolith, Grim Monolith, Mana Vault. Not the lands
- * that stay down only while they hold a depletion counter. */
-function staysTapped(def: CardDefinition): boolean {
-  return def.static.some((a) => a.doesntUntap === true && a.affects.scope === "self" && a.condition === undefined);
-}
 
 /**
  * The share of its mana a turn a tapped {@link staysTapped} permanent counts

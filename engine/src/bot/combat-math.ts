@@ -50,12 +50,14 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameObject, GameState } from "../state.js";
 import { POISON_LETHAL, rulesTextName } from "../state.js";
 import { handedRound } from "../handed-round.js";
+import { creatureManaColors } from "../land-colors.js";
 import { playerCantGetCounters, playerCantLoseGame, playerCantLoseLife, playerLosesNoLifeToDamage } from "../prohibitions.js";
 import { LANDWALK } from "../subtypes.js";
 import { goadersOf } from "../goad.js";
 import { playerDamageProof } from "./damage-proof.js";
 import { goneAtEndStep } from "./gone-at-end-step.js";
 import { skipsNextCombat, untapsMissed } from "./held-tapped.js";
+import { manaOnBoard } from "./live-mana.js";
 import { goneByNextCombat } from "./running-out.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
 
@@ -902,28 +904,20 @@ export function attackTaxAt(state: GameState, registry: CardRegistry, player: Pl
   return tax;
 }
 
-/** The mana `controller` could pay an attack tax with on its next turn: one
- * for each land and each other permanent with a mana ability, tapped or not. */
+/** The mana `controller` could pay an attack tax with on its next turn: the
+ * most its permanents come to, once untapped (`manaOnBoard`). Kept with the
+ * swing back's other reads, which ask it of each opponent more than once. */
 export function manaToAttackWith(state: GameState, registry: CardRegistry, controller: PlayerId): number {
-  let mana = 0;
-  for (const id of state.zones.shared.battlefield) {
-    const object = state.objects[id];
-    if (object === undefined || object.controller !== controller) continue;
-    const name = rulesTextName(object);
-    const makes =
-      computeCharacteristics(state, registry, id).types.includes("land") ||
-      (registry.has(name) && registry.get(name).activated.some(isManaAbility));
-    if (makes) mana += object.stackCount ?? 1;
-  }
-  return mana;
+  return computedCacheMemo(`mana-to-attack:${controller}`, () =>
+    manaOnBoard(state, registry, controller, { nextTurn: true, most: true }),
+  );
 }
 
 /**
  * How many of `attackers` their controller can pay `tax` for, the hardest
- * hitters kept: a mana for each land and each other permanent with a mana
- * ability it controls, tapped or not (its next turn untaps them), and all of
- * it spent on the attack. The generous reading, so a board is called safe
- * behind a tax only when it is.
+ * hitters kept: all the mana it could make on its next turn
+ * ({@link manaToAttackWith}) spent on the attack. The generous reading, so a
+ * board is called safe behind a tax only when it is.
  */
 export function payableAttackers(
   state: GameState,
@@ -1095,32 +1089,6 @@ const COMBAT_STEPS: ReadonlySet<string> = new Set([
   "end-combat",
 ]);
 
-const LAND_COLORS: Readonly<Record<string, Color>> = { Plains: "W", Island: "U", Swamp: "B", Mountain: "R", Forest: "G" };
-
-/** The colours a land or other mana permanent can tap for: its basic land
- * types' (rule 305.6) and its printed mana abilities'. */
-function colorsMadeBy(registry: CardRegistry, object: GameObject, subtypes: readonly string[]): Set<Color> {
-  const out = new Set<Color>();
-  for (const s of subtypes) if (LAND_COLORS[s] !== undefined) out.add(LAND_COLORS[s]);
-  const name = rulesTextName(object);
-  if (!registry.has(name)) return out;
-  for (const ability of registry.get(name).activated) {
-    if (!isManaAbility(ability)) continue;
-    const effect = ability.effect;
-    if (effect === null || effect.kind !== "add-mana") continue;
-    const mana = effect.mana;
-    const add = (m: string): void => {
-      if (m === "W" || m === "U" || m === "B" || m === "R" || m === "G") out.add(m);
-    };
-    if (typeof mana === "string") {
-      if (mana === "any-color") for (const c of ["W", "U", "B", "R", "G"] as const) out.add(c);
-      else add(mana);
-    } else if ("oneOf" in mana) mana.oneOf.forEach(add);
-    else if ("all" in mana) mana.all.forEach(add);
-  }
-  return out;
-}
-
 /**
  * The creature cards in `me`'s hand it can cast in its second main phase
  * with the untapped lands and noncreature mana permanents it has now, as
@@ -1147,7 +1115,7 @@ export function blockersInHand(state: GameState, registry: CardRegistry, me: Pla
     const name = rulesTextName(object);
     const makes = c.types.includes("land") || (registry.has(name) && registry.get(name).activated.some(isManaAbility));
     if (!makes) continue;
-    const colors = colorsMadeBy(registry, object, c.subtypes);
+    const colors = creatureManaColors(state, registry, id);
     for (let i = 0; i < (object.stackCount ?? 1); i += 1) sources.push(colors);
   }
   if (sources.length === 0) return [];
