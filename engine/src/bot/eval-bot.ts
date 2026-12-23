@@ -916,14 +916,14 @@ const SPREAD_BONUS = 1;
 /** How many points ahead one of the two opponents left has to be for the kill
  * on the other to wait (`atTheLeader`), by the score of each as we see it.
  * Played on to the end over the same deals, v2 in every seat (2026-12-23), the
- * best attack at the leader won 10 ± 4 points of win chance more than the kill
- * at 89 of them in fresh games and 11 ± 6 at 27 in kept ones, no less where we
- * were far ahead ourselves. With less than 20 between the two the kill is
- * right (8 ± 7, 20 kills). Between 20 and 30 it wasn't (26 ± 9, 15 kills), but
- * a position the user judged lies there and has the kill (capture WAMFR turn
- * 48): theirs to say. An attack at the one behind that doesn't kill them
- * stays: at 44, going at the leader instead was 4.5 ± 3.0 worse. */
-const LEADER_FIRST = 30;
+ * best attack at the leader won 16 ± 5 points of win chance more than the kill
+ * at 42 of them in kept games with 20 or more between the two, and 10 ± 4 at 89
+ * in fresh games with 30 or more, no less where we were far ahead ourselves.
+ * With less than 20 the kill is right (8 ± 7, 20 kills). 30 for an evening,
+ * and 20 by the user's word, whose capture WAMFR turn 48 lies between them. An
+ * attack at the one behind that doesn't kill them stays: at 44, going at the
+ * leader instead was 4.5 ± 3.0 worse. */
+const LEADER_FIRST = 20;
 
 /** The life and the library an exploit for cards is taken above, unsearched
  * (`exploitsForCards`): the payoffs cost up to 2 life and draw two. */
