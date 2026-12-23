@@ -22,6 +22,7 @@
 import { isManaAbility } from "../abilities.js";
 import type { LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
+import { offerTexts } from "../cast-text.js";
 import { computeCharacteristics } from "../characteristics.js";
 import type { EffectSpec } from "../effects.js";
 import { poolSize } from "../mana.js";
@@ -91,10 +92,8 @@ export function manaPayableNow(state: GameState, registry: CardRegistry, player:
  */
 export function enoughX(state: GameState, registry: CardRegistry, legal: CastSpellLegal): number | undefined {
   const xCost = legal.xCost;
-  if (xCost === undefined || legal.castModal !== undefined || !registry.has(legal.cardName)) return undefined;
-  const def = registry.get(legal.cardName);
-  const face = legal.face !== undefined ? def.faces?.[legal.face] : undefined;
-  const effect = face !== undefined && face !== def.name ? (registry.has(face) ? registry.get(face).effect : null) : def.effect;
+  if (xCost === undefined || legal.castModal !== undefined) return undefined;
+  const effect = offerTexts(registry, legal)[0]?.effect;
   // X damage or life loss to each player, the caster among them
   // (Earthquake): no larger than leaves the caster alive. Offered only at
   // its largest, Earthquake on 5 life with seven Mountains killed its caster,

@@ -44,7 +44,7 @@ import { manaValue, parseManaCost } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import { isSideTaken, tookSide } from "./side-taken.js";
 import type { GameObject, GameState } from "./state.js";
-import { activePlayerOf, seatingOf } from "./state.js";
+import { activePlayerOf, rulesTextName, seatingOf } from "./state.js";
 import type { ResolvedTargets, TargetSpec } from "./target.js";
 import { alternativesIn, sideOf, slotStrengths, stackEffectOf } from "./target-polarity.js";
 import { legalTargets, permanentSource, protectionQualitiesMatch } from "./targeting.js";
@@ -1186,8 +1186,8 @@ export function pendingLibraryLoss(state: GameState, registry: CardRegistry, me:
     const object = state.objects[id];
     if (object === undefined || object.controller !== me) continue;
     loss += forcedLibraryLoss(stackEffectOf(registry, object)) * (object.stackCount ?? 1);
-    if (object.kind !== "card" || !registry.has(object.cardName)) continue;
-    const def = registry.get(object.cardName);
+    if (object.kind !== "card" || !registry.has(rulesTextName(object))) continue;
+    const def = registry.get(rulesTextName(object));
     if (!def.types.includes("instant") && !def.types.includes("sorcery")) loss += entersLibraryLoss(def);
   }
   return loss;

@@ -137,6 +137,7 @@ import {
 } from "./stickers.js";
 import { STICKER_ABILITIES, isPlayableSheet, playableStickerSheets, stickerAbilityModifier } from "./cards/sticker-abilities.js";
 import type { CyclingAbility, KickerAlsoCost, MorphCost, SpellCastClause } from "./cards/define.js";
+import { castEffect } from "./cast-text.js";
 import { costActMaxX, costActPaidLast, costActPayable, costActReadsX, payableCostAct } from "./cost-acts.js";
 import { DUNGEONS } from "./cards/dungeons.js";
 import { MADNESS_EFFECT, MADNESS_TEXT } from "./cards/madness.js";
@@ -39297,12 +39298,7 @@ export class Game {
     if (def.resolve !== null || def.fuse === true) return false;
     if (object.spliced !== undefined && object.spliced.length > 0) return false;
     const chosenModes = def.castModal !== null ? object.chosenModes : undefined;
-    const mainEffect =
-      object.overloaded === true
-        ? (def.overload?.effect ?? def.effect)
-        : object.kicked === true
-          ? (def.kicker?.effect ?? def.effect)
-          : def.effect;
+    const mainEffect = castEffect(def, object);
     // Each part's effect with the declared slot its own slot 0 is.
     const parts: { readonly effect: EffectSpec; readonly slotOffset: number }[] = [];
     if (chosenModes !== undefined && def.castModal !== null) {
@@ -39587,12 +39583,7 @@ export class Game {
       const spliced = object.spliced !== undefined && object.spliced.length > 0
         ? object.spliced.map((name) => this.registry.get(name))
         : null;
-      const mainEffect =
-        object.overloaded === true
-          ? (def.overload?.effect ?? def.effect)
-          : object.kicked === true
-            ? (def.kicker?.effect ?? def.effect)
-            : def.effect;
+      const mainEffect = castEffect(def, object);
       type SpellPart = { readonly targets?: readonly TargetSpec[]; readonly effect: EffectSpec; readonly count?: number } | undefined;
       const ownParts: readonly SpellPart[] | null =
         chosenModes !== undefined && def.castModal !== null
@@ -39724,21 +39715,11 @@ export class Game {
             ...(object.division !== undefined ? { division: object.division } : {}),
           },
         );
-        // Overload (rule 702.126) and kicker (rule 702.33) each replace the
-        // ordinary effect "instead" when chosen; overload takes priority since
-        // no card has both.
-        const altEffect =
-          object.overloaded === true
-            ? (def.overload?.effect ?? null)
-            : object.kicked === true
-              ? (def.kicker?.effect ?? null)
-              : null;
-        if (altEffect !== null) {
-          applyEffectSpec(altEffect, context);
-        } else if (def.resolve !== null) {
+        // A resolver of its own is what the plain text does.
+        if (mainEffect === def.effect && def.resolve !== null) {
           def.resolve(context);
-        } else if (def.effect !== null) {
-          applyEffectSpec(def.effect, context);
+        } else if (mainEffect !== null) {
+          applyEffectSpec(mainEffect, context);
         }
       }
     });

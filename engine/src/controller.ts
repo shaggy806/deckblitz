@@ -27,6 +27,7 @@ import { deckBias, polarityBias } from "./deck-bias.js";
 import { manaValueOfObject, matchesFilter, supertypesOf } from "./filter.js";
 import type { CardFilter } from "./filter.js";
 import type { CardDefinition, Keyword, StaticCondition } from "./cards/define.js";
+import { actionTexts, offerTexts } from "./cast-text.js";
 import { decisionFor, mayActOn, randomAnswerFor } from "./decisions/registry.js";
 import { keepMostPower } from "./decisions/choose-permanents.js";
 import { defaultVenture } from "./decisions/venture.js";
@@ -5493,8 +5494,8 @@ export class HeuristicBotController extends AutomaticController {
    * own first main phase, with nothing on the stack to answer
    * (`temporaryEffectCanMatter`). Such an offer is left alone, by v1 and by
    * v2's search alike: its mana is better kept for a spell. A granted ability
-   * or a modal or multi-face spell, whose effect isn't read here, is never
-   * left out.
+   * or a modal or fused spell, whose effect isn't read here, is never left
+   * out.
    */
   protected wastedNow(state: GameState, offer: LegalAction): boolean {
     const effect = this.offerEffect(offer);
@@ -5791,8 +5792,9 @@ export class HeuristicBotController extends AutomaticController {
     if (zones === undefined || library > LIBRARY_RUNS_OUT_AT) return false;
     const def = this.registry.get(offer.cardName);
     const permanent = !def.types.includes("instant") && !def.types.includes("sorcery");
-    let loss = forcedLibraryLoss(def.effect) + (permanent ? entersLibraryLoss(def) : 0) + this.drawnAsCast(state, offer.card);
-    if (returnsWholeGraveyard(def.effect)) {
+    const effects = offerTexts(this.registry, offer).map((text) => text.effect);
+    let loss = forcedLibraryLoss(effects) + (permanent ? entersLibraryLoss(def) : 0) + this.drawnAsCast(state, offer.card);
+    if (effects.some(returnsWholeGraveyard)) {
       for (const id of zones.graveyard) {
         const card = state.objects[id];
         if (card === undefined || !this.registry.has(card.cardName)) continue;
@@ -5818,8 +5820,8 @@ export class HeuristicBotController extends AutomaticController {
     if (toll === 0) return false;
     const def = this.registry.get(offer.cardName);
     const spell = def.types.includes("instant") || def.types.includes("sorcery");
-    const drawn =
-      forcedLibraryLoss(def.effect, true) + (spell ? 0 : entersLibraryLoss(def, true)) + this.drawnAsCast(state, offer.card, true);
+    const effects = offerTexts(this.registry, offer).map((text) => text.effect);
+    const drawn = forcedLibraryLoss(effects, true) + (spell ? 0 : entersLibraryLoss(def, true)) + this.drawnAsCast(state, offer.card, true);
     if (drawn === 0) return false;
     const life = toll * drawn;
     if (life >= (state.players[this.playerId]?.life ?? 0)) return true;
@@ -6771,16 +6773,16 @@ export class HeuristicBotController extends AutomaticController {
     return found;
   }
 
-  /** The effect a cast or activation offer resolves with, or `undefined`
-   * where it isn't read here: a granted ability, a modal or multi-face
-   * spell, anything else. A modal ability's is its chosen mode's (Umezawa's
-   * Jitte's "+2/+2", "-1/-1", "gain 2 life", each its own offer:
-   * `printedEffectOf`). */
+  /** The effect a cast or activation offer resolves with (`cast-text.ts`), or
+   * `undefined` where it isn't one: a granted ability, a modal spell, a fused
+   * one or one with cards spliced on, anything else. A modal ability's is its
+   * chosen mode's (Umezawa's Jitte's "+2/+2", "-1/-1", "gain 2 life", each its
+   * own offer: `printedEffectOf`). */
   protected offerEffect(offer: LegalAction): EffectSpec | null | undefined {
     if (offer.kind === "activate-ability") return printedEffectOf(this.registry, offer);
-    if (offer.kind !== "cast-spell" || !this.registry.has(offer.cardName)) return undefined;
-    if (offer.castModal !== undefined || offer.face !== undefined) return undefined;
-    return this.registry.get(offer.cardName).effect;
+    if (offer.kind !== "cast-spell" || offer.castModal !== undefined || !this.registry.has(offer.cardName)) return undefined;
+    const texts = offerTexts(this.registry, offer);
+    return texts.length > 1 ? undefined : (texts[0]?.effect ?? null);
   }
 
   /**
@@ -7512,7 +7514,7 @@ export class HeuristicBotController extends AutomaticController {
     // "You control enchanted creature" (Control Magic): the Aura's one slot.
     if (aura) return tooLittle(action.targets?.[0]);
     if (this.bouncesTooLittle(state, offer, action, def)) return true;
-    const verdicts = this.removalAims(state, offer, action, def).map(({ target, damage }) => judge(target, damage));
+    const verdicts = this.removalAims(state, action).map(({ target, damage }) => judge(target, damage));
     if (verdicts.length <= 1) return verdicts.some((verdict) => (typeof verdict === "boolean" ? verdict : verdict.worth < verdict.floor));
     // A spell that takes several things is one card for all of them. Read
     // one target at a time (and a group by its first member alone), Reckless
@@ -7543,28 +7545,19 @@ export class HeuristicBotController extends AutomaticController {
    */
   private removalAims(
     state: GameState,
-    offer: Extract<LegalAction, { readonly kind: "cast-spell" }>,
     action: Extract<Action, { readonly type: "cast-spell" }>,
-    def: CardDefinition,
   ): { readonly target: TargetRef; readonly damage: number | undefined }[] {
-    const parts =
-      offer.castModal !== undefined
-        ? (action.modes ?? []).flatMap((index) => {
-            const mode = def.castModal?.modes[index];
-            return mode === undefined ? [] : [{ effect: mode.effect, specs: mode.targets ?? [] }];
-          })
-        : [{ effect: def.effect, specs: def.targets ?? [] }];
     const board = { state, registry: this.registry, you: this.playerId };
     // A fight or a bite (`fightsIn`): the slot it hits, with the slot whose
     // creature does the hitting and what the spell adds to it first.
     const bitten = new Map<number, { readonly by: number; readonly bonus: number }>();
     let before = 0;
-    const slots = parts.flatMap((part) => {
-      const strengths = slotStrengths(part.effect, part.specs.length, undefined, part.specs);
-      const dealt = effectSlotDamage(part.effect, action.xValue ?? 0, board, action.card);
-      for (const fight of fightsIn(part.effect)) bitten.set(before + fight.b, { by: before + fight.a, bonus: fight.bonus });
-      before += part.specs.length;
-      return part.specs.map((spec, i) => ({ spec, strength: strengths[i] ?? null, dealt: dealt[i] }));
+    const slots = actionTexts(state, this.registry, action).flatMap(({ effect, targets }) => {
+      const strengths = slotStrengths(effect, targets.length, undefined, targets);
+      const dealt = effectSlotDamage(effect, action.xValue ?? 0, board, action.card);
+      for (const fight of fightsIn(effect)) bitten.set(before + fight.b, { by: before + fight.a, bonus: fight.bonus });
+      before += targets.length;
+      return targets.map((spec, i) => ({ spec, strength: strengths[i] ?? null, dealt: dealt[i] }));
     });
     const chosen = action.targets ?? [];
     const spans = targetSpans(
@@ -7649,7 +7642,7 @@ export class HeuristicBotController extends AutomaticController {
         return object.sourceObjectId === id || (object.targets ?? []).some((t) => t?.kind === "object" && t.object === id);
       });
     let aims = 0;
-    for (const { target, damage } of this.removalAims(state, offer, action, def)) {
+    for (const { target, damage } of this.removalAims(state, action)) {
       if (target.kind !== "object") return false;
       const object = state.objects[target.object];
       if (object === undefined || object.zone !== "battlefield" || object.controller === me) return false;

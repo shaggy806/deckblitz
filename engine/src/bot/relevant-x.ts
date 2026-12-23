@@ -36,6 +36,7 @@
 
 import type { LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
+import { offerTexts } from "../cast-text.js";
 import { computeCharacteristics } from "../characteristics.js";
 import { filterReadsX, manaValueOfObject, matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
@@ -465,12 +466,7 @@ function paymentSteps(
 
 /** The effect an offer's X goes into: the modes it names of a modal ability. */
 function effectOf(ask: Asked, legal: XOffer): unknown {
-  if (legal.kind === "cast-spell") {
-    if (legal.castModal !== undefined || !ask.registry.has(legal.cardName)) return undefined;
-    const def = ask.registry.get(legal.cardName);
-    const face = legal.face !== undefined ? def.faces?.[legal.face] : undefined;
-    return face !== undefined && face !== def.name ? (ask.registry.has(face) ? ask.registry.get(face).effect : undefined) : def.effect;
-  }
+  if (legal.kind === "cast-spell") return legal.castModal === undefined ? offerTexts(ask.registry, legal)[0]?.effect : undefined;
   const effect = printedAbilityOf(ask.registry, legal)?.effect as
     | { readonly kind?: string; readonly modes?: readonly { readonly effect?: unknown }[] }
     | null

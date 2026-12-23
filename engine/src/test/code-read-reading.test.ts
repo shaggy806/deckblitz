@@ -6,16 +6,20 @@
 import { describe, expect, it } from "vitest";
 
 import type { Action, LegalAction } from "../actions.js";
+import { asksForAnswer } from "../bot/asks-answer.js";
 import { aimOffer } from "../bot/eval-bot.js";
 import { isRemoval } from "../bot/features.js";
+import { relevantXs } from "../bot/relevant-x.js";
 import { HeuristicBotController, sweepsOf } from "../controller.js";
+import { pendingLibraryLoss } from "../effect-worth.js";
 import type { Game } from "../game.js";
-import type { ObjectId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
-import { offerPolarities } from "../target-polarity.js";
-import { A, B, lands, spawn, table, toGraveyard, toHand } from "./harness.js";
+import { damageOnStack, offerPolarities, stackEffectOf } from "../target-polarity.js";
+import { A, B, C, cast, checkStateBased, lands, pickModes, pickTargets, ref, spawn, table, toGraveyard, toHand } from "./harness.js";
 
 type CastOffer = Extract<LegalAction, { kind: "cast-spell" }>;
+type CastAction = Extract<Action, { type: "cast-spell" }>;
 
 /** The ways Alice may cast `card` now. */
 const offersOf = (game: Game, card: ObjectId): CastOffer[] =>
@@ -37,10 +41,84 @@ function aimedFirst(game: Game, offer: LegalAction): string {
 
 /** v1's rules for holding and turning down a cast, which it keeps to itself. */
 class Asked extends HeuristicBotController {
+  readonly forMain = (state: GameState, offer: LegalAction): boolean => this.holdsManaForMain(state, offer);
+  readonly runsOut = (state: GameState, offer: LegalAction): boolean => this.runsLibraryOut(state, offer);
+  readonly tooLittle = (state: GameState, offer: LegalAction, action: Action): boolean => this.removesTooLittle(state, offer, action);
   readonly casts = (state: GameState, offer: CastOffer): Action => this.toCastSpell(state, offer);
   readonly forMore = (state: GameState, offer: LegalAction): boolean => this.holdsWipeForMore(state, offer);
 }
 const asked = (game: Game): Asked => new Asked(A, game.registry);
+
+describe("a spell does what it says as it is cast", () => {
+  const board = (theirs: readonly string[]): { readonly game: Game; readonly burst: ObjectId; readonly ids: readonly ObjectId[] } => {
+    const { game } = table({ life: 40 });
+    lands(game, "Mountain", 5);
+    const ids = theirs.map((name) => spawn(game, name, B));
+    return { game, burst: toHand(game, "Burst Lightning"), ids };
+  };
+
+  it("kicked, Burst Lightning's four is aimed at the 4/4 it kills (rule 702.33e)", () => {
+    const { game, burst } = board(["Air Elemental", "Grizzly Bears"]);
+    expect(aimedFirst(game, offerOf(game, burst))).toBe("Grizzly Bears");
+    expect(aimedFirst(game, offerOf(game, burst, { kicked: true }))).toBe("Air Elemental");
+  });
+
+  it("kicked, it is four on its way", () => {
+    const { game, burst, ids } = board(["Shivan Dragon"]);
+    cast(game, burst, { targets: [ref(ids[0])], kicked: true, settle: false });
+    expect(damageOnStack(game.state, game.registry).get(ids[0])).toBe(4);
+  });
+
+  it("kicked, it is held from a creature four damage kills that isn't worth the card", () => {
+    // Read as two, it was burn that doesn't kill, which is the search's to judge.
+    const { game, burst, ids } = board(["Hill Giant"]);
+    for (let i = 0; i < 3; i += 1) toHand(game, "Hill Giant", B);
+    const at = (kicked: boolean): boolean =>
+      asked(game).tooLittle(game.state, offerOf(game, burst, kicked ? { kicked } : {}), {
+        type: "cast-spell",
+        player: A,
+        card: burst,
+        targets: [ref(ids[0])],
+        ...(kicked ? { kicked } : {}),
+      });
+    expect(at(false)).toBe(false);
+    expect(at(true)).toBe(true);
+  });
+
+  it("kicked, each of the targets it has then is aimed by what is done to it", () => {
+    // Only the first was read, so the second permanent Rushing River returned
+    // was the first on the table, Alice's own.
+    const { game } = table({ life: 40 });
+    lands(game, "Island", 4);
+    const mine = spawn(game, "Craw Wurm");
+    for (const name of ["Hill Giant", "Air Elemental"]) spawn(game, name, B);
+    const river = offerOf(game, toHand(game, "Rushing River"), { kicked: true });
+    expect(offerPolarities(game.registry, river)).toEqual(["harm", "harm"]);
+    const action = asked(game).casts(game.state, river);
+    expect(action.type === "cast-spell" && action.targets?.some((t) => t?.kind === "object" && t.object === mine)).toBe(false);
+  });
+
+  it("kicked, it draws the cards it says", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Island", 4);
+    const dragon = spawn(game, "Shivan Dragon", B);
+    const roil = toHand(game, "Into the Roil");
+    const library = game.state.zones.perPlayer[A].library;
+    library.splice(1);
+    expect(asked(game).runsOut(game.state, offerOf(game, roil))).toBe(false);
+    expect(asked(game).runsOut(game.state, offerOf(game, roil, { kicked: true }))).toBe(true);
+    cast(game, roil, { targets: [ref(dragon)], kicked: true, settle: false });
+    expect(pendingLibraryLoss(game.state, game.registry, A)).toBe(1);
+  });
+
+  it("overloaded, an X spell is cast for the X that takes the most (rule 702.96a)", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Mountain", 12);
+    for (let i = 0; i < 3; i += 1) spawn(game, "Grizzly Bears", B);
+    const spasm = offerOf(game, toHand(game, "Street Spasm"), { overload: true });
+    expect(relevantXs(game.state, game.registry, A, spasm, [])).toEqual([2]);
+  });
+});
 
 describe("a sweep that goes with a target", () => {
   it("isn't held for a fuller board: Maelstrom Pulse is cast at the Dragon", () => {
@@ -63,6 +141,68 @@ describe("a pump counted by an amount with a hyphen in its words", () => {
     expect(sweepsOf(registry.get("Charge Across the Araba").effect)).toEqual([]);
     for (const name of ["Dismember", "Death Wind"]) expect(isRemoval(registry.get(name)), name).toBe(true);
     expect(sweepsOf(registry.get("Toxic Deluge").effect)).toHaveLength(1);
+  });
+});
+
+describe("an opponent's spell on the stack", () => {
+  /** Bob's `name`, cast `way` in answer to Alice's Ornithopter in her main phase. */
+  const answered = (name: string, way: Partial<CastAction>, land: string, n: number): Game => {
+    const { game } = table({ life: 40 });
+    lands(game, land, n, B);
+    lands(game, "Plains", 3);
+    spawn(game, "Craw Wurm");
+    const theirs = toHand(game, name, B);
+    cast(game, toHand(game, "Ornithopter"), { settle: false });
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, theirs, { ...way, player: B, settle: false });
+    game.dispatch({ type: "pass-priority", player: B });
+    return game;
+  };
+
+  it("overloaded, asks for an answer from everyone it touches", () => {
+    // Read as a bounce with no target it asked nothing of us, and Teferi's
+    // Protection waited in hand for the main phase it was cast in.
+    const game = answered("Cyclonic Rift", { overload: true }, "Island", 7);
+    const rift = game.state.objects[game.state.zones.shared.stack.at(-1)!];
+    expect(rift.overloaded).toBe(true);
+    expect(asksForAnswer(game.state, game.registry, rift, A)).toBe(true);
+    const protection = toHand(game, "Teferi's Protection");
+    expect(asked(game).forMain(game.state, offerOf(game, protection))).toBe(false);
+  });
+
+  it("modal, asks only by the modes chosen", () => {
+    const { registry } = table().game;
+    const asks = (modes: readonly number[], targets: readonly PlayerId[]): boolean => {
+      const { game } = table({ players: 3 });
+      const charm = game.state.objects[toHand(game, "Boros Charm", B)];
+      return asksForAnswer(game.state, registry, { ...charm, zone: "stack", chosenModes: modes, targets: targets.map(ref) }, A);
+    };
+    // Four damage to Carol, four to us, indestructible for his own.
+    expect([asks([0], [C]), asks([0], [A]), asks([1], [])]).toEqual([false, true, false]);
+  });
+});
+
+describe("what a thing on the stack will do", () => {
+  it("is what a reflexive trigger carries, not its card's first ability (rule 603.12)", () => {
+    const { game, a } = table({ life: 40 });
+    const wurm = toGraveyard(game, "Craw Wurm");
+    const butler = spawn(game, "Undead Butler");
+    pickModes(a, 0);
+    pickTargets(a, wurm);
+    game.state.objects[butler].damageMarked = 2;
+    checkStateBased(game);
+    game.advanceUntil((s) => s.zones.shared.stack.some((id) => s.objects[id].reflexiveTrigger !== undefined));
+    // "When you do, return target creature card" read as "mill three cards".
+    expect(game.state.zones.shared.stack).toHaveLength(1);
+    expect(pendingLibraryLoss(game.state, game.registry, A)).toBe(0);
+  });
+
+  it("and isn't told for an ability its card doesn't print: a cycling isn't the land's mana", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Forest", 1);
+    game.dispatch({ type: "cycle", player: A, card: toHand(game, "Tranquil Thicket") });
+    const [cycling] = game.state.zones.shared.stack;
+    expect(stackEffectOf(game.registry, game.state.objects[cycling])).toBeUndefined();
   });
 });
 

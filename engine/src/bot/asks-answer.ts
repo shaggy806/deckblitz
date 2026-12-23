@@ -19,6 +19,7 @@ import type { LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards/card-registry.js";
 import type { PlayerId } from "../primitives.js";
 import type { GameObject, GameState } from "../state.js";
+import { rulesTextName } from "../state.js";
 import { sideOf, stackEffectOf } from "../target-polarity.js";
 
 /** Effect kinds that take from a player or a permanent, or change the game
@@ -111,24 +112,24 @@ function takes(node: unknown): boolean {
  * Swords to Plowshares the white mana its Rhystic Study needed (a game read by
  * eye, 2026-12-22). */
 export function ownSpellSweeps(registry: CardRegistry, object: GameObject): boolean {
-  if (!registry.has(object.cardName)) return true;
   const effect = stackEffectOf(registry, object);
-  if (effect !== undefined) return takes(effect);
-  const def = registry.get(object.cardName);
-  return def.types.includes("instant") || def.types.includes("sorcery");
+  return effect === undefined ? !onlyEnters(registry, object) : takes(effect);
+}
+
+/** Whether `object` is a spell that only becomes a permanent. */
+function onlyEnters(registry: CardRegistry, object: GameObject): boolean {
+  const name = rulesTextName(object);
+  if (object.kind !== "card" || !registry.has(name)) return false;
+  const { types } = registry.get(name);
+  return !types.includes("instant") && !types.includes("sorcery");
 }
 
 /** Whether `object`, another player's spell or ability on the stack, asks
  * `me` for an answer. */
 export function asksForAnswer(state: GameState, registry: CardRegistry, object: GameObject, me: PlayerId): boolean {
   if ((object.targets ?? []).some((ref) => ref !== null && ref !== undefined && sideOf(state, ref, me) === "own")) return true;
-  // What a delayed or reflexive trigger does isn't on its card's list.
-  if (object.delayedTrigger !== undefined || object.reflexiveTrigger !== undefined || !registry.has(object.cardName)) return true;
   const effect = stackEffectOf(registry, object);
-  if (effect !== undefined) return takes(effect);
-  // A permanent spell only enters; a modal spell's modes aren't read here.
-  const def = registry.get(object.cardName);
-  return object.kind !== "card" || def.types.includes("instant") || def.types.includes("sorcery");
+  return effect === undefined ? !onlyEnters(registry, object) : takes(effect);
 }
 
 /** Whether `offer` can be aimed at something another player has on the stack:

@@ -39,6 +39,8 @@ import type { LegalAction } from "./actions.js";
 import type { CardRegistry } from "./cards.js";
 import type { CardDefinition, StaticAbility, StaticCondition } from "./cards/define.js";
 import { bestowedDefinition, enchantsGraveyardCard, licidDefinition } from "./cards/define.js";
+import { castTexts, definitionCast, offerTexts } from "./cast-text.js";
+import type { CastText } from "./cast-text.js";
 import { computeCharacteristics, lethalDamageLeft, staticConditionMet } from "./characteristics.js";
 import { playerCantLoseGame, playerCantLoseLife } from "./prohibitions.js";
 import { matchesFilter, weightedMatches } from "./filter.js";
@@ -50,7 +52,8 @@ import { manaValue, parseManaCost } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import type { GameObject, GameState } from "./state.js";
 import { printedCardName, rulesTextName } from "./state.js";
-import type { TargetRef, TargetSpec } from "./target.js";
+import { targetSpans } from "./target.js";
+import type { ResolvedTargets, TargetRef, TargetSpec } from "./target.js";
 import { wardPrice } from "./ward-price.js";
 
 export type Polarity = "harm" | "help" | "take" | "either";
@@ -1948,11 +1951,14 @@ export function offerPolarities(
   // Cast bestowed, it's an Aura with enchant creature (rule 702.103b): its
   // one slot's polarity is its "enchanted creature" statics'.
   if (offer.overload === true && def.overload?.keyword === "bestow") return castPolarities(bestowedDefinition(def), bias);
-  const face = offer.face !== undefined ? def.faces?.[offer.face] : undefined;
-  if (face !== undefined && face !== def.name) {
-    return registry.has(face) ? castPolarities(registry.get(face), bias) : null;
-  }
-  return castPolarities(def, bias);
+  const cast = definitionCast(registry, offer.cardName, offer.face);
+  if (cast === undefined) return null;
+  // By its plain text, but for a cast that has another or more than one: an
+  // awaken cast's last slot is a land of ours, a kicked Goblin Barrage's a player.
+  const plain = offer.overload !== true && offer.kicked !== true && offer.splice === undefined && !cast.fuse;
+  const texts = plain ? [] : offerTexts(registry, offer);
+  if (texts.length === 0) return castPolarities(cast, bias);
+  return texts.flatMap(({ effect, targets }) => slotPolarities(effect, targets.length, bias, targets));
 }
 
 /**
@@ -2403,12 +2409,32 @@ export function damageLands(state: GameState, registry: CardRegistry, ref: Targe
   );
 }
 
+/** The texts of an offered cast (`cast-text.ts`) or activation, each with where
+ * its first target slot is among the offer's. None of a targeted modal
+ * spell's, whose slots turn on the modes chosen. */
+function offerParts(
+  registry: CardRegistry,
+  offer: CastOffer | ActivateOffer,
+): readonly { readonly effect: EffectSpec; readonly at: number }[] {
+  if (offer.kind === "activate-ability") {
+    const effect = registry.has(offer.cardName) ? registry.get(offer.cardName).activated[offer.abilityIndex]?.effect : null;
+    return effect === null || effect === undefined ? [] : [{ effect, at: 0 }];
+  }
+  if (offer.castModal !== undefined) return [];
+  let at = 0;
+  return offerTexts(registry, offer).map(({ effect, targets }) => {
+    const part = { effect, at };
+    at += targets.length;
+    return part;
+  });
+}
+
 /**
  * The damage each target slot of an offered cast or activation is dealt —
  * a `damage` effect aimed at that slot, at a fixed amount or X at the most
  * the offer can pay — or `undefined` where there's no telling (a live
  * amount, divided damage, no damage at all). Read as `offerPolarities` reads
- * the definition; an "if … instead" in it as `you` stand on `state` now.
+ * it; an "if … instead" in it as `you` stand on `state` now.
  */
 export function offerDamage(
   registry: CardRegistry,
@@ -2416,18 +2442,15 @@ export function offerDamage(
   state: GameState,
   you: PlayerId,
 ): readonly (number | undefined)[] {
-  if (!registry.has(offer.cardName)) return [];
-  const def = registry.get(offer.cardName);
-  let effect: EffectSpec | null | undefined;
-  if (offer.kind === "activate-ability") {
-    effect = def.activated[offer.abilityIndex]?.effect;
-  } else {
-    if (offer.castModal !== undefined) return [];
-    const face = offer.face !== undefined ? def.faces?.[offer.face] : undefined;
-    effect = face !== undefined && face !== def.name ? (registry.has(face) ? registry.get(face).effect : null) : def.effect;
-  }
   const source = state.objects[offer.kind === "activate-ability" ? offer.source : offer.card];
-  return slotDamage(effect, { x: offer.xCost?.maxX, asked: askedOf(state, registry, source, you) });
+  const context = { x: offer.xCost?.maxX, asked: askedOf(state, registry, source, you) };
+  const out: (number | undefined)[] = [];
+  for (const { effect, at } of offerParts(registry, offer)) {
+    slotDamage(effect, context).forEach((amount, slot) => {
+      out[at + slot] = amount;
+    });
+  }
+  return out;
 }
 
 /** The most damage `effect` deals to one of its targets, where it can be
@@ -2443,28 +2466,24 @@ export function effectTargetDamage(effect: EffectSpec | null | undefined): numbe
  * next untap step"). Read as {@link offerDamage} reads the definition.
  */
 export function offerTapSlots(registry: CardRegistry, offer: CastOffer | ActivateOffer): ReadonlySet<number> {
+  return slotsNamed(registry, offer, "tap", "target");
+}
+
+/** The target slots of `offer` that an effect of `kind` in it names as its
+ * `field`, wherever it stands. */
+function slotsNamed(registry: CardRegistry, offer: CastOffer | ActivateOffer, kind: Kind, field: string): ReadonlySet<number> {
   const slots = new Set<number>();
-  if (!registry.has(offer.cardName)) return slots;
-  const def = registry.get(offer.cardName);
-  let effect: EffectSpec | null | undefined;
-  if (offer.kind === "activate-ability") {
-    effect = def.activated[offer.abilityIndex]?.effect;
-  } else {
-    if (offer.castModal !== undefined) return slots;
-    const face = offer.face !== undefined ? def.faces?.[offer.face] : undefined;
-    effect = face !== undefined && face !== def.name ? (registry.has(face) ? registry.get(face).effect : null) : def.effect;
-  }
-  const walk = (node: unknown): void => {
+  const walk = (node: unknown, at: number): void => {
     if (node === null || typeof node !== "object") return;
     if (Array.isArray(node)) {
-      for (const item of node) walk(item);
+      for (const item of node) walk(item, at);
       return;
     }
-    const record = node as { readonly kind?: unknown; readonly target?: unknown };
-    if (record.kind === "tap" && typeof record.target === "number") slots.add(record.target);
-    for (const value of Object.values(node)) walk(value);
+    const record = node as Readonly<Record<string, unknown>>;
+    if (record.kind === kind && typeof record[field] === "number") slots.add(at + record[field]);
+    for (const value of Object.values(node)) walk(value, at);
   };
-  walk(effect);
+  for (const { effect, at } of offerParts(registry, offer)) walk(effect, at);
   return slots;
 }
 
@@ -2498,23 +2517,7 @@ export function tapSlotValue(
  * one of the two goes at once. A modal spell's slots aren't read.
  */
 export function offerCopySlots(registry: CardRegistry, offer: CastOffer): ReadonlySet<number> {
-  const slots = new Set<number>();
-  if (!registry.has(offer.cardName) || offer.castModal !== undefined) return slots;
-  const def = registry.get(offer.cardName);
-  const face = offer.face !== undefined ? def.faces?.[offer.face] : undefined;
-  const effect = face !== undefined && face !== def.name ? (registry.has(face) ? registry.get(face).effect : null) : def.effect;
-  const walk = (node: unknown): void => {
-    if (node === null || typeof node !== "object") return;
-    if (Array.isArray(node)) {
-      for (const item of node) walk(item);
-      return;
-    }
-    const record = node as { readonly kind?: unknown; readonly of?: unknown };
-    if (record.kind === "create-token-copy" && typeof record.of === "number") slots.add(record.of);
-    for (const value of Object.values(node)) walk(value);
-  };
-  walk(effect);
-  return slots;
+  return slotsNamed(registry, offer, "create-token-copy", "of");
 }
 
 /** The pairs of an effect's parts of which only one happens: "if … ,
@@ -2579,17 +2582,29 @@ function askedOf(
 }
 
 /** A damage amount, where it can be told: a fixed number, X, a trigger's
- * snapshotted value (Terror of the Peaks: the entering creature's power), or
- * a count of permanents (Scourge of Valkas: the Dragons you control, each
- * token of a stack one, counted now; it's counted again as it resolves). Not
- * a count that turns on what it is aimed at (Anathemancer's "nonbasic lands
- * that player controls"). */
+ * snapshotted value (Terror of the Peaks: the entering creature's power), a
+ * count of permanents (Scourge of Valkas: the Dragons you control, each
+ * token of a stack one, counted now; it's counted again as it resolves), or
+ * a sum of these (Stonesplitter Bolt's "twice X" once bargained). Not a count
+ * that turns on what it is aimed at (Anathemancer's "nonbasic lands that
+ * player controls"). */
 function knownAmount(amount: unknown, ctx: DamageContext): number | undefined {
   if (typeof amount === "number") return amount;
   if (amount === "x") return ctx.x;
   if (amount === null || typeof amount !== "object") return undefined;
-  const live = amount as { readonly triggerValue?: unknown; readonly countOf?: CardFilter; readonly times?: number };
+  const live = amount as {
+    readonly triggerValue?: unknown;
+    readonly sum?: readonly unknown[];
+    readonly countOf?: CardFilter;
+    readonly times?: number;
+  };
   if (live.triggerValue === true) return ctx.triggerValue;
+  if (live.sum !== undefined) {
+    return live.sum.reduce<number | undefined>((total, part) => {
+      const more = knownAmount(part, ctx);
+      return total === undefined || more === undefined ? undefined : total + more;
+    }, 0);
+  }
   if (live.countOf !== undefined && ctx.board !== undefined) {
     if (Object.keys(live).some((key) => key !== "countOf" && key !== "times")) return undefined;
     const { state, registry, you } = ctx.board;
@@ -2669,20 +2684,49 @@ export function effectSlotDamage(
 const stackSource = (state: GameState, object: GameObject): GameObject | undefined =>
   object.kind === "card" || object.sourceObjectId === null ? object : state.objects[object.sourceObjectId];
 
-/** What a stack object does, read off its card: a spell's effect, or the
- * activated, triggered or chapter ability it is. */
-export function stackEffectOf(registry: CardRegistry, object: GameObject): EffectSpec | undefined {
+/** What a thing on the stack says: the texts of a spell as it was cast
+ * (`cast-text.ts`), or the ability it is. A delayed or a reflexive one is on no
+ * card and carries its own (rules 603.7, 603.12): looked up by its index it was
+ * its card's first trigger. None for one another permanent granted, which its
+ * card doesn't print either. */
+function stackTexts(registry: CardRegistry, object: GameObject): readonly CastText[] {
   if (object.kind === "card") {
-    return registry.has(object.cardName) ? (registry.get(object.cardName).effect ?? undefined) : undefined;
+    const name = rulesTextName(object);
+    return registry.has(name) ? castTexts(registry, registry.get(name), object) : [];
   }
-  if (object.sourceObjectId === null || object.abilityIndex === null) return undefined;
-  if (!registry.has(object.cardName)) return undefined;
-  const def = registry.get(object.cardName);
-  const index = object.abilityIndex;
-  if (object.abilityKind === "activated") return def.activated[index]?.effect ?? undefined;
-  if (object.abilityKind === "triggered") return def.triggered[index]?.effect ?? undefined;
-  if (object.abilityKind === "chapter") return def.chapters?.[index]?.effect ?? undefined;
-  return undefined;
+  if (object.delayedTrigger !== undefined) return [{ effect: object.delayedTrigger.effect, targets: [] }];
+  if (object.reflexiveTrigger !== undefined) return [object.reflexiveTrigger];
+  if (object.grantedAbility !== undefined || object.sourceObjectId === null || object.abilityIndex === null) return [];
+  if (object.abilityKind === null || !registry.has(object.cardName)) return [];
+  const { activated, triggered, chapters } = registry.get(object.cardName);
+  const ability = { activated, triggered, chapter: chapters }[object.abilityKind]?.[object.abilityIndex];
+  if (ability === undefined || ability.effect === null) return [];
+  const { effect, targets } = ability;
+  // Modes chosen as it went on the stack bring targets of their own (603.3c).
+  if (effect.kind !== "modal" || effect.announced !== true || targets.length > 0 || object.chosenModes === undefined) return [{ effect, targets }];
+  return object.chosenModes.flatMap((i) => effect.modes[i] ?? []).map((mode) => ({ effect: mode.effect, targets: mode.targets ?? [] }));
+}
+
+/** What a thing on the stack does as it resolves, or `undefined` where there's
+ * no telling ({@link stackTexts}). Several texts are the steps of one effect,
+ * each counting its targets from its own first ({@link aimedTexts}). */
+export function stackEffectOf(registry: CardRegistry, object: GameObject): EffectSpec | undefined {
+  const texts = stackTexts(registry, object);
+  return texts.length > 1 ? { kind: "sequence", effects: texts.map((text) => text.effect) } : texts[0]?.effect;
+}
+
+/** {@link stackTexts}, each with its own of the targets chosen, or of those a
+ * delayed trigger carries: what it calls target 0 is the first of them. */
+function aimedTexts(registry: CardRegistry, object: GameObject): readonly (CastText & { readonly chosen: ResolvedTargets })[] {
+  const texts = stackTexts(registry, object);
+  const chosen = object.targets ?? [];
+  const spans = targetSpans(texts.flatMap((text) => text.targets), chosen);
+  let slot = 0;
+  return texts.map((text, i) => {
+    const start = i === 0 ? 0 : (spans[slot]?.start ?? chosen.length);
+    slot += text.targets.length;
+    return { ...text, chosen: chosen.slice(start, i === texts.length - 1 ? undefined : spans[slot]?.start) };
+  });
 }
 
 /**
@@ -2699,63 +2743,45 @@ export function onlyCopies(state: GameState, registry: CardRegistry, id: ObjectI
   return (effect?.kind === "copy-spell" || effect?.kind === "copy-ability") && typeof effect.target === "number";
 }
 
-/**
- * The damage the spells and abilities on the stack are already sending at
- * each permanent, where it can be told (`slotDamage`): two Terror of the
- * Peaks triggers, or two of Scourge of Valkas's, aimed at one creature add
- * up. Read off each object's card, its X and its trigger's snapshotted value;
- * a delayed or reflexive trigger, or a granted ability, isn't counted.
- */
+/** The damage the spells and abilities on the stack are already sending at
+ * each of their targets, where it can be told ({@link slotDamage}): read off
+ * what each says, its X and its trigger's snapshotted value. */
+function dealtByStack(state: GameState, registry: CardRegistry): { readonly target: TargetRef; readonly amount: number }[] {
+  return state.zones.shared.stack.flatMap((id) => {
+    const object = state.objects[id];
+    if (object === undefined || object.targets === null) return [];
+    return aimedTexts(registry, object).flatMap(({ effect, chosen }) =>
+      slotDamage(effect, {
+        x: object.xValue ?? 0,
+        triggerValue: object.triggerValue,
+        board: { state, registry, you: object.controller },
+        asked: askedOf(state, registry, stackSource(state, object), object.controller, object.triggerObject),
+      }).flatMap((amount, slot) => {
+        const target = chosen[slot];
+        return amount === undefined || amount <= 0 || target === undefined ? [] : [{ target, amount }];
+      }),
+    );
+  });
+}
+
+/** The damage already on its way to each permanent ({@link dealtByStack}): two
+ * Terror of the Peaks triggers, or two of Scourge of Valkas's, aimed at one
+ * creature add up. */
 export function damageOnStack(state: GameState, registry: CardRegistry): Map<ObjectId, number> {
   const out = new Map<ObjectId, number>();
-  for (const id of state.zones.shared.stack) {
-    const object = state.objects[id];
-    if (object === undefined || object.targets === null) continue;
-    if (object.delayedTrigger !== undefined || object.reflexiveTrigger !== undefined) continue;
-    const effect = stackEffectOf(registry, object);
-    if (effect === undefined) continue;
-    const damages = slotDamage(effect, {
-      x: object.xValue ?? 0,
-      triggerValue: object.triggerValue,
-      board: { state, registry, you: object.controller },
-      asked: askedOf(state, registry, stackSource(state, object), object.controller, object.triggerObject),
-    });
-    damages.forEach((amount, slot) => {
-      const target = object.targets?.[slot];
-      if (amount !== undefined && amount > 0 && target?.kind === "object") {
-        out.set(target.object, (out.get(target.object) ?? 0) + amount);
-      }
-    });
+  for (const { target, amount } of dealtByStack(state, registry)) {
+    if (target.kind === "object") out.set(target.object, (out.get(target.object) ?? 0) + amount);
   }
   return out;
 }
 
-/**
- * The damage the spells and abilities on the stack are already sending at
- * each player, read as {@link damageOnStack} reads it at permanents: three
+/** The damage already on its way to each player ({@link dealtByStack}): three
  * Terror of the Peaks triggers of 3 aimed at a player on 9 are their whole
- * life between them, though none is alone.
- */
+ * life between them, though none is alone. */
 export function damageOnStackAtPlayers(state: GameState, registry: CardRegistry): Map<PlayerId, number> {
   const out = new Map<PlayerId, number>();
-  for (const id of state.zones.shared.stack) {
-    const object = state.objects[id];
-    if (object === undefined || object.targets === null) continue;
-    if (object.delayedTrigger !== undefined || object.reflexiveTrigger !== undefined) continue;
-    const effect = stackEffectOf(registry, object);
-    if (effect === undefined) continue;
-    const damages = slotDamage(effect, {
-      x: object.xValue ?? 0,
-      triggerValue: object.triggerValue,
-      board: { state, registry, you: object.controller },
-      asked: askedOf(state, registry, stackSource(state, object), object.controller, object.triggerObject),
-    });
-    damages.forEach((amount, slot) => {
-      const target = object.targets?.[slot];
-      if (amount !== undefined && amount > 0 && target?.kind === "player") {
-        out.set(target.player, (out.get(target.player) ?? 0) + amount);
-      }
-    });
+  for (const { target, amount } of dealtByStack(state, registry)) {
+    if (target.kind === "player") out.set(target.player, (out.get(target.player) ?? 0) + amount);
   }
   return out;
 }
