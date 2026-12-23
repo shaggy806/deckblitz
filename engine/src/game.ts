@@ -61863,9 +61863,10 @@ controlledBy,
    * random order, and so does the card if it isn't cast. `null` when there's
    * nothing it could cast: then everything is already on the bottom. */
   private cascade(controller: PlayerId, sourceId: ObjectId): CascadeFound | null {
-    const source = this.state.objects[sourceId];
-    if (source === undefined) return null;
-    const threshold = manaValue(parseManaCost(this.registry.get(printedCardName(source)).manaCost));
+    if (this.state.objects[sourceId] === undefined) return null;
+    // The spell's, its {X} counted (rule 202.3e), and as it last was on the
+    // stack if it has been countered since (608.2h).
+    const threshold = this.manaValueOfTarget({ kind: "object", object: sourceId }, "stack");
     const library = this.state.zones.perPlayer[controller].library;
     const exiledHere: ObjectId[] = [];
     let hit: ObjectId | null = null;
