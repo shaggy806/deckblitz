@@ -181,6 +181,7 @@ Detail: `docs/tooling-gaps.md`.
 
 Detail: `docs/tooling-gaps.md`, "Code health".
 
+- **What a read of the whole code found**: 98 findings left, most of them small, in `docs/code-read-2026-12-23/` (its README has the order).
 - **Playwright can't run in parallel yet**
 - **`resolve-arrows.spec.ts`'s 2-player creature test fails after the 4-player one**
 - **A player's problem report can't carry a screenshot**

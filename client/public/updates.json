@@ -5,7 +5,15 @@
       "With two opponents left, bots no longer spend their attack finishing off the weaker one while the other runs away with the game. They go for the leader, and the kill waits a turn.",
       "A bot's turn no longer stops the game when its tokens copy each other by the hundred, as Nesting Dovehawk and Exalted Sunborn do in the upgraded Family Matters deck.",
       "Bots cast Scapeshift when it pays. One held it for five turns with Rampaging Baloths in play, when it would have made six 4/4 Beasts.",
-      "Bots no longer spend a turn's mana making their creatures bigger and then attack with nobody."
+      "Bots no longer spend a turn's mana making their creatures bigger and then attack with nobody.",
+      "Alquist Proft, Fiend Artisan and other abilities with an X that sacrifice something can be used: after you choose X, the game asks what to sacrifice. Haruspex and its like make the color you pick.",
+      "Identical tokens that help your other cards each count. Ten copies of Goblin Chieftain gave your other Goblins +1/+1, and now give +10/+10.",
+      "Chord of Calling and other X spells you can tap creatures for start with the creatures your X needs already picked.",
+      "When a player is out of the game, what their cards were holding comes back: a card Kitesail Freebooter took returns to its owner's hand.",
+      "Torpor Orb and Hushbringer also stop what a spell set up earlier in the turn, such as Rite of Harmony's card for each creature.",
+      "Sigarda, Host of Herons keeps your creatures safe from All Is Dust and Living Death too.",
+      "Nobody has to pay for an attack they are forced to make. With Seeker of Slaanesh and Norn's Annex in play, that could stop the game.",
+      "If your game is gone when you reconnect, the page says so instead of waiting for it."
     ]
   },
   {
