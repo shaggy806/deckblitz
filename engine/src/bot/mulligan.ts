@@ -43,8 +43,7 @@
  *   past this point the score is measuring noise.
  *
  * The numbers below are hand-picked against the shapes they're meant to sort
- * (see `mulligan-policy.test.ts`), not fitted — unlike `EvalWeights`, there's no
- * harvested-position corpus for a decision that happens once per game.
+ * (see `mulligan-policy.test.ts`), not fitted.
  */
 
 import { isManaAbility } from "../abilities.js";

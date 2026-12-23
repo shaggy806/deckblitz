@@ -13,7 +13,6 @@ export * from "./mulligan.js";
 export * from "./eval-bot.js";
 export * from "./scenarios.js";
 export * from "./scenario-fit.js";
-export * from "./champions/index.js";
 export * from "./capture.js";
 export * from "./benchmarks.js";
 export * from "./turn-plan.js";

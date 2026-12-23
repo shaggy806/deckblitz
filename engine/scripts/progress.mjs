@@ -15,8 +15,8 @@
 //   bar.grow();           // one more unit than first said
 //   bar.finish();         // also called on process exit
 //
-// A process may run several bars, one after another (a tune's matches) or at
-// once; each start gets its own file.
+// A process may run several bars, one after another or at once; each start gets
+// its own file.
 
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";

@@ -452,7 +452,7 @@ export interface EvalBotOptions {
    * A clock fixes that, at the cost of the engine's determinism guarantee —
    * same seed plus same controllers no longer replays identically, because a
    * busier machine searches less. So it stays off for tests, the fuzzer and
-   * the tuner, which need reproducibility, and `Room.addBot` turns it on for
+   * the benches, which need reproducibility, and `Room.addBot` turns it on for
    * live play, where a bounded response matters more than a reproducible one.
    *
    * When it expires the search returns the best candidate found *so far*, and
@@ -2960,8 +2960,8 @@ export class EvalBotController extends HeuristicBotController {
     super(playerId, registry);
     this.cards = registry;
     // Every vector the bot ever runs on goes through this, so the land-drop
-    // invariant holds for hand-written champions and tuner mutations alike
-    // rather than depending on each of them to get it right.
+    // invariant holds for hand-written vectors and fitted ones alike rather
+    // than depending on each of them to get it right.
     this.weights = normalizeWeights(options.weights ?? DEFAULT_WEIGHTS);
     this.horizon = options.horizon ?? "turn";
     this.rollout = options.rollout ?? (isDeepHorizon(this.horizon) ? "playing" : "combat");

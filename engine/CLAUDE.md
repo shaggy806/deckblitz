@@ -327,9 +327,6 @@ authoring, run just the files you touched** (`npx vitest run cmdr-sokka pool.tes
   still replays however busy the machine. The default of `bot:losses`, `bot:flags`, `bot:hunt` and `deck:lens` (`--budget count`
   is the search's own counts, as `bot:judge`, `bot:outs` and `bot:bench` play); `bot:watch`, `bot:replay`, `bot:decks`,
   `bot:ab`, `bot:speed`, `bot:versus` and `bot:scenarios` take it.
-- `bot:bench:last`: whether this engine code already has a bench figure on this machine, so a "before" needn't be
-  played again (`data/bench-log.jsonl`, keyed by a hash of the non-card source; a plain `bot:bench` appends to it, and
-  the file is committed with the work it measured).
 - `bot:captures`: the positions captured from live games (`captures/`), open and resolved, with
   v2's answer today; `-- resolve <name> --note "…"` moves a fixed one to `captures/resolved/`,
   where it gates.

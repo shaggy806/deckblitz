@@ -1,15 +1,11 @@
 // One bot-vs-bot game per message, for `tune-bot.mjs`'s worker pool.
 //
 // Games are played the way a live room plays them — Commander rules (40 life,
-// free first mulligan) with the mulligan phase on — because weights tuned for
-// any other game are tuned for a game nobody plays.
+// free first mulligan) with the mulligan phase on — because weights measured
+// in any other game are measured in a game nobody plays.
 //
-// Deck seating comes from `bot-seating.mjs`; the other seats are filled from
-// `opponents`, a list of specs — `weights: null` is the v1
-// `HeuristicBotController`, anything else an `EvalBotController` on that
-// vector. More than one spec means a *mixed* table: at four players a
-// candidate sat opposite three copies of one policy learns to farm that
-// policy, which is neither a real pod nor a measurement of general strength.
+// Deck seating comes from `bot-seating.mjs`; every seat but the measured one is
+// the v1 `HeuristicBotController`.
 
 import { parentPort } from "node:worker_threads";
 import { performance } from "node:perf_hooks";
@@ -27,36 +23,20 @@ import { tableFor } from "./bot-seating.mjs";
 // rebuilding it per game dwarfs the game itself.
 const registry = createDefaultRegistry();
 
-parentPort.on("message", ({ seed, weights, opponents, players, horizon, rollout, botOptions, candidateOptions }) => {
-  const { seats, block, measuredSeat: candidateSeat, decks } = tableFor(seed, players);
+parentPort.on("message", ({ seed, weights, players, horizon, rollout, botOptions }) => {
+  const { seats, measuredSeat: candidateSeat, decks } = tableFor(seed, players);
 
-  // Opponents are dealt round-robin to the seats the candidate isn't in, in
-  // turn order, so a given seed always produces the same table. The list is
-  // rotated once per *block* rather than per game: with more opponents than
-  // seats a fixed start would only ever seat the first few, while rotating
-  // inside a block would undo the block's whole purpose of holding everything
-  // but the candidate's seat constant.
   const controllers = {};
-  const opponentIds = [];
-  let taken = block;
   for (const seat of seats) {
-    if (seat === candidateSeat) {
-      controllers[seat] = new EvalBotController(seat, registry, {
-        ...botOptions,
-        weights,
-        horizon,
-        ...(rollout !== undefined ? { rollout } : {}),
-        ...candidateOptions,
-      });
-      continue;
-    }
-    const spec = opponents[taken % opponents.length];
-    taken += 1;
-    opponentIds.push(spec.id);
     controllers[seat] =
-      spec.weights === null
-        ? new HeuristicBotController(seat, registry)
-        : new EvalBotController(seat, registry, { ...botOptions, weights: spec.weights, horizon, rollout });
+      seat === candidateSeat
+        ? new EvalBotController(seat, registry, {
+            ...botOptions,
+            weights,
+            horizon,
+            ...(rollout !== undefined ? { rollout } : {}),
+          })
+        : new HeuristicBotController(seat, registry);
   }
 
   // Time the candidate's own decisions: the search has to fit inside the
@@ -99,7 +79,6 @@ parentPort.on("message", ({ seed, weights, opponents, players, horizon, rollout,
       seed,
       outcome: winner === null ? "draw" : winner === candidateSeat ? "win" : "loss",
       candidateDeck: decks[seats.indexOf(candidateSeat)].name,
-      opponents: opponentIds,
       turns: game.state.turn.number,
       ms: performance.now() - startedAt,
       decisions,

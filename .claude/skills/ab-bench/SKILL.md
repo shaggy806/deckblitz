@@ -5,7 +5,7 @@ description: Bench the current bot against the same bot at an older commit (defa
 
 # A/B bench the bot across commits
 
-`bot:bench` compares weight vectors within one build; this compares **builds**:
+`bot:bench` measures one build's bot against v1; this compares **builds**:
 the current engine's bot in one seat against the baseline commit's in the
 others, seeded and seated exactly as `bot:bench` seats them.
 

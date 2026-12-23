@@ -27,7 +27,7 @@ It stops every process listening on 4000 (game server or dev-rooms), 4010
 (status endpoint), 4099 (dev-rooms commands), 5173 (Vite) and 4173 (Vite
 preview), and every `node` process whose command line names this repo or one
 of its scripts (dev-rooms, `dist/index.js`, the fuzzer, `tune-bot`,
-`bot-behaviour`, harvest, the scenario scripts, vitest, Playwright, anything in
+`bot-behaviour`, `prompt-harvest`, the scenario scripts, vitest, Playwright, anything in
 a Claude scratchpad). Never Claude Code itself or its MCP servers. It prints
 each process it stopped and whether the ports are free.
 

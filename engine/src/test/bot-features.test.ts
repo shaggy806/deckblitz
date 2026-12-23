@@ -5,16 +5,11 @@
  * losing five at 8 and at 40 identically (ratio 1.00), and linear `library`
  * scores milling ten off a 12-card library the same as off a 52-card one. No
  * weight fixes either, so the bend has to be a feature.
- *
- * The property that matters most here is the *no-op* one. Both terms ship at
- * weight 0, so until they're swept the evaluation has to be exactly what it
- * was before they existed — otherwise every frozen champion and every earlier
- * measurement silently changes meaning.
  */
 
 import { describe, expect, it } from "vitest";
 
-import { CHAMPIONS, DEFAULT_WEIGHTS, FEATURE_KEYS, evaluateState, playerFeatures } from "../bot/index.js";
+import { DEFAULT_WEIGHTS, FEATURE_KEYS, evaluateState, playerFeatures } from "../bot/index.js";
 import { lifeCost } from "../bot/features.js";
 import { withLandsInPlay } from "../bot/lands-back.js";
 import { COMMANDER_RULES, Game } from "../index.js";
@@ -104,19 +99,9 @@ describe("the nonlinear life and library terms", () => {
     expect(scoreAt(10) - scoreAt(8)).toBeCloseTo(3, 9);
   });
 
-  it("leaves every frozen champion's behaviour untouched", () => {
-    // The gauntlet's whole job is to be a fixed reference. A new feature that
-    // moved it would invalidate every regression veto measured against it.
-    // Only a vector frozen since `lifeDanger` shipped carries it.
-    for (const champion of CHAMPIONS) {
-      if (champion.date < "2026-09-26") expect(champion.weights.lifeDanger, champion.id).toBe(0);
-      expect(champion.weights.libraryDanger, champion.id).toBe(0);
-    }
-  });
-
-  it("keeps both terms in the fitted feature vector", () => {
-    // `harvest`/`fit` index by this order, so a term missing here is a term no
-    // fit can ever speak about.
+  it("keeps both terms among the features the score adds up", () => {
+    // `scoreFeatures` goes by this list, so a term missing from it counts for
+    // nothing whatever its weight.
     expect(FEATURE_KEYS).toContain("lifeDanger");
     expect(FEATURE_KEYS).toContain("libraryDanger");
   });

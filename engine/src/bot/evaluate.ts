@@ -21,8 +21,7 @@
  *
  * ## Conventions
  *
- * Every weight is positive, so the tuner's multiplicative mutation can't flip
- * a term's meaning. A feature that is a *cost* (commander damage taken,
+ * Every weight is positive: a feature that is a *cost* (commander damage taken,
  * commander tax) is subtracted rather than carrying a negative weight.
  *
  * Features are computed at the end of a simulated turn (see `simulate.ts`),
@@ -44,8 +43,8 @@ import type { PlayerFeatures } from "./features.js";
 import { losesByNextUpkeep, losesToNextDraw } from "./next-upkeep.js";
 
 /**
- * Per-feature multipliers. Tuned offline against a gauntlet of opponents
- * (`engine/scripts/tune-bot.mjs`); these are a starting point, not a result.
+ * Per-feature multipliers, set by scenarios and four-player sweeps
+ * (`docs/bot-methods.md`, "Evaluation weights").
  *
  * The weights are genuinely load-bearing rather than decoration — `lands`
  * alone moved a 30-game match from 2W-28L to 16W-14L purely by crossing the
@@ -87,7 +86,7 @@ export interface EvalWeights {
   /** Lands up to `landCap`. */
   readonly lands: number;
   /** Where lands stop paying full value — the 12th land is worth less than
-   * the 4th. Not a multiplier: a threshold the tuner moves like a weight. */
+   * the 4th. Not a multiplier: a threshold. */
   readonly landCap: number;
   /** Lands beyond `landCap`. */
   readonly extraLands: number;
@@ -339,9 +338,9 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
   //
   // Two other things had been saying so for a while. `bot:audit --rollout`
   // priced a vanilla Craw Wurm at 31.50 against a Sol Ring's 9.00, which is
-  // this weight at 1.5 doing exactly that. And `ramp`, the hand-written style
-  // that beat every tuned vector, halves it. The only source that disagreed was
-  // the position fit, which raised it to 2.03 — and a big board predicts
+  // this weight at 1.5 doing exactly that. And a hand-written ramp-heavy style
+  // that beat every tuned vector halved it. The only source that disagreed was
+  // a fit to who won, which raised it to 2.03 — and a big board predicts
   // winning without being caused by valuing power highly.
   //
   // It hid for so long because every earlier measurement was two-player, where
@@ -616,14 +615,14 @@ export const DEFAULT_WEIGHTS: EvalWeights = {
  * stops developing, which is the catatonic failure this whole evaluation was
  * designed around; *at* zero it is just as bad, because the priority search
  * scores passing first and skips ties, so an exactly-even land drop is
- * declined. Three of the four checked-in champions had `extraLands` exactly
+ * declined. Three of the first four hand-set vectors had `extraLands` exactly
  * equal to `hand`, and only survived because a basic land happens to add
  * `untappedMana` too — luck, not design.
  *
  * The root cause is that `hand` prices every card the same, so a land in hand
  * is credited like a bomb. Splitting lands out of `hand` would be the deeper
- * fix; until then this guarantees the sign, for hand-written vectors, fitted
- * ones and tuner mutations alike, rather than leaving each to get it right.
+ * fix; until then this guarantees the sign, for hand-written vectors and
+ * fitted ones alike, rather than leaving each to get it right.
  *
  * `LAND_DROP_MARGIN` keeps it a strict gain rather than a tie.
  */

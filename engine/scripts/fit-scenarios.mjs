@@ -5,7 +5,7 @@
 //   npm run bot:fit-scenarios -w engine -- --out hand.json --joint
 //
 // Records every scenario that is a position (`src/bot/scenario-fit.ts`) under
-// the base vector — the shipped defaults, or --champion, plus --weights — and
+// the base vector — the shipped defaults, plus --weights — and
 // then, for each scenario it gets wrong, lists the levers: every single weight
 // that would get it right on its own, the nearest value that does, and what
 // that change alone would break. A scenario with no lever needs a feature.
@@ -21,7 +21,7 @@
 // sweeps set for margins nothing needs, so the hand-tuned vector is the one
 // to bench: `bot:bench -- --weights "$(cat hand.json)"`.
 //
-// Flags: --champion ID, --weights JSON (base overrides), --free a,b,c (the
+// Flags: --weights JSON (base overrides), --free a,b,c (the
 // weights it may move; default all but FIT_FIXED), --fix a,b (hold these too),
 // --out PATH (the hand-tuned vector), --joint, and for it --margin POINTS (0.5,
 // what a training scenario must win by), --gate-margin POINTS (0.1), --lambda
@@ -36,7 +36,6 @@ import {
   FIT_FIXED,
   FIT_TIED,
   TRAINING_SCENARIOS,
-  championById,
   createDefaultRegistry,
   fitWeights,
   handTune,
@@ -57,11 +56,7 @@ const flag = (name, fallback) => {
 };
 const list = (value) => (value === null ? null : value.split(",").map((s) => s.trim()).filter(Boolean));
 
-const champion = flag("champion", null);
-const base = {
-  ...(champion !== null ? championById(champion).weights : DEFAULT_WEIGHTS),
-  ...JSON.parse(flag("weights", "{}")),
-};
+const base = { ...DEFAULT_WEIGHTS, ...JSON.parse(flag("weights", "{}")) };
 const known = Object.keys(DEFAULT_WEIGHTS);
 const check = (keys, what) => {
   for (const key of keys) if (!known.includes(key)) throw new Error(`${what}: unknown weight "${key}"`);
@@ -91,7 +86,7 @@ const scenarios = [
   ...loadCaptureScenarios(),
 ];
 console.log(
-  `bot:fit-scenarios — base ${champion ?? "current defaults"}; margin ${options.margin}, ` +
+  `bot:fit-scenarios — margin ${options.margin}, ` +
     `lambda ${options.lambda}, gate x${options.gateCost}; ${free.length} free weights`,
 );
 

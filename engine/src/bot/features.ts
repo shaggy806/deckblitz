@@ -1,40 +1,31 @@
 /**
  * The evaluation's *features*, split out from its weights.
  *
- * `evaluate.ts` used to compute a feature and multiply it by its weight in the
- * same expression, which is fine for scoring and useless for fitting: to learn
- * the weights from real games you need the raw feature vector of a position,
- * unweighted, so a regression can be run over it. This module produces exactly
- * that, and `evaluateState` is now a dot product over what it returns.
+ * This module reads a position into raw numbers, unweighted, and
+ * `evaluateState` is a dot product over what it returns: a position read once
+ * can be scored under any weights, which is how `bot:fit-scenarios` tries
+ * thousands of them.
  *
  * ## Why only some of `EvalWeights` lives here
  *
- * These are the terms the score is *linear* in, and they're the only ones a
- * linear fit can speak about. Three weights are deliberately absent:
+ * These are the terms the score is *linear* in. Others are deliberately absent:
  *
  * - `landCap` is a threshold *inside* a feature (it decides where `lands`
  *   stops and `extraLands` begins), not a coefficient. It's a hyperparameter
  *   here, passed in.
  * - `opponent` and `otherOpponents` are how per-player scores are *aggregated*
- *   across a table, above this layer. Fitting happens on two-player positions,
- *   where there is exactly one opponent and the aggregation is a free scale.
+ *   across a table, above this layer.
  * - `crackbackParanoia`, `crackbackMargin`, `crackbackGrowth` and
  *   `crackbackKillShot` aren't
  *   evaluation terms at all — they're knobs on the attack builder's combat
  *   arithmetic (`combat-math.ts`).
  *
- * Those six stay hand-set or tuned by the (1+1)-ES in `tune-bot.mjs`. See
- * `docs/plans/smarter-bots.md`, "Fitting the weights from self-play".
- *
  * ## Sign convention
  *
  * Every weight in `EvalWeights` is positive, and terms that are a *cost*
  * (commander damage taken, commander tax) are subtracted rather than carrying
- * a negative weight — so the tuner's multiplicative mutation can never flip a
- * term's meaning. Features here are raw magnitudes and {@link featureSign}
- * carries that convention, which keeps one useful property for the fit: with
- * the sign folded in, a fitted coefficient is positive exactly when the
- * feature is good for you.
+ * a negative weight. Features here are raw magnitudes and {@link featureSign}
+ * carries that convention.
  */
 
 import { ableNow } from "./able-now.js";
@@ -85,9 +76,7 @@ import { owedNextUpkeep } from "./upkeep-bill.js";
 import { COMMANDER_DAMAGE_LETHAL } from "../view.js";
 import type { GameObject, GameState } from "../state.js";
 
-/** The terms the score is linear in — the vector a fit operates on. Order is
- * load-bearing: `scripts/fit-weights.mjs` and the fitted-weight files index
- * by it. */
+/** The terms the score is linear in, in the order `scoreFeatures` adds them. */
 export const FEATURE_KEYS = [
   "life",
   "lifeDanger",
@@ -3508,7 +3497,7 @@ function playerFeaturesUncached(
     landsReturned: isMe && landCount < cap ? landsReturned(state, registry, player) : 0,
     // The nearest loss that isn't life: the worst commander's damage, or
     // poison on the same scale (10 counters lose as 21 damage does). Folded
-    // into one term, so the fitted weight reads poison too without a refit.
+    // into one term, so the one weight reads poison too.
     // Squared over 21 — 21 still counts 21, but a hit counts more the nearer
     // it brings the loss: a commander's first 3 points cost 0.4 rather than
     // 3, its last 3 cost 5.6. Linear, the first hit of a 3-power commander

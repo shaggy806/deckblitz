@@ -6,6 +6,12 @@ give it the one layer every successful MTG AI has and ours doesn't — knowledge
 the table each effect belongs on — and retire v3. This is not a new search. The search, the
 evaluation, the combat builder, the gauntlet and the scenario gate all stay.
 
+**The gauntlet was retired on 2026-12-23**, at the user's word, with the weight tuner and the fit
+whose vectors it judged. The weights are set by scenarios and sweeps, not by fitting, so no run of
+any of them is on record since early October, and every new weight still had to be written into the
+gauntlet's eleven frozen vectors. An older bot is benched by its commit now (`bot:ab`,
+`bot:judge --base`). The rest stays.
+
 ## What was measured
 
 An instrumented self-play harness counted what the bots actually do, window by window: 40

@@ -452,8 +452,7 @@ export interface DecisionModule<K extends DecisionKind = DecisionKind> {
    * 0.05.
    *
    * Order is load-bearing: `Game.fromSnapshot` rollouts replay in the order
-   * these are emitted, so a reordering shifts every `bot:bench` number and
-   * silently re-points the frozen champions in `bot/champions/`.
+   * these are emitted, so a reordering shifts every `bot:bench` number.
    */
   readonly candidates?: (
     legal: LegalAction,

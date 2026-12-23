@@ -4,15 +4,14 @@
  * ## Why these exist, and why they're parameterised by weights
  *
  * Every other measurement of the bot is *relative to an opponent* — a win rate
- * against v1, against a champion, against a mixed pod. That makes all of them
- * blind in the same way: a vector can climb by learning to exploit whatever the
- * opponents are bad at while playing worse Magic, and the numbers will applaud.
- * These scenarios encode correct play directly, so they can't be gamed by
- * anything except playing correctly.
+ * against v1, or against an older build. That makes all of them blind in the
+ * same way: a vector can climb by learning to exploit whatever the opponents
+ * are bad at while playing worse Magic, and the numbers will applaud. These
+ * scenarios encode correct play directly, so they can't be gamed by anything
+ * except playing correctly.
  *
- * That matters far more now that weights are *fitted* rather than hand-picked
- * (`scripts/fit-weights.mjs`). A regression over self-play positions will
- * happily discover a coefficient that predicts winning for a reason that has
+ * Nor are the weights fitted to who won. A regression over self-play positions
+ * happily discovers a coefficient that predicts winning for a reason that has
  * nothing to do with causing it — `library` is the obvious trap, since the
  * player with more cards left is often the one who hasn't been forced to dig.
  * A vector that fails a scenario is rejected however good its bench looks.

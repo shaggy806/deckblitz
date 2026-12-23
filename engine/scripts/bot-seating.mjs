@@ -1,5 +1,5 @@
-// Deck seating for bot-vs-bot runs, shared by `tune-bot-worker.mjs` and
-// `harvest-worker.mjs`.
+// Deck seating for bot-vs-bot runs, shared by the tools that deal a table by
+// its seed (`bot:bench`, `bot:ab`, `bot:diff`, `bot:behaviour` and others).
 //
 // Seeds come in blocks of `players` games. Every game in a block uses the same
 // seating of decks, and the measured seat moves round the table within it, so
@@ -53,17 +53,14 @@ function seatingFor(players, block) {
 
 /**
  * Everything one seed decides: which seats are at the table, which deck each
- * one brought, which seat is the one being measured, and which block this game
- * belongs to.
+ * one brought, and which seat is the one being measured.
  */
 export function tableFor(seed, players) {
   const seats = SEATS.slice(0, players);
   const game0 = seed - 1;
-  const block = Math.floor(game0 / players);
-  const seating = seatingFor(players, block);
+  const seating = seatingFor(players, Math.floor(game0 / players));
   return {
     seats,
-    block,
     measuredSeat: seats[game0 % players],
     decks: seats.map((_, i) => BENCH_DECKS[seating[i]]),
   };

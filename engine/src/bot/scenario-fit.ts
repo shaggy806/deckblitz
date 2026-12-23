@@ -18,7 +18,7 @@
  * This is comparison training — the way Deep Blue's evaluation was tuned to
  * agree with grandmasters' moves, and Bonanza's shogi evaluation with
  * professionals' (MMTO): weights under which the search picks the known-right
- * move, rather than weights that predict who wins (`bot:fit`, which found
+ * move, rather than weights that predict who wins (a regression on that found
  * `power` at 2.03 where play peaked at 0.5). Its weakness is the other side of
  * the same coin: it knows only the positions it is shown, so a fitted vector
  * is benched before anything ships.

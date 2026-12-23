@@ -2,8 +2,7 @@
 // weight vector, and exit non-zero if any fails.
 //
 //   npm run bot:scenarios -w engine
-//   npm run bot:scenarios -w engine -- --weights-file data/fitted.json
-//   npm run bot:scenarios -w engine -- --champion aggressive
+//   npm run bot:scenarios -w engine -- --weights-file hand.json    # as `bot:fit-scenarios --out` writes one
 //   npm run bot:scenarios -w engine -- --weights '{"life":4}'
 //   npm run bot:scenarios -w engine -- --budget 1000    # on the live rooms' clock
 //   npm run bot:scenarios -w engine -- --options '{"sharedPlan":true}'
@@ -27,7 +26,6 @@ import {
   DEFAULT_WEIGHTS,
   EvalBotController,
   TRAINING_SCENARIOS,
-  championById,
   createDefaultRegistry,
   runScenarios,
 } from "../dist/index.js";
@@ -43,16 +41,14 @@ const flag = (name, fallback) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
 
-const champion = flag("champion", null);
 const weightsFile = flag("weights-file", null);
-const base = champion !== null ? championById(champion).weights : DEFAULT_WEIGHTS;
 const fromFile = weightsFile !== null ? JSON.parse(readFileSync(weightsFile, "utf8")) : {};
-const weights = { ...base, ...fromFile, ...JSON.parse(flag("weights", "{}")) };
+const weights = { ...DEFAULT_WEIGHTS, ...fromFile, ...JSON.parse(flag("weights", "{}")) };
 for (const key of Object.keys(weights)) {
   if (!(key in DEFAULT_WEIGHTS)) throw new Error(`unknown weight "${key}"`);
 }
 
-const label = champion ?? weightsFile ?? "current defaults";
+const label = weightsFile ?? "current defaults";
 // The suite asserts what the bot *does*, never how it decided, so the same
 // positions would gate any other search — a new one earns the same
 // correctness bar as the one it replaces.

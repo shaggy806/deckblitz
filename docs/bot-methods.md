@@ -231,11 +231,12 @@ things measured and left are in `docs/backlog-notes.md`.
 
 ## Evaluation weights
 
-- Set by scenarios and sweeps, not by `bot:fit`. The regression wanted `power` at 2.03; 200 games a
-  value peaked at 0.5. Fit results are hypotheses.
+- Set by scenarios and sweeps, not by fitting them to who won: that regression wanted `power` at 2.03,
+  and 200 games a value peaked at 0.5. The fit, the weight tuner and the frozen champions both were
+  measured against were retired on 2026-12-23; an old bot is benched by its commit (`bot:ab`).
 - `bot:fit-scenarios` lists the single weights that flip a wrong scenario and what each breaks. Joint
   fitting overfits a small set of scenarios.
-- Add a new feature at weight zero, so frozen bots and earlier results keep their meaning.
+- Add a new feature at weight zero, so earlier results keep their meaning.
 - Build a scenario so only the evaluation can see the issue, and check that its setup reaches the question.
 - The weights' history is in `evaluate.ts`'s comments and `COMPLETED.md`.
 

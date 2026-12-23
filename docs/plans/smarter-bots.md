@@ -8,6 +8,11 @@ are done. The Phase 7 feature list was shelved because v3's rollouts were to pri
 directly; with v3 gone it is **back on**, as step 5 of that plan. `bot-v3-search.md`'s notes on
 which v2 decisions were measured inside a rollout that never spends mana still stand.
 
+**Retired on 2026-12-23**, and below only as it was: Phase 5's tuner (`bot:tune`), its harvest and
+fit (`bot:harvest`, `bot:fit`), and the gauntlet of frozen `champions/`. The weights are set by
+scenarios and sweeps (`docs/bot-methods.md`, "Evaluation weights"); `bot:bench` against v1, the
+scenario gate and `bot:audit` stay.
+
 The search bot, evaluation, benchmark and tuner are in
 `engine/src/bot/` and `engine/scripts/tune-bot.mjs`. Phase 0
 (a benchmark that measures the game rooms actually play), Phase 1 (the evaluation's feature

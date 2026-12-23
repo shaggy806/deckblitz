@@ -1,8 +1,7 @@
 // What does the evaluation actually think things are worth?
 //
 //   npm run bot:audit -w engine
-//   npm run bot:audit -w engine -- --champion ramp
-//   npm run bot:audit -w engine -- --weights-file data/fitted.json
+//   npm run bot:audit -w engine -- --weights-file hand.json    # as `bot:fit-scenarios --out` writes one
 //
 // Two sections, both of which exist because a win rate can't tell you *why* a
 // vector is wrong, only that it is.
@@ -29,7 +28,6 @@ import {
   DEFAULT_WEIGHTS,
   Game,
   asPlayerId,
-  championById,
   createDefaultRegistry,
   evaluateState,
   normalizeWeights,
@@ -43,11 +41,9 @@ const flag = (name, fallback) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
 
-const champion = flag("champion", null);
 const weightsFile = flag("weights-file", null);
-const base = champion !== null ? championById(champion).weights : DEFAULT_WEIGHTS;
 const fromFile = weightsFile !== null ? JSON.parse(readFileSync(weightsFile, "utf8")) : {};
-const weights = normalizeWeights({ ...base, ...fromFile, ...JSON.parse(flag("weights", "{}")) });
+const weights = normalizeWeights({ ...DEFAULT_WEIGHTS, ...fromFile, ...JSON.parse(flag("weights", "{}")) });
 // The rollout column is dear — a few seconds — so it is opt-in.
 const withRollout = args.includes("--rollout");
 const rolloutWorlds = Number(flag("worlds", "5"));
@@ -127,7 +123,7 @@ function rolloutValue(game) {
   return counted === 0 ? NaN : total / counted;
 }
 
-console.log(`evaluation audit: ${champion ?? weightsFile ?? "current defaults"}\n`);
+console.log(`evaluation audit: ${weightsFile ?? "current defaults"}\n`);
 
 // --- what a permanent is worth ------------------------------------------
 

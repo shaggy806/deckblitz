@@ -185,7 +185,7 @@ describe("the decision time budget", () => {
   it("is off by default, so seeded replays stay deterministic", () => {
     // The engine's determinism guarantee (same seed + same controllers =>
     // identical replay) can't survive a wall clock, since a busier machine
-    // searches less. Tests, the fuzzer and the tuner all depend on it, so the
+    // searches less. Tests, the fuzzer and the benches all depend on it, so the
     // budget is opt-in and only `Room.addBot` opts in.
     const once = playOut([A, B], evalBots([A, B]), 8).state;
     const twice = playOut([A, B], evalBots([A, B]), 8).state;

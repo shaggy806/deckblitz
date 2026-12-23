@@ -7,8 +7,7 @@
  * `eval-bot-combat.test.ts` import exactly what they imported before.
  *
  * **Order is load-bearing.** `Game.fromSnapshot` rollouts replay candidates in
- * the order these emit them, so a reordering shifts every `bot:bench` number
- * and silently re-points the frozen champions in `bot/champions/`.
+ * the order these emit them, so a reordering shifts every `bot:bench` number.
  */
 
 /** Every `k`-element subset of `items`, in order, stopping at `limit`. */
