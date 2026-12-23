@@ -47,6 +47,7 @@ import { mustAttack, whyCannotAttack } from "../combat/eligibility.js";
 import { Game } from "../game.js";
 import { withHiddenCards } from "./determinize.js";
 import { asksHowMany, withCountsBetween } from "./how-many.js";
+import { withoutRunawayCopies } from "./runaway-copies.js";
 import { DEALS, DEALS_MOST, leftToChance, meanOf } from "./uncertain.js";
 import { withPlanarFace } from "../planechase.js";
 import type { PlanarFace } from "../random-results.js";
@@ -1632,7 +1633,13 @@ function bestDecision(
         );
   // A discard keeps the answers to what ends us (`keepingAnswers`).
   const real = divided === null ? null : withALandFound(view.state, cards, me, legal, divided);
-  const candidates = real === null ? null : withComputedCache(() => keepingAnswers(view.state, cards, weights, me, real));
+  const answersKept = real === null ? null : withComputedCache(() => keepingAnswers(view.state, cards, weights, me, real));
+  // Nor a copy that would bury the game (`runaway-copies.ts`).
+  const may = view.state.awaiting?.kind === "choose-permanents" ? new Set(withoutRunawayCopies(view.state, cards, me, view.state.awaiting.eligible)) : null;
+  const candidates =
+    answersKept === null || may === null
+      ? answersKept
+      : answersKept.filter((a) => a.type !== "choose-permanents" || a.permanents.every((id) => may.has(id)));
   if (candidates === null || candidates.length === 0) return inherited;
 
   const score = (action: Action, shuffle = 0): number | null => {

@@ -54,6 +54,7 @@ import { isNameableAs } from "./card-names.js";
 import { namedDigIn, nameToDigFor, offeredByDig, pressesOn, takesOffered } from "./bot/dig.js";
 import { enoughX, manaPayableNow, xIsAPayment } from "./bot/enough-x.js";
 import { massWorthAt, relevantXs } from "./bot/relevant-x.js";
+import { withoutRunawayCopies } from "./bot/runaway-copies.js";
 import { journalTotal } from "./journal.js";
 import { maxHandSize } from "./max-hand-size.js";
 import { handCardQuality } from "./bot/hand-worth.js";
@@ -4074,11 +4075,13 @@ export class HeuristicBotController extends AutomaticController {
    * permanents is the default's. */
   override choosePermanents(
     view: ControllerView,
-    eligible: readonly ObjectId[],
+    offered: readonly ObjectId[],
     min: number,
     max: number,
     cap?: PowerCap,
   ): readonly ObjectId[] {
+    // Not a copy that would bury the game (`runaway-copies.ts`).
+    const eligible = withoutRunawayCopies(view.state, this.registry, this.playerId, offered);
     const awaiting = view.state.awaiting;
     if (
       cap === undefined &&

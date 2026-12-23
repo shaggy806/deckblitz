@@ -40836,9 +40836,15 @@ export class Game {
    * snapshot stands: a countered ability loses its targets on the way out. */
   private rememberDepartingAbility(ability: GameObject): void {
     if (ability.kind !== "ability" || this.state.departedAbilities?.[ability.id] !== undefined) return;
-    const waiting =
-      this.state.zones.shared.stack.some((id) => id !== ability.id && this.state.objects[id]?.triggerObject === ability.id) ||
-      this.state.pendingTriggers.some((t) => t.triggerObject === ability.id);
+    // What names it went on the stack after it, so it is above it: nothing, for
+    // the one resolving off the top. Looked for all through the stack, seventeen
+    // thousand triggers resolving were half the square of that in looks.
+    const stack = this.state.zones.shared.stack;
+    const at = stack.lastIndexOf(ability.id);
+    let waiting = this.state.pendingTriggers.some((t) => t.triggerObject === ability.id);
+    for (let i = stack.length - 1; i > at && !waiting; i -= 1) {
+      waiting = this.state.objects[stack[i]]?.triggerObject === ability.id;
+    }
     if (!waiting) return;
     (this.state.departedAbilities ??= {})[ability.id] = clonePlain(ability);
   }

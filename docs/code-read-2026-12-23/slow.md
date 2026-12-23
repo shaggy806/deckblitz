@@ -61,23 +61,6 @@ since; a live game doesn't. Estimate for 100 attackers on 300 permanents: 30,000
 **Risk:** the tax check at the validator's end plans payments, so leave it outside the region. `attack-*`, `goad-*`,
 `combat-company`, `attack-only-nearest`, the `MTG_CACHE_CHECK=1` fuzzer. Size S. Very sure.
 
-## 4. An ability leaving the stack looks through the whole stack
-
-**Where:** `rememberDepartingAbility` 40769, called by `removeAbilityFromStack` 40755 for every ability that resolves or is
-countered.
-
-**Cost:** half the square of the stack. It asks whether anything on the stack has this ability as its `triggerObject`
-(Illusionist's Bracers, 2026-10-03). For 17,000 triggers that is about 144 million lookups, for the 68,000 of the Family Matters
-case 2.3 billion: a few seconds and a minute or more, by estimate. No cache applies, since the stack changes each time.
-
-**Fix:** a trigger that names an ability went on the stack after it, so only the entries above its own place need looking at,
-and there are none when the top one resolves. Find that place with `lastIndexOf`: `indexOf` starts from the bottom.
-
-**Risk:** something put under the ability it names. Abilities are only ever pushed on top (35132, copies 62201); the one thing
-put lower is a copy of a spell (`placeSpellCopy` 60865). Leave the like scan in `ceaseSpellCopy` 40737 whole: it asks about
-targets too, and a spell can be pointed at one above it (a redirected counterspell). `ready-now-features` (the Bracers),
-`copy-ability-count`. Size S. Very sure.
-
 ## 5. A live game checks state-based actions twice after every resolution
 
 **Where:** `passPriority` 38157, then `prepareForPriority` 13320 with nothing in between on the usual path;
@@ -96,6 +79,10 @@ estimate.
 **Risk:** a field written between the two checks with no announcement. `assertSettled` makes each skipped check anyway under
 `MTG_CACHE_CHECK=1` and throws if it changes anything, so a fuzzer night settles it. The condition came in with the feature
 (2b72bac93) and nothing says why. `state-based-timing`, `stack-and-sba-audit`. Size S. Sure of the cost, fairly sure it's safe.
+
+**Tried 2026-12-23 and taken back**: 20 cache-checked fuzzer games were clean, but 27 tests set a player's life to 0 by hand and then ask
+for the check, which nothing had announced. No wrong play was seen; the saving isn't measured, and a check missed for an unannounced
+write leaves a dead player in the game. Measure it on a live game first; then the tests need to announce what they write.
 
 ## 6. A permanent's snapshot walks the board four to six times, at every entry, counter, block, attack and hit
 
