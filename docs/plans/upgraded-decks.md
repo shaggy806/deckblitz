@@ -188,6 +188,13 @@ of a table's four rotations; it tells 5% from 15%.
   (seeds 21 and 47) had a sweep of its own board or a wasted card. It runs out of cards by round six
   with 1/1s and 2/2s out, and is left alone or outgrown: out first in 32 games, third in 26, and
   the winner in 4. The list, then, not the bots.
+- **Fliers aren't what beats them** (the user asked, the same day). The four decks full of them (First
+  Flight, Reign of Dragons, Draconic Destruction, Temur Roar) win 27% between them, and at a table with
+  one of the four it wins 24%. Abzan Armor wins 12% with none there and 8% with one, Jeskai Striker 5%
+  and 3%. In 166 of the games played again, a seat was put out mostly by fliers 39% of the time, by
+  others 45%, by no attack 16%; Abzan and Jeskai 37% by fliers. **Grave Danger is the exception**: 54%,
+  with nothing that could block a flier 12 times of 13, and 38% of its games won with no flying deck at
+  the table against 6% with one. It has one creature with flying and none with reach.
 
 ## The four weakest decks, diagnosed
 

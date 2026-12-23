@@ -48,6 +48,7 @@ const GIFTS = {
   cards3: (g, me) => draw(g, me, 3),
   lands3: (g, me, x) => { for (let i = 0; i < 3; i++) put(g, me, basicOf({ identity: [x.identity[i % Math.max(1, x.identity.length)]] })); },
   bodies3: (g, me) => { for (let i = 0; i < 3; i++) put(g, me, "Hill Giant"); },
+  fliers3: (g, me) => { for (let i = 0; i < 3; i++) put(g, me, "Phantom Monster"); },
   life30: (g, me) => (g.state.players[me].life += 30),
   killLeader3: (g, me, x) => { for (let i = 0; i < 3; i++) kill(g, x.leader); },
   killOther3: (g, me, x) => { for (let i = 0; i < 3; i++) kill(g, x.trailer); },

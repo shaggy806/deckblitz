@@ -130,6 +130,7 @@ both versions played out by the same light bots from the same two shuffles. Win 
 | Three cards | +4.5 ± 4.4 | 6.8 | 0.66 |
 | A trailing opponent's three best creatures die | +2.7 ± 2.8 | 4.5 | 0.61 |
 | Three 3/3s | +10.3 ± 4.1 | 23.9 | 0.43 |
+| Three 3/3s, and three with flying (2026-12-23, 293 other positions) | +7.0 ± 3.5 and +8.5 ± 3.8 | 23.9 and 28.3 | 0.29 and 0.30 |
 | Each opponent's best creature dies | +6.7 ± 4.2 | 17.8 | 0.38 |
 | The leader's three best creatures die | +6.3 ± 4.1 | 18.6 | 0.34 |
 | Two Phyrexian Arenas | +2.2 ± 4.4 | 15.9 | 0.14 |
