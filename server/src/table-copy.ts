@@ -428,6 +428,9 @@ export class TableCopy {
           : { type: "table-input", roomId, game, copy, after: null, input: own.input },
       );
     });
+    // Last: with it lifted the room may make a move of its own, which goes
+    // after those.
+    this.pauseWithTheRole();
     this.room.answersChanged();
     // Who hosts and who is connected, whether or not a move was waiting.
     this.room.publish();
@@ -450,6 +453,7 @@ export class TableCopy {
       case "table-host":
         if (this.host === message.host) return;
         this.host = message.host;
+        this.pauseWithTheRole();
         this.room.answersChanged();
         // Whether or not a move was waiting on it: the page's host controls.
         this.room.publish();
@@ -466,6 +470,12 @@ export class TableCopy {
       default:
         return;
     }
+  }
+
+  /** A pause of the bots is the host's: kept by a device the role has left,
+   * nobody could lift it, and it would hold this device's own passes too. */
+  private pauseWithTheRole(): void {
+    if (!this.isHost && this.room.botsPaused) this.room.setBotsPaused(false);
   }
 
   /** Who is connected to the table now, as the server says; a person a

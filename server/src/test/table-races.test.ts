@@ -405,6 +405,37 @@ describe("inputs racing at a table", () => {
     expect(botInputs(back, carol)).toBe(0);
   }, PLAYS);
 
+  // Only a host can lift a pause. Kept on a device the role had left, it held
+  // that device's own room at its next frame: every window with nothing in it
+  // was the player's to pass by hand, for the rest of the game.
+  it("lifts a pause on the device that made it once the host role has gone back", () => {
+    const table = new RacingTable({ seed: 37, seats: ["person", "bot", "person", "bot"], pacing: "realtime" });
+    const [alice, carol] = table.devices;
+    playTo(table);
+    table.leave(alice);
+    table.rest();
+    expect(table.host).toBe(carol);
+    const { room } = table.copyOf(carol);
+    room.setBotsPaused(true);
+    table.back(alice);
+    table.rest();
+    expect(table.host).toBe(alice);
+    expect(room.botsPaused).toBe(false);
+    // Her room passes for her again where passing is all there is.
+    let asked = 0;
+    const turn = table.state.turn.number;
+    playOn(table, () => {
+      const { priority, awaiting } = table.state;
+      if (awaiting === null && priority.holder === CAROL && !room.isBotSeat(CAROL)) {
+        asked += 1;
+        expect(room.actionsFor(CAROL).map((a) => a.kind)).not.toEqual(["pass-priority"]);
+      }
+      return table.state.turn.number > turn + 5;
+    });
+    expect(asked).toBeGreaterThan(0);
+    table.agree("with the pause lifted");
+  }, PLAYS);
+
   it.each([
     ["PP", ["person", "person"]],
     ["PbPb", ["person", "bot", "person", "bot"]],

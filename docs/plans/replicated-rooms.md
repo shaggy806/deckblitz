@@ -471,7 +471,8 @@ for the server by design ("The undo").
   windows often does, so a long outage usually ends in "taken back". Not in `tables:fuzz` yet.
 - **The host's controls act on the host's device only**: bot speed, pausing and stepping the
   bots are the host's room's, which is the one that runs them, and the other pages aren't
-  told (no "Bots paused" badge there). A seat its player hands to a bot is played by that
+  told (no "Bots paused" badge there). A pause goes with the role (2026-12-23): a device that
+  stops hosting lifts its own, since only a host can, and it held that device's own passes too. A seat its player hands to a bot is played by that
   player's device and shows as a bot only on it.
 - **Bots wait for the host's page only**, as proposed under "Open decisions".
 
