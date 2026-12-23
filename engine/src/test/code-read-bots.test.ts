@@ -82,6 +82,49 @@ describe("a Siege of ours, blocked for by the opponent who protects it (rule 310
     const action = new EvalBotController(A, game.registry).act(game.controllerView(A));
     expect(action).toMatchObject({ type: "cast-spell", targets: [{ kind: "object", object: bears }] });
   });
+
+  /** What each bot does as Carol's Grizzly Bears (or `attacker`) attack a Siege
+   * of `owner`'s that `protector` protects, with `card` in hand and `n` lands
+   * for it. */
+  const answer = (
+    owner: PlayerId,
+    protector: PlayerId,
+    card: string,
+    land: string,
+    n: number,
+    attacker = "Grizzly Bears",
+  ): { readonly v1: string; readonly v2: string } => {
+    const { game } = table({ players: 3, life: 40, deck: "Forest" });
+    game.state.turn.number += 20;
+    const siege = spawn(game, "Invasion of Ikoria", owner);
+    game.state.objects[siege].counters.defense = 6;
+    game.state.objects[siege].protector = protector;
+    const attacking = spawn(game, attacker, C);
+    toHand(game, card);
+    lands(game, land, n);
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers" && s.awaiting.player === C);
+    game.dispatch({ type: "declare-attackers", player: C, attackers: [{ attacker: attacking, defender: siege }] });
+    game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.priority.holder === A && s.awaiting === null);
+    const view = game.controllerView(A);
+    return {
+      v1: new HeuristicBotController(A, game.registry).act(view).type,
+      v2: new EvalBotController(A, game.registry).act(view).type,
+    };
+  };
+
+  it("is nothing of ours to defend: another player's attack at it finishes it for us", () => {
+    expect(answer(A, B, "Lightning Bolt", "Mountain", 1)).toEqual({ v1: "pass-priority", v2: "pass-priority" });
+    expect(answer(A, B, "Ambush Viper", "Forest", 2).v2).toBe("pass-priority");
+    expect(answer(A, B, "Teferi's Protection", "Plains", 3).v1).toBe("pass-priority");
+    expect(answer(A, B, "Fog", "Forest", 1, "Worldspine Wurm").v1).toBe("pass-priority");
+  });
+
+  it("of another player's is, where we protect it", () => {
+    expect(answer(C, A, "Lightning Bolt", "Mountain", 1)).toEqual({ v1: "cast-spell", v2: "cast-spell" });
+    expect(answer(C, A, "Ambush Viper", "Forest", 2).v2).toBe("cast-spell");
+    // Our permanents gone for the turn would leave it with nobody to block for it.
+    expect(answer(C, A, "Teferi's Protection", "Plains", 3).v1).toBe("pass-priority");
+  });
 });
 
 describe("whether damage kills a creature, asked by v1 of every attack and block", () => {

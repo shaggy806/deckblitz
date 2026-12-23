@@ -5660,11 +5660,18 @@ export class HeuristicBotController extends AutomaticController {
     if (!BEFORE_DAMAGE.has(state.turn.step)) return 0;
     return state.zones.shared.battlefield.reduce((sum, id) => {
       const object = state.objects[id];
-      const at = object?.attacking ?? null;
-      if (object === undefined || at === null || object.controller === this.playerId) return sum;
-      if (at !== this.playerId && state.objects[at as ObjectId]?.controller !== this.playerId) return sum;
+      if (object === undefined || object.controller === this.playerId || !this.attackCostsUs(state, id)) return sum;
       return sum + assignedCombatDamage(state, this.registry, id) * (object.stackCount ?? 1);
     }, 0);
+  }
+
+  /** Whether `id` is attacking us or a planeswalker of ours. Not a Siege of
+   * ours: an opponent protects it (rule 310.9d), and its last counter gone is
+   * our gain. */
+  protected attackCostsUs(state: GameState, id: ObjectId): boolean {
+    const target = state.objects[id]?.attacking ?? null;
+    if (target === null || defendingPlayerOf(state, target) !== this.playerId) return false;
+    return target === this.playerId || state.objects[target as ObjectId]?.controller === this.playerId;
   }
 
   /**
@@ -7111,12 +7118,7 @@ export class HeuristicBotController extends AutomaticController {
     if (answering) return false;
     if (activePlayerOf(state) === me) return true;
     if (state.turn.step !== "declare-attackers" && state.turn.step !== "declare-blockers") return true;
-    const attacked = state.zones.shared.battlefield.some((id) => {
-      const defender = state.objects[id]?.attacking;
-      if (defender === null || defender === undefined) return false;
-      return defender === me || state.objects[defender as ObjectId]?.controller === me;
-    });
-    return !attacked;
+    return !state.zones.shared.battlefield.some((id) => this.attackCostsUs(state, id));
   }
 
   /** Whether `offer` casts a spell that takes our whole board, and us, out
@@ -7491,13 +7493,10 @@ export class HeuristicBotController extends AutomaticController {
         return body !== null && body < COUNTER_BODY_FLOOR;
       }
       if (object === undefined || object.zone !== "battlefield" || object.controller === me) return false;
-      // Attacking us, or a planeswalker or battle of ours: the removal is a
+      // Attacking us, or a planeswalker or battle we defend: the removal is a
       // block. Attacking someone else it is their problem, and the spell is
       // held as it is from a creature that stayed home.
-      if (object.attacking !== null) {
-        const defender = object.attacking as string;
-        if (defender === me || state.objects[defender as ObjectId]?.controller === me) return false;
-      }
+      if (object.attacking !== null && defendingPlayerOf(state, object.attacking) === me) return false;
       const now = computeCharacteristics(state, this.registry, target.object);
       if (!now.types.includes("creature")) return false;
       // Burn is removal only where it kills. Short of that the search
@@ -7656,10 +7655,7 @@ export class HeuristicBotController extends AutomaticController {
       const now = computeCharacteristics(state, this.registry, target.object);
       if (!now.types.includes("creature")) return false;
       if (damage !== undefined && damage < (now.toughness ?? 0) - object.damageMarked) return false;
-      if (object.attacking !== null) {
-        const defender = object.attacking as string;
-        if (defender === me || state.objects[defender as ObjectId]?.controller === me) return false;
-      }
+      if (object.attacking !== null && defendingPlayerOf(state, object.attacking) === me) return false;
       if (object.blocking !== null && state.objects[object.blocking]?.controller === me) return false;
       if (onStack(target.object)) return false;
       if (atOnce(state, this.registry, target)) return false;
@@ -7704,8 +7700,7 @@ export class HeuristicBotController extends AutomaticController {
     if (engineWorthDeployed(this.registry, def, opponents) > 0) return false;
     return !state.zones.shared.battlefield.some((id) => {
       const attacking = state.objects[id]?.attacking;
-      if (attacking === null || attacking === undefined) return false;
-      return attacking === me || state.objects[attacking as ObjectId]?.controller === me;
+      return attacking !== null && attacking !== undefined && defendingPlayerOf(state, attacking) === me;
     });
   }
 

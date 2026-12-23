@@ -2344,8 +2344,7 @@ class AimedSwingController extends CombatRolloutController {
   }
 
   declareAttackers(view: ControllerView): readonly AttackerDeclaration[] {
-    const ours = (defender: PlayerId | ObjectId): boolean =>
-      defender === this.target || view.state.objects[defender as ObjectId]?.controller === this.target;
+    const ours = (defender: PlayerId | ObjectId): boolean => defendingPlayerOf(view.state, defender) === this.target;
     const narrowed: ControllerView = {
       ...view,
       legalActions: () =>
@@ -2504,7 +2503,7 @@ class AnsweringSeat extends DefendingRolloutController {
     const me = this.playerId;
     const attacked = s.zones.shared.battlefield.some((id) => {
       const target = s.objects[id]?.attacking ?? null;
-      return target !== null && (target === me || s.objects[target as ObjectId]?.controller === me);
+      return target !== null && defendingPlayerOf(s, target) === me;
     });
     if (!attacked) return null;
     let best: { readonly action: Action; readonly value: number } | null = null;
@@ -6495,7 +6494,7 @@ export class EvalBotController extends HeuristicBotController {
     if (state.turn.step === "declare-attackers") {
       return state.zones.shared.battlefield.some((id) => {
         const target = state.objects[id]?.attacking ?? null;
-        return target !== null && (target === me || state.objects[target as ObjectId]?.controller === me);
+        return target !== null && defendingPlayerOf(state, target) === me;
       });
     }
     return combatCreatures(state, this.cards, active, false).some((c) => c.canAttack);
@@ -7397,14 +7396,9 @@ export class EvalBotController extends HeuristicBotController {
 
     // Everything attacking us or our planeswalkers, as if unblocked — what a
     // block's stopped damage comes off the end of.
-    const hitsUs = (id: ObjectId): boolean => {
-      const target = state.objects[id]?.attacking ?? null;
-      if (target === null) return false;
-      return target === me || state.objects[target as ObjectId]?.controller === me;
-    };
     let incoming = 0;
     for (const c of creatures.values()) {
-      if (hitsUs(c.id)) incoming += c.damage * (c.keywords.has("double-strike") ? 2 : 1);
+      if (this.attackCostsUs(state, c.id)) incoming += c.damage * (c.keywords.has("double-strike") ? 2 : 1);
     }
     const life = state.players[me].life;
     // What taking `damage` of it costs the evaluation: the life, and what the
