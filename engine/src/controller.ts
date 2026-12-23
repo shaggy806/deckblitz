@@ -9531,29 +9531,23 @@ export class HeuristicBotController extends AutomaticController {
           o.kind === "cast-spell" &&
           o.face === undefined &&
           isLandfallPermanent(this.registry, view.state.objects[o.card]?.cardName ?? "") &&
-          !this.taxWouldKill(view.state, o),
+          this.wouldCast(view.state, o),
       );
       if (landfall !== undefined) return this.toCastSpell(view.state, landfall);
     }
     if (lands.length > 0) return this.toPlayLand(this.bestLand(view, lands));
     if (fetch !== undefined) return this.toActivateAbility(view.state, fetch);
 
-    // A cast payoff goes before the turn's other spells (`payoffFirst`).
-    const payoff = payoffFirst(
-      view,
-      this.registry,
-      options
-        .filter((o): o is CastSpellLegal => o.kind === "cast-spell" && !this.taxWouldKill(view.state, o))
-        .map((o) => this.toCastSpell(view.state, o)),
-      (offer) => this.onceResolved(view, offer),
-    );
+    // A cast payoff goes before the turn's other spells (`payoffFirst`): one it
+    // would cast now, before those it would. Picked from everything on offer,
+    // it was cast with our own trigger still on the stack, and for the sake of
+    // a removal spell then held for a better target (2026-12-23).
+    const would = options.filter((o): o is CastSpellLegal => o.kind === "cast-spell" && this.wouldCast(view.state, o));
+    const casts = would.map((o) => this.toCastSpell(view.state, o));
+    const payoff = payoffFirst(view, this.registry, casts, (offer) => this.onceResolved(view, offer));
     if (payoff !== null) return payoff;
     // A cost reducer that lets a second spell fit this turn (`reducerFirst`).
-    const would = options.filter((o): o is CastSpellLegal => o.kind === "cast-spell" && this.wouldCast(view.state, o));
-    const reducer = this.reducerFirst(
-      view,
-      would.map((o) => this.toCastSpell(view.state, o)),
-    );
+    const reducer = this.reducerFirst(view, casts);
     if (reducer !== null) return reducer;
 
     const spells = would.filter((o) => !this.holdsForNextSpell(o, options));

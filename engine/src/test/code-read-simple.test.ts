@@ -11,7 +11,7 @@ import { HeuristicBotController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
-import { A, afterLands, B, C, cast, D, lands, ref, spawn, table, toHand } from "./harness.js";
+import { A, afterLands, B, C, cast, D, enter, lands, ref, settle, spawn, table, toHand } from "./harness.js";
 
 /** `n` of each creature named, for `player`. */
 function army(game: Game, player: PlayerId, creatures: Readonly<Record<string, number>>): ObjectId[] {
@@ -412,5 +412,46 @@ describe("v1's attack and its blocks count alike", () => {
     const avacyn = { "Avacyn, Angel of Hope": 1 };
     expect(block("Eager Cadet", "Lightning Elemental", avacyn)).toEqual([]);
     expect(block("Glistener Elf", "Lightning Elemental", avacyn)).toEqual(["Glistener Elf→Lightning Elemental"]);
+  });
+});
+
+describe("what v1 casts first is what it would cast at all", () => {
+  /** Alice's bot and board: `hand` in hand, `board` on her side. */
+  const seat = (hand: readonly string[], board: Readonly<Record<string, number>>): { game: Game; next: () => string } => {
+    const { game } = table({ life: 40, openingHandSize: 0 });
+    for (const id of [...game.state.zones.perPlayer[A].hand]) game.debugMove(id, "library");
+    army(game, A, board);
+    for (const name of hand) toHand(game, name);
+    const bot = new HeuristicBotController(A, game.registry);
+    const next = (): string => {
+      const action = bot.act(game.controllerView(A));
+      game.dispatch(action);
+      return action.type === "cast-spell" || action.type === "play-land" ? game.state.objects[action.card].cardName : action.type;
+    };
+    return { game, next };
+  };
+
+  it("a payoff waits for the stack as every sorcery-speed spell does", () => {
+    const { game, next } = seat(["Beast Whisperer", "Llanowar Elves"], { "Leyline of Anticipation": 1, "Soul Warden": 1, Forest: 5 });
+    enter(game, "Grizzly Bears", A, { settle: false });
+    game.advanceUntil((s) => s.zones.shared.stack.length > 0 && s.priority.holder === A);
+    expect(next()).toBe("pass-priority");
+    settle(game);
+    expect(next()).toBe("Beast Whisperer");
+  });
+
+  it("a payoff doesn't go ahead of the turn's best spell for one that is held", () => {
+    // Murder waits for more than a Llanowar Elves, so nothing would follow
+    // Young Pyromancer, and Serra Angel's five mana was three.
+    const { game, next } = seat(["Young Pyromancer", "Murder", "Serra Angel"], { Swamp: 2, Mountain: 1, Plains: 2 });
+    spawn(game, "Llanowar Elves", B);
+    expect(next()).toBe("Serra Angel");
+  });
+
+  it("a landfall creature that draws our last card isn't cast ahead of the land", () => {
+    const { game, next } = seat(["Silvan Reveler", "Forest"], { Forest: 2, Island: 2 });
+    for (const id of [...game.state.zones.perPlayer[A].library]) game.debugMove(id, "exile");
+    expect(next()).toBe("Forest");
+    expect(next()).toBe("pass-priority");
   });
 });
