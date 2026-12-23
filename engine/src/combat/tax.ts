@@ -20,6 +20,7 @@ import {
   hasLostAbilities,
   staticConditionMet,
   staticReaches,
+  staticsBearing,
 } from "../characteristics.js";
 import { matchesFilter } from "../filter.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -78,7 +79,7 @@ export function defenderAttackTax(
     if (tax.phyrexian !== undefined) phyrexian += `{${tax.phyrexian}/P}`;
   };
   if (guarded !== undefined && state.players[guarded]?.hasLost === false) {
-    for (const id of state.zones.shared.battlefield) {
+    for (const id of staticsBearing(state, registry, "attackTax")) {
       const source = state.objects[id];
       if (source === undefined || source.controller !== guarded) continue;
       const statics = registry.get(rulesTextName(source)).static;
@@ -123,7 +124,7 @@ interface TaxSource {
 function taxSources(state: GameState, registry: CardRegistry, on: CombatTax["on"][number]): TaxSource[] {
   const out: TaxSource[] = [];
   const wanted = (a: StaticAbility): boolean => a.combatTax?.on.includes(on) === true;
-  for (const id of state.zones.shared.battlefield) {
+  for (const id of staticsBearing(state, registry, "combatTax", true)) {
     const source = state.objects[id];
     if (source === undefined) continue;
     const own = registry.get(rulesTextName(source)).static;

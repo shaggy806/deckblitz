@@ -20,7 +20,7 @@ import type {
 import { abilityLifeCost, activatesFrom, costLosesSource, isEquipAbility, isManaAbility } from "./abilities.js";
 import type { ActivatedAbility, TriggeredAbility } from "./abilities.js";
 import { convokeProofFor, defaultTapPicks, delvePicks, fillModes, fitModeSet, tapCountForModes, tapPicksPower, tapShareChoices } from "./actions.js";
-import { taxOn } from "./combat/attacking.js";
+import { attackIsFree, taxOn } from "./combat/attacking.js";
 import { obeyingLure } from "./combat/blocking.js";
 import { defendingPlayerOf, whyCannotAttack } from "./combat/eligibility.js";
 import { defaultAssignment } from "./combat/damage.js";
@@ -10152,7 +10152,7 @@ export class HeuristicBotController extends AutomaticController {
       left -= sent * each;
       send(d, sent);
       if (sent === size(d)) continue;
-      const free = safeOf(d.attacker).find((to) => taxOn(legal, d.attacker, to) === 0 && room(to) > 0);
+      const free = safeOf(d.attacker).find((to) => attackIsFree(legal, d.attacker, to) && room(to) > 0);
       if (free !== undefined) send({ attacker: d.attacker, defender: free }, Math.min(size(d) - sent, room(free)));
     }
     return out;

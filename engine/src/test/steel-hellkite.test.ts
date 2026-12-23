@@ -2,8 +2,9 @@
  * Steel Hellkite, and the three pieces it needed:
  *
  * - `ActivatedAbility.oncePerTurn` (rule 602.5g), tracked per ability index.
- * - `GameObject.combatDamagedPlayersThisTurn`, so "whose controller was dealt
- *   combat damage by this creature this turn" can be answered.
+ * - the turn's combat damage by one creature (`combatDamagedThisTurnBy`), so
+ *   "whose controller was dealt combat damage by this creature this turn" can
+ *   be answered.
  * - `NumCompare.n: "x"`, so a `CardFilter` can say "mana value X" rather than
  *   only a literal.
  */
@@ -11,6 +12,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Game } from "../game.js";
+import { appendJournal, combatDamagedThisTurnBy } from "../journal.js";
 import { asPlayerId } from "../primitives.js";
 import type { ObjectId } from "../primitives.js";
 
@@ -47,7 +49,8 @@ const hellkiteBlast = (game: Game) =>
 
 /** Pretend the Hellkite connected with `player` this turn. */
 const markDamaged = (game: Game, hellkite: ObjectId, player: typeof A) => {
-  game.state.objects[hellkite].combatDamagedPlayersThisTurn = [player];
+  const stint = game.state.objects[hellkite].zoneChangeCount ?? 0;
+  appendJournal(game.state, { kind: "damage", object: hellkite, stint, combat: 1, target: { kind: "player", player }, amount: 5 });
 };
 
 describe("Steel Hellkite", () => {
@@ -148,14 +151,17 @@ describe("Steel Hellkite", () => {
     expect(pump).toBeDefined();
   });
 
-  it("records who it damaged, and forgets on a later turn", () => {
+  it("records who it damaged, and forgets as the turn ends", () => {
     const game = makeGame();
     game.advanceUntil((s) => s.priority.holder === A && s.turn.step === "precombat-main");
     const hellkite = game.debugSpawn("Steel Hellkite", A, "battlefield");
     markDamaged(game, hellkite, B);
-    expect(game.state.objects[hellkite].combatDamagedPlayersThisTurn).toContain(B);
+    const hit = () => [...combatDamagedThisTurnBy(game.state, hellkite, game.state.objects[hellkite].zoneChangeCount ?? 0)];
+    expect(hit()).toEqual([B]);
 
-    game.advanceUntil((s) => s.turn.number >= game.state.turn.number + 2);
-    expect(game.state.objects[hellkite].combatDamagedPlayersThisTurn ?? []).not.toContain(B);
+    // The next turn, the player's it hit: not the next of its controller's.
+    const turn = game.state.turn.number;
+    game.advanceUntil((s) => s.turn.number > turn);
+    expect(hit()).toEqual([]);
   });
 });

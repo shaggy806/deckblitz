@@ -48,7 +48,7 @@ const OBJECT: Shape<GameObject> = {
   lastStackManaSpent: u, lastStackController: u, lastOnStack: u, lastKnown: u, earlierLastKnown: u,
   putIntoGraveyardOn: u, drawnOnTurn: u, milledOnTurn: u, discardedOnTurn: u, handArrivalSeq: u,
   attackedThisTurn: u, attacksThisTurn: u, attackedPlayersThisTurn: u, attackedOnTurns: u, lastAttack: u,
-  lostBlockerIn: u, combatDamagedPlayersThisTurn: u, dealtDamage: u, damageThisTurn: u, damageMarkedBy: u,
+  lostBlockerIn: u, dealtDamage: u, damageThisTurn: u, damageMarkedBy: u,
   dealtDamageToCreatureOnTurn: u, splitFromStack: u, splitFrom: u, exiledByPlayer: u, exiledWith: u, createdWith: u,
   controlEffects: u, goadedBy: u, regenerationShields: u, counterTimestamps: u, blockingAlso: u,
   targetZones: u, targetStints: u, sourceStackedStint: u, sourceZoneChangeCount: u, triggerValue: u, triggerObject: u,

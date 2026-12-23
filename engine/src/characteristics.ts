@@ -1200,6 +1200,9 @@ function evalStaticCondition(
         // A "card" (rule 108.2): not a token, nor a copy of a card — a
         // prepared spell's copy waiting in exile (`becomePrepared`).
         if (card === undefined || card.isToken || card.isCopy === true) continue;
+        // What a player who has left owned left with them (rule 800.4a),
+        // though the engine leaves it where it lay.
+        if (state.players[card.owner]?.hasLost === true) continue;
         if (condition.filter !== undefined && !matchesFilter(state, registry, id, condition.filter, { you })) continue;
         n += 1;
       }
@@ -6021,7 +6024,8 @@ export function countValue(
     case "your-life-total":
       return state.players[controller]?.life ?? 0;
     case "cards-in-all-hands":
-      return Object.values(state.zones.perPlayer).reduce((n, zones) => n + zones.hand.length, 0);
+      // A player who has left the game has no hand to count (rule 800.4a).
+      return state.turnOrder.reduce((n, p) => (state.players[p]?.hasLost === true ? n : n + state.zones.perPlayer[p].hand.length), 0);
     case "cards-in-largest-opponent-hand":
       // A player who has left the game has no hand to count (rule 800.4a).
       return state.turnOrder.reduce(
@@ -7563,7 +7567,11 @@ function collectStaticEffects(
           : per.playerCounters !== undefined
             ? per.playerCountersOf === "opponents"
               ? state.turnOrder.reduce(
-                  (total, p) => (p === side ? total : total + (state.players[p]?.counters[per.playerCounters!] ?? 0)),
+                  // Not one who has left the game, poisoned or otherwise (rule 102.1).
+                  (total, p) =>
+                    p === side || state.players[p]?.hasLost === true
+                      ? total
+                      : total + (state.players[p]?.counters[per.playerCounters!] ?? 0),
                   0,
                 )
               : (state.players[side]?.counters[per.playerCounters] ?? 0)

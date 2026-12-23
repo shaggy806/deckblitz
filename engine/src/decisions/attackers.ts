@@ -43,7 +43,7 @@ import {
   mustAttack,
   whyCannotAttack,
 } from "../combat/eligibility.js";
-import { creatureAttackTax, creatureAttackTaxes } from "../combat/tax.js";
+import { attackIsFree, creatureAttackTaxes } from "../combat/tax.js";
 import { bandingAbilitiesOf, whyBandsInvalid } from "../combat/banding.js";
 import type { BandingAbilities } from "../combat/banding.js";
 import { declaredTokens, MAX_MATERIALIZED, whyCountsInvalid } from "../combat/stack-counts.js";
@@ -51,15 +51,6 @@ import { attackChooser } from "../player-control.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { defineDecision } from "./define.js";
 import type { DecisionReadCtx } from "./contract.js";
-
-/** Whether `attacker` attacking `defender` costs nothing at all (rule 508.1d:
- * a creature that must attack isn't obliged to pay to). */
-function attackIsFree(ctx: DecisionReadCtx, attacker: ObjectId, defender: PlayerId | ObjectId): boolean {
-  const { generic, life, phyrexian } = ctx.attackTaxOf(defender);
-  if (generic !== 0 || life !== 0 || phyrexian !== "") return false;
-  const own = creatureAttackTax(ctx.state, ctx.registry, attacker, defender);
-  return own.generic === 0 && own.life === 0 && own.permanents === undefined;
-}
 
 /**
  * "You choose which creatures attack this turn" (Master Warcraft) splits the
@@ -179,7 +170,7 @@ function attackersOffer(ctx: DecisionReadCtx, player: PlayerId): AttackOffer {
   const required = eligible.filter(
     (id) =>
       (sending !== undefined || mustAttack(ctx.state, ctx.registry, id)) &&
-      (defendersFor[id] ?? []).some((d) => attackIsFree(ctx, id, d)),
+      (defendersFor[id] ?? []).some((d) => attackIsFree(ctx.state, ctx.registry, id, d)),
   );
   // Under a restriction keyed to the others, only those in every declaration
   // obeying the most requirements are simply "must attack" (508.1d): one that
@@ -187,7 +178,7 @@ function attackersOffer(ctx: DecisionReadCtx, player: PlayerId): AttackOffer {
   const units: AttackUnit[] = inCompany
     ? eligible.map((id) => {
         const defenders = defendersFor[id] ?? [];
-        const freeDefenders = defenders.filter((d) => attackIsFree(ctx, id, d));
+        const freeDefenders = defenders.filter((d) => attackIsFree(ctx.state, ctx.registry, id, d));
         return {
           id,
           tokens: tokensOf(id),
@@ -206,7 +197,7 @@ function attackersOffer(ctx: DecisionReadCtx, player: PlayerId): AttackOffer {
   const attackIf = attacksIfOthersAttack(
     ctx.state,
     ctx.registry,
-    eligible.filter((id) => (defendersFor[id] ?? []).some((d) => attackIsFree(ctx, id, d))),
+    eligible.filter((id) => (defendersFor[id] ?? []).some((d) => attackIsFree(ctx.state, ctx.registry, id, d))),
     eligible,
   );
   const stacks: Record<ObjectId, number> = {};
@@ -386,7 +377,7 @@ export const attackers = defineDecision({
         ctx.state.objects[id]?.controller === player &&
         (sending?.includes(id) === true || bound.includes(id) || mustAttack(ctx.state, ctx.registry, id)) &&
         // Not one it could attack only by paying for it (rule 508.1d).
-        defendersForAttacker(ctx.state, ctx.registry, player, id).some((d) => attackIsFree(ctx, id, d)),
+        defendersForAttacker(ctx.state, ctx.registry, player, id).some((d) => attackIsFree(ctx.state, ctx.registry, id, d)),
     );
     if (missing.length > 0) {
       return `${missing.map((id) => nameOf(ctx, id)).join(", ")} must attack if able`;

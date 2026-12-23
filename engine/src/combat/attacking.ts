@@ -131,7 +131,7 @@ function attackUnits(offer: AttackOffer): AttackUnit[] {
   const company = offer.company;
   return offer.eligible.map((id) => {
     const defenders = offer.defendersFor[id] ?? [];
-    const freeDefenders = defenders.filter((d) => taxOn(offer, id, d) === 0);
+    const freeDefenders = defenders.filter((d) => attackIsFree(offer, id, d));
     return {
       id,
       tokens: company?.tokens[id] ?? 1,
@@ -503,7 +503,7 @@ export function withinAttackCompany(
   const left = new Map(Object.entries(perDefender ?? {}));
   const place = (attacker: ObjectId, defender: PlayerId | ObjectId, tokens: number, whole: number): void => {
     let wanted = Math.min(room, tokens);
-    const elsewhere = (offer.defendersFor[attacker] ?? []).filter((d) => d !== defender && taxOn(offer, attacker, d) === 0);
+    const elsewhere = (offer.defendersFor[attacker] ?? []).filter((d) => d !== defender && attackIsFree(offer, attacker, d));
     for (const at of [defender, ...elsewhere]) {
       const n = Math.min(wanted, left.get(at) ?? Infinity);
       if (n <= 0) continue;
@@ -558,8 +558,8 @@ export function withinAttackCompany(
     }
   };
   const freeDefender = (u: AttackUnit): PlayerId | ObjectId | undefined =>
-    (offer.defendersFor[u.id] ?? []).find((d) => taxOn(offer, u.id, d) === 0 && (left.get(d) ?? Infinity) > 0) ??
-    (offer.defendersFor[u.id] ?? []).find((d) => taxOn(offer, u.id, d) === 0);
+    (offer.defendersFor[u.id] ?? []).find((d) => attackIsFree(offer, u.id, d) && (left.get(d) ?? Infinity) > 0) ??
+    (offer.defendersFor[u.id] ?? []).find((d) => attackIsFree(offer, u.id, d));
   // The rest of a creature sent for a group: anywhere it may go free.
   const sendRest = (u: AttackUnit): void => {
     const defender = freeDefender(u);
@@ -609,13 +609,13 @@ function withCompanions(declared: readonly AttackerDeclaration[], offer: AttackO
     if (broken === undefined) return out;
     const joinedBy = company.limits[broken.attacker]?.joinedBy ?? [];
     const companion = required.has(broken.attacker)
-      ? joinedBy.find((id) => !ids.has(id) && (offer.defendersFor[id] ?? []).some((d) => taxOn(offer, id, d) === 0))
+      ? joinedBy.find((id) => !ids.has(id) && (offer.defendersFor[id] ?? []).some((d) => attackIsFree(offer, id, d)))
       : undefined;
     if (companion === undefined) {
       out = out.filter((d) => d.attacker !== broken.attacker);
       continue;
     }
-    const defender = (offer.defendersFor[companion] ?? []).find((d) => taxOn(offer, companion, d) === 0)!;
+    const defender = (offer.defendersFor[companion] ?? []).find((d) => attackIsFree(offer, companion, d))!;
     out.push({ attacker: companion, defender });
     // Room for it under "no more than N": one that needn't attack, and that
     // no one placed needs, goes home.
@@ -656,8 +656,12 @@ function permanentsTaxOn(offer: AttackOffer, attacker: ObjectId, defender: strin
   return offer.attackTax?.perAttacker?.[attacker]?.[defender]?.permanents ?? [];
 }
 
-/** Whether `attacker` attacking `defender` costs nothing at all under `offer`. */
-function attackIsFree(offer: AttackOffer, attacker: ObjectId, defender: string): boolean {
+/** Whether `attacker` attacking `defender` costs nothing at all under `offer`:
+ * no mana, life, Phyrexian pip or permanent (`combat/tax.ts` has the same
+ * question asked of the state). What every "could it go there for free?" here
+ * asks, since nobody is made to pay for an attack they must make (rule
+ * 508.1d). */
+export function attackIsFree(offer: AttackOffer, attacker: ObjectId, defender: string): boolean {
   return (
     taxOn(offer, attacker, defender) === 0 &&
     lifeTaxOn(offer, attacker, defender) === 0 &&

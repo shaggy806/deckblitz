@@ -47,6 +47,7 @@ Read a file's entry before changing that file; you don't need the rest.
   a representation, so neither may change a result. An effect that reads the tokens it made as a
   set (`readsCreatedTokens`) keeps them out of older stacks until cleanup. Combat wakes a stack into one object per token
   (`materializeStack`), or only a declaration's `count` of them (`combat/stack-counts.ts`).
+  A token whose static adds up isn't stacked (`static-adds-up.ts`): a stack's statics are read once.
   Loops that mint one real thing per unit stop at `Game.MAX_EFFECT_INSTANCES`.
 - **What happened this turn, last turn or this game lives in the journal** (`journal.ts`,
   `GameState.journal`), never a new `*ThisTurn` field: a new question is a `JOURNAL_VIEWS` word, a

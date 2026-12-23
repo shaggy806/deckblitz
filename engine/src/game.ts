@@ -84,6 +84,7 @@ import { inCombatAlone } from "./state.js";
 import { blockTaxTotal } from "./combat/blocking.js";
 import {
   attackCostAmong,
+  attackIsFree,
   blockTaxRates,
   creatureAttackPermanentTaxes,
   creatureAttackTax,
@@ -518,6 +519,7 @@ import { TRIGGER_EVENTS, eventsHeard, eventsHeardFrom, timingCountable, triggerE
 import {
   abilityCountThisTurn,
   appendJournal,
+  combatDamagedThisTurnBy,
   noteTriggeredOnceEver,
   triggeredOnceEver,
   beginJournalTurn,
@@ -739,6 +741,7 @@ import type {
   Sector,
   StickerKickerAsk,
 } from "./state.js";
+import { staticAddsUp } from "./static-adds-up.js";
 import { EVERY_CREATURE_TYPE, LAND_TYPES, hasSubtype, isCreatureType, isPlaneswalkerType } from "./subtypes.js";
 import { isSideTaken, tookSide } from "./side-taken.js";
 import {
@@ -8810,9 +8813,12 @@ export class Game {
    * count-scalable effect. Anything else (Food/Treasure's activated
    * abilities; a targeted or otherwise unproven trigger) is always minted as
    * separate ordinary objects, exactly as before this optimization existed. */
-  private isStackableTokenName(name: string): boolean {
+  private isStackableTokenName(name: string, many: number): boolean {
     const def = this.registry.get(name);
     if (def.activated.length > 0) return false;
+    // Nor one with a static that adds up (`static-adds-up.ts`): a stack is read
+    // once. Bounded as granted abilities are, for resource safety.
+    if (many <= Game.MAX_ADDING_TOKENS && def.static.some(staticAddsUp)) return false;
     // Each Saga counts its own lore and triggers its own chapters.
     if (def.chapters !== null) return false;
     // One that takes counters off as it enters gets its own for those (Thief
@@ -9096,6 +9102,11 @@ export class Game {
    */
   private static readonly MAX_WOKEN_TOKENS = 16;
 
+  /** The most separate objects one kind of token whose static adds up is kept
+   * as (ten copies of Goblin Chieftain, each giving its +1/+1): past it they
+   * stack all the same, and count once. */
+  private static readonly MAX_ADDING_TOKENS = 100;
+
   /**
    * Expand a compacted stack into separate ordinary objects and return them —
    * `[id]` unchanged when it isn't a stack. Combat needs this (as opposed to
@@ -9279,7 +9290,7 @@ export class Game {
       o.prepared !== undefined ||
       // A paired token is paired by itself (rule 702.95d).
       o.pairedWith !== undefined ||
-      !this.isStackableTokenName(printedCardName(o)) ||
+      !this.isStackableTokenName(printedCardName(o), this.separateTokenCount(o)) ||
       // A vanilla token that's been *granted* an activated ability
       // (Cryptolith Rite) has to be tapped one at a time — until there are
       // more of them than MAX_MATERIALIZED, where resource safety wins and
@@ -13843,7 +13854,6 @@ export class Game {
       // records reset there.
       if (this.state.turn.addedBeginning === undefined) {
         object.summoningSick = false;
-        object.combatDamagedPlayersThisTurn = [];
         object.attackedThisTurn = false;
         unset(object, "attacksThisTurn");
       }
@@ -14443,6 +14453,65 @@ export class Game {
     });
   }
 
+  /**
+   * `player` draws `baseCount` cards, as one instruction to draw (rule 121.2):
+   * what changes the instruction first ("you draw that many plus one", Quantum
+   * Riddler), then each draw in its place, behind any question one of them
+   * raises. An effect's draw, the draw step's (504.1) and a gift's alike.
+   */
+  private drawInstruction(player: PlayerId, baseCount: number): void {
+    const { count, applied } = this.drawInstructionReplaced(player, baseCount);
+    // What already applied to the instruction doesn't again to the draws
+    // it became, nor to any a replacement of one of them makes (rule
+    // 614.5): those, and what's carrying out its effect now.
+    const replacing = [...this.applyingReplacements, ...applied];
+    this.withReplacing(applied, () => {
+      for (let i = 0; i < count; i += 1) {
+        // Behind a dredge question: the rest wait their turn, in order.
+        if (this.drawsWaiting()) {
+          this.queueDraws(player, count - i, replacing);
+          return;
+        }
+        // A draw `player` can't make: nor can they the rest (Narset's "subsequent
+        // card draws during that turn are ignored").
+        if (this.cantDrawMore(player)) return;
+        // Once a draw finds the library empty, every later one in the same
+        // effect is the same failed draw again (rule 704.5b only needs one).
+        // Stopping keeps "draw a card for each creature" over a big token
+        // stack from emitting millions of identical events. Not while a
+        // "next time you would draw" could take this one instead.
+        const from = this.eventualDrawer(player);
+        // Nor while an effect could replace it: an optional "you may
+        // instead" (Abundance) is the player's to apply or not, each draw
+        // (its ruling), and a mandatory one replaces every draw left, each
+        // on its own (rule 614.11 — Ormos, Archive Keeper's five counters a
+        // draw, Out of the Tombs' creature a draw).
+        const empty =
+          this.state.zones.perPlayer[from].library.length === 0 &&
+          !this.state.activeReplacements.some((r) => r.replacement.event === "would-draw" && r.next === true && (r.owner === from || r.owner === player)) &&
+          this.drawEffectReplacementsFor(from, { firstInDrawStep: false, before: { all: 0, exceptDrawStepFirst: 0 } }).length === 0 &&
+          // Nor while one of the drawing player's own could apply before a
+          // Thief hands the draw on (rule 616.1 — `drawRedirectOrderAsked`).
+          (from === player ||
+            this.drawEffectReplacementsFor(player, { firstInDrawStep: false, before: { all: 0, exceptDrawStepFirst: 0 } }).length === 0);
+        const unasked = this.state.awaiting === null;
+        const parkedBefore = this.state.suspendedResolutions.length;
+        this.drawCard(player);
+        // A draw replaced by a win (Laboratory Maniac) ended the game.
+        if (empty || this.state.result.over) break;
+        // A draw replaced by an effect that asks something (Underrealm
+        // Lich's look at three, Chains of Mephistopheles' discard): all of
+        // it is done before the next card is drawn (rule 614.11a), so the
+        // rest wait their turn behind what it parked.
+        if (unasked && this.state.awaiting !== null && i + 1 < count) {
+          this.queueDraws(player, count - i - 1, replacing);
+          this.holdDrawsBehind(parkedBefore);
+          return;
+        }
+      }
+    });
+  }
+
   /** Whether the active player's upkeep step, draw step or combat phase, about
    * to begin, is skipped (rule 614.10) — using up the one-shot skip that does
    * it. A skip that lasts first (a static's, or all of this turn's combat
@@ -14478,7 +14547,7 @@ export class Game {
     if (this.activeHasLeft()) return;
     const firstTurnForStarter =
       this.state.turn.number === 1 && active === this.state.startingPlayer;
-    if (!(this.state.rules.skipFirstDraw && firstTurnForStarter)) this.drawCard(active);
+    if (!(this.state.rules.skipFirstDraw && firstTurnForStarter)) this.drawInstruction(active, 1);
     // "You draw a card during each opponent's draw step" (Teferi, Who Slows
     // the Sunset's emblem): after the active player's draw and before anyone
     // has priority (the ruling), each such player in turn order, once for
@@ -14497,7 +14566,7 @@ export class Game {
           if (ability.drawsInOpponentsDrawStep === true && this.staticActive(source, ability)) draws += 1;
         }
       }
-      for (let i = 0; i < draws; i += 1) this.drawCard(player);
+      for (let i = 0; i < draws; i += 1) this.drawInstruction(player, 1);
     }
   }
 
@@ -18653,13 +18722,6 @@ export class Game {
           const taken = this.state.players[target.player].commanderDamageTaken;
           taken[attacker.id] = (taken[attacker.id] ?? 0) + dealt;
         }
-        // Steel Hellkite's "whose controller was dealt combat damage by this
-        // creature this turn" — recorded per source, not globally, since the
-        // question is about one specific permanent.
-        const damaged = attacker.combatDamagedPlayersThisTurn ?? [];
-        if (!damaged.includes(target.player)) {
-          attacker.combatDamagedPlayersThisTurn = [...damaged, target.player];
-        }
         // "If a player was dealt combat damage by a Zombie this turn" reads
         // the damage's journal entry, the source as it dealt it.
         // Prowl (rule 702.76a): the creature types its controller dealt
@@ -21738,7 +21800,10 @@ export class Game {
       ) {
         continue;
       }
-      this.addLoreCounter(id);
+      // "That player puts a lore counter on each Saga they control", which
+      // "if you would put" and "if counters would be put" change (Vorinclex,
+      // Pir). A turn-based action is no effect, so Doubling Season doesn't.
+      this.addLoreCounter(id, this.counterTotal(id, "lore", 1, false, true));
     }
   }
 
@@ -23652,7 +23717,7 @@ export class Game {
       });
     };
     let count = 0;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of staticsBearing(this.state, this.registry, "doubleTriggers", true)) {
       const source = this.state.objects[id];
       if (source.controller !== controller || hasLostAbilities(this.state, this.registry,source)) continue;
       // Its printed statics and those granted it (The Masamune's).
@@ -23688,7 +23753,7 @@ export class Game {
    * additional time (Hama Pashar; Dungeon Delver's, granted to a creature). */
   private roomTriggerDoublers(player: PlayerId): number {
     let count = 0;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of staticsBearing(this.state, this.registry, "doubleTriggers", true)) {
       const source = this.state.objects[id];
       if (source === undefined || source.controller !== player || hasLostAbilities(this.state, this.registry, source)) continue;
       for (const ability of this.staticsOfSource(source)) {
@@ -23751,7 +23816,7 @@ export class Game {
     if (source === undefined || (!departed && source.zone !== "battlefield" && source.zone !== "stack")) return 0;
     const ofSpell = !departed && source.zone === "stack";
     let count = 0;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of staticsBearing(this.state, this.registry, "doubleTriggersOf", true)) {
       const doubler = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry,doubler)) continue;
       // Its own statics and those granted it (Lwaxana Troi's "for as long as
@@ -23848,9 +23913,12 @@ export class Game {
   }
 
   /** Whether `entering` is barred from causing `controller`'s triggers
-   * (Elesh Norn, Mother of Machines; Torpor Orb's creatures only). */
-  private entryTriggersSuppressed(controller: PlayerId, entering: ObjectId): boolean {
-    for (const id of this.state.zones.shared.battlefield) {
+   * (Elesh Norn, Mother of Machines; Torpor Orb's creatures only).
+   * `ofPermanent`: whether the ability asking is a permanent's, all that
+   * Elesh Norn speaks of; Torpor Orb's "abilities" are any at all, a delayed
+   * one a spell set up included (Rite of Harmony). */
+  private entryTriggersSuppressed(controller: PlayerId, entering: ObjectId, ofPermanent = true): boolean {
+    for (const id of this.bearing("suppressEntryTriggers")) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry,source)) continue;
       for (const ability of this.ownStatics(source)) {
@@ -23864,7 +23932,7 @@ export class Game {
         ) {
           continue;
         }
-        if (who === "everyone" || source.controller !== controller) return true;
+        if (who === "everyone" || (ofPermanent && source.controller !== controller)) return true;
       }
     }
     return false;
@@ -23882,7 +23950,7 @@ export class Game {
     event: GameEvent,
   ): { readonly live: readonly DeathSuppressor[]; readonly departed: readonly DeathSuppressor[] } | null {
     const live: DeathSuppressor[] = [];
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("suppressEntryTriggers")) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry, source)) continue;
       for (const ability of this.ownStatics(source)) {
@@ -23921,7 +23989,7 @@ export class Game {
     event: GameEvent,
     suppressors: NonNullable<ReturnType<Game["deathSuppressors"]>>,
     controller: PlayerId,
-    ability: TriggeredAbility,
+    ability: Pick<TriggeredAbility, "trigger">,
     sourceId: ObjectId,
   ): GameEvent | null {
     const barredBy = (list: readonly DeathSuppressor[], id: ObjectId): boolean =>
@@ -23967,7 +24035,7 @@ export class Game {
    * `suppressWardTriggers` — Nowhere to Run). */
   private wardTriggersSuppressed(permanent: ObjectId): boolean {
     if (this.state.objects[permanent]?.zone !== "battlefield") return false;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("suppressWardTriggers")) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry, source)) continue;
       for (const ability of this.ownStatics(source)) {
@@ -23981,7 +24049,7 @@ export class Game {
 
   private entryTriggerDoublers(controller: PlayerId, enteringId: ObjectId): number {
     let count = 0;
-    for (const id of this.state.zones.shared.battlefield) {
+    for (const id of this.bearing("doubleEntryTriggers")) {
       const source = this.state.objects[id];
       if (source.controller !== controller || hasLostAbilities(this.state, this.registry,source)) continue;
       for (const ability of this.ownStatics(source)) {
@@ -41066,13 +41134,21 @@ export class Game {
     }
   }
 
-  private fireWheneverWatchers(event: GameEvent): void {
+  /** The delayed "whenever" abilities `happened` answers. `deathBars` is what
+   * bars its deaths from causing abilities to trigger (`deathSuppressors`),
+   * these like any other. */
+  private fireWheneverWatchers(happened: GameEvent, deathBars: ReturnType<Game["deathSuppressors"]>): void {
     const usedUp: DelayedTrigger[] = [];
     for (const trigger of this.state.delayedTriggers) {
       const at = trigger.at;
       if (!("whenever" in at)) continue;
       if (!watchOutlastsItsTurn(at.until) && at.turn !== this.state.turn.number) continue;
       if (this.state.players[trigger.controller]?.hasLost !== false) continue;
+      const event =
+        deathBars === null
+          ? happened
+          : this.withoutBarredDeaths(happened, deathBars, trigger.controller, { trigger: at.whenever }, trigger.source);
+      if (event === null) continue;
       // A triggered mana ability (rule 605.1b) doesn't use the stack:
       // `tappedForManaExtras` made its mana with the rest.
       if (isDelayedManaAbility(at.whenever, at.targets, trigger.effect)) continue;
@@ -41110,6 +41186,18 @@ export class Game {
       if (subject === undefined) continue;
       const object = subject.controller === trigger.controller ? subject : { ...subject, controller: trigger.controller };
       if (!this.triggerMatches(at.whenever, event, object)) continue;
+      // Its source is the permanent whose ability set it up, or the spell that
+      // did (rule 603.7d, 603.7e).
+      if (
+        event.type === "permanent-entered-battlefield" &&
+        this.entryTriggersSuppressed(
+          trigger.controller,
+          event.object,
+          source.zone === "battlefield" && (source.zoneChangeCount ?? 0) === trigger.sourceStint,
+        )
+      ) {
+        continue;
+      }
       const triggerObject = this.eventTriggerObject(at.whenever, event);
       const atRefs = this.withAttackedTogether(this.refsAtTrigger(source, undefined, event, triggerObject), at.whenever, event, object);
       const refs =
@@ -42359,7 +42447,7 @@ export class Game {
     // Delayed triggers waiting on this permanent leaving (earthbend's "when
     // it dies or is exiled") belong to no permanent, so the scan above can't
     // see them.
-    if (event.type === "permanent-left-battlefield") this.fireLeaveWatchers(event);
+    if (event.type === "permanent-left-battlefield") this.fireLeaveWatchers(event, deathBars);
     if (event.type === "permanent-left-battlefield" || event.type === "control-changed") {
       this.fireLoseControlWatchers(event);
     }
@@ -42369,7 +42457,7 @@ export class Game {
     }
     if (event.type === "attacker-unblocked") this.fireUnblockedWatchers(event.attacker);
     // "Until end of turn, whenever …" — any event a trigger can name.
-    if (this.state.delayedTriggers.length > 0) this.fireWheneverWatchers(event);
+    if (this.state.delayedTriggers.length > 0) this.fireWheneverWatchers(event, deathBars);
   }
 
   /** Has `object`'s `oncePerTurn` triggered ability `which` (see
@@ -47862,58 +47950,7 @@ export class Game {
           ? target
           : undefined;
       },
-      draw: (player, baseCount) => {
-        const { count, applied } = this.drawInstructionReplaced(player, baseCount);
-        // What already applied to the instruction doesn't again to the draws
-        // it became, nor to any a replacement of one of them makes (rule
-        // 614.5): those, and what's carrying out its effect now.
-        const replacing = [...this.applyingReplacements, ...applied];
-        this.withReplacing(applied, () => {
-        for (let i = 0; i < count; i += 1) {
-          // Behind a dredge question: the rest wait their turn, in order.
-          if (this.drawsWaiting()) {
-            this.queueDraws(player, count - i, replacing);
-            return;
-          }
-          // A draw `player` can't make: nor can they the rest (Narset's "subsequent
-          // card draws during that turn are ignored").
-          if (this.cantDrawMore(player)) return;
-          // Once a draw finds the library empty, every later one in the same
-          // effect is the same failed draw again (rule 704.5b only needs one).
-          // Stopping keeps "draw a card for each creature" over a big token
-          // stack from emitting millions of identical events. Not while a
-          // "next time you would draw" could take this one instead.
-          const from = this.eventualDrawer(player);
-          // Nor while an effect could replace it: an optional "you may
-          // instead" (Abundance) is the player's to apply or not, each draw
-          // (its ruling), and a mandatory one replaces every draw left, each
-          // on its own (rule 614.11 — Ormos, Archive Keeper's five counters a
-          // draw, Out of the Tombs' creature a draw).
-          const empty =
-            this.state.zones.perPlayer[from].library.length === 0 &&
-            !this.state.activeReplacements.some((r) => r.replacement.event === "would-draw" && r.next === true && (r.owner === from || r.owner === player)) &&
-            this.drawEffectReplacementsFor(from, { firstInDrawStep: false, before: { all: 0, exceptDrawStepFirst: 0 } }).length === 0 &&
-            // Nor while one of the drawing player's own could apply before a
-            // Thief hands the draw on (rule 616.1 — `drawRedirectOrderAsked`).
-            (from === player ||
-              this.drawEffectReplacementsFor(player, { firstInDrawStep: false, before: { all: 0, exceptDrawStepFirst: 0 } }).length === 0);
-          const unasked = this.state.awaiting === null;
-          const parkedBefore = this.state.suspendedResolutions.length;
-          this.drawCard(player);
-          // A draw replaced by a win (Laboratory Maniac) ended the game.
-          if (empty || this.state.result.over) break;
-          // A draw replaced by an effect that asks something (Underrealm
-          // Lich's look at three, Chains of Mephistopheles' discard): all of
-          // it is done before the next card is drawn (rule 614.11a), so the
-          // rest wait their turn behind what it parked.
-          if (unasked && this.state.awaiting !== null && i + 1 < count) {
-            this.queueDraws(player, count - i - 1, replacing);
-            this.holdDrawsBehind(parkedBefore);
-            return;
-          }
-        }
-        });
-      },
+      draw: (player, count) => this.drawInstruction(player, count),
       cantDrawMore: (player, more) => this.cantDrawMore(player, more),
       playersInScope(who) {
         if (typeof who !== "object") return scoped(who);
@@ -49094,6 +49131,8 @@ export class Game {
         // "Its controller sacrifices it" (the Ring's blocker) names whoever
         // controls it then.
         if (byItsController !== true && this.state.objects[target.object]?.controller !== controller) return;
+        // Nor where this effect can't cause that player to (Sigarda).
+        if (this.sacrificeProhibited(this.state.objects[target.object]?.controller, controller)) return;
         const id = this.splitOneFromStack(target.object);
         const object = this.state.objects[id];
         if (object === undefined || object.zone !== "battlefield") return;
@@ -49710,6 +49749,7 @@ export class Game {
             object !== undefined &&
             players.includes(object.controller) &&
             matchesFilter(this.state, this.registry, id, filter, { you: object.controller, source }) &&
+            !this.sacrificeProhibited(object.controller, controller) &&
             this.canBeSacrificed(id)
           );
         });
@@ -51305,6 +51345,7 @@ controlledBy,
             !keep.has(id) &&
             players.includes(object.controller) &&
             matchesFilter(this.state, this.registry, id, filter, { you: object.controller }) &&
+            !this.sacrificeProhibited(object.controller, controller) &&
             this.canBeSacrificed(id)
           );
         });
@@ -52379,7 +52420,7 @@ controlledBy,
         if (this.state.players[to]?.hasLost === false) {
           switch (gift) {
             case "card":
-              this.drawCard(to);
+              this.drawInstruction(to, 1);
               break;
             case "extra-turn":
               this.state.extraTurns.push(to);
@@ -60273,7 +60314,7 @@ controlledBy,
       tapped ||
       withCounters !== undefined ||
       this.mintingLink !== null ||
-      !this.isStackableTokenName(printedName) ||
+      !this.isStackableTokenName(printedName, total) ||
       this.state.activeReplacements.some((a) => a.replacement.event === "others-enter-battlefield" && a.replacement.underYou === true) ||
       this.underYouStaticSources().length > 0
     ) {
@@ -63212,10 +63253,7 @@ controlledBy,
   private sendingAttackersIsAChoice(player: PlayerId, declarations: readonly AttackerDeclaration[]): boolean {
     return declarations.some(({ attacker }) => {
       const defenders = defendersForAttacker(this.state, this.registry, player, attacker);
-      const taxed = defenders.some((defender) => {
-        const { generic, life, phyrexian } = this.attackTaxOn(defender);
-        return generic > 0 || life > 0 || phyrexian !== "";
-      });
+      const taxed = defenders.some((defender) => !attackIsFree(this.state, this.registry, attacker, defender));
       const banding = bandingAbilitiesOf(this.state, this.registry, attacker);
       return (
         defenders.length > 1 ||
@@ -67610,19 +67648,18 @@ controlledBy,
         ? {}
         : { source: asker.source, ...(asker.sourceStint !== undefined ? { sourceStint: asker.sourceStint } : {}) };
     // Steel Hellkite: only permanents controlled by a player this source hit
-    // in combat this turn. Read off the source rather than a filter clause,
-    // because it's a fact about the source.
+    // in combat this turn, as the object its ability came from (rule 400.7).
     const damagedPlayers =
       damagedBy === undefined
         ? null
-        : (this.state.objects[damagedBy]?.combatDamagedPlayersThisTurn ?? []);
+        : combatDamagedThisTurnBy(this.state, damagedBy, asker?.sourceStint ?? this.state.objects[damagedBy]?.zoneChangeCount ?? 0);
     const spared =
       except === undefined ? undefined : this.oneTokenSpared(except);
     for (const id of [...this.state.zones.shared.battlefield]) {
       if (id === spared) continue;
       if (
         damagedPlayers !== null &&
-        !damagedPlayers.includes(this.state.objects[id].controller)
+        !damagedPlayers.has(this.state.objects[id].controller)
       ) {
         continue;
       }
@@ -67977,7 +68014,7 @@ controlledBy,
     for (const player of players) {
       // "Spells and abilities your opponents control can't cause you to
       // sacrifice permanents" (Sigarda, Host of Herons).
-      if (causeProhibited(this.state, this.registry, "sacrifice", player, controller)) continue;
+      if (this.sacrificeProhibited(player, controller)) continue;
       // A per-player count ("half the creatures they control") is read for
       // each player now, before anyone sacrifices (rule 608.2h).
       const theirs = typeof count === "number" ? count : count(player);
@@ -67996,6 +68033,15 @@ controlledBy,
         });
       });
     }
+  }
+
+  /** Whether an effect `by` controls can't cause `player` to sacrifice
+   * ("Spells and abilities your opponents control can't cause you to sacrifice
+   * permanents": Sigarda, Host of Herons). Asked by every effect that makes a
+   * player sacrifice, not of a cost, which nothing causes (`canBeSacrificed`
+   * is asked of both). */
+  private sacrificeProhibited(player: PlayerId | undefined, by: PlayerId): boolean {
+    return player !== undefined && causeProhibited(this.state, this.registry, "sacrifice", player, by);
   }
 
   /**
@@ -70668,7 +70714,10 @@ controlledBy,
    * trigger object — if it left for one of the zones it watches. Called from
    * `detectTriggers`, which a leave event reaches after the move.
    */
-  private fireLeaveWatchers(event: Extract<GameEvent, { type: "permanent-left-battlefield" }>): void {
+  private fireLeaveWatchers(
+    event: Extract<GameEvent, { type: "permanent-left-battlefield" }>,
+    deathBars: ReturnType<Game["deathSuppressors"]>,
+  ): void {
     if (this.state.delayedTriggers.length === 0) return;
     const object = this.state.objects[event.object];
     const stint = object?.lastKnown?.zoneChangeCount;
@@ -70683,6 +70732,13 @@ controlledBy,
     const after = object.zoneChangeCount ?? 0;
     for (const watched of watching) {
       if (!("leaves" in watched.at) || !watched.at.to.includes(event.toZone)) continue;
+      // A death a Hushbringer keeps from causing abilities to trigger.
+      if (
+        deathBars !== null &&
+        this.withoutBarredDeaths(event, deathBars, watched.controller, { trigger: { on: "dies", who: "any" } as TriggeredAbility["trigger"] }, watched.source) === null
+      ) {
+        continue;
+      }
       // "If it has an egg counter on it" (Xira): as it last existed (603.10a).
       if (!this.delayedIfHolds(watched, event.object, { triggerObject: stint, triggerObjectAfterLeaving: after })) continue;
       const trigger: DelayedTrigger =
@@ -79693,6 +79749,13 @@ controlledBy,
     // trigger that kills its own controller (Star Athlete) leaves no attacker
     // for them to assign damage for.
     for (const id of leaving) this.removeFromCombat(id);
+    // What lasted for as long as one of them was there, or under their control,
+    // ends (rule 611.2b), and what was exiled or phased out until one left
+    // comes back (610.3, 610.4), as for any permanent that leaves.
+    this.endWhileSourceEffects([...leaving]);
+    this.afterUntilSourcesLeft(
+      [...leaving].map((id) => ({ source: id, zoneChangeCount: this.state.objects[id].zoneChangeCount ?? 0 })),
+    );
     const exiled = this.state.zones.shared.exile.filter((id) => {
       const object = this.state.objects[id];
       return (
@@ -86503,11 +86566,12 @@ controlledBy,
     const over = (stint: { readonly id: ObjectId; readonly zoneChangeCount: number } | undefined): boolean => {
       if (stint === undefined || !ending.has(stint.id)) return false;
       const source = this.state.objects[stint.id];
-      return source?.zone !== "battlefield" || (source.zoneChangeCount ?? 0) !== stint.zoneChangeCount;
+      // One whose owner has left the game is only shown there (`leaveGame`).
+      return source?.zone !== "battlefield" || !this.inGame(source) || (source.zoneChangeCount ?? 0) !== stint.zoneChangeCount;
     };
     // One back on the battlefield stays listed, for its new stint's effects.
     this.state.whileSourceIds = tracked.filter(
-      (id) => !ending.has(id) || this.state.objects[id]?.zone === "battlefield",
+      (id) => !ending.has(id) || (this.state.objects[id]?.zone === "battlefield" && this.inGame(this.state.objects[id])),
     );
     if (this.state.whileSourceIds.length === 0) unset(this.state, "whileSourceIds");
     this.endPlayerWhileSource(over);

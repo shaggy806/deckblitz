@@ -47,7 +47,11 @@ fully interchangeable, still-pristine token copies instead of minting one object
 `Game.mintTokenBatch` folds new batches into a matching existing stack; a fresh batch only
 originates a stack past `STACK_ORIGIN_THRESHOLD` (8), so ordinary "create two tokens" cards are
 untouched. Only tokens with no activated ability and only count-scalable, non-targeted triggered
-abilities are ever stacked (`Game.isStackableTokenName`). `Game.splitOneFromStack` peels one off
+abilities are ever stacked (`Game.isStackableTokenName`), and none with a static that adds up
+(`static-adds-up.ts`, 2026-12-23): every scan reads a stack's statics once, so ten copies of Goblin
+Chieftain are ten objects (past `MAX_ADDING_TOKENS`, 100, they stack and count once). The fields
+listed there are the ones known *not* to add up; one that isn't keeps its tokens apart.
+`Game.splitOneFromStack` peels one off
 into an ordinary object the instant anything singles it out (a chosen sacrifice; a target is split
 *once, as it's chosen* — `Game.lockInTargets` at cast, activation and trigger placement, after
 costs are paid — so every step of a multi-step effect, and any copy of the spell, reaches the same

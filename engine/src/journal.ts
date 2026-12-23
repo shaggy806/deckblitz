@@ -949,6 +949,16 @@ export function entriesThisTurn(state: GameState, kind: JournalKind): JournalEnt
   return out;
 }
 
+/** The players `object`, in its stint `stint` (rule 400.7), has dealt combat
+ * damage to this turn (Steel Hellkite). */
+export function combatDamagedThisTurnBy(state: GameState, object: ObjectId, stint: number): ReadonlySet<PlayerId> {
+  const hit = new Set<PlayerId>();
+  for (const e of entriesThisTurn(state, "damage")) {
+    if (e.combat !== undefined && e.object === object && (e.stint ?? 0) === stint && e.target?.kind === "player") hit.add(e.target.player);
+  }
+  return hit;
+}
+
 /** Whether the object `dealer` dealt `player` combat damage in this combat
  * phase (rule 506.1): in its stint `stint`, or in any if that's not given (a
  * dealer that has left since). */

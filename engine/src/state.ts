@@ -783,14 +783,6 @@ export interface GameObject {
    * `playUses` is (rule 400.7). */
   altCostGrantOnTurn?: number;
   /**
-   * Players this permanent has dealt combat damage to this turn — Steel
-   * Hellkite's "whose controller was dealt combat damage by this creature
-   * this turn". Reset at the start of each turn, and by `moveObject` like
-   * every other per-permanent flag: a creature that left and came back is a
-   * new object and has damaged nobody.
-   */
-  combatDamagedPlayersThisTurn?: PlayerId[];
-  /**
    * This stack object is a delayed triggered ability that has fired (rule
    * 603.7) — the whole record, because there is no card ability for
    * `stackAbilityOf` to look up by index. Only ever set on an `"ability"`
