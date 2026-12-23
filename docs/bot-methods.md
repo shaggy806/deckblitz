@@ -196,7 +196,9 @@ things measured and left are in `docs/backlog-notes.md`.
   deals, v2 in every seat. **Then split the result by what today's answer does.** Over 133 attacks the leader was
   5.2 ± 2.7 of win chance better, enough to ship; an old test failed on it, and the split it asked for put all of the
   gain in the 89 that killed the weaker player (10.1 ± 3.7) and a loss in the other 44 (4.5 ± 3.0). A third set, over
-  every gap between the two, then said where the rule begins: the kill is right with less than 20 points. Have the
+  every gap between the two, then said where the rule begins: the kill is right with less than 20 points. Last, play it
+  as it will ship: the sets had one attack changed and the old bot after it, and a rule that waits can wait for ever.
+  On in every seat to the end, it held (11.5 ± 4.0). Have the
   positions saved by a run that plays anyway: the re-measure of the upgraded decks left 550.
 - **Progress over time**: a head-to-head plays on today's engine, so it can't reach back past the last
   change to the shape of the game's state. 2026-11-16: 50 wins of 158 (31.8%, even 25%) against
@@ -275,7 +277,9 @@ things measured and left are in `docs/backlog-notes.md`.
 | A tutor playing thirty of its finds on to the end of the turn, for six | 43 of 186 searches find another card, 3.4 points better by the bot's score; 21 of them played on, 10 ± 11 points of win chance worse (5 better, 8 worse) | here |
 | v1's blocks in the look-aheads replaced by the ones the sums pick | The sums' pick is 4.0 points short of the best block where v1's is 10.5, but people block as v1 does: of 166 blocks people declared, v1 makes the same one 66% of the time, the sums and v2 61% | here |
 | With two opponents left, the one behind counted for less the further behind it is: its board, a removal at it, its death (`raceSpan`) | 12% of 913 attacks changed, and 111 of those played on came to +1.3 ± 2.1 of win chance (2026-12-23). A kill was still taken before any other attack was looked at, and that is where the gain was (`atTheLeader`) | here |
+| The death of the weaker of two opponents counted for less the further behind it is (`killSpan`, e times less for each 40 points). It is 60 to 80 points now whatever the leader has; fitted to who won 197 kept games, 26 at a level table, 11 with the leader 40 ahead and 3 with 100 | 5 of 296 whole turns came out otherwise, so the price is the attack's business, and the attack has its own rule (`atTheLeader`; 2026-12-23) | here |
 | No attack, for one at the weaker of two opponents with the other 50 points ahead | 0.1 ± 2.7 over 75 attacks: they are worth nothing, and cost nothing (2026-12-23) | here |
+| Fewer attacks in rounds 3 to 9, with three opponents in: bots piloting players' own decks sent twice the attackers people did in rounds 4 to 7 | Sending nobody was 3.9 ± 2.8 of win chance worse at 234 attacks of kept games that killed nobody, played on to the end (2026-12-23) | here |
 | The attack at the leader, for one at the weaker that doesn't kill them | 44 attacks of fresh games, 4.5 ± 3.0 worse; 22 of kept ones, 2.9 ± 4.2 better (2026-12-23) | here |
 | The whole attack at the leader, where it went mostly there already | 62 attacks, 3 ± 3 worse (2026-12-23) | here |
 | Two attackers at once where the attack climb sends nobody | Nearly all of the quarter point an attack leaves by the climb's own score, and the defenders' own blocks refuse most of them | here |
