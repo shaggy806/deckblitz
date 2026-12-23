@@ -49,5 +49,6 @@ export { fitsSoFar, fitsTogether, slotsLeft } from "./zone-choice-together.js";
 export { stackCopyKey } from "./stack-copies.js";
 export type { KeywordCostsPaid } from "./keyword-values.js";
 export type { StackCopyFields } from "./stack-copies.js";
-export { defaultTapPicks, delvePicksFit, shareACreatureType, tapCountForModes, tapPicksPower, waterbendAt } from "./actions.js";
+export type { ConvokeOffer } from "./actions.js";
+export { convokeProofFor, defaultTapPicks, delvePicksFit, shareACreatureType, tapCountForModes, tapPicksPower, waterbendAt } from "./actions.js";
 export type { ZoneChoiceTogether } from "./zone-choice-together.js";

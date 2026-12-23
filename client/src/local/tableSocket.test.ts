@@ -396,7 +396,7 @@ describe('HybridSocket at a table', () => {
       vi.advanceTimersByTime(1000)
       servers[1].onopen?.()
       // The server restarted: it knows no such table.
-      servers[1].say({ type: 'error', message: 'no room TABLE' })
+      servers[1].say({ type: 'error', message: 'no such room: TABLE' })
       expect(closes).toEqual([1])
       expect(servers[1].closed).toBe(true)
       expect(shown).toEqual([])

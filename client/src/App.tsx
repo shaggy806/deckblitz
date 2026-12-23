@@ -128,6 +128,7 @@ import {
   unassigned,
 } from './game/damageAssignment.ts'
 import { setShare } from './game/divideShares.ts'
+import { convokeStart } from './game/convokeStart.ts'
 import { startingX } from './game/startingX.ts'
 import { StableLabel } from './ui/StableLabel.tsx'
 import { usePlayback } from './game/usePlayback.ts'
@@ -3632,18 +3633,13 @@ function Table({
       }
       const convoke = t.convokeOffer
       if (convoke !== undefined && action.type === 'cast-spell') {
-        // Each card delve exiled paid a generic mana a creature could have:
-        // one fewer creature can help.
-        const delved = action.delve?.length ?? 0
-        setPendingConvoke({
-          action,
-          offer: delved > 0 ? { ...convoke, maxCreatures: Math.max(0, convoke.maxCreatures - delved) } : convoke,
-          // A spell mana alone can't pay starts from a set known to work —
-          // with delve too (Hogaak), the set for the cards it exiles.
-          picks: convoke.manaAffordable
-            ? []
-            : (convoke.proofByDelve?.[delved] ?? convoke.proof).map((p) => p.creature),
+        // At the X, the targets and the cards exiled for delve settled above.
+        const start = convokeStart(convoke, {
+          ...(t.xValue !== undefined ? { x: t.xValue } : {}),
+          targets: targets.filter((picked) => picked !== null).length,
+          delved: action.delve?.length ?? 0,
         })
+        setPendingConvoke({ action, offer: { ...convoke, maxCreatures: start.most }, picks: start.picks })
         return
       }
       // Waterbend (rule 701.67a): which artifacts and creatures tap for the
@@ -3913,74 +3909,6 @@ function Table({
     [beginCast, game, seat],
   )
 
-  const startAbilityAtX = useCallback(
-    (action: AbilityAction, value: number) => {
-      beginTargeting({
-        kind: 'activate',
-        source: action.source,
-        abilityIndex: action.abilityIndex,
-        label: action.text || `${action.cardName} ability`,
-        specs: action.targetSpecs,
-        options: action.targetOptions,
-        xValue: value,
-        ...(action.modes !== undefined ? { modes: action.modes } : {}),
-        ...(action.otherChooser !== undefined ? { otherChooser: action.otherChooser } : {}),
-        ...(action.costOption !== undefined ? { costOption: action.costOption } : {}),
-        ...(action.costCard !== undefined ? { costCard: action.costCard.card } : {}),
-        ...(action.tapCost !== undefined ? { tapCost: action.tapCost } : {}),
-        ...(action.waterbend !== undefined && action.waterbend.choices.length > 0
-          ? { waterbendOffer: action.waterbend }
-          : {}),
-        ...(action.divide !== undefined ? { divide: action.divide } : {}),
-        ...(action.phyrexianPips !== undefined ? { phyrexianPips: action.phyrexianPips } : {}),
-        ...(action.phyrexianLifeAtLeast !== undefined ? { phyrexianLifeAtLeast: action.phyrexianLifeAtLeast } : {}),
-        ...(action.mustTargetOneOf !== undefined ? { mustTargetOneOf: action.mustTargetOneOf } : {}),
-      })
-    },
-    [beginTargeting],
-  )
-
-  const confirmX = useCallback(() => {
-    if (!pendingX) return
-    const { action, value, ...picks } = pendingX
-    setPendingX(null)
-    if (action.kind === 'activate-ability') {
-      startAbilityAtX(action, value)
-      return
-    }
-    // Suspend X (rule 702.62a): X time counters, for that much mana.
-    if (action.kind === 'suspend') {
-      askLifeThen(action,(life) =>
-        game.dispatch({ type: 'suspend', player: seat, card: action.card, xValue: value, ...life }),
-      )
-      return
-    }
-    // A morph or disguise cost's {X} (Bane of the Living).
-    if (action.kind === 'turn-face-up') {
-      askLifeThen(action,(life) =>
-        game.dispatch({ type: 'turn-face-up', player: seat, permanent: action.permanent, morph: true, xValue: value, ...life }),
-      )
-      return
-    }
-    // Delve on an {X} spell (rule 702.66a): its range at this X, asked now.
-    const range = action.delve?.byX?.[value]
-    if (action.delve !== undefined && range !== undefined && picks.delve === undefined && range.maxCards > 0) {
-      const { choices, fromHand } = action.delve
-      if (range.minCards === range.maxCards && choices.length === range.maxCards) {
-        castAtX(action, value, { ...picks, delve: choices })
-        return
-      }
-      setPendingDelve({
-        cast: action,
-        offer: { choices, ...range, ...(fromHand !== undefined ? { fromHand } : {}) },
-        xValue: value,
-        ...picks,
-      })
-      return
-    }
-    castAtX(action, value, picks)
-  }, [castAtX, game, pendingX, seat, startAbilityAtX])
-
   const startAbility = useCallback(
     (ab: AbilityAction, sacrifice?: ObjectId) => {
       beginTargeting({
@@ -4016,20 +3944,14 @@ function Table({
     [beginTargeting],
   )
 
-  const clickAbility = useCallback(
+  /** An ability with its X settled (or none to choose): the mana it splits,
+   * then what it sacrifices, then its targets. One offered over a range of X
+   * comes here once X is chosen, held to that X, and is then like any other
+   * at one X (Sidisi, Regent of the Mire's). It had a path of its own, which
+   * never asked for the sacrifice (Alquist Proft, Fiend Artisan) and dropped
+   * the colour picked (Haruspex): 2026-12-23. */
+  const proceedAbility = useCallback(
     (ab: AbilityAction) => {
-      // An offer at one X whose cost names a permanent to sacrifice (Sidisi's
-      // "a creature with mana value X") asks which, below, and keeps its X.
-      if (ab.xCost && !(ab.xCost.minX === ab.xCost.maxX && ab.sacrifice !== undefined)) {
-        // An offer whose targets fix X (Rydia's "Saga card with mana value
-        // X") has nothing to ask.
-        if (ab.xCost.minX === ab.xCost.maxX) {
-          startAbilityAtX(ab, ab.xCost.maxX)
-          return
-        }
-        setPendingX({ action: ab, value: ab.xCost.maxX })
-        return
-      }
       if (ab.manaSplit) {
         setManaSplit({})
         setPendingManaSplit(ab)
@@ -4046,7 +3968,61 @@ function Table({
       }
       startAbility(ab)
     },
-    [startAbility, startAbilityAtX],
+    [startAbility],
+  )
+
+  const confirmX = useCallback(() => {
+    if (!pendingX) return
+    const { action, value, ...picks } = pendingX
+    setPendingX(null)
+    if (action.kind === 'activate-ability') {
+      proceedAbility(action.xCost === undefined ? action : { ...action, xCost: { ...action.xCost, minX: value, maxX: value } })
+      return
+    }
+    // Suspend X (rule 702.62a): X time counters, for that much mana.
+    if (action.kind === 'suspend') {
+      askLifeThen(action,(life) =>
+        game.dispatch({ type: 'suspend', player: seat, card: action.card, xValue: value, ...life }),
+      )
+      return
+    }
+    // A morph or disguise cost's {X} (Bane of the Living).
+    if (action.kind === 'turn-face-up') {
+      askLifeThen(action,(life) =>
+        game.dispatch({ type: 'turn-face-up', player: seat, permanent: action.permanent, morph: true, xValue: value, ...life }),
+      )
+      return
+    }
+    // Delve on an {X} spell (rule 702.66a): its range at this X, asked now.
+    const range = action.delve?.byX?.[value]
+    if (action.delve !== undefined && range !== undefined && picks.delve === undefined && range.maxCards > 0) {
+      const { choices, fromHand } = action.delve
+      if (range.minCards === range.maxCards && choices.length === range.maxCards) {
+        castAtX(action, value, { ...picks, delve: choices })
+        return
+      }
+      setPendingDelve({
+        cast: action,
+        offer: { choices, ...range, ...(fromHand !== undefined ? { fromHand } : {}) },
+        xValue: value,
+        ...picks,
+      })
+      return
+    }
+    castAtX(action, value, picks)
+  }, [castAtX, game, pendingX, proceedAbility, seat])
+
+  const clickAbility = useCallback(
+    (ab: AbilityAction) => {
+      // Nothing to ask of an offer at one X: its targets fix it (Rydia's "Saga
+      // card with mana value X"), or what it sacrifices does (Sidisi's).
+      if (ab.xCost && ab.xCost.minX !== ab.xCost.maxX) {
+        setPendingX({ action: ab, value: startingX(ab.xCost) })
+        return
+      }
+      proceedAbility(ab)
+    },
+    [proceedAbility],
   )
 
   const pickTarget = useCallback(
@@ -9972,8 +9948,13 @@ function Table({
                   // An "any number of" group: every member at once, up to
                   // its most ("up to three target creature cards") — the
                   // most the target picked before it allows, where it's
-                  // read from one (Reap's opponent).
-                  min: 0,
+                  // read from one (Reap's opponent). At least its fewest:
+                  // Death Denied's "X target creature cards" is X of them.
+                  min: Math.max(
+                    0,
+                    groupBounds(currentSpec(activeTargeting) ?? 'creature', activeTargeting.picked).min -
+                      (activeTargeting.picked.length - groupStartOf(activeTargeting)),
+                  ),
                   max: Math.min(
                     zoneTargetIds.length,
                     groupBounds(currentSpec(activeTargeting) ?? 'creature', activeTargeting.picked).max -
@@ -9985,8 +9966,13 @@ function Table({
                     pickTargetGroup(chosen.map((object) => ({ kind: 'object', object }))),
                   // "With total power 10 or less" (Reunion of the House),
                   // "total mana value 3 or less" (Patch Up): Confirm waits
-                  // until the picks obey it.
+                  // until the picks obey it, and until the group may end with
+                  // them, as the board's Done does (`mayFinishGroup`).
                   fits: (chosen: readonly ObjectId[]) =>
+                    mayFinishGroup({
+                      ...activeTargeting,
+                      picked: [...activeTargeting.picked, ...chosen.map((object) => ({ kind: 'object' as const, object }))],
+                    }) &&
                     !groupPowerExceeded(
                       activeTargeting.specs,
                       [...activeTargeting.picked, ...chosen.map((object) => ({ kind: 'object' as const, object }))],

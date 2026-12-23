@@ -1,0 +1,27 @@
+import { convokeProofFor } from 'engine/client'
+import type { ConvokeOffer, ObjectId } from 'engine/client'
+
+/**
+ * Where the convoke or improvise step starts: the creatures already picked,
+ * and the most that can help.
+ *
+ * Both turn on what was settled before it. The offer's `manaAffordable` and
+ * `proof` are for X = 0 and its `maxCreatures` for the largest X, so at the X
+ * chosen the step starts from the payment proved for it: Chord of Calling for
+ * four with three lands started with nobody picked, on a "Pay with mana" the
+ * engine then refused, and the cast was lost (found reading the code,
+ * 2026-12-23). Each card delve exiled paid a generic mana a creature could
+ * have.
+ */
+export function convokeStart(
+  offer: ConvokeOffer,
+  settled: { readonly x?: number; readonly targets: number; readonly delved: number },
+): { readonly picks: readonly ObjectId[]; readonly most: number } {
+  const { targets, delved } = settled
+  const x = offer.xProof === undefined ? 0 : (settled.x ?? 0)
+  const unpaidX = offer.xProof === undefined ? 0 : Math.max(0, offer.xProof.atX - x) * offer.xProof.genericPerX
+  const most = Math.max(0, offer.maxCreatures - delved - unpaidX)
+  if (x === 0 && offer.manaAffordable) return { picks: [], most }
+  const proof = x === 0 && offer.xProof !== undefined ? offer.proof : convokeProofFor(offer, x, targets, delved > 0 ? delved : undefined)
+  return { picks: proof.map((p) => p.creature).slice(0, most), most }
+}
