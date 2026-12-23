@@ -109,6 +109,26 @@ describe("a game's record", () => {
     expect(turn.applied).toBeLessThan(record.inputs.length);
   });
 
+  // A table's log holds every input in its place, one the game refused among
+  // them. Every copy dropped it and the turn's start it had marked; a replay
+  // dropped the input and kept the mark (2026-12-23).
+  it("leaves no take-back start behind an input the game refused, as the copies that dropped it didn't", () => {
+    const { room, records } = recordingRoom({ ...dealt(2), takeBacks: 3 });
+    room.addBot(ALICE);
+    room.addBot(BOB);
+    room.start();
+    const record = records[0];
+    // To the first moment of turn 3, nothing done in it yet.
+    const { game, applied } = replayRecord(record, registry, { stop: (g) => g.state.turn.number >= 3 });
+    expect(game.state.takeBacks?.turnStarts?.map((s) => s.turn)).toEqual([1, 2]);
+    const waiting = game.state.priority.holder === ALICE ? BOB : ALICE;
+    const refused = { input: { kind: "action", action: { type: "pass-priority", player: waiting } }, by: "person" } as const;
+    const inputs = [...record.inputs.slice(0, applied), refused];
+    const again = replayRecord({ ...record, where: "table", inputs }, registry);
+    expect(again).toMatchObject({ dropped: 1, refused: null });
+    expect(again.game.state.takeBacks).toEqual(game.state.takeBacks);
+  });
+
   it("says a record no longer plays on this build, and where", () => {
     const { room, records } = recordingRoom(dealt(3));
     room.addBot(ALICE);

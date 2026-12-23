@@ -13,9 +13,9 @@
  *
  * `playCopies` fuzzes it: random players, bots on the host's copy, and on
  * the way the things people do out of turn — auto-pass, pass the turn,
- * resolve the stack, settings, a seat handed to a bot and taken back, a
- * concession, the host changing, a copy taking another's state
- * (`Room.replaceGame`). Nothing here races: an out-of-turn input is made only
+ * resolve the stack, settings, a preference for a permanent, a seat handed to
+ * a bot and taken back, a concession, the host changing, a copy taking
+ * another's state (`Room.replaceGame`). Nothing here races: an out-of-turn input is made only
  * when every copy has caught up, and the order is the order of making. Inputs
  * that race, and the undo they need, are `table-fuzz.ts`'s (step 5), over the
  * server's real order.
@@ -367,7 +367,7 @@ export function playCopies(options: CopiesFuzzOptions): CopiesFuzzResult {
   const sideEvent = (): void => {
     const copy = pick(table.copies);
     const { room, connection } = copy;
-    const kinds = ["auto-pass", "pass-turn", "resolve-all", "settings", "takeover", "host", "take-state", "concede", "take-back"] as const;
+    const kinds = ["auto-pass", "pass-turn", "resolve-all", "settings", "preference", "takeover", "host", "take-state", "concede", "take-back"] as const;
     const kind = pick(kinds);
     try {
       switch (kind) {
@@ -390,6 +390,14 @@ export function playCopies(options: CopiesFuzzOptions): CopiesFuzzResult {
             stops: { mine: chance(0.3) ? ["upkeep", "end"] : [], theirs: chance(0.3) ? ["declare-attackers"] : [] },
           };
           room.setPassSettings(connection, settings);
+          break;
+        }
+        case "preference": {
+          // Of the right-click menu, for a permanent of theirs.
+          const { state } = room.game;
+          const mine = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === copy.player);
+          if (mine.length === 0) return;
+          room.setPermanentPreference(connection, pick(mine), { resolutionPriority: rng.int(3), protectFromAutoPay: chance(0.5) });
           break;
         }
         case "takeover":

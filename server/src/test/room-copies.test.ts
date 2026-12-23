@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 import { AutomaticController, stateDigest, stateFromJson, stateToJson } from "engine";
-import type { PlayerId } from "engine";
+import type { ObjectId, PlayerId } from "engine";
 import { ALICE, CAROL } from "../decks.js";
 import { CopiesTable, playCopies } from "../room-copies.js";
 import type { Copy } from "../room-copies.js";
@@ -163,6 +163,32 @@ describe("a room as a copy", () => {
     expect(() => alice.room.concede(alice.connection)).toThrow(/hasn't begun/);
     expect(stateDigest(alice.room.game.state, { events: true })).toBe(digest);
     expect(table.log).toEqual([]);
+  });
+
+  // 2026-12-11, found by the race fuzz: a copy's own move the engine refused
+  // left the start of the turn it had marked first, which no other copy had.
+  it("leaves no take-back start behind a move of its own the engine refuses", () => {
+    const table = new CopiesTable({ seed: 4, seats: ["person", "person"] });
+    play(table, 2);
+    // A Forest each: a turn's first window has something in it, and waits.
+    for (const { room } of table.copies) {
+      for (const { player } of table.copies) room.game.state.objects[room.game.debugSpawn("Forest", player)].tapped = false;
+    }
+    table.agree("with a Forest each");
+    // To the first moment of a turn, nothing done in it yet.
+    const untouched = (): boolean =>
+      table.state.turn.number > 1 && table.state.takeBacks?.turnStarts?.at(-1)?.turn !== table.state.turn.number;
+    for (let i = 0; i < 100 && !untouched(); i += 1) play(table, 1);
+    expect(untouched()).toBe(true);
+    const waiting = table.waitingOn();
+    if (waiting === null) throw new Error("the game is over");
+    const { copy, asked } = waiting;
+    const move = { type: "play-land", player: asked, card: "no such card" as ObjectId } as const;
+    expect(() => copy.room.dispatch(copy.connection, move)).toThrow();
+    table.agree("after a move the engine refused");
+    expect(untouched()).toBe(true);
+    play(table, 4);
+    table.agree("playing on");
   });
 
   it("sends the one setting the engine reads, and only when it changes", () => {

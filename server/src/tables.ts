@@ -103,7 +103,15 @@ const DIGESTS_KEPT = 8;
  * since table inputs don't spend the transport's rate limit (`transport.ts`).
  */
 export const MAX_TABLE_LOG = 100_000;
-const INPUT_KINDS: ReadonlySet<string> = new Set(["action", "concede", "take-back", "orders-own-triggers", "permanent-preference"]);
+/** Every kind of input there is: a kind `RoomInput` has and this lacks fails
+ * the type check, where a list left it to be refused at every table. */
+const INPUT_KINDS: Readonly<Record<TableEntry["input"]["kind"], true>> = {
+  action: true,
+  concede: true,
+  "take-back": true,
+  "orders-own-triggers": true,
+  "permanent-preference": true,
+};
 /** How many of a `table-join`'s `spares` are looked at: a table seats four. */
 const MAX_SPARES = 8;
 /** What a device is told when it comes back with the token of a seat since
@@ -419,7 +427,7 @@ export class Tables {
     const kind = (input as { kind?: unknown } | null)?.kind;
     const own = mine === undefined ? 0 : mine;
     const whole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
-    if ((after !== null && !whole(after)) || !whole(own) || typeof kind !== "string" || !INPUT_KINDS.has(kind)) {
+    if ((after !== null && !whole(after)) || !whole(own) || typeof kind !== "string" || !Object.hasOwn(INPUT_KINDS, kind)) {
       this.send(conn, { type: "error", message: "malformed table input" });
       return;
     }

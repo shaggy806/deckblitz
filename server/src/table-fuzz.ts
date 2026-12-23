@@ -515,7 +515,7 @@ export function playTable(options: TableFuzzOptions): TableFuzzResult {
     const copy = device.copy;
     if (copy === null) return;
     const { room } = copy;
-    const kind = pick(["auto-pass", "pass-turn", "resolve-all", "settings", "settings", "takeover", "concede", "take-back"] as const);
+    const kind = pick(["auto-pass", "pass-turn", "resolve-all", "settings", "settings", "preference", "takeover", "concede", "take-back"] as const);
     try {
       switch (kind) {
         case "auto-pass":
@@ -537,6 +537,14 @@ export function playTable(options: TableFuzzOptions): TableFuzzResult {
             stops: { mine: chance(0.3) ? ["upkeep", "end"] : [], theirs: chance(0.3) ? ["declare-attackers"] : [] },
           };
           room.setPassSettings(device.page, settings);
+          break;
+        }
+        case "preference": {
+          // Of the right-click menu, for a permanent of theirs.
+          const { state } = room.game;
+          const mine = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === device.player);
+          if (mine.length === 0) return;
+          room.setPermanentPreference(device.page, pick(mine), { resolutionPriority: rng.int(3), protectFromAutoPay: chance(0.5) });
           break;
         }
         case "takeover":

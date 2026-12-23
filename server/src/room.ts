@@ -36,7 +36,6 @@ import {
   activePlayerOf,
   isSettled,
   paymentPreview,
-  takeBackState,
   triggerOrderSetting,
   whyCannotTakeBack,
 } from "engine/local";
@@ -45,7 +44,7 @@ import type { CaptureFactory, CaptureLog } from "./capture.js";
 import { cardRegistry } from "./card-registry.js";
 import { comboTable } from "./combo-table.js";
 import { UNNAMED_DECK } from "./decks.js";
-import { GameRecorder, concession as concede } from "./game-record.js";
+import { GameRecorder, applyInput, concession as concede } from "./game-record.js";
 import type { DealtConfig, GameRecordPart, GameRecordSink, RecordSoFar } from "./game-record.js";
 import type {
   Action,
@@ -815,44 +814,16 @@ export class Room {
     return this.copy === null || this.copy.answersFor(player);
   }
 
-  /** One input into the game: the only places a room writes to it. */
+  /** One input into the game: the only place a room writes to it. */
   private applyInput(input: RoomInput): void {
     this.gameChanged();
-    // The take-back house rule: the game as it stands before the first thing
-    // done in a turn is that turn's start. Here, so every copy keeps the same
-    // one (each applies the same inputs to the same game). An input the
-    // engine refuses changes nothing, the mark included: kept, it was one
-    // copy's alone where that copy's own move was refused (2026-12-11).
-    const marks = this.game.state.takeBacks;
-    this.game.markTurnStart();
-    try {
-      this.applyTo(input);
-    } catch (error) {
-      this.game.restoreTurnStarts(marks);
-      throw error;
-    }
-  }
-
-  /** `applyInput`'s input itself, once the turn's start is marked. */
-  private applyTo(input: RoomInput): void {
-    switch (input.kind) {
-      case "action":
-        this.game.dispatch(input.action);
-        return;
-      case "concede":
-        // The seat's bot, if it had handed itself to one, goes with it.
-        if (concession(this.game, input.player)) this.bots.delete(input.player);
-        return;
-      case "orders-own-triggers":
-        this.game.setOrdersOwnTriggers(input.player, input.on);
-        return;
-      case "permanent-preference":
-        this.game.setPermanentPreference(input.player, input.object, input.setting);
-        return;
-      case "take-back":
-        // Throws, with nothing changed, where the game doesn't take it.
-        this.putGame(takeBackState(this.game.state, input.player, input.turn));
-        return;
+    const game = applyInput(this.game, input, cardRegistry());
+    // A take-back leaves another game in this one's place.
+    if (game !== this.game) this.putGame(game);
+    // The seat's bot, if it had handed itself to one, goes with a player who
+    // conceded.
+    if (input.kind === "concede" && game.state.players[input.player]?.lossReason === "conceded") {
+      this.bots.delete(input.player);
     }
   }
 
@@ -1036,17 +1007,17 @@ export class Room {
    */
   replaceGame(state: GameState): void {
     if (this.frozen) throw new Error("a board being built has no game to replace");
-    this.putGame(state);
+    this.putGame(Game.fromSnapshot(state, { registry: cardRegistry() }));
     this.lastActivityAt = Date.now();
     this.settle();
   }
 
-  /** `replaceGame` without carrying on: `state` is the room's game now, and
-   * whoever put it there settles. A take-back's input too (`applyInput`). */
-  private putGame(state: GameState): void {
+  /** `replaceGame` without carrying on: `game` is the room's now, and whoever
+   * put it there settles. A take-back's input too (`applyInput`). */
+  private putGame(game: Game): void {
     this.cancelResume();
     this.dropGate();
-    this.current = Game.fromSnapshot(state, { registry: cardRegistry() });
+    this.current = game;
     this.replaced += 1;
     this.gameChanged();
     this.stopped = null;

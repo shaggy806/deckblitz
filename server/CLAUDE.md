@@ -39,7 +39,7 @@ that file.
 - **A take-back is an input too** (the house rule, `RoomSettings.takeBacks`; the engine's
   `take-back.ts`): `{ kind: "take-back", player, turn }`, made out of turn, which puts the state
   the engine returns in the game's place (`Room.putGame`, what `replaceGame` does without
-  settling). The turn starts it goes back to are in `GameState`, marked by `Room.applyInput`
+  settling). The turn starts it goes back to are in `GameState`, marked by `applyInput`
   before the first input of each turn, so every copy keeps the same ones: don't keep a snapshot
   for it anywhere else.
 - **`broadcast` is never called from a message handler.** A room publishes its own frames
@@ -108,8 +108,8 @@ that file.
 - **A room keeps a record of its game** where its host set a sink (`recordGamesTo`; `game-record.ts`,
   `game-store.ts`): the deal and every input the game took, noted in `Room.act` after `applyInput`. So
   the "only through `Room.act`" rule has a second reason: anything written to the game outside an
-  input is missing from the record, which then no longer plays again to the same game. A replay
-  applies inputs exactly as `applyInput` does (`replayRecord`); change one and change the other.
+  input is missing from the record, which then no longer plays again to the same game. A room and a
+  replay (`replayRecord`) do an input by the same function, `applyInput` in `game-record.ts`.
 - **Security-relevant:** printings are accepted only as a bare Scryfall card id
   (`assertPrintingsAreSafe`, since they become `<img src>` in every seat's browser). The
   `/status` endpoint runs on a **separate loopback-only port** (4010) on purpose: the game port

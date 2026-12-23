@@ -308,6 +308,47 @@ export function concession(game: Game, player: PlayerId, registry: CardRegistry)
   return true;
 }
 
+/**
+ * Does one input to `game`, as every room and every replay does it, and
+ * returns the game it leaves: the one given or, after a take-back, the one it
+ * went back to. Throws what the engine throws, with nothing changed.
+ *
+ * The take-back house rule: the game as it stands before the first thing done
+ * in a turn is that turn's start, kept here, so every copy keeps the same one
+ * (each does the same inputs to the same game). An input the engine refuses
+ * changes nothing, the start included: kept, it was one copy's alone where
+ * that copy's own move was refused (2026-12-11).
+ */
+export function applyInput(game: Game, input: RoomInput, registry: CardRegistry): Game {
+  const starts = game.state.takeBacks;
+  game.markTurnStart();
+  try {
+    switch (input.kind) {
+      case "action":
+        game.dispatch(input.action);
+        return game;
+      case "concede":
+        concession(game, input.player, registry);
+        return game;
+      case "orders-own-triggers":
+        game.setOrdersOwnTriggers(input.player, input.on);
+        return game;
+      case "permanent-preference":
+        game.setPermanentPreference(input.player, input.object, input.setting);
+        return game;
+      case "take-back":
+        return Game.fromSnapshot(takeBackState(game.state, input.player, input.turn), { registry });
+      default:
+        // One kind more in `RoomInput` fails the type check here.
+        input satisfies never;
+        throw new Error("a kind of input this build doesn't know");
+    }
+  } catch (error) {
+    game.restoreTurnStarts(starts);
+    throw error;
+  }
+}
+
 /** How a replay ended against what its record says the game came to. */
 export interface ReplayResult {
   readonly game: Game;
@@ -325,8 +366,8 @@ export interface ReplayResult {
 
 /**
  * Plays a record again: the game dealt as it was, each input applied as its
- * room applied it (`Room.applyInput`) and the game taken on to its next
- * decision after each. `upTo` stops after that many inputs; `stop` after the
+ * room applied it (`applyInput`) and the game taken on to its next decision
+ * after each. `upTo` stops after that many inputs; `stop` after the
  * first input that leaves the game where it says. An input the game refuses
  * ends the replay there (`refused`), the game left as it stood.
  */
@@ -352,24 +393,7 @@ export function replayRecord(
     const eventsBefore = game.events.length;
     const seqBefore = game.state.eventSeq;
     try {
-      game.markTurnStart();
-      switch (input.kind) {
-        case "action":
-          game.dispatch(input.action);
-          break;
-        case "concede":
-          concession(game, input.player, registry);
-          break;
-        case "orders-own-triggers":
-          game.setOrdersOwnTriggers(input.player, input.on);
-          break;
-        case "permanent-preference":
-          game.setPermanentPreference(input.player, input.object, input.setting);
-          break;
-        case "take-back":
-          game = Game.fromSnapshot(takeBackState(game.state, input.player, input.turn), { registry });
-          break;
-      }
+      game = applyInput(game, input, registry);
       game.advanceUntil(isSettled);
     } catch (error) {
       // A table's log holds every input in its place, taken or not: one the
