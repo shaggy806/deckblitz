@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { LegalAction } from "../actions.js";
-import { blockersInHand, crackback } from "../bot/combat-math.js";
+import { blockersInHand, combatCreatures, crackback, damageThrough, opponentsLethalAlone } from "../bot/combat-math.js";
 import { manaPayableNow } from "../bot/enough-x.js";
 import { DEFAULT_WEIGHTS, evaluateState } from "../bot/evaluate.js";
 import { worthKeeping } from "../bot/features.js";
@@ -20,7 +20,7 @@ import { commanderReadiness, manaSourceColors } from "../land-colors.js";
 import type { ObjectId } from "../primitives.js";
 import { scryAway } from "../scry-pick.js";
 import type { GameState } from "../state.js";
-import { A, B, lands, ref, spawn, table, toHand, toLibrary, zone } from "./harness.js";
+import { A, B, cast, lands, ref, spawn, table, toHand, toLibrary, zone } from "./harness.js";
 
 /** Alice's main phase with nothing in her hand. */
 function emptyHanded(opts: Parameters<typeof table>[0] = {}): Game {
@@ -311,5 +311,44 @@ describe("a spell with a land on its back is the land drop a hand needs (rule 71
     const hand = seven.map((name) => game.state.objects[toHand(game, name)]);
     // One land, and it was kept as three.
     expect(shouldMulligan(hand, game.registry, 0, { openingHandSize: 7, freeFirstMulligan: true })).toBe(true);
+  });
+});
+
+describe("the poison an attack gives, counted with the blocks its damage is", () => {
+  /** Alice on 40 with `home` untapped and `poison` counters: whether Bob's
+   * `attackers` kill her by themselves on his next turn, and the counters. */
+  const swing = (attackers: readonly string[], home: readonly string[], poison = 0): { readonly kills: boolean; readonly poison: number } => {
+    const { game } = table({ life: 40 });
+    game.state.players[A].counters.poison = poison;
+    for (const name of attackers) spawn(game, name, B);
+    for (const name of home) spawn(game, name);
+    const { state, registry } = game;
+    return {
+      kills: opponentsLethalAlone(state, registry, A).includes(B),
+      poison: damageThrough(combatCreatures(state, registry, B, false), combatCreatures(state, registry, A, true)).poison ?? 0,
+    };
+  };
+  const many = (n: number, name: string): string[] => Array<string>(n).fill(name);
+
+  it("ten 1/1s in front of Blightsteel Colossus let one through (rule 702.19b)", () => {
+    expect(swing(["Blightsteel Colossus"], many(10, "Savannah Lions"))).toEqual({ kills: false, poison: 1 });
+    expect(swing(["Blightsteel Colossus"], many(1, "Savannah Lions"))).toEqual({ kills: true, poison: 10 });
+  });
+
+  it("a blocker holds back one damage of a source with deathtouch (702.2c)", () => {
+    const { game } = table({ life: 40 });
+    for (const name of many(10, "Typhoid Rats")) spawn(game, name);
+    for (const name of many(10, "Hill Giant")) spawn(game, name, B);
+    lands(game, "Forest", 4);
+    cast(game, toHand(game, "Triumph of the Hordes"));
+    game.advanceUntil((s) => s.awaiting?.kind === "attackers");
+    // Each 2/2 gets one poison past the Giant in front of it: ten.
+    const attack = new HeuristicBotController(A, game.registry).declareAttackers(game.controllerView(A));
+    expect(attack.length).toBe(10);
+  });
+
+  it("a toxic trampler gives all its counters or, blocked by enough, none (702.164c)", () => {
+    expect(swing(["Tyrranax Rex"], many(2, "Hill Giant"), 6)).toEqual({ kills: true, poison: 4 });
+    expect(swing(["Tyrranax Rex"], many(3, "Hill Giant"), 6)).toEqual({ kills: false, poison: 0 });
   });
 });

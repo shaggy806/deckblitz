@@ -512,11 +512,25 @@ function usefulnessOf(blockers: number, legal: readonly (readonly number[])[]): 
   return (b) => useful[b];
 }
 
+/** The blocks a defending player makes ({@link blocksAgainst}). */
+interface Blocks {
+  /** The damage each attacker it costs anything to let through still deals the
+   * player, by its place among the attackers. */
+  readonly past: ReadonlyMap<number, number>;
+  /** The attackers blocked. */
+  readonly blocked: readonly number[];
+  /** The blockers in front of nothing. */
+  readonly free: ReadonlySet<number>;
+  /** The life those with lifelink gain by their blocks. */
+  readonly gained: number;
+}
+
 /**
- * The least damage `attackers` are guaranteed to deal to a player defending
- * with `untapped`, who blocks to take as little as possible.
+ * The blocks of a player who would lose the least by them, `cost` being what
+ * an attacker's damage to that player costs them: the damage, or the poison
+ * counters it gives.
  *
- * Greedy rather than an exact assignment: the attackers that would deal the
+ * Greedy rather than an exact assignment: the attackers that would cost the
  * most are blocked first (ties to the one with fewer legal blockers), and each
  * takes the blocker useful against the fewest other attackers — so a reach
  * creature is saved for a flyer when a ground blocker would do. A trampler
@@ -525,46 +539,33 @@ function usefulnessOf(blockers: number, legal: readonly (readonly number[])[]): 
  * blockers left over at the end join against the tramplers still getting
  * through. Menace needs two. Close to exact at the board sizes that come up.
  *
- * Blockers with lifelink gain their controller life as they deal damage
- * (`gained`), and one left over joins a block already made for that alone.
- * Ten 1/1 lifelink Soldiers in front of seventeen attackers read as dead at
- * 12 life without it, and so "dead either way": the bot tapped eight of them
- * for Nullmage Shepherd and died to the attack (a watched game, 2026-11-15).
- *
  * `dying`, when given, is filled with the blockers the blocks lose: each
  * one the attacker it blocks deals lethal damage to (deathtouch: any), in
  * the order they were chosen, unless indestructible.
  */
-export function damageThrough(
-  given: readonly CombatCreature[],
-  untapped: readonly CombatCreature[],
+function blocksAgainst(
+  attackers: readonly CombatCreature[],
+  blockers: readonly CombatCreature[],
+  legal: readonly (readonly number[])[],
+  cost: (attacker: CombatCreature, dealt: number) => number,
   dying?: Set<number>,
-): DamageThrough {
-  // As they attack: with what their own attack triggers add (`asAttacker`).
-  const attackers = given.some((a) => (a.attackBonus ?? 0) > 0) ? given.map(asAttacker) : given;
-  const { blockers, legal } = couldBlock(attackers, untapped);
-  const free = new Set(blockers.keys());
+): Blocks {
+  const free = new Set(blockers.map((_, i) => i));
+  const unblocked = attackers.map((attacker) => cost(attacker, unblockedDamage(attacker)));
   const order = attackers
     .map((_, i) => i)
-    .sort(
-      (x, y) =>
-        unblockedDamage(attackers[y]) - unblockedDamage(attackers[x]) ||
-        legal[x].length - legal[y].length,
-    );
+    .filter((i) => unblocked[i] > 0)
+    .sort((x, y) => unblocked[y] - unblocked[x] || legal[x].length - legal[y].length);
   const usefulness = usefulnessOf(blockers.length, legal);
 
-  let damage = 0;
   let gained = 0;
-  let firstStrikeThrough = false;
   const blocked: number[] = [];
-  const commanderDamage = new Map<ObjectId, number>();
   // What each attacker still gets through, and for a blocked trampler the
   // damage it has left for a blocker that joins.
   const past = new Map<number, number>();
   for (const index of order) {
     const attacker = attackers[index];
     const full = unblockedDamage(attacker);
-    if (full === 0) continue;
     const trample = attacker.keywords.has("trample");
     const needed = fewestBlockers(attacker);
     const available = legal[index]
@@ -584,7 +585,7 @@ export function damageThrough(
       const absorbed = chosen.reduce((sum, b) => sum + holdsBack(blockers[b], attacker), 0);
       const excess = trample ? Math.max(0, full - absorbed) : 0;
       // Worth spending the blockers only if they actually stop something.
-      if (full - excess > 0) {
+      if (cost(attacker, excess) < unblocked[index]) {
         let left = full;
         for (const b of chosen) {
           free.delete(b);
@@ -604,24 +605,70 @@ export function damageThrough(
   // sturdiest first: each takes its own toughness off what does. One blocker
   // each, a 14/7 trampler read as 10 damage past a board with ten more to
   // put in front of it, and the line that had made them was refused as
-  // leaving us dead (`bot:regret`, The Necrobloom's turn 40, 2026-12-17).
+  // leaving us dead (`bot:regret`, The Necrobloom's turn 40, 2026-12-17). Or
+  // block it together where one alone stopped nothing: a toxic trampler gives
+  // all its counters for a single damage (rule 702.164c).
   for (const index of order) {
     let left = past.get(index) ?? 0;
     const attacker = attackers[index];
-    if (left <= 0 || free.size === 0 || !attacker.keywords.has("trample") || !blocked.includes(index)) continue;
-    const joining = legal[index]
+    if (left <= 0 || free.size === 0 || !attacker.keywords.has("trample") || attacker.assignsPastBlockers === true) continue;
+    const able = legal[index]
       .filter((b) => free.has(b) && blockers[b].lethal > 0)
       .sort((x, y) => blockers[y].lethal - blockers[x].lethal);
+    if (!blocked.includes(index) && able.length < (attacker.keywords.has("menace") ? 2 : 1)) continue;
+    const joining: number[] = [];
+    let after = left;
+    for (const b of able) {
+      if (after <= 0) break;
+      joining.push(b);
+      after -= holdsBack(blockers[b], attacker);
+    }
+    if (cost(attacker, Math.max(0, after)) >= cost(attacker, left)) continue;
     for (const b of joining) {
-      if (left <= 0) break;
       const held = holdsBack(blockers[b], attacker);
       free.delete(b);
       gained += lifelinkGain(blockers[b], attacker);
       if (dying !== undefined && left >= held && !blockers[b].keywords.has("indestructible")) dying.add(b);
       left -= held;
     }
+    if (!blocked.includes(index)) blocked.push(index);
     past.set(index, Math.max(0, left));
   }
+  return { past, blocked, free, gained };
+}
+
+/**
+ * The least damage `attackers` are guaranteed to deal to a player defending
+ * with `blockers`, who blocks to take as little as possible
+ * ({@link blocksAgainst}, which also fills `dying`).
+ *
+ * Blockers with lifelink gain their controller life as they deal damage
+ * (`gained`), and one left over joins a block already made for that alone.
+ * Ten 1/1 lifelink Soldiers in front of seventeen attackers read as dead at
+ * 12 life without it, and so "dead either way": the bot tapped eight of them
+ * for Nullmage Shepherd and died to the attack (a watched game, 2026-11-15).
+ *
+ * The poison is the same question asked of poison: the fewest counters they are
+ * sure to give a player who blocks against those first. The blocks differ:
+ * sixteen 1/1s with toxic 1 beside one 8/8 are sixteen blocks to make on poison
+ * and one on life. On 199 life, a bot read sixteen toxic Mites as 15 damage to
+ * shrug off and died on ten poison (the tooling precons, 2026-11-16). Counted by
+ * a copy of the blocks, it missed what they had learned since: ten 1/1s in
+ * front of Blightsteel Colossus read as one, and ten poison (2026-12-23).
+ */
+export function damageThrough(
+  given: readonly CombatCreature[],
+  untapped: readonly CombatCreature[],
+  dying?: Set<number>,
+): DamageThrough {
+  // As they attack: with what their own attack triggers add (`asAttacker`).
+  const attackers = given.some((a) => (a.attackBonus ?? 0) > 0) ? given.map(asAttacker) : given;
+  const { blockers, legal } = couldBlock(attackers, untapped);
+  const { past, blocked, free, gained: byBlocks } = blocksAgainst(attackers, blockers, legal, (_attacker, dealt) => dealt, dying);
+  let damage = 0;
+  let gained = byBlocks;
+  let firstStrikeThrough = false;
+  const commanderDamage = new Map<ObjectId, number>();
   for (const [index, through] of past) {
     const attacker = attackers[index];
     damage += lifeLost(attacker, through);
@@ -645,11 +692,8 @@ export function damageThrough(
   const through: DamageThrough =
     gained > 0 && !firstStrikeThrough ? { damage, commanderDamage, gained } : { damage, commanderDamage };
   if (!attackers.some((attacker) => poisonGiven(attacker, 1) > 0)) return through;
-  // Its own pass because the blocks differ: sixteen 1/1s with toxic 1 beside
-  // one 8/8 are sixteen blocks to make on poison and one on life. On 199 life
-  // a bot read sixteen toxic Mites as 15 damage to shrug off and died on ten
-  // poison (watching the tooling precons, 2026-11-16).
-  const poison = holdTo(emptyPlan(attackers, blockers, legal), 0, poisonBySteps);
+  let poison = 0;
+  for (const [index, dealt] of blocksAgainst(attackers, blockers, legal, poisonGiven).past) poison += poisonGiven(attackers[index], dealt);
   return poison > 0 ? { ...through, poison } : through;
 }
 
@@ -773,12 +817,14 @@ function lifeLeft({ attackers, blockers, legal, on, free }: BlockPlan, life: num
 /**
  * Does `through` kill `defender` — on life, on 21 damage from any one
  * commander counting what they've already taken, or on ten poison counters
- * counting the ones they have (rule 704.5c)? `margin` is life the defender
- * is assumed to find from somewhere (a trick, a blocker from hand); poison
- * is counted to the counter.
+ * counting the ones they have (rule 704.5c), where they can get any (Solemnity;
+ * Melira, Sylvok Outcast)? `margin` is life the defender is assumed to find
+ * from somewhere (a trick, a blocker from hand); poison is counted to the
+ * counter.
  */
 export function isLethal(
   state: GameState,
+  registry: CardRegistry,
   defender: PlayerId,
   through: DamageThrough,
   margin = 0,
@@ -790,7 +836,11 @@ export function isLethal(
     if ((p.commanderDamageTaken[commander] ?? 0) + amount >= COMMANDER_DAMAGE_LETHAL) return true;
   }
   const poison = through.poison ?? 0;
-  return poison > 0 && (p.counters.poison ?? 0) + poison >= POISON_LETHAL;
+  return (
+    poison > 0 &&
+    (p.counters.poison ?? 0) + poison >= POISON_LETHAL &&
+    !playerCantGetCounters(state, registry, defender, "poison")
+  );
 }
 
 /**
@@ -819,8 +869,8 @@ export function attackKills(
   given: readonly CombatCreature[],
   untapped: readonly CombatCreature[],
 ): boolean {
-  if (!isLethal(state, defender, unblockedThrough(given))) return false;
-  if (!isLethal(state, defender, damageThrough(given, untapped))) return false;
+  if (!isLethal(state, registry, defender, unblockedThrough(given))) return false;
+  if (!isLethal(state, registry, defender, damageThrough(given, untapped))) return false;
   const harmless = attackCantKill(state, registry, defender);
   if (harmless === "all") return false;
   const { commanderDamageTaken, counters } = state.players[defender];
@@ -1458,7 +1508,7 @@ function crackbackByOpponent(
         const weight =
           i === 0
             ? 1
-            : killWeight > shared && isLethal(state, me, cautious ? addedTo(sofar(), through) : through, -killShot.margin)
+            : killWeight > shared && isLethal(state, registry, me, cautious ? addedTo(sofar(), through) : through, -killShot.margin)
               ? killWeight
               : shared;
         if (weight !== 0) {
@@ -1785,7 +1835,7 @@ export function opponentsLethalAlone(
     const { blockers, attackersOf } = swingBack(state, registry, me, lost);
     const harmless = damageCantKill(state, registry, me);
     return opponentsToAct(state, me).filter((opponent) =>
-      isLethal(state, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), harmless), margin),
+      isLethal(state, registry, me, withActivatedReach(state, registry, opponent, damageThrough(attackersOf(opponent), blockers), harmless), margin),
     );
   }, state);
 }
@@ -1814,7 +1864,7 @@ export function opponentsOutlived(
 ): PlayerId[] {
   const outlived: PlayerId[] = [];
   crackbackByOpponent(state, registry, me, paranoia, lost, killShot, cautious, (opponent, sofar) => {
-    if (isLethal(state, me, sofar, margin)) return false;
+    if (isLethal(state, registry, me, sofar, margin)) return false;
     outlived.push(opponent);
     return true;
   });
