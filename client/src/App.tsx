@@ -143,6 +143,7 @@ import { TurnBanner } from './ui/TurnBanner.tsx'
 import { AnimationLayer } from './ui/AnimationLayer.tsx'
 import { ArrowLayer } from './ui/ArrowLayer.tsx'
 import { highlightEvent, highlightObject } from './ui/highlight.ts'
+import { namesOn, shownName } from './ui/shownName.ts'
 import { SeatMenu } from './ui/SeatMenu.tsx'
 import { NewVersionNotice } from './ui/NewVersionNotice.tsx'
 import { TriggerOrder } from './ui/TriggerOrder.tsx'
@@ -1395,7 +1396,7 @@ function ErrorLine({ game }: { readonly game: NetworkGame }) {
       role="alert"
       title="Click to dismiss"
     >
-      ⚠ {withNames(error, game.seats, game.nameOf)}
+      ⚠ {withNames(error, game.seats, namesOn(game.view, game.nameOf))}
     </div>
   )
 }
@@ -1454,7 +1455,7 @@ function NoticeLine({ game }: { readonly game: NetworkGame }) {
       role="status"
       title="Click to dismiss"
     >
-      {withNames(notice.message, game.seats, game.nameOf)}
+      {withNames(notice.message, game.seats, namesOn(game.view, game.nameOf))}
     </div>
   )
 }
@@ -2380,7 +2381,11 @@ function Table({
   zoneBrowse,
   stackSeeThrough,
 }: TableProps) {
-
+  /** What an object is called on the board drawn here (`shownName`), which
+   * may be a frame behind the game: a token that has just died still has its
+   * name while its death plays. The game's own `nameOf` is for what isn't on
+   * this board, and for the log. */
+  const nameOf = useMemo(() => namesOn(view, game.nameOf), [view, game.nameOf])
   const [targeting, setTargeting] = useState<Targeting | null>(null)
   // Whether the collapsed hand tray (priority mode only -- see .hand-strip's
   // peekable variant) is raised. Hover/focus raises it; a two-zone hitbox
@@ -2490,7 +2495,7 @@ function Table({
     if (payShown === null || payHover?.item !== item) return null
     const names = payShown.sources
       .filter((id) => myPrefs.get(id)?.protectFromAutoPay === true)
-      .map((id) => game.nameOf(id))
+      .map(nameOf)
     return names.length === 0 ? null : `Taps ${names.join(', ')}, which you protect from auto-pay`
   }
   // What a spell or ability on the stack is aimed at, marked on the board:
@@ -2513,14 +2518,14 @@ function Table({
     if (source === undefined || targets.length === 0) return null
     const by =
       source.kind === 'ability'
-        ? `${(source.sourceObjectId ? view.objects[source.sourceObjectId]?.cardName : undefined) ?? source.cardName}'s ability`
-        : source.cardName
+        ? `${source.sourceObjectId !== null && view.objects[source.sourceObjectId] !== undefined ? nameOf(source.sourceObjectId) : source.cardName}'s ability`
+        : nameOf(source.id)
     return {
       by,
       objects: new Set(targets.flatMap((t) => (t.kind === 'object' ? [t.object] : []))),
       players: new Set(targets.flatMap((t) => (t.kind === 'player' ? [t.player] : []))),
     }
-  }, [view, aimId])
+  }, [view, aimId, nameOf])
   // Attacker -> chosen defender. A creature that must attack (rule 508.1d)
   // and has only one defender it may attack starts out assigned to it, as a
   // click on it would; one with a choice waits for the player to make it.
@@ -3031,7 +3036,7 @@ function Table({
   const stickerAction = actions.find((a): a is StickerAction => a.kind === 'put-sticker')
   /** "_____ Goblin — a sticker on it", "Stiltstrider — a sticker on Grizzly Bears". */
   const stickerTitle = (a: StickerAction): string =>
-    `${game.nameOf(a.source)} — a sticker on ${a.object === a.source ? 'it' : game.nameOf(a.object)}`
+    `${nameOf(a.source)} — a sticker on ${a.object === a.source ? 'it' : nameOf(a.object)}`
   // Piles of permanents (Liliana of the Veil) are made and shown on the
   // board; piles of cards (Fact or Fiction) in a popup.
   const pilesOnBoard = useMemo(() => {
@@ -3162,7 +3167,7 @@ function Table({
    * a copy by the card it copies, rule 707.2 — "Consecrated Sphinx", not the
    * Phantasmal Image underneath, as its tile reads), else as the log does. */
   const askerName = (id: ObjectId): string =>
-    view.decisionSource?.object === id && askedBy !== null ? askedBy : game.nameOf(id)
+    view.decisionSource?.object === id && askedBy !== null ? askedBy : nameOf(id)
   const canPass = actions.some((a) => a.kind === 'pass-priority')
   // Rolling the planar die (Planechase, rule 901.9), offered while this seat
   // may: the button by the plane, not one of the priority bar's.
@@ -4122,14 +4127,14 @@ function Table({
         // "With different names" (Ormos, Archive Keeper): a card whose name
         // is already picked can't be.
         const names = discardAction.differentNames
-        const nameOf = (x: ObjectId) => names?.[discardAction.from.indexOf(x)]
+        const nameAt = (x: ObjectId) => names?.[discardAction.from.indexOf(x)]
         // "With the same name" (Sphinx of the Chimes): only the picked name.
         const same = discardAction.sameNames
         const sameOf = (x: ObjectId) => same?.[discardAction.from.indexOf(x)]
         setDiscardPicks((cur) => {
           if (cur.includes(id)) return cur.filter((x) => x !== id)
           if (cur.length >= discardAction.count) return cur
-          if (names !== undefined && cur.some((x) => nameOf(x) === nameOf(id))) return cur
+          if (names !== undefined && cur.some((x) => nameAt(x) === nameAt(id))) return cur
           if (same !== undefined && cur.some((x) => sameOf(x) !== sameOf(id))) return cur
           return [...cur, id]
         })
@@ -4894,7 +4899,7 @@ function Table({
   /** Label for an attack target — a player, or an opponent's planeswalker. */
   const attackTargetLabel = (t: PlayerId | ObjectId): string =>
     view.objects[t as ObjectId]
-      ? game.nameOf(t as ObjectId)
+      ? nameOf(t as ObjectId)
       : playerLabel(t as PlayerId, game.seats)
 
   const playerIsTargetable = (pid: PlayerId): boolean => {
@@ -4948,7 +4953,7 @@ function Table({
     // Named off the board shown, as the tile is: the game may already have
     // moved on past this combat, the attacker gone (a raw id read in its place).
     else if (obj.blocking)
-      badge = `\u{1F6E1} ${view.objects[obj.blocking]?.name ?? game.nameOf(obj.blocking)}${
+      badge = `\u{1F6E1} ${nameOf(obj.blocking)}${
         obj.blockingAlso !== undefined ? ` +${obj.blockingAlso.length}` : ''
       }`
     else if (obj.isCommander) badge = 'Commander'
@@ -5005,7 +5010,7 @@ function Table({
         badge =
           members.length > 1
             ? `\u{1F6E1} ${blocking.length}/${members.length}`
-            : `\u{1F6E1} ${game.nameOf(blockAssign[blocking[0]])}${
+            : `\u{1F6E1} ${nameOf(blockAssign[blocking[0]])}${
                 (blockExtra[blocking[0]]?.length ?? 0) > 0 ? ` +${blockExtra[blocking[0]].length}` : ''
               }`
       }
@@ -5815,7 +5820,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {askedBy ?? game.nameOf(enchantAction.source)} is entering the
+          {askedBy ?? nameOf(enchantAction.source)} is entering the
           battlefield — {enchantGraveyardIds.length > 0 ? 'choose the card' : `click ${(enchantAction.players ?? []).length > 0 ? 'the player' : 'what'}`} it enchants.
         </span>
         {enchantGraveyardIds.length > 0 && decisionCollapsed ? (
@@ -5832,7 +5837,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {askedBy ?? game.nameOf(permanentOrPlayerAction.source)}:{' '}
+          {askedBy ?? nameOf(permanentOrPlayerAction.source)}:{' '}
           {permanentOrPlayerAction.prompt} —{' '}
           {permanentOrPlayerCardIds.length > 0
             ? 'choose one of the cards shown.'
@@ -5996,11 +6001,11 @@ function Table({
     // 5 life").
     const modeLabel = (i: number): ReactNode => {
       const player = modePlayers?.[i] ?? null
-      if (player === null) return <Symbols text={withNames(modeTexts[i], game.seats, game.nameOf)} />
+      if (player === null) return <Symbols text={withNames(modeTexts[i], game.seats, nameOf)} />
       // A mode naming its player in its own words (a gift's "Promise the
       // gift to …") keeps them; otherwise it's "Choose …".
       return modeTexts[i].includes(player)
-        ? withNames(modeTexts[i], game.seats, game.nameOf)
+        ? withNames(modeTexts[i], game.seats, nameOf)
         : `Choose ${playerLabel(player, game.seats)}`
     }
     // A "may" — one mode, yes or no. Up to one of several (an additional
@@ -6016,10 +6021,10 @@ function Table({
       about !== undefined && /\b(this|that) player\b/.test(modeTexts[0] ?? '')
         ? (modeTexts[0] ?? '').replace(/\b(this|that) player\b/, playerLabel(about, game.seats))
         : aboutCard !== undefined && aboutCardWords.test(modeTexts[0] ?? '')
-          ? (modeTexts[0] ?? '').replace(aboutCardWords, game.nameOf(aboutCard))
+          ? (modeTexts[0] ?? '').replace(aboutCardWords, nameOf(aboutCard))
           : (modeTexts[0] ?? ''),
       game.seats,
-      game.nameOf,
+      nameOf,
     )
     const oneOrNone = minModes === 0 && maxModes === 1 && modeTexts.length > 1
     const single = (minModes === 1 || oneOrNone) && maxModes === 1
@@ -6056,7 +6061,7 @@ function Table({
               named in the question where it says "this player". */}
           {about !== undefined && !(optional && aboutNamed !== modeTexts[0]) ? ` — ${playerLabel(about, game.seats)}` : ''}
           {/* …or once per card (Sylvan Library), named where it says "this card". */}
-          {aboutCard !== undefined && !(optional && aboutNamed !== modeTexts[0]) ? ` — ${game.nameOf(aboutCard)}` : ''}
+          {aboutCard !== undefined && !(optional && aboutNamed !== modeTexts[0]) ? ` — ${nameOf(aboutCard)}` : ''}
         </span>
         {/* The asking ability's own words, where the question alone doesn't
             say what answering does (an "unless", a "may … if you do"). */}
@@ -6317,7 +6322,7 @@ function Table({
     const { action, offer, picks } = pendingTap
     const what =
       action.type === 'cast-spell' || action.type === 'activate-ability'
-        ? game.nameOf(action.type === 'cast-spell' ? action.card : action.source)
+        ? nameOf(action.type === 'cast-spell' ? action.card : action.source)
         : ''
     // Crew (rule 702.122a): any number of creatures, their powers adding up
     // to at least N.
@@ -6487,7 +6492,7 @@ function Table({
               return (
                 <CountStepper
                   key={key(e.object, kind)}
-                  label={`${game.nameOf(e.object)}: ${kind} (${has})`}
+                  label={`${nameOf(e.object)}: ${kind} (${has})`}
                   count={count}
                   max={closed ? count : room}
                   showMax={false}
@@ -6553,7 +6558,7 @@ function Table({
         {suspendedHere.map((id) => (
           <span key={id} className="stack-counts">
             <span>
-              {game.nameOf(id)} (suspended, {(view.objects[id]?.counters?.time ?? 0) + pickFor(id)} time)
+              {nameOf(id)} (suspended, {(view.objects[id]?.counters?.time ?? 0) + pickFor(id)} time)
             </span>
             {([-1, 0, 1] as const).map((delta) => (
               <button
@@ -6602,7 +6607,7 @@ function Table({
           {divTargets.map((ref, i) => (
             <CountStepper
               key={ref.kind === 'player' ? ref.player : ref.object}
-              label={ref.kind === 'player' ? playerLabel(ref.player, game.seats) : game.nameOf(ref.object)}
+              label={ref.kind === 'player' ? playerLabel(ref.player, game.seats) : nameOf(ref.object)}
               count={shares[i]}
               min={1}
               max={total - (divTargets.length - 1)}
@@ -6657,7 +6662,7 @@ function Table({
     )
   } else if (mode === 'choose-convoke' && pendingConvoke) {
     const { action, offer, picks } = pendingConvoke
-    const name = action.type === 'cast-spell' ? game.nameOf(action.card) : ''
+    const name = action.type === 'cast-spell' ? nameOf(action.card) : ''
     // Improvise (rule 702.126a) rides the same offer: artifacts, generic only.
     // A spell with both (one granted): creatures convoke, artifacts improvise.
     const verb = offer.improvise === true ? 'improvise' : offer.alsoImprovise === true ? 'convoke or improvise' : 'convoke'
@@ -6694,9 +6699,9 @@ function Table({
     const { action, max, least, picks, offer } = pendingWaterbend
     const name =
       action.type === 'cast-spell'
-        ? game.nameOf(action.card)
+        ? nameOf(action.card)
         : action.type === 'activate-ability'
-          ? game.nameOf(action.source)
+          ? nameOf(action.source)
           : action.type === 'choose-modes' && modesChoiceAction
             ? askerName(modesChoiceAction.source)
             : ''
@@ -7044,7 +7049,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {game.nameOf(commanderChoiceAction.commander)}{' '}
+          {nameOf(commanderChoiceAction.commander)}{' '}
           {cmdThere
             ? `is in ${cmdZoneName} — move it to the command zone?`
             : commanderChoiceAction.fromCommandZone === true
@@ -7096,8 +7101,8 @@ function Table({
         <span>
           {verb}{' '}
           {castNowAction.miracleByFace !== undefined
-            ? game.nameOf(card)
-            : (ways[0]?.cardName ?? landWays[0]?.cardName ?? game.nameOf(card))}
+            ? nameOf(card)
+            : (ways[0]?.cardName ?? landWays[0]?.cardName ?? nameOf(card))}
           {castNowAction.miracle !== undefined && ways.length > 0 ? (
             castNowAction.miracleByFace !== undefined ? (
               // Each half's or face's own, on its button (Aminatou's Rooms).
@@ -7166,7 +7171,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {game.nameOf(shockChoiceAction.source)} — pay {shockChoiceAction.life} life to have
+          {nameOf(shockChoiceAction.source)} — pay {shockChoiceAction.life} life to have
           it enter untapped?
         </span>
         <button
@@ -7196,12 +7201,12 @@ function Table({
           // God-Eternal Kefnet's "you may reveal the first card you draw each
           // turn as you draw it": no miracle, no cost.
           <span>
-            {miracleChoiceAction.by !== undefined ? `${game.nameOf(miracleChoiceAction.by)} — r` : 'R'}eveal{' '}
-            {game.nameOf(miracleChoiceAction.source)}, the first card you drew this turn?
+            {miracleChoiceAction.by !== undefined ? `${nameOf(miracleChoiceAction.by)} — r` : 'R'}eveal{' '}
+            {nameOf(miracleChoiceAction.source)}, the first card you drew this turn?
           </span>
         ) : (
           <span>
-            Miracle — reveal {game.nameOf(miracleChoiceAction.source)} to cast it for{' '}
+            Miracle — reveal {nameOf(miracleChoiceAction.source)} to cast it for{' '}
             <Symbols text={miracleChoiceAction.cost} />?
           </span>
         )}
@@ -7224,7 +7229,7 @@ function Table({
     controls = (
       <div className="controls">
         <span>
-          {game.nameOf(revealChoiceAction.source)} — click a card in your hand to reveal it, and
+          {nameOf(revealChoiceAction.source)} — click a card in your hand to reveal it, and
           it enters untapped
         </span>
         <button
@@ -7292,7 +7297,7 @@ function Table({
         : keep.kind === 'player'
           ? playerLabel(keep.player, game.seats)
           : view.objects[keep.object]
-            ? game.nameOf(keep.object)
+            ? nameOf(keep.object)
             : 'its target'
     controls = (
       <div className="controls">
@@ -7321,7 +7326,7 @@ function Table({
           {/* What a target on offer adds to the cost (Boreal Elemental's
               "costs {2} more to cast"): the card's own cost can't say it,
               since it's the target that's taxed. */}
-          {targetTaxNotes(activeTargeting, game.nameOf).map((note) => (
+          {targetTaxNotes(activeTargeting, nameOf).map((note) => (
             <span key={note} className="target-tax-note">
               {' · '}
               <Symbols text={note} />
@@ -7512,11 +7517,11 @@ function Table({
         ? []
         : attackCompanyViolations(collapseAttacks(attackAssignments, stackMembers), attackAction).flatMap((v) =>
             v.kind === 'attacks-alone'
-              ? [`${game.nameOf(v.attacker)} can only attack alone`]
+              ? [`${nameOf(v.attacker)} can only attack alone`]
               : v.kind === 'needs-companion'
-                ? [`${game.nameOf(v.attacker)} can't attack unless ${v.companion} also attacks`]
+                ? [`${nameOf(v.attacker)} can't attack unless ${v.companion} also attacks`]
               : v.kind === 'needs-company'
-                ? [`${game.nameOf(v.attacker)} can't attack without ${v.others === 1 ? 'another attacker' : `${v.others} other attackers`}`]
+                ? [`${nameOf(v.attacker)} can't attack without ${v.others === 1 ? 'another attacker' : `${v.others} other attackers`}`]
                 : v.kind === 'too-many'
                   ? [
                       `no more than ${v.most} creature${v.most === 1 ? '' : 's'} can attack${
@@ -7536,7 +7541,7 @@ function Table({
                                 .map((d) =>
                                   game.seats.some((s) => s.player === d)
                                     ? playerLabel(d as PlayerId, game.seats)
-                                    : game.nameOf(d as ObjectId),
+                                    : nameOf(d as ObjectId),
                                 )
                                 .join(' or ')}`
                         }`,
@@ -7578,7 +7583,7 @@ function Table({
             : `Declare attackers — ${assignedCount} attacking`}
           {!hintLine && pickHint ? `, ${pickHint}` : ''}
           {unmetMusts.length > 0 && enterAttackingAction === undefined
-            ? ` · ${namesList(unmetMusts.map((id) => game.nameOf(id)))} must attack`
+            ? ` · ${namesList(unmetMusts.map((id) => nameOf(id)))} must attack`
             : ''}
           {companyBroken.length > 0 ? ` · ${companyBroken.join(' · ')}` : ''}
           {attackAtWrong ? ' · not whom the lesson asked: press Clear to start again' : ''}
@@ -7617,7 +7622,7 @@ function Table({
             {pairs.map((p) => (
               <CountStepper
                 key={`${p.attackers[0]}>${p.defender}`}
-                label={`${game.nameOf(p.attackers[0])} → ${attackTargetLabel(p.defender)}`}
+                label={`${nameOf(p.attackers[0])} → ${attackTargetLabel(p.defender)}`}
                 count={p.count}
                 max={p.max}
                 onChange={(n) =>
@@ -7640,7 +7645,7 @@ function Table({
                 title="Break up this band"
                 onClick={() => setAttackBands((cur) => cur.filter((_, k) => k !== i))}
               >
-                Band {i + 1}: {band.map((id) => game.nameOf(id)).join(' + ')} ✕
+                Band {i + 1}: {band.map((id) => nameOf(id)).join(' + ')} ✕
               </button>
             ))}
             {bandDraft === null ? (
@@ -7657,7 +7662,7 @@ function Table({
                 <span className="decision-hint">
                   {bandDraft.length === 0
                     ? 'click attackers to band together'
-                    : bandDraft.map((id) => game.nameOf(id)).join(' + ')}
+                    : bandDraft.map((id) => nameOf(id)).join(' + ')}
                 </span>
                 <button
                   type="button"
@@ -7760,10 +7765,10 @@ function Table({
     const declaredBlocks = [...collapseBlocks(blockAssign, stackMembers, blockPerToken), ...extraBlocks(blockExtra, blockAssign)]
     const lonelyBlockers = blockCompanyViolations(declaredBlocks, blockAction).map((v) =>
       v.companion === 'greater-power'
-        ? `${game.nameOf(v.blocker)} can't block unless a creature with greater power also blocks`
+        ? `${nameOf(v.blocker)} can't block unless a creature with greater power also blocks`
         : v.others === 1
-        ? `${game.nameOf(v.blocker)} can't block alone`
-        : `${game.nameOf(v.blocker)} can't block unless at least ${v.others} other creatures block`,
+        ? `${nameOf(v.blocker)} can't block alone`
+        : `${nameOf(v.blocker)} can't block unless at least ${v.others} other creatures block`,
     )
     const blockCost =
       blockAction.blockTax === undefined
@@ -7777,26 +7782,26 @@ function Table({
         <span>
           Declare blockers — {n} assigned
           {blockFocus
-            ? ` · pick an attacker for ${game.nameOf(blockFocus)}`
+            ? ` · pick an attacker for ${nameOf(blockFocus)}`
             : ''}
           {loneMenace.length > 0
             ? ` · ${loneMenace
-                .map((v) => `${game.nameOf(v.attacker)} needs ${v.needs}+ blockers`)
+                .map((v) => `${nameOf(v.attacker)} needs ${v.needs}+ blockers`)
                 .join(', ')}`
             : ''}
           {partlyBlocked.length > 0
             ? ` · ${partlyBlocked
-                .map((id) => game.nameOf(id))
+                .map((id) => nameOf(id))
                 .join(', ')} must be blocked by all your creatures or none`
             : ''}
           {unforcedBlockers.length > 0
             ? ` · ${unforcedBlockers
-                .map((id) => game.nameOf(id))
+                .map((id) => nameOf(id))
                 .join(', ')} must block (Lure)`
             : ''}
           {requiredBlockers.length > 0
             ? ` · ${requiredBlockers
-                .map((id) => game.nameOf(id))
+                .map((id) => nameOf(id))
                 .join(', ')} must block if able`
             : ''}
           {unblockedMusts.length > 0
@@ -7806,14 +7811,14 @@ function Table({
                   // the Great): how many, when that's the one still unmet.
                   const least = Math.max(1, ...(blockAction.mustBeBlockedByAtLeast?.[id] ?? []))
                   return least > 1
-                    ? `${game.nameOf(id)} must be blocked by ${least} or more creatures if able`
-                    : `${game.nameOf(id)} must be blocked if able`
+                    ? `${nameOf(id)} must be blocked by ${least} or more creatures if able`
+                    : `${nameOf(id)} must be blocked if able`
                 })
                 .join(', ')}`
             : ''}
           {overBlocked.length > 0
             ? ` · ${overBlocked
-                .map((id) => game.nameOf(id))
+                .map((id) => nameOf(id))
                 .join(', ')} can't be blocked by more than one creature`
             : ''}
           {lonelyBlockers.length > 0 ? ` · ${lonelyBlockers.join(' · ')}` : ''}
@@ -7831,7 +7836,7 @@ function Table({
             {pairs.map((p) => (
               <CountStepper
                 key={`${p.blockers[0]}>${p.attackers[0]}`}
-                label={`${game.nameOf(p.blockers[0])} → ${game.nameOf(p.attackers[0])}${
+                label={`${nameOf(p.blockers[0])} → ${nameOf(p.attackers[0])}${
                   p.attackers.length > 1 ? ` ×${p.attackers.length}` : ''
                 }`}
                 count={p.count}
@@ -7996,7 +8001,7 @@ function Table({
     controls = (
       <div className="controls damage-assign">
         <span>
-          Divide {game.nameOf(offer.attacker)}&rsquo;s {offer.power} damage among {defender} creatures?
+          Divide {nameOf(offer.attacker)}&rsquo;s {offer.power} damage among {defender} creatures?
         </span>
         <button
           type="button"
@@ -8069,7 +8074,7 @@ function Table({
           {offer.forOpponent === true
             ? `${playerLabel(view.objects[offer.attacker]?.controller ?? seat, game.seats)}'s `
             : null}
-          {game.nameOf(offer.attacker)}&rsquo;s {offer.power} damage
+          {nameOf(offer.attacker)}&rsquo;s {offer.power} damage
           {dividedTo !== null
             ? offer.dividing === seat
               ? ' among yourself and your creatures'
@@ -8402,7 +8407,7 @@ function Table({
           ? [
               {
                 id,
-                name: o.cardName,
+                name: shownName(o),
                 art: o.art,
                 controllerClass: seatClassOf(seatingOf(view), o.controller),
                 controllerLabel: playerLabel(o.controller, game.seats),
@@ -8527,7 +8532,7 @@ function Table({
     return (
       <AbilityMenu
         source={stackMenu}
-        title={`${game.nameOf(stackMenu)} ×${pick.of}`}
+        title={`${nameOf(stackMenu)} ×${pick.of}`}
         ariaLabel={`How many to ${pick.verb.toLowerCase()}`}
         items={Array.from({ length: most + 1 }, (_unused, n) => ({
           key: String(n),
@@ -8555,8 +8560,8 @@ function Table({
     return (
       <AbilityMenu
         source={ids[0]}
-        title={ids.length > 1 ? `${game.nameOf(ids[0])} ×${ids.length}` : game.nameOf(ids[0])}
-        ariaLabel={`${game.nameOf(ids[0])} settings`}
+        title={ids.length > 1 ? `${nameOf(ids[0])} ×${ids.length}` : nameOf(ids[0])}
+        ariaLabel={`${nameOf(ids[0])} settings`}
         items={[]}
         onClose={() => prefMenu.setOf(null)}
       >
@@ -8595,7 +8600,7 @@ function Table({
     return (
       <AbilityMenu
         source={attackSplit.anchor}
-        title={`${game.nameOf(members[0])} ×${members.length} — ${attacking} attacking`}
+        title={`${nameOf(members[0])} ×${members.length} — ${attacking} attacking`}
         ariaLabel="How many attack each defender"
         items={[]}
         onClose={() => setAttackSplit(null)}
@@ -8640,7 +8645,7 @@ function Table({
     return (
       <AbilityMenu
         source={blockSplit}
-        title={`${game.nameOf(blockSplit)} ×${tokens} — ${blockers} blocking`}
+        title={`${nameOf(blockSplit)} ×${tokens} — ${blockers} blocking`}
         ariaLabel="How many blockers share each token"
         items={[]}
         onClose={() => setBlockSplit(null)}
@@ -9115,8 +9120,8 @@ function Table({
         <AbilityMenu
           source={selectedSource}
           placement={selectedInHand ? 'above' : 'beside'}
-          {...(selectedInHand ? { ariaLabel: `Ways to play ${game.nameOf(selectedSource)}` } : {})}
-          title={game.nameOf(selectedSource)}
+          {...(selectedInHand ? { ariaLabel: `Ways to play ${nameOf(selectedSource)}` } : {})}
+          title={nameOf(selectedSource)}
           items={[
             // More than one way to cast it, or one that must say what it
             // costs: an item each, named as a graveyard card's ways are
@@ -9140,7 +9145,7 @@ function Table({
                     label:
                       selectedInHand && selectedCastOpts.length === 1
                         ? castWayRow(selectedCastOpts[0], wayNames)
-                        : `Cast ${game.nameOf(selectedSource)}`,
+                        : `Cast ${nameOf(selectedSource)}`,
                     onSelect: () => {
                       setSelectedSource(null)
                       // A hand card's one cast, picked from its menu: a
@@ -9477,9 +9482,9 @@ function Table({
               })(),
             ),
             (p) => playerLabel(p, game.seats),
-            (text) => withNames(text, game.seats, game.nameOf),
+            (text) => withNames(text, game.seats, nameOf),
             askedBy,
-            zoneChoiceAction.forCostOf !== undefined ? game.nameOf(zoneChoiceAction.forCostOf) : null,
+            zoneChoiceAction.forCostOf !== undefined ? nameOf(zoneChoiceAction.forCostOf) : null,
           )}
           ids={zoneChoiceAction.ids}
           resolve={(id) => view.objects[id]}
@@ -9562,7 +9567,7 @@ function Table({
           // One popup per slot, so a pick made for the last one doesn't
           // carry over.
           key={zoneTargetKey ?? ''}
-          title={`${game.nameOf(activeTargeting.source)} — target ${describeSlot(currentSpec(activeTargeting) ?? 'card')}`}
+          title={`${nameOf(activeTargeting.source)} — target ${describeSlot(currentSpec(activeTargeting) ?? 'card')}`}
           ids={zoneTargetIds}
           resolve={(id) => view.objects[id]}
           selection={
@@ -9655,7 +9660,7 @@ function Table({
         // aren't on the board, so they're picked from a popup of just those.
         <ZoneViewer
           key={`enchant:${enchantAction.source}`}
-          title={`${askedBy ?? game.nameOf(enchantAction.source)} — choose the card it enchants`}
+          title={`${askedBy ?? nameOf(enchantAction.source)} — choose the card it enchants`}
           ids={enchantGraveyardIds}
           resolve={(id) => view.objects[id]}
           selection={{
@@ -9677,7 +9682,7 @@ function Table({
         // permanents): picked from a popup of just those.
         <ZoneViewer
           key={`permanent-or-player:${permanentOrPlayerAction.source}:${permanentOrPlayerCardIds.join(',')}`}
-          title={`${askedBy ?? game.nameOf(permanentOrPlayerAction.source)} — ${permanentOrPlayerAction.prompt}`}
+          title={`${askedBy ?? nameOf(permanentOrPlayerAction.source)} — ${permanentOrPlayerAction.prompt}`}
           ids={permanentOrPlayerCardIds}
           resolve={(id) => view.objects[id]}
           selection={{
@@ -9846,7 +9851,7 @@ function Table({
             cardNameChoiceAction.looked !== undefined
               ? {
                   label: 'In the hand you looked at',
-                  names: cardNameChoiceAction.looked.map((id) => game.nameOf(id)),
+                  names: cardNameChoiceAction.looked.map((id) => nameOf(id)),
                 }
               : undefined
           }

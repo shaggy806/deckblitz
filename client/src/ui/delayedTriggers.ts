@@ -1,5 +1,6 @@
 import type { ObjectId, PlayerId, PlayerView, VisibleObject } from 'engine/client'
 import { emblemToVisible } from './defToVisible.ts'
+import { shownName } from './shownName.ts'
 
 /** One of `PlayerView.delayedTriggers`: a delayed triggered ability waiting
  * to trigger (rule 603.7). */
@@ -61,7 +62,7 @@ export function delayedToVisible(
   const when = delayedWhen(delayed.at, whose)
   const names = delayed.objects.flatMap((id) => {
     const o = objects[id]
-    return o === undefined ? [] : [o.name ?? o.cardName]
+    return o === undefined ? [] : [shownName(o)]
   })
   const lines = [
     when !== null && !saysWhen(delayed.text) ? `${when}:` : null,

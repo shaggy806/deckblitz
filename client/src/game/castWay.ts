@@ -1,7 +1,8 @@
-import type { LegalAction, PlayerId, PlayerView } from 'engine/client'
+import type { LegalAction, ObjectId, PlayerId, PlayerView } from 'engine/client'
 import type { SeatStatus } from 'protocol'
 import { playerLabel } from '../format.ts'
 import { COLOR_NAMES } from '../ui/latestChoice.ts'
+import { namesOn, shownName } from '../ui/shownName.ts'
 
 type CastAction = Extract<LegalAction, { kind: 'cast-spell' }>
 type LandAction = Extract<LegalAction, { kind: 'play-land' }>
@@ -60,14 +61,16 @@ export function wayParts(
   paid: readonly string[] = a.kind === 'cast-spell' && a.free === true ? ['free'] : [],
 ): string[] {
   const parts: string[] = []
+  const nameOf = ({ object, cardName }: { readonly object: ObjectId; readonly cardName: string }): string =>
+    namesOn(view, () => cardName)(object)
   const grant = a.graveyardGrant
   if (grant?.asType !== undefined) parts.push(`as ${grant.asType}`)
   // One spell of each color (Neon Graveyard): a two-colored card is offered
   // once a color, and each row says which it spends.
   if (grant?.asColor !== undefined) parts.push(`as a ${COLOR_NAMES[grant.asColor]} spell`)
   if (showSource && grant !== undefined && grant.source !== a.card) {
-    const source = view.objects[grant.source]?.cardName
-    if (source !== undefined) parts.push(`via ${source}`)
+    const source = view.objects[grant.source]
+    if (source !== undefined) parts.push(`via ${shownName(source)}`)
   }
   if (a.kind === 'cast-spell') {
     // A split card's whole, offered beside its halves, is the fused split
@@ -76,7 +79,7 @@ export function wayParts(
     if (a.via !== undefined && !SAID_BY_THE_LIST.has(a.via)) parts.push((a.via === 'flashback' || a.via === 'foretell-given') && a.altCostText !== undefined ? a.altCostText : a.via === 'more-than-meets-the-eye' ? 'More Than Meets the Eye' : a.via === 'face-down' ? 'face down, a 2/2' : a.via)
     if (a.overload) parts.push(`${a.overloadKeyword ?? 'overload'} ${a.overloadCost ?? ''}`.trim())
     parts.push(...paid)
-    if (a.via === 'emerge' && a.emergeSacrifice) parts.push(`sacrificing ${a.emergeSacrifice.cardName}: −${a.emergeSacrifice.manaValue}`)
+    if (a.via === 'emerge' && a.emergeSacrifice) parts.push(`sacrificing ${nameOf(a.emergeSacrifice)}: −${a.emergeSacrifice.manaValue}`)
     if (a.kicked) parts.push(`${a.kickerKeyword ?? 'kicked'} ${a.kickerCost ?? ''}`.trim())
     if (a.xCost?.minX !== undefined && a.xCost.minX === a.xCost.maxX) parts.push(`X=${a.xCost.maxX}`)
     if (a.prototype) parts.push(`prototype ${a.prototypeCost ?? ''}`.trim())
@@ -93,9 +96,9 @@ export function wayParts(
           : a.altCostText,
       )
     } else if (a.altCostGainer !== undefined) parts.push(`${playerLabel(a.altCostGainer, seats)} gains`)
-    if (a.harmonizeTap) parts.push(`tapping ${a.harmonizeTap.cardName} (−${a.harmonizeTap.power})`)
-    if (a.sneakReturn) parts.push(`returning ${a.sneakReturn.cardName}`)
-    if (a.webSlingingReturn) parts.push(`returning ${a.webSlingingReturn.cardName}`)
+    if (a.harmonizeTap) parts.push(`tapping ${nameOf(a.harmonizeTap)} (−${a.harmonizeTap.power})`)
+    if (a.sneakReturn) parts.push(`returning ${nameOf(a.sneakReturn)}`)
+    if (a.webSlingingReturn) parts.push(`returning ${nameOf(a.webSlingingReturn)}`)
     if (a.costOptionText) parts.push(a.costOptionText)
     if (a.assist !== undefined) parts.push(`assist: ${playerLabel(a.assist, seats)} may pay up to ${a.assistMax ?? 0}`)
     if (a.otherChooser !== undefined) parts.push(`${playerLabel(a.otherChooser, seats)} chooses`)

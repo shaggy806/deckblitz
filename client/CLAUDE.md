@@ -29,7 +29,9 @@ that file. The board-overhaul record is `BOARD_REDESIGN_PLAN.md`.
   out of production by `import.meta.env.DEV`.
 - **Draw from `usePlayback`'s `shown` view, never `game.view`.** They differ while an animation
   runs. Frames play one at a time (`game/usePlayback.ts`), and `Table` remounts per frame shown,
-  so state that must survive a frame lives in `GameScreen`.
+  so state that must survive a frame lives in `GameScreen`. Name what's on that board with
+  `Table`'s `nameOf` (`ui/shownName.ts`: what its tile says); `game.nameOf` is the card's true
+  name off the newest view, for the History.
 - **`seat` on the table can be someone else's.** A seat making another player's decisions (rule
   723) has `Table` drawn as `view.perspective`, so everything it does is theirs; only `GameScreen`
   and what it hands down as its own use `game.seat`.

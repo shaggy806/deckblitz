@@ -18,6 +18,7 @@
 
 import { loyaltyStillOwed } from 'engine/client'
 import type { LegalAction, ObjectId, PlayerView, VisibleObject } from 'engine/client'
+import { shownName } from '../ui/shownName.ts'
 
 export type AssignDamageOffer = Extract<LegalAction, { kind: 'assign-combat-damage' }>
 
@@ -87,7 +88,7 @@ export function groupBlockers(offer: AssignDamageOffer, view: PlayerView): Block
   })
 
   const groups = building.map(({ members, sample, lethal }): BlockerGroup => {
-    const name = sample ? (sample.faceName ?? sample.cardName) : 'Blocker'
+    const name = sample ? shownName(sample) : 'Blocker'
     const each = members.length > 1 ? ' each' : ''
     const parts = [
       ...(sample && sample.power !== null && sample.toughness !== null

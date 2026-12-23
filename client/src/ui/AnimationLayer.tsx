@@ -14,6 +14,7 @@ import type {
 import { publicNameAt, seatingOf } from 'engine/client'
 import { boardTileOf } from './boardTile.ts'
 import { CardTile } from './CardTile.tsx'
+import { shownName } from './shownName.ts'
 import { flyIntoHand, flyOutOfHand, liftFromHand, placeLiftedSpotlight } from './handMotion.ts'
 import { closeStackGap } from './stackDepth.ts'
 import { revealGrid } from './revealLayout.ts'
@@ -3031,7 +3032,7 @@ export function AnimationLayer({
           ...cur,
           {
             key,
-            caption: `${who} chose${source !== undefined ? ` for ${source.name ?? source.cardName}` : ''}`,
+            caption: `${who} chose${source !== undefined ? ` for ${shownName(source)}` : ''}`,
             cards: source !== undefined ? [source] : [],
             lines,
             ms,

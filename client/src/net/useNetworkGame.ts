@@ -42,6 +42,7 @@ import type {
   WireDeck,
 } from 'protocol'
 import { prefetchArt } from '../ui/art.ts'
+import { withItsSize } from '../ui/shownName.ts'
 import { recordFrame } from '../replay/recorder.ts'
 import { randomBotDecks } from '../lobby/randomBotDeck.ts'
 import { isBotDeckPool } from '../lobby/randomBotDeck.ts'
@@ -210,12 +211,9 @@ export function nameInView(view: PlayerView | null, id: ObjectId): string {
   // combat declaration is built — game/stackMembers.ts) is its stack.
   const o = view?.objects[realId(id)]
   if (o) {
-    const name = o.faceName ?? o.cardName
-    // A token whose size its maker set ("X/X Dinosaur Token (Trample)",
-    // Ghalta and Mavren's): named by the size it has.
-    return name.startsWith('X/X ') && o.power !== null && o.toughness !== null
-      ? `${o.power}/${o.toughness} ${name.slice('X/X '.length)}`
-      : name
+    // The card it really is, for the History; what the board calls it is
+    // `shownName` (ui/shownName.ts).
+    return withItsSize(o.faceName ?? o.cardName, o)
   }
   // The pending decision's source when it's no object this seat is
   // shown — a dungeon in the command zone, whose room ability is asking

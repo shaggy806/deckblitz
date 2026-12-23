@@ -18,6 +18,7 @@ import { CounterChips } from './CounterChips.tsx'
 import type { ChosenAnswer, Goader } from './CardFlags.tsx'
 import { faceDownArtClass, faceDownLabel } from './faceDown.ts'
 import { roomLabel } from './rooms.ts'
+import { shownName } from './shownName.ts'
 import { BadgeText, MarkerIcon } from './MarkerIcon.tsx'
 import { useCardArt } from './useCardArt.ts'
 import { AttractionLights } from './AttractionLights.tsx'
@@ -193,7 +194,7 @@ export function MiniTile({
   // A Room's name comes with a lock drawn for a locked door (`roomLabel`),
   // measured as the em space it takes, beside a space.
   const room = faceDown === null ? roomLabel(obj) : null
-  const bannerName = faceDown ?? room?.name ?? obj.name ?? face
+  const bannerName = shownName(obj)
   const bannerMeasured = room?.lock ? `${bannerName}  ` : bannerName
   const bannerRef = useRef<HTMLSpanElement>(null)
   const fonts = useFontEpoch()

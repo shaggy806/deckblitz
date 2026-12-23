@@ -5,10 +5,12 @@ import { cardTint } from './symbols.ts'
 import { manaSymbolUrl } from './mana.ts'
 import { TargetedMark } from './TargetedMark.tsx'
 import { BadgeText, MarkerIcon } from './MarkerIcon.tsx'
+import { KEYWORD_REMINDER } from './keywordReminders.ts'
 import { stripReminders } from './textKeywords.ts'
 import { CardFlags } from './CardFlags.tsx'
 import type { Goader } from './CardFlags.tsx'
 import { faceDownArtClass, faceDownLabel } from './faceDown.ts'
+import { shownName } from './shownName.ts'
 import { ArtCredit } from './ArtCredit.tsx'
 import { TaxBadge } from './TaxBadge.tsx'
 import { counterSummary } from './counterSummary.ts'
@@ -79,23 +81,6 @@ export interface CardTileProps {
   readonly ownerSeat?: string | null
 }
 
-const KEYWORD_LABEL: Record<string, string> = {
-  flying: 'Flying',
-  vigilance: 'Vigilance',
-  haste: 'Haste',
-  reach: 'Reach',
-  defender: 'Defender',
-  trample: 'Trample',
-  'first-strike': 'First strike',
-  'double-strike': 'Double strike',
-  deathtouch: 'Deathtouch',
-  lifelink: 'Lifelink',
-  menace: 'Menace',
-  indestructible: 'Indestructible',
-  hexproof: 'Hexproof',
-  flash: 'Flash',
-}
-
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 function typeLine(obj: VisibleObject): string {
@@ -119,7 +104,8 @@ function keywordWordSet(obj: VisibleObject): Set<string> {
  * words from `kw` (e.g. "First strike", "Deathtouch, lifelink"). */
 function isJustKeywords(text: string, kw: Set<string>): boolean {
   if (text.length === 0) return false
-  const words = text.toLowerCase().split(/[\s,.]+/).filter(Boolean)
+  // ("Start your engines!" has a mark of its own.)
+  const words = text.toLowerCase().split(/[\s,.!]+/).filter(Boolean)
   return words.length > 0 && words.every((w) => kw.has(w))
 }
 
@@ -211,7 +197,7 @@ export function CardTile({
     obj.doors === undefined && displayText.length > 0 && !isJustKeywords(displayText, keywordWordSet(obj))
   // Toxic last, as its total: a granted one is in no rules text at all.
   const keywordLine = [
-    ...obj.keywords.map((k) => KEYWORD_LABEL[k] ?? cap(k)),
+    ...obj.keywords.map((k) => KEYWORD_REMINDER[k].name),
     ...(obj.toxic > 0 ? [`Toxic ${obj.toxic}`] : []),
   ].join(', ')
   const tint = cardTint(obj)
@@ -286,6 +272,9 @@ export function CardTile({
       el.style.setProperty('--type-scale', String(scale))
     }
   }, [artFirst, typeLineText])
+  // What it's called; a Room's card is drawn whole, both its doors under the
+  // one title, whichever are unlocked.
+  const name = obj.doors === undefined ? shownName(obj) : (obj.name ?? face)
   // And the name, the same way: Smaug, the Great Calamity shrinks to fit
   // the hand's tile rather than end in "Cala…". A title bar's name that wraps
   // (a hover card, the stack) overflows only on a word too long for its row,
@@ -300,7 +289,7 @@ export function CardTile({
       scale = Math.round((scale - 0.05) * 100) / 100
       el.style.setProperty('--name-scale', String(scale))
     }
-  }, [artFirst, obj.name, face])
+  }, [artFirst, name])
   // A split card's two costs share the top with its name: seven pips at full
   // size outrun a hand card's width, the halves running into each other. So
   // they shrink together, in steps, until the hand's two overlays keep a gap
@@ -331,10 +320,10 @@ export function CardTile({
       scale = Math.round((scale - 0.05) * 100) / 100
       tile.style.setProperty('--cost-scale', String(scale))
     }
-  }, [artFirst, splitKey, obj.name, face])
+  }, [artFirst, splitKey, name])
   const nameNode = (
     <span className="ct-name" ref={nameRef}>
-      {faceDown ?? obj.name ?? face}
+      {name}
       {obj.copyOf ? <span className="ct-copy"> (copy)</span> : null}
       {obj.faces && obj.faces.length > 1 && obj.doors === undefined ? (
         <span className="ct-copy" title={obj.faces.join(' // ')}> ⇄</span>

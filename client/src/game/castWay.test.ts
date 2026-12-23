@@ -26,7 +26,13 @@ type Cast = Extract<LegalAction, { kind: 'cast-spell' }>
 type CastNow = Extract<LegalAction, { kind: 'cast-now' }>
 
 const names = {
-  view: { objects: { 'obj-1': { zone: 'exile', owner: 'alice' }, 'obj-7': { cardName: 'Courser of Kruphix' } } },
+  view: {
+    objects: {
+      'obj-1': { zone: 'exile', owner: 'alice' },
+      'obj-7': { cardName: 'Courser of Kruphix' },
+      'obj-8': { cardName: 'Clone', faceName: 'Clone', copyOf: 'Serra Angel' },
+    },
+  },
   seats: [{ player: 'alice' }, { player: 'bob', displayName: 'Robin' }, { player: 'carol' }],
   seat: 'alice',
 } as unknown as WayNames
@@ -56,6 +62,16 @@ describe('what a way to play a card is called', () => {
     expect(castWayLabel(way({ via: 'library-top', kicked: true, kickerCost: '{4}' }), names)).toBe('Cast Grizzly Bears (kicked {4})')
     expect(wayLabel(way({ via: 'graveyard-permission' }), names, false)).toBe('Cast')
     expect(wayLabel(way({ via: 'escape' }), names, false)).toBe('Cast escape')
+  })
+
+  it('names a permanent on the board as its tile does: a Clone by what it copies', () => {
+    const clone = { object: 'obj-8', cardName: 'Clone' }
+    expect(castWayLabel(way({ sneakReturn: clone } as Partial<Cast>), names)).toBe('Cast Grizzly Bears (returning Serra Angel)')
+    expect(castWayLabel(way({ webSlingingReturn: clone } as Partial<Cast>), names)).toBe('Cast Grizzly Bears (returning Serra Angel)')
+    expect(castWayLabel(way({ harmonizeTap: { ...clone, power: 4 } } as Partial<Cast>), names)).toBe('Cast Grizzly Bears (tapping Serra Angel (−4))')
+    expect(castWayLabel(way({ via: 'emerge', emergeSacrifice: { ...clone, manaValue: 5 } } as Partial<Cast>), names)).toBe(
+      'Cast Grizzly Bears (emerge, sacrificing Serra Angel: −5)',
+    )
   })
 
   it('names a player as the table does', () => {
