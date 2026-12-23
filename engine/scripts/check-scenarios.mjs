@@ -35,6 +35,7 @@ import * as E from "../dist/index.js";
 import { clockOf } from "./bot-clock.mjs";
 import { loadCaptureScenarios, loadResolvedCaptureScenarios } from "./captures.mjs";
 import { progress } from "./progress.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -58,7 +59,7 @@ const label = champion ?? weightsFile ?? "current defaults";
 const budget = flag("budget", null);
 const clock = budget === null ? {} : clockOf(E, budget);
 const options = JSON.parse(flag("options", "{}"));
-const makeBot = (player, registry, w) => new EvalBotController(player, registry, { weights: w, ...clock, ...options });
+const makeBot = (player, registry, w) => seatBot({ EvalBotController }, player, registry, { weights: w, ...clock, ...options });
 console.log(`scenarios: ${label}${budget === null ? "" : `, at ${budget} ms a decision`}`);
 
 const registry = createDefaultRegistry();

@@ -48,7 +48,10 @@ else {
       (_, i) =>
         new Promise((done) => {
           const child = fork(fileURLToPath(import.meta.url), args, { env: { ...process.env, COMBO_SHARD: `${i}/${n}` }, stdio: "inherit", windowsHide: true });
-          child.on("exit", done);
+          child.on("exit", (code) => {
+            if (code !== 0) console.log(`a process stopped (${code}): what was left of its share is missing`);
+            done();
+          });
         }),
     ),
   );

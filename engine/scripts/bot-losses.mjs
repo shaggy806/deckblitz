@@ -57,12 +57,14 @@ import {
   damageThrough,
   describeMove,
   isLethal,
+  jsonKeepingBlanks,
 } from "../dist/index.js";
 import { budgetWords, clockOf, surveyBudget } from "./bot-clock.mjs";
 import { forwardHeartbeats, heartbeat } from "./hunt-heartbeat.mjs";
 import { progress } from "./progress.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { seedsOf } from "./seeds.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -75,12 +77,6 @@ const budget = surveyBudget(flag("budget", null));
 const clock = clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget);
 const quiet = args.includes("--quiet");
 const all = args.includes("--all");
-const seedsOf = (text) =>
-  text.split(",").flatMap((part) => {
-    const [from, to] = part.split("-").map((n) => Number(n.trim()));
-    if (!Number.isInteger(from) || (to !== undefined && !Number.isInteger(to))) throw new Error(`--seeds: "${part}" is not a seed or a range`);
-    return to === undefined ? [from] : Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
-  });
 const seeds = flag("seeds", null) !== null ? seedsOf(flag("seeds", "")) : [Number(flag("seed", "1"))];
 const deckSets = flag("decks", "Token Triumph,Grave Danger,World Shaper,Mardu Surge")
   .split(";")
@@ -572,7 +568,7 @@ while (!game.state.result.over && game.state.turn.number <= maxTurns) {
     const dir = fileURLToPath(new URL("../../.scratch/replays/", import.meta.url));
     mkdirSync(dir, { recursive: true });
     const file = `${dir}losses-seed-${seed}-t${turn}.json`;
-    writeFileSync(file, JSON.stringify({ ...game.snapshot(), eventLog: [] }));
+    writeFileSync(file, jsonKeepingBlanks({ ...game.snapshot(), eventLog: [] }));
     console.log(`snapshot at turn ${turn}: ${file}`);
   }
   heartbeat(turn);

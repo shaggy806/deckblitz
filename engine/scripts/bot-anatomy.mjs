@@ -58,7 +58,7 @@ const engine = await import(pathToFileURL(dist).href);
 const { EvalBotController, HeuristicBotController, Game, createDefaultRegistry } = engine;
 const budgetMs = budgetFlag === "live" ? (engine.LIVE_BOT_BUDGET_MS ?? 1000) : Number(budgetFlag);
 const registry = createDefaultRegistry();
-const saved = JSON.parse(readFileSync(from, "utf8"));
+const saved = (engine.parseKeepingBlanks ?? JSON.parse)(readFileSync(from, "utf8"));
 const snapshot = saved.state ?? saved;
 
 let gcMs = 0;

@@ -48,11 +48,11 @@ else console.log("usage: npm run games:turns -- extract FILE... | batch N | repo
 
 /** Every saved turn once more with this build's bot (`engine/dist`), into `.scratch/turns/again-<shard>.jsonl`. */
 async function again() {
-const E = await import(`../engine/dist/index.js`); const { clockOf } = await import(`../engine/scripts/bot-clock.mjs`); const { describeAnswer } = await import(`../engine/scripts/describe-answer.mjs`);
+const E = await import(`../engine/dist/index.js`); const { clockOf } = await import(`../engine/scripts/bot-clock.mjs`), { seatBot } = await import(`../engine/scripts/combo-table.mjs`); const { describeAnswer } = await import(`../engine/scripts/describe-answer.mjs`);
 const reg = E.createDefaultRegistry(), shard = Number(rest[0] ?? 0), shards = Number(rest[1] ?? 1), out = `${AGAIN}${shard}.jsonl`; writeFileSync(out, "");
 for (const f of readdirSync(CASES).filter((_, i) => i % shards === shard)) {
-  let c; try { c = JSON.parse(readFileSync(`${CASES}/${f}`, "utf8")); } catch { continue; }
-  const seats = Object.fromEntries(c.state.turnOrder.map((p) => [p, new E.EvalBotController(p, reg, clockOf(E, "work:700"))])); const did = [], me = seats[c.me], act = me.act.bind(me);
+  let c; try { c = E.parseKeepingBlanks(readFileSync(`${CASES}/${f}`, "utf8")); } catch { continue; }
+  const seats = Object.fromEntries(c.state.turnOrder.map((p) => [p, seatBot(E, p, reg, clockOf(E, "work:700"))])); const did = [], me = seats[c.me], act = me.act.bind(me);
   me.act = (view) => { const a = act(view); if (view.state.turn.number === c.turn && a.type !== "pass-priority") did.push(describeAnswer(E, view.state, a, reg).replace(/\s+/g, " ").slice(0, 190)); return a; };
   let now = null; try { const g = E.Game.fromSnapshot(structuredClone(c.state), { registry: reg, controllers: seats }); g.advanceUntil((s) => s.result.over || s.turn.number > c.turn); now = E.evaluateState(g.state, reg, c.me, E.DEFAULT_WEIGHTS); } catch (error) { did.push(`stopped: ${String(error).slice(0, 80)}`); }
   appendFileSync(out, `${JSON.stringify({ id: c.id, round: c.round, was: c.botScore, now, person: c.personScore, bot: c.bot, did })}\n`);
@@ -72,20 +72,30 @@ async function onward() {
   const [ref = "origin/main", processes = "10", deals = "8"] = rest, { dist, sha } = baselineDist(ref);
   rmSync(ONWARD, { recursive: true, force: true });
   mkdirSync(ONWARD, { recursive: true });
-  const jobs = readdirSync(CASES).map((file) => ({ file })), turns = jobs.length, moved = new Map(), idle = [], began = Date.now();
+  const jobs = readdirSync(CASES).map((file) => ({ file })), turns = jobs.length, moved = new Map(), idle = [], held = new Map(), began = Date.now();
   let busy = 0, left = turns;
   const give = (child) => {
     const job = jobs.shift();
-    if (job !== undefined) { busy += 1; child.send(job); }
+    if (job !== undefined) { busy += 1; held.set(child, job); child.send(job); }
     else if (busy > 0) idle.push(child);
     else for (const done of [child, ...idle.splice(0)]) done.disconnect();
   };
   console.log(`${turns} saved turns, this build against ${ref} (${sha}), ${processes} at once`);
   await Promise.all(Array.from({ length: Number(processes) }, () => new Promise((ended) => {
     const child = fork(fileURLToPath(import.meta.url), ["onward", dist], { stdio: "inherit" });
-    child.on("exit", ended);
+    // One that died with a turn in hand is said to have, and no longer waited
+    // for: the others sat idle for it, and the run never ended.
+    child.on("exit", (code) => {
+      if (held.has(child)) {
+        console.log(`   a process stopped (${code}) with ${JSON.stringify(held.get(child)).slice(0, 90)}: left out`);
+        held.delete(child);
+        busy -= 1;
+        for (const waiting of idle.splice(0)) give(waiting);
+      }
+      ended();
+    });
     child.on("message", (said) => {
-      if (said.ready !== true) busy -= 1;
+      if (said.ready !== true) { busy -= 1; held.delete(child); }
       if (said.failed !== undefined) console.log(`   ${said.failed}`);
       if (said.turn !== undefined && (left -= 1) % 100 === 0) console.log(`   ${left} turns to go, ${moved.size} differ so far (${Math.round((Date.now() - began) / 1000)} s)`);
       if (said.differs !== undefined) {
@@ -119,11 +129,11 @@ async function onward() {
 
 /** One of `onward`'s processes: a turn on both builds, or some deals of one that differs. */
 async function onwardPart() {
-  const { importBuild } = await import("../engine/scripts/baseline-build.mjs"), { clockOf } = await import("../engine/scripts/bot-clock.mjs");
+  const { importBuild } = await import("../engine/scripts/baseline-build.mjs"), { clockOf } = await import("../engine/scripts/bot-clock.mjs"), { seatBot } = await import(`../engine/scripts/combo-table.mjs`);
   const { describeAnswer } = await import("../engine/scripts/describe-answer.mjs"), { chanceOf, redeal, rng } = await import("../engine/scripts/redeal.mjs");
   const build = (E) => ({ E, registry: E.createDefaultRegistry() }), now = build(await import("../engine/dist/index.js")), was = build(await importBuild(rest[0]));
   const play = ({ E, registry }, c) => {
-    const controllers = Object.fromEntries(c.state.turnOrder.map((p) => [p, new E.EvalBotController(p, registry, clockOf(E, "work:700"))]));
+    const controllers = Object.fromEntries(c.state.turnOrder.map((p) => [p, seatBot(E, p, registry, clockOf(E, "work:700"))]));
     const did = [], me = controllers[c.me], act = me.act.bind(me);
     me.act = (view) => {
       const action = act(view);
@@ -135,16 +145,16 @@ async function onwardPart() {
     return { did, end: game.snapshot() };
   };
   const bothWays = (file) => {
-    const c = JSON.parse(readFileSync(`${CASES}/${file}`, "utf8")), ends = { was: play(was, c), now: play(now, c) };
+    const c = now.E.parseKeepingBlanks(readFileSync(`${CASES}/${file}`, "utf8")), ends = { was: play(was, c), now: play(now, c) };
     if (JSON.stringify(ends.was.did) === JSON.stringify(ends.now.did)) return { turn: c.id };
-    writeFileSync(`${ONWARD}/${c.id}.json`, JSON.stringify({ me: c.me, turn: c.turn, was: ends.was.end, now: ends.now.end }));
+    writeFileSync(`${ONWARD}/${c.id}.json`, now.E.jsonKeepingBlanks({ me: c.me, turn: c.turn, was: ends.was.end, now: ends.now.end }));
     return { turn: c.id, differs: { id: c.id, round: c.round, was: ends.was.did, now: ends.now.did } };
   };
   // The chance of winning as each of the player's next two turns begins; a game that ends keeps its last.
   const chances = (from, me, turn, deal) => {
     const { E, registry } = was, state = structuredClone(from), out = [];
     if (!state.result.over) redeal(state, me, rng(deal * 977 + 13));
-    const game = E.Game.fromSnapshot(state, { registry, controllers: Object.fromEntries(state.turnOrder.map((p) => [p, new E.EvalBotController(p, registry, clockOf(E, "work:300"))])) });
+    const game = E.Game.fromSnapshot(state, { registry, controllers: Object.fromEntries(state.turnOrder.map((p) => [p, seatBot(E, p, registry, clockOf(E, "work:300"))])) });
     for (let round = 0, last = turn; round < 2; round += 1, last = game.state.turn.number) {
       game.advanceUntil((s) => s.result.over || s.players[me].hasLost || (s.turnOrder[s.turn.activePlayerIndex] === me && s.turn.number > last));
       out.push(chanceOf(E.evaluateState(game.state, registry, me, E.DEFAULT_WEIGHTS)));
@@ -152,7 +162,7 @@ async function onwardPart() {
     return out;
   };
   const playedOn = ({ on, deals }) => {
-    const k = JSON.parse(readFileSync(`${ONWARD}/${on}.json`, "utf8"));
+    const k = now.E.parseKeepingBlanks(readFileSync(`${ONWARD}/${on}.json`, "utf8"));
     return { on, rounds: deals.map((deal) => { const [before, after] = [k.was, k.now].map((end) => chances(end, k.me, k.turn, deal)); return after.map((x, i) => x - before[i]); }) };
   };
   process.on("message", (job) => {
@@ -165,7 +175,7 @@ async function onwardPart() {
 
 async function extract() {
 const E = await import(`../engine/dist/index.js`); const { replayRecord } = await import(`../server/dist/game-record.js`);
-const { clockOf } = await import(`../engine/scripts/bot-clock.mjs`); const { describeAnswer } = await import(`../engine/scripts/describe-answer.mjs`);
+const { clockOf } = await import(`../engine/scripts/bot-clock.mjs`), { seatBot } = await import(`../engine/scripts/combo-table.mjs`); const { describeAnswer } = await import(`../engine/scripts/describe-answer.mjs`);
 const reg = E.createDefaultRegistry(); const OUT = CASES, files = rest; mkdirSync(OUT, { recursive: true });
 const words = (s, a) => { try { return describeAnswer(E, s, a, reg).replace(/\s*\n\s*/g, " ").slice(0, 420); } catch { return JSON.stringify(a).slice(0, 120); } };
 const actionOf = (i) => (i?.input?.kind === "action" ? i.input.action : i?.input);
@@ -182,7 +192,7 @@ for (const file of files) {
   if (record.seats.every((s) => s.bot)) continue;
   let open = null, turns = 0, kept = 0; const t0 = Date.now();
   const close = (s) => { const o = open; open = null; if (o === null) return; turns += 1; if (o.did.length === 0) { /* an empty turn counts: the bot may do something */ }
-    const seats = Object.fromEntries(o.state.turnOrder.map((p) => [p, new E.EvalBotController(p, reg, clockOf(E, "work:700"))])); const did = [], keys = []; const act = seats[o.me].act.bind(seats[o.me]); seats[o.me].act = (v) => { const x = act(v); if (v.state.turn.number === o.turn && !quiet(v.state, x)) { did.push(words(v.state, x)); const k = keyOf(v.state, x); if (k) keys.push(k); } return x; };
+    const seats = Object.fromEntries(o.state.turnOrder.map((p) => [p, seatBot(E, p, reg, clockOf(E, "work:700"))])); const did = [], keys = []; const act = seats[o.me].act.bind(seats[o.me]); seats[o.me].act = (v) => { const x = act(v); if (v.state.turn.number === o.turn && !quiet(v.state, x)) { did.push(words(v.state, x)); const k = keyOf(v.state, x); if (k) keys.push(k); } return x; };
     let end; try { const g = E.Game.fromSnapshot(structuredClone(o.state), { registry: reg, controllers: seats }); g.advanceUntil((z) => z.result.over || z.turn.number > o.turn); end = g.state; } catch { return; }
     const a = new Set(o.keys.filter((k) => !k.startsWith("play-land"))), b = new Set(keys.filter((k) => !k.startsWith("play-land"))); if (a.size === b.size && [...a].every((k) => b.has(k))) return;
     const person = score(s, o.me), bot = score(end, o.me); const id = `${tag}-t${o.turn}`; kept += 1;

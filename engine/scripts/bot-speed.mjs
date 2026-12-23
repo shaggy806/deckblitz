@@ -30,6 +30,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { clockOf } from "./bot-clock.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -65,7 +66,7 @@ async function playOne({ decks, seed, dist, options, budget, maxTurns, minutes }
   let game = null;
   const controllers = {};
   for (const seat of seats) {
-    const bot = new E.EvalBotController(seat, registry, { ...given, ...clock });
+    const bot = seatBot(E, seat, registry, { ...given, ...clock });
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const s = view.state;

@@ -27,6 +27,7 @@ import {
   scenarioFromCapture,
 } from "../dist/index.js";
 import { CAPTURE_DIR, RESOLVED_DIR, readCaptures } from "./captures.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -35,7 +36,7 @@ const flag = (name) => {
 };
 const command = args[0] !== undefined && !args[0].startsWith("--") ? args[0] : "list";
 const registry = createDefaultRegistry();
-const makeBot = (player, reg, weights) => new EvalBotController(player, reg, { weights });
+const makeBot = (player, reg, weights) => seatBot({ EvalBotController }, player, reg, { weights });
 
 /** v2's answer to `capture` today, as `{ passed, detail }`. */
 function ask(capture) {

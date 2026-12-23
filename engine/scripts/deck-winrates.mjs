@@ -194,7 +194,8 @@ function summary() {
 
 let finished = done.size;
 const record = (row) => {
-  appendFileSync(out, JSON.stringify(row) + "\n");
+  // With its budget, so that `bot:autopsy` plays the same game again.
+  appendFileSync(out, JSON.stringify(budget === null ? row : { ...row, budget }) + "\n");
   finished += 1;
   if (finished % 20 === 0) process.stderr.write(`  ${finished}/${jobs.length}\n`);
 };

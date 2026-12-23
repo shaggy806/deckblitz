@@ -323,8 +323,10 @@ function oracleText() {
   for (const line of readFileSync(join(ENGINE, "data/oracle/cards.jsonl"), "utf8").split("\n")) {
     if (line === "") continue;
     const c = JSON.parse(line);
-    const text = c.oracle_text ?? (c.card_faces ?? []).map((f) => f.oracle_text ?? "").join(" // ");
-    if (!oracle.has(c.name)) oracle.set(c.name, { text, type: c.type_line ?? "", cost: c.mana_cost ?? "" });
+    const text = c.oracle_text ?? (c.faces ?? []).map((f) => f.oracle_text ?? "").join(" // ");
+    const said = { text, type: c.type_line ?? "", cost: c.mana_cost ?? c.faces?.[0]?.mana_cost ?? "" };
+    // By its whole name, and by its front face's, as the pool has it.
+    for (const name of [c.name, c.name.split(" // ")[0]]) if (!oracle.has(name)) oracle.set(name, said);
   }
   return oracle;
 }

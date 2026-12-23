@@ -126,6 +126,7 @@ import {
   describeMove,
   evaluateState,
   sweepsOf,
+  jsonKeepingBlanks,
 } from "../dist/index.js";
 import { ROOT, baselineDist, importBuild } from "./baseline-build.mjs";
 import { serveJudgePage } from "./judge-page.mjs";
@@ -133,6 +134,7 @@ import { progress } from "./progress.mjs";
 import { chanceOf, redeal, rng } from "./redeal.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { seedsOf } from "./seeds.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -191,13 +193,6 @@ const newOptions = optionsFlag === null ? {} : JSON.parse(optionsFlag);
 const selfBase = base === "self";
 const baselineOf = () => (selfBase ? { sha: "this build", dist: null } : baselineDist(base));
 
-/** "1-8", "1,3,5" or both mixed: the seeds to play. */
-const seedsOf = (text) =>
-  text.split(",").flatMap((part) => {
-    const [from, to] = part.split("-").map((n) => Number(n.trim()));
-    if (!Number.isInteger(from) || (to !== undefined && !Number.isInteger(to))) throw new Error(`--seeds: "${part}" is not a seed or a range`);
-    return to === undefined ? [from] : Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
-  });
 const seeds = flag("seeds", null) !== null ? seedsOf(flag("seeds", "")) : [Number(flag("seed", "1"))];
 const deckSets = flag("decks", "The Ur-Dragon,Lathril,Ureni,Giada")
   .split(";")
@@ -383,7 +378,11 @@ const baseline = baselineOf();
 const old = selfBase ? await import("../dist/index.js") : await importBuild(baseline.dist);
 /** How a line's end is worth to `seat`: by this build, or by the old one. */
 const keeper = args.includes("--score-by-base") ? old : { evaluateState, DEFAULT_WEIGHTS };
-const scoreOf = (end, seat) => keeper.evaluateState(end, registry, seat, keeper.DEFAULT_WEIGHTS);
+const scoreOf = (end, seat) => {
+  // The old build's caches never hear of this build's game (`askedAfresh`).
+  if (keeper === old) old.invalidateComputedCache?.();
+  return keeper.evaluateState(end, registry, seat, keeper.DEFAULT_WEIGHTS);
+};
 const registry = createDefaultRegistry();
 const oldRegistry = selfBase ? registry : old.createDefaultRegistry();
 
@@ -696,7 +695,7 @@ function report(seat, state, what, mine, theirs, say, first, round, context) {
   if (!same && saveTo !== null) {
     mkdirSync(saveTo, { recursive: true });
     const name = `${label[seat]}-seed${seed}-t${state.turn.number}-${(savedPositions += 1)}`.replace(/[^\w-]+/g, "-");
-    writeFileSync(join(saveTo, `${name}.json`), JSON.stringify({ seat, new: say(mine), old: say(theirs), snapshot: { ...game.snapshot(), eventLog: [] } }));
+    writeFileSync(join(saveTo, `${name}.json`), jsonKeepingBlanks({ seat, new: say(mine), old: say(theirs), snapshot: { ...game.snapshot(), eventLog: [] } }));
   }
 }
 

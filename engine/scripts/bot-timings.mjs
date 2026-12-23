@@ -245,7 +245,7 @@ if (isMainThread) {
       // state object is the live one, and the action changes it.
       const s = view.state;
       const board = s.zones.shared.battlefield.length;
-      const before = snaps && board >= BUCKETS[0] ? JSON.stringify({ ...s, eventLog: [] }) : null;
+      const before = snaps && board >= BUCKETS[0] ? (engine.jsonKeepingBlanks ?? JSON.stringify)({ ...s, eventLog: [] }) : null;
       const row0 = {
         seed,
         turn: s.turn.number,

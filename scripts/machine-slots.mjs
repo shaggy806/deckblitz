@@ -66,6 +66,15 @@ function holder(name) {
   }
 }
 
+/** Whether `dir` is a few seconds old at most, or gone. */
+function justMade(dir) {
+  try {
+    return Date.now() - fs.statSync(dir).mtimeMs < 5000;
+  } catch {
+    return true;
+  }
+}
+
 /** Take `name` now if it's free (or its holder is gone): its path, else null. */
 function tryTake(name) {
   const dir = path.join(ROOT, name);
@@ -76,7 +85,9 @@ function tryTake(name) {
     try {
       owner = Number(fs.readFileSync(path.join(dir, "pid"), "utf8"));
     } catch {
-      return null;
+      // Its pid not written yet, or never to be: a run killed between the two
+      // would hold the place for good.
+      if (justMade(dir)) return null;
     }
     if (alive(owner)) return null;
     fs.rmSync(dir, { recursive: true, force: true });

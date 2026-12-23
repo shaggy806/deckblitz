@@ -24,6 +24,8 @@ import path from "node:path";
 import { clockOf } from "./bot-clock.mjs";
 // The deals and the win-chance reading, shared with `bot:judge --deals`.
 import { chanceOf, redeal, rng } from "./redeal.mjs";
+import { seatBot } from "./combo-table.mjs";
+import { seedsOf } from "./seeds.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
@@ -64,9 +66,9 @@ async function worker() {
       if (at < quota[kind]) kept[kind][at] = make();
     };
     const controllers = Object.fromEntries(seats.map((seat) => {
-      const bot = new E.EvalBotController(seat, registry, clockOf(E, "work"));
+      const bot = seatBot(E, seat, registry, clockOf(E, "work"));
       const act = bot.act.bind(bot), score = bot.score.bind(bot);
-      const asked = (options) => new E.EvalBotController(seat, registry, { ...clockOf(E, "work"), ...options });
+      const asked = (options) => seatBot(E, seat, registry, { ...clockOf(E, "work"), ...options });
       // Both asked only at attacks: one that saw the whole turn attacks otherwise now and then for that alone.
       const usual = AGAINST === null ? null : asked({}), other = AGAINST === null ? null : asked(JSON.parse(AGAINST));
       let scored = [];
@@ -154,7 +156,7 @@ async function worker() {
     const kept = positions.get(file), me = kept.seat, answer = kept.answers[way], from = kept.state.turn.number;
     const copy = structuredClone(kept.state);
     const start = redeal(copy, me, rng(deal * 7919 + 13));
-    const controllers = Object.fromEntries(seats.map((p) => [p, new E.EvalBotController(p, registry, clockOf(E, BUDGET))]));
+    const controllers = Object.fromEntries(seats.map((p) => [p, seatBot(E, p, registry, clockOf(E, BUDGET))]));
     if (answer.ban !== undefined) {
       const act = controllers[me].act.bind(controllers[me]);
       controllers[me].act = (view) => act(view.state.turn.number !== from ? view : { ...view, legalActions: (...q) => view.legalActions(...q).filter((l) => (l.card ?? l.source) !== answer.ban) });
@@ -184,19 +186,31 @@ async function lead() {
   }
   mkdirSync(OUT, { recursive: true });
   const workers = Math.max(1, Number(flag("parallel", String(Math.min(8, availableParallelism() - 2, Math.floor(freemem() / 2 ** 30 / 2))))));
-  const children = Array.from({ length: workers }, () => fork(fileURLToPath(import.meta.url), args, { execArgv: ["--max-old-space-size=3000"], windowsHide: true }));
+  const hire = () => fork(fileURLToPath(import.meta.url), args, { execArgv: ["--max-old-space-size=3000"], windowsHide: true });
+  const children = Array.from({ length: workers }, hire);
   /** Jobs to the workers in order, each answered into its slot. */
   const run = async (jobs, done) => {
     let next = 0;
-    await Promise.all(children.map((child) => new Promise((finish, fail) => {
+    await Promise.all(children.map((_, slot) => new Promise((finish) => {
+      let id = -1;
       const give = () => {
+        const child = children[slot];
         if (next >= jobs.length) { child.removeAllListeners("message"); child.removeAllListeners("exit"); finish(); return; }
-        const id = next;
+        id = next;
         next += 1;
         child.send({ ...jobs[id], id });
       };
-      child.on("message", (m) => { if (m.ready) return; done(jobs[m.id], m.answer); give(); });
-      child.on("exit", (code) => fail(new Error(`a worker stopped (${code})`)));
+      const watch = () => {
+        children[slot].on("message", (m) => { if (m.ready) return; done(jobs[m.id], m.answer); give(); });
+        // One that dies (out of memory) loses its job, not the hours before it.
+        children[slot].on("exit", (code) => {
+          console.log(`a worker stopped (${code}): ${JSON.stringify(jobs[id]).slice(0, 120)} is left out`);
+          children[slot] = hire();
+          watch();
+          give();
+        });
+      };
+      watch();
       give();
     })));
   };
@@ -204,8 +218,8 @@ async function lead() {
   let files = [];
   if (args.includes("--only")) files = flag("only", "").split(",").map((f) => path.resolve(OUT, f)).map((file) => ({ file, ways: JSON.parse(readFileSync(file, "utf8")).answers.length }));
   else {
-    const [low, high = low] = flag("seeds", "1").split("-").map(Number);
-    const games = flag("decks", "").split(";").flatMap((table) => Array.from({ length: high - low + 1 }, (_, i) => ({ kind: "play", decks: table.split(",").map((n) => n.trim()), seed: low + i })));
+    const seeds = seedsOf(flag("seeds", "1"));
+    const games = flag("decks", "").split(";").flatMap((table) => seeds.map((seed) => ({ kind: "play", decks: table.split(",").map((n) => n.trim()), seed })));
     await run(games, (job, a) => {
       if (a.error) console.log(`game ${job.decks.map((d) => path.basename(d, ".json")).join(", ")} seed ${job.seed}: ${a.error}`);
       else files.push(...a.files);

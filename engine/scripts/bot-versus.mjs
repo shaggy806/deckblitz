@@ -29,6 +29,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { budgetWords, clockOf } from "./bot-clock.mjs";
 import { keyOf, serveProgress, thinking, winShare } from "./versus-page.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MARK = "@@versus ";
@@ -51,7 +52,7 @@ async function playOne({ decks, seed, tested, dist, sides, maxTurns, minutes }) 
   seats.forEach((seat, i) => {
     const { options, budget } = i === tested ? sides.new : sides.old;
     const weights = options.weights === undefined ? {} : { weights: { ...E.DEFAULT_WEIGHTS, ...options.weights } };
-    const bot = new E.EvalBotController(seat, registry, { ...options, ...weights, ...clockOf(E, budget) });
+    const bot = seatBot(E, seat, registry, { ...options, ...weights, ...clockOf(E, budget) });
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const before = performance.now();

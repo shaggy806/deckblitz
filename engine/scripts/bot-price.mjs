@@ -165,7 +165,7 @@ async function main() {
       child = fork(fileURLToPath(import.meta.url), args, { env: { ...process.env, PRICE_WORKER: "1" }, stdio: ["ignore", "ignore", "inherit", "ipc"], execArgv: ["--max-old-space-size=1536"], windowsHide: true });
       child.on("message", (m) => { clearTimeout(timer); if (!m.ready) { cur = null; if (!m.skip) appendFileSync(out, JSON.stringify(m) + "\n"); if (++done % 20 === 0) console.log(`${done}/${queue.length + done} positions, ${((Date.now() - t0) / 60000).toFixed(1)} min`); }
         const next = queue.shift(); if (next === undefined) { child.removeAllListeners("exit"); child.kill(); return end(); } cur = next; timer = setTimeout(() => child.kill(), 900000); child.send(next); });
-      child.on("exit", () => { clearTimeout(timer); if (queue.length > 0) start(); else end(); });
+      child.on("exit", (code) => { clearTimeout(timer); if (cur !== null) console.log(`position ${cur} left out (${code === null ? "stopped for its time" : `its process stopped, ${code}`})`); cur = null; if (queue.length > 0) start(); else end(); });
     };
     start();
   })));

@@ -344,6 +344,11 @@ function changedFiles() {
   return [...new Set(files.filter(Boolean))];
 }
 
+/** The bots' own files: `bot/`, and the modules beside the engine's that only
+ * they read. A change to one runs the gate and the server's suite. */
+const BOTS =
+  /^engine\/src\/(bot\/|(controller|effect-worth|target-polarity|card-flow|deck-bias|deck-reading|draw-toll|handed-round|scry-pick|ward-price)\.ts)/;
+
 /** Engine code that isn't card data: everything under `engine/src` but the
  * pool, the tokens, the scaffolds, the generated barrel and shards, the
  * card lists, and tests — plus the fuzzer's own scripts. */
@@ -405,7 +410,7 @@ if (mode === "fuzz-new") {
   const since = changedSince(state.lastFullCommit);
   if (since !== null && !since.some(isEngineCode)) {
     if (!asked("fuzz")) skip.add("fuzz");
-    if (!asked("gate") && !since.some((f) => /^engine\/src\/(bot\/|controller\.ts|effect-worth\.ts|target-polarity\.ts)/.test(f))) skip.add("gate");
+    if (!asked("gate") && !since.some((f) => BOTS.test(f))) skip.add("gate");
     const left = [skip.has("fuzz") ? "plain fuzzer" : null, skip.has("gate") ? "bot gate" : null].filter(Boolean);
     if (left.length > 0) console.log(`verify: nothing but cards since the last full run (${state.lastFullCommit.slice(0, 8)}): no ${left.join(" or ")}`);
   }
@@ -417,7 +422,7 @@ if (mode === "fuzz-new") {
   const deps = touches(/(^|\/)package(-lock)?\.json$/);
   if (!asked("fuzz")) skip.add("fuzz");
   fuzzWithGames = FUZZ_WITH.quick;
-  const bots = touches(/^engine\/src\/(bot\/|controller\.ts|effect-worth\.ts|target-polarity\.ts)/);
+  const bots = touches(BOTS);
   if (!asked("gate") && !bots) skip.add("gate");
   // The server seats the bots, and its table tests play their games: a test
   // that waited for a bot to cast the moment the host passed stopped

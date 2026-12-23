@@ -40,6 +40,7 @@ import { ROOT } from "./baseline-build.mjs";
 import { clockOf } from "./bot-clock.mjs";
 import { tableFor } from "./bot-seating.mjs";
 import { progress } from "./progress.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -63,7 +64,7 @@ const controllersFor = (seats) => {
   const controllers = {};
   for (const seat of seats) {
     const c =
-      bot === "v1" ? new HeuristicBotController(seat, registry) : new EvalBotController(seat, registry, clock);
+      bot === "v1" ? new HeuristicBotController(seat, registry) : seatBot({ EvalBotController }, seat, registry, clock);
     const act = c.act.bind(c);
     c.act = (view) => {
       const t0 = performance.now();
@@ -87,9 +88,9 @@ const controllersFor = (seats) => {
 let game;
 if (from !== null) {
   // A bare snapshot, or a capture or bug report (`captures/`), which holds one
-  // as its `state`.
+  // as its `state`, or a position of `bot:judge --save`, as its `snapshot`.
   const saved = parseKeepingBlanks(readFileSync(from, "utf8"));
-  const snapshot = saved.state ?? saved;
+  const snapshot = saved.state ?? saved.snapshot ?? saved;
   game = Game.fromSnapshot(snapshot, { registry, controllers: controllersFor(snapshot.turnOrder) });
   console.log(`bot:replay — ${bot}, from ${from} (turn ${game.state.turn.number}, ${game.state.turn.step})`);
 } else {

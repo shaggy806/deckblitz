@@ -43,7 +43,7 @@ const raw = readFileSync(file);
 const record = JSON.parse((file.endsWith(".gz") ? gunzipSync(raw) : raw).toString("utf8"));
 if (record.version !== 1) throw new Error(`a version ${record.version} record: this script reads version 1`);
 
-const { createDefaultRegistry } = await import(new URL("../engine/dist/index.js", import.meta.url).href);
+const { createDefaultRegistry, jsonKeepingBlanks } = await import(new URL("../engine/dist/index.js", import.meta.url).href);
 const { replayRecord } = await import(new URL("../server/dist/game-record.js", import.meta.url).href);
 
 const here = (() => {
@@ -164,7 +164,7 @@ if (turn !== null || to !== null) {
   const dir = join(root, ".scratch", "replays");
   mkdirSync(dir, { recursive: true });
   const out = join(dir, `${basename(file).replace(/\.json(\.gz)?$/, "")}-t${state.turn.number}-i${replay.applied}.json`);
-  writeFileSync(out, JSON.stringify(game.snapshot()));
+  writeFileSync(out, jsonKeepingBlanks(game.snapshot()));
   console.log(`\nposition saved: ${out}`);
   console.log(`  play on from it:  npm run bot:replay -w engine -- --from "${out}"`);
 }

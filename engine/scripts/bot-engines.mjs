@@ -43,6 +43,7 @@ import {
 } from "../dist/index.js";
 import { report } from "./bot-engines-report.mjs";
 import { progress } from "./progress.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const args = process.argv.slice(2);
@@ -189,7 +190,7 @@ if (!args.includes("--one")) {
   const controllers = {};
   let game;
   for (const seat of seats) {
-    const bot = new EvalBotController(seat, registry);
+    const bot = seatBot({ EvalBotController }, seat, registry);
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const action = act(view);

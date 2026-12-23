@@ -22,6 +22,7 @@ import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { seatBot } from "./combo-table.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const args = process.argv.slice(2);
@@ -127,7 +128,7 @@ if (args.includes("--report")) {
   const controllers = {};
   const clock = clockOf({ LIVE_BOT_BUDGET_MS: E.LIVE_BOT_BUDGET_MS, workClock: E.workClock }, "work");
   for (const seat of seats) {
-    const bot = new E.EvalBotController(seat, registry, { ...clock, ...JSON.parse(flag("options", "{}")) });
+    const bot = seatBot(E, seat, registry, { ...clock, ...JSON.parse(flag("options", "{}")) });
     const act = bot.act.bind(bot);
     bot.act = (view) => {
       const action = act(view);

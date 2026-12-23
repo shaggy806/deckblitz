@@ -7,10 +7,10 @@
 //   npm run build -w engine
 //   node engine/scripts/deck-autopsy.mjs --seed 39 [--file .scratch/deck-winrates-v2-4p.ndjson]
 //   node engine/scripts/deck-autopsy.mjs --seed 7 --decks "Sultai Arisen|Temur Roar|Grave Danger|First Flight"
-//   [--bot v2|v1] [--hands] (print hands at each snapshot) [--until TURN]
+//   [--bot v2|v1] [--hands] (print hands at each snapshot) [--until TURN] [--budget work|live|MS]
 //
-// Same seed, decks, seating and bots as the run, so the game replays exactly
-// (count budgets: v2's default, no clock).
+// Same seed, decks, seating, bots and budget as the run (its row says which;
+// `--budget` for one from before 2026-12-23), so the game replays exactly.
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,12 +21,19 @@ import {
   EvalBotController,
   Game,
   HeuristicBotController,
+  LIVE_BOT_BUDGET_MS,
   STARTER_DECKS,
+  STRONG_DECKS,
+  UPGRADED_DECKS,
   asPlayerId,
   computeCharacteristics,
   createDefaultRegistry,
   printedCardName,
+  workClock,
 } from "../dist/index.js";
+import { clockOf } from "./bot-clock.mjs";
+import { seatBot } from "./combo-table.mjs";
+import { findDeck } from "./tool-decks.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const args = process.argv.slice(2);
@@ -39,6 +46,7 @@ const bot = flag("bot", "v2");
 const showHands = args.includes("--hands");
 const until = Number(flag("until", "9999"));
 let deckNames = flag("decks", null)?.split("|");
+let budget = flag("budget", null);
 if (deckNames === undefined || deckNames === null) {
   const file = flag("file", join(ROOT, ".scratch", `deck-winrates-${bot}-4p.ndjson`));
   const row = readFileSync(file, "utf8")
@@ -48,12 +56,12 @@ if (deckNames === undefined || deckNames === null) {
     .find((r) => r.seed === seed);
   if (!row) throw new Error(`seed ${seed} isn't in ${file}; pass --decks`);
   deckNames = row.decks;
+  budget ??= row.budget ?? null;
 }
 const registry = createDefaultRegistry();
 const decks = deckNames.map((n) => {
-  const d = STARTER_DECKS.find((x) => x.name === n);
-  if (!d) throw new Error(`no starter deck named ${n}`);
-  return d;
+  // By its whole name first: a strong deck can share a part of a starter's.
+  return [...STARTER_DECKS, ...UPGRADED_DECKS, ...STRONG_DECKS].find((x) => x.name === n) ?? findDeck(n);
 });
 const seats = ["alice", "bob", "carol", "dave"].slice(0, decks.length).map(asPlayerId);
 const deckOf = new Map(seats.map((s, i) => [s, decks[i].name]));
@@ -93,7 +101,7 @@ const snapshot = () => {
 
 const controllers = Object.fromEntries(
   seats.map((seat) => {
-    const c = bot === "v1" ? new HeuristicBotController(seat, registry) : new EvalBotController(seat, registry);
+    const c = bot === "v1" ? new HeuristicBotController(seat, registry) : seatBot({ EvalBotController }, seat, registry, clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget));
     const act = c.act.bind(c);
     c.act = (view) => {
       if (view.state.turn.number !== lastTurn) {

@@ -4,7 +4,7 @@
 
 import { parentPort, workerData } from "node:worker_threads";
 
-import { importBuild } from "./baseline-build.mjs";
+import { askedAfresh, importBuild } from "./baseline-build.mjs";
 import { clockOf } from "./bot-clock.mjs";
 import { tableFor } from "./bot-seating.mjs";
 import { watchGame } from "./watch.mjs";
@@ -35,7 +35,7 @@ parentPort.on("message", (seed) => {
   const out = () => game?.state.players[measuredSeat]?.hasLost === true;
   const controllers = {};
   for (const seat of seats) {
-    const controller = seat === measuredSeat ? make(W, regW, seat) : make(B, regB, seat);
+    const controller = seat === measuredSeat ? make(W, regW, seat) : askedAfresh(B, make(B, regB, seat));
     const act = controller.act.bind(controller);
     controller.act = (view) => {
       if (out()) throw MEASURED_SEAT_OUT;

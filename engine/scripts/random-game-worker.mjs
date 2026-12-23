@@ -7,13 +7,9 @@
 // `Game.advance`'s tick budget can't either (it only counts ticks that
 // return). `Worker.terminate()` stops the thread wherever it is.
 
-import { existsSync, readFileSync } from "node:fs";
 import { parentPort } from "node:worker_threads";
 
 import {
-  Game,
-  PHENOMENON_NAMES,
-  PLANE_NAMES,
   RandomController,
   createRng,
   keepComputedValues,
@@ -21,6 +17,7 @@ import {
   setFreezeSharedSnapshots,
 } from "../dist/index.js";
 
+import { fuzzGame } from "./fuzz-game.mjs";
 import { playWithReplicas } from "./replica-check.mjs";
 
 // MTG_CACHE_CHECK=1 turns every computed-cache hit into a recompute +
@@ -39,10 +36,6 @@ if (process.env.MTG_KEEP_VALUES) keepComputedValues(true);
 // 2026-11-18 review the switch froze nothing here).
 const freezeSnapshots = Boolean(process.env.MTG_FREEZE_SNAPSHOTS);
 if (freezeSnapshots) setFreezeSharedSnapshots(true);
-// MTG_ORDER_TRIGGERS=1 has every seat order its own simultaneous triggers, so
-// the `order-triggers` decision is fuzzed too (off, the engine orders them and
-// nobody is asked). Changes every seed's trajectory, so it's opt-in.
-const orderTriggers = Boolean(process.env.MTG_ORDER_TRIGGERS);
 // MTG_REPLICA=1 plays every game the way a room plays one (no controllers in
 // the game: on to the next decision, the seat that owes it asked) and keeps
 // two copies of it that are given only its actions — one built from the seed,
@@ -54,22 +47,6 @@ const orderTriggers = Boolean(process.env.MTG_ORDER_TRIGGERS);
 // random picks after them) aren't the default mode's: it's opt-in, and about
 // three times slower.
 const replicas = Boolean(process.env.MTG_REPLICA);
-// MTG_PLANECHASE=1: every game a Planechase game (rule 901), its communal planar
-// deck every plane the engine plays (`docs/plans/planechase.md`). A file's name
-// instead of 1: the planes it lists, one a line (`verify`'s new ones), and
-// others, another few each game, where they don't make ten cards and five planes.
-const planarFile = process.env.MTG_PLANECHASE && existsSync(process.env.MTG_PLANECHASE) ? process.env.MTG_PLANECHASE : null;
-const listed = planarFile === null ? [] : readFileSync(planarFile, "utf8").split(/\r?\n/).filter(Boolean);
-function planechaseOf(seed) {
-  if (!process.env.MTG_PLANECHASE) return {};
-  if (planarFile === null) return { planechase: {} };
-  const rng = createRng(seed * 104729);
-  const deck = new Set(listed);
-  const walkable = () => [...deck].filter((name) => !PHENOMENON_NAMES.includes(name)).length;
-  while (deck.size < PLANE_NAMES.length && (deck.size < 10 || walkable() < 5)) deck.add(PLANE_NAMES[Math.floor(rng.next() * PLANE_NAMES.length)]);
-  return { planechase: { deck: [...deck] } };
-}
-
 /** A short picture of a game in progress: its turn and step, the stack, and
  * the battlefield's size with the names most repeated on it (a token stack
  * counts every token in it). */
@@ -97,13 +74,8 @@ function snapshot(state, events) {
 parentPort.on("message", ({ seed, seats, maxTurns = null }) => {
   const startedAt = Date.now();
   try {
-    const planechase = planechaseOf(seed);
     const rng = createRng(seed * 7919);
     const pick = () => rng.next();
-    const ordered = (g) => {
-      if (orderTriggers) for (const { player } of seats) g.setOrdersOwnTriggers(player, true);
-      return g;
-    };
     const controllers = Object.fromEntries(seats.map(({ player }) => [player, new RandomController(player, pick)]));
     // A heartbeat every second: what the game looks like, so a game the
     // parent kills for its time is reported with where it was (a turn, a
@@ -124,13 +96,13 @@ parentPort.on("message", ({ seed, seats, maxTurns = null }) => {
     if (replicas) {
       // Played as a room plays it, two copies beside it.
       ({ game, copied } = playWithReplicas({
-        create: () => ordered(Game.create({ seed, mulligans: true, decks: seats, ...planechase })),
+        create: () => fuzzGame(seed, seats),
         controllers,
         stopAt: pastCap,
         onDecision: (g) => beat(g.state, g.events.length),
       }));
     } else {
-      game = ordered(Game.create({ seed, mulligans: true, controllers, decks: seats, ...planechase }));
+      game = fuzzGame(seed, seats, controllers);
       let ticks = 0;
       game.advanceUntil((state) => {
         // A copy shares, and so freezes, the live game's snapshots; it draws

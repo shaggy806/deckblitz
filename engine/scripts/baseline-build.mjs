@@ -148,3 +148,19 @@ export function workingDist() {
 
 /** Import one build's barrel. */
 export const importBuild = (dist) => import(pathToFileURL(join(dist, "index.js")).href);
+
+/**
+ * A bot of the build `lib`, sat at a game another build runs: what `lib` keeps
+ * between reads is dropped before each ask. It reads that game's state through
+ * its own module's caches, which the game's changes never reach, so without
+ * this it answers from what the board was (a 7/7 read as 5/5; a build set
+ * against itself disagreed on 17 of 4,226 decisions, 2026-11-14).
+ */
+export function askedAfresh(lib, bot) {
+  const act = bot.act.bind(bot);
+  bot.act = (view) => {
+    lib.invalidateComputedCache?.();
+    return act(view);
+  };
+  return bot;
+}

@@ -20,6 +20,7 @@ import {
 } from "../dist/index.js";
 import { clockOf } from "./bot-clock.mjs";
 import { DECK_POOL } from "./deck-pool.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const registry = createDefaultRegistry();
 const SEATS = ["alice", "bob", "carol", "dave"].map(asPlayerId);
@@ -34,6 +35,10 @@ const v2Options = clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget);
 function watchUsage(controller, usage) {
   const act = controller.act.bind(controller);
   controller.act = (view) => {
+    // Asked first, the offers listed after: on the work clock a list made
+    // before leaves the seat more time to think (`docs/bot-methods.md`,
+    // "Running them"). Nothing has changed until the action is taken.
+    const action = act(view);
     // Keyed by the card, not the face offered: a double-faced or modal card
     // is offered as each face it can be cast as (Marang River Regent's Coil
     // and Catch), and cast as one of them.
@@ -41,7 +46,6 @@ function watchUsage(controller, usage) {
       if (legal.kind !== "cast-spell") continue;
       usage.castable.add(view.state.objects[legal.card]?.cardName ?? legal.cardName);
     }
-    const action = act(view);
     if (action.type === "cast-spell") {
       const name = view.state.objects[action.card]?.cardName;
       if (name !== undefined) usage.cast.add(name);
@@ -59,7 +63,7 @@ parentPort.on("message", ({ seed, decks: deckIndices }) => {
     seats.map((seat, i) => [
       seat,
       watchUsage(
-        bot === "v1" ? new HeuristicBotController(seat, registry) : new EvalBotController(seat, registry, v2Options),
+        bot === "v1" ? new HeuristicBotController(seat, registry) : seatBot({ EvalBotController }, seat, registry, v2Options),
         usages[i],
       ),
     ]),

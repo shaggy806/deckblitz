@@ -8,6 +8,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import { importBuild } from "./baseline-build.mjs";
 import { tableFor } from "./bot-seating.mjs";
 import { findDeck } from "./tool-decks.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const { working, baseline, bot, players, decks: named } = workerData;
 const W = await importBuild(working);
@@ -15,7 +16,7 @@ const B = await importBuild(baseline);
 const regW = W.createDefaultRegistry();
 const regB = B.createDefaultRegistry();
 const make = (lib, registry, seat) =>
-  bot === "v1" ? new lib.HeuristicBotController(seat, registry) : new lib.EvalBotController(seat, registry, {});
+  bot === "v1" ? new lib.HeuristicBotController(seat, registry) : seatBot(lib, seat, registry);
 
 function play(seed) {
   let decisions = 0;

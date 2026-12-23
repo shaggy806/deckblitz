@@ -28,11 +28,12 @@
 
 import { Worker } from "node:worker_threads";
 
-import { Game, RandomController, asPlayerId, createRng } from "../dist/index.js";
+import { RandomController, asPlayerId, createRng } from "../dist/index.js";
 import { readFileSync } from "node:fs";
 
 import { coverage, forcedChunks, packedChunks, seatsFor, unknownCards } from "./fuzz-decks.mjs";
 import { printLog, printSummary } from "./format.mjs";
+import { fuzzGame } from "./fuzz-game.mjs";
 import { progress } from "./progress.mjs";
 
 const args = process.argv.slice(2);
@@ -188,14 +189,7 @@ if (showLog && results.length > 0) {
   const seats = seatsForSeed(seed);
   const rng = createRng(seed * 7919);
   const pick = () => rng.next();
-  last = Game.create({
-    seed,
-    mulligans: true,
-    controllers: Object.fromEntries(
-      seats.map(({ player }) => [player, new RandomController(player, pick)]),
-    ),
-    decks: seats,
-  });
+  last = fuzzGame(seed, seats, Object.fromEntries(seats.map(({ player }) => [player, new RandomController(player, pick)])));
   if (maxTurns === null) last.advance();
   else last.advanceUntil((state) => state.turn.number > maxTurns);
 }

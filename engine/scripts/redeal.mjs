@@ -26,8 +26,8 @@ export const shuffled = (cards, roll) => {
   return out;
 };
 
-/** Our library in another order, and every other hand and library dealt
- * again, whatever is pending: what `me` can't know, drawn afresh. Mutates
+/** Our library in another order, every other hand and library dealt again,
+ * whatever is pending, and the dice to come: what `me` can't know, drawn afresh. Mutates
  * `s`, a copy of the state (`Game.snapshot()`). */
 export const redeal = (s, me, roll) => {
   for (const p of s.turnOrder) {
@@ -38,5 +38,9 @@ export const redeal = (s, me, roll) => {
     for (const id of zones.hand) s.objects[id].zone = "hand";
     for (const id of zones.library) s.objects[id].zone = "library";
   }
+  // And what the game's own dice, coins and random discards will come to: left
+  // as it was, one d20 came up the same in all of a run's deals and was counted
+  // as that many results (2026-12-23).
+  s.rngState = Math.floor(roll() * 2 ** 32);
   return s;
 };

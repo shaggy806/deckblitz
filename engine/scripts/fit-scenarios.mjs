@@ -48,6 +48,7 @@ import {
   scenarioMargin,
 } from "../dist/index.js";
 import { loadCaptureScenarios, loadResolvedCaptureScenarios } from "./captures.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -181,7 +182,7 @@ for (const record of records.filter((r) => scenarioMargin(r, base) === -Infinity
 }
 
 // --- the proof: every scenario played for real -------------------------------
-const makeBot = (player, reg, w) => new EvalBotController(player, reg, { weights: w });
+const makeBot = (player, reg, w) => seatBot({ EvalBotController }, player, reg, { weights: w });
 const vectors = [["by hand", hand.weights], ...(joint ? [["joint fit", joint.weights]] : [])];
 for (const [label, w] of vectors) {
   if (movedIn(w).length === 0) continue;

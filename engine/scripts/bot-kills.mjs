@@ -15,7 +15,7 @@
 // (2026-12-22: 286 turns with a kill there, 19 missed, 2 of the 107 that won).
 
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -54,7 +54,12 @@ async function coordinate() {
         }),
     ),
   );
-  const parts = outs.map((out) => JSON.parse(readFileSync(out, "utf8")));
+  // A process that died has written nothing: its games are said to be missing.
+  const parts = outs.flatMap((out, i) => {
+    if (existsSync(out)) return [JSON.parse(readFileSync(out, "utf8"))];
+    console.log(`a process stopped: its ${files.filter((_, k) => k % outs.length === i).length} games are left out`);
+    return [];
+  });
   const there = parts.flatMap((p) => p.rows);
   const missed = there.filter((r) => r.missed);
   const wins = there.filter((r) => r.wins);
@@ -174,7 +179,7 @@ async function scan(out) {
         rows.push({ file, turn: snap.turn.number, me, line: best.text, kills: best.played.killed, wins: best.played.won, won: own.won, missed, did: own.did });
         if (missed && saveTo !== null) {
           mkdirSync(saveTo, { recursive: true });
-          writeFileSync(join(saveTo, `${file.replace(/^.*[\\/]/, "").replace(/\.json\.gz$/, "")}-t${snap.turn.number}.json`), JSON.stringify(snap));
+          writeFileSync(join(saveTo, `${file.replace(/^.*[\\/]/, "").replace(/\.json\.gz$/, "")}-t${snap.turn.number}.json`), E.jsonKeepingBlanks(snap));
         }
       } catch (error) {
         process.stderr.write(`${file} turn ${snap.turn.number}: ${String(error?.message ?? error).slice(0, 160)}\n`);

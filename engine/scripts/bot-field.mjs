@@ -31,6 +31,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { clockOf } from "./bot-clock.mjs";
+import { askedAfresh } from "./baseline-build.mjs";
 import { comboTable } from "./combo-table.mjs";
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -81,6 +82,7 @@ async function playOne(job, buildAt) {
     const { options, budget } = sides[side];
     const weights = options.weights === undefined ? {} : { weights: { ...B.E.DEFAULT_WEIGHTS, ...options.weights } };
     const bot = new B.E.EvalBotController(seat, B.registry, { comboTable, ...options, ...weights, ...clockOf(B.E, budget) });
+    if (side === "old") askedAfresh(B.E, bot);
     const act = bot.act.bind(bot);
     const u = usage[i];
     let ownTurn = -1;

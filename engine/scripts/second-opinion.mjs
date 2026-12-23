@@ -33,6 +33,7 @@
 import * as E from "../dist/index.js";
 import { describeAnswer } from "./describe-answer.mjs";
 import { findDeck } from "./tool-decks.mjs";
+import { seatBot } from "./combo-table.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -83,8 +84,8 @@ class Stop extends Error {}
 
 const controllers = {};
 for (const seat of seats) {
-  const playing = new E.EvalBotController(seat, registry, {});
-  const second = new E.EvalBotController(seat, registry, THINK[think]);
+  const playing = seatBot(E, seat, registry);
+  const second = seatBot(E, seat, registry, THINK[think]);
   const act = playing.act.bind(playing);
   playing.act = (view) => {
     const s = view.state;

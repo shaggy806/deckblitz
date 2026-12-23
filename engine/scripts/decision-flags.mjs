@@ -62,12 +62,14 @@ import {
   simulateAction,
   LIVE_BOT_BUDGET_MS,
   workClock,
+  jsonKeepingBlanks,
 } from "../dist/index.js";
 import { computeCharacteristics } from "../dist/characteristics.js";
 import { clockOf, surveyBudget } from "./bot-clock.mjs";
 import { heartbeat } from "./hunt-heartbeat.mjs";
 import { findDeck } from "./tool-decks.mjs";
 import { comboTable } from "./combo-table.mjs";
+import { seedsOf } from "./seeds.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -124,7 +126,7 @@ function createWatcher(where, flags) {
       depth: s.zones.shared.stack.length,
       selfSeen: false,
       // `--keep DIR`: the position as it was asked, written out if flagged.
-      snapshot: KEEP === null ? null : JSON.stringify({ ...game.snapshot(), eventLog: [] }),
+      snapshot: KEEP === null ? null : jsonKeepingBlanks({ ...game.snapshot(), eventLog: [] }),
       eventStart: game.events.length,
       action,
       ownAbove: null,
@@ -387,11 +389,6 @@ function freshGame(deckNames, seed, clock, maxTurns) {
   return { flags, decisions, turns: game.state.turn.number, cast };
 }
 
-function seedList(spec) {
-  const [a, b] = spec.split("-").map(Number);
-  return b === undefined ? [a] : Array.from({ length: b - a + 1 }, (_, i) => a + i);
-}
-
 const budget = surveyBudget(flag("budget"));
 const clock = clockOf({ LIVE_BOT_BUDGET_MS, workClock }, budget);
 const maxTurns = Number(flag("max-turns") ?? 60);
@@ -442,7 +439,7 @@ if (flag("decks") !== null) {
   // Several tables, `;` between them, as `bot:losses` takes them: a game for
   // each table and seed.
   const pods = flag("decks").split(";").map((pod) => pod.trim()).filter((pod) => pod !== "");
-  const seeds = seedList(flag("seed") ?? flag("seeds") ?? "1");
+  const seeds = seedsOf(flag("seed") ?? flag("seeds") ?? "1");
   const parallel = Number(flag("parallel") ?? 4);
   if ((pods.length === 1 && seeds.length === 1) || has("child")) {
     const pod = pods[0];
