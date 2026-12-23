@@ -4057,6 +4057,19 @@ export class HeuristicBotController extends AutomaticController {
     ) {
       return [this.bestRingBearer(view.state, eligible)];
     }
+    // "The next time a source of your choice would deal damage to you"
+    // (Deflecting Palm, a Circle of Protection): the one about to. The first
+    // of our own permanents listed was taken, a land, with Ghalta attacking us
+    // for the game (kept game YGDD4-1 turn 53, 2026-12-22).
+    if (
+      cap === undefined &&
+      eligible.length > 0 &&
+      awaiting?.kind === "choose-permanents" &&
+      awaiting.then.kind === "prevent-damage-from-chosen-source"
+    ) {
+      const harm = new Map(eligible.map((id) => [id, this.aboutToHitUs(view.state, id)] as const));
+      return [eligible.reduce((most, id) => (harm.get(id)! > harm.get(most)! ? id : most))];
+    }
     // A host chosen as this resolves is a target in all but name: ranked as
     // one, by what's going on it. A "may" with nothing on the right side is
     // declined.
@@ -4184,7 +4197,37 @@ export class HeuristicBotController extends AutomaticController {
       };
       return eligible.filter((id) => !against(id)).slice(0, max);
     }
+    // One permanent that must be chosen, for what follows the choice (Seize
+    // the Spotlight's "gain control of a creature that player controls", a
+    // champion's exile): ranked as a target of that, not the first listed.
+    if (cap === undefined && awaiting?.kind === "choose-permanents" && min === 1 && max === 1 && eligible.length > 1) {
+      const aimed = slotPolarities(awaiting.then, 1)[0];
+      if (aimed === "harm" || aimed === "help" || aimed === "take") {
+        const options = eligible.map((object): TargetRef => ({ kind: "object", object }));
+        const best = rankTargets(view.state, this.registry, view.player, options, aimed === "take" ? "harm" : aimed)[0];
+        if (best?.kind === "object") return [best.object];
+      }
+    }
     return super.choosePermanents(view, eligible, min, max, cap);
+  }
+
+  /** How much `id` looks like dealing us soon, for a shield against one source
+   * of damage: a creature attacking us that nothing stops, then an opponent's
+   * damage spell on the stack, then what could attack, the player's whose turn
+   * it is first, by its damage. Our own come last. */
+  private aboutToHitUs(state: GameState, id: ObjectId): number {
+    const object = state.objects[id];
+    if (object === undefined || object.controller === this.playerId) return -1;
+    if (object.zone === "stack") {
+      const def = this.registry.has(object.cardName) ? this.registry.get(object.cardName) : undefined;
+      return def !== undefined && /"kind":"(?!prevent)[a-z-]*damage/.test(JSON.stringify([def.effect, def.castModal])) ? 500 : 0;
+    }
+    if (object.zone !== "battlefield") return 0;
+    const c = computeCharacteristics(state, this.registry, id);
+    const damage = c.types.includes("creature") ? Math.max(0, combatDamageOf(c)) * (c.keywords.has("double-strike") ? 2 : 1) : 0;
+    if (damage === 0) return 0;
+    if (object.attacking === this.playerId) return damage + (object.blocked && !c.keywords.has("trample") ? 0 : 1000);
+    return damage + (state.turnOrder[state.turn.activePlayerIndex] === object.controller ? 100 : 0);
   }
 
   /**

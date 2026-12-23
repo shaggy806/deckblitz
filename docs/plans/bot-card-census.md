@@ -143,6 +143,22 @@ user's calls about early removal and small tokens among them. The light bots tha
 positions out attack more than they build, which flatters life. Only `extraTurns` (1.5) took its
 number from here.
 
+**A kill, by who is left** (2026-12-22; 442 positions from rounds 5, 7 and 9, in win chance ± its 95%
+error, the evaluation's points after it):
+
+| Given | Three opponents left (327) | Two left (84) |
+|---|---|---|
+| The weakest of them out | +3.3 ± 3.4, 34 | +16.7 ± 8.5, 42 |
+| The leader out | +17.6 ± 4.4, 70 | +22.0 ± 8.5, 98 (the median: it wins some outright) |
+| Twelve 2/2s | +16.4 ± 4.2, 72 | +14.0 ± 8.1, 72 |
+| Six 2/2s | +6.3 ± 3.6, 36 | +6.3 ± 6.5, 36 |
+| Three lands | +7.2 ± 3.4, 15 | +11.9 ± 6.9, 10 |
+
+A wide board is priced as the leader's death is, about a fifth of a point of win chance each, and its
+price doesn't grow faster than its worth. The kill that leaves one opponent was the one out of line,
+at half its worth: it counts as two and a half now (`LEAVES_ONE` in `evaluate.ts`). Lands come out
+cheap beside bodies again, as above.
+
 ## What the benches say
 
 One seat on the new build against three on the night's first, average decks at four, read by full

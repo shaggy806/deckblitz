@@ -124,14 +124,12 @@ describe("the kill is looked for first", () => {
     const { game } = table({ players: 3, deck: "Forest", life: 40 });
     game.state.players[B].life = 22;
     spawn(game, "Hill Giant", B);
-    for (let i = 0; i < 2; i += 1) spawn(game, "Craw Wurm", B, { tapped: true });
     spawn(game, "Craw Wurm", C);
     for (let i = 0; i < 7; i += 1) spawn(game, "Grizzly Bears");
     lands(game, "Savannah", 15);
     game.state.zones.perPlayer[A].hand = [];
     toHand(game, "White Sun's Zenith");
     toHand(game, "Overrun");
-    game.state.turn.round = 10;
     expect(move(game)).toBe("Overrun");
   });
 });

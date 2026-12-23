@@ -232,13 +232,17 @@ export const choosePermanents = defineDecision({
     // A forced pick of some but not all (Sunken Hope's "that player returns
     // a creature they control", Tangle Wire's taps): which ones is the whole
     // question — the effect may help or hurt what's picked — so the search
-    // weighs each single one (the least valuable first) or, for several,
-    // the least and the most valuable together.
+    // weighs each single one (the least valuable, the most, and so on in from
+    // both ends: a search tries a dozen) or, for several, the least and the
+    // most valuable together. Least first alone, Seize the Spotlight was tried
+    // on twelve tokens of 37 creatures and never on the one that won (kept
+    // game 8WJ2A-1 turn 45, 2026-12-22).
     const units = legal.eligible.reduce((n, id) => n + (legal.copies?.[id] ?? 1), 0);
     if (legal.min === legal.max && legal.min >= 1 && units > legal.min) {
       const ordered = helpers.order(legal.eligible);
       if (legal.max === 1) {
-        const each = [...ordered].reverse().slice(0, Math.max(2, limit));
+        const least = [...ordered].reverse();
+        const each = [...new Set(least.flatMap((id, i) => [id, ordered[i]!]))].slice(0, Math.max(2, limit));
         return each.map((id) => ({ type: "choose-permanents", player, permanents: [id] }));
       }
       const most = expand(ordered, legal.copies).slice(0, legal.max);

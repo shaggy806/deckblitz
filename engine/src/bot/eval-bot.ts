@@ -1474,6 +1474,33 @@ function freeGain(legal: LegalAction | undefined, me: PlayerId): legal is Extrac
   );
 }
 
+/** The most playouts a choice of one among many gets (`optionsOfOne`): the
+ * answers a decision lists at most, choosing none and v1's own. */
+const ONE_OF_MOST = 34;
+
+/** What any copy of the card `id` has in common, where one would do as well
+ * as another: a card in a library, a hand or a graveyard. `null` for anything
+ * else. */
+function anyCopyOf(state: GameState, id: ObjectId): string | null {
+  const object = state.objects[id];
+  if (object === undefined || (object.zone !== "library" && object.zone !== "hand" && object.zone !== "graveyard")) return null;
+  return Object.keys(object.counters).length === 0 ? `${object.owner}:${object.zone}:${object.cardName}` : null;
+}
+
+/**
+ * How many playouts a choice of one card or permanent needs for each to be
+ * tried, copies of one card counted once; 0 for any other choice. Which one
+ * is the whole question, and a dozen tried of a list dearest first left the
+ * cheap ones out: Zur the Enchanter's search never came to All That Glitters,
+ * the best of 15 to 22 by 5 to 52 points in eight of the kept games'
+ * (2026-12-22). A choice of several has more answers than any count covers,
+ * and its order is what serves it.
+ */
+function optionsOfOne(state: GameState, legal: LegalAction | undefined): number {
+  if (legal === undefined || (legal.kind !== "choose-from-zone" && legal.kind !== "choose-permanents") || legal.max !== 1) return 0;
+  return Math.min(ONE_OF_MOST, new Set(legal.eligible.map((id) => anyCopyOf(state, id) ?? id)).size + 2);
+}
+
 /**
  * `answers` without finding nothing, where `legal` searches our own library
  * for lands to put onto our battlefield: a land there is never worse than none.
@@ -1685,11 +1712,22 @@ function bestDecision(
   }
   let runnerUp = -Infinity;
   let whole = inheritedScore !== null;
+  // A second copy of a card is the same answer, where one card is chosen.
+  const tried = new Set<string>();
+  const oneCard = (action: Action): string | null =>
+    legal?.kind === "choose-from-zone" && legal.max === 1 && action.type === "choose-from-zone" && action.chosen.length === 1
+      ? anyCopyOf(view.state, action.chosen[0]!)
+      : null;
+  const inheritedCard = oneCard(inherited);
+  if (inheritedCard !== null) tried.add(inheritedCard);
   for (const candidate of candidates) {
     if (won() || spent(budget) || budget.left <= reserve) break;
     const key = JSON.stringify(candidate);
     if (seen.has(key)) continue;
     seen.add(key);
+    const card = oneCard(candidate);
+    if (card !== null && tried.has(card)) continue;
+    if (card !== null) tried.add(card);
     const scored = score(candidate);
     const value = scored === null ? null : scored + aim(candidate);
     if (value !== null) scoredValues.set(key, value);
@@ -5632,7 +5670,8 @@ export class EvalBotController extends HeuristicBotController {
       : setsToEnter(view, this.cards, choice, this.playerId) !== null
         ? SET_PLAYOUTS
         : GAIN_STEPS;
-    const budget = this.budget(Math.min(DECISION_ROLLOUTS + gainSteps, this.maxSimulations + gainSteps), 1);
+    const rollouts = Math.max(DECISION_ROLLOUTS, optionsOfOne(view.state, choice));
+    const budget = this.budget(Math.min(rollouts, this.maxSimulations) + gainSteps, 1);
     // A free "you may cast" is judged by what the spell does as the stack
     // resolves, not through the other players' turns: the cast costs nothing
     // to weigh against later, and one playout of each answer through those

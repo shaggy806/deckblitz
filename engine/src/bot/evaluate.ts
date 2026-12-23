@@ -840,6 +840,18 @@ export function eliminationShare(round: number): number {
   return ELIMINATION_FLOOR + (1 - ELIMINATION_FLOOR) * grown;
 }
 
+/**
+ * What the kill that leaves one opponent counts as, in kills. An even seat's
+ * chance goes from a quarter to a third by the first of three, and from a
+ * third to a half by the second. Measured (`bot:price`, 442 positions of
+ * average-deck games, 2026-12-22): the weakest of three opponents out is worth
+ * 3 ± 3 points of win chance, the weakest of two 17 ± 9, beside 14 ± 8 for
+ * twelve 2/2s; and the evaluation gave 34, 42 and 72 of its own. With two
+ * opponents left a bot made twelve Cats where Overrun killed one of them (kept
+ * game 8G96K-3 turn 37).
+ */
+const LEAVES_ONE = 2.5;
+
 /** `weights` with a deck's own-feature weights laid over them, made once per
  * pair. */
 function ownWeightsOf(weights: EvalWeights, own: Readonly<Partial<EvalWeights>> | undefined): EvalWeights {
@@ -860,7 +872,8 @@ function ownWeightsOf(weights: EvalWeights, own: Readonly<Partial<EvalWeights>> 
 /**
  * Score an {@link EvalOutcome} from `me`'s seat: my position, minus my
  * strongest opponent's, minus a smaller share of the average of everyone else
- * still in the game, plus `eliminations` for each opponent already out. My
+ * still in the game, plus `eliminations` for each opponent already out, and
+ * more for the one whose going left a single opponent (`LEAVES_ONE`). My
  * position is scored with my deck's own weights, if it has any
  * (`deck-bias.ts`); everyone else's with the shared ones.
  *
@@ -917,7 +930,9 @@ export function scoreOutcome(outcome: EvalOutcome, weights: EvalWeights): number
   theirs.sort((a, b) => b - a);
   const kills =
     outcome.eliminated !== undefined && outcome.eliminated > 0
-      ? weights.eliminations * eliminationShare(outcome.round ?? ELIMINATION_FULL_ROUND) * outcome.eliminated
+      ? weights.eliminations *
+        eliminationShare(outcome.round ?? ELIMINATION_FULL_ROUND) *
+        (outcome.eliminated + (theirs.length === 1 ? LEAVES_ONE - 1 : 0))
       : 0;
   if (theirs.length === 0) return mine + kills;
   // One it put out of the game lost all they had, `eliminations` beside it.

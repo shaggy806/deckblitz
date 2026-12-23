@@ -41,6 +41,13 @@ things measured and left are in `docs/backlog-notes.md`.
   also says when to stop: 2 of the 109 kills that win the game are missed now. The other outcome worth the same, a turn the
   seat lives through, was counted the same way over 148 games: 25 turns ended dead on the board, two plays of any kind found
   a way out on 3 of them, and those lived 5 deals in 12 where the bot's own turn lived 2. Nothing to build there.
+- **Count what a limit cuts off.** The bots look at so many of everything, best first, and a list whose order is wrong for
+  one question hides its best answers past the end, where no log shows them. Ask the kept decisions a limit bites on again
+  without it (a constant read from the environment in `engine/dist`), and read where the answer gains (2026-12-22, some
+  1,600 decisions). Eight targets a spell cost nothing: 3 answers of 298 changed at sixty. A dozen playouts a question hid
+  All That Glitters from Zur's search, and Ghalta from Deflecting Palm's choice of a source behind twelve lands; forty
+  cards a tutor hid Sol Ring. Give a bot `game.controllerView(player)`, not a view made by hand: one without its `player`
+  gets v1's answer to every question, and the first run of this said no limit mattered.
 - **Count a lead before building it.** A play seen once in a game read by eye is a lead, not a rate. Ten left over from
   sixteen games were counted over the 564 kept ones in an afternoon (2026-12-22), and most dissolved: the bot did it
   rightly nearly every time, or the right play won no more often ("Tried", below).
