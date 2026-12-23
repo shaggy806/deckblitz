@@ -1288,17 +1288,10 @@ function evalStaticCondition(
       }
       return countIn(you) >= condition.atLeast;
     }
-    case "delirium": {
+    case "delirium":
       // Distinct card *types*, not cards — one artifact creature is two of
-      // the four. Printed types: layer effects don't reach a graveyard.
-      const types = new Set<string>();
-      for (const id of state.zones.perPlayer[you].graveyard) {
-        const object = state.objects[id];
-        if (object === undefined) continue;
-        for (const t of registry.get(printedCardName(object)).types) types.add(t);
-      }
-      return types.size >= 4;
-    }
+      // the four.
+      return cardTypesInGraveyards(state, registry, you, { ownedBy: "you" }) >= 4;
     case "full-party":
       // Rule 700.8c: a party of four.
       return partySizeOf(state, registry, you) === 4;
@@ -1675,7 +1668,7 @@ function evalStaticCondition(
           for (const id of cards) {
             const card = state.objects[id];
             if (card.exiledFaceDown !== undefined || card.foretold === true) continue;
-            for (const type of registry.get(printedCardName(card)).types) types.add(type);
+            for (const type of effectiveTypes(state, registry, card)) types.add(type);
           }
           return types.size >= condition.atLeast;
         }
@@ -2296,7 +2289,7 @@ function staticProtection(
   const exiledTypes =
     p.exiledCardTypes === true
       ? (liveReferenceObjects(state, registry, "exiled-with-source", { you: source.controller, source: source.id }) ?? []).flatMap(
-          (card) => registry.get(printedCardName(state.objects[card]!)).types,
+          (card) => effectiveTypes(state, registry, state.objects[card]!),
         )
       : [];
   return {
@@ -5533,8 +5526,9 @@ export function colorSetAmongPermanents(
 /**
  * How many card types there are among the cards in graveyards matching
  * `filter` from `you`'s perspective, each type once (rule 205.2a lists them)
- * — Tarmogoyf, delirium. A card of two types gives both. Tokens aren't
- * cards.
+ * — Tarmogoyf, delirium. A card of two types gives both, its types there as
+ * they are now: Grist, the Hunger Tide is a creature too, and any creature card
+ * an artifact under Biotransference. Tokens aren't cards.
  */
 export function cardTypesInGraveyards(
   state: GameState,

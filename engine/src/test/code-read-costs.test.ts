@@ -23,7 +23,9 @@ import {
   life,
   named,
   nextTurn,
+  pickModes,
   pickTargets,
+  pt,
   ref,
   settle,
   spawn,
@@ -395,4 +397,61 @@ it("a permanent without its abilities shows nobody the next card (Courser of Kru
     expect(hand(game)).toContain(top);
     expect(game.viewFor(B).objects[top]).toBeUndefined();
   }
+});
+
+describe("a card's types off the battlefield are what they are now", () => {
+  it("delirium counts them as Tarmogoyf does (Biotransference; Grist, the Hunger Tide)", () => {
+    for (const [made, cards] of [
+      ["Biotransference", ["Grizzly Bears", "Lightning Bolt", "Divination"]],
+      // A creature in every zone but one (its first ability).
+      ["Wastes", ["Grist, the Hunger Tide", "Lightning Bolt", "Divination"]],
+    ] as const) {
+      const { game } = table();
+      spawn(game, made);
+      const channeler = spawn(game, "Dragon's Rage Channeler");
+      const goyf = spawn(game, "Tarmogoyf");
+      for (const card of cards) toGraveyard(game, card);
+      expect([pt(game, goyf).power, pt(game, channeler).power]).toEqual([4, 3]);
+    }
+  });
+
+  it("so does the count of six (Omnivorous Flytrap)", () => {
+    const { game, a } = table();
+    spawn(game, "Biotransference");
+    for (const card of ["Grizzly Bears", "Lightning Bolt", "Divination", "Forest", "Glorious Anthem"]) toGraveyard(game, card);
+    const bears = spawn(game, "Grizzly Bears");
+    pickTargets(a, bears, null);
+    enter(game, "Omnivorous Flytrap");
+    expect(counters(game, bears)).toBe(4);
+  });
+
+  it("and the cards exiled with a permanent (Keen-Eyed Curator, Mirror Golem)", () => {
+    const { game, a } = table();
+    spawn(game, "Biotransference");
+    const curator = spawn(game, "Keen-Eyed Curator");
+    lands(game, "Wastes", 6);
+    for (const card of ["Grizzly Bears", "Lightning Bolt", "Divination"]) {
+      activate(game, curator, 0, { targets: [ref(toGraveyard(game, card))] });
+    }
+    expect(pt(game, curator)).toEqual({ power: 7, toughness: 7 });
+    pickModes(a, 0);
+    pickTargets(a, toGraveyard(game, "Hill Giant"));
+    const golem = enter(game, "Mirror Golem");
+    const rod = spawn(game, "Rod of Ruin");
+    const aim = { type: "activate-ability", player: A, source: rod, abilityIndex: 0, targets: [ref(golem)] } as const;
+    expect(game.canDispatch(aim)).not.toBeNull();
+    expect(game.canDispatch({ ...aim, targets: [ref(curator)] })).toBeNull();
+  });
+
+  it("a creature spell is an enchantment spell under Secret Arcade, for Swan Song too", () => {
+    const { game } = table();
+    spawn(game, "Secret Arcade");
+    lands(game, "Forest", 2);
+    lands(game, "Island", 1, B);
+    const bears = toHand(game, "Grizzly Bears");
+    cast(game, bears, { settle: false });
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Swan Song", B), { player: B, targets: [ref(bears)] });
+    expect([zone(game, bears), tokensNamed(game, "2/2 Blue Bird Token", A)]).toEqual(["graveyard", 1]);
+  });
 });

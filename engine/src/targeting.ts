@@ -1240,7 +1240,7 @@ function isLegalTargetUncached(
     }
     case "enchantment-instant-or-sorcery-spell": {
       if (ref.kind !== "object" || !isSpellOnStack(state, ref.object)) return false;
-      const t = registry.get(printedCardName(state.objects[ref.object])).types;
+      const t = effectiveTypes(state, registry, state.objects[ref.object]);
       return t.includes("enchantment") || t.includes("instant") || t.includes("sorcery");
     }
     case "activated-or-triggered-ability":
