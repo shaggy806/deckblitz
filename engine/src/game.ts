@@ -44901,10 +44901,7 @@ export class Game {
         if (!this.triggerFilterOk(spec.filter, event.object, self)) return false;
         if (spec.noncreatureOnly) {
           const castObject = this.state.objects[event.object];
-          if (
-            castObject !== undefined &&
-            this.registry.get(printedCardName(castObject)).types.includes("creature")
-          ) {
+          if (castObject !== undefined && effectiveTypes(this.state, this.registry, castObject).includes("creature")) {
             return false;
           }
         }

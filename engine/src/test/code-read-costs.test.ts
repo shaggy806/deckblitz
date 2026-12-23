@@ -443,6 +443,26 @@ describe("a card's types off the battlefield are what they are now", () => {
     expect(game.canDispatch({ ...aim, targets: [ref(curator)] })).toBeNull();
   });
 
+  it("Grist is a creature spell, and a card cast for its bestow cost is none (their rulings)", () => {
+    for (const [name, creature] of [["Grist, the Hunger Tide", true], ["Boon Satyr", false]] as const) {
+      const { game } = table();
+      lands(game, "Bayou", 5);
+      lands(game, "Island", 2, B);
+      const bears = spawn(game, "Grizzly Bears");
+      spawn(game, "Beast Whisperer");
+      spawn(game, "Monastery Swiftspear");
+      const card = toHand(game, name);
+      cast(game, card, { settle: false, ...(creature ? {} : { overload: true, targets: [ref(bears)] }) });
+      // "Whenever you cast a creature spell", or prowess's noncreature one: never both.
+      const triggered = game.state.zones.shared.stack.slice(1).map((id) => game.state.objects[id].cardName);
+      expect(triggered).toEqual([creature ? "Beast Whisperer" : "Monastery Swiftspear"]);
+      game.dispatch({ type: "pass-priority", player: A });
+      const legal = (counter: string): boolean =>
+        game.canDispatch({ type: "cast-spell", player: B, card: toHand(game, counter, B), targets: [ref(card)] }) === null;
+      expect([legal("Essence Scatter"), legal("Negate")]).toEqual([creature, !creature]);
+    }
+  });
+
   it("a creature spell is an enchantment spell under Secret Arcade, for Swan Song too", () => {
     const { game } = table();
     spawn(game, "Secret Arcade");

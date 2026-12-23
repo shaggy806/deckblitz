@@ -1218,20 +1218,21 @@ function isLegalTargetUncached(
     }
     case "spell":
       return ref.kind === "object" && isSpellOnStack(state, ref.object);
-    // A spell's types are those of the face on the stack (`printedCardName`):
-    // an Adventure cast as its instant half is an instant spell, not a
-    // creature spell (rule 715.3b), a copy of a spell what it copies.
+    // A spell's types are those of the face on the stack (an Adventure cast as
+    // its instant half is an instant spell, not a creature spell, rule 715.3b;
+    // a copy of a spell is what it copies), as they are now: Grist, the Hunger
+    // Tide is a creature spell, and one cast for its bestow cost isn't.
     case "creature-spell":
       return (
         ref.kind === "object" &&
         isSpellOnStack(state, ref.object) &&
-        registry.get(printedCardName(state.objects[ref.object])).types.includes("creature")
+        effectiveTypes(state, registry, state.objects[ref.object]).includes("creature")
       );
     case "noncreature-spell":
       return (
         ref.kind === "object" &&
         isSpellOnStack(state, ref.object) &&
-        !registry.get(printedCardName(state.objects[ref.object])).types.includes("creature")
+        !effectiveTypes(state, registry, state.objects[ref.object]).includes("creature")
       );
     case "instant-or-sorcery-spell": {
       if (ref.kind !== "object" || !isSpellOnStack(state, ref.object)) return false;
