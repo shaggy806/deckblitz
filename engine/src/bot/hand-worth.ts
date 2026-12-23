@@ -15,7 +15,10 @@
  * - **A land** is {@link NEXT_LAND} for the first one in hand while the
  *   board wants lands (it is the next land drop), an average card for the
  *   ones behind it, and {@link SURPLUS_LAND} once the board has
- *   `landsWanted` of them.
+ *   `landsWanted` of them. A spell with a land on its back (Sea Gate
+ *   Restoration) is worth the better of the two, as a land behind every land
+ *   that is nothing else: three lands in, a hand with no land drop threw it
+ *   away as a seven-drop (2026-12-23).
  * - **A creature** is read off the board terms a body gets (`creatures` 2.5,
  *   `power` and `toughness` 0.5 each): a Grizzly Bears 0.9, a Craw Wurm the
  *   cap. One with any ability is never below average: what the ability does
@@ -95,7 +98,7 @@ import type { CardDefinition } from "../cards/define.js";
 import { effectWorth } from "../effect-worth.js";
 import type { EffectSpec } from "../effects.js";
 import { matchesFilter } from "../filter.js";
-import { manaSourcesToCome, pipsShort } from "../land-colors.js";
+import { landFaces, manaSourcesToCome, pipsShort } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { Color } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -270,9 +273,13 @@ interface Reader {
 /** See {@link Reader.keeps}. */
 export type KeepWorth = (def: CardDefinition) => number;
 
-function isLand(state: GameState, registry: CardRegistry, id: ObjectId): boolean {
+/** Whether a card is a land drop from hand, and `"alone"` for one that is
+ * nothing else (`landFaces`). */
+function landInHand(state: GameState, registry: CardRegistry, id: ObjectId): "alone" | "or-spell" | null {
   const name = state.objects[id]?.cardName;
-  return name !== undefined && registry.has(name) && registry.get(name).types.includes("land");
+  if (name === undefined || !registry.has(name)) return null;
+  const def = registry.get(name);
+  return def.types.includes("land") ? "alone" : landFaces(registry, def).length > 0 ? "or-spell" : null;
 }
 
 /** A tutor's quality: `CONVERT` of the best cards it could find. A tutor
@@ -413,18 +420,28 @@ function qualityOf(reader: Reader, id: ObjectId, tutors: boolean): number {
   const object = reader.state.objects[id];
   if (object === undefined || !reader.registry.has(object.cardName)) return 1;
   const def = reader.registry.get(object.cardName);
-  if (def.types.includes("land")) {
-    const keys = reader.keeps === undefined ? 0 : UNLOCKS * unlocks(reader, id);
-    if (reader.lands >= reader.landsWanted) return SURPLUS_LAND + keys;
-    // Read for what to keep, every land up to the early few is a land drop to
-    // come: the third nearly as needed as the next, the fourth less.
-    const at = reader.lands + reader.landsAhead;
-    if (reader.keeps !== undefined && reader.landsAhead > 0 && at < EARLY_LANDS) {
-      return (at < THIRD_LAND ? EARLY_LAND - LATER_LAND : NEXT_LAND) + keys;
-    }
-    if (reader.landsAhead > 0) return 1 + keys;
-    return (reader.keeps !== undefined && reader.lands < EARLY_LANDS ? EARLY_LAND : NEXT_LAND) + keys;
+  const land = landInHand(reader.state, reader.registry, id);
+  if (land === "alone") return landQuality(reader, id);
+  const cast = castQuality(reader, def, id, tutors);
+  return land === null ? cast : Math.max(cast, landQuality(reader, id));
+}
+
+/** The quality of the card `id` as a land. */
+function landQuality(reader: Reader, id: ObjectId): number {
+  const keys = reader.keeps === undefined ? 0 : UNLOCKS * unlocks(reader, id);
+  if (reader.lands >= reader.landsWanted) return SURPLUS_LAND + keys;
+  // Read for what to keep, every land up to the early few is a land drop to
+  // come: the third nearly as needed as the next, the fourth less.
+  const at = reader.lands + reader.landsAhead;
+  if (reader.keeps !== undefined && reader.landsAhead > 0 && at < EARLY_LANDS) {
+    return (at < THIRD_LAND ? EARLY_LAND - LATER_LAND : NEXT_LAND) + keys;
   }
+  if (reader.landsAhead > 0) return 1 + keys;
+  return (reader.keeps !== undefined && reader.lands < EARLY_LANDS ? EARLY_LAND : NEXT_LAND) + keys;
+}
+
+/** The quality of the card `id`, of `def`, as the spell on its front. */
+function castQuality(reader: Reader, def: CardDefinition, id: ObjectId, tutors: boolean): number {
   const returns = returnsFrom(def);
   if (returns !== null) {
     const cost = Math.max(0, cheapestManaValue(reader.registry, def) - (reader.lands + 1));
@@ -481,7 +498,7 @@ export function handCardQuality(
   landsWanted: number,
   keeps?: KeepWorth,
 ): number {
-  const landsAhead = state.zones.perPlayer[player].hand.filter((card) => isLand(state, registry, card)).length;
+  const landsAhead = state.zones.perPlayer[player].hand.filter((card) => landInHand(state, registry, card) !== null).length;
   const sources = manaSourcesToCome(state, registry, player);
   return qualityOf(
     { state, registry, player, lands, landsWanted, landsAhead, sources, ...(keeps !== undefined ? { keeps } : {}) },
@@ -524,15 +541,17 @@ function handQualities(
     sources: manaSourcesToCome(state, registry, player),
     ...(keeps !== undefined ? { keeps } : {}),
   };
-  const landsInHand = hand.filter((id) => isLand(state, registry, id)).length;
+  const kinds = hand.map((id) => landInHand(state, registry, id));
+  const alone = kinds.filter((kind) => kind === "alone").length;
+  const landsInHand = kinds.filter((kind) => kind !== null).length;
   const out = new Map<ObjectId, number>();
-  let landsAhead = 0;
-  for (const id of hand) {
-    const land = isLand(state, registry, id);
+  const before = { alone: 0, "or-spell": alone };
+  for (const [i, id] of hand.entries()) {
+    const kind = kinds[i];
     // A tutor's find joins the whole hand; a hand card is read behind the
-    // lands before it.
-    out.set(id, qualityOf({ ...base, landsAhead: land ? landsAhead : landsInHand }, id, true));
-    if (land) landsAhead += 1;
+    // lands before it, and one that is a spell too behind all that aren't.
+    out.set(id, qualityOf({ ...base, landsAhead: kind === null ? landsInHand : before[kind] }, id, true));
+    if (kind !== null) before[kind] += 1;
   }
   return out;
 }

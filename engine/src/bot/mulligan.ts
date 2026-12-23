@@ -47,7 +47,7 @@
  */
 
 import { isManaAbility } from "../abilities.js";
-import { cardManaColors } from "../land-colors.js";
+import { cardManaColors, landFaces, playableFaces } from "../land-colors.js";
 import type { Color } from "../mana.js";
 import { mulliganCardsOwed } from "../decisions/shared/mulligan-math.js";
 import type { CardDefinition, CardRegistry } from "../cards.js";
@@ -116,15 +116,6 @@ const definitionFor = (
 ): CardDefinition | null =>
   registry.has(object.cardName) ? registry.get(object.cardName) : null;
 
-/** Every face's definition, for a card that has more than one. An MDFC whose
- * back is a land (Agadeem's Awakening) is a land for counting purposes — it's a
- * land drop whenever the hand needs one to be. */
-function facesOf(registry: CardRegistry, def: CardDefinition): readonly CardDefinition[] {
-  const faces = def.faces;
-  if (faces === null || faces.length < 2) return [def];
-  return faces.filter((name) => registry.has(name)).map((name) => registry.get(name));
-}
-
 const isLandFilter = (filter: CardFilter): boolean =>
   filter.type === "land" || (filter.types ?? []).includes("land");
 
@@ -185,7 +176,12 @@ function bouncesALand(def: CardDefinition): boolean {
 /** One card in an opening hand, reduced to what the policy needs from it. */
 interface HandCard {
   readonly id: ObjectId;
+  /** An MDFC whose back is a land (Agadeem's Awakening) is one for counting
+   * purposes — it's a land drop whenever the hand needs one to be (`landFaces`).
+   * Not a card that turns into one once it is out (Growing Rites of Itlimoc). */
   readonly isLand: boolean;
+  /** Such an MDFC: a spell as well. */
+  readonly spellToo: boolean;
   /** Needs another land to be one ({@link bouncesALand}). */
   readonly bounces: boolean;
   /** Makes two mana or more a turn. */
@@ -208,12 +204,14 @@ function readHand(
     // reachable from scripts and tests: treat it as an uncastable nonland
     // rather than throwing in the middle of a mulligan.
     if (def === null) {
-      return { id: object.id, isLand: false, bounces: false, makesTwo: false, isRamp: false, manaValue: 99, needs: [], makes: new Set() };
+      return { id: object.id, isLand: false, spellToo: false, bounces: false, makesTwo: false, isRamp: false, manaValue: 99, needs: [], makes: new Set() };
     }
-    const faces = facesOf(registry, def);
+    const faces = playableFaces(registry, def);
+    const isLand = landFaces(registry, def).length > 0;
     return {
       id: object.id,
-      isLand: faces.some((face) => face.types.includes("land")),
+      isLand,
+      spellToo: isLand && !def.types.includes("land"),
       bounces: bouncesALand(def),
       makesTwo: manaPerTurn(def) >= 2,
       isRamp: faces.some(isRamp),
@@ -336,7 +334,10 @@ export function shouldMulligan(
  * Surplus lands first — past the third or fourth, a land is the most
  * replaceable card in a small hand — then the most expensive spells, since a
  * hand that just shrank is a hand that will be casting cheap things. Ramp is
- * discounted so it survives that second cut.
+ * discounted so it survives that second cut. A spell with a land on its back is
+ * one of the lands where the others leave the hand short, and otherwise a
+ * spell: with seven lands out Fell the Profane was the first card discarded, a
+ * surplus land.
  */
 export function chooseBottomOfHand(
   hand: readonly GameObject[],
@@ -359,9 +360,13 @@ export function chooseBottomOfHand(
       : Math.max(clamp(Math.round(kept * LAND_SHARE), 2, 4), Math.min(bias?.minLands ?? 0, kept));
 
   let landsSeen = 0;
+  let placesLeft = keepLands - cards.filter((card) => card.isLand && !card.spellToo).length;
   const ranked = cards.map((card, index) => {
     let score: number;
-    if (card.isLand) {
+    if (card.spellToo && placesLeft > 0) {
+      placesLeft -= 1;
+      score = 90;
+    } else if (card.isLand && !card.spellToo) {
       landsSeen += 1;
       score = landsSeen <= keepLands ? 90 : -60;
     } else if (landsInPlay > 0) {

@@ -52,7 +52,7 @@ import { matchesFilter } from "../filter.js";
 import type { CardFilter } from "../filter.js";
 import { usableFromGraveyard } from "../from-graveyard.js";
 import { handedRound } from "../handed-round.js";
-import { commanderReadiness, manaSourceColors, pipsShort } from "../land-colors.js";
+import { commanderReadiness, landFaces, manaSourceColors, pipsShort } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { StaticPlay } from "../play-permission.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
@@ -2689,7 +2689,7 @@ export function libraryTopOf(
   const library = all.filter((id) => !knownSet.has(id));
   const isLand = (at: GameState, id: ObjectId): boolean => {
     const object = at.objects[id];
-    return object !== undefined && registry.has(object.cardName) && registry.get(object.cardName).types.includes("land");
+    return object !== undefined && registry.has(object.cardName) && landFaces(registry, registry.get(object.cardName)).length > 0;
   };
   const averages = new Map<string, number>();
   return {

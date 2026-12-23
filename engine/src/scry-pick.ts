@@ -12,6 +12,8 @@
  *   `LANDS_WANTED` among its battlefield, its hand and the lands already
  *   kept above it — or when it makes a colour the bot can't yet make
  *   (`land-colors.ts`), with the lands in hand counted as made. Past that it's a flood card, and goes.
+ *   So does a spell with a land on its back (Sea Gate Restoration) while a
+ *   land would, being the drop where the hand has no other.
  * - **A spell** stays unless it's far from castable: its mana value more
  *   than `TURNS_AWAY` lands beyond what the bot has (lands kept above it
  *   counted), two fewer if it needs a colour the bot can't make with no land
@@ -27,7 +29,7 @@
 import type { CardRegistry } from "./cards.js";
 import { computeCharacteristics } from "./characteristics.js";
 import { usableFromGraveyard } from "./from-graveyard.js";
-import { cardManaColors, missingColors } from "./land-colors.js";
+import { landDropColors, missingColors } from "./land-colors.js";
 import { COLORS, manaValue, parseManaCost } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import type { GameState } from "./state.js";
@@ -49,7 +51,6 @@ export function scryAway(
   cards: readonly ObjectId[],
   mode: "scry" | "surveil",
 ): ObjectId[] {
-  const isLand = (name: string): boolean => registry.has(name) && registry.get(name).types.includes("land");
   const identity = state.players[me]?.commanderIdentity ?? [];
 
   let lands = 0;
@@ -70,26 +71,31 @@ export function scryAway(
   const missing = missingColors(state, registry, me);
   for (const id of state.zones.perPlayer[me]?.hand ?? []) {
     const name = state.objects[id]?.cardName;
-    if (name === undefined || !isLand(name)) continue;
+    const colors = name === undefined || !registry.has(name) ? null : landDropColors(registry, registry.get(name), identity);
+    if (colors === null) continue;
     lands += 1;
-    for (const c of cardManaColors(registry.get(name), identity)) missing.delete(c);
+    for (const c of colors) missing.delete(c);
   }
 
   const away: ObjectId[] = [];
   for (const id of cards) {
     const name = state.objects[id]?.cardName;
     if (name === undefined || !registry.has(name)) continue;
-    if (isLand(name)) {
-      const colors = [...cardManaColors(registry.get(name), identity)];
-      if (lands < LANDS_WANTED || colors.some((c) => missing.has(c))) {
+    const def = registry.get(name);
+    const colors = landDropColors(registry, def, identity);
+    if (colors !== null) {
+      if (lands < LANDS_WANTED || [...colors].some((c) => missing.has(c))) {
         lands += 1;
         for (const c of colors) missing.delete(c);
-      } else {
-        away.push(id);
+        continue;
       }
-      continue;
+      // Flood, but for a spell with the land on its back: that is still a spell.
+      if (def.types.includes("land")) {
+        away.push(id);
+        continue;
+      }
     }
-    const cost = parseManaCost(registry.get(name).manaCost);
+    const cost = parseManaCost(def.manaCost);
     const reach = lands + manaRocks;
     // A colour we can't make with no land for it coming is two more turns
     // away: it waits for a fetch or a land draw first.

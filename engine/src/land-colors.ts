@@ -99,6 +99,37 @@ export function cardManaColors(def: CardDefinition, identity: readonly Color[] =
   return out;
 }
 
+/** The faces `def`'s card can be played as from a hand: either side of a modal
+ * double-faced card (rules 712.11b, 712.12), and the front alone of one that
+ * transforms or flips once it is out. */
+export function playableFaces(registry: CardRegistry, def: CardDefinition): readonly CardDefinition[] {
+  if (def.faces === null || def.transform || def.flip) return [def];
+  return def.faces.filter((name) => registry.has(name)).map((name) => registry.get(name));
+}
+
+/**
+ * The lands `def`'s card in a hand could be this turn's land drop as: itself,
+ * both sides of a Pathway, the one behind a spell (Sea Gate Restoration's Sea
+ * Gate, Reborn). Empty for a card that is no land there, Growing Rites of
+ * Itlimoc among them. The mulligan counted such a spell for a land and nothing
+ * else that reads a hand did, so three lands in, a scry put Sea Gate
+ * Restoration on the bottom as a seven-drop (2026-12-23).
+ */
+export function landFaces(registry: CardRegistry, def: CardDefinition): readonly CardDefinition[] {
+  return playableFaces(registry, def).filter((face) => face.types.includes("land"));
+}
+
+/** The colours `def`'s card in a hand would make as the land drop, whichever
+ * land it is played as ({@link cardManaColors}); `null` where it is no land. */
+export function landDropColors(
+  registry: CardRegistry,
+  def: CardDefinition,
+  identity: readonly Color[] = COLORS,
+): ReadonlySet<Color> | null {
+  const faces = landFaces(registry, def);
+  return faces.length === 0 ? null : new Set(faces.flatMap((face) => [...cardManaColors(face, identity)]));
+}
+
 /** The colours `def`'s printed mana abilities make. */
 function printedManaColors(
   def: CardDefinition,
@@ -337,7 +368,7 @@ const pipsOf = (cost: string | null | undefined): Color[] => {
   return COLORS.flatMap((c) => Array<Color>(parsed.colored[c]).fill(c));
 };
 
-const cardColors = new WeakMap<CardDefinition, ReadonlySet<Color>>();
+const dropColors = new WeakMap<CardDefinition, { readonly colors: ReadonlySet<Color> | null }>();
 
 /** {@link manaSourceColors} with the lands in hand to come, each as the
  * colours it would make: what `me` will be paying with in a turn or two. */
@@ -347,10 +378,9 @@ export function manaSourcesToCome(state: GameState, registry: CardRegistry, me: 
     const name = state.objects[id]?.cardName;
     if (name === undefined || !registry.has(name)) continue;
     const def = registry.get(name);
-    if (!def.types.includes("land")) continue;
-    let colors = cardColors.get(def);
-    if (colors === undefined) cardColors.set(def, (colors = cardManaColors(def)));
-    sources.push(colors);
+    let known = dropColors.get(def);
+    if (known === undefined) dropColors.set(def, (known = { colors: landDropColors(registry, def) }));
+    if (known.colors !== null) sources.push(known.colors);
   }
   return sources;
 }
@@ -448,9 +478,15 @@ export function castGain(state: GameState, registry: CardRegistry, me: PlayerId,
 }
 
 /** Whether a land enters tapped, always or as the board stands (a Moor with
- * its condition unmet), with no way to pay or reveal past it. */
-function staysTappedAsItEnters(state: GameState, registry: CardRegistry, object: GameObject): boolean {
-  return registry.get(object.cardName).static.some((ability) => {
+ * its condition unmet), with no way to pay or reveal past it: as `face`, for a
+ * card that could be more than one. */
+function staysTappedAsItEnters(
+  state: GameState,
+  registry: CardRegistry,
+  object: GameObject,
+  face = registry.get(object.cardName),
+): boolean {
+  return face.static.some((ability) => {
     const r = ability.replacement;
     if (r?.event !== "enters-battlefield" || r.tappedUnlessRevealFromHand !== undefined || r.mayPayLife !== undefined) return false;
     if (r.tapped === true) return true;
@@ -458,11 +494,11 @@ function staysTappedAsItEnters(state: GameState, registry: CardRegistry, object:
   });
 }
 
-/** The colours a land card in hand could make next turn if it were the land
- * drop: its own mana abilities and basic land types, or — a land that
- * fetches untapped (Windswept Heath, Prismatic Vista) — those of the lands in
- * our library its search can find. A land that enters tapped,
- * always or as the board stands (a Moor with its condition unmet), is
+/** The colours a card in hand could make next turn if it were the land
+ * drop, played as `face` (`landFaces`): its own mana abilities and basic land
+ * types, or — a land that fetches untapped (Windswept Heath, Prismatic Vista) —
+ * those of the lands in our library its search can find. A land that enters
+ * tapped, always or as the board stands (a Moor with its condition unmet), is
  * `null`: no mana next turn. An empty set is a colourless source. */
 function nextDropColors(
   state: GameState,
@@ -470,16 +506,17 @@ function nextDropColors(
   me: PlayerId,
   id: ObjectId,
   identity: readonly Color[],
+  face: CardDefinition,
 ): Set<Color> | null {
   const object = state.objects[id];
-  if (object === undefined || !registry.has(object.cardName)) return null;
-  const def = registry.get(object.cardName);
-  if (staysTappedAsItEnters(state, registry, object)) return null;
-  const own = colorsOf(state, registry, id, identity);
+  if (object === undefined || staysTappedAsItEnters(state, registry, object, face)) return null;
+  // In hand the card reads as its front (rule 712.8a).
+  const own =
+    face.name === object.cardName ? colorsOf(state, registry, id, identity) : new Set(printedManaColors(face, identity, null));
   if (own.size > 0) return own;
   const found = new Set<Color>();
   let fetches = false;
-  for (const ability of def.activated ?? []) {
+  for (const ability of face.activated ?? []) {
     const effect = ability.effect;
     if (effect?.kind !== "search-library" || effect.destination !== "battlefield" || effect.enterTapped === true) continue;
     if (ability.cost.mana !== null && ability.cost.mana !== undefined) continue;
@@ -601,9 +638,11 @@ export function commanderReadiness(state: GameState, registry: CardRegistry, me:
       drops = [null];
       for (const id of state.zones.perPlayer[me]?.hand ?? []) {
         const card = state.objects[id]?.cardName;
-        if (card === undefined || !registry.has(card) || !registry.get(card).types.includes("land")) continue;
-        const colors = nextDropColors(state, registry, me, id, identity);
-        if (colors !== null) drops.push(colors);
+        if (card === undefined || !registry.has(card)) continue;
+        for (const face of landFaces(registry, registry.get(card))) {
+          const colors = nextDropColors(state, registry, me, id, identity, face);
+          if (colors !== null) drops.push(colors);
+        }
       }
     }
     const pips = COLORS.flatMap((c) => Array<Color>(cost.colored[c]).fill(c));

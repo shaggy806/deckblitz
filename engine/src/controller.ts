@@ -80,7 +80,7 @@ import { DEFAULT_WEIGHTS, scoreFeatures } from "./bot/evaluate.js";
 import { engineWorthDeployed, playerFeatures } from "./bot/features.js";
 import { lethalDamageTo, killsForDivision } from "./bot/divisions.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
-import { allColors, cardManaColors, castGain, colorToName, landsToFind, manaSourceColors, newColorsFirst } from "./land-colors.js";
+import { allColors, cardManaColors, castGain, colorToName, landFaces, landsToFind, manaSourceColors, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
 import { drawToll } from "./draw-toll.js";
 import { phaseOfStep } from "./turn.js";
@@ -6560,14 +6560,14 @@ export class HeuristicBotController extends AutomaticController {
    */
   protected cyclesNeededLand(state: GameState, offer: LegalAction): boolean {
     if (offer.kind !== "cycle") return false;
-    const name = state.objects[offer.card]?.cardName;
-    if (name === undefined || !this.registry.has(name)) return false;
-    const def = this.registry.get(name);
-    const isLand = (n: string): boolean => this.registry.has(n) && this.registry.get(n).types.includes("land");
-    if (!def.types.includes("land") && !(def.faces ?? []).some(isLand)) return false;
+    const isLand = (id: ObjectId): boolean => {
+      const name = state.objects[id]?.cardName;
+      return name !== undefined && this.registry.has(name) && landFaces(this.registry, this.registry.get(name)).length > 0;
+    };
+    if (!isLand(offer.card)) return false;
     const me = this.playerId;
     const out = landsOut(state, this.registry, me);
-    const inHand = (state.zones.perPlayer[me]?.hand ?? []).filter((id) => id !== offer.card && isLand(state.objects[id]?.cardName ?? "")).length;
+    const inHand = (state.zones.perPlayer[me]?.hand ?? []).filter((id) => id !== offer.card && isLand(id)).length;
     return out + inHand < LANDS_WANTED;
   }
 

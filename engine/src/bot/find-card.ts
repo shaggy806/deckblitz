@@ -42,9 +42,9 @@
 
 import type { Action, LegalAction } from "../actions.js";
 import type { CardRegistry } from "../cards.js";
-import { invalidateComputedCache } from "../characteristics.js";
+import { effectiveTypes, invalidateComputedCache } from "../characteristics.js";
 import { Game } from "../game.js";
-import { landsToFind } from "../land-colors.js";
+import { landFaces, landsToFind } from "../land-colors.js";
 import { manaValue, parseManaCost } from "../mana.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
@@ -151,7 +151,10 @@ function onOurTurn(
  * makes whatever we find. Itself where the engine wouldn't play it. */
 function withLandPlayed(state: GameState, registry: CardRegistry, me: PlayerId, land: ObjectId): GameState {
   const turn = onOurTurn(state, registry, me, [], "next");
-  return simulateAction(turn, registry, { type: "play-land", player: me, card: land }, "stack", "combat") ?? state;
+  const def = registry.get(state.objects[land]!.cardName);
+  // The side that is one, of a spell with a land on its back.
+  const back = def.types.includes("land") ? {} : { face: def.faces!.indexOf(landFaces(registry, def)[0]!.name) };
+  return simulateAction(turn, registry, { type: "play-land", player: me, card: land, ...back }, "stack", "combat") ?? state;
 }
 
 /** The casts and land drops `state` offers for each of `cards`, as actions. */
@@ -205,10 +208,12 @@ export function rankFinds(
     })
     .sort((a, b) => cost(b) - cost(a));
   const all = new Set(each);
+  /** A land drop from hand; `onlyLand`, and nothing else (`landFaces`). */
   const isLand = (id: ObjectId): boolean => {
     const name = state.objects[id]?.cardName;
-    return name !== undefined && registry.has(name) && registry.get(name).types.includes("land");
+    return name !== undefined && registry.has(name) && landFaces(registry, registry.get(name)).length > 0;
   };
+  const onlyLand = (id: ObjectId): boolean => isLand(id) && registry.get(state.objects[id]!.cardName).types.includes("land");
   const ourMain =
     state.turnOrder[state.turn.activePlayerIndex] === me &&
     (state.turn.step === "precombat-main" || state.turn.step === "postcombat-main");
@@ -216,9 +221,11 @@ export function rankFinds(
     // A land in hand is our next drop whatever we find: what else we find is
     // cast with it, and another land waits a turn behind it. Unplayed, the
     // board read as having its land drop to fill, and a Demonic Tutor with a
-    // Forest in hand found a second one over Hill Giant.
+    // Forest in hand found a second one over Hill Giant. A spell with a land
+    // on its back is that drop where no other is held.
     const landsHeld = state.zones.perPlayer[me].hand.filter(isLand);
-    const land = landsHeld.length === 0 ? undefined : landsToFind(state, registry, me, landsHeld)[0];
+    const alone = landsHeld.filter(onlyLand);
+    const land = alone.length === 0 ? landsHeld[0] : landsToFind(state, registry, me, alone)[0];
     const ahead = land === undefined ? state : withLandPlayed(state, registry, me, land);
     const base = hooks.value(onOurTurn(ahead, registry, me, [], "next"));
     const now = ourMain ? waysToPlay(onOurTurn(state, registry, me, each, "now"), registry, me, all, hooks) : new Map<ObjectId, Action[]>();
@@ -238,7 +245,10 @@ export function rankFinds(
       if (end?.result.over === true && end.result.winner === me) return [{ id, worth: Infinity }];
     }
 
-    const landsOut = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === me && isLand(id)).length;
+    const landsOut = state.zones.shared.battlefield.filter((id) => {
+      const object = state.objects[id];
+      return object?.controller === me && effectiveTypes(state, registry, object).includes("land");
+    }).length;
     const short = landsOut <= SHORT_OF_LAND && land === undefined;
     const dead = ourMain && hooks.dead(state);
     // What makes mana goes ahead of the rest while there is little: only what
@@ -259,7 +269,7 @@ export function rankFinds(
     // 11).
     const nextBoard = onOurTurn(ahead, registry, me, [], "next");
     const mana = manaPayableNow(nextBoard, registry, me);
-    const spells = new Set(state.zones.perPlayer[me].hand.filter((id) => !isLand(id) && cost(id) > mana));
+    const spells = new Set(state.zones.perPlayer[me].hand.filter((id) => !onlyLand(id) && cost(id) > mana));
     const outOfReach: { readonly cost: number; readonly worth: number }[] = [];
     if (spells.size > 0 && each.some((id) => makesMana(id))) {
       for (const id of waysToPlay(nextBoard, registry, me, spells, hooks).keys()) spells.delete(id);
@@ -291,7 +301,7 @@ export function rankFinds(
     const bestWay = new Map<ObjectId, { readonly held: GameState; readonly way: Action; readonly share: number }>();
     let tried = 0;
     for (const id of order) {
-      const secondLand = land !== undefined && isLand(id);
+      const secondLand = land !== undefined && onlyLand(id);
       const soon = now.has(id) && !secondLand;
       const ways = now.get(id) ?? next.get(id) ?? later.get(id);
       if (ways === undefined || (tried >= CARDS_TRIED && !wanted(id)) || hooks.spent()) {

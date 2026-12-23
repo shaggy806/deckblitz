@@ -4,11 +4,15 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { LegalAction } from "../actions.js";
 import { blockersInHand, crackback } from "../bot/combat-math.js";
 import { manaPayableNow } from "../bot/enough-x.js";
 import { DEFAULT_WEIGHTS, evaluateState } from "../bot/evaluate.js";
+import { worthKeeping } from "../bot/features.js";
 import { rankFinds } from "../bot/find-card.js";
+import { handCardQuality, mostWorthKeepingFirst } from "../bot/hand-worth.js";
 import { EvalBotController } from "../bot/index.js";
+import { shouldMulligan } from "../bot/mulligan.js";
 import { HeuristicBotController } from "../controller.js";
 import type { PlayerController } from "../controller.js";
 import type { Game } from "../game.js";
@@ -221,5 +225,91 @@ describe("the colours a land or a rock makes, to every reader", () => {
   it("none is a colour for some spells only", () => {
     const flooded = forests(7);
     expect(away(flooded, toLibrary(flooded, "Great Hall of the Citadel"))).toEqual(["Great Hall of the Citadel"]);
+  });
+});
+
+describe("a spell with a land on its back is the land drop a hand needs (rule 712.12)", () => {
+  const onLands = (land: string, n: number, opts: Parameters<typeof table>[0] = {}): Game => {
+    const game = emptyHanded(opts);
+    lands(game, land, n);
+    return game;
+  };
+
+  it("so it stays on top of the library while a land would, and as a spell after", () => {
+    const top = (forests: number, name: string): number => {
+      const game = onLands("Forest", forests);
+      game.state.players[A].commanderIdentity = ["U", "G"];
+      return scryAway(game.state, game.registry, A, [toLibrary(game, name)], "scry").length;
+    };
+    // Seven mana on three lands was out of reach, and went to the bottom.
+    expect(top(3, "Sea Gate Restoration")).toBe(0);
+    expect(top(3, "Avenger of Zendikar")).toBe(1);
+    expect(top(8, "Turntimber Symbiosis")).toBe(0);
+    expect(top(8, "Forest")).toBe(1);
+  });
+
+  it("is worth the next land in a hand without one, and is kept for it", () => {
+    const game = onLands("Island", 3);
+    const worth = (id: ObjectId, n: number): number => handCardQuality(game.state, game.registry, A, id, n, 7);
+    const restoration = toLibrary(game, "Sea Gate Restoration");
+    expect(worth(restoration, 3)).toBe(1.25);
+    toHand(game, "Island");
+    expect(worth(restoration, 3)).toBe(1);
+
+    const discarding = onLands("Island", 3);
+    const hand = ["Grizzly Bears", "Sea Gate Restoration", "Hill Giant"].map((name) => toHand(discarding, name));
+    const kept = mostWorthKeepingFirst(discarding.state, discarding.registry, A, hand, 3, 7, (def) => worthKeeping(discarding.registry, def, 1));
+    expect(discarding.state.objects[kept[0]!].cardName).toBe("Sea Gate Restoration");
+  });
+
+  it("isn't thrown away for a surplus land by a seat with seven", () => {
+    const game = onLands("Swamp", 7);
+    const hand = ["Fell the Profane", "Swamp", "Craw Wurm"].map((name) => game.state.objects[toHand(game, name)]);
+    const thrown = new HeuristicBotController(A, game.registry).chooseDiscards(hand, 1, game.controllerView(A));
+    expect(thrown.map((id) => game.state.objects[id].cardName)).toEqual(["Swamp"]);
+  });
+
+  it("is the land a commander waits for, unless it enters tapped", () => {
+    const ready = (card: string): number => {
+      const game = onLands("Swamp", 3, { commanders: ["Sheoldred, the Apocalypse"] });
+      toHand(game, card);
+      return commanderReadiness(game.state, game.registry, A);
+    };
+    expect(ready("Fell the Profane")).toBe(4);
+    expect(ready("Hagra Mauling")).toBeLessThan(1);
+  });
+
+  it("is the drop a tutor needn't find another land for", () => {
+    const game = onLands("Swamp", 3);
+    toHand(game, "Fell the Profane");
+    expect(finds(game, ["Swamp", "Bog Wraith"])[0]!.name).toBe("Bog Wraith");
+  });
+
+  it("counts, played or in hand, toward the lands a land is cycled for", () => {
+    class Asked extends HeuristicBotController {
+      needed(state: GameState, offer: LegalAction): boolean {
+        return this.cyclesNeededLand(state, offer);
+      }
+    }
+    const needed = (out: readonly string[], hand: readonly string[]): boolean => {
+      const game = emptyHanded();
+      for (const name of out) spawn(game, name);
+      for (const name of hand) toHand(game, name);
+      const card = toHand(game, "Barren Moor");
+      const offer = { kind: "cycle", card, cardName: "Barren Moor", cost: "{B}" } as LegalAction;
+      return new Asked(A, game.registry).needed(game.state, offer);
+    };
+    const spells = Array<string>(4).fill("Fell the Profane");
+    expect(needed(["Swamp", "Swamp", "Swamp"], spells.slice(1))).toBe(true);
+    expect(needed(["Swamp", "Swamp", "Swamp"], spells)).toBe(false);
+    expect(needed([...Array<string>(4).fill("Fell Mire"), "Swamp", "Swamp", "Swamp"], [])).toBe(false);
+  });
+
+  it("a card that only turns into a land once it is out is none", () => {
+    const { game } = table();
+    const seven = ["Forest", "Growing Rites of Itlimoc", "Treasure Map", "Grizzly Bears", "Grizzly Bears", "Craw Wurm", "Colossal Dreadmaw"];
+    const hand = seven.map((name) => game.state.objects[toHand(game, name)]);
+    // One land, and it was kept as three.
+    expect(shouldMulligan(hand, game.registry, 0, { openingHandSize: 7, freeFirstMulligan: true })).toBe(true);
   });
 });
