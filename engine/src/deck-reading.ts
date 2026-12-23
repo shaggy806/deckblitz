@@ -272,12 +272,17 @@ function priceEffect(e: unknown, tokens: (name: string) => CardDefinition | unde
       break;
     case "may":
     case "conditional":
-    case "unless":
     case "reflexive-trigger":
     case "for-each-target":
     case "for-each-player":
     case "each-player-may":
       add(priceEffect(e.effect ?? e.then, tokens));
+      break;
+    case "unless":
+      // What happens where another player won't pay. What we may pay to avoid
+      // (Blood Funnel's counter on our own spell) is no gain of ours.
+      if (e.chooser === "you") out.unpriced = true;
+      else add(priceEffect(e.otherwise, tokens));
       break;
     case "modal": {
       // One mode is chosen: the best of them.

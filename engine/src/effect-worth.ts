@@ -691,16 +691,28 @@ function untargetedWorth(effect: EffectSpec, ctx: WorthContext): number {
     case "for-each-permanent":
     case "for-each-counter-kind":
     case "for-permanent":
-    case "as-player":
     case "delayed-trigger":
     case "with-x":
       return untargetedWorth(effect.effect, ctx);
+    // Another player does it, and "you" in it is them: "you and defending
+    // player each discard a card" was two cards of ours (Eumidian Wastewaker),
+    // and the seven a Wheel and Deal has an opponent draw were ours too.
+    case "as-player": {
+      const player = playersIn(effect.who, ctx)?.[0];
+      return player === undefined ? 0 : untargetedWorth(effect.effect, { ...ctx, controller: player });
+    }
+    // An opponent to choose, as the question offers each: "that player" in it.
+    // Read as nothing, they all tied and the first listed was chosen.
+    case "about-player":
+      return untargetedWorth(effect.effect, { ...ctx, triggerPlayer: effect.player });
     case "conditional":
       return untargetedWorth(effect.then, ctx);
     // A mode chosen as it resolves ("sacrifice an artifact or discard a card",
-    // Vision of Love): the best of them.
-    case "modal":
-      return effect.modes.length === 0 ? 0 : Math.max(...effect.modes.map((mode) => untargetedWorth(mode.effect, ctx)));
+    // Vision of Love): the best of them for whoever chooses.
+    case "modal": {
+      const worths = effect.modes.map((mode) => untargetedWorth(mode.effect, ctx));
+      return worths.length === 0 ? 0 : ctx.controller === ctx.me ? Math.max(...worths) : Math.min(...worths);
+    }
     // "When you do, destroy target creature" (Terra, Herald of Hope; Grist's
     // −2): its targets are chosen as it triggers, by its controller, so each
     // slot at the best it could be given, where there is anything to give it.

@@ -15,7 +15,8 @@ import { relevantXs } from "../bot/relevant-x.js";
 import { castsWipe, sweepsOf } from "../bot/wipes.js";
 import { textsOf } from "../cast-text.js";
 import { HeuristicBotController } from "../controller.js";
-import { pendingLibraryLoss } from "../effect-worth.js";
+import { readCard } from "../deck-reading.js";
+import { effectWorth, pendingLibraryLoss } from "../effect-worth.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
@@ -372,5 +373,49 @@ describe("a creature card taken from a graveyard and helped", () => {
     const action = asked(game).casts(game.state, offer);
     const target = action.type === "cast-spell" ? action.targets?.[0] : undefined;
     expect(target?.kind === "object" && game.state.objects[target.object].cardName).toBe("Shivan Dragon");
+  });
+});
+
+describe("what another player does by our effect is theirs", () => {
+  const worth = (game: Game, effect: Parameters<typeof effectWorth>[0], targets: readonly PlayerId[] = [], that?: PlayerId): number =>
+    effectWorth(effect, { state: game.state, me: A, controller: A, targets: targets.map(ref), triggerPlayer: that, cards: game.registry });
+
+  it("Eumidian Wastewaker's defending player gives up a card of their own", () => {
+    const { game } = table({ life: 40 });
+    lands(game, "Swamp", 1);
+    lands(game, "Swamp", 1, B);
+    const { effect } = game.registry.get("Eumidian Wastewaker").triggered[0];
+    const [ours, theirs] = effect?.kind === "sequence" ? effect.effects : [];
+    expect(worth(game, ours, [], B)).toBe(-2);
+    expect(worth(game, theirs, [], B)).toBe(2);
+  });
+
+  it("Wheel and Deal's seven cards are the opponent's", () => {
+    const { game } = table({ life: 40 });
+    expect(worth(game, game.registry.get("Wheel and Deal").effect, [B])).toBeLessThan(0);
+  });
+
+  it("v1 names the opponent it costs the most, not the first", () => {
+    // Every opponent read as worth the same, so Bob gave up a token.
+    const { game } = table({ players: 3, life: 40 });
+    lands(game, "Swamp", 5);
+    spawn(game, "Saproling Token");
+    spawn(game, "Saproling Token", B);
+    spawn(game, "Shivan Dragon", C);
+    cast(game, toHand(game, "Infernal Offering"), { settle: false });
+    game.advanceUntil((s) => s.awaiting?.kind === "choose-modes");
+    const asks = game.state.awaiting;
+    const answer = new HeuristicBotController(A, game.registry).act(game.controllerView(A));
+    const chosen = answer.type === "choose-modes" && asks?.kind === "choose-modes" ? asks.modes[answer.modes[0]].effect : undefined;
+    expect(chosen).toMatchObject({ kind: "about-player", player: C });
+  });
+
+  it("and a deck's payoffs are sized by what comes of an opponent not paying", () => {
+    const { registry } = table().game;
+    const first = (name: string) => readCard(registry.get(name), (token) => (registry.has(token) ? registry.get(token) : undefined)).wants[0];
+    // "Return it to your hand unless target opponent pays 3 life": a card.
+    expect(first("Athreos, God of Passage")).toMatchObject({ channel: "dies", size: 2 });
+    // "Counter that spell unless you sacrifice a creature" is no gain.
+    expect(first("Blood Funnel")).toMatchObject({ channel: "cast", size: 0, unpriced: true });
   });
 });
