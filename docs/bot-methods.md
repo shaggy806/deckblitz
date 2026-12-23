@@ -48,6 +48,10 @@ things measured and left are in `docs/backlog-notes.md`.
   All That Glitters from Zur's search, and Ghalta from Deflecting Palm's choice of a source behind twelve lands; forty
   cards a tutor hid Sol Ring. Give a bot `game.controllerView(player)`, not a view made by hand: one without its `player`
   gets v1's answer to every question, and the first run of this said no limit mattered.
+- **A search that ends by itself may have ended early.** Neither time nor a limit cut the blocks short: the climb used
+  nine simulations of two hundred and stopped where no one step helped. On the boards small enough, score every answer
+  there is with the bot's own scorer and compare (2026-12-22): half of 454 kept blocks had eight ways to block, and a
+  better one was left in one of eight. The same count said the attacks were fine, a quarter of a point short.
 - **Count a lead before building it.** A play seen once in a game read by eye is a lead, not a rate. Ten left over from
   sixteen games were counted over the 564 kept ones in an afternoon (2026-12-22), and most dissolved: the bot did it
   rightly nearly every time, or the right play won no more often ("Tried", below).
@@ -76,7 +80,12 @@ things measured and left are in `docs/backlog-notes.md`.
   average the leading ones over a few shuffles, the same ones for each.
 - **A climb finds only what one of its steps reaches without getting worse on the way.** Blocks could be
   added and taken off, not swapped, and the better blocker lay past no block at all. And a step tries
-  its few likeliest changes: anything that moves the ranking can push the right one out of them.
+  its few likeliest changes: anything that moves the ranking can push the right one out of them. Where the
+  answers are few, list them all and add each up first; a sum over a whole answer orders them better than a
+  climb does, and costs nothing (`bot/block-order.ts`).
+- **Choices made one at a time never see what they do together.** Six triggers, 38 damage between them, each went at a
+  creature with a player on 29: ask of the first whether all of them make the outcome that matters, and once it is
+  begun ask again at each step, since the next search knows nothing of the last (`bot/finishing.ts`, 2026-12-22).
 - **A plan is replayed on a key of the board it expects**: what the key leaves out is never looked at
   again (our graveyard, until a tutor found nothing).
 - **The bill, or the reward, lies past the end of the rollout**, which stops as the next turn begins:
@@ -128,6 +137,9 @@ things measured and left are in `docs/backlog-notes.md`.
 - **To tune an order of search, score everything once and try the orders offline.** Every set on 49 boards
   took ten minutes; after that each order took milliseconds, and the weights could be read on boards
   they weren't tuned on. The first weights, guessed, had hidden that the table was worth having.
+- **Better by the bot's own score isn't better until it is played on.** Blocks were: 51 changed, 2.6 ± 2.4 points of
+  win chance. A tutor's finds weren't: thirty played to the end of the turn where six are came out 3.4 points higher
+  and played on 10 ± 11 worse, since the best of thirty noisy scores is often the noisiest (2026-12-22).
 - **A decision about building is judged by where the seat stands two and four of its turns on**, over the same
   deals, each position first squashed to a rough win chance (a logistic, 25 points a step). Which card a tutor should
   find (2026-12-22) couldn't be told by who won (the seats short of mana won 0 to 17% either way), nor by raw points
@@ -243,6 +255,11 @@ things measured and left are in `docs/backlog-notes.md`.
 | Fewer attackers at a planeswalker | v2 sent one it didn't need in 1 of 156 kept attacks asked again, with a blocker allowed for each creature that could block (2026-12-22). v1 did in 31 of 271, and its look-aheads with it: that is fixed (`sentAtPermanents`) | here |
 | A blocker kept home by the monarch, whose attack leaves none | 11 of 1,236 kept attacks asked again; played on both ways, the bot's own attack won 11 deals of 15 and the best blocker kept home 5 (2026-12-22) | here |
 | No attack into a blocker that kills for nothing while another player is open | 9 of the same 1,236, most of them 1/1 tokens (menace and double strike look like more of them until they are counted) | here |
+| Working things out ahead to save the bots time (2026-12-22) | Time is no longer what they lack: the kept games record how each live decision was reached, and since 2026-12-15 the clock cut 0 to 4% of a browser's searches, where it had cut 4 to 24% in most. What is read off a card is already kept with its definition, and every deck's combos come from a table. What did pay was one value worked out once a pass inside the engine: profile the slowest kept turns, not the average one (`COMPLETED.md`, "A wide board with a permanent that grants an ability") | here |
+| A cache of playouts | 5 and 8% of two games' simulating repeated a rollout already made in the decision or earlier in the turn | here |
+| A tutor playing thirty of its finds on to the end of the turn, for six | 43 of 186 searches find another card, 3.4 points better by the bot's score; 21 of them played on, 10 ± 11 points of win chance worse (5 better, 8 worse) | here |
+| v1's blocks in the look-aheads replaced by the ones the sums pick | The sums' pick is 4.0 points short of the best block where v1's is 10.5, but people block as v1 does: of 166 blocks people declared, v1 makes the same one 66% of the time, the sums and v2 61% | here |
+| Two attackers at once where the attack climb sends nobody | Nearly all of the quarter point an attack leaves by the climb's own score, and the defenders' own blocks refuse most of them | here |
 
 The mulligan work (2026-11-28) has its patches in `.scratch/mulligan-experiments` on the main PC. Judge
 a mulligan by the seat's position after its 4th and 6th turns, both arms from the same deal; whole games

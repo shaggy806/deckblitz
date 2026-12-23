@@ -13,10 +13,11 @@
  *
  * Combat is searched separately, because one-ply is blind to it: attacks are
  * declared *before* blocks, so the state right after "declare attackers" shows
- * only tapped creatures. Attacks and blocks are built one pair at a time, each
- * candidate simulated through blocks and damage (`simulateCombat`), and never
+ * only tapped creatures. Attacks are built one pair at a time, each candidate
+ * simulated through blocks and damage (`simulateCombat`), and never
  * enumerated — a ten-creature board against three opponents has about a
- * million attack declarations. Two checks frame every attack (see
+ * million attack declarations. Blocks mostly have few enough to list, and are
+ * (`block-order.ts`). Two checks frame every attack (see
  * `combat-math.ts`): swing with everything when that's lethal through the
  * best blocks, and never leave too little home to survive the crackback.
  *
@@ -34,7 +35,7 @@ import { defaultRegistry } from "../cards/default-registry.js";
 import { HeuristicBotController, StandInController, asksToBuyAnother, compareReach, isCastPayoff, isLandfallPermanent, namesBasicLandType, payoffFirst, paysOffFor, sweepsOf } from"../controller.js";
 import type { ControllerView, LandReach, PlayerController } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { activePlayerOf, printedCardName, rulesTextName } from "../state.js";
+import { activePlayerOf, permanentCount, printedCardName, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
 import { matchesFilter, supertypesOf } from "../filter.js";
 import type { CardFilter } from "../filter.js";
@@ -160,6 +161,7 @@ import type { Horizon, RolloutPolicy } from "./simulate.js";
 import { RISK_MAX, digOf, namedDigIn, nameToDigFor, namesWithinRisk, offeredByDig, pressesOn } from "./dig.js";
 import { winningName, winningOffer, winsByDigging } from "./dig-win.js";
 import { rankFinds } from "./find-card.js";
+import { aimedAtPlayer, finish, usualEnd } from "./finishing.js";
 import { losesAtExtraTurnEnd, winsInExtraTurn } from "./extra-turn-win.js";
 import { makesManaByCounters } from "./live-mana.js";
 import { losesToNextDraw, standsBeforeTheDraw } from "./next-upkeep.js";
@@ -1559,6 +1561,9 @@ function bestDecision(
    * another did better), where every answer was scored. */
   ledBy?: (lead: number) => void,
   onScore?: EvalBotOptions["onScore"],
+  /** Answers that begin the death of a player this turn, each with the board
+   * the rest of the turn spent on it leaves (`EvalBotController.finishers`). */
+  finishers?: () => readonly { readonly action: Action; readonly after: GameState }[],
 ): Action {
   const me = view.player;
   if (inherited.player !== me || budget.left <= 1 || spent(budget)) return inherited;
@@ -1626,7 +1631,9 @@ function bestDecision(
       simulateAction(state, cards, action, horizon, rollout, selfFor?.(action)),
     );
     trace?.(action, after);
-    if (after === null) return null;
+    return after === null ? null : valued(action, after);
+  };
+  const valued = (action: Action, after: GameState): number => {
     // An answer is checked against the swing back as an attack or a tap is:
     // one that leaves us dead to the crackback on the board it ends on
     // scores below every answer that doesn't (`OPEN_ANSWER`). A creature
@@ -1719,6 +1726,14 @@ function bestDecision(
       { members: mine, score: bestScore },
     );
     return found.members.length > 0 ? chosenOf(found.members) : inherited;
+  }
+  // A kill the rest of the turn makes, begun with this answer: worth the board
+  // it ends on, whatever the answer comes to by itself.
+  for (const { action, after } of won() ? [] : (finishers?.() ?? [])) {
+    const value = valued(action, after);
+    trace?.(action, after);
+    onScore?.(action, value);
+    if (value > bestScore) [best, bestScore] = [action, value];
   }
   let runnerUp = -Infinity;
   let whole = inheritedScore !== null;
@@ -3062,6 +3077,11 @@ export class EvalBotController extends HeuristicBotController {
     if (fromCombo !== null && step !== null && !this.paysLifeIntoPing(view.state, step)) {
       this.lastDecision = audit(view.state.awaiting === null ? "priority" : "decision", null, "combo line");
       return this.acted(view, fromCombo);
+    }
+    const toFinish = this.finishOn(view);
+    if (toFinish !== null) {
+      this.lastDecision = audit(view.state.awaiting === null ? "priority" : "decision", null, "finishing");
+      return this.acted(view, toFinish);
     }
     if (this.turnIsUp(view.state)) {
       this.lastDecision = audit("priority", null, "turn is up");
@@ -5694,6 +5714,7 @@ export class EvalBotController extends HeuristicBotController {
     const asked = view.state.awaiting;
     const horizon: Horizon = asked?.kind === "cast-now" && asked.ask.free ? "stack" : this.horizon;
     let lead = -1;
+    let finishers: ReturnType<EvalBotController["finishers"]> = [];
     const search = (): Action =>
       bestDecision(
         view,
@@ -5715,6 +5736,7 @@ export class EvalBotController extends HeuristicBotController {
           lead = by;
         },
         this.onScore,
+        () => (finishers = this.finishers(view.state, inherited, budget)),
       );
     // Which card to discard: every answer keeps as many, so the hand is read
     // for which are worth keeping (`withHandReadForKeeps`) — an engine above
@@ -5722,6 +5744,9 @@ export class EvalBotController extends HeuristicBotController {
     // which to leave on top, for the same: a card for a card.
     const keeping = view.state.awaiting?.kind === "discard" || view.state.awaiting?.kind === "scry";
     const answer = keeping ? withHandReadForKeeps(search) : search();
+    // The answer that begins a kill, taken for the kill: the turn is spent on it.
+    const begun = finishers.find(({ action }) => action === answer);
+    if (begun !== undefined) this.finishing = { turn: view.state.turn.number, victim: begun.victim };
     if (payment !== null) this.declinedPayment = answer.type === "choose-modes" && answer.modes.length === 0 ? payment : null;
     if (asking !== null) {
       if (lead >= REPEAT_LEAD || Math.abs(lead) <= TIE) {
@@ -5741,6 +5766,97 @@ export class EvalBotController extends HeuristicBotController {
     this.lastDecision ??= audit("decision", budget);
     this.noteCost(view.state, budget);
     return answer;
+  }
+
+  /** The opponents the rest of a turn was already found not to kill, each with
+   * how much we had to do it with (`finishers`): our permanents and our hand,
+   * less their permanents, a blocker gone being as good as an attacker more.
+   * Asked again only with more: a turn of sacrifices under Mayhem Devil has a
+   * hundred triggers to aim, and less to do it with at each. */
+  private unfinished = new Map<PlayerId, { readonly turn: number; readonly means: number }>();
+  /** The opponent this turn is being spent on killing (`finishers`). */
+  private finishing: { readonly turn: number; readonly victim: PlayerId } | null = null;
+
+  /**
+   * The answer to a question on the way to a kill this turn has begun
+   * (`finishers`): a trigger's target, the attack, what to put in. Played out
+   * from the board as it now stands, against the blocks the player would make,
+   * and given while it still ends with them dead; the search answers
+   * otherwise. What we cast on the way is the search's all along.
+   */
+  private finishOn(view: ControllerView): Action | null {
+    const { state } = view;
+    const me = this.playerId;
+    const begun = this.finishing;
+    if (begun === null || state.awaiting === null) return null;
+    if (begun.turn !== state.turn.number || state.players[begun.victim]?.hasLost !== false) {
+      this.finishing = null;
+      return null;
+    }
+    const defends = this.realBlocks;
+    return this.onClock(state, () => {
+      const line = finish(state, this.cards, me, begun.victim, { defends });
+      const answer = line?.answer ?? null;
+      if (line === null || answer === null || answer.player !== me) return null;
+      if (view.legalActionsAfter !== undefined && view.legalActionsAfter(answer) === null) return null;
+      if (answer.type !== "declare-attackers") return answer;
+      // The attack is where one kill can be two: the search's own is asked as
+      // well, and stands if the turn ends better for it.
+      const searched: Action = { type: "declare-attackers", player: me, attackers: this.declareAttackers(view) };
+      const usual = usualEnd(state, this.cards, me, { first: searched, defends });
+      const value = (end: GameState): number => evaluateState(end, this.cards, me, this.weights);
+      return usual !== null && value(usual) >= value(line.after) ? searched : answer;
+    });
+  }
+
+  /** The blocks an opponent would make, where a kill turns on them. */
+  private readonly realBlocks = (player: PlayerId): PlayerController => new RealBlocksController(player, this.cards, this.weights);
+
+  /**
+   * On our own turn, with a trigger of ours to aim that could deal a player
+   * damage: the opponents who are dead by the end of the turn if it, every
+   * such trigger after it and the attack all go at them
+   * (`bot/finishing.ts`), each with this trigger at them for an answer. One
+   * at a time a trigger is worth more at a creature it kills, and so was
+   * every one of six that between them were 38 damage at a player on 29.
+   */
+  private finishers(
+    state: GameState,
+    usual: Action,
+    budget: SearchBudget,
+  ): { readonly action: Action; readonly after: GameState; readonly victim: PlayerId }[] {
+    const me = this.playerId;
+    const asked = state.awaiting;
+    if (asked?.kind !== "choose-targets" || asked.player !== me || usual.type !== "choose-targets" || this.horizon !== "turn") return [];
+    if (asked.current !== undefined || asked.divide !== undefined || activePlayerOf(state) !== me) return [];
+    const turn = state.turn.number;
+    const permanentsOf = (player: PlayerId): number =>
+      permanentCount(state, state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === player));
+    const ours = permanentsOf(me) + state.zones.perPlayer[me].hand.length;
+    let anyway: GameState | null | undefined;
+    return state.turnOrder.flatMap((victim) => {
+      if (victim === me || state.players[victim].hasLost || outOfTime(budget)) return [];
+      const means = ours - permanentsOf(victim);
+      const before = this.unfinished.get(victim);
+      if (before !== undefined && before.turn === turn && before.means >= means) return [];
+      const targets = aimedAtPlayer(state, this.cards, usual.targets, asked.options, victim);
+      if (targets === null) return [];
+      const action: Action = { ...usual, targets };
+      // Found against v1's blocks, then held to the ones they would make and
+      // to another deal of our library: a kill the draws of one deal make (The
+      // Ur-Dragon's three cards and one of them put in) isn't there to begin.
+      // Nor is one who dies whatever this trigger does anybody to spend it on.
+      const found = timed(budget, () => finish(state, this.cards, me, victim, { first: action }));
+      if (found !== null && !outOfTime(budget)) {
+        if (anyway === undefined) anyway = timed(budget, () => usualEnd(state, this.cards, me, { first: usual }));
+        if (anyway?.players[victim]?.hasLost === true) return [];
+        const dealt = withHiddenCards(state, this.cards, me, { memory: this.memory, ownLibraryDeal: 1 });
+        const again = timed(budget, () => finish(dealt, this.cards, me, victim, { first: action, defends: this.realBlocks }));
+        if (again !== null) return [{ action, after: again.after, victim }];
+      }
+      if (!rolloutAborted()) this.unfinished.set(victim, { turn, means });
+      return [];
+    });
   }
 
   /**

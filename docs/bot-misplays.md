@@ -4,6 +4,29 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-22 — Could the bots have stopped the user? (2MH9R-1, Hearthhull against three bots)
+
+Status: **fixed** (`bot/finishing.ts`; `bot-finishing.test.ts`). The user won on turn 24, their sixth: Nissa, Resurgent
+Animist and Traveling Chocobo, the Scapeshift they drew that turn, then Hearthhull, the Worldseed and Will of the
+Sultai, all three bots dead at once. Read with every hand open (`game:replay`).
+
+- **The one chance was the turn before, and it was a kill.** Ramos's seat cast The Ur-Dragon beside Terror of the Peaks
+  and Roaming Throne: 10 and 10 as it entered, 6 and 6 for the Utvara Hellkite its attack put in, 3 and 3 for Rivaz of
+  the Claw. 38 damage and Terror's own 5 in the air, with the user on 29 and nothing that blocks a flier, and pbToast's
+  seat on 23. All six triggers went at creatures.
+- **Why.** Each trigger is aimed for itself, and one trigger's damage does more to a creature it kills than to a player it
+  doesn't. v1 plans the triggers already waiting together, not the ones the attack will bring; and the kill looked for
+  first (`killOpened`) asks only where our attackers have the power for six tenths of a life, 9 against 23 here.
+- **The fix.** On our own turn, a trigger that could go at a player is also tried as the start of their death: the rest
+  of the turn played out with every such trigger and the attack at them, against the blocks they would make and on a
+  second deal of our library. It is worth the board it ends on, and once begun it is asked again at each question on
+  the way. The seat now kills a player that turn: pbToast's, which it scores 43.6, where killing the user came to 19.8
+  and its own six creatures to 20.8. It couldn't see the hand that won the next turn, so the user would still have won.
+- **Not a chance after all: Nissa.** Rivaz's 3 would have killed her. With six counters on Quest for the Necropolis she
+  comes back for {B}, and Scapeshift is still castable off the same lands (checked on the engine).
+- **Nothing in hand to stop it.** The turn itself met no untapped mana and no answer but Edgar Markov's Teferi's
+  Protection, drawn on turn 22 and never affordable beside what that turn cast.
+
 ## 2026-12-22 — Sixteen fresh games of complex decks, read by eye
 
 Status: **most fixed**; what is left is in `docs/bot-gaps.md`, "What the games read by eye left". Sixteen games of four

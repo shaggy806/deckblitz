@@ -2,6 +2,7 @@
   {
     "date": "2026-12-22",
     "notes": [
+      "Bots see when the turn's triggers and their attack could kill a player between them. One with The Ur-Dragon, Terror of the Peaks and Roaming Throne aimed 38 damage at creatures with an opponent on 23 life.",
       "Bots look at every way they could block, and block better for it. With 6 life against a trampling Colossal Dreadmaw, one put a creature on a Memnite and died, when both of its creatures on the Dreadmaw would have saved it.",
       "Bots search their library for the card that does the most on the turn they cast it. One with a single land in play could look up a six-mana Dragon while a Sol Ring sat in the library.",
       "Bots aim Deflecting Palm and the Circles of Protection at whatever is about to hit them. They could pick one of their own lands with a Ghalta attacking.",
