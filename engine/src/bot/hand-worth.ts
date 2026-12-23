@@ -487,8 +487,7 @@ function castQuality(reader: Reader, def: CardDefinition, id: ObjectId, tutors: 
 }
 
 /** The quality of one card of `player`'s that isn't in their hand, were it
- * added to it, with `lands` lands in play — see the module comment. What a
- * search into hand is ranked by (`controller.ts`). */
+ * added to it, with `lands` lands in play — see the module comment. */
 export function handCardQuality(
   state: GameState,
   registry: CardRegistry,
@@ -498,13 +497,24 @@ export function handCardQuality(
   landsWanted: number,
   keeps?: KeepWorth,
 ): number {
+  return qualityIfAdded(state, registry, player, lands, landsWanted, keeps)(id);
+}
+
+/** {@link handCardQuality} of each of many cards: what a search into hand is
+ * ranked by (`controller.ts`) and a library averaged by (`features.ts`). The
+ * hand and what makes our mana are read once, not again for every card. */
+export function qualityIfAdded(
+  state: GameState,
+  registry: CardRegistry,
+  player: PlayerId,
+  lands: number,
+  landsWanted: number,
+  keeps?: KeepWorth,
+): (id: ObjectId) => number {
   const landsAhead = state.zones.perPlayer[player].hand.filter((card) => landInHand(state, registry, card) !== null).length;
   const sources = manaSourcesToCome(state, registry, player);
-  return qualityOf(
-    { state, registry, player, lands, landsWanted, landsAhead, sources, ...(keeps !== undefined ? { keeps } : {}) },
-    id,
-    true,
-  );
+  const reader: Reader = { state, registry, player, lands, landsWanted, landsAhead, sources, ...(keeps !== undefined ? { keeps } : {}) };
+  return (id) => qualityOf(reader, id, true);
 }
 
 /** The `handQuality` feature: how far `player`'s hand is above or below a

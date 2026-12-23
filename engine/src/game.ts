@@ -16363,9 +16363,10 @@ export class Game {
   // --- combat -----------------------------------------------------
 
   /** Everything the active player's attackers may be declared against (rule
-   * 508.1). Delegates to `combat/eligibility.ts`. */
-  private legalDefenders(attacker: PlayerId): readonly (PlayerId | ObjectId)[] {
-    return legalDefenders(this.state, this.registry, attacker);
+   * 508.1). Delegates to `combat/eligibility.ts`. A list of its own: a choice
+   * offered among them goes into the state (`putIntoAttack`). */
+  private legalDefenders(attacker: PlayerId): (PlayerId | ObjectId)[] {
+    return [...legalDefenders(this.state, this.registry, attacker)];
   }
 
   /** True if an attack target `id` is a planeswalker (an `ObjectId`) rather

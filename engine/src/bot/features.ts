@@ -61,7 +61,7 @@ import { POISON_LETHAL, printedCardName, rulesTextName, settledTally } from "../
 import { HARMFUL_COUNTERS, manaPerTurn, turnTriggerMana } from "../target-polarity.js";
 import { playersAttackableNextTurn, readyToBlock } from "../combat/eligibility.js";
 import { attackTaxAt, canBlock, combatCreatures, killsAlone, manaToAttackWith } from "./combat-math.js";
-import { handCardQuality, handQuality as handQualityOf } from "./hand-worth.js";
+import { handCardQuality, handQuality as handQualityOf, qualityIfAdded } from "./hand-worth.js";
 import type { KeepWorth } from "./hand-worth.js";
 import type { CombatCreature } from "./combat-math.js";
 import { goneAtEndStep, goneAtOwnUpkeep } from "./gone-at-end-step.js";
@@ -2668,10 +2668,10 @@ export function libraryTopWorth(
   if (library.slice(top).some(remembered)) top = run(false);
   if (top === 0) return 0;
   const average = context.average(state, lands, landsWanted);
-  const keeps = keepsNow(state, registry, player);
+  const quality = qualityIfAdded(state, registry, player, lands, landsWanted, keepsNow(state, registry, player));
   let worth = 0;
   for (let i = 0; i < Math.min(top, LIBRARY_TOP_SHARE.length); i += 1) {
-    const off = handCardQuality(state, registry, player, library[i], lands, landsWanted, keeps) - average;
+    const off = quality(library[i]) - average;
     worth += LIBRARY_TOP_SHARE[i] * Math.sign(off) * Math.max(0, Math.abs(off) - LIBRARY_TOP_MARGIN);
   }
   return worth;
@@ -2709,8 +2709,8 @@ export function libraryTopOf(
       const seen = averages.get(key);
       if (seen !== undefined) return seen;
       const cards = library.filter((id) => at.objects[id] !== undefined);
-      const keeps = keepsNow(at, registry, player);
-      const total = cards.reduce((sum, id) => sum + handCardQuality(at, registry, player, id, lands, landsWanted, keeps), 0);
+      const quality = qualityIfAdded(at, registry, player, lands, landsWanted, keepsNow(at, registry, player));
+      const total = cards.reduce((sum, id) => sum + quality(id), 0);
       const average = cards.length === 0 ? 1 : total / cards.length;
       averages.set(key, average);
       return average;

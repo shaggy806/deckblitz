@@ -59,7 +59,7 @@ import { massWorthAt, relevantXs } from "./bot/relevant-x.js";
 import { withoutRunawayCopies } from "./bot/runaway-copies.js";
 import { journalTotal } from "./journal.js";
 import { maxHandSize } from "./max-hand-size.js";
-import { handCardQuality } from "./bot/hand-worth.js";
+import { qualityIfAdded } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import {
@@ -8664,7 +8664,7 @@ export class HeuristicBotController extends AutomaticController {
         state.objects[id]?.controller === this.playerId &&
         computeCharacteristics(state, this.registry, id).types.includes("land"),
     ).length;
-    return (id) => handCardQuality(state, this.registry, this.playerId, id, lands, LANDS_WANTED);
+    return qualityIfAdded(state, this.registry, this.playerId, lands, LANDS_WANTED);
   }
 
   /**
