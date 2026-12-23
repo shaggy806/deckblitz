@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Game, autoSettle } from "engine";
 import type { ObjectId } from "engine";
 import type { PassSettings, ServerMessage } from "protocol";
@@ -1634,6 +1634,20 @@ describe("Room: passing preferences and stops", () => {
       expect(room.game.state.objects[hero].counters?.["+1/+1"]).toBe(1);
       expect(room.game.state.zones.shared.stack.length).toBe(0);
       expect(at(room)).toEqual({ holder: active, step: "declare-blockers", active });
+    });
+
+    // Each question asked of a window (is it only mana, only an ability,
+    // could it change the combat?) listed all the holder could do afresh:
+    // 22 ms a time on a board of 356 permanents, four or five times.
+    it("lists what a window's holder may do once, for all that is asked of it", () => {
+      const { room, active, activeConn, beside } = attack(SKIP_MANA, ["Agent Phil Coulson", "Prodigal Sorcerer"]);
+      room.dispatch(activeConn, { type: "activate-ability", player: active, source: beside[0], abilityIndex: 0 });
+      const lists = vi.spyOn(room.game, "offersFor");
+      const windows = vi.spyOn(room as unknown as { autoAdvanceHumanSeat: () => boolean }, "autoAdvanceHumanSeat");
+      room.dispatch(activeConn, { type: "pass-priority", player: active });
+      expect(at(room)).toEqual({ holder: active, step: "declare-blockers", active });
+      expect(windows.mock.calls.length).toBeGreaterThan(1);
+      expect(lists.mock.calls.length).toBe(windows.mock.calls.length);
     });
 
     it("is kept for a player the attack isn't aimed at, who could change it", () => {

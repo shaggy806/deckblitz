@@ -1788,9 +1788,9 @@ export class Room {
    * pressed there passes it, and a window that comes after something was done
    * in the step is held again. The user, 2026-12-19: the window passed with
    * Agent Phil Coulson's ability up, and an unblocked attacker dealt one
-   * damage less than it could have.
+   * damage less than it could have. `legal` is what `holder` may do now.
    */
-  private holdsForCombat(seat: Seat, state: GameState, holder: PlayerId): boolean {
+  private holdsForCombat(seat: Seat, state: GameState, holder: PlayerId, legal: readonly LegalAction[]): boolean {
     if (state.turn.step !== "declare-blockers" || state.zones.shared.stack.length > 0) return false;
     const moment = this.momentKey();
     if (seat.combatHeldAt === moment) return false;
@@ -1798,7 +1798,7 @@ export class Room {
       const object = state.objects[id];
       return object !== undefined && object.attacking !== null;
     });
-    if (!attacked || !this.game.canChangeCombat(holder)) return false;
+    if (!attacked || !this.game.canChangeCombat(holder, legal)) return false;
     seat.combatHeldAt = moment;
     return true;
   }
@@ -2236,6 +2236,8 @@ export class Room {
     const justCleared = this.clearAutoPassIfDone(seat, s);
 
     // What a person could do: a bot is never offered paying its last life.
+    // Worked out once and handed to each question below: on a wide board it
+    // is most of what the window costs.
     const legal = this.bots.has(seat.player) ? this.game.legalActions(holder) : this.game.offersFor(holder);
     // A tutorial asking the player to pass keeps an empty-stack window for
     // them even with nothing in it (`RoomOptions.holdsPriority`).
@@ -2250,7 +2252,7 @@ export class Room {
     // seat and away again.
     const playingAnother = holder === seat.player && playersControlledBy(s, holder).length > 0;
     const manaOnlyAndSkipping =
-      !kept && (seat.pass.skipManaOnly !== false || playingAnother) && this.game.isDeadForMana(holder);
+      !kept && (seat.pass.skipManaOnly !== false || playingAnother) && this.game.isDeadForMana(holder, legal);
     // All there is to do is use a permanent's ability (a fetch land), nothing
     // is on the stack, and it isn't the seat's own main phase, where that
     // window is the one it plays in: passed too (`PassSettings.skipAbilityOnly`)
@@ -2267,10 +2269,10 @@ export class Room {
       // Being attacked is no spell on the stack, but it is the moment such an
       // ability is for (the user, 2026-11-11): those combat windows are kept.
       !this.isBeingAttacked(s, holder) &&
-      this.game.isDeadButForAbilities(holder) &&
+      this.game.isDeadButForAbilities(holder, legal) &&
       // A window with nothing but mana abilities is `skipManaOnly`'s to pass
       // or keep (a player holding priority with mana up, to bluff).
-      !this.game.isDeadForMana(holder);
+      !this.game.isDeadForMana(holder, legal);
 
     // A one-shot resolve-all: keep passing while the stack drains, and
     // disarm the moment anything real happens (including the stack running
@@ -2304,7 +2306,7 @@ export class Room {
     // So does a combat the holder could change, once blockers are declared
     // (`holdsForCombat`).
     const stopped = !forcedPass && !manaOnlyAndSkipping && !resolvingStack && this.holdsForStop(seat, s);
-    const held = stopped || (!forcedPass && !resolvingStack && this.holdsForCombat(seat, s, holder));
+    const held = stopped || (!forcedPass && !resolvingStack && this.holdsForCombat(seat, s, holder, legal));
     if (
       forcedPass ||
       manaOnlyAndSkipping ||
@@ -2452,7 +2454,7 @@ export class Room {
         // until the damage is dealt, after every attacker's is in — a frame
         // and a bot-speed pause each made a hundred attacking tokens, each
         // blocked, take over a minute and a half (the user, 2026-10-22).
-        if (this.game.isDeadForMana(bot) || move.type === "pass-priority" || move.type === "assign-combat-damage") {
+        if (move.type === "pass-priority" || move.type === "assign-combat-damage" || this.game.isDeadForMana(bot)) {
           // Nothing here a spectator could watch: passing priority, or
           // tapping for mana that casting would have tapped anyway. Spending
           // a frame and a think-time beat on these is worse than pointless —
@@ -2461,9 +2463,8 @@ export class Room {
           // appear well after its own play animation finished. Whatever the
           // move lets through lands in the next frame and is paced there.
           //
-          // `isDeadForMana` short-circuits before `move` is read, but the bot
-          // has already been asked either way, so dispatching `move` rather
-          // than asking again is both correct and free.
+          // The bot has already been asked, so dispatching `move` rather than
+          // asking again is both correct and free.
           this.dispatchBotMove(bot, move);
           if (yielded(i + 1)) return;
           continue;

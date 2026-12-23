@@ -6606,10 +6606,14 @@ export class Game {
    * a real decision. Used to let a player opt in to auto-passing these
    * windows without losing the ability to *manually* hold priority with
    * mana up (e.g. to bluff having an instant) when they haven't opted in.
+   *
+   * `offers`, here and in the two questions below, is `offersFor(player)` as
+   * the game stands, from a caller that has it already: listing it is nearly
+   * all these cost.
    */
-  isDeadForMana(player: PlayerId): boolean {
+  isDeadForMana(player: PlayerId, offers?: readonly LegalAction[]): boolean {
     if (this.state.priority.holder !== player) return false;
-    return this.offersFor(player).every((action) => {
+    return (offers ?? this.offersFor(player)).every((action) => {
       if (action.kind === "pass-priority" || action.kind === "player-mana-ability") return true;
       if (action.kind !== "activate-ability") return false;
       const ability = this.effectiveActivated(action.source)[action.abilityIndex];
@@ -6626,9 +6630,9 @@ export class Game {
    * that would otherwise stop every step of every turn); what it skips is
    * its policy, this only says what the window holds.
    */
-  isDeadButForAbilities(player: PlayerId): boolean {
+  isDeadButForAbilities(player: PlayerId, offers?: readonly LegalAction[]): boolean {
     if (this.state.priority.holder !== player) return false;
-    return this.offersFor(player).every((action) => {
+    return (offers ?? this.offersFor(player)).every((action) => {
       if (action.kind === "pass-priority" || action.kind === "player-mana-ability") return true;
       if (action.kind !== "activate-ability") return false;
       return this.state.objects[action.source]?.zone === "battlefield" || this.isFaceUpPlanar(action.source);
@@ -6645,13 +6649,13 @@ export class Game {
    * unblocked Monica Rambeau went in one damage short, the window passed with
    * Agent Phil Coulson's counter unused).
    */
-  canChangeCombat(player: PlayerId): boolean {
+  canChangeCombat(player: PlayerId, offers?: readonly LegalAction[]): boolean {
     if (this.state.priority.holder !== player) return false;
     const aimsAtBoard = (options: readonly (readonly TargetRef[])[]): boolean =>
       options.some((refs) =>
         refs.some((ref) => ref.kind === "object" && this.state.objects[ref.object]?.zone === "battlefield"),
       );
-    return this.offersFor(player).some((action) => {
+    return (offers ?? this.offersFor(player)).some((action) => {
       if (action.kind === "activate-ability") {
         const ability = this.effectiveActivated(action.source)[action.abilityIndex];
         if (ability === undefined || isManaAbility(ability)) return false;
