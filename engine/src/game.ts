@@ -24015,13 +24015,18 @@ export class Game {
    * abilities, whatever they trigger on (603.2d). Returns how many times.
    */
   private queueOwnTrigger(trigger: PendingTrigger): number {
-    const source = trigger.sourceObjectId;
-    const times =
-      1 +
-      this.triggerDoublersAnywhere(source, false) +
-      (this.state.objects[source]?.zone === "battlefield" ? this.sourceTriggerDoublers(trigger.controller, source, false) : 0);
+    const times = 1 + this.triggersAgain(trigger.sourceObjectId, trigger.controller);
     for (let i = 0; i < times; i += 1) this.state.pendingTriggers.push(trigger);
     return times;
+  }
+
+  /** How many additional times a triggered ability of `source` that
+   * `controller` controls triggers, whatever it triggers on (603.2d). */
+  private triggersAgain(source: ObjectId, controller: PlayerId): number {
+    return (
+      this.triggerDoublersAnywhere(source, false) +
+      (this.state.objects[source]?.zone === "battlefield" ? this.sourceTriggerDoublers(controller, source, false) : 0)
+    );
   }
 
   /**
@@ -37438,11 +37443,18 @@ export class Game {
           this.registry.get(rulesTextName(object)).triggered.some((t) => t.trigger.on === "tapped-for-mana")
         );
       };
+      const permanents = this.state.zones.shared.battlefield.filter(hasOne);
       const planes = (this.state.planechase?.faceUp ?? []).map(({ object }) => object).filter(hasOne);
-      // One whose abilities trigger an additional time (Fractured Realities)
-      // is read that many times over.
-      const again = planes.flatMap((id) => Array.from({ length: this.planeTriggersAgain(id) }, () => id));
-      return [...this.state.zones.shared.battlefield.filter(hasOne), ...planes, ...again];
+      // One whose abilities trigger an additional time (rule 603.2d, which holds
+      // for a triggered mana ability too, 605.4 — Kinnan beside Annie Joins Up,
+      // a plane of Fractured Realities') is read that many times over.
+      const again = (id: ObjectId, times: number): ObjectId[] => Array.from({ length: times }, () => id);
+      return [
+        ...permanents,
+        ...planes,
+        ...permanents.flatMap((id) => again(id, this.triggersAgain(id, this.state.objects[id].controller))),
+        ...planes.flatMap((id) => again(id, this.planeTriggersAgain(id))),
+      ];
     });
     for (const id of holders) {
       const holder = this.state.objects[id];
