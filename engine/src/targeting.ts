@@ -16,6 +16,7 @@ import {
   playerHasProtectionFromEverything,
   protectionPlayers,
   staticConditionMet,
+  staticsBearing,
   turnStatOf,
   withComputedCache,
 } from "./characteristics.js";
@@ -384,7 +385,7 @@ export function playerProtectionBlocks(
       if (qualityMatches(state, registry, player, prot, source, undefined, by)) return true;
     }
   }
-  for (const id of state.zones.shared.battlefield) {
+  for (const id of staticsBearing(state, registry, "playerProtection", true)) {
     const holder = state.objects[id];
     if (holder === undefined || holder.controller !== player) continue;
     const own = hasLostAbilities(state, registry, holder) ? [] : registry.get(rulesTextName(holder)).static;
@@ -764,7 +765,6 @@ function isLegalTargetUncached(
     readonly notTargeted?: boolean;
   } = {},
 ): boolean {
-  const targeted = opts.notTargeted !== true;
   // A player who has left the game took everything they own, and everything
   // they control, with them (rule 800.4a). The engine leaves those objects
   // where they are, to be seen, but none of them is in the game to target.
@@ -777,13 +777,47 @@ function isLegalTargetUncached(
       return false;
     }
   }
+  // An optional slot accepts exactly what its inner spec accepts; whether it
+  // may be left *empty* is a question for the caller, not for a given ref.
+  // So does each member of an "any number of target …" group.
+  if (typeof spec === "object" && (spec.kind === "optional" || spec.kind === "any-number")) {
+    return isLegalTarget(state, registry, spec.of, ref, forPlayer, source, opts);
+  }
+  // One slot over several kinds of object: whichever part accepts it.
+  if (typeof spec === "object" && spec.kind === "one-of") {
+    return spec.of.some((part) => isLegalTarget(state, registry, part, ref, forPlayer, source, opts));
+  }
+  // "Another target …": the inner spec, less what it has to differ from.
+  if (typeof spec === "object" && spec.kind === "other") {
+    if (excludedAsOther(state, spec.than ?? "source", ref, source)) return false;
+    return isLegalTarget(state, registry, spec.of, ref, forPlayer, source, opts);
+  }
+  // What the slot can hold first, then whether that may be targeted. Either
+  // only ever says no, so the order changes no answer; and most of what a slot
+  // is asked about it could never hold (each player, for "target creature").
+  const targeted = opts.notTargeted !== true;
+  return (
+    slotCanHold(state, registry, spec, ref, forPlayer, source, targeted) &&
+    (!targeted || mayBeTargeted(state, registry, spec, ref, forPlayer, source))
+  );
+}
+
+/** Whether a spell or ability of `forPlayer`'s may target `ref` at all: no
+ * hexproof, shroud, protection or prohibition (which can turn on the slot,
+ * `spec`) stops it. */
+function mayBeTargeted(
+  state: GameState,
+  registry: CardRegistry,
+  spec: TargetSpec,
+  ref: TargetRef,
+  forPlayer: PlayerId,
+  source: TargetSource | undefined,
+): boolean {
   // Hexproof (rule 702.11): a permanent with hexproof can't be the target of
   // spells or abilities an opponent of its controller controls. Shroud (rule
   // 702.18 — needed-cards P15) is the same, but blocks *everyone*, including
   // its own controller.
-  if (!targeted) {
-    // Nothing to check here; fall through to the shape of the slot.
-  } else if (ref.kind === "object") {
+  if (ref.kind === "object") {
     const object = state.objects[ref.object];
     if (object !== undefined && object.zone === "battlefield") {
       const keywords = computeCharacteristics(state, registry, ref.object).keywords;
@@ -825,21 +859,24 @@ function isLegalTargetUncached(
     // source with it, targets them (rule 702.16b).
     return false;
   }
-  // An optional slot accepts exactly what its inner spec accepts; whether it
-  // may be left *empty* is a question for the caller, not for a given ref.
-  // So does each member of an "any number of target …" group.
-  if (typeof spec === "object" && (spec.kind === "optional" || spec.kind === "any-number")) {
-    return isLegalTarget(state, registry, spec.of, ref, forPlayer, source, opts);
-  }
-  // One slot over several kinds of object: whichever part accepts it.
-  if (typeof spec === "object" && spec.kind === "one-of") {
-    return spec.of.some((part) => isLegalTarget(state, registry, part, ref, forPlayer, source, opts));
-  }
-  // "Another target …": the inner spec, less what it has to differ from.
-  if (typeof spec === "object" && spec.kind === "other") {
-    if (excludedAsOther(state, spec.than ?? "source", ref, source)) return false;
-    return isLegalTarget(state, registry, spec.of, ref, forPlayer, source, opts);
-  }
+  return true;
+}
+
+/** A slot of its own, not one made of others. */
+type SlotShape = Exclude<TargetSpec, { readonly kind: "optional" | "any-number" | "one-of" | "other" }>;
+
+/** Whether the slot `spec` can hold `ref`, whatever stops it being targeted
+ * ({@link mayBeTargeted}). `targeted`: it's being chosen as a target, which is
+ * when a slot's `asChosen` is asked. */
+function slotCanHold(
+  state: GameState,
+  registry: CardRegistry,
+  spec: SlotShape,
+  ref: TargetRef,
+  forPlayer: PlayerId,
+  source: TargetSource | undefined,
+  targeted: boolean,
+): boolean {
   // A filtered battlefield permanent (see `TargetSpec`). Like the graveyard
   // spec below, handled ahead of the string switch rather than inside it.
   if (typeof spec === "object" && spec.kind === "permanent") {

@@ -3220,7 +3220,7 @@ export function spellHasSplitSecond(state: GameState, registry: CardRegistry, sp
   const printed = registry.get(rulesTextName(spell)).splitSecond;
   if (printed === true) return true;
   if (printed !== false && staticConditionMet(state, registry, spell, printed)) return true;
-  for (const id of state.zones.shared.battlefield) {
+  for (const id of staticsBearing(state, registry, "grantsToSpells")) {
     const source = state.objects[id];
     if (source === undefined) continue;
     for (const ability of registry.get(rulesTextName(source)).static) {
@@ -3319,7 +3319,7 @@ export function playerHasKeyword(
   const has = (source: GameObject, ability: StaticAbility): boolean =>
     ability.playerKeywords?.includes(keyword) === true &&
     (ability.condition === undefined || staticConditionMet(state, registry, source, ability.condition));
-  for (const id of state.zones.shared.battlefield) {
+  for (const id of staticsBearing(state, registry, "playerKeywords")) {
     const source = state.objects[id];
     if (source === undefined || source.controller !== player || hasLostAbilities(state, registry, source)) continue;
     for (const ability of registry.get(rulesTextName(source)).static) {
