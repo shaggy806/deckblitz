@@ -14,11 +14,12 @@
  */
 
 import type { StaticAbility } from "./cards/define.js";
+import { insteadModify, type ReplacementSpec } from "./replacements.js";
 
 type Field = keyof StaticAbility;
 
 /** As true said once as ten times, whoever it is said of. `replacement` is
- * read by its event, below. */
+ * read on its own, below. */
 const SAID_ONCE: ReadonlySet<Field> = new Set<Field>([
   "affects",
   "text",
@@ -66,10 +67,40 @@ const ABOUT_ITSELF: ReadonlySet<Field> = new Set<Field>([
   "exertAsItAttacks",
 ]);
 
+/**
+ * Whether what reads `r` applies it once for every token of a stack, each
+ * being a replacement of its own: three Exalted Sunborns in one stack make
+ * eight tokens of one, as three apart do. What isn't known to happens again
+ * for each permanent that has it (a raised damage), so its tokens stay apart.
+ */
+function countedForEachToken(r: ReplacementSpec): boolean {
+  switch (r.event) {
+    // As it enters, only itself.
+    case "enters-battlefield":
+    // `Game.counterReplacementStepList` and `Game.exploreReplacements`.
+    case "would-add-counter":
+    case "would-explore":
+      return true;
+    // `Game.tokenEventPlan` and `tokenCreationMultiplier`; the ones asked, or
+    // made something else, before the event are asked once a permanent.
+    case "would-create-token":
+      return r.becomes === undefined && r.mayTokensInsteadOneOf === undefined;
+    // `Game.drawCountFor`; not the life lost beside the draw (Blood
+    // Scrivener), nor what changes a whole instruction (Quantum Riddler).
+    case "would-draw":
+      return (
+        r.who === "you" &&
+        r.instruction === undefined &&
+        insteadModify(r.instead)?.set !== undefined &&
+        !(typeof r.instead === "object" && "also" in r.instead && r.instead.also !== undefined)
+      );
+    default:
+      return false;
+  }
+}
+
 export function staticAddsUp(ability: StaticAbility): boolean {
-  // As it enters, only itself; every other replacement (a doubled token, a
-  // raised damage) happens again for each permanent that has it.
-  if (ability.replacement !== undefined && ability.replacement.event !== "enters-battlefield") return true;
+  if (ability.replacement !== undefined && !countedForEachToken(ability.replacement)) return true;
   const self = ability.affects.scope === "self";
   return (Object.keys(ability) as Field[]).some((field) => {
     const said = ability[field];

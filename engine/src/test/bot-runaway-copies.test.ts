@@ -1,6 +1,6 @@
 /**
  * A bot asked which token to copy ("populate") doesn't take the token doubler
- * whose copies would have the next token come out in the thousands: the game
+ * whose copies would have the next token come out as a thousand: the game
  * itself, not only its look-ahead, then stands still (`bot/runaway-copies.ts`,
  * the bots' Family Matters deck, 2026-12-23).
  */
@@ -33,7 +33,7 @@ function copied(doublers: number, Bot: typeof HeuristicBotController): string {
 }
 
 describe("a token doubler to copy", () => {
-  it("is left alone where its copies would make the next token thousands", () => {
+  it("is left alone where its copies would make the next token a thousand", () => {
     expect(copied(3, EvalBotController)).toBe("Nesting Dovehawk");
     expect(copied(3, HeuristicBotController)).toBe("Nesting Dovehawk");
   });

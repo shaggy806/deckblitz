@@ -2,8 +2,8 @@
 //
 // Exalted Sunborn doubles the tokens its controller makes, and "populate" can
 // copy one: with three out it makes eight more, and the next token made after
-// that is two thousand. Each is a permanent of its own where its abilities
-// can't share one stack, and Nesting Dovehawk's hears every other enter: four
+// that is a thousand. Each is a permanent of its own where its abilities
+// can't share one stack, and Nesting Dovehawk's hears every other enter: a
 // million triggers, and the room stands still (the bots' own Family Matters
 // deck, 2026-12-23). A look-ahead can be cut short; the game itself can't be.
 // The search saw only a bigger board, and took it whenever its looks ended in

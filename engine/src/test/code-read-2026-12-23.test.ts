@@ -33,6 +33,50 @@ describe("a stack of tokens", () => {
     const rift = toHand(game, "Lava Axe");
     expect(game.legalActions(A).some((l) => l.kind === "cast-spell" && l.card === rift)).toBe(true);
   });
+
+  /** The objects `name` is, and how many permanents they stand for. */
+  const objects = (game: Game, name: string): readonly number[] =>
+    game.state.zones.shared.battlefield
+      .map((id) => game.state.objects[id]!)
+      .filter((object) => object.cardName === name)
+      .map((object) => object.stackCount ?? 1);
+
+  it("of token doublers is one object, and still doubles once for each (Exalted Sunborn)", () => {
+    const { game } = table();
+    lands(game, "Island", 9);
+    const sunborn = spawn(game, "Exalted Sunborn", A);
+    cast(game, toHand(game, "Rite of Replication"), { targets: [ref(sunborn)], kicked: true });
+    expect(objects(game, "Exalted Sunborn")).toEqual([1, 10]);
+    // Five of the ten, so that the next token stays under the most one event makes.
+    const stack = game.state.zones.shared.battlefield.map((id) => game.state.objects[id]!).find((object) => object.stackCount === 10)!;
+    stack.stackCount = 5;
+    lands(game, "Forest", 1);
+    lands(game, "Plains", 1);
+    cast(game, toHand(game, "Call of the Conclave"));
+    expect(objects(game, "3/3 Centaur Token").reduce((n, each) => n + each, 0)).toBe(2 ** 6);
+  });
+
+  it("of counter raisers is one object, and still adds one for each (Winding Constrictor)", () => {
+    const { game } = table();
+    lands(game, "Island", 9);
+    spawn(game, "Anointed Procession", A);
+    const constrictor = spawn(game, "Winding Constrictor", A);
+    const bear = spawn(game, "Grizzly Bears", A);
+    cast(game, toHand(game, "Rite of Replication"), { targets: [ref(constrictor)], kicked: true });
+    expect(objects(game, "Winding Constrictor")).toEqual([1, 10]);
+    lands(game, "Forest", 1);
+    cast(game, toHand(game, "Battlegrowth"), { targets: [ref(bear)] });
+    expect(counters(game, bear)).toBe(12);
+  });
+
+  it("isn't made of what costs a life each (Blood Scrivener)", () => {
+    const { game } = table();
+    lands(game, "Island", 9);
+    spawn(game, "Anointed Procession", A);
+    const scrivener = spawn(game, "Blood Scrivener", A);
+    cast(game, toHand(game, "Rite of Replication"), { targets: [ref(scrivener)], kicked: true });
+    expect(objects(game, "Blood Scrivener")).toHaveLength(11);
+  });
 });
 
 describe("a player who leaves the game", () => {
