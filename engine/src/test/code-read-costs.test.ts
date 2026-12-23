@@ -379,3 +379,20 @@ it("what mana does for abilities of creatures it doesn't for a creature card in 
   spawn(game, "Agatha's Soul Cauldron");
   expect(cycles("Desert Cerodon")).toMatch(/cannot pay/);
 });
+
+it("a permanent without its abilities shows nobody the next card (Courser of Kruphix, Kenrith's Transformation)", () => {
+  for (const [name, all] of [["Courser of Kruphix", true], ["Glarb, Calamity's Augur", false]] as const) {
+    const { game } = table();
+    const seer = spawn(game, name);
+    const seen = (viewer: PlayerId): boolean => game.viewFor(viewer).revealedLibraryTop[A] !== null;
+    expect([seen(A), seen(B)]).toEqual([true, all]);
+    lands(game, "Forest", 2);
+    cast(game, toHand(game, "Kenrith's Transformation"), { targets: [ref(seer)] });
+    expect([seen(A), seen(B)]).toEqual([false, false]);
+    // Nor is the card then drawn one that everybody saw.
+    const top = game.state.zones.perPlayer[A].library[0];
+    game.debugApplyEffect(A, { kind: "draw", amount: 1 });
+    expect(hand(game)).toContain(top);
+    expect(game.viewFor(B).objects[top]).toBeUndefined();
+  }
+});

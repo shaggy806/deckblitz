@@ -1226,30 +1226,19 @@ function exileHoldings(state: GameState): Map<ObjectId, ObjectId[]> {
  * `viewFor(state, registry, SPECTATOR)`. */
 export const SPECTATOR = "spectator" as PlayerId;
 
-/** What the `StaticAbility.visibility` statics in force (the battlefield's and
- * the command zone's) show `viewer`, past what any player sees anyway. */
+/** What the permanents and emblems in force show `viewer`, past what any player
+ * sees anyway: their `StaticAbility.visibility` statics, and a card's own
+ * `revealsOwnLibraryTop` and `looksAtOwnLibraryTop`. */
 interface Sight {
   /** The players whose hands are revealed, to every player. */
   readonly hands: ReadonlySet<PlayerId>;
-  /** The players whose libraries' top cards are revealed, to every player. */
+  /** The players whose libraries' top cards are revealed, to every player
+   * (Courser of Kruphix, Lantern of Insight). The same whoever looks. */
   readonly libraryTops: ReadonlySet<PlayerId>;
   /** `viewer` may look at face-down creatures they don't control. */
   readonly faceDownCreatures: boolean;
   /** `viewer` may look at the top card of their own library. */
   readonly ownLibraryTop: boolean;
-}
-
-/** Whether `player` plays with the top card of their library revealed, to
- * every player (Courser of Kruphix, Lantern of Insight). Whose sight it is
- * read from doesn't matter: `Sight.libraryTops` is the same for all. */
-function topRevealed(state: GameState, registry: CardRegistry, player: PlayerId, sight: Sight): boolean {
-  return (
-    sight.libraryTops.has(player) ||
-    state.zones.shared.battlefield.some((id) => {
-      const object = state.objects[id];
-      return object.controller === player && registry.get(rulesTextName(object)).revealsOwnLibraryTop;
-    })
-  );
 }
 
 /**
@@ -1260,19 +1249,12 @@ function topRevealed(state: GameState, registry: CardRegistry, player: PlayerId,
  * that card, so it stays seen for the turn (`GameState.revealedThisTurn`).
  */
 export function libraryTopRevealedToAll(state: GameState, registry: CardRegistry, player: PlayerId): boolean {
-  return topRevealed(state, registry, player, sightOf(state, registry, player));
+  return sightOf(state, registry, player).libraryTops.has(player);
 }
 
 /** The card on top of `player`'s library, if `viewer` can see it, else
  * `null`: revealed to everyone, or one `viewer` alone may look at. */
-function seenLibraryTop(
-  state: GameState,
-  registry: CardRegistry,
-  viewer: PlayerId,
-  player: PlayerId,
-  sight: Sight,
-): ObjectId | null {
-  const revealsTop = topRevealed(state, registry, player, sight);
+function seenLibraryTop(state: GameState, viewer: PlayerId, player: PlayerId, sight: Sight): ObjectId | null {
   // "You may look at the top card of your library any time" (Glarb,
   // Calamity's Augur — rule 401.5): shown in its owner's own view only.
   // "You may look at the top card of their library any time" (Xanathar,
@@ -1285,16 +1267,8 @@ function seenLibraryTop(
     (player === viewer &&
       (sight.ownLibraryTop ||
         // For a while, from a resolved effect (The Belligerent).
-        (state.playerEffects ?? []).some((e) => e.owner === player && e.looksAtOwnLibraryTop === true) ||
-        state.zones.shared.battlefield.some((id) => {
-          const object = state.objects[id];
-          return (
-            object.controller === player &&
-            !hasLostAbilities(state, registry, object) &&
-            registry.get(rulesTextName(object)).looksAtOwnLibraryTop
-          );
-        })));
-  return revealsTop || looksAtTop ? (state.zones.perPlayer[player]?.library[0] ?? null) : null;
+        (state.playerEffects ?? []).some((e) => e.owner === player && e.looksAtOwnLibraryTop === true)));
+  return sight.libraryTops.has(player) || looksAtTop ? (state.zones.perPlayer[player]?.library[0] ?? null) : null;
 }
 
 /**
@@ -1305,7 +1279,7 @@ function seenLibraryTop(
  * the card it can see there, and with no other card of its library.
  */
 export function ownLibraryTopSeen(state: GameState, registry: CardRegistry, player: PlayerId): ObjectId | null {
-  return seenLibraryTop(state, registry, player, player, sightOf(state, registry, player));
+  return seenLibraryTop(state, player, player, sightOf(state, registry, player));
 }
 
 /**
@@ -1320,7 +1294,7 @@ export function libraryTopSeenBy(
   owner: PlayerId,
   viewer: PlayerId,
 ): ObjectId | null {
-  return seenLibraryTop(state, registry, viewer, owner, sightOf(state, registry, viewer));
+  return seenLibraryTop(state, viewer, owner, sightOf(state, registry, viewer));
 }
 
 /** `libraryTopSeenBy` for every player's library at once, the viewer's sight
@@ -1332,7 +1306,7 @@ export function libraryTopsSeenBy(
 ): Record<PlayerId, ObjectId | null> {
   const sight = sightOf(state, registry, viewer);
   const tops: Record<PlayerId, ObjectId | null> = {};
-  for (const owner of state.turnOrder) tops[owner] = seenLibraryTop(state, registry, viewer, owner, sight);
+  for (const owner of state.turnOrder) tops[owner] = seenLibraryTop(state, viewer, owner, sight);
   return tops;
 }
 
@@ -1349,7 +1323,7 @@ export function hiddenCardsInSight(
 ): { readonly tops: Record<PlayerId, ObjectId | null>; readonly hands: ReadonlySet<PlayerId> } {
   const sight = sightOf(state, registry, viewer);
   const tops: Record<PlayerId, ObjectId | null> = {};
-  for (const owner of state.turnOrder) tops[owner] = seenLibraryTop(state, registry, viewer, owner, sight);
+  for (const owner of state.turnOrder) tops[owner] = seenLibraryTop(state, viewer, owner, sight);
   return { tops, hands: sight.hands };
 }
 
@@ -1382,12 +1356,16 @@ function sightOf(state: GameState, registry: CardRegistry, viewer: PlayerId): Si
   for (const id of state.zones.shared.battlefield) {
     const object = state.objects[id];
     if (state.players[object.controller]?.hasLost !== false) continue;
-    const own = registry.get(rulesTextName(object)).static.filter((a) => a.visibility !== undefined);
-    const abilities = [
-      ...grantedStatics(state, registry, object, (a) => a.visibility !== undefined).filter((a) => a.visibility !== undefined),
-      ...(own.length > 0 && !hasLostAbilities(state, registry, object) ? own : []),
-    ];
-    for (const ability of abilities) apply(object, ability);
+    for (const ability of grantedStatics(state, registry, object, (a) => a.visibility !== undefined)) {
+      if (ability.visibility !== undefined) apply(object, ability);
+    }
+    const def = registry.get(rulesTextName(object));
+    const own = def.static.filter((a) => a.visibility !== undefined);
+    if (own.length === 0 && !def.revealsOwnLibraryTop && !def.looksAtOwnLibraryTop) continue;
+    if (hasLostAbilities(state, registry, object)) continue;
+    for (const ability of own) apply(object, ability);
+    if (def.revealsOwnLibraryTop) libraryTops.add(object.controller);
+    if (def.looksAtOwnLibraryTop && object.controller === viewer) ownLibraryTop = true;
   }
   // An emblem's, and a face-up plane's (Windriddle Palaces' "players play with
   // the top card of their libraries revealed" — rules 113.6p, 901.7).
@@ -1659,7 +1637,7 @@ function viewForUncached(
     // A junkyard is face up in the command zone (rule 717.6a): everyone's.
     visibleIds.push(...(playerState.junkyard ?? []));
 
-    const topCard = seenLibraryTop(state, registry, viewer, player, sight);
+    const topCard = seenLibraryTop(state, viewer, player, sight);
     revealedLibraryTop[player] = topCard;
     if (topCard !== null) visibleIds.push(topCard);
 
