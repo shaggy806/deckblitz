@@ -9,7 +9,6 @@ import {
   colorIdentityOf,
   companionProblem,
   edhrecRankOf,
-  flavorNamesOf,
   hasPartner,
   identityString,
   isDeckableCard,
@@ -28,7 +27,7 @@ import { CardContextMenu } from './CardContextMenu.tsx'
 import { StableLabel } from '../ui/StableLabel.tsx'
 import type { MenuAnchor, MenuItem } from './CardContextMenu.tsx'
 import { startDragGhost } from './dragGhost.ts'
-import { matchesTerms, searchHaystack, searchTerms } from '../library/search.ts'
+import { cardSearchText, matchesTerms, otherSidesOf, searchTerms } from '../library/search.ts'
 import { PrintingPicker } from './PrintingPicker.tsx'
 import { ReplacementPicker } from './ReplacementPicker.tsx'
 import { ChosenColorPicker } from './ChosenColorPicker.tsx'
@@ -72,13 +71,12 @@ function buildableCards(): readonly CardDefinition[] {
 
 const searchTexts = new WeakMap<CardDefinition, string>()
 
-/** What the pool's search reads of a card, lowercase: its name, the names
- * it's printed under too ("Princess Sarah" finds Azusa), its subtypes and
- * its rules text. Built once a card. */
+/** What the pool's search reads of a card, as the library's does. Built once
+ * a card. */
 function searchTextOf(def: CardDefinition): string {
   let text = searchTexts.get(def)
   if (text === undefined) {
-    text = searchHaystack([def.name, ...flavorNamesOf(def.name), def.subtypes.join(' '), def.text])
+    text = cardSearchText(def, otherSidesOf(def, cardNamed))
     searchTexts.set(def, text)
   }
   return text

@@ -1,3 +1,6 @@
+import { flavorNamesOf } from 'engine/client'
+import type { CardDefinition } from 'engine/client'
+
 /**
  * The card search's query: every word must appear somewhere in a card's
  * searchable text (its name, type line and rules text), in any order, so
@@ -34,3 +37,43 @@ export function searchHaystack(fields: readonly (string | null | undefined)[]): 
 /** Whether `haystack` (already lowercase) holds every one of `terms`. */
 export const matchesTerms = (haystack: string, terms: readonly string[]): boolean =>
   terms.every((term) => haystack.includes(term))
+
+/** A card's type line, as it's printed: "legendary creature — Dragon". */
+export function typeLineOf(def: CardDefinition): string {
+  const left = [...def.supertypes, ...def.types].join(' ')
+  return def.subtypes.length > 0 ? `${left} — ${def.subtypes.join(' ')}` : left
+}
+
+/** A card's sides besides its front, by the pool's lookup (`named`): a split
+ * card's `halves`, or the one `other` — a back face, an Adventure or Omen, or
+ * a preparation card's prepare spell, which shows as its other half too (rule
+ * 722.2: printed in an inset frame on the one face). */
+export interface OtherSides {
+  readonly other: CardDefinition | null
+  readonly halves: readonly CardDefinition[]
+}
+
+export function otherSidesOf(def: CardDefinition, named: (name: string) => CardDefinition | undefined): OtherSides {
+  if (def.split) return { other: null, halves: (def.faces ?? []).slice(1).flatMap((name) => named(name) ?? []) }
+  const name = def.faces && def.faces.length > 1 ? def.faces[1] : def.prepareSpell
+  return { other: name === null ? null : (named(name) ?? null), halves: [] }
+}
+
+/**
+ * What a search of the pool reads of a card, in the library and the deck
+ * builder alike: its name, the names it's printed under too ("Princess Sarah"
+ * finds Azusa), its type line and its text, its other side's name and text
+ * ("Insectile Aberration" finds Delver of Secrets), and its halves' names (a
+ * split card's own text is both of theirs).
+ */
+export function cardSearchText(def: CardDefinition, { other, halves }: OtherSides): string {
+  return searchHaystack([
+    def.name,
+    ...flavorNamesOf(def.name),
+    typeLineOf(def),
+    def.text,
+    other?.name,
+    other?.text,
+    ...halves.map((h) => h.name),
+  ])
+}

@@ -8,7 +8,6 @@ import {
   canCommandAlone,
   edhrecRankOf,
   releaseDateOf,
-  flavorNamesOf,
   isCardFront,
   isTokenCard,
   manaValue,
@@ -25,7 +24,7 @@ import { resolveArtUrl } from '../ui/art.ts'
 import { fetchAsap, setAsap } from './buildAsap.ts'
 import { fetchMissingCards, namesOfMissing } from './missingCards.ts'
 import type { MissingCard } from './missingCards.ts'
-import { matchesTerms, searchHaystack, searchTerms } from './search.ts'
+import { cardSearchText, matchesTerms, otherSidesOf, searchHaystack, searchTerms, typeLineOf } from './search.ts'
 import { fetchSetCards, fetchSets } from './setFilter.ts'
 import type { SetCards, SetInfo, SetPrinting } from './setFilter.ts'
 import './library.css'
@@ -270,19 +269,9 @@ function colorRankOf(colors: readonly Color[]): number {
   return ['W', 'U', 'B', 'R', 'G'].indexOf(colors[0])
 }
 
-function typeLineOf(def: CardDefinition): string {
-  const left = [...def.supertypes, ...def.types].join(' ')
-  return def.subtypes.length > 0 ? `${left} — ${def.subtypes.join(' ')}` : left
-}
-
 function buildEntry(def: CardDefinition): Entry {
-  // A preparation card's prepare spell shows as its other half too (rule
-  // 722.2: printed in an inset frame on the one face).
-  const halves = def.split
-    ? (def.faces ?? []).slice(1).flatMap((name) => cardPool().byName.get(name) ?? [])
-    : []
-  const otherName = def.split ? null : def.faces && def.faces.length > 1 ? def.faces[1] : def.prepareSpell
-  const other = otherName === null ? null : (cardPool().byName.get(otherName) ?? null)
+  const sides = otherSidesOf(def, (name) => cardPool().byName.get(name))
+  const { other, halves } = sides
   return {
     def,
     name: def.name,
@@ -295,16 +284,7 @@ function buildEntry(def: CardDefinition): Entry {
     // back-face image.
     flippable: other !== null && !def.adventure && !def.omen && def.prepareSpell === null,
     isToken: isTokenCard(def),
-    // The names it's printed under too ("Princess Sarah" finds Azusa).
-    haystack: searchHaystack([
-      def.name,
-      ...flavorNamesOf(def.name),
-      typeLineOf(def),
-      def.text,
-      other?.name,
-      other?.text,
-      ...halves.map((h) => h.name),
-    ]),
+    haystack: cardSearchText(def, sides),
     mv: manaValue(parseManaCost(def.manaCost)),
     edhrec: edhrecRankOf(def.name) ?? Infinity,
     released: releaseDateOf(def.name) ?? '',
