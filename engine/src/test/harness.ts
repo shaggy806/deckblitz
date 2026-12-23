@@ -30,6 +30,7 @@
  */
 import { computeCharacteristics, journalCount } from "../characteristics.js";
 import { ScriptedController } from "../controller.js";
+import type { PlayerController } from "../controller.js";
 import type { Action, LegalAction } from "../actions.js";
 import type { Keyword } from "../cards/define.js";
 import { supertypesOf } from "../filter.js";
@@ -212,6 +213,17 @@ export const quiet = (s: GameState): boolean =>
 
 /** Run until `quiet` — every answer from the seats' hooks. */
 export const settle = (game: Game): void => game.advanceUntil(quiet);
+
+/** What `bot` does with alice's window once the land it has to play is down:
+ * the table draws her one for the turn, and most tests ask about the spell. */
+export function afterLands(game: Game, bot: PlayerController): Action {
+  for (;;) {
+    const action = bot.act(game.controllerView(A));
+    if (action.type !== "play-land") return action;
+    game.dispatch(action);
+    settle(game);
+  }
+}
 
 function dispatchOrExplain(game: Game, action: Action): void {
   const why = game.canDispatch(action);

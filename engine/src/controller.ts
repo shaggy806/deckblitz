@@ -1261,16 +1261,21 @@ const isLandObject = (state: GameState, registry: CardRegistry, id: ObjectId): b
  * Scapeshift) and to "devour land": with only tokens and small creatures given
  * up, a rollout saw Scapeshift do nothing and Famished Worldsire die as a 0/0,
  * and neither was ever cast (2026-12-16). A searching bot weighs how many.
+ *
+ * `back` of them come straight back (`landsFetchedBack`), so giving those up
+ * leaves as many as before, however few there are.
  */
 export function spareLands(
   state: GameState,
   registry: CardRegistry,
   me: PlayerId,
   eligible: readonly ObjectId[],
+  back = 0,
 ): readonly ObjectId[] {
   const ours = state.zones.shared.battlefield.filter((id) => state.objects[id]?.controller === me && isLandObject(state, registry, id));
   const offered = new Set(eligible);
-  let left = Math.min(ours.length - LANDS_KEPT, ours.filter((id) => offered.has(id)).length);
+  const spare = Math.max(Math.min(back, ours.length), ours.length + back - LANDS_KEPT);
+  let left = Math.min(spare, ours.filter((id) => offered.has(id)).length);
   if (left <= 0) return [];
   const held = new Map<string, ObjectId[]>();
   for (const id of ours) {
@@ -1288,6 +1293,33 @@ export function spareLands(
     given.push(...most.splice(at, 1));
   }
   return given;
+}
+
+/**
+ * How many of the lands given up to the spell `source` come straight back:
+ * "search your library for up to that many land cards, put them onto the
+ * battlefield" (Scapeshift), as many as our library still has. 0 for any other
+ * card. Held to the seven lands of `LANDS_KEPT`, every look-ahead with seven
+ * or fewer sacrificed none, saw nothing come of it, and kept Scapeshift in
+ * hand from turn 22 to the end of the game beside Rampaging Baloths, six 4/4s
+ * uncast (a watched game, 2026-12-23).
+ */
+export function landsFetchedBack(state: GameState, registry: CardRegistry, me: PlayerId, source: ObjectId): number {
+  const object = state.objects[source];
+  if (object === undefined || !registry.has(rulesTextName(object))) return 0;
+  const spell = registry.get(rulesTextName(object)).effect;
+  const fetches =
+    spell?.kind === "sequence" &&
+    spell.effects.some(
+      (step) =>
+        step.kind === "search-library" &&
+        step.destination === "battlefield" &&
+        step.filter.type === "land" &&
+        typeof step.max === "object" &&
+        "thisWay" in step.max &&
+        step.max.thisWay === "sacrificed",
+    );
+  return fetches ? state.zones.perPlayer[me].library.filter((id) => isLandObject(state, registry, id)).length : 0;
 }
 
 /**
@@ -4158,7 +4190,8 @@ export class HeuristicBotController extends AutomaticController {
       // Where lands are all it takes (Scapeshift), every spare one; beside
       // other permanents, a few: past a hand's worth, what they draw is
       // discarded.
-      const extra = spareLands(view.state, this.registry, this.playerId, ours);
+      const back = landsFetchedBack(view.state, this.registry, this.playerId, awaiting.source);
+      const extra = spareLands(view.state, this.registry, this.playerId, ours, back);
       const landsOnly = ours.every((id) => isLandObject(view.state, this.registry, id));
       const lands = new Set(landsOnly ? extra : extra.slice(0, SPARE_LANDS_GIVEN));
       const spare = cheapest.filter((id) => lands.has(id) || this.isFodder(view.state, id));

@@ -68,6 +68,15 @@ export default {
       expect: [casts("Scapeshift")],
     },
     {
+      name: "Scapeshift with six lands and Rampaging Baloths",
+      why: "Seven lands were kept from every sacrifice, these too, though all of them come straight back.",
+      board: [...rep(6, "Forest"), "Rampaging Baloths"],
+      hand: ["Scapeshift"],
+      library: "Forest",
+      round: 6,
+      expect: [casts("Scapeshift")],
+    },
+    {
       name: "Reprocess with fourteen lands and an empty hand",
       why: "Half the lands are seven cards. The answers compared were none and all.",
       board: rep(14, "Swamp"),

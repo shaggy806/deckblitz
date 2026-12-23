@@ -7,7 +7,7 @@
 
 import type { Action } from "../actions.js";
 import type { CardRegistry } from "../cards/card-registry.js";
-import { spareLands } from "../controller.js";
+import { landsFetchedBack, spareLands } from "../controller.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 
@@ -45,7 +45,7 @@ export function withCountsBetween(
   const awaiting = state.awaiting;
   if (awaiting?.kind !== "choose-permanents" || !asksHowMany(state)) return listed;
   const ours = awaiting.eligible.filter((id) => state.objects[id]?.controller === me);
-  const lands = spareLands(state, registry, me, ours);
+  const lands = spareLands(state, registry, me, ours, landsFetchedBack(state, registry, me, awaiting.source));
   const spare = new Set(lands);
   const ranked = cheapest(ours).filter((id) => !spare.has(id));
   const tokens = ranked.filter((id) => state.objects[id].isToken === true);
