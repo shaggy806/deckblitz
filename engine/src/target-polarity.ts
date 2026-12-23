@@ -1373,7 +1373,9 @@ function resolveSlot(touches: readonly Touch[]): Polarity {
   if (touches.length === 0) return "either";
   const top = Math.max(...touches.map((t) => t.weight));
   const agreed = new Set(touches.filter((t) => t.weight === top).map((t) => t.polarity));
-  return agreed.size === 1 ? [...agreed][0] : "either";
+  if (agreed.size === 1) return [...agreed][0];
+  // Helped once it's ours (Fated Return's indestructible creature): taken.
+  return agreed.size === 2 && agreed.has("take") && agreed.has("help") ? "take" : "either";
 }
 
 /**
