@@ -185,6 +185,50 @@ describe("whether damage kills a creature, asked by v1 of every attack and block
     expect(action).toMatchObject({ type: "activate-ability", source: chandra, xValue: 2, targets: [{ kind: "object", object: bank }] });
   });
 
+  describe("a shield paid for in its own counters saves it from no more than it has", () => {
+    /** Alice's `name` with `counters` +1/+1 counters, or as printed. */
+    const shielded = (game: Game, name: string, counters: number): ObjectId => {
+      const id = spawn(game, name);
+      if (counters > 0) game.state.objects[id].counters["+1/+1"] = counters;
+      return id;
+    };
+
+    it.each([
+      ["Protean Hydra", 5, "Craw Wurm", "loses five of five counters"],
+      ["Sekki, Seasons' Guide", 8, "Worldspine Wurm", "loses eight of eight"],
+      ["Phyrexian Hydra", 0, "Worldspine Wurm", "gets fifteen -1/-1 counters"],
+      ["Phantom Centaur", 1, "Craw Wurm", "loses its last"],
+      ["Unbreathing Horde", 1, "Hill Giant", "loses its last"],
+    ])("%s with %i stays home from a %s: it %s", (name, counters, blocker) => {
+      const attack = sent((game) => {
+        shielded(game, name, counters);
+        spawn(game, blocker, B);
+      });
+      expect(attack).toEqual([]);
+    });
+
+    it("a Phantom goes while it has another counter to lose: one a combat, however many block", () => {
+      const attack = sent((game) => {
+        shielded(game, "Phantom Centaur", 3);
+        for (let i = 0; i < 3; i += 1) spawn(game, "Craw Wurm", B);
+      });
+      expect(attack).toEqual(["Phantom Centaur→bob"]);
+    });
+
+    it("Blasphemous Act takes our Hydras, and waits", () => {
+      const act = (counters: number): string => {
+        const { game } = table({ life: 40, openingHandSize: 0 });
+        for (let i = 0; i < 3; i += 1) shielded(game, "Protean Hydra", counters);
+        for (let i = 0; i < 6; i += 1) spawn(game, "Grizzly Bears", B);
+        lands(game, "Mountain", 9);
+        toHand(game, "Blasphemous Act");
+        return afterLands(game, new HeuristicBotController(A, game.registry)).type;
+      };
+      expect(act(3)).toBe("pass-priority");
+      expect(act(14)).toBe("cast-spell");
+    });
+  });
+
   it("one that can't kill an attacker or live through it holds nothing off", () => {
     const holding = (attacker: string): number => {
       const { game } = table({ life: 40 });

@@ -20,7 +20,8 @@
  * condition of its own. Anything else answers no, as before this, so a wrong
  * answer can only miss prevention, never invent it. Damage that can't be
  * prevented (rule 615.12) isn't read: rare, and the engine's combat is exact
- * whatever this says.
+ * whatever this says. Nor does a shield count where its price, the creature's
+ * own counters, kills it just as well ({@link shrinksAway}).
  *
  * {@link damageToKill} is the question the bots ask with it: how much damage
  * kills this creature, if any does.
@@ -78,6 +79,25 @@ function preventsAll(rule: DamageRule | undefined, combat: boolean): rule is Dam
     rule.byTargetingRecipient !== true &&
     rule.may !== true
   );
+}
+
+/**
+ * Whether a shield saves a creature of `toughness` from nothing its toughness
+ * wouldn't, by what it does with the damage (`then`): it takes that many +1/+1
+ * counters off it or puts -1/-1 counters on it (Protean Hydra, Sekki,
+ * Phyrexian Hydra), or takes one off for each hit and this is the last
+ * (Unbreathing Horde, the Phantoms). Read as proof against all damage,
+ * Phyrexian Hydra went at a Worldspine Wurm, and Blasphemous Act was cast over
+ * our own Hydras as though it spared them (2026-12-23).
+ */
+function shrinksAway(then: unknown, toughness: number): boolean {
+  const effect = then as
+    | { readonly kind?: string; readonly counter?: string; readonly amount?: unknown; readonly effects?: readonly unknown[] }
+    | undefined;
+  if (effect?.kind === "sequence") return effect.effects?.some((part) => shrinksAway(part, toughness)) === true;
+  const shrinks =
+    (effect?.kind === "remove-counter" && effect.counter === "+1/+1") || (effect?.kind === "add-counter" && effect.counter === "-1/-1");
+  return shrinks && (effect.amount !== 1 || toughness <= 1);
 }
 
 /** Whether `rule`, `source`'s, reaches the permanent `object`. */
@@ -153,7 +173,9 @@ function damageProofUnkept(state: GameState, registry: CardRegistry, id: ObjectI
     for (const ability of statics) {
       const rule = ability.replacement as DamageRule | undefined;
       if (!preventsAll(rule, combat) || ability.condition !== undefined) continue;
-      if (reaches(state, registry, rule, source, object)) return true;
+      if (!reaches(state, registry, rule, source, object)) continue;
+      const { then } = rule.instead as { readonly then?: unknown };
+      if (then === undefined || !shrinksAway(then, computeCharacteristics(state, registry, id).toughness)) return true;
     }
   }
   return false;
