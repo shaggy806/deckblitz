@@ -96,6 +96,17 @@ describe("a modified event and what's done beside it", () => {
     expect(life(game, A)).toBe(19);
   });
 
+  it("two Blood Scriveners: three cards and 2 life, since only the first card is drawn with an empty hand (the ruling)", () => {
+    const { game } = table();
+    spawn(game, "Blood Scrivener", A);
+    spawn(game, "Blood Scrivener", A);
+    game.state.zones.perPlayer[A].hand = [];
+    game.debugApplyEffect(A, { kind: "draw", amount: 1 });
+    settle(game);
+    expect(hand(game, A)).toHaveLength(3);
+    expect(life(game, A)).toBe(18);
+  });
+
   it("Quantum Riddler: a draw of N becomes N + 1, once per instruction, only with 1 or fewer cards", () => {
     const { game } = table();
     spawn(game, "Quantum Riddler", A);

@@ -80592,6 +80592,10 @@ controlledBy,
   private drawCountFor(player: PlayerId, event: WouldDrawEvent): number {
     let draws = 1;
     let firstEachTurn = 1;
+    // "While you have no cards in hand" (Blood Scrivener) is true of the first
+    // card drawn alone, so a second of them replaces only that one: one card
+    // more for each, where Thought Reflections double each other's (the ruling).
+    let ofTheFirst = 1;
     for (const id of this.state.zones.shared.battlefield) {
       const source = this.state.objects[id];
       if (hasLostAbilities(this.state, this.registry,source) || source.controller !== player) continue;
@@ -80603,10 +80607,11 @@ controlledBy,
         if (!this.drawReplacementReachesNow(r, player, event) || !this.staticActive(source, ability)) continue;
         const n = this.replacementAmount(set, source);
         if (r.firstEachTurn === true) firstEachTurn = Math.max(firstEachTurn, n);
+        else if (r.whileHandAtMost !== undefined) ofTheFirst += (n - 1) * (source.stackCount ?? 1);
         else draws *= n ** (source.stackCount ?? 1);
       }
     }
-    return draws * firstEachTurn;
+    return draws * ofTheFirst * firstEachTurn;
   }
 
   /** What a `modify` replacement does beside the draw (Blood Scrivener's "and
