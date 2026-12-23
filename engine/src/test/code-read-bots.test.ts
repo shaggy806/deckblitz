@@ -197,6 +197,62 @@ describe("whether damage kills a creature, asked by v1 of every attack and block
   });
 });
 
+describe("an attack called a kill is one however they block", () => {
+  /** What each bot sends of `mine` at Bob, on 40 life with `theirs` untapped
+   * unless `bob` says otherwise; `taken` is what the first of them, Alice's
+   * commander, has dealt him. */
+  const sent = (
+    mine: readonly string[],
+    theirs: readonly string[],
+    bob: { readonly life?: number; readonly poison?: number; readonly taken?: number },
+  ): { readonly v1: string[]; readonly v2: string[] } => {
+    const { game } = table({ life: 40 });
+    game.state.turn.number += 20;
+    const [first] = mine.map((name) => spawn(game, name));
+    const { players, objects } = game.state;
+    players[B].life = bob.life ?? 40;
+    players[B].counters.poison = bob.poison ?? 0;
+    if (bob.taken !== undefined) {
+      objects[first].isCommander = true;
+      players[B].commanderDamageTaken[first] = bob.taken;
+    }
+    for (const name of theirs) spawn(game, name, B);
+    return {
+      v1: attackOf(game, new HeuristicBotController(A, game.registry)),
+      v2: attackOf(game, new EvalBotController(A, game.registry)),
+    };
+  };
+  const all = (team: readonly string[]): string[] => team.map((name) => `${name}→bob`).sort();
+
+  it("by a commander two short of 21, whom their one blocker goes in front of (rule 903.10a)", () => {
+    // The blocks that keep the most life put the Giant in front of the Wurm.
+    // Isamaru's two were the kill, and it died to the Giant.
+    const team = ["Isamaru, Hound of Konda", "Craw Wurm", "Llanowar Elves"];
+    expect(sent(team, ["Hill Giant"], { taken: 19 })).toEqual({ v1: ["Craw Wurm→bob"], v2: ["Craw Wurm→bob"] });
+    expect(sent(team, [], { taken: 19 })).toEqual({ v1: all(team), v2: all(team) });
+  });
+
+  it("by a commander with trample, whom two hold to less than it needs (702.19b)", () => {
+    const team = ["Colossal Dreadmaw", "Craw Wurm", "Llanowar Elves"];
+    const held = sent(team, ["Grizzly Bears", "Grizzly Bears"], { taken: 17 });
+    for (const attack of [held.v1, held.v2]) expect(attack).not.toContain("Llanowar Elves→bob");
+    expect(sent(team, ["Grizzly Bears"], { taken: 17 })).toEqual({ v1: all(team), v2: all(team) });
+  });
+
+  it("by the tenth poison counter of a toxic trampler, whom two hold off altogether (702.164c)", () => {
+    const team = ["Contaminant Grafter", "Grizzly Bears", "Llanowar Elves"];
+    expect(sent(team, ["Serra Angel", "Hill Giant"], { poison: 9 }).v1).toEqual([]);
+    expect(sent(team, ["Hill Giant"], { poison: 9 }).v1).toEqual(all(team));
+  });
+
+  it("on life, with a chump in front of what it stops and not of a trampler", () => {
+    const team = ["Colossal Dreadmaw", "Craw Wurm", "Llanowar Elves"];
+    const held = sent(team, ["Llanowar Elves"], { life: 11 });
+    for (const attack of [held.v1, held.v2]) expect(attack).not.toContain("Llanowar Elves→bob");
+    expect(sent(team, ["Llanowar Elves"], { life: 7 }).v1).toEqual(all(team));
+  });
+});
+
 describe("an effect of which only one half happens", () => {
   /** Alice with Galvanic Blast (2 damage, or 4 instead with three artifacts)
    * and Bob's creatures: whom it is aimed at first. */

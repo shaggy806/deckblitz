@@ -24,7 +24,7 @@ import { attackCaps } from "../combat/limits.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import type { GameState } from "../state.js";
 import { rulesTextName } from "../state.js";
-import { attackTaxAt, canBlock, combatCreatures, damageThrough, isLethal } from "./combat-math.js";
+import { attackKills, attackTaxAt, canBlock, combatCreatures } from "./combat-math.js";
 import type { CombatCreature } from "./combat-math.js";
 import { manaPayableNow } from "./enough-x.js";
 
@@ -71,7 +71,7 @@ export function killsByAttack(state: GameState, registry: CardRegistry, me: Play
   return withComputedCache(
     () =>
       attacksOn(state, registry, me)
-        .filter(({ player, sent, blockers }) => sent.some((attackers) => isLethal(state, player, damageThrough(attackers, blockers))))
+        .filter(({ player, sent, blockers }) => sent.some((attackers) => attackKills(state, player, attackers, blockers)))
         .map(({ player }) => player),
     state,
   );

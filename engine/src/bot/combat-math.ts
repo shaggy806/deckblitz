@@ -371,9 +371,9 @@ export interface DamageThrough {
 }
 
 /** What `attackers` deal a player with nothing in their way: the most
- * {@link damageThrough} can come to, for a caller to ask first, since most
- * attacks haven't the damage at all. */
-export function unblockedThrough(attackers: readonly CombatCreature[]): DamageThrough {
+ * {@link damageThrough} can come to, which most attacks haven't the damage
+ * to kill with at all. */
+function unblockedThrough(attackers: readonly CombatCreature[]): DamageThrough {
   let damage = 0;
   let poison = 0;
   const commanderDamage = new Map<ObjectId, number>();
@@ -550,58 +550,91 @@ export function damageThrough(
   const through: DamageThrough =
     gained > 0 && !firstStrikeThrough ? { damage, commanderDamage, gained } : { damage, commanderDamage };
   if (!attackers.some((attacker) => poisonGiven(attacker, 1) > 0)) return through;
-  const poison = poisonThrough(attackers, blockers, legal);
+  // Its own pass because the blocks differ: sixteen 1/1s with toxic 1 beside
+  // one 8/8 are sixteen blocks to make on poison and one on life. On 199 life
+  // a bot read sixteen toxic Mites as 15 damage to shrug off and died on ten
+  // poison (watching the tooling precons, 2026-11-16).
+  const blocks: Blocks = { attackers, blockers, legal, free: new Set(blockers.keys()), past: attackers.map(unblockedDamage) };
+  const poison = holdTo(blocks, 0, poisonGiven);
   return poison > 0 ? { ...through, poison } : through;
 }
 
-/**
- * {@link damageThrough}'s question asked of poison: the fewest poison
- * counters `attackers` are sure to give a player who blocks against poison
- * first — the same greedy blocks, the attackers that would give the most
- * blocked first. Its own pass because the blocks differ: sixteen 1/1s with
- * toxic 1 beside one 8/8 are sixteen blocks to make on poison and one on
- * life. Found watching the tooling precons (2026-11-16): on 199 life, a bot
- * read sixteen toxic Mites as 15 damage to shrug off and died on ten poison.
- */
-function poisonThrough(
-  attackers: readonly CombatCreature[],
-  blockers: readonly CombatCreature[],
-  legal: readonly (readonly number[])[],
-): number {
-  const free = new Set(blockers.map((_, i) => i));
-  const unblocked = (i: number): number => poisonGiven(attackers[i], unblockedDamage(attackers[i]));
-  const order = attackers
-    .map((_, i) => i)
-    .filter((i) => unblocked(i) > 0)
-    .sort((x, y) => unblocked(y) - unblocked(x) || legal[x].length - legal[y].length);
-  const usefulness = usefulnessOf(blockers.length, legal);
+/** One set of blocks in the making: the blockers still free, and the damage
+ * each attacker still gets past those in front of it. */
+interface Blocks {
+  readonly attackers: readonly CombatCreature[];
+  readonly blockers: readonly CombatCreature[];
+  /** The blockers each attacker may be blocked by. */
+  readonly legal: readonly (readonly number[])[];
+  readonly free: Set<number>;
+  readonly past: number[];
+}
 
-  let poison = 0;
-  for (const index of order) {
-    const attacker = attackers[index];
-    const full = unblockedDamage(attacker);
+/** What `dealt` combat damage from `attacker` costs the player it hits, in
+ * one kind: life ({@link lifeLost}), poison counters ({@link poisonGiven}) or
+ * a commander's damage. */
+type DamageCost = (attacker: CombatCreature, dealt: number) => number;
+
+/**
+ * Blocks made against one kind of cost, and what the attackers still come to
+ * in it: whatever costs the most for each blocker that stops it is blocked
+ * first, then those left over join in front of the tramplers still getting
+ * through, until it is down to `most`. The blockers not needed stay free, for
+ * the next kind ({@link attackKills}).
+ *
+ * No blocker is spent where it saves nothing. One point of damage past them
+ * gives all of a toxic trampler's poison (rule 702.164c), so it is blocked by
+ * enough to hold the whole of it, or by none. With one blocker each,
+ * Contaminant Grafter, a 5/5, had killed a player on nine poison counters with
+ * three untapped creatures (kept game T8URU-1, turn 27).
+ */
+function holdTo({ attackers, blockers, legal, free, past }: Blocks, most: number, cost: DamageCost): number {
+  let total = attackers.reduce((sum, attacker, i) => sum + cost(attacker, past[i]), 0);
+  if (total <= most) return total;
+  const usefulness = usefulnessOf(blockers.length, legal);
+  // The blockers `i` would take and what then gets past them: as few as stop
+  // any of its cost, or with `all` as stop the whole. `null` for none.
+  const blocksOn = (i: number, all: boolean): { readonly on: readonly number[]; readonly left: number; readonly stopped: number } | null => {
+    const attacker = attackers[i];
+    const before = cost(attacker, past[i]);
+    if (before === 0 || attacker.assignsPastBlockers === true) return null;
     const trample = attacker.keywords.has("trample");
-    const needed = attacker.keywords.has("menace") ? 2 : 1;
-    const available = legal[index]
+    const needed = attacker.keywords.has("menace") && past[i] === unblockedDamage(attacker) ? 2 : 1;
+    const there = legal[i]
       .filter((b) => free.has(b))
       .sort((x, y) =>
         trample
           ? blockers[y].lethal - blockers[x].lethal
           : usefulness(x) - usefulness(y) || blockers[x].lethal - blockers[y].lethal,
       );
-    let given = unblocked(index);
-    if (available.length >= needed && attacker.assignsPastBlockers !== true) {
-      const chosen = available.slice(0, needed);
-      const absorbed = chosen.reduce((sum, b) => sum + Math.max(0, blockers[b].lethal), 0);
-      const past = poisonGiven(attacker, trample ? Math.max(0, full - absorbed) : 0);
-      if (past < given) {
-        for (const b of chosen) free.delete(b);
-        given = past;
-      }
+    const on: number[] = [];
+    let left = past[i];
+    let stopped = 0;
+    for (const b of there) {
+      if (on.length >= needed && stopped > 0 && (!all || stopped === before || total - stopped <= most)) break;
+      on.push(b);
+      left = trample ? Math.max(0, left - holdsBack(blockers[b], attacker)) : 0;
+      stopped = before - cost(attacker, left);
     }
-    poison += given;
+    return on.length >= needed && stopped > 0 ? { on, left, stopped } : null;
+  };
+  const order = attackers
+    .flatMap((_, i) => {
+      const first = blocksOn(i, false);
+      return first === null ? [] : [{ i, each: first.stopped / first.on.length }];
+    })
+    .sort((x, y) => y.each - x.each || legal[x.i].length - legal[y.i].length);
+  for (const all of [false, true]) {
+    for (const { i } of order) {
+      if (total <= most) return total;
+      const blocks = blocksOn(i, all);
+      if (blocks === null) continue;
+      for (const b of blocks.on) free.delete(b);
+      past[i] = blocks.left;
+      total -= blocks.stopped;
+    }
   }
-  return poison;
+  return total;
 }
 
 /**
@@ -625,6 +658,44 @@ export function isLethal(
   }
   const poison = through.poison ?? 0;
   return poison > 0 && (p.counters.poison ?? 0) + poison >= POISON_LETHAL;
+}
+
+/**
+ * Whether `given`, attacking `defender`, kill them however they block with
+ * `blockers`: on life, by 21 from one commander or by ten poison counters.
+ *
+ * {@link damageThrough}'s blocks keep the most life, and nobody blocks for
+ * life with a commander about to kill them: on 19 from Isamaru, their one Hill
+ * Giant goes in front of it and not of the Craw Wurm beside it. So where those
+ * blocks lose, the ones such a player makes are tried too: against each
+ * commander, as few as hold it under 21, then against poison, then for life
+ * with who is left. Both bots took that Isamaru for a kill and sent everything
+ * (2026-12-23). Two sets of blocks aren't all there are: of the kills called on
+ * random boards of up to five a side, one in thirteen wasn't there by the
+ * first alone, and one in 120 by both.
+ */
+export function attackKills(
+  state: GameState,
+  defender: PlayerId,
+  given: readonly CombatCreature[],
+  blockers: readonly CombatCreature[],
+): boolean {
+  if (!isLethal(state, defender, unblockedThrough(given))) return false;
+  if (!isLethal(state, defender, damageThrough(given, blockers))) return false;
+  const { life, commanderDamageTaken, counters } = state.players[defender];
+  const attackers = given.map(asAttacker);
+  const legal = attackers.map((attacker) => blockers.flatMap((blocker, i) => (canBlock(blocker, attacker) ? [i] : [])));
+  const blocks: Blocks = { attackers, blockers, legal, free: new Set(blockers.keys()), past: attackers.map(unblockedDamage) };
+  const held = (most: number, cost: DamageCost): boolean => holdTo(blocks, most, cost) <= most;
+  return !(
+    attackers.every(
+      ({ id, isCommander }) =>
+        !isCommander ||
+        held(COMMANDER_DAMAGE_LETHAL - 1 - (commanderDamageTaken[id] ?? 0), (attacker, dealt) => (attacker.id === id ? dealt : 0)),
+    ) &&
+    held(POISON_LETHAL - 1 - (counters.poison ?? 0), poisonGiven) &&
+    held(life - 1, lifeLost)
+  );
 }
 
 /** The steps of a turn in which its player's attack is still to be declared. */

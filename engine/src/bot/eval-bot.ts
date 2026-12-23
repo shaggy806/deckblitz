@@ -108,6 +108,7 @@ import {
   swingFrom,
   opponentsOutlived,
   asAttacker,
+  attackKills,
 } from "./combat-math.js";
 import type { CombatCreature } from "./combat-math.js";
 import { blocksBySums, blocksWorth, everyBlock } from "./block-order.js";
@@ -7912,8 +7913,7 @@ export class EvalBotController extends HeuristicBotController {
       exact = false,
     ): CombatCreature[] | null => {
       const blockers = blockersOf.get(defender) ?? [];
-      const lethal = (attackers: readonly CombatCreature[]): boolean =>
-        isLethal(state, defender, damageThrough(attackers, blockers));
+      const lethal = (attackers: readonly CombatCreature[]): boolean => attackKills(state, defender, attackers, blockers);
       const able = pool.filter((c) => canAttack(c, defender)).sort((a, b) => b.damage - a.damage);
       // As many as a cap seats (Silent Arbiter, Crawlspace).
       const caps = legal.company?.caps;
@@ -7977,7 +7977,7 @@ export class EvalBotController extends HeuristicBotController {
       const survivesATrick = (attackers: readonly CombatCreature[]): boolean => {
         if (attackers.length < 2) return false;
         const biggest = attackers.reduce((a, c) => (hits(c) > hits(a) ? c : a));
-        return isLethal(state, defender, damageThrough(attackers.filter((c) => c !== biggest), blockers));
+        return attackKills(state, defender, attackers.filter((c) => c !== biggest), blockers);
       };
       const added: CombatCreature[] = [];
       let left = mana;

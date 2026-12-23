@@ -61,7 +61,7 @@ import { handCardQuality } from "./bot/hand-worth.js";
 import { isColoured, manaOnlyFromLinkedCards } from "./bot/linked-mana.js";
 import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan.js";
 import {
-  ATTACK_TO_COME, asAttacker, canBlock, combatCreatures, crackback, damageThrough, dealsCounters, isLethal, killsAlone, unblockedThrough,
+  ATTACK_TO_COME, asAttacker, attackKills, canBlock, combatCreatures, crackback, damageThrough, dealsCounters, isLethal, killsAlone,
 } from "./bot/combat-math.js";
 import type { CombatCreature } from "./bot/combat-math.js";
 import { damageProof, damageToKill } from "./bot/damage-proof.js";
@@ -10275,13 +10275,12 @@ export class HeuristicBotController extends AutomaticController {
       }
       return through >= life && through > 0;
     };
-    // And by the block arithmetic v2 attacks by (`damageThrough`), where the
-    // attackers would kill with nothing in their way: the count above leaves
-    // out double strike, trample, poison, and what protection or a landwalk
-    // gets past them. A team given double strike by Akroma's Will or True
-    // Conviction had a player dead, and in every look-ahead stayed home
-    // (2026-12-22), as ten infect power did from a player on 40, whose life
-    // it was measured against (2026-12-23).
+    // And by the block arithmetic v2 attacks by (`attackKills`): the count
+    // above leaves out double strike, trample, poison, and what protection or
+    // a landwalk gets past them. A team given double strike by Akroma's Will
+    // or True Conviction had a player dead, and in every look-ahead stayed
+    // home (2026-12-22), as ten infect power did from a player on 40, whose
+    // life it was measured against (2026-12-23).
     const theirs = (): readonly CombatCreature[] => this.combatants(state, player, "blocking");
     const ours = (): readonly CombatCreature[] => this.combatants(state, this.playerId, "attacking");
     const exact = (attackers: ReadonlyMap<ObjectId, number>): boolean => {
@@ -10291,7 +10290,7 @@ export class HeuristicBotController extends AutomaticController {
         if (tokens > 0) left.set(c.id, tokens - 1);
         return tokens > 0;
       });
-      return isLethal(state, player, unblockedThrough(sent)) && isLethal(state, player, damageThrough(sent, theirs()));
+      return attackKills(state, player, sent, theirs());
     };
     return {
       blockers: blockerCount,
