@@ -66744,7 +66744,11 @@ controlledBy,
             this.makeResolutionContext(
               source,
               player,
-              [{ kind: "object", object: id }, ...(awaiting.thenTargets ?? [])],
+              // A source of damage is an object: one token of a stack, not all.
+              [
+                { kind: "object", object: awaiting.damageSource === true ? this.splitOneFromStack(id) : id },
+                ...(awaiting.thenTargets ?? []),
+              ],
               x,
               resumed?.triggerValue ?? 0,
               resumed?.triggerObject,

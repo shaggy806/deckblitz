@@ -516,6 +516,18 @@ describe("a stack of tokens deals damage as its tokens would one by one (Rakdos 
     // Each Vampire gets a +1/+1 counter between the two steps.
     expect(swing(["Stensia Masquerade"], "Lifelink Vampire Token").dealt).toBe(120);
   });
+
+  it("a source of bob's choice is one of them (Circle of Protection: Red)", () => {
+    for (const count of [7, 12]) {
+      const { lost } = charm({ "Circle of Protection: Red": B }, "Goblin Token", count, 0, ({ game, b }) => {
+        lands(game, "Plains", 1, B);
+        b.choosePermanentsFn = (_view, eligible) => [named(game, "Goblin Token", B).find((id) => eligible.includes(id))!];
+        game.dispatch({ type: "pass-priority", player: A });
+        activate(game, named(game, "Circle of Protection: Red", B)[0], 0, { player: B });
+      });
+      expect(lost).toBe(count - 1);
+    }
+  });
 });
 
 describe("a harmonized spell is exiled any time it would leave the stack (rule 702.180a)", () => {
