@@ -5,7 +5,8 @@ import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, B, cast, counters, enter, grant, hand, keywords, lands, pickPermanents, pt, ref, settle, spawn, table, toGraveyard, toHand, types, zone,
+  A, B, cast, counters, enter, grant, hand, keywords, lands, life, pickPermanents, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand,
+  types, zone,
 } from "./harness.js";
 
 /**
@@ -220,5 +221,34 @@ describe("riot a static gives is the permanent's as it enters, not the card's (r
     const neither = { counters: 0, haste: false };
     expect(together("Courser of Kruphix", "Rhythm of the Wild")).toEqual(neither);
     expect(together("Rhythm of the Wild", "Courser of Kruphix")).toEqual(neither);
+  });
+});
+
+describe("\"it deals X damage\" is the permanent that entered's damage", () => {
+  /** Dragonlord Dromoka (flying, lifelink) cast beside `permanent`, its ability aimed at bob: both life totals. */
+  const dromoka = (permanent: string): readonly number[] => {
+    const { game, a } = table();
+    spawn(game, permanent);
+    lands(game, "Forest", 3);
+    lands(game, "Plains", 3);
+    pickTargets(a, B);
+    cast(game, toHand(game, "Dragonlord Dromoka"));
+    return [life(game, B), life(game, A)];
+  };
+
+  it("Dragon Tempest and Scourge of Valkas: Dragonlord Dromoka's lifelink counts (their rulings)", () => {
+    expect(dromoka("Warstorm Surge")).toEqual([15, 25]);
+    expect(dromoka("Dragon Tempest")).toEqual([19, 21]);
+    expect(dromoka("Scourge of Valkas")).toEqual([18, 22]);
+  });
+
+  it("no card says so of a permanent that entered and deals the damage itself", () => {
+    const wrong = BUILTIN_CARDS.flatMap((def) =>
+      def.triggered
+        .filter((t) => t.trigger.on === "enters-battlefield" && t.trigger.who !== "self" && /\benters, (it|that \w+) deals\b/.test(t.text ?? ""))
+        .filter((t) => t.effect?.kind === "damage" && t.effect.from === undefined)
+        .map(() => def.name),
+    );
+    expect(wrong).toEqual([]);
   });
 });

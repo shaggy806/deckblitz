@@ -1,5 +1,7 @@
 import { defineCard } from "../define.js";
 
+// The Dragon that entered deals the damage (its rulings), so its lifelink,
+// deathtouch and color count: Warstorm Surge's shape.
 export default defineCard({
   name: "Dragon Tempest",
   manaCost: "{1}{R}",

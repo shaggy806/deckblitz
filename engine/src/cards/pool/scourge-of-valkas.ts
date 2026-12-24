@@ -1,6 +1,7 @@
 import { defineCard } from "../define.js";
 import { thisOrAnother } from "../helpers.js";
 
+// The Dragon that entered deals the damage (its rulings), whichever it is.
 export default defineCard({
   name: "Scourge of Valkas",
   manaCost: "{2}{R}{R}{R}",
