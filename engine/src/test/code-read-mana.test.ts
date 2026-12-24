@@ -203,6 +203,24 @@ describe("lands that read what other lands could produce (rule 106.7)", () => {
     expect(reading.map((land) => could(game, land))).toEqual(["G", "G", "GC"]);
   });
 
+  it("count each other's every ability, the asking land's own among them: Abundant Growth on an Orchard", () => {
+    /** What `land`'s printed ability is offered to make. */
+    const own = (game: Game, land: ObjectId): string =>
+      game.legalActions(A).flatMap((o) => (o.kind === "activate-ability" && o.source === land && o.abilityIndex === 0 ? (o.manaColors ?? []) : [])).join("");
+    const { game } = table();
+    const orchard = spawn(game, "Exotic Orchard");
+    spawn(game, "Exotic Orchard", B);
+    expect(own(game, orchard)).toBe("");
+    // Mine makes any color now, so Bob's could, so my own ability could too.
+    game.state.objects[spawn(game, "Abundant Growth")].attachedTo = orchard;
+    expect(own(game, orchard)).toBe("WUBRG");
+    // A Reflecting Pool is a land you control itself.
+    const other = table().game;
+    const reflecting = spawn(other, "Reflecting Pool");
+    other.state.objects[spawn(other, "Abundant Growth")].attachedTo = reflecting;
+    expect(own(other, reflecting)).toBe("WUBRG");
+  });
+
   it("leave with their player: Exotic Orchard and Fellwar Stone make no color of theirs (rule 800.4a)", () => {
     const { game } = table({ players: 3 });
     const orchard = spawn(game, "Exotic Orchard");

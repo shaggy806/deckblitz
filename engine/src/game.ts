@@ -1516,7 +1516,7 @@ function chosenManaType(holder: GameObject): ManaType | undefined {
 }
 
 /** What the lands that read other lands could produce, as far as it's worked
- * out, the one asking at nothing: see `Game.readingLands`. */
+ * out: see `Game.readingLands`. */
 type LandMana = Map<ObjectId, readonly ManaType[]>;
 
 /** What `Game.landManaInsteadFor` says a tapped land makes instead: the type
@@ -40408,11 +40408,11 @@ export class Game {
       return MANA_TYPES.filter((t) => types.has(t));
     }
     if ("producedBy" in mana) {
-      if (lands === undefined) return this.readingLands(source, (read) => this.manaListTypes(mana, player, source, read));
+      if (lands === undefined) return this.readingLands((read) => this.manaListTypes(mana, player, source, read));
       for (const id of this.state.zones.shared.battlefield) {
         const object = this.state.objects[id];
         // A player who has left took their lands with them (rule 800.4a).
-        if (object === undefined || id === source || !this.inGame(object)) continue;
+        if (object === undefined || !this.inGame(object)) continue;
         if ((object.controller === player) !== (mana.producedBy === "your-lands")) continue;
         if (!effectiveTypes(this.state, this.registry, object).includes("land")) continue;
         if (
@@ -40478,30 +40478,30 @@ export class Game {
     if (found !== undefined) return found;
     const { abilities, makes } = this.couldProduceAlone(id, object);
     if (makes !== null) return makes;
-    if (lands === undefined) return this.readingLands(id, (read) => this.couldProduceUncached(id, object, abilities, read));
+    if (lands === undefined) return this.readingLands((read) => this.couldProduceUncached(id, object, abilities, read));
     // One more to work out with the rest, from nothing.
     lands.set(id, []);
     return [];
   }
 
   /**
-   * What `read` finds: the types the land `asking` could produce, or a list of
-   * its names. Of the lands it comes to, those that read other lands in turn
-   * (Exotic Orchard, Reflecting Pool) are worked out together, from nothing up
-   * until none of them adds a type: such lands don't help each other unless
-   * some other land lets one of them make mana (the Exotic Orchard ruling), so
-   * two Reflecting Pools alone produce nothing. `asking` counts for nothing to
-   * them. Asked one from another along every path instead, an Orchard and a
-   * Pool for each of four players were worked out 257 times for one question.
+   * What `read` finds: the types a land could produce, or a list one of its
+   * abilities names. Of the lands it comes to, those that read other lands in
+   * turn (Exotic Orchard, Reflecting Pool) are worked out together, from
+   * nothing up until none of them adds a type: such lands don't help each
+   * other unless some other land lets one of them make mana (the Exotic Orchard
+   * ruling), so two Reflecting Pools alone produce nothing. The land asking is
+   * one of them where another reads it: an Orchard with Abundant Growth on it
+   * lets one across the table make any color, and so its own ability. Asked one
+   * from another along every path instead, an Orchard and a Pool for each of
+   * four players were worked out 257 times for one question.
    */
-  private readingLands(asking: ObjectId | undefined, read: (lands: LandMana) => readonly ManaType[]): readonly ManaType[] {
+  private readingLands(read: (lands: LandMana) => readonly ManaType[]): readonly ManaType[] {
     const lands: LandMana = new Map();
-    if (asking !== undefined) lands.set(asking, []);
     for (;;) {
       const types = read(lands);
       let more = false;
       for (const [id, known] of lands) {
-        if (id === asking) continue;
         const object = this.state.objects[id];
         const makes = this.couldProduceUncached(id, object, this.couldProduceAlone(id, object).abilities, lands);
         if (makes.length === known.length) continue;
