@@ -45,9 +45,18 @@ export interface SavedLocalRoom {
   readonly state: GameState;
   readonly recipe: GameRecipe | null;
   readonly botSpeed: BotSpeed;
+  /** The player had paused the bots. Absent, as `toBot` is, in a save from
+   * before these were kept. */
+  readonly botsPaused?: boolean;
   readonly firstPlayerChosen: boolean;
   readonly bots: readonly { readonly player: PlayerId; readonly displayName: string | null }[];
-  readonly humans: readonly { readonly player: PlayerId; readonly clientToken: string; readonly displayName: string | null }[];
+  readonly humans: readonly {
+    readonly player: PlayerId;
+    readonly clientToken: string;
+    readonly displayName: string | null;
+    /** They had handed their seat to a bot (`Room.setBotTakeover`). */
+    readonly toBot?: boolean;
+  }[];
   /** The game's record so far (`game-record.ts`), so a reload doesn't cut it
    * in two. Absent in a save from before records, or where none is kept. */
   readonly record?: RecordSoFar | null;
@@ -368,9 +377,15 @@ export class LocalRoomHost {
         state: room.game.snapshot(),
         recipe: room.recipe,
         botSpeed: room.botSpeed,
+        botsPaused: room.botsPaused,
         firstPlayerChosen: room.firstPlayerChosen,
         bots: room.botSeats(),
-        humans: room.humanClaims().map(({ player, clientToken, displayName }) => ({ player, clientToken, displayName })),
+        humans: room.humanClaims().map(({ player, clientToken, displayName }) => ({
+          player,
+          clientToken,
+          displayName,
+          toBot: room.isBotSeat(player) && !room.hasStandIn(player),
+        })),
         record: room.recordSoFar(),
       });
     }
@@ -412,7 +427,8 @@ export class LocalRoomHost {
           guide: { holds: () => this.asleep.has(s.id), offers: (_room, _player, legal) => legal, refuses: () => null },
         });
         this.asleep.add(s.id);
-        for (const human of s.humans) room.reserveSeat(human.player, human.clientToken, human.displayName);
+        room.setBotsPaused(s.botsPaused === true);
+        for (const human of s.humans) room.reserveSeat(human.player, human.clientToken, human.displayName, human.toBot);
         manager.adopt(room);
         // As a rematch seats them: bots last, once every human is bound.
         for (const { player, displayName } of s.bots) room.addBot(player, undefined, displayName ?? undefined);

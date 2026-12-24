@@ -110,6 +110,46 @@ describe("a local room host", () => {
     expect(second.last("error")).toBeDefined();
   });
 
+  // What its player had set in the room and not in the game went with the tab:
+  // a reload gave them back the seat a bot was playing, and set the paused
+  // bots going again.
+  it("picks a saved game up as its player had set it: a bot playing their seat, the bots paused", async () => {
+    const first = page("realtime");
+    const id = first.blitz();
+    first.host.message({ type: "set-bot-speed", roomId: id, speed: "fast" });
+    first.host.message({ type: "bot-takeover", roomId: id, on: true });
+    first.host.message({ type: "set-bots-paused", roomId: id, paused: true });
+    const saved = structuredClone(first.host.save());
+    first.host.service.manager.remove(id);
+
+    // The page reloads: a new worker, the player back at their seat.
+    const second = page("realtime");
+    expect(second.host.restore(saved)).toEqual([id]);
+    second.host.message({ type: "join-room", roomId: id });
+    second.host.message({ type: "claim-seat", roomId: id, seat: ALICE, clientToken: "me" });
+    expect(second.received.filter((m) => m.type === "error")).toEqual([]);
+    expect(second.last("state")).toMatchObject({ seat: ALICE, isHost: true, botsPaused: true });
+    const mine = () => second.last("state")!.seats.find((s) => s.player === ALICE);
+    expect(mine()).toMatchObject({ claimed: true, online: true, isBot: true });
+
+    // Paused, nobody moves; let go, a bot keeps Alice's hand for her.
+    const state = () => second.roomOf(id).game.state;
+    const { eventSeq } = state();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(state().eventSeq).toBe(eventSeq);
+    second.host.message({ type: "set-bots-paused", roomId: id, paused: false });
+    for (let i = 0; i < 200 && state().awaiting?.kind === "mulligan"; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(state().awaiting?.kind).not.toBe("mulligan");
+    // Saved once more, it is the same again; and the seat is hers to take back.
+    expect(second.host.save()[0]).toMatchObject({ id, botsPaused: false, humans: [{ player: ALICE, toBot: true }] });
+    second.host.message({ type: "bot-takeover", roomId: id, on: false });
+    expect(mine()).toMatchObject({ claimed: true, isBot: false });
+    expect(second.host.save()[0]).toMatchObject({ id, humans: [{ player: ALICE, toBot: false }] });
+    second.host.service.manager.remove(id);
+  }, 20_000);
+
   // A left game stays saved for the way back to it (the browser's Back) until
   // it is a day old. Every worker started since seated it again, played its
   // bots on and saved it every second with that day's date, so it never was.

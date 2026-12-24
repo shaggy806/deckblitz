@@ -51,7 +51,7 @@ that file.
 - **A new `Room` under an old code inherits what was set in the old one** (`Room.inheritFrom`: a
   rematch, a lesson's retry, a table's copy dealt again). A page sends a setting once and takes the
   room to keep it, so one a `Room` holds outside the game goes in there, or it is lost with the page
-  still showing it on.
+  still showing it on; and in a solo game's save (`SavedLocalRoom`), or a reload loses it.
 - **A seat is its token's, and a connection sits in one place** (2026-12-10). A connection is
   in one room (`RoomService.bind` walks it out of the last one, as its closing would) and in one
   seat (`claimSeat` and `takeSeat` take it out of any other): a seat left "online" by a

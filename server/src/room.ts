@@ -1381,13 +1381,16 @@ export class Room {
   }
 
   /** Holds `player`'s seat for `clientToken` with nobody connected to it: a
-   * rematch carrying over a player who had dropped. Their token reclaims it on
-   * reconnect (`claimSeat`), as after any other disconnect. */
-  reserveSeat(player: PlayerId, clientToken: string, displayName: string | null): void {
+   * rematch carrying over a player who had dropped, a saved game seated again.
+   * Their token reclaims it on reconnect (`claimSeat`), as after any other
+   * disconnect. `toBot`: they had handed it to a bot ({@link setBotTakeover}),
+   * and one still plays it. */
+  reserveSeat(player: PlayerId, clientToken: string, displayName: string | null, toBot = false): void {
     const seat = this.seatFor(player);
     if (seat.clientToken !== null || this.bots.has(player)) throw new Error(`seat ${player} is already taken`);
     seat.clientToken = clientToken;
     seat.displayName = displayName;
+    if (toBot) this.bots.set(player, this.makeBot(player));
   }
 
   /**
