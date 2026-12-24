@@ -50017,7 +50017,7 @@ export class Game {
         if (triggerObject === undefined) return undefined;
         const was = triggerLastKnown();
         const attacker = this.state.objects[triggerObject];
-        const attacked = was !== undefined ? was.attacked : attacker?.attackingNothing === true ? undefined : attacker?.attacking;
+        const attacked = was !== undefined ? was.attacked : attacker?.attackingNothing !== undefined ? undefined : attacker?.attacking;
         if (attacked === undefined || attacked === null) return undefined;
         const target = this.attackTargetRef(attacked);
         if (target.kind === "player") return this.state.players[target.player]?.hasLost === false ? target : undefined;
@@ -86257,7 +86257,7 @@ controlledBy,
         : {}),
       ...(object.dealtDamage !== undefined ? { dealtDamage: object.dealtDamage } : {}),
       attacking: object.attacking !== null,
-      ...(object.attacking !== null && object.attackingNothing !== true ? { attacked: object.attacking } : {}),
+      ...(object.attacking !== null && object.attackingNothing === undefined ? { attacked: object.attacking } : {}),
       blocking: object.blocking !== null,
       ...(inCombatAlone(this.state, id, "attacking") ? { attackingAlone: true as const } : {}),
       ...(inCombatAlone(this.state, id, "blocking") ? { blockingAlone: true as const } : {}),
