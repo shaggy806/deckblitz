@@ -204,3 +204,93 @@ describe("Fell the Mighty", () => {
     expect(counters(game, collector)).toBe(1);
   });
 });
+
+describe("Ripples of Potential: \"those permanents phase out\" is one event", () => {
+  it("Ripples of Potential beside The War Doctor: \"whenever one or more other permanents phase out\" is one time counter for two creatures, not two", () => {
+    const timeCounters = (name: string): number => {
+      const { game, a } = table();
+      lands(game, "Plains", 4);
+      lands(game, "Island", 2);
+      const doctor = spawn(game, "The War Doctor");
+      const both = [spawn(game, "Grizzly Bears"), spawn(game, "Hill Giant")];
+      for (const id of both) game.state.objects[id].counters["+1/+1"] = 1;
+      a.chooseProliferateFn = () => both.map(ref);
+      a.choosePermanentsFn = () => both;
+      cast(game, toHand(game, name), name === "Clever Concealment" ? { targets: both.map(ref) } : {});
+      expect(both.map((id) => zone(game, id))).toEqual(["phased-out", "phased-out"]);
+      return counters(game, doctor, "time");
+    };
+    expect(timeCounters("Clever Concealment")).toBe(1);
+    expect(timeCounters("Ripples of Potential")).toBe(1);
+  });
+
+  it("Ripples of Potential on Sower of Temptation and the creature it holds: that creature phases out under your control, and is back in your untap step", () => {
+    const { game, a } = table();
+    lands(game, "Island", 2);
+    const giant = spawn(game, "Hill Giant", B);
+    a.chooseTargetsFn = () => [ref(giant)];
+    const sower = enter(game, "Sower of Temptation");
+    expect(controller(game, giant)).toBe(A);
+    for (const id of [sower, giant]) game.state.objects[id].counters["+1/+1"] = 1;
+    a.chooseProliferateFn = () => [ref(sower), ref(giant)];
+    a.choosePermanentsFn = () => [sower, giant];
+    cast(game, toHand(game, "Ripples of Potential"));
+    expect([zone(game, sower), zone(game, giant)]).toEqual(["phased-out", "phased-out"]);
+    // Bob's turn: what alice controlled as it phased out waits for her untap step (rule 502.1).
+    nextTurn(game);
+    expect(zone(game, giant)).toBe("phased-out");
+  });
+});
+
+describe("Clever Concealment", () => {
+  it("Clever Concealment: a creature held \"for as long as\" another of them phases out under its caster's control, whichever was named first", () => {
+    /** Alice's Sower of Temptation has bob's Serra Angel. Both phase out: where the Angel is in bob's next turn, and in alice's. */
+    const angel = (first: "Angel" | "Sower"): string[] => {
+      const { game, a } = table();
+      lands(game, "Plains", 4);
+      const taken = spawn(game, "Serra Angel", B);
+      pickTargets(a, taken);
+      const sower = enter(game, "Sower of Temptation");
+      expect(controller(game, taken)).toBe(A);
+      cast(game, toHand(game, "Clever Concealment"), { targets: (first === "Angel" ? [taken, sower] : [sower, taken]).map((id) => ref(id)) });
+      expect([zone(game, taken), zone(game, sower)]).toEqual(["phased-out", "phased-out"]);
+      nextTurn(game);
+      const bobs = zone(game, taken);
+      nextTurn(game);
+      return [bobs, zone(game, taken), controller(game, taken)];
+    };
+    // It phases in in alice's untap step, as what phased out under her control does (rule 702.26a); Sower's effect is over by then (702.26f).
+    expect(angel("Angel")).toEqual(["phased-out", "battlefield", B]); // the board is right
+    expect(angel("Sower")).toEqual(["phased-out", "battlefield", B]);
+  });
+
+  it("Clever Concealment: an Equipment named along with the creature it's on phases out indirectly (rule 702.26h), whichever was named first", () => {
+    /** Where the two are once Time and Tide ("all phased-out creatures phase in") has brought the creature back. */
+    const back = (first: "creature" | "Boots"): string[] => {
+      const { game } = table();
+      lands(game, "Plains", 4);
+      lands(game, "Island", 2);
+      const bears = spawn(game, "Grizzly Bears");
+      const boots = spawn(game, "Swiftfoot Boots");
+      game.state.objects[boots].attachedTo = bears;
+      cast(game, toHand(game, "Clever Concealment"), { targets: (first === "creature" ? [bears, boots] : [boots, bears]).map((id) => ref(id)) });
+      cast(game, toHand(game, "Time and Tide"));
+      return [zone(game, bears), zone(game, boots)];
+    };
+    expect(back("creature")).toEqual(["battlefield", "battlefield"]); // the board is right
+    expect(back("Boots")).toEqual(["battlefield", "battlefield"]);
+  });
+});
+
+describe("Dream Fighter", () => {
+  it("it and the creature blocking it phase out at once: The War Doctor gets one time counter", () => {
+    const { game, a, b } = table();
+    const doctor = spawn(game, "The War Doctor");
+    const fighter = spawn(game, "Dream Fighter");
+    const bears = spawn(game, "Grizzly Bears", B);
+    b.declareBlockersFn = () => [{ blocker: bears, attacker: fighter }];
+    attack(game, a, [fighter]);
+    expect([zone(game, fighter), zone(game, bears)]).toEqual(["phased-out", "phased-out"]);
+    expect(counters(game, doctor, "time")).toBe(1);
+  });
+});

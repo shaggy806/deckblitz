@@ -23656,6 +23656,12 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       const members = orderedForEachTargetMembers(spec, ctx);
       if (members.length === 0) return;
       if (drewForEach(spec.effect, () => members.map((index) => ctx.withTargetAt(spec.from, index)), ctx)) return;
+      // "Any number of target permanents phase out": all at once, each as it
+      // stood before any of them went (rules 702.26b, 702.26h).
+      if (spec.simultaneous === true && spec.effect.kind === "phase-out" && spec.effect.target === spec.from) {
+        applyEffectSpec({ ...spec.effect, target: members[0], also: members.slice(1) }, ctx);
+        return;
+      }
       const steps: EffectSpec[] = members.map((index) => ({
         kind: "for-target",
         from: spec.from,
