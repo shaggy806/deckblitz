@@ -3830,6 +3830,11 @@ export class Game {
   /** Set while an effect that deals damage is gone through to see what would
    * ask (`replacementOrdersAsked`): `dealDamage` asks and deals nothing. */
   private dryRunningEvents = false;
+  /** Set while an instruction that destroys several is gathered into
+   * `GameState.pendingDestruction`, to be destroyed at once
+   * (`ResolutionContext.destroyedTogether`). Not game state: it only ever
+   * spans one synchronous call. */
+  private gatheringDestruction = false;
   /** While `dryRunningEvents`: every hit the effect would make, each with the
    * simultaneous event it's part of (`group`: one `withDamageBatch`, or the
    * hit alone outside one) — what `shieldSharesAsked` reads (rule 615.7). Not
@@ -51236,8 +51241,10 @@ export class Game {
         this.becomePrepared(id);
       },
       becomeUnprepared: (id) => this.unprepare(id),
-      destroyPermanent: (target, cantBeRegenerated) =>
-        this.destroyByEffect(target, true, cantBeRegenerated === true),
+      destroyPermanent: (target, cantBeRegenerated) => {
+        if (!this.gatheringDestruction) this.destroyByEffect(target, true, cantBeRegenerated === true);
+        else if (target.kind === "object") this.gatherDestruction(this.splitOneFromStack(target.object), cantBeRegenerated === true);
+      },
       destroyAll: (filter, onlyDamaged, cantBeRegenerated, scopeTo, exceptSource, except) =>
         this.destroyAllByEffect(
           scopeTo ?? controller,
@@ -52463,6 +52470,19 @@ export class Game {
             ),
           ),
         ),
+      destroyedTogether: (fn) => {
+        if (this.gatheringDestruction || this.dryRunningEvents) {
+          fn();
+          return;
+        }
+        this.gatheringDestruction = true;
+        try {
+          fn();
+        } finally {
+          this.gatheringDestruction = false;
+        }
+        this.drainPendingDestruction();
+      },
       oneTokenEvent: (fn) => this.withTokenCopyEvent(fn),
       flicker: (flickered, options) => this.flickerByEffect(source, controller, flickered, options, refs),
       meld: (self, partnerFilter, into, partner, entry) =>
@@ -70882,12 +70902,16 @@ controlledBy,
       ) {
         continue;
       }
-      if (matchesFilter(this.state, this.registry, id, filter, { you, x, ...askedBy })) {
-        this.state.pendingDestruction.push(id);
-        if (cantBeRegenerated) (this.state.pendingDestructionNoRegen ??= []).push(id);
-      }
+      if (matchesFilter(this.state, this.registry, id, filter, { you, x, ...askedBy })) this.gatherDestruction(id, cantBeRegenerated);
     }
-    this.drainPendingDestruction();
+    if (!this.gatheringDestruction) this.drainPendingDestruction();
+  }
+
+  /** `id` is among what `drainPendingDestruction` destroys next. */
+  private gatherDestruction(id: ObjectId, cantBeRegenerated: boolean): void {
+    if (this.state.objects[id]?.zone !== "battlefield") return;
+    this.state.pendingDestruction.push(id);
+    if (cantBeRegenerated) (this.state.pendingDestructionNoRegen ??= []).push(id);
   }
 
   /** `exile-all` — the mass form of `exileByEffect`, as one event (rule
@@ -78919,7 +78943,8 @@ controlledBy,
    * that effect, gone through once without dealing anything, so every hit it
    * would make can ask; the first that does stops it there. */
   private replacementOrdersAsked(run: () => void): boolean {
-    if (this.dryRunningEvents || this.applyingDebugEffect || this.decisionOutstanding()) return false;
+    // A destruction being gathered asks as it's carried out.
+    if (this.dryRunningEvents || this.gatheringDestruction || this.applyingDebugEffect || this.decisionOutstanding()) return false;
     this.dryRunningEvents = true;
     const hits: DamageHit[] = [];
     this.dryRunHits = hits;

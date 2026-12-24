@@ -15869,6 +15869,10 @@ export interface EffectApi {
    * enter (rule 603.6a). See the `sequence` {@link EffectSpec}'s
    * `simultaneous`. */
   simultaneously(fn: () => void): void;
+  /** Carry out `fn`, whose every act destroys, as one destruction: nothing
+   * goes until all of it is gathered, and each permanent is destroyed once
+   * (rule 608.2f; `Game.drainPendingDestruction`). */
+  destroyedTogether(fn: () => void): void;
   /** Carry out `fn` as one token-creation event: a replacement that adds one
    * token to an event gets one opportunity at all of it (rule 614.5). */
   oneTokenEvent(fn: () => void): void;
@@ -18544,6 +18548,25 @@ function ownTokensReplaced(instruction: EffectSpec, ctx: ResolutionContext): boo
   return made !== undefined && ctx.tokenEventReplaced(made.first, made.total, { each: made });
 }
 
+/** Each act `steps` come to, with the context it's carried out in. */
+function actsWithin(steps: readonly EffectSpec[], ctx: ResolutionContext): { readonly act: EffectSpec; readonly ctx: ResolutionContext }[] {
+  return steps.flatMap((step) =>
+    step.kind === "for-target"
+      ? actsWithin([step.effect], ctx.withTargetAt(step.from, step.index))
+      : step.kind === "for-permanent"
+        ? actsWithin([step.effect], ctx.withFoundAt(step.as, step.object))
+        : [{ act: step, ctx }],
+  );
+}
+
+/** `run`, which carries out `acts`, as one event. Several destroyed are
+ * destroyed as a wipe's are: what's indestructible, and what would save each,
+ * is settled before any goes (rule 608.2f). */
+function allTogether(acts: ReturnType<typeof actsWithin>, ctx: ResolutionContext, run: () => void): void {
+  const destroys = acts.length > 1 && acts.every(({ act }) => (act.kind === "destroy" && act.atRelease !== true) || act.kind === "destroy-all");
+  ctx.simultaneously(destroys ? () => ctx.destroyedTogether(run) : run);
+}
+
 /** `effect` done to each of several, a step each: at once where it says so or
  * is one act (`actsAtOnce`), the rest waiting where a replacement stops to ask
  * about one of them; else one after another, as a `sequence`'s steps. */
@@ -20110,12 +20133,11 @@ function applyForEachVoted(spec: Extract<EffectSpec, { kind: "for-each-voted" }>
         ? [{ voter, object: choice.object }]
         : [];
     });
-    const each = (): void => {
-      for (const { voter, object } of cast) {
-        applyEffectSpec(spec.effect, ctx.aboutPlayer(voter).withTargets([{ kind: "object", object }]));
-      }
-    };
-    if (spec.simultaneous === true || actsAtOnce(spec.effect)) ctx.simultaneously(each);
+    const about = cast.map(({ voter, object }) => ctx.aboutPlayer(voter).withTargets([{ kind: "object", object }]));
+    const each = (): void => about.forEach((one) => applyEffectSpec(spec.effect, one));
+    if (spec.simultaneous === true || actsAtOnce(spec.effect)) {
+      allTogether(about.flatMap((one) => actsWithin([spec.effect], one)), ctx, each);
+    }
     else each();
     return;
   }
@@ -20130,11 +20152,11 @@ function applyForEachVoted(spec: Extract<EffectSpec, { kind: "for-each-voted" }>
   }
   const most = Math.max(0, ...tally.map((t) => t.votes));
   const picked = tally.filter((t) => counted(t.votes, most) && ctx.votedPermanentHere(t.object, t.zoneChangeCount));
-  const each = (): void => {
-    for (const t of picked) applyEffectSpec(spec.effect, ctx.withTargets([{ kind: "object", object: t.object }]));
-  };
-  if (spec.simultaneous === true || actsAtOnce(spec.effect)) ctx.simultaneously(each);
-  else each();
+  const about = picked.map((t) => ctx.withTargets([{ kind: "object", object: t.object }]));
+  const each = (): void => about.forEach((one) => applyEffectSpec(spec.effect, one));
+  if (spec.simultaneous === true || actsAtOnce(spec.effect)) {
+    allTogether(about.flatMap((one) => actsWithin([spec.effect], one)), ctx, each);
+  } else each();
 }
 
 /** What an `exile-from-zones` choice asks, in the card's words: "Choose a
@@ -23457,7 +23479,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         if (ownTokensReplaced(spec, ctx)) return;
         // One token event too: token copies made this way enter together, any
         // choice one has as it enters made before any of them does.
-        ctx.simultaneously(() =>
+        allTogether(actsWithin(spec.effects, ctx), ctx, () =>
           ctx.oneTokenEvent(() => {
             for (const step of spec.effects) applyEffectSpec(step, ctx);
           }),

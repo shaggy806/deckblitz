@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { A, B, cast, checkStateBased, counters, hand, lands, spawn, table, toHand, zone } from "./harness.js";
+import { A, B, cast, checkStateBased, counters, hand, keywords, lands, pt, ref, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
 import type { Table } from "./harness.js";
 
 type Game = Table["game"];
@@ -14,6 +14,73 @@ function bobs(game: Game, names: readonly string[], on: Readonly<Record<number, 
 }
 
 const zones = (game: Game, ids: readonly ObjectId[]): string[] => ids.map((id) => zone(game, id));
+
+describe("Decimate", () => {
+  /** Alice's Decimate: its artifact, its creature, its enchantment, its land. */
+  const decimate = (game: Game, ...targets: readonly ObjectId[]): void => {
+    lands(game, "Taiga", 4, A);
+    cast(game, toHand(game, "Decimate", A), { targets: targets.map(ref) });
+  };
+
+  it("Decimate: the four are destroyed at once, so the creature that the target artifact makes indestructible survives", () => {
+    const { game } = table();
+    const [hammer, bears, propaganda, forest] = bobs(game, ["Hammer of Nazahn", "Grizzly Bears", "Propaganda", "Forest"], { 0: 1 });
+    expect(keywords(game, bears).has("indestructible")).toBe(true);
+    decimate(game, hammer, bears, propaganda, forest);
+    expect(zones(game, [hammer, bears, propaganda, forest])).toEqual(["graveyard", "battlefield", "graveyard", "graveyard"]);
+  });
+
+  it("Hex, the same word on `for-each-target`: of Knight Exemplar and another Knight among its six, only the Exemplar is destroyed (the Exemplar's ruling)", () => {
+    const { game } = table();
+    lands(game, "Swamp", 6, A);
+    const ids = bobs(game, ["Knight Exemplar", "Silver Knight", "Grizzly Bears", "Grizzly Bears", "Grizzly Bears", "Grizzly Bears"]);
+    cast(game, toHand(game, "Hex", A), { targets: ids.map(ref) });
+    expect(zones(game, ids)).toEqual(["graveyard", "battlefield", "graveyard", "graveyard", "graveyard", "graveyard"]);
+  });
+
+  it("Decimate: one permanent that is both the target artifact and the target creature is destroyed once, so a single shield counter saves it", () => {
+    const { game } = table();
+    const [ornithopter, propaganda, forest] = bobs(game, ["Ornithopter", "Propaganda", "Forest"]);
+    game.state.objects[ornithopter].counters.shield = 1;
+    decimate(game, ornithopter, ornithopter, propaganda, forest);
+    // Call to the Void's ruling: "If a creature is chosen more than once, it is destroyed only once. For example, having a single shield counter on it would allow it to survive."
+    expect(zones(game, [ornithopter, propaganda, forest])).toEqual(["battlefield", "graveyard", "graveyard"]);
+    expect(counters(game, ornithopter, "shield")).toBe(0);
+  });
+
+  it("Decimate: an umbra that is the target enchantment and is destroyed for the target creature too goes once, and the creature's other umbra stays", () => {
+    const { game, b } = table();
+    const [ring, wurm, bearUmbra, hyenaUmbra, forest] = bobs(game, ["Sol Ring", "Craw Wurm", "Bear Umbra", "Hyena Umbra", "Forest"], { 2: 1, 3: 1 });
+    let asked = 0;
+    b.chooseReplacementOrderFn = (_view, offer) => {
+      asked += 1;
+      return offer.options.findIndex((o) => o.name === "Bear Umbra");
+    };
+    decimate(game, ring, wurm, bearUmbra, forest);
+    expect(asked).toBe(1);
+    // The umbras' ruling: the spell destroys "the Aura in two different ways at the same time, but the result is the same as destroying it once".
+    expect(zones(game, [wurm, bearUmbra, hyenaUmbra])).toEqual(["battlefield", "graveyard", "battlefield"]);
+  });
+});
+
+describe("Convert to Slime", () => {
+  it("Convert to Slime: what it does next waits for bob to say which umbra goes, and counts everything destroyed", () => {
+    const { game, b } = table();
+    const [wurm, ring, propaganda, bear, hyena] = bobs(game, ["Craw Wurm", "Sol Ring", "Propaganda", "Bear Umbra", "Hyena Umbra"], { 3: 0, 4: 0 });
+    b.chooseReplacementOrderFn = (_view, offer) => offer.options.findIndex((o) => o.name === "Bear Umbra");
+    toGraveyard(game, "Sol Ring", A);
+    toGraveyard(game, "Grizzly Bears", A);
+    toGraveyard(game, "Forest", A);
+    toGraveyard(game, "Rancor", A);
+    lands(game, "Swamp", 2, A);
+    lands(game, "Forest", 3, A);
+    cast(game, toHand(game, "Convert to Slime", A), { targets: [ring, wurm, propaganda].map(ref) });
+    expect(zones(game, [wurm, ring, propaganda, bear, hyena])).toEqual(["battlefield", "graveyard", "graveyard", "graveyard", "battlefield"]);
+    const ooze = game.state.zones.shared.battlefield.find((id) => game.state.objects[id].isToken === true);
+    // Sol Ring 1, Propaganda 3, Bear Umbra 4.
+    expect(ooze === undefined ? undefined : pt(game, ooze)).toEqual({ power: 8, toughness: 8 });
+  });
+});
 
 describe("What would save a permanent from a wipe, destroyed by it too", () => {
   // The first of the two is right today.
