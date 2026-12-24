@@ -14,7 +14,8 @@ export default defineCard({
   selfCostReduction: {
     // Unconditional: the same always-true gate Blasphemous Act uses.
     condition: { kind: "controls", filter: {}, atLeast: 0 },
-    reduceGeneric: { playersWithTurnStat: "damage-taken", who: "each-opponent" },
+    // "Opponents who have left the game will not be counted" (its ruling).
+    reduceGeneric: { playersWithTurnStat: "damage-taken", who: "each-opponent", stillInGame: true },
   },
   triggered: [myriad()],
 });

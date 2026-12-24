@@ -1291,9 +1291,12 @@ export type EffectAmount =
   /**
    * How many of the players `who` names have a nonzero {@link TurnStat} this
    * turn — "for each opponent who lost life this turn". Counts players, not
-   * the amount: an opponent who lost 10 counts once.
+   * the amount: an opponent who lost 10 counts once. One who has left the
+   * game since still counts (rule 800.4i; the rulings of Tymna the Weaver and
+   * Teysa, Opulent Oligarch), but with `stillInGame`, for a card whose own
+   * ruling says they don't (Gnoll War Band).
    */
-  | { readonly playersWithTurnStat: TurnStat; readonly who: PlayerScope }
+  | { readonly playersWithTurnStat: TurnStat; readonly who: PlayerScope; readonly stillInGame?: true }
   /**
    * How many counters of one kind the players `who` names have, summed —
    * "where X is the number of **experience counters you have**" (Ezuri, Claw
@@ -21038,9 +21041,8 @@ export function signedAmountValue(
   }
   if ("speed" in amount) return ctx.speedOf(ctx.controller);
   if ("playersWithTurnStat" in amount) {
-    return ctx
-      .playersCountedInScope(amount.who)
-      .filter((p) => ctx.turnStatOf(p, amount.playersWithTurnStat) > 0).length;
+    const players = amount.stillInGame === true ? ctx.playersInScope(amount.who) : ctx.playersCountedInScope(amount.who);
+    return players.filter((p) => ctx.turnStatOf(p, amount.playersWithTurnStat) > 0).length;
   }
   if ("opponentsControllingFewer" in amount) {
     return ctx.opponentsControllingFewer(amount.opponentsControllingFewer);

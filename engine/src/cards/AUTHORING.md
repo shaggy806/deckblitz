@@ -1255,10 +1255,11 @@ lands they controlled at the beginning of this turn", `who: "active-player"`)
 and `"monarch-as-turn-began"` (1 for the monarch then — Knights of the Black
 Rose's "if you were the monarch as the turn began" is the `turn-stat`
 condition `{ stat: "monarch-as-turn-began", who: "you", atLeast: 1 }`),
-`{ playersWithTurnStat: TurnStat, who: PlayerScope }` (how many players in the
+`{ playersWithTurnStat: TurnStat, who: PlayerScope, stillInGame? }` (how many players in the
 scope have a nonzero total — "for each opponent who lost life this turn";
 Tymna the Weaver's "the number of opponents that were dealt combat damage this
-turn" is `"combat-damage-taken"`),
+turn" is `"combat-damage-taken"`; one who has left the game still counts, unless
+the card's ruling says not: `stillInGame`, Gnoll War Band),
 `{ turnHistory: "entered" | "left" | "died" | "sacrificed" | "exiled" | "descended" | "discarded" | "to-graveyard" | "visited", who?, target?, filter?, from?, notFrom? }`
 (`"discarded"`: the cards the scope's players discarded this turn, a madness
 card discarded into exile too — Change of Fortune's "draw a card for each card

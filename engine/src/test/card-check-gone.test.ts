@@ -203,6 +203,21 @@ describe("what a player did before they left the game stays done (rule 800.4i)",
     expect(before - hand(game, C).length).toBe(2);
   });
 
+  // Its own ruling, against the ones above: "Opponents who have left the game will not be counted when determining how many
+  // opponents have been dealt damage this turn."
+  it("Gnoll War Band alone costs no less for one who has left", () => {
+    const { game } = table({ players: 3 });
+    lands(game, "Mountain", 5); // {5}{R}
+    const band = toHand(game, "Gnoll War Band");
+    const castable = (): boolean => game.canDispatch({ type: "cast-spell", player: A, card: band, targets: [] }) === null;
+    expect(castable()).toBe(false);
+    game.debugApplyEffect(A, { kind: "damage", amount: 1, target: 0 }, [ref(B)]);
+    settle(game);
+    expect(castable()).toBe(true);
+    loses(game, B);
+    expect(castable()).toBe(false);
+  });
+
   it("Ravenous Trap is free once an opponent had three cards put into their graveyard, though they have left", () => {
     const { game } = table({ players: 3 });
     const trap = toHand(game, "Ravenous Trap");
