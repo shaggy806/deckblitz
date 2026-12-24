@@ -43,9 +43,10 @@ export interface WayNames {
   readonly seat: PlayerId
 }
 
-/** Permissions a list says by where it is: a graveyard's popup, the buttons
- * beside a library's top card, a `cast-now` offer's own banner. */
-const SAID_BY_THE_LIST: ReadonlySet<CastAction['via']> = new Set(['graveyard-permission', 'library-top', 'effect'])
+/** Permissions a list says by where it is: a graveyard's popup, exile's or
+ * another player's hand's, the buttons beside a library's top card, a
+ * `cast-now` offer's own banner. */
+const SAID_BY_THE_LIST: ReadonlySet<CastAction['via']> = new Set(['graveyard-permission', 'impulse', 'other-hand', 'library-top', 'effect'])
 
 /** What tells one way of playing a card apart from the others, a phrase each:
  * the permanent type a Muldrotha-style allowance spends, a kicker paid, what

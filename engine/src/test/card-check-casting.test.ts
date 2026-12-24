@@ -25,6 +25,7 @@ import {
   toGraveyard,
   toHand,
   toLibrary,
+  tokensNamed,
   zone,
 } from "./harness.js";
 
@@ -382,5 +383,34 @@ describe("\"you may cast that card\" as something resolves: for any alternative 
     expect(castsOf(game, overlord).map((o) => o.altCostText)).toEqual([undefined, "impending {2}{R}{R}"]);
     cast(game, fiend, { ...echoedChoices(castsOf(game, fiend)[0]), sacrifice: wurm });
     expect([zone(game, fiend), zone(game, wurm), game.state.objects[fiend].castVia]).toEqual(["battlefield", "graveyard", "emerge"]);
+  });
+});
+
+describe("additional costs are paid on a free cast too (rule 118.9d)", () => {
+  it("Ugin, Eye of the Storms: Everflowing Chalice found by his −11 may be multikicked (his ruling)", () => {
+    const { game, a } = table();
+    const ugin = spawn(game, "Ugin, Eye of the Storms");
+    const chalice = toLibrary(game, "Everflowing Chalice");
+    const relic = toLibrary(game, "Skyclave Relic");
+    lands(game, "Wastes", 6);
+    a.chooseFromZoneFn = (_view, eligible) => [chalice, relic].filter((id) => eligible.includes(id));
+    loyalty(game, ugin, -11, { atLeast: 11 });
+    expect([zone(game, chalice), zone(game, relic)]).toEqual(["exile", "exile"]);
+    expect(castsOf(game, chalice).map((o) => [o.free, o.kickCount ?? 0])).toEqual([[true, 0], [true, 1], [true, 2], [true, 3]]);
+    expect(castsOf(game, relic).map((o) => [o.free, o.kicked === true])).toEqual([[true, false], [true, true]]);
+    cast(game, chalice, { via: "impulse", free: true, kicked: true, kickCount: 1 });
+    expect(counters(game, chalice, "charge")).toBe(1);
+    cast(game, relic, { via: "impulse", free: true, kicked: true });
+    // Indestructible, and it made two tokens of itself.
+    expect(tokensNamed(game, "Skyclave Relic")).toBe(2);
+    expect(game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].tapped && game.state.objects[id].cardName === "Wastes")).toHaveLength(5);
+  });
+
+  it("from the hand as well: Yusri's free spells", () => {
+    const { game } = table();
+    game.debugApplyEffect(A, { kind: "player-effect", duration: "end-of-turn", castFromHandFree: {} } as never, []);
+    const chalice = toHand(game, "Everflowing Chalice");
+    lands(game, "Wastes", 2);
+    expect(castsOf(game, chalice).map((o) => [o.free === true, o.kickCount ?? 0])).toEqual([[false, 0], [false, 1], [true, 0], [true, 1]]);
   });
 });

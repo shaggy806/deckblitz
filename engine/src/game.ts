@@ -7404,7 +7404,10 @@ export class Game {
       impulseFree !== null ||
       (paysManaCost && (def.freeCastIf !== null || (via === undefined && this.freeFromHand(card, face ?? 0))))
     ) {
+      // With the kicker paid on top of it too (118.9d), as with every other
+      // additional cost below.
       variants.push({ kicked: false, overload: false, free: true });
+      if (def.kicker !== null) variants.push(...kickedVariants(true));
     }
     // An impulse's "pay life equal to its mana value rather than pay its mana
     // cost" is the only way it allows (Inside Information): no paid variant.

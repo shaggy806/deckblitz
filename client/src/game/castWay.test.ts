@@ -61,6 +61,9 @@ describe('what a way to play a card is called', () => {
     expect(castWayLabel(way({ via: 'library-top' }), names)).toBe('Cast Grizzly Bears')
     expect(castWayLabel(way({ via: 'library-top', kicked: true, kickerCost: '{4}' }), names)).toBe('Cast Grizzly Bears (kicked {4})')
     expect(wayLabel(way({ via: 'graveyard-permission' }), names, false)).toBe('Cast')
+    // Exile's popup: Ugin's free Chalice, kicked or not.
+    expect(wayLabel(way({ via: 'impulse', free: true }), names, false)).toBe('Cast free')
+    expect(wayLabel(way({ via: 'impulse', free: true, kicked: true, kickerCost: '{2}{2}' }), names, false)).toBe('Cast free, kicked {2}{2}')
     expect(wayLabel(way({ via: 'escape' }), names, false)).toBe('Cast escape')
   })
 
@@ -112,6 +115,8 @@ describe('a button of a cast-now offer', () => {
     expect(label({ evoke: true, evokeCost: '{0}', altCostText: 'exile a red card from your hand' }, { free: false })).toMatch(
       /^Cast Grizzly Bears \(evoke: exile a red card from your hand\)/,
     )
+    // A free cast may be kicked as well (rule 118.9d).
+    expect(label({ free: true, kicked: true, kickerCost: '{2}{2}', manaCost: '{2}{2}' })).toBe('Cast Grizzly Bears (free, kicked {2}{2})')
   })
 
   it("names an offering's permanent once", () => {
