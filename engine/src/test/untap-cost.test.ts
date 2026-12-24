@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { A, B, activate, counters, hand, lands, life, named, pickPermanents, ref, settle, spawn, table, toLibrary, zone } from "./harness.js";
+import { A, B, activate, hand, lands, life, named, pickPermanents, ref, settle, spawn, table, toLibrary, zone } from "./harness.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 
@@ -103,22 +103,6 @@ describe("Halo Fountain", () => {
       expect(game.state.awaiting.player).toBe(A);
     }
     expect(game.state.zones.shared.stack.length).toBe(1);
-  });
-
-  it("can't untap a creature with a stun counter: the counter would replace it (rule 122.1d)", () => {
-    const { game, a } = table();
-    const fountain = spawn(game, "Halo Fountain");
-    const stunned = spawn(game, "Grizzly Bears", A, { tapped: true });
-    game.state.objects[stunned].counters.stun = 1;
-    lands(game, "Plains", 1);
-    expect(untapCost(game, fountain, 0)).toBe(false);
-    const free = spawn(game, "Grizzly Bears", A, { tapped: true });
-    const other = spawn(game, "Grizzly Bears", A, { tapped: true });
-    const seen = pickPermanents(a, free);
-    activate(game, fountain, 0);
-    expect([...seen.offered].sort()).toEqual([free, other].sort());
-    expect(counters(game, stunned, "stun")).toBe(1);
-    expect(tapped(game, stunned)).toBe(true);
   });
 
   it("names a token stack's tokens one at a time, leaving the others tapped", () => {

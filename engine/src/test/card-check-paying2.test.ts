@@ -4,8 +4,8 @@ import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
-  A, B, activate, cast, counters, enter, graveyard, keywords, lands, life, loyalty, named, nextTurn, pickFromZone, pickModes, pickTargets, pt, ref, settle, spawn,
-  table, toGraveyard, toHand, tokensNamed, zone,
+  A, B, activate, cast, checkStateBased, counters, enter, graveyard, keywords, lands, life, loyalty, named, nextTurn, pickFromZone, pickModes, pickPermanents,
+  pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, tokensNamed, zone,
 } from "./harness.js";
 
 /**
@@ -32,6 +32,15 @@ const pool = (game: Game, player: PlayerId = A): string => game.state.players[pl
 const isTapped = (game: Game, id: ObjectId): boolean => game.state.objects[id].tapped;
 const tappedOf = (game: Game, ids: readonly ObjectId[]): number => ids.filter((id) => isTapped(game, id)).length;
 const bare = (): Game => table({ openingHandSize: 0, life: 40 }).game;
+/** `name`, put onto the battlefield under `player` attached to `host` (no cast to pay for). */
+const auraOn = (game: Game, name: string, host: ObjectId, player: PlayerId): ObjectId => {
+  const id = toHand(game, name, player);
+  game.debugApplyEffect(player, { kind: "put-onto-battlefield", target: 1, attachedTo: 0 }, [ref(host), ref(id)]);
+  checkStateBased(game);
+  settle(game);
+  expect(game.state.objects[id].attachedTo).toBe(host);
+  return id;
+};
 
 describe("an X that what pays the cost fixes (rules 107.3a, 601.2b)", () => {
   it('Osgir, the Reconstructor: "Exile an artifact card with mana value X" is offered at each X there is a card for', () => {
@@ -292,5 +301,73 @@ describe("a triggered mana ability's extra is free of what the mana it's added t
     expect(pt(game, bears).power).toBe(size + 3);
     expect(isTapped(game, cavern)).toBe(true);
     expect(pool(game)).toBe("G");
+  });
+});
+
+describe("untapping a permanent as a cost (rules 118.11, 122.1d)", () => {
+  const refused = (game: Game, source: ObjectId, index = 0): string | null =>
+    game.canDispatch({ type: "activate-ability", player: A, source, abilityIndex: index, targets: [] });
+
+  it("Halo Fountain: a tapped creature with a stun counter pays, the counter coming off", () => {
+    const game = bare();
+    const fountain = spawn(game, "Halo Fountain");
+    const bear = spawn(game, "Grizzly Bears", A, { tapped: true });
+    game.state.objects[bear].counters.stun = 2;
+    lands(game, "Plains", 1);
+    expect(activationsOf(game, fountain, 0)).toHaveLength(1);
+    activate(game, fountain, 0);
+    expect(counters(game, bear, "stun")).toBe(1);
+    expect(isTapped(game, bear)).toBe(true);
+    expect(tokensNamed(game, "Citizen Token", A)).toBe(1);
+  });
+
+  it("Halo Fountain: one is chosen among the stunned and the others", () => {
+    const { game, a } = table();
+    const fountain = spawn(game, "Halo Fountain");
+    const [stunned, free] = [1, 2].map(() => spawn(game, "Grizzly Bears", A, { tapped: true }));
+    game.state.objects[stunned].counters.stun = 1;
+    lands(game, "Plains", 1);
+    const seen = pickPermanents(a, stunned);
+    activate(game, fountain, 0);
+    expect([...seen.offered].sort()).toEqual([stunned, free].sort());
+    expect([counters(game, stunned, "stun"), isTapped(game, stunned), isTapped(game, free)]).toEqual([0, true, true]);
+  });
+
+  it("Halo Fountain: a creature that can't become untapped doesn't pay (Blossombind's ruling)", () => {
+    const { game, a } = table();
+    const fountain = spawn(game, "Halo Fountain");
+    const bear = spawn(game, "Grizzly Bears", A, { tapped: true });
+    auraOn(game, "Blossombind", bear, B);
+    lands(game, "Plains", 1);
+    expect(refused(game, fountain)).not.toBeNull();
+    const free = spawn(game, "Grizzly Bears", A, { tapped: true });
+    const other = spawn(game, "Grizzly Bears", A, { tapped: true });
+    const seen = pickPermanents(a, free);
+    activate(game, fountain, 0);
+    expect([...seen.offered].sort()).toEqual([free, other].sort());
+  });
+
+  it("{Q}: a stunned creature pays with the counter and stays tapped; one that can't become untapped doesn't pay", () => {
+    const game = bare();
+    const merrow = spawn(game, "Merrow Wavebreakers", A, { tapped: true });
+    game.state.objects[merrow].counters.stun = 1;
+    lands(game, "Island", 4);
+    activate(game, merrow, 0);
+    expect([counters(game, merrow, "stun"), isTapped(game, merrow)]).toEqual([0, true]);
+    expect(keywords(game, merrow).has("flying")).toBe(true);
+    auraOn(game, "Blossombind", merrow, B);
+    expect(refused(game, merrow)).not.toBeNull();
+  });
+
+  it('Fear of Sleep Paralysis: "opponents can\'t use tapped permanents with stun counters on them to pay" (its ruling)', () => {
+    const game = bare();
+    spawn(game, "Fear of Sleep Paralysis", B);
+    const fountain = spawn(game, "Halo Fountain");
+    const merrow = spawn(game, "Merrow Wavebreakers", A, { tapped: true });
+    game.state.objects[merrow].counters.stun = 1;
+    lands(game, "Plains", 1);
+    lands(game, "Island", 2);
+    expect(refused(game, fountain)).not.toBeNull();
+    expect(refused(game, merrow)).not.toBeNull();
   });
 });

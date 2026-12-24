@@ -748,8 +748,9 @@ export interface AbilityCost {
    * them (Halo Fountain's ruling). What's offered waits on the tapped
    * permanents there are as it's activated, its own `{T}` counted, so a
    * creature that would be tapped for the mana is tapped for it first, with
-   * the mana floating. A permanent with a stun counter can't pay: the counter
-   * would replace the untap (rule 122.1d), as for `{Q}`. Not beside another
+   * the mana floating. A permanent with a stun counter pays, the counter
+   * coming off and the permanent staying tapped (rules 118.11, 122.1d); one
+   * that can't become untapped doesn't. Both as for `{Q}`. Not beside another
    * cost that asks a question.
    *
    * The filter's `controlledBy` says whose (absent: "you control"): Benthic

@@ -33460,9 +33460,7 @@ export class Game {
     if (ability.cost.untap === true) {
       if (isManaAbility(ability)) return `${def.name}'s {Q} mana ability isn't supported`;
       if (!source.tapped) return `${def.name} is already untapped`;
-      // A stun counter would replace the untap (rule 122.1d), leaving the
-      // cost unpaid: refused rather than read either way.
-      if ((source.counters.stun ?? 0) > 0) return `${def.name} has a stun counter`;
+      if (!this.canPayByUntapping(sourceId)) return `${def.name} can't become untapped`;
       if (this.tapAbilityBlockedBySickness(source)) {
         return `${def.name} has summoning sickness`;
       }
@@ -33786,7 +33784,7 @@ export class Game {
       const ownTap =
         ability.cost.tap &&
         !source.tapped &&
-        (source.counters.stun ?? 0) === 0 &&
+        this.canPayByUntapping(sourceId) &&
         this.battlefieldMatching(player, { controlledBy: "you", ...filter }).includes(sourceId);
       if (permanentCount(this.state, others) + (ownTap ? 1 : 0) < count) {
         return `${player} controls too few tapped permanents to untap for ${def.name}'s cost`;
@@ -34244,10 +34242,10 @@ export class Game {
       source.tapped = true;
       this.emit({ type: "permanent-tapped", object: sourceId, by: player });
     }
-    // {Q} (rule 107.6): a stunned source was refused above.
+    // {Q} (rule 107.6): a stunned source stays tapped, the cost paid (118.11).
     if (ability.cost.untap === true) this.untapUnlessStunned(sourceId);
     // A mana ability's named untap (Benthic Explorers): one permanent, split
-    // off a stack first. A stunned one was never offered (122.1d).
+    // off a stack first.
     if (untapVictim !== undefined) this.setTapped({ kind: "object", object: this.splitOneFromStack(untapVictim) }, false);
     this.tapForWaterbend(waterbent, player, ability.cost.waterbend === true);
     // "Tap five untapped Zombies you control" — see `AbilityCost.tapOthers`.
@@ -35948,13 +35946,19 @@ export class Game {
 
   /** The tapped permanents that can pay an `untapOthers` cost — `player`'s,
    * unless the filter's `controlledBy` says whose (Benthic Explorers' "a
-   * tapped land an opponent controls"): a stun counter would replace the
-   * untap (rule 122.1d), leaving the cost unpaid, so such a permanent can't,
-   * as for `{Q}`. */
+   * tapped land an opponent controls"). */
   private untapCostCandidates(player: PlayerId, filter: CardFilter): ObjectId[] {
-    return this.battlefieldMatching(player, { controlledBy: "you", ...filter, tapped: true }).filter(
-      (id) => (this.state.objects[id]?.counters.stun ?? 0) === 0,
-    );
+    return this.battlefieldMatching(player, { controlledBy: "you", ...filter, tapped: true }).filter((id) => this.canPayByUntapping(id));
+  }
+
+  /** Whether untapping `id` pays a cost, `{Q}` or another's: not while it
+   * can't become untapped (Blossombind's ruling). One with a stun counter
+   * does, the counter coming off and the permanent staying tapped (rules
+   * 118.11, 122.1d; Impede Momentum's ruling) — unless that counter can't come
+   * off either (Fear of Sleep Paralysis's). */
+  private canPayByUntapping(id: ObjectId): boolean {
+    if (objectProhibited(this.state, this.registry, "untap", id)) return false;
+    return (this.state.objects[id]?.counters.stun ?? 0) === 0 || !this.countersLocked(id, "stun");
   }
 
   /** Pay an activated ability's `untapOthers` cost: every permanent that can
