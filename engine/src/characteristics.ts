@@ -623,9 +623,12 @@ export interface ConditionOptions {
    */
   readonly enteringTogether?: readonly ObjectId[];
   /**
-   * The player a condition is read as — its "you" — in place of the
-   * source's controller. Set only by `of-player` as it reads its inner
-   * condition.
+   * The condition's "you" (rule 109.5). A spell's, an activated or a
+   * triggered ability's is whoever casts, activates or controls *it*, who
+   * needn't have its source by then (`Game.conditionFor`, which every such
+   * condition is asked through); an `of-player`'s inner condition is read as
+   * the player it names. Left out, it's `source`'s controller now, which is
+   * a static ability's.
    */
   readonly asPlayer?: PlayerId;
 }
@@ -807,8 +810,9 @@ function countDevotion(state: GameState, registry: CardRegistry, player: PlayerI
 
 /**
  * Whether a {@link StaticCondition} is currently met, evaluated from the
- * perspective of `source`'s controller. A static / trigger with no condition
- * is always "met" — callers check that first.
+ * perspective of `source`'s controller, or of {@link ConditionOptions.asPlayer}.
+ * A static / trigger with no condition is always "met" — callers check that
+ * first.
  *
  * By default the battlefield scan skips `source` itself (see
  * {@link ConditionOptions.includeSelf}), and a re-entrant call for the same id

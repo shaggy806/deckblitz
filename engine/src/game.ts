@@ -265,7 +265,7 @@ import {
   sharedKeywordsAmong,
   blockLimitOf,
 } from "./characteristics.js";
-import type { BoardNote, Characteristics } from "./characteristics.js";
+import type { BoardNote, Characteristics, ConditionOptions } from "./characteristics.js";
 import { ANY_CHANGE, CHANGE, EVENT_CHANGES, UNSETTLING } from "./change-kinds.js";
 import { gameObjectOf, unset } from "./state-shape.js";
 import {
@@ -7055,7 +7055,7 @@ export class Game {
   ): Pick<Extract<LegalAction, { kind: "cast-spell" }>, "castModal"> {
     if (def.castModal === null) return {};
     const modesX = def.castModal.modesX === true;
-    const range = modesX ? { minModes: 0, maxModes: payableX ?? 0 } : this.castModalRange(def.castModal, card, kicked);
+    const range = modesX ? { minModes: 0, maxModes: payableX ?? 0 } : this.castModalRange(def.castModal, player, card, kicked);
     const modes = def.castModal.modes.map((m) => ({
       text: m.text,
       targetSpecs: [...(m.targets ?? [])],
@@ -7885,7 +7885,7 @@ export class Game {
       const escalatedMaxModes = (): number | undefined => {
         const modal = def.castModal;
         if (modal === null || (modal.costPerExtraMode === undefined && modal.alsoPerExtraMode === undefined)) return undefined;
-        const most = this.castModalMaxModes(modal, card);
+        const most = this.castModalMaxModes(modal, player, card);
         for (let k = most; k > Math.max(1, modal.minModes); k -= 1) {
           const modesK = Array.from({ length: k }, (_v, i) => i);
           const withModes = this.withFace(card, face ?? 0, () =>
@@ -21931,7 +21931,7 @@ export class Game {
     // the player it's entering under.
     if (
       spec.condition !== undefined &&
-      !staticConditionMet(this.state, this.registry, { ...clone, controller: chooser }, spec.condition)
+      !this.conditionMetFor(chooser, clone, spec.condition)
     ) {
       return [];
     }
@@ -22951,7 +22951,7 @@ export class Game {
       if (self.thisWay === "flashback" && costString !== def.flashback?.cost) continue;
       // An `amounts` condition reads its amounts as the cost does (601.2f).
       const amounts = (amount: EffectAmount): number => this.costAmount(amount, player, cardId, cardId);
-      if (!staticConditionMet(this.state, this.registry, this.state.objects[cardId], self.condition, { amounts })) continue;
+      if (!this.conditionMetFor(player, this.state.objects[cardId], self.condition, { amounts })) continue;
       if (self.increaseGeneric !== undefined) selfIncrease += Math.max(0, this.costAmount(self.increaseGeneric, player, cardId, cardId));
       if (self.reduceGeneric !== undefined) reduction += this.costAmount(self.reduceGeneric, player, cardId, cardId);
       if (self.reduceColored !== undefined) {
@@ -23628,7 +23628,7 @@ export class Game {
     }
     let min = Number.POSITIVE_INFINITY;
     let max = -1;
-    const maxModes = this.castModalMaxModes(modal, card);
+    const maxModes = this.castModalMaxModes(modal, player, card);
     // Every choice of modes — a mode repeated, when the spell allows it
     // (rule 700.2d): a repeated targeted mode adds its slots again.
     const indices = modal.modes.map((_m, i) => i);
@@ -23663,6 +23663,25 @@ export class Game {
       ability.condition === undefined ||
       staticConditionMet(this.state, this.registry, source, ability.condition)
     );
+  }
+
+  /**
+   * Whether the "if" or "only if" of a spell, or of an activated or triggered
+   * ability, holds: `condition`, about `source`, with `you` whoever casts or
+   * activates it, and its controller once it's on the stack (rules 109.5,
+   * 113.8). `source` may be another player's by then: a permanent taken in
+   * response, a card back with its owner, a land tapped under Piracy, an
+   * opponent's card being cast. So every such condition is asked here, and
+   * only a static ability's, whose "you" is its permanent's controller now,
+   * of `source` alone ({@link staticActive}).
+   */
+  private conditionMetFor(
+    you: PlayerId,
+    source: GameObject,
+    condition: StaticCondition,
+    opts: Omit<ConditionOptions, "asPlayer"> = {},
+  ): boolean {
+    return staticConditionMet(this.state, this.registry, source, condition, { ...opts, asPlayer: you });
   }
 
   /**
@@ -25452,10 +25471,10 @@ export class Game {
     return out.sort((a, b) => a.reduce((n, c) => n + c, 0) - b.reduce((n, c) => n + c, 0)).slice(0, Game.MAX_REPLICATE_OFFERED * 2);
   }
 
-  /** The most modes `card` may be cast with: its `maxModesIf`'s count while
+  /** The most modes `player` may cast `card` with: its `maxModesIf`'s count while
    * that condition holds as it's cast (rule 601.2b — Will of the Sultai's
    * "if you control a commander"), else `maxModes`. */
-  private castModalMaxModes(castModal: CastModalSpec, card: ObjectId): number {
+  private castModalMaxModes(castModal: CastModalSpec, player: PlayerId, card: ObjectId): number {
     // "Choose X" (`modesX`): as many as an X may be — the offer caps it at
     // what can be paid.
     if (castModal.modesX === true) return Game.MAX_EFFECT_INSTANCES;
@@ -25463,7 +25482,7 @@ export class Game {
     const object = this.state.objects[card];
     return raised !== undefined &&
       object !== undefined &&
-      staticConditionMet(this.state, this.registry, object, raised.condition)
+      this.conditionMetFor(player, object, raised.condition)
       ? Math.max(castModal.maxModes, raised.maxModes)
       : castModal.maxModes;
   }
@@ -25473,6 +25492,7 @@ export class Game {
    * range, `maxModesIf` included. */
   private castModalRange(
     castModal: CastModalSpec,
+    player: PlayerId,
     card: ObjectId,
     kicked: boolean,
   ): { readonly minModes: number; readonly maxModes: number } {
@@ -25480,7 +25500,7 @@ export class Game {
       const range = castModal.kickedModes;
       return typeof range === "number" ? { minModes: range, maxModes: range } : { minModes: range.min, maxModes: range.max };
     }
-    return { minModes: castModal.modesX === true ? 0 : castModal.minModes, maxModes: this.castModalMaxModes(castModal, card) };
+    return { minModes: castModal.modesX === true ? 0 : castModal.minModes, maxModes: this.castModalMaxModes(castModal, player, card) };
   }
 
   /** "Choose X" (`CastModalSpec.modesX`, rule 601.2b): the cast's X is the
@@ -25495,6 +25515,7 @@ export class Game {
   /** Why the chosen `modes` are illegal for a `castModal` card (or `null`). */
   private whyCannotChooseCastModes(
     castModal: CastModalSpec,
+    player: PlayerId,
     card: ObjectId,
     modes: readonly number[],
     kicked = false,
@@ -25506,7 +25527,7 @@ export class Game {
     if (castModal.repeatModes === undefined && new Set(modes).size !== modes.length) {
       return "the same mode was chosen twice";
     }
-    const { minModes, maxModes } = this.castModalRange(castModal, card, kicked);
+    const { minModes, maxModes } = this.castModalRange(castModal, player, card, kicked);
     if (modes.length < minModes || modes.length > maxModes) {
       return `choose between ${minModes} and ${maxModes} mode(s)`;
     }
@@ -26176,7 +26197,7 @@ export class Game {
       !(
         free &&
         def.freeCastIf?.flash === true &&
-        staticConditionMet(this.state, this.registry, { ...this.state.objects[cardId], controller: player }, def.freeCastIf.condition)
+        this.conditionMetFor(player, this.state.objects[cardId], def.freeCastIf.condition)
       ) &&
       // The same of a permission (Elsha of the Infinite's "from the top of
       // your library"): only a cast under that permission, paid its way.
@@ -26196,7 +26217,7 @@ export class Game {
       if (timing !== null) return timing;
     }
     if (def.castModal !== null && modes !== undefined) {
-      const bad = this.whyCannotChooseCastModes(def.castModal, cardId, modes, kicked !== false && kicked !== 0, xValue);
+      const bad = this.whyCannotChooseCastModes(def.castModal, player, cardId, modes, kicked !== false && kicked !== 0, xValue);
       if (bad !== null) return `${def.name}: ${bad}`;
     }
     // A choice of additional costs: the driver must name a branch, and the
@@ -26383,7 +26404,7 @@ export class Game {
       via !== "plot"
     ) {
       if (def.freeCastIf === null) return `${def.name} has no free-cast permission`;
-      if (!staticConditionMet(this.state, this.registry, this.state.objects[cardId], def.freeCastIf.condition)) {
+      if (!this.conditionMetFor(player, this.state.objects[cardId], def.freeCastIf.condition)) {
         return `${def.name}'s free-cast condition isn't met`;
       }
     }
@@ -29709,7 +29730,7 @@ export class Game {
       const context = this.makeResolutionContext(cardId, player, [], chosenX, 0);
       object.asCastFacts = def.asCast.map((fact) =>
         "condition" in fact
-          ? staticConditionMet(this.state, this.registry, object, fact.condition, { includeSelf: true })
+          ? this.conditionMetFor(player, object, fact.condition, { includeSelf: true })
             ? 1
             : 0
           : amountValue(fact.amount, context),
@@ -32310,7 +32331,7 @@ export class Game {
       ability.costReduction !== undefined &&
       (ability.costReduction.condition === undefined ||
         (reducer !== undefined &&
-          staticConditionMet(this.state, this.registry, reducer, ability.costReduction.condition, {
+          this.conditionMetFor(player, reducer, ability.costReduction.condition, {
             amounts: (amount) => this.costAmount(amount, player, sourceId),
           })))
     ) {
@@ -32838,18 +32859,10 @@ export class Game {
       // Keeper is one of the five Vampires its own transform ability counts.
       // (A *static* ability's condition is the one that skips itself, to keep
       // "as long as you control another …" from reading itself.)
-      // An ability any player may activate reads "you" as whoever activates
-      // it: Volrath's Dungeon's "only during their turn", Well of
-      // Knowledge's "only during their draw step" (written `your-turn`).
-      !staticConditionMet(
-        this.state,
-        this.registry,
-        (ability.anyPlayer === true || ability.onlyBy !== undefined) && source.controller !== player
-          ? { ...source, controller: player }
-          : source,
-        ability.condition,
-        { includeSelf: true },
-      )
+      // "You" is whoever activates it (rule 109.5): Volrath's Dungeon's "only
+      // during their turn", Well of Knowledge's "only during their draw step"
+      // (written `your-turn`), a Verge of another player's tapped under Piracy.
+      !this.conditionMetFor(player, source, ability.condition, { includeSelf: true })
     ) {
       return `${def.name}'s ability's activation condition isn't met`;
     }
@@ -36043,9 +36056,7 @@ export class Game {
           ability.condition !== undefined &&
           // Same rule 602.5 reading as `whyCannotActivateAbility` — the gated
           // mana ability's own permanent counts toward its condition.
-          !staticConditionMet(this.state, this.registry, object, ability.condition, {
-            includeSelf: true,
-          })
+          !this.conditionMetFor(player, object, ability.condition, { includeSelf: true })
         ) {
           return;
         }
@@ -37839,7 +37850,7 @@ export class Game {
         // tapped" (Barbflare Gremlin): asked as it triggers, which for a mana
         // ability is as it resolves too (rules 603.4, 605.4a).
         if (
-          !this.interveningIfMet(ability.condition, holder, undefined, undefined, tapped.id, undefined, undefined, tapped.controller)
+          !this.interveningIfMet(ability.condition, holder, holder.controller, undefined, undefined, tapped.id, undefined, undefined, tapped.controller)
         ) {
           continue;
         }
@@ -40783,7 +40794,7 @@ export class Game {
       const object = source === undefined ? undefined : this.state.objects[source];
       const met =
         object !== undefined &&
-        staticConditionMet(this.state, this.registry, object, mana.ifCondition, { includeSelf: true });
+        this.conditionMetFor(player, object, mana.ifCondition, { includeSelf: true });
       return met ? mana.thenOneOf : mana.elseOneOf;
     }
     const types = new Set<ManaType>();
@@ -41190,6 +41201,7 @@ export class Game {
         !this.interveningIfMet(
           condition,
           sourceObject,
+          object.controller,
           object.sourceStackedStint,
           sourceLastKnown,
           object.triggerObject,
@@ -42644,6 +42656,7 @@ export class Game {
           this.interveningIfMet(
             ability.condition,
             object,
+            object.controller,
             undefined,
             lastSeen,
             // The entering permanent, for "if you control five other
@@ -42681,6 +42694,7 @@ export class Game {
           this.interveningIfMet(
             ability.whileCondition,
             object,
+            object.controller,
             undefined,
             lastSeen,
             this.conditionTriggerObject(ability.trigger, event),
@@ -45823,8 +45837,8 @@ export class Game {
    * never triggers at all) and again as the ability resolves (from
    * `resolveAbility`). No condition ⇒ always met. `source` is the permanent
    * the ability is on, or — once it's on the stack and its permanent is gone —
-   * the stack ability object itself, whose `controller` is the same. Unlike a
-   * *static* ability's condition, the source counts toward its own board scan.
+   * the stack ability object itself. Unlike a *static* ability's condition,
+   * the source counts toward its own board scan.
    * needed-cards P7.
    */
   /** `sourceStint` is the one the ability recorded as it went on the stack,
@@ -45833,6 +45847,9 @@ export class Game {
   private interveningIfMet(
     condition: StaticCondition | undefined,
     source: GameObject,
+    /** The ability's controller, its "you" (rule 113.8): who controlled its
+     * source as it triggered, whoever has that by the time it resolves. */
+    you: PlayerId,
     sourceStint?: number,
     /** The source as it last existed on the battlefield, when the ability
      * is about a permanent that has left (its own dies trigger). */
@@ -45867,12 +45884,12 @@ export class Game {
             ...(triggerSpellStint !== undefined ? { triggerSpell: triggerSpellStint } : {}),
             ...(sets !== undefined ? { sets } : {}),
           };
-    return staticConditionMet(this.state, this.registry, source, condition, {
+    return this.conditionMetFor(you, source, condition, {
       includeSelf: true,
       outsideFold: true,
       amounts: this.filterAmounts({
         source: source.id,
-        controller: source.controller,
+        controller: you,
         signed: true,
         bindCompares: true,
         ...(x !== undefined ? { x } : {}),
@@ -47326,7 +47343,7 @@ export class Game {
       const defined =
         seated !== undefined &&
         this.state.players[seated]?.hasLost === false &&
-        staticConditionMet(this.state, this.registry, { ...source, controller }, inner.whose.onlyIf, {
+        this.conditionMetFor(controller, source, inner.whose.onlyIf, {
           includeSelf: true,
           outsideFold: true,
           thatPlayer: seated,
@@ -48813,7 +48830,7 @@ export class Game {
           : ceasedSourceStandIn(source, controller, sourceLastKnown));
       return (
         src !== undefined &&
-        staticConditionMet(this.state, this.registry, src, condition, {
+        this.conditionMetFor(controller, src, condition, {
           includeSelf: true,
           outsideFold: true,
           targets,
@@ -58502,7 +58519,7 @@ controlledBy,
       self.from.includes(from) &&
       !(isLand && self.play !== true) &&
       ownTerms &&
-      (self.if === undefined || staticConditionMet(this.state, this.registry, card, self.if, { includeSelf: true })) &&
+      (self.if === undefined || this.conditionMetFor(player, card, self.if, { includeSelf: true })) &&
       this.playCostsPayable(player, cardId, def, self)
     ) {
       out.push({ terms: self, carrier: { kind: "self" } });
@@ -58727,8 +58744,8 @@ controlledBy,
     const during = typeof expiry === "object" && "whileSource" in expiry ? expiry.whileSource : undefined;
     if (permission.gate !== undefined) {
       // "You" is whoever holds the permission, not the exiled card's owner.
-      const gateSource = during != null ? this.state.objects[during.id] : { ...card, controller: player };
-      if (gateSource === undefined || !staticConditionMet(this.state, this.registry, gateSource, permission.gate)) return false;
+      const gateSource = during != null ? this.state.objects[during.id] : card;
+      if (gateSource === undefined || !this.conditionMetFor(player, gateSource, permission.gate)) return false;
     }
     if (during !== undefined) {
       const src = during === null ? undefined : this.state.objects[during.id];
@@ -63798,7 +63815,7 @@ controlledBy,
     if (
       def.castOnlyIf !== null &&
       object !== undefined &&
-      !staticConditionMet(this.state, this.registry, object, def.castOnlyIf, { includeSelf: true })
+      !this.conditionMetFor(player, object, def.castOnlyIf, { includeSelf: true })
     ) {
       return `${def.name} can't be cast now`;
     }
@@ -63964,7 +63981,7 @@ controlledBy,
     if (card === undefined) return false;
     if (
       flash.condition !== undefined &&
-      !staticConditionMet(this.state, this.registry, { ...card, controller: player }, flash.condition)
+      !this.conditionMetFor(player, card, flash.condition)
     ) {
       return false;
     }
@@ -73275,7 +73292,7 @@ controlledBy,
     // with any of the card's creature types dealt combat damage to a player
     // this turn, as a printed prowl's condition reads.
     const prowl = this.spellKeywordCosts(caster, cardId, def, "prowl")[0] ?? null;
-    if (prowl !== null && card !== undefined && staticConditionMet(this.state, this.registry, card, { kind: "prowl" })) {
+    if (prowl !== null && card !== undefined && this.conditionMetFor(caster, card, { kind: "prowl" })) {
       out.push({ mana: prowl, keyword: "prowl" });
     }
     // One entry for each different grant: two Demons of Fate's Design offer
@@ -73414,7 +73431,7 @@ controlledBy,
       if (caster === undefined) return [null];
       const card = this.state.objects[cardId];
       if (own.condition !== undefined &&
-        (card === undefined || !staticConditionMet(this.state, this.registry, card, own.condition))) {
+        (card === undefined || !this.conditionMetFor(caster, card, own.condition))) {
         return [null];
       }
       if (own.payLife !== undefined && !this.canPayLife(caster, own.payLife)) return [null];
@@ -80304,8 +80321,8 @@ controlledBy,
             return o?.kind === "ability" && o.abilityKind === "triggered" && o.sourceObjectId === id && o.abilityIndex === index;
           });
         if (waiting) return;
-        if (!this.interveningIfMet(ability.trigger.state, object)) return;
-        if (!this.interveningIfMet(ability.condition, object)) return;
+        if (!this.interveningIfMet(ability.trigger.state, object, object.controller)) return;
+        if (!this.interveningIfMet(ability.condition, object, object.controller)) return;
         this.queueOwnTrigger({
           sourceObjectId: id,
           cardName: printedCardName(object),
@@ -80348,7 +80365,7 @@ controlledBy,
     ref: GrantedAbilityRef | undefined,
   ): void {
     if (ability.trigger.on !== "state") return;
-    if (ability.trigger.state !== undefined && !this.interveningIfMet(ability.trigger.state, object)) return;
+    if (ability.trigger.state !== undefined && !this.interveningIfMet(ability.trigger.state, object, object.controller)) return;
     const ctx = { you: object.controller, source: id };
     for (const other of this.state.zones.shared.battlefield) {
       const subject = this.state.objects[other];
@@ -80369,7 +80386,7 @@ controlledBy,
           );
         });
       if (waiting) continue;
-      if (!this.interveningIfMet(ability.condition, object, undefined, undefined, other)) continue;
+      if (!this.interveningIfMet(ability.condition, object, object.controller, undefined, undefined, other)) continue;
       this.queueOwnTrigger({
         sourceObjectId: id,
         cardName: printedCardName(object),

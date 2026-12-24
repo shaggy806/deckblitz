@@ -5,9 +5,38 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, activate, B, C, counters, lands, nextTurn, pt, settle, spawn, table, toHand, toStep, zone } from "./harness.js";
+import {
+  A,
+  activate,
+  B,
+  C,
+  cast,
+  controller,
+  counters,
+  destroy,
+  hand,
+  keywords,
+  lands,
+  life,
+  nextTurn,
+  pickFromZone,
+  pickModes,
+  pickTargets,
+  pt,
+  ref,
+  settle,
+  spawn,
+  table,
+  toHand,
+  toLibrary,
+  toStep,
+  zone,
+} from "./harness.js";
 
 // What a player who has left the game owns left with them (rule 800.4a). The
 // engine leaves their permanents on the battlefield's list, to be seen, so a
@@ -108,4 +137,201 @@ describe("the permanents of a player who has left the game (rule 800.4a)", () =>
     expect(game.state.objects[curse].face).toBe(1);
     nextTurn(game);
   });
+});
+
+/** `player` gains control of `id` for good. */
+const taken = (game: Game, id: ObjectId, player: PlayerId = A): void => {
+  game.debugApplyEffect(player, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(id)]);
+  expect(controller(game, id)).toBe(player);
+};
+
+// "You" of an activated ability is who activated it, of a triggered one who
+// controlled its source as it triggered (rules 109.5, 113.8), whoever has that
+// source as it resolves, or whoever's the card is once it has left.
+describe("an ability's “if” asks its controller (rules 109.5, 113.8)", () => {
+  /** Alice activates Bob's Fabled Passage, hers by now, and finds a Forest:
+   * whether that stays tapped. */
+  const passage = (hers: number, his: number): boolean => {
+    const { game, a } = table();
+    const land = spawn(game, "Fabled Passage", B);
+    taken(game, land);
+    lands(game, "Island", hers);
+    lands(game, "Swamp", his, B);
+    const forest = toLibrary(game, "Forest");
+    pickFromZone(a, forest);
+    activate(game, land);
+    expect([zone(game, land), controller(game, forest)]).toEqual(["graveyard", A]);
+    return game.state.objects[forest].tapped;
+  };
+
+  it("not the owner of the land it sacrificed: Fabled Passage", () => {
+    expect(passage(3, 2), "with the Forest, four lands of hers").toBe(false);
+    expect(passage(1, 6), "two lands of hers, six of his").toBe(true);
+  });
+
+  it("not whoever took the permanent in response: The One Ring", () => {
+    const { game } = table();
+    lands(game, "Wastes", 4);
+    const ring = toHand(game, "The One Ring");
+    cast(game, ring, { settle: false });
+    game.advanceUntil((s) => s.objects[ring].zone === "battlefield" && s.zones.shared.stack.length === 1);
+    taken(game, ring, B);
+    settle(game);
+    // She cast it, so she has protection from everything until her next turn.
+    spawn(game, "Mountain", B);
+    const bolt = toHand(game, "Lightning Bolt", B);
+    game.dispatch({ type: "pass-priority", player: A });
+    const shock = (at: PlayerId): string | null => game.canDispatch({ type: "cast-spell", player: B, card: bolt, targets: [ref(at)] });
+    expect([shock(A), shock(B)]).toEqual([expect.stringContaining("target"), null]);
+  });
+
+  it("whose lands it counts: Land Tax taken in response", () => {
+    const { game, a } = table();
+    const tax = spawn(game, "Land Tax");
+    lands(game, "Swamp", 2, B);
+    pickModes(a, 0);
+    const plains = toLibrary(game, "Plains");
+    const search = pickFromZone(a, plains);
+    game.advanceUntil((s) => s.turn.number === 3 && s.turn.step === "upkeep" && s.zones.shared.stack.length === 1 && s.priority.holder === A);
+    taken(game, tax, B);
+    settle(game);
+    expect(search.offered).toContain(plains);
+    expect(zone(game, plains)).toBe("hand");
+  });
+
+  it("not the owner a creature of theirs that died has gone back to: Raving Oni-Slave, Slaughterhouse Bouncer", () => {
+    const demon = table().game;
+    const slave = spawn(demon, "Raving Oni-Slave", B);
+    taken(demon, slave);
+    spawn(demon, "Rakdos, the Showstopper", B);
+    destroy(demon, slave);
+    expect([life(demon), life(demon, B)]).toEqual([17, 20]);
+
+    // Hellbent: Alice has no cards in hand, Bob has one.
+    const { game, a } = table({ openingHandSize: 0 });
+    for (const id of [...hand(game)]) game.debugMove(id, "library");
+    const bouncer = spawn(game, "Slaughterhouse Bouncer", B);
+    taken(game, bouncer);
+    const giant = spawn(game, "Hill Giant", B);
+    toHand(game, "Swamp", B);
+    pickTargets(a, giant);
+    destroy(game, bouncer);
+    expect(zone(game, giant)).toBe("graveyard");
+  });
+
+  it("while a static ability's “as long as” goes with its permanent: Serra Ascendant", () => {
+    const { game } = table();
+    const monk = spawn(game, "Serra Ascendant");
+    game.state.players[B].life = 30;
+    expect(keywords(game, monk).has("flying")).toBe(false);
+    taken(game, monk, B);
+    expect(keywords(game, monk).has("flying")).toBe(true);
+  });
+});
+
+// Rule 109.5: "you" of an ability being activated is its would-be controller,
+// the player activating it.
+describe("“Activate only if you control …” asks who activates it (rule 109.5)", () => {
+  /** Alice has resolved Piracy: "Until end of turn, you may tap lands you
+   * don't control for mana." */
+  const pirate = (): Game => {
+    const { game } = table();
+    const islands = lands(game, "Island", 2);
+    cast(game, toHand(game, "Piracy"));
+    for (const id of islands) game.debugApplyEffect(A, { kind: "exile", target: 0 }, [ref(id)]);
+    return game;
+  };
+  /** Which of `land`'s abilities Alice may activate. */
+  const open = (game: Game, land: ObjectId, of: readonly number[]): number[] =>
+    of.filter((abilityIndex) => game.canDispatch({ type: "activate-ability", player: A, source: land, abilityIndex, targets: [] }) === null);
+
+  it.each([
+    // Its plain mana, and what a Forest (an Island, a Swamp) opens.
+    ["Hushwood Verge", "Forest", [0, 1]],
+    ["Nimbus Maze", "Island", [0, 1]],
+    ["Tainted Wood", "Swamp", [0, 1]],
+  ])("%s tapped under Piracy: her own %s opens it, its controller's doesn't", (land, basic, both) => {
+    const hers = pirate();
+    const verge = spawn(hers, land, B);
+    expect(open(hers, verge, both)).toEqual([0]);
+    spawn(hers, basic);
+    expect(open(hers, verge, both)).toEqual([0, 1]);
+
+    const his = pirate();
+    const maze = spawn(his, land, B);
+    spawn(his, basic, B);
+    expect(open(his, maze, both)).toEqual([0]);
+  });
+});
+
+// And of a spell being cast, the player casting it, whoever's card it is.
+describe("what a spell asks of “you” as it's cast is asked of its caster (rule 109.5)", () => {
+  /** Alice's Sen Triplets has her play from Bob's hand this turn: how she may
+   * cast `name` of his. */
+  const casts = (name: string, set: (game: Game) => void, before?: (game: Game) => void) => {
+    const { game, a } = table();
+    spawn(game, "Sen Triplets");
+    pickTargets(a, B);
+    const card = toHand(game, name, B);
+    set(game);
+    toStep(game, "precombat-main", A);
+    before?.(game);
+    return game.legalActions(A).flatMap((o) => (o.kind === "cast-spell" && o.card === card ? [o] : []));
+  };
+  const commander = (player: PlayerId) => (game: Game) => {
+    game.state.objects[spawn(game, "Grizzly Bears", player)].isCommander = true;
+  };
+
+  it("“if you control a commander, you may cast this spell without paying its mana cost”: Flawless Maneuver", () => {
+    expect(casts("Flawless Maneuver", commander(A)).map((o) => o.free)).toEqual([true]);
+    expect(casts("Flawless Maneuver", commander(B))).toEqual([]);
+  });
+
+  it("“if you control a commander as you cast this spell, you may choose both”: Jeska's Will", () => {
+    const most = (whose: PlayerId): (number | undefined)[] =>
+      casts("Jeska's Will", (game) => {
+        lands(game, "Mountain", 3);
+        commander(whose)(game);
+      }).map((o) => o.castModal?.maxModes);
+    expect([most(A), most(B)]).toEqual([[2], [1]]);
+  });
+
+  it("“if you control a Swamp, you may pay 4 life rather than pay this spell's mana cost”: Snuff Out", () => {
+    const with4Life = (whose: PlayerId): boolean =>
+      casts("Snuff Out", (game) => {
+        spawn(game, "Swamp", whose);
+        spawn(game, "Hill Giant", B);
+      }).some((o) => o.altCost === true);
+    expect([with4Life(A), with4Life(B)]).toEqual([true, false]);
+  });
+
+  it("“this spell costs {2} less to cast if you control a Wizard”: Wizard's Lightning", () => {
+    // Sen Triplets is one.
+    expect(casts("Wizard's Lightning", (game) => spawn(game, "Mountain"))).toHaveLength(1);
+  });
+
+  it("“you can't cast this spell unless you've cast another spell this turn”: Illusory Angel", () => {
+    const blue = (game: Game): void => {
+      lands(game, "Island", 3);
+    };
+    expect(casts("Illusory Angel", blue)).toEqual([]);
+    expect(casts("Illusory Angel", blue, (game) => cast(game, toHand(game, "Memnite")))).toHaveLength(1);
+  });
+});
+
+it("no spell's or ability's condition in game.ts is asked without naming its player", () => {
+  // `Game.conditionMetFor` names them; what's left reads a static ability, a
+  // permanent entering, or a trigger's own event, each its controller's.
+  const source = readFileSync(fileURLToPath(new URL("../game.ts", import.meta.url)), "utf8").replace(/\s+/g, "");
+  const direct = source.match(/staticConditionMet\(this\.state,this\.registry,[^,]+,[^,)]+/g) ?? [];
+  expect(direct.map((call) => call.replace("staticConditionMet(this.state,this.registry,", ""))).toEqual([
+    "source,ability.condition",
+    "source,condition",
+    "this.state.objects[id],c.condition",
+    "self,spec.toPlayerIf",
+    "object,printed.if",
+    "object,r.tappedUnless",
+    "object,r.counters.ifDone.orIf",
+    "sourceObject,condition",
+  ]);
 });
