@@ -11769,6 +11769,9 @@ export class Game {
       /** With `notChosenThisTurn`: not this turn but ever — `modal`'s
        * `notChosenBefore` (`GameState.modesChosenEver`). */
       readonly notChosenEver?: boolean;
+      /** With `notChosenThisTurn`: not by this player — `may`'s
+       * `oncePerTurn` (rule 603.2h). */
+      readonly notChosenByChooser?: boolean;
       readonly costLife?: number;
       readonly costEnergy?: number;
       /** See the `choose-modes` decision's `modesController`. */
@@ -11837,7 +11840,7 @@ export class Game {
     // you don't".
     const onlyUnchosen = ability.notChosenThisTurn === true && key !== undefined;
     const ever = ability.notChosenEver === true;
-    const chosenBefore = onlyUnchosen ? this.modesChosenFor(key, ever) : [];
+    const chosenBefore = onlyUnchosen ? this.modesChosenFor(key, ever, ability.notChosenByChooser === true ? controller : undefined) : [];
     const offered = modes.map((_mode, i) => i).filter((i) => !chosenBefore.includes(i));
     if (offered.length === 0 && modes.length > 0) {
       decline();
@@ -18068,7 +18071,7 @@ export class Game {
         if (shift === undefined || !this.staticActive(by, ability)) return;
         const stint = by.zoneChangeCount ?? 0;
         const key = `${by.id}~${stint}#shifts-roll:${index}`;
-        if (shift.oncePerTurn === true && abilityCountThisTurn(this.state, "done", key) > 0) return;
+        if (shift.oncePerTurn === true && abilityCountThisTurn(this.state, "done", key, roll.player) > 0) return;
         if (shift.payLife !== undefined && !this.canPayLife(roll.player, shift.payLife, "not-a-cost")) return;
         if (
           shift.removeCounter !== undefined &&
@@ -18120,7 +18123,7 @@ export class Game {
         if (reroll === undefined || !this.staticActive(by, ability)) continue;
         const stint = by.zoneChangeCount ?? 0;
         const key = `${by.id}~${stint}#rerolls-roll:${index}`;
-        if (reroll.oncePerTurn === true && abilityCountThisTurn(this.state, "done", key) > 0) continue;
+        if (reroll.oncePerTurn === true && abilityCountThisTurn(this.state, "done", key, roll.player) > 0) continue;
         const pay = reroll.pay;
         if (
           pay !== undefined &&
@@ -42361,16 +42364,16 @@ export class Game {
 
   private readonly resolutionCountReaders = new WeakMap<object, boolean>();
 
-  /** The ability `key` did its thing this turn (`this-ability-did-this-turn`). */
+  /** The ability `key` did its thing for `player` this turn (`this-ability-did-this-turn`). */
   private markDone(key: string, player: PlayerId): void {
-    if (abilityCountThisTurn(this.state, "done", key) === 0) this.journal({ kind: "done", player, ability: key });
+    if (abilityCountThisTurn(this.state, "done", key, player) === 0) this.journal({ kind: "done", player, ability: key });
   }
 
   /** The modes the ability `key` has had chosen this turn — or, `ever`, for
    * as long as its object has been on the battlefield (`modesChosenEver`,
-   * whole-game state rather than history). */
-  private modesChosenFor(key: string, ever: boolean): readonly number[] {
-    return ever ? (this.state.modesChosenEver?.[key] ?? []) : modesDoneThisTurn(this.state, key);
+   * whole-game state rather than history). `by`: this turn, by that player. */
+  private modesChosenFor(key: string, ever: boolean, by?: PlayerId): readonly number[] {
+    return ever ? (this.state.modesChosenEver?.[key] ?? []) : modesDoneThisTurn(this.state, key, by);
   }
 
   /** Record that the ability `key` had `modes` chosen (see `modesChosenFor`). */
@@ -43504,7 +43507,7 @@ export class Game {
           ) &&
           // "… Do this only once each turn" (rule 603.2h): once its controller
           // has done it this turn, the ability doesn't trigger at all.
-          !this.didOnceThisTurn(ability, id, index, ref) &&
+          !this.didOnceThisTurn(ability, id, index, ref, object.controller) &&
           this.interveningIfMet(
             ability.condition,
             object,
@@ -44275,10 +44278,11 @@ export class Game {
     sourceId: ObjectId,
     index: number,
     ref: PendingTrigger["grantedAbility"],
+    controller: PlayerId,
   ): boolean {
     const effect = ability.effect;
     if (effect === null || effect.kind !== "may" || effect.oncePerTurn !== true) return false;
-    return this.modesChosenFor(this.triggerTurnKey(sourceId, index, ref, false), false).length > 0;
+    return this.modesChosenFor(this.triggerTurnKey(sourceId, index, ref, false), false, controller).length > 0;
   }
 
   /** The journal's key for `object`'s triggered ability `which` (see
@@ -56531,7 +56535,8 @@ controlledBy,
             ...(opts.transformSince !== undefined ? { transformSince: opts.transformSince } : {}),
             ...(opts.division !== undefined ? { division: opts.division } : {}),
             ...(notChosenThisTurn === "ever" ? { notChosenEver: true } : {}),
-            notChosenThisTurn: notChosenThisTurn === true || notChosenThisTurn === "ever",
+            ...(notChosenThisTurn === "by-chooser" ? { notChosenByChooser: true } : {}),
+            notChosenThisTurn: notChosenThisTurn !== undefined && notChosenThisTurn !== false,
             ...(otherCost?.life !== undefined ? { costLife: otherCost.life } : {}),
             ...(otherCost?.energy !== undefined ? { costEnergy: otherCost.energy } : {}),
             ...(otherCost?.maxX !== undefined ? { maxX: otherCost.maxX } : {}),

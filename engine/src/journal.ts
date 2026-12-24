@@ -1026,16 +1026,24 @@ export function journalTotal(state: GameState, kind: JournalKind, player: Player
 
 /** How many of this turn's entries of `kind` are the ability `ability`'s —
  * the per-turn usage limits ("activate only once each turn", "triggers only
- * once each turn", "the second time this ability has resolved this turn"). */
-export function abilityCountThisTurn(state: GameState, kind: JournalKind, ability: string): number {
-  return abilityIndex(state).counts.get(`${kind}|${ability}`) ?? 0;
+ * once each turn", "the second time this ability has resolved this turn"). A
+ * `"done"` one can be asked of a player: "do this only once each turn" is about
+ * who controls the source (rule 603.2h), and another player may have taken it
+ * since. */
+export function abilityCountThisTurn(state: GameState, kind: Exclude<JournalKind, "done">, ability: string): number;
+export function abilityCountThisTurn(state: GameState, kind: "done", ability: string, by: PlayerId): number;
+export function abilityCountThisTurn(state: GameState, kind: JournalKind, ability: string, by?: PlayerId): number {
+  return abilityIndex(state).counts.get(`${kind}|${by === undefined ? ability : byPlayer(ability, by)}`) ?? 0;
 }
 
 /** The modes this turn's `did` entries record for the ability `ability`, in
- * the order chosen. */
-export function modesDoneThisTurn(state: GameState, ability: string): readonly number[] {
-  return abilityIndex(state).modes.get(ability) ?? [];
+ * the order chosen — `by` that player alone, when given. */
+export function modesDoneThisTurn(state: GameState, ability: string, by?: PlayerId): readonly number[] {
+  return abilityIndex(state).modes.get(by === undefined ? ability : byPlayer(ability, by)) ?? [];
 }
+
+/** What `AbilityIndex` keeps one player's share of an ability's entries under. */
+const byPlayer = (ability: string, player: PlayerId | undefined): string => `${ability}|${player}`;
 
 /** This turn's ability-keyed entries, counted: what the usage limits ask on
  * every legal-action query and every trigger scan, so a journal scan each
@@ -1066,12 +1074,14 @@ function abilityIndex(state: GameState): AbilityIndex {
   for (; index.read < entries.length; index.read += 1) {
     const entry = entries[index.read];
     if (entry.ability === undefined || entry.turn !== now) continue;
-    const key = `${entry.kind}|${entry.ability}`;
+    const key = `${entry.kind}|${entry.kind === "done" ? byPlayer(entry.ability, entry.player) : entry.ability}`;
     index.counts.set(key, (index.counts.get(key) ?? 0) + 1);
     if (entry.kind === "did" && entry.mode !== undefined) {
-      const modes = index.modes.get(entry.ability);
-      if (modes === undefined) index.modes.set(entry.ability, [entry.mode]);
-      else modes.push(entry.mode);
+      for (const whose of [entry.ability, byPlayer(entry.ability, entry.player)]) {
+        const modes = index.modes.get(whose);
+        if (modes === undefined) index.modes.set(whose, [entry.mode]);
+        else modes.push(entry.mode);
+      }
     }
   }
   return index;

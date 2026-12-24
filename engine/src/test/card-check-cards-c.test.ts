@@ -585,3 +585,42 @@ describe("Kodama of the East Tree: \"if it wasn't put onto the battlefield with 
     expect(mystics.map((id) => zone(game, id)).sort()).toEqual(["battlefield", "hand"]);
   });
 });
+
+describe("\"Do this only once each turn\" asks whether its source's controller has (rule 603.2h)", () => {
+  /** Bob takes `id` for the turn. */
+  const bobTakes = (game: Game, id: ObjectId): void => {
+    game.debugApplyEffect(B, { kind: "gain-control", target: 0, untilEndOfTurn: true }, [ref(id)]);
+    expect(controller(game, id)).toBe(B);
+  };
+
+  it("Ondu Spiritdancer: alice has copied an enchantment, so she may not again; bob, who takes it, may", () => {
+    const { game, a, b } = table();
+    const dancer = spawn(game, "Ondu Spiritdancer");
+    pickModes(a, 0);
+    pickModes(b, 0);
+    enter(game, "Glorious Anthem");
+    enter(game, "Bad Moon");
+    bobTakes(game, dancer);
+    enter(game, "Honor of the Pure", B);
+    const copies = (name: string): number => named(game, name).length - 1;
+    expect(["Glorious Anthem", "Bad Moon", "Honor of the Pure"].map(copies)).toEqual([1, 0, 1]);
+  });
+
+  it("Planetarium of Wan Shi Tong: the same for \"you may cast that card\"", () => {
+    const { game, a, b } = table();
+    const planetarium = spawn(game, "Planetarium of Wan Shi Tong");
+    for (const [player, seat] of [[A, a], [B, b]] as const) {
+      seat.chooseCastNowFn = (_view, { casts: [way] }) =>
+        way === undefined ? null : { type: "cast-spell", player, card: way.card, targets: [], via: "effect", free: true };
+    }
+    const scry = (player: PlayerId): number => {
+      toLibrary(game, "Llanowar Elves", player);
+      game.debugApplyEffect(player, { kind: "scry", amount: 1 });
+      settle(game);
+      return named(game, "Llanowar Elves", player).length;
+    };
+    expect([scry(A), scry(A)]).toEqual([1, 1]);
+    bobTakes(game, planetarium);
+    expect(scry(B)).toBe(1);
+  });
+});

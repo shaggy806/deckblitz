@@ -1084,9 +1084,11 @@ function evalStaticCondition(
       return n >= (condition.atLeast ?? 1) && (condition.atMost === undefined || n <= condition.atMost);
     }
     case "this-ability-did-this-turn": {
-      // Recorded as it did it (the journal's `done` entries).
+      // Recorded as it did it (the journal's `done` entries), for whoever
+      // controls it now: "if you haven't", "do this only once each turn"
+      // (rule 603.2h).
       const key = opts.abilityKey;
-      return key !== undefined && abilityCountThisTurn(state, "done", key) > 0;
+      return key !== undefined && abilityCountThisTurn(state, "done", key, you) > 0;
     }
     case "trigger-spell-first": {
       // Its own record — which cast of that card, by its stint on the stack —

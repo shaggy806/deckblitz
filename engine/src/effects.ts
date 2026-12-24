@@ -12531,7 +12531,9 @@ export type EffectSpec =
        * copy already on the stack isn't offered it again — `else`, if any,
        * applies instead. A turn when it was declined doesn't count, so a
        * later resolution may still do it. Counted per ability, as `modal`'s
-       * `notChosenThisTurn` is: a `may` is a choice of one mode. */
+       * `notChosenThisTurn` is (a `may` is a choice of one mode), and per
+       * player: the rule asks whether its source's **controller** has, so one
+       * who takes the permanent that turn may. */
       readonly oncePerTurn?: boolean;
     }
   | {
@@ -17486,9 +17488,10 @@ export interface EffectApi {
     /** A mana cost the chooser must pay to pick a mode — see `may.cost`. */
     cost?: string,
     /** Offer only the modes this ability hasn't had chosen this turn — see
-     * `modal`'s `notChosenThisTurn` and `may`'s `oncePerTurn` — or, `"ever"`,
-     * as long as its object has been on the battlefield (`notChosenBefore`). */
-    notChosenThisTurn?: boolean | "ever",
+     * `modal`'s `notChosenThisTurn` — or, `"by-chooser"`, that this player
+     * hasn't (`may`'s `oncePerTurn`), or, `"ever"`, as long as its object has
+     * been on the battlefield (`notChosenBefore`). */
+    notChosenThisTurn?: boolean | "by-chooser" | "ever",
     /** The rest of a `may`'s cost: life and energy, as numbers, and energy
      * paid in a chosen amount (`may.costEnergyX`). */
     otherCost?: {
@@ -28466,7 +28469,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         [{ text: prompt, effect: chosenEffect }],
         spec.else,
         cost === "" ? undefined : cost,
-        spec.oncePerTurn === true,
+        spec.oncePerTurn === true ? "by-chooser" : false,
         spec.costLife === undefined && spec.costEnergy === undefined && spec.maxX === undefined &&
           spec.costEnergyX === undefined && spec.costTimes === undefined && costSacrifice === undefined
           ? undefined
