@@ -79036,7 +79036,8 @@ controlledBy,
    * are permanents (rule 109.2) — not a card channelled or cycled from a hand
    * — as they are or as they last were on the battlefield. */
   private dealsAsNamed(filter: CardFilter, source: ObjectId, sourceLastKnown: LastKnownInfo | undefined): boolean {
-    if (filter.asSource === true) return true;
+    // A plane deals it from the command zone (rule 311.2).
+    if (filter.asSource === true || filter.type === "plane") return true;
     const named = filter.type ?? filter.types ?? filter.subtype ?? filter.subtypes;
     if (named === undefined) return true;
     if (sourceLastKnown !== undefined) return sourceLastKnown.offBattlefield !== true;
