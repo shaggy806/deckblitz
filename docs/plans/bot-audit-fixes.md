@@ -544,7 +544,7 @@ what a line must beat:
   Opt passed out is worth nothing, no line began with it, and Bolt-then-Opt beat Opt's own line.
   An answer that isn't one plain move (a batch, an untap plan, a land with its crack), or that
   no line may begin with (a wipe held for combat), keeps its score as the bar.
-  *Tried the other way 2026-12-22 (`EvalBotOptions.linesPlayedOn`, off):* the best few lines played
+  *Tried the other way 2026-12-22 (`EvalBotOptions.linesPlayedOn`, off; deleted 2026-12-24):* the best few lines played
   on after their last step as the answer was, since this bar leaves out what the answer led to and
   a line beat it 6 to 11 points behind on the answer's own scale (a game read by eye). Judged alone
   it came out no better (`docs/bot-methods.md`, "Tried").

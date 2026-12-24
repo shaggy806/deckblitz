@@ -165,7 +165,6 @@ import {
   rolloutAborted,
   simulateAction,
   simulateCombat,
-  simulateOn,
   simulatePlan,
   simulateRepeated,
   simulateSettled,
@@ -402,16 +401,6 @@ export interface EvalBotOptions {
   /** A mass bounce at instant speed waits for the same window, or for an attack
    * worth stopping (`bounceWaits`). On by default since 2026-12-22. */
   readonly massBounceWaits?: boolean;
-  /**
-   * Under the `"acting"` rollout, the plan's best lines are played on after
-   * their last step as the one-move answer was, and compared on that scale
-   * (`playedOn`), where otherwise both are passed out and the answer is read by
-   * its own line. Off: by the bot's own score a passed-out line replaced the
-   * answer 6 to 11 points behind it (a game read by eye, 2026-12-22), but
-   * played on over eight deals each, thirteen such decisions came out level
-   * and one 46 ± 15 points the other way (`docs/bot-methods.md`, "Tried").
-   */
-  readonly linesPlayedOn?: boolean;
   /**
    * Wall-clock ceiling on one decision, in milliseconds. **Off by default**,
    * and that default is deliberate.
@@ -2686,7 +2675,6 @@ export class EvalBotController extends HeuristicBotController {
   private readonly lightActing: boolean;
   private readonly flashWaits: boolean;
   private readonly massBounceWaits: boolean;
-  private readonly linesPlayedOn: boolean;
   /** Under `rolloutSwingBack`, the turn this priority search is made in when
    * it is our own: a rollout that ends as the next turn begins has its swing
    * back added (`swingBack`). `null` for every other decision. */
@@ -2947,7 +2935,6 @@ export class EvalBotController extends HeuristicBotController {
     this.instantsWait = options.instantsWait ?? true;
     this.flashWaits = options.flashWaits ?? true;
     this.massBounceWaits = options.massBounceWaits ?? true;
-    this.linesPlayedOn = options.linesPlayedOn ?? false;
     this.timeBudgetMs = options.timeBudgetMs ?? Infinity;
     this.allowed = this.timeBudgetMs;
     this.turnBudgetMs = options.turnBudgetMs ?? { own: Infinity, others: Infinity };
@@ -8933,23 +8920,6 @@ export class EvalBotController extends HeuristicBotController {
     };
   }
 
-  /**
-   * What `line` comes to with our turn played on after its last step, as the
-   * one-move search reads a move under `"acting"`, or passed out there if that
-   * is better. A line of one move was read so already (`scored`); one that ends
-   * after combat, or that the clock cuts short, keeps its own value.
-   */
-  private playedOn(line: PlannedLine, scored: ReadonlyMap<Action, number>, hooks: TurnPlanHooks, budget: SearchBudget): number {
-    const only = line.steps.length === 1 ? line.steps[0] : undefined;
-    if (only !== undefined && only !== "combat") return Math.max(line.value, scored.get(only) ?? -Infinity);
-    const last = line.last;
-    if (last === undefined || last.result.over || line.steps.includes("combat") || outOfTime(budget)) return line.value;
-    const end = timed(budget, () =>
-      simulateOn(last, this.cards, this.playerId, this.horizon, this.decisionRollout, this.selfInPriorityRollouts(last)),
-    );
-    return end === null ? line.value : Math.max(line.value, hooks.value(end, line));
-  }
-
   /** Whether each move of `line` that was listed only for a player it could
    * kill (`killOrNothing`) comes to that. */
   private killsAsListed(line: PlannedLine): boolean {
@@ -9231,10 +9201,7 @@ export class EvalBotController extends HeuristicBotController {
       // passing. An answer that isn't one plain move (a batch, an untap
       // plan, a land with its crack) has no such line and keeps its score,
       // as does one no line may begin with (a wipe held for combat).
-      // `linesPlayedOn` has it the other way round, the best few lines played
-      // on as the answer was (`playedOn`).
       let bar = bestScore;
-      let readOn = false;
       if (single) {
         // The answer's own better reading: the line's for its move, or with
         // everything v1 does after it. Against the line's alone, Abstract
@@ -9244,8 +9211,7 @@ export class EvalBotController extends HeuristicBotController {
         // Only another win replaces one.
         bar = bestScore - 0.5;
       } else if (!asScored && best.type !== "pass-priority" && scored.get(best) === bestScore) {
-        readOn = this.linesPlayedOn;
-        bar = readOn ? Math.max(bestScore, alone?.value ?? -Infinity) : (alone?.value ?? bestScore);
+        bar = alone?.value ?? bestScore;
       } else if (!asScored && best.type === "pass-priority") {
         if (outOfTime(budget)) return null;
         const passed = timed(budget, () => passLine(state, this.cards, me, hooks));
@@ -9254,17 +9220,11 @@ export class EvalBotController extends HeuristicBotController {
       }
       // The best line that beats it and taps nothing into the crackback
       // along the way (`lineSafe`).
-      const read = readOn
-        ? lines
-            .slice(0, PLAN_SAFE_LINES)
-            .map((line) => ({ line, value: this.playedOn(line, scored, hooks, budget) }))
-            .sort((a, b) => b.value - a.value)
-        : lines.map((line) => ({ line, value: line.value }));
-      const found = read.find(({ line, value }, i) => {
-        if (!(value > bar + TIE)) return true;
+      const found = lines.find((line, i) => {
+        if (!(line.value > bar + TIE)) return true;
         return i < PLAN_SAFE_LINES && this.lineSafe(line, budget);
       });
-      const safe = found !== undefined && found.value > bar + TIE ? found.line : undefined;
+      const safe = found !== undefined && found.value > bar + TIE ? found : undefined;
       if (safe === undefined) {
         // The one move stands, unless a payoff goes ahead of it (below):
         // Molten Gatekeeper alone finished an opponent, no line beat that, and

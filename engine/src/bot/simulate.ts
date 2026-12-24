@@ -262,24 +262,6 @@ export function simulateAction(
   return simulateRepeated(state, registry, action, horizon, policy, self, 1, undefined, keepEvents)?.state ?? null;
 }
 
-/** `simulateAction` with nothing done first: a copy of `state` played on to
- * `horizon`, each seat as `policy` has it with `me`'s our own. */
-export function simulateOn(
-  state: GameState,
-  registry: CardRegistry,
-  me: PlayerId,
-  horizon: Horizon,
-  policy: RolloutPolicy,
-  self?: PlayerController,
-): GameState | null {
-  const startingTurn = state.turn.number;
-  return rollout(() => {
-    const sim = Game.fromSnapshot(withoutLog(state), { registry, controllers: rolloutControllers(state, registry, me, policy, self) });
-    sim.advanceUntil(horizonTest(horizon, state, me, startingTurn));
-    return sim.state;
-  });
-}
-
 /**
  * `simulateAction` for a cast, without what casting it triggers for the
  * caster: the triggered abilities of theirs that the cast put on the stack
