@@ -65,7 +65,7 @@ import { LANDS_WANTED, chooseBottomOfHand, shouldMulligan } from "./bot/mulligan
 import {
   ATTACK_TO_COME, asAttacker, attackCantKill, attackKills, canBlock, combatCreatures, crackback, damageThrough, dealsCounters, isLethal, killsAlone,
 } from "./bot/combat-math.js";
-import type { CombatCreature, DamageThrough } from "./bot/combat-math.js";
+import type { CombatCreature } from "./bot/combat-math.js";
 import { damageProof, damageToKill } from "./bot/damage-proof.js";
 import { findsNothing } from "./bot/empty-search.js";
 import { aimsAtTheirStack, asksForAnswer, ownSpellSweeps } from "./bot/asks-answer.js";

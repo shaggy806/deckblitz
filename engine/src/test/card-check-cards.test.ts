@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
-import type { ObjectId, PlayerId } from "../ids.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import { A, B, spawn, table } from "./harness.js";
 
 /**
