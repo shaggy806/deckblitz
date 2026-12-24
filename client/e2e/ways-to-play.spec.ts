@@ -141,3 +141,26 @@ for (const room of ['LANDS', 'LAND4']) {
     await shots(page, `${room}-library-top`)
   })
 }
+
+test('LAND4: four ways off a library\'s top card are all in their quadrant on a short screen', async ({ page, request }) => {
+  await open(page, request, 'LAND4', {
+    battlefield: ['Defiler of Vigor', 'Future Sight', ...Array<string>(9).fill('Forest')],
+    hand: 'Llanowar Elves',
+    top: 'Baloth Gorger',
+  })
+  // Kicked or not, paying Defiler of Vigor's 2 life or not.
+  const buttons = page.locator('.library-top-actions button')
+  await expect(buttons).toHaveCount(4)
+  await shots(page, 'LAND4-library-top-four')
+  const quadrant = await page.locator('.quadrant-body', { has: buttons }).evaluate((el) => {
+    const { top, bottom } = el.getBoundingClientRect()
+    return { top, bottom, scrolls: el.scrollHeight > el.clientHeight }
+  })
+  expect(quadrant.scrolls).toBe(false)
+  for (const button of await buttons.all()) {
+    const at = await button.boundingBox()
+    if (at === null) throw new Error('not on screen')
+    expect(at.y).toBeGreaterThanOrEqual(quadrant.top)
+    expect(at.y + at.height).toBeLessThanOrEqual(quadrant.bottom)
+  }
+})

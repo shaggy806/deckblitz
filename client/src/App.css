@@ -2417,6 +2417,24 @@
   flex: 1;
   text-wrap: balance;
 }
+/* Three ways or more (kicked or not, paying a Defiler's life or not) are
+   taller than the pile: on a four-player board at 768px the last was under
+   the quadrant's edge. They stand on the foot of the rail and grow up beside
+   the command zone, whose slot is one card wide, and scroll by themselves
+   once they fill it. Out of the flow, so the pile keeps their width free. */
+.side-zone-cards:has(> .library-top-actions > :nth-child(3)) {
+  position: relative;
+  padding-right: calc(12em + 6px);
+}
+.library-top-actions:has(> :nth-child(3)) {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12em;
+  min-height: 100%;
+  max-height: 100cqh;
+  overflow-y: auto;
+}
 /* Two Partner commanders in one card-wide slot: a tile each, with a gap
    between them so they read as two cards rather than one tile drawn wrong.
    Each gets a shorter art box (.commander-tile.paired) so both fit above the
