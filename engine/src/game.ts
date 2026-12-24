@@ -651,6 +651,8 @@ import {
   FACE_DOWN_CARDS,
   POISON_LETHAL,
   activePlayerOf,
+  attackedBy,
+  defenderAgainst,
   sideboardOf,
   cloneGameState,
   clonePlain,
@@ -16845,7 +16847,7 @@ export class Game {
       const departed =
         !stillHere && attacker !== undefined && stint !== undefined ? this.lastKnownOfStint(attacker, stint) : undefined;
       const defender = stillHere
-        ? live.attacking
+        ? attackedBy(live)
         : departed?.attacking === false
           ? null
           : object.lastKnownRefs?.player;
@@ -16880,7 +16882,7 @@ export class Game {
       }
       const live = this.state.objects[a.object];
       const stillHere = live?.zone === "battlefield" && (live.zoneChangeCount ?? 0) === a.zoneChangeCount;
-      return atYou(stillHere ? live.attacking : a.at);
+      return atYou(stillHere ? attackedBy(live) : a.at);
     });
     return counted.length >= (trigger.atLeast ?? 1);
   }
@@ -17031,12 +17033,7 @@ export class Game {
   private declareBlockersStep(): void {
     const attackers = this.currentAttackers();
     if (attackers.length === 0) return;
-    const attackedBy = new Set(
-      attackers
-        .map((id) => this.state.objects[id].attacking)
-        .filter((t): t is PlayerId | ObjectId => t !== null)
-        .map((t) => this.defendingPlayerOf(t)),
-    );
+    const defended = new Set(attackers.map((id) => defenderAgainst(this.state, this.state.objects[id])));
     // Ask in turn order starting after the active player — an arbitrary but
     // consistent choice for this engine's one-decision-at-a-time model; real
     // tournament rules poll every defender simultaneously.
@@ -17045,7 +17042,7 @@ export class Game {
       ...this.state.turnOrder.slice(activeIndex + 1),
       ...this.state.turnOrder.slice(0, activeIndex + 1),
     ];
-    this.state.pendingBlockerDeclarations = rotated.filter((p) => attackedBy.has(p));
+    this.state.pendingBlockerDeclarations = rotated.filter((p) => defended.has(p));
     this.promptNextBlockerDeclaration();
     // Nobody could block anything: every attacker is unblocked now.
     if (this.state.pendingBlockerDeclarations.length === 0) this.announceUnblockedAttackers();
@@ -18608,7 +18605,7 @@ export class Game {
   private overPlaneswalkerFor(attackerId: ObjectId, most = false): OverPlaneswalker | undefined {
     const attacker = this.state.objects[attackerId];
     const pwId = attacker?.attacking;
-    if (attacker?.zone !== "battlefield" || pwId == null || attacker.attackingNothing === true) return undefined;
+    if (attacker?.zone !== "battlefield" || pwId == null || attacker.attackingNothing !== undefined) return undefined;
     if (!this.objHasKeyword(attackerId, "trample-over-planeswalkers") || !this.isPlaneswalkerTarget(pwId)) return undefined;
     const pw = this.state.objects[pwId as ObjectId];
     if (pw?.zone !== "battlefield" || !effectiveTypes(this.state, this.registry, pw).includes("planeswalker")) return undefined;
@@ -18617,7 +18614,7 @@ export class Game {
     let others = 0;
     for (const id of this.currentAttackers()) {
       const other = this.state.objects[id];
-      if (id === attackerId || other.attacking !== pwId || other.attackingNothing === true || !this.dealsInPass(id, kind)) {
+      if (id === attackerId || other.attacking !== pwId || other.attackingNothing !== undefined || !this.dealsInPass(id, kind)) {
         continue;
       }
       // Butcher Orgg dividing among the defending player and their
@@ -18674,21 +18671,13 @@ export class Game {
   }
 
   /** Trample over planeswalkers (rule 702.19e): the planeswalker `attackerId`
-   * attacked has been removed from combat — it left the battlefield, or
-   * stopped being a planeswalker — so its combat damage goes to the
-   * defending player, that planeswalker's controller as it last was. That
+   * attacked has been removed from combat, so its combat damage goes to the
+   * defending player, that planeswalker's controller as it was then. That
    * player, while still in the game; `undefined` for any other attacker. */
   private overPlaneswalkerRedirect(attackerId: ObjectId): PlayerId | undefined {
-    const attacker = this.state.objects[attackerId];
-    const pwId = attacker?.attacking;
-    if (pwId == null || !this.isPlaneswalkerTarget(pwId)) return undefined;
-    if (!this.objHasKeyword(attackerId, "trample-over-planeswalkers")) return undefined;
-    const pw = this.state.objects[pwId as ObjectId];
-    if (pw === undefined || pw.protector !== undefined) return undefined;
-    const onBattlefield = pw.zone === "battlefield";
-    if (onBattlefield && attacker.attackingNothing !== true) return undefined;
-    const player = onBattlefield ? pw.controller : (pw.lastKnown?.controller ?? pw.controller);
-    return this.state.players[player]?.hasLost === false ? player : undefined;
+    const nothing = this.state.objects[attackerId]?.attackingNothing;
+    if (nothing?.planeswalker !== true || !this.objHasKeyword(attackerId, "trample-over-planeswalkers")) return undefined;
+    return this.state.players[nothing.defender]?.hasLost === false ? nothing.defender : undefined;
   }
 
   /** The blockers of `attackerId` still on the battlefield, in declaration order. */
@@ -18732,8 +18721,8 @@ export class Game {
     if (attacker.blocked && this.liveBlockersOf(attackerId).length === 0 && !this.mayAssignAsThoughUnblocked(attackerId)) {
       return undefined;
     }
-    const defender = this.defendingPlayerOf(attacker.attacking);
-    return this.state.players[defender]?.hasLost === false ? defender : undefined;
+    const defender = defenderAgainst(this.state, attacker);
+    return defender !== null && this.state.players[defender]?.hasLost === false ? defender : undefined;
   }
 
   /** Whether `attackerId`'s controller is still to be asked whether it
@@ -19228,7 +19217,7 @@ export class Game {
           const attackedRef: TargetRef | null =
             redirect !== undefined
               ? { kind: "player", player: redirect }
-              : attacker.attacking !== null && attacker.attackingNothing !== true
+              : attacker.attacking !== null && attacker.attackingNothing === undefined
                 ? this.attackTargetRef(attacker.attacking)
                 : null;
           const override = assigned[attackerId];
@@ -44438,11 +44427,10 @@ export class Game {
       // The defending player — the one whose creatures blocked it, or the
       // one the lone or unblocked attacker attacks (Strategic Intervention,
       // Mindstab Thrull).
-      const attacking = this.state.objects[event.attacker]?.attacking;
-      if (attacking !== null && attacking !== undefined) {
-        player = this.defendingPlayerOf(attacking);
-        recipient = this.attackedRecipient(attacking);
-      }
+      const attacker = this.state.objects[event.attacker];
+      const attacked = attacker === undefined ? null : attackedBy(attacker);
+      player = (attacker === undefined ? null : defenderAgainst(this.state, attacker)) ?? player;
+      if (attacked !== null) recipient = this.attackedRecipient(attacked);
     } else if (event.type === "object-targeted" || event.type === "player-targeted") {
       // Whoever controls the targeting spell or ability — "that player" of a
       // becomes-target trigger (Black Bolt, Inhuman King: "destroy target
@@ -49746,7 +49734,8 @@ export class Game {
           const attacked = this.state.objects[at as ObjectId];
           return attacked === undefined ? undefined : (attacked.protector ?? attacked.controller);
         };
-        if (object?.zone === "battlefield" && object.attacking !== null && object.attacking !== undefined) return of(object.attacking);
+        const defender = object?.zone === "battlefield" ? defenderAgainst(this.state, object) : null;
+        if (defender !== null) return defender;
         // No longer attacking: as it was before it was removed from combat
         // (rule 508.5), from the journal rather than a field of its own.
         const declared = entriesThisTurn(this.state, "attacked").filter((e) => e.object === target.object).at(-1);
@@ -67993,7 +67982,7 @@ controlledBy,
       // controller, as the card says (508.4).
       const attacked = new Set<PlayerId | ObjectId>();
       for (const id of this.currentAttackers()) {
-        const target = this.state.objects[id].attacking;
+        const target = attackedBy(this.state.objects[id]);
         if (target !== null && !ids.includes(id)) attacked.add(target);
       }
       options = defenders.filter((d) => attacked.has(d) && noBattle(d));
@@ -69199,13 +69188,12 @@ controlledBy,
   private blockAttackerByEffect(blockerId: ObjectId, attackerId: ObjectId, entered = false): void {
     const blocker = this.state.objects[blockerId];
     if (blocker?.zone !== "battlefield" || blocker.blocking !== null) return;
-    const attackedHere = this.state.objects[attackerId]?.attacking ?? null;
-    if (attackedHere === null) return;
+    if ((this.state.objects[attackerId]?.attacking ?? null) === null) return;
     // Put onto the battlefield blocking (rule 509.4a, 506.3e): only as a
     // defending player for that attacker, and never a battle.
     if (
       entered &&
-      (defendingPlayerOf(this.state, attackedHere) !== blocker.controller ||
+      (defenderAgainst(this.state, this.state.objects[attackerId]) !== blocker.controller ||
         computeCharacteristics(this.state, this.registry, blockerId).types.includes("battle"))
     ) {
       return;
@@ -69364,6 +69352,23 @@ controlledBy,
     invalidateComputedCache();
   }
 
+  /** The planeswalker or battle `id` is removed from combat (rule 506.4):
+   * what attacks it goes on attacking, but nothing (506.4c), and its
+   * defending player stays the one who had it — `controller`, for one that
+   * has just changed hands. */
+  private stopBeingAttacked(id: ObjectId, controller?: PlayerId): void {
+    if (PHASE_OF_STEP[this.state.turn.step] !== "combat") return;
+    const attacked = this.state.objects[id];
+    for (const other of this.state.zones.shared.battlefield) {
+      const attacker = this.state.objects[other];
+      if (attacker?.attacking !== id || attacker.attackingNothing !== undefined) continue;
+      attacker.attackingNothing = {
+        defender: attacked.protector ?? controller ?? attacked.controller,
+        planeswalker: attacked.protector === undefined,
+      };
+    }
+  }
+
   private removeFromCombat(id: ObjectId): void {
     const object = this.state.objects[id];
     if (object.attacking === null && object.blocking === null) return;
@@ -69426,6 +69431,7 @@ controlledBy,
     for (const id of order) {
       const object = this.state.objects[id];
       this.removeFromCombat(id);
+      this.stopBeingAttacked(id);
       const host = withHost.get(id);
       const attachedTo = object.attachedTo === null ? undefined : this.state.objects[object.attachedTo];
       object.phasedOut = {
@@ -74494,6 +74500,7 @@ controlledBy,
         // A change of control removes it from combat (rule 506.4), its
         // attacker's list of blockers included.
         this.removeFromCombat(id);
+        this.stopBeingAttacked(id, previousController);
         invalidateComputedCache();
         this.emit({
           type: "control-changed",
@@ -74644,6 +74651,7 @@ controlledBy,
     // A change of control removes it from combat (rule 506.4), its
     // attacker's list of blockers included.
     this.removeFromCombat(id);
+    this.stopBeingAttacked(id, previousController);
     this.emit({
       type: "control-changed",
       object: id,
@@ -80757,13 +80765,13 @@ controlledBy,
         removed = true;
         continue;
       }
-      if (object.attacking === null || object.attackingNothing === true) continue;
+      if (object.attacking === null || object.attackingNothing !== undefined) continue;
       if (!isPlaneswalkerTarget(this.state, object.attacking)) continue;
       const attacked = this.state.objects[object.attacking];
       if (attacked.zone !== "battlefield") continue;
       const types = effectiveTypes(this.state, this.registry, attacked);
       if (types.includes("planeswalker") || types.includes("battle")) continue;
-      object.attackingNothing = true;
+      this.stopBeingAttacked(object.attacking);
       removed = true;
     }
     if (removed) invalidateComputedCache();
@@ -81017,7 +81025,7 @@ controlledBy,
         // One a player who has left the game owns stays on the board inert,
         // under them (rule 800.4a — `recomputeControl`): they choose nothing.
         if (this.state.players[battle.controller]?.hasLost === true) continue;
-        const attacked = this.state.zones.shared.battlefield.some((a) => this.state.objects[a]?.attacking === id);
+        const attacked = this.state.zones.shared.battlefield.some((a) => this.state.objects[a] !== undefined && attackedBy(this.state.objects[a]) === id);
         if (attacked) continue;
         const options = this.protectorOptions(
           battle.controller,
@@ -81983,12 +81991,10 @@ controlledBy,
     // What they owned left the game (rule 800.4a), so it's out of combat
     // (506.4), though the engine leaves it on the board, inert: an attack
     // trigger that kills its own controller (Star Athlete) leaves no attacker
-    // for them to assign damage for, and what attacked a planeswalker or
-    // battle of theirs attacks nothing (506.4c).
-    for (const id of leaving) this.removeFromCombat(id);
-    for (const id of this.state.zones.shared.battlefield) {
-      const attacker = this.state.objects[id];
-      if (attacker.attacking !== null && leaving.has(attacker.attacking as ObjectId)) attacker.attackingNothing = true;
+    // for them to assign damage for.
+    for (const id of leaving) {
+      this.removeFromCombat(id);
+      this.stopBeingAttacked(id);
     }
     // What lasted for as long as one of them was there, or under their control,
     // ends (rule 611.2b), and what was exiled or phased out until one left
@@ -87138,8 +87144,10 @@ controlledBy,
     // combat first, through `removeFromCombat`, so a blocker that left is
     // also struck from its attacker's `blockedBy` (rule 506.4): the id stays
     // the card's, and a creature returned before damage (Reassembling
-    // Skeleton) is a new object that blocks nothing (400.7).
+    // Skeleton) is a new object that blocks nothing (400.7). Nor is a
+    // planeswalker that comes back the one being attacked.
     this.removeFromCombat(id);
+    if (fromZone === "battlefield") this.stopBeingAttacked(id);
     object.attacking = null;
     // What it did there was that object's (rule 400.7).
     unset(object, "tally");

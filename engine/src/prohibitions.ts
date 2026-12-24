@@ -20,12 +20,11 @@ import {
   staticsBearing,
   turnStatOf,
 } from "./characteristics.js";
-import { defendingPlayerOf } from "./combat/eligibility.js";
 import { entriesThisTurn } from "./journal.js";
 import type { PlayerScope } from "./effects.js";
 import { matchesFilter, weightedMatches, type CardFilter } from "./filter.js";
 import type { ObjectRef } from "./refs.js";
-import { rulesTextName } from "./state.js";
+import { defenderAgainst, rulesTextName } from "./state.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import type { GameObject, GameState, LastKnownInfo, ZoneType } from "./state.js";
 import type { TargetRef, TargetSpec } from "./target.js";
@@ -473,10 +472,8 @@ export function whoBinds(
       const host = source.attachedTo == null ? undefined : state.objects[source.attachedTo];
       return host?.zone === "battlefield" && host.controller === player;
     }
-    case "defending-player": {
-      const attacking = source.attacking;
-      return attacking != null && defendingPlayerOf(state, attacking) === player;
-    }
+    case "defending-player":
+      return defenderAgainst(state, source) === player;
   }
 }
 

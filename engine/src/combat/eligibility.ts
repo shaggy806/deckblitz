@@ -35,7 +35,7 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import { matchesFilter } from "../filter.js";
 import { goadersOf, sourceAmount } from "../goad.js";
 import { hasRingBearerDesignation } from "../ring.js";
-import { printedCardName, rulesTextName, seatingOf } from "../state.js";
+import { defenderAgainst, printedCardName, rulesTextName, seatingOf } from "../state.js";
 import type { GameObject, GameState } from "../state.js";
 import { LANDWALK } from "../subtypes.js";
 import { permanentSource, protectionBlocks } from "../targeting.js";
@@ -687,7 +687,7 @@ function whyThisCannotBlock(
     const attackerDef = registry.get(printedCardName(attacker));
     return `${blockerDef.name} can't block ${attackerDef.name} (protection)`;
   }
-  if (defendingPlayerOf(state, attacker.attacking) !== player) {
+  if (defenderAgainst(state, attacker) !== player) {
     const attackerDef = registry.get(printedCardName(attacker));
     return `${blockerDef.name} can't block ${attackerDef.name} — it isn't attacking ${player}`;
   }

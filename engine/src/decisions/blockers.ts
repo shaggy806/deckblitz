@@ -36,7 +36,6 @@ import {
   blockersRequiredBy,
   creatureDef,
   currentAttackers,
-  defendingPlayerOf,
   minimumBlockers,
   whyCannotBlock,
 } from "../combat/eligibility.js";
@@ -46,6 +45,7 @@ import { tooManyBlockers, whyMembersInvalid } from "../combat/blocking.js";
 import { blockersLeft } from "../combat/limits.js";
 import { mustBlockByChoice } from "../player-control.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
+import { defenderAgainst } from "../state.js";
 import { defineDecision } from "./define.js";
 import type { DecisionReadCtx } from "./contract.js";
 
@@ -65,10 +65,7 @@ function blockersOfferUncached(
   ctx: DecisionReadCtx,
   player: PlayerId,
 ): Extract<LegalAction, { kind: "declare-blockers" }> {
-  const attacking = currentAttackers(ctx.state).filter((id) => {
-    const target = ctx.state.objects[id].attacking;
-    return target !== null && defendingPlayerOf(ctx.state, target) === player;
-  });
+  const attacking = currentAttackers(ctx.state).filter((id) => defenderAgainst(ctx.state, ctx.state.objects[id]) === player);
   // How many may block (rule 509.1b, `combat/limits.ts`): none of an attacker
   // that needs more than that (menace under Silent Arbiter).
   const blockMost = blockersLeft(ctx.state, ctx.registry, player);

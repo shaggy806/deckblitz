@@ -53,7 +53,7 @@ import { hasRingBearerDesignation, isRingBearer } from "./ring.js";
 import type { Color, ManaCost, ManaOrigin, ManaSpentQuery, ManaType } from "./mana.js";
 import { COLORS, colorSymbols, manaValue, parseManaCost, spentManaCount } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
-import { playedFrom, spellCaster, activePlayerOf, blockedAttackersOf, controllersLastTurn, inCombatAlone,isTokenNow, manaCostOverride, nameOf, permanentCount, printedCardName, rulesTextName, seatingOf } from "./state.js";
+import { playedFrom, spellCaster, activePlayerOf, blockedAttackersOf, controllersLastTurn, inCombatAlone, isTokenNow, manaCostOverride, nameOf, permanentCount, printedCardName, rulesTextName, seatingOf, attackedBy, defenderAgainst } from "./state.js";
 import type { AttachmentRecord, CastSpellRecord, GameObject, GameState, LastKnownInfo, Sector, ZoneType } from "./state.js";
 import { CREATURE_TYPES } from "./creature-types.js";
 import { creatureTypeCount, EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, hasSubtype, isBasicLandType, isCreatureType, isLandType, isTypeMarker, LAND_TYPES } from "./subtypes.js";
@@ -3744,9 +3744,9 @@ export function matchesFilter(
     if (at === null || at === undefined || !filter.attackingIn.includes(at as PlayerId)) return false;
   }
   if (filter.attackingSameAsSource === true) {
-    const at = live?.zone === "battlefield" ? live.attacking : null;
+    const at = live?.zone === "battlefield" ? attackedBy(live) : null;
     const by = ctx.source === undefined ? undefined : state.objects[ctx.source];
-    const theirs = by?.zone === "battlefield" ? by.attacking : null;
+    const theirs = by?.zone === "battlefield" ? attackedBy(by) : null;
     if (at === null || at === undefined || theirs === null || theirs === undefined || at !== theirs) return false;
   }
   // Rule 506.5: attacking (blocking), and no other creature is — whoever
@@ -3771,24 +3771,17 @@ export function matchesFilter(
         controller !== undefined &&
         controller !== attacking &&
         state.players[controller]?.hasLost !== true) ||
-      state.zones.shared.battlefield.some((id) => {
-      const attacked = state.objects[id]?.attacking;
-      if (attacked === null || attacked === undefined) return false;
-      if (state.players[attacked as PlayerId] !== undefined) return attacked === controller;
-      const defender = state.objects[attacked as ObjectId];
-      return (defender?.protector ?? defender?.controller) === controller;
-    });
+      state.zones.shared.battlefield.some((id) => state.objects[id] !== undefined && defenderAgainst(state, state.objects[id]) === controller);
     if (controller === undefined || !defending) return false;
   }
   if (filter.attackingBattle !== undefined) {
     // Only a battle has a protector (rule 310.8).
-    const defender = live?.attacking;
-    const battle =
-      defender !== null && defender !== undefined && state.objects[defender as ObjectId]?.protector !== undefined;
+    const defender = live === undefined ? null : attackedBy(live);
+    const battle = defender !== null && state.objects[defender as ObjectId]?.protector !== undefined;
     if (battle !== filter.attackingBattle) return false;
   }
   if (filter.attackingYou !== undefined) {
-    const attacked = live?.zone === "battlefield" ? live.attacking : null;
+    const attacked = live?.zone === "battlefield" ? attackedBy(live) : null;
     let attackingYou = attacked !== null && attacked !== undefined && attacked === ctx.you;
     if (!attackingYou && filter.attackingYou === "or-your-planeswalkers" && attacked !== null && attacked !== undefined) {
       // A planeswalker or a battle (rule 506.2): only a battle has a
@@ -3799,7 +3792,7 @@ export function matchesFilter(
     if (attackingYou !== (filter.attackingYou !== false)) return false;
   }
   if (filter.attackingOpponent !== undefined) {
-    const attacked = live?.zone === "battlefield" ? live.attacking : null;
+    const attacked = live?.zone === "battlefield" ? attackedBy(live) : null;
     if (attacked === null || attacked === ctx.you) return false;
     if (state.players[attacked as PlayerId] === undefined) {
       // A planeswalker or a battle (rule 506.2): only a battle has a

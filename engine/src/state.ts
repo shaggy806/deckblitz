@@ -1701,12 +1701,15 @@ export interface GameObject {
   /** What this creature is attacking — a player, or an opponent's planeswalker
    * (rule 508.1) — or `null` if not attacking. */
   attacking: PlayerId | ObjectId | null;
-  /** The planeswalker or battle this creature is attacking stopped being one,
-   * and so was removed from combat (rule 506.4): it's still an attacking
-   * creature and may be blocked, but it attacks nothing and, unblocked, deals
-   * no combat damage (506.4c). It doesn't rejoin if the permanent becomes a
-   * planeswalker again. Gone when it leaves combat. */
-  attackingNothing?: true;
+  /** The planeswalker or battle this creature is attacking was removed from
+   * combat (rule 506.4): it left the battlefield, changed hands, phased out or
+   * stopped being one. It's still an attacking creature and may be blocked,
+   * but it attacks nothing and, unblocked, deals no combat damage (506.4c) —
+   * nor to that card, back as a new object, or a planeswalker again.
+   * `defender`: the defending player, as it was then (508.5); `planeswalker`:
+   * it was one, for trample over planeswalkers (702.19e). Gone when it leaves
+   * combat. */
+  attackingNothing?: { readonly defender: PlayerId; readonly planeswalker: boolean };
   /** The attacker this creature is blocking, or `null` if not blocking —
    * the one it was declared blocking. */
   blocking: ObjectId | null;
@@ -9198,6 +9201,22 @@ export const phasedOutIds = (state: GameState): readonly ObjectId[] => state.pha
  * permanent through `player`'s (`GameObject.skipsUntapOf`). */
 export const heldThroughUntapStepOf = (object: GameObject, player: PlayerId): boolean =>
   object.skipsUntapOf?.some((hold) => hold.player === player) === true;
+
+/** What `attacker` is attacking: a player, or a planeswalker or battle that is
+ * still in combat — `null` for a creature attacking nothing (rule 506.4c), as
+ * for one not attacking. */
+export const attackedBy = (attacker: GameObject): PlayerId | ObjectId | null =>
+  attacker.attackingNothing === undefined ? attacker.attacking : null;
+
+/** The defending player for `attacker` (rules 508.5, 802.2a): the player it's
+ * attacking, the controller of the planeswalker or the protector of the battle
+ * — of one since removed from combat, as it was then. `null` for a creature
+ * not attacking. */
+export function defenderAgainst(state: GameState, attacker: GameObject): PlayerId | null {
+  if (attacker.attackingNothing !== undefined) return attacker.attackingNothing.defender;
+  const attacked = attacker.attacking === null ? undefined : state.objects[attacker.attacking as ObjectId];
+  return attacked === undefined ? (attacker.attacking as PlayerId | null) : (attacked.protector ?? attacked.controller);
+}
 
 /** Every attacker `blockerId` blocks that is still attacking and still
  * blocked by it: the one it was declared blocking and the rest of that

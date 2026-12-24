@@ -212,7 +212,7 @@ describe("Grand Master of Flowers: a creature instead of a planeswalker at seven
     game.advanceUntil((s) => s.turn.step === "declare-blockers");
     expect(game.state.objects[giant].attacking).toBe(master);
     setLoyalty(game, master, 7);
-    game.advanceUntil((s) => s.objects[giant].attackingNothing === true);
+    game.advanceUntil((s) => s.objects[giant].attackingNothing !== undefined);
     game.advanceUntil((s) => s.turn.step === "postcombat-main");
     expect(counters(game, master, "loyalty")).toBe(7);
     expect(marked(game, master)).toBe(0);

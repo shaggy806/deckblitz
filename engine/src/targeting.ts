@@ -26,7 +26,7 @@ import { damagedPlayersBy, dealtCombatDamageThisCombat, entriesThisTurn } from "
 import type { Color } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import { sortedNames } from "./primitives.js";
-import { activePlayerOf, nameOf, printedCardName, rulesTextName } from "./state.js";
+import { activePlayerOf, attackedBy, defenderAgainst, nameOf, printedCardName, rulesTextName } from "./state.js";
 import type { GameObject, GameState, LastKnownInfo } from "./state.js";
 import { EVERY_CREATURE_TYPE, hasSubtype, isCreatureType } from "./subtypes.js";
 import { phaseOfStep } from "./turn.js";
@@ -532,8 +532,9 @@ function defendingPlayerOf(state: GameState, source: TargetSource | undefined): 
     const attacked = state.objects[at as ObjectId];
     return attacked?.protector ?? attacked?.controller;
   };
-  const attacking = state.objects[source.object]?.attacking;
-  if (attacking !== null && attacking !== undefined) return of(attacking);
+  const from = state.objects[source.object];
+  const defender = from === undefined ? null : defenderAgainst(state, from);
+  if (defender !== null) return defender;
   // No longer attacking — it left the battlefield or was removed from combat
   // with its ability still to choose a target (Armix, Filigree Thrasher's
   // "when you do"): the player it was attacking before that (rule 508.5),
@@ -1226,8 +1227,8 @@ function slotCanHold(
     }
     case "creature-attacking-you": {
       if (ref.kind !== "object" || !isLivingCreature(state, registry, ref.object)) return false;
-      const attacking = state.objects[ref.object].attacking;
-      if (attacking === null || attacking === undefined) return false;
+      const attacking = attackedBy(state.objects[ref.object]);
+      if (attacking === null) return false;
       // `attacking` is a player, or a planeswalker that player controls.
       return (
         attacking === forPlayer ||

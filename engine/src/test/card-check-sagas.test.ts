@@ -5,7 +5,9 @@ import type { ObjectId, PlayerId } from "../primitives.js";
 import {
   A,
   B,
+  C,
   activate,
+  attack,
   cast,
   controller,
   counters,
@@ -358,4 +360,74 @@ it("a creature sacrificed 'at end of combat' that has left and come back isn't t
   game.debugApplyEffect(A, { kind: "flicker", target: 0 }, [ref(fog)]);
   toStep(game, "postcombat-main");
   expect(zone(game, fog)).toBe("battlefield");
+});
+
+describe("a planeswalker attacked is out of the combat once it has left, or changed hands (rules 506.4, 506.4c, 400.7)", () => {
+  /** Alice's `attacker` (annihilator 2) attacks bob's Jace; he sacrifices Jace and a Forest, and has a Grizzly Bears to block with. */
+  const atJace = (attacker: string, block: boolean): { game: Game; jace: ObjectId; bears: ObjectId; asked: number } => {
+    const { game, a, b } = table();
+    const attacking = spawn(game, attacker);
+    const jace = spawn(game, "Jace Beleren", B);
+    game.state.objects[jace].counters.loyalty = 3;
+    const forest = spawn(game, "Forest", B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    b.chooseSacrificesFn = (_view, eligible, count) => [jace, forest].filter((id) => eligible.includes(id)).slice(0, count);
+    let asked = 0;
+    b.declareBlockersFn = () => {
+      asked += 1;
+      return block ? [{ blocker: bears, attacker: attacking }] : [];
+    };
+    attack(game, a, [attacking], jace);
+    return { game, jace, bears, asked };
+  };
+
+  it("Artisan of Kozilek, which brings nothing back, may be blocked and otherwise hits nothing", () => {
+    const blocked = atJace("Artisan of Kozilek", true);
+    expect([blocked.asked, zone(blocked.game, blocked.bears)]).toEqual([1, "graveyard"]);
+    expect(life(blocked.game, B)).toBe(20);
+  });
+
+  it("It That Betrays doesn't hit the Jace it brought back under alice's control, and bob may block it (its ruling)", () => {
+    const unblocked = atJace("It That Betrays", false);
+    expect([zone(unblocked.game, unblocked.jace), controller(unblocked.game, unblocked.jace)]).toEqual(["battlefield", A]);
+    expect(counters(unblocked.game, unblocked.jace, "loyalty")).toBe(3);
+    const blocked = atJace("It That Betrays", true);
+    expect([blocked.asked, zone(blocked.game, blocked.bears)]).toEqual([1, "graveyard"]);
+  });
+
+  /** Alice's Hill Giant attacks bob's Jace (loyalty 3) at a table of three, and `meanwhile` happens to Jace. */
+  const midCombat = (meanwhile: (game: Game, jace: ObjectId, giant: ObjectId) => void, attacker = "Hill Giant"): { game: Game; jace: ObjectId; giant: ObjectId } => {
+    const { game, a } = table({ players: 3 });
+    const giant = spawn(game, attacker);
+    const jace = spawn(game, "Jace Beleren", B);
+    a.declareAttackersFn = () => [{ attacker: giant, defender: jace }];
+    game.state.objects[jace].counters.loyalty = 3;
+    game.advanceUntil((s) => s.objects[giant].attacking !== null && s.priority.holder === A);
+    meanwhile(game, jace, giant);
+    return { game, jace, giant };
+  };
+  const blink = (game: Game, jace: ObjectId): void => game.debugApplyEffect(B, { kind: "flicker", target: 0 }, [ref(jace)]);
+  const steal = (game: Game, jace: ObjectId): void =>
+    game.debugApplyEffect(C, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(jace)]);
+
+  it("blinked, or taken by another player, it is dealt no combat damage, and bob is still the one who may block", () => {
+    for (const how of [blink, steal]) {
+      const { game, jace, giant } = midCombat(how);
+      const offers = (player: PlayerId): number =>
+        game.legalActions(player).flatMap((o) => (o.kind === "declare-blockers" ? o.eligible : [])).length;
+      const wall = spawn(game, "Wall of Omens", B);
+      spawn(game, "Wall of Omens", C);
+      game.advanceUntil((s) => s.awaiting?.kind === "blockers" || s.turn.step === "postcombat-main");
+      expect([game.state.awaiting?.kind, offers(B), offers(C)]).toEqual(["blockers", 1, 0]);
+      game.dispatch({ type: "declare-blockers", player: B, blocks: [] });
+      toStep(game, "postcombat-main");
+      expect([zone(game, jace), counters(game, jace, "loyalty"), zone(game, giant), zone(game, wall)]).toEqual(["battlefield", 3, "battlefield", "battlefield"]);
+    }
+  });
+
+  it("a creature with trample over planeswalkers deals it to the player who had it (rule 702.19e)", () => {
+    const { game, jace } = midCombat(steal, "Thrasta, Tempest's Roar");
+    toStep(game, "postcombat-main");
+    expect([life(game, B), life(game, C), counters(game, jace, "loyalty")]).toEqual([13, 20, 3]);
+  });
 });

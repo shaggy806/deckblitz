@@ -73,6 +73,7 @@ import { diceRolledThisTurn } from "./random-results.js";
 import {
   activePlayerOf,
   attackedYouDuringTheirLastTurn,
+  defenderAgainst,
   hasCommander,
   isTokenNow,
   manaCostOverride,
@@ -676,14 +677,7 @@ export function conditionPlayerOf(
     player = host === null || host === undefined ? undefined : state.objects[host]?.controller;
   } else if (who === "active-player") player = state.turnOrder[state.turn.activePlayerIndex];
   else if (who === "defending-player") {
-    // Rule 802.2a: the player the source attacks, or who defends what it
-    // attacks (`combat/eligibility.ts`'s `defendingPlayerOf`, not imported:
-    // that module reads conditions from here).
-    const at = source?.zone === "battlefield" ? source.attacking : null;
-    if (at !== null && at !== undefined) {
-      const attacked = state.objects[at as ObjectId];
-      player = attacked === undefined ? (at as PlayerId) : (attacked.protector ?? attacked.controller);
-    }
+    player = (source?.zone === "battlefield" ? defenderAgainst(state, source) : null) ?? undefined;
   }
   else if ("target" in who) {
     const ref = opts.targets?.[who.target];
@@ -5799,11 +5793,8 @@ function countSide(
   // caller passes the affected creature for `"affected"` (Snowblind).
   if (forDefendingPlayer !== undefined) {
     noteRead(CHANGE.combat);
-    const at = object.zone === "battlefield" ? object.attacking : null;
-    if (at === null) return undefined;
-    const attacked = state.objects[at as ObjectId];
-    const defender = attacked === undefined ? (at as PlayerId) : (attacked.protector ?? attacked.controller);
-    return state.players[defender]?.hasLost !== true ? defender : undefined;
+    const defender = object.zone === "battlefield" ? defenderAgainst(state, object) : null;
+    return defender !== null && state.players[defender]?.hasLost !== true ? defender : undefined;
   }
   if (forChosenPlayer !== true) return object.controller;
   const chosen = object.chosenPlayer;
