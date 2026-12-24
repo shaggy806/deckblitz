@@ -2944,7 +2944,7 @@ function choicesOf(
   state: GameState,
   source: ObjectId | undefined,
   stint: number | undefined,
-): Pick<LastKnownInfo, "chosenCreatureType" | "chosenOnEnter" | "chosenOnEnterAlso"> | undefined {
+): { readonly [K in "chosenCreatureType" | "chosenOnEnter" | "chosenOnEnterAlso"]?: GameObject[K] | LastKnownInfo[K] | null } | undefined {
   if (source === undefined) return undefined;
   const from = state.objects[source];
   const last = from === undefined ? state.ceasedTokens?.[source] : from.lastKnown;

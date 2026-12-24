@@ -84877,9 +84877,7 @@ controlledBy,
     // "This creature can't have counters put on it" (Tatterkite, or a Spark
     // Double of it) keeps its own off as it enters (614.12, its ruling).
     const object = this.state.objects[id];
-    const itself = this.registry
-      .get(rulesTextName(object))
-      .static.some((ability) => ability.prohibits?.some((p) => p.act === "get-counters") === true);
+    const itself = this.ownStatics(object).some((ability) => ability.prohibits?.some((p) => p.act === "get-counters") === true);
     const others = new Set([...batch].filter((other) => other !== id));
     const prevented = (kind: string): boolean =>
       this.countersPrevented({ object: id }, kind, batch) ||

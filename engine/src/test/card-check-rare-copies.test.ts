@@ -22,8 +22,6 @@ const copyOf = (game: Game, a: any, copier: string, of: any, opts: any = {}): an
   expect(zone(game, id)).toBe("battlefield");
   return id;
 };
-const kickedOffers = (game: Game, card: any): number =>
-  game.legalActions(A).filter((x: any) => x.kind === "cast-spell" && x.card === card && x.kicked === true).length;
 
 describe("a copy effect's exceptions, once the permanent is turned face down (rules 613.2a-b, 708.2a, Ixidron's ruling)", () => {
   it("Mockingbird: turned face down by Ixidron it is a 2/2 with no flying and no creature type", () => {
@@ -275,7 +273,7 @@ describe("Renewed Solidarity: for each token you control of the chosen type that
   });
 });
 
-const pass = (game: Game, player = A): void => game.dispatch({ type: "pass-priority", player });
+const pass = (game: Game, player = A): void => void game.dispatch({ type: "pass-priority", player });
 const refs = (ids: readonly any[]) => ids.map((id) => ref(id));
 
 describe("Run Away Together", () => {
@@ -369,7 +367,7 @@ describe("a creature that began as a token, with a card mutated onto or under it
 const mana = (game: Game, player = A, n = 4): void => {
   for (const land of ["Mountain", "Plains", "Island", "Swamp"]) lands(game, land, n, player);
 };
-const chooseSource = (seat: Seat, id: string): { offered: readonly string[] } => {
+const chooseSource = (seat: ReturnType<typeof table>["a"], id: string): { offered: readonly string[] } => {
   const seen = { offered: [] as readonly string[] };
   seat.choosePermanentsFn = (_view, eligible) => {
     seen.offered = [...eligible];
