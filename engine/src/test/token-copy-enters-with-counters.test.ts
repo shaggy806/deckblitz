@@ -76,7 +76,7 @@ describe("Littjara Mirrorlake", () => {
     expect(counters(game, second as ObjectId)).toBe(0);
   });
 
-  it("a doubler's extra copy has the counter too; Chatterfang's Squirrel, a different token, doesn't", () => {
+  it("a doubler's extra copy has the counter too, and so does Chatterfang's Squirrel (its ruling)", () => {
     const doubled = table();
     const lake = mirrorlake(doubled.game);
     spawn(doubled.game, "Parallel Lives");
@@ -95,11 +95,11 @@ describe("Littjara Mirrorlake", () => {
     expect(counters(game, copy)).toBe(1);
     const squirrels = game.battlefield.filter((id) => game.state.objects[id].isToken === true && id !== copy);
     expect(squirrels).toHaveLength(1);
-    expect(counters(game, squirrels[0])).toBe(0);
-    expect(pt(game, squirrels[0])).toEqual({ power: 1, toughness: 1 });
+    expect(counters(game, squirrels[0])).toBe(1);
+    expect(pt(game, squirrels[0])).toEqual({ power: 2, toughness: 2 });
   });
 
-  it("an Angel made in the copy's place enters with the counter; with Chatterfang too, only the one in a copy's place", () => {
+  it("an Angel made in the copy's place enters with the counter; with Chatterfang too, both do", () => {
     const { game } = table();
     const lake = mirrorlake(game);
     spawn(game, "Divine Visitation");
@@ -111,7 +111,7 @@ describe("Littjara Mirrorlake", () => {
     expect(counters(game, angels[0])).toBe(1);
     expect(pt(game, angels[0])).toEqual({ power: 5, toughness: 5 });
 
-    // The Squirrel beside the copy becomes an Angel too, with no counter.
+    // The Squirrel beside the copy becomes an Angel too.
     const both = table();
     const second = mirrorlake(both.game);
     spawn(both.game, "Divine Visitation");
@@ -119,7 +119,7 @@ describe("Littjara Mirrorlake", () => {
     const giant = spawn(both.game, "Hill Giant");
     activate(both.game, second, 1, { targets: [ref(giant)] });
     const made = both.game.battlefield.filter((id) => both.game.state.objects[id].isToken === true);
-    expect(made.map((id) => counters(both.game, id)).sort()).toEqual([0, 1]);
+    expect(made.map((id) => counters(both.game, id))).toEqual([1, 1]);
   });
 
   it("is only at sorcery speed", () => {
@@ -131,13 +131,15 @@ describe("Littjara Mirrorlake", () => {
 });
 
 // Counters an effect puts on the tokens it made, once they're there
-// (`thenCounters`): on what a replacement made in a token's place (Divine
-// Visitation's ruling: what the creating effect specifies still applies), not
-// on what one made in addition (Chatterfang's Squirrels).
+// (`thenCounters`): on what a replacement made in a token's place or beside it
+// too. "Anything else specified in the effect creating the token … applies to
+// both the original tokens and the Squirrels" (Chatterfang's ruling, and Divine
+// Visitation's of its Angels), and the counters put on a Fractal are among it
+// (Adrix and Nev, Twincasters's ruling).
 describe("thenCounters and a would-create-token replacement", () => {
   const made = (game: Game): ObjectId[] => game.battlefield.filter((id) => game.state.objects[id].isToken === true);
 
-  it("a token copy's go on the copy, not on Chatterfang's Squirrel beside it", () => {
+  it("a token copy's go on the copy and on Chatterfang's Squirrel beside it", () => {
     const { game } = table();
     spawn(game, "Chatterfang, Squirrel General");
     const giant = spawn(game, "Hill Giant");
@@ -146,10 +148,10 @@ describe("thenCounters and a would-create-token replacement", () => {
     expect(counters(game, copy)).toBe(2);
     const squirrels = made(game).filter((id) => id !== copy);
     expect(squirrels).toHaveLength(1);
-    expect(counters(game, squirrels[0])).toBe(0);
+    expect(counters(game, squirrels[0])).toBe(2);
   });
 
-  it("a token copy's go on the Angel made in its place; with Chatterfang too, only on that one", () => {
+  it("a token copy's go on the Angel made in its place; with Chatterfang too, on both", () => {
     const { game } = table();
     spawn(game, "Divine Visitation");
     const bears = spawn(game, "Grizzly Bears");
@@ -161,10 +163,10 @@ describe("thenCounters and a would-create-token replacement", () => {
     spawn(both.game, "Chatterfang, Squirrel General");
     const giant = spawn(both.game, "Hill Giant");
     both.game.debugApplyEffect(A, { kind: "create-token-copy", of: 0, count: 1, thenCounters: { kind: "+1/+1", amount: 2 } }, [ref(giant)]);
-    expect(made(both.game).map((id) => counters(both.game, id)).sort()).toEqual([0, 2]);
+    expect(made(both.game).map((id) => counters(both.game, id))).toEqual([2, 2]);
   });
 
-  it("Fractal Summoning's go on the Fractal, not on Chatterfang's Squirrel", () => {
+  it("Fractal Summoning's go on the Fractal and on Chatterfang's Squirrel", () => {
     const { game } = table();
     spawn(game, "Chatterfang, Squirrel General");
     lands(game, "Forest", 5);
@@ -173,7 +175,7 @@ describe("thenCounters and a would-create-token replacement", () => {
     expect(counters(game, fractal)).toBe(3);
     const squirrels = made(game).filter((id) => id !== fractal);
     expect(squirrels).toHaveLength(1);
-    expect(counters(game, squirrels[0])).toBe(0);
+    expect(counters(game, squirrels[0])).toBe(3);
   });
 
   it("Fractal Summoning's go on the Angel made in the Fractal's place", () => {

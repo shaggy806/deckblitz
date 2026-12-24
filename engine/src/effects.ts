@@ -11441,9 +11441,9 @@ export type EffectSpec =
        * copies are made. Not a copiable value: a copy of one of these
        * tokens enters with none of it. More of the same copy from a
        * doubler have it (Parallel Lives), and so does a token a replacement
-       * makes in a copy's place (Divine Visitation's Angel: what the effect
-       * says of its tokens still applies); one a replacement makes beside
-       * them doesn't (Chatterfang's Squirrels). */
+       * makes in a copy's place or beside it (Divine Visitation's Angel,
+       * Chatterfang's Squirrel: what the effect says of its tokens applies
+       * to those too, their rulings). */
       readonly withCounters?: { readonly kind: string; readonly amount: EffectAmount };
       /** The embalm helper's alone (rule 702.128a): the tokens are marked as
        * made by an embalm ability, so "if this creature was embalmed" can

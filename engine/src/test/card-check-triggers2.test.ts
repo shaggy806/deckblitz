@@ -557,3 +557,13 @@ it("the counters on each of several creatures doubled are put on at once, one ev
     }),
   ).toBe(1);
 });
+
+it("the counters put on a token are put on the one a replacement adds to it too (Chatterfang's, Peregrin Took's rulings; Fractal Summoning)", () => {
+  for (const [also, added] of [["Chatterfang, Squirrel General", "Squirrel Token"], ["Peregrin Took", "Food Token"]] as const) {
+    const { game } = table();
+    spawn(game, also);
+    lands(game, "Forest", 5);
+    cast(game, toHand(game, "Fractal Summoning"), { x: 3 });
+    for (const name of ["Fractal Token", added]) expect(named(game, name).map((id) => counters(game, id))).toEqual([3]);
+  }
+});

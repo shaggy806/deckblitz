@@ -59943,8 +59943,7 @@ controlledBy,
     attacksThisTurn?: { readonly at?: PlayerId },
     /** What the effect making them still does with the tokens once they're
      * there (the `create-token` effect's). Its `thenCounters` are put on
-     * here, on the tokens the effect named and what a replacement made in
-     * their place, not on what one made beside them. Given, a token that has
+     * here, on every token made. Given, a token that has
      * a choice to make as it enters stops to make it (riot a static will
      * give it, rule 702.136a), nothing is returned, and these go with the
      * tokens (`finishTokenCopies`). A caller that can't wait on an answer
@@ -60058,9 +60057,7 @@ controlledBy,
       copyName: tokenName,
       created: true,
       total,
-      replaced: plan.flatMap((t) =>
-        t.name === null ? [] : [{ name: t.name, count: t.count, ...(t.inPlace !== undefined ? { inPlace: t.inPlace } : {}) }],
-      ),
+      replaced: plan.flatMap((t) => (t.name === null ? [] : [{ name: t.name, count: t.count }])),
       modifiers,
       riders,
       tapped,
@@ -60108,12 +60105,11 @@ controlledBy,
       return [];
     }
     // What the effect has its tokens enter with, and the counters it puts on
-    // them once they're there, still apply to what's made in a token's place
-    // (Divine Visitation's ruling), as a token copy's do — not to what's made
-    // beside them (Chatterfang's Squirrels).
+    // them once they're there, are for what a replacement makes in a token's
+    // place or beside it too: "anything else specified in the effect creating
+    // the token … applies to both" (Chatterfang's ruling, and Divine
+    // Visitation's; Adrix and Nev's counts the counters put on a Fractal).
     const thenCounters = followUp?.thenCounters;
-    const tellsApart = withCounters !== undefined || thenCounters !== undefined;
-    const beside: ObjectId[] = [];
     const tokens = this.withEnterBatch(() => [
       ...this.mintTokenBatch(
         controller,
@@ -60133,28 +60129,21 @@ controlledBy,
       ...plan.flatMap((t) => {
         const name = t.name;
         if (name === null) return [];
-        const mint = (n: number, counters?: { readonly kind: string; readonly amount: number }): readonly ObjectId[] =>
-          this.mintTokenBatch(
-            controller,
-            splitChangedTokenName(name).base,
-            null,
-            n,
-            [...this.tokenNameModifier(name), ...riders.map((m) => ({ ...m }))],
-            exileAtEndStep,
-            false,
-            tapped,
-            sacrificeAtEndStep,
-            goadedForGameBy,
-            separate,
-            undefined,
-            counters,
-          );
-        if (!tellsApart) return mint(t.count);
-        const inPlace = Math.min(t.inPlace ?? 0, t.count);
-        const instead = mint(inPlace, withCounters);
-        const added = mint(t.count - inPlace);
-        beside.push(...added);
-        return [...instead, ...added];
+        return this.mintTokenBatch(
+          controller,
+          splitChangedTokenName(name).base,
+          null,
+          t.count,
+          [...this.tokenNameModifier(name), ...riders.map((m) => ({ ...m }))],
+          exileAtEndStep,
+          false,
+          tapped,
+          sacrificeAtEndStep,
+          goadedForGameBy,
+          separate,
+          undefined,
+          withCounters,
+        );
       }),
     ]);
     // "…then put X counters on it": X read now the tokens are there (rules
@@ -60163,7 +60152,6 @@ controlledBy,
     const thenAmount = followUp !== undefined && thenCounters !== undefined ? thenCounters.amount() : 0;
     if (followUp !== undefined && thenCounters !== undefined && thenAmount > 0) {
       for (const id of tokens) {
-        if (beside.includes(id)) continue;
         this.addCounter({ kind: "object", object: id }, thenCounters.kind, thenAmount, false, followUp.effectController);
       }
     }
@@ -60616,9 +60604,7 @@ controlledBy,
       controller,
       copyName,
       total: plan.find((t) => t.name === null)?.count ?? 0,
-      replaced: plan.flatMap((t) =>
-        t.name === null ? [] : [{ name: t.name, count: t.count, ...(t.inPlace !== undefined ? { inPlace: t.inPlace } : {}) }],
-      ),
+      replaced: plan.flatMap((t) => (t.name === null ? [] : [{ name: t.name, count: t.count }])),
       modifiers,
       riders: modifiers.filter((m) => m.copiable !== true),
       tapped: opts.tapped === true,
@@ -60758,7 +60744,6 @@ controlledBy,
         }
       }
     }
-    const beside: ObjectId[][] = entry.groups.map(() => []);
     const made = this.withEnterBatch(() =>
       entry.groups.map((group) => {
         const entered: ObjectId[] = [];
@@ -60781,16 +60766,15 @@ controlledBy,
           this.emit({ type: "permanent-entered-battlefield", object: id });
           entered.push(id);
         }
-        return [...entered, ...this.withTokenLink(group.createdWith, () => this.mintReplacedTokenCopies(group, beside[entry.groups.indexOf(group)]))];
+        return [...entered, ...this.withTokenLink(group.createdWith, () => this.mintReplacedTokenCopies(group))];
       }),
     );
-    entry.groups.forEach((group, i) => this.finishTokenCopies(group, made[i], beside[i]));
+    entry.groups.forEach((group, i) => this.finishTokenCopies(group, made[i]));
   }
 
   /** Mint token copies with nothing to settle as they enter: at once, as a
    * stack where they can be one. */
   private mintTokenCopies(planned: PlannedTokenCopies): void {
-    const beside: ObjectId[] = [];
     const made = this.withTokenLink(planned.createdWith, () => this.withEnterBatch(() => [
       ...this.mintTokenBatch(
         planned.controller,
@@ -60807,54 +60791,39 @@ controlledBy,
         undefined,
         planned.withCounters,
       ),
-      ...this.mintReplacedTokenCopies(planned, beside),
+      ...this.mintReplacedTokenCopies(planned),
     ]));
-    this.finishTokenCopies(planned, made, beside);
+    this.finishTokenCopies(planned, made);
   }
 
   /** Chatterfang's Squirrels and Divine Visitation's Angels: nothing of what
-   * was copied, only what the effect does to the tokens (the ruling).
-   * `beside` collects the ones made in addition to the copies rather than in
-   * a copy's place: what the effect does to "the tokens it created" once
-   * they're there (`thenCounters`) isn't done to those. */
-  private mintReplacedTokenCopies(group: PlannedTokenCopies | EnteringTokenCopies, beside: ObjectId[]): readonly ObjectId[] {
-    const mint = (name: string, count: number, withCounters?: { readonly kind: string; readonly amount: number }) =>
+   * was copied, only what the effect does to the tokens (the ruling), the
+   * counters they enter with among it. */
+  private mintReplacedTokenCopies(group: PlannedTokenCopies | EnteringTokenCopies): readonly ObjectId[] {
+    return group.replaced.flatMap((t) =>
       this.mintTokenBatch(
         group.controller,
-        splitChangedTokenName(name).base,
+        splitChangedTokenName(t.name).base,
         null,
-        count,
-        [...this.tokenNameModifier(name), ...group.riders.map((m) => ({ ...m }))],
+        t.count,
+        [...this.tokenNameModifier(t.name), ...group.riders.map((m) => ({ ...m }))],
         group.exileAtEndStep,
         false,
         group.tapped,
         group.sacrificeAtEndStep,
         group.goadedForGameBy,
-        // Each its own object where some get counters the others don't.
         group.exileAtEndStep || group.sacrificeAtEndStep || group.thenCounters !== undefined,
         undefined,
-        withCounters,
-      );
-    return group.replaced.flatMap((t) => {
-      // The counters the copies enter with go on what's made in a copy's
-      // place (an Angel), not on what's made beside them (a Squirrel).
-      // Likewise the counters put on them once they're there (`thenCounters`).
-      const tellsApart = group.withCounters !== undefined || group.thenCounters !== undefined;
-      const inPlace = tellsApart ? Math.min(t.inPlace ?? 0, t.count) : 0;
-      const instead = mint(t.name, inPlace, group.withCounters);
-      const added = mint(t.name, t.count - inPlace);
-      if (tellsApart) beside.push(...added);
-      return [...instead, ...added];
-    });
+        group.withCounters,
+      ),
+    );
   }
 
-  /** What an effect does with the token copies it made, once they're there.
-   * `beside`: the tokens among `made` that a replacement made in addition. */
-  private finishTokenCopies(group: PlannedTokenCopies | EnteringTokenCopies, made: readonly ObjectId[], beside: readonly ObjectId[]): void {
+  /** What an effect does with the token copies it made, once they're there. */
+  private finishTokenCopies(group: PlannedTokenCopies | EnteringTokenCopies, made: readonly ObjectId[]): void {
     const { controller, source, effectController, attacking, thenCounters } = group;
     if (thenCounters !== undefined && thenCounters.amount > 0) {
       for (const id of made) {
-        if (beside.includes(id)) continue;
         this.addCounter({ kind: "object", object: id }, thenCounters.kind, thenCounters.amount, false, effectController ?? controller);
       }
     }
