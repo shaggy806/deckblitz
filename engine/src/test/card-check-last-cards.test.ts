@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import {
-  A, B, activate, attack, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, named, nextTurn, pickFromZone,
+  A, B, C, activate, attack, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, named, nextTurn, pickFromZone,
   pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, zone,
 } from "./harness.js";
 
@@ -292,5 +292,24 @@ describe("Dream Fighter", () => {
     attack(game, a, [fighter]);
     expect([zone(game, fighter), zone(game, bears)]).toEqual(["phased-out", "phased-out"]);
     expect(counters(game, doctor, "time")).toBe(1);
+  });
+});
+
+describe("Seize the Spotlight", () => {
+  it("Seize the Spotlight: control is gained of all the creatures at once, so the Angel that bob's Dragonlord Silumgar held isn't there to take from carol", () => {
+    const { game, a, b, c } = table({ players: 3 });
+    lands(game, "Mountain", 3);
+    const angel = spawn(game, "Serra Angel", C);
+    const bears = spawn(game, "Grizzly Bears", C);
+    b.chooseTargetsFn = (_view, _source, _specs, legal) => legal.map((o) => o.find((t) => t.kind === "object" && t.object === angel) ?? o[0]);
+    const silumgar = enter(game, "Dragonlord Silumgar", B);
+    // Bob controls the Dragonlord and the Angel, carol the Bears alone.
+    expect([silumgar, angel, bears].map((id) => controller(game, id))).toEqual([B, B, C]);
+    // Alice takes the Dragonlord from bob, and the Angel from carol if she may.
+    a.choosePermanentsFn = (_view, eligible) => [[silumgar, angel].find((id) => eligible.includes(id)) ?? eligible[0]];
+    b.chooseModesFn = () => [0];
+    c.chooseModesFn = () => [0];
+    cast(game, toHand(game, "Seize the Spotlight"));
+    expect([silumgar, angel, bears].map((id) => controller(game, id))).toEqual([A, C, A]);
   });
 });
