@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
@@ -773,6 +774,43 @@ describe("myriad's tokens are exiled together, by one delayed ability (rule 702.
     toStep(game, "postcombat-main");
     expect(named(game, "Grizzly Bears")).toEqual([bears]);
     expect(hand(game).length - held).toBe(1);
+  });
+});
+
+describe("a card Opposition Agent exiled isn't one the searching ability exiled (rule 607.2a, the Agent's rulings)", () => {
+  /** Bob searches with `name` as it enters, alice's Opposition Agent out, and
+   * finds Mind Stone, which is exiled for alice to play. */
+  const found = (name: string) => {
+    const { game, a, b } = table({ life: 40 });
+    spawn(game, "Opposition Agent");
+    lands(game, "Mountain", 10, B);
+    toStep(game, "precombat-main", B);
+    const stone = toLibrary(game, "Mind Stone", B);
+    a.standInFn = (player) => {
+      if (player !== B) return undefined;
+      const stand = new ScriptedController(player);
+      stand.chooseFromZoneFn = () => [stone];
+      return stand;
+    };
+    b.chooseModesFn = () => [0]; // yes, search; yes, put the exiled card into its owner's hand
+    const searcher = toHand(game, name, B);
+    cast(game, searcher, { player: B });
+    expect(zone(game, stone)).toBe("exile");
+    expect(game.state.objects[stone].playPermission?.player).toBe(A);
+    return { game, stone, searcher };
+  };
+
+  it("Hoarding Dragon doesn't give it back when it dies", () => {
+    const { game, stone, searcher } = found("Hoarding Dragon");
+    destroy(game, searcher, A);
+    expect([zone(game, searcher), zone(game, stone)]).toEqual(["graveyard", "exile"]);
+  });
+
+  it("nor Skyship Weatherlight for {4}", () => {
+    const { game, stone, searcher } = found("Skyship Weatherlight");
+    activate(game, searcher, 0, { player: B });
+    expect(game.state.objects[searcher].tapped).toBe(true);
+    expect(zone(game, stone)).toBe("exile");
   });
 });
 

@@ -57684,8 +57684,9 @@ controlledBy,
           }
         : {}),
       // "Exile them" with this source (rule 607.2a), in the stint the
-      // resolving ability refers to.
-      ...(exiled && more?.linked === true ? this.searchExileLink(more.source, more.sourceStint) : {}),
+      // resolving ability refers to. What an Opposition Agent's effect exiled
+      // isn't what this instruction did, and no card of its linked ability's.
+      ...(exiled && more?.linked === true && exileFor.length === 0 ? this.searchExileLink(more.source, more.sourceStint) : {}),
       // "Exile them in a face-down pile, and shuffle that pile" (Parallel
       // Thoughts): who may look (rule 406.3), and the pile's random order.
       ...(destination === "exile-face-down" && more?.faceDownLooks !== undefined ? { faceDownLooks: more.faceDownLooks } : {}),
