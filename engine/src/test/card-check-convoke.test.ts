@@ -180,6 +180,13 @@ describe("what is tapped toward the cost and what for its mana (rules 702.51a, 7
     board(game, "Wastes", "Sol Ring", ...relics(3));
     expect(offered(game, toHand(game, "Kappa Cannoneer"))).toBe(false);
   });
+
+  it("Wildfire Awakener ({X}{1}{R}{W}): the two creatures named pay {1} and {R}, though the filter land makes {W}{W}", () => {
+    const { game } = table();
+    const [swiftblade, , , myr] = board(game, "Boros Swiftblade", "Mystic Gate", "Silver Myr", "Iron Myr");
+    cast(game, toHand(game, "Wildfire Awakener"), { x: 0, convoke: [{ creature: myr }, { creature: swiftblade }], settle: false });
+    expect([swiftblade, myr].map((id) => game.state.objects[id].tapped)).toEqual([true, true]);
+  });
 });
 
 describe("a target that depends on X, and what is tapped toward the cost", () => {

@@ -2978,7 +2978,8 @@ export function searchPayment(
       inUse.reduce((n, used) => n + used.as.reduce((k, m) => k + (m === undefined ? 1 : 0), 0), 0);
     const tapped = genericTapped;
     const tapAll = (kind: Alike): void => {
-      while (short > 0 && kind.taps !== 0) {
+      // The ones a player named pay before any mana does: each has to.
+      while (kind.taps !== 0 && (how.all === true ? genericTapped < generic : short > 0)) {
         const back = tap(kind, "generic");
         if (back === null) return;
         undo.push(back);
