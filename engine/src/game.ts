@@ -3034,10 +3034,10 @@ function arrangeManaSources(
       ? [...sources]
       : sources.flatMap((s) => {
           const options = s.options.filter(
-            (o) => !tapsWithheld(o) && (!withheld.has(s.id) || o.untapped === true),
+            (o) => !tapsWithheld(o) && (!withheld.has(s.id) || (o.untapped === true && o.sacrifices !== true)),
           );
           if (options.length === s.options.length) return [s];
-          return options.length === 0 || (withheld.has(s.id) && s.sacrificeSelf) ? [] : [{ ...s, options }];
+          return options.length === 0 ? [] : [{ ...s, options }];
         });
   const ordered =
     first === undefined ? kept : [...kept.filter((s) => first.has(s.id)), ...kept.filter((s) => !first.has(s.id))];
@@ -36192,13 +36192,10 @@ export class Game {
         abilityLostAt(this.state, this.registry, object, true) !== null ? this.registry.get(rulesTextName(object)).activated.length : 0;
       const options: ManaOption[] = [];
       const listed = new Set<string>();
-      // `sacrificeSelf` is tracked per source, not per option: no real card
-      // mixes a tap-only and a sacrifice mana ability on one permanent.
-      let sacrificeSelf = false;
       const key = (o: ManaOption): string =>
         `${[...o.fixed].sort().join(",")}|${o.anyColor}|${o.anyColorOf?.join(",") ?? ""}` +
         `|${o.pain}|${o.lifeCost}|${o.genericCost}|${(o.hybridCost ?? []).map((pip) => pip.join("/")).join(",")}` +
-        `|${o.untapped ?? ""}|${o.oncePerTurn ?? ""}` +
+        `|${o.untapped ?? ""}|${o.oncePerTurn ?? ""}|${o.sacrifices ?? ""}` +
         `|${(o.extras ?? []).map((e) => `${e.from}:${e.type ?? "*"}`).join(",")}` +
         `|${o.counterCost === undefined ? "" : `${o.counterCost.count}${o.counterCost.kind}`}` +
         // Two options that make the same mana are still different options if
@@ -36409,6 +36406,7 @@ export class Game {
         const tag = {
           ...(tagOf === undefined ? {} : { tag: tagOf }),
           ...(ability.cost.tap ? {} : { untapped: true as const }),
+          ...(ability.cost.sacrifice === "self" ? { sacrifices: true as const } : {}),
           ...(ability.oncePerTurn === true ? { oncePerTurn: abilityIndex } : {}),
           ...(this.readsActivationCount(ability) ? { countsActivation: abilityIndex } : {}),
           ...(ability.effect.also !== undefined ? { rider: ability.effect.also } : {}),
@@ -36538,10 +36536,9 @@ export class Game {
           listed.add(as);
           options.push(option);
         }
-        if (ability.cost.sacrifice === "self") sacrificeSelf = true;
       });
       if (options.length === 0) continue;
-      out.push(this.manaSourceEntry(id, options, sacrificeSelf));
+      out.push(this.manaSourceEntry(id, options));
     }
     out.push(...this.tapCostManaSources(player, out, tapCosts, spokenFor));
     const flexibility = (s: ManaSource): number =>
@@ -36564,7 +36561,7 @@ export class Game {
     // A source that's used up or marked by using it — a Treasure, or Wall of
     // Roots' -0/-1 counter — comes last of all.
     const lastResort = (s: ManaSource): boolean =>
-      s.sacrificeSelf || s.options.some((o) => o.counterCost !== undefined);
+      s.options.every((o) => o.sacrifices === true || o.counterCost !== undefined);
     out.sort((a, b) => {
       if (a.isLand !== b.isLand) return a.isLand ? -1 : 1;
       if (lastResort(a) !== lastResort(b)) return lastResort(a) ? 1 : -1;
@@ -36590,15 +36587,17 @@ export class Game {
   }
 
   /** A permanent as a source for a payment, with the options it offers. */
-  private manaSourceEntry(id: ObjectId, options: ManaOption[], sacrificeSelf: boolean): ManaSource {
+  private manaSourceEntry(id: ObjectId, options: ManaOption[]): ManaSource {
     const object = this.state.objects[id];
+    const { stackCount } = object;
     return {
       id,
+      // Each token of a stack taps by itself (`useManaSourceNow` splits it off).
+      ...(stackCount !== undefined && stackCount > 1 ? { count: Math.min(stackCount, Game.MAX_MATERIALIZED) } : {}),
       isLand: this.registry.get(printedCardName(object)).types.includes("land"),
       // Its current types (an animated land, a Mishra's Factory, is one).
       isCreature: effectiveTypes(this.state, this.registry, object).includes("creature"),
       options,
-      sacrificeSelf,
       // Its mana is snow mana (rule 107.4h), the supertype `manaOriginOf`
       // stamps on what it makes.
       ...(effectiveSupertypes(this.state, this.registry, object).includes("snow") ? { snow: true } : {}),
@@ -36618,9 +36617,12 @@ export class Game {
    * Druid's three Elves) as sources for a payment, the permanents each taps
    * picked here, so the plan is one the cost can be paid for (rule 602.2b):
    *
-   * - none of them taps for mana of its own in this list (`sources`), nor is
-   *   the source of a `{T}` one, and no two activations share one (a token
-   *   stack gives one a token);
+   * - first of those that make no mana by their own tap, no two activations
+   *   sharing one (a token stack gives one a token);
+   * - then, once those run out, of those that do: Urza, Lord High Artificer
+   *   taps Sol Ring for {U}, or the Ring makes its {C}{C}, and the planner uses
+   *   it for one of the two. What gives up least goes first: a Treasure, which
+   *   its own mana would use up, then a rock of one mana, then of two;
    * - what can't attack this turn is tapped first (a noncreature, then a
    *   summoning-sick creature: rule 302.6 doesn't stop one paying such a
    *   cost), and a creature that could attack last;
@@ -36647,64 +36649,96 @@ export class Game {
     // every `{T}` one. A token stack is used one token at a time.
     const used = new Map<ObjectId, number>();
     const capacity = (id: ObjectId): number => this.state.objects[id]?.stackCount ?? 1;
-    const spend = (id: ObjectId): void => {
-      used.set(id, (used.get(id) ?? 0) + 1);
+    const tally = (of: Map<ObjectId, number>, id: ObjectId): void => {
+      of.set(id, (of.get(id) ?? 0) + 1);
     };
-    for (const source of sources) {
-      if (source.options.some((o) => o.untapped === undefined)) used.set(source.id, capacity(source.id));
-    }
+    // What a permanent's own tap makes at its best, and in how many colours;
+    // 0 for one its own mana would use up.
+    const ownMana = new Map<ObjectId, number>();
+    const notes = (source: ManaSource): void => {
+      if (!source.options.some((o) => o.untapped === undefined)) return;
+      used.set(source.id, capacity(source.id));
+      const kept = source.options.filter((o) => o.untapped === undefined && o.sacrifices !== true);
+      const colours = new Set(kept.flatMap((o) => (o.anyColor > 0 ? (o.anyColorOf ?? COLORS) : o.fixed))).size;
+      ownMana.set(source.id, kept.length === 0 ? 0 : 8 * Math.max(...kept.map((o) => o.fixed.length + o.anyColor)) + colours);
+    };
+    sources.forEach(notes);
     for (const ability of abilities) {
       if (ability.tapsSelf) used.set(ability.id, capacity(ability.id));
     }
-    for (const id of spokenFor ?? []) used.set(id, capacity(id));
+    for (const id of spokenFor ?? []) {
+      used.set(id, capacity(id));
+      ownMana.delete(id);
+    }
     const isCreature = (id: ObjectId): boolean =>
       effectiveTypes(this.state, this.registry, this.state.objects[id]).includes("creature");
     const rank = (id: ObjectId): number =>
       !isCreature(id) ? 0 : this.state.objects[id].summoningSick ? 1 : 2;
-    const pick = (ability: TapCostManaAbility): ObjectId[] | null => {
+    // How often the second look has picked each, so that two Springleaf Drums
+    // tap two Llanowar Elves.
+    const again = new Map<ObjectId, number>();
+    /** The permanents one activation of `ability` taps: ones that make no mana,
+     * or with `mine` — what this ability has already picked so — any. */
+    const pick = (ability: TapCostManaAbility, mine?: Map<ObjectId, number>): ObjectId[] | null => {
+      const left = (id: ObjectId): number =>
+        capacity(id) - (mine?.get(id) ?? 0) - (mine !== undefined && ownMana.has(id) ? 0 : (used.get(id) ?? 0));
+      const order = (id: ObjectId): number => (ownMana.has(id) ? 1000 * (again.get(id) ?? 0) + (ownMana.get(id) ?? 0) : -1);
       const candidates = this.tapOthersCandidates(player, ability.id, ability.spec)
         .filter((id) => !(ability.tapsSelf && id === ability.id))
-        .sort((a, b) => rank(a) - rank(b));
+        .sort((a, b) => (mine === undefined ? 0 : order(a) - order(b)) || rank(a) - rank(b));
       const picked: ObjectId[] = [];
       for (const id of candidates) {
-        while (picked.length < ability.count && (used.get(id) ?? 0) + picked.filter((p) => p === id).length < capacity(id)) {
-          picked.push(id);
-        }
+        const n = left(id);
+        for (let i = 0; i < n && picked.length < ability.count; i += 1) picked.push(id);
         if (picked.length === ability.count) break;
       }
       if (picked.length < ability.count) return null;
-      for (const id of picked) spend(id);
+      for (const id of picked) {
+        if (mine === undefined) tally(used, id);
+        else {
+          tally(mine, id);
+          tally(again, id);
+        }
+      }
       return picked;
     };
-    const withTaps = (ability: TapCostManaAbility, taps: readonly ObjectId[]): ManaOption[] =>
-      ability.options.map((o) => ({ ...o, tapsOthers: taps }));
+    const withTaps = (ability: TapCostManaAbility, taps: readonly ObjectId[]): ManaOption[] => {
+      const tapsSource = taps.some((id) => (ownMana.get(id) ?? 0) > 0);
+      return ability.options.map((o) => ({ ...o, tapsOthers: taps, ...(tapsSource ? { tapsSource: true as const } : {}) }));
+    };
     const out: ManaSource[] = [];
     // `{T}` ones first: each is one activation at most.
     for (const ability of abilities) {
       if (!ability.tapsSelf) continue;
       // Its own {T} is already this payment's: it picks nothing another could.
       if (spokenFor?.has(ability.id) === true) continue;
-      const taps = pick(ability);
-      if (taps === null) continue;
+      const taps = pick(ability) ?? pick(ability, new Map());
+      if (taps === null) {
+        // With no use of its own it's there to be tapped for another's.
+        if (!ownMana.has(ability.id)) used.delete(ability.id);
+        continue;
+      }
       const options = withTaps(ability, taps);
       const own = sources.find((s) => s.id === ability.id) ?? out.find((s) => s.id === ability.id);
-      if (own !== undefined) {
-        const merged: ManaSource = { ...own, options: [...own.options, ...options] };
+      const entry: ManaSource = own !== undefined ? { ...own, options: [...own.options, ...options] } : this.manaSourceEntry(ability.id, options);
+      if (own === undefined) out.push(entry);
+      else {
         const list = sources.includes(own) ? sources : out;
-        list[list.indexOf(own)] = merged;
-      } else {
-        out.push(this.manaSourceEntry(ability.id, options, false));
+        list[list.indexOf(own)] = entry;
       }
+      notes(entry);
     }
     // Then one source per set of permanents for the ones without `{T}`,
     // capped: a payment is never as large as a board of Elf tokens.
     for (const ability of abilities) {
       if (ability.tapsSelf) continue;
+      let mine: Map<ObjectId, number> | undefined;
       for (let use = 0; use < Game.MAX_TAP_COST_MANA_USES; use += 1) {
-        const taps = pick(ability);
+        const taps = (mine === undefined ? pick(ability) : null) ?? pick(ability, (mine ??= new Map()));
         if (taps === null) break;
+        const { count: _tokens, ...entry } = this.manaSourceEntry(ability.id, withTaps(ability, taps));
         out.push({
-          ...this.manaSourceEntry(ability.id, withTaps(ability, taps), false),
+          ...entry,
           id: tapCostSourceId(ability.id, ability.abilityIndex, use),
           isLand: false,
           // Tapping a creature costs it an attack or a block, so generic
@@ -36757,7 +36791,6 @@ export class Game {
           id: heldManaSourceId(player, index, use),
           isLand: false,
           options: [{ fixed: [...ability.add], anyColor: 0, pain: 0, lifeCost: ability.payLife, genericCost: 0, untapped: true }],
-          sacrificeSelf: false,
           reserved: true,
         });
       }
@@ -36886,7 +36919,7 @@ export class Game {
   /** The most mana one activation of `s` can put in the pool (used only as a
    * loose upper bound for `{X}` affordability). */
   private static sourceCapacity(s: ManaSource): number {
-    return s.options.reduce((m, o) => Math.max(m, o.fixed.length + o.anyColor), 0);
+    return (s.count ?? 1) * s.options.reduce((m, o) => Math.max(m, o.fixed.length + o.anyColor), 0);
   }
 
   /** The most mana `player` could have at once — every source at its
@@ -37198,6 +37231,7 @@ export class Game {
       ...(this.phyrexianLifeChoice !== undefined ? { phyrexianLife: this.phyrexianLifeChoice } : {}),
       ...(lifeForPips.length > 0 ? { lifeForPips } : {}),
       sources: arrange === undefined ? sources : arrangeManaSources(sources, arrange),
+      tokens: (id) => this.state.objects[id]?.stackCount ?? 1,
       canPay: (unit) => this.manaUnitCanPay(player, unit, purpose),
       preferred: this.deckColors(player),
       // Read off the whole battlefield, and the same for every payment planned
@@ -37539,8 +37573,9 @@ export class Game {
       return;
     }
     // One use of a mana ability without {T} that taps other permanents
-    // (`tapCostManaSources`): its permanent is the source.
-    const sourceId = tapCostSourceOf(step.source) ?? step.source;
+    // (`tapCostManaSources`): its permanent is the source. One token of a stack
+    // is used, as by hand.
+    const sourceId = this.splitOneFromStack(tapCostSourceOf(step.source) ?? step.source);
     const object = this.state.objects[sourceId];
     const player = object.controller;
     // A mana ability activated while paying, as `activateAbility` journals

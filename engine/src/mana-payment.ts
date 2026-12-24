@@ -115,11 +115,20 @@ export interface ManaOption {
   /** The other permanents the activation taps as its cost — "Tap an untapped
    * legendary creature you control: Add one mana of any color" (Relic of
    * Legends), "{T}, Tap an untapped creature you control" (Springleaf Drum)
-   * — picked as the sources are listed (`Game.manaSources`), so no two
-   * options of one list share one, nor does it tap for mana of its own. A
-   * token stack's id appears once per token it gives. Tapped when the
-   * payment uses it. */
+   * — picked as the sources are listed (`Game.manaSources`). Two options of one
+   * list share only what is a source there itself (Sol Ring, tapped for its own
+   * mana or for Urza's), which a plan taps once. A token stack's id appears once
+   * per token it gives. Tapped when the payment uses it. */
   readonly tapsOthers?: readonly ObjectId[];
+  /** One of `tapsOthers` would make mana by its own tap: used after what gives
+   * nothing up ({@link priceOf}). A Treasure isn't one, which its own mana
+   * would use up. */
+  readonly tapsSource?: true;
+  /** The activation sacrifices the source ("{T}, Sacrifice this artifact: Add
+   * …", a Treasure). The option's own, since a permanent may have an ability
+   * that does beside one that doesn't: Crystal Vein, or a Treasure under Jaheira,
+   * Friend of the Forest. */
+  readonly sacrifices?: true;
 }
 
 /** `o` with only the extra units `keep` admits counted toward a payment; the rest
@@ -194,17 +203,17 @@ const paysAbilities = (tag: Omit<ManaUnit, "type"> | undefined): boolean =>
 /** One of `player`'s permanents that can produce mana right now. `options` is
  * the set of alternative single-activation outputs — one tap picks one of them
  * (rule 605.1a): a basic land has one option, a dual land offers "{R}" or
- * "{G}", a Chromatic-Lantern'd basic offers its own colour or "any colour".
- * `sacrificeSelf` = using it sacrifices the source (Treasure) rather than
- * tapping it. */
+ * "{G}", a Chromatic-Lantern'd basic offers its own colour or "any colour". */
 export interface ManaSource {
   readonly id: ObjectId;
+  /** A stack of tokens, each with the ability (seventeen Soldiers under
+   * Cryptolith Rite): how many may be used, one a step. Absent: one permanent. */
+  readonly count?: number;
   readonly isLand: boolean;
   /** A creature, whose tapping costs an attack or a block: generic mana
    * reaches for one last. Absent reads as not one. */
   readonly isCreature?: boolean;
   readonly options: readonly ManaOption[];
-  readonly sacrificeSelf: boolean;
   /** A snow permanent: the mana it makes can pay an `{S}` pip (rule
    * 107.4h). Absent reads as not one. */
   readonly snow?: boolean;
@@ -284,7 +293,7 @@ function planStep(src: ManaSource, o: ManaOption, units: readonly PlannedUnit[],
   const extra = units.filter((u) => u.extra !== undefined);
   return {
     source: src.id,
-    sacrifice: src.sacrificeSelf,
+    sacrifice: o.sacrifices === true,
     pain: o.pain,
     lifeCost: o.lifeCost,
     spends,
@@ -437,6 +446,9 @@ export interface ManaPlanningView {
   readonly lifeForPips?: readonly Color[];
   /** Every permanent that could produce mana right now. */
   readonly sources: readonly ManaSource[];
+  /** How many permanents an id stands for, a token stack's tokens: what a mana
+   * ability that taps others may tap of it. Absent: one of each. */
+  tokens?(id: ObjectId): number;
   /** Rule 106.6b: may this unit pay for what this payment is for? Closes over
    * the purpose, so the planner never has to carry it. */
   canPay(unit: ManaUnit): boolean;
@@ -1118,7 +1130,7 @@ function matchPips(
   const pips = (["W", "U", "B", "R", "G", "C"] as const).flatMap((m) => Array<ManaType>(need[m]).fill(m));
   const toll = (s: ManaSource): number => Math.min(...s.options.map((o) => o.pain + o.lifeCost));
   const byToll = [...sources].sort((a, b) => toll(a) - toll(b));
-  const capacity = (s: ManaSource): number => Math.max(...s.options.map((o) => o.fixed.length + o.anyColor));
+  const capacity = (s: ManaSource): number => (s.count ?? 1) * Math.max(...s.options.map((o) => o.fixed.length + o.anyColor));
   const makes = (s: ManaSource, m: ManaType): boolean =>
     s.options.some((o) => o.fixed.includes(m) || anyUnitMakes(o, m));
   const held = new Map<ObjectId, number[]>();
@@ -1147,9 +1159,11 @@ function matchPips(
 }
 
 /** `rich` makes all `poor` does and more, for the same price — whatever its
- * mana may be spent on, which is for the asker to weigh. */
-function isRicherOption(rich: ManaOption, poor: ManaOption): boolean {
+ * mana may be spent on, which is for the asker to weigh. `evenDearer`: though
+ * it uses its source up, where the other doesn't (Crystal Vein's {C}{C}). */
+function isRicherOption(rich: ManaOption, poor: ManaOption, evenDearer = false): boolean {
   if (rich === poor || rich.fixed.length <= poor.fixed.length || rich.anyColor !== 0 || poor.anyColor !== 0) return false;
+  if (!evenDearer && priceOf(rich) > priceOf(poor)) return false;
   if (rich.pain !== poor.pain || rich.lifeCost !== poor.lifeCost || rich.genericCost !== poor.genericCost) return false;
   if ((rich.hybridCost ?? []).length > 0 || (poor.hybridCost ?? []).length > 0) return false;
   if (rich.counterCost !== undefined || poor.counterCost !== undefined) return false;
@@ -1260,15 +1274,15 @@ function leavingMoreMana(
  * never funds one converter with another's mana, so neither does this).
  */
 function manaLeftAfter(view: ManaPlanningView, steps: readonly ManaPlanStep[], exclude: ObjectId | undefined): number {
-  const used = new Set(steps.map((s) => s.source));
   const made = (o: ManaOption): number => o.fixed.length + o.anyColor;
   const price = (o: ManaOption): number => o.genericCost + (o.hybridCost?.length ?? 0);
   let plain = 0;
   const gains: { readonly price: number; readonly gain: number }[] = [];
-  for (const source of view.sources) {
-    if (used.has(source.id) || source.id === exclude || source.reserved === true) continue;
-    const free = Math.max(0, ...source.options.filter((o) => !costsMana(o)).map(made));
-    plain += free;
+  for (const source of sourcesLeft(view, steps)) {
+    if (source.id === exclude || source.reserved === true) continue;
+    // What taps another source for its mana adds nothing to that one's own.
+    const free = Math.max(0, ...source.options.filter((o) => !costsMana(o) && o.tapsSource !== true).map(made));
+    plain += free * (source.count ?? 1);
     const best = source.options
       .filter(gainfulOption)
       .map((o) => ({ price: price(o), gain: made(o) - price(o) - free }))
@@ -1284,6 +1298,29 @@ function manaLeftAfter(view: ManaPlanningView, steps: readonly ManaPlanStep[], e
     left += g.gain;
   }
   return left;
+}
+
+/** How many permanents `id` is: a token stack's tokens. */
+const tokensOf = (view: ManaPlanningView, id: ObjectId): number => view.tokens?.(id) ?? 1;
+/** Whether the permanents `taps` names can be tapped, so many of each being
+ * tapped already. */
+const canTurn = (view: ManaPlanningView, taps: readonly ObjectId[], turned: ReadonlyMap<ObjectId, number>): boolean =>
+  taps.every((id) => (turned.get(id) ?? 0) + taps.filter((other) => other === id).length <= tokensOf(view, id));
+
+/** The sources of `view` as `steps` leave them: without those they use, those
+ * they tap for another's ability, and any option that would tap one of either. */
+function sourcesLeft(view: ManaPlanningView, steps: readonly ManaPlanStep[]): readonly ManaSource[] {
+  const gone = new Map<ObjectId, number>();
+  for (const step of steps) {
+    for (const id of [step.source, ...(step.tapsOthers ?? [])]) gone.set(id, (gone.get(id) ?? 0) + 1);
+  }
+  return view.sources.flatMap((s) => {
+    const count = (s.count ?? 1) - (gone.get(s.id) ?? 0);
+    const options = s.options.filter((o) => canTurn(view, o.tapsOthers ?? [], gone));
+    if (count <= 0 || options.length === 0) return [];
+    if (options.length === s.options.length && count === (s.count ?? 1)) return [s];
+    return [{ ...s, options, ...(s.count !== undefined ? { count } : {}) }];
+  });
 }
 
 /** Whether `unit` is snow mana: made by a snow source (rule 107.4h), as
@@ -1344,6 +1381,7 @@ function planSnowPayment(
     (o.hybridCost?.length ?? 0) === 0 &&
     !(o.lifeCost > 0 && view.cantPayLife === true) &&
     (o.pain + o.lifeCost === 0 || o.pain + o.lifeCost < view.life) &&
+    o.tapsSource !== true &&
     (o.tag?.restriction === undefined || view.canPay({ type: "C", ...o.tag }));
   const ownUnits = (o: ManaOption): ManaType[] => {
     const typedExtras = (o.extras ?? []).filter((e) => e.type !== undefined).length;
@@ -1359,15 +1397,15 @@ function planSnowPayment(
     .flatMap((s) => {
       const best = s.options
         .filter((o) => free(o) && ownUnits(o).length > 0)
-        .sort((a, b) => a.pain + a.lifeCost - (b.pain + b.lifeCost) || wanted(a) - wanted(b))[0];
-      return best === undefined ? [] : [{ src: s, option: best }];
+        .sort((a, b) => a.pain + a.lifeCost - (b.pain + b.lifeCost) || priceOf(a) - priceOf(b) || wanted(a) - wanted(b))[0];
+      return best === undefined ? [] : Array.from({ length: Math.min(s.count ?? 1, pips) }, () => ({ src: s, option: best }));
     })
     // The activated permanent last (`avoid`), then the sacrificed ones
     // (a Treasure), then the rest of the cost's least-wanted sources first.
     .sort(
       (a, b) =>
         Number(a.src.id === avoid) - Number(b.src.id === avoid) ||
-        Number(a.src.sacrificeSelf) - Number(b.src.sacrificeSelf) ||
+        Number(a.option.sacrifices === true) - Number(b.option.sacrifices === true) ||
         wanted(a.option) - wanted(b.option),
     );
   if (candidates.length < pips) return null;
@@ -1398,7 +1436,6 @@ function planSnowPayment(
     if (chosen.length === pips) {
       if ((tried += 1) > SNOW_COMBINATIONS_TRIED) return null;
       const steps = chosen.map((i) => stepOf(candidates[i]));
-      const used = new Set(steps.map((s) => s.source));
       const toll = planToll(steps);
       if (toll > 0 && toll >= view.life) return null;
       const plan = planManaPayment(
@@ -1406,7 +1443,7 @@ function planSnowPayment(
           ...view,
           life: view.life - toll,
           pool: [...pool, ...steps.flatMap(leftover)],
-          sources: view.sources.filter((s) => !used.has(s.id)),
+          sources: sourcesLeft(view, steps),
         },
         rest,
         avoid,
@@ -1446,17 +1483,24 @@ const gainfulOption = (o: ManaOption): boolean =>
   costsMana(o) && o.fixed.length + o.anyColor > o.genericCost + (o.hybridCost?.length ?? 0);
 const gainful = (s: ManaSource): boolean => s.options.some(gainfulOption);
 
-/** A source used only when nothing else pays: one sacrificed to make its mana
- * (a Treasure), or one that takes a counter as its cost (Wall of Roots). */
-const isLastResort = (s: ManaSource): boolean =>
-  s.sacrificeSelf || s.options.some((o) => o.counterCost !== undefined);
+/** Whether using `o` costs its source: sacrificed (a Treasure), or a counter
+ * put on it (Wall of Roots). */
+const usesUp = (o: ManaOption): boolean => o.sacrifices === true || o.counterCost !== undefined;
+
+/** What `o` gives up beside mana and life: nothing; the mana of another
+ * permanent it taps, Sol Ring's for Urza's {U}; or its own source. */
+const priceOf = (o: ManaOption): 0 | 1 | 2 => (usesUp(o) ? 2 : o.tapsSource === true ? 1 : 0);
+/** The least any of `options` gives up: a source all of whose options use it up
+ * is a last resort, reached for when nothing else pays. A Treasure under Jaheira
+ * isn't one, which taps for {G} and stays. */
+const leastPrice = (options: readonly ManaOption[]): number => options.reduce((n, o) => Math.min(n, priceOf(o)), 2);
 
 /** A last resort spent ahead of life: a permanent whose one job is one mana (a
  * Treasure, Lotus Petal). Not a land or a creature sacrificed for its mana,
  * which is worth more than a point of life, nor Black Lotus's three or Crystal
  * Vein's two, most of it lost on the pip a point of life would have paid. */
 const spentBeforeLife = (s: ManaSource): boolean =>
-  s.sacrificeSelf &&
+  s.options.some((o) => o.sacrifices === true) &&
   !s.isLand &&
   s.isCreature !== true &&
   s.options.every((o) => o.fixed.length + o.anyColor === 1 && o.counterCost === undefined);
@@ -1576,33 +1620,38 @@ function planManaPaymentOrdered(
       ? all
       : [...all.filter((s) => s.id !== avoid), ...all.filter((s) => s.id === avoid)];
   /** Where `s` falls in `order`: the groups a payment reaches for in turn.
-   * A reserved source (`ManaSource.reserved`) comes after all of them. */
-  const groupOf = (s: ManaSource): number => {
+   * A reserved source (`ManaSource.reserved`) comes after all of them. One used
+   * here by an option of this `price` ({@link priceOf}): a Treasure under Jaheira
+   * is a plain source of {G} and a last resort for {R}, and tapping Sol Ring for
+   * Urza's {U} comes after what makes {U} by itself. */
+  const groupOf = (s: ManaSource, price: number): number => {
     if (s.reserved === true) return 3;
     const converter = isConverter(s);
-    const last = !converter && isLastResort(s);
+    const last = !converter && price === 2;
+    const behind = !converter && price === 1;
     const lastGroup = lifeLast && !spentBeforeLife(s) ? 2.75 : 2;
     switch (order) {
       case "plain-first":
-        return converter ? 1 : last ? lastGroup : 0;
+        return converter ? 1 : last ? lastGroup : behind ? 0.5 : 0;
       case "converters-first":
         // Only one that makes more than it costs goes first; one that only
         // fixes a colour comes after the plain sources here too.
-        return gainful(s) ? 0 : converter ? 1.5 : last ? lastGroup : 1;
+        return gainful(s) ? 0 : converter ? 1.5 : last ? lastGroup : behind ? 1.25 : 1;
       case "last-resort-early":
-        return converter ? 1 : 0;
+        return converter ? 1 : behind ? 0.5 : 0;
     }
   };
   /** `groupOf`, for a source whose mana here would cost `toll` life: behind
    * the Treasures when life is weighed last (`SourceOrder`). */
-  const groupAt = (s: ManaSource, toll: number): number => {
-    const group = groups.get(s) ?? groupOf(s);
+  const groupAt = (s: ManaSource, toll: number, among: readonly ManaOption[] = s.options): number => {
+    const price = leastPrice(among);
+    const group = price === leastPrice(s.options) ? (groups.get(s) ?? groupOf(s, price)) : groupOf(s, price);
     return lifeLast && toll > 0 && group < 2 ? 2.5 : group;
   };
   // A stable sort: within a group, the order the sources came in. Each
   // source's group is read once, not once a comparison.
   const groups = new Map<ManaSource, number>();
-  for (const s of ordered) groups.set(s, groupOf(s));
+  for (const s of ordered) groups.set(s, groupOf(s, leastPrice(s.options)));
   const sources = [...ordered].sort((a, b) => (groups.get(a) ?? 0) - (groups.get(b) ?? 0));
   /** 0 for a source whose every option left here makes restricted mana, on
    * {@link planManaPayment}'s restricted-first try (`usableOptions` has
@@ -1614,7 +1663,7 @@ function planManaPaymentOrdered(
   const pipSources = matchingPips ? matchPips(need, sources) : null;
   if (matchingPips) {
     // No more passes than can help, where a cost truly can't be paid.
-    const units = sources.reduce((n, s) => n + Math.max(...s.options.map((o) => o.fixed.length + o.anyColor)), 0);
+    const units = sources.reduce((n, s) => n + (s.count ?? 1) * Math.max(...s.options.map((o) => o.fixed.length + o.anyColor)), 0);
     if (pipSources === null || units < MANA_TYPES_ORDER.reduce((n, m) => n + need[m], genericNeed)) return null;
   }
 
@@ -1650,14 +1699,36 @@ function planManaPaymentOrdered(
     (["W", "U", "B", "R", "G", "C"] as const).filter((m) => need[m] > 0),
   );
   const tapped: Tapped[] = [];
-  // Whose ids `tapped` holds, kept beside it (`open`, `untapFrom`): asked of
-  // every source for every unit of generic, a scan of `tapped` made a plan
-  // cubic in its sources.
-  const tappedIds = new Set<ObjectId>();
-  const isTapped = (id: ObjectId): boolean => tappedIds.has(id);
+  // How often each source is in `tapped`, kept beside it (`open`, `untapFrom`):
+  // asked of every source for every unit of generic, a scan of `tapped` made a
+  // plan cubic in its sources.
+  const uses = new Map<ObjectId, number>();
+  // Where one permanent has more than one use here — a stack's tokens, one
+  // each, or an artifact that taps for its own mana or for Urza's — how many of
+  // each are tapped, for its own or as another's cost. Kept only then.
+  const shared = sources.some((s) => s.count !== undefined || s.options.some((o) => o.tapsOthers !== undefined));
+  const turned = new Map<ObjectId, number>();
+  const turnedBy = (src: ManaSource, opt: ManaOption): readonly ObjectId[] => [
+    ...(opt.untapped === true ? [] : [src.id]),
+    ...(opt.tapsOthers ?? []),
+  ];
+  const count = (tally: Map<ObjectId, number>, id: ObjectId, by: 1 | -1): void => {
+    tally.set(id, (tally.get(id) ?? 0) + by);
+  };
+  /** Whether `src` can still be used for `opt`, one of its options. */
+  const canUse = (src: ManaSource, opt: ManaOption): boolean => {
+    if ((uses.get(src.id) ?? 0) >= (src.count ?? 1)) return false;
+    return !shared || canTurn(view, turnedBy(src, opt), turned);
+  };
+  const isTapped = (src: ManaSource): boolean =>
+    shared ? !src.options.some((o) => canUse(src, o)) : (uses.get(src.id) ?? 0) > 0;
   /** Forget every source opened since `tapped` was `mark` long. */
   const untapFrom = (mark: number): void => {
-    for (let i = mark; i < tapped.length; i += 1) tappedIds.delete(tapped[i].src.id);
+    for (let i = mark; i < tapped.length; i += 1) {
+      const { src, opt } = tapped[i];
+      count(uses, src.id, -1);
+      if (shared) for (const id of turnedBy(src, opt)) count(turned, id, -1);
+    }
     tapped.length = mark;
   };
   // Which of a source's alternative outputs to commit to as it's tapped:
@@ -1690,6 +1761,7 @@ function planManaPaymentOrdered(
     const richest = [...src.options].sort(
       (a, b) =>
         lifeToll(a) - lifeToll(b) ||
+        priceOf(a) - priceOf(b) ||
         b.fixed.length + b.anyColor - (a.fixed.length + a.anyColor) ||
         a.anyColor - b.anyColor ||
         rank(a) - rank(b),
@@ -1720,7 +1792,8 @@ function planManaPaymentOrdered(
       direct.length > 1 && direct.some((o) => o.fixed.length > 1)
         ? [...direct].sort((a, b) => lifeToll(a) - lifeToll(b) || covered(b) - covered(a))
         : direct;
-    const first = [...ranked, ...making((o) => anyUnitMakes(o, want))];
+    // One that uses its source up comes after one that doesn't.
+    const first = [...ranked, ...making((o) => anyUnitMakes(o, want))].sort((a, b) => priceOf(a) - priceOf(b));
     return [...new Set([...first, ...richest])];
   };
   const open = (src: ManaSource, opt: ManaOption): Tapped => {
@@ -1740,7 +1813,8 @@ function planManaPaymentOrdered(
       lendable: [],
     };
     tapped.push(t);
-    tappedIds.add(src.id);
+    count(uses, src.id, 1);
+    if (shared) for (const id of turnedBy(src, opt)) count(turned, id, 1);
     return t;
   };
 
@@ -1759,7 +1833,7 @@ function planManaPaymentOrdered(
   let borrowedFor: Lent[] | null = null;
   const openFunded = (src: ManaSource, want: ManaType | null): Tapped | null => {
     for (const opt of optionsFor(src, want)) {
-      if (!tollBearable(opt)) continue;
+      if (!tollBearable(opt) || !canUse(src, opt)) continue;
       const mark = tapped.length;
       // Only an option that must be funded takes anything from the sources
       // already open, the pool or the cost, so only it needs them kept to
@@ -1881,7 +1955,7 @@ function planManaPaymentOrdered(
   const coverSpecific = (m: ManaType): boolean => {
     for (const t of tapped) if (payWith(t, m)) return true;
     const matchedId = pipSources?.[m].shift();
-    const matched = sources.find((s) => s.id === matchedId && !isTapped(s.id));
+    const matched = sources.find((s) => s.id === matchedId && !isTapped(s));
     if (matched !== undefined) {
       const t = openFunded(matched, m);
       if (t !== null && payWith(t, m)) return true;
@@ -1895,16 +1969,14 @@ function planManaPaymentOrdered(
     // Then one making it without costing life before one that does: a Forest
     // or Llanowar Elves pays {G} before Mana Confluence or a painland's {G}
     // (a bug report, 2026-10-15).
-    const toll = (s: ManaSource): number => Math.min(...s.options.filter(makes).map(lifeToll));
-    const makers = sources.filter((s) => !isTapped(s.id) && canMake(s));
-    const order = makers.sort(
-      (a, b) =>
-        groupAt(a, toll(a)) - groupAt(b, toll(b)) ||
-        Number(!freely(a)) - Number(!freely(b)) ||
-        toll(a) - toll(b) ||
-        restrictedRank(a) - restrictedRank(b),
-    );
-    for (const next of order) {
+    const makers = sources.flatMap((s) => {
+      if (isTapped(s) || !canMake(s)) return [];
+      const making = s.options.filter(makes);
+      const toll = Math.min(...making.map(lifeToll));
+      return [{ s, group: groupAt(s, toll, making), paid: Number(!freely(s)), toll, restricted: restrictedRank(s) }];
+    });
+    makers.sort((a, b) => a.group - b.group || a.paid - b.paid || a.toll - b.toll || a.restricted - b.restricted);
+    for (const { s: next } of makers) {
       const t = openFunded(next, m);
       if (t !== null && payWith(t, m)) return true;
     }
@@ -1971,11 +2043,16 @@ function planManaPaymentOrdered(
     // A source opened here is never funded itself, so only its free options
     // count: a filter land funds another with its {C}, or not at all.
     const freeOptions = (s: ManaSource): ManaOption[] =>
-      s.options.filter((o) => !costsMana(o) && paysAbilities(o.tag) && tollBearable(o));
-    const makesOne = (s: ManaSource): boolean =>
-      freeOptions(s).some((o) => of === null || of.some((m) => o.fixed.includes(m) || anyUnitMakes(o, m)));
-    const free = sources.filter((s) => !isTapped(s.id) && s.id !== exclude && makesOne(s));
-    const plainFree = free.filter((s) => !isLastResort(s) && s.reserved !== true);
+      s.options.filter((o) => !costsMana(o) && paysAbilities(o.tag) && tollBearable(o) && canUse(s, o));
+    const priced = sources.flatMap((s) => {
+      if (isTapped(s) || s.id === exclude) return [];
+      const making = freeOptions(s).filter((o) => of === null || of.some((m) => o.fixed.includes(m) || anyUnitMakes(o, m)));
+      return making.length === 0 ? [] : [{ s, price: leastPrice(making) }];
+    });
+    const free = priced.map(({ s }) => s);
+    // Sol Ring's own mana before Urza's {U} for tapping it.
+    const cheapest = Math.min(1, ...priced.map(({ s, price }) => (s.reserved === true ? 2 : price)));
+    const plainFree = priced.filter(({ s, price }) => price <= cheapest && s.reserved !== true).map(({ s }) => s);
     // Life weighed last: a toll-free source funds it, then a Treasure, then
     // one that would cost life.
     const paysToll = (s: ManaSource): boolean => Math.min(...freeOptions(s).map(lifeToll)) > 0;
@@ -2026,7 +2103,7 @@ function planManaPaymentOrdered(
   // cast (a bug report, kept game 25ATN, 2026-11-28).
   const keep: Partial<Record<ManaType, number>> | undefined = (() => {
     if (view.keepCosts === undefined || view.keepCosts.length === 0) return undefined;
-    const left = poolTotal(pool) + sources.length - manaValue(cost);
+    const left = poolTotal(pool) + sources.reduce((n, s) => n + (s.count ?? 1), 0) - manaValue(cost);
     const most: Partial<Record<ManaType, number>> = {};
     const total: Partial<Record<ManaType, number>> = {};
     for (const other of view.keepCosts) {
@@ -2070,7 +2147,7 @@ function planManaPaymentOrdered(
     const known = counted.get(m);
     if (known !== undefined) return known;
     let left = 0;
-    for (const src of sources) if (!isTapped(src.id) && makesOf(src).has(m)) left += 1;
+    for (const src of sources) if (!isTapped(src) && makesOf(src).has(m)) left += (src.count ?? 1) - (uses.get(src.id) ?? 0);
     counted.set(m, left);
     return left;
   };
@@ -2180,7 +2257,7 @@ function planManaPaymentOrdered(
           .map((e) => e.src),
       };
     }
-    return lastRanking.order.filter((src) => !isTapped(src.id));
+    return lastRanking.order.filter((src) => !isTapped(src));
   };
   /** Take one generic from `t` toward the cost itself, recording it as
    * lendable. */
@@ -2212,7 +2289,7 @@ function planManaPaymentOrdered(
   // A sacrificed source goes after the sources it isn't funding, so Spire of
   // Industry's "only if you control an artifact" still holds when its one
   // artifact is the Treasure paying beside it.
-  const stepRank = (t: Tapped): number => (t.spends.length > 0 ? 2 : t.src.sacrificeSelf ? 1 : 0);
+  const stepRank = (t: Tapped): number => (t.spends.length > 0 ? 2 : t.opt.sacrifices === true ? 1 : 0);
   const steps = [...tapped].sort((a, b) => stepRank(a) - stepRank(b));
   return steps.map((t) => {
     // Everything it makes, used or left floating — its own units first, then
@@ -2290,7 +2367,17 @@ export function planPayment(
   // The life the pips take comes out of what the tolls may spend.
   const steps =
     resolved === null ? null : planManaPayment({ ...view, life: view.life - resolved.life }, resolved.concrete, avoid, exclude);
-  if (resolved === null || steps === null) return searchPayment(view, cost, purpose, { avoid, exclude });
+  if (resolved === null || steps === null) {
+    const found = searchPayment(view, cost, purpose, { avoid, exclude });
+    if (found !== null) return found;
+    // What the search leaves to the passes, once more with Crystal Vein's {C}{C}
+    // and not its {C}: the passes take the one that keeps it.
+    const sources = view.sources.map((s) => {
+      const options = s.options.filter((o) => !s.options.some((p) => isRicherOption(p, o, true)));
+      return options.length === s.options.length ? s : { ...s, options };
+    });
+    return sources.some((s, i) => s !== view.sources[i]) ? planPayment({ ...view, sources }, cost, purpose, avoid, exclude) : null;
+  }
   // What `spendFromPool` takes: the cost as this payment may pay it, so a
   // unit spent "as though it were mana of any color" isn't asked to be the
   // colour it isn't. Same total, so the mana spent counts the same.
@@ -2375,15 +2462,19 @@ function optionsText(options: readonly ManaOption[]): string {
   return text;
 }
 
-/** One permanent of an {@link Alike}, and what of it is used. */
+/** One permanent of an {@link Alike}, or a stack of tokens, and what of it is
+ * used. */
 interface AlikeMember {
   readonly id: ObjectId;
   readonly source: ManaSource | undefined;
+  /** Its own options, in the order of the kind's `makings`. */
+  readonly makings: readonly Making[];
+  /** How many of it are used for mana, of `count` that may be. */
   readonly count: number;
-  /** Used for mana, and whether that took its {T}. */
-  used: boolean;
-  turned: boolean;
-  /** How many of its `count` are tapped toward the cost, or as an option's. */
+  used: number;
+  /** How many are tapped, of the `tokens` it is: for its own mana, toward the
+   * cost, or as another option's. */
+  readonly tokens: number;
   tapped: number;
 }
 
@@ -2391,6 +2482,7 @@ interface AlikeMember {
  * makes no difference and is never tried twice. */
 interface Alike {
   readonly members: AlikeMember[];
+  /** The first member's: the others' are the same but for what they tap. */
   readonly makings: readonly Making[];
   readonly snow: boolean;
   /** The colours each pays tapped toward the cost, {@link ANY_TAPPER} with
@@ -2401,7 +2493,7 @@ interface Alike {
 }
 /** What puts a source, or one way to use it, behind the others: the sum. Its
  * life costs less than a permanent used up, but for a payer low on life. */
-const RANK = { otherUse: 1, creature: 2, converter: 4, life: 8, lastResort: 16, lifeWhenLow: 24, avoided: 32, reserved: 64 } as const;
+const RANK = { otherUse: 1, creature: 2, converter: 4, tapsSource: 5, life: 8, lastResort: 16, lifeWhenLow: 24, avoided: 32, reserved: 64 } as const;
 
 /** A source put to use: what each unit it makes was taken as (undefined: left
  * over), and what a converter's cost was paid with and off which sources. */
@@ -2424,8 +2516,10 @@ type Way =
  * `resolveHybridCost` settles one. */
 const WAY_ORDER: Readonly<Record<Way["by"], number>> = { unit: 0, generic: 1, life: 2 };
 
-/** The sources of `view` this payment may use, and `tappers`, by what they do. */
+/** The sources of `view` this payment may use, `tappers`, and whatever a source
+ * would tap as its cost, by what they do. */
 function alikesFor(
+  view: ManaPlanningView,
   usable: readonly { readonly source: ManaSource; readonly makings: readonly Making[] }[],
   tappers: ReadonlyMap<ObjectId, CostTapper>,
   avoid: ObjectId | undefined,
@@ -2437,20 +2531,35 @@ function alikesFor(
     const key = `${rank}|${taps}|${source?.snow === true}|${text}`;
     let kind = kinds.get(key);
     if (kind === undefined) kinds.set(key, (kind = { members: [], makings, snow: source?.snow === true, taps, rank }));
-    kind.members.push({ id, source, count: tapper?.count ?? 1, used: false, turned: false, tapped: 0 });
+    kind.members.push({ id, source, makings, count: source?.count ?? 1, used: 0, tokens: Math.max(tapper?.count ?? 1, tokensOf(view, id)), tapped: 0 });
   };
-  const sources = new Set<ObjectId>();
+  const sources = new Map(usable.map(({ source }) => [source.id, source]));
+  // Two of Urza's uses are alike where what they tap is: which of five Treasures
+  // he taps makes no difference.
+  const tapped = new Set<ObjectId>();
+  const textOf = (source: ManaSource): string => {
+    if (source.options.every((o) => o.tapsOthers === undefined)) return optionsText(source.options);
+    return JSON.stringify(
+      source.options.map((o) => ({
+        ...o,
+        tapsOthers: o.tapsOthers?.map((id) => {
+          tapped.add(id);
+          const own = sources.get(id);
+          return own === undefined ? `${tappers.has(id)}` : optionsText(own.options);
+        }),
+      })),
+    );
+  };
   for (const { source, makings } of usable) {
-    sources.add(source.id);
     const rank =
       (source.reserved === true ? RANK.reserved : 0) +
       (source.id === avoid ? RANK.avoided : 0) +
-      (isLastResort(source) ? RANK.lastResort : 0) +
+      (makings.every((m) => usesUp(m.option)) ? RANK.lastResort : 0) +
       (source.isCreature === true ? RANK.creature : 0) +
       (source.otherUse === true ? RANK.otherUse : 0);
-    add(source.id, source, makings, rank, `${makings.length}${optionsText(source.options)}`);
+    add(source.id, source, makings, rank, `${makings.length}${textOf(source)}`);
   }
-  for (const id of tappers.keys()) if (!sources.has(id)) add(id, undefined, [], 0, "");
+  for (const id of new Set([...tappers.keys(), ...tapped])) if (!sources.has(id)) add(id, undefined, [], 0, "");
   return [...kinds.values()].sort((a, b) => a.rank - b.rank);
 }
 
@@ -2550,13 +2659,18 @@ export function searchPayment(
     let n = 0;
     for (const { source, makings } of usable) {
       const tapper = tapperOf.get(source.id);
-      let best = tapper !== undefined && tapped(tapper) ? tapper.count : 0;
+      let best = 0;
       for (const m of makings) best = Math.max(best, of(m));
-      n += best;
+      n += Math.max(best * (source.count ?? 1), tapper !== undefined && tapped(tapper) ? tapper.count : 0);
     }
     for (const t of idle) if (tapped(t)) n += t.count;
     return n;
   };
+  // What a permanent makes by itself, for the total: tapped for another's
+  // ability instead, it isn't there to make it.
+  const byItself = new Map(usable.map(({ source, makings }) => [source.id, Math.max(0, ...makings.map((m) => m.units.length - m.price.length))]));
+  const net = (making: Making): number =>
+    making.units.length - making.price.length - (making.option.tapsOthers ?? []).reduce((n, id) => n + (byItself.get(id) ?? 0), 0);
   const supplyOf = (way: Way): number =>
     way.by !== "unit"
       ? Infinity
@@ -2567,7 +2681,7 @@ export function searchPayment(
         );
   const spared = (ways: readonly Way[]): boolean =>
     ways.some((way) => way.by === "life" || (way.by === "generic" && (cost.twobridReduction ?? 0) > 0));
-  const units = floating.reduce((n, f) => n + f.left, 0) + most((making) => making.units.length - making.price.length, () => true);
+  const units = floating.reduce((n, f) => n + f.left, 0) + most(net, () => true);
   if (units < cost.generic + symbols.reduce((n, ways) => n + (spared(ways) ? 0 : 1), 0)) return null;
   const supplies = new Map(symbols.map((ways) => [ways, ways.reduce((n, way) => n + supplyOf(way), 0)]));
   const wanted = new Map<string, number>();
@@ -2581,14 +2695,26 @@ export function searchPayment(
 
   // The search. Whatever takes something puts it back before anything else is
   // tried, so what is here is always what the choices made so far come to.
-  const kinds = alikesFor(usable, tapperOf, avoid);
+  const kinds = alikesFor(view, usable, tapperOf, avoid);
   const rankOf = (kind: Alike, making: Making): number =>
     kind.rank +
     (making.price.length > 0 ? RANK.converter : 0) +
+    (making.option.tapsSource === true ? RANK.tapsSource : 0) +
+    (usesUp(making.option) && !kind.makings.every((m) => usesUp(m.option)) ? RANK.lastResort : 0) +
     (making.toll === 0 ? 0 : view.lowLife === true ? RANK.lifeWhenLow : RANK.life);
   const uses = kinds
     .flatMap((kind) => kind.makings.map((making) => ({ kind, making, rank: rankOf(kind, making) })))
     .sort((a, b) => a.rank - b.rank || b.making.units.length - a.making.units.length);
+  // Crystal Vein sacrificed for {C}{C} rather than tapped for {C}, or three Elves
+  // tapped for Heritage Druid's {G}{G}{G}, one of which would make {G} alone.
+  const dearer = uses.filter(
+    ({ kind, making }) =>
+      making.price.length === 0 &&
+      (making.option.tapsSource === true
+        ? net(making) > 0
+        : usesUp(making.option) && kind.makings.some((m) => m.price.length === 0 && !usesUp(m.option) && m.units.length < making.units.length)),
+  );
+  const dearerCount = dearer.reduce((n, { kind }) => n + kind.members.reduce((k, m) => k + m.count, 0), 0);
   const members = new Map(kinds.flatMap((kind) => kind.members.map((m) => [m.id, m] as const)));
   const owed: { readonly ways: readonly Way[]; readonly by: Used | null }[] = symbols
     .map((ways) => ({ ways, by: null }))
@@ -2612,31 +2738,35 @@ export function searchPayment(
    * Null where none is left, or its life can't be spent. */
   const use = (kind: Alike, making: Making): { readonly used: Used; undo(): void } | null => {
     if (making.toll > 0 && spentLife + making.toll >= view.life) return null;
-    const free = making.option.untapped === true;
-    const member = kind.members.find((m) => !m.used && (free || m.tapped === 0));
-    if (member?.source === undefined) return null;
-    // What it taps as its cost (Springleaf Drum), where that could be tapped
-    // toward this one instead.
-    const others = (making.option.tapsOthers ?? []).flatMap((id) => members.get(id) ?? []);
-    others.forEach((o) => (o.tapped += 1));
-    const undoOthers = (): void => others.forEach((o) => (o.tapped -= 1));
-    if (others.some((o) => o.turned || o.tapped > o.count)) {
-      undoOthers();
-      return null;
+    const at = kind.makings.indexOf(making);
+    for (const member of kind.members) {
+      if (member.source === undefined || member.used >= member.count) continue;
+      const own = member.makings[at];
+      // What it taps: itself, and what its cost names (Springleaf Drum), which
+      // could make mana or be tapped toward the cost instead.
+      const taps = [
+        ...(own.option.untapped === true ? [] : [member]),
+        ...(own.option.tapsOthers ?? []).flatMap((id) => members.get(id) ?? []),
+      ];
+      taps.forEach((m) => (m.tapped += 1));
+      const untap = (): void => taps.forEach((m) => (m.tapped -= 1));
+      if (taps.some((m) => m.tapped > m.tokens)) {
+        untap();
+        continue;
+      }
+      const used: Used = { source: member.source, making: own, as: own.units.map(() => undefined), spends: [], funders: [] };
+      member.used += 1;
+      spentLife += own.toll;
+      inUse.push(used);
+      const undo = (): void => {
+        inUse.pop();
+        spentLife -= own.toll;
+        member.used -= 1;
+        untap();
+      };
+      return { used, undo };
     }
-    const used: Used = { source: member.source, making, as: making.units.map(() => undefined), spends: [], funders: [] };
-    member.used = true;
-    member.turned = !free;
-    spentLife += making.toll;
-    inUse.push(used);
-    const undo = (): void => {
-      inUse.pop();
-      spentLife -= making.toll;
-      member.used = false;
-      member.turned = false;
-      undoOthers();
-    };
-    return { used, undo };
+    return null;
   };
 
   /** Each way to have one unit of the types `can`, for the cost or for the
@@ -2694,7 +2824,7 @@ export function searchPayment(
 
   /** Tap one of `kind` toward the cost; null where none is left. */
   const tap = (kind: Alike, pays: CostTap["pays"]): (() => void) | null => {
-    const member = kind.members.find((m) => !m.turned && m.tapped < m.count);
+    const member = kind.members.find((m) => m.tapped < m.tokens);
     if (member === undefined) return null;
     member.tapped += 1;
     taps.push({ id: member.id, pays });
@@ -2760,8 +2890,15 @@ export function searchPayment(
   }
 
   /** The cost's generic mana, once nothing else is owed: any unit pays it, so
-   * more is put to use until there are enough. */
+   * more is put to use until there are enough. What gives nothing up goes first,
+   * and only where that falls short, as few as will do of what makes more for
+   * giving something up (`dearer`). */
   function settleGeneric(): boolean {
+    for (let n = 0; n <= dearerCount; n += 1) if (countOut(n)) return true;
+    return false;
+  }
+
+  function countOut(dear: number): boolean {
     const undo: (() => void)[] = [];
     let short =
       generic -
@@ -2778,6 +2915,16 @@ export function searchPayment(
       }
     };
     for (const kind of kinds) if (kind.makings.length === 0) tapAll(kind);
+    let left = dear;
+    for (const { kind, making } of dearer) {
+      while (short > 0 && left > 0) {
+        const put = use(kind, making);
+        if (put === null) break;
+        undo.push(put.undo);
+        short -= making.units.length;
+        left -= 1;
+      }
+    }
     for (const { kind, making, rank } of uses) {
       // For one mana a tap toward the cost does as well, and uses nothing up.
       const worth = kind.taps === 0 || making.units.length > 1 || rank < RANK.life;
@@ -2845,7 +2992,7 @@ export function searchPayment(
     used.funders.forEach(place);
     steps.push(used);
   };
-  const turn = (used: Used): number => (used.making.price.length > 0 ? 2 : used.source.sacrificeSelf ? 1 : 0);
+  const turn = (used: Used): number => (used.making.price.length > 0 ? 2 : used.making.option.sacrifices === true ? 1 : 0);
   [...inUse].sort((a, b) => turn(a) - turn(b)).forEach(place);
   const settledAs = (as: Color | "C" | "snow"): number => settled.filter((way) => way.by === "unit" && way.as === as).length;
   const inLife = settled.filter((way) => way.by === "life");
