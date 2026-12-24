@@ -372,7 +372,7 @@ describe("untapping a permanent as a cost (rules 118.11, 122.1d)", () => {
   });
 });
 
-describe("a cost another permanent gives, for the spell being cast (rule 718.3a)", () => {
+describe("a cost another permanent gives, for the spell being cast and by the one of several that's named (rules 718.3a, 118.9)", () => {
   const withCounters = (...times: number[]): Game => {
     const game = bare();
     for (const n of times) game.state.objects[spawn(game, "As Foretold")].counters.time = n;
@@ -402,5 +402,29 @@ describe("a cost another permanent gives, for the spell being cast (rule 718.3a)
     expect(forNothing(halls, thresher)).toEqual([]);
     toHand(halls, "Swords to Plowshares");
     expect(forNothing(halls, thresher).map((o) => o.prototype)).toEqual([true]);
+  });
+
+  it('two As Foretolds: "you may cast one spell for each of them" (ruling), the one that reaches less unless the other is named', () => {
+    for (const times of [[1, 3], [3, 1]]) {
+      const game = withCounters(...times);
+      const courser = toHand(game, "Centaur Courser");
+      const shock = toHand(game, "Shock");
+      expect(forNothing(game, shock).map((o) => o.altCostText)).toEqual([
+        "without paying its mana cost, by the As Foretold for mana value 1 or less",
+        "without paying its mana cost, by the As Foretold for mana value 3 or less",
+      ]);
+      cast(game, shock, { targets: [ref(B)], altCost: true });
+      expect(life(game, B)).toBe(38);
+      expect(forNothing(game, courser), `time counters ${times.join(" and ")}`).toHaveLength(1);
+      cast(game, courser, { altCost: true });
+      expect(forNothing(game, toHand(game, "Shock"))).toEqual([]);
+    }
+    const game = withCounters(1, 3);
+    cast(game, toHand(game, "Shock"), { targets: [ref(B)], altCost: true, altCostIndex: 1 });
+    expect(forNothing(game, toHand(game, "Centaur Courser"))).toEqual([]);
+    expect(forNothing(game, toHand(game, "Shock"))).toHaveLength(1);
+    // Two alike are one way to pay, twice a turn.
+    const alike = withCounters(1, 1);
+    expect(forNothing(alike, toHand(alike, "Shock")).map((o) => o.altCostText)).toEqual(["without paying its mana cost"]);
   });
 });

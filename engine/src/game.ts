@@ -459,6 +459,7 @@ import {
   ownManaCostOf,
   filterAtX,
   filterReadsX,
+  isDynamicOperand,
   greatestClauseKey,
   matchesFilter,
   ownerOnly,
@@ -1058,6 +1059,9 @@ interface AlternativeCostOffer {
   readonly gainLife?: { readonly players: readonly PlayerId[]; readonly amount: number };
   /** The permanent whose once-a-turn grant a cast for it spends. */
   readonly spendsGrantOf?: ObjectId;
+  /** Which of several it is that reach spells of different mana values (two As
+   * Foretolds), so the caster can tell them apart. */
+  readonly upTo?: { readonly source: ObjectId; readonly manaValue: number };
   /** Cast for it, the spell may be begun as though it had flash (601.3c). */
   readonly flash?: true;
   /** The keyword it is, when it's one (`"prowl"`: "if its prowl cost was
@@ -8536,7 +8540,13 @@ export class Game {
                         // same card's offer for its mana cost: words to tell
                         // them apart by.
                         altCost === true && (!ownAltPaid || def.alternativeCost === null) && alternative !== null
-                        ? { altCostText: alternative.mana === "{0}" ? WITHOUT_PAYING : `pay ${alternative.mana}` }
+                        ? {
+                            altCostText:
+                              (alternative.mana === "{0}" ? WITHOUT_PAYING : `pay ${alternative.mana}`) +
+                              (alternative.upTo === undefined
+                                ? ""
+                                : `, by the ${printedCardName(this.state.objects[alternative.upTo.source])} for mana value ${alternative.upTo.manaValue} or less`),
+                          }
                         : {}),
         // Which alternative cost this variant pays, past the first, and which
         // opponent it has gain the life.
@@ -74374,11 +74384,16 @@ controlledBy,
       out.push({ mana: prowl, keyword: "prowl" });
     }
     // One entry for each different grant: two Demons of Fate's Design offer
-    // one way to pay, spending whichever hasn't been used this turn.
-    const seen = new Set<StaticAbility>();
-    for (const { source, ability } of this.alternativeCostGrantsReaching(caster)) {
+    // one way to pay, spending whichever hasn't been used this turn. Two As
+    // Foretolds are alike only with as many time counters on each: "you may
+    // cast one spell for each of them" (its ruling), and which is the caster's
+    // to say.
+    const seen = new Map<StaticAbility, Set<number | undefined>>();
+    const grants = this.alternativeCostGrantsReaching(caster);
+    for (const { source, ability, upTo } of grants) {
       const grant = ability.alternativeCostForSpells!;
-      if (seen.has(ability)) continue;
+      const alike = seen.get(ability) ?? new Set();
+      if (alike.has(upTo)) continue;
       // Energy only while the caster has that much (601.2h, 107.14).
       if (grant.energy !== undefined && this.state.players[caster].energy < grant.energy) continue;
       // "Once during each of your turns" (Demon of Fate's Design), "from your
@@ -74427,7 +74442,7 @@ controlledBy,
         ) {
           continue;
         }
-        seen.add(ability);
+        seen.set(ability, alike.add(upTo));
         out.push({
           // "Pay {X} … where X is that spell's mana value" (Kentaro, the
           // Smiling Cat): the face's mana value, X 0 (rules 601.3e, 107.3b).
@@ -74441,6 +74456,9 @@ controlledBy,
           ...(grant.flash === true ? { flash: true as const } : {}),
           ...(grant.payLifeManaValue === true ? { payLifeManaValue: true as const } : {}),
           ...(grant.oncePerTurn === true ? { spendsGrantOf: source.id } : {}),
+          ...(upTo !== undefined && grants.some((other) => other.ability === ability && other.upTo !== upTo)
+            ? { upTo: { source: source.id, manaValue: upTo } }
+            : {}),
         });
       }
     }
@@ -74476,11 +74494,18 @@ controlledBy,
   }
 
   /** The `alternativeCostForSpells` statics reaching `caster`'s spells: their
-   * own, then any other player's that says "any player may" (Aluren). */
+   * own, then any other player's that says "any player may" (Aluren). Each with
+   * the most mana value it reaches where that's read off its own permanent (As
+   * Foretold's time counters), one that reaches less before another of the same
+   * ability, which can do all it could. */
   private alternativeCostGrantsReaching(
     caster: PlayerId,
-  ): readonly { readonly source: GameObject; readonly ability: StaticAbility }[] {
-    const out = this.activeStaticsOf(caster, "alternativeCostForSpells", (a) => a.alternativeCostForSpells !== undefined);
+  ): readonly { readonly source: GameObject; readonly ability: StaticAbility; readonly upTo?: number }[] {
+    const out: { source: GameObject; ability: StaticAbility; upTo?: number }[] = this.activeStaticsOf(
+      caster,
+      "alternativeCostForSpells",
+      (a) => a.alternativeCostForSpells !== undefined,
+    );
     for (const id of this.bearing("alternativeCostForSpells")) {
       const source = this.state.objects[id];
       if (source === undefined || source.controller === caster) continue;
@@ -74491,7 +74516,14 @@ controlledBy,
         out.push({ source, ability });
       }
     }
-    return out;
+    for (const each of out) {
+      const most = each.ability.alternativeCostForSpells?.filter?.manaValue?.n;
+      if (most !== undefined && isDynamicOperand(most) && "amount" in most) {
+        each.upTo = this.costAmount(most.amount, each.source.controller, each.source.id);
+      }
+    }
+    const listed = [...new Set(out.map((each) => each.ability))];
+    return out.sort((a, b) => listed.indexOf(a.ability) - listed.indexOf(b.ability) || (a.upTo ?? 0) - (b.upTo ?? 0));
   }
 
   /** The card's own alternative cost: only while its condition holds ("If
