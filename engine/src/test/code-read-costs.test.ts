@@ -443,6 +443,57 @@ describe("the cards a cast may delve are counted from the face's price (Teval, A
   });
 });
 
+describe("a spell cast bestowed is paid for as the Aura spell it is (rule 702.103d)", () => {
+  /** Boon Satyr's two ways to be cast, {1}{G}{G} and bestowed for {3}{G}{G}:
+   * which are offered, and which the cast itself allows. */
+  function ways(source: string, forests: number, bears = 1): { creature: boolean; bestowed: boolean; game: Game; satyr: ObjectId; host: ObjectId } {
+    const { game } = table();
+    spawn(game, source);
+    lands(game, "Forest", forests);
+    const others = lands(game, "Grizzly Bears", bears);
+    const satyr = toHand(game, "Boon Satyr");
+    const [creature, bestowed] = [false, true].map((overload) => {
+      const offer = casts(game, satyr, 0).find((o) => (o.overload === true) === overload);
+      const convoke = offer?.convoke?.proof;
+      const why = game.canDispatch({
+        type: "cast-spell",
+        player: A,
+        card: satyr,
+        ...(overload ? { overload, targets: [ref(others[0])] } : {}),
+        // As offered; or, where it isn't, with all the creatures that could help.
+        convoke: convoke ?? (offer === undefined && bears > 1 ? others.slice(1).map((creature) => ({ creature, pays: "generic" as const })) : []),
+      });
+      expect(why === null).toBe(offer !== undefined);
+      return offer !== undefined;
+    });
+    return { creature, bestowed, game, satyr, host: others[0] };
+  }
+
+  it("Aura spells cost less, and creature spells don't make it cheaper (Hero of Iroas, Goreclaw)", () => {
+    // "Hero of Iroas's first ability will apply if you cast a card for its bestow cost."
+    const { game, satyr, host, ...hero } = ways("Hero of Iroas", 4);
+    expect(hero).toEqual({ creature: true, bestowed: true });
+    cast(game, satyr, { overload: true, targets: [ref(host)] });
+    expect([game.state.objects[satyr].attachedTo, pt(game, host)]).toEqual([host, { power: 6, toughness: 4 }]);
+    expect(ways("Hero of Iroas", 3)).toMatchObject({ creature: true, bestowed: false });
+    expect(ways("Goreclaw, Terror of Qal Sisma", 4)).toMatchObject({ creature: true, bestowed: false });
+    expect(ways("Goreclaw, Terror of Qal Sisma", 5)).toMatchObject({ creature: true, bestowed: true });
+  });
+
+  it("the X it can have (Nyxborn Hydra under Hero of Iroas)", () => {
+    const { game } = table();
+    spawn(game, "Hero of Iroas");
+    lands(game, "Forest", 5);
+    const hydra = toHand(game, "Nyxborn Hydra");
+    expect(casts(game, hydra, 0).map((o) => [o.overload === true, o.xCost?.maxX])).toEqual([[false, 4], [true, 4]]);
+  });
+
+  it("creature spells' convoke isn't its own, and noncreature spells' is (Eirdu, Caetus)", () => {
+    expect(ways("Eirdu, Carrier of Dawn", 2, 5)).toMatchObject({ creature: true, bestowed: false });
+    expect(ways("Caetus, Sea Tyrant of Segovia", 2, 5)).toMatchObject({ creature: false, bestowed: true });
+  });
+});
+
 it("mana for activating abilities pays for cycling, one of them (The Enigma Jewel, rule 702.29a)", () => {
   const { game } = table();
   const jewel = spawn(game, "The Enigma Jewel");

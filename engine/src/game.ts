@@ -7379,6 +7379,8 @@ export class Game {
       // A prototyped variant is worked out as the prototyped spell it is: its
       // prototype cost, colors and size (rule 718 — the rulings).
       const undoPrototype = prototype === true ? this.applyPrototype(card) : () => {};
+      // And a bestowed one as the Aura spell it is (rule 702.103d).
+      const undoBestowed = bestows && overload ? this.applyBestowed(card) : () => {};
       // A harmonize variant is priced, X and all, with its creature's power off.
       const undoHarmonize = via === "harmonize" ? this.enterHarmonizeTap(harmonizeTap) : () => {};
       // A kicked variant's own reduction (a bargained Ice Out's {1}).
@@ -8595,6 +8597,7 @@ export class Game {
       }
       } finally {
         undoSplice();
+        undoBestowed();
         undoPrototype();
         undoHarmonize();
         undoKickedReduction();
@@ -8738,6 +8741,7 @@ export class Game {
     if (convoke && improvise) return { convoke, improvise };
     const gives = (grant: { readonly convoke?: boolean; readonly improvise?: boolean }): boolean =>
       grant.convoke === true || grant.improvise === true;
+    // As it is now: a cast judged bestowed has the card so (`withBestowed`).
     for (const grant of [
       ...this.castGrantsFor(player, card, def, false, (given) => (gives(given) ? given : undefined)).map(({ given }) => given),
       ...this.turnGrantsFor(player, card, def, gives),
@@ -19061,16 +19065,34 @@ export class Game {
   /** `fn` with the card read as the bestowed Aura spell it's about to be
    * (rule 702.103b), before a cast has marked it. */
   private withBestowed<T>(cardId: ObjectId, bestow: boolean, fn: () => T): T {
-    const card = this.state.objects[cardId];
-    if (!bestow || card === undefined || card.bestowed === true) return fn();
-    card.bestowed = true;
-    invalidateComputedCache();
+    const undo = bestow ? this.applyBestowed(cardId) : () => {};
     try {
       return fn();
     } finally {
-      unset(card, "bestowed");
-      invalidateComputedCache();
+      undo();
     }
+  }
+
+  /** `withBestowed` in two halves, as {@link applyPrototype} is. A card that
+   * has moved to the stack meanwhile stays what the cast made it. */
+  private applyBestowed(cardId: ObjectId): () => void {
+    const card = this.state.objects[cardId];
+    if (card === undefined || card.bestowed === true) return () => {};
+    const zone = card.zone;
+    card.bestowed = true;
+    invalidateComputedCache();
+    return () => {
+      const now = this.state.objects[cardId];
+      if (now !== undefined && now.zone === zone) unset(now, "bestowed");
+      invalidateComputedCache();
+    };
+  }
+
+  /** Whether a cast of `cardId` for its overload-kind cost is a bestow cast
+   * not yet judged as one ({@link withBestowed}). */
+  private wouldBestow(cardId: ObjectId, face: number): boolean {
+    const card = this.state.objects[cardId];
+    return card !== undefined && card.bestowed !== true && this.faceDef(cardId, face).overload?.keyword === "bestow";
   }
 
   private withFace<T>(cardId: ObjectId, face: number, fn: () => T): T {
@@ -23449,7 +23471,11 @@ export class Game {
           times = 0;
         } else if (
           !this.targetCostReductionAssumed &&
-          !this.targetOptionsFor(this.effectiveTargetSpecs(def, undefined, false, false, player, cardId), player, this.cardSource(def, cardId, xValue))
+          !this.targetOptionsFor(
+            this.effectiveTargetSpecs(def, undefined, false, this.state.objects[cardId]?.bestowed === true, player, cardId),
+            player,
+            this.cardSource(def, cardId, xValue),
+          )
             .flat()
             .some((ref) => this.modificationKeyedTo(mod, source, ref))
         ) {
@@ -25211,6 +25237,16 @@ export class Game {
           altCost, costOption, tap, graveyardGrant, xValue, targetCount, escapeExile, true, evoke, delve),
       );
     }
+    // Bestowed (rule 702.103d): judged as the Aura spell it would be, and no
+    // creature spell — whether it may be cast now, what it costs and what else
+    // may pay for it.
+    if (overload && this.wouldBestow(cardId, face)) {
+      return this.withBestowed(cardId, true, () =>
+        this.whyCannotCastSpell(player, cardId, via, face, modes, kicked, sacrifice, overload, free, convoke,
+          altCost, costOption, tap, graveyardGrant, xValue, targetCount, escapeExile, prototype, evoke, delve,
+          targets),
+      );
+    }
     // A permission's filter reads a bestow cast as the bestowed Aura spell it
     // would be (rule 702.103d), any other as the card (`bestowPick`).
     if (isPermissionCast(via) && this.bestowPick !== overload) {
@@ -25282,11 +25318,8 @@ export class Game {
       return `an opponent chooses for ${def.name}: cast it naming one`;
     }
     // Judged as the spell it would be: only a split card's half exists as a
-    // spell (rule 709.3), so "spells with the chosen name" reads its name;
-    // cast bestowed it's an Aura spell, not a creature spell (702.103b).
-    const prohibited = this.withBestowed(cardId, overload === true && def.overload?.keyword === "bestow", () =>
-      this.withFace(cardId, face, () => this.whyProhibitedFromCasting(player, cardId, def, xValue)),
-    );
+    // spell (rule 709.3), so "spells with the chosen name" reads its name.
+    const prohibited = this.withFace(cardId, face, () => this.whyProhibitedFromCasting(player, cardId, def, xValue));
     if (prohibited !== null) return prohibited;
     // A flip card is cast as its normal half only (rule 710.2): its
     // alternative half exists only on a flipped permanent.
@@ -25818,12 +25851,8 @@ export class Game {
       // Climb) — `flashSacrificeOwed` says which casts owe the sacrifice.
       !def.flashThenSacrifice &&
       // Judged as the spell it would be — an Omen or an adventure is its
-      // instant or sorcery half (rules 715.3, 720.3a); cast bestowed, the
-      // Aura spell it becomes (601.3b, 702.103d — Sigarda's Aid's "Aura
-      // spells", Rootwater Shaman's "with enchant creature").
-      !this.withBestowed(cardId, overload === true && def.overload?.keyword === "bestow", () =>
-        this.withFace(cardId, face ?? 0, () => this.castsAsThoughFlash(player, cardId)),
-      ) &&
+      // instant or sorcery half (rules 715.3, 720.3a).
+      !this.withFace(cardId, face ?? 0, () => this.castsAsThoughFlash(player, cardId)) &&
       // "You may cast this spell as though it had flash if you control a
       // Human" / "…if it targets a commander" (rules 601.3b, 601.3d).
       !this.castsByConditionalFlash(player, cardId, def, modes, kicked, overload, targets, xValue)
@@ -28490,6 +28519,14 @@ export class Game {
       this.withPrototype(cardId, () =>
         this.castSpell(player, cardId, targets, xValue, via, face, modes, kicked, sacrifice, overload, free,
           convoke, altCost, costOption, tap, graveyardGrant, escapeExile, true, evoke, division, delve),
+      );
+      return;
+    }
+    // Bestowed (rule 702.103d): paid for as the Aura spell it becomes.
+    if (overload && this.wouldBestow(cardId, face)) {
+      this.withBestowed(cardId, true, () =>
+        this.castSpell(player, cardId, targets, xValue, via, face, modes, kicked, sacrifice, overload, free,
+          convoke, altCost, costOption, tap, graveyardGrant, escapeExile, prototype, evoke, division, delve),
       );
       return;
     }
