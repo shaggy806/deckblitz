@@ -342,3 +342,74 @@ describe("Promise of Loyalty", () => {
     expect(zone(game, tatterkite)).toBe("graveyard");
   });
 });
+
+const pass = (game: Game, player: typeof A): void => void game.dispatch({ type: "pass-priority", player });
+
+describe("Hunter's Insight", () => {
+  // "Whenever that creature deals combat damage to a player or planeswalker this turn, draw that many cards" is a delayed triggered ability
+  // the spell creates: its source is the spell, its controller whoever cast it (rule 603.7d), and nothing is given to the creature.
+
+  /** The cards alice draws in the combat her Grizzly Bears deal bob damage in, Hunter's Insight cast on it, and the damage. */
+  const drawn = (also: (game: Game, bears: ObjectId) => void): { cards: number; damage: number } => {
+    const { game, a } = table();
+    lands(game, "Forest", 3);
+    const bears = spawn(game, "Grizzly Bears");
+    cast(game, toHand(game, "Hunter's Insight"), { targets: [ref(bears)] });
+    also(game, bears);
+    const before = hand(game, A).length;
+    attack(game, a, [bears]);
+    return { cards: hand(game, A).length - before, damage: 20 - life(game, B) };
+  };
+
+  it("Hunter's Insight: the creature losing its abilities takes nothing away from \"whenever that creature deals combat damage\"", () => {
+    expect(drawn(() => {})).toEqual({ cards: 2, damage: 2 }); // the board is right
+    expect(
+      drawn((game, bears) => {
+        lands(game, "Island", 2, B);
+        const frog = toHand(game, "Turn to Frog", B);
+        pass(game, A);
+        cast(game, frog, { player: B, targets: [ref(bears)] });
+      }),
+    ).toEqual({ cards: 1, damage: 1 });
+  });
+
+  it("Hunter's Insight: \"that creature deals combat damage\" is no ability of the creature, so Delney, Streetwise Lookout doesn't double it", () => {
+    expect(drawn((game) => void spawn(game, "Delney, Streetwise Lookout"))).toEqual({ cards: 2, damage: 2 });
+  });
+
+  it("Hunter's Insight: \"draw that many cards\" is whoever cast it, though another player has the creature by then", () => {
+    const { game, b } = table({ players: 3 });
+    lands(game, "Forest", 3);
+    lands(game, "Mountain", 3, B);
+    const bears = spawn(game, "Grizzly Bears");
+    const insight = toHand(game, "Hunter's Insight");
+    const treason = toHand(game, "Act of Treason", B);
+    // In bob's upkeep alice casts it; in his main phase he takes the creature, and attacks carol with it.
+    toStep(game, "upkeep", B);
+    pass(game, B);
+    pass(game, C);
+    cast(game, insight, { targets: [ref(bears)] });
+    toStep(game, "precombat-main", B);
+    cast(game, treason, { player: B, targets: [ref(bears)] });
+    expect(controller(game, bears)).toBe(B);
+    const before = { alice: hand(game, A).length, bob: hand(game, B).length };
+    b.declareAttackersFn = () => [{ attacker: bears, defender: C }];
+    toStep(game, "postcombat-main", B);
+    expect(life(game, C)).toBe(18);
+    expect({ alice: hand(game, A).length - before.alice, bob: hand(game, B).length - before.bob }).toEqual({ alice: 2, bob: 0 });
+  });
+
+  it("Hunter's Insight: damage to a planeswalker draws too", () => {
+    const { game, a } = table();
+    lands(game, "Forest", 3);
+    const bears = spawn(game, "Grizzly Bears");
+    const gideon = spawn(game, "Gideon Jura", B);
+    game.state.objects[gideon].counters.loyalty = 6;
+    cast(game, toHand(game, "Hunter's Insight"), { targets: [ref(bears)] });
+    const before = hand(game, A).length;
+    a.declareAttackersFn = () => [{ attacker: bears, defender: gideon }];
+    toStep(game, "postcombat-main");
+    expect(game.state.objects[gideon].counters.loyalty).toBe(4);
+    expect(hand(game, A).length - before).toBe(2);
+  });
+});
