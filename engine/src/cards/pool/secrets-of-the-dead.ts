@@ -16,7 +16,7 @@ export default defineCard({
   text: TEXT,
   triggered: [
     {
-      trigger: { on: "cast-spell", who: "you", from: "graveyard" },
+      trigger: { on: "cast-spell", who: "you", from: "graveyard", filter: { ownedBy: "you" } },
       targets: [],
       effect: { kind: "draw", amount: 1 },
       resolve: null,

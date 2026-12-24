@@ -21,8 +21,7 @@ import { demonstrate } from "../helpers.js";
 //
 // The granted demonstrate is Maelstrom Nexus's `grantsToSpells` with
 // `firstEachTurn`, narrowed by a filter for "cast from anywhere other than your
-// hand" (Alex Wilder, Runaway's `anyOf` over every other zone a spell is cast
-// from). `firstEachTurn` reads the turn's cast records, each as it was cast,
+// hand". `firstEachTurn` reads the turn's cast records, each as it was cast,
 // so a spell cast from exile before the Doctor arrived still was the first.
 // The +1/+1 counter is Kalamax's `copyOnly` trigger, unfiltered: your own
 // demonstrate copy counts, the opponent's (theirs, not yours) doesn't.
@@ -45,7 +44,7 @@ export default defineCard({
       affects: { scope: "self" },
       grantsToSpells: {
         filter: {
-          anyOf: [{ castFrom: "graveyard" }, { castFrom: "exile" }, { castFrom: "library" }, { castFrom: "command" }],
+          castFrom: { not: "hand" },
         },
         firstEachTurn: true,
         triggered: [demonstrate()],

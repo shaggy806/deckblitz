@@ -16,13 +16,10 @@ import { defineCard } from "../define.js";
 //     that the spell is cast, that spell wasn't cast and won't be counted by paradox abilities.
 //
 // X counts this turn's cast records (`castThisTurn`, each read as it was
-// cast — copies were never cast) from every zone a spell can be cast from but
-// the hand (Alex Wilder, Runaway's `anyOf`), so a foretold Flux counts itself.
+// cast — copies were never cast) from anywhere but your own hand, so a foretold
+// Flux counts itself, and a spell cast with Wish counts.
 // One instruction over each opponent and their creatures (Tectonic Hazard).
-const NOT_FROM_HAND = {
-  anyOf: [{ castFrom: "graveyard" }, { castFrom: "exile" }, { castFrom: "library" }, { castFrom: "command" }],
-} as const;
-const X = { sum: [1, { castThisTurn: NOT_FROM_HAND }] } as const;
+const X = { sum: [1, { castThisTurn: { castFrom: { not: "hand" } } }] } as const;
 
 export default defineCard({
   name: "Impending Flux",

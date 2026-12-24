@@ -1,8 +1,7 @@
 import { defineCard } from "../define.js";
 
-// "Anywhere other than your hand" is every other zone a spell can be cast
-// from — a library, a graveyard, exile, the command zone — read off each
-// spell's cast record (`castThisTurn`). Surge itself counts once cast from
+// "Anywhere other than your hand", another player's hand among it, is read off
+// each spell's cast record (`castThisTurn`). Surge itself counts once cast from
 // exile for its foretell cost: it's a spell you've cast this turn.
 const PARADOX_TEXT = "Paradox — Draw a card for each spell you've cast this turn from anywhere other than your hand.";
 
@@ -16,9 +15,7 @@ export default defineCard({
   effect: {
     kind: "draw",
     amount: {
-      castThisTurn: {
-        anyOf: [{ castFrom: "library" }, { castFrom: "graveyard" }, { castFrom: "exile" }, { castFrom: "command" }],
-      },
+      castThisTurn: { castFrom: { not: "hand" } },
     },
   },
 });

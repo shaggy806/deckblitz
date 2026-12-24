@@ -16,6 +16,6 @@ export default defineCard({
   text: TEXT,
   triggered: [
     { trigger: { on: "enters-battlefield", who: "self" }, targets: [], effect: BIRD, resolve: null, text: TEXT },
-    { trigger: { on: "cast-spell", who: "you", from: "graveyard" }, targets: [], effect: BIRD, resolve: null, text: TEXT },
+    { trigger: { on: "cast-spell", who: "you", from: "graveyard", filter: { ownedBy: "you" } }, targets: [], effect: BIRD, resolve: null, text: TEXT },
   ],
 });

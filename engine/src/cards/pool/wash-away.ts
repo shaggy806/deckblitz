@@ -4,8 +4,9 @@ import { defineCard } from "../define.js";
 //
 // "That wasn't cast from its owner's hand": cast from anywhere else, or not
 // cast at all — a copy never is, so it's always a legal target, whatever the
-// original was cast from (the ruling). There's no negated `castFrom`, so it's
-// every other zone a spell is cast from, plus `cast: false`.
+// original was cast from (the ruling). Every other zone a spell is cast from,
+// plus `cast: false`: `{ not: "hand" }` would take in a spell cast from another
+// player's hand (Sen Triplets), which is its owner's.
 
 export default defineCard({
   name: "Wash Away",
@@ -25,6 +26,7 @@ export default defineCard({
           { castFrom: "command" },
           { castFrom: "battlefield" },
           { castFrom: "stack" },
+          { castFrom: "outside" },
         ],
       },
     },

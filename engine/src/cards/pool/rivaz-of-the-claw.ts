@@ -44,7 +44,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "cast-spell", who: "you", from: "graveyard", filter: DRAGON },
+      trigger: { on: "cast-spell", who: "you", from: "graveyard", filter: { ...DRAGON, ownedBy: "you" } },
       targets: [],
       effect: {
         kind: "grant-triggered",

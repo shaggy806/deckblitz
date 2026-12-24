@@ -4,9 +4,9 @@ import { defineCard } from "../define.js";
 // "Alex Wilder or another creature you control" is every creature you
 // control, Alex included. "If you cast it from anywhere other than your
 // hand" reads how the creature entered (`castBy`, `castFrom` — rule 603.4's
-// intervening if): every zone a spell can be cast from but the hand. How it
-// entered can't change while it stays, so the check as the ability resolves
-// is the same one. Escape is Bloodbraid Challenger's.
+// intervening if), another player's hand among it. How it entered can't
+// change while it stays, so the check as the ability resolves is the same
+// one. Escape is Bloodbraid Challenger's.
 
 const ENTER_TEXT =
   "Whenever Alex Wilder or another creature you control enters, if you cast it from anywhere other than your hand, it gets +2/+0 and gains haste until end of turn.";
@@ -30,7 +30,7 @@ export default defineCard({
         filter: {
           type: "creature",
           castBy: "you",
-          anyOf: [{ castFrom: "graveyard" }, { castFrom: "exile" }, { castFrom: "library" }, { castFrom: "command" }],
+          castFrom: { not: "hand" },
         },
       },
       targets: [],

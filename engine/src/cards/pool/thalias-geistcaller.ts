@@ -18,7 +18,7 @@ export default defineCard({
   text: `Lifelink\n${CAST_TEXT}\n${SAC_TEXT}`,
   triggered: [
     {
-      trigger: { on: "cast-spell", who: "you", from: "graveyard" },
+      trigger: { on: "cast-spell", who: "you", from: "graveyard", filter: { ownedBy: "you" } },
       targets: [],
       effect: { kind: "create-token", token: "Spirit Token", count: 1 },
       resolve: null,

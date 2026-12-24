@@ -12,7 +12,7 @@ export default defineCard({
   text: TEXT,
   triggered: [
     {
-      trigger: { on: "cast-spell", who: "you", from: "graveyard" },
+      trigger: { on: "cast-spell", who: "you", from: "graveyard", filter: { ownedBy: "you" } },
       targets: ["any-target"],
       effect: { kind: "damage", amount: 2, target: 0 },
       resolve: null,

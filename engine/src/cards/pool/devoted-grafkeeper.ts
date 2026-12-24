@@ -35,7 +35,7 @@ export default defineCard({
     },
     {
       resolve: null,
-      trigger: { on: "cast-spell", who: "you", from: "graveyard" },
+      trigger: { on: "cast-spell", who: "you", from: "graveyard", filter: { ownedBy: "you" } },
       targets: ["creature-an-opponent-controls"],
       effect: { kind: "tap", target: 0 },
       text: TAP_TEXT,
