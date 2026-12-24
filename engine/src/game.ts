@@ -9031,6 +9031,10 @@ export class Game {
         o.controller === controller &&
         o.owner === rep.owner &&
         o.controlEffects === undefined &&
+        // A paired token is paired by itself, a prepared one has its own copy
+        // (rules 702.95d, 722.3c), as `isFoldableToken` has it.
+        o.pairedWith === undefined &&
+        o.prepared === undefined &&
         o.cardName === rep.cardName &&
         this.isRestingToken(o) &&
         !pinned.has(id) &&

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { EffectSpec } from "../effects.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, cast, keywords, lands, pt, ref, settle, spawn, table, toHand, tokensNamed } from "./harness.js";
+import { A, B, cast, keywords, lands, pickModes, pt, ref, settle, spawn, table, toHand, tokensNamed } from "./harness.js";
 
 /** `player` creates `n` tokens that are copies of `model`, all at once: what
  * triggers goes on the stack, and nothing resolves. */
@@ -197,4 +197,19 @@ it("what a sweep would deal each token of a stack is dealt to what takes it inst
     // Each token's, their original's, and its own.
     expect(game.state.objects[giant].damageMarked).toBe(n + 2);
   }
+});
+
+it("a token made later doesn't join one that is paired (Wolfir Silverheart)", () => {
+  const { game, a } = table();
+  now(game, { kind: "create-token", token: "Soldier Token", count: 1 });
+  spawn(game, "Wolfir Silverheart");
+  pickModes(a, 0);
+  now(game, { kind: "create-token", token: "Soldier Token", count: 1 });
+  settle(game);
+  now(game, { kind: "create-token", token: "Soldier Token", count: 1 });
+  settle(game);
+  const soldiers = game.state.zones.shared.battlefield.map((id) => game.state.objects[id]).filter((o) => o.isToken);
+  expect(soldiers.reduce((n, o) => n + (o.stackCount ?? 1), 0)).toBe(3);
+  // Rule 702.95a: it is paired with one creature.
+  expect(soldiers.filter((o) => pt(game, o.id).power === 5).reduce((n, o) => n + (o.stackCount ?? 1), 0)).toBe(1);
 });
