@@ -14437,6 +14437,9 @@ export type PileFate =
 export interface PilesLeft {
   readonly chosen?: readonly ObjectId[];
   readonly other: readonly ObjectId[];
+  /** Each one's `zoneChangeCount` as the first fate was begun, from then on:
+   * one that has moved since is in neither pile (rule 400.7). */
+  readonly stints?: Readonly<Record<string, number>>;
 }
 
 /** One pile of an `exile-into-piles`: the top `libraryTop` cards, face down

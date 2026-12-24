@@ -321,6 +321,100 @@ describe("the player a permanent enters under makes its choices as it enters (ru
   });
 });
 
+describe("a card entering at the same time can't be chosen to go elsewhere (rule 614.13a)", () => {
+  it("Death or Glory: The Mimeoplasm is offered bob's graveyard, not the cards returning beside it", () => {
+    const { game, a, b } = table();
+    lands(game, "Plains", 5);
+    const ooze = toGraveyard(game, "The Mimeoplasm", A);
+    const beside = [toGraveyard(game, "Craw Wurm", A), toGraveyard(game, "Hill Giant", A)];
+    const his = [toGraveyard(game, "Serra Angel", B), toGraveyard(game, "Grizzly Bears", B)];
+    a.separatePilesFn = () => [[ooze, ...beside], []];
+    b.choosePileFn = () => 1;
+    const asked: (readonly ObjectId[])[] = [];
+    a.chooseFromZoneFn = (_view, eligible) => (asked.push(eligible), asked.length === 1 ? eligible.slice(0, 2) : [eligible[0]]);
+    cast(game, toHand(game, "Death or Glory"));
+    expect(asked[0]).toEqual(his);
+    expect(beside.map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
+    expect(his.map((id) => zone(game, id))).toEqual(["exile", "exile"]);
+    expect([nameOf(game, ooze), counters(game, ooze)]).toEqual(["Serra Angel", 2]);
+  });
+
+  it("Rise of the Dark Realms: Sutured Ghoul is offered nothing where everything rises", () => {
+    const { game, a } = table();
+    lands(game, "Swamp", 9);
+    const ghoul = toGraveyard(game, "Sutured Ghoul", A);
+    const giant = toGraveyard(game, "Hill Giant", A);
+    const asked = pickFromZone(a, giant);
+    cast(game, toHand(game, "Rise of the Dark Realms"));
+    expect(asked.offered).toEqual([]);
+    expect(zone(game, giant)).toBe("battlefield");
+    expect(zone(game, ghoul)).toBe("graveyard"); // a 0/0
+  });
+
+  it("Exhume: The Mimeoplasm can't exile the creature bob puts there with it", () => {
+    const { game, a, b } = table();
+    lands(game, "Swamp", 2);
+    const ooze = toGraveyard(game, "The Mimeoplasm", A);
+    const bears = toGraveyard(game, "Grizzly Bears", A);
+    const wurm = toGraveyard(game, "Craw Wurm", B);
+    const angel = toGraveyard(game, "Serra Angel", B);
+    const asked: (readonly ObjectId[])[] = [];
+    a.chooseFromZoneFn = (_view, eligible) => (asked.push(eligible), [[ooze], eligible.slice(0, 2), [angel]][asked.length - 1]);
+    pickFromZone(b, wurm);
+    cast(game, toHand(game, "Exhume"));
+    expect(asked[1]).toEqual([bears, angel]);
+    expect(controller(game, wurm)).toBe(B);
+    expect([nameOf(game, ooze), counters(game, ooze)]).toEqual(["Serra Angel", 2]);
+  });
+
+  it("Living Death: Ulamog's Despoiler can't process the cards returning with it", () => {
+    const { game, a } = table();
+    lands(game, "Swamp", 5);
+    const despoiler = toGraveyard(game, "Ulamog's Despoiler", A);
+    const his = [toGraveyard(game, "Hill Giant", B), toGraveyard(game, "Grizzly Bears", B)];
+    const asked = pickFromZone(a, ...his);
+    cast(game, toHand(game, "Living Death"));
+    expect(asked.offered).toEqual([]);
+    expect([despoiler, ...his].map((id) => zone(game, id))).toEqual(["battlefield", "battlefield", "battlefield"]);
+  });
+
+  it("Tooth and Nail: nor is one discarded to Indominus Rex, or revealed for amplify (702.38a)", () => {
+    for (const [first, second, third] of [
+      ["Indominus Rex, Alpha", "Grizzly Bears", "Hill Giant"],
+      ["Kilnmouth Dragon", "Shivan Dragon", "Shivan Dragon"],
+    ]) {
+      const { game, a } = table();
+      lands(game, "Forest", 7);
+      const both = [toHand(game, first), toHand(game, second)];
+      const left = toHand(game, third);
+      const asked: (readonly ObjectId[])[] = [];
+      a.chooseFromZoneFn = (_view, eligible) => (asked.push(eligible), asked.length === 1 ? both : eligible);
+      cast(game, toHand(game, "Tooth and Nail"), { modes: [1] });
+      expect(asked[1]).toEqual([left]);
+      expect(both.map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
+    }
+  });
+
+  it("Boneyard Parley: an Ulamog's Despoiler may take the other pile's cards, which then aren't put away again (400.7)", () => {
+    for (const together of [false, true]) {
+      const { game, a, b } = table();
+      lands(game, "Swamp", 7);
+      const despoiler = toGraveyard(game, "Ulamog's Despoiler", B);
+      const his = [toGraveyard(game, "Hill Giant", B), toGraveyard(game, "Grizzly Bears", B)];
+      spawn(game, "Syr Konrad, the Grim", A);
+      b.separatePilesFn = () => (together ? [[despoiler, ...his], []] : [[despoiler], his]);
+      a.choosePileFn = () => 0;
+      const asked = pickFromZone(a, ...his);
+      cast(game, toHand(game, "Boneyard Parley"), { targets: [despoiler, ...his].map(ref) });
+      expect(asked.offered).toEqual(together ? [] : his);
+      expect(his.map((id) => zone(game, id))).toEqual(together ? ["battlefield", "battlefield"] : ["graveyard", "graveyard"]);
+      expect(counters(game, despoiler)).toBe(together ? 0 : 4);
+      // Syr Konrad: 1 damage for each creature card put into a graveyard.
+      expect(life(game, B)).toBe(together ? 20 : 18);
+    }
+  });
+});
+
 describe("a delayed 'whenever that creature deals damage' is one trigger for all it hits at once (rule 603.2c)", () => {
   it("Tamiyo, Field Researcher: one card for a creature blocked by two, and one for each creature", () => {
     const { game, a, b } = table();

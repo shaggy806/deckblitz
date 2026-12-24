@@ -15149,8 +15149,13 @@ export class Game {
     // Each one's choices are for the player it enters under (rules 110.2a,
     // 614.12a), who needn't be the one who picked: its owner, where nothing
     // says otherwise. What goes along enters under the one who searched.
+    const beside = [
+      ...restEntering,
+      ...along,
+      ...chosen.filter((id, index) => this.chosenFromZoneTo(awaiting, index, id) === "battlefield"),
+    ];
     for (const id of [...restEntering, ...along]) {
-      if (this.askEnterChoice(id, along.includes(id) ? player : this.state.objects[id].owner)) {
+      if (this.askEnterChoice(id, along.includes(id) ? player : this.state.objects[id].owner, false, beside)) {
         this.state.suspendedResolutions.push({ effect: null, enter: entry });
         return;
       }
@@ -15166,7 +15171,7 @@ export class Game {
       const under = awaiting.enterUnder ?? this.state.objects[id].owner;
       if (host !== undefined && !this.readyToEnterAttached(id, host, under)) continue;
       this.markEnteringWithoutAbilities(id, awaiting.enterAs);
-      if (this.askEnterChoice(id, under)) {
+      if (this.askEnterChoice(id, under, false, beside)) {
         this.state.suspendedResolutions.push({ effect: null, enter: entry });
         return;
       }
@@ -20326,9 +20331,10 @@ export class Game {
   /**
    * What an {@link AsEntersAction} asks of `chooser` for the card `id`, about
    * to enter: a choice raises a decision and returns `true`; anything else is
-   * done here, and recorded on it (`enterChoice.asEntersDone`).
+   * done here, and recorded on it (`enterChoice.asEntersDone`). `beside` as
+   * {@link askEnterChoice} takes it.
    */
-  private askAsEnters(id: ObjectId, chooser: PlayerId, spec: AsEntersAction): boolean {
+  private askAsEnters(id: ObjectId, chooser: PlayerId, spec: AsEntersAction, beside: readonly ObjectId[]): boolean {
     const object = this.state.objects[id];
     const answered = object.enterChoice;
     // A commander's owner has answered (rule 903.9b): to the command zone
@@ -20468,16 +20474,15 @@ export class Game {
     // Awareness): nothing to choose; discarded as part of the replacement,
     // before it moves (614.1c), the cards entering with it aside.
     if (spec.discardHand === true) {
-      const cards = this.state.zones.perPlayer[chooser].hand.filter(
-        (card) => card !== id && this.enterBatch?.has(card) !== true,
-      );
+      const cards = this.state.zones.perPlayer[chooser].hand.filter((card) => card !== id && !beside.includes(card));
       if (cards.length > 0) this.discardCards(chooser, cards);
       object.enterChoice = { ...object.enterChoice, asEntersDone: cards.length };
       return false;
     }
     if (spec.putFromExile !== undefined) {
       const count = spec.putFromExile;
-      const { eligible, faceDownGroups } = this.exileChoiceCandidates(chooser, { ownedBy: "opponent" }, undefined, id);
+      const among = this.state.zones.shared.exile.filter((card) => card !== id && !beside.includes(card));
+      const { eligible, faceDownGroups } = this.exileChoiceCandidates(chooser, { ownedBy: "opponent" }, undefined, id, among);
       if (eligible.length < count) {
         object.enterChoice = { ...answered, asEntersDone: 0 };
         return false;
@@ -20503,7 +20508,7 @@ export class Game {
       const eligible = this.state.zones.perPlayer[chooser].hand.filter(
         (card) =>
           card !== id &&
-          this.enterBatch?.has(card) !== true &&
+          !beside.includes(card) &&
           matchesFilter(this.state, this.registry, card, filter, { you: chooser, source: id }),
       );
       if (eligible.length === 0) {
@@ -20586,7 +20591,7 @@ export class Game {
       this.state.zones.perPlayer[player].graveyard.filter(
         (card) =>
           card !== id &&
-          this.enterBatch?.has(card) !== true &&
+          !beside.includes(card) &&
           matchesFilter(this.state, this.registry, card, exile.filter, { you: chooser, source: id }),
       ),
     );
@@ -20676,9 +20681,10 @@ export class Game {
    * What an {@link EnterInstead} asks of `chooser` for the card `id`, about to
    * enter: a discard or a sacrifice with something to choose raises a decision
    * and returns `true`; anything else is done here (rule 609.3: as many as
-   * there are), recorded on it as `enterChoice.insteadDone`.
+   * there are), recorded on it as `enterChoice.insteadDone`. `beside` as
+   * {@link askEnterChoice} takes it.
    */
-  private askEnterInstead(id: ObjectId, chooser: PlayerId, spec: EnterInstead): boolean {
+  private askEnterInstead(id: ObjectId, chooser: PlayerId, spec: EnterInstead, beside: readonly ObjectId[]): boolean {
     const object = this.state.objects[id];
     const done = (insteadDone: boolean): void => {
       object.enterChoice = { ...object.enterChoice, insteadDone };
@@ -20692,7 +20698,7 @@ export class Game {
       const eligible = this.state.zones.perPlayer[chooser].hand.filter(
         (card) =>
           card !== id &&
-          this.enterBatch?.has(card) !== true &&
+          !beside.includes(card) &&
           matchesFilter(this.state, this.registry, card, spec.discard!.filter, { you: chooser, source: id }),
       );
       if (eligible.length === 0) {
@@ -20788,6 +20794,10 @@ export class Game {
     chooser: PlayerId,
     /** The effect putting it there puts it there transformed (rule 712.14a). */
     transformed = false,
+    /** What enters at the same time (itself among them or not): none of it can
+     * be chosen for something that moves it as this enters (rule 614.13a —
+     * Sutured Ghoul's exile). */
+    beside: readonly ObjectId[] = [],
   ): boolean {
     const object = this.state.objects[id];
     if (object === undefined) return false;
@@ -20839,11 +20849,11 @@ export class Game {
         return true;
       }
       if (next.kind === "instead") {
-        if (this.askEnterInstead(id, chooser, next.spec)) return true;
+        if (this.askEnterInstead(id, chooser, next.spec, beside)) return true;
         continue;
       }
       if (next.kind === "as-enters") {
-        if (this.askAsEnters(id, chooser, next.spec)) return true;
+        if (this.askAsEnters(id, chooser, next.spec, beside)) return true;
         continue;
       }
       if (next.kind === "at-random") {
@@ -21128,7 +21138,7 @@ export class Game {
             : effectiveSubtypes(this.state, this.registry, object),
         );
         const eligible = this.state.zones.perPlayer[chooser].hand.filter((card) => {
-          if (card === id || this.enterBatch?.has(card) === true) return false;
+          if (card === id || beside.includes(card)) return false;
           const o = this.state.objects[card];
           if (o === undefined) return false;
           const theirs = effectiveSubtypes(this.state, this.registry, o);
@@ -21281,12 +21291,13 @@ export class Game {
       // (The Mimeoplasm): which ones first, all or none — fewer than that
       // many being "you don't" (its ruling).
       if (exileFirst !== undefined && exiledFirst === undefined) {
-        if (options.length >= exileFirst) {
+        const exilable = options.filter((card) => !beside.includes(card));
+        if (exilable.length >= exileFirst) {
           this.state.awaiting = {
             kind: "choose-from-zone",
             player: chooser,
-            ids: options,
-            eligible: options,
+            ids: exilable,
+            eligible: exilable,
             min: 0,
             max: exileFirst,
             destination: "stay",
@@ -38940,7 +38951,7 @@ export class Game {
   private returnExiledCards(ids: readonly ObjectId[], fires: readonly ReturnFire[] = []): void {
     const returning = ids.filter((id) => this.state.objects[id]?.zone === "exile");
     for (const id of returning) {
-      if (this.askEnterChoice(id, this.state.objects[id].owner)) {
+      if (this.askEnterChoice(id, this.state.objects[id].owner, false, returning)) {
         this.state.suspendedResolutions.push({
           effect: null,
           enter: { kind: "exiled-return", objects: returning, ...(fires.length > 0 ? { fires } : {}) },
@@ -49805,7 +49816,7 @@ export class Game {
         // (610.3c).
         const underYou = options?.underYou === true;
         const enterer = (id: ObjectId): PlayerId => (underYou ? controller : this.state.objects[id].owner);
-        if (returning.some((id) => this.askEnterChoice(id, enterer(id)))) return true;
+        if (returning.some((id) => this.askEnterChoice(id, enterer(id), false, returning))) return true;
         this.withEnterBatch(() => {
           for (const id of returning) {
             unset(this.state.objects[id], "exiledBy");
@@ -49932,7 +49943,7 @@ export class Game {
           return false;
         }
         const under = (id: ObjectId): PlayerId => (spec.underOwner === true ? this.state.objects[id].owner : controller);
-        if (still.some((id) => this.askEnterChoice(id, under(id)))) return true;
+        if (still.some((id) => this.askEnterChoice(id, under(id), false, still))) return true;
         this.withGraveyardLeaveBatch(() =>
           this.withEnterBatch(() => {
             for (const id of still) {
@@ -49964,7 +49975,7 @@ export class Game {
               (filter === undefined || context.cardMatches(id, filter))
             );
           });
-        if (returning.some((id) => this.askEnterChoice(id, this.state.objects[id].owner))) return true;
+        if (returning.some((id) => this.askEnterChoice(id, this.state.objects[id].owner, false, returning))) return true;
         this.withEnterBatch(() => {
           for (const id of returning) {
             if (this.moveObject(id, "battlefield")) {
@@ -49987,7 +49998,7 @@ export class Game {
               }),
           ),
         ];
-        if (waiting.some((id) => this.askEnterChoice(id, this.state.objects[id].owner))) return true;
+        if (waiting.some((id) => this.askEnterChoice(id, this.state.objects[id].owner, false, waiting))) return true;
         const links = new Map(waiting.map((id) => [id, this.state.objects[id].flickerLink!]));
         for (const id of waiting) unset(this.state.objects[id], "flickerLink");
         this.completeFlickerReturn(waiting);
@@ -50918,8 +50929,15 @@ controlledBy,
         invalidateComputedCache();
       },
       finishPiles: (piles, chosenFate, restFate) => {
-        // Only what's still where it was separated (rule 400.7) — the
-        // objects never left their zone meanwhile (700.3c).
+        // Only what's still the object that was separated (rule 400.7) — none
+        // left its zone meanwhile (700.3c), but a card one pile puts onto the
+        // battlefield can move the other's as it enters (Ulamog's Despoiler).
+        const stint = (id: ObjectId): number | undefined => {
+          const object = this.state.objects[id];
+          return object === undefined ? undefined : (object.zoneChangeCount ?? 0);
+        };
+        const stints =
+          piles.stints ?? Object.fromEntries([...(piles.chosen ?? []), ...piles.other].map((id) => [id, stint(id) ?? -1]));
         const zones = new Map<ObjectId, ZoneType>();
         for (const id of [...(piles.chosen ?? []), ...piles.other]) {
           const zone = this.state.objects[id]?.zone;
@@ -50929,11 +50947,11 @@ controlledBy,
          * cards asked first (rule 614.12a). */
         const carryOut = (pile: readonly ObjectId[], fate: PileFate | undefined): boolean => {
           if (fate === undefined) return false;
-          const still = pile.filter((id) => this.state.objects[id]?.zone === zones.get(id));
+          const still = pile.filter((id) => stint(id) === stints[id]);
           // An empty pile has no fate — unless it's one over the rest of the
           // pile's side as well (Fight or Flight's `always`).
           if (still.length === 0 && !pileFateAlways(fate)) return false;
-          if (fate === "battlefield" && still.some((id) => this.askEnterChoice(id, controller))) return true;
+          if (fate === "battlefield" && still.some((id) => this.askEnterChoice(id, controller, false, still))) return true;
           // One effect over the whole pile (Abstract Performance's cast).
           if (typeof fate === "object" && "together" in fate) {
             applyEffectSpec(
@@ -50988,8 +51006,8 @@ controlledBy,
           );
           return false;
         };
-        if (piles.chosen !== undefined && carryOut(piles.chosen, chosenFate)) return piles;
-        return carryOut(piles.other, restFate) ? { other: piles.other } : undefined;
+        if (piles.chosen !== undefined && carryOut(piles.chosen, chosenFate)) return { ...piles, stints };
+        return carryOut(piles.other, restFate) ? { other: piles.other, stints } : undefined;
       },
       askKeep: (player, filter, keep, upTo, rest, fromHand) => {
         if (fromHand === true) {
@@ -53097,7 +53115,7 @@ controlledBy,
       },
       putOntoBattlefieldTogether: (cards, tapped, as) => {
         const still = cards.filter((id) => this.state.objects[id] !== undefined);
-        if (still.some((id) => this.askEnterChoice(id, as?.under ?? this.state.objects[id].owner))) return true;
+        if (still.some((id) => this.askEnterChoice(id, as?.under ?? this.state.objects[id].owner, false, still))) return true;
         this.withEnterBatch(() => {
           for (const id of still) {
             if (as !== undefined) {
@@ -70122,7 +70140,7 @@ controlledBy,
         exiled.some(
           (id) =>
             (options.transformed !== true || this.isDoubleFacedCard(id)) &&
-            this.askEnterChoice(id, returnUnder ?? this.state.objects[id].owner, options.transformed === true),
+            this.askEnterChoice(id, returnUnder ?? this.state.objects[id].owner, options.transformed === true, exiled),
         )
       ) {
         const returnLink = `flicker-${this.state.nextObjectSeq++}`;
@@ -70235,7 +70253,7 @@ controlledBy,
       returning.some(
         (id) =>
           (!transformed || this.isDoubleFacedCard(id)) &&
-          this.askEnterChoice(id, returnUnder ?? this.state.objects[id].owner, transformed),
+          this.askEnterChoice(id, returnUnder ?? this.state.objects[id].owner, transformed, returning),
       )
     ) {
       return true;
@@ -73723,7 +73741,7 @@ controlledBy,
           ? eligible
           : eligible.filter((id) => this.readyToEnterAttached(id, attachTo, ownerOrPlayer(id)));
       for (const id of entering) this.markEnteringWithoutAbilities(id, enterAs);
-      if (destination === "battlefield" && entering.some((id) => this.askEnterChoice(id, ownerOrPlayer(id)))) {
+      if (destination === "battlefield" && entering.some((id) => this.askEnterChoice(id, ownerOrPlayer(id), false, entering))) {
         return true;
       }
       // "Return all land cards from your graveyard" moves them at once: one
@@ -74359,7 +74377,7 @@ controlledBy,
     });
     for (const id of entering) {
       this.markEnteringWithoutAbilities(id, enterAs[id]);
-      if (this.askEnterChoice(id, under[id] ?? this.state.objects[id].owner)) {
+      if (this.askEnterChoice(id, under[id] ?? this.state.objects[id].owner, false, entering)) {
         this.state.suspendedResolutions.push({
           effect: null,
           enter: {
@@ -79566,7 +79584,7 @@ controlledBy,
     const player = held.player;
     const entering = held.cards.filter((id) => this.state.objects[id]?.zone === "exile");
     for (const id of entering) {
-      if (this.askEnterChoice(id, player)) {
+      if (this.askEnterChoice(id, player, false, entering)) {
         this.state.suspendedResolutions.push({ effect: null, enter: { kind: "restart-held" } });
         this.prepareForPriority(player);
         return true;
