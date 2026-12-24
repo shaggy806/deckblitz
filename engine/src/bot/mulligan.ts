@@ -335,9 +335,9 @@ export function shouldMulligan(
  * replaceable card in a small hand — then the most expensive spells, since a
  * hand that just shrank is a hand that will be casting cheap things. Ramp is
  * discounted so it survives that second cut. A spell with a land on its back is
- * one of the lands where the others leave the hand short, and otherwise a
- * spell: with seven lands out Fell the Profane was the first card discarded, a
- * surplus land.
+ * one of the lands kept before any that is nothing else, the least use as a
+ * spell first, and a spell once those are enough: with seven lands out Fell the
+ * Profane was the first card discarded, a surplus land.
  */
 export function chooseBottomOfHand(
   hand: readonly GameObject[],
@@ -359,24 +359,17 @@ export function chooseBottomOfHand(
       ? Math.max(0, LANDS_WANTED - landsInPlay)
       : Math.max(clamp(Math.round(kept * LAND_SHARE), 2, 4), Math.min(bias?.minLands ?? 0, kept));
 
-  let landsSeen = 0;
-  let placesLeft = keepLands - cards.filter((card) => card.isLand && !card.spellToo).length;
+  const asSpell = (card: HandCard): number => {
+    if (landsInPlay === 0) return 60 - card.manaValue * 6 + (card.isRamp ? 10 : 0);
+    // Mid-game the dear spells are the ones worth holding — once the
+    // board can nearly cast them. Only what's still out of reach sinks.
+    const outOfReach = Math.max(0, card.manaValue - (landsInPlay + 1));
+    return 60 + card.manaValue - outOfReach * 8 + (card.isRamp && landsInPlay < LANDS_WANTED ? 10 : 0);
+  };
+  const both = cards.filter((card) => card.spellToo).sort((a, b) => asSpell(a) - asSpell(b));
+  const lands = new Set([...both, ...cards.filter((card) => card.isLand && !card.spellToo)].slice(0, keepLands));
   const ranked = cards.map((card, index) => {
-    let score: number;
-    if (card.spellToo && placesLeft > 0) {
-      placesLeft -= 1;
-      score = 90;
-    } else if (card.isLand && !card.spellToo) {
-      landsSeen += 1;
-      score = landsSeen <= keepLands ? 90 : -60;
-    } else if (landsInPlay > 0) {
-      // Mid-game the dear spells are the ones worth holding — once the
-      // board can nearly cast them. Only what's still out of reach sinks.
-      const outOfReach = Math.max(0, card.manaValue - (landsInPlay + 1));
-      score = 60 + card.manaValue - outOfReach * 8 + (card.isRamp && landsInPlay < LANDS_WANTED ? 10 : 0);
-    } else {
-      score = 60 - card.manaValue * 6 + (card.isRamp ? 10 : 0);
-    }
+    const score = lands.has(card) ? 90 : card.isLand && !card.spellToo ? -60 : asSpell(card);
     return { id: card.id, score, index };
   });
   // `index` as the tiebreak keeps this deterministic whatever the sort does

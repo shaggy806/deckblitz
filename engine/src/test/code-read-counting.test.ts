@@ -12,7 +12,7 @@ import { PRICED, playerFeatures, worthKeeping } from "../bot/features.js";
 import { rankFinds } from "../bot/find-card.js";
 import { handCardQuality, mostWorthKeepingFirst } from "../bot/hand-worth.js";
 import { EvalBotController } from "../bot/index.js";
-import { shouldMulligan } from "../bot/mulligan.js";
+import { chooseBottomOfHand, shouldMulligan } from "../bot/mulligan.js";
 import { HeuristicBotController } from "../controller.js";
 import type { PlayerController } from "../controller.js";
 import type { Game } from "../game.js";
@@ -298,11 +298,25 @@ describe("a spell with a land on its back is the land drop a hand needs (rule 71
     expect(discarding.state.objects[kept[0]!].cardName).toBe("Sea Gate Restoration");
   });
 
-  it("isn't thrown away for a surplus land by a seat with seven", () => {
-    const game = onLands("Swamp", 7);
-    const hand = ["Fell the Profane", "Swamp", "Craw Wurm"].map((name) => game.state.objects[toHand(game, name)]);
-    const thrown = new HeuristicBotController(A, game.registry).chooseDiscards(hand, 1, game.controllerView(A));
-    expect(thrown.map((id) => game.state.objects[id].cardName)).toEqual(["Swamp"]);
+  it("is never thrown away before a land that is nothing else", () => {
+    const thrown = (out: number, ...names: readonly string[]): string[] => {
+      const game = onLands("Swamp", out);
+      const hand = names.map((name) => game.state.objects[toHand(game, name)]);
+      const ids = new HeuristicBotController(A, game.registry).chooseDiscards(hand, 1, game.controllerView(A));
+      return ids.map((id) => game.state.objects[id].cardName);
+    };
+    // With seven lands out it was the first to go, a surplus land.
+    expect(thrown(7, "Fell the Profane", "Swamp", "Craw Wurm")).toEqual(["Swamp"]);
+    // With two, five more are wanted: it is one of them, and the fifth Swamp isn't.
+    const swamps = Array<string>(5).fill("Swamp");
+    expect(thrown(2, "Malakir Rebirth", ...swamps, "Defile")).toEqual(["Swamp"]);
+    expect(thrown(2, ...swamps, "Malakir Rebirth", "Defile")).toEqual(["Swamp"]);
+    // Nor put on the bottom of a hand kept for five: two lands, and one is it.
+    const game = emptyHanded();
+    const seven = ["Fell the Profane", "Sephiroth, Fabled SOLDIER", "Prismatic Vista", "Pawn of Ulamog", "Swamp", "Plumb the Forbidden", "Deep Gnome Terramancer"];
+    const hand = seven.map((name) => game.state.objects[toHand(game, name)]);
+    const bottom = chooseBottomOfHand(hand, game.registry, 2).map((id) => game.state.objects[id].cardName);
+    expect(bottom).toEqual(["Swamp", "Sephiroth, Fabled SOLDIER"]);
   });
 
   it("is the land a commander waits for, unless it enters tapped", () => {
