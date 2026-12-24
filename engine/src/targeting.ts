@@ -822,6 +822,10 @@ function mayBeTargeted(
   forPlayer: PlayerId,
   source: TargetSource | undefined,
 ): boolean {
+  // A spell is no legal target for itself (rule 115.5), and is on the stack
+  // before its targets are chosen (601.2a): Regrowth cast from a graveyard isn't
+  // a card there to return.
+  if (source?.spell === true && ref.kind === "object" && ref.object === source.object) return false;
   // Hexproof (rule 702.11): a permanent with hexproof can't be the target of
   // spells or abilities an opponent of its controller controls. Shroud (rule
   // 702.18 — needed-cards P15) is the same, but blocks *everyone*, including

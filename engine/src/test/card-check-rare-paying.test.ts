@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, activate, cast, counters, lands, life, nextTurn, ref, settle, spawn, table, toHand, toLibrary, watchTargets, zone } from "./harness.js";
+import { A, B, activate, cast, counters, lands, life, nextTurn, pickTargets, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, watchTargets, zone } from "./harness.js";
 
 /**
  * Rare slips in casting and paying: faults found when the most played cards were
@@ -182,5 +182,39 @@ describe("a spell given a new target is what was cast, not the whole card (rules
     game.dispatch({ type: "pass-priority", player: B });
     cast(game, mischief, { targets: [ref(rip)] });
     expect([zone(game, knight), zone(game, giant)]).toEqual(["battlefield", "graveyard"]);
+  });
+});
+
+describe("a spell cast from a graveyard isn't a card there for itself to target (rules 115.5, 601.2a)", () => {
+  it("Snapcaster Mage: Regrowth, alone in the graveyard, can't return itself", () => {
+    const { game, a } = table();
+    const regrowth = toGraveyard(game, "Regrowth");
+    lands(game, "Island", 2);
+    lands(game, "Forest", 4);
+    pickTargets(a, regrowth);
+    cast(game, toHand(game, "Snapcaster Mage"));
+    const at = (target: ObjectId): Parameters<Game["dispatch"]>[0] => ({ type: "cast-spell", player: A, card: regrowth, targets: [ref(target)], via: "flashback" });
+    expect(castsOf(game, regrowth)).toEqual([]);
+    expect(game.canDispatch(at(regrowth))).not.toBeNull();
+    const elves = toGraveyard(game, "Llanowar Elves");
+    expect(castsOf(game, regrowth).map((o) => o.targetOptions)).toEqual([[[ref(elves)]]]);
+    expect(game.canDispatch(at(elves))).toBeNull();
+  });
+
+  it("Conduit of Worlds: Alter Fate, the Adventure of Order of Midnight, isn't offered with no other creature card to return", () => {
+    for (const others of [[], ["Grizzly Bears"]]) {
+      const { game, a } = table();
+      const conduit = spawn(game, "Conduit of Worlds");
+      lands(game, "Swamp", 6);
+      for (const other of others) toGraveyard(game, other);
+      const order = toGraveyard(game, "Order of Midnight");
+      let names: string[] = [];
+      a.chooseCastNowFn = (_view, offered) => {
+        names = offered.casts.map((x) => x.cardName);
+        return null;
+      };
+      activate(game, conduit, 0, { targets: [ref(order)] });
+      expect(names).toEqual(others.length === 0 ? ["Order of Midnight"] : ["Order of Midnight", "Alter Fate"]);
+    }
   });
 });
