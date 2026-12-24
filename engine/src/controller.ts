@@ -134,7 +134,7 @@ export interface StickerAnswer {
   readonly position: number;
 }
 import type { EnterAttackingChoice, GameObject, GameState, OverPlaneswalker, TriggerOrderEntry } from "./state.js";
-import { activePlayerOf, POISON_LETHAL, printedCardName, rulesTextName } from "./state.js";
+import { activePlayerOf, adventurerOf, POISON_LETHAL, printedCardName, rulesTextName } from "./state.js";
 import {
   anyNumberSlot,
   concatModeSpecs,
@@ -940,7 +940,7 @@ export class AutomaticController implements PlayerController {
     const object = view.state.objects[commander];
     return !(
       object?.zone === "exile" &&
-      (object.onAdventure ||
+      (adventurerOf(object) === object.owner ||
         object.foretold ||
         object.suspended ||
         object.airbended === true ||

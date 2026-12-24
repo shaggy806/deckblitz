@@ -661,6 +661,7 @@ import {
   permanentCount,
   phasedOutIds,
   heldThroughUntapStepOf,
+  adventurerOf,
   printedCardName,
   playedFrom,
   spellCaster,
@@ -5902,8 +5903,7 @@ export class Game {
     // Adventure (rule 715.3) — a card exiled by its adventure resolving may be
     // cast as its creature half (face 0) from exile.
     for (const card of this.state.zones.shared.exile) {
-      const object = this.state.objects[card];
-      if (object === undefined || !object.onAdventure || object.owner !== player) continue;
+      if (adventurerOf(this.state.objects[card]) !== player) continue;
       const creatureDef = this.faceDef(card, 0);
       // A land with an Adventure is played from exile, not cast: the "may
       // play it" of the rule's words, with a land drop, at sorcery timing
@@ -20130,10 +20130,9 @@ export class Game {
       // (Tectonic Giant, Theater of Horrors), as does a `playFromExile`
       // static that plays lands (Grolnok, the Omnivore).
       this.mayPlayFromExile(player, cardId, face) ||
-      // A land with an Adventure, exiled by it resolving (rule 715.3, the
-      // rulings): its owner may play it from there.
-      (face === 0 && this.state.objects[cardId]?.zone === "exile" &&
-        this.state.objects[cardId].onAdventure === true && this.state.objects[cardId].owner === player) ||
+      // A land with an Adventure, exiled by it resolving (rule 715.3d, the
+      // rulings): whoever cast that may play it from there.
+      (face === 0 && adventurerOf(this.state.objects[cardId]) === player) ||
       // Another player's hand, opened for the turn (Sen Triplets).
       (this.state.objects[cardId]?.zone === "hand" && this.playOptions(player, cardId, face).length > 0);
     if (!playable) {
@@ -26118,9 +26117,9 @@ export class Game {
         return `${player} doesn't control the prepared permanent`;
       }
     } else if (via === "adventure") {
-      // Rule 715.3 — cast the creature (face 0) from exile after its adventure.
-      const object = this.state.objects[cardId];
-      if (!object.onAdventure || object.owner !== player || object.zone !== "exile") {
+      // Rule 715.3d — cast the creature (face 0) from exile after its
+      // adventure, by the player who controlled that.
+      if (adventurerOf(this.state.objects[cardId]) !== player) {
         return `${def.name} is not on an adventure in ${player}'s exile`;
       }
       if (face !== 0) return `an adventure card is cast as its creature half`;
@@ -40574,9 +40573,13 @@ export class Game {
     }
     if (adventure) {
       this.forgetSpellTargets(object);
+      // "Its controller exiles it … that player may play it" (rule 715.3d):
+      // another player's card cast as an Adventure is this one's to cast on.
+      const adventurer = object.controller;
       this.moveObject(id, "exile");
       object.onAdventure = true;
-      this.emit({ type: "card-on-adventure", object: id, player: object.owner });
+      object.exiledByPlayer = adventurer;
+      this.emit({ type: "card-on-adventure", object: id, player: adventurer });
     } else if (omen) {
       this.moveObject(id, "library", { libraryPlacement: "shuffle" });
       this.shuffleLibraryOf(object.owner);

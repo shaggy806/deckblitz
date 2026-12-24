@@ -17,6 +17,7 @@ import {
   lands,
   life,
   loyalty,
+  nextTurn,
   pickTargets,
   ref,
   settle,
@@ -528,5 +529,45 @@ describe("a permission takes a card as the spell it would be cast as (rule 601.3
     game.debugApplyEffect(A, { kind: "grant-play", cards: 0, filter: { notTypes: ["land"] }, duration: "end-of-turn" }, [ref(cavern)]);
     game.debugApplyEffect(A, { kind: "grant-play", cards: 0, filter: { notTypes: ["land"] }, duration: "end-of-turn" }, [ref(wheel)]);
     expect([ways(game, cavern), ways(game, wheel)]).toEqual([[], [["face down", undefined]]]);
+  });
+});
+
+describe("an Adventure's controller exiles it as it resolves, and may play the card from there (rule 715.3d)", () => {
+  it("Dauthi Voidwalker: Stomp cast from another player's Bonecrusher Giant leaves the Giant to its caster", () => {
+    const { game, b } = table();
+    const dauthi = spawn(game, "Dauthi Voidwalker");
+    const giant = toHand(game, "Bonecrusher Giant", B);
+    b.chooseDiscardsFn = () => [giant];
+    game.debugApplyEffect(B, { kind: "discard", target: "you", amount: 1 }, []);
+    settle(game);
+    activate(game, dauthi);
+    cast(game, giant, { via: "impulse", free: true, face: 1, targets: [ref(B)] });
+    expect([life(game, B), zone(game, giant)]).toEqual([18, "exile"]);
+    lands(game, "Mountain", 3);
+    lands(game, "Mountain", 3, B);
+    expect(castsOf(game, giant).map((o) => [o.via, o.cardName])).toEqual([["adventure", "Bonecrusher Giant"]]);
+    // For as long as it remains exiled: on later turns too, and never its owner.
+    nextTurn(game);
+    expect(castsOf(game, giant, B)).toEqual([]);
+    nextTurn(game);
+    cast(game, giant, { via: "adventure", face: 0 });
+    expect([zone(game, giant), game.state.objects[giant].controller, game.state.objects[giant].owner]).toEqual(["battlefield", A, B]);
+  });
+
+  it("a land with one: Midgar, City of Mako is the land play of whoever cast Reactor Raid", () => {
+    const { game } = table();
+    const midgar = toExile(game, "Midgar, City of Mako", B);
+    game.debugApplyEffect(A, { kind: "grant-play", cards: 0, play: true, duration: "end-of-turn" }, [ref(midgar)]);
+    lands(game, "Swamp", 3);
+    cast(game, midgar, { via: "impulse", face: 1 });
+    expect(zone(game, midgar)).toBe("exile");
+    const plays = (player: PlayerId) => game.legalActions(player).filter((o) => o.kind === "play-land" && o.card === midgar).length;
+    expect(plays(A)).toBe(1);
+    nextTurn(game);
+    expect(plays(B)).toBe(0);
+    nextTurn(game);
+    game.dispatch({ type: "play-land", player: A, card: midgar, face: 0 });
+    settle(game);
+    expect([zone(game, midgar), game.state.objects[midgar].controller]).toEqual(["battlefield", A]);
   });
 });

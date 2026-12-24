@@ -1666,8 +1666,8 @@ export interface GameObject {
     readonly hexproofs: readonly NonNullable<StaticAbility["hexproofFrom"]>[];
   };
   /** True while this adventure card sits in exile after its adventure resolved
-   * (rule 715.3 — ROADMAP Phase 10): its owner may cast the creature half from
-   * exile. Cleared on any zone change. */
+   * (rule 715.3 — ROADMAP Phase 10): the player who exiled it may cast the
+   * creature half from exile ({@link adventurerOf}). Cleared on any zone change. */
   onAdventure?: boolean;
   /**
    * The prepared designation (rule 722.3a) on a permanent with a prepare
@@ -8822,6 +8822,13 @@ export const faceName = (object: GameObject): string => {
   if (faces === undefined || faces.length < 2) return object.cardName;
   return faces[object.face ?? 0] ?? object.cardName;
 };
+
+/** Who may play the adventurer card `object` from exile as itself, its
+ * Adventure having resolved: the player who controlled that spell and so
+ * exiled it, whoever owns the card (rule 715.3d). `undefined` for any other
+ * object. */
+export const adventurerOf = (object: GameObject | undefined): PlayerId | undefined =>
+  object?.onAdventure === true && object.zone === "exile" ? (object.exiledByPlayer ?? object.owner) : undefined;
 
 /** The card name whose printed characteristics this object currently has — a
  * flipped flip card's alternative half (rule 710.1b), else the one it's a copy
