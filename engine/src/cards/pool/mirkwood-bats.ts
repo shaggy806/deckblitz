@@ -18,7 +18,7 @@ export default defineCard({
   text: `Flying\n${TEXT}`,
   triggered: [
     {
-      trigger: { on: "enters-battlefield", who: "you-control", filter: { token: true } },
+      trigger: { on: "enters-battlefield", who: "you-control", filter: { token: true }, created: true },
       targets: [],
       effect: { kind: "lose-life", amount: 1, who: "each-opponent" },
       resolve: null,

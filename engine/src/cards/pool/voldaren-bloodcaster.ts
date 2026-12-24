@@ -33,7 +33,7 @@ export default defineCard({
       text: BLOOD,
     },
     {
-      trigger: { on: "enters-battlefield", who: "you-control", filter: { subtype: "Blood", token: true } },
+      trigger: { on: "enters-battlefield", who: "you-control", filter: { subtype: "Blood", token: true }, created: true },
       condition: { kind: "controls", filter: { subtype: "Blood", token: true }, atLeast: 5 },
       targets: [],
       effect: { kind: "transform", target: "source" },

@@ -1719,6 +1719,9 @@ export type GameEvent =
        * only lets the *cheap* case skip materializing them. `undefined`/`1`
        * = one ordinary entry. */
       readonly count?: number;
+      /** The token a copy of a permanent spell became as it resolved: it
+       * wasn't "created" (rules 111.13, 608.3f). */
+      readonly notCreated?: true;
     })
   | (Base & {
       /** A permanent left the battlefield, for any destination. Fires

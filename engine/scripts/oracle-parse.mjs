@@ -2204,12 +2204,13 @@ export function parseTrigger(clause) {
     return [{ on: "counters-removed", who: "self", counter: m[2], last: true, ...(m[1] !== undefined ? { byYou: true } : {}) }];
   }
   // A token enters under the control of the player who creates it (rule
-  // 111.2): "Whenever you create a Blood token" is one entering under you,
-  // "one or more" once per entry (Staff of the Storyteller), and "for the first
+  // 111.2): "Whenever you create a Blood token" is one entering under you, as
+  // it's `created` (no enters trigger: rule 603.6a), "one or more" once per
+  // entry (Staff of the Storyteller), and "for the first
   // time each turn" only that entry (Akim, the Soaring Wind).
   if (c === "Whenever you create or sacrifice a token") {
     return [
-      { on: "enters-battlefield", who: "you-control", filter: { token: true } },
+      { on: "enters-battlefield", who: "you-control", filter: { token: true }, created: true },
       { on: "sacrifice", who: "you", filter: { token: true } },
     ];
   }
@@ -2222,6 +2223,7 @@ export function parseTrigger(clause) {
           who: "you-control",
           filter: { ...of, token: true },
           ...(m[1] === "one or more" ? { batched: true } : {}),
+          created: true,
           ...(m[3] === undefined ? {} : { firstCreationEachTurn: true }),
         },
       ];

@@ -23,6 +23,7 @@ export default defineCard({
         who: "you-control",
         filter: { token: true },
         batched: true,
+        created: true,
         firstCreationEachTurn: true,
       },
       targets: [],

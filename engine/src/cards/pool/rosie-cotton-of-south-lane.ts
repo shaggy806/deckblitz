@@ -25,7 +25,7 @@ export default defineCard({
       text: ENTERS,
     },
     {
-      trigger: { on: "enters-battlefield", who: "you-control", filter: { token: true } },
+      trigger: { on: "enters-battlefield", who: "you-control", filter: { token: true }, created: true },
       targets: [{ kind: "other", of: "creature-you-control" }],
       effect: { kind: "add-counter", target: 0, counter: "+1/+1", amount: 1 },
       resolve: null,

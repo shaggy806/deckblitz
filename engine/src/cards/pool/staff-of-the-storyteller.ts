@@ -41,6 +41,7 @@ export default defineCard({
         who: "you-control",
         filter: { type: "creature", token: true },
         batched: true,
+        created: true,
       },
       targets: [],
       effect: { kind: "add-counter", target: "source", counter: "story", amount: 1 },

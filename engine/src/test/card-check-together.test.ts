@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import {
@@ -23,6 +24,7 @@ import {
   named,
   nextTurn,
   pickModes,
+  pickTargets,
   ref,
   settle,
   spawn,
@@ -39,6 +41,13 @@ const apply = (game: Game, by: PlayerId, spec: unknown, targets: readonly (Playe
   game.debugApplyEffect(by, spec as never, targets.map(ref));
   settle(game);
 };
+
+/** How often `source`'s abilities have triggered. */
+const fired = (game: Game, source: ObjectId): number =>
+  game
+    .eventsOfType("ability-triggered")
+    .filter((e) => e.source === source)
+    .reduce((n, e) => n + (e.copies ?? 1), 0);
 
 describe("token copies one instruction makes are created together (rules 608.2f, 603.2c)", () => {
   it("Kambal, Profiteering Mayor: its own copies of an opponent's two Goblins drain once", () => {
@@ -159,5 +168,78 @@ describe("what an effect does with the token it made, a doubler's additional one
     game.advanceUntil((s) => s.turn.step === "declare-blockers" && s.zones.shared.stack.length > 0);
     settle(game);
     expect(named(game, "Cat Soldier Token (Vigilance)", B).map((id) => game.state.objects[id].blocking)).toEqual([giant, giant]);
+  });
+});
+
+describe("'whenever you create a token' hears the creation, not a permanent entering (rules 111.13, 603.6a)", () => {
+  it("Rosie Cotton of South Lane: the token a copied creature spell becomes isn't created (rule 608.3f)", () => {
+    const { game, a } = table();
+    spawn(game, "Rosie Cotton of South Lane");
+    const giant = spawn(game, "Hill Giant");
+    lands(game, "Forest", 3);
+    lands(game, "Island", 1);
+    pickTargets(a, giant);
+    const bears = toHand(game, "Grizzly Bears");
+    cast(game, bears, { settle: false });
+    cast(game, toHand(game, "Double Major"), { targets: [ref(bears)] });
+    expect(tokensNamed(game, "Grizzly Bears", A)).toBe(1);
+    expect(counters(game, giant)).toBe(0);
+  });
+
+  it("Mirkwood Bats: a copy of a permanent spell that becomes a token isn't created", () => {
+    const { game } = table();
+    const bats = spawn(game, "Mirkwood Bats");
+    spawn(game, "Jin-Gitaxias, Progress Tyrant");
+    lands(game, "Island", 2);
+    cast(game, toHand(game, "Mind Stone"));
+    // Jin-Gitaxias copied it: one Mind Stone is a card, the other a token.
+    expect(named(game, "Mind Stone", A).length).toBe(2);
+    expect(tokensNamed(game, "Mind Stone", A)).toBe(1);
+    expect(fired(game, bats)).toBe(0);
+    expect(life(game, B)).toBe(20);
+  });
+
+  it("Rosie Cotton of South Lane: a creature token created under Torpor Orb triggers it", () => {
+    const { game, a } = table();
+    spawn(game, "Rosie Cotton of South Lane");
+    spawn(game, "Torpor Orb", B);
+    const giant = spawn(game, "Hill Giant");
+    pickTargets(a, giant);
+    apply(game, A, { kind: "create-token", token: "Goblin Token", count: 1 });
+    expect(counters(game, giant)).toBe(1);
+  });
+
+  it("Rosie Cotton of South Lane: Panharmonicon doesn't double it, as Teysa Karlov doesn't double 'whenever you sacrifice'", () => {
+    const { game, a } = table();
+    spawn(game, "Rosie Cotton of South Lane");
+    spawn(game, "Panharmonicon");
+    const giant = spawn(game, "Hill Giant");
+    pickTargets(a, giant);
+    apply(game, A, { kind: "create-token", token: "Food Token", count: 1 });
+    expect(counters(game, giant)).toBe(1);
+  });
+
+  it("Staff of the Storyteller: Gandalf the White doubles it for no legendary creature created, as he does what hears one enter", () => {
+    const { game } = table();
+    const staff = spawn(game, "Staff of the Storyteller");
+    const warden = spawn(game, "Soul Warden");
+    spawn(game, "Gandalf the White");
+    apply(game, A, { kind: "create-token-copy", of: 0, count: 1 }, [spawn(game, "Isamaru, Hound of Konda", B)]);
+    expect(fired(game, warden)).toBe(2);
+    expect(counters(game, staff, "story")).toBe(1);
+  });
+
+  it("every card whose words are \"whenever you create\" a token says so (`created`)", () => {
+    const wrong: string[] = [];
+    const look = (value: unknown, card: string): void => {
+      if (typeof value !== "object" || value === null) return;
+      const { trigger, text } = value as { trigger?: { on?: string; created?: boolean }; text?: unknown };
+      const says = typeof text === "string" && /\bwhen(ever)? you create\b[^.,]*\btokens?\b/i.test(text);
+      if (says && trigger?.on === "enters-battlefield" && trigger.created !== true) wrong.push(card);
+      if (trigger?.created === true && !says) wrong.push(`${card}, whose words aren't`);
+      for (const inner of Object.values(value)) look(inner, card);
+    };
+    for (const card of BUILTIN_CARDS) look(card, card.name);
+    expect(wrong).toEqual([]);
   });
 });

@@ -1414,8 +1414,17 @@ export type TriggerKind =
        * batch of tokens, a mass reanimation. Its trigger object is the first
        * of them to match; don't read it. */
       readonly batched?: boolean;
+      /** "Whenever you **create** a token" (Rosie Cotton of South Lane,
+       * Mirkwood Bats — `who: "you-control"`, `filter: { token: true }`): the
+       * token enters as it's created, but this isn't an enters trigger (rule
+       * 603.6a), as "whenever you sacrifice a creature" is no dies trigger
+       * (Teysa Karlov's ruling). So Torpor Orb doesn't silence it nor
+       * Panharmonicon double it, and the token a copy of a permanent spell
+       * becomes doesn't set it off: that one wasn't created (rules 111.13,
+       * 608.3f). */
+      readonly created?: true;
       /** "Whenever you create one or more tokens **for the first time each
-       * turn**" (Akim, the Soaring Wind — `who: "you-control"`, `filter: {
+       * turn**" (Akim, the Soaring Wind — `created`, `who: "you-control"`, `filter: {
        * token: true }`, `batched`): only the entry with this permanent's
        * controller's first tokens of the turn, whether or not this ability
        * was there for an earlier one. A token enters under the control of the

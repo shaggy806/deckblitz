@@ -2790,6 +2790,12 @@ function untilEndOfTurnKeywords(keywords: readonly Keyword[]): PtModifier[] {
 /** The modifier that has a token being created attack this turn if able
  * (rule 508.1d), `at` one player only — not a planeswalker they control
  * (Furygale Flocking's rulings) — read from `you`'s side. */
+/** Whether a trigger hears a token being created, which is no permanent
+ * entering (`TriggerSpec`'s `created`). */
+function hearsCreation(spec: TriggerSpec): boolean {
+  return spec.on === "enters-battlefield" && spec.created === true;
+}
+
 function attacksThisTurnRider(rider: { readonly at?: PlayerId }, you: PlayerId): PtModifier {
   return {
     power: 0,
@@ -24452,7 +24458,8 @@ export class Game {
   /** How many `doubleTriggers` statics `controller` has that this event
    * causes (rule 603.2): each makes a trigger it causes fire once more.
    * `sourceId` is whose ability it is, for a static's `source`. `entered` is
-   * every permanent whose entering caused it, for a "one or more … enter". */
+   * every permanent whose entering caused it, for a "one or more … enter";
+   * none, for one that something else about the event did (`hearsCreation`). */
   private causeTriggerDoublers(
     controller: PlayerId,
     event: GameEvent,
@@ -24473,7 +24480,8 @@ export class Game {
     const subjects = (cause: Cause): readonly ObjectId[] | null | undefined => {
       switch (cause) {
         case "enters":
-          return event.type === "permanent-entered-battlefield" ? (entered ?? [event.object]) : undefined;
+          if (event.type !== "permanent-entered-battlefield" || entered?.length === 0) return undefined;
+          return entered ?? [event.object];
         case "leaves":
           if (event.type === "permanent-left-battlefield") return [event.object];
           return event.type === "permanents-left" ? event.left.map((left) => left.object) : died;
@@ -40186,7 +40194,8 @@ export class Game {
         if (card?.zone === "exile") card.exiledWith = { source: id, zoneChangeCount: stint };
       }
     }
-    this.emit({ type: "permanent-entered-battlefield", object: id });
+    // A token by now, if it was a copy of the spell (`resolveTop`).
+    this.emit({ type: "permanent-entered-battlefield", object: id, ...(this.state.objects[id]?.isToken === true ? { notCreated: true } : {}) });
     // Warp (rule 702.185a): its warp cost was paid, so it's exiled at the
     // beginning of the next end step — a delayed triggered ability, which
     // players can respond to, and which finds nothing once it has left and
@@ -43356,6 +43365,7 @@ export class Game {
           // command zone, nor an emblem's (rules 110.1, 114.5).
           !(
             event.type === "permanent-entered-battlefield" &&
+            !hearsCreation(ability.trigger) &&
             this.entryTriggersSuppressed(object.controller, event.object, live.zone === "battlefield" || lastSeen !== undefined)
           ) &&
           // Nowhere to Run: this permanent's ward abilities don't trigger.
@@ -43613,6 +43623,7 @@ export class Game {
                 ? this.causeTriggerDoublers(object.controller, caused, id)
                 : 0
             : (ability.trigger.on === "enters-battlefield" &&
+              !hearsCreation(ability.trigger) &&
               event.type === "permanent-entered-battlefield"
                 ? this.entryTriggerDoublers(object.controller, event.object)
                 : 0) +
@@ -43621,8 +43632,11 @@ export class Game {
                 caused,
                 id,
                 // And every entry that did, whichever was announced first
-                // (Gandalf the White) — not one that can't (Torpor Orb).
-                enteredTogether?.flatMap((e) => (this.entryTriggersSuppressed(object.controller, e.object) ? [] : [e.object])),
+                // (Gandalf the White) — not one that can't (Torpor Orb), and
+                // none where it was the token's creation.
+                hearsCreation(ability.trigger)
+                  ? []
+                  : enteredTogether?.flatMap((e) => (this.entryTriggersSuppressed(object.controller, e.object) ? [] : [e.object])),
               ) +
               this.sourceTriggerDoublers(object.controller, id, lastSeen !== undefined, event));
           const entryDoublers = doublersFor(this.causeOf(ability.trigger, event, object));
@@ -45514,6 +45528,7 @@ export class Game {
           !leftOutAsItself(spec, event.object, self) &&
           this.matchesWho(spec.who, event.object, self) &&
           this.triggerFilterOk(spec.filter, event.object, self) &&
+          (spec.created !== true || event.notCreated !== true) &&
           (spec.firstCreationEachTurn !== true || this.firstTokenCreators.has(self.controller)) &&
           (spec.putBy === undefined ||
             (() => {
