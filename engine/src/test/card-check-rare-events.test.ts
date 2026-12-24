@@ -77,3 +77,41 @@ describe("N265: a storm ability counts the spells cast before the spell it is of
     expect(game.eventsOfType("spell-copied")).toHaveLength(3 + 1);
   });
 });
+
+describe("N273: a creature that comes back is not the one its Equipment came off (rule 400.7; Grafted Wargear's and Captain's Hook's rulings)", () => {
+  /** Alice's `name`, wearing her `equipment`. */
+  const wearing = (equipment: string, name = "Grizzly Bears") => {
+    const { game } = table();
+    const creature = spawn(game, name);
+    const worn = spawn(game, equipment);
+    lands(game, "Wastes", 2);
+    activate(game, worn, 0, { targets: [ref(creature)] });
+    expect(game.state.objects[worn].attachedTo).toBe(creature);
+    return { game, creature, worn };
+  };
+
+  for (const equipment of ["Grafted Wargear", "Captain's Hook"]) {
+    it(`${equipment}: a creature blinked by Cloudshift stays`, () => {
+      const { game, creature, worn } = wearing(equipment);
+      lands(game, "Plains", 1);
+      cast(game, toHand(game, "Cloudshift"), { targets: [ref(creature)] });
+      expect(game.state.objects[worn].attachedTo).toBeNull();
+      expect(zone(game, creature)).toBe("battlefield");
+    });
+  }
+
+  it("Grafted Wargear: Young Wolf comes back by undying and stays", () => {
+    const { game, creature } = wearing("Grafted Wargear", "Young Wolf");
+    destroy(game, creature);
+    expect(zone(game, creature)).toBe("battlefield");
+    expect(counters(game, creature)).toBe(1);
+  });
+
+  it("Grafted Wargear moved to another creature: the one it came off is sacrificed, as before", () => {
+    const { game, creature, worn } = wearing("Grafted Wargear");
+    const elves = spawn(game, "Llanowar Elves");
+    activate(game, worn, 0, { targets: [ref(elves)] });
+    expect(zone(game, creature)).toBe("graveyard");
+    expect(zone(game, elves)).toBe("battlefield");
+  });
+});

@@ -44827,6 +44827,11 @@ export class Game {
         // where it went, which is as far as "return it" follows it.
         triggerStint = t.lastKnown.zoneChangeCount;
         afterLeaving = this.stintItIsFoundIn(triggerObject);
+      } else if (t?.lastKnown !== undefined && event.type === "permanent-unattached" && event.from === triggerObject) {
+        // What an Equipment came off by leaving the battlefield (Grafted
+        // Wargear's "sacrifice that permanent"): one that comes back is
+        // another object (rule 400.7).
+        triggerStint = t.lastKnown.zoneChangeCount;
       } else if (
         t?.lastKnown !== undefined &&
         event.type === "ability-activated" &&
