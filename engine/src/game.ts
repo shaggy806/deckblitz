@@ -7976,15 +7976,15 @@ export class Game {
       }
       const alternative = altCost === true ? this.alternativeCostOf(card, def, via, player) : null;
       const paidBase = evoke ?? printedOrPrototype;
+      // A kicker is paid on top of whatever replaces the mana cost (118.9d).
+      const kickedOn = kicked && def.kicker !== null ? this.kickerCostNow(def.kicker, kickCount ?? 1) : "";
       const costBeforeWaterbend = alternative !== null
-        ? alternative.mana
+        ? alternative.mana + kickedOn
         : free
-        ? kicked && def.kicker !== null ? "{0}" + this.kickerCostNow(def.kicker, kickCount ?? 1) : "{0}"
+        ? "{0}" + kickedOn
         : overload && def.overload !== null
           ? def.overload.cost
-          : kicked && def.kicker !== null && paidBase !== null
-            ? paidBase + this.kickerCostNow(def.kicker, kickCount ?? 1)
-            : paidBase;
+          : paidBase === null ? null : paidBase + kickedOn;
       // An additional "waterbend {X}" makes it an {X} spell (rule 701.67a).
       const cost = costBeforeWaterbend === null ? null : costBeforeWaterbend + this.keywordCostsString(card, def, player) + Game.waterbendCostString(def);
       const sacrifices = this.additionalCostSacrifices(

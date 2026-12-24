@@ -176,6 +176,20 @@ describe("what an action can be paid for is asked at the price it will have", ()
     expect([game.canDispatch(kicked(3)), game.canDispatch(kicked(4))]).toEqual([null, expect.stringMatching(/cannot pay/)]);
   });
 
+  it("and a kicker's X beside an alternative cost: Thieving Skydiver for Jodah's {W}{U}{B}{R}{G}", () => {
+    const { game } = table();
+    spawn(game, "Jodah, Archmage Eternal");
+    lands(game, "Mana Confluence", 7);
+    const skydiver = toHand(game, "Thieving Skydiver");
+    // Two of the seven are left for {X}, which can't be 0.
+    expect(game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === skydiver && o.kicked === true && o.altCost === true)).toMatchObject({
+      xCost: { minX: 1, maxX: 2 },
+    });
+    const kicked = (xValue: number) =>
+      ({ type: "cast-spell", player: A, card: skydiver, targets: [], kicked: true, altCost: true, xValue }) as const;
+    expect([game.canDispatch(kicked(2)), game.canDispatch(kicked(3))]).toEqual([null, expect.stringMatching(/cannot pay/)]);
+  });
+
   it("a harmonized spell is priced by what it targets, the creature tapped for it counted", () => {
     const { game } = table();
     lands(game, "Island", 2);
