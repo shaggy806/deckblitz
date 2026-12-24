@@ -26,7 +26,7 @@ export default defineCard({
       // The Knights as it resolves (rule 611.2c); one arriving later doesn't.
       effect: {
         kind: "grant-keyword-all",
-        filter: { type: "creature", subtype: "Knight", controlledBy: "you" },
+        filter: { subtype: "Knight", controlledBy: "you" },
         keyword: "double-strike",
         duration: "end-of-turn",
       },

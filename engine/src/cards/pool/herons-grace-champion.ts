@@ -4,7 +4,7 @@ import { defineCard } from "../define.js";
 // resolves: a Human arriving later this turn gets neither.
 
 const ETB_TEXT = "When this creature enters, other Humans you control get +1/+1 and gain lifelink until end of turn.";
-const OTHER_HUMANS = { type: "creature", subtype: "Human", controlledBy: "you" } as const;
+const OTHER_HUMANS = { subtype: "Human", controlledBy: "you" } as const;
 
 export default defineCard({
   name: "Heron's Grace Champion",

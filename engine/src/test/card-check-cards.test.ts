@@ -4,7 +4,7 @@ import type { TriggeredAbility } from "../abilities.js";
 import { BUILTIN_CARDS, TOKEN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, B, activate, attack, cast, checkStateBased, controller, counters, destroy, enter, lands, life, pickModes, pickTargets, pt, ref, registryOf, settle, spawn, table, toGraveyard, toHand, tokensNamed, zone } from "./harness.js";
+import { A, B, activate, attack, cast, checkStateBased, controller, counters, destroy, enter, keywords, lands, life, pickModes, pickTargets, pt, ref, registryOf, settle, spawn, table, toGraveyard, toHand, tokensNamed, zone } from "./harness.js";
 
 /**
  * Faults in cards' own definitions, found when the most played cards were read
@@ -527,6 +527,50 @@ describe("\"An Elemental you control\" is any permanent with the type, not only 
       return asks;
     }).map(({ card }) => card);
     expect(wrong).toEqual([]);
+  });
+
+  it("\"Goblins you control get +1/+0 and gain haste until end of turn\" holds for one that is a creature only later in the turn (rules 208.3a, 611.2c)", () => {
+    const { game } = table();
+    lands(game, "Mountain", 6);
+    const core = spawn(game, "Firdoch Core");
+    activate(game, spawn(game, "Battle Cry Goblin"));
+    activate(game, core, 1);
+    expect(pt(game, core)).toEqual({ power: 5, toughness: 4 });
+    expect(keywords(game, core).has("haste")).toBe(true);
+  });
+
+  it("no effect that gives a creature type's permanents power or a keyword for a while asks for creatures", () => {
+    const wrong = new Set<string>();
+    let asked = 0;
+    for (const def of BUILTIN_CARDS) {
+      /** `words`: the text nearest above. */
+      const visit = (value: unknown, words: string): void => {
+        if (value === null || typeof value !== "object") return;
+        const node = value as {
+          readonly kind?: unknown;
+          readonly text?: unknown;
+          readonly filter?: { readonly type?: unknown; readonly subtype?: string; readonly subtypes?: readonly string[]; readonly attacking?: unknown; readonly blocking?: unknown };
+        };
+        const text = typeof node.text === "string" ? node.text : words;
+        const types = [node.filter?.subtype, ...(node.filter?.subtypes ?? [])].filter((t) => t !== undefined);
+        const inCombat = node.filter?.attacking !== undefined || node.filter?.blocking !== undefined;
+        if ((node.kind === "modify-pt-all" || node.kind === "grant-keyword-all") && types.length > 0 && !inCombat) {
+          // Mice, Wolves, Elves: the first letters are enough.
+          const named = types.map((t) => new RegExp(`\\b(${t.slice(0, 3)}|${t[0]}ice\\b)`));
+          const alone = text
+            .replaceAll(/\([^)]*\)/g, "")
+            .replaceAll(/\bthis creature\b/gi, "it")
+            .split(/(?<=\.["”]?)\s+|\n/)
+            .some((s) => !/\bcreature/i.test(s) && named.some((n) => n.test(s)));
+          if (alone) asked += 1;
+          if (alone && node.filter?.type === "creature") wrong.add(def.name);
+        }
+        for (const child of Object.values(node)) visit(child, text);
+      };
+      visit(def, def.text);
+    }
+    expect([...wrong]).toEqual([]);
+    expect(asked).toBeGreaterThan(30);
   });
 });
 

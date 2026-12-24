@@ -20,7 +20,7 @@ export default defineCard({
       // The Pirates and the count are both fixed as it resolves (rule 611.2c).
       effect: {
         kind: "modify-pt-all",
-        filter: { type: "creature", subtype: "Pirate", controlledBy: "you" },
+        filter: { subtype: "Pirate", controlledBy: "you" },
         power: { commanderCasts: "you" },
         toughness: { commanderCasts: "you" },
         duration: "end-of-turn",

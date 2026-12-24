@@ -14,7 +14,7 @@ export default defineCard({
     effects: [
       {
         kind: "modify-pt-all",
-        filter: { type: "creature", subtype: "Zombie", controlledBy: "you" },
+        filter: { subtype: "Zombie", controlledBy: "you" },
         power: 2,
         toughness: 1,
         duration: "end-of-turn",

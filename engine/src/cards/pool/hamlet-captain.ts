@@ -3,7 +3,7 @@ import { defineCard } from "../define.js";
 const TEXT = "Whenever this creature attacks or blocks, other Humans you control get +1/+1 until end of turn.";
 const EFFECT = {
   kind: "modify-pt-all",
-  filter: { type: "creature", subtype: "Human", controlledBy: "you" },
+  filter: { subtype: "Human", controlledBy: "you" },
   power: 1,
   toughness: 1,
   duration: "end-of-turn",

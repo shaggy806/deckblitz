@@ -3,7 +3,7 @@ import { thisOrAnother } from "../helpers.js";
 
 const ENTER_TEXT = "Whenever Sethron or another nontoken Minotaur you control enters, create a 2/3 red Minotaur creature token.";
 const PUMP_TEXT = "{2}{B/R}: Minotaurs you control get +1/+0 and gain menace and haste until end of turn.";
-const MINOTAURS = { type: "creature", subtype: "Minotaur", controlledBy: "you" } as const;
+const MINOTAURS = { subtype: "Minotaur", controlledBy: "you" } as const;
 
 export default defineCard({
   name: "Sethron, Hurloon General",

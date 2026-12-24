@@ -4,7 +4,7 @@ const PUMP = "{1}{R}: Goblins you control get +1/+0 and gain haste until end of 
 const PACK =
   "Pack tactics — Whenever this creature attacks, if you attacked with creatures with total power 6 or greater this combat, create a 1/1 red Goblin creature token that's tapped and attacking.";
 
-const GOBLINS = { type: "creature", subtype: "Goblin", controlledBy: "you" } as const;
+const GOBLINS = { subtype: "Goblin", controlledBy: "you" } as const;
 
 // Adventures in the Forgotten Realms.
 export default defineCard({

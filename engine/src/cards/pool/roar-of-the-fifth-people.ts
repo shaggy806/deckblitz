@@ -4,7 +4,7 @@ const I = "I — Create two 3/3 green Dinosaur creature tokens.";
 const II = "II — This Saga gains \"Creatures you control have '{T}: Add {R}, {G}, or {W}.'\"";
 const III = "III — Search your library for a Dinosaur card, reveal it, put it into your hand, then shuffle.";
 const IV = "IV — Dinosaurs you control gain double strike and trample until end of turn.";
-const dinosaurs = { type: "creature", subtype: "Dinosaur", controlledBy: "you" } as const;
+const dinosaurs = { subtype: "Dinosaur", controlledBy: "you" } as const;
 
 // Chapter II has no duration: the Saga keeps the granted static for as long as
 // it remains on the battlefield (the ruling) — gone with it after IV.

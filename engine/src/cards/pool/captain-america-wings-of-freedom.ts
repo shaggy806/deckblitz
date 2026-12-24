@@ -28,7 +28,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "modify-pt-all",
-        filter: { type: "creature", subtype: "Hero", controlledBy: "you" },
+        filter: { subtype: "Hero", controlledBy: "you" },
         power: { toughnessOf: "source" },
         toughness: { toughnessOf: "source" },
         duration: "end-of-turn",

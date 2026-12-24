@@ -30,7 +30,7 @@ export default defineCard({
             { kind: "draw", amount: 1 },
             {
               kind: "modify-pt-all",
-              filter: { type: "creature", subtypes: ["Klingon", "Warrior"], controlledBy: "you" },
+              filter: { subtypes: ["Klingon", "Warrior"], controlledBy: "you" },
               power: 2,
               toughness: 2,
               duration: "end-of-turn",

@@ -23,7 +23,7 @@ export default defineCard({
       effect: {
         kind: "modify-pt-all",
         // An Elder Dragon: both creature types.
-        filter: { type: "creature", subtype: "Elder", subtypes: ["Dragon"], controlledBy: "you" },
+        filter: { subtype: "Elder", subtypes: ["Dragon"], controlledBy: "you" },
         power: 7,
         toughness: 7,
         duration: "end-of-turn",

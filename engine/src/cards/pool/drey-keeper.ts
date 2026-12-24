@@ -30,14 +30,14 @@ export default defineCard({
         effects: [
           {
             kind: "modify-pt-all",
-            filter: { type: "creature", subtype: "Squirrel", controlledBy: "you" },
+            filter: { subtype: "Squirrel", controlledBy: "you" },
             power: 1,
             toughness: 0,
             duration: "end-of-turn",
           },
           {
             kind: "grant-keyword-all",
-            filter: { type: "creature", subtype: "Squirrel", controlledBy: "you" },
+            filter: { subtype: "Squirrel", controlledBy: "you" },
             keyword: "menace",
             duration: "end-of-turn",
           },

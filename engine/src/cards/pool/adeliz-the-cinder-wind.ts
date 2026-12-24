@@ -28,7 +28,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "modify-pt-all",
-        filter: { type: "creature", subtype: "Wizard", controlledBy: "you" },
+        filter: { subtype: "Wizard", controlledBy: "you" },
         power: 1,
         toughness: 1,
         duration: "end-of-turn",

@@ -3,7 +3,7 @@ import { defineCard } from "../define.js";
 // Star Trek Commander (TRC).
 
 const TEXT = "Whenever you attack, Klingons and Warriors you control get +2/+0 and gain trample until end of turn.";
-const KLINGONS_AND_WARRIORS = { type: "creature", controlledBy: "you", subtypes: ["Klingon", "Warrior"] } as const;
+const KLINGONS_AND_WARRIORS = { controlledBy: "you", subtypes: ["Klingon", "Warrior"] } as const;
 
 export default defineCard({
   name: "Gnarling Targ",

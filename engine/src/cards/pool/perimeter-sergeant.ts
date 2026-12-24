@@ -18,7 +18,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "modify-pt-all",
-        filter: { type: "creature", subtype: "Human", controlledBy: "you" },
+        filter: { subtype: "Human", controlledBy: "you" },
         power: 1,
         toughness: 0,
         duration: "end-of-turn",

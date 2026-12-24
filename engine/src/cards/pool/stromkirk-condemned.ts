@@ -21,7 +21,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "modify-pt-all",
-        filter: { type: "creature", subtype: "Vampire", controlledBy: "you" },
+        filter: { subtype: "Vampire", controlledBy: "you" },
         power: 1,
         toughness: 1,
         duration: "end-of-turn",

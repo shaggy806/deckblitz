@@ -46,7 +46,7 @@ export default defineCard({
     valiant(
       {
         kind: "modify-pt-all",
-        filter: { type: "creature", subtype: "Mouse", controlledBy: "you" },
+        filter: { subtype: "Mouse", controlledBy: "you" },
         power: 1,
         toughness: 0,
         duration: "end-of-turn",
