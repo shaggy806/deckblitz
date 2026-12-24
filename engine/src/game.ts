@@ -38724,6 +38724,7 @@ export class Game {
     // Who gained control of the spell (Commandeer), and who put it on the
     // stack: read before the move, which ends both with the stack.
     const spellControl = object.controlEffects;
+    const spellController = object.controller;
     const putOnStackBy = object.putOnStackBy;
     // A face-down spell resolves into a face-down permanent (rule 708.4).
     const down = object.faceDown?.kind;
@@ -38743,9 +38744,15 @@ export class Game {
     if (sneakAt !== undefined && this.state.objects[id]?.zone === "battlefield") {
       this.putIntoAttack([id], this.state.objects[id].controller, { defender: sneakAt });
     }
-    // Under another player's control instead (Gather Specimens), it's
-    // theirs: the spell's control effects end with the stack.
-    if (spellControl !== undefined && this.state.objects[id]?.zone === "battlefield" && this.state.objects[id].enteredUnderInstead === undefined) {
+    // Under another player's control instead (Gather Specimens, or Xantcha's
+    // own "an opponent of your choice"), it's theirs: the spell's control
+    // effects end with the stack.
+    if (
+      spellControl !== undefined &&
+      this.state.objects[id]?.zone === "battlefield" &&
+      this.state.objects[id].enteredUnderInstead === undefined &&
+      this.state.objects[id].controller === spellController
+    ) {
       this.keepSpellControl(id, spellControl, putOnStackBy);
     }
     // Its granted offspring was paid (Zinnia): the permanent it becomes has

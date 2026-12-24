@@ -195,6 +195,21 @@ describe("a permanent that enters under another player's control changed no hand
     expect(controller(game, kharn)).toBe(A);
     expect(hand(game, B).length).toBe(before);
   });
+
+  it("a spell taken on the stack, its permanent entering under a third player (Xantcha, Sleeper Agent)", () => {
+    const { game, b } = table({ players: 3 });
+    lands(game, "Swamp", 2);
+    lands(game, "Mountain", 1);
+    spawn(game, "Zidane, Tantalus Thief", B);
+    b.chooseCreatureTypeFn = (_view, _source, options) => options.find((o) => o === C) ?? options[0];
+    const xantcha = toHand(game, "Xantcha, Sleeper Agent");
+    cast(game, xantcha, { settle: false });
+    game.debugApplyEffect(B, { kind: "gain-control-spell", target: 0 }, [ref(xantcha)]);
+    settle(game);
+    expect([zone(game, xantcha), controller(game, xantcha)]).toEqual(["battlefield", C]);
+    expect(game.eventsOfType("control-changed").filter((e) => e.controller === C)).toEqual([]);
+    expect(tokensNamed(game, "Treasure Token", B)).toBe(0);
+  });
 });
 
 describe("the player a permanent enters under makes its choices as it enters (rules 110.2a, 614.12a)", () => {
