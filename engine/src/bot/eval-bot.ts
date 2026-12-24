@@ -9043,7 +9043,9 @@ export class EvalBotController extends HeuristicBotController {
     const asScored = this.plansAsScored();
     // Before the lines, which on a crowded board spend all the time there is.
     const ahead = wins ? null : this.payoffAhead(state, best, firsts, hooks, budget);
-    const lead = wins ? null : ahead !== null && (led === null || ahead.line.value > led.line.value + TIE) ? ahead : led;
+    let lead = wins ? null : ahead !== null && (led === null || ahead.line.value > led.line.value + TIE) ? ahead : led;
+    const counted = wins ? null : this.countedLast(state, firsts, hooks, budget);
+    if (counted !== null && (lead === null || counted.line.value > lead.line.value + TIE)) lead = counted;
     const planned = planTurn(
       state,
       this.cards,
@@ -9334,6 +9336,61 @@ export class EvalBotController extends HeuristicBotController {
     const then = rest.find((step): step is Action => step !== "combat");
     if (then !== undefined) this.lastFollowUp = { action, score: chosen.value, then };
     return { action, score: Math.max(chosen.value, bestScore) };
+  }
+
+  /** Whether `step` casts something whose effect counts what is out: Gray
+   * Merchant of Asphodel's devotion. */
+  private countsTheBoard(state: GameState, step: Action): boolean {
+    const def = this.castDefinition(state, step);
+    if (def === null) return false;
+    const enters = def.triggered.filter((t) => t.trigger.on === "enters-battlefield" && t.trigger.who === "self").map((t) => t.effect);
+    return /"(devotionTo|countOf)"/.test(JSON.stringify([def.effect, ...enters]));
+  }
+
+  /** Whether `step` casts a permanent that counts nothing itself. */
+  private raisesTheCount(state: GameState, step: Action): boolean {
+    const def = this.castDefinition(state, step);
+    return def !== null && !def.types.includes("instant") && !def.types.includes("sorcery") && !this.countsTheBoard(state, step);
+  }
+
+  private castDefinition(state: GameState, step: Action): CardDefinition | null {
+    if (step.type !== "cast-spell" || step.face !== undefined) return null;
+    const name = state.objects[step.card]?.cardName;
+    return name !== undefined && this.cards.has(name) ? this.cards.get(name) : null;
+  }
+
+  /**
+   * A cast that counts what we have out, behind up to three permanents we
+   * could cast first; the best such line, or `null`.
+   *
+   * The planner's beam ranks first moves by the turn passed after them, so the
+   * drain that is there now led, and three free Zombies that would have made
+   * it nine and not four came behind it: 46 ± 10 points of win chance over
+   * twelve deals (a hunt game, a11 turn 30, 2026-12-24). Asked before the
+   * planner's lines, as `payoffAhead` is: they take what time there is.
+   */
+  private countedLast(state: GameState, firsts: readonly Action[], hooks: TurnPlanHooks, budget: SearchBudget): PayoffLine | null {
+    if (!this.payoffReading) return null;
+    const counter = firsts.find((a) => this.countsTheBoard(state, a));
+    if (counter === undefined) return null;
+    const cards = new Set<ObjectId>();
+    const others = firsts.filter((a) => {
+      if (a.type !== "cast-spell" || !this.raisesTheCount(state, a) || cards.has(a.card)) return false;
+      cards.add(a.card);
+      return true;
+    });
+    if (others.length === 0) return null;
+    const first = others.slice(0, 3);
+    let best: PayoffLine | null = null;
+    for (const ahead of [first, ...(first.length > 1 ? first.map((one) => [one]) : [])]) {
+      if (outOfTime(budget)) break;
+      const line = timed(budget, () => replayLine(state, this.cards, this.playerId, [...ahead, counter], hooks));
+      if (line === null || line.value <= (best?.line.value ?? -Infinity) + TIE || !this.lineSafe(line, budget)) continue;
+      best = { offer: ahead[0]!, line };
+      // All of them fit: fewer count less.
+      if (ahead === first) break;
+    }
+    return best;
   }
 
   /** How many cards we have drawn this turn, on `board`. */
@@ -9767,6 +9824,17 @@ export class EvalBotController extends HeuristicBotController {
     const step = plan.steps[0];
     const board = plan.boards[0];
     if (step === undefined || board !== boardKey(state, me)) {
+      this.turnPlan = null;
+      return null;
+    }
+    // A cast that counts the board, planned before the permanents that raise
+    // the count could be cast (free under Rooftop Storm, the plan's own first
+    // step): the window is searched again (`countedLast`).
+    if (
+      step !== "combat" &&
+      this.countsTheBoard(state, step) &&
+      view.legalActions().some((l) => l.kind === "cast-spell" && this.raisesTheCount(state, { type: "cast-spell", player: me, card: l.card, targets: [] }))
+    ) {
       this.turnPlan = null;
       return null;
     }

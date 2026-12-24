@@ -93,3 +93,22 @@ it("a creature that wipes the board as it enters waits for our own attack", () =
   spawn(game, "Serra Angel");
   expect(waits()).toBe(true);
 });
+
+it("Gray Merchant of Asphodel is cast behind the free Zombies that raise its drain", () => {
+  const { game } = table({ players: 4, life: 40 });
+  spawn(game, "Rooftop Storm");
+  lands(game, "Swamp", 2);
+  for (const name of ["Gray Merchant of Asphodel", "Lord of the Undead", "Death Baron", "Diregraf Captain"]) toHand(game, name);
+  const bot = new EvalBotController(A, game.registry);
+  const order: string[] = [];
+  for (let i = 0; i < 40 && order.length < 4; i += 1) {
+    const action = game.state.priority.holder === A && game.state.awaiting === null ? bot.act(game.controllerView(A)) : null;
+    if (action?.type === "cast-spell") order.push(game.state.objects[action.card].cardName);
+    if (action !== null && action.type === "pass-priority" && game.state.zones.shared.stack.length === 0) break;
+    if (action === null) game.advanceUntil((s) => s.priority.holder === A && s.awaiting === null);
+    else game.dispatch(action);
+    game.advanceUntil((s) => s.awaiting === null && s.zones.shared.stack.length === 0 && s.priority.holder === A);
+  }
+  expect(order).toHaveLength(4);
+  expect(order[3]).toBe("Gray Merchant of Asphodel");
+});
