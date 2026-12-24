@@ -10,7 +10,7 @@ import type { Game } from "../game.js";
 import { MANA_TYPES, poolCounts } from "../mana.js";
 import type { ManaType } from "../mana.js";
 import type { ObjectId } from "../primitives.js";
-import { A, activate, B, cast, lands, life, ref, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
+import { A, activate, B, C, cast, lands, life, ref, spawn, table, toGraveyard, toHand, zone } from "./harness.js";
 
 /** Alice's mana, the types she has some of. */
 const pool = (game: Game): Partial<Record<ManaType, number>> =>
@@ -201,6 +201,19 @@ describe("lands that read what other lands could produce (rule 106.7)", () => {
     // Colorless is no color to an Orchard, and a type to a Pool.
     spawn(game, "Wastes", B);
     expect(reading.map((land) => could(game, land))).toEqual(["G", "G", "GC"]);
+  });
+
+  it("leave with their player: Exotic Orchard and Fellwar Stone make no color of theirs (rule 800.4a)", () => {
+    const { game } = table({ players: 3 });
+    const orchard = spawn(game, "Exotic Orchard");
+    const stone = spawn(game, "Fellwar Stone");
+    spawn(game, "Island", B);
+    spawn(game, "Forest", C);
+    const offered = (): string =>
+      game.legalActions(A).flatMap((o) => (o.kind === "activate-ability" && o.source === stone ? (o.manaColors ?? []) : [])).join("");
+    expect([could(game, orchard), offered()]).toEqual(["UG", "UG"]);
+    game.concede(C);
+    expect([could(game, orchard), offered()]).toEqual(["U", "U"]);
   });
 
   it("are asked in a moment at a table full of them, where each path from one to another was a question", () => {

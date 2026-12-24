@@ -40411,7 +40411,8 @@ export class Game {
       if (lands === undefined) return this.readingLands(source, (read) => this.manaListTypes(mana, player, source, read));
       for (const id of this.state.zones.shared.battlefield) {
         const object = this.state.objects[id];
-        if (object === undefined || id === source) continue;
+        // A player who has left took their lands with them (rule 800.4a).
+        if (object === undefined || id === source || !this.inGame(object)) continue;
         if ((object.controller === player) !== (mana.producedBy === "your-lands")) continue;
         if (!effectiveTypes(this.state, this.registry, object).includes("land")) continue;
         if (
