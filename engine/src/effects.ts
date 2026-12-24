@@ -18758,6 +18758,15 @@ export function tokenRiders(spec: EffectSpec): TokenRiders {
   };
 }
 
+/** Whether `step` deals damage and does nothing else, itself or to each of
+ * several (Crackle with Power's targets). */
+function onlyDealsDamage(step: EffectSpec): boolean {
+  if (step.kind === "for-target" || step.kind === "for-permanent") return onlyDealsDamage(step.effect);
+  // Winter Blast's "each of those creatures with flying".
+  if (step.kind === "conditional") return onlyDealsDamage(step.then) && (step.else === undefined || onlyDealsDamage(step.else));
+  return step.kind === "damage" || step.kind === "damage-all";
+}
+
 /** Whether this effect stopped to ask which replacement applies first (rule
  * 616.1): it runs again once that's answered. */
 function asksReplacementOrder(spec: EffectSpec, ctx: ResolutionContext): boolean {
@@ -23585,7 +23594,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         // nothing, but would carry out any other step.
         if (
           spec.effects.length > 1 &&
-          spec.effects.every((step) => step.kind === "damage" || step.kind === "damage-all") &&
+          spec.effects.every(onlyDealsDamage) &&
           asksReplacementOrder(spec, ctx)
         ) {
           return;

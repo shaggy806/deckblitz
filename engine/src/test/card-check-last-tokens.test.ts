@@ -382,3 +382,53 @@ describe("Rhythm of the Wild: every nontoken creature that enters has riot, its 
     expect(riot(game, top, seen)).toEqual({ asked: 0, counters: 0, haste: false });
   });
 });
+
+describe("Crackle with Power: 'deals five times X damage to each of up to X targets'", () => {
+  it("Crackle with Power: one damage event, asked about whole (rules 608.2f, 616.1, 702.15e), as Boltwave's 'each opponent' is on the same board", () => {
+    const { game, b, c } = table({ players: 3, life: 200 });
+    spawn(game, "Soulfire Grand Master"); // instant and sorcery spells you control have lifelink
+    const mate = spawn(game, "Ajani's Pridemate"); // a +1/+1 counter whenever you gain life
+    spawn(game, "Torbran, Thane of Red Fell"); // plus 2
+    spawn(game, "Fiery Emancipation"); // triple: the order of the two is the damaged player's to choose
+    const asked: string[] = [];
+    b.chooseReplacementOrderFn = (_view, offer) => {
+      asked.push("bob");
+      return offer.best;
+    };
+    c.chooseReplacementOrderFn = (_view, offer) => {
+      asked.push("carol");
+      return offer.best;
+    };
+    lands(game, "Mountain", 9);
+    cast(game, toHand(game, "Boltwave"));
+    expect(asked).toEqual(["bob", "carol"]);
+    expect(counters(game, mate)).toBe(1);
+    asked.length = 0;
+    cast(game, toHand(game, "Crackle with Power"), { x: 2, targets: [ref(B), ref(C)] });
+    // Alice gained life once more, not twice.
+    expect(counters(game, mate)).toBe(2);
+    expect(asked).toEqual(["bob", "carol"]);
+  });
+
+  it("Crackle with Power: a shield that covers two of the targets is shared out as its player says (rule 615.7), as it is against Earthquake", () => {
+    const against = (spell: "Earthquake" | "Crackle with Power"): string => {
+      const { game, b } = table({ life: 60 });
+      const giant = spawn(game, "Hill Giant", B);
+      lands(game, "Mountain", 11);
+      lands(game, "Plains", 11, B);
+      // Of the 10 it can prevent, none of the damage to him: all of it for his Giant.
+      b.chooseNumberFn = (_view, offer) => offer.min;
+      cast(
+        game,
+        toHand(game, spell),
+        spell === "Earthquake" ? { x: 10, settle: false } : { x: 2, targets: [ref(B), ref(giant)], settle: false },
+      );
+      game.advanceUntil((s) => s.priority.holder === B);
+      // "Prevent the next X damage that would be dealt to you and/or permanents you control this turn."
+      cast(game, toHand(game, "Divine Deflection", B), { player: B, x: 10, targets: [ref(A)] });
+      return zone(game, giant);
+    };
+    expect(against("Earthquake")).toBe("battlefield");
+    expect(against("Crackle with Power")).toBe("battlefield");
+  });
+});
