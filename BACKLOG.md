@@ -43,6 +43,10 @@ Detail: `docs/engine-gaps.md`.
 
 - **Scan each new `games:pull` for rules faults**: `node scripts/game-rules-scan.mjs games/<day>/*.json.gz`; `npm run rules:uncited -w engine`.
 - **Planechase**: the user to see the room option before players do; three official and four playtest planes that need a feature or a call (`docs/plans/planechase.md`).
+- **What the card check left**: 67 slips that come up rarely, and what their fixers saw beside them (`docs/card-check-2026-12-23.md`).
+- **A cast that waits while its player makes mana by hand**: Ghalta sacrificed for with Blood Vassal.
+- **The automatic payment taps a mana creature, or takes 1 life, where a spare rock or land would do**
+- **"Defending player" is fixed as the ability triggers on some 115 abilities**
 - **A cost "reduced by {N}" doesn't reach {X}**: The Meathook Massacre as Aminatou, Veil Piercer's miracle.
 - **A granted foretell refuses a card with no mana cost**: Dream Devourer and Ancestral Vision.
 - **Limited-duration control of a player: Word of Command** (a major, above).
@@ -83,6 +87,8 @@ Holding and timing
 - **The hold-for-value floors are hand-set and not measured**
 
 Evaluation and choices
+- **An attack that is the leader's and also kills the weaker of two opponents** isn't weighed (`atTheLeader`): three of five games read (`docs/bot-misplays.md`, 2026-12-24).
+- **The misplay hunt of 24 December**: 17 of its 25 games to read, some 40 claims to check (`docs/bot-misplays.md`).
 - **What the games read by eye left**: four leads, the first what a land is worth late in a game.
 - **A Vehicle its player could crew isn't a blocker**
 - **A loot's discard doesn't ask what the card would do this turn**
@@ -138,6 +144,7 @@ Detail: `docs/client-gaps.md`; the animation follow-ups are in
 `docs/plans/legibility-of-play.md`, "Follow-ups".
 
 - **What the seat takeover left**
+- **A host's reload at a table loses their pause, the bot speed and a seat handed to a bot** (a design call)
 - **Watching a blitz or other local game from another device**: to explore, nothing designed.
 - **A permanent's own menu and the payment preview on touch**
 - **What one player alone knows of a hand or library isn't kept**

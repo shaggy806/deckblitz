@@ -4,6 +4,59 @@ Misplays the user saw on the live site that couldn't be captured, each rebuilt a
 `engine/src/bot/scenarios.ts` (the `bot-misplay` skill). Newest first. An entry stays until its
 scenario passes and moves to the gate; then mark it `fixed` with the commit, or delete it.
 
+## 2026-12-24 — Twenty-five games played for reading, the first eight read
+
+Status: **one fault shown, with its cause; one claim tried and not borne out; the rest nobody has checked; none fixed**. The user: "Yes" to
+a hunt for misplays once the code read's findings were done; wrapped up early at their word. Four seats of today's bot on the
+work clock, at `35e2478c4`: sixteen games of EDHREC's average decks (`decks:average`), five of decks people brought to kept
+games, four of `random:397` to `random:412`. All 25 are played, each with its board at every turn (`logs`, `boards` and
+`tables.json` under `.scratch/hunt2` on the main PC). Two agents read whole games for what a strong player would clearly have
+done otherwise (`READ-BRIEF.md`; claims in `claims/<game>.json`). Left: reading a09 to a16, p01 to p05 and r01 to r04, and
+checking each claim by playing both lines on over the same deals (`CHECK-BRIEF.md`; `line.mjs`, run through a worktree's
+`engine/scripts/quick.mjs run`). Earlier hunts saw one claim in four hold up.
+
+**1. A kill that costs the attack at the leader nothing is let go: three of the first five games.** With two opponents left and
+one well ahead, `atTheLeader` (`bot/eval-bot.ts`) has a kill on the weaker one wait: the attack is looked for again with the
+leader as the only one to attack, so an attack that does both is never a candidate. The first was played on; the other two are by reading.
+- a01 turn 15 (K'rrik against Choco and Jin Sakai): the leader at 32 behind one blocker, the other at 4 with no creature.
+  K'rrik 10/10, an Army of 48/48, a 2/2 flier and two 1/1s all went at the leader. **Shown**: over twelve deals, the two big ones
+  at the leader and the three small ones at the other won all twelve, the bot's attack eight (9.8 ± 4.9 points of win chance).
+- a04 turn 43 (Henzie against Aesi and Kilo): Kilo at 2 with every creature tapped. Etali and Kogla went into Aesi's six
+  untapped creatures and died; Phyrexian Delver, Henzie and five more stayed home, any one of them the kill.
+- a05 turn 35 (Arcades against Zinnia and Kraum): Kraum at 3 with every creature tapped. Arcades went at Zinnia for 5.
+
+The waiting itself is measured and right (`docs/bot-methods.md`, "Tried"). What is missing is a third attack to weigh: the
+leader's, with the fewest and weakest of the others, or of its own, sent to kill the weaker one. To judge it: the fresh and
+kept games' kills that wait, played on as the rule's own test was. a04 turn 41 (Aesi leaves Kilo on 2 with Mossborn Hydra and
+Nezahal at home) is a kill two points short, not this.
+
+**2. Tried and not borne out: a one-sided wipe held.** a03 turn 23 (Esika against Jodah, five legends of 7 to 14 power, Jodah's player
+tapped out): Elspeth, Sun's Champion was castable for exactly the mana there was, and her −3 destroys all five and nothing of
+ours. The tap guard refused the cast outright (`UNSAFE`: it judges the cast alone). Played on over eight deals, casting her
+came out 22 ± 17 points of win chance worse than what the bot did (Fellwar Stone, with Teferi's Protection up). Whether the
+bot then used the −3 wasn't looked at.
+
+**Claimed, not checked**, by habit (game and turn; deck):
+- *A one-sided wipe held in the window for it*: Ruinous Ultimatum with the counterspells tapped out (a06 28, Isshin), an
+  overloaded Cyclonic Rift passed over at 5 life (a02 22, Kefka).
+- *Attackers tapped for mana, or lethal not added up*: Jodah's legends tapped for more spells with a kill on the board (a03 24), attackers tapped for mana again (a08 22),
+  Valgavoth with 25 damage across three cards against 25 life (a02 34), squad paid once with mana for twice, one point short (a07
+  27, Marneus Calgar), a kill split over two players (a04 40, Henzie).
+- *Not attacking with what can't be hurt or blocked*: 1/1 fliers kept home beside Shadow Puppeteers (a02 27, Alela), four mana
+  of equips on Rograkh and no attack (a06 32).
+- *Flash creatures and answers cast in our own main phase*: a02 11 and 23 (Alela), a06 26 (Hakbal, Aetherize in hand).
+- *What is thrown away*: at 44 cards over, Counterspell, Teferi's Protection, Cyclonic Rift and Swords to Plowshares discarded for
+  seven-drops (a03 24, Jodah); three cards discarded to blink Nezahal with nothing on the stack (a04 37, Aesi); the only land with
+  four in play (a01 14, Jin Sakai); two lands put on the bottom after a mulligan, twice (a06 0, a07 0).
+- *A tutored or key card on the wrong thing*: Curiosity on Goblin Electromancer with Niv-Mizzet, Parun in hand (a05 19, Kraum);
+  Heliod's counters on Ghostly Prison, eleven of them, with Heliod himself a legal target (a07 27 to 31, Oloro).
+- *Our own bill not seen coming*: a turn ended on 1 life with Black Market Connections out and life gain in hand (a07 30); a free
+  Lotus Petal cast into Roiling Vortex (a02 18, Kefka).
+- *A tutor that finds the wrong thing*: a basic Swamp with Sol Ring in the deck (a03 20, Esika), a creature it couldn't cast (a07 6),
+  Reshape for Darksteel Citadel at X = 6, which shuffled away the Windfall just put on top (a08 26).
+- *Never cast or used*: Hullbreaker Horror's loop with Mana Vault and Everflowing Chalice (a08 14 on, Urza); Universal Surveillance, turns 28 to 44 with an empty hand and the mana for X = 7 (a04, Kilo: improvise).
+- *Blocks*: Aurelia lost to a bigger attacker at 16 life (a06 26, Isshin); Sakura-Tribe Elder sacrificed without blocking first (a05 25).
+
 ## 2026-12-23 — Four games of average decks read by eye, and 15 pods of random ones
 
 Status: **two faults fixed, one recorded**. The user: "Test the idea, then hunt for more misplays". The random hunt
