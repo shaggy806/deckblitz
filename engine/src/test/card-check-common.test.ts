@@ -4,7 +4,9 @@ import type { Action, LegalAction } from "../actions.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
-import { A, B, cast, counters, enter, hand, lands, pt, ref, spawn, table, toGraveyard, types } from "./harness.js";
+import {
+  A, B, cast, counters, enter, grant, hand, lands, pickPermanents, pt, ref, settle, spawn, table, toGraveyard, toHand, types, zone,
+} from "./harness.js";
 
 /**
  * The last faults a table meets now and then or more often, of every kind,
@@ -98,5 +100,56 @@ describe("a station symbol's striation holds every line after it (rule 721.2)", 
       return own.filter((ability) => striation.includes(ability.text ?? "")).map((ability) => `${def.name}: ${ability.text}`);
     });
     expect(bare).toEqual([]);
+  });
+});
+
+describe("Time Wipe: the creature returned is chosen as the spell resolves, never targeted (its rulings)", () => {
+  const mana = (game: Game): void => {
+    lands(game, "Plains", 4);
+    lands(game, "Island", 1);
+  };
+
+  it("with no creature of your own you simply destroy all creatures", () => {
+    const { game } = table();
+    mana(game);
+    const bears = spawn(game, "Grizzly Bears", B);
+    cast(game, toHand(game, "Time Wipe"));
+    expect(zone(game, bears)).toBe("graveyard");
+  });
+
+  it("killing one of your creatures in answer doesn't stop it", () => {
+    const { game, a } = table();
+    mana(game);
+    lands(game, "Swamp", 3, B);
+    const giant = spawn(game, "Hill Giant");
+    const elves = spawn(game, "Llanowar Elves");
+    const bears = spawn(game, "Grizzly Bears", B);
+    pickPermanents(a, elves);
+    cast(game, toHand(game, "Time Wipe"), { settle: false });
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Murder", B), { player: B, targets: [ref(giant)] });
+    expect([zone(game, giant), zone(game, elves), zone(game, bears)]).toEqual(["graveyard", "hand", "graveyard"]);
+  });
+
+  it("a creature with shroud can be the one returned", () => {
+    const { game, a } = table();
+    mana(game);
+    const bears = spawn(game, "Grizzly Bears");
+    grant(game, bears, "shroud");
+    pickPermanents(a, bears);
+    cast(game, toHand(game, "Time Wipe"));
+    expect(zone(game, bears)).toBe("hand");
+  });
+
+  it("no other spell or ability has a target its words don't name", () => {
+    // Keywords whose rules text has the target, printed without it.
+    const byKeyword =
+      /\b(equip|fortify|reconfigure|shackle|earthbend|backup|soulshift|modular|mentor|support|scavenge|reinforce|haunt|provoke|partner with|enchant)\b/i;
+    const wrong = BUILTIN_CARDS.flatMap((def) =>
+      [def, ...def.activated, ...def.triggered]
+        .filter((it) => it.targets.length > 0 && !/target/i.test(it.text ?? "") && !byKeyword.test(it.text ?? ""))
+        .map((it) => `${def.name}: ${it.text}`),
+    );
+    expect(wrong).toEqual([]);
   });
 });
