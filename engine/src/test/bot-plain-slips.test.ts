@@ -77,3 +77,19 @@ describe.each(BOTS)("%s", (_name, bot) => {
     expect(game.state.zones.perPlayer[A].library.length).toBeGreaterThanOrEqual(4);
   });
 });
+
+it("a creature that wipes the board as it enters waits for our own attack", () => {
+  class Asked extends HeuristicBotController {
+    waits(view: ReturnType<Game["controllerView"]>, card: string): boolean {
+      return view.legalActions().some((o) => o.kind === "cast-spell" && o.cardName === card && this.holdsWipeForCombat(view.state, o));
+    }
+  }
+  const { game } = table({ life: 40 });
+  lands(game, "Plains", 8);
+  spawn(game, "Craw Wurm", B);
+  toHand(game, "Wakening Sun's Avatar");
+  const waits = (): boolean => new Asked(A, game.registry).waits(game.controllerView(A), "Wakening Sun's Avatar");
+  expect(waits()).toBe(false);
+  spawn(game, "Serra Angel");
+  expect(waits()).toBe(true);
+});

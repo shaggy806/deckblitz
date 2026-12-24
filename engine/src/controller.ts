@@ -5888,10 +5888,21 @@ export class HeuristicBotController extends AutomaticController {
     return effects.filter((effect) => effect !== null && effect !== undefined);
   }
 
+  /** What a permanent cast by `offer` does as it enters, for the one wipe rule
+   * that asks when and not whether: Wakening Sun's Avatar, cast before combat,
+   * took our own flier that was the kill (a hunt game, r04 turn 34,
+   * 2026-12-24). */
+  private entersWith(offer: LegalAction): readonly EffectSpec[] {
+    if (offer.kind !== "cast-spell" || !this.registry.has(offer.cardName)) return [];
+    return this.registry
+      .get(offer.cardName)
+      .triggered.flatMap((t) => (t.trigger.on === "enters-battlefield" && t.trigger.who === "self" && t.effect !== null ? [t.effect] : []));
+  }
+
   /** Whether `takes` holds of every alternative `wipeEffectsOf` gives that
    * sweeps at all, and there is one. */
-  private everySweepingWay(offer: LegalAction, takes: (effect: EffectSpec) => boolean): boolean {
-    const ways = this.wipeEffectsOf(offer).filter((effect) => sweepsOf(effect).length > 0);
+  private everySweepingWay(offer: LegalAction, takes: (effect: EffectSpec) => boolean, more: readonly EffectSpec[] = []): boolean {
+    const ways = [...this.wipeEffectsOf(offer), ...more].filter((effect) => sweepsOf(effect).length > 0);
     return ways.length > 0 && ways.every(takes);
   }
 
@@ -5912,13 +5923,11 @@ export class HeuristicBotController extends AutomaticController {
     if (state.turn.step !== "precombat-main" || activePlayerOf(state) !== this.playerId) return false;
     const me = this.playerId;
     const opponents = state.turnOrder.filter((p) => p !== me && !state.players[p].hasLost);
-    return this.everySweepingWay(offer, (effect) =>
-      this.sweepTakesOurs(
-        state,
-        effect,
-        (id) => opponents.some((p) => whyCannotAttack(state, this.registry, me, id, p) === null),
-        x,
-      ),
+    return this.everySweepingWay(
+      offer,
+      (effect) =>
+        this.sweepTakesOurs(state, effect, (id) => opponents.some((p) => whyCannotAttack(state, this.registry, me, id, p) === null), x),
+      this.entersWith(offer),
     );
   }
 
