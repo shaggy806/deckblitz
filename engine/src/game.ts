@@ -622,6 +622,7 @@ import type {
 import {
   isSnowMana,
   optionKeepingExtras,
+  optionOfExtras,
   manaCombinations,
   multipliedManaOption,
   planColorfulPayment,
@@ -37513,15 +37514,23 @@ export class Game {
           ? source
           : {
               ...source,
-              options: source.options.map((option) =>
-                optionKeepingExtras(
+              options: source.options.map((option) => {
+                const kept = optionKeepingExtras(
                   option,
                   (extra) =>
                     (onlyFrom === undefined || fits(extra.from)) &&
                     spendable(extra) &&
                     (onlyType === undefined || extra.type === onlyType),
-                ),
-              ),
+                );
+                // Its own mana can't be spent on this, what's added to it can
+                // (Kinnan's {U} beside Herd Heirloom's "only to cast a creature
+                // spell").
+                const barred =
+                  kept.extras !== undefined &&
+                  kept.tag?.restriction !== undefined &&
+                  !this.manaUnitCanPay(player, { type: "C", ...kept.tag }, purpose);
+                return barred ? optionOfExtras(kept, source.id, this.deckColors(player)) : kept;
+              }),
             },
       )
       // "Spend only mana of the chosen color to activate this ability": only an
@@ -37986,6 +37995,9 @@ export class Game {
     // Wake and Kinnan rulings).
     const extraFrom = step.extraFrom ?? [];
     const own = step.mana.length - extraFrom.length;
+    // What it made itself: its mana toward the payment, or left floating where
+    // only what was added could pay (`optionOfExtras`).
+    const made = [...step.mana.slice(0, own), ...(step.floating ?? []).flatMap((e) => (e.from === step.source && e.type !== undefined ? [e.type] : []))];
     const origins = new Map<ObjectId, ManaOrigin | undefined>();
     const originOf = (id: ObjectId): ManaOrigin | undefined => {
       if (!origins.has(id)) origins.set(id, this.manaOriginOf(id));
@@ -37997,12 +38009,11 @@ export class Game {
         : this.addMana(player, m, 1, step.extraTagOf?.[extraFrom[i - own]], originOf(extraFrom[i - own])),
     );
     for (const extra of step.floating ?? []) {
-      this.addMana(player, extra.type ?? "any-color", 1, extra.tag, originOf(extra.from));
+      this.addMana(player, extra.type ?? "any-color", 1, extra.tag, originOf(extra.from === step.source ? sourceId : extra.from));
     }
     // Read before the source moves: a land sacrificed for its mana was still
     // a land as it was tapped (rule 608.2h).
-    const extraRiders =
-      step.untapped === undefined && own > 0 ? this.manaExtraRiders(object, player, step.mana.slice(0, own)) : [];
+    const extraRiders = step.untapped === undefined ? this.manaExtraRiders(object, player, made) : [];
     if (step.untapped === undefined) this.noteTappedForMana(object, player);
     if (step.oncePerTurn !== undefined) {
       this.markUsedThisTurn(object, step.oncePerTurn);
@@ -38036,22 +38047,21 @@ export class Game {
         : this.manaAbilityTurnKey(sourceId, countIndex, this.activatedRefFor(sourceId, countIndex));
     if (countKey !== undefined) this.journal({ kind: "activated", player, object: sourceId, ability: countKey });
     if (step.rider !== undefined) {
-      const made = own > 0 ? step.mana[0] : undefined;
       const ctx = this.makeResolutionContext(sourceId, player, [], 0, 0, undefined, 1, 0, [], {}, {
         ...(countKey !== undefined ? { abilityKey: countKey } : {}),
       });
-      applyEffectSpec(step.rider, made !== undefined ? { ...ctx, manaColor: made } : ctx);
+      applyEffectSpec(step.rider, made.length > 0 ? { ...ctx, manaColor: made[0] } : ctx);
     }
     this.applyManaExtraRiders(extraRiders, sourceId, player);
     // What triggers on the tap and uses the stack, once this spell or ability
     // is cast and someone would get priority (rules 106.12a, 603.3). An option
     // with no {T} (`untapped`) isn't a tap, and one that made no mana of its
     // own sets nothing off.
-    if (step.untapped === undefined && own > 0) {
-      this.emit({ type: "permanent-tapped-for-mana", object: sourceId, player, produced: step.mana.slice(0, own) });
+    if (step.untapped === undefined && made.length > 0) {
+      this.emit({ type: "permanent-tapped-for-mana", object: sourceId, player, produced: made });
     }
-    // The mana ability resolved (rule 605.3b), making `own` of the mana.
-    this.emit({ type: "mana-ability-resolved", object: sourceId, player, amount: own });
+    // The mana ability resolved (rule 605.3b), making `made` of the mana.
+    this.emit({ type: "mana-ability-resolved", object: sourceId, player, amount: made.length });
     // A mana ability activated to pay a cost (rule 605.3a), for "whenever
     // you activate an ability of a creature" (Elrond, Moon-Reader) — only
     // when something on the battlefield asks: this is every land tapped.

@@ -28,6 +28,7 @@ const offeredX = (game: Game, source: ObjectId, index: number): number[] => [
 const castsOf = (game: Game, card: ObjectId, player: PlayerId = A): CastOffer[] =>
   game.legalActions(player).filter((o): o is CastOffer => o.kind === "cast-spell" && o.card === card);
 const costsOf = (game: Game, card: ObjectId): string[] => castsOf(game, card).map((o) => o.manaCost ?? "").sort();
+const pool = (game: Game, player: PlayerId = A): string => game.state.players[player].manaPool.map((unit) => unit.type.repeat(unit.count ?? 1)).sort().join("");
 const isTapped = (game: Game, id: ObjectId): boolean => game.state.objects[id].tapped;
 const tappedOf = (game: Game, ids: readonly ObjectId[]): number => ids.filter((id) => isTapped(game, id)).length;
 const bare = (): Game => table({ openingHandSize: 0, life: 40 }).game;
@@ -248,5 +249,48 @@ describe("the other keywords a card in a graveyard is given are for any part of 
     expect(castsOf(game, foretold)).toMatchObject([{ prototype: true, manaCost: "{W}" }]);
     cast(game, foretold, { via: "foretell", prototype: true });
     expect(pt(game, foretold)).toEqual({ power: 1, toughness: 1 });
+  });
+});
+
+describe("a triggered mana ability's extra is free of what the mana it's added to may be spent on (rule 605.1b; Kinnan's and Mirari's Wake's rulings)", () => {
+  it("Herd Heirloom: with Kinnan its extra mana casts a noncreature spell, its own floating, and the window isn't passed", () => {
+    const game = bare();
+    spawn(game, "Kinnan, Bonder Prodigy");
+    const herd = spawn(game, "Herd Heirloom");
+    const opt = toHand(game, "Opt");
+    expect(game.isDeadForMana(A)).toBe(false);
+    expect(castsOf(game, opt)).toHaveLength(1);
+    cast(game, opt, { settle: false });
+    expect(isTapped(game, herd)).toBe(true);
+    // The Heirloom's own {U}, still for creature spells alone.
+    expect(pool(game)).toBe("U");
+    expect(castsOf(game, toHand(game, "Shock"))).toEqual([]);
+    expect(game.state.players[A].manaPool[0].restriction).toBeDefined();
+  });
+
+  it("Herd Heirloom: both its mana and Kinnan's cast a creature spell, and neither two mana of a noncreature one", () => {
+    const game = bare();
+    spawn(game, "Kinnan, Bonder Prodigy");
+    spawn(game, "Herd Heirloom");
+    expect(castsOf(game, toHand(game, "Divination"))).toEqual([]);
+    expect(castsOf(game, toHand(game, "Counterspell"))).toEqual([]);
+    const looter = toHand(game, "Merfolk Looter");
+    cast(game, looter);
+    expect(zone(game, looter)).toBe("battlefield");
+    expect(pool(game)).toBe("");
+  });
+
+  it("Caged Sun: its additional {G} off a Cavern of Souls pays for Giant Growth", () => {
+    const game = bare();
+    const sun = spawn(game, "Caged Sun");
+    game.state.objects[sun].chosenOnEnter = "G";
+    const cavern = spawn(game, "Cavern of Souls");
+    game.state.objects[cavern].chosenCreatureType = "Bear";
+    const bears = spawn(game, "Grizzly Bears");
+    const size = pt(game, bears).power;
+    cast(game, toHand(game, "Giant Growth"), { targets: [ref(bears)] });
+    expect(pt(game, bears).power).toBe(size + 3);
+    expect(isTapped(game, cavern)).toBe(true);
+    expect(pool(game)).toBe("G");
   });
 });

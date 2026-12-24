@@ -157,9 +157,33 @@ export function optionKeepingExtras(o: ManaOption, keep: (extra: ManaExtraUnit) 
   };
 }
 
+/** `o` for a payment that nothing its source makes itself may be spent on
+ * ("spend this mana only to cast a creature spell"), but what triggered mana
+ * abilities add may, being free of that (the rulings of Kinnan and Mirari's
+ * Wake): only those units count, and `source`'s own are made with them and left
+ * floating. */
+export function optionOfExtras(o: ManaOption, source: ObjectId, preferred: readonly ManaType[]): ManaOption {
+  const extras = o.extras ?? [];
+  const typed = extras.flatMap((extra) => (extra.type === undefined ? [] : [extra.type]));
+  const flexible = extras.length - typed.length;
+  const own = [
+    ...o.fixed.slice(0, o.fixed.length - typed.length),
+    ...Array<ManaType>(o.anyColor - flexible).fill(defaultUnitOf(o, preferred)),
+  ];
+  const { tag, ...rest } = o;
+  return {
+    ...rest,
+    fixed: typed,
+    anyColor: flexible,
+    floating: [...(o.floating ?? []), ...own.map((type) => ({ from: source, type, ...(tag !== undefined ? { tag } : {}) }))],
+  };
+}
+
 /** One unit of a {@link ManaOption.extras}: whose it is, and its type when
  * that's fixed. */
 export interface ManaExtraUnit {
+  /** The triggered ability's permanent; among {@link ManaOption.floating}, the
+   * mana source itself for a unit of its own ({@link optionOfExtras}). */
   readonly from: ObjectId;
   readonly type?: ManaType;
   /** The extra's own "spend this mana only to …" (Snowfall) and the like, as
