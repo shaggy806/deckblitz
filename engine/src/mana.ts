@@ -512,8 +512,9 @@ export type HybridOption =
   /** `distinct`: a pip of "no more than one mana of each color may be spent
    * this way" (Emblazoned Golem's X — `xSpendOnly`'s `distinct`): no two
    * pips holding a `distinct` option are paid with mana of one colour,
-   * whichever of their options pays them (`resolveHybridCost`). */
-  | { readonly kind: "color"; readonly color: Color; readonly distinct?: true }
+   * whichever of their options pays them (`resolveHybridCost`). `onX`: as
+   * {@link ManaCost.coloredOnX}, a pip that is really an {X}'s generic mana. */
+  | { readonly kind: "color"; readonly color: Color; readonly distinct?: true; readonly onX?: true }
   /** twobrid — the `{2}` half of `{2/W}` (`amount` is always 2 in practice). */
   | { readonly kind: "generic"; readonly amount: number }
   /** Phyrexian — the `{P}` half of `{W/P}`: pay 2 life instead of the pip.
@@ -558,6 +559,10 @@ export interface ManaCost {
    * payment time, so it's carried here rather than baked into a pip. See
    * `reduceManaCost` and `resolveHybridCost`. */
   readonly twobridReduction?: number;
+  /** How many of `colored` are an {X}'s, which only that colour may pay
+   * (`withXSpendOnly`): still generic mana, so what pays a symbol of the colour
+   * some other way doesn't pay one (the K'rrik ruling, `withLifeForPips`). */
+  readonly coloredOnX?: Partial<Record<Color, number>>;
 }
 
 function isColor(value: string): value is Color {
@@ -849,16 +854,24 @@ export const xSpendColors = (only: XSpendOnly): readonly Color[] =>
  * mana, the part that is X, paid as that many symbols of the colour — or,
  * with several colours ("black and/or red", Soul Burn), as that many symbols
  * each payable with any one of them, as a hybrid symbol is (rule 107.4e).
- * A `distinct` one marks its symbols so no two are paid with one colour. */
+ * A `distinct` one marks its symbols so no two are paid with one colour, and
+ * each says it is X's (`coloredOnX`, `onX`). */
 export function withXSpendOnly(cost: ManaCost, only: XSpendOnly, onX: number): ManaCost {
   if (onX <= 0) return cost;
   const colors = xSpendColors(only);
   const distinct = typeof only === "object" && "colored" in only && only.distinct === true;
   if (colors.length === 1 && !distinct) {
     const [color] = colors;
-    return { ...cost, generic: cost.generic - onX, colored: { ...cost.colored, [color]: cost.colored[color] + onX } };
+    return {
+      ...cost,
+      generic: cost.generic - onX,
+      colored: { ...cost.colored, [color]: cost.colored[color] + onX },
+      coloredOnX: { [color]: onX },
+    };
   }
-  const pip: HybridPip = colors.map((color) => (distinct ? { kind: "color", color, distinct: true } : { kind: "color", color }));
+  const pip: HybridPip = colors.map((color) =>
+    distinct ? { kind: "color", color, onX: true, distinct: true } : { kind: "color", color, onX: true },
+  );
   return { ...cost, generic: cost.generic - onX, hybrid: [...cost.hybrid, ...Array<HybridPip>(onX).fill(pip)] };
 }
 

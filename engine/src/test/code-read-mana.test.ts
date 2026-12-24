@@ -238,6 +238,25 @@ describe("pips paid with life by choice, under a discount past the generic mana"
     expect(life(game)).toBe(18);
     expect(tapped(game, held)).toBe(3);
   });
+
+  it("but never an X, though only black mana may be spent on it (K'rrik's ruling)", () => {
+    const { game } = table();
+    spawn(game, "K'rrik, Son of Yawgmoth");
+    lands(game, "Swamp", 3);
+    const drain = toHand(game, "Consume Spirit");
+    // {X}{1}{B}: the {B} in life, {1} and X = 2 off the Swamps.
+    expect(game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === drain)).toMatchObject({ phyrexianPips: 1, xCost: { maxX: 2 } });
+    const at = (xValue: number) => ({ type: "cast-spell", player: A, card: drain, targets: [ref(B)], xValue }) as const;
+    expect([game.canDispatch(at(2)), game.canDispatch(at(3))]).toEqual([null, expect.stringMatching(/cannot pay/)]);
+    // "Spend only black and/or red mana on X": {X}{2}{B}.
+    const burn = toHand(game, "Soul Burn");
+    expect(game.legalActions(A).find((o) => o.kind === "cast-spell" && o.card === burn)).toMatchObject({ xCost: { maxX: 1 } });
+    const plains = table().game;
+    spawn(plains, "K'rrik, Son of Yawgmoth");
+    lands(plains, "Plains", 2);
+    const rats = spawn(plains, "Crypt Rats");
+    expect(plains.canDispatch({ type: "activate-ability", player: A, source: rats, abilityIndex: 0, targets: [], xValue: 1 })).toMatch(/cannot pay/);
+  });
 });
 
 describe("lands that read what other lands could produce (rule 106.7)", () => {

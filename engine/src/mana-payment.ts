@@ -508,7 +508,8 @@ export function costAsSpendableWithin(cost: ManaCost, view: Pick<ManaPlanningVie
  * it could be paid in life, so what a chosen number of life is put to before a
  * pip mana has more ways to pay), becomes one of that colour or 2 life. A hybrid
  * pip with that colour in it counts, since it may be paid as that colour (the
- * card's ruling), and a generic half never does. Only a step of a payment: it
+ * card's ruling), and generic mana never does: a generic half, or an {X} that
+ * only that colour may pay (another of its rulings). Only a step of a payment: it
  * changes how the cost may be paid, never the cost. A Phyrexian symbol of that
  * colour becomes the same: paid as its colour and that in life, it pays no
  * Phyrexian symbol (702.150a).
@@ -519,11 +520,12 @@ export function withLifeForPips(cost: ManaCost, colors: readonly Color[] | undef
   const colored = { ...cost.colored };
   const plain: HybridPip[] = [];
   for (const color of colors) {
-    for (let n = colored[color]; n > 0; n -= 1) plain.push([{ kind: "color", color }, rather]);
-    colored[color] = 0;
+    const onX = Math.min(colored[color], cost.coloredOnX?.[color] ?? 0);
+    for (let n = colored[color]; n > onX; n -= 1) plain.push([{ kind: "color", color }, rather]);
+    colored[color] = onX;
   }
   const hybrid = cost.hybrid.map((pip): HybridPip => {
-    if (!pip.some((o) => o.kind === "color" && colors.includes(o.color))) return pip;
+    if (!pip.some((o) => o.kind === "color" && colors.includes(o.color) && o.onX !== true)) return pip;
     return [...pip.filter((o) => o.kind !== "phyrexian"), rather];
   });
   return { ...cost, colored, hybrid: [...plain, ...hybrid] };
@@ -564,7 +566,10 @@ export function pipsAsSpendable(cost: ManaCost, units: readonly SpendUnitAs[] | 
   for (const color of COLORS) {
     const extra = extraFor(color);
     if (extra.length === 0 || colored[color] === 0) continue;
-    for (let i = 0; i < cost.colored[color]; i += 1) widened.push([{ kind: "color", color }, ...extra]);
+    const symbols = colored[color] - (cost.coloredOnX?.[color] ?? 0);
+    for (let i = 0; i < colored[color]; i += 1) {
+      widened.push([{ kind: "color", color, ...(i >= symbols ? { onX: true as const } : {}) }, ...extra]);
+    }
     colored[color] = 0;
   }
   return { ...cost, colored, hybrid: widened };
