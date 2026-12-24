@@ -8,8 +8,8 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { nameOf } from "../state.js";
 import {
-  A, activate, cast, checkStateBased, keywords, lands, named, pickModes, pt, ref, settle, spawn, subtypes, table,
-  toHand, zone,
+  A, activate, cast, checkStateBased, counters, enter, keywords, lands, named, pickModes, pt, ref, settle, spawn,
+  subtypes, table, toHand, zone,
 } from "./harness.js";
 
 /** `copier` cast (its lands are the test's) as a copy of `of`. */
@@ -139,6 +139,23 @@ describe("a copy effect's exceptions, once a creature has mutated on top (rule 7
       pickModes(a, onTop ? 0 : 1);
       cast(game, toHand(game, "Gemrazer"), { overload: true, targets: [ref(gargantuan)] } as any);
       expect(pt(game, gargantuan)).toEqual({ power: size, toughness: size });
+    }
+  });
+});
+
+describe("a permanent that can't have counters put on it", () => {
+  it("Spark Double: as a copy of Tatterkite, which can't have counters put on it, it enters without one", () => {
+    const { game, a } = table();
+    lands(game, "Island", 4);
+    const double = copyOf(game, a, "Spark Double", spawn(game, "Tatterkite"));
+    expect(counters(game, double)).toBe(0);
+  });
+
+  it("Tatterkite and Melira's Keepers enter without Grumgully's +1/+1 counter, a Grizzly Bears with it", () => {
+    const { game } = table();
+    spawn(game, "Grumgully, the Generous");
+    for (const [name, n] of [["Tatterkite", 0], ["Melira's Keepers", 0], ["Grizzly Bears", 1]] as const) {
+      expect(counters(game, enter(game, name)), name).toBe(n);
     }
   });
 });

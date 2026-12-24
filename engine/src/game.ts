@@ -84825,8 +84825,18 @@ controlledBy,
     // "Counters can't be put on" it (Solemnity): it enters without them —
     // unless what says so is entering with it (the ruling).
     const batch = this.enterBatch ?? new Set([id]);
-    if (entering.counters.some((c) => this.countersPrevented({ object: id }, c.kind, batch))) {
-      return { ...entering, counters: entering.counters.filter((c) => !this.countersPrevented({ object: id }, c.kind, batch)) };
+    // "This creature can't have counters put on it" (Tatterkite, or a Spark
+    // Double of it) keeps its own off as it enters (614.12, its ruling).
+    const object = this.state.objects[id];
+    const itself = this.registry
+      .get(rulesTextName(object))
+      .static.some((ability) => ability.prohibits?.some((p) => p.act === "get-counters") === true);
+    const others = new Set([...batch].filter((other) => other !== id));
+    const prevented = (kind: string): boolean =>
+      this.countersPrevented({ object: id }, kind, batch) ||
+      (itself && this.judgedAsEntering(id, object.controller, {}, () => this.countersPrevented({ object: id }, kind, others)));
+    if (entering.counters.some((c) => prevented(c.kind))) {
+      return { ...entering, counters: entering.counters.filter((c) => !prevented(c.kind)) };
     }
     return entering;
   }
