@@ -1,0 +1,119 @@
+/** The rare faults of the card check of 2026-12-23 in riot, draws, mana doublers and stacks (`docs/card-check-2026-12-23.md`). */
+import { describe, expect, it } from "vitest";
+import {
+  A, B, activate, attack, cast, counters, enter, graveyard, hand, keywords, lands, life, named, pickModes, pickPermanents, pickTargets, quiet, ref,
+  settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, types, zone,
+} from "./harness.js";
+
+type Game = ReturnType<typeof table>["game"];
+type Seat = ReturnType<typeof table>["a"];
+
+const pass = (game: Game, player = A): void => game.dispatch({ type: "pass-priority", player });
+const emptyHand = (game: Game, player = A): void => {
+  for (const id of [...hand(game, player)]) game.debugMove(id, "library");
+};
+
+/** Alice answers every riot with the +1/+1 counter; how often she was asked. */
+/** Alice answers every riot with the +1/+1 counter; how often she was asked. */
+const answersCounter = (seat: any): { asked: number } => {
+  const seen = { asked: 0 };
+  seat.chooseCreatureTypeFn = (_view: any, _source: any, options: readonly string[]) => {
+    if (options.includes("Haste")) seen.asked += 1;
+    return options.find((o) => o.includes("counter")) ?? options[0];
+  };
+  return seen;
+};
+/** What riot did as `id` entered. */
+const riot = (game: any, id: any, seen: { asked: number }): { asked: number; counters: number; haste: boolean } => ({
+  asked: seen.asked,
+  counters: counters(game, id),
+  haste: keywords(game, id).has("haste"),
+});
+const NONE = { asked: 0, counters: 0, haste: false };
+const COUNTER = { asked: 1, counters: 1, haste: false };
+
+const rhythm = (): any => {
+  const t = table();
+  const seen = answersCounter(t.a);
+  return { ...t, seen, enchantment: spawn(t.game, "Rhythm of the Wild") };
+};
+
+describe("Rhythm of the Wild", () => {
+  it("Rhythm of the Wild: a creature entering at the same time as it has no riot (rule 614.12)", () => {
+    const together = (first: string, second: string): any => {
+      const { game, a } = table();
+      const seen = answersCounter(a);
+      const ids = [first, second].map((name) => toGraveyard(game, name));
+      lands(game, "Plains", 4);
+      cast(game, toHand(game, "Replenish"));
+      expect(ids.map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
+      return riot(game, named(game, "Courser of Kruphix")[0], seen);
+    };
+    // Listed first, the Courser is right.
+    expect(together("Courser of Kruphix", "Rhythm of the Wild")).toEqual(NONE);
+    expect(together("Rhythm of the Wild", "Courser of Kruphix")).toEqual(NONE);
+  });
+
+  it("Rhythm of the Wild: a creature that can't have a +1/+1 counter put on it gains haste (ruling 2019-01-25)", () => {
+    const { game, seen } = rhythm();
+    spawn(game, "Solemnity");
+    lands(game, "Forest", 2);
+    const bears = toHand(game, "Grizzly Bears");
+    cast(game, bears);
+    expect({ counters: riot(game, bears, seen).counters, haste: riot(game, bears, seen).haste }).toEqual({ counters: 0, haste: true });
+  });
+
+  it("Rhythm of the Wild: there after Humility, it gives riot that Humility doesn't take away (rules 613.7, 614.12)", () => {
+    const under = (...enchantments: string[]): any => {
+      const { game, a } = table();
+      const seen = answersCounter(a);
+      for (const name of enchantments) {
+        lands(game, "Forest", 1);
+        lands(game, "Mountain", 1);
+        lands(game, "Plains", 2);
+        cast(game, toHand(game, name));
+      }
+      lands(game, "Forest", 2);
+      const bears = toHand(game, "Grizzly Bears");
+      cast(game, bears);
+      return { ...riot(game, bears, seen), hasRiot: keywords(game, bears).has("riot") };
+    };
+    // The later Humility takes riot away; the later Rhythm gives it, as the engine itself says of the Bears once there.
+    expect(under("Rhythm of the Wild", "Humility")).toEqual({ ...NONE, hasRiot: false });
+    expect(under("Humility", "Rhythm of the Wild")).toEqual({ ...COUNTER, hasRiot: true });
+  });
+});
+
+// How often a cost paid any number of times is offered is the mana its player can make over that cost (`kickedVariants` in
+
+/** The types of `player`'s floating mana, sorted. */
+const pool = (game: Game, player = A): string[] => game.state.players[player].manaPool.map((unit) => unit.type).sort();
+
+/** What a Forest of alice's makes, tapped by hand, beside `board` (a Damping
+ * Sphere is bob's). */
+function forestMakes(...board: readonly string[]): string[] {
+  const { game } = table();
+  for (const name of board) spawn(game, name, name === "Damping Sphere" ? B : A);
+  activate(game, spawn(game, "Forest"), 0, { settle: false });
+  return pool(game);
+}
+
+/** Alice draws one card, answering each question with the option that names
+ * the first of `wanted` it offers; how many cards her hand gained. */
+function drawsOne(game: Game, a: Seat, wanted: readonly string[]): number {
+  a.chooseModesFn = () => {
+    const awaiting = game.state.awaiting as { modes?: readonly { text: string }[] } | null;
+    const texts = awaiting?.modes?.map((mode) => mode.text) ?? [];
+    for (const word of wanted) {
+      const at = texts.findIndex((text) => text.includes(word));
+      if (at >= 0) return [at];
+    }
+    return [0];
+  };
+  a.chooseFromZoneFn = (_view, eligible, _min, max) => eligible.slice(0, max);
+  const before = hand(game).length;
+  game.debugApplyEffect(A, { kind: "draw", amount: 1 }, []);
+  settle(game);
+  return hand(game).length - before;
+}
+

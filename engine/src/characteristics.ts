@@ -4057,11 +4057,22 @@ function scanForLoseAllSource(state: GameState, registry: CardRegistry): boolean
  * its printed types (an Aura's or a pairing's scope can't reach it yet).
  */
 export function entersWithoutAbilities(state: GameState, registry: CardRegistry, object: GameObject): boolean {
+  return abilitiesLostAsItEnters(state, registry, object) !== null;
+}
+
+/**
+ * When what takes the abilities of `object` as it enters began to, or `null`
+ * when nothing does ({@link entersWithoutAbilities}): what a static gives it
+ * since then it has all the same (rule 613.7 — riot of a Rhythm of the Wild
+ * that came after Humility), as {@link abilitiesLostAt} is for a permanent.
+ */
+function abilitiesLostAsItEnters(state: GameState, registry: CardRegistry, object: GameObject): number | null {
   // The effect putting it there says it has no abilities (Xu-Ifit,
   // Osteoharmonist): marked before its choices are asked, and on its
   // modifiers once it's there, before its replacements apply.
-  if (object.enterChoice?.withoutAbilities === true) return true;
-  if (object.zone === "battlefield" && modifierLossAt(object) !== null) return true;
+  // Later than any static there: it takes what they give, too.
+  if (object.enterChoice?.withoutAbilities === true) return Infinity;
+  let lostAt = object.zone === "battlefield" ? modifierLossAt(object) : null;
   // A land a land-type setter would reach loses its rules text there too
   // (rule 305.7 — Blood Moon's ruling: a nonbasic land doesn't enter tapped).
   if (anyLandTypeSetter(state, registry) && printedDefinition(registry, object).types.includes("land")) {
@@ -4070,7 +4081,8 @@ export function entersWithoutAbilities(state: GameState, registry: CardRegistry,
       if (ability.setsChosenLandType !== undefined && chosenLandTypeSet(ability, source) === undefined) continue;
       if (ability.affects.scope === "attached" || ability.affects.scope === "paired" || ability.affects.scope === "chosen") continue;
       if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) continue;
-      if (staticAffects(state, registry, ability.affects, source, object, { entering: true })) return true;
+      // Its own rules text only, in layer 4: anything given it stays.
+      if (staticAffects(state, registry, ability.affects, source, object, { entering: true })) lostAt ??= -Infinity;
     }
   }
   const applied = staticAbilityLosses(state, registry).applied;
@@ -4079,10 +4091,12 @@ export function entersWithoutAbilities(state: GameState, registry: CardRegistry,
     if (source === undefined || source.id === object.id) continue;
     for (const ability of abilities) {
       if (ability.affects.scope === "attached" || ability.affects.scope === "paired" || ability.affects.scope === "chosen") continue;
-      if (staticAffects(state, registry, ability.affects, source, object, { entering: true })) return true;
+      if (staticAffects(state, registry, ability.affects, source, object, { entering: true })) {
+        lostAt = Math.max(lostAt ?? -Infinity, textSince(source) - 0.5);
+      }
     }
   }
-  return false;
+  return lostAt;
 }
 
 /**
@@ -4092,7 +4106,8 @@ export function entersWithoutAbilities(state: GameState, registry: CardRegistry,
  * 400.7a), and one for each static that will reach it there. Matched as
  * {@link entersWithoutAbilities} matches: as it is now, under that player, so
  * `Game.keywordGivenAsItEnters` asks it of the permanent it will be. What
- * enters `beside` it gives it nothing.
+ * enters `beside` it gives it nothing, and neither does what a later loss of
+ * all abilities takes away again (rule 613.7).
  */
 export function enteringKeywordInstances(
   state: GameState,
@@ -4103,8 +4118,14 @@ export function enteringKeywordInstances(
   beside?: ReadonlySet<ObjectId> | null,
 ): number {
   let instances = 0;
+  // Worked out only once something gives it the keyword.
+  let lostAt: number | null | undefined;
+  const stays = (timestamp: number | undefined): boolean => {
+    if (lostAt === undefined) lostAt = abilitiesLostAsItEnters(state, registry, object);
+    return grantOutlastsLoss(lostAt, timestamp);
+  };
   for (const modifier of object.modifiers) {
-    if (modifier.castRider === true && modifier.keywords.includes(keyword)) instances += 1;
+    if (modifier.castRider === true && modifier.keywords.includes(keyword) && stays(modifier.timestamp)) instances += 1;
   }
   for (const id of state.zones.shared.battlefield) {
     const source = state.objects[id];
@@ -4115,7 +4136,8 @@ export function enteringKeywordInstances(
       if (hasLostAbilities(state, registry, source)) continue;
       if (ability.affects.scope === "attached" || ability.affects.scope === "paired" || ability.affects.scope === "chosen") continue;
       if (ability.condition !== undefined && !staticConditionMet(state, registry, source, ability.condition)) continue;
-      if (staticAffects(state, registry, ability.affects, source, object, { entering: true, enteringUnder: under })) instances += 1;
+      if (!staticAffects(state, registry, ability.affects, source, object, { entering: true, enteringUnder: under })) continue;
+      if (stays(staticTimestamp(registry, source, ability))) instances += 1;
     }
   }
   return instances;

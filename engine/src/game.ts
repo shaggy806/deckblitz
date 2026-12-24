@@ -20782,6 +20782,14 @@ export class Game {
       if (answered?.attachAmong !== undefined && answered.attachHost === undefined && !def.subtypes.includes("Aura")) {
         return { kind: "attach-host", filter: answered.attachAmong };
       }
+      // Riot or unleash that a static gives it since (rule 613.7 — a Rhythm
+      // of the Wild that came after Humility).
+      if ((answered?.riot?.length ?? 0) < this.keywordGivenAsItEnters(id, "riot", under ?? object.controller)) {
+        return { kind: "riot" };
+      }
+      if ((answered?.unleash?.length ?? 0) < this.keywordGivenAsItEnters(id, "unleash", under ?? object.controller)) {
+        return { kind: "unleash" };
+      }
       // What it gained as a spell it has all the same (rule 400.7a).
       return this.nextGainedDevour(object);
     }
@@ -85350,7 +85358,8 @@ controlledBy,
     for (const c of given?.() ?? []) addCounters(c.kind, c.amount);
     // Under a static loss of all abilities that would reach it there (rule
     // 614.12 — Humility, Toxicrene), none of its own entering abilities
-    // apply: no "enters tapped", no counters of its own, no riot.
+    // apply: no "enters tapped", no counters of its own, no riot but what a
+    // static gives it since (rule 613.7).
     const ownLost = entersWithoutAbilities(this.state, this.registry, object);
     // What a copy's exception added counts as printed here (rule 707.9b:
     // Flesh Duplicate's vanishing 3 enters with its time counters).
@@ -85530,10 +85539,9 @@ controlledBy,
     let riotHaste = false;
     let attacking = false;
     if (
-      !ownLost &&
-      (riot !== undefined ||
-        def.keywords.includes("riot") ||
-        enteringKeywordInstances(this.state, this.registry, object, "riot", object.controller, this.enterBatch) > 0)
+      riot !== undefined ||
+      (!ownLost && def.keywords.includes("riot")) ||
+      enteringKeywordInstances(this.state, this.registry, object, "riot", object.controller, this.enterBatch) > 0
     ) {
       const asCounters = riot?.filter((pick) => pick === "counter").length ?? 0;
       if (asCounters > 0) addCounters("+1/+1", asCounters);
@@ -85542,7 +85550,7 @@ controlledBy,
     // Unleash (rule 702.98a): the +1/+1 counters its controller chose as it
     // was about to enter, one an instance, printed or granted. Entering some
     // way that never asked (a token copy), nobody had it enter with one.
-    const unleashed = ownLost ? 0 : (unleash ?? []).filter((yes) => yes).length;
+    const unleashed = (unleash ?? []).filter((yes) => yes).length;
     if (unleashed > 0) addCounters("+1/+1", unleashed);
     // Tribute (rule 702.104a): the counters the chosen opponent put on it as
     // it was about to enter (`askEnterChoice`). Entering some way that never
