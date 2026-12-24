@@ -64,7 +64,6 @@ Speed and budgets
 - **A decision overruns its second, what's left**
 
 Combat
-- **Our own attack in our turn's rollouts by v2 only where a move sets one up**: a `"v2-for-setups"` mode.
 - **Mana spent on its own turn with a block tax coming**
 - **What lost the kept live games**: a blocker kept for a countable attack; a counterspell held up.
 - **What step 1 left**: the attack climb scored against real blocks; a gate scenario for the attack check.
@@ -180,7 +179,7 @@ Detail: `docs/tooling-gaps.md`.
 
 Detail: `docs/tooling-gaps.md`, "Code health".
 
-- **What a read of the whole code found**: 17 findings left of 110, in `docs/code-read-2026-12-23/` (its README has the order).
+- **What a read of the whole code found**: 11 findings left of 110, in `docs/code-read-2026-12-23/` (its README has the order).
 - **Playwright can't run in parallel yet**
 - **`resolve-arrows.spec.ts`'s 2-player creature test fails after the 4-player one**
 - **A player's problem report can't carry a screenshot**

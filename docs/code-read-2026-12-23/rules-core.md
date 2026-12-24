@@ -25,21 +25,6 @@ and drop the extra loop at 122-131. Tests: `granted-static-combat-tax`, `static-
 
 **Size** S. Sure.
 
-## 9. One function written twice, and dead code
-
-- `reduceGenericInCost` (`mana.ts:647`; used at `effects.ts:28586`, 28595, `game.ts:71874`, `keyword-values.ts:86`) and
-  `withGenericReducedBy` (`:680`; `game.ts:22242`, 22369, 69035, 69065) differ only for a cost with two generic symbols.
-- **Dead:** `splitOver` (`decisions/split-mana.ts:22`); `libraryTopSeenBy` and `libraryTopsSeenBy` (`view.ts:1317`, 1328),
-  which `hiddenCardsInSight` replaced; `autoAssignForAttacker` (`combat/damage.ts:191`), another name for `autoAssignFor`.
-- **Sent and never read:** `VisibleObject.nameStickers` (`view.ts:438`, 1039). Only `stickers.test.ts:184` looks at it.
-- **Dead outside my area, from the same scan:** `abilityLifeCostText` (`abilities.ts:307`), `hasCardName`
-  (`card-names.ts:203`), `nameStickersOn` and `stickersOfKind` (`stickers.ts:437`, 503), `CostActKind` (`cost-acts.ts:128`).
-
-**Proof.** `git grep -a -w` over engine, client, server, protocol and scripts finds only their own line and comments. The
-card pool was left out, as the brief says, so let the type check confirm it. Test for the first: `outside-battlefield-grants`.
-
-**Size** S. Sure.
-
 ## Smaller, not written up
 
 - The blockers' side of `slow.md` 3: `game.ts:16419` and `decisions/blockers.ts:326` also judge each pair in a cache region of

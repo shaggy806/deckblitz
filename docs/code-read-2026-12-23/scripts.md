@@ -14,9 +14,3 @@ Nothing was run on the engine. Where a finding says "counted", the number comes 
   gives `runPool` no `timeoutMs`;
 - one process twin of `worker-pool.mjs` for some 15 tools, 400 lines or so fewer (size M).
 
-## 7. The fuzzer's log prints through a second copy of the client's
-
-`--log` prints through `format.mjs` (355 lines), a second copy of the client's `describeEvent` that knows 113 of the 220 event
-types and prints the rest as JSON (counted). `scripts/game-replay.mjs` already uses the client's from Node, so `format.mjs` can go
-but for its closing summary. (`docs/tooling-gaps.md` still says a script can't import it.) The rest of this finding is fixed.
-

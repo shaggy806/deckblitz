@@ -15,18 +15,6 @@ numbers are `engine/src/game.ts` at `dea78bb3f` unless another file is named. Fi
   nothing, silently. `bindDynamicCompares` (`effects.ts:21957`) settles most other source clauses first.
 - **I found no card that hits it.** Its worth is to the next author. Size S, mechanical. Sure of the code.
 
-## 8. Dead code: four members of the resolution context that nothing reads
-
-- `attachedOwner`: `effects.ts:15769`, `game.ts:47728`, and a stub at `shares-type-with-reference.test.ts:223`.
-- `powerAmong`: `effects.ts:15065`, `game.ts:48096`. Object sets took over from it.
-- `newPermissionGroup`, the context's own: `effects.ts:15902`, `game.ts:49928`. The private method of that name (57853)
-  stays: 57863 and 57864 call it.
-- `resolutionCount`, the context's own: `effects.ts:17709`, `game.ts:47663`. The code reads the function's parameter
-  instead (47429, 53798), and a parked resolution keeps its own (`state.ts:6802`).
-- **Proof:** `git grep -a` over engine, client, server, protocol and scripts finds no other line. It left out the card
-  pool, as the brief says, so a hand-written `resolve` there could still call one: let the type check say.
-- **Size S. Sure**, but for the pool. Others may hide behind a name some other object also uses.
-
 ## Smaller, not written up
 
 - **Scans:** six more of `slow.md` 9's kind, not in its list: `createdTokenHasRiot` 59286 (two walks for every token
