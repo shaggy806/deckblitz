@@ -4,6 +4,7 @@ import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
 import { activePlayerOf } from "../state.js";
+import type { GameObject } from "../state.js";
 import {
   A,
   B,
@@ -612,4 +613,43 @@ it("a token copy of a Siege that is defeated can't be cast, and nobody is asked 
   // The card itself is.
   defeat(siege);
   expect([zone(game, siege), asked, life(game)]).toEqual(["battlefield", [siege], 21]);
+});
+
+describe("a permanent that becomes a copy of another hasn't chosen anything as that one (rules 607.5, 607.5a)", () => {
+  /** `name`, a choice made for it, while Mirrorweave has it a copy of `of`; `look` at it then, and on the next turn. */
+  const woven = <T>(name: string, choice: Partial<GameObject>, of: string, ofChoice: Partial<GameObject>, look: (game: Game, id: ObjectId) => T): { during: T; after: T } => {
+    const { game } = table();
+    const id = spawn(game, name);
+    Object.assign(game.state.objects[id], choice);
+    const other = spawn(game, of);
+    Object.assign(game.state.objects[other], ofChoice);
+    lands(game, "Plains", 4);
+    cast(game, toHand(game, "Mirrorweave"), { targets: [ref(other)] });
+    expect(game.state.objects[id].copyOf).toBe(of);
+    const during = look(game, id);
+    nextTurn(game);
+    nextTurn(game);
+    expect(game.state.objects[id].copyOf).toBeNull();
+    return { during, after: look(game, id) };
+  };
+
+  it("Realmwalker chose Elf: as a Bloodline Pretender it gets no counter for an Elf (its ruling)", () => {
+    const counted = (game: Game, id: ObjectId): number => {
+      enter(game, "Llanowar Elves");
+      return counters(game, id);
+    };
+    expect(woven("Realmwalker", { chosenCreatureType: "Elf" }, "Bloodline Pretender", { chosenCreatureType: "Goblin" }, counted).during).toBe(0);
+  });
+
+  it("Voice of All chose blue: as Quirion Elves it makes no mana of a chosen color, and is itself again after", () => {
+    const { during, after } = woven("Voice of All", { chosenOnEnter: "U" }, "Quirion Elves", { chosenOnEnter: "R" }, (game, id) => {
+      const protection = [...game.characteristics(id).protectionFrom.colors];
+      const abilities = abilitiesOf(game, id);
+      // "{T}: Add one mana of the chosen color."
+      if (abilities.length > 0) activate(game, id, 1);
+      return { abilities: abilities.length, mana: game.state.players[A].manaPool.length, protection };
+    });
+    expect(during).toEqual({ abilities: 2, mana: 0, protection: [] });
+    expect(after).toEqual({ abilities: 0, mana: 0, protection: ["U"] });
+  });
 });

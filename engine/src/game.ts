@@ -652,6 +652,7 @@ import {
   POISON_LETHAL,
   activePlayerOf,
   attackedBy,
+  CHOICES,
   defenderAgainst,
   sideboardOf,
   cloneGameState,
@@ -757,6 +758,7 @@ import type {
   TargetedBy,
   ZoneType,
   CopyEnds,
+  Choices,
   CopyValues,
   CastNowAsk,
   OtherChoiceAsk,
@@ -62082,8 +62084,14 @@ controlledBy,
    * legendary" with them). With `ends`, a copy effect with that duration on
    * top of whatever it was (`temporaryCopies`); without, one that lasts —
    * later than every temporary one, so they're gone (rule 613.7a).
+   *
+   * What was chosen for the abilities it had goes with them: those it copies
+   * are linked to each other alone, and with no choice made for them it is
+   * "undefined" (rules 607.5, 607.5a, whose Vesuvan Doppelganger chose blue as
+   * Voice of All and taps for nothing as Quirion Elves).
    */
   private setCopiableValues(object: GameObject, values: CopyValues & { readonly copyOf: string }, ends?: CopyEnds): void {
+    const chosen = this.takeChoices(object);
     if (ends === undefined) {
       // A static's copy effect on it (`copyOfChosen`) is replaced for good.
       for (const copy of object.temporaryCopies ?? []) {
@@ -62095,13 +62103,33 @@ controlledBy,
       unset(object, "temporaryCopies");
       unset(object, "copyBase");
     } else {
-      object.copyBase ??= {
-        copyOf: object.copyOf,
-        modifiers: object.modifiers.filter((m) => m.copiable === true),
-      };
-      object.temporaryCopies = [...(object.temporaryCopies ?? []), { ...values, ends }];
+      const under = object.temporaryCopies ?? [];
+      const latest = under.at(-1);
+      if (latest === undefined) {
+        object.copyBase = {
+          copyOf: object.copyOf,
+          modifiers: object.modifiers.filter((m) => m.copiable === true),
+          ...(chosen !== undefined ? { chosen } : {}),
+        };
+      }
+      object.temporaryCopies = [
+        ...under.slice(0, -1),
+        ...(latest === undefined ? [] : [{ ...latest, chosen }]),
+        { ...values, ends },
+      ];
     }
     this.applyCopiableValues(object, values);
+  }
+
+  /** Take what was chosen for `object`'s abilities off it, and return it. */
+  private takeChoices(object: GameObject): Choices | undefined {
+    let taken: Choices | undefined;
+    for (const key of CHOICES) {
+      if (object[key] === undefined || object[key] === null) continue;
+      taken = { ...taken, [key]: object[key] };
+      unset(object, key);
+    }
+    return taken;
   }
 
   private applyCopiableValues(object: GameObject, values: CopyValues): void {
@@ -62124,7 +62152,11 @@ controlledBy,
     const copies = object.temporaryCopies;
     if (copies === undefined || !copies.some((c) => ends(c.ends))) return false;
     const left = copies.filter((c) => !ends(c.ends));
-    const now = left.at(-1) ?? object.copyBase ?? { copyOf: null, modifiers: [] };
+    const now: CopyValues & { readonly chosen?: Choices } = left.at(-1) ?? object.copyBase ?? { copyOf: null, modifiers: [] };
+    if (now !== copies.at(-1)) {
+      this.takeChoices(object);
+      Object.assign(object, now.chosen);
+    }
     this.applyCopiableValues(object, now);
     if (left.length > 0) object.temporaryCopies = left;
     else {

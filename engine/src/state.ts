@@ -909,7 +909,7 @@ export interface GameObject {
   temporaryCopies?: TemporaryCopy[];
   /** What it is under every one of {@link temporaryCopies}: set as the first
    * begins, cleared with the last. Cleared on any zone change. */
-  copyBase?: CopyValues;
+  copyBase?: CopyValues & { readonly chosen?: Choices };
   /** The creature type chosen as this permanent entered (Urza's Incubator —
    * needed-cards P14, rule 601.2f-adjacent — an ETB choice, not a cast-time
    * one). Absent for a permanent with no such choice; cleared on any zone
@@ -2082,6 +2082,16 @@ export interface CopyValues {
   readonly modifiers: readonly PtModifier[];
 }
 
+/** What was chosen for a permanent's abilities, as it entered or by one of
+ * them: only its linked abilities refer to it (rules 607.2d, 607.5), so it goes
+ * with them while a copy effect gives the permanent others
+ * (`Game.setCopiableValues`). */
+export const CHOICES = [
+  "chosenCreatureType", "chosenOnEnter", "chosenOnEnterAlso", "chosenOnEnterBy", "chosenNames", "chosenPlayer",
+  "otherChosenPlayer", "secretChoice", "chosenPermanent", "chosenCopy",
+] as const satisfies readonly (keyof GameObject)[];
+export type Choices = Pick<GameObject, (typeof CHOICES)[number]>;
+
 /** When a copy effect with a duration ends: in the cleanup step ("until end
  * of turn", rule 514.2), as the next end step begins ("until the next end
  * step"), or as `turnOf`'s next turn begins ("until your next turn" — or as
@@ -2103,6 +2113,8 @@ export type CopyEnds =
 export interface TemporaryCopy extends CopyValues {
   readonly copyOf: string;
   readonly ends: CopyEnds;
+  /** What was chosen for it as that copy, while a later one is on top. */
+  readonly chosen?: Choices;
 }
 
 export interface PtModifier {
