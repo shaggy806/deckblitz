@@ -14,8 +14,11 @@ export default defineCard({
     effects: [
       { kind: "grant-keyword", target: 0, keyword: "haste", duration: "end-of-turn" },
       { kind: "grant-keyword", target: 1, keyword: "haste", duration: "end-of-turn" },
-      { kind: "create-token", token: "Monster Role Token", count: 1, attachedTo: 0 },
-      { kind: "create-token", token: "Monster Role Token", count: 1, attachedTo: 1 },
+      {
+        kind: "for-each-target",
+        from: 0,
+        effect: { kind: "create-token", token: "Monster Role Token", count: 1, attachedTo: 0 },
+      },
     ],
   },
 });

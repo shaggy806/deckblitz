@@ -21,6 +21,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "sequence",
+        together: true,
         effects: [
           { kind: "grant-keyword", target: "trigger-object", keyword: "vigilance", duration: "end-of-turn" },
           { kind: "grant-keyword", target: "trigger-object", keyword: "haste", duration: "end-of-turn" },

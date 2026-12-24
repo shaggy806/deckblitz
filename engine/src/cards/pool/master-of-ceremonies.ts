@@ -24,6 +24,7 @@ export default defineCard({
             option: 0,
             effect: {
               kind: "sequence",
+              simultaneous: true,
               effects: [
                 { kind: "create-token", token: "Treasure Token", count: 1 },
                 { kind: "create-token", token: "Treasure Token", count: 1, who: "that-player" },
@@ -35,6 +36,7 @@ export default defineCard({
             option: 1,
             effect: {
               kind: "sequence",
+              simultaneous: true,
               effects: [
                 { kind: "create-token", token: "Citizen Token", count: 1 },
                 { kind: "create-token", token: "Citizen Token", count: 1, who: "that-player" },

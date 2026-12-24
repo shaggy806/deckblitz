@@ -21,6 +21,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "sequence",
+        together: true,
         effects: [
           { kind: "add-counter", target: "trigger-object", counter: "+1/+1", amount: 1 },
           { kind: "add-counter", target: "source", counter: "plan", amount: 1 },

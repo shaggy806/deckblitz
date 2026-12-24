@@ -22,9 +22,15 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "create-token", token: "Human Token", count: 1 },
-          { kind: "create-token", token: "Merfolk Token", count: 1 },
-          { kind: "create-token", token: "Goblin Token", count: 1 },
+          {
+            kind: "sequence",
+            simultaneous: true,
+            effects: [
+              { kind: "create-token", token: "Human Token", count: 1 },
+              { kind: "create-token", token: "Merfolk Token", count: 1 },
+              { kind: "create-token", token: "Goblin Token", count: 1 },
+            ],
+          },
           {
             kind: "choose-creature-type",
             options: ["Human", "Merfolk", "Goblin"],

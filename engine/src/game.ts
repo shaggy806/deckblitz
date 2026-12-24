@@ -61333,9 +61333,11 @@ controlledBy,
     refs: LastKnownRefs = {},
   ): boolean {
     if (count <= 0) return false;
-    // Once for each of several players is one event, of all of those tokens.
-    const whole = opts?.each?.all ?? ((one: EffectSpec): EffectSpec => one);
-    const total = count * (opts?.each?.times ?? 1);
+    // Several an instruction creates, one for each opponent or of several
+    // kinds, are one event, of all of those tokens.
+    const whole = (become: (part: typeof spec, count: number) => EffectSpec): EffectSpec =>
+      opts?.each === undefined ? become(spec, count) : opts.each.all(become);
+    const total = opts?.each?.total ?? count;
     // Whose token event it is: the player creating them ("you would create"),
     // the effect's controller unless it names another (Beast Within).
     const creator = opts?.creator ?? controller;
@@ -61350,7 +61352,7 @@ controlledBy,
         // Jinnie Fay's "you may instead create that many Cats or Dogs": the
         // effect still makes its tokens, as one of these if one is taken.
         if (r.mayTokensInsteadOneOf !== undefined && this.staticActive(by, ability)) {
-          const keep = whole({ ...spec, replacementAsked: true });
+          const keep = whole((part) => ({ ...part, replacementAsked: true }));
           this.state.awaiting = {
             kind: "choose-modes",
             player: creator,
@@ -61386,17 +61388,14 @@ controlledBy,
         const copyHost = copiesHost && by.attachedTo !== null ? by.attachedTo : undefined;
         let instead = becomes;
         if (copyHost !== undefined) {
+          const copies = r.becomes.effect;
           const made =
             opts?.copying?.(targets.length) ??
-            ({
-              ...r.becomes.effect,
-              ...tokenRiders(spec),
-              ...opts?.riders,
-              of: targets.length,
-              count,
-              replacementAsked: true,
-            } as EffectSpec);
-          instead = after === undefined ? whole(made) : { kind: "sequence", effects: [made, after] };
+            whole(
+              (part, n) =>
+                ({ ...copies, ...tokenRiders(part), ...opts?.riders, of: targets.length, count: n, replacementAsked: true }) as EffectSpec,
+            );
+          instead = after === undefined ? made : { kind: "sequence", effects: [made, after] };
         }
         this.state.awaiting = {
           kind: "choose-modes",
@@ -61405,7 +61404,7 @@ controlledBy,
           minModes: 1,
           maxModes: 1,
           modes: [
-            { text: "Create the tokens", effect: whole({ ...spec, replacementAsked: true }) },
+            { text: "Create the tokens", effect: whole((part) => ({ ...part, replacementAsked: true })) },
             { text: r.becomes.text ?? `${printedCardName(by)}'s replacement`, effect: instead },
           ],
           x: total,

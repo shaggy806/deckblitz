@@ -29,6 +29,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "create-token", token: "Clue Token", count: 1 },
           { kind: "create-token", token: "Food Token", count: 1 },

@@ -35,6 +35,7 @@ export default defineCard({
       // Mole"); with no target chosen, the Mole still gets its counter.
       effect: {
         kind: "sequence",
+        together: true,
         effects: [
           { kind: "add-counter", target: "source", counter: "+1/+1", amount: 1 },
           { kind: "add-counter", target: 0, counter: "+1/+1", amount: 1 },

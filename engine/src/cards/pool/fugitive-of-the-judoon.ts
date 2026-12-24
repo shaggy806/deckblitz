@@ -29,6 +29,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "create-token", token: "Human Token (ward {2})", count: 1 },
           { kind: "create-token", token: "Alien Rhino Token", count: 1 },

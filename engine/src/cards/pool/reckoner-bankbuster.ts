@@ -39,6 +39,7 @@ export default defineCard({
             condition: { kind: "self-counters", counter: "charge", compare: { op: "eq", n: 0 } },
             then: {
               kind: "sequence",
+              simultaneous: true,
               effects: [
                 { kind: "create-token", token: "Treasure Token", count: 1 },
                 { kind: "create-token", token: "Pilot Token (Crews Vehicles)", count: 1 },

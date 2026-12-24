@@ -18,6 +18,7 @@ export default defineCard({
       targets: ["creature-you-control"],
       effect: {
         kind: "sequence",
+        together: true,
         effects: [
           { kind: "add-counter", target: 0, counter: "+1/+1", amount: 1 },
           { kind: "add-counter", target: "source", counter: "plan", amount: 1 },

@@ -45,6 +45,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "create-token", token: "Food Token", count: 1 },
           { kind: "create-token", token: "Human Token (Doctor spells you cast cost {1} less)", count: 1 },

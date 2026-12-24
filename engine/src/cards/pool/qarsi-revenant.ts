@@ -25,6 +25,7 @@ export default defineCard({
       // Keyword counters (rule 122.1b).
       effect: {
         kind: "sequence",
+        together: true,
         effects: [
           { kind: "add-counter", target: 0, counter: "flying", amount: 1 },
           { kind: "add-counter", target: 0, counter: "deathtouch", amount: 1 },

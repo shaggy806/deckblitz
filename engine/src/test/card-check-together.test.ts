@@ -519,6 +519,68 @@ describe("what one instruction does to each of several is one event, whether or 
   });
 });
 
+describe("'create a Clue token and a Food token', 'put a +1/+1 counter on it and a +1/+1 counter on this': one instruction each", () => {
+  it("Triplicate Titan's three Golems are one entry for Kambal, Profiteering Mayor", () => {
+    const { game } = table();
+    spawn(game, "Kambal, Profiteering Mayor");
+    destroy(game, spawn(game, "Triplicate Titan"));
+    expect(["Golem Flying Token", "Golem Vigilance Token", "Golem Trample Token"].map((name) => tokensNamed(game, name, A))).toEqual([1, 1, 1]);
+    expect([life(game), life(game, B)]).toEqual([21, 19]);
+  });
+
+  it("Jinnie Fay is asked about the three of them once, and takes them all", () => {
+    for (const card of ["Triplicate Titan", "Bestial Menace"]) {
+      const { game, a } = table();
+      spawn(game, "Jinnie Fay, Jetmir's Second");
+      let asked = 0;
+      a.chooseModesFn = () => {
+        asked += 1;
+        return [1];
+      };
+      if (card === "Triplicate Titan") destroy(game, spawn(game, card));
+      else {
+        lands(game, "Forest", 5);
+        cast(game, toHand(game, card));
+      }
+      expect([card, asked, tokensNamed(game, "2/2 Green Cat Token (Haste)", A)]).toEqual([card, 1, 3]);
+    }
+  });
+
+  it("Hate Mirage's two copies enter together, and are exiled together", () => {
+    const { game } = table();
+    spawn(game, "Kambal, Profiteering Mayor");
+    spawn(game, "Dour Port-Mage");
+    lands(game, "Mountain", 4);
+    cast(game, toHand(game, "Hate Mirage"), { targets: ["Hill Giant", "Grizzly Bears"].map((name) => ref(spawn(game, name, B))) });
+    expect([tokensNamed(game, "Hill Giant", A), tokensNamed(game, "Grizzly Bears", A), life(game)]).toEqual([1, 1, 21]);
+    const before = hand(game).length;
+    nextTurn(game, "upkeep");
+    expect(tokensNamed(game, "Hill Giant", A) + tokensNamed(game, "Grizzly Bears", A)).toBe(0);
+    expect(hand(game).length).toBe(before + 1);
+  });
+
+  it("every card that says so in one sentence does it at once (`simultaneous`, `together`)", () => {
+    const wrong: string[] = [];
+    /** The steps of a `sequence`, each with whether it is done with the one before it. */
+    const look = (value: unknown, card: string, said: string): void => {
+      if (typeof value !== "object" || value === null) return;
+      const node = value as { kind?: string; effects?: readonly { kind: string; investigate?: boolean }[]; simultaneous?: boolean; together?: boolean; text?: unknown };
+      const text = typeof node.text === "string" ? node.text : said;
+      const beside = (kinds: readonly string[]): boolean =>
+        (node.effects ?? []).some((step, n, all) => n > 0 && kinds.includes(step.kind) && kinds.includes(all[n - 1].kind) && step.investigate !== true);
+      if (node.kind === "sequence" && node.simultaneous !== true) {
+        // "create a Clue token, a Food token, and a Treasure token", in no other words between them.
+        if (beside(["create-token"]) && /\bcreates? (?:an?|\w+) [^.]*?tokens?(?: with [^.]*?)?,? and (?:an?|two|three) [^.]*? tokens?\b/i.test(text.replace(/"[^"]*"/g, "")) && !/tokens? and create/i.test(text)) wrong.push(card);
+        // "put a +1/+1 counter on that creature and a plan counter on this enchantment".
+        if (node.together !== true && beside(["add-counter", "add-counter-all"]) && /\bputs? (?:an?|two|three|four|five) [^.]*?counters?(?: on [^.]*?)?,? and (?:an?|two|three|four|five) [^.]*?counters?\b/i.test(text)) wrong.push(card);
+      }
+      for (const inner of Object.values(value)) look(inner, card, text);
+    };
+    for (const card of BUILTIN_CARDS) look(card, card.name, "");
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe("'one or more …' that triggers once each turn is caused by every one of them (rule 603.2d)", () => {
   // Gandalf the White: "If a legendary permanent or an artifact entering or
   // leaving the battlefield causes a triggered ability of a permanent you

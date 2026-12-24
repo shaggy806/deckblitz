@@ -14,6 +14,7 @@ const COUNTER_MODES = (["flying", "first-strike", "lifelink", "vigilance"] as co
   text: `A +1/+1 counter and a ${counter.replace("-", " ")} counter`,
   effect: {
     kind: "sequence" as const,
+    together: true as const,
     effects: [
       { kind: "add-counter" as const, target: 0, counter: "+1/+1", amount: 1 },
       { kind: "add-counter" as const, target: 0, counter, amount: 1 },

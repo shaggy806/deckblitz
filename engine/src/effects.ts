@@ -17395,10 +17395,13 @@ export interface EffectApi {
        * controller ("its controller creates" — Beast Within): theirs are the
        * replacements that apply ("you would create"), and they're asked. */
       readonly creator?: PlayerId;
-      /** `spec` is done `times` times over by one instruction ("for each
-       * opponent, create …"), `count` tokens each: `all` makes the whole of it
-       * from what each comes to. */
-      readonly each?: { readonly times: number; readonly all: (one: EffectSpec) => EffectSpec };
+      /** `spec` is one part of an instruction that creates `total` tokens ("for
+       * each opponent, create …", "create a Food token and a Treasure token"):
+       * `all` makes the whole of it from what each part comes to. */
+      readonly each?: {
+        readonly total: number;
+        readonly all: (become: (part: OwnTokens, count: number) => EffectSpec) => EffectSpec;
+      };
     },
   ): boolean;
   /** Epic as the spell resolves — see the `epic` {@link EffectSpec}. */
@@ -18348,6 +18351,17 @@ const ACTS_AT_ONCE: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]
   "put-into-graveyard",
 ]);
 
+/** Those of them that move something to another zone. What waits on an answer
+ * there (a commander's owner's, rule 903.9b) goes with the event it was part of,
+ * so the rest don't wait for it. */
+const MOVES_AT_ONCE: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
+  "destroy",
+  "exile",
+  "sacrifice-target",
+  "return-to-hand",
+  "put-into-graveyard",
+]);
+
 /** What such an instruction may say of each besides: it asks nothing, and no
  * "one or more" hears it. */
 const SAID_BESIDE: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
@@ -18368,28 +18382,52 @@ const SAID_BESIDE: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>
  * 121.2c). Nor is investigating several times, done one at a time (the ruling).
  */
 function actsAtOnce(effect: EffectSpec): boolean {
-  /** Whether it acts, or `undefined` where it does something else. */
-  const acts = (e: EffectSpec): boolean | undefined => {
-    if (e.kind === "create-token" && e.investigate === true && (e.who === undefined || e.who === "you")) return undefined;
-    if (ACTS_AT_ONCE.has(e.kind)) return true;
-    if (SAID_BESIDE.has(e.kind)) return false;
-    const parts =
-      e.kind === "sequence"
-        ? e.effects.map(acts)
-        : e.kind === "conditional"
-          ? [acts(e.then), ...(e.else === undefined ? [] : [acts(e.else)])]
-          : [undefined];
-    return parts.includes(undefined) ? undefined : parts.includes(true);
-  };
-  return acts(effect) === true;
+  return (actsOf(effect)?.length ?? 0) > 0;
+}
+
+/** The acts `effect` is made of (`ACTS_AT_ONCE`), or `undefined` where it does
+ * something else too. */
+function actsOf(effect: EffectSpec): readonly EffectSpec["kind"][] | undefined {
+  if (effect.kind === "create-token" && effect.investigate === true && (effect.who === undefined || effect.who === "you")) return undefined;
+  if (ACTS_AT_ONCE.has(effect.kind)) return [effect.kind];
+  if (SAID_BESIDE.has(effect.kind)) return [];
+  const parts =
+    effect.kind === "sequence"
+      ? effect.effects
+      : effect.kind === "conditional"
+        ? [effect.then, ...(effect.else === undefined ? [] : [effect.else])]
+        : undefined;
+  const acts = parts?.map(actsOf);
+  return acts?.some((of) => of === undefined) === true ? undefined : acts?.flatMap((of) => of ?? []);
+}
+
+/** Whether the rest of several wait where a replacement stops to ask about
+ * `effect` done to one of them: a token of another's making, a counter. */
+function restWaits(effect: EffectSpec): boolean {
+  const acts = actsOf(effect);
+  return acts !== undefined && acts.length > 0 && !acts.some((kind) => MOVES_AT_ONCE.has(kind));
+}
+
+/** A step that has the effect's controller create tokens, which a replacement
+ * may take ("if you would create one or more tokens, …"). */
+type OwnTokens = Extract<EffectSpec, { kind: "create-token" | "create-token-copy" }>;
+function createsOwnTokens(step: EffectSpec): step is OwnTokens {
+  return (
+    ((step.kind === "create-token" && step.investigate !== true && step.ofChosenColorAndType !== true) ||
+      (step.kind === "create-token-copy" && (typeof step.of !== "object" || isObjectSetRef(step.of) === false))) &&
+    (step.who === undefined || step.who === "you") &&
+    step.replacementAsked !== true
+  );
 }
 
 /** `effect` done to each of several, a step each: at once where it says so or
  * is one act (`actsAtOnce`), the rest waiting where a replacement stops to ask
  * about one of them; else one after another, as a `sequence`'s steps. */
 function applyToEach(steps: readonly EffectSpec[], effect: EffectSpec, simultaneous: boolean | undefined, ctx: ResolutionContext): void {
-  if (simultaneous === true || steps.length < 2 || !actsAtOnce(effect)) {
-    applyEffectSpec({ kind: "sequence", effects: steps, ...(simultaneous === true ? { simultaneous: true } : {}) }, ctx);
+  const tokens = actsOf(effect)?.some((kind) => kind === "create-token" || kind === "create-token-copy") === true;
+  if (steps.length < 2 || !restWaits(effect) || (simultaneous === true && !tokens)) {
+    const together = simultaneous === true || (steps.length > 1 && actsAtOnce(effect));
+    applyEffectSpec({ kind: "sequence", effects: steps, ...(together ? { simultaneous: true } : {}) }, ctx);
     return;
   }
   const pendingBefore = ctx.decisionPending();
@@ -23258,6 +23296,18 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         ) {
           return;
         }
+        // "Create a Food token and a Treasure token" is one creation, which a
+        // replacement takes whole, asked once.
+        const first = spec.effects.find(createsOwnTokens);
+        if (first !== undefined) {
+          const made = (step: OwnTokens): number => amountValue(step.count, ctx) * ctx.stackMultiplier;
+          const total = spec.effects.reduce((n, step) => (createsOwnTokens(step) ? n + made(step) : n), 0);
+          const all = (become: (step: OwnTokens, count: number) => EffectSpec): EffectSpec => ({
+            ...spec,
+            effects: spec.effects.map((step) => (createsOwnTokens(step) ? become(step, made(step)) : step)),
+          });
+          if (ctx.tokenEventReplaced(first, made(first), { each: { total, all } })) return;
+        }
         ctx.simultaneously(() => {
           for (const step of spec.effects) applyEffectSpec(step, ctx);
         });
@@ -27540,27 +27590,26 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         // "For each opponent, create …" is one creation, which a replacement
         // ("if you would create one or more tokens, …") takes whole, asked once.
         const token = spec.effect;
-        if (
-          atOnce &&
-          (token.kind === "create-token" || (token.kind === "create-token-copy" && !isObjectSetRef(token.of))) &&
-          (token.who === undefined || token.who === "you") &&
-          token.replacementAsked !== true &&
-          ctx.tokenEventReplaced(token, amountValue(token.count, ctx) * ctx.stackMultiplier, {
-            each: { times: players.length, all: (one) => ({ ...spec, remaining: players, effect: one }) },
-          })
-        ) {
-          return;
+        if (atOnce && createsOwnTokens(token)) {
+          const count = amountValue(token.count, ctx) * ctx.stackMultiplier;
+          const all = (become: (one: OwnTokens, count: number) => EffectSpec): EffectSpec => ({
+            ...spec,
+            remaining: players,
+            effect: become(token, count),
+          });
+          if (ctx.tokenEventReplaced(token, count, { each: { total: count * players.length, all } })) return;
         }
         // One token event too: token copies made this way enter together, and
         // any choice one has as it enters is made before any of them does
         // (`carryOutTokenCopies`).
+        const waits = restWaits(spec.effect);
         ctx.simultaneously(() =>
           ctx.oneTokenEvent(() => {
             for (let i = 0; i < players.length; i += 1) {
               const parked = ctx.parkedCount();
               applyEffectSpec(spec.effect, ctx.aboutPlayer(players[i]));
               // A replacement stopped to ask: the rest wait for the answer.
-              if (atOnce && i + 1 < players.length && !pendingBefore && ctx.decisionPending()) {
+              if (waits && i + 1 < players.length && !pendingBefore && ctx.decisionPending()) {
                 ctx.resumeAfterDecisions({ ...spec, remaining: players.slice(i + 1) }, parked);
                 return;
               }

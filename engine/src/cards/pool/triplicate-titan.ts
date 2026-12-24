@@ -18,6 +18,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "create-token", token: "Golem Flying Token", count: 1 },
           { kind: "create-token", token: "Golem Vigilance Token", count: 1 },

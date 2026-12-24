@@ -57,6 +57,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "sequence",
+        together: true,
         effects: [
           { kind: "add-counter-all", filter: { type: "creature", controlledBy: "you" }, counter: "+1/+1", amount: 5 },
           {

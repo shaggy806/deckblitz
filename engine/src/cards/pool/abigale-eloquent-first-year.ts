@@ -32,6 +32,7 @@ export default defineCard({
       targets: [{ kind: "optional", of: { kind: "other", of: "creature" } }],
       effect: {
         kind: "sequence",
+        together: true,
         effects: [
           { kind: "become", loseAbilities: true, target: 0, duration: "permanent" },
           { kind: "add-counter", target: 0, counter: "flying", amount: 1 },

@@ -15,6 +15,7 @@ const TEXT =
 
 const HYDRAS: EffectSpec = {
   kind: "sequence",
+  simultaneous: true,
   effects: [
     { kind: "create-token", token: "Phyrexian Hydra Token (Reach)", count: 1 },
     { kind: "create-token", token: "Phyrexian Hydra Token (Lifelink)", count: 1 },

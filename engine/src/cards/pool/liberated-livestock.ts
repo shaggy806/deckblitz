@@ -36,9 +36,15 @@ export default defineCard({
       effect: {
         kind: "sequence",
         effects: [
-          { kind: "create-token", token: "Lifelink Cat Token", count: 1 },
-          { kind: "create-token", token: "Bird Token", count: 1 },
-          { kind: "create-token", token: "Ox Token (Ox Drover)", count: 1 },
+          {
+            kind: "sequence",
+            simultaneous: true,
+            effects: [
+              { kind: "create-token", token: "Lifelink Cat Token", count: 1 },
+              { kind: "create-token", token: "Bird Token", count: 1 },
+              { kind: "create-token", token: "Ox Token (Ox Drover)", count: 1 },
+            ],
+          },
           {
             kind: "for-each-permanent",
             filter: { thisWay: "created" },
