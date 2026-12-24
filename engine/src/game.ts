@@ -84709,7 +84709,9 @@ controlledBy,
   /**
    * Whether a "can't enter the battlefield" prohibition keeps `id` out as it
    * would enter under `under`. One reading the card where it is ("creature
-   * cards in graveyards" — Grafdigger's Cage) is read so; one `asEntering`
+   * cards in graveyards" — Grafdigger's Cage) is read so, manifested or cloaked
+   * once it has been turned face down there, a 2/2 creature card whatever it is
+   * (rules 701.40a, 701.40f; the Cage's ruling); one `asEntering`
    * ("lands can't enter the battlefield" — Worms of the Earth) reads the
    * permanent it would be (rule 614.12, `judgedAsEntering`), a token being
    * minted (`minted`) as it was made.
@@ -84717,7 +84719,20 @@ controlledBy,
   private enterProhibited(id: ObjectId, under: () => PlayerId, enter: EnterOptions = {}, minted = false): boolean {
     const live = liveProhibitions(this.state, this.registry, "enter");
     if (live.length === 0) return false;
-    if (live.some((p) => p.prohibition.asEntering !== true && reachesObject(this.state, this.registry, p, id))) return true;
+    const reached = (): boolean =>
+      live.some((p) => p.prohibition.asEntering !== true && reachesObject(this.state, this.registry, p, id));
+    if (enter.faceDown === "manifest" || enter.faceDown === "cloak") {
+      const object = this.state.objects[id];
+      const { faceDown } = object;
+      object.faceDown = faceDownStatus(enter.faceDown, enter);
+      invalidateComputedCache();
+      try {
+        if (reached()) return true;
+      } finally {
+        object.faceDown = faceDown;
+        invalidateComputedCache();
+      }
+    } else if (reached()) return true;
     const entering = live.filter((p) => p.prohibition.asEntering === true);
     if (entering.length === 0) return false;
     const look = (): boolean => entering.some((p) => reachesObject(this.state, this.registry, p, id));

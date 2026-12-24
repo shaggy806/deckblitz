@@ -5,8 +5,8 @@ import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, B, C, D, activate, cast, counters, destroy, enter, grant, graveyard, hand, keywords, lands, life, pickFromZone, pickPermanents, pickTargets, pt,
-  ref, settle, spawn, table, toGraveyard, toHand, tokensNamed, toStep, types, zone,
+  A, B, C, D, activate, cast, counters, destroy, enter, grant, graveyard, hand, keywords, lands, life, pickFromZone, pickModes, pickPermanents,
+  pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, tokensNamed, toStep, types, zone,
 } from "./harness.js";
 import type { Table } from "./harness.js";
 
@@ -532,5 +532,38 @@ describe("Ghostway: \"exile each creature you control\"", () => {
     cast(game, toHand(game, "Ghostway"));
     expect(zone(game, bears)).toBe("exile");
     expect(tokensNamed(game, "Goblin Token", A)).toBe(0);
+  });
+});
+
+describe("a card about to be manifested is a 2/2 creature card already (rules 701.40a, 701.40f; Grafdigger's Cage's ruling)", () => {
+  /** Alice's Reality Shift on bob's Craw Wurm, with `permanent` out and `top` on top of his library: where `top` is then. */
+  const shifted = (permanent: string, top: string): string => {
+    const { game } = table();
+    const wurm = spawn(game, "Craw Wurm", B);
+    const card = toLibrary(game, top, B);
+    spawn(game, permanent);
+    lands(game, "Island", 2);
+    cast(game, toHand(game, "Reality Shift"), { targets: [ref(wurm)] });
+    expect(zone(game, wurm)).toBe("exile");
+    return zone(game, card);
+  };
+
+  it("whatever it is, it stays in the library under Grafdigger's Cage or Weathered Runestone", () => {
+    for (const cage of ["Grafdigger's Cage", "Weathered Runestone"]) {
+      expect(["Forest", "Lightning Bolt", "Sol Ring", "Grizzly Bears"].map((top) => shifted(cage, top)), cage).toEqual(Array(4).fill("library"));
+    }
+    expect(shifted("Sol Ring", "Forest")).toBe("battlefield");
+  });
+
+  it("but one an effect returns face down is still what it is in the graveyard (Yedora, Grave Gardener)", () => {
+    const { game, a } = table();
+    spawn(game, "Yedora, Grave Gardener");
+    const [first, second] = [spawn(game, "Grizzly Bears"), spawn(game, "Grizzly Bears")];
+    pickModes(a, 0);
+    destroy(game, first);
+    expect(zone(game, first)).toBe("battlefield");
+    spawn(game, "Grafdigger's Cage");
+    destroy(game, second);
+    expect(zone(game, second)).toBe("graveyard");
   });
 });
