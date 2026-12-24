@@ -5472,7 +5472,7 @@ export class HeuristicBotController extends AutomaticController {
     // are declared, with nothing on the stack to answer: made once the
     // blocks are known it does all it could now, and nothing is given away
     // first. With our own attack searched in the rollouts
-    // (`rolloutAttacks: "v2"`), Lathliss, Dragon Queen's "+1/+0 until end of
+    // (`rolloutAttacks`), Lathliss, Dragon Queen's "+1/+0 until end of
     // turn" went off in the first main phase for the attack it would show
     // (a decision diff, 2026-11-27). Not a half's or an Adventure's: kept for
     // the blocks, it goes with the card, cast meanwhile for its other text

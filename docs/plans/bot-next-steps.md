@@ -209,6 +209,22 @@ only in a decision that offers a move setting up an attack (an equip, an Aura or
 a haste creature, a targeted instant or sorcery that reaches a creature), v1's everywhere else,
 the same attacker on every candidate of one decision so the pass isn't scored by a different one.
 
+**Tried 2026-12-20, and no better: `"v2-for-setups"`** (`offersAttackSetup`: an activation or spell
+aimed at a creature of ours, an Aura or Equipment, a haste creature, on our turn before attackers).
+It finds Rogue's Passage on an 11/15 Angel of Destiny (a person's turn in the kept game 6JW4J, where
+v1's attack keeps the Angel home and the activation ties with passing), and judged against the
+defaults (the three deck sets, seeds 1-6, 18 games) it changed 45 decisions: **14 better, 18 worse,
+13 even**, 174 points gained and 283 lost beside one win given up. A narrower cut the same night,
+each candidate of such a decision played out with both attacks and the better end kept, found
+neither turn it was meant for and was taken out: Rogue's Passage on the Angel still tied (the
+unblockable hit gains both players 22 life and the Angel's win is an end-step trigger, past where a
+rollout's evaluation looks), and Feldon's hasty copy of Balefire Dragon still scored 5 under a
+permanent cast. So in these turns the attacker is not what is missing; what the attack pays after
+combat is.
+
+**Deleted 2026-12-24:** `"v2"`, `"v2-when-v1-holds"`, `"v2-for-setups"` and the light search under
+them (`lightAttacks`). `"v2-full"` stays, for `bot:second --think deep`.
+
 **The swing back, tried as a longer horizon (2026-11-27).** `rolloutSwingBack`, as first built:
 on our own turn the priority rollouts (single moves, batches, land drops, untap plans) ran to
 our next turn (the `"round"` horizon), and so did the turn plan's passing out, the opponents

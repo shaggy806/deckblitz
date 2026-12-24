@@ -70,7 +70,7 @@
 // play nothing out), --weights JSON (evaluation weights for the new side alone,
 // merged onto the defaults: a weight judged without a build of its own),
 // --options JSON (`EvalBotController` options for the new side alone, such as
-// '{"rolloutAttacks":"v2"}'), --base self (the old side is this build with its
+// '{"dangerHold":true}'), --base self (the old side is this build with its
 // default options: an option or a weight judged with no second build),
 // --rounds N (how many of the decider's turns on a line
 // is judged at, where the kind judges by rounds: 1, or 2 for removal),
@@ -188,7 +188,7 @@ for (const key of Object.keys(newWeights ?? {})) {
   if (!(key in DEFAULT_WEIGHTS)) throw new Error(`--weights: unknown weight "${key}"`);
 }
 // `--options JSON`: `EvalBotController` options for the new side alone
-// (`{"rolloutAttacks":"v2"}`), as `--weights` is for weights.
+// (`{"dangerHold":true}`), as `--weights` is for weights.
 const optionsFlag = flag("options", null);
 const newOptions = optionsFlag === null ? {} : JSON.parse(optionsFlag);
 // `--base self`: the old side is this same build with its default options —

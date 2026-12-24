@@ -301,19 +301,12 @@ export interface EvalBotOptions {
   /**
    * Who makes our own attack in the rollouts of our own turn — a priority
    * rollout before attackers are declared, and the turn plan's step through
-   * combat and its passing out: `"v1"` (the default, v1's attack) or `"v2"`,
-   * a small attack search of our own (`RealAttacksController`,
-   * `REAL_ATTACK_SIMULATIONS`). An experiment (2026-11-27): v1's attack is
-   * what a line that sets up an attack is scored by, and it held a menace
-   * Slicer home from a lone blocker at 20 commander damage, so the Beamtown
-   * Beatstick equip that won read as two mana for nothing.
+   * combat and its passing out: `"v1"` (the default, v1's attack) or
+   * `"v2-full"`, the whole attack search (`RealAttacksController`). That is
+   * for a second opinion (`bot:second --think deep`): it was judged no better
+   * and costs far more (`docs/plans/bot-next-steps.md`, 1c).
    */
-  readonly rolloutAttacks?: "v1" | "v2" | "v2-when-v1-holds" | "v2-full" | "v2-for-setups";
-  /** Our attack searched alone, without the checks against the defenders'
-   * own blocks and the swing back (`declareAttackersSearched`): the attack a
-   * rollout makes under `rolloutAttacks: "v2"`, cheap enough to sit inside
-   * one. */
-  readonly lightAttacks?: boolean;
+  readonly rolloutAttacks?: "v1" | "v2-full";
   /**
    * Score our own turn's priority moves with the swing back in them: where
    * a move's rollout (or a planned line's passing out) ends, as the next
@@ -828,8 +821,8 @@ const BLOCKS_TRIED = 15;
 const REAL_BLOCK_SIMULATIONS = 24;
 /** The steps of our own turn before our attack is declared. */
 const OUR_ATTACK_TO_COME: ReadonlySet<string> = new Set(["untap", "upkeep", "draw", "precombat-main", "begin-combat"]);
-/** The attack search our own seat makes in a rollout under
- * `rolloutAttacks: "v2"` (`RealAttacksController`). */
+/** The attack search our own seat makes in a rollout
+ * (`RealAttacksController`). */
 const REAL_ATTACK_SIMULATIONS = 12;
 
 /** How many fillings (targets, modes) of each spell our own seat tries as an
@@ -2042,45 +2035,28 @@ class RealBlocksController extends CombatRolloutController {
 }
 
 /**
- * Our own seat in a rollout of our own turn under `rolloutAttacks: "v2"`:
- * v1's answers, but our attack by a small attack search of v2's own
- * (`REAL_ATTACK_SIMULATIONS`, `lightAttacks`: against v1's blocks, no check
- * of its own). The attacking mirror of {@link RealBlocksController}.
+ * Our own seat in a rollout of our own turn under `rolloutAttacks: "v2-full"`:
+ * v1's answers, but our attack by v2's own attack search
+ * (`REAL_ATTACK_SIMULATIONS`), its answer checked against the defenders' own
+ * blocks and the swing back (1a), as a real attack is. The attacking mirror of
+ * {@link RealBlocksController}.
  */
 class RealAttacksController extends CombatRolloutController {
   private readonly cards: CardRegistry;
   private readonly weights: EvalWeights;
   private readonly memo: Map<string, readonly AttackerDeclaration[]>;
-  private readonly onlyWhenHeld: boolean;
-  private readonly full: boolean;
 
   /** `memo` is shared by every rollout of one decision: most of its
    * candidates come to the same combat (`combatBoardKey`), and one attack
    * search each is the cost of this seat. */
-  constructor(
-    playerId: PlayerId,
-    cards: CardRegistry,
-    weights: EvalWeights,
-    memo: Map<string, readonly AttackerDeclaration[]>,
-    onlyWhenHeld = false,
-    full = false,
-  ) {
+  constructor(playerId: PlayerId, cards: CardRegistry, weights: EvalWeights, memo: Map<string, readonly AttackerDeclaration[]>) {
     super(playerId, cards);
     this.cards = cards;
     this.weights = weights;
     this.memo = memo;
-    this.onlyWhenHeld = onlyWhenHeld;
-    this.full = full;
   }
 
   declareAttackers(view: ControllerView): readonly AttackerDeclaration[] {
-    // `"v2-when-v1-holds"`: v1's attack wherever it sends something; the
-    // search only where v1 would send nothing (the timid case: a menace
-    // Slicer held home from a lone blocker at 20 commander damage).
-    if (this.onlyWhenHeld) {
-      const v1 = super.declareAttackers(view);
-      if (v1.length > 0) return v1;
-    }
     const key = combatBoardKey(view.state, this.cards);
     const known = this.memo.get(key);
     if (known !== undefined) return known;
@@ -2088,23 +2064,19 @@ class RealAttacksController extends CombatRolloutController {
       weights: this.weights,
       maxSimulations: REAL_ATTACK_SIMULATIONS,
       plan: "off",
-      // `"v2-full"`: the whole search, its answer checked against the
-      // defenders' own blocks and the swing back (1a), as a real attack is.
-      lightAttacks: !this.full,
     }).declareAttackers(view);
     this.memo.set(key, attack);
     return attack;
   }
 }
 
-/** {@link RealAttacksController} with the whole attack search, noting whether
- * a creature with anything on it until end of turn attacked
+/** {@link RealAttacksController}, noting whether a creature with anything on it until end of turn attacked
  * (`pumpsForNoAttack`). */
 class AskedAttacksController extends RealAttacksController {
   sentHelped = false;
 
   constructor(playerId: PlayerId, cards: CardRegistry, weights: EvalWeights) {
-    super(playerId, cards, weights, new Map(), false, true);
+    super(playerId, cards, weights, new Map());
   }
 
   override declareAttackers(view: ControllerView): readonly AttackerDeclaration[] {
@@ -2586,14 +2558,9 @@ export class EvalBotController extends HeuristicBotController {
   readonly answerPrices = new WeakMap<GameState, number>();
   private readonly rolloutDecisions: boolean;
   private readonly maxSimulations: number;
-  private readonly rolloutAttacks: "v1" | "v2" | "v2-when-v1-holds" | "v2-full" | "v2-for-setups";
-  /** `rolloutAttacks` for the decision under way: under `"v2-for-setups"`,
-   * `"v2"` where the decision offers a move that sets an attack up
-   * (`offersAttackSetup`) and `"v1"` everywhere else. */
-  private attackMode: "v1" | "v2" | "v2-when-v1-holds" | "v2-full" = "v1";
+  private readonly rolloutAttacks: "v1" | "v2-full";
   /** The current decision's rollout attacks by combat board (`RealAttacksController`). */
   private attackMemo = new Map<string, readonly AttackerDeclaration[]>();
-  private readonly lightAttacks: boolean;
   private readonly rolloutSwingBack: boolean;
   private readonly payoffReading: boolean;
   private readonly dangerHold: boolean;
@@ -2856,7 +2823,6 @@ export class EvalBotController extends HeuristicBotController {
     this.opponentHands = options.opponentHands ?? "hidden";
     this.maxSimulations = options.maxSimulations ?? DEFAULT_MAX_SIMULATIONS;
     this.rolloutAttacks = options.rolloutAttacks ?? "v1";
-    this.lightAttacks = options.lightAttacks ?? false;
     this.rolloutSwingBack = options.rolloutSwingBack ?? true;
     this.payoffReading = options.payoffReading ?? true;
     this.dangerHold = options.dangerHold ?? false;
@@ -2903,14 +2869,8 @@ export class EvalBotController extends HeuristicBotController {
   act(real: ControllerView): Action {
     const view = this.fairView(real);
     const memo = new Map<string, readonly AttackerDeclaration[]>();
-    this.attackMode =
-      this.rolloutAttacks === "v2-for-setups" ? (this.offersAttackSetup(view) ? "v2" : "v1") : this.rolloutAttacks;
-    const mode = this.attackMode;
-    const onlyWhenHeld = mode === "v2-when-v1-holds";
     const seat =
-      mode === "v1"
-        ? null
-        : () => new RealAttacksController(this.playerId, this.cards, this.weights, memo, onlyWhenHeld, mode === "v2-full");
+      this.rolloutAttacks === "v1" ? null : () => new RealAttacksController(this.playerId, this.cards, this.weights, memo);
     this.attackMemo = memo;
     // A swing back is its own decision's (`swingBack`): the priority search
     // says when one is wanted.
@@ -6103,56 +6063,9 @@ export class EvalBotController extends HeuristicBotController {
     }
     if (this.rolloutDecisions) return this.selfInRollouts();
     if (this.blocksToCome(state)) return new RealBlocksController(this.playerId, this.cards, this.weights);
-    return this.attackMode !== "v1" && this.attackToCome(state)
-      ? new RealAttacksController(
-          this.playerId,
-          this.cards,
-          this.weights,
-          this.attackMemo,
-          this.attackMode === "v2-when-v1-holds",
-          this.attackMode === "v2-full",
-        )
+    return this.rolloutAttacks !== "v1" && this.attackToCome(state)
+      ? new RealAttacksController(this.playerId, this.cards, this.weights, this.attackMemo)
       : undefined;
-  }
-
-  /**
-   * Whether this decision offers a move that sets an attack of ours up, so
-   * that what the move is worth is the attack after it (`rolloutAttacks:
-   * "v2-for-setups"`): our own turn before attackers, our priority, nothing
-   * on the stack, and something to cast or activate that is aimed at a
-   * creature of ours (an equip, a pump, Rogue's Passage's "can't be blocked"),
-   * is an Aura or an Equipment, or is a creature with haste. v1's attack in
-   * the rollouts kept an 11/15 home that Rogue's Passage made unblockable,
-   * and the activation tied with passing (a person's turn in the kept game
-   * 6JW4J, 2026-12-20).
-   */
-  private offersAttackSetup(view: ControllerView): boolean {
-    const state = view.state;
-    const me = this.playerId;
-    if (state.awaiting !== null || state.priority.holder !== me || state.zones.shared.stack.length > 0) return false;
-    if (!this.attackToCome(state)) return false;
-    const ours = (ref: TargetRef): boolean => {
-      if (ref.kind !== "object") return false;
-      const object = state.objects[ref.object];
-      return object !== undefined && object.zone === "battlefield" && object.controller === me;
-    };
-    return withComputedCache(() =>
-      view.legalActions().some((offer) => {
-        if (offer.kind === "activate-ability") {
-          if (this.isManaOnlyAbility(offer)) return false;
-          return offer.targetOptions.some((options) =>
-            options.some((ref) => ours(ref) && ref.kind === "object" && computeCharacteristics(state, this.cards, ref.object).types.includes("creature")),
-          );
-        }
-        if (offer.kind !== "cast-spell" || !this.cards.has(offer.cardName)) return false;
-        const def = this.cards.get(offer.cardName);
-        if (def.subtypes.includes("Aura") || def.subtypes.includes("Equipment")) return true;
-        if (def.types.includes("creature")) return def.keywords.includes("haste");
-        return offer.targetOptions.some((options) =>
-          options.some((ref) => ours(ref) && ref.kind === "object" && computeCharacteristics(state, this.cards, ref.object).types.includes("creature")),
-        );
-      }),
-    );
   }
 
   /**
@@ -6335,7 +6248,7 @@ export class EvalBotController extends HeuristicBotController {
     const state = view.state;
     const me = this.playerId;
     const legal = view.legalActions().find((o): o is DeclareAttackersLegal => o.kind === "declare-attackers");
-    if (this.lightAttacks || legal === undefined || legal.eligible.length === 0 || legal.defenders.length === 0) return this.attackersSearched(view);
+    if (legal === undefined || legal.eligible.length === 0 || legal.defenders.length === 0) return this.attackersSearched(view);
     this.swings = new WeakMap();
     const declared = (attackers: readonly AttackerDeclaration[]): GameState | null =>
       simulateCombat(state, this.cards, { type: "declare-attackers", player: me, attackers: withRequiredAttackers(attackers, legal) });
@@ -6425,7 +6338,7 @@ export class EvalBotController extends HeuristicBotController {
    */
   private attackLuck(state: GameState, legal: DeclareAttackersLegal, budget: SearchBudget): ReadonlyMap<ObjectId, number> {
     const luck = new Map<ObjectId, number>();
-    if (this.lightAttacks || this.libraryOrder === "real") return luck;
+    if (this.libraryOrder === "real") return luck;
     const me = this.playerId;
     for (const id of legal.eligible) {
       const object = state.objects[id];
@@ -6465,7 +6378,7 @@ export class EvalBotController extends HeuristicBotController {
    */
   private attackersSearched(view: ControllerView): readonly AttackerDeclaration[] {
     const found = this.atTheLeader(view, this.attackClimbed(view));
-    if (found.length > 0 || this.lightAttacks) return found;
+    if (found.length > 0) return found;
     const state = view.state;
     const open = withComputedCache(() =>
       state.turnOrder.some(
@@ -6500,7 +6413,7 @@ export class EvalBotController extends HeuristicBotController {
    * any other attack is looked at.
    */
   private atTheLeader(view: ControllerView, usual: readonly AttackerDeclaration[]): readonly AttackerDeclaration[] {
-    if (this.leaderFirst === Infinity || this.lightAttacks || usual.length === 0) return usual;
+    if (this.leaderFirst === Infinity || usual.length === 0) return usual;
     const state = view.state;
     const me = this.playerId;
     const [first, second, ...others] = opponentsByScore(state, this.cards, me, this.weights);
@@ -6765,7 +6678,7 @@ export class EvalBotController extends HeuristicBotController {
       return name !== undefined && this.cards.has(name) && !this.cards.get(name).types.includes("land");
     });
     const manaHome =
-      this.lightAttacks || this.planMode === null || !spellInHand ? null : openManaSources(state, this.cards, me);
+      this.planMode === null || !spellInHand ? null : openManaSources(state, this.cards, me);
     const mainGains = new Map<string, number>();
     const mainGain = (board: GameState): number => {
       const key = `${openManaSources(board, this.cards, me)}|${board.zones.perPlayer[me].hand.join(",")}`;
@@ -7060,7 +6973,7 @@ export class EvalBotController extends HeuristicBotController {
     // the second main phase planned from the mana (`secondMain`). Old
     // Gnawbone left the strongest player, whose spider would block it, for
     // the one with a single Goblin on the ground.
-    if (!this.lightAttacks && manaHome !== null && picked.length > 0 && Number.isFinite(pickedScore) && !spent(budget)) {
+    if (manaHome !== null && picked.length > 0 && Number.isFinite(pickedScore) && !spent(budget)) {
       const stoppable = [...picked].sort((x, y) => estimate(x) - estimate(y)).slice(0, REAL_BLOCK_VARIANTS);
       let realBest: number | null | undefined;
       for (const d of stoppable) {
@@ -7110,7 +7023,7 @@ export class EvalBotController extends HeuristicBotController {
     // the better for it against the real ones. (XTP2N-7 turn 22, URAJ2-2 turn
     // 19: people's turns judged blind.)
     const blockable = picked.some((d) => blockersFor(defendingPlayer(d.defender)).length > 0);
-    if (!this.lightAttacks && picked.length > 0 && blockable && Number.isFinite(pickedScore)) {
+    if (picked.length > 0 && blockable && Number.isFinite(pickedScore)) {
       const realPicked = real(picked);
       if (realPicked !== null && realPicked < pickedScore - REAL_BLOCK_SLACK) {
         let bestReal = realPicked;
