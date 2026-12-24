@@ -2054,8 +2054,8 @@ class RealAttacksController extends CombatRolloutController {
   }
 }
 
-/** {@link RealAttacksController}, noting whether a creature with anything on it until end of turn attacked
- * (`pumpsForNoAttack`). */
+/** {@link RealAttacksController}, noting whether a creature with anything on it
+ * until end of turn attacked (`pumpsForNoAttack`). */
 class AskedAttacksController extends RealAttacksController {
   sentHelped = false;
 

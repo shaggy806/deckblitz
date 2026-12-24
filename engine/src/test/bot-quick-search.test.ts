@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { EvalBotController } from "../bot/eval-bot.js";
+import { EvalBotController, type EvalBotOptions } from "../bot/eval-bot.js";
 import { wonThisTurn } from "../bot/evaluate.js";
 import { LightActingController } from "../bot/simulate.js";
 import type { ControllerView } from "../controller.js";
