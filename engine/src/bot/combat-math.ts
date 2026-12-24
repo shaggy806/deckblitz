@@ -11,10 +11,11 @@
  * crackback" in `docs/plans/smarter-bots.md`.
  *
  * Blocking legality mirrors `Game.whyCannotBlock`: tapped, "can't block",
- * unblockable, protection, fear, intimidate, skulk, flying/reach, and
- * menace's two blockers. What it deliberately ignores — instant-speed tricks, haste
- * creatures still in hand, removal on blockers — is covered by a flat life
- * margin instead (`EvalWeights.crackbackMargin`).
+ * unblockable, "can't be blocked by" some, protection, fear, intimidate,
+ * skulk, flying/reach, and menace's two blockers. What it deliberately
+ * ignores — instant-speed tricks, haste creatures still in hand, removal on
+ * blockers — is covered by a flat life margin instead
+ * (`EvalWeights.crackbackMargin`).
  */
 
 import type { CardDefinition, CardType, Keyword } from "../cards/define.js";
@@ -38,6 +39,7 @@ import {
 } from "../characteristics.js";
 import {
   blocksDespiteLandwalk,
+  evadedBy,
   landTypesControlledBy,
   landwalkStopsBlocksBy,
   reachAgainstOf,
@@ -100,6 +102,9 @@ export interface CombatCreature {
   /** The opposing fliers it can block as though it had reach (Dragon
    * Hunter, `blocksAsThoughReach`). */
   readonly reachAgainst?: ReadonlySet<ObjectId>;
+  /** The opposing creatures a restriction that names them keeps from blocking
+   * it (`evadedBy`: Questing Beast's "power 2 or less", Delney). */
+  readonly evadedBy?: ReadonlySet<ObjectId>;
   /** How many attackers more than one it can block at once (`blockLimitOf`:
    * Palace Guard's "any number", Brave the Sands), and on the last copy of a
    * larger token stack how many tokens it stands for beside itself. */
@@ -233,6 +238,7 @@ function combatCreaturesUncached(
     // Nor will it have untapped to attack next turn (`held-tapped.ts`), or be
     // here to (`running-out.ts`).
     const stays = noCombat || untapsMissed(state, registry, object) > 0 || goneByNextCombat(state, registry, object);
+    const evaded = evadedBy(state, registry, object);
     const creature: CombatCreature = {
       id,
       power: c.power,
@@ -265,6 +271,7 @@ function combatCreaturesUncached(
         : {}),
       ...(blocksDespiteLandwalk(state, registry, object) ? { blocksLandwalkers: true } : {}),
       ...withReachAgainst(reachAgainstOf(state, registry, object)),
+      ...(evaded !== undefined ? { evadedBy: evaded } : {}),
       ...(c.extraBlocks !== undefined ? { extraBlocks: c.extraBlocks === "any" ? Infinity : c.extraBlocks } : {}),
       ...(unblockedAssignmentOf(state, registry, id) !== null ? { assignsPastBlockers: true } : {}),
       ...(c.toxic > 0 ? { toxic: c.toxic } : {}),
@@ -298,6 +305,7 @@ export function canBlock(blocker: CombatCreature, attacker: CombatCreature): boo
   if (a.has("unblockable")) return false;
   for (const color of blocker.colors) if (attacker.protectionColors.has(color)) return false;
   for (const type of blocker.types) if (attacker.protectionTypes.has(type)) return false;
+  if (attacker.evadedBy?.has(blocker.id) === true) return false;
   const artifact = blocker.types.includes("artifact");
   if (a.has("fear") && !artifact && !blocker.colors.has("B")) return false;
   if (a.has("intimidate") && !artifact) {

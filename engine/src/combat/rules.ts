@@ -513,6 +513,20 @@ export function recordsOfKind<K extends CombatRecord["kind"]>(
   return all.filter((r): r is RuleInForce<Extract<CombatRecord, { kind: K }>> => r.rule.kind === kind);
 }
 
+/** Whether a record of `kind` binds anything at all, whatever it is: nearly
+ * always none does, and a question about every pair of creatures needn't be
+ * asked. */
+export function anyRecordOfKind(state: GameState, registry: CardRegistry, kind: CombatRecord["kind"]): boolean {
+  const isKind = (rule: CombatRule): boolean => typeof rule !== "string" && rule.kind === kind;
+  return computedCacheMemo(
+    `any-combat-record:${kind}`,
+    () =>
+      recordSources(state, registry).some(({ records }) => records.some(isKind)) ||
+      combatPlayerEffects(state).some((effect) => effect.combat?.rules.some(isKind) === true) ||
+      state.zones.shared.battlefield.some((id) => state.objects[id].modifiers.some((m) => m.restrictions?.some(isKind) === true)),
+  );
+}
+
 /** Whether `defender` is what `aim` names, read from `you`'s side about the
  * attacking `object`. */
 export function aimNames(

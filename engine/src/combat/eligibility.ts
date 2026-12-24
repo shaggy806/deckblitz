@@ -42,7 +42,7 @@ import { permanentSource, protectionBlocks } from "../targeting.js";
 import { filterWords } from "../target.js";
 import { attackCompanyOf, withGreaterPowerCompanions } from "./company.js";
 import type { CombatCompany } from "./company.js";
-import { aimNames, playerTestHolds, recordsOfKind, recordsOn } from "./rules.js";
+import { aimNames, anyRecordOfKind, playerTestHolds, recordsOfKind, recordsOn } from "./rules.js";
 import { attackCovers, attackIsFree } from "./tax.js";
 import type { AttackAim, AttackerAim, CantAttack, CantBlock, MustAttack, RuleInForce } from "./rules.js";
 
@@ -560,6 +560,81 @@ function whyCannotBlockUncached(
   return null;
 }
 
+/**
+ * Why a restriction that names the other creature keeps `blockerId`, `player`'s,
+ * from blocking `attackerId` (rule 509.1b), as words after "can't block X";
+ * `null` when none does. An attack still to be declared (the bots', asked by
+ * {@link evadedBy}) is at nothing yet: a restriction on what it is at doesn't
+ * count.
+ */
+function whyBlockRefused(
+  state: GameState,
+  registry: CardRegistry,
+  player: PlayerId,
+  blockerId: ObjectId,
+  attackerId: ObjectId,
+): string | null {
+  const blocker = state.objects[blockerId];
+  const attacker = state.objects[attackerId];
+  const power = (id: ObjectId): number => computeCharacteristics(state, registry, id).power;
+  // "Can't block unless you control more lands than attacking player" (rule
+  // 509.1b), "can't block this creature this turn" (Kozilek's Pathfinder, the
+  // object it was then, 400.7), "can't block creatures you control" (Immortal
+  // Obligation), "can block only creatures with flying", on the blocker;
+  // "can't be blocked by [filter]" on the attacker (Delney, Streetwise Lookout).
+  if (recordsOfKind(state, registry, blockerId, "cant-block").some((force) => blockRefused(state, registry, force, attacker))) return "";
+  for (const { rule, you, source } of recordsOfKind(state, registry, attackerId, "cant-be-blocked")) {
+    // "Can't be blocked unless it's attacking its owner or a permanent its
+    // owner controls" (Become the Pilot): what it's attacking now.
+    if (
+      rule.unlessAttacking !== undefined &&
+      attacker.attacking !== null &&
+      !aimNames(state, registry, rule.unlessAttacking, you, attacker, attacker.attacking, source)
+    ) {
+      return " (can't be blocked unless attacking what it names)";
+    }
+    if (rule.outsideSector === true && attacker.sector !== undefined && blocker.sector !== attacker.sector) {
+      return " — they aren't in the same sector";
+    }
+    // "Creatures you control … can't be blocked by creatures with lesser
+    // power" (Jace's Bloomburrow): this one's own power against the blocker's.
+    if (rule.byLesserPower === true && power(blockerId) < power(attackerId)) return ", which has greater power";
+    // "… as long as defending player controls an artifact land"
+    // (Tanglewalker): the blocker's controller is that player.
+    if (rule.ifDefender !== undefined) {
+      if (!playerTestHolds(state, registry, rule.ifDefender, player, source)) continue;
+      if (rule.by === undefined) return ` (can't be blocked while ${player} controls what it names)`;
+    }
+    if (rule.by === undefined) continue;
+    if (matchesFilter(state, registry, blockerId, rule.by, { you, amount: sourceAmount(state, registry, source) })) return "";
+  }
+  // The Ring emblem: "your Ring-bearer … can't be blocked by creatures with
+  // greater power" (rule 701.54c), the powers compared as blocks are declared.
+  if (hasRingBearerDesignation(attacker) && power(blockerId) > power(attackerId)) return ", a Ring-bearer with less power";
+  return null;
+}
+
+/** The creatures `attacker`'s opponents control that such a restriction keeps
+ * from blocking it, or `undefined` when there are none: the bots' combat
+ * arithmetic reads this set, as it does {@link reachAgainstOf}'s. */
+export function evadedBy(state: GameState, registry: CardRegistry, attacker: GameObject): ReadonlySet<ObjectId> | undefined {
+  const evades =
+    hasRingBearerDesignation(attacker) ||
+    (anyRecordOfKind(state, registry, "cant-be-blocked") && recordsOfKind(state, registry, attacker.id, "cant-be-blocked").length > 0);
+  const held = computedCacheMemo("held-from-some-blocks", () =>
+    anyRecordOfKind(state, registry, "cant-block")
+      ? state.zones.shared.battlefield.filter((id) => recordsOfKind(state, registry, id, "cant-block").length > 0)
+      : [],
+  );
+  let out: Set<ObjectId> | undefined;
+  for (const id of evades ? state.zones.shared.battlefield : held) {
+    const { controller } = state.objects[id];
+    if (controller === attacker.controller || !effectiveTypes(state, registry, state.objects[id]).includes("creature")) continue;
+    if (whyBlockRefused(state, registry, controller, id, attacker.id) !== null) (out ??= new Set()).add(id);
+  }
+  return out;
+}
+
 /** Whether `blockerId` can block `attackerId` judged on its own — every
  * restriction but the one that asks about all the defender's creatures. */
 function whyThisCannotBlock(
@@ -607,64 +682,8 @@ function whyThisCannotBlock(
     const attackerDef = registry.get(printedCardName(attacker));
     return `${blockerDef.name} can't block ${attackerDef.name} — it isn't attacking ${player}`;
   }
-  // "Can't block unless you control more lands than attacking player" (rule
-  // 509.1b), "can't block this creature this turn" (Kozilek's Pathfinder, the
-  // object it was then, 400.7), "can't block creatures you control" (Immortal
-  // Obligation), "can block only creatures with flying", on the blocker;
-  // "can't be blocked by [filter]" on the attacker (Delney, Streetwise Lookout).
-  for (const force of recordsOfKind(state, registry, blockerId, "cant-block")) {
-    if (blockRefused(state, registry, force, attacker)) {
-      const attackerDef = registry.get(printedCardName(attacker));
-      return `${blockerDef.name} can't block ${attackerDef.name}`;
-    }
-  }
-  for (const { rule, you, source } of recordsOfKind(state, registry, attackerId, "cant-be-blocked")) {
-    // "Can't be blocked unless it's attacking its owner or a permanent its
-    // owner controls" (Become the Pilot): what it's attacking now.
-    if (
-      rule.unlessAttacking !== undefined &&
-      !aimNames(state, registry, rule.unlessAttacking, you, attacker, attacker.attacking, source)
-    ) {
-      const attackerDef = registry.get(printedCardName(attacker));
-      return `${blockerDef.name} can't block ${attackerDef.name} (can't be blocked unless attacking what it names)`;
-    }
-    if (rule.outsideSector === true && attacker.sector !== undefined && blocker.sector !== attacker.sector) {
-      const attackerDef = registry.get(printedCardName(attacker));
-      return `${blockerDef.name} can't block ${attackerDef.name} — they aren't in the same sector`;
-    }
-    // "Creatures you control … can't be blocked by creatures with lesser
-    // power" (Jace's Bloomburrow): this one's own power against the blocker's.
-    if (
-      rule.byLesserPower === true &&
-      computeCharacteristics(state, registry, blockerId).power < computeCharacteristics(state, registry, attackerId).power
-    ) {
-      const attackerDef = registry.get(printedCardName(attacker));
-      return `${blockerDef.name} can't block ${attackerDef.name}, which has greater power`;
-    }
-    // "… as long as defending player controls an artifact land"
-    // (Tanglewalker): the blocker's controller is that player, checked above.
-    if (rule.ifDefender !== undefined) {
-      if (!playerTestHolds(state, registry, rule.ifDefender, player, source)) continue;
-      if (rule.by === undefined) {
-        const attackerDef = registry.get(printedCardName(attacker));
-        return `${blockerDef.name} can't block ${attackerDef.name} (can't be blocked while ${player} controls what it names)`;
-      }
-    }
-    if (rule.by === undefined) continue;
-    if (matchesFilter(state, registry, blockerId, rule.by, { you, amount: sourceAmount(state, registry, source) })) {
-      const attackerDef = registry.get(printedCardName(attacker));
-      return `${blockerDef.name} can't block ${attackerDef.name}`;
-    }
-  }
-  // The Ring emblem: "your Ring-bearer … can't be blocked by creatures with
-  // greater power" (rule 701.54c), the powers compared as blocks are declared.
-  if (
-    hasRingBearerDesignation(attacker) &&
-    computeCharacteristics(state, registry, blockerId).power > computeCharacteristics(state, registry, attackerId).power
-  ) {
-    const attackerDef = registry.get(printedCardName(attacker));
-    return `${blockerDef.name} can't block ${attackerDef.name}, a Ring-bearer with less power`;
-  }
+  const refused = whyBlockRefused(state, registry, player, blockerId, attackerId);
+  if (refused !== null) return `${blockerDef.name} can't block ${registry.get(printedCardName(attacker)).name}${refused}`;
   // Fear (702.36) / Intimidate (702.13) — blockable only by an artifact
   // creature, plus black creatures (fear) or colour-sharers (intimidate).
   const fear = objHasKeyword(state, registry, attackerId, "fear");

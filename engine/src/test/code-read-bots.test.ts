@@ -412,6 +412,12 @@ describe("an attack called a kill is one however they block", () => {
     expect(sent(army, ["75 Soldier Token"], { life: 5 }).v1).toEqual(["Goblin Token→bob", "Soldier Token→bob"]);
   });
 
+  it("by what they can't block (509.1b)", () => {
+    const team = ["Steel Leaf Champion", "Llanowar Elves"];
+    expect(sent(team, ["Grizzly Bears"], { life: 5 })).toEqual({ v1: all(team), v2: all(team) });
+    expect(sent(team, ["Hill Giant"], { life: 5 }).v1).toEqual(["Steel Leaf Champion→bob"]);
+  });
+
   it("which Thorn Elemental, blocked, deals him and not the blocker (510.1c)", () => {
     // Seven of the eight: by itself it isn't the kill, and it killed the Giant.
     const { game, a, b } = table({ life: 8 });
