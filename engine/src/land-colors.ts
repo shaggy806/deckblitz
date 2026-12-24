@@ -17,6 +17,7 @@
  * only has to order a handful of lands. Pure over the state; no `bot/` import.
  */
 
+import { isManaAbility } from "./abilities.js";
 import { goneAtEndStep } from "./bot/gone-at-end-step.js";
 import type { CardRegistry } from "./cards.js";
 import type { CardDefinition } from "./cards/define.js";
@@ -662,4 +663,26 @@ export function commanderReadiness(state: GameState, registry: CardRegistry, me:
     total += ready * value;
   }
   return total;
+}
+
+/** Whether a land makes mana, by itself or by what its text could come to:
+ * Maze of Ith and Dark Depths don't. True when in doubt. */
+export function landMakesMana(registry: CardRegistry, cardName: string): boolean {
+  if (!registry.has(cardName)) return true;
+  const def = registry.get(cardName);
+  if (!def.types.includes("land")) return true;
+  const basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+  if (def.subtypes.some((subtype) => basic.includes(subtype))) return true;
+  if (def.activated.some((ability) => isManaAbility(ability))) return true;
+  // Anything else of its definition that could come to mana: an ability a
+  // chapter gives it (Urza's Saga), a land it fetches, a basic type named
+  // or chosen (Thran Portal), a land it copies (Vesuva).
+  const whole = JSON.stringify(def);
+  return (
+    whole.includes('"add-mana"') ||
+    whole.includes('"search-library"') ||
+    whole.includes("ChosenLandType") ||
+    whole.includes('"copyOnEnter":{') ||
+    basic.some((subtype) => whole.includes(`"${subtype}"`))
+  );
 }

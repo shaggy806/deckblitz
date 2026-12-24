@@ -81,7 +81,7 @@ import { engineWorthDeployed, playerFeatures } from "./bot/features.js";
 import { lethalDamageTo, killsForDivision } from "./bot/divisions.js";
 import { leavesUnpayableBill } from "./bot/upkeep-bill.js";
 import { legendWouldGo } from "./bot/copy-targets.js";
-import { allColors, cardManaColors, castGain, colorToName, landFaces, landsToFind, manaSourceColors, newColorsFirst } from "./land-colors.js";
+import { allColors, cardManaColors, castGain, colorToName, landFaces, landMakesMana, landsToFind, manaSourceColors, newColorsFirst } from "./land-colors.js";
 import { scryAway } from "./scry-pick.js";
 import { drawToll } from "./draw-toll.js";
 import { phaseOfStep } from "./turn.js";
@@ -3443,23 +3443,7 @@ export class HeuristicBotController extends AutomaticController {
    * in doubt, so only a land that plainly makes none waits.
    */
   protected landMakesMana(cardName: string): boolean {
-    if (!this.registry.has(cardName)) return true;
-    const def = this.registry.get(cardName);
-    if (!def.types.includes("land")) return true;
-    const basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
-    if (def.subtypes.some((subtype) => basic.includes(subtype))) return true;
-    if (def.activated.some((ability) => isManaAbility(ability))) return true;
-    // Anything else of its definition that could come to mana: an ability a
-    // chapter gives it (Urza's Saga), a land it fetches, a basic type named
-    // or chosen (Thran Portal), a land it copies (Vesuva).
-    const whole = JSON.stringify(def);
-    return (
-      whole.includes('"add-mana"') ||
-      whole.includes('"search-library"') ||
-      whole.includes("ChosenLandType") ||
-      whole.includes('"copyOnEnter":{') ||
-      basic.some((subtype) => whole.includes(`"${subtype}"`))
-    );
+    return landMakesMana(this.registry, cardName);
   }
 
   /** The number of `options` most of the opponents' shown cards match by mana

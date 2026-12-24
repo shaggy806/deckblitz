@@ -265,6 +265,14 @@ describe("what isn't a land, or isn't ramp, in an opening hand", () => {
     expect(beside("Selesnya Sanctuary")).toBe(beside("Forest"));
   });
 
+  it("doesn't count a land that makes no mana as one: Maze of Ith beside one Forest is a one-lander", () => {
+    const rest = ["Craw Wurm", "Colossal Dreadmaw", "Hill Giant", "Craw Wurm", "Colossal Dreadmaw"];
+    expect(keeps(hand("Maze of Ith", "Forest", ...rest), 0, COMMANDER)).toBe(false);
+    expect(scoreOpeningHand(hand("Maze of Ith", "Forest", ...rest), registry)).toBeLessThan(scoreOpeningHand(hand("Forest", "Forest", ...rest), registry));
+    // A fetch land and one a Saga gives mana are lands still.
+    expect(scoreOpeningHand(hand("Evolving Wilds", "Forest", ...rest), registry)).toBe(scoreOpeningHand(hand("Forest", "Forest", ...rest), registry));
+  });
+
   it("doesn't count a spell that sacrifices the land it fetches as ramp", () => {
     const withSpell = (spell: string) => scoreOpeningHand(hand("Forest", "Forest", spell, ...rest, "Craw Wurm"), registry);
     expect(withSpell("Llanowar Elves")).toBeGreaterThan(withSpell("Crop Rotation"));

@@ -47,7 +47,7 @@
  */
 
 import { isManaAbility } from "../abilities.js";
-import { cardManaColors, landFaces, playableFaces } from "../land-colors.js";
+import { cardManaColors, landFaces, landMakesMana, playableFaces } from "../land-colors.js";
 import type { Color } from "../mana.js";
 import { mulliganCardsOwed } from "../decisions/shared/mulligan-math.js";
 import type { CardDefinition, CardRegistry } from "../cards.js";
@@ -207,7 +207,13 @@ function readHand(
       return { id: object.id, isLand: false, spellToo: false, bounces: false, makesTwo: false, isRamp: false, manaValue: 99, needs: [], makes: new Set() };
     }
     const faces = playableFaces(registry, def);
-    const isLand = landFaces(registry, def).length > 0;
+    const landed = landFaces(registry, def);
+    // Maze of Ith is a land drop and no mana: beside one other land it was
+    // kept as a two-lander (a hunt game, p01, 2026-12-24).
+    if (landed.length > 0 && def.types.includes("land") && !landed.some((face) => landMakesMana(registry, face.name))) {
+      return { id: object.id, isLand: false, spellToo: false, bounces: false, makesTwo: false, isRamp: false, manaValue: 99, needs: [], makes: new Set() };
+    }
+    const isLand = landed.length > 0;
     return {
       id: object.id,
       isLand,
