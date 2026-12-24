@@ -368,6 +368,32 @@ describe("counters that can't be put on a permanent are no option to choose (rul
   });
 });
 
+describe("nor as a creature enters (Solemnity)", () => {
+  it("riot gives haste (its ruling), and tribute isn't paid (Solemnity's)", () => {
+    const cast1 = (name: string, land: string, solemnity: boolean) => {
+      const { game, a, b } = table({ players: 3 });
+      if (solemnity) spawn(game, "Solemnity");
+      lands(game, "Forest", 2);
+      lands(game, land, 3);
+      let asked = 0;
+      for (const seat of [a, b]) {
+        seat.chooseCreatureTypeFn = (_view, _source, options) => {
+          asked += 1;
+          return options[0];
+        };
+      }
+      const creature = toHand(game, name);
+      cast(game, creature);
+      return { asked: asked > 0, counters: counters(game, creature), haste: keywords(game, creature).has("haste") };
+    };
+    // The first option is the counter; Fanatic of Xenagos: "if tribute wasn't paid, it gets +1/+1 and gains haste until end of turn".
+    expect(cast1("Gruul Spellbreaker", "Mountain", false)).toEqual({ asked: true, counters: 1, haste: false });
+    expect(cast1("Gruul Spellbreaker", "Mountain", true)).toEqual({ asked: false, counters: 0, haste: true });
+    expect(cast1("Fanatic of Xenagos", "Mountain", false)).toEqual({ asked: true, counters: 1, haste: false });
+    expect(cast1("Fanatic of Xenagos", "Mountain", true)).toEqual({ asked: false, counters: 0, haste: true });
+  });
+});
+
 describe("'the exiled card' is each of the cards exiled, when the ability that exiled it did so more than once (rule 607.3)", () => {
   /** The seat casts, or plays, whatever a resolving ability offers it, and
    * notes the names it was offered each time; `max` of them, then declines. */

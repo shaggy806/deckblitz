@@ -21438,6 +21438,24 @@ export class Game {
         object.enterChoice = { ...object.enterChoice, amplified: 0 };
         continue;
       }
+      // Counters it can't have aren't an option (rule 608.2d): "it gains
+      // haste" (riot's ruling), and its opponent "can't pay tribute even if
+      // they want to" (Solemnity's).
+      if (
+        (next.kind === "riot" || next.kind === "unleash" || next.kind === "tribute") &&
+        this.countersPrevented({ object: id }, "+1/+1")
+      ) {
+        const { riot = [], unleash = [] } = object.enterChoice ?? {};
+        object.enterChoice = {
+          ...object.enterChoice,
+          ...(next.kind === "riot"
+            ? { riot: [...riot, "haste" as const] }
+            : next.kind === "unleash"
+              ? { unleash: [...unleash, false] }
+              : { tributePaid: false }),
+        };
+        continue;
+      }
       if (next.kind === "riot") {
         this.state.awaiting = {
           kind: "choose-creature-type",
