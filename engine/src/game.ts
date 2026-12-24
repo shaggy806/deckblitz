@@ -3549,6 +3549,9 @@ export class Game {
    * state: a restored game counts afresh. */
   private mandatoryResolutions = 0;
   private resolutionTrail: string[] = [];
+  /** The `eventSeq` as the first of those began: whatever was on the stack by
+   * then was waiting before any of them. */
+  private countedSince = 0;
   /** Whether this run of resolutions has already demanded different choices
    * of the players in its loop (`GameState.loopBreak`) — repeating anyway,
    * nothing can stop it. */
@@ -4135,10 +4138,7 @@ export class Game {
       } else {
         // Anything else a player does is a choice a loop of mandatory
         // actions doesn't contain.
-        this.mandatoryResolutions = 0;
-        this.resolutionTrail = [];
-        this.loopBreakDemanded = false;
-        unset(this.state, "loopBreak");
+        this.countResolutionsAfresh();
       }
     }
     if (decision !== undefined) {
@@ -38436,7 +38436,10 @@ export class Game {
    * short cycle over and over, nobody can stop it: passing isn't an action
    * the loop contains, and no player can be made to act to end it (732.5).
    * A loop that ends by itself — a drain that kills a player — ends long
-   * before. An answer given inside the chain (a trigger's target, a "you
+   * before, and a stack coming down is no loop, however much was on it
+   * (thirty-three Soul Wardens made at once are a thousand triggers): what was
+   * waiting before all of those counted has the count begin again.
+   * An answer given inside the chain (a trigger's target, a "you
    * may") is part of the cycle rather than ending the count: the first time
    * such a cycle repeats, the players answering in it must choose
    * differently (`GameState.loopBreak` — their "you may" becomes a no, a
@@ -38447,6 +38450,8 @@ export class Game {
   private noteMandatoryResolution(): void {
     const top = this.state.objects[this.state.zones.shared.stack[this.state.zones.shared.stack.length - 1]];
     if (top === undefined) return;
+    if ((top.stackedAtSeq ?? Infinity) < this.countedSince) this.countResolutionsAfresh();
+    if (this.mandatoryResolutions === 0) this.countedSince = this.state.eventSeq;
     this.mandatoryResolutions += 1;
     this.resolutionTrail.push(
       top.kind === "ability" ? `${top.cardName}#${top.abilityKind}${top.abilityIndex ?? ""}` : `${top.cardName}`,
@@ -38477,6 +38482,14 @@ export class Game {
       return;
     }
     this.endGame(null, "a loop of mandatory actions with no way to stop it (rule 104.4b)");
+  }
+
+  /** What has resolved so far is no loop (`noteMandatoryResolution`). */
+  private countResolutionsAfresh(): void {
+    this.mandatoryResolutions = 0;
+    this.resolutionTrail = [];
+    this.loopBreakDemanded = false;
+    unset(this.state, "loopBreak");
   }
 
   /**
@@ -79612,9 +79625,7 @@ controlledBy,
     Object.assign(state, fresh);
     invalidateComputedCache();
     // Not game state, but the old game's: a loop of resolutions in it.
-    this.mandatoryResolutions = 0;
-    this.resolutionTrail = [];
-    this.loopBreakDemanded = false;
+    this.countResolutionsAfresh();
 
     this.emit({ type: "game-restarted", by: pending.by, source: pending.source, players: [...players] });
     const shuffleLibraries = was.pregame?.unshuffled !== true;

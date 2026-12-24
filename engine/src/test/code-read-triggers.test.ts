@@ -58,3 +58,14 @@ describe("a token hears itself enter once, and the others it entered with", () =
     expect(tokensNamed(game, "Treasure Token")).toBe(90);
   });
 });
+
+it("a thousand triggers waiting at once are no loop (thirty-three Soul Wardens)", () => {
+  const { game } = table();
+  copies(game, spawn(game, "Soul Warden"), 33);
+  // Each token hears the other thirty-two, and the card all of them.
+  expect(game.state.zones.shared.stack).toHaveLength(33 * 33);
+  const before = game.state.players[A].life;
+  settle(game);
+  expect(game.state.result).toMatchObject({ over: false });
+  expect(game.state.players[A].life - before).toBe(33 * 33);
+});
