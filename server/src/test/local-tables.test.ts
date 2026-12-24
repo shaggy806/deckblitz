@@ -377,6 +377,95 @@ describe("a table in a page's worker", () => {
     expect(new Set(t.digests()).size).toBe(1);
   }, PLAYS);
 
+  // Each copy knew of a stand-in only from its own deal, so one dealt again
+  // mid-game had none. The host's plays them: once hers was dealt again, the
+  // game stopped at the away person's next real choice.
+  describe("a copy dealt again after the game began without a person", () => {
+    /** `d`'s tab closes: its worker, and the copy in it, are gone. */
+    const close = (t: ReturnType<typeof table>, d: Device): void => {
+      t.tables.close(d.conn);
+      t.devices.splice(t.devices.indexOf(d), 1);
+      t.rest();
+    };
+    /** `d`'s person opens the game again in a new tab, by their seat's token. */
+    const open = (t: ReturnType<typeof table>, d: Device): Device => {
+      const back = t.device(d.conn + 60, d.player, d.token);
+      back.join = { type: "join-room", roomId: ROOM };
+      t.tables.message(back.conn, { type: "table-join", roomId: ROOM, clientToken: d.token as string });
+      t.rest();
+      back.host.message({ type: "claim-seat", roomId: ROOM, seat: d.player as PlayerId, clientToken: d.token as string });
+      t.rest();
+      return back;
+    };
+    /** The last person at `seats` closes their tab, and Alice deals the next
+     * game without them: under way, the opening hands kept. */
+    const dealtWithout = (...seats: ("person" | "bot")[]) => {
+      const t = table(seats);
+      const alice = t.devices[0];
+      const gone = t.devices[t.devices.length - 1];
+      t.open();
+      t.playTo();
+      close(t, gone);
+      t.tables.message(alice.conn, { type: "table-rematch", roomId: ROOM });
+      t.playTo();
+      return { t, alice, gone, away: gone.player as PlayerId };
+    };
+    /** Plays `turns` more turns with whoever is there. */
+    const playOn = (t: ReturnType<typeof table>, turns: number): void => {
+      const until = t.roomOf(t.devices[0]).game.state.turn.number + turns;
+      for (let i = 0; i < 600; i += 1) {
+        t.rest();
+        const { result, turn, priority, awaiting } = t.roomOf(t.devices[0]).game.state;
+        if (result.over || turn.number >= until) break;
+        const waiting = t.waitingOn();
+        expect(waiting, `turn ${turn.number}, ${turn.step}: the game waits on ${awaiting?.player ?? priority.holder}`).not.toBeNull();
+        if (waiting !== null) t.move(waiting);
+      }
+      expect(t.roomOf(t.devices[0]).game.state.turn.number).toBeGreaterThanOrEqual(until);
+      expect(new Set(t.digests()).size).toBe(1);
+      for (const d of t.devices) expect(errors(d)).toEqual([]);
+    };
+
+    it.each([
+      ["from the whole log, nobody else there", ["person", "person"]],
+      ["from another device's state", ["person", "person", "person"]],
+    ] as const)("goes on with their stand-in bot: the host's, %s", (_how, seats) => {
+      const { t, alice, away } = dealtWithout(...seats);
+      close(t, alice);
+      const back = open(t, alice);
+      expect(back.starts.at(-1)?.from === 0).toBe(seats.length === 2);
+      expect(t.frames(back).at(-1)).toMatchObject({ game: 2, isHost: true });
+      playOn(t, 4);
+      // Shown as it is on every device: a person's seat, away, a bot playing it.
+      for (const d of t.devices) {
+        expect(t.roomOf(d).hasStandIn(away)).toBe(true);
+        expect(t.roomOf(d).seatStatuses().at(-1)).toMatchObject({ claimed: true, online: false, isBot: true });
+      }
+    }, PLAYS);
+
+    it("leaves the seat to a person who has been back since", () => {
+      const { t, alice, gone, away } = dealtWithout("person", "person", "person");
+      const [, bob] = t.devices;
+      close(t, open(t, gone));
+      close(t, alice);
+      const back = open(t, alice);
+      for (const d of [bob, back]) expect(t.roomOf(d).hasStandIn(away)).toBe(false);
+      expect(t.roomOf(back).seatStatuses().at(-1)).toMatchObject({ claimed: true, online: false, isBot: false });
+    }, PLAYS);
+
+    it("seats none for a person who left a game they were dealt into", () => {
+      const t = table(["person", "person", "person"]);
+      const [alice, bob, carol] = t.devices;
+      t.open();
+      t.rest();
+      // Gone before a card is played, or a hand kept.
+      close(t, carol);
+      close(t, alice);
+      const back = open(t, alice);
+      for (const d of [bob, back]) expect(t.roomOf(d).hasStandIn(carol.player as PlayerId)).toBe(false);
+    }, PLAYS);
+  });
+
   // 2026-12-10 (the user's call): a player back on another device takes over
   // the seat nobody is connected to.
   it("hands an away person's seat to another device that takes it over, the old device watching from then on", () => {

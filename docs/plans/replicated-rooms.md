@@ -658,7 +658,9 @@ it in a browser, raced it, and found the one thing missing.
 - **A choice of a player who never comes back holds the game**, as in a room on the server:
   nobody can make it, remove them or hand their seat to a bot. And a tab that was closed, not
   reloaded, has lost its seat's token (it is kept for the tab), so reopening the link watches;
-  also as at a room.
+  also as at a room. Since 2026-12-10 a player already gone as a game is dealt (a rematch) is
+  another matter: a stand-in bot plays their seat until they are back. The table says who
+  (`table-start`'s `standIns`, 2026-12-23), so a copy dealt again mid-game has it too.
 - **The bots forget across a handover** what a bot keeps between its decisions, the same loss
   a reloaded solo game takes.
 

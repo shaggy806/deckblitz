@@ -160,6 +160,11 @@ interface Table {
   readonly watchers: Set<ConnId>;
   readonly creator: PlayerId | null;
   host: PlayerId | null;
+  /** The people the game was dealt without, each until a device has been in
+   * their seat: a stand-in bot plays it. The table's to say, since a copy
+   * dealt later can't tell them from someone who left a game they had begun,
+   * whose choices wait for them. */
+  standIns: Set<PlayerId>;
   /** Set while the bots wait for a host whose device dropped. */
   hostTimer: unknown;
   lastActivityAt: number;
@@ -218,6 +223,7 @@ export class Tables {
       watchers: new Set(opening.watchers),
       creator: opening.creator,
       host: null,
+      standIns: new Set(),
       hostTimer: null,
       lastActivityAt: Date.now(),
       digests: new Map(),
@@ -387,6 +393,7 @@ export class Tables {
 
   /** Tells every device to deal its copy: at the start, and at a rematch. */
   private start(table: Table): void {
+    table.standIns = new Set([...table.seats].filter(([, seat]) => seat.conn === null).map(([player]) => player));
     for (const [player, seat] of table.seats) {
       if (seat.conn !== null) this.send(seat.conn, this.startFor(table, player, 0));
     }
@@ -403,6 +410,7 @@ export class Tables {
       from,
       log: table.log.slice(from),
       online: this.online(table),
+      ...(table.standIns.size > 0 ? { standIns: [...table.standIns] } : {}),
     };
   }
 
@@ -504,6 +512,7 @@ export class Tables {
       }
     }
     if (seat === null) table.watchers.add(conn);
+    else table.standIns.delete(seat);
     // Back with the token of a seat since taken over on another device: it
     // has no seat, and is told where its seat went, in a message its page
     // also reads as "forget that token" (`code`). Told before the game is

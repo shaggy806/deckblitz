@@ -530,6 +530,35 @@ describe("a table on the server", () => {
     expect(tables.summaries()[0]).toMatchObject({ gameNumber: 2, inputs: 0 });
   });
 
+  it("names the people a game was dealt without to every device it deals, until each is back", () => {
+    const { tables, take } = harness(0);
+    /** Who each `table-start` since last asked says a stand-in bot plays for. */
+    const told = (): (readonly PlayerId[])[] =>
+      take().flatMap(({ message }) => (message.type === "table-start" ? [message.standIns ?? []] : []));
+    const watch = (conn: number): void => tables.message(conn, { type: "table-join", roomId: "TABLE", from: 0 });
+    tables.open(opening());
+    expect(told()).toEqual([[], [], [], []]);
+    // Dave leaves a game he was dealt into: his choices wait for him.
+    tables.close(4);
+    watch(40);
+    expect(told()).toEqual([[]]);
+
+    // The next is dealt without him: to the three there and, once it is
+    // under way, to whoever comes.
+    tables.message(1, { type: "table-rematch", roomId: "TABLE" });
+    expect(told()).toEqual([[DAVE], [DAVE], [DAVE], [DAVE]]);
+    tables.message(1, { type: "table-input", roomId: "TABLE", after: 0, input: pass(BOB) });
+    tables.message(30, { type: "table-join", roomId: "TABLE", clientToken: "c", from: 0 });
+    watch(41);
+    expect(told()).toEqual([[DAVE], [DAVE]]);
+
+    // Back, his seat is his own again, though he leaves once more.
+    tables.message(42, { type: "table-join", roomId: "TABLE", clientToken: "d", from: 0 });
+    tables.close(42);
+    watch(43);
+    expect(told()).toEqual([[], []]);
+  });
+
   it("forgets a table nobody has been at for a while, and not one with someone at it", () => {
     const { tables } = harness(0);
     tables.open(opening());

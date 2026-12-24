@@ -1014,6 +1014,11 @@ export type ServerMessage =
       /** The people whose devices are connected to the table now. Absent
        * from a server older than it: everyone. */
       readonly online?: readonly PlayerId[];
+      /** The people this game was dealt without, each until their device has
+       * been back: a stand-in bot plays their seat, on a copy dealt at any
+       * time. Someone who left a game they were dealt into is not one: their
+       * choices wait for them. Absent: nobody. */
+      readonly standIns?: readonly PlayerId[];
       /** The game as another device at the table holds it, as text
        * (`stateToJson`), with the first `from` inputs in: the copy starts
        * from it, not from the recipe's deal, and applies `log` on top. */

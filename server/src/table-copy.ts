@@ -314,16 +314,14 @@ export class TableCopy {
       seatNames: names,
     });
     for (const seat of recipe.seats) if (seat.bot) this.room.addBot(seat.player, undefined, seat.name ?? undefined);
-    // A game dealt with a person's device gone (a rematch, say): a stand-in
-    // bot plays their seat until it's back, or the table would wait on their
-    // opening hand, since the host passes only their empty windows. Every
-    // copy dealt this way seats it; the host's alone plays it.
-    if (start.state === undefined && start.log.length === 0 && this.online !== null) {
-      for (const seat of recipe.seats) {
-        if (seat.bot || seat.player === this.seat || this.online.has(seat.player)) continue;
-        this.standIns.add(seat.player);
-        this.room.standInFor(seat.player);
-      }
+    // The people the game was dealt without (a rematch, say): a stand-in bot
+    // plays each one's seat until they're back, or the table would wait on
+    // their opening hand and every choice after it, since the host passes only
+    // their empty windows. Every copy seats it, however far into the game it is
+    // dealt; the host's alone plays it.
+    for (const player of start.standIns ?? []) {
+      this.standIns.add(player);
+      this.room.standInFor(player);
     }
     this.room.start();
     // Whatever the table has already done, in its order; then this copy's
