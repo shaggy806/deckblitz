@@ -23237,15 +23237,17 @@ export class Game {
     let selfIncrease = 0;
     for (const self of def.selfCostReduction === null ? [] : [def.selfCostReduction].flat()) {
       if (self.thisWay === "flashback" && costString !== def.flashback?.cost) continue;
-      // An `amounts` condition reads its amounts as the cost does (601.2f).
-      const amounts = (amount: EffectAmount): number => this.costAmount(amount, player, cardId, cardId);
-      if (!this.conditionMetFor(player, this.state.objects[cardId], self.condition, { amounts })) continue;
-      if (self.increaseGeneric !== undefined) selfIncrease += Math.max(0, this.costAmount(self.increaseGeneric, player, cardId, cardId));
-      if (self.reduceGeneric !== undefined) reduction += this.costAmount(self.reduceGeneric, player, cardId, cardId);
-      if (self.reduceColored !== undefined) {
-        const times = self.reduceColoredTimes === undefined ? 1 : this.costAmount(self.reduceColoredTimes, player, cardId, cardId);
-        if (times > 0) colored.push(coloredReductionOf(self.reduceColored, self.coloredOnly === true, times));
-      }
+      this.asSpellOf(player, cardId, this.countsCardsHeld(cardId, self), () => {
+        // An `amounts` condition reads its amounts as the cost does (601.2f).
+        const amounts = (amount: EffectAmount): number => this.costAmount(amount, player, cardId, cardId);
+        if (!this.conditionMetFor(player, this.state.objects[cardId], self.condition, { amounts })) return;
+        if (self.increaseGeneric !== undefined) selfIncrease += Math.max(0, amounts(self.increaseGeneric));
+        if (self.reduceGeneric !== undefined) reduction += amounts(self.reduceGeneric);
+        if (self.reduceColored !== undefined) {
+          const times = self.reduceColoredTimes === undefined ? 1 : amounts(self.reduceColoredTimes);
+          if (times > 0) colored.push(coloredReductionOf(self.reduceColored, self.coloredOnly === true, times));
+        }
+      });
     }
     // "That spell has undaunted" (Durnan of the Yawning Portal — rule
     // 702.125a), from the permission it's cast from exile under; another
@@ -24143,10 +24145,12 @@ export class Game {
       // "…for each artifact its controller controls" (Hum of the Radix): the
       // caster's side (rule 601.2a), not this static's.
       const reader = mod.amountsReadByCaster === true ? player : source.controller;
-      if (mod.reduceGeneric !== undefined) {
-        reduceGeneric += times * this.costAmount(mod.reduceGeneric, reader, source.id, cardId);
-      }
-      increaseGeneric += times * this.costAmount(mod.increaseGeneric ?? 0, reader, source.id, cardId);
+      const amountOf = (amount: EffectAmount, you: PlayerId): number => {
+        const read = (): number => this.costAmount(amount, you, source.id, cardId);
+        return typeof amount === "object" ? this.asSpellOf(player, cardId, this.countsCardsHeld(cardId, amount), read) : read();
+      };
+      if (mod.reduceGeneric !== undefined) reduceGeneric += times * amountOf(mod.reduceGeneric, reader);
+      increaseGeneric += times * amountOf(mod.increaseGeneric ?? 0, reader);
       if (mod.increasePerOtherSpellByCaster !== undefined) {
         // Its total cost is worked out before it counts as cast (601.2f, 601.2i).
         increaseGeneric += times * mod.increasePerOtherSpellByCaster * turnStatOf(this.state, player, "spells-cast");
@@ -24160,7 +24164,7 @@ export class Game {
           times *
           (mod.reduceColoredTimes === undefined
             ? 1
-            : this.costAmount(mod.reduceColoredTimes, source.controller, source.id, cardId));
+            : amountOf(mod.reduceColoredTimes, source.controller));
         if (n > 0) colored.push(coloredReductionOf(mod.reduceColored, mod.coloredOnly === true, n));
       }
     }
@@ -24168,7 +24172,7 @@ export class Game {
     for (const effect of this.state.playerEffects ?? []) {
       const mod = effect.reduceSpells;
       if (mod === undefined || (effect.owner !== player && mod.allCasters !== true)) continue;
-      if (matchesFilter(this.state, this.registry, cardId, mod.applies, { you: effect.owner })) {
+      if (this.asSpellOf(player, cardId, false, () => matchesFilter(this.state, this.registry, cardId, mod.applies, { you: effect.owner }))) {
         reduceGeneric += mod.reduceGeneric;
       }
     }
@@ -24188,6 +24192,71 @@ export class Game {
     }
     return { increaseGeneric, increaseColored, reduceGeneric, colored, minimumMana };
   }
+
+  /**
+   * `read`, part of what the spell `cardId` costs `player`, with the card as it
+   * is while that's worked out: a spell already on the stack (rules 601.2a,
+   * 601.2f), so its caster's, whoever owns the card (112.2) — Foundry Inspector's
+   * "artifact spells you cast" takes in one your Hostage Taker exiled — and no
+   * longer among the cards of the hand or graveyard it's cast from, for whatever
+   * counts those (`countsCardsHeld`): Maro, cast from a hand of four, is a 3/3
+   * spell to Goreclaw, and makes The Great Henge cost {1} more.
+   */
+  private asSpellOf<T>(player: PlayerId, cardId: ObjectId, countsCardsHeld: boolean, read: () => T): T {
+    const card = this.state.objects[cardId];
+    if (card === undefined || card.zone === "stack") return read();
+    const { controller, zone } = card;
+    const zones = this.state.zones.perPlayer[card.owner];
+    const held = zone === "hand" || zone === "graveyard" ? zones[zone] : undefined;
+    const leaves = countsCardsHeld && held?.includes(cardId) === true;
+    if (controller === player && !leaves) return read();
+    card.controller = player;
+    if (leaves && (zone === "hand" || zone === "graveyard")) zones[zone] = held.filter((id) => id !== cardId);
+    invalidateComputedCache();
+    try {
+      return read();
+    } finally {
+      card.controller = controller;
+      if (leaves && (zone === "hand" || zone === "graveyard")) zones[zone] = held;
+      invalidateComputedCache();
+    }
+  }
+
+  /** Whether `amounts`, part of a cost, can come out otherwise for the card
+   * being cast having left the hand or graveyard it's in: it counts those cards,
+   * or reads a power or toughness where something that is there, or the card
+   * itself, makes one of their number (Maro, Empyrial Plate). */
+  private countsCardsHeld(cardId: ObjectId, amounts: object): boolean {
+    const zone = this.state.objects[cardId]?.zone;
+    if (zone !== "hand" && zone !== "graveyard") return false;
+    let reads = Game.costReads.get(amounts);
+    if (reads === undefined) {
+      const text = JSON.stringify(amounts);
+      reads = { hand: /hand|hellbent/i.test(text), graveyard: /graveyard|delirium|threshold/i.test(text), size: /power|toughness/i.test(text) };
+      Game.costReads.set(amounts, reads);
+    }
+    if (reads[zone]) return true;
+    if (!reads.size) return false;
+    return (
+      Game.sizesFrom(this.registry.get(rulesTextName(this.state.objects[cardId])), zone) ||
+      computedCacheMemo(`sizesFrom:${zone}`, () =>
+        this.state.zones.shared.battlefield.some((id) => Game.sizesFrom(this.registry.get(rulesTextName(this.state.objects[id])), zone)),
+      )
+    );
+  }
+  private static readonly costReads = new WeakMap<object, { readonly hand: boolean; readonly graveyard: boolean; readonly size: boolean }>();
+
+  /** Whether a static of `def` makes a power or toughness of the cards in a hand
+   * or a graveyard. */
+  private static sizesFrom(def: CardDefinition, zone: "hand" | "graveyard"): boolean {
+    let known = Game.sizesFromKnown.get(def);
+    if (known === undefined) {
+      const sizes = JSON.stringify(def.static.map((s) => Object.entries(s).filter(([key]) => /pt/i.test(key))));
+      Game.sizesFromKnown.set(def, (known = { hand: /hand/i.test(sizes), graveyard: /graveyard/i.test(sizes) }));
+    }
+    return known[zone];
+  }
+  private static readonly sizesFromKnown = new WeakMap<CardDefinition, { readonly hand: boolean; readonly graveyard: boolean }>();
 
   /** The `costModification` statics that reach `cardId` as `player` casts it,
    * targets aside: on the battlefield, and Eminence's in the command zone. */
@@ -24225,17 +24294,18 @@ export class Game {
         // The filter is evaluated from *this static's controller's*
         // perspective, so `controlledBy: "you"` means "a spell its
         // controller casts" (Foundry Inspector reducing only its own
-        // controller's artifact spells, not anyone's) — fixed alongside
-        // needed-cards P16's Temur Battlecrier, which needs the same
-        // scoping for its live count.
+        // controller's artifact spells, not anyone's), read of the spell and
+        // not of the card, which is its owner's until then (`asSpellOf`).
         // Its mana value counts the X just announced (rules 202.3e, 601.2f —
         // Thryx's ruling): a card still in hand is judged as that spell.
         if (
-          !matchesFilter(this.state, this.registry, cardId, applies, {
-            you: source.controller,
-            source: source.id,
-            ...(xValue !== undefined ? { castX: xValue } : {}),
-          })
+          !this.asSpellOf(player, cardId, this.countsCardsHeld(cardId, mod.applies), () =>
+            matchesFilter(this.state, this.registry, cardId, applies, {
+              you: source.controller,
+              source: source.id,
+              ...(xValue !== undefined ? { castX: xValue } : {}),
+            }),
+          )
         ) {
           continue;
         }

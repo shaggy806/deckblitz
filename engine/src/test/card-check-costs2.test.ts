@@ -292,3 +292,76 @@ describe("what a cost sacrifices isn't sacrificed for its mana as well (rules 60
     expect(onBattlefield(two.game, two.ids)).toBe(1);
   });
 });
+
+describe("a spell's cost is worked out for the spell it is, already on the stack (rules 601.2a, 601.2f)", () => {
+  /** How many of `land` alice needs for bob's `name`, exiled by her Hostage Taker ("you may cast that card"), with `reducer`
+   * under `whose` control. */
+  const landsForBobs = (name: string, land: string, reducer: string, whose: typeof A): number => {
+    for (let n = 0; n < 9; n += 1) {
+      const { game, a } = table({ openingHandSize: 0 });
+      lands(game, land, n);
+      spawn(game, reducer, whose);
+      const card = spawn(game, name, B);
+      pickTargets(a, card);
+      enter(game, "Hostage Taker");
+      expect(zone(game, card)).toBe("exile");
+      if (offered(game, card)) return n;
+    }
+    return -1;
+  };
+
+  it('"spells you cast cost {1} less" is whoever casts the spell, not whose card it is', () => {
+    for (const reducer of ["Jhoira's Familiar", "Foundry Inspector", "Etherium Sculptor", "Enthusiastic Mechanaut"]) {
+      expect([landsForBobs("Darksteel Myr", "Wastes", reducer, A), landsForBobs("Darksteel Myr", "Wastes", reducer, B)], reducer).toEqual([2, 3]);
+    }
+    expect([landsForBobs("Shivan Dragon", "Mountain", "Dragonlord's Servant", A), landsForBobs("Shivan Dragon", "Mountain", "Dragonlord's Servant", B)]).toEqual([5, 6]);
+  });
+
+  it("The Great Henge, The Skullspore Nexus: the greatest power is Maro's once the spell has left the hand (their rulings)", () => {
+    for (const [name, held] of [["The Great Henge", 7], ["The Skullspore Nexus", 6]] as const) {
+      const cost = (forests: number): boolean => {
+        const game = bare();
+        spawn(game, "Maro", A);
+        lands(game, "Forest", forests);
+        const spell = toHand(game, name, A);
+        while (hand(game, A).length < held) toHand(game, "Wastes", A);
+        return offered(game, spell);
+      };
+      // {9}{G}{G} less 6, {8}{G}{G} less 5... each one more than with the spell itself counted: {1}{G}{G}.
+      expect([cost(2), cost(name === "The Great Henge" ? 3 : 3)], name).toEqual([false, true]);
+    }
+    // A power that counts nothing in hand is read as ever: Ghalta beside two Grizzly Bears costs {6}{G}{G}.
+    const game = bare();
+    for (const name of ["Grizzly Bears", "Grizzly Bears"]) spawn(game, name, A);
+    lands(game, "Forest", 8);
+    expect(offered(game, toHand(game, "Ghalta, Primal Hunger", A))).toBe(true);
+  });
+
+  it("Goreclaw, Terror of Qal Sisma: Maro cast from a hand of four is a 3/3 spell and costs its whole {2}{G}{G}", () => {
+    const tapsFor = (others: number): number => {
+      const game = bare();
+      spawn(game, "Goreclaw, Terror of Qal Sisma", A);
+      const forests = lands(game, "Forest", 4);
+      const maro = toHand(game, "Maro", A);
+      while (hand(game, A).length < others + 1) toHand(game, "Wastes", A);
+      cast(game, maro);
+      return forests.filter((id) => tapped(game, id)).length;
+    };
+    expect([tapsFor(3), tapsFor(4)]).toEqual([4, 2]);
+  });
+
+  it("Dusk Feaster, cast from the graveyard: delirium doesn't count the Feaster itself", () => {
+    const cost = (...others: string[]): number => {
+      for (let n = 0; n < 8; n += 1) {
+        const game = bare();
+        spawn(game, "Muldrotha, the Gravetide", A);
+        for (const name of others) toGraveyard(game, name, A);
+        lands(game, "Swamp", n);
+        if (offered(game, toGraveyard(game, "Dusk Feaster", A))) return n;
+      }
+      return -1;
+    };
+    // {5}{B}{B}, {2} less with four card types: a land, an instant and an artifact, and the Feaster's own creature isn't there by then.
+    expect([cost("Wastes", "Shock", "Sol Ring"), cost("Wastes", "Shock", "Sol Ring", "Grizzly Bears")]).toEqual([7, 5]);
+  });
+});
