@@ -5106,8 +5106,9 @@ export interface StaticAbility extends TypePatch, ColorPatch {
    * side, as it is as the ability triggers — or, for its own
    * leaves-the-battlefield ability, as it last existed there. Only abilities
    * of permanents: a spell's "when you cast this" isn't one, and nor is a
-   * command-zone card's. Only its controller's triggers; stacks with the
-   * cause-keyed doublers. The filter reads this static's permanent as its
+   * command-zone card's. Only its controller's triggers, but for an
+   * Equipment on it (`selfAndEquipment`), whoever controls that; stacks with
+   * the cause-keyed doublers. The filter reads this static's permanent as its
    * source — Roaming Throne's "another creature you control **of the chosen
    * type**" (`ofChosenType`), with `others` leaving the doubler itself out.
    */

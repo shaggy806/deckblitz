@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TriggeredAbility } from "../abilities.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import type { Game } from "../game.js";
-import type { ObjectId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import {
   A,
   B,
@@ -33,6 +33,7 @@ import {
   table,
   toGraveyard,
   toHand,
+  tokensNamed,
   toLibrary,
   toStep,
   zone,
@@ -524,5 +525,43 @@ describe("\"a creature destroyed this way\" isn't the Aura umbra armor had destr
       look(def, def.text, {});
     }
     expect([...wrong]).toEqual([]);
+  });
+});
+
+describe("Cloud, Midgar Mercenary: \"if a triggered ability of Cloud or an Equipment attached to it triggers\"", () => {
+  const equipped = (game: Game, equipment: string, player: PlayerId = A): { cloud: ObjectId; it: ObjectId } => {
+    const [cloud, it] = [spawn(game, "Cloud, Midgar Mercenary"), spawn(game, equipment, player)];
+    game.state.objects[cloud].counters["+1/+1"] = 2;
+    game.debugApplyEffect(player, { kind: "attach", target: 0 }, [ref(cloud)], { source: it });
+    expect(game.state.objects[it].attachedTo).toBe(cloud);
+    return { cloud, it };
+  };
+
+  it.each([A, B])("an Equipment of anyone's: %s's Skullclamp draws four as he dies", (player) => {
+    const { game } = table();
+    const { cloud } = equipped(game, "Skullclamp", player);
+    const before = hand(game, player).length;
+    destroy(game, cloud);
+    expect(hand(game, player).length - before).toBe(4);
+  });
+
+  it("the ability it has as it's put into the graveyard looks back to when it was on him (rule 603.10a)", () => {
+    const { game, a } = table();
+    lands(game, "Plains", 4);
+    pickModes(a, 0);
+    const { cloud, it } = equipped(game, "Krovod Haunch");
+    destroy(game, it);
+    expect([zone(game, it), zone(game, cloud)]).toEqual(["graveyard", "battlefield"]);
+    // "You may pay {1}{W}. If you do, create two 1/1 white Dog creature tokens", twice.
+    expect(tokensNamed(game, "1/1 White Dog Token", A)).toBe(4);
+    // On another creature it triggers once.
+    const other = table();
+    lands(other.game, "Plains", 4);
+    pickModes(other.a, 0);
+    spawn(other.game, "Cloud, Midgar Mercenary");
+    const haunch = spawn(other.game, "Krovod Haunch");
+    other.game.debugApplyEffect(A, { kind: "attach", target: 0 }, [ref(spawn(other.game, "Grizzly Bears"))], { source: haunch });
+    destroy(other.game, haunch);
+    expect(tokensNamed(other.game, "1/1 White Dog Token", A)).toBe(2);
   });
 });

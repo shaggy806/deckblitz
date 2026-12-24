@@ -24756,6 +24756,13 @@ export class Game {
     const source = this.state.objects[sourceId];
     if (source === undefined || (!departed && source.zone !== "battlefield" && source.zone !== "stack")) return 0;
     const ofSpell = !departed && source.zone === "stack";
+    const isEquipment = (): boolean =>
+      departed
+        ? source.lastKnown?.subtypes.includes("Equipment") === true
+        : effectiveSubtypes(this.state, this.registry, source).includes("Equipment");
+    /** "As long as Cloud is equipped", and nothing else. */
+    const whileEquipped = (c: StaticCondition | undefined): boolean =>
+      c?.kind === "source" && Object.keys(c.filter).length === 1 && c.filter.equipped === true;
     let count = 0;
     for (const id of staticsBearing(this.state, this.registry, "doubleTriggersOf", true)) {
       const doubler = this.state.objects[id];
@@ -24764,7 +24771,20 @@ export class Game {
       // she remains tapped").
       for (const ability of this.staticsOfSource(doubler)) {
         const d = ability.doubleTriggersOf;
-        if (d === undefined || d.anywhere === true || !this.staticActive(doubler, ability)) continue;
+        if (d === undefined || d.anywhere === true) continue;
+        // "An Equipment attached to it" (Cloud, Midgar Mercenary): whoever
+        // controls the Equipment. The ability it has as it leaves looks back
+        // to when it was on him (rule 603.10a), who was equipped then, though
+        // it may have been the only one.
+        const onIt = departed
+          ? source.lastKnown?.attachedTo === id && source.lastKnown.attachedToStint === (doubler.zoneChangeCount ?? 0)
+          : source.attachedTo === id;
+        const itsEquipment = d.selfAndEquipment === true && onIt && isEquipment();
+        if (!this.staticActive(doubler, ability) && !(departed && itsEquipment && whileEquipped(ability.condition))) continue;
+        if (itsEquipment) {
+          count += 1;
+          continue;
+        }
         // "A triggered ability of equipped creature" (Wizard's Staff): the
         // host's, whoever controls it. A departed host's leaves-the-
         // battlefield ability looks back (rule 603.10a) to the Equipment
@@ -24775,12 +24795,7 @@ export class Game {
         }
         if (doubler.controller !== controller) continue;
         if (ofSpell && d.spells !== true) continue;
-        const ofSelfOrEquipment =
-          d.selfAndEquipment === true &&
-          (sourceId === id ||
-            (!departed &&
-              source.attachedTo === id &&
-              effectiveSubtypes(this.state, this.registry, source).includes("Equipment")));
+        const itself = d.selfAndEquipment === true && sourceId === id;
         const matches =
           d.filter !== undefined &&
           !(d.others === true && sourceId === id) &&
@@ -24790,7 +24805,7 @@ export class Game {
             source: id,
             ...(departed ? { lastKnown: true } : {}),
           });
-        if (ofSelfOrEquipment || matches) count += 1;
+        if (itself || matches) count += 1;
       }
     }
     // A doubler that left in the event the ability triggers on — the ability's
@@ -24819,9 +24834,8 @@ export class Game {
           // Only a condition a departed permanent can still answer.
           const c = ability.condition;
           if (c !== undefined) {
-            const equippedOnly = c.kind === "source" && Object.keys(c.filter).length === 1 && c.filter.equipped === true;
             const holds =
-              (equippedOnly && last.equipped) ||
+              (whileEquipped(c) && last.equipped) ||
               (c.kind === "enduring-story" && this.state.players[last.controller]?.enduringStory === true);
             if (!holds) continue;
           }
@@ -24830,14 +24844,12 @@ export class Game {
             if (attachedAsItLeft(id, sourceId)) count += 1;
             continue;
           }
+          if (d.selfAndEquipment === true && attachedAsItLeft(sourceId, id) && isEquipment()) {
+            count += 1;
+            continue;
+          }
           if (last.controller !== controller) continue;
-          const ofSelfOrEquipment =
-            d.selfAndEquipment === true &&
-            (sourceId === id ||
-              (attachedAsItLeft(sourceId, id) &&
-                (departed
-                  ? source.lastKnown?.subtypes.includes("Equipment") === true
-                  : effectiveSubtypes(this.state, this.registry, source).includes("Equipment"))));
+          const itself = d.selfAndEquipment === true && sourceId === id;
           const matches =
             d.filter !== undefined &&
             !(d.others === true && sourceId === id) &&
@@ -24846,7 +24858,7 @@ export class Game {
               source: id,
               ...(departed ? { lastKnown: true } : {}),
             });
-          if (ofSelfOrEquipment || matches) count += 1;
+          if (itself || matches) count += 1;
         }
       }
     }
