@@ -30,7 +30,7 @@ export default defineCard({
       {
         kind: "damage-rule",
         to: { players: "you" },
-        by: { filter: { type: "creature", controlledBy: "opponent" } },
+        by: { filter: { type: "creature", controlledBy: "opponent", asSource: true } },
         then: {
           kind: "reflexive-trigger",
           targets: [],

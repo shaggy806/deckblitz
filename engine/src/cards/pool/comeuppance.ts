@@ -24,7 +24,7 @@ export default defineCard({
       {
         kind: "damage-rule",
         to: TO,
-        by: { filter: { type: "creature", controlledBy: "opponent" } },
+        by: { filter: { type: "creature", controlledBy: "opponent", asSource: true } },
         then: { kind: "damage", amount: "x", target: "trigger-object" },
       },
       {

@@ -148,6 +148,75 @@ describe("Brave the Sands", () => {
   });
 });
 
+describe("a creature that deals damage is a permanent on the battlefield, not a creature card (rule 109.2)", () => {
+  it("Obscuring Haze: \"by creatures your opponents control\" — a Twinshot Sniper channelled from the hand deals its 2 damage", () => {
+    const { game } = table();
+    lands(game, "Forest", 3);
+    lands(game, "Mountain", 2, B);
+    const sniper = toHand(game, "Twinshot Sniper", B);
+    cast(game, toHand(game, "Obscuring Haze"));
+    pass(game);
+    activate(game, sniper, 0, { player: B, targets: [ref(A)] });
+    expect(zone(game, sniper)).toBe("graveyard");
+    expect(life(game, A)).toBe(18);
+  });
+
+  it("Obscuring Haze: \"by creatures your opponents control\" — a cycled Gempalm Incinerator deals its damage", () => {
+    const { game, b } = table();
+    lands(game, "Forest", 3);
+    lands(game, "Mountain", 2, B);
+    for (let i = 0; i < 3; i += 1) spawn(game, "Goblin Piker", B);
+    const giant = spawn(game, "Hill Giant");
+    const incinerator = toHand(game, "Gempalm Incinerator", B);
+    cast(game, toHand(game, "Obscuring Haze"));
+    pass(game);
+    pickTargets(b, giant);
+    pickModes(b, 0);
+    game.dispatch({ type: "cycle", player: B, card: incinerator } as any);
+    settle(game);
+    expect(zone(game, incinerator)).toBe("graveyard");
+    expect(zone(game, giant)).toBe("graveyard");
+  });
+
+  // Not of this batch: the same question asked of a static's `source`.
+  it("Gratuitous Violence: \"a creature you control\" — a channelled Twinshot Sniper's 2 damage isn't doubled", () => {
+    const { game } = table();
+    lands(game, "Mountain", 2);
+    spawn(game, "Gratuitous Violence");
+    activate(game, toHand(game, "Twinshot Sniper"), 0, { targets: [ref(B)] });
+    expect(life(game, B)).toBe(18);
+  });
+
+  it("one sacrificed for its own ability deals it as it last was, and \"creature sources\" takes in a card", () => {
+    const dealt = (double: string, dealer: (game: Game) => void): number => {
+      const { game } = table();
+      lands(game, "Mountain", 2);
+      spawn(game, double);
+      dealer(game);
+      return 20 - life(game, B);
+    };
+    const fanatic = (game: Game): void => activate(game, spawn(game, "Mogg Fanatic"), 0, { targets: [ref(B)] });
+    const sniper = (game: Game): void => activate(game, toHand(game, "Twinshot Sniper"), 0, { targets: [ref(B)] });
+    expect(dealt("Gratuitous Violence", fanatic)).toBe(2);
+    expect(dealt("Absorbing Man and Titania", sniper)).toBe(4);
+  });
+
+  it("a card whose text says \"source\" of a type says so in its filter, and no other does", () => {
+    const wrong: string[] = [];
+    const look = (name: string, node: any, text: string): void => {
+      if (node === null || typeof node !== "object") return;
+      const own = typeof node.text === "string" ? node.text : text;
+      const filter = node.event === "would-deal-damage" ? node.source : node.kind === "damage-rule" ? node.by?.filter : undefined;
+      if (filter !== undefined && (filter.type ?? filter.types ?? filter.subtype ?? filter.subtypes) !== undefined) {
+        if (/ sources? /i.test(own.replace(/\.$/, " ")) !== (filter.asSource === true)) wrong.push(name);
+      }
+      for (const key of Object.keys(node)) look(name, node[key], own);
+    };
+    for (const def of POOL_CARDS) look(def.name, def, "");
+    expect(wrong).toEqual([]);
+  });
+});
+
 // How often a cost paid any number of times is offered is the mana its player can make over that cost (`kickedVariants` in
 
 /** The types of `player`'s floating mana, sorted. */

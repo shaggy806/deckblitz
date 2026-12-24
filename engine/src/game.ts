@@ -78116,6 +78116,7 @@ controlledBy,
       if (by.except !== undefined && this.sameStint(source, by.except)) return false;
       if (sourceLastKnown === undefined && this.state.objects[source] === undefined) return false;
       if (
+        !this.dealsAsNamed(by.filter, source, sourceLastKnown) ||
         !matchesFilter(this.state, this.registry, source, by.filter, {
           you: by.you,
           ...(by.origin !== undefined ? { source: by.origin } : {}),
@@ -78996,6 +78997,18 @@ controlledBy,
     return isColorlessDamageSource(this.state, this.registry, source, sourceLastKnown) ? { colorless: true } : {};
   }
 
+  /** Whether what deals damage is of the kind of thing `filter` speaks of: "a
+   * creature", "Deserts", without the word "source" (`CardFilter.asSource`),
+   * are permanents (rule 109.2) — not a card channelled or cycled from a hand
+   * — as they are or as they last were on the battlefield. */
+  private dealsAsNamed(filter: CardFilter, source: ObjectId, sourceLastKnown: LastKnownInfo | undefined): boolean {
+    if (filter.asSource === true) return true;
+    const named = filter.type ?? filter.types ?? filter.subtype ?? filter.subtypes;
+    if (named === undefined) return true;
+    if (sourceLastKnown !== undefined) return sourceLastKnown.offBattlefield !== true;
+    return this.state.objects[source]?.zone === "battlefield";
+  }
+
   /** What protection (rule 702.16e) reads of a damage source: the source as
    * it is, or as it last existed, with no colour if it's a colorless source
    * of damage (Ghostly Flame). */
@@ -79120,6 +79133,7 @@ controlledBy,
     if (r.source === undefined) return true;
     return (
       (sourceLastKnown !== undefined || this.state.objects[source] !== undefined) &&
+      this.dealsAsNamed(r.source, source, sourceLastKnown) &&
       matchesFilter(this.state, this.registry, source, r.source, {
         you,
         // "Of the chosen type" reads this permanent's choice (Collective Inferno).
@@ -79341,6 +79355,7 @@ controlledBy,
         if (
           rule.by !== undefined &&
           ((sourceLastKnown === undefined && this.state.objects[source] === undefined) ||
+            !this.dealsAsNamed(rule.by, source, sourceLastKnown) ||
             !matchesFilter(this.state, this.registry, source, rule.by, {
               you: object.controller,
               source: id,

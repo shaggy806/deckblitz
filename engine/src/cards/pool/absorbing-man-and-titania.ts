@@ -23,7 +23,7 @@ export default defineCard({
       replacement: {
         event: "would-deal-damage",
         instead: { modify: { times: 2 } },
-        source: { type: "creature", controlledBy: "you" },
+        source: { type: "creature", controlledBy: "you", asSource: true },
       },
       text: TEXT,
     },

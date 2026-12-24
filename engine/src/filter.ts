@@ -1926,6 +1926,11 @@ export interface CardFilter {
    * instead (Rest in Peace) isn't to be found — unlike "from among the milled
    * cards" (rule 701.17c), which finds it there. */
   readonly inZone?: ZoneType;
+  /** Of what deals damage: "creature **sources** you control" (Absorbing Man
+   * and Titania) takes in a card dealing it from another zone, where "a
+   * creature you control" is a permanent alone (rule 109.2). Read by
+   * `Game.dealsAsNamed` for a filter naming a permanent's type or subtype. */
+  readonly asSource?: true;
   /**
    * None of the objects the resolving spell or ability has done this to —
    * Martial Coup's "create X 1/1 white Soldier creature tokens … destroy all
