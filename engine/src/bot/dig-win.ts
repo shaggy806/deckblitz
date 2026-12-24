@@ -110,9 +110,8 @@ function found(state: GameState, me: PlayerId, card: ObjectId, exiledFirst: numb
   return { ...state, zones: { ...state.zones, perPlayer: { ...state.zones.perPlayer, [me]: { ...zones, library } } } };
 }
 
-/** Whether `state` is inside a resolution, whose "this way" reads need the
- * event log a simulation otherwise drops (`simulateAction`'s `keepEvents`):
- * a dig answering its name choice or its offer, not one about to be cast. */
+/** Whether `state` is inside a resolution: a dig answering its name choice or
+ * its offer, not one about to be cast. */
 const midResolution = (state: GameState): boolean => state.resolutionSince !== undefined;
 
 /** A search under way: a played-out turn that reaches another dig names as
@@ -170,7 +169,6 @@ function winnerAmong(
       "turn",
       "acting",
       new NamingController(me, registry, name),
-      midResolution(state),
     );
     return after !== null && after.result.over && after.result.winner === me;
   };
@@ -196,7 +194,7 @@ function libraryNames(state: GameState, me: PlayerId): { readonly name: string; 
  * Tainted Pact offers, ends with the game won. */
 function winsTaking(state: GameState, registry: CardRegistry, me: PlayerId, start: Action): boolean {
   const self = new TakingController(me, registry);
-  const after = simulateAction(state, registry, start, "turn", "acting", self, midResolution(state));
+  const after = simulateAction(state, registry, start, "turn", "acting", self);
   return after !== null && after.result.over && after.result.winner === me;
 }
 

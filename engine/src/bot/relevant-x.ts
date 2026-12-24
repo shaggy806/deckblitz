@@ -269,7 +269,6 @@ const GROWING: ReadonlySet<string> = new Set([
   "surveil",
   "mill",
   "amass",
-  "investigate",
   "impulse-exile",
   "exile-from-library",
   "monstrosity",

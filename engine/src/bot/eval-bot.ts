@@ -4090,7 +4090,6 @@ export class EvalBotController extends HeuristicBotController {
                 previous,
                 spread,
               ),
-            false,
             // One activation alone was scored above: not played out again.
             2,
           ),
