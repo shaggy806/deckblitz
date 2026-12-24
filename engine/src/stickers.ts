@@ -22,7 +22,7 @@
  */
 
 import type { CardDefinition } from "./cards/define.js";
-import type { GameObject, GameState, PlacedSticker } from "./state.js";
+import type { GameObject, GameState } from "./state.js";
 import type { PlayerId } from "./primitives.js";
 
 /** An ability sticker as printed (rule 123.7): its ticket cost (123.3c) and
@@ -433,10 +433,6 @@ export function nameWithStickers(
   return name ?? undefined;
 }
 
-/** The name stickers on `object`, oldest first. */
-export const nameStickersOn = (object: GameObject): readonly PlacedSticker[] =>
-  (object.stickers ?? []).filter((s) => s.kind === "name");
-
 /** Whether `object` is "stickered" (rule 123.4): it has a sticker of any
  * kind on it now. */
 export const isStickered = (object: GameObject): boolean => (object.stickers?.length ?? 0) > 0;
@@ -498,10 +494,6 @@ export function stickerPtTotal(objects: readonly GameObject[], which: "power" | 
   }
   return total;
 }
-
-/** The stickers on `object` of one kind, oldest first. */
-export const stickersOfKind = (object: GameObject, kind: StickerKind): readonly PlacedSticker[] =>
-  (object.stickers ?? []).filter((s) => s.kind === kind);
 
 /** The stickers `player` has put on objects they own that are on one now
  * (rule 123.3): a sticker on an object that went to a hand or library was

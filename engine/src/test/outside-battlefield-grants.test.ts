@@ -406,6 +406,9 @@ describe("grantsForetellInHand", () => {
     expect(withGenericReducedBy("{W}{W}", 2)).toBe("{W}{W}");
     expect(withGenericReducedBy("{2}", 2)).toBe("{0}");
     expect(withGenericReducedBy("{X}{1}{R}", 2)).toBe("{X}{R}");
+    // Less by a negative amount (107.1b), and a cost with two generic symbols.
+    expect(withGenericReducedBy("{2}{U}", -1)).toBe("{2}{U}");
+    expect(withGenericReducedBy("{1}{U}{2}", 2)).toBe("{U}{1}");
   });
 
   it("Dream Devourer: a nonland card is foretold for {2}, pumps her, and keeps its reduced cost after she's gone", () => {

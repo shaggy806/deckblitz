@@ -27,7 +27,7 @@ import type {
 import type { AggregateSpec, CardFilter, DamageSourceClause, ShareReference, SharedTypes, TypeShareReference } from "./filter.js";
 import { typeShareParts } from "./filter.js";
 import type { CardNameAim, CardNameChoice, CardNameFilter } from "./card-names.js";
-import { differentManaSplits, reduceGenericInCost, spentManaCount, type Color, type ManaCastFrom, type ManaProductionRule, type ManaSpendPurpose, type ManaSpentQuery, type ManaType, type SpendAs, type SpentMana } from "./mana.js";
+import { differentManaSplits, spentManaCount, withGenericReducedBy, type Color, type ManaCastFrom, type ManaProductionRule, type ManaSpendPurpose, type ManaSpentQuery, type ManaType, type SpendAs, type SpentMana } from "./mana.js";
 import type { ObjectId, PlayerId } from "./primitives.js";
 import { noteStateMutation } from "./characteristics.js";
 import { EVERY_CREATURE_TYPE, EVERY_LAND_TYPE, isCreatureType, isLandType, subtypeCount } from "./subtypes.js";
@@ -28666,7 +28666,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           return [{ payLife: n, text: option.text.split("{X}").join(`${n}`) }];
         }
         if ("payReduced" in option) {
-          const cost = reduceGenericInCost(option.payReduced, amountValue(option.reducedBy, ctx));
+          const cost = withGenericReducedBy(option.payReduced, amountValue(option.reducedBy, ctx));
           return [{ pay: cost, text: option.text.split("{X}").join(cost) }];
         }
         if ("payManaCostOf" in option) {
@@ -28675,7 +28675,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
           const cost =
             printed === null || option.reducedBy === undefined
               ? printed
-              : reduceGenericInCost(printed, amountValue(option.reducedBy, ctx));
+              : withGenericReducedBy(printed, amountValue(option.reducedBy, ctx));
           return cost === null
             ? []
             : [

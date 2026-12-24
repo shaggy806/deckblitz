@@ -125,8 +125,6 @@ function choosableManaValues(spec: ChoosePermanents, ctx: ResolutionContext): nu
     .map(({ object }) => ctx.manaValueOf({ kind: "object", object }));
 }
 
-export type CostActKind = keyof typeof COST_ACTS;
-
 function row(spec: EffectSpec): CostActRow<EffectSpec["kind"]> | undefined {
   return (COST_ACTS as Readonly<Record<string, CostActRow<EffectSpec["kind"]>>>)[spec.kind];
 }

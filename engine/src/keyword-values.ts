@@ -10,7 +10,7 @@
 
 import type { CardDefinition, KickerAlsoCost } from "./cards/define.js";
 import type { CardFilter } from "./filter.js";
-import { reduceGenericInCost } from "./mana.js";
+import { withGenericReducedBy } from "./mana.js";
 import type { ChosenSticker } from "./stickers.js";
 
 /**
@@ -83,5 +83,5 @@ export interface KeywordCostsPaid {
 export function keywordCostString(cost: KeywordCost, def: Pick<CardDefinition, "manaCost">): string | null {
   if (cost === "mana-cost") return def.manaCost;
   if (typeof cost === "string") return cost;
-  return def.manaCost === null ? null : reduceGenericInCost(def.manaCost, cost.manaCostLess);
+  return def.manaCost === null ? null : withGenericReducedBy(def.manaCost, cost.manaCostLess);
 }

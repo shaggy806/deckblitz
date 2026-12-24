@@ -644,20 +644,6 @@ export function colorSymbols(cost: ManaCost, colors: readonly Color[]): number {
   return symbols;
 }
 
-/**
- * `cost` with up to `n` generic mana off it (rule 118.7a: generic only).
- * Coloured symbols and X stay. The whole generic number gone reads as no
- * symbol, or `{0}` for a cost left with nothing at all.
- */
-export function reduceGenericInCost(cost: string, n: number): string {
-  if (n <= 0) return cost;
-  const match = /\{(\d+)\}/.exec(cost);
-  if (match === null) return cost;
-  const left = Math.max(0, Number(match[1]) - n);
-  const rest = cost.replace(match[0], left === 0 ? "" : `{${left}}`);
-  return rest === "" ? "{0}" : rest;
-}
-
 /** Mana value (converted mana cost). `{X}` counts as 0 (rule 202.3f). */
 export function manaValue(cost: ManaCost): number {
   return (
@@ -681,8 +667,10 @@ export interface ColoredReduction {
 
 /** A cost string less `by` generic mana (rule 118.7a: only its generic
  * component): `"{4}{W}{U}"` less 2 is `"{2}{W}{U}"`, `"{1}{W}"` less 2 is
- * `"{W}"`, `"{W}{W}"` stays, and one reduced to nothing is `"{0}"` (118.7). */
+ * `"{W}"`, `"{W}{W}"` stays, and one reduced to nothing is `"{0}"` (118.7).
+ * Reduced by less than nothing, it stays too (107.1b). */
 export function withGenericReducedBy(cost: string, by: number): string {
+  if (by <= 0) return cost;
   let left = by;
   const out = cost.replace(/\{(\d+)\}/g, (_token, digits: string) => {
     const take = Math.min(left, Number(digits));

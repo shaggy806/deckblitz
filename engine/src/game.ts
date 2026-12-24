@@ -584,7 +584,6 @@ import {
   withGenericReducedBy,
   withXSpendOnly,
   reduceManaCost,
-  reduceGenericInCost,
   addPoolUnits,
   poolSize,
   poolUnitsSince,
@@ -18957,7 +18956,7 @@ export class Game {
             const trample = hasTrample(this.state, this.registry, attackerId);
             // A player-chosen distribution (rule 510.1c — ROADMAP Phase 11
             // EG-4a) overrides the standard split; otherwise auto-assign
-            // (deathtouch already folded into `autoAssignForAttacker`).
+            // (deathtouch already folded into `autoAssignFor`).
             const perBlocker =
               override !== undefined &&
               (override.length === liveBlockers.length || override.length === liveBlockers.length + 1)
@@ -72797,7 +72796,7 @@ controlledBy,
     const discounts = this.activeStaticsOf(player, "blitzCostReductionPerCommanderCast", (a) => a.blitzCostReductionPerCommanderCast === true).length;
     if (discounts === 0) return costs;
     const casts = Object.values(this.state.players[player].commanderCastCounts).reduce((n, c) => n + c, 0);
-    return costs.map((each) => ({ ...each, cost: reduceGenericInCost(each.cost, casts * discounts) }));
+    return costs.map((each) => ({ ...each, cost: withGenericReducedBy(each.cost, casts * discounts) }));
   }
 
   /**

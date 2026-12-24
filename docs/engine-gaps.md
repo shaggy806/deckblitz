@@ -99,8 +99,8 @@ call, is larger than its worth today, or is reached by no pool card.
 - **A cost "reduced by {N}" doesn't reach {X}** (107.4b: {X} is generic mana; 118.7a). A cost
   written from another one, "its miracle cost is equal to its mana cost reduced by {4}" (Aminatou,
   Veil Piercer; Dream Devourer's foretell; the planes Terminus, Flamekin Village Square and
-  Singing Towers of Darillium), is a string: `reduceGenericInCost` and `withGenericReducedBy`
-  (`mana.ts`, from `keywordCostString` in `keyword-values.ts`) take the printed number off, and
+  Singing Towers of Darillium), is a string: `withGenericReducedBy` (`mana.ts`, from
+  `keywordCostString` in `keyword-values.ts`) takes the printed number off, and
   what is left of the {4} is lost. The Meathook Massacre as a miracle for X = 4 costs
   {4}{B}{B}, where {B}{B} is right. What's left over would have to go with the cost to where X is
   known, as a reduction does in the total cost (601.2f). Found 2026-12-22 by the planes' read; the

@@ -179,10 +179,7 @@ describe("_____ Goblin", () => {
     expect(offered?.fill).toBe(0);
     expect(nameOf(game.state.objects[goblin])).toBe("Baloney Goblin");
     expect(red(game)).toBe(4);
-    expect(viewFor(game.state, game.registry, B).objects[goblin]).toMatchObject({
-      name: "Baloney Goblin",
-      nameStickers: ["Baloney"],
-    });
+    expect(viewFor(game.state, game.registry, B).objects[goblin]).toMatchObject({ name: "Baloney Goblin" });
     expect(game.state.eventLog.some((e) => e.type === "sticker-put" && e.name === "Baloney Goblin")).toBe(true);
   });
 

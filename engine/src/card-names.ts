@@ -13,7 +13,7 @@
  *   split card, each face of a double-faced card and an adventurer's
  *   adventure are names of their own (201.4b–f), and the whole of a split
  *   card is not one (709.4a: "one of those names and not both").
- * - **The test** ({@link hasCardName}): an object has the chosen name if one
+ * - **The test** ({@link namesOf}): an object has the chosen name if one
  *   of its names is (709.4a) — either half's, for a split card anywhere but
  *   the stack; a face-down object has none (708.2a).
  * - **The suggestions** ({@link suggestedCardNames}): which names to offer
@@ -197,11 +197,6 @@ export function lastKnownNames(
 ): readonly string[] {
   if (lki.faceDown === true || lki.name === LOCKED_ROOM) return [];
   return withAllNames(registry, ownNames(registry, lki.renamed ?? lki.name), lki.allNamesOf);
-}
-
-/** Whether `object` has the name `name` — one of its names (709.4a). */
-export function hasCardName(registry: CardRegistry, object: GameObject, name: string): boolean {
-  return namesOf(registry, object).includes(name);
 }
 
 /** How many names a choice suggests up front. */

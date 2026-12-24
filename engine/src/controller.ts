@@ -720,7 +720,7 @@ const firstOfEach = (
  *
  * Kept under this name because it is on the engine's public seam
  * (`export * from "./controller.js"`). The implementation moved to
- * `combat/damage.ts`, which `Game.autoAssignForAttacker` now shares — the two
+ * `combat/damage.ts`, which `Game.autoAssignFor` now shares — the two
  * had byte-identical loops, so a rules fix to either would have disagreed
  * with the other.
  */

@@ -435,9 +435,6 @@ export interface VisibleObject {
   /** On a permanent: the die results stored on it, oldest first (Centaur of
    * Attention — `GameObject.storedResults`). Public. Absent with none. */
   readonly storedResults?: readonly number[];
-  /** The words of the name stickers on it, oldest first (rule 123.6) —
-   * public, like the name they make (`name`). Absent with none. */
-  readonly nameStickers?: readonly string[];
 }
 
 export interface PlayerView {
@@ -1038,9 +1035,6 @@ function visible(
     ...(zone === "battlefield" && object.storedResults !== undefined && object.storedResults.length > 0
       ? { storedResults: object.storedResults.map((s) => s.result) }
       : {}),
-    ...(object.stickers !== undefined && object.stickers.length > 0
-      ? { nameStickers: object.stickers.filter((s) => s.kind === "name").map((s) => s.text) }
-      : {}),
     counters: { ...object.counters },
     summoningSick: object.summoningSick,
     attacking: object.attacking,
@@ -1286,38 +1280,13 @@ export function ownLibraryTopSeen(state: GameState, registry: CardRegistry, play
 }
 
 /**
- * The card on top of `owner`'s library when `viewer` can see it — revealed to
- * everyone, or one `viewer` alone may look at (their own, or another
- * player's: Xanathar) — else `null`. All a bot may know of a library's order
- * (`bot/determinize.ts`'s `withHiddenCards`).
- */
-export function libraryTopSeenBy(
-  state: GameState,
-  registry: CardRegistry,
-  owner: PlayerId,
-  viewer: PlayerId,
-): ObjectId | null {
-  return seenLibraryTop(state, viewer, owner, sightOf(state, registry, viewer));
-}
-
-/** `libraryTopSeenBy` for every player's library at once, the viewer's sight
- * worked out a single time: a bot asks at every decision. */
-export function libraryTopsSeenBy(
-  state: GameState,
-  registry: CardRegistry,
-  viewer: PlayerId,
-): Record<PlayerId, ObjectId | null> {
-  const sight = sightOf(state, registry, viewer);
-  const tops: Record<PlayerId, ObjectId | null> = {};
-  for (const owner of state.turnOrder) tops[owner] = seenLibraryTop(state, viewer, owner, sight);
-  return tops;
-}
-
-/**
  * What of the hidden zones the board itself shows `viewer`: each library's
- * top card where they can see it (`libraryTopSeenBy`), and the players whose
- * hands are played revealed (`handsPlayedRevealed`). Both at once, the
- * viewer's sight worked out a single time: a bot asks at every decision.
+ * top card where they can see it (revealed to everyone, or one `viewer` alone
+ * may look at: their own, or another player's, Xanathar), and the players
+ * whose hands are played revealed (`handsPlayedRevealed`). All a bot may know
+ * of a library's order (`bot/determinize.ts`'s `withHiddenCards`). Both at
+ * once, the viewer's sight worked out a single time: a bot asks at every
+ * decision.
  */
 export function hiddenCardsInSight(
   state: GameState,

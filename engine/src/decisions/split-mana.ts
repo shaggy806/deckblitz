@@ -17,17 +17,6 @@ import type { Action, LegalAction } from "../actions.js";
 import type { ManaType } from "../mana.js";
 import { defineDecision } from "./define.js";
 
-/** `counts` as a full table over `colors` — every colour present, a missing
- * one 0. */
-export function splitOver(
-  colors: readonly ManaType[],
-  counts: Readonly<Partial<Record<ManaType, number>>>,
-): Record<ManaType, number> {
-  const out = {} as Record<ManaType, number>;
-  for (const color of colors) out[color] = counts[color] ?? 0;
-  return out;
-}
-
 export const splitMana = defineDecision({
   kind: "split-mana",
 

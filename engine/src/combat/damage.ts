@@ -9,7 +9,7 @@
  * `docs/plans/damage-assignment-order.md`.
  *
  * This module exists because the split had two implementations. `Game`'s
- * `autoAssignForAttacker` derived the blockers and their lethal amounts off
+ * `autoAssignFor` derived the blockers and their lethal amounts off
  * the board; `controller.ts`'s `standardDamageAssignment` took them
  * pre-computed from the `assign-combat-damage` offer. Below the derivation
  * the two loops were byte-identical, so a rules fix to either one would have
@@ -17,7 +17,7 @@
  * every controller answering another.
  *
  * {@link standardAssignment} is now the one copy, and
- * {@link autoAssignForAttacker} is the board-reading wrapper over it.
+ * {@link autoAssignFor} is the board-reading wrapper over it.
  *
  * Everything here is a read; applying an assignment stays on `Game`.
  */
@@ -137,7 +137,7 @@ export function splitOverPlaneswalker(
  * otherwise goes on the cheapest blocker still short of it — or, with every
  * blocker dead and no trample, on the last one killed.
  *
- * **The one copy.** `Game` reaches it through {@link autoAssignForAttacker}
+ * **The one copy.** `Game` reaches it through {@link autoAssignFor}
  * when nobody is asked; every controller reaches it directly as its default
  * answer when somebody is, and the client starts its damage bar from it.
  */
@@ -183,17 +183,6 @@ export function defaultAssignment(offer: DamageAssignmentOffer & { readonly forO
   // The other side tramples nothing on to its own player.
   const theirs = opposedAssignment(offer);
   return offer.overPlaneswalker === undefined ? theirs : [...theirs, 0];
-}
-
-/** {@link standardAssignment} with the offer read off the board — what the
- * engine assigns when {@link needsDamageAssignmentChoice} says there is no
- * choice worth asking about. */
-export function autoAssignForAttacker(
-  state: GameState,
-  registry: CardRegistry,
-  attackerId: ObjectId,
-): number[] {
-  return autoAssignFor(state, registry, attackerId);
 }
 
 /**
@@ -255,10 +244,11 @@ export function hasTrample(state: GameState, registry: CardRegistry, id: ObjectI
   );
 }
 
-/** The division made without asking: the standard one, or — when the other
- * side divides it (banding) — theirs ({@link opposedAssignment}). One amount
- * per blocker: what isn't asked about tramples nothing on to a planeswalker's
- * controller. */
+/** The division made without asking, where {@link needsDamageAssignmentChoice}
+ * says there is no choice worth asking about, the offer read off the board: the
+ * standard one, or — when the other side divides it (banding) — theirs
+ * ({@link opposedAssignment}). One amount per blocker: what isn't asked about
+ * tramples nothing on to a planeswalker's controller. */
 export function autoAssignFor(state: GameState, registry: CardRegistry, dealerId: ObjectId): number[] {
   const question = damageQuestionFor(state, registry, dealerId);
   return question.forOpponent ? opposedAssignment(question) : standardAssignment(question);

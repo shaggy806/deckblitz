@@ -303,17 +303,6 @@ export function abilityLifeCost(
   return state.players[player]?.commanderIdentity?.length ?? 0;
 }
 
-/** The printed form of an ability's life cost ("Pay 2 life"). */
-export function abilityLifeCostText(life: AbilityLifeCost): string {
-  if (typeof life === "number") return `Pay ${life} life`;
-  if (life === "x") return "Pay X life";
-  if (life === "half-rounded-up") return "Pay half your life, rounded up";
-  if (typeof life === "object") {
-    return `Pay ${life.each} life for each ${life.per === "card-in-hand" ? "card in your hand" : `${life.per.countersOnSource} counter on this permanent`}`;
-  }
-  return "Pay life equal to the number of colors in your commanders' color identity";
-}
-
 /**
  * What a craft ability exiles (rule 702.167a): `count` of them (`orMore`: that
  * many or more — "one or more creatures"), each matching `filter`. A type or
