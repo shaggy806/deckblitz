@@ -64534,9 +64534,8 @@ controlledBy,
     if (target.kind === "player") {
       const aura = this.state.objects[source];
       if (aura === undefined || aura.zone !== "battlefield" || aura.attachedToPlayer === target.player) return;
-      const auraDef = this.registry.get(printedCardName(aura));
-      if (!auraDef.subtypes.includes("Aura")) return;
-      if (!this.canEnchantPlayer(source, target.player, aura.controller, auraDef)) return;
+      if (this.attachmentKind(source) !== "aura") return;
+      if (!this.canEnchantPlayer(source, target.player, aura.controller, this.attachmentDefinition(aura))) return;
       const previous = aura.attachedTo;
       aura.attachedTo = null;
       aura.attachedToPlayer = target.player;
@@ -71087,12 +71086,13 @@ controlledBy,
 
   /** What `id` is to the attaching rules as it is now (layer 4, rules 301.5c,
    * 301.6), with bestow, a Licid and an enchant swap still Auras: `null` for
-   * anything else (303.4h). */
+   * anything else (303.4h), an Aura made something else among them (Song of
+   * the Dryads' "is a colorless Forest land"). */
   private attachmentKind(id: ObjectId): "aura" | "equipment" | "fortification" | null {
     const object = this.state.objects[id];
     if (object === undefined) return null;
-    if (this.attachmentDefinition(object).subtypes.includes("Aura")) return "aura";
     const subtypes = effectiveSubtypes(this.state, this.registry, object);
+    if (subtypes.includes("Aura")) return "aura";
     if (subtypes.includes("Equipment")) return "equipment";
     return subtypes.includes("Fortification") ? "fortification" : null;
   }
@@ -81476,12 +81476,13 @@ controlledBy,
       for (const id of this.state.zones.shared.battlefield) {
         const object = this.state.objects[id];
         // A bestowed Aura unattached, or attached to something it can't
-        // enchant, becomes unattached and ceases to be bestowed — a creature
-        // again, where it is (rule 702.103f, the exception to 704.5m).
+        // enchant, or made something else (704.5p), becomes unattached and
+        // ceases to be bestowed — a creature again, where it is (rule
+        // 702.103f, the exception to 704.5m).
         if (object.bestowed === true && this.inGame(object)) {
           const host = object.attachedTo;
           const def = bestowedDefinition(this.registry.get(printedCardName(object)));
-          if (host !== null && this.canEnchant(id, host, object.controller, def)) continue;
+          if (host !== null && this.attachmentKind(id) === "aura" && this.canEnchant(id, host, object.controller, def)) continue;
           unset(object, "bestowed");
           object.attachedTo = null;
           invalidateComputedCache();
@@ -81500,7 +81501,8 @@ controlledBy,
         if (object.attachedTo === null || !this.inGame(object)) continue;
         // An Aura's check is 704.5m's, below. An Equipment or a Fortification
         // that can't stay, or anything that's stopped being one (Armed with
-        // Proof gone), falls off and stays (704.5n, 704.5p).
+        // Proof gone, an Aura made a land by Song of the Dryads), falls off
+        // and stays (704.5n, 704.5p).
         const kind = this.attachmentKind(id);
         if (kind === "aura") continue;
         if (kind !== null && this.canEquip(id, object.attachedTo)) continue;
@@ -82555,9 +82557,10 @@ controlledBy,
     for (const id of battlefield) {
       const object = this.state.objects[id];
       // A Licid or a Necromancy that became an Aura is one like any other. (A
-      // bestowed one becomes a creature again instead — 702.103f, above.)
+      // bestowed one becomes a creature again instead — 702.103f, above; and
+      // one that's no Aura now, a land under Song of the Dryads, stays.)
       const def = object.bestowed === true ? this.registry.get(printedCardName(object)) : this.attachmentDefinition(object);
-      if (!def.subtypes.includes("Aura")) continue;
+      if (!def.subtypes.includes("Aura") || this.attachmentKind(id) !== "aura") continue;
       // Still being turned face up: "as this Aura is turned face up, you may
       // attach it to a creature" (Gift of Doom) hasn't been done, or its
       // choice answered, and nothing is checked in between (the ruling).
