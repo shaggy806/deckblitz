@@ -631,6 +631,7 @@ import {
   optionOfExtras,
   manaCombinations,
   multipliedManaOption,
+  leanest,
   planColorfulPayment,
   planPayment,
   searchPayment,
@@ -3071,6 +3072,9 @@ interface ManaSourceArrangement {
   /** `Game.payMana` has already tried without the permanents the player
    * protects from the auto-payer: plan with what's given. */
   readonly protecting?: boolean;
+  /** It is about to be paid, not only asked about: off no more sources than do
+   * (`leanest`), which a question has no need to find out. */
+  readonly paying?: true;
 }
 
 function arrangeManaSources(
@@ -12359,7 +12363,7 @@ export class Game {
         const payment =
           awaiting.costSacrifice !== undefined
             ? this.modesCostSacrificePlan(player, source, awaiting.costSacrifice, concrete, purpose)
-            : this.payMana(player, concrete, undefined, undefined, purpose);
+            : this.payMana(player, concrete, undefined, undefined, purpose, { paying: true });
         if (payment === null || payment === "no-mana") chosen = [];
         else {
           const spent = this.executePayment(player, payment);
@@ -29796,7 +29800,7 @@ export class Game {
         undefined,
         undefined,
         castFor,
-        manaArrangement,
+        { ...manaArrangement, paying: true },
       );
     // "For one spell this turn" (North Star): planned without it first, and
     // used up only by a spell that can't be paid otherwise — the one its
@@ -34294,7 +34298,7 @@ export class Game {
         ability.cost.tap || ability.zone !== undefined ? undefined : sourceId,
         ability.cost.tap ? sourceId : undefined,
         { kind: "ability", source: sourceId, ability, x: xValue },
-        manaArrangement,
+        { ...manaArrangement, paying: true },
       );
       if (payment === null) {
         throw new Error(`${player} cannot pay for ${def.name}'s ability`);
@@ -37585,8 +37589,9 @@ export class Game {
     if (exclude !== undefined && !(arrange?.withheld?.has(exclude) ?? false)) {
       arrange = { ...arrange, withheld: new Set([...(arrange?.withheld ?? []), exclude]) };
     }
-    const planned = this.readsColorsSpent(purpose) ? planColorfulPayment : planPayment;
-    const plan = planned(this.manaPlanningView(player, purpose, arrange), cost, purpose, avoid, exclude);
+    const colorful = this.readsColorsSpent(purpose);
+    const view = this.manaPlanningView(player, purpose, arrange);
+    const plan = (colorful ? planColorfulPayment : planPayment)(view, cost, purpose, avoid, exclude);
     if (plan === null && avoid !== undefined) {
       // `avoid` is only an order too, and the greedy planner can fail with
       // it: Dread Statuary's {4} with its own {C} left for last, beside a
@@ -37597,7 +37602,7 @@ export class Game {
       if (retried !== null) return retried;
     }
     if (plan !== null || arrange === undefined || (arrange.first === undefined && arrange.last === undefined)) {
-      return plan;
+      return plan !== null && arrange?.paying === true && !colorful ? leanest(plan, view, cost, purpose, { avoid, exclude }) : plan;
     }
     // `first` and `last` only order the sources — a preference — and the
     // planner takes them greedily in that order: a sacrificed Ornithopter of

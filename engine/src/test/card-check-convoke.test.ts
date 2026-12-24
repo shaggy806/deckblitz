@@ -75,6 +75,20 @@ describe("the automatic payment with lands and rocks that cost mana", () => {
     expect(castsOff(["Llanowar Elves", "Wastes", "Selvala, Heart of the Wilds", "Castle Garenbrig"], "Wurmcoil Engine")).toBe(false);
   });
 
+  it("leaves the land it can do without: {W}{U}{B} is three of a Mountain and three filter lands", () => {
+    // The Mountain, or one of two Plains, into the Catacombs, their {U} into the Gate for {W}{U}.
+    for (const names of [
+      ["Darkwater Catacombs", "Mystic Gate", "Cascade Bluffs", "Mountain", "Shadowblood Ridge"],
+      ["Plains", "Plains", "Darkwater Catacombs", "Mystic Gate"],
+    ]) {
+      const { game } = table();
+      const lands = board(game, ...names);
+      cast(game, toHand(game, "G'raha Tia, Scion Reborn"));
+      expect(lands.filter((id) => game.state.objects[id].tapped), names.join(", ")).toHaveLength(3);
+      expect(game.state.players[A].manaPool).toEqual([]);
+    }
+  });
+
   it("pays as it was planned: each converter after what pays for it, and nothing left over", () => {
     const spells: readonly (readonly [string, readonly string[]])[] = [
       ["Empyrean Eagle", ["Island", "Darkwater Catacombs", "Skycloud Expanse"]],

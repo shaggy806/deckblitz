@@ -15,7 +15,7 @@
 
 import type { ActivatedAbility } from "./abilities.js";
 import type { EffectSpec, ManaListSpec } from "./effects.js";
-import { COLORS, MANA_TYPES, differentManaSplits, manaValue, poolCounts, poolEntry, poolTotal, unitCount } from "./mana.js";
+import { COLORS, MANA_TYPES, differentManaSplits, manaValue, poolCounts, poolEntry, poolSize, poolTotal, unitCount } from "./mana.js";
 import type { Color, HybridOption, HybridPip, ManaCost, ManaFromSpec, ManaType, ManaUnit, SpendUnitAs, WideSpendAs } from "./mana.js";
 import type { ObjectId } from "./primitives.js";
 
@@ -2408,7 +2408,6 @@ export function planColorfulPayment(
   avoid?: ObjectId,
   exclude?: ObjectId,
 ): ManaPayment | null {
-  const lifeOf = (p: ManaPayment): number => p.life + p.steps.reduce((n, s) => n + s.pain + s.lifeCost, 0);
   let best = planPayment(view, cost, purpose, avoid, exclude);
   if (best === null) return null;
   let asked = cost;
@@ -2417,7 +2416,7 @@ export function planColorfulPayment(
     if (asked.colored[color] > 0) continue;
     const wider = { ...asked, generic: asked.generic - 1, colored: { ...asked.colored, [color]: 1 } };
     const plan = planPayment(view, wider, purpose, avoid, exclude);
-    if (plan === null || lifeOf(plan) > lifeOf(best)) continue;
+    if (plan === null || lifeSpent(plan) > lifeSpent(best)) continue;
     best = plan;
     asked = wider;
   }
@@ -2475,6 +2474,43 @@ export function planPayment(
     resolved: costAsSpendableWithin(resolved.concrete, view),
     purpose,
   };
+}
+
+/** The life `p` costs in all: its symbols paid so, and what its sources take. */
+const lifeSpent = (p: ManaPayment): number => p.steps.reduce((n, s) => n + s.pain + s.lifeCost, p.life);
+
+/** `plan`, a payment about to be made, off fewer of its sources where some of them
+ * pay and give up no more. A plan takes sources symbol by symbol, and a filter
+ * land or a Signet makes more than it was used for: {W}{U}{B} tapped two Plains,
+ * Darkwater Catacombs and Mystic Gate, where one Plains does. */
+export function leanest(
+  plan: ManaPayment,
+  view: ManaPlanningView,
+  cost: ManaCost,
+  purpose: ManaPurpose,
+  how: { readonly avoid?: ObjectId; readonly exclude?: ObjectId },
+): ManaPayment {
+  // Where no mana is left over, and none only changed color, all of it is needed.
+  const nets = plan.steps.map((step) => step.mana.length - step.spends.length);
+  if (nets.every((n) => n > 0) && nets.reduce((n, net) => n + net, poolSize(view.pool)) <= manaValue(plan.resolved)) return plan;
+  const isLost = ({ sacrifice, counterCost }: ManaPlanStep): boolean => sacrifice || counterCost !== undefined;
+  const lost = (p: ManaPayment): number => p.steps.filter(isLost).length;
+  const used = view.sources.filter((s) => plan.steps.some((step) => step.source === s.id));
+  // The one that gives up the most is the first to go, and then what comes last.
+  const givesUp = (s: ManaSource): number =>
+    plan.steps.reduce((n, step) => (step.source === s.id ? n + (isLost(step) ? 100 : 0) + step.pain + step.lifeCost : n), 0) +
+    (s.reserved === true || s.id === how.avoid ? 1000 : 0) +
+    (s.isCreature === true ? 0.5 : 0) +
+    (s.otherUse === true ? 0.25 : 0);
+  for (const s of [...used].reverse().sort((a, b) => givesUp(b) - givesUp(a))) {
+    const others = { ...view, sources: used.filter((other) => other !== s) };
+    const less = searchPayment(others, cost, purpose, how);
+    // A stack of tokens is one source, however many of them are tapped.
+    if (less !== null && less.steps.length < plan.steps.length && lifeSpent(less) <= lifeSpent(plan) && lost(less) <= lost(plan)) {
+      return leanest(less, others, cost, purpose, how);
+    }
+  }
+  return plan;
 }
 
 /** `view` as the passes read it: no option that is {@link searchPayment}'s
