@@ -527,6 +527,38 @@ describe("mana a player makes by hand while something is being paid for (rules 6
     }
   });
 
+  it("ward {2}: two creatures given to Phyrexian Altar pay it, and nobody is asked with one", () => {
+    for (const creatures of [1, 2]) {
+      const { game } = table();
+      const [, altar, ...bears] = board(game, "Mountain", "Phyrexian Altar", ...Array<string>(creatures).fill("Grizzly Bears"));
+      const aerialist = spawn(game, "Waterfall Aerialist", B);
+      cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(aerialist)], settle: false });
+      game.advanceUntil((s) => s.awaiting !== null || s.zones.shared.stack.length === 0);
+      expect(asked(game)?.payFirst).toBe(creatures === 2 ? true : undefined);
+      if (creatures === 2) {
+        for (const bear of bears) game.dispatch({ type: "activate-ability", player: A, source: altar, abilityIndex: 0, targets: [], sacrifice: bear, manaColors: ["R"] });
+        game.dispatch({ type: "choose-modes", player: A, modes: [0] });
+        settle(game);
+      }
+      expect(zone(game, aerialist)).toBe(creatures === 2 ? "graveyard" : "battlefield");
+    }
+  });
+
+  it("Thrull Wizard: {B} or {3} by hand is asked as one of them, so that a yes waits for its mana", () => {
+    const { game } = table();
+    board(game, "Swamp", "Phyrexian Altar", "Grizzly Bears", "Grizzly Bears", "Grizzly Bears");
+    const ritualist = toHand(game, "Vampire of the Dire Moon");
+    const wizard = spawn(game, "Thrull Wizard", B);
+    for (const id of [spawn(game, "Swamp", B), spawn(game, "Swamp", B)]) game.state.objects[id].tapped = false;
+    cast(game, ritualist, { settle: false });
+    game.dispatch({ type: "pass-priority", player: A });
+    game.dispatch({ type: "activate-ability", player: B, source: wizard, abilityIndex: 0, targets: [ref(ritualist)] });
+    game.advanceUntil((s) => s.awaiting !== null || s.zones.shared.stack.length === 0);
+    expect(asked(game)?.modeTexts).toHaveLength(1);
+    expect(asked(game)?.payFirst).toBe(true);
+    expect(game.canDispatch({ type: "choose-modes", player: A, modes: [0] })).toMatch(/must make the mana/);
+  });
+
   it("Simian Spirit Guide: exiled for mana as an attack's cost is paid under Propaganda", () => {
     for (const taxed of [true, false]) {
       const { game } = table();

@@ -31459,14 +31459,21 @@ export class Game {
     return candidates;
   }
 
+  /** The permanent `step` gives up for its mana: its source, or by hand what an
+   * altar takes. */
+  private static givenUpBy(step: ManaPlanStep): ObjectId | undefined {
+    if (step.takes !== undefined && step.takes !== "hand" && step.takes.length === 1) return step.takes[0];
+    return step.sacrifice ? step.source : undefined;
+  }
+
   /** How many each of `candidates` can give once `plan` is paid: a token
    * stack every token in it, less whatever the plan sacrifices for mana. */
   private costSacrificeLeftAfter(candidates: ReadonlySet<ObjectId>, plan: ManaPayment): Map<ObjectId, number> {
     const remaining = new Map<ObjectId, number>();
     for (const id of candidates) remaining.set(id, this.state.objects[id].stackCount ?? 1);
     for (const step of plan.steps) {
-      const gone = step.takes?.length === 1 ? (step.takes[0] as ObjectId) : step.source;
-      if (!step.sacrifice || !remaining.has(gone)) continue;
+      const gone = Game.givenUpBy(step);
+      if (gone === undefined || !remaining.has(gone)) continue;
       remaining.set(gone, Math.max(0, (remaining.get(gone) ?? 0) - 1));
     }
     return remaining;
@@ -58597,14 +58604,18 @@ controlledBy,
     };
     let available = options.filter(payable);
     if (available.length === 0) {
-      // Mana only its player could make by hand still pays it.
-      available = options.filter(
-        (o) =>
-          "pay" in o &&
-          o.waterbend !== true &&
-          this.canPayLife(player, o.andLife ?? 0, "not-a-cost") &&
-          this.payableByHand(player, parseManaCost(o.pay), otherCostPurpose(o.pay, o.paysX === true, o.paysFor)),
-      );
+      // Mana only its player could make by hand still pays it: one such cost,
+      // since a yes waits for the mana of the one asked for (Thrull Wizard's
+      // "{B} or {3}").
+      available = options
+        .filter(
+          (o) =>
+            "pay" in o &&
+            o.waterbend !== true &&
+            this.canPayLife(player, o.andLife ?? 0, "not-a-cost") &&
+            this.payableByHand(player, parseManaCost(o.pay), otherCostPurpose(o.pay, o.paysX === true, o.paysFor)),
+        )
+        .slice(0, 1);
     }
     if (available.length === 0) return null;
     const mana = available.find((o): o is Extract<BoundUnlessOption, { pay: string }> => "pay" in o);
@@ -75688,16 +75699,22 @@ controlledBy,
     // "Ward—Discard a card or pay {2}" (Titania, Rugged Rumbler): each cost
     // the payer could pay in full (rule 118.3) is a mode of its own, its mana
     // paid only if that one is chosen; declining them all counters.
+    const payable = (alt: WardCost): boolean => this.canPayWardCost(payer, alt, controller);
+    // Mana only its payer could make by hand pays it too (rule 605.3a): two
+    // creatures given to Phyrexian Altar for {2}, asked for as any other is.
+    const byHand = (alt: WardCost): boolean =>
+      alt.mana !== undefined && alt.waterbend !== true && this.handManaSources(payer).length > 0 && this.withHandMana(() => payable(alt));
     if (cost.or !== undefined) {
       const { or, ...first } = cost;
-      const payable = [first, ...or].filter((alt) => this.canPayWardCost(payer, alt, controller));
-      if (payable.length > 1) {
-        this.beginWardAlternatives(warded, controller, targetedBy, payable);
+      const alternatives = [first, ...or];
+      const now = alternatives.filter(payable);
+      if (now.length > 1) {
+        this.beginWardAlternatives(warded, controller, targetedBy, now);
         return;
       }
-      cost = payable[0] ?? first;
+      cost = now[0] ?? alternatives.find(byHand) ?? first;
     }
-    if (!this.canPayWardCost(payer, cost, controller)) {
+    if (!payable(cost) && !byHand(cost)) {
       this.emit({ type: "ward-unpaid", object: warded, player: payer, spell: targetedBy.object });
       // The ward ability's own effect (Guile reads whose it is).
       applyEffectSpec({ kind: "counter", target: 0 }, this.makeResolutionContext(warded, controller, [spellRef]));
@@ -75852,7 +75869,8 @@ controlledBy,
       lifeLeft -= plan.life;
       for (const step of plan.steps) {
         lifeLeft -= step.pain + step.lifeCost;
-        if (step.sacrifice) spent.set(step.source, (spent.get(step.source) ?? 0) + 1);
+        const gone = Game.givenUpBy(step);
+        if (gone !== undefined) spent.set(gone, (spent.get(gone) ?? 0) + 1);
       }
     }
     if (cost.payLife !== undefined && (lifeLeft < cost.payLife || !this.canPayLife(player, cost.payLife, "not-a-cost"))) {
