@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import {
-  A, B, activate, attack, cast, checkStateBased, controller, counters, keywords, lands, named, nextTurn, pickFromZone, ref, settle, spawn,
-  table, toGraveyard, toHand, toLibrary, toStep, zone,
+  A, B, activate, attack, cast, checkStateBased, controller, counters, hand, keywords, lands, named, nextTurn, pickFromZone, pickTargets,
+  ref, settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, zone,
 } from "./harness.js";
 
 type Game = ReturnType<typeof table>["game"];
@@ -142,5 +142,45 @@ describe("Whip of Erebos: exile it at the beginning of the next end step", () =>
       walk([def.effect, def.triggered, def.activated, def.modal]);
     }
     expect(wrong).toEqual([]);
+  });
+});
+
+/** Alice's ability of `id` has resolved and what it triggered is alone on the stack, waiting. */
+const triggerWaiting = (game: Game): void =>
+  game.advanceUntil(
+    (s) => s.zones.shared.stack.length === 1 && s.objects[s.zones.shared.stack[0]].abilityKind === "triggered" && s.priority.holder === A,
+  );
+/** Alice blinks `id` with Flicker of Fate, over what is on the stack, and everything resolves. */
+const flicker = (game: Game, id: ObjectId): void => {
+  lands(game, "Plains", 2);
+  cast(game, toHand(game, "Flicker of Fate"), { targets: [ref(id)] });
+};
+
+describe("a Class blinked with a trigger of its level waiting", () => {
+  // Rule 113.7a: the ability no longer needs its source; the text has no "if" (603.4).
+  it("Wizard Class: 'When this Class becomes level 2, draw two cards'", () => {
+    const { game } = table();
+    const wizard = spawn(game, "Wizard Class");
+    lands(game, "Island", 3);
+    activate(game, wizard, 0, { settle: false });
+    triggerWaiting(game);
+    const before = hand(game).length;
+    flicker(game, wizard);
+    expect(zone(game, wizard)).toBe("battlefield");
+    expect(hand(game).length - before).toBe(2);
+  });
+
+  it("Cleric Class: 'Whenever you gain life, put a +1/+1 counter on target creature you control'", () => {
+    const { game, a } = table();
+    const cleric = spawn(game, "Cleric Class");
+    const bears = spawn(game, "Grizzly Bears");
+    lands(game, "Plains", 4);
+    activate(game, cleric);
+    pickTargets(a, bears);
+    lands(game, "Plains", 1);
+    cast(game, toHand(game, "Healing Salve"), { modes: [0], targets: [ref(A)], settle: false });
+    triggerWaiting(game);
+    flicker(game, cleric);
+    expect(counters(game, bears)).toBe(1);
   });
 });

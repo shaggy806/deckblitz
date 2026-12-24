@@ -3448,12 +3448,17 @@ export const classLevel = (level: number, cost: string): ActivatedAbility => ({
 });
 
 /** "As long as this Class is level N or greater, it has [abilities]" (rule
- * 716.2a): each ability gated on the level — a static's condition, a
- * triggered ability's intervening-if (equivalent, since a level never goes
- * down, so one that triggered at level N is at level N still as it
- * resolves) — joined to any condition it already has. */
+ * 716.2a): each ability gated on the level, joined to any condition it
+ * already has — a static's `condition`, a triggered ability's
+ * `whileCondition`: the Class must have the level for it to trigger, not for
+ * it to resolve (rule 113.7a: blinked in response, it's a new Class at level
+ * 1). */
 export function atLevel<T extends StaticAbility | TriggeredAbility>(level: number, ability: T): T {
   const gate: StaticCondition = { kind: "class-level", atLeast: level };
+  if ("trigger" in ability) {
+    const during = ability.whileCondition;
+    return { ...ability, whileCondition: during === undefined ? gate : { kind: "all", of: [gate, during] } };
+  }
   return {
     ...ability,
     condition: ability.condition === undefined ? gate : { kind: "all", of: [gate, ability.condition] },
