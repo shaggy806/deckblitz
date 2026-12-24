@@ -2145,6 +2145,14 @@ export interface MoveCountersChooser {
   readonly prompt: string;
 }
 
+/** One of the moves an `"any"` `move-counters` makes. */
+export interface PlannedCounterMove {
+  readonly from: ObjectId;
+  readonly to: ObjectId;
+  readonly counter: string;
+  readonly amount: number;
+}
+
 /**
  * How far an `"any"` `move-counters` has got — set by the engine on the copy
  * each of its decisions carries on with. Never authored. The ends are object
@@ -2157,8 +2165,9 @@ export interface MoveCountersProgress {
   readonly to?: ObjectId;
   /** Permanents already chosen for the chosen end, not offered again. */
   readonly used: readonly ObjectId[];
-  /** Counters moved so far — `ifMoved`, `"one-or-more"`. */
-  readonly moved: number;
+  /** The moves answered for so far, made together once the last question is
+   * answered — `ifMoved`, `"one-or-more"`. */
+  readonly planned: readonly PlannedCounterMove[];
   /** The kinds still to ask about for the current pair of ends. */
   readonly kinds?: readonly string[];
   /** The move the answer to the last question asked for. */
@@ -17573,6 +17582,10 @@ export interface EffectApi {
   /** Move up to `amount` counters of kind `counter` from `from` onto `to`
    * (rule 122.5 — see the `"move-counters"` {@link EffectSpec}), put by the
    * effect's controller; how many moved, 0 when the move isn't possible. */
+  /** The same for several moves one instruction makes ("move any number of
+   * counters from this creature onto other creatures"): all at once, and what
+   * goes onto one permanent goes on it as one placement. How many it moved. */
+  moveCountersTogether(moves: readonly PlannedCounterMove[]): number;
   moveCounters(from: TargetRef, to: TargetRef, counter: string, amount: number): number;
   /** The counters on a permanent still on the battlefield now, each kind
    * with at least one; `undefined` for anything else. */
@@ -18056,7 +18069,7 @@ function applyMoveCounters(spec: MoveCountersSpec, ctx: ResolutionContext): void
             ...(fromId !== undefined ? { from: fromId } : {}),
             ...(toId !== undefined ? { to: toId } : {}),
             used: [],
-            moved: 0,
+            planned: [],
             ...(fromId !== undefined && toId !== undefined
               ? { kinds: kindsHere(ctx, { kind: "object", object: fromId }, spec.counter) }
               : {}),
@@ -18103,23 +18116,36 @@ function applyMoveCounters(spec: MoveCountersSpec, ctx: ResolutionContext): void
   }
 
   // The answer to the last question: that many of that kind.
-  let moved = p.moved;
+  let planned = p.planned;
   const ref = (id: ObjectId): TargetRef => ({ kind: "object", object: id });
   const pending =
     p.counting !== undefined ? { counter: p.counting, amount: Math.max(0, Math.floor(ctx.x)) } : p.pending;
   if (pending !== undefined && pending.amount > 0 && p.from !== undefined && p.to !== undefined) {
-    moved += ctx.moveCounters(ref(p.from), ref(p.to), pending.counter, pending.amount);
+    planned = [...planned, { from: p.from, to: p.to, ...pending }];
   }
+  /** How many of `kind` on `id` no move answered for takes. */
+  const left = (id: ObjectId, kind: string): number =>
+    planned.reduce((n, move) => (move.from === id && move.counter === kind ? n - move.amount : n), ctx.countersHere(ref(id))?.[kind] ?? 0);
+  // Every question answered. "Move any number of +1/+1 counters from this
+  // creature onto other creatures" is one instruction, so they're all moved at
+  // once (rules 603.2c, 608.2f).
+  const finish = (): void => {
+    const moved = ctx.moveCountersTogether(planned);
+    if (spec.ifMoved !== undefined && moved > 0) applyEffectSpec(spec.ifMoved, ctx);
+  };
   // This copy carries the permanent just chosen for the open end, as its
   // target 0.
   let from = p.from;
   let to = p.to;
   let kinds = p.kinds;
   if (p.picking === true) {
+    // Nothing more chosen.
     const picked = ctx.targets[0];
-    if (picked?.kind !== "object") return;
-    const one = ctx.singleOut(picked);
-    if (one.kind !== "object") return;
+    const one = picked === undefined ? undefined : ctx.singleOut(picked);
+    if (one?.kind !== "object") {
+      finish();
+      return;
+    }
     if (from === undefined) from = one.object;
     else to = one.object;
     kinds = kindsHere(ctx, ref(from), spec.counter);
@@ -18134,21 +18160,22 @@ function applyMoveCounters(spec: MoveCountersSpec, ctx: ResolutionContext): void
     while (rest.length > 0) {
       const kind = rest[0];
       rest = rest.slice(1);
-      const n = ctx.countersHere(ref(from))?.[kind] ?? 0;
+      const giver = from;
+      const n = left(giver, kind);
       if (n <= 0) continue;
       // Not none at all: "one or more", or of the one kind onto a creature
       // just chosen for them (Forgotten Ancient — choosing it is choosing to
       // move some).
-      const later = rest.some((k) => (ctx.countersHere(ref(from))?.[k] ?? 0) > 0);
+      const later = rest.some((k) => left(giver, k) > 0);
       const least =
-        (amount === "one-or-more" && moved === 0 && !later) || (chooserTo !== undefined && spec.counter !== undefined)
+        (amount === "one-or-more" && planned.length === 0 && !later) || (chooserTo !== undefined && spec.counter !== undefined)
           ? 1
           : 0;
       const next = (i: number): MoveCountersSpec => ({
         ...spec,
         progress: {
           used: p.used,
-          moved,
+          planned,
           from,
           to,
           kinds: rest,
@@ -18175,7 +18202,7 @@ function applyMoveCounters(spec: MoveCountersSpec, ctx: ResolutionContext): void
           min: least,
           // The client adds the range.
           prompt: `Move how many ${kind} counters ${where}?`,
-          then: { ...spec, progress: { used: p.used, moved, from, to, kinds: rest, counting: kind } },
+          then: { ...spec, progress: { used: p.used, planned, from, to, kinds: rest, counting: kind } },
         },
         { max: n },
       );
@@ -18183,7 +18210,7 @@ function applyMoveCounters(spec: MoveCountersSpec, ctx: ResolutionContext): void
     }
     // This pair is done.
     if (chooser === undefined) {
-      if (spec.ifMoved !== undefined && moved > 0) applyEffectSpec(spec.ifMoved, ctx);
+      finish();
       return;
     }
     const chosen = chooserFrom !== undefined ? from : to;
@@ -18193,7 +18220,7 @@ function applyMoveCounters(spec: MoveCountersSpec, ctx: ResolutionContext): void
         progress: {
           ...(chooserFrom !== undefined ? { to } : { from }),
           used: [...p.used, chosen],
-          moved,
+          planned,
         },
       },
       ctx,
@@ -18206,16 +18233,25 @@ function applyMoveCounters(spec: MoveCountersSpec, ctx: ResolutionContext): void
   const fixedEnd = from ?? to;
   if (fixedEnd === undefined || ctx.countersHere(ref(fixedEnd)) === undefined) return;
   // Onto chosen permanents: only while there's something left to move.
-  if (from !== undefined && kindsHere(ctx, ref(from), spec.counter).length === 0) return;
-  ctx.choosePermanents(
-    chooser.choose,
-    0,
-    1,
-    { ...spec, progress: { ...(from !== undefined ? { from } : { to }), used: p.used, moved, picking: true } },
-    chooser.prompt,
-    false,
-    [fixedEnd, ...p.used],
-  );
+  const giver = from;
+  if (giver === undefined || kindsHere(ctx, ref(giver), spec.counter).some((kind) => left(giver, kind) > 0)) {
+    ctx.choosePermanents(
+      chooser.choose,
+      0,
+      1,
+      { ...spec, progress: { ...(from !== undefined ? { from } : { to }), used: p.used, planned, picking: true } },
+      chooser.prompt,
+      false,
+      [fixedEnd, ...p.used],
+      undefined,
+      undefined,
+      undefined,
+      // Carries on with none chosen too, to make the moves.
+      true,
+    );
+    if (ctx.decisionPending()) return;
+  }
+  finish();
 }
 
 /**

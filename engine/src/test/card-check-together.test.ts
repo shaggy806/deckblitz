@@ -349,6 +349,46 @@ describe("counters one instruction puts on several permanents, or of several kin
     expect(triggers).toBe(1);
   });
 
+  it("Forgotten Ancient: the counters moved onto several creatures are put on them at once", () => {
+    const wallsAfterMovingOnto = (heroes: 1 | 2): number => {
+      const { game, a } = table();
+      const ancient = spawn(game, "Forgotten Ancient", A);
+      spawn(game, "Invisible Woman, Sue Storm", A);
+      const onto = [spawn(game, "Brave Brawler", A), spawn(game, "Brave Brawler", A)].slice(0, heroes);
+      game.state.objects[ancient].counters["+1/+1"] = 4;
+      let asked = 0;
+      a.choosePermanentsFn = () => {
+        const next = onto[asked];
+        asked += 1;
+        return next === undefined ? [] : [next];
+      };
+      a.chooseNumberFn = () => 2;
+      pickModes(a, 0); // Invisible Woman's "you may create a Wall"
+      toStep(game, "draw", A);
+      for (const hero of onto) expect(counters(game, hero)).toBe(2);
+      return tokensNamed(game, "Wall Token (The Fantastic Four)", A);
+    };
+    expect(wallsAfterMovingOnto(1)).toBe(1);
+    expect(wallsAfterMovingOnto(2)).toBe(1);
+  });
+
+  it("Aetherborn Marauder: the counters moved from two creatures are put on it at once, Hardened Scales adding one", () => {
+    const { game, a } = table();
+    spawn(game, "Hardened Scales");
+    const givers = [spawn(game, "Grizzly Bears"), spawn(game, "Hill Giant")];
+    for (const id of givers) game.state.objects[id].counters["+1/+1"] = 1;
+    let asked = 0;
+    a.choosePermanentsFn = () => {
+      const next = givers[asked];
+      asked += 1;
+      return next === undefined ? [] : [next];
+    };
+    a.chooseNumberFn = () => 1;
+    const marauder = enter(game, "Aetherborn Marauder");
+    expect(givers.map((id) => counters(game, id))).toEqual([0, 0]);
+    expect(counters(game, marauder)).toBe(3);
+  });
+
   it("Thrive, and counters distributed among creatures as it resolves: one event for Invisible Woman, Sue Storm", () => {
     const board = (put: (game: Game, a: ReturnType<typeof table>["a"], heroes: ObjectId[]) => void): { counters: number[]; triggers: number } => {
       const { game, a } = table();

@@ -399,6 +399,7 @@ import type {
   EffectSpec,
   RevealedCardsGo,
   ManaSplitAsk,
+  PlannedCounterMove,
   ManaSpendOnly,
   EnterTypes,
   FlickerCounters,
@@ -51877,6 +51878,7 @@ export class Game {
         for (const id of this.battlefieldMatching(controller, filter, x, source)) this.removeCountersFrom(id, counter, amount, false, controller);
       },
       moveCounters: (from, to, counter, amount) => this.moveCounters(from, to, counter, amount, controller),
+      moveCountersTogether: (moves) => this.moveCountersTogether(moves, controller),
       countersHere: (target) => {
         if (target.kind !== "object") return undefined;
         const object = this.state.objects[target.object];
@@ -66345,6 +66347,35 @@ controlledBy,
    * counter replacement applies to it. How many were moved.
    */
   private moveCounters(from: TargetRef, to: TargetRef, counter: string, amount: number, by: PlayerId): number {
+    const n = this.takeCountersToMove(from, to, counter, amount, by);
+    this.addCounter(to, counter, n, true, by);
+    return n;
+  }
+
+  /** {@link moveCounters} for all the moves of one instruction, at once: every
+   * counter comes off, and what goes on one permanent goes on it as one
+   * placement, which a replacement (Hardened Scales) changes once. */
+  private moveCountersTogether(moves: readonly PlannedCounterMove[], by: PlayerId): number {
+    const ref = (object: ObjectId): TargetRef => ({ kind: "object", object });
+    return this.withCounterBatch(() => {
+      const put: { readonly to: ObjectId; readonly counter: string; amount: number }[] = [];
+      let moved = 0;
+      for (const { from, to, counter, amount } of moves) {
+        const n = this.takeCountersToMove(ref(from), ref(to), counter, amount, by);
+        if (n <= 0) continue;
+        moved += n;
+        const alike = put.find((p) => p.to === to && p.counter === counter);
+        if (alike === undefined) put.push({ to, counter, amount: n });
+        else alike.amount += n;
+      }
+      for (const { to, counter, amount } of put) this.addCounter(ref(to), counter, amount, true, by);
+      return moved;
+    });
+  }
+
+  /** The half of a move that takes the counters off, where it's possible for
+   * them to go on the other (rule 122.5). How many came off. */
+  private takeCountersToMove(from: TargetRef, to: TargetRef, counter: string, amount: number, by: PlayerId): number {
     if (from.kind !== "object" || to.kind !== "object" || amount <= 0 || from.object === to.object) return 0;
     const source = this.state.objects[from.object];
     const dest = this.state.objects[to.object];
@@ -66363,7 +66394,6 @@ controlledBy,
     object.counters[counter] = have - n;
     if (object.counters[counter] <= 0) delete object.counters[counter];
     this.emit({ type: "counter-removed", object: id, counter, amount: n, after: object.counters[counter] ?? 0, by });
-    this.addCounter(to, counter, n, true, by);
     return n;
   }
 
