@@ -8517,6 +8517,11 @@ export interface GameState {
   /** The player a cost's last decision hands priority back to (117.3c: its
    * payer, who may not be the active player). Used by the next grant of priority. */
   costPriorityTo?: PlayerId;
+  /** Each library's top card as the cast, the activation or the special action
+   * under way began (rule 401.5): a card that has come to the top since isn't
+   * revealed, and can't be looked at, until that is done
+   * (`Game.prepareForPriority`). Absent while none is under way. */
+  libraryTopsBefore?: Readonly<Record<PlayerId, ObjectId | null>>;
   /** See `ExtraTurnRider.noPowerUps`: while set, no power-up ability can be
    * activated. Cleared as the turn ends. */
   powerUpsBarredThisTurn?: true;

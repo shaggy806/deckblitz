@@ -4193,6 +4193,10 @@ export class Game {
     const before = currentMutationEpoch();
     try {
       this.applyAction(given);
+    } catch (refusal) {
+      // Nothing was begun, so nothing is under way (`beginPlayerAction`).
+      if (this.state.awaiting === null) unset(this.state, "libraryTopsBefore");
+      throw refusal;
     } finally {
       // Whatever the action changed: see `noteStateMutation`. A pass that only
       // handed priority on changed nothing, and one that ended with the checks
@@ -4303,6 +4307,7 @@ export class Game {
       decision.apply(this.decisionHost, action);
       return;
     }
+    if (action.type !== "pass-priority" && !LOOP_CONTROL.has(action.type)) this.beginPlayerAction();
     switch (action.type) {
       case "pass-priority":
         this.passPriority(action.player);
@@ -13791,6 +13796,10 @@ export class Game {
         this.promptNextGraveyardOrder(player);
         continue;
       }
+      // Whatever a cast, an activation or a special action asked for as it was
+      // made has been answered, so it's done: a library's new top card is seen
+      // from here on (rules 401.5, 601.2i).
+      if (this.state.libraryTopsBefore !== undefined) unset(this.state, "libraryTopsBefore");
       // Everything a suspended resolution was waiting on has been answered:
       // carry on with the rest of it, before any trigger goes on the stack.
       if (this.state.suspendedResolutions.length > 0) {
@@ -28718,6 +28727,7 @@ export class Game {
       const why = this.whyCannotPlayLandNow(player, cast.card, face);
       if (why !== null) throw new Error(why);
       this.state.awaiting = null;
+      this.beginPlayerAction();
       // Played as part of the resolution (rule 608.2g): a special action's
       // land play all the same — it counts (305.2a), it's turned face up as
       // it leaves exile (406.3a), and it enters as any land played does.
@@ -28757,6 +28767,7 @@ export class Game {
     // costs (a discard) can raise decisions of their own.
     this.castNowProbe = this.castNowOffer(player, cast.card);
     this.state.awaiting = null;
+    this.beginPlayerAction();
     try {
       this.carryOutCastNow(cast);
     } finally {
@@ -35710,6 +35721,17 @@ export class Game {
     });
     this.state.zones.shared.stack.push(abilityId);
     return abilityId;
+  }
+
+  /** A spell begins to be cast, an ability to be activated or a special action
+   * to be taken: the libraries' top cards are remembered until it's done, so
+   * that the next one down isn't seen meanwhile (rule 401.5). A mana ability
+   * activated while something else is asked is done at once. */
+  private beginPlayerAction(): void {
+    if (this.state.awaiting !== null || this.state.libraryTopsBefore !== undefined) return;
+    const tops: Record<PlayerId, ObjectId | null> = {};
+    for (const player of this.state.turnOrder) tops[player] = this.state.zones.perPlayer[player].library[0] ?? null;
+    this.state.libraryTopsBefore = tops;
   }
 
   private afterPlayerAction(player: PlayerId): void {

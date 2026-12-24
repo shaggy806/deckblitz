@@ -3,7 +3,21 @@ import { describe, expect, it } from "vitest";
 import type { LegalAction } from "../actions.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, cast, lands, life, spawn, table, toHand, zone } from "./harness.js";
+import { viewFor } from "../view.js";
+import {
+  A,
+  B,
+  cast,
+  hand,
+  lands,
+  life,
+  settle,
+  spawn,
+  table,
+  toHand,
+  toLibrary,
+  zone,
+} from "./harness.js";
 
 /**
  * Faults in the ways to cast a card, and in what a card being cast is, found
@@ -49,5 +63,76 @@ describe("Defiler of Vigor: the life may be paid for the green permanent spell b
     expect(castsOf(game, card).map((o) => [o.face, o.optionalLife])).toEqual([[1, [defiler]]]);
     cast(game, card, { face: 1, optionalLife: [defiler] });
     expect([zone(game, card), life(game)]).toEqual(["battlefield", 18]);
+  });
+});
+
+describe("a library's new top card isn't seen until the play that changed it is done (rule 401.5)", () => {
+  /** The card on top of alice's library, as `viewer`'s screen shows it. */
+  const topSeenBy = (game: Game, viewer: PlayerId): ObjectId | null =>
+    viewFor(game.state, game.registry, viewer).revealedLibraryTop[A] ?? null;
+
+  it("Courser of Kruphix: a land played off the top, while its 2 life is asked for (its 2021-03-19 ruling)", () => {
+    const { game } = table();
+    spawn(game, "Courser of Kruphix");
+    const next = toLibrary(game, "Hill Giant");
+    const land = toLibrary(game, "Stomping Ground");
+    expect([topSeenBy(game, A), topSeenBy(game, B)]).toEqual([land, land]);
+    game.dispatch({ type: "play-land", player: A, card: land });
+    expect(game.state.awaiting?.kind).toBe("pay-life-for-untapped");
+    expect([topSeenBy(game, A), topSeenBy(game, B)]).toEqual([null, null]);
+    settle(game);
+    expect([topSeenBy(game, A), topSeenBy(game, B)]).toEqual([next, next]);
+  });
+
+  it("Endurance evoked off the top, while the green card to exile is chosen", () => {
+    const { game, a } = table();
+    spawn(game, "Courser of Kruphix");
+    spawn(game, "Vizier of the Menagerie");
+    const next = toLibrary(game, "Hill Giant");
+    const endurance = toLibrary(game, "Endurance");
+    toHand(game, "Grizzly Bears");
+    toHand(game, "Llanowar Elves");
+    const seen: (ObjectId | null)[] = [];
+    a.chooseFromZoneFn = (_view, eligible) => {
+      seen.push(topSeenBy(game, A), topSeenBy(game, B));
+      return [eligible[0]];
+    };
+    cast(game, endurance, { evoke: true, via: "library-top", settle: false });
+    game.advanceUntil((s) => s.awaiting === null || s.awaiting.kind !== "choose-from-zone");
+    expect(seen).toEqual([null, null]);
+    // Cast: its trigger's target and all that follows are chosen with the next card in sight (601.2i).
+    expect(zone(game, endurance)).toBe("stack");
+    expect(topSeenBy(game, B)).toBe(next);
+  });
+
+  it("a card on top that stays there is seen all the while, and so is one a resolution brings up", () => {
+    const { game, a } = table();
+    spawn(game, "Future Sight");
+    const [top, second] = [toLibrary(game, "Hill Giant"), toLibrary(game, "Grizzly Bears")].reverse();
+    lands(game, "Mountain", 2);
+    toHand(game, "Swamp");
+    let seen: ObjectId | null = null;
+    a.chooseDiscardsFn = (inHand) => {
+      seen = topSeenBy(game, B);
+      return [inHand[0].id];
+    };
+    // From the hand: the discard is asked for with the library untouched.
+    const voice = toHand(game, "Tormenting Voice");
+    cast(game, voice, { settle: false });
+    game.advanceUntil((s) => s.awaiting === null);
+    expect(seen).toBe(top);
+    settle(game);
+    // Its two cards drawn, whatever is third is on top, and shown.
+    expect([zone(game, top), zone(game, second)]).toEqual(["hand", "hand"]);
+    expect(topSeenBy(game, B)).toBe(game.state.zones.perPlayer[A].library[0]);
+  });
+
+  it("an action refused leaves nothing under way", () => {
+    const { game } = table();
+    spawn(game, "Future Sight");
+    const top = toLibrary(game, "Hill Giant");
+    expect(() => game.dispatch({ type: "cast-spell", player: A, card: top, targets: [], via: "library-top" })).toThrow();
+    expect(game.state.libraryTopsBefore).toBeUndefined();
+    expect(topSeenBy(game, B)).toBe(top);
   });
 });

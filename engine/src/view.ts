@@ -1246,7 +1246,16 @@ interface Sight {
  * that card, so it stays seen for the turn (`GameState.revealedThisTurn`).
  */
 export function libraryTopRevealedToAll(state: GameState, registry: CardRegistry, player: PlayerId): boolean {
-  return sightOf(state, registry, player).libraryTops.has(player);
+  return topToBeSeen(state, player) !== null && sightOf(state, registry, player).libraryTops.has(player);
+}
+
+/** The top card of `player`'s library, for whoever may see it: `null` for one
+ * that came to the top while a spell was being cast, an ability activated or a
+ * special action taken, until that is done (rule 401.5). */
+function topToBeSeen(state: GameState, player: PlayerId): ObjectId | null {
+  const top = state.zones.perPlayer[player]?.library[0] ?? null;
+  const before = state.libraryTopsBefore;
+  return before !== undefined && before[player] !== top ? null : top;
 }
 
 /** The card on top of `player`'s library, if `viewer` can see it, else
@@ -1265,7 +1274,7 @@ function seenLibraryTop(state: GameState, viewer: PlayerId, player: PlayerId, si
       (sight.ownLibraryTop ||
         // For a while, from a resolved effect (The Belligerent).
         (state.playerEffects ?? []).some((e) => e.owner === player && e.looksAtOwnLibraryTop === true)));
-  return sight.libraryTops.has(player) || looksAtTop ? (state.zones.perPlayer[player]?.library[0] ?? null) : null;
+  return sight.libraryTops.has(player) || looksAtTop ? topToBeSeen(state, player) : null;
 }
 
 /**

@@ -96,6 +96,7 @@ const STATE: Shape<GameState> = {
   playerControl: u, combatChoices: u, attackChoiceRefused: u, turnDefenderAttacks: u, turnUnblockedAssignments: u,
   phasesAfterThisCombat: u, pendingCasualty: u, pendingConspire: u, pendingGifts: u, pendingAlsoCosts: u,
   hexproofPlayers: u, hexproofFromPlayers: u, spellGrantsThisTurn: u, activeReplacements: u, costPriorityTo: u,
+  libraryTopsBefore: u,
   extraTurns: u, extraCombats: u, spellsCastThisTurn: u, spellsCastLastTurn: u, dayNight: u, monarch: u,
   monarchBecameAt: u, monarchAbility: u, emblems: u, combatDamage: u, timestampSeq: u, journal: u, eventLog: u,
   eventSeq: u, nextObjectSeq: u,
