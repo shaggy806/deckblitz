@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { BUILTIN_CARDS } from "../cards/generated.js";
 import {
   A, B, C, activate, attack, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, life, loyalty, named, nextTurn,
-  pickFromZone, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, zone,
+  pickFromZone, pickPermanents, pickTargets, pt, ref, settle, spawn, table, toGraveyard, toHand, toLibrary, toStep, zone,
 } from "./harness.js";
 
 type Game = ReturnType<typeof table>["game"];
@@ -326,5 +326,19 @@ describe("Ram Through: \"excess damage is dealt to that creature's controller in
     game.dispatch({ type: "pass-priority", player: B });
     cast(game, toHand(game, "Ram Through"), { targets: [ref(dreadmaw), ref(gideon)] });
     expect(life(game, B)).toBe(16);
+  });
+});
+
+describe("Promise of Loyalty", () => {
+  it("Promise of Loyalty: a player puts the counter 'on a creature they control if able', so bob can't keep Tatterkite, which can't have one, instead", () => {
+    const { game, b } = table();
+    lands(game, "Plains", 5);
+    const tatterkite = spawn(game, "Tatterkite", B);
+    const bears = spawn(game, "Grizzly Bears", B);
+    pickPermanents(b, tatterkite);
+    cast(game, toHand(game, "Promise of Loyalty"));
+    expect(counters(game, bears, "vow")).toBe(1);
+    expect(zone(game, bears)).toBe("battlefield");
+    expect(zone(game, tatterkite)).toBe("graveyard");
   });
 });

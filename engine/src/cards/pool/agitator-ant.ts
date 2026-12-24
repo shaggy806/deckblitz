@@ -31,7 +31,7 @@ export default defineCard({
             kind: "vote",
             choose: true,
             startingWith: "you",
-            for: { permanent: { type: "creature", controlledBy: "you" }, own: true, upTo: 1 },
+            for: { permanent: { type: "creature", controlledBy: "you" }, own: true, getsCounter: "+1/+1", upTo: 1 },
           },
           {
             kind: "for-each-voted",

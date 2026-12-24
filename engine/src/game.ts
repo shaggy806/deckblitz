@@ -59344,6 +59344,7 @@ controlledBy,
       const eligible = this.battlefieldMatching(what.own === true ? player : controller, what.permanent).filter(
         (id) =>
           (about === undefined || this.state.objects[id]?.controller === about) &&
+          (what.getsCounter === undefined || this.canPutCounter(id, what.getsCounter)) &&
           !theirs.some(({ choice }) => "object" in choice && choice.object === id),
       );
       if (eligible.length === 0) return;

@@ -26,7 +26,7 @@ export default defineCard({
             kind: "vote",
             choose: true,
             who: { target: 0 },
-            for: { permanent: { type: "creature", controlledBy: "you" }, own: true },
+            for: { permanent: { type: "creature", controlledBy: "you" }, own: true, getsCounter: "deathtouch" },
           },
           {
             kind: "for-each-voted",
