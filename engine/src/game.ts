@@ -35041,7 +35041,10 @@ export class Game {
             ? spec0
             : this.withBorrowedSpend(spec0 ?? { kind: "add-mana", mana: "C", amount: 0 }, borrowed);
         if (ability.cost.tap && source !== undefined && p === player) {
-          instead = this.landManaInsteadFor(player, source, amount);
+          // Whatever the ability makes in all: Skycloud Expanse's {W}{U} comes
+          // here a color at a time, and is two mana to Damping Sphere.
+          const inAll = effect?.kind === "sequence" ? this.tapWouldMake(effect, sourceId, player) : amount * this.manaListed(spec0, sourceId, player);
+          instead = this.landManaInsteadFor(player, source, Math.max(amount, inAll));
         }
         if (mana !== "any-color" && typeof mana !== "object") {
           make(p, mana, amount, spec);
@@ -84575,8 +84578,17 @@ controlledBy,
       return effect.effects.reduce((total, step) => total + this.tapWouldMake(step, id, player), 0);
     }
     if (effect.kind !== "add-mana") return 0;
-    if (typeof effect.amount === "number") return effect.amount;
-    return effect.amount === "x" ? 0 : this.liveManaAmount(id, player, effect.amount, undefined, effect.first);
+    if (effect.amount === "x") return 0;
+    const each = typeof effect.amount === "number" ? effect.amount : this.liveManaAmount(id, player, effect.amount, undefined, effect.first);
+    return each * this.manaListed(effect, id, player);
+  }
+
+  /** How many types an `add-mana` makes its amount of: two for "add {W}{U}". */
+  private manaListed(effect: EffectSpec | undefined, id: ObjectId, player: PlayerId): number {
+    const mana = effect?.kind === "add-mana" ? effect.mana : undefined;
+    if (typeof mana !== "object") return 1;
+    if ("all" in mana) return mana.all.length;
+    return "eachColorAmong" in mana ? this.manaOneOf(mana, player, id).length : 1;
   }
 
   /**

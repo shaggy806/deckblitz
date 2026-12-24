@@ -455,3 +455,31 @@ describe('"players can\'t sacrifice … to cast spells or activate abilities"', 
     expect([offers("Elder Deep-Fiend", false).includes("emerge"), offers("Elder Deep-Fiend", true).includes("emerge")]).toEqual([true, false]);
   });
 });
+
+describe('Damping Sphere: "if a land is tapped for two or more mana, it produces {C} instead"', () => {
+  it("Skycloud Expanse and Azorius Chancery tapped by hand make one {C}, as Cabal Coffers does", () => {
+    const makes = (land: string, sphere = true): string => {
+      const game = bare();
+      if (sphere) spawn(game, "Damping Sphere", B);
+      const id = spawn(game, land, A);
+      game.state.objects[id].tapped = false;
+      const wastes = spawn(game, "Wastes", A);
+      if (land === "Skycloud Expanse") activate(game, wastes, 0, { settle: false });
+      activate(game, id, registryOf(game).get(land).activated.findIndex((ability) => JSON.stringify(ability.effect).includes('"all"')), { settle: false });
+      return game.state.players[A].manaPool.map((u) => u.type.repeat(u.count ?? 1)).sort().join("");
+    };
+    expect(["Skycloud Expanse", "Azorius Chancery"].map((land) => makes(land, false))).toEqual(["UW", "UW"]);
+    expect(["Skycloud Expanse", "Azorius Chancery"].map((land) => makes(land))).toEqual(["C", "C"]);
+  });
+
+  it("Fellwar Stone finds no color in an opponent's Skycloud Expanse (rule 106.7)", () => {
+    const colors = (sphere: boolean): number => {
+      const game = bare();
+      if (sphere) spawn(game, "Damping Sphere", B);
+      spawn(game, "Skycloud Expanse", B);
+      const stone = spawn(game, "Fellwar Stone", A);
+      return game.legalActions(A).flatMap((o) => (o.kind === "activate-ability" && o.source === stone ? (o.manaColors ?? []) : [])).length;
+    };
+    expect([colors(false), colors(true)]).toEqual([2, 0]);
+  });
+});
