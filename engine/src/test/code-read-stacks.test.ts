@@ -264,3 +264,11 @@ it("\"other Dinosaurs you control have haste\" is said to each token by the rest
   expect(tokensNamed(game, "Regisaur Alpha")).toBe(10);
   expect(tokens.every((id) => keywords(game, id).has("haste"))).toBe(true);
 });
+
+it("ten Cursed Courtiers each get a Role of their own", () => {
+  const { game } = table();
+  copies(game, spawn(game, "Cursed Courtier"), 10);
+  settle(game);
+  const roles = game.state.zones.shared.battlefield.map((id) => game.state.objects[id]).filter((o) => o.cardName === "Cursed Role Token");
+  expect(new Set(roles.map((o) => o.attachedTo)).size).toBe(10);
+});

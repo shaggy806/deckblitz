@@ -17790,7 +17790,9 @@ export interface ResolutionContext extends EffectApi {
 export function isCountScalableEffect(effect: EffectSpec): boolean {
   switch (effect.kind) {
     case "create-token":
-      return effect.who !== "target-controller"; // that reads targets[0]
+      // "For the target's controller" reads targets[0]; one attached to
+      // something is one thing's, not as many on the same (Cursed Courtier).
+      return effect.who !== "target-controller" && effect.attachedTo === undefined;
     case "create-token-copy":
       // "trigger-object" / a target slot each name a specific instance from
       // *this* firing — not safe to multiply as "N more of the same".
