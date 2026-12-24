@@ -3542,6 +3542,9 @@ export class Game {
       NonNullable<ActiveReplacement["then"]>,
       { prevented: number; readonly source: ObjectId; readonly colorless: boolean }[]
     >;
+    /** Each player's life before any of this event's damage was dealt, which
+     * is what modifies the damage reads (`asDamageBegan`). */
+    readonly lifeBefore: ReadonlyMap<PlayerId, number>;
     /** Whether damage to a player is dealt as though its source had a
      * keyword (`allDamageAsThough`), as it stood before any of this event's
      * damage was dealt, by `keyword:player`. */
@@ -78879,6 +78882,27 @@ controlledBy,
     else applyEffectSpec(spec, ctx);
   }
 
+  /** `read` with each player's life as it was before any of the damage being
+   * dealt at once: the whole of it is modified before any of it has a result
+   * (rules 510.2, 120.4b), so "as long as you have 30 or more life" (Caduceus,
+   * Staff of Hermes) holds whatever else hits its player in the same event. */
+  private asDamageBegan<T>(read: () => T): T {
+    const { players } = this.state;
+    const hurt = [...(this.damageBatch?.lifeBefore ?? [])].filter(([player, life]) => players[player].life !== life);
+    if (hurt.length === 0) return read();
+    const now = hurt.map(([player]) => players[player].life);
+    for (const [player, life] of hurt) players[player].life = life;
+    invalidateComputedCache();
+    try {
+      return read();
+    } finally {
+      hurt.forEach(([player], i) => {
+        players[player].life = now[i];
+      });
+      invalidateComputedCache();
+    }
+  }
+
   /** Deal `amount` damage from `source` to `target`. Returns the amount
    * actually dealt to `target` after replacement effects (0 when a Fog-style
    * shield prevented it; damage redirected elsewhere isn't counted). */
@@ -78919,7 +78943,7 @@ controlledBy,
     const by = dealtBy === undefined ? {} : { by: dealtBy };
     // Damage that can't be prevented (rule 615.12) goes through every
     // prevention effect below, protection's included (702.16e).
-    const unpreventable = this.damageUnpreventable(source, combat, sourceLastKnown, target);
+    const unpreventable = this.asDamageBegan(() => this.damageUnpreventable(source, combat, sourceLastKnown, target));
 
     // Damage replacements (rule 614) — doubling (Dictate of the Twin Gods),
     // "plus 2" (Torbran), "prevent that damage and …" (The Mindskinner) —
@@ -78927,7 +78951,10 @@ controlledBy,
     // the damage (616.1 — `bestDamageOrder`): a shield before a doubler
     // halves what gets through. Each identical source's damage is changed
     // alike; from here on it's their total.
-    const steps = this.settledMaySteps(this.damageSteps(source, target, combat, sourceLastKnown, applied), target);
+    const steps = this.settledMaySteps(
+      this.asDamageBegan(() => this.damageSteps(source, target, combat, sourceLastKnown, applied)),
+      target,
+    );
     if (steps.length === 0) {
       amount *= sources;
     } else {
@@ -79150,11 +79177,8 @@ controlledBy,
       if (
         !unpreventable &&
         (sourceLastKnown !== undefined || this.state.objects[source] !== undefined) &&
-        playerProtectionBlocks(
-          this.state,
-          this.registry,
-          target.player,
-          this.damageSourceQualities(source, sourceLastKnown),
+        this.asDamageBegan(() =>
+          playerProtectionBlocks(this.state, this.registry, target.player, this.damageSourceQualities(source, sourceLastKnown)),
         )
       ) {
         this.emit({ type: "damage-prevented", source, target, amount });
@@ -79220,11 +79244,8 @@ controlledBy,
     if (
       !unpreventable &&
       (sourceLastKnown !== undefined || this.state.objects[source] !== undefined) &&
-      protectionBlocks(
-        this.state,
-        this.registry,
-        target.object,
-        this.damageSourceQualities(source, sourceLastKnown),
+      this.asDamageBegan(() =>
+        protectionBlocks(this.state, this.registry, target.object, this.damageSourceQualities(source, sourceLastKnown)),
       )
     ) {
       this.emit({ type: "damage-prevented", source, target, amount });
@@ -79603,6 +79624,7 @@ controlledBy,
         NonNullable<ActiveReplacement["then"]>,
         { prevented: number; readonly source: ObjectId; readonly colorless: boolean }[]
       >(),
+      lifeBefore: new Map(this.state.turnOrder.map((player) => [player, this.state.players[player].life])),
       asThoughTo: new Map<string, boolean>(),
       dealtDamage: new Map<
         string,

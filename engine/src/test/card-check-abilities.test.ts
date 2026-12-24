@@ -21,6 +21,7 @@ import {
   hand,
   keywords,
   lands,
+  life,
   named,
   pickModes,
   pickTargets,
@@ -727,5 +728,32 @@ describe("an ability whose source has left the battlefield has that source as it
     );
     cast(game, toHand(game, "Disenchant"), { targets: [ref(overlord)] });
     expect([zone(game, overlord), zone(game, bears)]).toEqual(["graveyard", "graveyard"]); // 4 damage to a 3/3
+  });
+});
+
+describe("damage dealt at once is modified as things stood before any of it (rules 510.2, 120.4b)", () => {
+  /** Alice, at exactly 30 life, blocks a Hill Giant with the Grizzly Bears that
+   * wears Caduceus, Staff of Hermes ("As long as you have 30 or more life,
+   * equipped creature gets +5/+5 and has indestructible and 'Prevent all damage
+   * that would be dealt to this creature'") while Darksteel Colossus isn't. */
+  const attacked = (order: readonly string[]) => {
+    const { game, a, b } = table({ life: 40 });
+    game.state.players[A].life = 30;
+    lands(game, "Plains", 2);
+    const bears = spawn(game, "Grizzly Bears");
+    activate(game, spawn(game, "Caduceus, Staff of Hermes"), 0, { targets: [ref(bears)] });
+    expect(pt(game, bears)).toEqual({ power: 7, toughness: 7 });
+    const attackers = order.map((name) => spawn(game, name, B));
+    a.declareBlockersFn = () => [{ blocker: bears, attacker: attackers[order.indexOf("Hill Giant")] }];
+    b.declareAttackersFn = () => attackers.map((attacker) => ({ attacker, defender: A }));
+    toStep(game, "postcombat-main", B);
+    return { life: life(game), bears: zone(game, bears) };
+  };
+
+  it("the creature's is prevented at 30 life, whatever hits its controller beside it and in whichever order", () => {
+    // 30 - 11 + 7 from its lifelink; a 2/2 again, with no damage on it.
+    for (const order of [["Hill Giant", "Darksteel Colossus"], ["Darksteel Colossus", "Hill Giant"]]) {
+      expect(attacked(order), order.join(", ")).toEqual({ life: 26, bears: "battlefield" });
+    }
   });
 });
