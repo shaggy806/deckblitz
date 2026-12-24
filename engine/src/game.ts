@@ -40206,7 +40206,7 @@ export class Game {
             stackFirst: true,
             trigger: { on: "enters-battlefield", who: "self" },
             targets: [],
-            effect: { kind: "sacrifice-source" },
+            effect: { kind: "sacrifice-target", target: "source", byItsController: true },
             resolve: null,
             text: "Evoke — when this permanent enters, its controller sacrifices it.",
           },

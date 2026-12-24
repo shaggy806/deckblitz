@@ -7,6 +7,7 @@ import {
   B,
   activate,
   cast,
+  controller,
   counters,
   destroy,
   graveyard,
@@ -245,6 +246,34 @@ it("a Saga is sacrificed once its chapter abilities have left the stack, another
 });
 
 describe("what the cost a creature was cast for turns on is its own ability (rules 702.74a, 702.109a, 702.152a)", () => {
+  /** Alice evokes Shriekmaw, and `respond` happens with the sacrifice on the stack. */
+  const evoked = (respond: (game: Game, maw: ObjectId) => void): { game: Game; maw: ObjectId } => {
+    const { game } = table();
+    lands(game, "Swamp", 2);
+    lands(game, "Island", 4, B);
+    const maw = toHand(game, "Shriekmaw");
+    cast(game, maw, { evoke: true, settle: false });
+    // Its own enters ability has no target, so the one on the stack is the sacrifice.
+    game.advanceUntil((s) => s.objects[maw].zone === "battlefield" && s.zones.shared.stack.length === 1 && s.priority.holder === B);
+    respond(game, maw);
+    settle(game);
+    return { game, maw };
+  };
+
+  it("Shriekmaw: evoke has its controller sacrifice it, whoever that is by then", () => {
+    const { game, maw } = evoked((g, id) => {
+      cast(g, toHand(g, "Ray of Command", B), { player: B, targets: [ref(id)], settle: false });
+      g.advanceUntil((s) => s.zones.shared.stack.length === 1);
+      expect(controller(g, id)).toBe(B);
+    });
+    expect(zone(game, maw)).toBe("graveyard");
+  });
+
+  it("Shriekmaw: once it has left and come back it isn't the permanent evoke sacrifices (rule 400.7)", () => {
+    const { game, maw } = evoked((g, id) => g.debugApplyEffect(A, { kind: "flicker", target: 0 }, [ref(id)]));
+    expect(zone(game, maw)).toBe("battlefield");
+  });
+
   it("Endurance evoked under Dress Down has no ability that sacrifices it", () => {
     const { game, a } = table();
     spawn(game, "Dress Down", B);
@@ -319,4 +348,14 @@ describe("what the cost a creature was cast for turns on is its own ability (rul
     settle(game);
     expect([game.state.objects[ragavan].copyOf, keywords(game, ragavan).has("haste")]).toEqual(["Grizzly Bears", false]);
   });
+});
+
+it("a creature sacrificed 'at end of combat' that has left and come back isn't that creature (Fog Elemental, rule 400.7)", () => {
+  const { game, a } = table();
+  const fog = spawn(game, "Fog Elemental");
+  a.declareAttackersFn = () => [{ attacker: fog, defender: B }];
+  game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.zones.shared.stack.length === 0 && s.delayedTriggers.length > 0 && s.priority.holder === A);
+  game.debugApplyEffect(A, { kind: "flicker", target: 0 }, [ref(fog)]);
+  toStep(game, "postcombat-main");
+  expect(zone(game, fog)).toBe("battlefield");
 });
