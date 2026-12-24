@@ -7,6 +7,7 @@ import { viewFor } from "../view.js";
 import {
   A,
   B,
+  activate,
   cast,
   counters,
   enter,
@@ -474,5 +475,58 @@ describe("a permission takes a card as the spell it would be cast as (rule 601.3
     expect(game.canDispatch({ type: "cast-spell", player: A, card: satyr, targets: [ref(bears)], overload: true, ...asCreature })).not.toBeNull();
     cast(game, satyr, asCreature);
     expect(zone(game, satyr)).toBe("battlefield");
+  });
+
+  it("Muldrotha: a land card with morph is played as the land, or cast face down as the creature spell (rules 702.37c, 601.3e)", () => {
+    const { game } = table();
+    spawn(game, "Muldrotha, the Gravetide");
+    lands(game, "Wastes", 3);
+    const cavern = toGraveyard(game, "Zoetic Cavern");
+    expect(ways(game, cavern)).toEqual([["face down", "creature"]]);
+    expect(game.legalActions(A).some((o) => o.kind === "play-land" && o.card === cavern)).toBe(true);
+    const { via, graveyardGrant } = castsOf(game, cavern)[0];
+    cast(game, cavern, { via, graveyardGrant });
+    expect([zone(game, cavern), game.state.objects[cavern].faceDown?.kind]).toEqual(["battlefield", "morph"]);
+  });
+
+  it("Chainer, Nightmare Adept: a noncreature card with morph cast face down is a creature spell", () => {
+    const { game } = table();
+    const chainer = spawn(game, "Chainer, Nightmare Adept");
+    lands(game, "Swamp", 8);
+    const angel = toGraveyard(game, "Exalted Angel");
+    const wheel = toGraveyard(game, "Whetwheel");
+    toHand(game, "Swamp");
+    activate(game, chainer);
+    expect([ways(game, angel), ways(game, wheel)]).toEqual([[["face down", undefined]], [["face down", undefined]]]);
+    cast(game, wheel, { via: "face-down" });
+    expect(game.state.objects[wheel].faceDown?.kind).toBe("morph");
+    // "This turn, a creature spell": it was that one.
+    expect(ways(game, angel)).toEqual([]);
+  });
+
+  it("so is a land card with morph off the top of the library, and out of exile", () => {
+    const { game } = table();
+    spawn(game, "Vizier of the Menagerie");
+    lands(game, "Wastes", 3);
+    const cavern = toLibrary(game, "Zoetic Cavern");
+    expect(ways(game, cavern)).toEqual([["face down", undefined]]);
+    cast(game, cavern, { via: "face-down" });
+    expect(zone(game, cavern)).toBe("battlefield");
+
+    const { game: lit } = table();
+    lands(lit, "Mountain", 6);
+    const exiled = [toLibrary(lit, "Zoetic Cavern"), toLibrary(lit, "Forest")];
+    cast(lit, toHand(lit, "Light Up the Stage"));
+    expect(exiled.map((id) => zone(lit, id))).toEqual(["exile", "exile"]);
+    expect(exiled.map((id) => ways(lit, id))).toEqual([[["face down", undefined]], []]);
+  });
+
+  it("but a permission over \"the nonland cards exiled this way\" is asked of the card as it lies there", () => {
+    const { game } = table();
+    lands(game, "Wastes", 3);
+    const [cavern, wheel] = ["Zoetic Cavern", "Whetwheel"].map((name) => toExile(game, name));
+    game.debugApplyEffect(A, { kind: "grant-play", cards: 0, filter: { notTypes: ["land"] }, duration: "end-of-turn" }, [ref(cavern)]);
+    game.debugApplyEffect(A, { kind: "grant-play", cards: 0, filter: { notTypes: ["land"] }, duration: "end-of-turn" }, [ref(wheel)]);
+    expect([ways(game, cavern), ways(game, wheel)]).toEqual([[], [["face down", undefined]]]);
   });
 });

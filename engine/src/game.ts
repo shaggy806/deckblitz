@@ -5782,6 +5782,7 @@ export class Game {
           }
         }
       }
+      out.push(...this.faceDownOffers(player, card, () => this.grantsReaching(player, card)));
     }
 
     // "You may play lands and cast spells from that player's hand this turn"
@@ -5811,6 +5812,7 @@ export class Game {
             );
           }
         }
+        out.push(...this.faceDownOffers(player, card, () => this.grantsReaching(player, card)));
       }
     }
 
@@ -5835,6 +5837,7 @@ export class Game {
             );
           }
         }
+        out.push(...this.faceDownOffers(player, card, () => this.grantsReaching(player, card)));
       }
     }
 
@@ -5890,6 +5893,9 @@ export class Game {
             }),
           );
         }
+      }
+      if (this.reachesZone(player, "graveyard") || this.cardMayBeReached(player, card, "graveyard")) {
+        out.push(...this.faceDownOffers(player, card, () => this.graveyardGrantsFor(player, card).map(({ grant }) => grant)));
       }
     }
 
@@ -6063,6 +6069,7 @@ export class Game {
           );
         }
       }
+      if (castsFromTop) out.push(...this.faceDownOffers(player, libraryTop, () => this.grantsReaching(player, libraryTop)));
     }
 
     // Turning a face-down permanent face up (rule 701.40b) — a special
@@ -19502,6 +19509,23 @@ export class Game {
     }
   }
 
+  /** `fn` with `cardId` read as the card it is where it lies, while a cast of
+   * it face down is being judged ({@link withFaceDown}): a land card with morph
+   * is still none of "the nonland cards exiled this way". */
+  private withFaceUp<T>(cardId: ObjectId, fn: () => T): T {
+    const object = this.state.objects[cardId];
+    const down = object?.faceDown;
+    if (object === undefined || down === undefined || object.zone === "battlefield" || object.zone === "stack") return fn();
+    unset(object, "faceDown");
+    invalidateComputedCache();
+    try {
+      return fn();
+    } finally {
+      object.faceDown = down;
+      invalidateComputedCache();
+    }
+  }
+
   /** `withPrototype` in two halves, for a loop body that `continue`s: put
    * the prototype characteristics on, and get back what takes them off. */
   private applyPrototype(cardId: ObjectId): () => void {
@@ -27031,40 +27055,6 @@ export class Game {
     ) {
       return this.withCastGrantScope(card, opts.graveyardGrant, () => this.castSpellActions(player, card, cardName, def, opts));
     }
-    // Morph or disguise under a permission (rule 702.37c: "any time you
-    // could cast that card"): face down for {3} too, judged as the 2/2 it
-    // would be — a creature spell with no name, color or mana value, so a
-    // permission for creature spells takes it (Vizier of the Menagerie) and
-    // one for historic spells doesn't (Crystal Skull's ruling).
-    const downKind = isPermissionCast(opts.via) && (opts.face ?? 0) === 0 ? this.faceDownKindOf(card) : null;
-    if (downKind !== null) {
-      const downDef = this.registry.get(FACE_DOWN_CARDS[downKind]);
-      const down = this.withFaceDown(card, downKind, () =>
-        this.castSpellActionsOfFace(player, card, cardName, downDef, {
-          via: "face-down",
-          costString: "{3}",
-          ...(opts.graveyardGrant !== undefined ? { graveyardGrant: opts.graveyardGrant } : {}),
-        }),
-      );
-      return [...this.castSpellActionsUp(player, card, cardName, def, opts), ...down];
-    }
-    return this.castSpellActionsUp(player, card, cardName, def, opts);
-  }
-
-  /** {@link castSpellActions}' face-up offers: the face named, and a
-   * converted back face beside it. */
-  private castSpellActionsUp(
-    player: PlayerId,
-    card: ObjectId,
-    cardName: string,
-    def: CardDefinition,
-    opts: {
-      via?: CastVia;
-      face?: number;
-      costString: string | null;
-      graveyardGrant?: GraveyardGrant;
-    },
-  ): LegalAction[] {
     // More Than Meets the Eye (rule 702.162a) wherever the card may be cast
     // for its mana cost: cast converted, its back face up, for that cost
     // instead, one more offer beside its front face's (from the hand it's
@@ -27080,6 +27070,39 @@ export class Game {
       }
     }
     return this.castSpellActionsOfFace(player, card, cardName, def, opts);
+  }
+
+  /**
+   * A card with morph or disguise cast face down for {3} under a permission
+   * (rules 702.37c, 702.168b), one offer for each of `grants`. It's turned face
+   * down before it's cast, so what the permission has to reach is the 2/2
+   * creature card with no name, colour or mana value, and `grants` is asked
+   * with it so: a permission for creature spells takes a noncreature card with
+   * morph (601.3e's first example) and a land card, which otherwise is only
+   * played, and one for historic spells takes neither (Crystal Skull's ruling).
+   */
+  private faceDownOffers(player: PlayerId, card: ObjectId, grants: () => readonly (GraveyardGrant | undefined)[]): LegalAction[] {
+    const kind = this.faceDownKindOf(card);
+    if (kind === null) return [];
+    const cardName = this.state.objects[card].cardName;
+    const down = this.registry.get(FACE_DOWN_CARDS[kind]);
+    return this.withFaceDown(card, kind, () =>
+      grants().flatMap((graveyardGrant) =>
+        this.withCastGrantScope(card, graveyardGrant, () =>
+          this.castSpellActionsOfFace(player, card, cardName, down, {
+            via: "face-down",
+            costString: "{3}",
+            ...(graveyardGrant !== undefined ? { graveyardGrant } : {}),
+          }),
+        ),
+      ),
+    );
+  }
+
+  /** The permissions a cast of `card` from anywhere but a graveyard is offered
+   * under ({@link playGrantChoices}); none where nothing reaches it. */
+  private grantsReaching(player: PlayerId, card: ObjectId): readonly (GraveyardGrant | undefined)[] {
+    return this.playOptions(player, card, 0).length === 0 ? [] : this.playGrantChoices(player, card, 0);
   }
 
   /** {@link castSpellActions} for the one face named. */
@@ -58916,12 +58939,14 @@ controlledBy,
     // `{ amount }` in it is counted from the linked source's side, live.
     if (
       permission.filter !== undefined &&
-      !matchesFilter(this.state, this.registry, cardId, permission.filter, {
-        you: player,
-        ...(linkedSource !== undefined
-          ? { amount: this.filterAmounts({ source: linkedSource.id, controller: player }) }
-          : {}),
-      })
+      !this.withFaceUp(cardId, () =>
+        matchesFilter(this.state, this.registry, cardId, permission.filter!, {
+          you: player,
+          ...(linkedSource !== undefined
+            ? { amount: this.filterAmounts({ source: linkedSource.id, controller: player }) }
+            : {}),
+        }),
+      )
     ) {
       return false;
     }
