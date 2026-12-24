@@ -68629,7 +68629,9 @@ controlledBy,
       const refs = ability.lastKnownRefs;
       if (ability.abilityKind !== "triggered" || ability.triggerObject !== object.id || refs?.player === undefined) continue;
       if ((refs.triggerObject ?? object.zoneChangeCount ?? 0) !== (object.zoneChangeCount ?? 0)) continue;
-      if (meansDefendingPlayer(this.stackAbilityOf(ability))) ability.lastKnownRefs = { ...refs, player };
+      // A delayed or reflexive trigger carries no `trigger` of its own.
+      const triggered = this.stackAbilityOf(ability) as Partial<TriggeredAbility>;
+      if (meansDefendingPlayer(triggered)) ability.lastKnownRefs = { ...refs, player };
     }
   }
 
