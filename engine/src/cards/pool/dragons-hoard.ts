@@ -14,7 +14,7 @@ export default defineCard({
       trigger: {
         on: "enters-battlefield",
         who: "you-control",
-        filter: { subtype: "Dragon", controlledBy: "you" },
+        filter: { subtype: "Dragon" },
       },
       targets: [],
       effect: { kind: "add-counter", target: "source", counter: "gold", amount: 1 },

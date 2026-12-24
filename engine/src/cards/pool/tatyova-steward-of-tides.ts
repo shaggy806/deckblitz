@@ -35,7 +35,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "enters-battlefield", who: "you-control", filter: { type: "land", controlledBy: "you" } },
+      trigger: { on: "enters-battlefield", who: "you-control", filter: { type: "land" } },
       condition: { kind: "controls", filter: { type: "land" }, atLeast: 7 },
       targets: [{ kind: "optional", of: "land-you-control" }],
       effect: {

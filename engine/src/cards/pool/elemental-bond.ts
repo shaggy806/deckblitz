@@ -11,7 +11,7 @@ export default defineCard({
       trigger: {
         on: "enters-battlefield",
         who: "you-control",
-        filter: { type: "creature", controlledBy: "you", power: { op: "gte", n: 3 } },
+        filter: { type: "creature", power: { op: "gte", n: 3 } },
       },
       targets: [],
       effect: { kind: "draw", amount: 1 },

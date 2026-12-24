@@ -16,7 +16,7 @@ export default defineCard({
       trigger: {
         on: "enters-battlefield",
         who: "you-control",
-        filter: { type: "land", controlledBy: "you" },
+        filter: { type: "land" },
       },
       targets: [],
       effect: { kind: "create-token", token: "Saproling Token", count: 1 },

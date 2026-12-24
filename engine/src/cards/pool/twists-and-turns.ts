@@ -49,7 +49,7 @@ export default defineCard({
       text: ENTERS_TEXT,
     },
     {
-      trigger: { on: "enters-battlefield", who: "you-control", filter: { type: "land", controlledBy: "you" } },
+      trigger: { on: "enters-battlefield", who: "you-control", filter: { type: "land" } },
       condition: { kind: "controls", filter: { type: "land" }, atLeast: 7 },
       targets: [],
       effect: { kind: "transform", target: "source" },

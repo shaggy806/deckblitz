@@ -32,7 +32,7 @@ export default defineCard({
       trigger: {
         on: "enters-battlefield",
         who: "you-control",
-        filter: { type: "creature", controlledBy: "you", keyword: "defender" },
+        filter: { type: "creature", keyword: "defender" },
       },
       targets: [],
       effect: { kind: "draw", amount: 1 },

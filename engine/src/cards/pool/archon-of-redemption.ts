@@ -19,7 +19,7 @@ export default defineCard({
       trigger: {
         on: "enters-battlefield",
         who: "you-control",
-        filter: { type: "creature", controlledBy: "you", keyword: "flying" },
+        filter: { type: "creature", keyword: "flying" },
       },
       targets: [],
       effect: {
