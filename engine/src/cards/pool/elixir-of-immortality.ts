@@ -14,13 +14,20 @@ export default defineCard({
       cost: { mana: "{2}", tap: true },
       targets: [],
       // The artifact goes into its owner's library only from the battlefield;
-      // already in your graveyard, it goes with the rest (the rulings).
+      // already in your graveyard, it goes with the rest (the rulings). One
+      // instruction, so each library is shuffled once.
       effect: {
         kind: "sequence",
         effects: [
           { kind: "gain-life", amount: 5 },
-          { kind: "shuffle-into-library", target: "source" },
-          { kind: "shuffle-graveyard-into-library", target: "you" },
+          {
+            kind: "sequence",
+            simultaneous: true,
+            effects: [
+              { kind: "shuffle-into-library", target: "source" },
+              { kind: "shuffle-graveyard-into-library", target: "you" },
+            ],
+          },
         ],
       },
       resolve: null,

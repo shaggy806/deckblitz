@@ -3601,6 +3601,9 @@ export class Game {
   /** What the simultaneous phasing under way has phased out so far,
    * announced as one event once it's done (`withPhaseOutBatch`). */
   private phaseOutAnnouncements: ObjectId[] | null = null;
+  /** The libraries the one instruction under way shuffles things into, each
+   * shuffled once they're all in it (`withShuffleBatch`). */
+  private shuffleBatch: PlayerId[] | null = null;
 
   /** Batched `loses-life` triggers owed for the simultaneous life loss under
    * way (`withLifeLossBatch`), per watcher ability. Not game state, like
@@ -51963,7 +51966,9 @@ export class Game {
             this.withEnterBatch(() =>
               this.withDamageBatch(() =>
                 this.withTokenEvent(() =>
-                  this.withCounterBatch(() => this.withMillBatch(() => this.withPhaseOutBatch(() => this.withLifeLossBatch(fn)))),
+                  this.withCounterBatch(() =>
+                    this.withMillBatch(() => this.withPhaseOutBatch(() => this.withLifeLossBatch(() => this.withShuffleBatch(fn)))),
+                  ),
                 ),
               ),
             ),
@@ -52018,7 +52023,7 @@ export class Game {
         // shuffles their library").
         if (ownerOnly === true) {
           const owner = object?.owner ?? lastKnownOf(target)?.owner;
-          if (owner !== undefined && this.state.players[owner]?.hasLost === false) this.shuffleLibraryOf(owner);
+          if (owner !== undefined && this.state.players[owner]?.hasLost === false) this.shuffleAfterMovingIn(owner);
           return;
         }
         // A permanent, or a card in a graveyard: Worldspine Wurm's "shuffle
@@ -52032,7 +52037,7 @@ export class Game {
         // the way or a replacement sent it elsewhere (Chaos Warp's ruling).
         const owner = object.owner;
         this.moveObject(target.object, "library", { libraryPlacement: "shuffle" });
-        if (this.state.players[owner]?.hasLost === false) this.shuffleLibraryOf(owner);
+        if (this.state.players[owner]?.hasLost === false) this.shuffleAfterMovingIn(owner);
         // What "if that player does" asks (Mirror-Mad Phantasm's "its owner
         // shuffles it into their library. If that player does, …"): a token
         // is shuffled in too, there until the next state-based check (rule
@@ -59195,6 +59200,35 @@ controlledBy,
     this.state.rngState = this.rng.seed;
     this.forgetStints(order);
     this.emit({ type: "library-shuffled", player, ...(by !== undefined ? { by } : {}) });
+  }
+
+  /**
+   * An instruction that shuffles several things into libraries ("shuffle this
+   * artifact and your graveyard into their owner's library") shuffles each of
+   * those libraries once, everything in it by then (rules 701.24c-d), so
+   * "whenever a player shuffles their library" triggers once. In the order
+   * they first came up. Two effects are two shuffles (701.24f): one that
+   * shuffles a card in instead of what this does with it isn't held.
+   */
+  private withShuffleBatch<T>(fn: () => T): T {
+    if (this.shuffleBatch !== null) return fn();
+    const owed: PlayerId[] = [];
+    this.shuffleBatch = owed;
+    try {
+      const result = fn();
+      this.shuffleBatch = null;
+      for (const player of owed) this.shuffleLibraryOf(player);
+      return result;
+    } finally {
+      this.shuffleBatch = null;
+    }
+  }
+
+  /** Shuffle `player`'s library now that an effect has put things in it, or
+   * once the instruction it's part of has (`withShuffleBatch`). */
+  private shuffleAfterMovingIn(player: PlayerId): void {
+    if (this.shuffleBatch === null) this.shuffleLibraryOf(player);
+    else if (!this.shuffleBatch.includes(player)) this.shuffleBatch.push(player);
   }
 
   /** Whether `player` could pay a permission's own additional costs for
@@ -75788,7 +75822,7 @@ controlledBy,
         for (const id of fromBattlefield) move(id, true);
       });
     });
-    this.shuffleLibraryOf(player);
+    this.shuffleAfterMovingIn(player);
     // The graveyard's cards and the permanents, public as they went (a
     // hand's stay hidden), a token too until the next state-based check
     // (rule 111.7): what "the cards shuffled into your library this way"

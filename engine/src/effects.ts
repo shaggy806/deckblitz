@@ -3145,7 +3145,9 @@ export type EffectSpec =
        * (rule 603.10a), permanents they put onto the battlefield enter
        * together, each seeing the others enter (rule 603.6a — the Elas il-Kor
        * ruling), and the damage they deal is one damage event, a lifelink
-       * source's one life gain (rule 702.15e — Chandra's Ignition). Leave it
+       * source's one life gain (rule 702.15e — Chandra's Ignition); a library
+       * they shuffle several things into is shuffled once (rule 701.24c —
+       * Elixir of Immortality). Leave it
        * off a sequence of separate sentences
        * ("Destroy target creature. Return target card from your graveyard to
        * your hand."), which really are separate events.

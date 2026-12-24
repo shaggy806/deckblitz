@@ -15,6 +15,7 @@ import {
   destroy,
   enter,
   grant,
+  graveyard,
   hand,
   keywords,
   lands,
@@ -22,6 +23,7 @@ import {
   loyalty,
   named,
   nextTurn,
+  pickModes,
   pickTargets,
   pt,
   ref,
@@ -367,5 +369,56 @@ describe("one \"deals\" is one damage event, whatever it's dealt to (rules 608.2
       visit(def, def.text);
     }
     expect([...wrong]).toEqual([]);
+  });
+});
+
+describe("shuffling several things into one library, by one instruction, shuffles it once (rules 701.24c-d)", () => {
+  /** What bob's Cosi's Trickster counts ("whenever an opponent shuffles their library, you may put a +1/+1 counter on it") as alice does `use`. */
+  const shuffles = (use: (game: Game) => void): number => {
+    const { game, b } = table();
+    toGraveyard(game, "Grizzly Bears");
+    lands(game, "Island", 6);
+    const trickster = spawn(game, "Cosi's Trickster", B);
+    pickModes(b, 0);
+    use(game);
+    return counters(game, trickster);
+  };
+
+  it("Elixir of Immortality, from the battlefield, and gone from it by then", () => {
+    expect(
+      shuffles((game) => {
+        const elixir = spawn(game, "Elixir of Immortality");
+        activate(game, elixir);
+        expect([zone(game, elixir), graveyard(game).length, life(game)]).toEqual(["library", 0, 25]);
+      }),
+    ).toBe(1);
+    // "If it's anywhere else by that time …, it remains where it is and you shuffle just your graveyard into your library."
+    expect(
+      shuffles((game) => {
+        const elixir = spawn(game, "Elixir of Immortality");
+        activate(game, elixir, 0, { settle: false });
+        game.debugApplyEffect(B, { kind: "exile", target: 0 }, [ref(elixir)]);
+        settle(game);
+        expect([zone(game, elixir), graveyard(game).length]).toEqual(["exile", 0]);
+      }),
+    ).toBe(1);
+  });
+
+  it("Floodpits Drowner and a creature of the same owner, and Teferi's last ability's many permanents", () => {
+    expect(
+      shuffles((game) => {
+        const [drowner, bears] = [spawn(game, "Floodpits Drowner"), spawn(game, "Grizzly Bears")];
+        game.state.objects[bears].counters.stun = 1;
+        activate(game, drowner, 0, { targets: [ref(bears)] });
+        expect([zone(game, drowner), zone(game, bears)]).toEqual(["library", "library"]);
+      }),
+    ).toBe(1);
+    const { game, a } = table();
+    const permanents = [spawn(game, "Grizzly Bears", B), spawn(game, "Hill Giant", B), spawn(game, "Sol Ring", B)];
+    const trickster = spawn(game, "Cosi's Trickster");
+    pickModes(a, 0);
+    loyalty(game, spawn(game, "Teferi, Temporal Pilgrim"), -12, { atLeast: 12, targets: [ref(B)] });
+    expect(permanents.filter((id) => zone(game, id) === "battlefield")).toEqual([]);
+    expect(counters(game, trickster)).toBe(1);
   });
 });
