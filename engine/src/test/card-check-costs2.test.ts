@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, B, activate, cast, checkStateBased, counters, enter, hand, lands, life, named, pickTargets, ref, registryOf, settle, spawn, table, toExile, toGraveyard,
+  A, B, activate, cast, checkStateBased, counters, enter, hand, lands, life, loyalty, named, pickTargets, ref, registryOf, settle, spawn, table, toExile, toGraveyard,
   toHand, toStep, tokensNamed, zone,
 } from "./harness.js";
 
@@ -364,6 +364,17 @@ describe("a spell's cost is worked out for the spell it is, already on the stack
     // {5}{B}{B}, {2} less with four card types: a land, an instant and an artifact, and the Feaster's own creature isn't there by then.
     expect([cost("Wastes", "Shock", "Sol Ring"), cost("Wastes", "Shock", "Sol Ring", "Grizzly Bears")]).toEqual([7, 5]);
   });
+
+  it("Avatar of Woe, cast from the graveyard: ten creature cards in graveyards besides the Avatar", () => {
+    const cheap = (creatures: number): boolean => {
+      const game = bare();
+      spawn(game, "Muldrotha, the Gravetide", A);
+      for (let i = 0; i < creatures; i += 1) toGraveyard(game, "Grizzly Bears", B);
+      lands(game, "Swamp", 2); // {6}{B}{B}, {6} less
+      return offered(game, toGraveyard(game, "Avatar of Woe", A));
+    };
+    expect([cheap(9), cheap(10)]).toEqual([false, true]);
+  });
 });
 
 describe("life a cost takes beside its mana isn't there for a painland to take (rules 601.2g, 119.4)", () => {
@@ -378,6 +389,18 @@ describe("life a cost takes beside its mana isn't there for a painland to take (
   it('Vilis, Broker of Blood: "{B}, Pay 2 life" off Caves of Koilos needs 4 life, off a Swamp 2', () => {
     const vilis = (startingLife: number, land: string): boolean => usable("Vilis, Broker of Blood", 0, startingLife, land);
     expect([vilis(2, "Caves of Koilos"), vilis(2, "Swamp"), vilis(4, "Caves of Koilos"), vilis(1, "Swamp")]).toEqual([false, true, true, false]);
+  });
+
+  it('War Room: "Pay life equal to the number of colors in your commanders\' color identity", its {3} off Ancient Tomb', () => {
+    const offeredAt = (startingLife: number, ...others: string[]): boolean => {
+      const { game } = table({ openingHandSize: 0, life: startingLife, commanders: ["Zur the Enchanter"] });
+      const room = spawn(game, "War Room", A);
+      for (const name of others) spawn(game, name, A);
+      const index = registryOf(game).get("War Room").activated.findIndex((ability) => ability.cost.payLife !== undefined);
+      return game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === room && o.abilityIndex === index);
+    };
+    // The Tomb deals 2: of 4 life that leaves 2, and the three colors want 3.
+    expect([offeredAt(4, "Ancient Tomb", "Wastes"), offeredAt(4, "Wastes", "Wastes", "Wastes"), offeredAt(6, "Ancient Tomb", "Wastes")]).toEqual([false, true, true]);
   });
 
   it("Toxic Deluge: the X life is what the painland leaves", () => {
@@ -522,5 +545,15 @@ describe("a card exiled face down has no mana value (rule 406.3a)", () => {
       return counters(game, enter(game, "Ulamog, the Defiler", A));
     };
     expect([enters(null), enters("face down"), enters("foretold")]).toEqual([8, 2, 2]);
+  });
+
+  it('Ashiok, Wicked Manipulator: "the total mana value of cards you own in exile"', () => {
+    const game = bare();
+    toExile(game, "Grizzly Bears", A);
+    game.state.objects[toExile(game, "Ghalta, Stampede Tyrant", A)].exiledFaceDown = { by: A } as never;
+    const ashiok = spawn(game, "Ashiok, Wicked Manipulator", A);
+    const before = game.state.zones.perPlayer[B].library.length;
+    loyalty(game, ashiok, -7, { atLeast: 7, targets: [{ kind: "player", player: B }] });
+    expect(before - game.state.zones.perPlayer[B].library.length).toBe(2);
   });
 });
