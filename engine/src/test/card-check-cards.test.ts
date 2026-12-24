@@ -673,3 +673,20 @@ describe("a token's name is the one its maker gives it, or else its types and \"
     expect(wrong.map((def) => `${def.name}: ${def.tokenName}`)).toEqual([]);
   });
 });
+
+describe("an ability's source is the object it was as the ability triggered (rules 400.7, 400.7e)", () => {
+  /** Archfiend's Vessel reanimated: "if it entered from your graveyard …, exile it. If you do, create a 5/5 black Demon". */
+  const reanimated = (others: readonly string[]): { readonly vessel: string; readonly demons: number } => {
+    const { game } = table();
+    for (const other of others) spawn(game, other, B);
+    const vessel = toGraveyard(game, "Archfiend's Vessel");
+    lands(game, "Swamp", 1);
+    cast(game, toHand(game, "Reanimate"), { targets: [ref(vessel)] });
+    return { vessel: zone(game, vessel), demons: game.battlefield.filter((id) => game.state.objects[id].isToken).length };
+  };
+
+  it("Archfiend's Vessel, dead of Elesh Norn before its ability is on the stack, isn't there to exile", () => {
+    expect(reanimated([])).toEqual({ vessel: "exile", demons: 1 });
+    expect(reanimated(["Elesh Norn, Grand Cenobite"])).toEqual({ vessel: "graveyard", demons: 0 });
+  });
+});

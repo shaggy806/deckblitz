@@ -2895,6 +2895,9 @@ export interface LastKnownRefs {
    * cost's roll, the same way. */
   readonly roll?: RollRecord;
   readonly source?: number;
+  /** The source had just left that stint as the ability triggered (its own
+   * dies trigger): what it became there is the next one (rule 400.7e). */
+  readonly sourceLeft?: true;
   /** For a fired delayed ability: which stint of its source its effect reads
    * information from (`DelayedTrigger.sourceWas`, rule 608.2h). Not `source`,
    * which says what the ability can act on: "return this card" finds the card

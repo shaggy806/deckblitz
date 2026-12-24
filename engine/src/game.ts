@@ -43820,6 +43820,7 @@ export class Game {
     return {
       ...(batch !== undefined ? { sets: addToSet(undefined, "batch", batch) } : {}),
       ...(sourceStint !== undefined ? { source: sourceStint } : {}),
+      ...(departed !== undefined ? { sourceLeft: true as const } : {}),
       ...(triggerStint !== undefined ? { triggerObject: triggerStint } : {}),
       ...(triggerSpell !== undefined ? { triggerSpell } : {}),
       ...(triggerSpellController !== undefined ? { triggerSpellController } : {}),
@@ -47641,6 +47642,16 @@ export class Game {
       refs = { ...refs, attachedHost: { object: host.id, zoneChangeCount: host.zoneChangeCount ?? 0 } };
     }
     if (refs !== undefined) this.state.objects[abilityId].lastKnownRefs = refs;
+    // Its source is the object it was as this triggered (rules 400.7, 400.7e):
+    // one that has moved again before this could go on the stack is a new one
+    // to it — a creature that entered with no toughness left, a commander gone
+    // on from its graveyard (903.9a). But an Aura's "when enchanted permanent
+    // leaves the battlefield" finds it in the graveyard it went to after that
+    // permanent (400.7f — Traveling Plague).
+    const followsHost = triggerObject !== sourceId && lastKnownRefs?.triggerObjectAfterLeaving !== undefined;
+    if (reflexive === undefined && !followsHost && lastKnownRefs?.source !== undefined && this.state.objects[sourceId] !== undefined) {
+      this.state.objects[abilityId].sourceZoneChangeCount = lastKnownRefs.source + (lastKnownRefs.sourceLeft === true ? 1 : 0);
+    }
     if (abilityKind === "triggered") this.noteLinkedTarget(this.state.objects[abilityId], sourceId, refs);
     if (autoTargetSlots.length > 0) {
       this.state.objects[abilityId].autoTargetSlots = [...autoTargetSlots];
