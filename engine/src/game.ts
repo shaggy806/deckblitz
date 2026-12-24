@@ -644,6 +644,7 @@ import {
   faceDownCardName,
   gainedMutateCosts,
   faceName,
+  abilitiesStoodFor,
   isTokenNow,
   manaCostOverride,
   startingLoyaltyOverride,
@@ -9034,7 +9035,9 @@ export class Game {
   private splitOneFromStack(id: ObjectId): ObjectId {
     const stack = this.state.objects[id];
     // Going through an effect to see what it would ask changes nothing.
-    if (stack === undefined || this.dryRunningEvents || (stack.stackCount ?? 1) <= 1) return id;
+    if (stack === undefined || this.dryRunningEvents) return id;
+    if (stack.kind === "ability") return this.splitOneAbility(id);
+    if ((stack.stackCount ?? 1) <= 1) return id;
     const remaining = (stack.stackCount ?? 1) - 1;
     if (remaining <= 1) unset(stack, "stackCount");
     else stack.stackCount = remaining;
@@ -9049,15 +9052,6 @@ export class Game {
     unset(this.state.objects[newId], "stackCount");
     if (stack.controlEffects !== undefined) {
       this.state.objects[newId].controlEffects = stack.controlEffects.map((e) => ({ ...e }));
-    }
-    // One of several identical abilities on the stack (`PendingTrigger.copies`)
-    // singled out — a Stifle's target: it's put directly above the rest,
-    // which, identical as they are, is as good as anywhere among them.
-    if (stack.zone === "stack") {
-      const zone = this.state.zones.shared.stack;
-      zone.splice(zone.indexOf(id) + 1, 0, newId);
-      invalidateComputedCache();
-      return newId;
     }
     // Marked as split off, both it and a stack drained to its last token, so
     // they fold back together once nothing tells them apart any more
@@ -9084,6 +9078,46 @@ export class Game {
     // (a count, a static's reach) is stale.
     invalidateComputedCache();
     return newId;
+  }
+
+  /**
+   * One of the abilities that the object `id` on the stack stands for
+   * (`abilitiesStoodFor`) singled out as an object of its own, a Stifle's
+   * target: one of several that each resolve (`GameObject.stackCount`), or of
+   * those that resolve at once (`GameObject.stackMultiplier`, twenty Scute
+   * Swarms'). It's put directly above the rest, which, identical as they are,
+   * is as good as anywhere among them. `id` itself when it stands for no other.
+   */
+  private splitOneAbility(id: ObjectId): ObjectId {
+    const ability = this.state.objects[id];
+    const several = (ability.stackCount ?? 1) > 1 ? "stackCount" : "stackMultiplier";
+    const left = (ability[several] ?? 1) - 1;
+    if (left < 1) return id;
+    const one = this.mintObjectId();
+    this.state.objects[one] = { ...clonePlain(ability), id: one };
+    unset(this.state.objects[one], several);
+    if (left > 1) ability[several] = left;
+    else unset(ability, several);
+    const stack = this.state.zones.shared.stack;
+    stack.splice(stack.indexOf(id) + 1, 0, one);
+    invalidateComputedCache();
+    return one;
+  }
+
+  /**
+   * Every ability the object `id` on the stack stands for, each an object of
+   * its own now, for an effect that asks something for each (Whirlwind
+   * Denial's "unless its controller pays {4}"): at most
+   * {@link MAX_EFFECT_INSTANCES}, some of them still standing for the rest.
+   */
+  private abilitiesApart(id: ObjectId): ObjectId[] {
+    const stack = this.state.zones.shared.stack;
+    const from = stack.indexOf(id);
+    const above = stack.length - from - 1;
+    for (let at = from; at < stack.length - above && stack.length - above - from < Game.MAX_EFFECT_INSTANCES; ) {
+      if (this.splitOneFromStack(stack[at]) === stack[at]) at += 1;
+    }
+    return stack.slice(from, stack.length - above);
   }
 
   /**
@@ -9488,7 +9522,8 @@ export class Game {
    * Lock in the targets a spell or ability goes on the stack with (rules
    * 601.2c, 602.2b, 603.3d): one that names a compacted token stack becomes
    * one token peeled off it, so from then on the target is a single real
-   * object. A spell targets one token, not the stack.
+   * object. A spell targets one token, not the stack. So with one that names
+   * an ability on the stack that stands for several (`splitOneAbility`).
    *
    * Done once, here, rather than by each effect step as it resolves. Each
    * step used to peel off its own token, so Tamiyo's Safekeeping gave
@@ -9509,7 +9544,8 @@ export class Game {
   ): ResolvedTargets {
     return targets.map((ref, i) => {
       if (ref === undefined || ref.kind !== "object" || skip.includes(i)) return ref;
-      if (this.state.objects[ref.object]?.zone !== "battlefield") return ref;
+      const named = this.state.objects[ref.object];
+      if (named?.zone !== "battlefield" && named?.kind !== "ability") return ref;
       return this.splitTargetRef(ref);
     });
   }
@@ -45860,7 +45896,7 @@ export class Game {
       source: t.sourceObjectId,
       cardName: t.cardName,
       text: ability?.text ?? "",
-      copies: t.copies ?? 1,
+      copies: (t.copies ?? 1) * (t.multiplier ?? 1),
       ability: this.triggerAbilityKey(t),
     };
   }
@@ -46765,12 +46801,13 @@ export class Game {
     if (targetedBy !== undefined) this.state.objects[abilityId].targetedBy = targetedBy;
     if (reflexive !== undefined) this.state.objects[abilityId].reflexiveTrigger = reflexive;
     if (copies > 1) this.state.objects[abilityId].stackCount = copies;
+    const alike = abilitiesStoodFor(this.state.objects[abilityId]);
     this.emit({
       type: "ability-triggered",
       source: sourceId,
       controller,
       object: abilityId,
-      ...(copies > 1 ? { copies } : {}),
+      ...(alike > 1 ? { copies: alike } : {}),
       ...(refs?.byOwnAttack === true ? { byOwnAttack: true as const } : {}),
       ...(refs?.byOwnEntry === true ? { byOwnEntry: true as const } : {}),
       ...(refs?.byEntry === true ? { byEntry: true as const } : {}),
@@ -51701,9 +51738,8 @@ controlledBy,
         }
         if ("stack" in of) {
           // One question per spell or ability: an object standing for several
-          // identical abilities (`stackCount`) is that many abilities (rule
-          // 113.7), each split off into its own object to be paid for, or
-          // countered, alone.
+          // identical abilities is that many abilities (rule 113.7), each split
+          // off into its own object to be paid for, or countered, alone.
           const resolving = this.state.objects[source]?.zone === "stack" ? source : undefined;
           return [...this.state.zones.shared.stack]
             .filter((id) => {
@@ -51714,15 +51750,7 @@ controlledBy,
               if (of.stack.whose === "opponent") return object.controller !== controller;
               return true;
             })
-            .flatMap((id) => {
-              const parts = [id];
-              for (let left = (this.state.objects[id].stackCount ?? 1) - 1; left > 0; left -= 1) {
-                const part = this.splitOneFromStack(id);
-                if (part === id) break;
-                parts.push(part);
-              }
-              return parts;
-            })
+            .flatMap((id) => this.abilitiesApart(id))
             .map((id) => facts(id, false));
         }
         if ("libraryTop" in of) {
@@ -62448,7 +62476,9 @@ controlledBy,
    * the same ability for "the Nth time this ability has resolved this
    * turn"), modes, targets, X, trigger event and what paid its costs (the
    * creature sacrificed, rule 707.10). One instance of it, where the object
-   * stands for several identical ones. It isn't activated (707.10).
+   * stands for several that each resolve (`stackCount`), and as many as it
+   * stands for at once (`stackMultiplier`): one that was targeted is by itself
+   * by now (`lockInTargets`). It isn't activated (707.10).
    *
    * With `newTargets` (707.10c) its controller is asked which targets to
    * change, as for a spell's copy; meanwhile it sits on the stack with the
@@ -62468,7 +62498,7 @@ controlledBy,
       return null;
     }
     const id = this.mintObjectId();
-    const { stackCount: _count, stackMultiplier: _multiplier, ...rest } = clonePlain(original);
+    const { stackCount: _count, ...rest } = clonePlain(original);
     this.state.objects[id] = {
       ...rest,
       id,
@@ -73386,12 +73416,23 @@ controlledBy,
     if (object.kind === "ability" && (object.stackCount ?? 1) <= 1) this.rememberDepartingAbility(object);
     this.forgetSpellTargets(object);
     // An ability on the stack (ward counters those too) just ceases to exist
-    // — one of them, where the object stands for several identical ones.
+    // — one of them, where the object stands for several identical ones that
+    // each resolve, and all of those that resolve at once: one of these that
+    // was targeted is by itself (`lockInTargets`).
     if (object.kind === "ability") {
       const controller = object.controller;
       const source = object.sourceObjectId ?? undefined;
+      const count = (object.stackCount ?? 1) > 1 ? 1 : abilitiesStoodFor(object);
       this.removeOneAbilityCopy(id);
-      this.emit({ type: "spell-countered", object: id, controller, by, ability: true, ...(source !== undefined ? { source } : {}) });
+      this.emit({
+        type: "spell-countered",
+        object: id,
+        controller,
+        by,
+        ability: true,
+        ...(source !== undefined ? { source } : {}),
+        ...(count > 1 ? { count } : {}),
+      });
       return true;
     }
     if (object.isCopy) {

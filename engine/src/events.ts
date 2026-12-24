@@ -1144,9 +1144,9 @@ export type GameEvent =
       readonly byOwnEntry?: true;
       /** A permanent entering caused it (`LastKnownRefs.byEntry`). */
       readonly byEntry?: true;
-      /** Identical instances this one stack object stands for, each
-       * resolved on its own (`GameObject.stackCount` — a trigger that
-       * "triggers an additional time", Delney): the log says how many. */
+      /** Identical instances this one stack object stands for
+       * (`abilitiesStoodFor` — a trigger that "triggers an additional time",
+       * Delney; twenty Scute Swarms'): the log says how many. */
       readonly copies?: number;
     })
   | (Base & {
@@ -1465,6 +1465,9 @@ export type GameEvent =
       /** That ability's source: the ability itself is gone by now, so the
        * log names it by this. */
       readonly source?: ObjectId;
+      /** How many abilities that was, where one object stood for several that
+       * would have resolved at once (`GameObject.stackMultiplier`). */
+      readonly count?: number;
       /** Who cast it, if it was cast: not a copy (rule 707.10) or an ability. */
       readonly castBy?: PlayerId;
     })

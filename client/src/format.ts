@@ -483,7 +483,8 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
       return `${name(event.object)} fizzles — ${event.reason}`
     case 'spell-countered':
       // An ability is gone by now: named by its source.
-      return event.source !== undefined ? `${name(event.source)}'s ability is countered` : `${name(event.object)} is countered`
+      if (event.source === undefined) return `${name(event.object)} is countered`
+      return `${name(event.source)}'s ability is countered${(event.count ?? 1) > 1 ? ` ×${event.count}` : ''}`
     case 'spell-exiled':
       return `${name(event.object)} is exiled from the stack`
     case 'ward-paid':

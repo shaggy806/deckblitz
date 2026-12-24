@@ -9062,6 +9062,12 @@ const copiableNameOf = (object: GameObject): string | null => {
 export const permanentCount = (state: GameState, ids: readonly ObjectId[]): number =>
   ids.reduce((n, id) => n + (state.objects[id]?.stackCount ?? 1), 0);
 
+/** How many abilities an ability object on the stack stands for: identical
+ * ones that each resolve (`GameObject.stackCount`), and firings that resolve
+ * at once ({@link GameObject.stackMultiplier}). */
+export const abilitiesStoodFor = (ability: GameObject): number =>
+  (ability.stackCount ?? 1) * (ability.stackMultiplier ?? 1);
+
 /** The phased-out permanents (rule 702.26) — see `GameState.phasedOut`. Read
  * only by what the rules say sees them: the untap step's phasing, cleanup's
  * damage removal and end of "until end of turn" effects (514.2), effects

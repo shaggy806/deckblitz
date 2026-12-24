@@ -54,6 +54,7 @@ import { dungeonMap } from "./cards/dungeons.js";
 import { goadersOf } from "./goad.js";
 import { hasRingBearerDesignation } from "./ring.js";
 import {
+  abilitiesStoodFor,
   activePlayerOf,
   faceName,
   isTokenNow,
@@ -323,7 +324,8 @@ export interface VisibleObject {
   readonly isToken: boolean;
   /**
    * How many identical tokens this one object stands for (`GameObject.
-   * stackCount`), or `null` for the ordinary one-object-one-permanent case.
+   * stackCount`), or how many abilities one on the stack does
+   * (`abilitiesStoodFor`); `null` for the ordinary case of one.
    * A purely internal resource-safety compaction — but the board would
    * otherwise show one 1/1 where the player really has thousands, so the
    * client renders it as a `×N` badge.
@@ -924,6 +926,7 @@ function visible(
       }
     }
   }
+  const alike = object.kind === "ability" ? abilitiesStoodFor(object) : (object.stackCount ?? 1);
   return {
     id: object.id,
     // The permanent's true identity ("Clone"); `copyOf` carries the copied
@@ -1056,7 +1059,7 @@ function visible(
         : object.targets.filter((t): t is TargetRef => t !== undefined),
     xValue: object.xValue,
     isToken: isTokenNow(object),
-    stackCount: object.stackCount ?? null,
+    stackCount: alike > 1 ? alike : null,
     isCopy: object.isCopy ?? false,
     suspended: object.suspended ?? false,
     foretold: object.foretold ?? false,

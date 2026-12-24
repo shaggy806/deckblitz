@@ -337,7 +337,7 @@ export function thisWayEntries(
         // Not through `add`: an ability object standing for several copies is
         // the same id each time, and each is one countered.
         if (event.type === "spell-countered") {
-          out.push({ object: event.object, player: event.controller, departed: false, count: 1 });
+          out.push({ object: event.object, player: event.controller, departed: false, count: event.count ?? 1 });
         }
         break;
       case "put-on-bottom":

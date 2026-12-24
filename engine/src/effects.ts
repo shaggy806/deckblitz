@@ -2574,7 +2574,7 @@ export type ThisWayKind =
    * spell countered this way", Glen Elendra's Answer's "for each spell and
    * ability countered this way". One that can't be countered wasn't (rule
    * 101.2). Counted by its controller, an ability object standing for several
-   * copies once for each it countered. */
+   * as that many. */
   | "countered"
   /** Spells it cast off a `cast-now`, counted by their caster: Ogre
    * Battlecaster's "when you cast that spell, this creature gets +X/+0 …,

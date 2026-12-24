@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 import type { EffectSpec } from "../effects.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { A, ref, settle, spawn, table, tokensNamed } from "./harness.js";
+import { viewFor } from "../view.js";
+import { A, activate, B, cast, lands, pickModes, ref, settle, spawn, table, toHand, tokensNamed, type Table } from "./harness.js";
 
 /** `player` creates `n` tokens that are copies of `model`, all at once: what
  * triggers goes on the stack, and nothing resolves. */
@@ -17,6 +18,21 @@ function copies(game: Game, model: ObjectId, n: number, player: PlayerId = A): v
   game.debugApplyEffect(player, spec, [ref(model)]);
   game.advanceUntil((s) => s.awaiting !== null || (s.priority.holder !== null && s.pendingTriggers.length === 0));
 }
+
+/** `player` casts `name` with the stack as it is, nothing resolved. */
+function respond(game: Game, player: PlayerId, name: string, target?: ObjectId): void {
+  while (game.state.priority.holder !== player) {
+    if (game.state.priority.holder === null) throw new Error("nobody has priority");
+    game.dispatch({ type: "pass-priority", player: game.state.priority.holder });
+  }
+  cast(game, toHand(game, name, player), { player, targets: target === undefined ? [] : [ref(target)], settle: false });
+}
+
+/** How many abilities are on the stack, as its players are told. */
+const waiting = (game: Game): number => {
+  const view = viewFor(game.state, game.registry, A);
+  return view.zones.stack.reduce((n, id) => n + (view.objects[id]?.stackCount ?? 1), 0);
+};
 
 describe("a token hears itself enter once, and the others it entered with", () => {
   it("ten that make a Soldier as they enter make ten (Attended Knight)", () => {
@@ -68,4 +84,72 @@ it("a thousand triggers waiting at once are no loop (thirty-three Soul Wardens)"
   settle(game);
   expect(game.state.result).toMatchObject({ over: false });
   expect(game.state.players[A].life - before).toBe(33 * 33);
+});
+
+describe("one object on the stack that stands for the triggers of ten Scute Swarms", () => {
+  /** Alice plays a land with a Scute Swarm and nine tokens of it out: ten
+   * triggers, each to make an Insect. */
+  const landfall = (): Table => {
+    const made = table();
+    const { game } = made;
+    lands(game, "Island", 4, B);
+    copies(game, spawn(game, "Scute Swarm"), 9);
+    settle(game);
+    game.dispatch({ type: "play-land", player: A, card: toHand(game, "Forest") });
+    game.advanceUntil((s) => s.zones.shared.stack.length > 0 && s.priority.holder !== null);
+    return made;
+  };
+  const insects = (game: Game): number => tokensNamed(game, "Insect Token");
+  /** The nine tokens' triggers. */
+  const theirs = (game: Game): ObjectId =>
+    game.state.zones.shared.stack.find((id) => game.state.objects[game.state.objects[id].sourceObjectId!].isToken)!;
+
+  it("says how many it stands for", () => {
+    const { game } = landfall();
+    expect(waiting(game)).toBe(10);
+    expect(game.events.flatMap((e) => (e.type === "ability-triggered" ? [e.copies ?? 1] : []))).toEqual([1, 9]);
+  });
+
+  it("loses one to a Stifle", () => {
+    const { game } = landfall();
+    respond(game, B, "Stifle", theirs(game));
+    settle(game);
+    expect(insects(game)).toBe(9);
+  });
+
+  it("has one of them copied by a Strionic Resonator", () => {
+    const { game } = landfall();
+    lands(game, "Swamp", 2);
+    activate(game, spawn(game, "Strionic Resonator"), 0, { targets: [ref(theirs(game))], settle: false });
+    settle(game);
+    expect(insects(game)).toBe(11);
+  });
+
+  it("is copied whole with every other ability (Ulalek, Fused Atrocity)", () => {
+    const { game, a } = landfall();
+    spawn(game, "Ulalek, Fused Atrocity");
+    lands(game, "Wastes", 3);
+    pickModes(a, 0);
+    respond(game, A, "Eldritch Immunity", spawn(game, "Craw Wurm"));
+    settle(game);
+    expect(insects(game)).toBe(20);
+  });
+
+  it("is ten abilities to what counters them all (Glen Elendra's Answer)", () => {
+    const { game } = landfall();
+    respond(game, B, "Glen Elendra's Answer");
+    settle(game);
+    expect(insects(game)).toBe(0);
+    expect(tokensNamed(game, "Faerie Token (Glen Elendra's Answer)")).toBe(10);
+  });
+
+  it("is ten to what asks something for each (Whirlwind Denial)", () => {
+    const { game, a } = landfall();
+    // Eight more lands pay {4} for two of them, each then to make a Scute Swarm.
+    lands(game, "Swamp", 8);
+    pickModes(a, 0);
+    respond(game, B, "Whirlwind Denial");
+    settle(game);
+    expect(tokensNamed(game, "Scute Swarm")).toBe(9 + 2);
+  });
 });
