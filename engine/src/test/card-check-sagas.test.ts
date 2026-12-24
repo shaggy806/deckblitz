@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ScriptedController } from "../controller.js";
 import type { Game } from "../game.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { activePlayerOf } from "../state.js";
+import { activePlayerOf, nameOf } from "../state.js";
 import type { GameObject } from "../state.js";
 import {
   A,
@@ -22,6 +22,7 @@ import {
   keywords,
   lands,
   life,
+  named,
   nextTurn,
   pickModes,
   pickPermanents,
@@ -726,5 +727,86 @@ describe("a replacement that exiles a merged permanent does it to every card of 
     destroy(game, bears);
     expect(game.state.zones.shared.exile.map((id) => game.state.objects[id].exiledWith?.source)).toEqual([crystal, crystal]);
     expect(life(game, B)).toBe(22);
+  });
+});
+
+describe("a copy of a mutated creature has the abilities of every card of it (rules 707.2, 702.140e, 730.2a)", () => {
+  /** Alice's Slither Blade ("can't be blocked") with a Glowstone Recluse (reach) on top. */
+  const merged = ({ game, a }: Table): ObjectId => {
+    lands(game, "Forest", 4);
+    const blade = spawn(game, "Slither Blade");
+    pickModes(a, 0);
+    cast(game, toHand(game, "Glowstone Recluse"), { overload: true, targets: [ref(blade)] });
+    return blade;
+  };
+  const words = (game: Game, id: ObjectId): string[] => [...keywords(game, id)].sort();
+  const cloneOf = (game: Game, seat: ScriptedController, of: ObjectId): ObjectId => {
+    lands(game, "Island", 4);
+    seat.chooseCopyFn = () => of;
+    const clone = toHand(game, "Clone");
+    cast(game, clone);
+    return clone;
+  };
+
+  it("Silent Hallcreeper becomes a 2/3 with reach that can't be blocked", () => {
+    const t = table();
+    const { game, a } = t;
+    const creeper = spawn(game, "Silent Hallcreeper");
+    const blade = merged(t);
+    a.declareAttackersFn = () => [{ attacker: creeper, defender: B }];
+    a.chooseModesFn = (_view, _min, _max, modes) => [modes.findIndex((m) => m.startsWith("This creature becomes a copy"))];
+    pickTargets(a, blade);
+    toStep(game, "postcombat-main");
+    expect([pt(game, creeper), words(game, creeper)]).toEqual([{ power: 2, toughness: 3 }, ["reach", "unblockable"]]);
+  });
+
+  it("a Clone, a Clone of the Clone and a token copy too, each a Glowstone Recluse by name", () => {
+    const t = table();
+    const { game, a } = t;
+    const blade = merged(t);
+    const clone = cloneOf(game, a, blade);
+    const second = cloneOf(game, a, clone);
+    game.debugApplyEffect(A, { kind: "create-token-copy", of: 0, count: 9 }, [ref(second)]);
+    settle(game);
+    const tokens = game.battlefield.filter((id) => game.state.objects[id].isToken);
+    for (const copy of [clone, second, ...tokens]) {
+      expect([nameOf(game.state.objects[copy]), pt(game, copy), words(game, copy)]).toEqual([
+        "Glowstone Recluse",
+        { power: 2, toughness: 3 },
+        ["reach", "unblockable"],
+      ]);
+      expect(game.viewFor(B).objects[copy]?.text).toMatch(/can't be blocked/);
+    }
+    expect(tokensNamed(game, "Glowstone Recluse")).toBe(9);
+    // One card: nothing comes apart, and mutated on in its turn it has them all.
+    pickModes(a, 0);
+    lands(game, "Plains", 4);
+    cast(game, toHand(game, "Cubwarden"), { overload: true, targets: [ref(clone)] });
+    expect(words(game, clone)).toEqual(["lifelink", "reach", "unblockable"]);
+    destroy(game, second);
+    expect(graveyard(game).map((id) => game.state.objects[id].cardName)).toEqual(["Clone"]);
+  });
+
+  it("nor is one made of it once it has died without them (Ashling, the Limitless; rule 608.2h)", () => {
+    const { game, a } = table();
+    spawn(game, "Ashling, the Limitless");
+    const drifter = spawn(game, "Mulldrifter");
+    lands(game, "Forest", 4);
+    pickModes(a, 1); // underneath: an Elemental still
+    cast(game, toHand(game, "Glowstone Recluse"), { overload: true, targets: [ref(drifter)] });
+    activate(game, spawn(game, "Ashnod's Altar"), 0, { sacrifice: drifter });
+    const [token] = named(game, "Mulldrifter");
+    expect(words(game, token)).toEqual(["flying", "haste", "reach"]);
+  });
+
+  it("and a copy that ends is itself again", () => {
+    const t = table();
+    const { game } = t;
+    const blade = merged(t);
+    const bears = spawn(game, "Grizzly Bears");
+    game.debugApplyEffect(A, { kind: "become-copy", target: 0, of: 1, until: "end-of-turn" }, [ref(bears), ref(blade)]);
+    expect(words(game, bears)).toEqual(["reach", "unblockable"]);
+    nextTurn(game);
+    expect([nameOf(game.state.objects[bears]), words(game, bears)]).toEqual(["Grizzly Bears", []]);
   });
 });

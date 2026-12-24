@@ -2441,7 +2441,11 @@ export interface PtModifier {
    * `GameObject.textFrom` and over any text change older than it, which
    * applied to the text it replaced (613.7); read through
    * `rulesTextName` and {@link textBoxFrom}. Ends with its duration — not
-   * when the other permanent leaves (the ruling). */
+   * when the other permanent leaves (the ruling).
+   *
+   * With `copiable`, no exchange but layer 1: the abilities of every card of
+   * the merged permanent it's a copy of, by {@link mergedTextName}
+   * ({@link copiableModifiersOf}). */
   textBox?: string;
   untilEndOfTurn: boolean;
   /**
@@ -9022,9 +9026,32 @@ export type MergedComponent =
  * names, topmost first. `undefined` for an object that isn't merged. */
 export const mergedTextName = (object: GameObject): string | undefined => {
   if (object.merged === undefined || object.merged.components.length < 2) return undefined;
-  const own = object.copyOf ?? faceName(object);
+  // One that is itself a copy of a merged permanent has each of those cards'.
+  const own = ownComponentText(object).replace(MERGED_PREFIX, "");
   return MERGED_PREFIX + object.merged.components.map((c) => ("self" in c ? own : c.cardName)).join(MERGED_SEPARATOR);
 };
+
+/** The registry name of the text a merged permanent's own card brings to it
+ * (its `{ self: true }` component). */
+export const ownComponentText = (object: GameObject): string => copiedTextName(object) ?? object.copyOf ?? faceName(object);
+
+/** The combined text `object` has as a copy of a merged permanent. */
+const copiedTextName = (object: GameObject): string | undefined =>
+  object.modifiers.find((m) => m.copiable === true && m.textBox !== undefined)?.textBox;
+
+/** The copiable modifiers a copy of `object` has (rules 707.2, 707.9b): its
+ * copy exceptions, and for a merged permanent the abilities of every card it's
+ * made of, a copiable effect (rules 702.140e, 730.2a), where its name, types
+ * and the rest are its topmost card's. */
+export function copiableModifiersOf(object: GameObject): PtModifier[] {
+  const own = object.modifiers.filter((m) => m.copiable === true).map((m) => ({ ...m }));
+  const textBox = mergedTextName(object);
+  if (textBox === undefined) return own;
+  return [
+    ...own.filter((m) => m.textBox === undefined),
+    { power: 0, toughness: 0, keywords: [], untilEndOfTurn: false, copiable: true, timestamp: -2, textBox },
+  ];
+}
 
 /** The card whose rules text this object has (layer 3): another's, once an
  * exchange of text boxes gave it that (`GameObject.textFrom`, rule 612.5),
@@ -9035,7 +9062,12 @@ export const mergedTextName = (object: GameObject): string | undefined => {
 export const rulesTextName = (object: GameObject): string => {
   if (object.modifiers.length === 0) return object.textFrom ?? mergedTextName(object) ?? printedCardName(object);
   const box = latestTextBox(object);
-  const base = box?.textBox ?? object.textFrom ?? mergedTextName(object) ?? printedCardName(object);
+  const base =
+    box?.textBox ??
+    object.textFrom ??
+    mergedTextName(object) ??
+    (object.faceDown === undefined ? copiedTextName(object) : undefined) ??
+    printedCardName(object);
   const changes = textChangesOf(object, box?.timestamp);
   const name = changes === undefined ? base : textChangedKey(base, changes);
   // A spell cast for a mutate cost an effect gave its card: its text has that
@@ -9054,7 +9086,7 @@ export const gainedMutateCosts = (object: { readonly modifiers: readonly PtModif
 const latestTextBox = (object: GameObject): { readonly textBox: string; readonly timestamp: number } | undefined => {
   let best: { textBox: string; timestamp: number } | undefined;
   for (const m of object.modifiers) {
-    if (m.textBox === undefined) continue;
+    if (m.textBox === undefined || m.copiable === true) continue;
     const at = m.timestamp ?? 0;
     if (best === undefined || at >= best.timestamp) best = { textBox: m.textBox, timestamp: at };
   }
@@ -9089,12 +9121,16 @@ export const textChangesOf = (object: GameObject, after?: number): readonly Text
 
 /** The card name its abilities come from when that isn't its own
  * {@link printedCardName}: another card's text box (rule 612.5), a merged
- * permanent's combined definition (702.140e), or either changed by a
+ * permanent's combined definition (702.140e) or a copy of one's, or any changed by a
  * text-changing effect (612.1). A triggered or activated ability is found by
  * this name and its index. `undefined` otherwise. */
 export const textNameOf = (object: GameObject): string | undefined => {
   const box = latestTextBox(object);
-  const base = box?.textBox ?? object.textFrom ?? mergedTextName(object);
+  const base =
+    box?.textBox ??
+    object.textFrom ??
+    mergedTextName(object) ??
+    (object.faceDown === undefined ? copiedTextName(object) : undefined);
   const changes = textChangesOf(object, box?.timestamp);
   if (changes === undefined) return base;
   return textChangedKey(base ?? printedCardName(object), changes);

@@ -653,7 +653,9 @@ import {
   activePlayerOf,
   attackedBy,
   CHOICES,
+  copiableModifiersOf,
   defenderAgainst,
+  ownComponentText,
   sideboardOf,
   cloneGameState,
   clonePlain,
@@ -9852,7 +9854,7 @@ export class Game {
       o.prepared !== undefined ||
       // A paired token is paired by itself (rule 702.95d).
       o.pairedWith !== undefined ||
-      !this.isStackableTokenName(printedCardName(o), this.separateTokenCount(o)) ||
+      !this.isStackableTokenName(rulesTextName(o), this.separateTokenCount(o)) ||
       // A vanilla token that's been *granted* an activated ability
       // (Cryptolith Rite) has to be tapped one at a time — until there are
       // more of them than MAX_MATERIALIZED, where resource safety wins and
@@ -10982,11 +10984,11 @@ export class Game {
     if (copy !== undefined) except = this.keepingOwnColors(copy, except);
     const name = this.unflippedName(printedCardName(copied));
     // A card in a graveyard or exile has only what's printed on it.
-    const its = copied.zone === "battlefield" ? copied.modifiers : [];
+    const its = copied.zone === "battlefield" ? copiableModifiersOf(copied) : [];
     return [
       // A duration isn't copiable (Cursed Mirror's ruling): what copies a
       // copy that lasts until end of turn keeps it.
-      ...its.filter((m) => m.copiable === true).map((m) => ({ ...m, untilEndOfTurn: false })),
+      ...its.map((m) => ({ ...m, untilEndOfTurn: false })),
       ...(except !== undefined
         ? copyExceptionModifiers(
             except,
@@ -31982,7 +31984,7 @@ export class Game {
     if (components === undefined || components.length < 2 || object.textFrom !== undefined) return index;
     const first = components.findIndex((c) => "self" in c);
     const countOf = (component: MergedComponent): number =>
-      this.registry.get("self" in component ? (object.copyOf ?? faceName(object)) : component.cardName)[list].length;
+      this.registry.get("self" in component ? ownComponentText(object) : component.cardName)[list].length;
     let left = index;
     for (const [i, component] of components.entries()) {
       const count = countOf(component);
@@ -61622,8 +61624,7 @@ controlledBy,
     // other effect applies over it, and a copy of this copy has it too. So
     // the copied object's own exceptions come first (a copy of an Anikthea
     // Zombie is a Zombie), then this copy's, which win where they differ.
-    const inherited: PtModifier[] = (departed !== undefined ? (departed.copiable ?? []) : of!.modifiers)
-      .filter((m) => m.copiable === true)
+    const inherited: PtModifier[] = (departed !== undefined ? (departed.copiable ?? []) : copiableModifiersOf(of!))
       // A copy's duration isn't copiable (Cursed Mirror's ruling).
       .map((m) => ({ ...m, timestamp: -2, untilEndOfTurn: false }));
     const modifiers: PtModifier[] = [
@@ -62061,9 +62062,7 @@ controlledBy,
     asCard: boolean,
     departed: LastKnownInfo | undefined,
   ): (CopyValues & { readonly copyOf: string }) | undefined {
-    const withoutDuration = (modifiers: readonly PtModifier[]): PtModifier[] => [
-      ...modifiers.filter((m) => m.copiable === true).map((m) => ({ ...m, untilEndOfTurn: false })),
-    ];
+    const withoutDuration = (modifiers: readonly PtModifier[]): PtModifier[] => modifiers.map((m) => ({ ...m, untilEndOfTurn: false }));
     if (!asCard && departed !== undefined) {
       this.registry.get(departed.name); // validate it's a known definition
       return {
@@ -62076,7 +62075,7 @@ controlledBy,
     if (!asCard && (of.zone === "battlefield" || of.zone === "stack")) {
       return {
         copyOf: this.unflippedName(printedCardName(of)),
-        modifiers: withoutDuration(of.modifiers),
+        modifiers: withoutDuration(copiableModifiersOf(of)),
       };
     }
     if (of.isToken === true) return undefined;
@@ -62300,7 +62299,8 @@ controlledBy,
       tapped ||
       withCounters !== undefined ||
       this.mintingLink !== null ||
-      !this.isStackableTokenName(printedName, total) ||
+      // A merged permanent's abilities, on a copy of one, among them.
+      !this.isStackableTokenName(modifiers.find((m) => m.textBox !== undefined)?.textBox ?? printedName, total) ||
       // Nor what counts itself entering while something watches its abilities
       // trigger, up to a number of them that can go on the stack one by one
       // (`placeOwnCountersApart`): which entry caused each matters then.
@@ -86057,8 +86057,8 @@ controlledBy,
       ...(object.allNames !== undefined ? { allNamesOf: object.allNames.filter } : {}),
       ...(textNameOf(object) !== undefined ? { textName: textNameOf(object) } : {}),
       ...(object.merged !== undefined ? { timesMutated: object.merged.timesMutated } : {}),
-      ...(object.modifiers.some((m) => m.copiable === true)
-        ? { copiable: object.modifiers.filter((m) => m.copiable === true).map((m) => ({ ...m })) }
+      ...(object.merged !== undefined || object.modifiers.some((m) => m.copiable === true)
+        ? { copiable: copiableModifiersOf(object) }
         : {}),
       ...((doubleFaced) => (doubleFaced !== undefined ? { doubleFaced } : {}))(this.doubleFacesOf(id)),
       ...(granted.length > 0 ? { grantedTriggers: granted } : {}),
