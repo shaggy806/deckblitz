@@ -882,7 +882,7 @@ function visible(
     }
     const lostAt = abilitiesLostAt(state, registry, object);
     for (const m of object.modifiers) {
-      if (!modifierGrantApplies(m, lostAt)) continue;
+      if (!modifierGrantApplies(registry, object, m, lostAt)) continue;
       for (const ability of [...(m.grantsActivated ?? []), ...(m.grantsTriggered ?? [])]) {
         text = text.length > 0 ? `${text}\n${ability.text}` : ability.text;
       }

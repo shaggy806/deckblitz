@@ -31663,7 +31663,7 @@ export class Game {
     // the battlefield too (a creature that died still has the modifier until
     // `moveObject` clears it).
     for (const modifier of target.modifiers) {
-      if (!modifierGrantApplies(modifier, lostAt)) continue;
+      if (!modifierGrantApplies(this.registry, target, modifier, lostAt)) continue;
       for (const ability of modifier.grantsTriggered ?? []) {
         if (wardLost(ability, modifier.timestamp)) continue;
         granted.push({ ability, ref: { kind: "modifier", ability } });
@@ -32245,7 +32245,7 @@ export class Game {
     for (const modifier of target.modifiers) {
       if (modifier.grantsActivated === undefined) continue;
       for (const ability of modifier.grantsActivated) {
-        if (!keeps(ability, (at) => modifierGrantApplies(modifier, at))) continue;
+        if (!keeps(ability, (at) => modifierGrantApplies(this.registry, target, modifier, at))) continue;
         own.push({ ability, ref: { kind: "modifier-activated", ability } });
       }
     }
@@ -40050,6 +40050,20 @@ export class Game {
     invalidateComputedCache();
   }
 
+  /** The modifier an ability of `keyword`'s rides on, for the permanent a spell
+   * cast for that cost becomes: `def`'s own ability, for a card that has the
+   * keyword (`PtModifier.ownKeyword`), or what an effect gave the spell and the
+   * permanent keeps (rule 400.7b — Ashling's evoke, Henzie's blitz). */
+  private castForKeyword(def: CardDefinition, keyword: NonNullable<PtModifier["ownKeyword"]>): PtModifier {
+    return {
+      power: 0,
+      toughness: 0,
+      keywords: [],
+      untilEndOfTurn: false,
+      ...(def[keyword] !== null ? { timestamp: -1, ownKeyword: keyword } : { timestamp: this.freshTimestamp() }),
+    };
+  }
+
   private enterPermanentSpell(id: ObjectId): void {
     const object = this.state.objects[id];
     if (object === undefined || object.zone !== "stack") return;
@@ -40181,16 +40195,12 @@ export class Game {
       });
     }
     // Its evoke cost was paid (rule 702.74a): "When this permanent enters,
-    // if its evoke cost was paid, its controller sacrifices it" — given to it
-    // as it enters, so it triggers on that entry, and kept even if whatever
+    // if its evoke cost was paid, its controller sacrifices it" — there as it
+    // enters, so it triggers on that entry, and kept even if whatever
     // granted evoke (Ashling, the Limitless) has left since (the ruling).
     if (evoked && this.state.objects[id]?.zone === "battlefield") {
       this.state.objects[id].modifiers.push({
-        power: 0,
-        toughness: 0,
-        keywords: [],
-        untilEndOfTurn: false,
-        timestamp: this.freshTimestamp(),
+        ...this.castForKeyword(def, "evoke"),
         grantsTriggered: [
           {
             stackFirst: true,
@@ -40203,6 +40213,31 @@ export class Game {
         ],
       });
     }
+    // Its blitz cost was paid (rule 702.152a): "As long as this permanent's
+    // blitz cost was paid, it has haste and 'When this permanent is put into a
+    // graveyard from the battlefield, draw a card'" — on a modifier, which a
+    // copy doesn't copy (the rulings).
+    if (blitzed && this.state.objects[id]?.zone === "battlefield") {
+      this.state.objects[id].modifiers.push({
+        ...this.castForKeyword(def, "blitz"),
+        keywords: ["haste"],
+        grantsTriggered: [
+          {
+            trigger: { on: "dies", who: "self" },
+            targets: [],
+            effect: { kind: "draw", amount: 1 },
+            resolve: null,
+            text: "When this creature dies, draw a card.",
+          },
+        ],
+      });
+    }
+    // Its dash cost was paid (rule 702.109a): "As long as this permanent's
+    // dash cost was paid, it has haste".
+    if (dashed && this.state.objects[id]?.zone === "battlefield") {
+      this.state.objects[id].modifiers.push({ ...this.castForKeyword(def, "dash"), keywords: ["haste"] });
+    }
+    if (evoked || blitzed || dashed) invalidateComputedCache();
     // Linked to it from here, as long as it stays (rule 607.2a), each still the
     // same card in exile (rule 400.7).
     if (escapeExiled !== undefined && this.state.objects[id]?.zone === "battlefield") {
@@ -40218,29 +40253,9 @@ export class Game {
     // beginning of the next end step — a delayed triggered ability, which
     // players can respond to, and which finds nothing once it has left and
     // come back (400.7). Its owner may then cast it on a later turn.
-    // Blitz (rule 702.152a): its blitz cost was paid, so as long as it stays
-    // this permanent it has haste and "when this is put into a graveyard from
-    // the battlefield, draw a card" — on a modifier, which a copy doesn't
-    // copy (the rulings) — and it's sacrificed at the beginning of the next
+    // Blitz (rule 702.152a): it's sacrificed at the beginning of the next
     // end step, by a delayed trigger that finds nothing once it has left.
     if (blitzed && this.state.objects[id]?.zone === "battlefield") {
-      this.state.objects[id].modifiers.push({
-        timestamp: this.state.timestampSeq,
-        power: 0,
-        toughness: 0,
-        keywords: ["haste"],
-        grantsTriggered: [
-          {
-            trigger: { on: "dies", who: "self" },
-            targets: [],
-            effect: { kind: "draw", amount: 1 },
-            resolve: null,
-            text: "When this creature dies, draw a card.",
-          },
-        ],
-        untilEndOfTurn: false,
-      });
-      invalidateComputedCache();
       this.createDelayedTrigger(
         id,
         object.controller,
@@ -40264,19 +40279,10 @@ export class Game {
         [],
       );
     }
-    // Dash (rule 702.109a): its dash cost was paid, so as long as it stays
-    // this permanent it has haste — a modifier, which a copy doesn't copy —
-    // and it returns to its owner's hand at the beginning of the next end
-    // step, by a delayed trigger that finds nothing once it has left.
+    // Dash (rule 702.109a): it returns to its owner's hand at the beginning
+    // of the next end step, by a delayed trigger that finds nothing once it
+    // has left.
     if (dashed && this.state.objects[id]?.zone === "battlefield") {
-      this.state.objects[id].modifiers.push({
-        timestamp: this.state.timestampSeq,
-        power: 0,
-        toughness: 0,
-        keywords: ["haste"],
-        untilEndOfTurn: false,
-      });
-      invalidateComputedCache();
       this.createDelayedTrigger(
         id,
         object.controller,

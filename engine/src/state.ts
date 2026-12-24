@@ -2395,6 +2395,14 @@ export interface PtModifier {
    * card in hand is one too, kept from the hand onto the stack as the card is
    * cast (400.7g — Preston's Stage). */
   castRider?: true;
+  /** What its spell's cost turned on of a keyword the permanent has itself,
+   * there from the moment it enters: blitz's "as long as this permanent's
+   * blitz cost was paid, it has haste and …", dash's haste, evoke's sacrifice
+   * (rules 702.152a, 702.109a, 702.74a). Its own ability and not a grant, so
+   * a loss of all abilities takes it though that was there first (Dress Down)
+   * and it isn't there while the permanent is a copy of something without the
+   * keyword (`modifierGrantApplies`). Its `timestamp` is `-1`. */
+  ownKeyword?: "blitz" | "dash" | "evoke";
   /** "Perpetually" — MTG Arena's, which the Comprehensive Rules don't have
    * (the user's call, 2026-11-12, for Pearl Collector): the change stays with
    * the card through every zone change for the rest of the game, kept by

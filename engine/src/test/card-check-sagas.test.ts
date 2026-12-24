@@ -9,11 +9,11 @@ import {
   cast,
   counters,
   destroy,
+  graveyard,
   hand,
   keywords,
   lands,
   life,
-  nextTurn,
   pickModes,
   pickPermanents,
   pickTargets,
@@ -22,6 +22,7 @@ import {
   spawn,
   subtypes,
   table,
+  toGraveyard,
   toHand,
   toLibrary,
   tokensNamed,
@@ -241,4 +242,81 @@ it("a Saga is sacrificed once its chapter abilities have left the stack, another
   expect(zone(game, saga)).toBe("graveyard");
   settle(game);
   expect(tokensNamed(game, "Construct Token")).toBe(1);
+});
+
+describe("what the cost a creature was cast for turns on is its own ability (rules 702.74a, 702.109a, 702.152a)", () => {
+  it("Endurance evoked under Dress Down has no ability that sacrifices it", () => {
+    const { game, a } = table();
+    spawn(game, "Dress Down", B);
+    const endurance = toHand(game, "Endurance");
+    toHand(game, "Grizzly Bears");
+    toGraveyard(game, "Opt", B);
+    pickTargets(a, B);
+    cast(game, endurance, { evoke: true });
+    expect(graveyard(game, B)).toHaveLength(1);
+    expect(zone(game, endurance)).toBe("battlefield");
+  });
+
+  it("nor does one that enters as a copy of a creature without evoke (Essence of the Wild)", () => {
+    const { game } = table();
+    spawn(game, "Essence of the Wild");
+    lands(game, "Swamp", 2);
+    const maw = toHand(game, "Shriekmaw");
+    cast(game, maw, { evoke: true });
+    expect([zone(game, maw), game.state.objects[maw].copyOf]).toEqual(["battlefield", "Essence of the Wild"]);
+  });
+
+  it("Jaxis blitzed under Dress Down has no haste and draws no card, and is sacrificed at the end step all the same", () => {
+    const { game } = table();
+    spawn(game, "Dress Down", B);
+    lands(game, "Mountain", 4);
+    const jaxis = toHand(game, "Jaxis, the Troublemaker");
+    cast(game, jaxis, { via: "blitz" });
+    expect([zone(game, jaxis), keywords(game, jaxis).has("haste")]).toEqual(["battlefield", false]);
+    const before = hand(game).length;
+    destroy(game, jaxis);
+    expect(hand(game).length).toBe(before);
+
+    const again = toHand(game, "Jaxis, the Troublemaker");
+    cast(game, again, { via: "blitz" });
+    toStep(game, "precombat-main", B);
+    expect(zone(game, again)).toBe("graveyard");
+  });
+
+  it("they are back once Dress Down has gone", () => {
+    const { game } = table();
+    const down = spawn(game, "Dress Down", B);
+    lands(game, "Mountain", 2);
+    const jaxis = toHand(game, "Jaxis, the Troublemaker");
+    cast(game, jaxis, { via: "blitz" });
+    destroy(game, down);
+    expect(keywords(game, jaxis).has("haste")).toBe(true);
+    const before = hand(game).length;
+    destroy(game, jaxis);
+    expect(hand(game).length).toBe(before + 1);
+  });
+
+  it("Ragavan dashed under Dress Down has no haste, and returns to its owner's hand", () => {
+    const { game } = table();
+    spawn(game, "Dress Down", B);
+    lands(game, "Mountain", 2);
+    const ragavan = toHand(game, "Ragavan, Nimble Pilferer");
+    cast(game, ragavan, { via: "dash" });
+    expect(keywords(game, ragavan).has("haste")).toBe(false);
+    toStep(game, "precombat-main", B);
+    expect(zone(game, ragavan)).toBe("hand");
+  });
+
+  it("Ragavan dashed and made a copy of a creature without dash hasn't its haste", () => {
+    const { game } = table();
+    lands(game, "Mountain", 2);
+    lands(game, "Island", 3);
+    const bears = spawn(game, "Grizzly Bears", B);
+    const ragavan = toHand(game, "Ragavan, Nimble Pilferer");
+    cast(game, ragavan, { via: "dash" });
+    expect(keywords(game, ragavan).has("haste")).toBe(true);
+    game.debugApplyEffect(A, { kind: "become-copy", target: 0, of: 1, until: "end-of-turn" }, [ref(ragavan), ref(bears)]);
+    settle(game);
+    expect([game.state.objects[ragavan].copyOf, keywords(game, ragavan).has("haste")]).toEqual(["Grizzly Bears", false]);
+  });
 });

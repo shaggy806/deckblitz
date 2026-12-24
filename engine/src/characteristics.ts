@@ -4234,10 +4234,20 @@ function lostAfter(losses: readonly KeywordLoss[], keyword: LosableKeyword, time
   return losses.some((loss) => loss.keyword === keyword && loss.timestamp > at);
 }
 
-/** {@link grantOutlastsLoss} for what a modifier grants — which, on the
- * modifier that itself took the abilities away ("loses all abilities and
- * has flying"), comes after that loss, as the one effect says. */
-export function modifierGrantApplies(modifier: PtModifier, lostAt: number | null): boolean {
+/** {@link grantOutlastsLoss} for what `modifier` gives `object` — which, on
+ * the modifier that itself took the abilities away ("loses all abilities and
+ * has flying"), comes after that loss, as the one effect says. A keyword
+ * ability of `object`'s own (`PtModifier.ownKeyword` — blitz's haste) is no
+ * grant: it's there while its rules text is and nothing took its abilities. */
+export function modifierGrantApplies(
+  registry: CardRegistry,
+  object: GameObject,
+  modifier: PtModifier,
+  lostAt: number | null,
+): boolean {
+  if (modifier.ownKeyword !== undefined) {
+    return lostAt === null && registry.get(rulesTextName(object))[modifier.ownKeyword] !== null;
+  }
   if (grantOutlastsLoss(lostAt, modifier.timestamp)) return true;
   return modifier.loseAbilities === true && (modifier.timestamp ?? Infinity) === lostAt;
 }
@@ -4340,7 +4350,7 @@ function grantedStaticsTimed(
   const out: GrantedStatic[] = [];
   if (fromModifiers) {
     for (const m of object.modifiers) {
-      if (m.grantsStatic === undefined || !modifierGrantApplies(m, lostAt)) continue;
+      if (m.grantsStatic === undefined || !modifierGrantApplies(registry, object, m, lostAt)) continue;
       const timestamp = Math.max(object.timestamp, m.timestamp ?? object.timestamp);
       for (const ability of m.grantsStatic) {
         if (!staticTextLost(object, ability, m.timestamp ?? Infinity)) out.push({ ability, timestamp });
@@ -4426,7 +4436,7 @@ export function hasExileIfLeavesAbility(state: GameState, registry: CardRegistry
   }
   if (!object.modifiers.some((m) => m.grantsExileIfLeaves === true)) return false;
   const lostAt = abilitiesLostAt(state, registry, object);
-  return object.modifiers.some((m) => m.grantsExileIfLeaves === true && modifierGrantApplies(m, lostAt));
+  return object.modifiers.some((m) => m.grantsExileIfLeaves === true && modifierGrantApplies(registry, object, m, lostAt));
 }
 
 /** The timestamp of `object`'s keyword counters of kind `keyword` (rule
@@ -5965,7 +5975,7 @@ function bushidoValue(
     for (const ability of registry.get(rulesTextName(object)).triggered) total += valueOf(ability);
   }
   for (const modifier of object.modifiers) {
-    if (!modifierGrantApplies(modifier, lostAt)) continue;
+    if (!modifierGrantApplies(registry, object, modifier, lostAt)) continue;
     for (const ability of modifier.grantsTriggered ?? []) total += valueOf(ability);
   }
   return total;
@@ -6757,7 +6767,7 @@ export function hasManaAbility(
   if (
     object.modifiers.some(
       (m) =>
-        modifierGrantApplies(m, lostAt) &&
+        modifierGrantApplies(registry, object, m, lostAt) &&
         (m.grantsTriggered?.some(isTriggeredManaAbility) === true ||
           m.grantsActivated?.some(isManaAbility) === true),
     )
@@ -6806,7 +6816,7 @@ export function hasActivatedAbilityOf(
   if (lostAt === null && mana !== true && want.tapCost !== true && def.cycling !== null) return true;
   // A basic land type's mana ability (rule 305.6).
   if (mana !== false && intrinsicManaColors(state, registry, object).length > 0) return true;
-  if (object.modifiers.some((m) => modifierGrantApplies(m, lostAt) && m.grantsActivated?.some(fits) === true)) return true;
+  if (object.modifiers.some((m) => modifierGrantApplies(registry, object, m, lostAt) && m.grantsActivated?.some(fits) === true)) return true;
   if (onBattlefield && hasGrantedAbility(state, registry, object, view, (ability) => ability.grantsActivated?.some(fits) === true, lostAt)) {
     return true;
   }
@@ -6816,7 +6826,7 @@ export function hasActivatedAbilityOf(
   if (manaLostAt === lostAt) return false;
   const fitsMana = (ability: ActivatedAbility): boolean => isManaAbility(ability) && fits(ability);
   if (manaLostAt === null && def.activated.some((a, i) => fitsMana(a) && !inactiveStandIn(state, registry, object, i))) return true;
-  if (object.modifiers.some((m) => modifierGrantApplies(m, manaLostAt) && m.grantsActivated?.some(fitsMana) === true)) return true;
+  if (object.modifiers.some((m) => modifierGrantApplies(registry, object, m, manaLostAt) && m.grantsActivated?.some(fitsMana) === true)) return true;
   return hasGrantedAbility(state, registry, object, view, (ability) => ability.grantsActivated?.some(fitsMana) === true, manaLostAt);
 }
 
@@ -6848,7 +6858,7 @@ function activatedAbilityCount(
   if (lostAt === null && mana !== true && want.tapCost !== true && def.cycling !== null) n += 1 + (def.moreCycling?.length ?? 0);
   if (mana !== false) n += intrinsicManaColors(state, registry, object).length;
   for (const m of object.modifiers) {
-    for (const a of m.grantsActivated ?? []) if (fits(a) && modifierGrantApplies(m, lostFor(a))) n += 1;
+    for (const a of m.grantsActivated ?? []) if (fits(a) && modifierGrantApplies(registry, object, m, lostFor(a))) n += 1;
   }  if (onBattlefield) {
     // A grant newer than the loss still counts (rule 613.7).
     const granted = (manaOnes: boolean) => (ability: StaticAbility): number =>
@@ -6929,7 +6939,7 @@ export function hasAnyAbility(
   if (
     object.modifiers.some(
       (m) =>
-        modifierGrantApplies(m, lostAt) &&
+        modifierGrantApplies(registry, object, m, lostAt) &&
         ((m.grantsTriggered?.length ?? 0) > 0 || (m.grantsActivated?.length ?? 0) > 0),
     )
   ) {
@@ -7883,7 +7893,7 @@ function collectStaticEffects(
           for (const k of effect.keywords) if (!lostAfter(losses, k, effect.timestamp)) keywords.add(k);
         }
         for (const modifier of target.modifiers) {
-          if (!modifierGrantApplies(modifier, lostAt)) continue;
+          if (!modifierGrantApplies(registry, target, modifier, lostAt)) continue;
           for (const k of modifier.keywords) if (!lostAfter(losses, k, modifier.timestamp)) keywords.add(k);
         }
         for (const k of keywordCountersOn(target)) {
@@ -7906,7 +7916,7 @@ function collectStaticEffects(
         let toxic = hasLostAbilities(state, registry, target) ? 0 : registry.get(rulesTextName(target)).toxic;
         for (const effect of out) if (grantOutlastsLoss(lostAt, effect.timestamp)) toxic += effect.toxic;
         for (const modifier of target.modifiers) {
-          if (modifier.toxic !== undefined && modifierGrantApplies(modifier, lostAt)) toxic += modifier.toxic;
+          if (modifier.toxic !== undefined && modifierGrantApplies(registry, target, modifier, lostAt)) toxic += modifier.toxic;
         }
         toxicSoFar = toxic;
       }
@@ -7935,7 +7945,7 @@ function collectStaticEffects(
       const lostAt = target.zone === "battlefield" ? abilitiesLostAt(state, registry, target) : null;
       return (
         out.some((effect) => effect.protection !== null && grantOutlastsLoss(lostAt, effect.timestamp)) ||
-        target.modifiers.some((modifier) => modifier.protection !== undefined && modifierGrantApplies(modifier, lostAt))
+        target.modifiers.some((modifier) => modifier.protection !== undefined && modifierGrantApplies(registry, target, modifier, lostAt))
       );
     };
     const third: AppliedEffect[] = [];
@@ -8236,7 +8246,7 @@ function computeCharacteristicsUncached(
     }
   }
   for (const modifier of object.modifiers) {
-    const granted = modifierGrantApplies(modifier, lostAt);
+    const granted = modifierGrantApplies(registry, object, modifier, lostAt);
     if (granted) {
       for (const keyword of modifier.keywords) {
         if (!lostAfter(losses, keyword, modifier.timestamp)) keywords.add(keyword);
@@ -8411,7 +8421,7 @@ function computeCharacteristicsUncached(
       // characteristic-defining ability (rule 604.3a(2)), so a 7b set at the
       // grant's timestamp, read live like a CDA's count.
       if (modifier.grantsStatic !== undefined && !cdaInProgress.has(object.id)) {
-        if (!modifierGrantApplies(modifier, abilitiesLostAt(state, registry, object))) continue;
+        if (!modifierGrantApplies(registry, object, modifier, abilitiesLostAt(state, registry, object))) continue;
         for (const ability of modifier.grantsStatic) {
           const from = ability.setBasePtFromCount;
           if (from === undefined) continue;
@@ -8638,7 +8648,7 @@ export function exemptFromLegendRule(state: GameState, registry: CardRegistry, i
       }
     }
     for (const modifier of source.modifiers) {
-      if (modifier.legendRuleOff === undefined || !modifierGrantApplies(modifier, lostAt)) continue;
+      if (modifier.legendRuleOff === undefined || !modifierGrantApplies(registry, source, modifier, lostAt)) continue;
       if (staticAffects(state, registry, modifier.legendRuleOff, source, target)) return true;
     }
   }
