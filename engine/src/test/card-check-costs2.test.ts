@@ -498,4 +498,15 @@ describe("the mana another land has or could make", () => {
     };
     expect([has(), has("Blood Moon"), has("Blood Sun")]).toEqual([["{T}: Add {B}.", "{T}: Add {R}."], ["{T}: Add {R}."], ["{T}: Add {B}.", "{T}: Add {R}."]]);
   });
+
+  it('Reflecting Pool, Exotic Orchard: "could produce" takes in a triggered ability, Crumbling Vestige\'s (rule 106.7)', () => {
+    const pool = bare();
+    const reflecting = spawn(pool, "Reflecting Pool", A);
+    spawn(pool, "Crumbling Vestige", A);
+    expect(manaOf(pool, reflecting)).toEqual(["B", "C", "G", "R", "U", "W"]);
+    const orchard = bare();
+    const exotic = spawn(orchard, "Exotic Orchard", A);
+    spawn(orchard, "Crumbling Vestige", B);
+    expect(manaOf(orchard, exotic)).toEqual(["B", "G", "R", "U", "W"]);
+  });
 });

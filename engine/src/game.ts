@@ -41559,6 +41559,17 @@ export class Game {
     });
   }
 
+  /** The triggered abilities `object` has that add mana, whose types it could
+   * produce too: rule 106.7 asks what "an ability of that permanent" would make,
+   * not which kind of ability (Crumbling Vestige's "when this land enters, add
+   * one mana of any color"). */
+  private triggeredMana(object: GameObject): readonly EffectSpec[] {
+    if (hasLostAbilities(this.state, this.registry, object)) return [];
+    return this.registry.get(rulesTextName(object)).triggered.flatMap(({ effect }) =>
+      effect !== null && (effect.kind === "add-mana" || effect.kind === "sequence" || effect.kind === "modal") ? [effect] : [],
+    );
+  }
+
   /** Whether an activated ability's mana reads what other lands could produce
    * (Exotic Orchard, Reflecting Pool). Cached per definition object, as
    * `readsActivationCount` is. */
@@ -41601,6 +41612,10 @@ export class Game {
       if (effect === null) return;
       if (effect.kind === "sequence") {
         for (const step of effect.effects) addFrom(step);
+        return;
+      }
+      if (effect.kind === "modal") {
+        for (const mode of effect.modes) addFrom(mode.effect);
         return;
       }
       if (effect.kind !== "add-mana") return;
@@ -41654,6 +41669,7 @@ export class Game {
       }
     }
     for (const ability of abilities) if (!ability.cost.tap) addFrom(ability.effect);
+    for (const effect of this.triggeredMana(object)) addFrom(effect);
     // False Dawn's white, for every ability of its controller's (rule 106.7:
     // taking replacement effects into account).
     const instead = (this.state.playerEffects ?? []).some((e) => e.manaProduction?.bySpellsAndAbilities === true)
