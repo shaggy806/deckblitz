@@ -113,12 +113,12 @@ async function cardModule() {
   const own = changes.filter(([s]) => s === "M").map(([, f]) => f);
   const from = AT === "" ? own : [...new Set([...own, ...cardChanges("HEAD", AT).flatMap(([s, f]) => (s === "M" ? [f] : (console.error(`quick: ${f} isn't in both HEAD and ${AT.slice(0, 9)}: the cards are HEAD's there`), [])))])];
   for (const file of from) {
-    const rel = file.slice("engine/src/cards/".length);
-    const start = text.search(new RegExp(`^//#region (?:\\S*/)?cards/${rel.replace(/[.]/g, "\\.")}$`, "m"));
-    const end = text.indexOf("//#endregion", start);
-    const name = [...text.slice(start, end).matchAll(/^var (\w+_default\S*) = /gm)].at(-1)?.[1];
-    if (start < 0 || name === undefined) throw new Error(`quick: can't find ${rel} in the card bundle`);
-    text = `${text.slice(0, start)}import ${name} from "./${rel.replace(/\.ts$/, ".js")}";\n${text.slice(end)}`;
+    // The bundle's `CARD_FILES` says which variable holds the file's card: the
+    // old one is left under another name, and the source's takes its place.
+    const key = file.slice("engine/src/cards/".length).replace(/\.ts$/, "");
+    const name = new RegExp(`^\\s*"${key}": (\\S+?),?$`, "m").exec(text)?.[1];
+    if (name === undefined || !text.includes(`\nvar ${name} = `)) throw new Error(`quick: can't find ${key} in the card bundle`);
+    text = `import ${name} from "./${key}.js";\n${text.replace(`\nvar ${name} = `, `\nvar ${name}$old = `)}`;
   }
   return text;
 }
