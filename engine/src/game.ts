@@ -168,6 +168,7 @@ import {
   unblockedAssignmentOf,
   cantBeSacrificed,
   sacrificeProhibitedByController,
+  anythingTakesAbilities,
   damageDealtThisTurn,
   journalCount,
   journalSetMembers,
@@ -6188,8 +6189,8 @@ export class Game {
       if (this.whyCannotTurnFaceUp(player, id) === null) {
         out.push({ kind: "turn-face-up", permanent: id, cardName: card.name, cost: card.manaCost ?? "", ...this.phyrexianPipsOffer(player, card.manaCost) });
       }
-      if (card.morph !== null && this.whyCannotTurnFaceUp(player, id, true) === null) {
-        const printed = card.morph;
+      const printed = this.morphFaceUp(id);
+      if (printed !== null && this.whyCannotTurnFaceUp(player, id, true) === null) {
         const xCost =
           parseManaCost(printed.cost).x > 0
             ? {
@@ -71287,7 +71288,8 @@ controlledBy,
    * whose card is a creature card — not a noncreature card (701.40g), nor
    * one with no mana cost (118.6), nor one cast face down. With `morph`, for
    * its morph, megamorph or disguise cost (702.37e, 702.168d) — a card cast
-   * face down, or a manifested card with morph (701.40c). */
+   * face down, or a manifested card with morph (701.40c) — if it would have
+   * one face up ({@link morphFaceUp}). */
   private whyCannotTurnFaceUp(player: PlayerId, id: ObjectId, morph = false, x = 0): string | null {
     const blocked = this.whyCannotAct(player);
     if (blocked !== null) return blocked;
@@ -71303,7 +71305,7 @@ controlledBy,
     const card = this.registry.get(object.cardName);
     const cost = this.turnFaceUpCost(player, id, morph);
     if (cost === null) {
-      if (morph) return "that card has no morph or disguise";
+      if (morph) return "it would have no morph or disguise cost face up";
       if (object.faceDown.kind === "morph" || object.faceDown.kind === "disguise") {
         return "a card cast face down is turned face up for its morph or disguise cost";
       }
@@ -71319,7 +71321,7 @@ controlledBy,
       turnFaceUpPurpose(cost, this.faceUpBy(id, morph)),
     );
     if (plan === null) return `${player} cannot pay ${cost}`;
-    const also = morph ? card.morph?.also : undefined;
+    const also = morph ? this.morphFaceUp(id)?.also : undefined;
     if (also !== undefined) {
       // One part that asks at a time, as an activated ability's cost.
       const asks = [also.sacrifice, also.discard, also.returnToHand, also.reveal].filter((part) => part !== undefined).length;
@@ -71358,7 +71360,10 @@ controlledBy,
     const object = this.state.objects[id];
     if (object?.faceDown === undefined) return null;
     const card = this.registry.get(object.cardName);
-    if (morph) return card.morph === null ? null : this.morphCostNow(player, id, card.morph);
+    if (morph) {
+      const printed = this.morphFaceUp(id);
+      return printed === null ? null : this.morphCostNow(player, id, printed);
+    }
     // For its mana cost: a manifested or cloaked permanent only (701.40b,
     // 701.58b) — not one cast face down, nor one an effect put or turned
     // face down (708.2a).
@@ -71374,12 +71379,41 @@ controlledBy,
     const object = this.state.objects[id];
     if (object?.faceDown === undefined) return undefined;
     if (morph) {
-      const printed = this.registry.get(object.cardName).morph;
+      const printed = this.morphFaceUp(id);
       if (printed === null) return undefined;
       return printed.keyword === "disguise" ? "disguise" : "morph";
     }
     const kind = object.faceDown.kind;
     return kind === "manifest" || kind === "cloak" ? kind : undefined;
+  }
+
+  /** The definition whose text the face-down permanent `id` would have if it
+   * were face up: its copiable values are its own again, or those of what it's
+   * a copy of (rules 708.8, 708.10), and every effect on it still applies. So
+   * `null` where it would have lost its abilities, to one on it now (Kenrith's
+   * Transformation) or one that would reach it only then (Zoetic Cavern under
+   * Blood Moon, its ruling). */
+  private textFaceUp(id: ObjectId): CardDefinition | null {
+    const object = this.state.objects[id];
+    const down = object?.faceDown;
+    if (object === undefined || down === undefined) return null;
+    const text = this.registry.get(rulesTextName({ ...object, faceDown: undefined }));
+    if (!anythingTakesAbilities(this.state, this.registry, object)) return text;
+    unset(object, "faceDown");
+    invalidateComputedCache();
+    try {
+      return hasLostAbilities(this.state, this.registry, object) ? null : text;
+    } finally {
+      object.faceDown = down;
+      invalidateComputedCache();
+    }
+  }
+
+  /** The morph, megamorph or disguise cost the face-down permanent `id` would
+   * have if it were face up; `null` for none, and then it can't be turned face
+   * up this way (rules 702.37e, 702.168d). */
+  private morphFaceUp(id: ObjectId): MorphCost | null {
+    return this.textFaceUp(id)?.morph ?? null;
   }
 
   /** The mana a kicked cast adds for its kicker now (`kickerCostPaid`): a
@@ -71639,7 +71673,7 @@ controlledBy,
     const why = this.whyCannotTurnFaceUp(player, id, morph, x);
     if (why !== null) throw new Error(why);
     const object = this.state.objects[id];
-    const card = this.registry.get(object.cardName);
+    const printed = morph ? this.morphFaceUp(id) : null;
     const cost = this.turnFaceUpCost(player, id, morph) ?? "";
     const chosenX = morph ? Math.max(0, Math.floor(x)) : 0;
     const payment = this.payMana(
@@ -71656,7 +71690,7 @@ controlledBy,
     // down — what may pay it is worked out now, when it has no name or
     // subtypes and so never pays for itself. The choice is answered before
     // anyone gets priority (116.3c).
-    const also = morph ? card.morph?.also : undefined;
+    const also = printed?.also;
     if (also?.payLife !== undefined) this.payLife(player, also.payLife);
     if (also?.sacrifice !== undefined) {
       this.beginCostSacrifice(player, id, [{ filter: also.sacrifice.filter, count: also.sacrifice.count }], id, player, undefined, undefined, false, true);
@@ -71680,7 +71714,7 @@ controlledBy,
         );
       });
     }
-    const megamorph = morph && card.morph?.keyword === "megamorph";
+    const megamorph = printed?.keyword === "megamorph";
     // A cost's choice is still being answered: it turns face up once it is
     // (rule 702.37e: the cost is paid, then it's turned), in
     // `finishTurningFaceUp`, so nothing sees it face up with its cost unpaid.
@@ -71804,11 +71838,13 @@ controlledBy,
     formAnswer?: string,
   ): void {
     const object = this.state.objects[id];
-    const card = this.registry.get(object.cardName);
+    // What it has to say of being turned face up: nothing, where it would have
+    // lost its abilities by then (rule 708.11).
+    const text = this.textFaceUp(id);
     // "As this creature enters or is turned face up, you may choose another
     // creature on the battlefield" (Vesuvan Shapeshifter): its controller
     // chooses first, and it turns face up as the copy (rule 708.11).
-    const copySpec = card.copyOnEnter?.orTurnedFaceUp === true ? card.copyOnEnter : null;
+    const copySpec = text?.copyOnEnter?.orTurnedFaceUp === true ? text.copyOnEnter : null;
     if (copySpec !== null && copyAnswer === undefined) {
       const options = this.state.zones.shared.battlefield.filter((other) => {
         const o = this.state.objects[other];
@@ -71835,7 +71871,7 @@ controlledBy,
     // copy of (708.11, the ruling): chosen first, and it turns face up as
     // that form (the ruling: never the 0/0 between).
     const copiedFirst = copySpec !== null && copyAnswer !== undefined && copyAnswer !== null ? this.state.objects[copyAnswer] : undefined;
-    const becomes = (copiedFirst !== undefined ? this.registry.get(this.unflippedName(printedCardName(copiedFirst))) : card).becomesOnEnter;
+    const becomes = (copiedFirst !== undefined ? this.registry.get(this.unflippedName(printedCardName(copiedFirst))) : text)?.becomesOnEnter;
     const form =
       becomes?.orTurnedFaceUp === true && becomes.flip !== true && formAnswer !== undefined
         ? becomes.forms.find((f) => f.label === formAnswer)
@@ -71846,7 +71882,7 @@ controlledBy,
       if (asked?.kind === "choose-creature-type") {
         this.state.awaiting = {
           ...asked,
-          prompt: `${copiedFirst !== undefined ? nameOf(copiedFirst) : card.name} becomes your choice of:`,
+          prompt: `${copiedFirst !== undefined ? nameOf(copiedFirst) : object.cardName} becomes your choice of:`,
           faceUpForm: {
             player,
             megamorph: megamorphCounter,
@@ -71888,7 +71924,7 @@ controlledBy,
     if (megamorphCounter) this.addCounter(ref, "+1/+1", 1, false, player);
     // Its "as this is turned face up" — the copy's, if it's become one (rule
     // 708.11: one it has after it's turned face up applies as it is).
-    const as = this.registry.get(rulesTextName(object)).asTurnedFaceUp;
+    const as = hasLostAbilities(this.state, this.registry, object) ? undefined : this.registry.get(rulesTextName(object)).asTurnedFaceUp;
     // A count is read as it's turned (Crowd-Control Warden's "the number of
     // other creatures you control").
     if (as !== undefined && "counters" in as) {

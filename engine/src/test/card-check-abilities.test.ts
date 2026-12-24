@@ -15,15 +15,18 @@ import {
   cast,
   checkStateBased,
   controller,
+  counters,
   destroy,
   enter,
   lands,
+  pt,
   ref,
   settle,
   spawn,
   subtypes,
   table,
   toHand,
+  toLibrary,
   types,
   zone,
 } from "./harness.js";
@@ -138,5 +141,72 @@ describe("an Aura made something else is no Aura: it comes off and stays (rule 7
     expect([types(game, satyr), game.state.objects[satyr].attachedTo]).toEqual([["land"], null]);
     destroy(game, song, A);
     expect([zone(game, satyr), types(game, satyr)]).toEqual(["battlefield", ["enchantment", "creature"]]);
+  });
+});
+
+describe("a face-down permanent is turned face up for the morph cost it would have face up, if it would have one (rule 702.37e)", () => {
+  const turnUp = (permanent: ObjectId) => ({ type: "turn-face-up", player: A, permanent, morph: true }) as const;
+  /** The turn-face-up offers for `id`, by what they're paid for. */
+  const ways = (game: Game, id: ObjectId): string[] =>
+    game.legalActions(A).flatMap((o) => (o.kind === "turn-face-up" && o.permanent === id ? [o.morph ?? "mana cost"] : []));
+
+  it("not under what takes its abilities: an Aura on it, Humility, Dress Down", () => {
+    const cases: readonly (readonly [string, (game: Game, angel: ObjectId) => void])[] = [
+      ...["Kenrith's Transformation", "Darksteel Mutation", "Song of the Dryads", "Imprisoned in the Moon"].map(
+        (aura) => [aura, (game: Game, angel: ObjectId) => void auraOn(game, aura, angel, B)] as const,
+      ),
+      ["Humility", (game) => void spawn(game, "Humility", B)],
+      ["Dress Down", (game) => void spawn(game, "Dress Down", B)],
+    ];
+    for (const [name, take] of cases) {
+      const { game } = table();
+      lands(game, "Plains", 8);
+      const angel = toHand(game, "Exalted Angel");
+      cast(game, angel, { via: "face-down" });
+      expect([game.canDispatch(turnUp(angel)), ways(game, angel)], "with nothing on it").toEqual([null, ["morph"]]);
+      take(game, angel);
+      expect(game.canDispatch(turnUp(angel)), name).not.toBeNull();
+      expect(ways(game, angel), name).toEqual([]);
+    }
+  });
+
+  it("asked of what it would be: a face-down Zoetic Cavern not under Blood Moon (its ruling), but under Humility", () => {
+    const { game } = table();
+    lands(game, "Wastes", 5);
+    const cavern = toHand(game, "Zoetic Cavern");
+    cast(game, cavern, { via: "face-down" });
+    const humility = spawn(game, "Humility", B);
+    expect(ways(game, cavern)).toEqual(["morph"]); // face up it's no creature
+    destroy(game, humility);
+    spawn(game, "Blood Moon", B);
+    expect(ways(game, cavern)).toEqual([]);
+    expect(types(game, cavern)).toEqual(["creature"]);
+  });
+
+  it("a Clone of a creature with morph has that creature's cost, once it's turned face down (rule 708.10)", () => {
+    const { game, a } = table();
+    lands(game, "Island", 9);
+    const angel = spawn(game, "Exalted Angel", B);
+    a.chooseCopyFn = () => angel;
+    const clone = toHand(game, "Clone");
+    cast(game, clone);
+    cast(game, toHand(game, "Ixidron"));
+    expect(pt(game, clone)).toEqual({ power: 2, toughness: 2 });
+    lands(game, "Plains", 4);
+    expect(ways(game, clone)).toEqual(["morph"]);
+    game.dispatch(turnUp(clone));
+    expect(pt(game, clone)).toEqual({ power: 4, toughness: 5 });
+  });
+
+  it("turned up without its abilities it has none that says \"as this is turned face up\" either (708.11): Hooded Hydra", () => {
+    const { game } = table();
+    lands(game, "Forest", 2);
+    const hydra = toLibrary(game, "Hooded Hydra");
+    game.debugApplyEffect(A, { kind: "manifest", who: "you" });
+    expect(zone(game, hydra)).toBe("battlefield");
+    auraOn(game, "Kenrith's Transformation", hydra, B);
+    expect(ways(game, hydra)).toEqual(["mana cost"]);
+    game.dispatch({ type: "turn-face-up", player: A, permanent: hydra });
+    expect([pt(game, hydra), counters(game, hydra)]).toEqual([{ power: 3, toughness: 3 }, 0]);
   });
 });

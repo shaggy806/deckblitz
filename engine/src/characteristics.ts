@@ -3607,6 +3607,17 @@ export function hasLostAbilities(state: GameState, registry: CardRegistry, objec
   return abilitiesLostAt(state, registry, object) !== null;
 }
 
+/** Whether anything there is could take `object`'s abilities, whatever it is or
+ * is turned into: an effect on it, or a static on the battlefield that takes
+ * any. The cheap question to put before a dear one; nearly always no. */
+export function anythingTakesAbilities(state: GameState, registry: CardRegistry, object: GameObject): boolean {
+  return (
+    object.modifiers.some((m) => m.loseAbilities === true || modifierSetsBasicLandType(m)) ||
+    anyLoseAllSource(state, registry) ||
+    anyLandTypeSetter(state, registry)
+  );
+}
+
 /** When `object` last lost all its abilities (layer 6), or `null` if nothing
  * has taken them: the latest of a modifier's timestamp (Turn to Frog — one
  * with no timestamp counts as the latest) and a static's (see
