@@ -1252,6 +1252,8 @@ export type TriggerWho =
   | "self"
   | "you-control"
   | "any"
+  /** This permanent's controller, where the subject is a *player*. Of an
+   * object write `"you-control"`, which this is taken for. */
   | "you"
   /** An opponent of this permanent's controller. Where the subject is a
    * *player*, that player is an opponent — a `step-begins` trigger's "each

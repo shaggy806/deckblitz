@@ -26,7 +26,7 @@ export default defineCard({
     {
       trigger: {
         on: "enters-battlefield",
-        who: "you",
+        who: "you-control",
         filter: { type: "creature", token: false, controlledBy: "you", ...FIRST_OF_ITS_NAME },
       },
       targets: [],

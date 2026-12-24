@@ -15,7 +15,7 @@ export default defineCard({
     {
       trigger: {
         on: "enters-battlefield",
-        who: "you",
+        who: "you-control",
         filter: { subtype: "Zombie", controlledBy: "you" },
         otherOnly: true,
       },

@@ -22,7 +22,7 @@ export default defineCard({
     {
       trigger: {
         on: "enters-battlefield",
-        who: "you",
+        who: "you-control",
         filter: { subtype: "Elf", controlledBy: "you" },
         otherOnly: true,
       },

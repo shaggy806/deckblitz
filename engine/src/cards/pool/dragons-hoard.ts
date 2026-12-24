@@ -13,7 +13,7 @@ export default defineCard({
     {
       trigger: {
         on: "enters-battlefield",
-        who: "you",
+        who: "you-control",
         filter: { subtype: "Dragon", controlledBy: "you" },
       },
       targets: [],

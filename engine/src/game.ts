@@ -45457,8 +45457,9 @@ export class Game {
         return true;
       case "self":
         return subject === self.id;
+      // Of a permanent, "you" can only be "you control" (it was "in your turn",
+      // and fifteen cards' "a creature you control enters" were deaf in every other).
       case "you":
-        return this.activePlayer === self.controller;
       case "you-control":
       case "opponent": {
         const object = this.state.objects[subject];
@@ -45468,7 +45469,7 @@ export class Game {
             ? (object.lastKnown?.controller ?? object.controller)
             : object.controller;
         // Every other player is an opponent (rule 102.2 — no teams here).
-        return who === "you-control" ? controller === self.controller : controller !== self.controller;
+        return who === "opponent" ? controller !== self.controller : controller === self.controller;
       }
       case "enchanted-player-controls": {
         const enchanted =

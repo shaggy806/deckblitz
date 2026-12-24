@@ -18,7 +18,7 @@ export default defineCard({
     ...thisOrAnother({
       trigger: {
         on: "enters-battlefield",
-        who: "you",
+        who: "you-control",
         filter: { type: "creature", controlledBy: "you", keyword: "flying" },
       },
       targets: [],

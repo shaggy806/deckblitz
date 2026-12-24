@@ -10,7 +10,7 @@ export default defineCard({
     {
       trigger: {
         on: "enters-battlefield",
-        who: "you",
+        who: "you-control",
         filter: { type: "creature", controlledBy: "you", power: { op: "gte", n: 3 } },
       },
       targets: [],
