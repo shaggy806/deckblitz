@@ -581,6 +581,19 @@ describe("'create a Clue token and a Food token', 'put a +1/+1 counter on it and
   });
 });
 
+describe("what one sentence moves, moves together (rules 608.2f, 603.10a)", () => {
+  it("Wizard Mentor returns itself and the other creature at once (Dour Port-Mage)", () => {
+    const { game } = table();
+    spawn(game, "Dour Port-Mage");
+    const mentor = spawn(game, "Wizard Mentor");
+    const bears = spawn(game, "Grizzly Bears");
+    const before = hand(game).length;
+    activate(game, mentor, 0, { targets: [ref(bears)] });
+    // The two of them, and the one card drawn.
+    expect(hand(game).length).toBe(before + 3);
+  });
+});
+
 describe("investigating several times is done one at a time (Tamiyo Meets the Story Circle's ruling)", () => {
   it("Confirm Suspicions: three Clues, three entries for Kambal, Profiteering Mayor", () => {
     const { game } = table();

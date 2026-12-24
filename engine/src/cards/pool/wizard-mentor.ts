@@ -24,6 +24,7 @@ export default defineCard({
       targets: ["creature-you-control"],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "return-to-hand", target: "source" },
           { kind: "return-to-hand", target: 0 },
