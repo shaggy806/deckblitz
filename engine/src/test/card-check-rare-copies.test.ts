@@ -1,0 +1,80 @@
+/**
+ * What a check of the most played cards against their text and rulings found
+ * (2026-12-23) about rare slips of copies, faces and last known information.
+ */
+import { describe, expect, it } from "vitest";
+
+import type { Game } from "../game.js";
+import type { ObjectId } from "../primitives.js";
+import {
+  A, cast, checkStateBased, keywords, lands, pt, ref, settle, spawn, subtypes, table, toHand, zone,
+} from "./harness.js";
+
+/** `copier` cast (its lands are the test's) as a copy of `of`. */
+const copyOf = (game: Game, a: any, copier: string, of: any, opts: any = {}): any => {
+  a.chooseCopyFn = () => of;
+  const id = toHand(game, copier);
+  cast(game, id, opts);
+  expect(zone(game, id)).toBe("battlefield");
+  return id;
+};
+const kickedOffers = (game: Game, card: any): number =>
+  game.legalActions(A).filter((x: any) => x.kind === "cast-spell" && x.card === card && x.kicked === true).length;
+
+describe("a copy effect's exceptions, once the permanent is turned face down (rules 613.2a-b, 708.2a, Ixidron's ruling)", () => {
+  it("Mockingbird: turned face down by Ixidron it is a 2/2 with no flying and no creature type", () => {
+    const { game, a } = table();
+    lands(game, "Island", 8);
+    const elves = spawn(game, "Llanowar Elves");
+    const mock = copyOf(game, a, "Mockingbird", elves, { x: 1 });
+    expect([...keywords(game, mock)]).toEqual(["flying"]);
+    expect(subtypes(game, mock)).toEqual(["Elf", "Druid", "Bird"]);
+    cast(game, toHand(game, "Ixidron"));
+    expect(pt(game, mock)).toEqual({ power: 2, toughness: 2 });
+    expect(subtypes(game, elves)).toEqual([]);
+    expect({ keywords: [...keywords(game, mock)], subtypes: subtypes(game, mock) }).toEqual({ keywords: [], subtypes: [] });
+  });
+
+  it("Phantasmal Image: turned face down it has lost 'When this creature becomes the target of a spell or ability, sacrifice it'", () => {
+    const { game, a } = table();
+    lands(game, "Island", 7);
+    lands(game, "Forest", 1);
+    const bears = spawn(game, "Grizzly Bears");
+    const image = copyOf(game, a, "Phantasmal Image", bears);
+    cast(game, toHand(game, "Ixidron"));
+    cast(game, toHand(game, "Giant Growth"), { targets: [ref(image)] });
+    expect(zone(game, image)).toBe("battlefield");
+  });
+
+  it("Sakashima of a Thousand Faces: a copy of a creature turned face down no longer keeps the legend rule off", () => {
+    const { game, a } = table();
+    lands(game, "Island", 8);
+    const bears = spawn(game, "Grizzly Bears");
+    const sakashima = copyOf(game, a, "Sakashima of a Thousand Faces", bears);
+    const dogs = [spawn(game, "Isamaru, Hound of Konda"), spawn(game, "Isamaru, Hound of Konda")];
+    checkStateBased(game);
+    settle(game);
+    expect(dogs.map((d) => zone(game, d))).toEqual(["battlefield", "battlefield"]);
+    cast(game, toHand(game, "Cyber Conversion"), { targets: [ref(sakashima)] });
+    expect(game.state.objects[sakashima].faceDown).toBeDefined();
+    expect(dogs.filter((d) => zone(game, d) === "battlefield")).toHaveLength(1);
+  });
+
+  // Rules 708.8, 708.10: face up its copiable values are its own again, or those of what it has become a copy of meanwhile.
+  it("Mockingbird: turned face up again it is the Bird it was, or the copy it became while face down", () => {
+    const { game, a } = table();
+    lands(game, "Island", 1);
+    const mock = copyOf(game, a, "Mockingbird", spawn(game, "Llanowar Elves"), { x: 1 });
+    const giant = spawn(game, "Hill Giant");
+    const apply = (effect: object, ...targets: ObjectId[]): void => game.debugApplyEffect(A, effect as never, targets.map((id) => ref(id)));
+    apply({ kind: "turn-face-down", target: 0 }, mock);
+    expect(subtypes(game, mock)).toEqual([]);
+    apply({ kind: "turn-face-up", target: 0 }, mock);
+    expect([pt(game, mock), [...keywords(game, mock)], subtypes(game, mock)]).toEqual([{ power: 1, toughness: 1 }, ["flying"], ["Elf", "Druid", "Bird"]]);
+    apply({ kind: "turn-face-down", target: 0 }, mock);
+    apply({ kind: "become-copy", target: 0, of: 1, exceptions: { addSubtypes: ["Bird"] } }, mock, giant);
+    expect([pt(game, mock), subtypes(game, mock)]).toEqual([{ power: 2, toughness: 2 }, []]);
+    apply({ kind: "turn-face-up", target: 0 }, mock);
+    expect([pt(game, mock), [...keywords(game, mock)], subtypes(game, mock)]).toEqual([{ power: 3, toughness: 3 }, [], ["Giant", "Bird"]]);
+  });
+});

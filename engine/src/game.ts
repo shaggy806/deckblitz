@@ -62950,7 +62950,7 @@ controlledBy,
       if (latest === undefined) {
         object.copyBase = {
           copyOf: object.copyOf,
-          modifiers: object.modifiers.filter((m) => m.copiable === true),
+          modifiers: object.copiableFaceUp ?? object.modifiers.filter((m) => m.copiable === true),
           ...(chosen !== undefined ? { chosen } : {}),
         };
       }
@@ -62980,10 +62980,12 @@ controlledBy,
 
   private applyCopiableValues(object: GameObject, values: CopyValues): void {
     object.copyOf = values.copyOf;
-    object.modifiers = [
-      ...object.modifiers.filter((m) => m.copiable !== true),
-      ...values.modifiers.map((m) => ({ ...m })),
-    ];
+    const copiable = values.modifiers.map((m) => ({ ...m }));
+    // Face down it stays the 2/2 it is, and is the copy once face up (708.10).
+    const down = object.faceDown !== undefined;
+    object.modifiers = [...object.modifiers.filter((m) => m.copiable !== true), ...(down ? [] : copiable)];
+    if (down && copiable.length > 0) object.copiableFaceUp = copiable;
+    else unset(object, "copiableFaceUp");
     // A flipped permanent that becomes a copy of a flip card shows that
     // card's alternative half (rule 707.3's example).
     this.refreshFlippedName(object);
@@ -72101,6 +72103,13 @@ controlledBy,
     };
     // A new timestamp each time it turns face down (rule 613.7f).
     turned.timestamp = this.freshTimestamp();
+    // "Except it's a Bird … and it has flying" is part of the copiable values
+    // the 2/2 has instead (rules 613.2, 708.2a): under its face till it's up.
+    const covered = turned.modifiers.filter((m) => m.copiable === true);
+    if (covered.length > 0) {
+      turned.copiableFaceUp = covered;
+      turned.modifiers = turned.modifiers.filter((m) => m.copiable !== true);
+    }
     // "Until this creature is turned face down, it becomes a copy …"
     // (Vesuvan Shapeshifter): it's itself again under its face-down status.
     this.endTemporaryCopies(turned, (ends) => ends === "turned-face-down");
@@ -72223,7 +72232,9 @@ controlledBy,
     const object = this.state.objects[id];
     const down = object?.faceDown;
     if (object === undefined || down === undefined) return null;
-    const text = this.registry.get(rulesTextName({ ...object, faceDown: undefined }));
+    const text = this.registry.get(
+      rulesTextName({ ...object, faceDown: undefined, modifiers: [...object.modifiers, ...(object.copiableFaceUp ?? [])] }),
+    );
     if (!anythingTakesAbilities(this.state, this.registry, object)) return text;
     unset(object, "faceDown");
     invalidateComputedCache();
@@ -72723,6 +72734,8 @@ controlledBy,
     // "Turn a face-down creature face up" is about what it was face down.
     const wasCreature = effectiveTypes(this.state, this.registry, object).includes("creature");
     unset(object, "faceDown");
+    object.modifiers.push(...(object.copiableFaceUp ?? []));
+    unset(object, "copiableFaceUp");
     object.turnedFaceUpOnTurn = this.state.turn.number;
     // A new timestamp each time it turns face up (rule 613.7f): its own
     // static abilities apply after what entered while it was face down.
@@ -88623,6 +88636,7 @@ controlledBy,
     unset(object, "copyAt");
     unset(object, "temporaryCopies");
     unset(object, "copyBase");
+    unset(object, "copiableFaceUp");
     // So does an exchange of text boxes (rule 612.5): a new object has its
     // own text again (400.7).
     unset(object, "textFrom");

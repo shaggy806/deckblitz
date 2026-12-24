@@ -915,6 +915,12 @@ export interface GameObject {
   /** What it is under every one of {@link temporaryCopies}: set as the first
    * begins, cleared with the last. Cleared on any zone change. */
   copyBase?: CopyValues & { readonly chosen?: Choices };
+  /** The copiable modifiers a face-down permanent has under its face: its copy
+   * effects' exceptions, a prototype's values, what a token was made with. Face
+   * down it is a 2/2 with none of them (rule 708.2a), so they wait here, off
+   * its `modifiers`, and are back as it's turned face up (708.8). Cleared on
+   * any zone change. */
+  copiableFaceUp?: PtModifier[];
   /** The creature type chosen as this permanent entered (Urza's Incubator —
    * needed-cards P14, rule 601.2f-adjacent — an ETB choice, not a cast-time
    * one). Absent for a permanent with no such choice; cleared on any zone
@@ -9495,6 +9501,7 @@ export function tokenFoldKey(o: GameObject): string {
     o.merged ?? null,
     o.temporaryCopies ?? null,
     o.copyBase ?? null,
+    o.copiableFaceUp ?? null,
     o.copyAt ?? null,
     o.owner,
     o.controller,
