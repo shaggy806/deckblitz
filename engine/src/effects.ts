@@ -22646,8 +22646,10 @@ export function mayBeDone(effect: EffectSpec, ctx: ResolutionContext, forACost =
   if (action.kind === "gain-control") return objectRefAct(action.target, ctx) !== undefined;
   if (action.kind === "move-exiled-this-way" && action.filter === undefined) return ctx.cardsExiledThisWay().length > 0;
   // "You may put a +1/+1 counter on this creature": not once it has gone, nor
-  // where none can go on it (rule 608.2d; Solemnity's ruling).
-  if (action.kind === "add-counter") return !putsCountersInVain(action, ctx);
+  // where none can go on it (rule 608.2d; Solemnity's ruling). "You may pay
+  // {1}. If you do, put a +1/+1 counter on this creature and create a 1/1 …
+  // token" (Nadir Kraken) is a payment, and the token is made all the same.
+  if (action.kind === "add-counter") return forACost || !putsCountersInVain(action, ctx);
   // "You may blight 1": a player who controls no creature the counters can
   // go on can't choose to (rule 701.68b).
   if (action.kind === "blight") return blightingPlayers(action.who, ctx).every((player) => ctx.canBlight(player));

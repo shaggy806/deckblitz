@@ -39,6 +39,7 @@ import {
   toHand,
   toLibrary,
   toStep,
+  tokensNamed,
   types,
   zone,
   type Table,
@@ -348,6 +349,23 @@ describe("counters that can't be put on a permanent are no option to choose (rul
   it("endure makes the Spirit (rule 701.63a)", () => {
     expect(entering("Dusyut Earthcarver")).toEqual({ asked: 1, counters: 3, tokens: 0 });
     expect(entering("Dusyut Earthcarver", { solemnity: true })).toEqual({ asked: 0, counters: 0, tokens: 1 });
+  });
+
+  it("but 'you may pay {1}. If you do, put a +1/+1 counter on this creature and create …' is (Nadir Kraken)", () => {
+    const tentacles = (stop: (game: Game, kraken: ObjectId) => void): number => {
+      const { game, a } = table();
+      const kraken = spawn(game, "Nadir Kraken");
+      lands(game, "Island", 1);
+      pickModes(a, 0);
+      game.debugApplyEffect(A, { kind: "draw", amount: 1 }, []);
+      game.advanceUntil((s) => s.zones.shared.stack.length === 1);
+      stop(game, kraken);
+      settle(game);
+      return tokensNamed(game, "Tentacle Token", A);
+    };
+    expect(tentacles(() => undefined)).toBe(1);
+    expect(tentacles((game) => void spawn(game, "Solemnity"))).toBe(1);
+    expect(tentacles((game, kraken) => void game.debugMove(kraken, "graveyard"))).toBe(1);
   });
 
   it("'you may put a +1/+1 counter on this creature. If you do, …' isn't offered", () => {
