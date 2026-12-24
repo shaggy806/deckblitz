@@ -44,7 +44,7 @@ export default defineCard({
       trigger: {
         on: "dies",
         who: "you-control",
-        filter: { type: "creature", subtype: "Hydra", token: false },
+        filter: { subtype: "Hydra", token: false },
         otherOnly: true,
       },
       targets: [],

@@ -20,7 +20,7 @@ export default defineCard({
       text: ENTER_TEXT,
     },
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtype: "Angel" } },
+      trigger: { on: "dies", who: "you-control", filter: { subtype: "Angel" } },
       targets: [],
       effect: { kind: "sacrifice", who: "each-opponent", filter: { type: "creature" }, count: 1 },
       resolve: null,

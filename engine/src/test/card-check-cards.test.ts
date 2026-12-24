@@ -446,3 +446,86 @@ describe("\"That card from your graveyard\": a card that went anywhere else is l
     expect(wrong).toEqual([]);
   });
 });
+
+describe("\"An Elemental you control\" is any permanent with the type, not only a creature (rules 109.2, 700.4)", () => {
+  /** Whether an ability of `watcher`'s, alice's, triggers as `dying` is destroyed under `whose` control, with something to target or not. */
+  const hears = (watcher: string, dying: string, whose: PlayerId = A): boolean => {
+    const { game } = table();
+    const source = spawn(game, watcher);
+    const id = spawn(game, dying, whose);
+    const from = game.state.eventSeq;
+    destroy(game, id);
+    return game.state.eventLog.some(
+      (e) => e.seq >= from && (e.type === "ability-triggered" || e.type === "trigger-removed") && e.source === source,
+    );
+  };
+
+  it("Omnath, Locus of Rage deals its 3 damage for Hoofprints of the Stag", () => {
+    const { game, a } = table();
+    spawn(game, "Omnath, Locus of Rage");
+    pickTargets(a, B);
+    destroy(game, spawn(game, "Mulldrifter"));
+    expect(life(game, B)).toBe(17);
+    destroy(game, spawn(game, "Hoofprints of the Stag"));
+    expect(life(game, B)).toBe(14);
+  });
+
+  it("every \"whenever a [creature type] dies\" hears Firdoch Core, an artifact with every creature type", () => {
+    const heard: string[] = [];
+    const deaf: string[] = [];
+    for (const { name, triggered } of BUILTIN_CARDS) {
+      for (const { trigger, text, condition, fromGraveyard } of triggered) {
+        if (trigger.on !== "dies" || trigger.who === "self" || condition !== undefined || fromGraveyard === true) continue;
+        const [event] = (text ?? "").split(/[,.]/);
+        if (!/\bdies?\b/.test(event) || /creature|token|enchanted|equipped|artifact/i.test(event) || !JSON.stringify(trigger.filter ?? null).includes('"subtype')) continue;
+        // Jason Bright's asks for a power that was changed, which no noncreature has.
+        if (name === "Jason Bright, Glowing Prophet") continue;
+        (hears(name, "Firdoch Core", /opponent/.test(event) ? B : A) ? heard : deaf).push(name);
+      }
+    }
+    expect(deaf, deaf.join("; ")).toEqual([]);
+    expect(heard.length).toBeGreaterThan(25);
+  });
+
+  it("they are counted, paid with and given abilities too", () => {
+    const { game } = table();
+    // Merrow Commerce is a Kindred Enchantment — Merfolk, Firdoch Core whatever is asked for.
+    const sniper = spawn(game, "Harpoon Sniper");
+    spawn(game, "Merrow Commerce");
+    const attacker = spawn(game, "Craw Wurm", B);
+    game.state.objects[attacker].attacking = A;
+    lands(game, "Plains", 1);
+    activate(game, sniper, 0, { targets: [ref(attacker)] });
+    expect(game.state.objects[attacker].damageMarked).toBe(2);
+
+    const rat = spawn(game, "Pack Rat");
+    expect(pt(game, rat)).toEqual({ power: 1, toughness: 1 });
+    spawn(game, "Firdoch Core");
+    expect(pt(game, rat)).toEqual({ power: 2, toughness: 2 });
+
+    const wand = spawn(game, "Diviner's Wand");
+    lands(game, "Island", 4);
+    const mayCounter = (): boolean => game.legalActions(A).some((o) => o.kind === "activate-ability" && o.source === wand && /Counter target spell/.test(o.text));
+    const spell = toHand(game, "Lightning Bolt", B);
+    lands(game, "Mountain", 1, B);
+    cast(game, toHand(game, "Psychic Trance"));
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, spell, { player: B, targets: [ref(A)], settle: false });
+    game.dispatch({ type: "pass-priority", player: B });
+    expect(mayCounter()).toBe(true);
+  });
+
+  it("no trigger whose words name a creature type alone asks for a creature", () => {
+    const wrong = TRIGGERS.filter(({ ability: { trigger, text } }) => {
+      const event = (text ?? "").replace(/\([^)]*\)/g, "").split(/[,.]/)[0];
+      if (/\bcreature/i.test(event)) return false;
+      let asks = false;
+      JSON.parse(JSON.stringify(trigger), (_key, node: { type?: unknown; subtype?: unknown; subtypes?: unknown } | null) => {
+        if (node?.type === "creature" && (node.subtype !== undefined || node.subtypes !== undefined)) asks = true;
+        return node;
+      });
+      return asks;
+    }).map(({ card }) => card);
+    expect(wrong).toEqual([]);
+  });
+});

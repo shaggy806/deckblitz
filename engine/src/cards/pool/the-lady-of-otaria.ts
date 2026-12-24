@@ -24,7 +24,7 @@ export default defineCard({
   text: `${ALT}\n${END}`,
   alternativeCost: {
     mana: "{0}",
-    tapCreatures: { count: 3, filter: { type: "creature", subtype: "Dwarf" } },
+    tapCreatures: { count: 3, filter: { subtype: "Dwarf" } },
   },
   triggered: [
     {

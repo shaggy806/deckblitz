@@ -27,7 +27,7 @@ export default defineCard({
       text: VOJA_TEXT,
     },
     {
-      trigger: { on: "enters-battlefield", who: "you-control", filter: { type: "creature", subtype: "Wolf" } },
+      trigger: { on: "enters-battlefield", who: "you-control", filter: { subtype: "Wolf" } },
       targets: [{ kind: "optional", of: "creature-an-opponent-controls" }],
       effect: {
         kind: "sequence",

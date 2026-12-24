@@ -34,7 +34,7 @@ export default defineCard({
       text: DIES_TEXT,
     },
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtype: "Elf" }, otherOnly: true },
+      trigger: { on: "dies", who: "you-control", filter: { subtype: "Elf" }, otherOnly: true },
       targets: [],
       effect: PAY_TO_DRAW,
       resolve: null,

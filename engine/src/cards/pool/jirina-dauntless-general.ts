@@ -12,7 +12,7 @@ import { defineCard } from "../define.js";
 
 const ETB_TEXT = "When Jirina enters, exile target player's graveyard.";
 const SAC_TEXT = "Sacrifice Jirina: Humans you control gain hexproof and indestructible until end of turn.";
-const HUMANS = { type: "creature", subtype: "Human", controlledBy: "you" } as const;
+const HUMANS = { subtype: "Human", controlledBy: "you" } as const;
 
 export default defineCard({
   name: "Jirina, Dauntless General",

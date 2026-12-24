@@ -33,7 +33,7 @@ export default defineCard({
     {
       affects: { scope: "self" },
       setBasePtFromCount: {
-        countOf: { countOf: { type: "creature", subtype: "Rat", controlledBy: "you" } },
+        countOf: { countOf: { subtype: "Rat", controlledBy: "you" } },
         plusPower: 0,
         plusToughness: 0,
       },

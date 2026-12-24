@@ -29,7 +29,7 @@ export default defineCard({
       trigger: {
         on: "deals-combat-damage-to-player",
         who: "you-control",
-        filter: { type: "creature", subtypes: ["Wolf", "Werewolf"] },
+        filter: { subtypes: ["Wolf", "Werewolf"] },
       },
       targets: [],
       effect: { kind: "draw", amount: 1 },

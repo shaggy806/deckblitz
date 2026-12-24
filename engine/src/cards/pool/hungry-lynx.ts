@@ -43,11 +43,11 @@ export default defineCard({
       text: END_TEXT,
     },
     {
-      trigger: { on: "dies", who: "any", filter: { type: "creature", subtype: "Rat" } },
+      trigger: { on: "dies", who: "any", filter: { subtype: "Rat" } },
       targets: [],
       effect: {
         kind: "add-counter-all",
-        filter: { type: "creature", subtype: "Cat", controlledBy: "you" },
+        filter: { subtype: "Cat", controlledBy: "you" },
         counter: "+1/+1",
         amount: 1,
       },

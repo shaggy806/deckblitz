@@ -23,7 +23,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "add-counter-all",
-        filter: { type: "creature", subtype: "Cat", controlledBy: "you" },
+        filter: { subtype: "Cat", controlledBy: "you" },
         counter: "+1/+1",
         amount: 1,
       },

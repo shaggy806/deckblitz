@@ -26,7 +26,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "attack-with", who: "you", atLeast: 1, filter: { type: "creature", subtype: "Rogue" } },
+      trigger: { on: "attack-with", who: "you", atLeast: 1, filter: { subtype: "Rogue" } },
       targets: [],
       effect: { kind: "mill", target: "each-opponent", amount: 2 },
       resolve: null,

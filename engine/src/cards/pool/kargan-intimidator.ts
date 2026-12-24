@@ -42,7 +42,7 @@ export default defineCard({
           },
           {
             text: "Target Warrior gains trample until end of turn.",
-            targets: [{ kind: "permanent", filter: { type: "creature", subtype: "Warrior" } }],
+            targets: [{ kind: "permanent", filter: { subtype: "Warrior" } }],
             effect: { kind: "grant-keyword", target: 0, keyword: "trample", duration: "end-of-turn" },
           },
         ],

@@ -18,7 +18,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "add-counter-all",
-        filter: { type: "creature", subtype: "Vampire", controlledBy: "you" },
+        filter: { subtype: "Vampire", controlledBy: "you" },
         counter: "+1/+1",
         amount: 1,
       },

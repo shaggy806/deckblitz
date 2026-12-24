@@ -17,7 +17,7 @@ export default defineCard({
       },
       {
         kind: "choose-permanents",
-        filter: { type: "creature", subtype: "Dwarf", controlledBy: "you" },
+        filter: { subtype: "Dwarf", controlledBy: "you" },
         min: 1,
         upTo: 1,
         prompt: "Choose a Dwarf you control",

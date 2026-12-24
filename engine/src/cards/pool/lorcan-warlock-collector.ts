@@ -40,7 +40,7 @@ export default defineCard({
         event: "would-be-put-into-graveyard",
         instead: "exile",
         from: "battlefield",
-        filter: { type: "creature", subtype: "Warlock", controlledBy: "you" },
+        filter: { subtype: "Warlock", controlledBy: "you" },
       },
       text: "If a Warlock you control would die, exile it instead.",
     },

@@ -25,7 +25,7 @@ export default defineCard({
       trigger: {
         on: "cast-spell",
         who: "you",
-        filter: { type: "creature", subtypes: ["Pegasus", "Unicorn", "Horse"] },
+        filter: { subtypes: ["Pegasus", "Unicorn", "Horse"] },
       },
       targets: [],
       effect: { kind: "copy-spell", target: "trigger-spell" },

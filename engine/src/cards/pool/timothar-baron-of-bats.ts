@@ -21,7 +21,7 @@ export default defineCard({
         on: "dies",
         who: "you-control",
         otherOnly: true,
-        filter: { type: "creature", subtype: "Vampire", token: false },
+        filter: { subtype: "Vampire", token: false },
       },
       targets: [],
       effect: {

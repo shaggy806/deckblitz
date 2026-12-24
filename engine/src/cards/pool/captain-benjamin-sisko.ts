@@ -50,7 +50,7 @@ export default defineCard({
             spell: {
               manaValue: {
                 op: "lte",
-                n: { amount: { countOf: { type: "creature", subtype: "Officer", controlledBy: "you" } } },
+                n: { amount: { countOf: { subtype: "Officer", controlledBy: "you" } } },
               },
             },
           },

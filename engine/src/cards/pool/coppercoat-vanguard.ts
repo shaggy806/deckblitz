@@ -25,7 +25,7 @@ export default defineCard({
       // losing the grant doesn't stop it (the ruling — Gold-Forged Thopteryx's shape).
       affects: {
         scope: "filter",
-        filter: { type: "creature", subtype: "Human", controlledBy: "you" },
+        filter: { subtype: "Human", controlledBy: "you" },
         excludeSelf: true,
       },
       grantPt: [1, 0],

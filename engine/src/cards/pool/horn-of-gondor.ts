@@ -25,7 +25,7 @@ export default defineCard({
       effect: {
         kind: "create-token",
         token: "Human Soldier Token",
-        count: { countOf: { type: "creature", subtype: "Human", controlledBy: "you" } },
+        count: { countOf: { subtype: "Human", controlledBy: "you" } },
       },
       resolve: null,
       text: HORN_TEXT,

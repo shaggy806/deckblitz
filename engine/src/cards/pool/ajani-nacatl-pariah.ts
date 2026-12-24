@@ -22,7 +22,7 @@ export default defineCard({
       trigger: {
         on: "dies",
         who: "you-control",
-        filter: { subtype: "Cat", type: "creature" },
+        filter: { subtype: "Cat" },
         otherOnly: true,
         batched: true,
       },

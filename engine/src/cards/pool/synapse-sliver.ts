@@ -26,7 +26,7 @@ export default defineCard({
   text: TEXT,
   triggered: [
     {
-      trigger: { on: "deals-combat-damage-to-player", who: "any", filter: { type: "creature", subtype: "Sliver" } },
+      trigger: { on: "deals-combat-damage-to-player", who: "any", filter: { subtype: "Sliver" } },
       targets: [],
       effect: {
         kind: "each-player-may",

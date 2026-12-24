@@ -44,7 +44,6 @@ export default defineCard({
         on: "dies",
         who: "you-control",
         filter: {
-          type: "creature",
           subtypes: ["Zombie", "Mutant"],
           power: { op: "ne", n: { own: "basePower" } },
         },

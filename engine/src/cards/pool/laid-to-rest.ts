@@ -10,7 +10,7 @@ export default defineCard({
   text: "Whenever a Human you control dies, draw a card.\nWhenever a creature you control with a +1/+1 counter on it dies, you gain 2 life.",
   triggered: [
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtype: "Human" } },
+      trigger: { on: "dies", who: "you-control", filter: { subtype: "Human" } },
       targets: [],
       effect: { kind: "draw", amount: 1 },
       resolve: null,

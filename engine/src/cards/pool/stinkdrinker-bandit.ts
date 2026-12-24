@@ -25,7 +25,7 @@ export default defineCard({
   alternativeCost: prowl("{1}{B}"),
   triggered: [
     {
-      trigger: { on: "attacks-unblocked", who: "you-control", filter: { type: "creature", subtype: "Rogue" } },
+      trigger: { on: "attacks-unblocked", who: "you-control", filter: { subtype: "Rogue" } },
       targets: [],
       effect: { kind: "modify-pt", target: "trigger-object", power: 2, toughness: 1, duration: "end-of-turn" },
       resolve: null,

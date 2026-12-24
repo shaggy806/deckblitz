@@ -27,7 +27,7 @@ export default defineCard({
       text: "Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)",
     },
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtype: "Samurai" } },
+      trigger: { on: "dies", who: "you-control", filter: { subtype: "Samurai" } },
       targets: [],
       effect: {
         kind: "may",

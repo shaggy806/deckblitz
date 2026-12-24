@@ -3143,12 +3143,6 @@ export function parseTrigger(clause) {
     let filter = parseTypePhrase(colorWord !== null ? colorWord[2] : m[2]);
     if (filter === null) return null;
     if (colorWord !== null) filter = { ...filter, colors: [COLOR_WORD[colorWord[1]]] };
-    // Only a creature dies (rule 700.4): the `dies` trigger is any trip from
-    // the battlefield to a graveyard, so "a Human you control dies" says so —
-    // or a noncreature changeling going there would count.
-    if (m[4] === "dies" && filter.type === undefined && filter.types === undefined && filter.typesAnyOf === undefined) {
-      filter = { type: "creature", ...filter };
-    }
     const on = {
       enters: "enters-battlefield",
       dies: "dies",
@@ -3206,10 +3200,6 @@ export function parseTrigger(clause) {
     const filter = kind === "artifacts and/or creatures" ? { typesAnyOf: ["artifact", "creature"] } : parseTypePhrase(kind);
     if (filter !== null) {
       if (attacking !== null) filter.attacking = true;
-      // Only a creature dies (rule 700.4).
-      if (m[4] === "die" && filter.type === undefined && filter.types === undefined && filter.typesAnyOf === undefined) {
-        filter.type = "creature";
-      }
       if (m[3] === "an opponent controls") filter.controlledBy = "opponent";
       const who = m[3] === "you control" ? "you-control" : "any";
       return [{ on: "dies", who, filter, ...(m[1] !== undefined ? { otherOnly: true } : {}), batched: true }];

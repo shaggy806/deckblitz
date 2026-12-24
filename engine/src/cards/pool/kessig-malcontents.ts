@@ -24,7 +24,7 @@ export default defineCard({
       effect: {
         kind: "damage",
         target: 0,
-        amount: { countOf: { type: "creature", subtype: "Human", controlledBy: "you" } },
+        amount: { countOf: { subtype: "Human", controlledBy: "you" } },
       },
       resolve: null,
       text: TEXT,

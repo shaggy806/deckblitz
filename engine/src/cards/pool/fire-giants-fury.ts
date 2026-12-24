@@ -9,7 +9,7 @@ export default defineCard({
   colors: ["R"],
   types: ["sorcery"],
   text: `Target Giant you control gets +2/+2 and gains trample until end of turn. ${WATCH_TEXT}`,
-  targets: [{ kind: "permanent", whose: "you", filter: { type: "creature", subtype: "Giant" } }],
+  targets: [{ kind: "permanent", whose: "you", filter: { subtype: "Giant" } }],
   effect: {
     kind: "sequence",
     effects: [

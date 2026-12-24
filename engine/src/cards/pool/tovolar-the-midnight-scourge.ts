@@ -21,7 +21,7 @@ export default defineCard({
       trigger: {
         on: "deals-combat-damage-to-player",
         who: "you-control",
-        filter: { type: "creature", subtypes: ["Wolf", "Werewolf"] },
+        filter: { subtypes: ["Wolf", "Werewolf"] },
       },
       targets: [],
       effect: { kind: "draw", amount: 1 },
@@ -32,7 +32,7 @@ export default defineCard({
   activated: [
     {
       cost: { mana: "{X}{R}{G}", tap: false },
-      targets: [{ kind: "permanent", filter: { type: "creature", subtypes: ["Wolf", "Werewolf"], controlledBy: "you" } }],
+      targets: [{ kind: "permanent", filter: { subtypes: ["Wolf", "Werewolf"], controlledBy: "you" } }],
       effect: {
         kind: "sequence",
         effects: [

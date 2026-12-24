@@ -14,7 +14,7 @@ export default defineCard({
   text: TEXT,
   triggered: [
     {
-      trigger: { on: "deals-combat-damage-to-player", who: "any", filter: { type: "creature", subtype: "Goblin" } },
+      trigger: { on: "deals-combat-damage-to-player", who: "any", filter: { subtype: "Goblin" } },
       targets: [],
       effect: { kind: "discard", target: "trigger-player", amount: 1 },
       resolve: null,

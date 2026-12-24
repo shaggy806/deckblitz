@@ -8,7 +8,7 @@ export default defineCard({
   text: "Whenever an Elf you control dies, exile it.\n{T}, Pay 2 life: Until end of turn, you may cast a creature spell from among cards exiled with this artifact.",
   triggered: [
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtype: "Elf" } },
+      trigger: { on: "dies", who: "you-control", filter: { subtype: "Elf" } },
       resolve: null,
       text: "Whenever an Elf you control dies, exile it.",
       targets: [],

@@ -27,7 +27,7 @@ export default defineCard({
       text: ENTER,
     },
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtypes: OUTLAWS } },
+      trigger: { on: "dies", who: "you-control", filter: { subtypes: OUTLAWS } },
       targets: [],
       effect: {
         kind: "sequence",

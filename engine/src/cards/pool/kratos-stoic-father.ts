@@ -34,7 +34,7 @@ export default defineCard({
       text: EXPERIENCE_TEXT,
     },
     {
-      trigger: { on: "dies", who: "any", filter: { type: "creature", subtype: "God" } },
+      trigger: { on: "dies", who: "any", filter: { subtype: "God" } },
       targets: [],
       effect: experience,
       resolve: null,

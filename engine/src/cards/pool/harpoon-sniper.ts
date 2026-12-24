@@ -19,7 +19,7 @@ export default defineCard({
       targets: ["attacking-or-blocking-creature"],
       effect: {
         kind: "damage",
-        amount: { countOf: { type: "creature", subtype: "Merfolk", controlledBy: "you" } },
+        amount: { countOf: { subtype: "Merfolk", controlledBy: "you" } },
         target: 0,
       },
       resolve: null,

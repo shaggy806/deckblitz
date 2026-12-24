@@ -38,7 +38,7 @@ export default defineCard({
       text: TEXT,
     },
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtype: "Cleric" }, otherOnly: true },
+      trigger: { on: "dies", who: "you-control", filter: { subtype: "Cleric" }, otherOnly: true },
       targets: [LESSER],
       effect: { kind: "put-onto-battlefield", target: 0 },
       resolve: null,

@@ -81,7 +81,7 @@ export default defineCard({
     {
       at: [3],
       targets: [
-        { kind: "permanent", filter: { type: "creature", subtypes: ["Mutant"] } },
+        { kind: "permanent", filter: { subtypes: ["Mutant"] } },
         { kind: "other", of: { kind: "permanent", filter: { type: "creature", name: "Fenric" } }, than: { slot: 0 } },
       ],
       effect: { kind: "fight", a: 0, b: 1 },

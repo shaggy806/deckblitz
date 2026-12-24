@@ -14,7 +14,7 @@ export default defineCard({
   text: "Whenever a Sliver deals damage, its controller gains that much life.",
   triggered: [
     {
-      trigger: { on: "deals-damage", who: "any", filter: { type: "creature", subtype: "Sliver" } },
+      trigger: { on: "deals-damage", who: "any", filter: { subtype: "Sliver" } },
       targets: [],
       effect: { kind: "gain-life", amount: { triggerValue: true }, who: "trigger-controller" },
       resolve: null,

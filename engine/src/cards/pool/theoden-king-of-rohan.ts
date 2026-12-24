@@ -23,7 +23,7 @@ export default defineCard({
       text: "Whenever Théoden or another Human you control enters, target creature gains double strike until end of turn.",
     },
     {
-      trigger: { on: "enters-battlefield", who: "you-control", filter: { type: "creature", subtype: "Human" }, otherOnly: true },
+      trigger: { on: "enters-battlefield", who: "you-control", filter: { subtype: "Human" }, otherOnly: true },
       targets: ["creature"],
       effect: { kind: "grant-keyword", target: 0, keyword: "double-strike", duration: "end-of-turn" },
       resolve: null,

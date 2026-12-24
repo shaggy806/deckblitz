@@ -28,7 +28,7 @@ export default defineCard({
   ],
   triggered: [
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtype: "Egg" } },
+      trigger: { on: "dies", who: "you-control", filter: { subtype: "Egg" } },
       targets: [],
       effect: { kind: "reveal-until", filter: { type: "creature" }, put: "battlefield", rest: "bottom-random" },
       resolve: null,

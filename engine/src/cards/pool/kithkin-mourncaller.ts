@@ -17,7 +17,7 @@ export default defineCard({
       trigger: {
         on: "dies",
         who: "any",
-        filter: { type: "creature", attacking: true, subtypes: ["Kithkin", "Elf"], ownedBy: "you" },
+        filter: { attacking: true, subtypes: ["Kithkin", "Elf"], ownedBy: "you" },
       },
       targets: [],
       effect: { kind: "may", prompt: "Draw a card?", effect: { kind: "draw", amount: 1 } },

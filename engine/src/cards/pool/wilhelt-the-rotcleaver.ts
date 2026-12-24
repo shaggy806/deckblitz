@@ -30,7 +30,7 @@ export default defineCard({
       trigger: {
         on: "dies",
         who: "you-control",
-        filter: { type: "creature", subtype: "Zombie", notKeyword: "decayed" },
+        filter: { subtype: "Zombie", notKeyword: "decayed" },
         otherOnly: true,
       },
       targets: [],

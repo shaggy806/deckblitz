@@ -19,7 +19,7 @@ export default defineCard({
       effect: {
         kind: "modify-pt",
         target: "trigger-object",
-        power: { countOf: { type: "creature", controlledBy: "you", subtypes: ["Samurai", "Warrior"] } },
+        power: { countOf: { controlledBy: "you", subtypes: ["Samurai", "Warrior"] } },
         toughness: 0,
         duration: "end-of-turn",
       },

@@ -43,11 +43,10 @@ export default defineCard({
       text: HUMAN_TEXT,
     },
     {
-      // "Dies" is a creature's (rule 700.4).
       trigger: {
         on: "dies",
         who: "you-control",
-        filter: { type: "creature", subtype: "Human", token: false },
+        filter: { subtype: "Human", token: false },
         otherOnly: true,
       },
       targets: [],

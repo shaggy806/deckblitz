@@ -22,7 +22,7 @@ export default defineCard({
   targets: [],
   effect: {
     kind: "grant-activated-all",
-    filter: { type: "creature", subtype: "Wizard", controlledBy: "you" },
+    filter: { subtype: "Wizard", controlledBy: "you" },
     ability: COUNTER,
     duration: "end-of-turn",
   },

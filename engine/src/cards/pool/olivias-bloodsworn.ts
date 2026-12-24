@@ -22,7 +22,7 @@ export default defineCard({
   activated: [
     {
       cost: { mana: "{R}", tap: false },
-      targets: [{ kind: "permanent", filter: { type: "creature", subtype: "Vampire" } }],
+      targets: [{ kind: "permanent", filter: { subtype: "Vampire" } }],
       effect: { kind: "grant-keyword", target: 0, keyword: "haste", duration: "end-of-turn" },
       resolve: null,
       text: HASTE_TEXT,

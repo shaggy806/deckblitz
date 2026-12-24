@@ -34,7 +34,7 @@ export default defineCard({
       text: COMBAT_TEXT,
     },
     {
-      trigger: { on: "dies", who: "you-control", filter: { type: "creature", subtype: "Mutant" } },
+      trigger: { on: "dies", who: "you-control", filter: { subtype: "Mutant" } },
       condition: { kind: "your-turn" },
       targets: [],
       effect: { kind: "draw", amount: { powerOf: "trigger-object" } },

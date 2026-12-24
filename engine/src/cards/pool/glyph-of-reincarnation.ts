@@ -18,7 +18,7 @@ export default defineCard({
   types: ["instant"],
   text: "Cast this spell only after combat.\nDestroy all creatures that were blocked by target Wall this turn. They can't be regenerated. For each creature that died this way, put a creature card from the graveyard of the player who controlled that creature the last time it became blocked by that Wall onto the battlefield under its owner's control.",
   castOnlyIf: { kind: "turn-structure", afterCombat: true },
-  targets: [{ kind: "permanent", filter: { type: "creature", subtype: "Wall" } }],
+  targets: [{ kind: "permanent", filter: { subtype: "Wall" } }],
   effect: {
     kind: "sequence",
     effects: [

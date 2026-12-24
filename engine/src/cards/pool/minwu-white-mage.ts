@@ -30,7 +30,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "add-counter-all",
-        filter: { type: "creature", subtype: "Cleric", controlledBy: "you" },
+        filter: { subtype: "Cleric", controlledBy: "you" },
         counter: "+1/+1",
         amount: 1,
       },

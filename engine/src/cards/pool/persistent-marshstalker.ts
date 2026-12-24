@@ -28,7 +28,7 @@ export default defineCard({
   triggered: [
     {
       fromGraveyard: true,
-      trigger: { on: "attack-with", who: "you", atLeast: 1, filter: { type: "creature", subtype: "Rat" } },
+      trigger: { on: "attack-with", who: "you", atLeast: 1, filter: { subtype: "Rat" } },
       condition: { kind: "threshold" },
       targets: [],
       effect: {

@@ -24,7 +24,7 @@ export default defineCard({
   activated: [
     {
       cost: { mana: "{2}{B}", tap: false },
-      targets: [{ kind: "permanent", filter: { type: "creature", subtype: "Zombie" } }],
+      targets: [{ kind: "permanent", filter: { subtype: "Zombie" } }],
       effect: { kind: "grant-keyword", target: 0, keyword: "deathtouch", duration: "end-of-turn" },
       resolve: null,
       text: DEATHTOUCH_TEXT,

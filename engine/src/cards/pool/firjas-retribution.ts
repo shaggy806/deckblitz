@@ -12,7 +12,7 @@ const CHAPTER_II =
 const CHAPTER_III = "III — Angels you control gain double strike until end of turn.";
 const GRANTED_TEXT = "{T}: Destroy target creature with power less than this creature's power.";
 
-const ANGELS = { type: "creature", subtype: "Angel", controlledBy: "you" } as const;
+const ANGELS = { subtype: "Angel", controlledBy: "you" } as const;
 
 export default defineCard({
   name: "Firja's Retribution",

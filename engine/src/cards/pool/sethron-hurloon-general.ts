@@ -17,7 +17,7 @@ export default defineCard({
   text: `${ENTER_TEXT}\n${PUMP_TEXT} ({B/R} can be paid with either {B} or {R}.)`,
   triggered: [
     ...thisOrAnother({
-      trigger: { on: "enters-battlefield", who: "you-control", filter: { type: "creature", subtype: "Minotaur", token: false } },
+      trigger: { on: "enters-battlefield", who: "you-control", filter: { subtype: "Minotaur", token: false } },
       targets: [],
       effect: { kind: "create-token", token: "Minotaur Token", count: 1 },
       resolve: null,
