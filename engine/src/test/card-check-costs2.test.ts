@@ -463,7 +463,7 @@ describe('"players can\'t sacrifice … to cast spells or activate abilities"', 
   it("Angel of Jubilation: Fling (her ruling names it), a kicked Vicious Offering, a bargained Torch the Tower and Elder Deep-Fiend's emerge can't sacrifice a creature", () => {
     const offers = (spell: string, angel: boolean): string[] => {
       const game = bare();
-      spawn(game, "Eldrazi Spawn Token", A);
+      make(game, "Eldrazi Spawn Token", 1);
       if (angel) spawn(game, "Angel of Jubilation", B);
       spawn(game, "Craw Wurm", B);
       for (const land of ["Mountain", "Swamp", "Island"]) lands(game, land, 5);
@@ -475,6 +475,7 @@ describe('"players can\'t sacrifice … to cast spells or activate abilities"', 
     expect([offers("Fling", false), offers("Fling", true)]).toEqual([["plain"], []]);
     expect([offers("Village Rites", false), offers("Village Rites", true)]).toEqual([["plain"], []]);
     expect([offers("Vicious Offering", false).sort(), offers("Vicious Offering", true)]).toEqual([["kicked", "plain"], ["plain"]]);
+    expect([offers("Torch the Tower", false).sort(), offers("Torch the Tower", true)]).toEqual([["kicked", "plain"], ["plain"]]);
     expect([offers("Elder Deep-Fiend", false).includes("emerge"), offers("Elder Deep-Fiend", true).includes("emerge")]).toEqual([true, false]);
   });
 });
