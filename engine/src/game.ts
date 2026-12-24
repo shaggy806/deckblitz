@@ -1601,6 +1601,10 @@ type LandManaChange = Pick<ManaProductionRule, "one"> & {
    * the last applied (rule 616.1d): a Plains Island under Naked Singularity
    * makes {R} or {G}. */
   readonly palette?: readonly ManaType[];
+  /** How many times as much a multiplier had it make first, for a rule to
+   * apply that asks how much it makes (a Forest Mana Reflection has make two,
+   * under Damping Sphere): that multiplier is used up (rule 614.5). */
+  readonly spends?: number;
 };
 
 /** The types a tapper picks among under an `"any-color"` change. */
@@ -35554,6 +35558,14 @@ export class Game {
     const recipient = manaFor ?? player;
     const pool = this.state.players[recipient].manaPool;
     const poolBefore = poolSize(pool);
+    // Every pool as it was, where something multiplies what a tap makes.
+    const poolsBefore =
+      ability.cost.tap && this.manaProductionRules().length > 0
+        ? this.state.turnOrder.map((to) => {
+            const theirs = this.state.players[to].manaPool;
+            return { to, pool: theirs, before: poolSize(theirs) };
+          })
+        : [];
     if (effect !== null) applyEffectSpec(effect, context);
     // How much mana the ability itself made, a tap doubler's included —
     // not what triggered mana abilities added (Tyvar the Bellicose).
@@ -35562,16 +35574,20 @@ export class Game {
       // "If you tap a permanent for mana, it produces twice as much of that
       // mana instead" (Mana Reflection): its own mana, each unit with all
       // it carries (rule 106.6a).
-      const multiplier = source === undefined ? 1 : this.tapManaMultiplier(player, source);
+      // Each player's it made some for (Yurlok of Scorch Thrash).
+      const spent = (instead as LandManaChange | null)?.spends ?? 1;
+      const multiplier = source === undefined ? 1 : this.tapManaMultiplier(player, source) / spent;
       if (multiplier > 1) {
-        const made = poolUnitsSince(pool, poolBefore);
-        for (const unit of made) {
-          const room = poolBefore + Game.MAX_EFFECT_INSTANCES - poolSize(pool);
-          this.addToPool(pool, unit, Math.min(multiplier - 1, Math.max(0, room)));
-        }
-        for (const type of MANA_TYPES) {
-          const n = made.filter((u) => u.type === type).length * (multiplier - 1);
-          if (n > 0) this.emit({ type: "mana-added", player: recipient, mana: type, amount: n });
+        for (const { to, pool, before } of poolsBefore) {
+          const made = poolUnitsSince(pool, before);
+          for (const unit of made) {
+            const room = before + Game.MAX_EFFECT_INSTANCES - poolSize(pool);
+            this.addToPool(pool, unit, Math.min(multiplier - 1, Math.max(0, room)));
+          }
+          for (const type of MANA_TYPES) {
+            const n = made.filter((u) => u.type === type).length * (multiplier - 1);
+            if (n > 0) this.emit({ type: "mana-added", player: to, mana: type, amount: n });
+          }
         }
       }
       // Tapped for mana: triggered mana abilities (rule 605.1b) add theirs
@@ -37162,15 +37178,15 @@ export class Game {
         // triggered mana abilities add.
         // "If you tap a land for mana, it produces {U} instead of any other
         // type" (Deep Water, Infernal Darkness): as many units, that type.
-        const typed = !ability.cost.tap
+        const multiplier = ability.cost.tap ? this.tapManaMultiplier(player, object) : 1;
+        const multiplied = !ability.cost.tap
           ? candidates
           : candidates.flatMap((option) => {
               const instead = this.landManaInsteadFor(player, object, option.fixed.length + option.anyColor);
-              return instead === null ? [option] : landManaInsteadOptions(option, instead);
+              const typed = instead === null ? [option] : landManaInsteadOptions(option, instead);
+              const times = multiplier / (instead?.spends ?? 1);
+              return times === 1 ? typed : typed.flatMap((made) => multipliedManaOption(made, times));
             });
-        const multiplier = ability.cost.tap ? this.tapManaMultiplier(player, object) : 1;
-        const multiplied =
-          multiplier === 1 ? typed : typed.flatMap((option) => multipliedManaOption(option, multiplier));
         // Triggered mana abilities (rule 605.1b) — the extra mana tapping
         // this permanent for mana makes — are part of what it's worth to a
         // payment, and `useManaSource` makes them along with the rest.
@@ -38679,7 +38695,7 @@ export class Game {
     const effect = ability.effect;
     // Anything else goes on the stack and asks as it resolves (rule 608.2d).
     if (effect === null || !isManaAbility(ability)) return null;
-    type Own = { readonly picks: readonly ManaType[]; readonly makes: readonly ManaType[]; readonly split?: ManaSplitOffer };
+    type Own = { readonly picks: readonly ManaType[]; readonly makes: readonly ManaType[]; readonly split?: ManaSplitOffer; readonly spends?: number };
     let own: Own[] | null;
     if (effect.kind === "add-mana" && effect.mana === "any-color" && Game.amountReadsManaColor(effect.amount)) {
       own = [];
@@ -38761,15 +38777,22 @@ export class Game {
         base = [...sizes].flatMap((n): Own[] =>
           n === 0
             ? [{ picks: [], makes: [] }]
-            : landManaPalette(instead).map((color) => ({ picks: [color], makes: Array<ManaType>(n).fill(color) })),
+            : landManaPalette(instead).map((color) => ({
+                picks: [color],
+                makes: Array<ManaType>(n).fill(color),
+                ...(instead.spends !== undefined ? { spends: instead.spends } : {}),
+              })),
         );
       } else {
         // A pick that no longer decides anything is one offer, not five.
         const seen = new Set<string>();
         base = base
-          .map((v) => ({ ...v, makes: landManaChanged(v.makes, instead, produces) }))
+          .map((v) => {
+            const spends = insteadOf(v.makes.length)?.spends;
+            return { ...v, makes: landManaChanged(v.makes, instead, produces), ...(spends !== undefined ? { spends } : {}) };
+          })
           .filter((v) => {
-            const key = v.makes.join("");
+            const key = `${v.makes.join("")}/${v.spends ?? 1}`;
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
@@ -38779,7 +38802,7 @@ export class Game {
     }
     const out: StandaloneManaVariant[] = [];
     for (const variant of base) {
-      const made = variant.makes.flatMap((t) => Array<ManaType>(multiplier).fill(t));
+      const made = variant.makes.flatMap((t) => Array<ManaType>(multiplier / (variant.spends ?? 1)).fill(t));
       let combos: StandaloneManaVariant[] = [{ manaColors: variant.picks, makes: made, ...withSplit(variant.split) }];
       // Picks that are alike — for as much mana, from the same choices, off the
       // same kind of source (a snow Aura's mana is snow mana) — are offered in
@@ -85943,18 +85966,30 @@ controlledBy,
    * among theirs (`mergedLandManaChange`). A land its own cost sacrificed (Crystal Vein) was
    * tapped for mana all the same, and is read as it last was. `wouldMake` is
    * how much it would make, before any multiplier: the order that leaves the
-   * tapper the most mana (`atLeast` read first, then `times`). `Infinity`
-   * asks whether any rule could apply. */
+   * tapper the most mana (`atLeast` read first, then `times`) — but one that
+   * makes enough only once multiplied is changed then (rule 616.2), the least
+   * multiplier spent on it (`spends`). `Infinity` asks whether any rule could
+   * apply. */
   private landManaInsteadFor(player: PlayerId, source: GameObject, wouldMake: number): LandManaChange | null {
     const found: ManaProductionRule[] = [];
+    let spends = 1;
     for (const held of this.manaProductionRules()) {
       const { rule } = held;
       // False Dawn's is every spell's and ability's, read as mana is added.
       if (rule.bySpellsAndAbilities === true) continue;
-      if (rule.produces === undefined || (rule.atLeast !== undefined && wouldMake < rule.atLeast)) continue;
-      if (this.manaRuleApplies(held, player, source)) found.push(rule);
+      if (rule.produces === undefined || !this.manaRuleApplies(held, player, source)) continue;
+      if (rule.atLeast !== undefined && wouldMake < rule.atLeast) {
+        const times = this.manaProductionRules().flatMap((other) =>
+          other.rule.times !== undefined && other.rule.times > 1 && this.manaRuleApplies(other, player, source) ? [other.rule.times] : [],
+        );
+        const least = Math.min(...times.filter((n) => rule.atLeast !== undefined && wouldMake * n >= rule.atLeast));
+        if (least === Infinity) continue;
+        spends = Math.max(spends, least);
+      }
+      found.push(rule);
     }
-    return mergedLandManaChange(found);
+    const change = mergedLandManaChange(found);
+    return change === null || spends === 1 ? change : { ...change, spends };
   }
 
   /** The colour the coloured mana spells and abilities `producer` controls

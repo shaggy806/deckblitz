@@ -159,16 +159,16 @@ describe("what a tapped permanent makes instead (rule 106.12b)", () => {
     expect(pool(game)).toEqual(["C", "G"]);
   });
 
-  it("Damping Sphere with Mana Reflection: read before the multiplier, the order with the most mana", () => {
+  it("Damping Sphere with Mana Reflection: the order with the most mana, and a Forest made to make two is one {C} (rule 616.2)", () => {
     const { game } = table();
     spawn(game, "Damping Sphere", B);
     spawn(game, "Mana Reflection");
     const forest = spawn(game, "Forest");
     tapHand(game, forest);
-    expect(pool(game)).toEqual(["G", "G"]);
+    expect(pool(game)).toEqual(["C"]);
     const tomb = spawn(game, "Ancient Tomb");
     tapHand(game, tomb);
-    expect(pool(game)).toEqual(["C", "C", "G", "G"]);
+    expect(pool(game)).toEqual(["C", "C", "C"]);
   });
 
   it("Damping Sphere: each other spell its caster cast costs {1} more", () => {

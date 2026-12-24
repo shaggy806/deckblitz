@@ -281,6 +281,37 @@ function forestMakes(...board: readonly string[]): string[] {
   return pool(game);
 }
 
+describe("Mana Reflection", () => {
+  // `mana-reads.test.ts` ("Damping Sphere with Mana Reflection") asks for
+  // today's {G}{G}. Its Ancient Tomb, two {C} with the Sphere first, is right.
+  it("a Forest it has make two mana is tapped for two or more: one {C} under Damping Sphere (rules 616.1f, 616.2, 106.12b)", () => {
+    expect(forestMakes("Damping Sphere")).toEqual(["G"]);
+    expect(forestMakes("Mana Reflection")).toEqual(["G", "G"]);
+    expect(forestMakes("Mana Reflection", "Damping Sphere")).toEqual(["C"]);
+  });
+
+  it("and so to the payer: one Forest doubled under Damping Sphere doesn't cast Grizzly Bears", () => {
+    const { game } = table();
+    spawn(game, "Mana Reflection");
+    lands(game, "Forest", 1);
+    const bears = toHand(game, "Grizzly Bears");
+    const offered = (): boolean => game.legalActions(A).some((o) => o.kind === "cast-spell" && o.card === bears);
+    expect(offered()).toBe(true);
+    spawn(game, "Damping Sphere", B);
+    expect(offered()).toBe(false);
+  });
+
+  it("a permanent you tap for mana produces twice as much: Yurlok's {B}{R}{G} for each player is doubled for each", () => {
+    const { game } = table();
+    spawn(game, "Mana Reflection");
+    const yurlok = spawn(game, "Yurlok of Scorch Thrash");
+    game.state.players[A].manaPool = [{ type: "C" }];
+    activate(game, yurlok, 0, { settle: false });
+    expect(pool(game)).toEqual(["B", "B", "G", "G", "R", "R"]);
+    expect(pool(game, B)).toEqual(["B", "B", "G", "G", "R", "R"]);
+  });
+});
+
 /** Alice draws one card, answering each question with the option that names
  * the first of `wanted` it offers; how many cards her hand gained. */
 function drawsOne(game: Game, a: Seat, wanted: readonly string[]): number {
