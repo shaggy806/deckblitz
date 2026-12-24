@@ -2,7 +2,28 @@ import { describe, expect, it } from "vitest";
 
 import type { TriggeredAbility } from "../abilities.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
-import { A, B, destroy, enter, keywords, life, pickTargets, ref, settle, spawn, table, zone } from "./harness.js";
+import type { Game } from "../game.js";
+import type { ObjectId } from "../primitives.js";
+import {
+  A,
+  B,
+  cast,
+  destroy,
+  enter,
+  keywords,
+  lands,
+  life,
+  named,
+  pickTargets,
+  ref,
+  settle,
+  spawn,
+  table,
+  toHand,
+  toLibrary,
+  zone,
+  type Table,
+} from "./harness.js";
 
 /**
  * More faults in cards' own definitions and in small shared words, found when
@@ -63,5 +84,32 @@ describe("\"Whenever a Dragon you control enters, it deals X damage\" is the Dra
     pickTargets(a, B);
     expect(keywords(game, enter(game, "Serra Angel"))).toContain("haste");
     expect(keywords(game, enter(game, "Smuggler's Copter"))).not.toContain("haste");
+  });
+});
+
+describe("Defense of the Heart: \"sacrifice this enchantment, search your library …\" has no \"if you do\"", () => {
+  /** Alice's third turn, the ability on the stack, two creature cards on top of her library. */
+  const triggered = (): Table & { defense: ObjectId } => {
+    const t = table();
+    const { game, a } = t;
+    const defense = spawn(game, "Defense of the Heart");
+    lands(game, "Forest", 2);
+    for (let i = 0; i < 3; i += 1) spawn(game, "Grizzly Bears", B);
+    a.chooseFromZoneFn = (_view, eligible, _min, max) => eligible.slice(0, max);
+    game.advanceUntil((s) => s.turn.number === 3 && s.turn.step === "upkeep" && s.zones.shared.stack.length === 1 && s.priority.holder === A);
+    toLibrary(game, "Llanowar Elves");
+    toLibrary(game, "Craw Wurm");
+    return { ...t, defense };
+  };
+  const found = (game: Game): number => named(game, "Llanowar Elves", A).length + named(game, "Craw Wurm", A).length;
+
+  it("destroyed in response, its ability still searches (ruling 2023-09-01)", () => {
+    const there = triggered();
+    settle(there.game);
+    expect([zone(there.game, there.defense), found(there.game)]).toEqual(["graveyard", 2]);
+
+    const { game, defense } = triggered();
+    cast(game, toHand(game, "Naturalize"), { targets: [ref(defense)] });
+    expect([zone(game, defense), found(game)]).toEqual(["graveyard", 2]);
   });
 });

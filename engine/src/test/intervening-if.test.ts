@@ -294,9 +294,9 @@ describe("Defense of the Heart — opponent-controls + sacrifice-source", () => 
     expect(game.eventsOfType("library-shuffled").some((e) => e.player === A)).toBe(true);
   });
 
-  it("does nothing at all if it left the battlefield before resolving", () => {
-    // The condition still holds, but "sacrifice ~" can't be performed — so the
-    // "if you do" search doesn't happen either.
+  it("still searches if it left the battlefield before resolving (ruling 2023-09-01)", () => {
+    // The condition still holds. "Sacrifice this enchantment" can't be
+    // performed, and nothing hangs on it: the card has no "if you do".
     const { game, a } = mkGame(["Beast Within"], ["Grizzly Bears", "Llanowar Elves"]);
     game.advanceUntil(toPrecombat);
     const defense = game.debugSpawn("Defense of the Heart", A, "battlefield");
@@ -317,10 +317,7 @@ describe("Defense of the Heart — opponent-controls + sacrifice-source", () => 
     game.advanceUntil(quiet);
 
     expect(game.state.objects[defense].zone).toBe("graveyard");
-    // Only the 3/3 Beast Within token — nothing was searched up.
-    expect(creaturesOf(game, A)).toHaveLength(1);
-    expect(game.handOf(A).map((id) => game.state.objects[id].cardName)).not.toContain(
-      "Llanowar Elves",
-    );
+    // The 3/3 Beast Within token and the two creatures searched up.
+    expect(creaturesOf(game, A)).toHaveLength(3);
   });
 });
