@@ -329,3 +329,24 @@ describe("tokens put into a library with the creature cards", () => {
     expect([life(game), life(game, B)]).toEqual([18, 22]);
   });
 });
+
+// "An object that moves from one zone to another becomes a new object with no memory of, or relation to, its previous
+// existence" (rule 400.7): one that left and came back is another creature to the ability of the first.
+it("Selvala, Heart of the Wilds: the creature blinked in response is another one, with no less power", () => {
+  const draws = (respond: (game: Game, giant: ObjectId) => void): number => {
+    const { game, b } = table();
+    spawn(game, "Selvala, Heart of the Wilds");
+    pickModes(b, 0);
+    const before = hand(game, B).length;
+    const giant = enter(game, "Hill Giant", B, { settle: false });
+    respond(game, giant);
+    settle(game);
+    return hand(game, B).length - before;
+  };
+  expect(draws(() => {})).toBe(1);
+  expect(draws((game) => void spawn(game, "Hill Giant"))).toBe(0); // a tie (its ruling)
+  // The Giant that came back draws for its own entry; the one before finds a 3/3 there.
+  expect(draws((game, giant) => game.debugApplyEffect(B, { kind: "flicker", target: 0 }, [ref(giant)]))).toBe(1);
+  // Destroyed instead, it's read as it last was, and nothing there matches it.
+  expect(draws((game, giant) => game.debugApplyEffect(A, { kind: "destroy", target: 0 }, [ref(giant)]))).toBe(1);
+});

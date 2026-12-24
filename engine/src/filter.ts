@@ -4972,8 +4972,11 @@ export function matchesFilter(
       live !== undefined
         ? aggregateValueOf(state, registry, id, of)
         : matchValueOf(state, registry, { id, weight: 1, lastKnown: lki }, of);
+    // Itself apart, but not the new object it has become since, if it left and
+    // came back (rule 400.7).
+    const itself = lki === undefined || (object?.zoneChangeCount ?? 0) === lki.zoneChangeCount ? id : undefined;
     for (const other of zone) {
-      if (other === id || !matchesFilter(state, registry, other, among, { you: ctx.you })) continue;
+      if (other === itself || !matchesFilter(state, registry, other, among, { you: ctx.you })) continue;
       const theirs = aggregateValueOf(state, registry, other, of);
       if (least === true) {
         if (strictly === true ? theirs <= mine : theirs < mine) return false;
