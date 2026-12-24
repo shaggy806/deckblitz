@@ -56,7 +56,7 @@ export default defineCard({
         kind: "sequence",
         effects: [
           { kind: "cast-now", from: "hand", free: true, repeat: true },
-          { kind: "flicker", target: "source" },
+          { kind: "flicker", target: "source", underYourControl: true },
         ],
       },
       resolve: null,

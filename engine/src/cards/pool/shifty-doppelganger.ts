@@ -56,7 +56,7 @@ export default defineCard({
                 {
                   kind: "conditional",
                   condition: { kind: "this-way", what: "sacrificed" },
-                  then: { kind: "put-onto-battlefield", target: { remembered: "doppelganger" } },
+                  then: { kind: "put-onto-battlefield", target: { remembered: "doppelganger" }, underYourControl: true },
                 },
               ],
             },

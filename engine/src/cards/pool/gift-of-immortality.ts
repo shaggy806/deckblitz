@@ -30,7 +30,7 @@ export default defineCard({
             effect: {
               kind: "conditional",
               condition: { kind: "source-zone", zones: ["graveyard"] },
-              then: { kind: "put-onto-battlefield", target: "source", attachedTo: 0 },
+              then: { kind: "put-onto-battlefield", target: "source", underYourControl: true, attachedTo: 0 },
             },
             text: "Return Gift of Immortality to the battlefield attached to that creature.",
           },

@@ -57,7 +57,7 @@ export default defineCard({
             filter: { notTypes: ["artifact", "land"], notSubtypes: ["Phyrexian"] },
             exceptSource: true,
           },
-          { kind: "flicker", target: "source" },
+          { kind: "flicker", target: "source", underYourControl: true },
         ],
       },
       resolve: null,

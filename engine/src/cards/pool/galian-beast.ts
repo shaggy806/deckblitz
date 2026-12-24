@@ -21,7 +21,7 @@ export default defineCard({
       targets: [],
       // Ojer Axonil's shape without `transformed`, so the card comes back front
       // face up, under its owner's control.
-      effect: { kind: "put-onto-battlefield", target: "trigger-object", enterTapped: true },
+      effect: { kind: "put-onto-battlefield", target: "trigger-object", underYourControl: true, enterTapped: true },
       resolve: null,
       text: DIES_TEXT,
     },

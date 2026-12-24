@@ -43,7 +43,7 @@ export default defineCard({
       effect: {
         kind: "choose-random-card",
         zone: "exiled-with-source",
-        then: { kind: "put-onto-battlefield", target: 0, enterTapped: true },
+        then: { kind: "put-onto-battlefield", target: 0, underYourControl: true, enterTapped: true },
       },
       resolve: null,
       text: END_TEXT,

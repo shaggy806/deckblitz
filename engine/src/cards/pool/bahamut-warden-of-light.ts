@@ -53,7 +53,7 @@ export default defineCard({
         kind: "sequence",
         effects: [
           { kind: "destroy", target: 0 },
-          { kind: "flicker", target: "source" },
+          { kind: "flicker", target: "source", underYourControl: true },
         ],
       },
       resolve: null,

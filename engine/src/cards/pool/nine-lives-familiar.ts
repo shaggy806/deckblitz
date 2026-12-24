@@ -42,6 +42,7 @@ export default defineCard({
         effect: {
           kind: "put-onto-battlefield",
           target: "trigger-object",
+          underYourControl: true,
           withCounters: {
             kind: "revival",
             amount: { difference: [{ countersOn: "trigger-object", counter: "revival" }, 1] },

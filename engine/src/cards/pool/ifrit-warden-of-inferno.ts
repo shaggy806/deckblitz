@@ -38,7 +38,7 @@ export default defineCard({
           {
             kind: "conditional",
             condition: { kind: "self-counters", counter: "lore", compare: { op: "gte", n: 3 } },
-            then: { kind: "flicker", target: "source" },
+            then: { kind: "flicker", target: "source", underYourControl: true },
           },
         ],
       },

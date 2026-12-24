@@ -33,7 +33,7 @@ export default defineCard({
         kind: "sequence",
         effects: [
           { kind: "tap-all", filter: { type: "land", controlledBy: "opponent" } },
-          { kind: "flicker", target: "source" },
+          { kind: "flicker", target: "source", underYourControl: true },
         ],
       },
       resolve: null,

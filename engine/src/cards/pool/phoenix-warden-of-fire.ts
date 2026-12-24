@@ -36,7 +36,7 @@ export default defineCard({
         kind: "sequence",
         effects: [
           { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "put-onto-battlefield", target: 0 } },
-          { kind: "flicker", target: "source" },
+          { kind: "flicker", target: "source", underYourControl: true },
         ],
       },
       resolve: null,

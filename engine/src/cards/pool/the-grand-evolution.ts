@@ -78,7 +78,7 @@ export default defineCard({
             },
             duration: "end-of-turn",
           },
-          { kind: "flicker", target: "source" },
+          { kind: "flicker", target: "source", underYourControl: true },
         ],
       },
       resolve: null,

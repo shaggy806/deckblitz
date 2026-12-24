@@ -30,6 +30,7 @@ import {
   toGraveyard,
   toHand,
   toLibrary,
+  toStep,
   zone,
   type Table,
 } from "./harness.js";
@@ -253,5 +254,77 @@ describe("\"at the beginning of the next turn's upkeep\" is never an upkeep step
       visit(def);
     }
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("\"Return it to the battlefield\", with no word of whose control, is under the control of whoever returns it (rule 110.2a)", () => {
+  /** Bob's `name`, which alice has taken. */
+  const taken = (game: Game, name: string): ObjectId => {
+    const id = spawn(game, name, B);
+    game.debugApplyEffect(A, { kind: "gain-control", target: 0, untilEndOfTurn: false }, [ref(id)]);
+    expect(controller(game, id)).toBe(A);
+    return id;
+  };
+
+  it("Gift of Immortality comes back to alice's Bears under alice's control, though bob owns it", () => {
+    const { game } = table();
+    const bears = spawn(game, "Grizzly Bears");
+    const gift = taken(game, "Gift of Immortality");
+    game.state.objects[gift].attachedTo = bears;
+    destroy(game, bears);
+    expect([zone(game, bears), zone(game, gift)]).toEqual(["battlefield", "graveyard"]);
+    toStep(game, "end");
+    settle(game);
+    expect([game.state.objects[gift].attachedTo, controller(game, gift)]).toEqual([bears, A]);
+  });
+
+  it("Nine-Lives Familiar too, as it dies, and Shiva, exiled by her last chapter", () => {
+    const { game } = table();
+    const cat = taken(game, "Nine-Lives Familiar");
+    game.state.objects[cat].counters.revival = 3;
+    destroy(game, cat);
+    toStep(game, "end");
+    settle(game);
+    expect([zone(game, cat), controller(game, cat), counters(game, cat, "revival")]).toEqual(["battlefield", A, 2]);
+
+    const shiva = taken(game, "Shiva, Warden of Ice");
+    game.state.objects[shiva].counters.lore = 2;
+    const stint = game.state.objects[shiva].zoneChangeCount ?? 0;
+    game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "lore", amount: 1 }, [ref(shiva)]);
+    settle(game);
+    expect([(game.state.objects[shiva].zoneChangeCount ?? 0) > stint, zone(game, shiva), controller(game, shiva)]).toEqual([true, "battlefield", A]);
+  });
+
+  /** Cards that return only cards their controller owns: from a graveyard or an exile of theirs, or that they owned as they left. */
+  const OWN: ReadonlySet<string> = new Set(["Cosima, God of the Voyage", "Daretti, Scrap Savant", "Darigaaz Reincarnated", "Deathmist Raptor", "Lynde, Cheerful Tormentor", "Shirei, Shizo's Caretaker", "Yorion, Sky Nomad"]);
+
+  it("no other card leaves it to the owner's by saying nothing", () => {
+    const wrong = new Set<string>();
+    let asked = 0;
+    for (const def of BUILTIN_CARDS) {
+      const look = (node: unknown): void => {
+        if (node === null || typeof node !== "object") return;
+        const { text, effect } = node as { readonly text?: unknown; readonly effect?: unknown };
+        if (typeof text === "string" && effect !== null && typeof effect === "object") {
+          const words = text.replace(/\([^)]*\)/g, "");
+          const returns = words.split(/(?<=\.["”]?)\s+|\n/).filter((s) => /\breturns? (?!to\b|target\b|all\b|each\b)[^.]*\bto the battlefield/i.test(s));
+          const silent = returns.some((s) => !/\bunder\b[^.]*\bcontrol|\bfrom your graveyard|\bthat player\b/i.test(s));
+          if (silent && !/\bin(?:to)? your graveyard/i.test(words) && !OWN.has(def.name)) {
+            asked += 1;
+            const theirs: boolean[] = [];
+            JSON.parse(JSON.stringify(effect), (_key, value: { kind?: unknown; target?: unknown; under?: unknown; underYourControl?: unknown } | null) => {
+              const returned = value?.kind === "flicker" || (value?.kind === "put-onto-battlefield" && typeof value.target !== "number");
+              if (returned) theirs.push(value.under === undefined && value.underYourControl !== true);
+              return value;
+            });
+            if (theirs.length > 0 && theirs.every((owners) => owners)) wrong.add(def.name);
+          }
+        }
+        for (const child of Object.values(node)) look(child);
+      };
+      look(def);
+    }
+    expect([...wrong]).toEqual([]);
+    expect(asked).toBeGreaterThan(15);
   });
 });

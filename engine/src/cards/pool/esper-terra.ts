@@ -70,7 +70,7 @@ export default defineCard({
           { kind: "add-mana", mana: "B", amount: 2 },
           { kind: "add-mana", mana: "R", amount: 2 },
           { kind: "add-mana", mana: "G", amount: 2 },
-          { kind: "flicker", target: "source" },
+          { kind: "flicker", target: "source", underYourControl: true },
         ],
       },
       resolve: null,

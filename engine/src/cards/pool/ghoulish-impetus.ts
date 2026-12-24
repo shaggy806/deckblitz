@@ -26,7 +26,7 @@ export default defineCard({
         effect: {
           kind: "conditional",
           condition: { kind: "source-zone", zones: ["graveyard"], sameObject: true },
-          then: { kind: "put-onto-battlefield", target: "source" },
+          then: { kind: "put-onto-battlefield", target: "source", underYourControl: true },
         },
         text: "Return Ghoulish Impetus to the battlefield.",
       },
