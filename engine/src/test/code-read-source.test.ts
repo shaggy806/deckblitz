@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Game } from "../game.js";
-import type { ObjectId } from "../primitives.js";
+import type { ObjectId, PlayerId } from "../primitives.js";
 import {
   A,
   activate,
@@ -31,6 +31,7 @@ import {
   tokensNamed,
   toLibrary,
   toStep,
+  types,
   zone,
 } from "./harness.js";
 
@@ -341,4 +342,109 @@ it("a spell put back onto the stack keeps the additional cost it was cast for (E
     // "If the modified creature was sacrificed, draw a card."
     expect(hand(game).length - before).toBe(costOption);
   }
+});
+
+describe("who puts a land onto the battlefield under Land Equilibrium (rule 614.1a)", () => {
+  const landsOf = (game: Game, player: PlayerId): number =>
+    game.battlefield.filter((id) => game.state.objects[id].controller === player && types(game, id).includes("land")).length;
+
+  it("the player an instruction tells to, whoever cast the spell (Show and Tell)", () => {
+    const { game, a, b } = table();
+    spawn(game, "Land Equilibrium");
+    lands(game, "Island", 3);
+    lands(game, "Forest", 3, B);
+    const plains = toHand(game, "Plains", B);
+    pickModes(a);
+    pickModes(b, 0);
+    pickFromZone(b, plains);
+    cast(game, toHand(game, "Show and Tell"));
+    expect(landsOf(game, B)).toBe(3);
+  });
+
+  it("the player playing it, not its owner (Siphon Insight)", () => {
+    const { game, a } = table();
+    spawn(game, "Land Equilibrium");
+    lands(game, "Island", 2);
+    lands(game, "Swamp", 1);
+    lands(game, "Forest", 3, B);
+    const plains = toLibrary(game, "Plains", B);
+    pickFromZone(a, plains);
+    cast(game, toHand(game, "Siphon Insight"), { targets: [ref(B)] });
+    game.dispatch({ type: "play-land", player: A, card: plains });
+    settle(game);
+    expect([landsOf(game, A), landsOf(game, B)]).toEqual([4, 3]);
+  });
+
+  it("and that player sacrifices, though its owner has the enchantment (Siphon Insight)", () => {
+    const { game, b } = table();
+    spawn(game, "Land Equilibrium");
+    lands(game, "Forest", 3);
+    lands(game, "Island", 2, B);
+    lands(game, "Swamp", 1, B);
+    game.advanceUntil((s) => s.turn.number === 2 && s.turn.step === "precombat-main" && s.priority.holder === B);
+    const plains = toLibrary(game, "Plains");
+    pickFromZone(b, plains);
+    cast(game, toHand(game, "Siphon Insight", B), { player: B, targets: [ref(A)] });
+    game.dispatch({ type: "play-land", player: B, card: plains });
+    settle(game);
+    expect([landsOf(game, A), landsOf(game, B)]).toEqual([3, 3]);
+  });
+
+  it("the player told to search for it, with more of the spell to come (Fertilid's Favor)", () => {
+    const { game, b } = table();
+    lands(game, "Forest", 4);
+    lands(game, "Forest", 4, B);
+    spawn(game, "Land Equilibrium");
+    const plains = toLibrary(game, "Plains", B);
+    pickFromZone(b, plains);
+    cast(game, toHand(game, "Fertilid's Favor"), { targets: [ref(B), null] });
+    expect(zone(game, plains)).not.toBe("library");
+    expect(landsOf(game, B)).toBe(4);
+  });
+
+  it("counting the lands there were before any entered, a player's own two (Harrow)", () => {
+    const { game, b } = table();
+    lands(game, "Island", 4);
+    const forests = lands(game, "Forest", 4, B);
+    spawn(game, "Land Equilibrium");
+    const found = [toLibrary(game, "Plains", B), toLibrary(game, "Swamp", B)];
+    pickFromZone(b, ...found);
+    game.dispatch({ type: "pass-priority", player: A });
+    cast(game, toHand(game, "Harrow", B), { player: B, sacrifice: forests[0] });
+    expect(found.map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
+    expect(landsOf(game, B)).toBe(5);
+  });
+
+  it("or the other's, put there with it (Show and Tell)", () => {
+    const { game, a, b } = table();
+    lands(game, "Island", 3);
+    lands(game, "Forest", 3, B);
+    spawn(game, "Land Equilibrium");
+    for (const [seat, player] of [[a, A], [b, B]] as const) {
+      pickModes(seat, 0);
+      pickFromZone(seat, toHand(game, "Plains", player));
+    }
+    cast(game, toHand(game, "Show and Tell"));
+    expect([landsOf(game, A), landsOf(game, B)]).toEqual([4, 3]);
+  });
+
+  it("nobody for one that enters with it, whoever cast the spell (Show and Tell, rule 614.4)", () => {
+    for (const caster of [A, B]) {
+      const { game, a, b } = table();
+      lands(game, "Island", 3);
+      lands(game, "Island", 3, B);
+      // On alice's turn, so the enchantment is put there before the land is.
+      spawn(game, "Leyline of Anticipation", B);
+      const equilibrium = toHand(game, "Land Equilibrium");
+      const plains = toHand(game, "Plains", B);
+      for (const [seat, card] of [[a, equilibrium], [b, plains]] as const) {
+        pickModes(seat, 0);
+        pickFromZone(seat, card);
+      }
+      if (caster === B) game.dispatch({ type: "pass-priority", player: A });
+      cast(game, toHand(game, "Show and Tell", caster), { player: caster });
+      expect([equilibrium, plains].map((id) => zone(game, id))).toEqual(["battlefield", "battlefield"]);
+      expect(landsOf(game, B)).toBe(4);
+    }
+  });
 });

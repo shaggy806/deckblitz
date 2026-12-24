@@ -15839,6 +15839,11 @@ export class Game {
       if (host !== undefined && !this.readyToEnterAttached(id, host, awaiting.enterUnder ?? this.state.objects[id].owner)) return;
       const under = to === "battlefield" && !isRest ? awaiting.enterUnder : undefined;
       const enterAs = to === "battlefield" && !isRest ? awaiting.enterAs : undefined;
+      // "Target player searches their library for a basic land card, puts it
+      // onto the battlefield tapped" (Fertilid's Favor): the player asked puts
+      // there what enters under their control. What they only pick for another
+      // (Animal Magnetism), the effect's controller does.
+      const putBy = to === "battlefield" && (under ?? this.state.objects[id]?.owner) === player ? player : undefined;
       const moved = this.moveObject(id, to, {
         tapped: isRest
           ? rest.enterTapped === true
@@ -15846,6 +15851,7 @@ export class Game {
             ? byKind.enterTapped === true && to === "battlefield"
             : awaiting.enterTapped === true,
         ...(under !== undefined ? { under } : {}),
+        ...(putBy !== undefined ? { putBy } : {}),
         ...enterTypesEntry(enterAs),
         ...faceDownEntry(enterAs),
       });
@@ -82124,8 +82130,8 @@ controlledBy,
    * about to be put onto the battlefield (Land Equilibrium — rule 614.1a),
    * each with the effect to run once it has entered: its `filter` judged as
    * the permanent would exist there (614.12), its `putBy` read now, before it
-   * enters. The player putting it is the one playing it (rule 305.1), else
-   * the controller of what is resolving, else whoever it enters under.
+   * enters, of the player putting it there (`entryPutter`). What enters with
+   * it isn't there yet (614.4): neither such a rule nor a land to count.
    */
   private enterThenRules(
     id: ObjectId,
@@ -82135,7 +82141,7 @@ controlledBy,
     if (object === undefined) return [];
     const found: { readonly source: ObjectId; readonly controller: PlayerId; readonly filter: CardFilter; readonly effect: EffectSpec; readonly key: string; readonly putBy?: OthersEnterReplacement["putBy"] }[] = [];
     for (const sourceId of this.state.zones.shared.battlefield) {
-      if (sourceId === id) continue;
+      if (sourceId === id || this.enterBatch?.has(sourceId) === true) continue;
       const source = this.state.objects[sourceId];
       if (source === undefined || hasLostAbilities(this.state, this.registry, source)) continue;
       if (this.state.players[source.controller]?.hasLost !== false) continue;
@@ -82153,13 +82159,17 @@ controlledBy,
       });
     }
     if (found.length === 0) return [];
-    const under = this.enteringUnder(id, enter.under ?? object.controller, enter);
-    const putter = enter.played === true ? object.controller : (this.state.resolvingController ?? under);
+    const wouldBe = enter.under ?? object.controller;
+    const under = this.enteringUnder(id, wouldBe, enter);
+    const putter = this.entryPutter(enter, wouldBe, under);
     const lands = (player: PlayerId, filter: CardFilter): number =>
       weightedMatches(
         this.state,
         this.state.zones.shared.battlefield,
-        (p) => this.state.objects[p].controller === player && matchesFilter(this.state, this.registry, p, filter, { you: player }),
+        (p) =>
+          this.enterBatch?.has(p) !== true &&
+          this.state.objects[p].controller === player &&
+          matchesFilter(this.state, this.registry, p, filter, { you: player }),
       ).reduce((n, m) => n + m.weight, 0);
     const byOk = found.filter((f) => {
       if (f.putBy === undefined) return true;
@@ -82173,6 +82183,15 @@ controlledBy,
         .filter((f) => matchesFilter(this.state, this.registry, id, f.filter, { you: f.controller, source: f.source }))
         .map((f) => ({ source: f.source, controller: f.controller, putter, effect: f.effect, key: f.key })),
     );
+  }
+
+  /** Who puts a permanent there as it enters under `under`, `wouldBe` before
+   * any replacement of that: the player playing it (rule 305.1), else the
+   * player an instruction tells to put it (Show and Tell's "each player may
+   * put …" — `enter.putBy`), else the controller of what is resolving (608.2c;
+   * a permanent spell's own, 608.3a), else whoever it enters under. */
+  private entryPutter(enter: EnterOptions, wouldBe: PlayerId, under: PlayerId): PlayerId {
+    return enter.played === true ? wouldBe : (enter.putBy ?? this.state.resolvingController ?? under);
   }
 
   private judgedAsEntering<T>(id: ObjectId, under: PlayerId, enter: EnterOptions, look: () => T): T {
@@ -85978,14 +85997,9 @@ controlledBy,
       const enteringController = this.enteringUnder(id, wouldEnterUnder, enter);
       const redirectedUnder = enteringController !== wouldEnterUnder ? enteringController : undefined;
       object.controller = enteringController;
-      // Who put it here (`EntryRecord.putBy`): the player playing it (rule
-      // 305.1), else the player an instruction tells to put it (Show and
-      // Tell's "each player may put …" — `enter.putBy`), else the controller
-      // of what is resolving (608.2c; a permanent spell's own, 608.3a), else
-      // whoever it enters under — as `enterThenRules` reads it. Kept only
-      // where that's someone else.
-      const putter =
-        enter.played === true ? wouldEnterUnder : (enter.putBy ?? this.state.resolvingController ?? enteringController);
+      // Who put it here (`EntryRecord.putBy`), kept only where that isn't
+      // whoever it enters under.
+      const putter = this.entryPutter(enter, wouldEnterUnder, enteringController);
       if (putter !== enteringController && object.entry !== undefined) object.entry = { ...object.entry, putBy: putter };
       // "…When you do, …" (rules 603.11, 707.9g): it copied something, so the
       // linked ability triggers, and goes on the stack as a player would next
