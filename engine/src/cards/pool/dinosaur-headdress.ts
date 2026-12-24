@@ -56,4 +56,5 @@ export default defineCard({
       sorcerySpeed: true,
     },
   ],
+  faces: ["Paleontologist's Pick-Axe", "Dinosaur Headdress"],
 });

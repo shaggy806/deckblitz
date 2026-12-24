@@ -16,4 +16,6 @@ export default defineCard({
     options: [{ sacrifice: { typesAnyOf: ["artifact", "creature"] }, text: "Sacrifice an artifact or creature" }],
     ifDid: { kind: "draw", amount: 2 },
   },
+  faces: ["Midgar, City of Mako", "Reactor Raid"],
+  adventure: true,
 });

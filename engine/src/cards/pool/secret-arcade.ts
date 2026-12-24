@@ -24,4 +24,5 @@ export default defineCard({
       text: TEXT,
     },
   ],
+  faces: ["Secret Arcade // Dusty Parlor", "Secret Arcade", "Dusty Parlor"],
 });

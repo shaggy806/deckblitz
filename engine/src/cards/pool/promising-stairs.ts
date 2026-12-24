@@ -32,4 +32,5 @@ export default defineCard({
       text: UPKEEP,
     },
   ],
+  faces: ["Central Elevator // Promising Stairs", "Central Elevator", "Promising Stairs"],
 });

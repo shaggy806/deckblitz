@@ -12619,14 +12619,17 @@ export class Game {
   ): ObjectId {
     // A back face's name is its card, front face first (rule 712.8a): on the
     // battlefield it's spawned with that face up, anywhere else as the card.
+    // A Room's half is the Room with that door unlocked (709.5d).
     const faces = this.registry.get(name).faces;
     const backFace = faces === null ? -1 : faces.indexOf(name);
     const id = this.makeCardObject(backFace > 0 ? faces![0] : name, player);
     this.state.zones.perPlayer[player].library.unshift(id);
     if (zone === "library") return id;
-    this.moveObject(id, zone, backFace > 0 ? { transformed: true } : {});
+    const room = this.isRoom(id);
+    this.moveObject(id, zone, backFace > 0 && !room ? { transformed: true } : {});
     const object = this.state.objects[id];
     if (backFace > 0 && object !== undefined && object.zone === "battlefield" && object.face !== backFace) {
+      if (room) object.doors = { left: backFace === 1, right: backFace === 2 };
       object.face = backFace;
       invalidateComputedCache();
     }

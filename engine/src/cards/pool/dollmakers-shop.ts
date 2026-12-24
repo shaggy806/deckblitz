@@ -20,4 +20,5 @@ export default defineCard({
       text: TEXT,
     },
   ],
+  faces: ["Dollmaker's Shop // Porcelain Gallery", "Dollmaker's Shop", "Porcelain Gallery"],
 });

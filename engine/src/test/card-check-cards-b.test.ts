@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { isDeckableCard } from "../cards/classify.js";
 import { BUILTIN_CARDS } from "../cards/generated.js";
+import { createDefaultRegistry } from "../cards/registry.js";
 import type { ScriptedController } from "../controller.js";
+import { validateCommanderDeck } from "../deck-validation.js";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
@@ -182,6 +185,29 @@ describe("'… onto a second target creature' names two different ones (Daghatar
       }),
     );
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("one face of a card is no card of its own (rules 709.4, 712.3, 715.2c)", () => {
+  const registry = createDefaultRegistry();
+
+  it("every face says the faces its card says", () => {
+    const wrong = BUILTIN_CARDS.flatMap((def) =>
+      (def.faces ?? []).filter((face) => JSON.stringify(registry.get(face).faces) !== JSON.stringify(def.faces)),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("an Adventure is the other half of its card, a land's too", () => {
+    const wrong = BUILTIN_CARDS.filter((def) => def.subtypes.includes("Adventure") && (def.adventure !== true || isDeckableCard(def)));
+    expect(wrong.map((def) => def.name)).toEqual([]);
+  });
+
+  it("Reactor Raid isn't a card to put in a deck beside Midgar, City of Mako", () => {
+    const problems = (card: string): readonly string[] =>
+      validateCommanderDeck({ commanders: ["Yawgmoth, Thran Physician"], cards: ["Midgar, City of Mako", card, ...Array<string>(97).fill("Swamp")] }, registry).violations;
+    expect(problems("Swamp")).toEqual([]);
+    expect(problems("Reactor Raid")).toEqual([expect.stringContaining("Midgar, City of Mako")]);
   });
 });
 

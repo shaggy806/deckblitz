@@ -29,4 +29,5 @@ export default defineCard({
       text: UNLOCK,
     },
   ],
+  faces: ["Central Elevator // Promising Stairs", "Central Elevator", "Promising Stairs"],
 });

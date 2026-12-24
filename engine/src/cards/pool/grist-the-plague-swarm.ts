@@ -61,4 +61,5 @@ export default defineCard({
       text: ULT_TEXT,
     },
   ],
+  faces: ["Grist, Voracious Larva", "Grist, the Plague Swarm"],
 });

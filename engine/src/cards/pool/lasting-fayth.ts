@@ -17,4 +17,6 @@ export default defineCard({
     count: 1,
     thenCounters: { kind: "+1/+1", amount: { countOf: { type: "land", controlledBy: "you" } } },
   },
+  faces: ["Zanarkand, Ancient Metropolis", "Lasting Fayth"],
+  adventure: true,
 });

@@ -11,4 +11,6 @@ export default defineCard({
   text: "Target opponent mills half their library, rounded down. (Then exile this card. You may play the land later from exile.)",
   targets: ["opponent"],
   effect: { kind: "mill", target: 0, amount: { half: { librarySize: "each" }, round: "down" } },
+  faces: ["Jidoor, Aristocratic Capital", "Overture"],
+  adventure: true,
 });

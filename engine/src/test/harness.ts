@@ -37,7 +37,7 @@ import { supertypesOf } from "../filter.js";
 import { Game, type AttractionDeckEntry } from "../game.js";
 import { asPlayerId } from "../primitives.js";
 import type { ObjectId, PlayerId } from "../primitives.js";
-import { activePlayerOf } from "../state.js";
+import { activePlayerOf, rulesTextName } from "../state.js";
 import type { GameState } from "../state.js";
 import { appendJournal, journalTotal, type JournalKind } from "../journal.js";
 import type { CardRegistry } from "../cards/card-registry.js";
@@ -315,7 +315,7 @@ export function loyalty(
   const object = game.state.objects[source];
   if (atLeast !== undefined && (object.counters.loyalty ?? 0) < atLeast) object.counters.loyalty = atLeast;
   const index = registryOf(game)
-    .get(object.cardName)
+    .get(rulesTextName(object))
     .activated.findIndex((a) => a.loyaltyCost === cost);
   if (index < 0) {
     throw new Error(`${object.cardName} has no ${cost === "-x" ? "−X" : `${cost >= 0 ? "+" : ""}${cost}`} loyalty ability`);
