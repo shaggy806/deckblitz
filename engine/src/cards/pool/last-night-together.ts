@@ -9,7 +9,8 @@ import { distinctTargets } from "../helpers.js";
 // phase it comes before the turn's own combat. "Only the chosen creatures can
 // attack during that combat phase" is its `onlyAttackers`, the two targets as
 // they are now (`inSet: { targets }`, bound as this resolves, so a creature
-// that leaves and comes back is a new object and can't, rule 400.7).
+// that leaves and comes back is a new object and can't, rule 400.7). Outside a
+// main phase there's none for it to come after (Relentless Assault's ruling).
 
 const TEXT =
   "Choose two target creatures. Untap them. Put two +1/+1 counters on each of them. They gain vigilance, indestructible, and haste until end of turn. After this main phase, there is an additional combat phase. Only the chosen creatures can attack during that combat phase.";
@@ -39,7 +40,11 @@ export default defineCard({
       ...[0, 1].flatMap((target) =>
         KEYWORDS.map((keyword) => ({ kind: "grant-keyword" as const, target, keyword, duration: "end-of-turn" as const })),
       ),
-      { kind: "additional-combat", afterThisPhase: true, onlyAttackers: { inSet: { targets: [0, 1] } } },
+      {
+        kind: "conditional",
+        condition: { kind: "turn-structure", steps: ["precombat-main", "postcombat-main"] },
+        then: { kind: "additional-combat", afterThisPhase: true, onlyAttackers: { inSet: { targets: [0, 1] } } },
+      },
     ],
   },
 });

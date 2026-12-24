@@ -1,6 +1,7 @@
 /**
  * The last three batches of the card check of 2026-12-23: a land found and not
- * shown, X read after the effect has changed it, "they" matched a second time.
+ * shown, X read after the effect has changed it, "they" matched a second time,
+ * and "after this main phase" outside one.
  */
 import { describe, expect, it } from "vitest";
 import { BUILTIN_CARDS } from "../cards.js";
@@ -18,6 +19,7 @@ import {
   table,
   toHand,
   toLibrary,
+  toStep,
   types,
   zone,
 } from "./harness.js";
@@ -126,5 +128,52 @@ describe("Insurrection: \"they gain haste\" is the creatures taken", () => {
     cast(game, toHand(game, "Insurrection"));
     expect(types(game, purphoros)).toContain("creature");
     expect([...keywords(game, purphoros)]).not.toContain("haste");
+  });
+});
+
+describe("\"After this main phase, there is an additional combat phase\", resolving outside a main phase", () => {
+  /** The steps from now to the end of the turn, in order. */
+  const restOfTurn = (game: Game): string[] => {
+    const turn = game.state.turn.number;
+    const steps: string[] = [];
+    game.advanceUntil((s) => {
+      if (s.turn.number > turn) return true;
+      if (s.turn.step !== steps.at(-1)) steps.push(s.turn.step);
+      return false;
+    });
+    return steps;
+  };
+
+  it("Relentless Assault, cast by Etali as he attacks, untaps him and adds nothing (its ruling)", () => {
+    const { game, a } = table();
+    const etali = spawn(game, "Etali, Primal Storm");
+    const assault = toLibrary(game, "Relentless Assault");
+    a.chooseCastNowFn = (_view, offer) => {
+      const way = offer.casts.find((c) => c.card === assault);
+      return way === undefined ? null : { type: "cast-spell", player: A, card: assault, targets: [], via: way.via, ...(offer.free ? { free: true } : {}) };
+    };
+    let attacks = 0;
+    a.declareAttackersFn = () => ((attacks += 1) === 1 ? [{ attacker: etali, defender: B }] : []);
+    const steps = restOfTurn(game);
+    expect(zone(game, assault)).toBe("graveyard");
+    expect(game.eventsOfType("permanent-untapped").some((e) => e.object === etali)).toBe(true);
+    expect(steps.filter((s) => s === "begin-combat")).toHaveLength(1);
+  });
+
+  it("Seize the Day and Last Night Together, cast at end of combat, only do the rest of what they say", () => {
+    for (const name of ["Seize the Day", "Last Night Together"]) {
+      const { game, a } = table();
+      spawn(game, "Vedalken Orrery");
+      const bears = spawn(game, "Grizzly Bears");
+      const giant = spawn(game, "Hill Giant");
+      lands(game, "Mountain", 4);
+      lands(game, "Forest", 1);
+      const spell = toHand(game, name);
+      a.declareAttackersFn = () => [{ attacker: bears, defender: B }];
+      toStep(game, "end-combat");
+      cast(game, spell, { targets: name === "Seize the Day" ? [ref(bears)] : [ref(bears), ref(giant)] });
+      expect(game.state.objects[bears].tapped, name).toBe(false);
+      expect(restOfTurn(game), name).not.toContain("begin-combat");
+    }
   });
 });

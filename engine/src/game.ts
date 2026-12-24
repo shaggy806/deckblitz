@@ -55668,6 +55668,9 @@ controlledBy,
           this.emit({ type: "additional-combat-queued", player: controller });
           return mark;
         }
+        // "After this main phase": there is none to come after when it resolves
+        // outside one (Relentless Assault's and Seize the Day's rulings).
+        if (afterThisPhase === undefined && how?.afterSecondMain !== true && !isMainPhase(this.state.turn.step)) return undefined;
         // Made in a postcombat main phase that has a phase queued after it
         // already (Sphinx of the Second Sun's beginning phase): directly after
         // that main phase, ahead of it, as one made "after this phase" is.

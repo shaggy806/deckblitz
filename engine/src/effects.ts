@@ -10212,7 +10212,8 @@ export type EffectSpec =
   | {
       /** After this (post-combat) main phase there is an additional combat
        * phase then an additional main phase (Aggravated Assault — rule 500.8 /
-       * ROADMAP Phase 7). With `afterThisPhase`, the additional combat phase
+       * ROADMAP Phase 7); nothing outside a main phase (Relentless Assault's
+       * ruling). With `afterThisPhase`, the additional combat phase
        * comes **straight after the combat phase under way** instead
        * (Karlach, Fury of Avernus; Anzrag: "after this phase, there is an
        * additional combat phase"), and `withMain` adds "followed by an

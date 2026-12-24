@@ -2655,7 +2655,10 @@ turn it is may end the turn" is an `each-player-may` of `who: "active-player"`
 
 `additional-combat` alone is Aggravated Assault's "after this main phase,
 there is an additional combat phase followed by an additional main phase":
-both come after the postcombat main phase. `afterThisPhase: true` puts the
+both come after the postcombat main phase, and neither comes when it resolves
+outside a main phase (Relentless Assault's ruling; with `afterThisPhase` a card
+that says "after this main phase" asks for one itself, by a `conditional` on
+`turn-structure`: Full Throttle). `afterThisPhase: true` puts the
 combat phase **straight after the combat phase under way** instead (Karlach,
 Fury of Avernus; Anzrag: "after this phase, there is an additional combat
 phase"), and `withMain: true` adds "followed by an additional main phase"
