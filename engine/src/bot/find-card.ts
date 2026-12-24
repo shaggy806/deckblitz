@@ -157,7 +157,8 @@ function withLandPlayed(state: GameState, registry: CardRegistry, me: PlayerId, 
   return simulateAction(turn, registry, { type: "play-land", player: me, card: land, ...back }, "stack", "combat") ?? state;
 }
 
-/** The casts and land drops `state` offers for each of `cards`, as actions. */
+/** The casts and land drops `state` offers for each of `cards`, as actions: the
+ * first {@link WAYS_TRIED} casts of a card, and as the land whatever they are. */
 function waysToPlay(
   state: GameState,
   registry: CardRegistry,
@@ -170,7 +171,7 @@ function waysToPlay(
   for (const offer of Game.fromSnapshot(state, { registry }).legalActions(me)) {
     if ((offer.kind !== "cast-spell" && offer.kind !== "play-land") || !cards.has(offer.card)) continue;
     const known = ways.get(offer.card) ?? [];
-    if (known.length >= WAYS_TRIED) continue;
+    if (known.length >= WAYS_TRIED && offer.kind !== "play-land") continue;
     const first = candidateActions(hooks.aim(state, offer), me)[0];
     if (first === undefined) continue;
     const capped = first.type === "cast-spell" && (first.xValue ?? 0) > mostX ? { ...first, xValue: mostX } : first;
@@ -281,14 +282,14 @@ export function rankFinds(
         if (worth > 0) outOfReach.push({ cost: cost(id), worth });
       }
     }
-    /** What the mana `id` makes adds to the hand: the card in it gaining most
-     * by the turns sooner it is cast. */
-    const sooner = (id: ObjectId): number => {
-      if (outOfReach.length === 0 || !makesMana(id)) return 0;
+    /** What the mana `id` makes adds to the hand, as the land drop or cast: the
+     * card in it gaining most by the turns sooner it is cast. */
+    const sooner = (id: ObjectId, drop: boolean): number => {
       const def = registry.get(state.objects[id]!.cardName);
-      const made = isLand(id) ? 1 : manaPerTurn(def);
+      const made = drop ? 1 : manaPerTurn(def);
+      if (outOfReach.length === 0 || made <= 0) return 0;
       const sick = def.types.includes("creature") && !def.keywords.includes("haste");
-      const left = isLand(id) ? mana + 1 : mana - cost(id) + (sick ? 0 : made);
+      const left = drop ? mana + 1 : mana - cost(id) + (sick ? 0 : made);
       return outOfReach.reduce((most, card) => {
         const turns = card.cost <= left ? 1 : Math.max(2, 1 + turnsFor(card.cost - mana - made));
         return Math.max(most, card.worth * (WAITS ** turns - WAITS ** (1 + turnsFor(card.cost - mana))));
@@ -301,34 +302,47 @@ export function rankFinds(
     const bestWay = new Map<ObjectId, { readonly held: GameState; readonly way: Action; readonly share: number }>();
     let tried = 0;
     for (const id of order) {
-      const secondLand = land !== undefined && onlyLand(id);
-      const soon = now.has(id) && !secondLand;
-      const ways = now.get(id) ?? next.get(id) ?? later.get(id);
-      if (ways === undefined || (tried >= CARDS_TRIED && !wanted(id)) || hooks.spent()) {
+      if (![now, next, later].some((at) => at.has(id)) || (tried >= CARDS_TRIED && !wanted(id)) || hooks.spent()) {
         // Nothing to do with it, or no time to see: less than anything that
         // does something.
         ranked.push({ id, worth: -1 });
         continue;
       }
       if (!wanted(id)) tried += 1;
-      const lacking = secondLand ? 1 : soon || next.has(id) ? 0 : Math.min(SHORT_MOST, Math.max(1, cost(id) - mana));
-      const held = onOurTurn(ahead, registry, me, [id], lacking > 0 ? "later" : "next");
-      let best = -Infinity;
-      for (const way of ways) {
-        if (hooks.spent()) break;
-        const after = hooks.timed(() => simulateAction(held, registry, way, "stack", "combat"));
-        const value = after === null || after.players[me]?.hasLost === true ? -Infinity : hooks.value(after) - base;
-        if (value <= best) continue;
-        best = value;
-        if (lacking === 0) bestWay.set(id, { held, way, share: soon ? 1 : WAITS });
-      }
-      if (short && isLand(id)) best += SHORT_LAND_WORTH;
-      let worth = best <= 0 ? best : best * (soon ? 1 : WAITS ** (1 + lacking));
-      if (lacking === 0 && best > -Infinity) worth += sooner(id);
-      if (dead && soon && !hooks.spent()) {
-        const here = onOurTurn(state, registry, me, [id], "now");
-        const after = hooks.timed(() => simulateAction(here, registry, ways[0]!, "stack", "combat"));
-        if (after !== null && !hooks.dead(after)) worth += SAVES_US;
+      let worth = -Infinity;
+      // As the land drop and cast, each for itself: a spell with a land on its
+      // back is the better of the two. With a land's worth on top of what it
+      // destroyed, Fell the Profane was found over any other removal.
+      for (const drop of [true, false]) {
+        const byBoard = [now, next, later].map((at) => (at.get(id) ?? []).filter((way) => (way.type === "play-land") === drop));
+        const ways = byBoard.find((some) => some.length > 0);
+        if (ways === undefined) continue;
+        const secondLand = drop && land !== undefined;
+        const soon = ways === byBoard[0] && !secondLand;
+        const lacking = secondLand ? 1 : ways !== byBoard[2] ? 0 : Math.min(SHORT_MOST, Math.max(1, cost(id) - mana));
+        const held = onOurTurn(ahead, registry, me, [id], lacking > 0 ? "later" : "next");
+        let best = -Infinity;
+        let bestOf: Action | undefined;
+        for (const way of ways) {
+          if (hooks.spent()) break;
+          const after = hooks.timed(() => simulateAction(held, registry, way, "stack", "combat"));
+          const value = after === null || after.players[me]?.hasLost === true ? -Infinity : hooks.value(after) - base;
+          if (value <= best) continue;
+          best = value;
+          bestOf = way;
+        }
+        if (short && drop) best += SHORT_LAND_WORTH;
+        let gain = best <= 0 ? best : best * (soon ? 1 : WAITS ** (1 + lacking));
+        if (lacking === 0 && best > -Infinity) gain += sooner(id, drop);
+        if (dead && soon && !hooks.spent()) {
+          const here = onOurTurn(state, registry, me, [id], "now");
+          const after = hooks.timed(() => simulateAction(here, registry, ways[0]!, "stack", "combat"));
+          if (after !== null && !hooks.dead(after)) gain += SAVES_US;
+        }
+        if (gain <= worth) continue;
+        worth = gain;
+        if (lacking === 0 && bestOf !== undefined) bestWay.set(id, { held, way: bestOf, share: soon ? 1 : WAITS });
+        else bestWay.delete(id);
       }
       ranked.push({ id, worth: worth === -Infinity ? -1 : worth });
     }

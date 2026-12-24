@@ -315,6 +315,25 @@ describe("a spell with a land on its back is the land drop a hand needs (rule 71
     expect(finds(game, ["Swamp", "Bog Wraith"])[0]!.name).toBe("Bog Wraith");
   });
 
+  it("is found for what it does as the land or as the spell, not for both", () => {
+    const worths = (n: number, hand: readonly string[], theirs: readonly string[], library: readonly string[]): number[] => {
+      const game = onLands("Swamp", n);
+      for (const name of hand) toHand(game, name);
+      for (const name of theirs) spawn(game, name, B);
+      const found = finds(game, library);
+      return library.map((name) => Math.round(10 * found.find((each) => each.name === name)!.worth) / 10);
+    };
+    const [fell, downfall] = worths(4, [], ["Craw Wurm"], ["Fell the Profane", "Hero's Downfall"]);
+    // The kill with the land's five points on top put it ahead of any other.
+    expect(fell).toBe(downfall);
+    // A second land waits a turn behind the one in hand, whichever it is.
+    const [behind, swamp] = worths(4, ["Swamp"], [], ["Fell the Profane", "Swamp"]);
+    expect(behind).toBe(swamp);
+    // Cast for one X after another, it was never tried as the land.
+    const [awakening, drop] = worths(5, [], [], ["Agadeem's Awakening", "Swamp"]);
+    expect(awakening).toBe(drop);
+  });
+
   it("counts, played or in hand, toward the lands a land is cycled for", () => {
     class Asked extends HeuristicBotController {
       needed(state: GameState, offer: LegalAction): boolean {
