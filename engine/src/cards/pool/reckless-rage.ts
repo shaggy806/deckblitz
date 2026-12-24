@@ -11,6 +11,7 @@ export default defineCard({
   targets: ["creature-an-opponent-controls", "creature-you-control"],
   effect: {
     kind: "sequence",
+    simultaneous: true,
     effects: [
       { kind: "damage", amount: 4, target: 0 },
       { kind: "damage", amount: 2, target: 1 },

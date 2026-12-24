@@ -39,6 +39,7 @@ export default defineCard({
       targets: [],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "damage", amount: 4, who: "each-opponent" },
           {

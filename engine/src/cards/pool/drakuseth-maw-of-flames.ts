@@ -24,6 +24,7 @@ export default defineCard({
       targets: ["any-target", ...distinctTargets(2, "any-target", { optional: true, from: 1, otherThan: [0] })],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "damage", amount: 4, target: 0 },
           { kind: "damage", amount: 3, target: 1 },

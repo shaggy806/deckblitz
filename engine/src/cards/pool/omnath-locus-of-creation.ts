@@ -54,6 +54,7 @@ export default defineCard({
             condition: { kind: "resolved-this-turn", n: 3 },
             then: {
               kind: "sequence",
+              simultaneous: true,
               effects: [
                 { kind: "damage", amount: 4, who: "each-opponent" },
                 {

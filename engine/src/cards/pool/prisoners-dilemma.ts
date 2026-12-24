@@ -35,9 +35,9 @@ export default defineCard({
           condition: { kind: "amounts", left: { votesFor: 0 }, op: "eq", right: 0 },
           then: { kind: "damage", amount: 8, who: "each-opponent" },
           else: {
-            kind: "for-each-vote",
-            option: 0,
-            effect: { kind: "damage", amount: 12, who: "that-player" },
+            kind: "sequence",
+            simultaneous: true,
+            effects: [{ kind: "for-each-vote", option: 0, effect: { kind: "damage", amount: 12, who: "that-player" } }],
           },
         },
       },

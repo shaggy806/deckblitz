@@ -8,6 +8,7 @@ export default defineCard({
   text: "End the Festivities deals 1 damage to each opponent and each creature and planeswalker they control.",
   effect: {
     kind: "sequence",
+    simultaneous: true,
     effects: [
       { kind: "damage", amount: 1, who: "each-opponent" },
       {

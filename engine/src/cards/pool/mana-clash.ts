@@ -17,14 +17,20 @@ export default defineCard({
         { kind: "flip-coin", sides: true },
         { kind: "as-player", who: { target: 0 }, effect: { kind: "flip-coin", sides: true } },
         {
-          kind: "conditional",
-          condition: { kind: "this-way", what: "coins-tails", who: "you", atLeast: 1 },
-          then: { kind: "damage", amount: 1, who: "you" },
-        },
-        {
-          kind: "conditional",
-          condition: { kind: "this-way", what: "coins-tails", who: { target: 0 }, atLeast: 1 },
-          then: { kind: "damage", amount: 1, target: 0 },
+          kind: "sequence",
+          simultaneous: true,
+          effects: [
+            {
+              kind: "conditional",
+              condition: { kind: "this-way", what: "coins-tails", who: "you", atLeast: 1 },
+              then: { kind: "damage", amount: 1, who: "you" },
+            },
+            {
+              kind: "conditional",
+              condition: { kind: "this-way", what: "coins-tails", who: { target: 0 }, atLeast: 1 },
+              then: { kind: "damage", amount: 1, target: 0 },
+            },
+          ],
         },
       ],
     },

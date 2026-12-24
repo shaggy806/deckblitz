@@ -15,6 +15,7 @@ export default defineCard({
       targets: ["creature"],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "damage", amount: { countOf: { subtype: "Goblin" } }, target: 0 },
           { kind: "damage", amount: { countOf: { subtype: "Goblin" } }, who: "you" },

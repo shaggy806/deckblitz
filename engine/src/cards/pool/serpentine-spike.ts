@@ -16,9 +16,15 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "damage", amount: 2, target: 0 },
-      { kind: "damage", amount: 3, target: 1 },
-      { kind: "damage", amount: 4, target: 2 },
+      {
+        kind: "sequence",
+        simultaneous: true,
+        effects: [
+          { kind: "damage", amount: 2, target: 0 },
+          { kind: "damage", amount: 3, target: 1 },
+          { kind: "damage", amount: 4, target: 2 },
+        ],
+      },
       { kind: "exile-if-dies-this-turn", dealtDamageThisWay: "creature" },
     ],
   },

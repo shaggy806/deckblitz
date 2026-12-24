@@ -20,8 +20,7 @@ export default defineCard({
     kind: "sequence",
     effects: [
       { kind: "sequence", simultaneous: true, effects: [{ kind: "destroy", target: 0 }, { kind: "destroy", target: 1 }] },
-      { kind: "damage", amount: 7, target: 2 },
-      { kind: "damage", amount: 7, target: 3 },
+      { kind: "sequence", simultaneous: true, effects: [{ kind: "damage", amount: 7, target: 2 }, { kind: "damage", amount: 7, target: 3 }] },
     ],
   },
 });

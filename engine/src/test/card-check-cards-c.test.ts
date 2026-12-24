@@ -14,6 +14,7 @@ import {
   counters,
   destroy,
   enter,
+  grant,
   hand,
   keywords,
   lands,
@@ -326,5 +327,45 @@ describe("\"Return it to the battlefield\", with no word of whose control, is un
     }
     expect([...wrong]).toEqual([]);
     expect(asked).toBeGreaterThan(15);
+  });
+});
+
+describe("one \"deals\" is one damage event, whatever it's dealt to (rules 608.2f, 702.15e)", () => {
+  it("Drakuseth, Maw of Flames: 4 damage and 3 to each of two others are one life gain for its lifelink", () => {
+    const { game, a } = table({ life: 40 });
+    const drakuseth = spawn(game, "Drakuseth, Maw of Flames");
+    // "Whenever you gain life", and "whenever a red source you control deals damage to one or more permanents and/or players".
+    const [pridemate, terror] = [spawn(game, "Ajani's Pridemate"), spawn(game, "The Red Terror")];
+    const giants = [spawn(game, "Hill Giant", B), spawn(game, "Hill Giant", B)];
+    grant(game, drakuseth, "lifelink");
+    pickTargets(a, B, ...giants);
+    a.declareAttackersFn = () => [{ attacker: drakuseth, defender: B }];
+    game.advanceUntil((s) => s.turn.step === "declare-attackers" && s.zones.shared.stack.length > 0 && s.awaiting === null);
+    settle(game);
+    expect([life(game, A), life(game, B), ...giants.map((id) => zone(game, id))]).toEqual([50, 36, "graveyard", "graveyard"]);
+    expect([counters(game, pridemate), counters(game, terror)]).toEqual([1, 1]);
+  });
+
+  it("no card deals in several what its words deal at once", () => {
+    type Node = { readonly kind?: string; readonly text?: unknown; readonly simultaneous?: boolean; readonly effects?: readonly Node[]; readonly effect?: Node };
+    const wrong = new Set<string>();
+    for (const def of BUILTIN_CARDS) {
+      /** `text`: the words nearest above. */
+      const visit = (value: unknown, text: string): void => {
+        if (value === null || typeof value !== "object") return;
+        const node = value as Node;
+        const words = typeof node.text === "string" ? node.text.replace(/\([^)]*\)/g, "") : text;
+        if (node.simultaneous === true) return;
+        if (node.kind === "sequence" && Array.isArray(node.effects)) {
+          let run = 0;
+          const most = Math.max(...node.effects.map((e) => (run = /^damage(?:-all|-divided)?$/.test(e.kind ?? "") ? run + 1 : 0)));
+          if (most > 1 && (words.match(/\bdeals?\b/g) ?? []).length < most) wrong.add(def.name);
+        }
+        if (/^for-each-(?:target|vote|player)$/.test(node.kind ?? "") && node.effect?.kind === "damage") wrong.add(def.name);
+        for (const child of Object.values(node)) visit(child, words);
+      };
+      visit(def, def.text);
+    }
+    expect([...wrong]).toEqual([]);
   });
 });

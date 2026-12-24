@@ -36,8 +36,14 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "damage", amount: 2, target: 0 },
-      { kind: "damage-all", filter: { type: "creature" }, amount: 2, controlledByTarget: 0 },
+      {
+        kind: "sequence",
+        simultaneous: true,
+        effects: [
+          { kind: "damage", amount: 2, target: 0 },
+          { kind: "damage-all", filter: { type: "creature" }, amount: 2, controlledByTarget: 0 },
+        ],
+      },
       {
         kind: "modal",
         minModes: 1,

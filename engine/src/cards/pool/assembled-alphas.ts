@@ -10,6 +10,7 @@ const TEXT =
 
 const EFFECT = {
   kind: "sequence",
+  simultaneous: true,
   effects: [
     { kind: "damage", amount: 3, target: "trigger-object" },
     { kind: "damage", amount: 3, who: "trigger-controller" },

@@ -14,6 +14,7 @@ export default defineCard({
     at: { whenever: { on: "dealt-damage", who: "self" }, watching: 0 },
     effect: {
       kind: "sequence",
+      simultaneous: true,
       effects: [
         {
           kind: "damage-all",

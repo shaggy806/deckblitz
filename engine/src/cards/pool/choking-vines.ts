@@ -14,7 +14,7 @@ export default defineCard({
     kind: "sequence",
     effects: [
       { kind: "for-each-target", from: 0, effect: { kind: "become-blocked", target: 0 } },
-      { kind: "for-each-target", from: 0, effect: { kind: "damage", amount: 1, target: 0 } },
+      { kind: "for-each-target", from: 0, simultaneous: true, effect: { kind: "damage", amount: 1, target: 0 } },
     ],
   },
 });

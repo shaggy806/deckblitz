@@ -12,6 +12,7 @@ export default defineCard({
   text: "Magmaquake deals X damage to each creature without flying and each planeswalker.",
   effect: {
     kind: "sequence",
+    simultaneous: true,
     effects: [
       { kind: "damage-all", filter: { type: "creature", notKeyword: "flying" }, amount: "x" },
       { kind: "damage-all", filter: { type: "planeswalker" }, amount: "x" },

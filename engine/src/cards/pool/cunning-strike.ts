@@ -18,8 +18,14 @@ export default defineCard({
   effect: {
     kind: "sequence",
     effects: [
-      { kind: "damage", amount: 2, target: 0 },
-      { kind: "damage", amount: 2, target: 1 },
+      {
+        kind: "sequence",
+        simultaneous: true,
+        effects: [
+          { kind: "damage", amount: 2, target: 0 },
+          { kind: "damage", amount: 2, target: 1 },
+        ],
+      },
       { kind: "draw", amount: 1 },
     ],
   },

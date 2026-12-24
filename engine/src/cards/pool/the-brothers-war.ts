@@ -51,6 +51,7 @@ export default defineCard({
       targets: ["any-target", { kind: "other", of: "any-target", than: { slots: [0] } }],
       effect: {
         kind: "sequence",
+        simultaneous: true,
         effects: [
           { kind: "damage", amount: X, target: 0 },
           { kind: "damage", amount: X, target: 1 },

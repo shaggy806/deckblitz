@@ -12,6 +12,7 @@ export default defineCard({
   targets: ["player-or-planeswalker", "creature"],
   effect: {
     kind: "sequence",
+    simultaneous: true,
     effects: [
       { kind: "damage", amount: 3, target: 0 },
       { kind: "damage", amount: 3, target: 1 },
