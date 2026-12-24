@@ -78169,13 +78169,16 @@ controlledBy,
     if (shield.from !== undefined) {
       const from = shield.from;
       if (source !== from.object) return false;
-      const stint = this.state.objects[source]?.zoneChangeCount ?? 0;
-      const became = from.orBecomes === true && stint === from.zoneChangeCount + 1;
-      if (stint !== from.zoneChangeCount && !became) return false;
+      // Gone since, it still deals the damage of its ability (609.7a, 113.7a):
+      // the permanent chosen, as it last existed.
+      const chosen = (stint: number | undefined): boolean =>
+        stint === from.zoneChangeCount || (from.orBecomes === true && stint === from.zoneChangeCount + 1);
+      if (!chosen(this.state.objects[source]?.zoneChangeCount ?? 0) && !chosen(sourceLastKnown?.zoneChangeCount)) return false;
       if (
         from.filter !== undefined &&
         !matchesFilter(this.state, this.registry, source, from.filter, {
           you: from.you,
+          ...(sourceLastKnown !== undefined ? { snapshot: sourceLastKnown } : {}),
           ...this.damageSourceColorless(source, sourceLastKnown),
         })
       ) {

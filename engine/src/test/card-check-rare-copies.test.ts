@@ -9,8 +9,9 @@ import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { nameOf } from "../state.js";
 import {
-  A, B, activate, cast, checkStateBased, controller, counters, enter, hand, keywords, lands, named, nextTurn, pickModes,
-  pickTargets, pt, ref, settle, spawn, subtypes, table, toHand, toLibrary, tokensNamed, types, zone, toGraveyard,
+  A, B, activate, cast, checkStateBased, controller, counters, destroy, enter, hand, keywords, lands, life, named,
+  nextTurn, pickModes, pickTargets, pt, ref, settle, spawn, subtypes, table, toHand, toLibrary, tokensNamed, types,
+  zone, toGraveyard,
 } from "./harness.js";
 
 /** `copier` cast (its lands are the test's) as a copy of `of`. */
@@ -361,5 +362,64 @@ describe("a creature that began as a token, with a card mutated onto or under it
     expect(where(game, "Glowstone Recluse")).toEqual(["exile"]);
     nextTurn(game);
     expect(where(game, "Glowstone Recluse")).toEqual(["battlefield"]);
+  });
+});
+
+/** Lands for anything these tests cast. */
+const mana = (game: Game, player = A, n = 4): void => {
+  for (const land of ["Mountain", "Plains", "Island", "Swamp"]) lands(game, land, n, player);
+};
+const chooseSource = (seat: Seat, id: string): { offered: readonly string[] } => {
+  const seen = { offered: [] as readonly string[] };
+  seat.choosePermanentsFn = (_view, eligible) => {
+    seen.offered = [...eligible];
+    return eligible.includes(id as never) ? [id as never] : [eligible[0]];
+  };
+  return seen;
+};
+const takes = (game: Game, by: typeof A, id: string): void =>
+  game.debugApplyEffect(by, { kind: "gain-control", target: 0 } as never, [ref(id as never)]);
+
+describe("Deflecting Palm: the source chosen has left (rule 609.7a)", () => {
+  it("\"the next time a source of your choice would deal damage\": a permanent chosen, then sacrificed for its ability (rule 609.7a)", () => {
+    const { game, a } = table();
+    mana(game);
+    const fanatic = spawn(game, "Mogg Fanatic", B);
+    chooseSource(a, fanatic);
+    cast(game, toHand(game, "Deflecting Palm"));
+    pass(game);
+    activate(game, fanatic, 0, { player: B, targets: [ref(A)] });
+    expect([life(game, A), life(game, B)]).toEqual([20, 19]);
+  });
+
+  it("\"the next time a source of your choice would deal damage\": a creature chosen, then its dies trigger (rule 609.7a)", () => {
+    const { game, a, b } = table();
+    mana(game);
+    const fiend = spawn(game, "Footlight Fiend", B);
+    chooseSource(a, fiend);
+    cast(game, toHand(game, "Deflecting Palm"));
+    pickTargets(b, A);
+    destroy(game, fiend, A);
+    expect([life(game, A), life(game, B)]).toEqual([20, 19]);
+  });
+
+  it("Circle of Protection: Red has it too, and one back as a new object is another source", () => {
+    const { game, a } = table();
+    mana(game);
+    const circle = spawn(game, "Circle of Protection: Red");
+    const fanatic = spawn(game, "Mogg Fanatic", B);
+    chooseSource(a, fanatic);
+    activate(game, circle);
+    game.debugApplyEffect(B, { kind: "flicker", target: 0 } as never, [ref(fanatic)]);
+    pass(game);
+    activate(game, fanatic, 0, { player: B, targets: [ref(A)] });
+    expect(life(game, A)).toBe(19);
+
+    const other = spawn(game, "Mogg Fanatic", B);
+    chooseSource(a, other);
+    activate(game, circle);
+    if (game.state.priority.holder === A) pass(game);
+    activate(game, other, 0, { player: B, targets: [ref(A)] });
+    expect(life(game, A)).toBe(19);
   });
 });
