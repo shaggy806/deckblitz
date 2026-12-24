@@ -935,6 +935,7 @@ function eventText(event: GameEvent, nameOf: NameOf, seats: readonly SeatStatus[
     // their own events (`Game.emit`), or that the player's loss already says
     // (`permanent-left-game`, rule 603.6c).
     case 'permanents-died':
+    case 'token-put-into-graveyard':
     case 'permanents-left':
     case 'permanent-left-game':
     case 'permanents-left-game':

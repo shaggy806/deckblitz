@@ -600,7 +600,7 @@ export const TRIGGER_KIND_EVENTS = {
   // No event's: looked for where a state is checked (`checkStateTriggers`).
   state: [],
   "attacks-unblocked": ["attacker-unblocked"],
-  "put-into-graveyard": ["cards-put-into-graveyard"],
+  "put-into-graveyard": ["cards-put-into-graveyard", "token-put-into-graveyard"],
   scries: ["scried"],
   "faces-dilemma": ["modes-chosen"],
   mills: ["cards-milled"],

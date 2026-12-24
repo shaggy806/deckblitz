@@ -46432,6 +46432,10 @@ export class Game {
           this.triggerFilterOk(spec.filter, event.attacker, self)
         );
       case "put-into-graveyard": {
+        if (event.type === "token-put-into-graveyard") {
+          // "When Kozilek is put into a graveyard from anywhere" of a token.
+          return spec.who === "self" && event.object === self.id && (spec.from ?? "battlefield") === "battlefield" && spec.notFrom !== "battlefield";
+        }
         if (event.type !== "cards-put-into-graveyard") return false;
         const arrived = this.graveyardArrivals(spec, event.arrivals, self);
         return arrived.length > 0;
@@ -88620,6 +88624,11 @@ controlledBy,
           for (const other of others) this.noteGraveyardArrival(other, previousZone);
         });
       }
+      // A token is there until state-based actions are next checked (rule
+      // 111.7), so its own ability that asks for that triggers.
+      if (object.isToken && previousZone === "battlefield" && this.hasGraveyardTrigger(id)) {
+        this.emit({ type: "token-put-into-graveyard", object: id });
+      }
     }
     // …or into exile — a token from the battlefield too, marked, for a
     // trigger that counts permanents exiled (it ceases to exist there at the
@@ -89695,6 +89704,7 @@ controlledBy,
     // Each death has its own events: this one only asks the triggers.
     if (
       full.type !== "permanents-died" &&
+      full.type !== "token-put-into-graveyard" &&
       full.type !== "permanents-left" &&
       full.type !== "permanent-left-game" &&
       full.type !== "permanents-left-game"

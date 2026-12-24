@@ -32,6 +32,7 @@ import {
   settle,
   spawn,
   table,
+  toGraveyard,
   toHand,
   tokensNamed,
   toStep,
@@ -428,5 +429,44 @@ describe("the defending player is whoever the attacker attacks as the ability re
     expect(wrong.join("\n")).toBe("");
     expect(defending).toBeGreaterThan(80);
     expect(that).toBeGreaterThan(5);
+  });
+});
+
+// A token put into a graveyard is there until state-based actions are next checked (rules 111.7, 704.5d), and "from anywhere"
+// takes no card to be true of it: "When Kozilek is put into a graveyard from anywhere, its owner shuffles their graveyard …".
+describe("'when this is put into a graveyard from anywhere' of a token copy", () => {
+  for (const titan of ["Kozilek, Butcher of Truth", "Ulamog, the Infinite Gyre", "Emrakul, the Aeons Torn"]) {
+    it(`${titan}: the token's shuffles its owner's graveyard as the card's does`, () => {
+      const left = (which: "card" | "token", how: (game: Game, id: ObjectId) => void): number => {
+        const { game } = table();
+        const card = spawn(game, titan);
+        game.debugApplyEffect(A, { kind: "create-token-copy", of: 0, count: 1, exceptions: { removeSupertypes: ["legendary"] } }, [ref(card)]);
+        settle(game);
+        const token = game.battlefield.find((id) => game.state.objects[id].isToken);
+        expect(token).toBeDefined();
+        toGraveyard(game, "Shock");
+        how(game, which === "card" ? card : token!);
+        checkStateBased(game);
+        settle(game);
+        return graveyard(game).length;
+      };
+      const sacrificed = (game: Game, id: ObjectId): void => game.debugApplyEffect(A, { kind: "sacrifice-target", target: 0 }, [ref(id)]);
+      expect(left("card", sacrificed)).toBe(0);
+      expect(left("token", sacrificed)).toBe(0);
+      // In exile it's in no graveyard.
+      expect(left("token", (game, id) => game.debugApplyEffect(A, { kind: "exile", target: 0 }, [ref(id)]))).toBe(1);
+    });
+  }
+
+  it("a token is no card: 'whenever a card is put into your graveyard' doesn't hear it", () => {
+    const { game } = table();
+    const kozilek = spawn(game, "Kozilek, Butcher of Truth");
+    const crusher = spawn(game, "Countryside Crusher"); // a +1/+1 counter for each land card put there
+    game.debugApplyEffect(A, { kind: "create-token-copy", of: 0, count: 1, exceptions: { removeSupertypes: ["legendary"], addTypes: ["land"] } }, [ref(kozilek)]);
+    settle(game);
+    destroy(game, game.battlefield.find((id) => game.state.objects[id].isToken)!);
+    expect(counters(game, crusher)).toBe(0);
+    destroy(game, spawn(game, "Forest"));
+    expect(counters(game, crusher)).toBe(1);
   });
 });

@@ -2121,6 +2121,16 @@ export type GameEvent =
       readonly arrivals: readonly { readonly object: ObjectId; readonly from: ZoneType; readonly how?: "surveil" }[];
     })
   | (Base & {
+      /** A token with an ability that works in a graveyard was put into one
+       * from the battlefield: no card, so not among
+       * `cards-put-into-graveyard`'s, but its own "when this is put into a
+       * graveyard from anywhere" triggers before it ceases to exist (rule
+       * 111.7 — a token copy of Kozilek, Butcher of Truth). Never in the
+       * event log, as `permanents-died`. */
+      readonly type: "token-put-into-graveyard";
+      readonly object: ObjectId;
+    })
+  | (Base & {
       /** Permanents went from the battlefield to graveyards (rule 700.4), once
        * per simultaneous event (a wrath, one state-based sweep, an edict each
        * player has answered); a death of its own is its own. Tokens count, as
