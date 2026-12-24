@@ -253,3 +253,14 @@ it("a token of a stack has used up what the stack has, and was dealt what it was
   cast(game, toHand(game, "Fatal Blow"), { targets: [ref(wurm)] });
   expect(tokensNamed(game, "Craw Wurm")).toBe(9);
 });
+
+it("\"other Dinosaurs you control have haste\" is said to each token by the rest (Regisaur Alpha)", () => {
+  const { game } = table();
+  const alpha = spawn(game, "Regisaur Alpha");
+  copies(game, alpha, 10);
+  settle(game);
+  now(game, { kind: "destroy", target: 0 }, alpha);
+  const tokens = game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].copyOf === "Regisaur Alpha");
+  expect(tokensNamed(game, "Regisaur Alpha")).toBe(10);
+  expect(tokens.every((id) => keywords(game, id).has("haste"))).toBe(true);
+});

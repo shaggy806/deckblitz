@@ -100,6 +100,9 @@ function countedForEachToken(r: ReplacementSpec): boolean {
 }
 
 export function staticAddsUp(ability: StaticAbility): boolean {
+  // "Other Dinosaurs you control have haste": each token has it of the rest, and
+  // a stack read once would have it of nobody (Regisaur Alpha).
+  if ("excludeSelf" in ability.affects && ability.affects.excludeSelf === true) return true;
   if (ability.replacement !== undefined && !countedForEachToken(ability.replacement)) return true;
   const self = ability.affects.scope === "self";
   return (Object.keys(ability) as Field[]).some((field) => {
