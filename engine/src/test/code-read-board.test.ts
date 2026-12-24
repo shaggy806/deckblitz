@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { attachedIds, setComputedCacheCheck } from "../characteristics.js";
+import { attachedIds, keepComputedValues, setComputedCacheCheck } from "../characteristics.js";
 import { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import { WORK, workClock } from "../work-meter.js";
@@ -142,6 +142,39 @@ describe("state-based actions, checked as a resolution ends (rule 704.3)", () =>
     // stack: they are looked for again before anyone gets priority.
     expect(checks(game, () => resolve(game))).toBeGreaterThan(1);
     expect([zone(game, bear), game.state.zones.shared.stack.length]).toEqual(["graveyard", 1]);
+  });
+
+  // What replaced the destruction was performed, so the check is repeated: in
+  // a live game, and in a bot's look-ahead, which never took a second look.
+  describe.each([["a live game", false], ["a look-ahead", true]])("in %s are looked for again after one was replaced", (_, ahead) => {
+    let was = false;
+    beforeEach(() => { was = keepComputedValues(ahead); });
+    afterEach(() => { keepComputedValues(was); });
+    const bolted = (game: Game, creature: ObjectId): string => {
+      cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(creature)], settle: false });
+      resolve(game);
+      return zone(game, creature);
+    };
+
+    it("(Dr. McCoy takes the counters off a Walking Ballista, a 0/0)", () => {
+      const { game } = table();
+      lands(game, "Mountain", 1);
+      spawn(game, "Dr. McCoy, Surly Surgeon");
+      const ballista = spawn(game, "Walking Ballista");
+      game.debugApplyEffect(A, { kind: "add-counter", target: 0, counter: "+1/+1", amount: 3 }, [ref(ballista)]);
+      expect(bolted(game, ballista)).toBe("graveyard");
+    });
+
+    it("(a creature regenerated is tapped, so it loses what Castle gave it)", () => {
+      const { game } = table();
+      lands(game, "Mountain", 1);
+      lands(game, "Plains", 1);
+      spawn(game, "Castle");
+      const bear = spawn(game, "Grizzly Bears");
+      game.debugApplyEffect(B, { kind: "add-counter", target: 0, counter: "-1/-1", amount: 2 }, [ref(bear)]);
+      cast(game, toHand(game, "Death Ward"), { targets: [ref(bear)] });
+      expect(bolted(game, bear)).toBe("graveyard");
+    });
   });
 
   it("see what was written by hand before they are asked for", () => {

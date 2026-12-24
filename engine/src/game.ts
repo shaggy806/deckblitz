@@ -79419,7 +79419,11 @@ controlledBy,
           return;
         }
       }
-      const { moves: found, legend } = this.stateBasedGraveyardMoves();
+      const { moves: found, legend, replaced } = this.stateBasedGraveyardMoves();
+      // A destruction replaced (regenerated, say) was performed all the same,
+      // so the check is repeated (704.3): what the replacement did may bring
+      // about another, a Walking Ballista left 0/0 by Dr. McCoy.
+      if (replaced) changed = true;
       // With what was found before anyone was eliminated (`heldMoves`), less
       // what left the game with them (rule 800.4a).
       const sweep =
@@ -80455,7 +80459,10 @@ controlledBy,
     /** The next legend-rule group whose controller hasn't yet chosen which to
      * keep, or `null` — asked before any of `moves` are made. */
     readonly legend: { readonly player: PlayerId; readonly name: string; readonly options: ObjectId[] } | null;
+    /** Whether a destruction it found was replaced, which has happened now. */
+    readonly replaced: boolean;
   } {
+    let replaced = false;
     const moves: { id: ObjectId; event: GameEventInput }[] = [];
     const moving = new Set<ObjectId>();
     const add = (id: ObjectId, event: GameEventInput): void => {
@@ -80527,11 +80534,13 @@ controlledBy,
           this.destroyReplacedInstead(id, destroyChosen)
         ) {
           reason = null;
+          replaced = true;
         }
         // Both damage checks destroy it (704.5g-h), which a regeneration
         // shield replaces (701.19a); 0 toughness doesn't.
         if (reason !== null && reason !== "toughness is 0 or less" && umbraChosen === undefined && this.regenerateInstead(id, destroyChosen)) {
           reason = null;
+          replaced = true;
         }
         // So does umbra armor (702.89a) — once for every check at once (the
         // rulings) — and the game rules destroy the Aura instead, unless it
@@ -80540,6 +80549,7 @@ controlledBy,
           const umbra = this.umbraArmorInstead(id, umbraChosen);
           if (umbra !== null) {
             reason = null;
+            replaced = true;
             if (!this.objHasKeyword(umbra, "indestructible") && !this.regenerateInstead(umbra)) {
               add(umbra, { type: "permanent-destroyed", object: umbra, reason: "umbra armor", destroys: true });
             }
@@ -80759,7 +80769,7 @@ controlledBy,
       add(id, { type: "saga-completed", object: id });
     }
 
-    return { moves, legend };
+    return { moves, legend, replaced };
   }
 
   // --- zones -------------------------------------------------
