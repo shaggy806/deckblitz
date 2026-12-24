@@ -39,7 +39,7 @@ const OBJECT: Shape<GameObject> = {
   blockedBy: u, blocked: u, kind: u, abilityKind: u, sourceObjectId: u, abilityIndex: u, counters: u, modifiers: u,
   timestamp: u, isToken: u, attachedTo: u, isCommander: u, xValue: u, controlEndsAtCleanup: u, copyOf: u,
   phasedOut: u, merged: u, melded: u, textFrom: u, faceDown: u, stackCount: u, zoneChangeCount: u,
-  chosenCreatureType: u, grantedFlashback: u, suspended: u, exileAtEndStep: u, foretold: u, foretoldOnTurn: u,
+  chosenCreatureType: u, grantedFlashbacks: u, suspended: u, exileAtEndStep: u, foretold: u, foretoldOnTurn: u,
   enteredKicked: u, enteredTimesKicked: u, enteredKickedWith: u, enteredSpectacle: u, enteredSurge: u, enteredDevoured: u,
   enteredConvokedBy: u, enteredPhyrexianPaidWithLife: u, enteredGiftTo: u, enterChoice: u, chosenOnEnter: u,
   onAdventure: u, castVia: u, castFrom: u, playPermission: u, playUses: u, hastyUntilItLeaves: u, controlChanges: u,

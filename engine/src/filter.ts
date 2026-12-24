@@ -3020,7 +3020,7 @@ const CARD_KEYWORD_READS = {
   // conditional one only while it holds, in its owner's graveyard (Viral
   // Spawning's "as long as … and this card is in your graveyard").
   flashback: (def, live, state, registry) =>
-    live?.grantedFlashback != null ||
+    (live?.grantedFlashbacks?.length ?? 0) > 0 ||
     (def.flashback !== null &&
       def.flashback.keyword === undefined &&
       (def.flashback.if === undefined ||

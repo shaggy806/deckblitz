@@ -305,7 +305,7 @@ describe("if this creature is saddled", () => {
     const newt = spawn(game, "Archmage's Newt");
     pickTargets(a, bolt);
     attack(game, a, [newt]);
-    expect(game.state.objects[bolt].grantedFlashback?.cost).toBe("{R}");
+    expect(game.state.objects[bolt].grantedFlashbacks?.[0]?.cost).toBe("{R}");
 
     const { game: g2, a: a2 } = table();
     const bolt2 = toGraveyard(g2, "Lightning Bolt");
@@ -313,7 +313,7 @@ describe("if this creature is saddled", () => {
     saddleWith(g2, newt2, [spawn(g2, "Hill Giant")]);
     pickTargets(a2, bolt2);
     attack(g2, a2, [newt2]);
-    expect(g2.state.objects[bolt2].grantedFlashback?.cost).toBe("{0}");
+    expect(g2.state.objects[bolt2].grantedFlashbacks?.[0]?.cost).toBe("{0}");
   });
 });
 

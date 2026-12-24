@@ -370,7 +370,7 @@ describe("a spell's sacrifice of several", () => {
     // Snapcaster Mage's kind of flashback, for its mana cost: no creature to
     // sacrifice is needed for it, and none is taken.
     const granter = spawn(game, "Grizzly Bears");
-    game.state.objects[dread].grantedFlashback = { cost: "{2}{B}{B}", untilEndOfTurn: true, by: granter };
+    game.state.objects[dread].grantedFlashbacks = [{ cost: "{2}{B}{B}", untilEndOfTurn: true, by: granter }];
     const flashbacks = castOffers(game, dread).filter((o) => o.via === "flashback");
     expect(flashbacks.map((o) => o.graveyardGrant)).toEqual([{ source: granter }]);
     game.dispatch({

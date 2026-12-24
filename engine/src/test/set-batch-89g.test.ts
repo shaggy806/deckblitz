@@ -226,7 +226,7 @@ describe("Slickshot Lockpicker", () => {
     lands(game, "Island", 3);
     pickTargets(a, old);
     cast(game, toHand(game, "Slickshot Lockpicker"));
-    expect(game.state.objects[old].grantedFlashback?.cost).toBe("{R}");
+    expect(game.state.objects[old].grantedFlashbacks?.[0]?.cost).toBe("{R}");
     lands(game, "Mountain", 1);
     cast(game, old, { targets: [ref(B)], via: "flashback" });
     expect(life(game, B)).toBe(17);

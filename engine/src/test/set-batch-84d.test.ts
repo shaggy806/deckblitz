@@ -175,8 +175,8 @@ describe("Sphinx of Forgotten Lore", () => {
     const theirs = toGraveyard(game, "Shock", B);
     toGraveyard(game, "Grizzly Bears");
     attack(game, a, [sphinx]);
-    expect(game.state.objects[shock].grantedFlashback?.cost).toBe("{R}");
-    expect(game.state.objects[theirs].grantedFlashback?.cost).toBeUndefined();
+    expect(game.state.objects[shock].grantedFlashbacks?.[0]?.cost).toBe("{R}");
+    expect(game.state.objects[theirs].grantedFlashbacks?.[0]?.cost).toBeUndefined();
     lands(game, "Mountain", 1);
     cast(game, shock, { targets: [ref(B)], via: "flashback" });
     expect(life(game, B)).toBe(20 - 3 - 2);

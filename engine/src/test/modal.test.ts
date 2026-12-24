@@ -84,7 +84,7 @@ describe("a castModal spell cast from an alternative zone (Snapcaster-style flas
     for (const land of ["Plains", "Island", "Swamp"]) spawn(game, land, A);
     const bears = spawn(game, "Grizzly Bears", A);
     const charm = game.debugSpawn("Simic Charm", A, "graveyard");
-    game.state.objects[charm].grantedFlashback = { cost: "{W}{U}{B}", untilEndOfTurn: true };
+    game.state.objects[charm].grantedFlashbacks = [{ cost: "{W}{U}{B}", untilEndOfTurn: true }];
 
     const flash = game
       .legalActions(A)

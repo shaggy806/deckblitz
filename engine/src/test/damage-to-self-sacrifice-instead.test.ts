@@ -65,7 +65,7 @@ describe("Dralnu, Lich Lord", () => {
     const dralnu = spawn(game, "Dralnu, Lich Lord");
     const bolt = toGraveyard(game, "Lightning Bolt");
     activate(game, dralnu, 0, { targets: [ref(bolt)] });
-    expect(game.state.objects[bolt].grantedFlashback?.cost).toBe("{R}");
+    expect(game.state.objects[bolt].grantedFlashbacks?.[0]?.cost).toBe("{R}");
     lands(game, "Mountain", 1);
     cast(game, bolt, { targets: [ref(B)], via: "flashback" });
     expect(zone(game, bolt)).toBe("exile");

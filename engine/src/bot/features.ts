@@ -646,7 +646,7 @@ function waitsToReturn(state: GameState, registry: CardRegistry, player: PlayerI
 }
 
 function castableFromGraveyard(registry: CardRegistry, object: GameObject): boolean {
-  if (object.grantedFlashback) return true;
+  if ((object.grantedFlashbacks?.length ?? 0) > 0) return true;
   if ((object.grantedGraveyardKeywords?.length ?? 0) > 0) return true;
   return registry.has(object.cardName) && usableFromGraveyard(registry, registry.get(object.cardName));
 }

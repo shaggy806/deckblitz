@@ -6920,7 +6920,7 @@ export function hasAnyAbility(
     return false;
   }
   if (object.zone === "graveyard") {
-    if (object.grantedFlashback != null) return true;
+    if ((object.grantedFlashbacks?.length ?? 0) > 0) return true;
     if ((object.grantedGraveyardKeywords?.length ?? 0) > 0) return true;
     return graveyardGrantReaches(state, registry, object, def);
   }

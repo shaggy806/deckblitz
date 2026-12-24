@@ -152,7 +152,7 @@ describe("Stingcaster Mage", () => {
     const shock = toGraveyard(game, "Shock");
     const mage = enter(game, "Stingcaster Mage");
     expect(keywords(game, mage).has("haste")).toBe(true);
-    expect(game.state.objects[shock].grantedFlashback?.cost).toBe("{R}");
+    expect(game.state.objects[shock].grantedFlashbacks?.[0]?.cost).toBe("{R}");
   });
 });
 

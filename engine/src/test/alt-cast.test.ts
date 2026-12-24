@@ -143,12 +143,7 @@ describe("Snapcaster Mage — a granted flashback", () => {
     const { game, bolt } = setup();
     const snap = game.battlefield.find((id) => game.state.objects[id].cardName === "Snapcaster Mage");
     // `by` names the flashback beside a card's own, when it has one.
-    expect(game.state.objects[bolt].grantedFlashback).toEqual({
-      cost: "{R}",
-      untilEndOfTurn: true,
-      by: snap,
-      ownManaCost: true,
-    });
+    expect(game.state.objects[bolt].grantedFlashbacks).toEqual([{ cost: "{R}", untilEndOfTurn: true, by: snap, ownManaCost: true }]);
     expect(game.eventsOfType("flashback-granted").some((e) => e.object === bolt)).toBe(true);
 
     const flash = game
@@ -172,7 +167,7 @@ describe("Snapcaster Mage — a granted flashback", () => {
   it("the grant expires at end of turn if unused", () => {
     const { game, bolt } = setup();
     game.advanceUntil((s) => activePlayerOf(s) === B && s.turn.step === "precombat-main");
-    expect(game.state.objects[bolt].grantedFlashback ?? null).toBeNull();
+    expect(game.state.objects[bolt].grantedFlashbacks).toBeUndefined();
     expect(game.eventsOfType("flashback-grant-expired").some((e) => e.object === bolt)).toBe(true);
     expect(game.graveyardOf(A)).toContain(bolt);
     expect(

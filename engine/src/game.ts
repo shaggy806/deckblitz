@@ -16552,8 +16552,10 @@ export class Game {
     // "Until end of turn" flashback grants (Snapcaster Mage) end — these ride
     // on cards in a graveyard, not the battlefield, so scan all objects.
     for (const object of Object.values(this.state.objects)) {
-      if (object.grantedFlashback?.untilEndOfTurn) {
-        object.grantedFlashback = null;
+      if (object.grantedFlashbacks?.some((granted) => granted.untilEndOfTurn) === true) {
+        const lasting = object.grantedFlashbacks.filter((granted) => !granted.untilEndOfTurn);
+        if (lasting.length > 0) object.grantedFlashbacks = lasting;
+        else unset(object, "grantedFlashbacks");
         this.emit({ type: "flashback-grant-expired", object: object.id });
       }
       // So do the other keywords a one-shot effect gave a graveyard card.
@@ -72864,14 +72866,19 @@ controlledBy,
 
   /** Snapcaster Mage — grant flashback to a graveyard instant/sorcery until
    * end of turn, at a cost equal to its mana cost, or at `fixedCost`
-   * (Archmage's Newt's {0}). */
+   * (Archmage's Newt's {0}). Beside any it has: "if a card has multiple
+   * instances of flashback, you may choose any of its flashback costs to pay"
+   * (Snapcaster Mage's ruling). */
   private grantFlashbackByEffect(target: TargetRef, by: ObjectId, fixedCost?: string): void {
     if (target.kind !== "object") return;
     const object = this.state.objects[target.object];
     if (object === undefined || object.zone !== "graveyard") return;
     const cost = fixedCost ?? this.registry.get(printedCardName(object)).manaCost;
     if (cost === null) return;
-    object.grantedFlashback = { cost, untilEndOfTurn: true, by, ...(fixedCost === undefined ? { ownManaCost: true } : {}) };
+    object.grantedFlashbacks = [
+      ...(object.grantedFlashbacks ?? []).filter((granted) => granted.by !== by),
+      { cost, untilEndOfTurn: true, by, ...(fixedCost === undefined ? { ownManaCost: true } : {}) },
+    ];
     this.emit({ type: "flashback-granted", object: target.object, cost });
   }
 
@@ -72923,8 +72930,7 @@ controlledBy,
           : { ...printed },
       );
     }
-    const granted = object.grantedFlashback;
-    if (granted != null) {
+    for (const granted of object.grantedFlashbacks ?? []) {
       add({ cost: (granted.ownManaCost === true ? ownManaCost() : null) ?? granted.cost, ...(granted.by !== undefined ? { grantor: granted.by } : {}) });
     }
     // Jump-start a one-shot effect gave it (Filigree Racer): cast for the
@@ -86715,7 +86721,7 @@ controlledBy,
     }
     // Alt-cast zone markers (ROADMAP Phase 6) end on any zone change: a
     // Snapcaster grant, a suspend / foretell exile state.
-    object.grantedFlashback = null;
+    unset(object, "grantedFlashbacks");
     unset(object, "grantedGraveyardKeywords");
     unset(object, "foretoldReducedBy");
     object.suspended = false;

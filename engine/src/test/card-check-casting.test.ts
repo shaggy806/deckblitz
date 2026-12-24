@@ -8,6 +8,7 @@ import {
   A,
   B,
   activate,
+  attack,
   cast,
   counters,
   enter,
@@ -569,5 +570,40 @@ describe("an Adventure's controller exiles it as it resolves, and may play the c
     game.dispatch({ type: "play-land", player: A, card: midgar, face: 0 });
     settle(game);
     expect([zone(game, midgar), game.state.objects[midgar].controller]).toEqual(["battlefield", A]);
+  });
+});
+
+describe("a card given flashback twice has both (Snapcaster Mage's ruling)", () => {
+  it("Archmage's Newt's {0} and Snapcaster Mage's mana cost: either may be paid", () => {
+    const { game, a } = table();
+    const newt = spawn(game, "Archmage's Newt");
+    spawn(game, "Craw Wurm");
+    const divination = toGraveyard(game, "Divination");
+    activate(game, newt, 0); // saddled
+    pickTargets(a, divination);
+    attack(game, a, [newt]);
+    const costs = () => castsOf(game, divination).map((o) => o.manaCost);
+    expect(costs()).toEqual(["{0}"]);
+    enter(game, "Snapcaster Mage"); // its one possible target
+    // No land to pay {2}{U} with: the {0} is still there.
+    expect(costs()).toEqual(["{0}"]);
+    lands(game, "Island", 3);
+    expect(costs()).toEqual(["{0}", "{2}{U}"]);
+    const [free] = castsOf(game, divination);
+    cast(game, divination, { via: "flashback", graveyardGrant: free.graveyardGrant });
+    expect([zone(game, divination), hand(game).length >= 2]).toEqual(["exile", true]);
+    expect(game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].cardName === "Island" && game.state.objects[id].tapped)).toEqual([]);
+  });
+
+  it("two at one cost are one way to cast it, and they end together as the turn does", () => {
+    const { game, a } = table();
+    const shock = toGraveyard(game, "Shock");
+    pickTargets(a, shock);
+    enter(game, "Snapcaster Mage");
+    enter(game, "Snapcaster Mage");
+    lands(game, "Mountain", 1);
+    expect([game.state.objects[shock].grantedFlashbacks?.length, castsOf(game, shock).length]).toEqual([2, 1]);
+    nextTurn(game);
+    expect(game.state.objects[shock].grantedFlashbacks).toBeUndefined();
   });
 });

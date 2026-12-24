@@ -1414,24 +1414,25 @@ export interface GameObject {
    * 702.133a), for a casting keyword's cost (sneak, freerunning), which
    * `castVia` is then: exiled as it leaves the stack all the same. */
   jumpStarted?: true;
-  /** A temporary "this instant/sorcery card in a graveyard has flashback"
-   * grant (Snapcaster Mage — ROADMAP Phase 6b). Read alongside
+  /** The flashbacks effects gave this instant or sorcery card in a graveyard
+   * (Snapcaster Mage — ROADMAP Phase 6b), one from each source: it has them
+   * all, and may be cast for any (Snapcaster Mage's ruling). Read alongside
    * `CardDefinition.flashback`. Cleared on any zone change and (when
    * `untilEndOfTurn`) in cleanup. `by` is the source of the effect that gave
    * it (Past in Flames), which names this flashback beside the card's own. */
-  grantedFlashback?: {
+  grantedFlashbacks?: readonly {
     cost: string;
     untilEndOfTurn: boolean;
     by?: ObjectId;
     /** "Equal to its mana cost" (Snapcaster Mage): the face being cast's,
      * read then — a split card's half's (rule 709.3). */
     ownManaCost?: true;
-  } | null;
+  }[];
   /** Keyword abilities a one-shot effect gave this card in a graveyard until
    * end of turn (`grant-graveyard-keyword` — Cursecloth Wrappings' embalm,
    * Ghost Ark's unearth), each with its cost as a string (`""` for retrace,
    * which has none) and the effect's source. Ends on any zone change and in
-   * cleanup, as `grantedFlashback` does. */
+   * cleanup, as `grantedFlashbacks` do. */
   grantedGraveyardKeywords?: readonly {
     keyword: GraveyardKeyword;
     cost: string;
