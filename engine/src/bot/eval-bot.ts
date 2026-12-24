@@ -380,21 +380,6 @@ export interface EvalBotOptions {
    */
   readonly lightActing?: boolean;
   /**
-   * Dead on paper is not dead. Where one round of swings reads lethal
-   * whatever stays home, the tap guard stands down and the attack search
-   * races: holding back "buys nothing". The reading is every opponent's
-   * whole board added up, though, and what comes is often one of them: 14
-   * read where 10 came at 6 life, after two blockers were tapped to mill a
-   * few cards, and the seat died by one (`docs/bot-misplays.md`,
-   * 2026-12-15). With this on, a cast or activation after which more gets
-   * through is refused there too: if the reading is right that costs next
-   * to nothing. An attack is another matter, since racing is what is left
-   * to a seat that is dead, so only where the reading is lethal by no more
-   * than `NEARLY_DEAD` does it pay for what it lets through. **Off by
-   * default** until judged.
-   */
-  readonly nearlyDead?: boolean;
-  /**
    * An instant's removal waits for its moment (`waitsForItsMoment`,
    * `docs/plans/removal-policy-review.md`). 68% of the bots' instant removal
    * was cast in the caster's own main phase with nothing on the stack. With
@@ -786,8 +771,8 @@ const DEFAULT_MAX_SIMULATIONS = 200;
  * `bot:timings`), so a measurement "at the live budget" can't drift from it. */
 export const LIVE_BOT_BUDGET_MS = 1000;
 
-/** How far past our life the swing back may read and still be doubted by an
- * attack (`nearlyDead`): a quarter of our life, and at least this many. */
+/** How far past our life the swing back may read and still be doubted
+ * (`nearlyDeadGuard`): a quarter of our life, and at least this many. */
 const NEARLY_DEAD = { share: 0.25, points: 3 } as const;
 
 type DeclareAttackersLegal = Extract<LegalAction, { kind: "declare-attackers" }>;
@@ -802,7 +787,7 @@ interface TapGuard {
    * lethal cautiously, so every tap would. */
   readonly cautious: boolean;
   readonly outs?: true;
-  /** Under `nearlyDead`, dead on the board: the damage that gets through as
+  /** Dead on the board (`nearlyDeadGuard`): the damage that gets through as
    * it stands, which no play may add to. */
   readonly through?: number;
   /** Dead on the board to the opponents' swings added up, and not to each of
@@ -2699,7 +2684,6 @@ export class EvalBotController extends HeuristicBotController {
   private readonly sharedPlan: boolean | "small";
   private readonly repeats: boolean;
   private readonly lightActing: boolean;
-  private readonly nearlyDead: boolean;
   private readonly flashWaits: boolean;
   private readonly massBounceWaits: boolean;
   private readonly linesPlayedOn: boolean;
@@ -2960,7 +2944,6 @@ export class EvalBotController extends HeuristicBotController {
     this.sharedPlan = options.sharedPlan ?? false;
     this.repeats = options.repeats ?? false;
     this.lightActing = options.lightActing ?? false;
-    this.nearlyDead = options.nearlyDead ?? false;
     this.instantsWait = options.instantsWait ?? true;
     this.flashWaits = options.flashWaits ?? true;
     this.massBounceWaits = options.massBounceWaits ?? true;
@@ -6896,15 +6879,6 @@ export class EvalBotController extends HeuristicBotController {
     };
     const inDanger = this.dangerHold && !deadAnyway && (!cautious || !grown);
     let heldThrough: number | undefined;
-    // `nearlyDead`: dead by a few points with everything home, what an attack
-    // adds to that is what it costs.
-    const nearlyThrough = deadAnyway ? this.nearlyDeadBy(held) : null;
-    const addsToDeath = (after: GameState): number => {
-      if (nearlyThrough === null || others.some((p) => after.players[p]?.hasLost === true)) return 0;
-      const more = this.plainThrough(after) - nearlyThrough;
-      const life = after.players[me]?.life ?? 0;
-      return more <= 0 ? 0 : lifeCost(life, Math.min(more, Math.max(0, life)), w);
-    };
     const letThrough = (after: GameState): number => {
       if (!inDanger || others.some((p) => after.players[p]?.hasLost === true)) return 0;
       heldThrough ??= cautiousThrough(held);
@@ -7002,7 +6976,7 @@ export class EvalBotController extends HeuristicBotController {
       if (after.result.over) return value;
       if (seatFor !== undefined) value += secondMain(after);
       if (this.chipping && !deadAnyway && !inDanger) value += chips(after);
-      if (deadAnyway) return (loses(after) ? UNSAFE + value : value) - addsToDeath(after);
+      if (deadAnyway) return loses(after) ? UNSAFE + value : value;
       const open = this.crackbackLethal(after, grown, undefined, undefined, cautious);
       return lessBystanders(after, open ? UNSAFE + value : value) - letThrough(after);
     };
@@ -10733,7 +10707,7 @@ export class EvalBotController extends HeuristicBotController {
       }
       return {
         // An instant in hand is counted an out whatever it does: the blockers
-        // are kept too, under `nearlyDead`.
+        // are kept too, where `nearlyDeadGuard` holds them.
         ...this.nearlyDeadGuard(state),
         grown: false,
         cautious: false,
@@ -10749,8 +10723,8 @@ export class EvalBotController extends HeuristicBotController {
   }
 
   /**
-   * The guard of a board that reads dead whatever stays home: none, unless
-   * `nearlyDead` is on, since holding back then buys nothing.
+   * The guard of a board that reads dead whatever stays home: none where it
+   * is dead by a lot, since holding back then buys nothing.
    *
    * **But that reading keeps `crackbackMargin` life in reserve**, which is
    * right for calling a board safe and wrong for calling it lost. A board
@@ -10773,7 +10747,7 @@ export class EvalBotController extends HeuristicBotController {
     // before: a board dead by a lot is free to try anything.
     const life = state.players[this.playerId]?.life ?? 0;
     const close = through - life <= Math.max(NEARLY_DEAD.points, life * NEARLY_DEAD.share);
-    return this.nearlyDead || close || !this.crackbackLethal(state, false, undefined, 0, false)
+    return close || !this.crackbackLethal(state, false, undefined, 0, false)
       ? { grown: false, cautious: false, through }
       : null;
   }
@@ -10794,15 +10768,6 @@ export class EvalBotController extends HeuristicBotController {
     const alone = opponentsLethalAlone(state, this.cards, this.playerId);
     const bare = opponentsLethalAlone(state, this.cards, this.playerId, "all");
     return bare.some((p) => !alone.includes(p)) ? { grown: false, cautious: false, alone } : null;
-  }
-
-  /** The damage the plain crackback lets through on a board it has us dead
-   * on, when that is within `NEARLY_DEAD` of our life; else `null`. */
-  private nearlyDeadBy(state: GameState): number | null {
-    if (!this.nearlyDead) return null;
-    const life = state.players[this.playerId]?.life ?? 0;
-    const through = this.plainThrough(state);
-    return through - life <= Math.max(NEARLY_DEAD.points, life * NEARLY_DEAD.share) ? through : null;
   }
 
   /** The plain crackback's damage, less the life our blocks gain. */

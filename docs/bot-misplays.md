@@ -1024,7 +1024,7 @@ it elsewhere); Narset exerting Combat Celebrant on turn 26 for a combat it then 
 
 Status: **fixed 2026-12-19** by the tap guards `deadTogetherGuard` and `nearlyDeadGuard` (`COMPLETED.md`, "Read as dead
 anyway, blockers tapped for mana"); this position was not replayed, and `EvalBotOptions.nearlyDead` stays built
-and off. From ten pods of decks people
+and off (deleted 2026-12-24). From ten pods of decks people
 played on the site (`bot:losses`, seed 2, turn 43).
 
 - **Position:** 6 life, three opponents' boards that together are lethal whatever stays home.
@@ -1061,7 +1061,7 @@ average-deck survey (the K'rrik / Kuja / Kynaios and Tiro / Leonardo pod of `dec
 ## 2026-12-14 — Read as dead anyway, tapped two of its five blockers for mana
 
 Status: **fixed 2026-12-19** by the tap guards `deadTogetherGuard` and `nearlyDeadGuard` (`COMPLETED.md`); the game
-no longer reaches this turn to replay it, and `nearlyDead` stays built and off. From the EDHREC average-deck survey (pod 2, Baylen / Bello / Caesar /
+no longer reaches this turn to replay it, and `nearlyDead` stays built and off (deleted 2026-12-24). From the EDHREC average-deck survey (pod 2, Baylen / Bello / Caesar /
 Chatterfang average decks from `decks:average`, seed 1, count budgets; `bot:watch … --count --turns
 26-29` reads it).
 
