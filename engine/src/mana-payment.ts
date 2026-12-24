@@ -15,7 +15,7 @@
 
 import type { ActivatedAbility } from "./abilities.js";
 import type { EffectSpec, ManaListSpec } from "./effects.js";
-import { COLORS, differentManaSplits, manaValue, poolCounts, poolEntry, poolTotal, unitCount } from "./mana.js";
+import { COLORS, MANA_TYPES, differentManaSplits, manaValue, poolCounts, poolEntry, poolTotal, unitCount } from "./mana.js";
 import type { Color, HybridOption, HybridPip, ManaCost, ManaFromSpec, ManaType, ManaUnit, SpendUnitAs, WideSpendAs } from "./mana.js";
 import type { ObjectId } from "./primitives.js";
 
@@ -185,6 +185,12 @@ function defaultUnitOf(
   return preferred.find((m) => makes.includes(m)) ?? makes[0];
 }
 
+/** Whether mana with this tag may pay an ability's cost, a converter's among
+ * them: unrestricted, or deny-list mana ("can't be spent to cast nonartifact
+ * spells"). */
+const paysAbilities = (tag: Omit<ManaUnit, "type"> | undefined): boolean =>
+  tag?.restriction === undefined || tag.restriction.notSpell !== undefined;
+
 /** One of `player`'s permanents that can produce mana right now. `options` is
  * the set of alternative single-activation outputs — one tap picks one of them
  * (rule 605.1a): a basic land has one option, a dual land offers "{R}" or
@@ -265,6 +271,39 @@ export interface ManaPlanStep {
   readonly tapsOthers?: readonly ObjectId[];
 }
 
+/** One unit a plan has a source make: its type, and whose it is when a
+ * triggered mana ability adds it ({@link ManaOption.extras}). */
+interface PlannedUnit {
+  readonly m: ManaType;
+  readonly extra: ObjectId | undefined;
+}
+
+/** The step that uses `src` for `o`: `units` is all it makes, used or left
+ * floating, `spends` what a converter's own cost takes from the pool. */
+function planStep(src: ManaSource, o: ManaOption, units: readonly PlannedUnit[], spends: readonly ManaType[]): ManaPlanStep {
+  const extra = units.filter((u) => u.extra !== undefined);
+  return {
+    source: src.id,
+    sacrifice: src.sacrificeSelf,
+    pain: o.pain,
+    lifeCost: o.lifeCost,
+    spends,
+    // Its own units first, then the extra ones, which are `extraFrom`'s.
+    mana: [...units.filter((u) => u.extra === undefined), ...extra].map((u) => u.m),
+    ...(o.tag !== undefined ? { tag: o.tag } : {}),
+    ...(o.untapped !== undefined ? { untapped: o.untapped } : {}),
+    ...(o.oncePerTurn !== undefined ? { oncePerTurn: o.oncePerTurn } : {}),
+    ...(o.countsActivation !== undefined ? { countsActivation: o.countsActivation } : {}),
+    ...(o.rider !== undefined ? { rider: o.rider } : {}),
+    ...(o.first !== undefined ? { first: o.first } : {}),
+    ...(extra.length > 0 ? { extraFrom: extra.map((u) => u.extra as ObjectId) } : {}),
+    ...extraTagsOf(o.extras ?? []),
+    ...(o.counterCost !== undefined ? { counterCost: o.counterCost } : {}),
+    ...(o.floating !== undefined ? { floating: o.floating } : {}),
+    ...(o.tapsOthers !== undefined ? { tapsOthers: o.tapsOthers } : {}),
+  };
+}
+
 /** A fully-worked-out way to pay a cost: which sources to tap ({@link
  * ManaPlanStep}), how much life to pay for Phyrexian pips, and the cost with
  * every hybrid pip resolved to a concrete colour / generic amount — which is
@@ -276,6 +315,9 @@ export interface ManaPayment {
    * what compleated (rule 702.150a) doesn't count. */
   readonly lifeRather?: number;
   readonly resolved: ManaCost;
+  /** What was tapped toward the cost itself, not for mana ({@link
+   * searchPayment}'s `tappers`): `resolved` is what they left. */
+  readonly taps?: readonly CostTap[];
   /** What this payment is for, so restricted mana knows whether it may pay
    * (rule 106.6b) and a spend rider knows what it was spent on. Carried on
    * the payment rather than passed to {@link Game.executePayment} separately,
@@ -1330,29 +1372,16 @@ function planSnowPayment(
     );
   if (candidates.length < pips) return null;
 
-  const stepOf = ({ src, option: o }: (typeof candidates)[number]): ManaPlanStep => {
-    const extras = o.extras ?? [];
-    const extraUnits = extras.map((e) => e.type ?? defaultUnitOf(o, view.preferred));
-    return {
-      source: src.id,
-      mana: [...ownUnits(o), ...extraUnits],
-      sacrifice: src.sacrificeSelf,
-      pain: o.pain,
-      lifeCost: o.lifeCost,
-      spends: [],
-      ...(o.tag !== undefined ? { tag: o.tag } : {}),
-      ...(o.untapped !== undefined ? { untapped: o.untapped } : {}),
-      ...(o.oncePerTurn !== undefined ? { oncePerTurn: o.oncePerTurn } : {}),
-      ...(o.countsActivation !== undefined ? { countsActivation: o.countsActivation } : {}),
-      ...(o.rider !== undefined ? { rider: o.rider } : {}),
-      ...(o.first !== undefined ? { first: o.first } : {}),
-      ...(extras.length > 0 ? { extraFrom: extras.map((e) => e.from) } : {}),
-      ...extraTagsOf(extras),
-      ...(o.counterCost !== undefined ? { counterCost: o.counterCost } : {}),
-      ...(o.floating !== undefined ? { floating: o.floating } : {}),
-      ...(o.tapsOthers !== undefined ? { tapsOthers: o.tapsOthers } : {}),
-    };
-  };
+  const stepOf = ({ src, option: o }: (typeof candidates)[number]): ManaPlanStep =>
+    planStep(
+      src,
+      o,
+      [
+        ...ownUnits(o).map((m) => ({ m, extra: undefined })),
+        ...(o.extras ?? []).map((e) => ({ m: e.type ?? defaultUnitOf(o, view.preferred), extra: e.from })),
+      ],
+      [],
+    );
   // What a chosen activation leaves floating once its one unit pays a pip:
   // the rest of its own units (snow mana) and any extra units (not).
   const SNOW_ORIGIN = { types: [], subtypes: [], supertypes: ["snow" as const] };
@@ -1597,6 +1626,7 @@ function planManaPaymentOrdered(
   }
   interface Tapped {
     readonly src: ManaSource;
+    readonly opt: ManaOption;
     readonly produced: ManaType[];
     /** Parallel to `produced`: whose each unit is, when it's an extra unit a
      * triggered mana ability added (`ManaOption.extras`). */
@@ -1607,10 +1637,6 @@ function planManaPaymentOrdered(
     freeAny: number;
     /** Whose the extra units among `freeAny` are — taken last. */
     readonly freeAnyExtra: ObjectId[];
-    readonly pain: number;
-    readonly lifeCost: number;
-    readonly genericCost: number;
-    readonly hybridCost: readonly (readonly ManaType[])[];
     /** For a converter, the exact mana taken from other sources to pay its
      * own cost — spent back verbatim by `useManaSource`. */
     readonly spends: ManaType[];
@@ -1618,17 +1644,6 @@ function planManaPaymentOrdered(
      * what a converter may borrow to fund itself, paying the unit back out of
      * its own output (`coverGenericFrom`). */
     readonly lendable: Lent[];
-    readonly tag?: Omit<ManaUnit, "type">;
-    readonly anyColorOf?: readonly ManaType[];
-    readonly untapped?: true;
-    readonly oncePerTurn?: number;
-    readonly countsActivation?: number;
-    readonly rider?: EffectSpec;
-    readonly first?: EffectSpec;
-    readonly counterCost?: { readonly kind: string; readonly count: number };
-    readonly floating?: readonly ManaExtraUnit[];
-    readonly tapsOthers?: readonly ObjectId[];
-    readonly extraTagOf?: Readonly<Record<ObjectId, Omit<ManaUnit, "type">>>;
   }
   // Colours this cost still wants, for `coverGenericFrom`'s preference.
   const wantedColors = new Set<ManaType>(
@@ -1656,7 +1671,7 @@ function planManaPaymentOrdered(
    * the payer alive: `affordableOptions` for the payment as a whole. Silent
    * Clearing and Caves of Koilos are 1 life each and, together, all of 2. */
   const tollBearable = (o: ManaOption): boolean =>
-    lifeToll(o) === 0 || tapped.reduce((n, t) => n + t.pain + t.lifeCost, lifeToll(o)) < currentLife;
+    lifeToll(o) === 0 || tapped.reduce((n, t) => n + lifeToll(t.opt), lifeToll(o)) < currentLife;
   /** A source's options in the order to try them: the first is the one to
    * commit to, and the rest are what `openFunded` falls back on when an
    * option's own cost can't be funded — a filter land's free `{C}` after its
@@ -1714,29 +1729,15 @@ function planManaPaymentOrdered(
     const ownFixed = opt.fixed.length - extraFixed.length;
     const t: Tapped = {
       src,
+      opt,
       produced: [],
       producedExtra: [],
       freeFixed: [...opt.fixed],
       freeFixedExtra: opt.fixed.map((_, i) => (i < ownFixed ? undefined : extraFixed[i - ownFixed].from)),
       freeAny: opt.anyColor,
       freeAnyExtra: (opt.extras ?? []).filter((e) => e.type === undefined).map((e) => e.from),
-      pain: opt.pain,
-      lifeCost: opt.lifeCost,
-      genericCost: opt.genericCost,
-      hybridCost: opt.hybridCost ?? [],
       spends: [],
       lendable: [],
-      ...(opt.tag !== undefined ? { tag: opt.tag } : {}),
-      ...(opt.anyColorOf !== undefined ? { anyColorOf: opt.anyColorOf } : {}),
-      ...(opt.untapped !== undefined ? { untapped: opt.untapped } : {}),
-      ...(opt.oncePerTurn !== undefined ? { oncePerTurn: opt.oncePerTurn } : {}),
-      ...(opt.countsActivation !== undefined ? { countsActivation: opt.countsActivation } : {}),
-      ...(opt.rider !== undefined ? { rider: opt.rider } : {}),
-      ...(opt.first !== undefined ? { first: opt.first } : {}),
-      ...(opt.counterCost !== undefined ? { counterCost: opt.counterCost } : {}),
-      ...(opt.floating !== undefined ? { floating: opt.floating } : {}),
-      ...(opt.tapsOthers !== undefined ? { tapsOthers: opt.tapsOthers } : {}),
-      ...extraTagsOf(opt.extras ?? []),
     };
     tapped.push(t);
     tappedIds.add(src.id);
@@ -1774,12 +1775,12 @@ function planManaPaymentOrdered(
       const owed: Lent[] = [];
       borrowedFor = owed;
       let funded = true;
-      for (let i = 0; funded && i < t.genericCost; i += 1) {
+      for (let i = 0; funded && i < opt.genericCost; i += 1) {
         const m = coverGenericFrom(src.id, null);
         if (m === null) funded = false;
         else t.spends.push(m);
       }
-      for (const pip of t.hybridCost) {
+      for (const pip of opt.hybridCost ?? []) {
         if (!funded) break;
         const m = coverGenericFrom(src.id, pip);
         if (m === null) funded = false;
@@ -1846,15 +1847,14 @@ function planManaPaymentOrdered(
   /** Whether `takeSpecific(t, m)` would succeed, taking nothing. */
   const canStillMake = (t: Tapped, m: ManaType): boolean =>
     t.freeFixed.includes(m) ||
-    (t.freeAny > 0 && (t.anyColorOf === undefined ? m !== "C" : t.anyColorOf.includes(m)));
+    (t.freeAny > 0 && anyUnitMakes(t.opt, m));
   const takeSpecific = (t: Tapped, m: ManaType): boolean => {
     const i = t.freeFixed.indexOf(m);
     if (i >= 0) {
       takeFixed(t, i);
       return true;
     }
-    const makes = t.anyColorOf === undefined ? m !== "C" : t.anyColorOf.includes(m);
-    if (makes && t.freeAny > 0) {
+    if (t.freeAny > 0 && anyUnitMakes(t.opt, m)) {
       takeAny(t, m);
       return true;
     }
@@ -1866,7 +1866,7 @@ function planManaPaymentOrdered(
   const takeGeneric = (t: Tapped): ManaType | null => {
     if (t.freeFixed.length > 0) return takeFixed(t, 0);
     if (t.freeAny > 0) {
-      const m = defaultUnitOf(t, view.preferred);
+      const m = defaultUnitOf(t.opt, view.preferred);
       takeAny(t, m);
       return m;
     }
@@ -1928,10 +1928,6 @@ function planManaPaymentOrdered(
    * from a Swamp, not from an Island). Then a source not yet open, with a
    * free option only. A Treasure funds one only when nothing plain can.
    */
-  /** Whether mana with this tag may pay an ability's cost: unrestricted, or
-   * deny-list mana ("can't be spent to cast nonartifact spells"). */
-  const paysAbilities = (tag: Omit<ManaUnit, "type"> | undefined): boolean =>
-    tag?.restriction === undefined || tag.restriction.notSpell !== undefined;
   const coverGenericFrom = (exclude: ObjectId, of: readonly ManaType[] | null): ManaType | null => {
     // The kinds this unit may be, the payment's least wanted first.
     const kinds = (of ?? MANA_TYPES_ORDER).filter(() => true).sort(
@@ -1952,7 +1948,7 @@ function planManaPaymentOrdered(
     // whose mana is kept for a kind of spell: a converter's cost is an
     // ability's, which that mana can't pay (`fundable` above, `Game.removeMana`
     // — fuzzer seed 20 funded a Twilight Mire with a land's creature-only {B}).
-    const eligible = (t: Tapped): boolean => t.src.id !== exclude && paysAbilities(t.tag);
+    const eligible = (t: Tapped): boolean => t.src.id !== exclude && paysAbilities(t.opt.tag);
     const dull = (src: ManaSource): boolean =>
       src.options.every(
         (o) => o.anyColor === 0 && !o.fixed.some((m) => wantedColors.has(m)),
@@ -2221,9 +2217,9 @@ function planManaPaymentOrdered(
   return steps.map((t) => {
     // Everything it makes, used or left floating — its own units first, then
     // the extra ones, which are `extraFrom`'s.
-    const leftAny = defaultUnitOf(t, view.preferred);
+    const leftAny = defaultUnitOf(t.opt, view.preferred);
     const ownAny = t.freeAny - t.freeAnyExtra.length;
-    const units: readonly { readonly m: ManaType; readonly extra: ObjectId | undefined }[] = [
+    const units: readonly PlannedUnit[] = [
       ...t.produced.map((m, i) => ({ m, extra: t.producedExtra[i] })),
       ...t.freeFixed.map((m, i) => ({ m, extra: t.freeFixedExtra[i] })),
       ...Array.from({ length: t.freeAny }, (_, i) => ({
@@ -2231,26 +2227,7 @@ function planManaPaymentOrdered(
         extra: i < ownAny ? undefined : t.freeAnyExtra[i - ownAny],
       })),
     ];
-    const extra = units.filter((u) => u.extra !== undefined);
-    return {
-      source: t.src.id,
-      sacrifice: t.src.sacrificeSelf,
-      pain: t.pain,
-      lifeCost: t.lifeCost,
-      spends: [...t.spends],
-      mana: [...units.filter((u) => u.extra === undefined).map((u) => u.m), ...extra.map((u) => u.m)],
-      ...(t.tag !== undefined ? { tag: t.tag } : {}),
-      ...(t.untapped !== undefined ? { untapped: t.untapped } : {}),
-      ...(t.oncePerTurn !== undefined ? { oncePerTurn: t.oncePerTurn } : {}),
-      ...(t.countsActivation !== undefined ? { countsActivation: t.countsActivation } : {}),
-      ...(t.rider !== undefined ? { rider: t.rider } : {}),
-      ...(t.first !== undefined ? { first: t.first } : {}),
-      ...(extra.length > 0 ? { extraFrom: extra.map((u) => u.extra as ObjectId) } : {}),
-      ...(t.extraTagOf !== undefined ? { extraTagOf: t.extraTagOf } : {}),
-      ...(t.counterCost !== undefined ? { counterCost: t.counterCost } : {}),
-      ...(t.floating !== undefined ? { floating: t.floating } : {}),
-      ...(t.tapsOthers !== undefined ? { tapsOthers: t.tapsOthers } : {}),
-    };
+    return planStep(t.src, t.opt, units, [...t.spends]);
   });
 }
 
@@ -2310,10 +2287,10 @@ export function planPayment(
     return planPayment(rest, costAsOnlyColorless(cost, onlyAsColorless, spendAs === "any-type"), purpose, avoid, exclude);
   }
   const resolved = resolveHybridCost(view, withLifeForPips(pipsAsSpendable(cost, view.spendUnits), view.lifeForPips), avoid, exclude);
-  if (resolved === null) return null;
   // The life the pips take comes out of what the tolls may spend.
-  const steps = planManaPayment({ ...view, life: view.life - resolved.life }, resolved.concrete, avoid, exclude);
-  if (steps === null) return null;
+  const steps =
+    resolved === null ? null : planManaPayment({ ...view, life: view.life - resolved.life }, resolved.concrete, avoid, exclude);
+  if (resolved === null || steps === null) return searchPayment(view, cost, purpose, { avoid, exclude });
   // What `spendFromPool` takes: the cost as this payment may pay it, so a
   // unit spent "as though it were mana of any color" isn't asked to be the
   // colour it isn't. Same total, so the mana spent counts the same.
@@ -2326,3 +2303,571 @@ export function planPayment(
   };
 }
 
+// --- the last try: every way to pay ------------------------------------
+
+/** A permanent that may be tapped toward a cost itself rather than for mana: a
+ * creature convoking (rule 702.51a) pays {1} or one mana of a colour of its
+ * own, an artifact improvising (702.126a) {1}. `count`: a token stack's
+ * tokens, one each. */
+export interface CostTapper {
+  readonly id: ObjectId;
+  readonly colors: readonly Color[];
+  readonly count: number;
+}
+
+/** What one tap of a {@link CostTapper} pays. */
+export interface CostTap {
+  readonly id: ObjectId;
+  readonly pays: "generic" | Color;
+}
+
+/** How many choices {@link searchPayment} makes before it gives up. A cost that
+ * can be paid takes a few dozen; one that can't, where the numbers and the
+ * colours leave it open, may come to this. */
+const SEARCH_LIMIT = 1500;
+
+/** Mana types as bits, to ask whether a unit can be one of several at once. */
+const TYPE_BIT: Readonly<Record<ManaType, number>> = { W: 1, U: 2, B: 4, R: 8, G: 16, C: 32 };
+const ANY_TYPE = 63;
+const typeBits = (types: readonly ManaType[]): number => types.reduce((bits, m) => bits | TYPE_BIT[m], 0);
+/** Beside the colours, of what may be tapped toward a symbol: anything that may
+ * be tapped toward the cost, the symbol being generic mana. */
+const ANY_TAPPER = 64;
+
+/** A {@link ManaOption} as the search reads it: each unit it makes, as the types
+ * it can be, whether it may pay a converter's cost and whose it is when it's an
+ * extra one; and each unit of mana it costs, as the types that pay it. */
+interface Making {
+  readonly option: ManaOption;
+  readonly units: readonly { readonly can: number; readonly funds: boolean; readonly extra: ObjectId | undefined }[];
+  readonly price: readonly number[];
+  readonly toll: number;
+}
+/** Kept with the option, which one list of sources hands to every payment. */
+const makingsRead = new WeakMap<ManaOption, Making>();
+function makingOf(option: ManaOption): Making {
+  const known = makingsRead.get(option);
+  if (known !== undefined) return known;
+  const extras = option.extras ?? [];
+  const typed = extras.filter((e) => e.type !== undefined);
+  const flexible = extras.filter((e) => e.type === undefined);
+  const funds = paysAbilities(option.tag);
+  const anyBits = typeBits(option.anyColorOf ?? COLORS);
+  const making: Making = {
+    option,
+    units: [
+      ...option.fixed.slice(0, option.fixed.length - typed.length).map((m) => ({ can: TYPE_BIT[m], funds, extra: undefined })),
+      ...Array.from({ length: option.anyColor - flexible.length }, () => ({ can: anyBits, funds, extra: undefined })),
+      ...typed.map((e) => ({ can: TYPE_BIT[e.type ?? "C"], funds: paysAbilities(e.tag), extra: e.from })),
+      ...flexible.map((e) => ({ can: anyBits, funds: paysAbilities(e.tag), extra: e.from })),
+    ],
+    price: [...(option.hybridCost ?? []).map(typeBits), ...Array<number>(option.genericCost).fill(ANY_TYPE)],
+    toll: option.pain + option.lifeCost,
+  };
+  makingsRead.set(option, making);
+  return making;
+}
+/** One text for the sources that make the same, kept with their options. */
+const optionTexts = new WeakMap<readonly ManaOption[], string>();
+function optionsText(options: readonly ManaOption[]): string {
+  let text = optionTexts.get(options);
+  if (text === undefined) optionTexts.set(options, (text = JSON.stringify(options)));
+  return text;
+}
+
+/** One permanent of an {@link Alike}, and what of it is used. */
+interface AlikeMember {
+  readonly id: ObjectId;
+  readonly source: ManaSource | undefined;
+  readonly count: number;
+  /** Used for mana, and whether that took its {T}. */
+  used: boolean;
+  turned: boolean;
+  /** How many of its `count` are tapped toward the cost, or as an option's. */
+  tapped: number;
+}
+
+/** Permanents that do the same for a payment, so that which of them is used
+ * makes no difference and is never tried twice. */
+interface Alike {
+  readonly members: AlikeMember[];
+  readonly makings: readonly Making[];
+  readonly snow: boolean;
+  /** The colours each pays tapped toward the cost, {@link ANY_TAPPER} with
+   * them; 0 for one that can't be. */
+  readonly taps: number;
+  /** Reached for in this order, the least first (`RANK`). */
+  readonly rank: number;
+}
+/** What puts a source, or one way to use it, behind the others: the sum. Its
+ * life costs less than a permanent used up, but for a payer low on life. */
+const RANK = { otherUse: 1, creature: 2, converter: 4, life: 8, lastResort: 16, lifeWhenLow: 24, avoided: 32, reserved: 64 } as const;
+
+/** A source put to use: what each unit it makes was taken as (undefined: left
+ * over), and what a converter's cost was paid with and off which sources. */
+interface Used {
+  readonly source: ManaSource;
+  readonly making: Making;
+  readonly as: (ManaType | undefined)[];
+  readonly spends: ManaType[];
+  readonly funders: Used[];
+}
+
+/** One way to pay a symbol: a unit of mana of these types, or something tapped
+ * toward it (`taps`), the settled cost having `as` for it; so much generic mana;
+ * or 2 life. */
+type Way =
+  | { readonly by: "unit"; readonly can: number; readonly snow: boolean; readonly taps: number; readonly as: Color | "C" | "snow" }
+  | { readonly by: "generic"; readonly amount: number }
+  | { readonly by: "life"; readonly rather: boolean };
+/** Mana of its own type for a symbol first, then generic mana, then life, as
+ * `resolveHybridCost` settles one. */
+const WAY_ORDER: Readonly<Record<Way["by"], number>> = { unit: 0, generic: 1, life: 2 };
+
+/** The sources of `view` this payment may use, and `tappers`, by what they do. */
+function alikesFor(
+  usable: readonly { readonly source: ManaSource; readonly makings: readonly Making[] }[],
+  tappers: ReadonlyMap<ObjectId, CostTapper>,
+  avoid: ObjectId | undefined,
+): Alike[] {
+  const kinds = new Map<string, Alike>();
+  const add = (id: ObjectId, source: ManaSource | undefined, makings: readonly Making[], rank: number, text: string): void => {
+    const tapper = tappers.get(id);
+    const taps = tapper === undefined ? 0 : typeBits(tapper.colors) | ANY_TAPPER;
+    const key = `${rank}|${taps}|${source?.snow === true}|${text}`;
+    let kind = kinds.get(key);
+    if (kind === undefined) kinds.set(key, (kind = { members: [], makings, snow: source?.snow === true, taps, rank }));
+    kind.members.push({ id, source, count: tapper?.count ?? 1, used: false, turned: false, tapped: 0 });
+  };
+  const sources = new Set<ObjectId>();
+  for (const { source, makings } of usable) {
+    sources.add(source.id);
+    const rank =
+      (source.reserved === true ? RANK.reserved : 0) +
+      (source.id === avoid ? RANK.avoided : 0) +
+      (isLastResort(source) ? RANK.lastResort : 0) +
+      (source.isCreature === true ? RANK.creature : 0) +
+      (source.otherUse === true ? RANK.otherUse : 0);
+    add(source.id, source, makings, rank, `${makings.length}${optionsText(source.options)}`);
+  }
+  for (const id of tappers.keys()) if (!sources.has(id)) add(id, undefined, [], 0, "");
+  return [...kinds.values()].sort((a, b) => a.rank - b.rank);
+}
+
+/**
+ * A way to pay `cost`, found by trying them: what every pass of
+ * {@link planManaPayment} missed, each of them taking a source for a symbol and
+ * not giving it back. {W}{U}{B} off a Swamp, an Island and Skycloud Expanse put
+ * the Swamp into the Expanse's {1}, had no {B} left, and refused the spell (the
+ * card check, 2026-12-24); of random boards with a Signet or a filter land, one
+ * payable cost in thirty to a hundred went that way.
+ *
+ * With `tappers` — what may be tapped toward the cost itself, by convoke or
+ * improvise — it says which are, and which are better tapped for their mana
+ * (rules 702.51a, 702.126a, 601.2g): Sol Ring for its {C}{C} and Seat of the
+ * Synod for its {U}, the other artifacts for {1} each. What makes no mana is
+ * tapped first, so as many help as can.
+ *
+ * `all`: every one of them has to pay something, being the ones a player named.
+ *
+ * The coloured symbols go first, the ones the fewest things pay ahead of the
+ * rest, what a converter costs right after the symbol it was used for; then
+ * generic mana, which only takes counting. It runs only where the passes found
+ * nothing, so it changes no payment that worked, and a cost there aren't units
+ * enough for is refused by a count.
+ */
+export function searchPayment(
+  view: ManaPlanningView,
+  asked: ManaCost,
+  purpose: ManaPurpose,
+  how: { readonly avoid?: ObjectId; readonly exclude?: ObjectId; readonly tappers?: readonly CostTapper[]; readonly all?: true } = {},
+): ManaPayment | null {
+  const { avoid, exclude, tappers = [] } = how;
+  // Left to the passes: symbols paid in life by choice, colours each spent once,
+  // mana that may be spent as another type on some of the symbols alone, and a
+  // creature paying a symbol that some mana may be spent on as another colour.
+  if ((view.phyrexianLife ?? 0) > 0 || view.spendAsWithin !== undefined) return null;
+  if (tappers.length > 0 && (view.onlyAsColorless !== undefined || (view.spendUnits?.length ?? 0) > 0)) return null;
+  const cost = withLifeForPips(pipsAsSpendable(asked, view.spendUnits), view.lifeForPips);
+  if (cost.hybrid.some((pip) => pip.some((o) => o.kind === "color" && o.distinct === true))) return null;
+
+  const usable = view.sources.flatMap((source) => {
+    if (source.id === exclude) return [];
+    const makings = source.options
+      .filter((o) => !(o.lifeCost > 0 && view.cantPayLife === true) && (o.tag?.restriction === undefined || view.canPay({ type: "C", ...o.tag })))
+      .map(makingOf);
+    return makings.length === 0 ? [] : [{ source, makings }];
+  });
+  const tapperOf = new Map(tappers.map((t) => [t.id, t]));
+  const making = new Set(usable.map(({ source }) => source.id));
+  const idle = tappers.filter((t) => !making.has(t.id));
+  const floating = view.pool.filter((unit) => view.canPay(unit)).map((unit) => ({
+    can: TYPE_BIT[unit.type],
+    type: unit.type,
+    funds: unit.notGeneric !== true && paysAbilities(unit),
+    generic: unit.notGeneric !== true,
+    snow: isSnowMana(unit),
+    left: unitCount(unit),
+  }));
+
+  // The symbols, each with the ways to pay it. Mana spent as though it were
+  // another type pays one of that type (rule 609.4b); a creature only its own.
+  const inColor = (c: Color, onX: boolean): Way => ({
+    by: "unit",
+    can: view.spendAs === undefined ? TYPE_BIT[c] : ANY_TYPE,
+    snow: false,
+    taps: onX ? ANY_TAPPER : TYPE_BIT[c],
+    as: c,
+  });
+  const inColorless: Way = { by: "unit", can: view.spendAs === "any-type" ? ANY_TYPE : TYPE_BIT.C, snow: false, taps: 0, as: "C" };
+  const inSnow: Way = { by: "unit", can: ANY_TYPE, snow: true, taps: 0, as: "snow" };
+  const lifePays = view.cantPayLife !== true && view.cantPayLifeForPips !== true;
+  const symbols: (readonly Way[])[] = [
+    ...COLORS.flatMap((c) => Array.from({ length: cost.colored[c] }, (_, i) => [inColor(c, i < (cost.coloredOnX?.[c] ?? 0))])),
+    ...Array.from({ length: cost.colorless }, () => [inColorless]),
+    ...Array.from({ length: cost.snow }, () => [inSnow]),
+    ...cost.hybrid.map((pip) =>
+      pip
+        .flatMap((o): Way[] =>
+          o.kind === "color"
+            ? [inColor(o.color, o.onX === true)]
+            : o.kind === "colorless"
+              ? [inColorless]
+              : o.kind === "snow"
+                ? [inSnow]
+                : o.kind === "generic"
+                  ? [{ by: "generic", amount: o.amount }]
+                  : lifePays
+                    ? [{ by: "life", rather: o.rather === true }]
+                    : [],
+        )
+        .sort((a, b) => WAY_ORDER[a.by] - WAY_ORDER[b.by]),
+    ),
+  ];
+
+  // Whether there are units enough at all, and enough for each colour.
+  const most = (of: (making: Making) => number, tapped: (t: CostTapper) => boolean): number => {
+    let n = 0;
+    for (const { source, makings } of usable) {
+      const tapper = tapperOf.get(source.id);
+      let best = tapper !== undefined && tapped(tapper) ? tapper.count : 0;
+      for (const m of makings) best = Math.max(best, of(m));
+      n += best;
+    }
+    for (const t of idle) if (tapped(t)) n += t.count;
+    return n;
+  };
+  const supplyOf = (way: Way): number =>
+    way.by !== "unit"
+      ? Infinity
+      : floating.reduce((n, f) => n + ((f.can & way.can) !== 0 && (!way.snow || f.snow) ? f.left : 0), 0) +
+        most(
+          (making) => making.units.reduce((n, u) => n + ((u.can & way.can) !== 0 ? 1 : 0), 0),
+          (t) => (way.taps & (typeBits(t.colors) | ANY_TAPPER)) !== 0,
+        );
+  const spared = (ways: readonly Way[]): boolean =>
+    ways.some((way) => way.by === "life" || (way.by === "generic" && (cost.twobridReduction ?? 0) > 0));
+  const units = floating.reduce((n, f) => n + f.left, 0) + most((making) => making.units.length - making.price.length, () => true);
+  if (units < cost.generic + symbols.reduce((n, ways) => n + (spared(ways) ? 0 : 1), 0)) return null;
+  const supplies = new Map(symbols.map((ways) => [ways, ways.reduce((n, way) => n + supplyOf(way), 0)]));
+  const wanted = new Map<string, number>();
+  for (const ways of symbols) {
+    const [way] = ways;
+    if (ways.length !== 1 || way.by !== "unit") continue;
+    const same = `${way.as}${way.taps}`;
+    wanted.set(same, (wanted.get(same) ?? 0) + 1);
+    if ((wanted.get(same) ?? 0) > (supplies.get(ways) ?? 0)) return null;
+  }
+
+  // The search. Whatever takes something puts it back before anything else is
+  // tried, so what is here is always what the choices made so far come to.
+  const kinds = alikesFor(usable, tapperOf, avoid);
+  const rankOf = (kind: Alike, making: Making): number =>
+    kind.rank +
+    (making.price.length > 0 ? RANK.converter : 0) +
+    (making.toll === 0 ? 0 : view.lowLife === true ? RANK.lifeWhenLow : RANK.life);
+  const uses = kinds
+    .flatMap((kind) => kind.makings.map((making) => ({ kind, making, rank: rankOf(kind, making) })))
+    .sort((a, b) => a.rank - b.rank || b.making.units.length - a.making.units.length);
+  const members = new Map(kinds.flatMap((kind) => kind.members.map((m) => [m.id, m] as const)));
+  const owed: { readonly ways: readonly Way[]; readonly by: Used | null }[] = symbols
+    .map((ways) => ({ ways, by: null }))
+    .sort((a, b) => (supplies.get(b.ways) ?? 0) - (supplies.get(a.ways) ?? 0));
+  const unfunded: Used[] = [];
+  const inUse: Used[] = [];
+  const taps: CostTap[] = [];
+  const settled: Way[] = [];
+  let generic = cost.generic;
+  let genericTapped = 0;
+  const mustTap = tappers.reduce((n, t) => n + t.count, 0);
+  let discount = cost.twobridReduction ?? 0;
+  let spentLife = 0;
+  let tried = 0;
+
+  const typeOf = (can: number): ManaType =>
+    view.preferred.find((m) => (can & TYPE_BIT[m]) !== 0) ?? MANA_TYPES.find((m) => (can & TYPE_BIT[m]) !== 0) ?? "C";
+  const restsOn = (used: Used, on: Used): boolean => used === on || used.funders.some((f) => restsOn(f, on));
+
+  /** Put one of `kind` to use for `making`, what it costs still to be paid.
+   * Null where none is left, or its life can't be spent. */
+  const use = (kind: Alike, making: Making): { readonly used: Used; undo(): void } | null => {
+    if (making.toll > 0 && spentLife + making.toll >= view.life) return null;
+    const free = making.option.untapped === true;
+    const member = kind.members.find((m) => !m.used && (free || m.tapped === 0));
+    if (member?.source === undefined) return null;
+    // What it taps as its cost (Springleaf Drum), where that could be tapped
+    // toward this one instead.
+    const others = (making.option.tapsOthers ?? []).flatMap((id) => members.get(id) ?? []);
+    others.forEach((o) => (o.tapped += 1));
+    const undoOthers = (): void => others.forEach((o) => (o.tapped -= 1));
+    if (others.some((o) => o.turned || o.tapped > o.count)) {
+      undoOthers();
+      return null;
+    }
+    const used: Used = { source: member.source, making, as: making.units.map(() => undefined), spends: [], funders: [] };
+    member.used = true;
+    member.turned = !free;
+    spentLife += making.toll;
+    inUse.push(used);
+    const undo = (): void => {
+      inUse.pop();
+      spentLife -= making.toll;
+      member.used = false;
+      member.turned = false;
+      undoOthers();
+    };
+    return { used, undo };
+  };
+
+  /** Each way to have one unit of the types `can`, for the cost or for the
+   * converter `by`, until what is still owed can be paid with it taken. */
+  const withUnit = (can: number, snow: boolean, by: Used | null): boolean => {
+    const goesOn = (type: ManaType, funder: Used | null): boolean => {
+      if (by === null) return settle();
+      by.spends.push(type);
+      if (funder !== null) by.funders.push(funder);
+      if (settle()) return true;
+      if (funder !== null) by.funders.pop();
+      by.spends.pop();
+      return false;
+    };
+    for (const f of floating) {
+      if (f.left === 0 || (f.can & can) === 0 || (snow && !f.snow) || (by !== null && !f.funds)) continue;
+      f.left -= 1;
+      if (goesOn(f.type, null)) return true;
+      f.left += 1;
+    }
+    const fits = (u: Making["units"][number], ofSnow: boolean): boolean =>
+      (u.can & can) !== 0 && (!snow || (ofSnow && u.extra === undefined)) && (by === null || u.funds);
+    const takes = (used: Used, i: number): boolean => {
+      const type = typeOf(used.making.units[i].can & can);
+      used.as[i] = type;
+      if (goesOn(type, used)) return true;
+      used.as[i] = undefined;
+      return false;
+    };
+    // What a source in use has left over, but for one that rests on `by`.
+    for (const used of [...inUse]) {
+      if (by !== null && restsOn(used, by)) continue;
+      let seen = 0;
+      for (let i = 0; i < used.as.length; i += 1) {
+        const u = used.making.units[i];
+        if (used.as[i] !== undefined || (u.can & ~seen) === 0 || !fits(u, used.source.snow === true)) continue;
+        seen |= u.can;
+        if (takes(used, i)) return true;
+      }
+    }
+    for (const { kind, making } of uses) {
+      const i = making.units.findIndex((u) => fits(u, kind.snow));
+      const put = i < 0 ? null : use(kind, making);
+      if (put === null) continue;
+      const typed = making.price.filter((price) => price !== ANY_TYPE);
+      for (const price of typed) owed.push({ ways: [{ by: "unit", can: price, snow: false, taps: 0, as: "C" }], by: put.used });
+      for (let n = typed.length; n < making.price.length; n += 1) unfunded.push(put.used);
+      if (takes(put.used, i)) return true;
+      unfunded.length -= making.price.length - typed.length;
+      owed.length -= typed.length;
+      put.undo();
+    }
+    return false;
+  };
+
+  /** Tap one of `kind` toward the cost; null where none is left. */
+  const tap = (kind: Alike, pays: CostTap["pays"]): (() => void) | null => {
+    const member = kind.members.find((m) => !m.turned && m.tapped < m.count);
+    if (member === undefined) return null;
+    member.tapped += 1;
+    taps.push({ id: member.id, pays });
+    return () => {
+      taps.pop();
+      member.tapped -= 1;
+    };
+  };
+
+  /** Each kind of permanent that may be tapped toward a symbol, of the ones
+   * that make mana (`makers`) or the ones that don't. */
+  const withTap = (way: Extract<Way, { by: "unit" }>, makers: boolean): boolean => {
+    for (const kind of kinds) {
+      if ((kind.taps & way.taps) === 0 || kind.makings.length > 0 !== makers) continue;
+      const undo = tap(kind, way.taps === ANY_TAPPER ? "generic" : (way.as as Color));
+      if (undo === null) continue;
+      if (settle()) return true;
+      undo();
+    }
+    return false;
+  };
+
+  const settleBy = (way: Way, by: Used | null): boolean => {
+    if (way.by === "unit") {
+      if (by !== null) return withUnit(way.can, way.snow, by);
+      if (withTap(way, false)) return true;
+      settled.push(way);
+      if (withUnit(way.can, way.snow, null)) return true;
+      settled.pop();
+      return withTap(way, true);
+    }
+    if (way.by === "life" && view.life - spentLife - 2 < 1) return false;
+    const off = way.by === "generic" ? Math.min(way.amount, discount) : 0;
+    const change = (n: 1 | -1): void => {
+      if (way.by === "life") spentLife += 2 * n;
+      else generic += (way.amount - off) * n;
+      discount -= off * n;
+    };
+    settled.push(way);
+    change(1);
+    if (settle()) return true;
+    change(-1);
+    settled.pop();
+    return false;
+  };
+
+  /** The next thing owed: a symbol, of the cost or of what a converter in use
+   * costs; then that converter's generic mana; then the cost's. */
+  function settle(): boolean {
+    tried += 1;
+    if (tried > SEARCH_LIMIT) return false;
+    const next = owed.pop();
+    if (next !== undefined) {
+      if (next.ways.some((way) => settleBy(way, next.by))) return true;
+      owed.push(next);
+      return false;
+    }
+    const by = unfunded.pop();
+    if (by === undefined) return settleGeneric();
+    if (withUnit(ANY_TYPE, false, by)) return true;
+    unfunded.push(by);
+    return false;
+  }
+
+  /** The cost's generic mana, once nothing else is owed: any unit pays it, so
+   * more is put to use until there are enough. */
+  function settleGeneric(): boolean {
+    const undo: (() => void)[] = [];
+    let short =
+      generic -
+      floating.reduce((n, f) => n + (f.generic ? f.left : 0), 0) -
+      inUse.reduce((n, used) => n + used.as.reduce((k, m) => k + (m === undefined ? 1 : 0), 0), 0);
+    const tapped = genericTapped;
+    const tapAll = (kind: Alike): void => {
+      while (short > 0 && kind.taps !== 0) {
+        const back = tap(kind, "generic");
+        if (back === null) return;
+        undo.push(back);
+        genericTapped += 1;
+        short -= 1;
+      }
+    };
+    for (const kind of kinds) if (kind.makings.length === 0) tapAll(kind);
+    for (const { kind, making, rank } of uses) {
+      // For one mana a tap toward the cost does as well, and uses nothing up.
+      const worth = kind.taps === 0 || making.units.length > 1 || rank < RANK.life;
+      while (short > 0 && worth && making.price.length === 0) {
+        const put = use(kind, making);
+        if (put === null) break;
+        undo.push(put.undo);
+        short -= making.units.length;
+      }
+    }
+    for (const kind of kinds) tapAll(kind);
+    // Last what costs mana and makes more, paid for off what is left over.
+    for (const { kind, making } of uses) {
+      while (short > 0 && making.price.length > 0 && making.units.length > making.price.length) {
+        const back = useFunded(kind, making);
+        if (back === null) break;
+        undo.push(back);
+        short -= making.units.length - making.price.length;
+      }
+    }
+    if (short <= 0 && (how.all !== true || taps.length === mustTap)) return true;
+    for (const back of undo.reverse()) back();
+    genericTapped = tapped;
+    return false;
+  }
+
+  /** Put one of `kind` to use for a `making` that costs mana, paid with units
+   * nothing has taken; null where they don't pay it. */
+  function useFunded(kind: Alike, making: Making): (() => void) | null {
+    const put = use(kind, making);
+    if (put === null) return null;
+    const undo: (() => void)[] = [put.undo];
+    for (const price of making.price) {
+      const unit = floating.find((f) => f.left > 0 && f.funds && (f.can & price) !== 0);
+      const at = (from: Used): number => from.as.findIndex((m, i) => m === undefined && from.making.units[i].funds && (from.making.units[i].can & price) !== 0);
+      const from = unit !== undefined ? undefined : inUse.find((used) => used !== put.used && at(used) >= 0);
+      if (unit !== undefined) {
+        unit.left -= 1;
+        put.used.spends.push(unit.type);
+        undo.push(() => (unit.left += 1));
+      } else if (from !== undefined) {
+        const i = at(from);
+        const type = typeOf(from.making.units[i].can & price);
+        from.as[i] = type;
+        put.used.spends.push(type);
+        put.used.funders.push(from);
+        undo.push(() => (from.as[i] = undefined));
+      } else {
+        for (const back of undo.reverse()) back();
+        return null;
+      }
+    }
+    return () => {
+      for (const back of undo.reverse()) back();
+    };
+  }
+
+  if (!settle()) return null;
+
+  // Every ordinary source first, then the ones sacrificed, then each converter
+  // after what pays for it, as `planManaPaymentOrdered` has them.
+  const steps: Used[] = [];
+  const place = (used: Used): void => {
+    if (steps.includes(used)) return;
+    used.funders.forEach(place);
+    steps.push(used);
+  };
+  const turn = (used: Used): number => (used.making.price.length > 0 ? 2 : used.source.sacrificeSelf ? 1 : 0);
+  [...inUse].sort((a, b) => turn(a) - turn(b)).forEach(place);
+  const settledAs = (as: Color | "C" | "snow"): number => settled.filter((way) => way.by === "unit" && way.as === as).length;
+  const inLife = settled.filter((way) => way.by === "life");
+  const lifeRather = 2 * inLife.filter((way) => way.by === "life" && way.rather).length;
+  return {
+    steps: steps.map(({ source, making, as, spends }) =>
+      planStep(source, making.option, making.units.map((u, i) => ({ m: as[i] ?? typeOf(u.can), extra: u.extra })), spends),
+    ),
+    life: 2 * inLife.length,
+    ...(lifeRather > 0 ? { lifeRather } : {}),
+    resolved: costAsSpendable(
+      {
+        generic: generic - genericTapped,
+        colored: { W: settledAs("W"), U: settledAs("U"), B: settledAs("B"), R: settledAs("R"), G: settledAs("G") },
+        colorless: settledAs("C"),
+        snow: settledAs("snow"),
+        x: 0,
+        hybrid: [],
+      },
+      view.spendAs,
+    ),
+    purpose,
+    ...(taps.length > 0 ? { taps } : {}),
+  };
+}
