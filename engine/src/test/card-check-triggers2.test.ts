@@ -15,7 +15,9 @@ import {
   C,
   cast,
   counters,
+  destroy,
   enter,
+  hand,
   lands,
   named,
   pt,
@@ -396,5 +398,59 @@ describe("new targets chosen for a spell or its copy: each new one goes with eve
     expect(why(bears, giant)).toBeNull();
     expect(why(bears, elves)).not.toBeNull();
     expect(why(elves, giant)).toBeNull();
+  });
+});
+
+describe("a creature connives: the discard waits for what a draw asks (rule 701.50a)", () => {
+  /** Spymaster's Vault has alice's Bears connive for the `died` creatures that
+   * died this turn, Stinkweed Imp in her graveyard to dredge for a draw. */
+  const connive = (died: number, held: readonly string[], dredge: readonly boolean[]) => {
+    const { game, a } = table();
+    for (let i = 0; i < died; i += 1) destroy(game, spawn(game, "Memnite"));
+    const bears = spawn(game, "Grizzly Bears");
+    const imp = toGraveyard(game, "Stinkweed Imp");
+    for (const id of [...hand(game)]) game.debugMove(id, "exile");
+    for (const name of held) toHand(game, name);
+    lands(game, "Swamp", 1);
+    let asked = 0;
+    // "Draw a card", or dredge the Imp for it.
+    a.chooseModesFn = () => [dredge[asked++] === true ? 1 : 0];
+    a.chooseDiscardsFn = (cards, count) => {
+      // The draw is done, whichever way.
+      expect(cards).toHaveLength(held.length + died);
+      return cards.filter((c) => c.cardName !== "Wastes").slice(0, count).map((c) => c.id);
+    };
+    activate(game, spawn(game, "Spymaster's Vault"), 1, { targets: [ref(bears)] });
+    expect(asked).toBe(dredge.length);
+    const connived = game.events.flatMap((e) => (e.type === "connived" ? [e.nonland] : []));
+    return { counters: counters(game, bears), hand: hand(game).length, connived, imp: zone(game, imp) };
+  };
+
+  it("a card dredged, then one discarded, and a counter for it (Spymaster's Vault, Stinkweed Imp)", () => {
+    const cards = ["Murder", "Duress", "Cancel"];
+    expect(connive(1, cards, [true])).toEqual({ counters: 1, hand: 3, connived: [1], imp: "hand" });
+    expect(connive(1, cards, [false])).toEqual({ counters: 1, hand: 3, connived: [1], imp: "graveyard" });
+    // Two draws, the second a question of its own once the first is a plain draw.
+    expect(connive(2, cards, [false, true])).toEqual({ counters: 2, hand: 3, connived: [2], imp: "hand" });
+  });
+
+  it("the card dredged is the one to discard, with none in hand before", () => {
+    expect(connive(1, [], [true])).toEqual({ counters: 1, hand: 0, connived: [1], imp: "graveyard" });
+  });
+
+  it("the card a draw's replacement looks for is there to discard (Underrealm Lich)", () => {
+    const { game, a } = table();
+    spawn(game, "Underrealm Lich");
+    const bears = spawn(game, "Grizzly Bears");
+    for (const id of [...hand(game)]) game.debugMove(id, "exile");
+    toHand(game, "Wastes");
+    toLibrary(game, "Murder");
+    const murder = (cards: readonly ObjectId[]): ObjectId[] => cards.filter((id) => game.state.objects[id].cardName === "Murder");
+    a.chooseFromZoneFn = (_view, eligible) => murder(eligible);
+    a.chooseDiscardsFn = (cards) => murder(cards.map((c) => c.id));
+    game.debugApplyEffect(A, { kind: "connive", target: 0 }, [ref(bears)]);
+    settle(game);
+    expect(counters(game, bears)).toBe(1);
+    expect(hand(game).map((id) => game.state.objects[id].cardName)).toEqual(["Wastes"]);
   });
 });

@@ -7606,8 +7606,12 @@ export type EffectSpec =
       readonly kind: "connive";
       readonly target: ObjectRef;
       readonly amount?: EffectAmount;
+      /** Set by the engine on the part it parks while a draw is being answered
+       * (dredge, Underrealm Lich's cards): how many cards it drew, and so is
+       * to discard. Never authored. */
+      readonly drawn?: number;
       /** Set by the engine on the part it parks while the discard is being
-       * chosen: the event the connive's draw began at. Never authored. */
+       * chosen: the event the discard began at. Never authored. */
       readonly discardsSince?: number;
     }
   | {
@@ -25799,20 +25803,24 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       if (read?.kind !== "object") return;
       if (spec.discardsSince === undefined) {
         const player = ctx.controllerOf(read);
-        const n = amountValue(spec.amount ?? 1, ctx);
+        const n = spec.drawn ?? amountValue(spec.amount ?? 1, ctx);
         if (player === undefined || n <= 0) return;
-        // "Instead you draw a card, then that creature connives" (Leader,
-        // Super-Genius): a replacement, one draw per such ability, before it.
-        const first = ctx.conniveDrawsFirst(player);
-        if (first > 0) ctx.draw(player, first);
-        const since = ctx.nextEventSeq();
-        ctx.draw(player, n);
         const parked = ctx.parkedCount();
         const pendingBefore = ctx.decisionPending();
-        ctx.discardCards({ kind: "player", player }, n, false);
-        const rest = { ...spec, discardsSince: since };
-        // No actions happen in between (the ruling): the counters wait only
-        // for the discard to be chosen.
+        let rest: typeof spec;
+        if (spec.drawn === undefined) {
+          // "Instead you draw a card, then that creature connives" (Leader,
+          // Super-Genius): a replacement, one draw per such ability, before it.
+          const first = ctx.conniveDrawsFirst(player);
+          if (first > 0) ctx.draw(player, first);
+          ctx.draw(player, n);
+          rest = { ...spec, drawn: n };
+        } else {
+          rest = { ...spec, discardsSince: ctx.nextEventSeq() };
+          ctx.discardCards({ kind: "player", player }, n, false);
+        }
+        // No actions happen in between (the ruling): the discard waits only
+        // for what a draw asks, and the counters for the discard to be chosen.
         if (!pendingBefore && ctx.decisionPending()) {
           ctx.resumeAfterDecisions(rest, parked);
           return;
@@ -25824,7 +25832,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       const amount = nonland.reduce((n, e) => n + e.count, 0);
       if (amount > 0 && target !== undefined) ctx.addCounter(target, "+1/+1", amount);
       // It connived, whether or not it's still there (701.50b) and whatever
-      // was discarded (701.50c): what "whenever a creature you control
+      // was discarded (701.50f): what "whenever a creature you control
       // connives" sees, after the counters.
       const conniver = ctx.controllerOf(read);
       if (conniver !== undefined) ctx.connived(read.object, conniver, amount);
