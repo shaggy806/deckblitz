@@ -3197,8 +3197,8 @@ export function searchPayment(
         }
       }
     };
-    makeMore(first);
-    for (const kind of kinds) if (kind.makings.length === 0) tapAll(kind);
+    if (how.all !== true) makeMore(first);
+    for (const kind of kinds) if (kind.makings.length === 0 || how.all === true) tapAll(kind);
     let left = dear;
     for (const { kind, making } of dearer) while (short > 0 && left > 0 && makeOne(kind, making)) left -= 1;
     makeMore(uses);

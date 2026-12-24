@@ -3061,6 +3061,9 @@ interface ManaSourceArrangement {
   readonly first?: ReadonlySet<ObjectId>;
   readonly last?: ReadonlySet<ObjectId>;
   readonly withheld?: ReadonlySet<ObjectId>;
+  /** Of a stack of tokens, how many the cost itself taps, where some are left:
+   * those may make mana (`Game.besideTaps`). */
+  readonly tokensTapped?: ReadonlyMap<ObjectId, number>;
   /** What the cost itself sacrifices or exiles: it may be tapped for mana
    * first, but a Treasure sacrificed for its mana is gone by the time the cost is
    * paid (rules 601.2g–h). A fact, as `withheld` is. */
@@ -3079,7 +3082,7 @@ interface ManaSourceArrangement {
 
 function arrangeManaSources(
   sources: readonly ManaSource[],
-  { first, last, withheld, kept }: ManaSourceArrangement,
+  { first, last, withheld, kept, tokensTapped }: ManaSourceArrangement,
 ): ManaSource[] {
   // A withheld permanent is being tapped for something else, which only
   // rules out its `{T}` options — an untapped ability (Vivi Ornitier's
@@ -3095,10 +3098,12 @@ function arrangeManaSources(
     if (tapsFrom.length === 0) return [];
     return [{ ...o, tapsFrom, ...(o.tapsOthers.some(barred) ? { lastTry: true as const } : {}) }];
   };
+  const tapped = (s: ManaSource): number => tokensTapped?.get(s.id) ?? 0;
+  const listed = tokensTapped === undefined ? sources : sources.map((s) => (tapped(s) === 0 ? s : { ...s, count: (s.count ?? 1) - tapped(s) }));
   const usable =
     withheld === undefined && kept === undefined
-      ? [...sources]
-      : sources.flatMap((s) => {
+      ? [...listed]
+      : listed.flatMap((s) => {
           const options = s.options
             .filter(
               (o) =>
@@ -9286,7 +9291,8 @@ export class Game {
     tappers: readonly CostTapper[],
     named = false,
   ): PaidConvoke[] | null {
-    const view = this.manaPlanningView(player, purpose, named ? { withheld: new Set(tappers.map((t) => t.id)) } : undefined);
+    const whole = tappers.filter((t) => t.count === (this.state.objects[t.id]?.stackCount ?? 1));
+    const view = this.manaPlanningView(player, purpose, named ? { withheld: new Set(whole.map((t) => t.id)) } : undefined);
     // "You can't spend mana to cast this spell" (Hogaak, Arisen Necropolis).
     const spending = def.cantSpendManaToCast === true ? { ...view, sources: [], pool: [] } : view;
     const taps = searchPayment(spending, cost, purpose, { tappers, ...(named ? { all: true } : {}) })?.taps;
@@ -9305,7 +9311,20 @@ export class Game {
   ): boolean {
     const rest = left(this.reduceCostByConvoke(cost, taps));
     if (def.cantSpendManaToCast === true) return cheapestManaAmount(rest) === 0;
-    return this.payMana(player, rest, undefined, undefined, purpose, { withheld: new Set(taps.map((p) => p.creature)) }) !== null;
+    return this.payMana(player, rest, undefined, undefined, purpose, this.besideTaps(taps.map((p) => p.creature))) !== null;
+  }
+
+  /** How mana is paid beside `taps`, tapped toward the same cost, a stack's tokens
+   * one by one: none of them taps for mana as well (rule 601.2g), the rest of a
+   * stack may. */
+  private besideTaps(taps: readonly ObjectId[]): ManaSourceArrangement {
+    const tapped = new Map<ObjectId, number>();
+    for (const id of taps) tapped.set(id, (tapped.get(id) ?? 0) + 1);
+    const tokensTapped = new Map([...tapped].filter(([id, n]) => n < (this.state.objects[id]?.stackCount ?? 1)));
+    return {
+      withheld: new Set([...tapped.keys()].filter((id) => !tokensTapped.has(id))),
+      ...(tokensTapped.size > 0 ? { tokensTapped } : {}),
+    };
   }
 
   /** The cast of `for` being judged with what is tapped toward its cost left to
@@ -27219,12 +27238,12 @@ export class Game {
       via, graveyardGrant, kicked, altCost, costOption, modes, x: xValue, targetCount, targets,
     });
     const arrangementWith = (tapped: Iterable<ObjectId>): ManaSourceArrangement | undefined => {
-      const withheld = new Set([...convoked.map((p) => p.creature), ...harmonized, ...tapped]);
-      return withheld.size === 0 && sacrificeCandidates === undefined && sacrifice === undefined && life === 0
+      const taps = [...convoked.map((p) => p.creature), ...harmonized, ...tapped];
+      return taps.length === 0 && sacrificeCandidates === undefined && sacrifice === undefined && life === 0
         ? undefined
         : {
             ...(life > 0 ? { life } : {}),
-            ...(withheld.size > 0 ? { withheld } : {}),
+            ...(taps.length > 0 ? this.besideTaps(taps) : {}),
             ...(sacrificeCandidates !== undefined ? { last: sacrificeCandidates } : {}),
             // What the cast gives up can't be sacrificed for its mana too.
             ...(sacrifice !== undefined ? { kept: new Set([sacrifice]) } : {}),
@@ -29715,7 +29734,7 @@ export class Game {
     // Convoking creatures are tapped for the cost, so none of them can also
     // tap for mana.
     let manaArrangement: ManaSourceArrangement | undefined =
-      convoked.length > 0 ? { withheld: new Set(convoked.map((p) => p.creature)) } : undefined;
+      convoked.length > 0 ? this.besideTaps(convoked.map((p) => p.creature)) : undefined;
     // Harmonize's creature is tapped as the cost is paid (rule 702.180b), so
     // it can't also tap for mana.
     if (via === "harmonize" && tap !== undefined && tap.length > 0) {
@@ -37797,7 +37816,7 @@ export class Game {
       ...(this.phyrexianLifeChoice !== undefined ? { phyrexianLife: this.phyrexianLifeChoice } : {}),
       ...(lifeForPips.length > 0 ? { lifeForPips } : {}),
       sources: arrange === undefined ? sources : arrangeManaSources(sources, arrange),
-      tokens: (id) => this.state.objects[id]?.stackCount ?? 1,
+      tokens: (id) => (this.state.objects[id]?.stackCount ?? 1) - (arrange?.tokensTapped?.get(id) ?? 0),
       canPay: (unit) => this.manaUnitCanPay(player, unit, purpose),
       preferred: this.deckColors(player),
       // Read off the whole battlefield, and the same for every payment planned

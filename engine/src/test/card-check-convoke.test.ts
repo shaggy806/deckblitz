@@ -230,6 +230,24 @@ describe("what is tapped toward the cost and what for its mana (rules 702.51a, 7
     expect(two.game.canDispatch(named(two.saprolings, two.saprolings, two.others[0]))).not.toBeNull();
   });
 
+  it("a stack of Soldiers under Cryptolith Rite: some of them convoke and others make mana", () => {
+    // March of the Multitudes at X = 2: {2}{G}{W}{W} off two Soldiers named, the Plains and two more Soldiers' mana.
+    const { game } = table();
+    const [soldiers, plains] = board(game, "Soldier Token", "Plains", "Cryptolith Rite");
+    game.state.objects[soldiers].stackCount = 5;
+    cast(game, toHand(game, "March of the Multitudes"), { x: 2, convoke: [{ creature: soldiers }, { creature: soldiers }], settle: false });
+    const tapped = game.state.zones.shared.battlefield.filter((id) => game.state.objects[id].tapped && id !== plains);
+    expect(tapped.reduce((n, id) => n + (game.state.objects[id].stackCount ?? 1), 0)).toBe(4);
+    expect(game.state.players[A].manaPool).toEqual([]);
+    // {2}{G}{W} at X = 2: all four named pay for it, though the Soldier left over would make any of it.
+    const other = table().game;
+    const [wolf, four] = board(other, "Watchwolf", "Soldier Token", "Cryptolith Rite");
+    other.state.objects[four].stackCount = 4;
+    const colossus = toHand(other, "Worldsoul Colossus");
+    const named = [wolf, four, four, four].map((creature) => ({ creature }));
+    expect(other.canDispatch({ type: "cast-spell", player: A, card: colossus, targets: [], xValue: 2, convoke: named })).toBeNull();
+  });
+
   it("Barricade Breaker ({7}): Castle Garenbrig's six {G}, paid for with a Lotus and a Mind Stone, and a Relic improvising", () => {
     const { game } = table();
     board(game, "Castle Garenbrig", "Mind Stone", "Gilded Lotus", "Darksteel Relic");
