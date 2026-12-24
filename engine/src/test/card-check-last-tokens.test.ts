@@ -8,9 +8,22 @@ import { describe, expect, it } from "vitest";
 import type { Game } from "../game.js";
 import type { ObjectId } from "../primitives.js";
 import {
-  A, activate, B, cast, counters, keywords, lands, named, nextTurn, pickFromZone, pickModes, pickPermanents, pt, ref, settle, spawn, table, toHand, tokensNamed, toStep,
+  A, activate, B, C, cast, counters, D, hand, keywords, lands, named, nextTurn, pickFromZone, pickModes, pickPermanents, pt, ref, settle, spawn, table, toGraveyard, toHand, tokensNamed, toStep,
 } from "./harness.js";
 
+const emptyHand = (game: Game, player = A): void => {
+  for (const id of [...hand(game, player)]) game.debugMove(id, "library");
+};
+/** Plenty of blue, red and colorless mana floating. */
+const mana = (game: Game): void => {
+  for (const type of ["U", "R", "C"] as const) game.debugApplyEffect(A, { kind: "add-mana", mana: type, amount: 12 }, []);
+};
+const copies = (game: Game): number => game.eventsOfType("spell-copied").length;
+/** Alice aims whatever new targets she's asked for at Bob. */
+const newTargetsAtBob = (seat: ReturnType<typeof table>["a"]): void => {
+  seat.chooseTargetsFn = (_view, _name, _specs, legal) =>
+    legal.map((slot) => slot.find((t) => t.kind === "player" && t.player === B) ?? slot[0] ?? null);
+};
 const top = (game: Game): ObjectId => game.state.zones.shared.stack.at(-1)!;
 /** What alice may aim `card`'s mode `mode` at. */
 const aims = (game: Game, card: ObjectId, mode: number): string[] => {
@@ -138,5 +151,70 @@ describe("Return the Favor: \"Change the target of target spell or ability with 
     // The Bears have hit bob, and the ability is on the stack.
     game.advanceUntil((s) => s.turn.step === "combat-damage" && s.zones.shared.stack.length === 1 && s.priority.holder === B && s.awaiting === null);
     expect(game.legalActions(B).filter((o: any) => o.kind === "activate-ability" && o.source === siren)).toHaveLength(0);
+  });
+});
+
+
+// "If you would copy a spell one or more times, instead copy it that many times plus an additional time": once for the instruction.
+describe("Twinning Staff: one additional copy for one instruction to copy, however its copies are aimed", () => {
+  const boltUnderZevlor = (permanents: boolean): number => {
+    const { game, a, players } = table({ players: 4, life: 40 });
+    for (const p of players) emptyHand(game, p);
+    spawn(game, "Twinning Staff");
+    const zevlor = spawn(game, "Zevlor, Elturel Exile");
+    if (permanents) for (const p of [C, D]) spawn(game, "Grizzly Bears", p);
+    mana(game);
+    activate(game, zevlor, 0);
+    a.choosePermanentOrPlayerFn = (_view, offer) => offer.eligible.find((t) => t.kind === "player") ?? offer.eligible[0];
+    newTargetsAtBob(a);
+    cast(game, toHand(game, "Lightning Bolt"), { targets: [ref(B)] });
+    return copies(game);
+  };
+
+  it("Twinning Staff with Zevlor: a copy for each of two other opponents and one more is three", () => {
+    // Right where the second opponent has nothing but themself to be chosen, so nothing is asked for the second copy.
+    expect(boltUnderZevlor(false)).toBe(3);
+    expect(boltUnderZevlor(true)).toBe(3);
+  });
+
+  it("Twinning Staff with Radiate: a copy for each other permanent or player and one more", () => {
+    const radiated = (staff: boolean): number => {
+      const { game, a } = table({ life: 40 });
+      for (const p of [A, B]) emptyHand(game, p);
+      if (staff) spawn(game, "Twinning Staff");
+      const giant = spawn(game, "Hill Giant", B);
+      spawn(game, "Hill Giant", B);
+      mana(game);
+      const bolt = toHand(game, "Lightning Bolt");
+      cast(game, bolt, { targets: [ref(giant)], settle: false });
+      a.choosePermanentOrPlayerFn = (_view, offer) => offer.eligible[0];
+      newTargetsAtBob(a);
+      cast(game, toHand(game, "Radiate"), { targets: [ref(bolt)] });
+      return copies(game);
+    };
+    // The other Giant, Alice and Bob.
+    expect(radiated(false)).toBe(3);
+    expect(radiated(true)).toBe(4);
+  });
+
+  it("Twinning Staff with Finale of Promise: 'copy each of those spells twice' is three copies of the one spell", () => {
+    const finale = (staff: boolean): number => {
+      const { game, a } = table({ life: 80 });
+      emptyHand(game);
+      if (staff) spawn(game, "Twinning Staff");
+      mana(game);
+      const bolt = toGraveyard(game, "Lightning Bolt");
+      a.chooseCastNowFn = (_view, offer) => {
+        const way = offer.casts.find((c) => c.card === bolt);
+        return way === undefined || way.kind !== "cast-spell"
+          ? null
+          : { type: "cast-spell", player: A, card: bolt, targets: [ref(B)], via: way.via, free: true };
+      };
+      newTargetsAtBob(a);
+      cast(game, toHand(game, "Finale of Promise"), { x: 10, targets: [ref(bolt), null] });
+      return copies(game);
+    };
+    expect(finale(false)).toBe(2);
+    expect(finale(true)).toBe(3);
   });
 });

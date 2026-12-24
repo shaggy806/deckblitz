@@ -419,6 +419,7 @@ import type {
   PlanarRevealProgress,
   CopyExceptions,
   SpellCopyChange,
+  SpellCopyEvent,
   ZoneSecondPick,
   ModesGuess,
   BoundUnlessOption,
@@ -3496,17 +3497,7 @@ interface PlaneswalkHow {
   readonly first?: string;
 }
 
-/** One instruction to copy a spell under way (`Game.withSpellCopyEvent`): how
- * its first copy was made, and the copies that couldn't take new targets. */
-interface SpellCopyEvent {
-  instruction?: {
-    readonly spell: SpellSnapshot;
-    readonly originalId: ObjectId;
-    readonly controller: PlayerId;
-    readonly change?: SpellCopyChange;
-  };
-  readonly fixed: ObjectId[];
-}
+
 
 /** Whether an effect lasting `duration` on `object` begins at all: one
  * "for as long as it has a [kind] counter on it" does nothing if it has none
@@ -3766,7 +3757,7 @@ export class Game {
   /** The instruction to copy a spell under way. See
    * {@link withSpellCopyEvent}. Not game state: it only ever spans one
    * synchronous call. */
-  private spellCopyEvent: SpellCopyEvent | null = null;
+  private spellCopyEvent: { instruction?: SpellCopyEvent["instruction"]; readonly fixed: ObjectId[] } | null = null;
   /** The players whose first tokens of the turn are in the entry under way.
    * Not game state: it spans one outermost `withEnterBatch`. */
   private readonly firstTokenCreators = new Set<PlayerId>();
@@ -55731,7 +55722,8 @@ controlledBy,
         }
         return this.copySpellFrom(copy, original, copier, copyOpts.newTargets, copyOpts.change, spell) !== null;
       },
-      spellCopyEvent: (act) => this.withSpellCopyEvent(act),
+      spellCopyEvent: (act, begun) => this.withSpellCopyEvent(act, begun),
+      additionalSpellCopies: () => this.additionalSpellCopies(controller),
       copyTriggerSpellForEach: (spell, each, copier) => {
         if (triggerObject === undefined) return;
         // "Could target" is the spell's, as its caster cast it.
@@ -63947,13 +63939,21 @@ controlledBy,
    * rulings), which matters only against copies that couldn't take new targets
    * themselves: where all could, any targets can already reach any place on
    * the stack, so nothing is asked (`promptNextSpellCopyPlacement`).
+   *
+   * Where the instruction stops to ask what its next copy is aimed at
+   * (Zevlor, Radiate), it isn't over: what it has made waits in the copy asked
+   * about (`copy-spell`'s `spell.event`), and is `begun` once that is made.
    */
-  private withSpellCopyEvent(act: () => void): void {
+  private withSpellCopyEvent(act: () => void, begun?: SpellCopyEvent): void {
     if (this.spellCopyEvent !== null) {
       act();
       return;
     }
-    const event: SpellCopyEvent = { fixed: [] };
+    const event: NonNullable<typeof this.spellCopyEvent> = {
+      ...(begun?.instruction !== undefined ? { instruction: begun.instruction } : {}),
+      fixed: [...(begun?.fixed ?? [])],
+    };
+    const before = this.state.awaiting;
     this.spellCopyEvent = event;
     try {
       act();
@@ -63962,6 +63962,11 @@ controlledBy,
     }
     const made = event.instruction;
     if (made === undefined) return;
+    const asked = this.state.awaiting;
+    if (asked !== before && asked?.kind === "choose-permanent-or-player" && asked.then.kind === "copy-spell" && asked.then.spell !== undefined) {
+      this.state.awaiting = { ...asked, then: { ...asked.then, spell: { ...asked.then.spell, event } } };
+      return;
+    }
     const among = [...event.fixed];
     const additional = this.additionalSpellCopies(made.controller);
     for (let i = 0; i < additional; i += 1) {

@@ -9967,6 +9967,9 @@ export type EffectSpec =
         readonly payEach?: string;
         readonly left?: readonly TargetRef[];
         readonly aimGroups?: readonly (readonly TargetRef[])[];
+        /** What the instruction has made so far, its copies aimed a question
+         * at a time: they are one event to Twinning Staff. */
+        readonly event?: SpellCopyEvent;
       };
     }
   | {
@@ -10046,6 +10049,9 @@ export type EffectSpec =
       readonly progress?: {
         readonly left: readonly { readonly id: ObjectId; readonly name: string }[];
         readonly next?: number;
+        /** `times` copies of each spell, one instruction to copy it: what
+         * Twinning Staff adds to them is in `left` already. */
+        readonly additional?: true;
       };
     }
   | {
@@ -14440,6 +14446,18 @@ export interface SpellCopyChange {
   readonly gains?: SpellCopyGains;
 }
 
+/** One instruction to copy a spell under way (`Game.withSpellCopyEvent`): how
+ * its first copy was made, and the copies that couldn't take new targets. */
+export interface SpellCopyEvent {
+  readonly instruction?: {
+    readonly spell: SpellSnapshot;
+    readonly originalId: ObjectId;
+    readonly controller: PlayerId;
+    readonly change?: SpellCopyChange;
+  };
+  readonly fixed: readonly ObjectId[];
+}
+
 export type { CopyExceptions } from "./characteristics-patch.js";
 
 /**
@@ -16948,8 +16966,12 @@ export interface EffectApi {
   otherStackObjects(): readonly ObjectId[];
   /** Run one instruction to copy a spell, however many copies it makes: a
    * `would-copy-spell` replacement applies to the instruction, not to each
-   * copy (Twinning Staff). */
-  spellCopyEvent(act: () => void): void;
+   * copy (Twinning Staff). `begun`: what it made before the question that
+   * brought it here. */
+  spellCopyEvent(act: () => void, begun?: SpellCopyEvent): void;
+  /** How many more times this effect's controller copies a spell than an
+   * instruction says (Twinning Staff). */
+  additionalSpellCopies(): number;
   /** Change the targets of the spell or ability at `TargetRef` on the stack,
    * this effect's controller choosing — see the `change-targets`
    * {@link EffectSpec}. */
@@ -27327,7 +27349,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
             copied = times > 0;
           }
         }
-      });
+      }, spec.spell?.event);
       // "If you do, those spells gain wither" (Spinerock Tyrant): the spell
       // copied as well, while it's still that spell on the stack.
       if (copied && spec.gains?.alsoOriginal === true && spec.target === "trigger-spell" && spec.spell === undefined) {
@@ -27412,13 +27434,16 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
         );
         left = left.filter((o) => those.has(o.id));
       }
+      const eachAtOnce = spec.what === "spells" && spec.times !== undefined && spec.times > 0;
       if (spec.progress === undefined && spec.times !== undefined) {
-        const times = Math.min(Math.max(0, spec.times), MAX_COPY_COUNT);
+        const times = Math.min(Math.max(0, spec.times) + (eachAtOnce ? ctx.additionalSpellCopies() : 0), MAX_COPY_COUNT);
         left = left.flatMap((o) => Array.from({ length: times }, () => o));
       }
+      const additional = spec.progress?.additional === true || eachAtOnce ? { additional: true as const } : {};
       const copyOne = (id: ObjectId): void => {
         const target = { kind: "object", object: id } as const;
-        if (spec.what === "spells") ctx.spellCopyEvent(() => ctx.copySpell(target, newTargets));
+        if (spec.what === "spells" && additional.additional === undefined) ctx.spellCopyEvent(() => ctx.copySpell(target, newTargets));
+        else if (spec.what === "spells") ctx.copySpell(target, newTargets);
         else ctx.copyAbility(target, newTargets);
       };
       const next = spec.progress?.next;
@@ -27429,7 +27454,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
       while (left.length > 0) {
         // A copy's new targets are asked before the next is chosen or made.
         if (ctx.decisionPending()) {
-          ctx.resumeAfterDecisions({ kind: "copy-all", what: spec.what, ...(newTargets ? { newTargets: true } : {}), progress: { left } }, parked);
+          ctx.resumeAfterDecisions({ kind: "copy-all", what: spec.what, ...(newTargets ? { newTargets: true } : {}), progress: { left, ...additional } }, parked);
           return;
         }
         // Which goes next is the controller's (rule 707.10d's order), unless
@@ -27445,7 +27470,7 @@ function applyOneEffectSpec(unbound: EffectSpec, ctx: ResolutionContext): void {
                 kind: "copy-all",
                 what: spec.what,
                 ...(newTargets ? { newTargets: true as const } : {}),
-                progress: { left: remaining, next: i },
+                progress: { left: remaining, next: i, ...additional },
               },
             })),
           );
